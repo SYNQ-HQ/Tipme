@@ -26,6 +26,10 @@ test('the strings the spec fixes are exact', () => {
     GIVING_COPY.payingTo(ORG, 'Offering'),
     'Paying to Grace Assembly · Offering',
   );
+  assert.equal(
+    GIVING_COPY.payingTo(ORG, 'Offering', 'Ikeja'),
+    'Paying to Grace Assembly · Ikeja · Offering',
+  );
   assert.equal(GIVING_COPY.give('₦5,000'), 'Give ₦5,000');
   assert.equal(GIVING_COPY.paidVia(ORG), 'Paid via TipMe for Grace Assembly');
   assert.equal(

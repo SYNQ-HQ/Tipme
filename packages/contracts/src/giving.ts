@@ -72,6 +72,8 @@ export type GivingAuditAction = (typeof GIVING_AUDIT_ACTIONS)[number];
  * Where an organisation's verification stands, as its own admins see it: `not_started` before any
  * submission row exists, then the row's states (spec §6.2).
  */
+// Suspension is NOT a verification state: ops suspend/restore (a later task) change the
+// organisation's status, so don't add it here.
 export const GIVING_VERIFICATION_STATES = [
   'not_started',
   'draft',

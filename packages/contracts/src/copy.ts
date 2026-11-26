@@ -135,8 +135,11 @@ export const BUSINESS_SPLIT_COPY = {
 export const GIVING_COPY = {
   whatToGive: 'What would you like to give towards?',
   notSure: (organisation: string) => `Not sure? Give to ${organisation}`,
-  payingTo: (organisation: string, category: string) =>
-    `Paying to ${organisation} · ${category}`,
+  // Ruling G-R10: a branch, when the gift is made at one, sits between the organisation and category.
+  payingTo: (organisation: string, category: string, branch?: string) =>
+    branch === undefined
+      ? `Paying to ${organisation} · ${category}`
+      : `Paying to ${organisation} · ${branch} · ${category}`,
   give: (amount: string) => `Give ${amount}`,
   paidVia: (organisation: string) => `Paid via TipMe for ${organisation}`,
   shareContact: (organisation: string) =>

@@ -136,7 +136,7 @@ const VIEWER: ReadonlySet<GivingAction> = new Set([
 /**
  * Spec §3's permission table. The owner may do everything; an HQ admin everything but verification
  * and plan; a branch admin only the own-branch actions, and only when `where.ownBranch` is true (a
- * missing answer is no); Finance reads and exports; a Viewer reads and sees reports.
+ * missing answer is no); Finance reads, exports and sees reports; a Viewer reads and sees reports.
  */
 export function givingMay(
   role: GivingRole,
