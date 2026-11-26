@@ -42,6 +42,10 @@ after(async () => {
   await stack.stop();
   await database.close();
 });
+// Ada's one session for the tests below: signing in again and again trips the code limits.
+let adaSession;
+const adaSignIn = async () =>
+  (adaSession ??= await signIn(stack.api, ops.DEMO_PROFILES[0].phone));
 
 // An unknown path is already 404, so for `/v1/give/...` (Task 8) this alone asserts nothing about the
 // guard (ruling G-R5). `/v1/me/giving-roles` is real from Task 3: below, with the switch on, the same
@@ -102,7 +106,7 @@ test('with giving off, every organisation route answers as an unknown path does'
     `UPDATE giving_organisations SET status = 'verified', verified_at = now() WHERE id = $1`,
     [org.id],
   );
-  const session = await signIn(stack.api, ada.phone);
+  const session = await adaSignIn();
   const withoutReference = ({ error }) => ({
     error: { code: error.code, message: error.message },
   });
@@ -156,12 +160,81 @@ test('with giving off, every organisation route answers as an unknown path does'
   }
 });
 
+// Task 4's routes, signed in with the CSRF header on the organisation above: off, each answers as an
+// unknown path; on, the same requests reach the routes (none answers that 404).
+test('with giving off, every admin and invitation route answers as an unknown path does', async (t) => {
+  const [org] = (
+    await database.pool.query(
+      `SELECT id FROM giving_organisations WHERE slug = 'flag-fellowship'`,
+    )
+  ).rows;
+  const [owner] = (
+    await database.pool.query(
+      `SELECT id FROM giving_admins WHERE organisation_id = $1 AND role = 'owner'`,
+      [org.id],
+    )
+  ).rows;
+  const session = await adaSignIn();
+  const withoutReference = ({ error }) => ({
+    error: { code: error.code, message: error.message },
+  });
+  const expected = withoutReference(
+    await (await fetch(`${stack.api}/v1/no-such-thing-at-all`)).json(),
+  );
+  const base = `/v1/me/giving/organisations/${org.id}`;
+  const code = { code: 'AAAAAAAAAAAAAAAA' };
+  const requests = [
+    [
+      'POST',
+      `${base}/invitations`,
+      { role: 'hq_admin', target: { kind: 'link' } },
+    ],
+    ['GET', `${base}/invitations`],
+    ['POST', `${base}/invitations/00000000-0000-7000-8000-000000000001/revoke`],
+    ['GET', `${base}/admins`],
+    ['POST', `${base}/admins/${owner.id}/remove`],
+    ['POST', '/v1/me/giving/invitations/accept', code],
+    ['POST', '/v1/me/giving/invitations/decline', code],
+  ];
+  const send = ([method, path, body]) =>
+    fetch(`${stack.api}${path}`, {
+      method,
+      headers: browserHeaders(session.cookie),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  for (const request of requests) {
+    const response = await send(request);
+    assert.equal(response.status, 404, `${request[0]} ${request[1]}`);
+    assert.deepEqual(
+      withoutReference(await response.json()),
+      expected,
+      `${request[0]} ${request[1]}`,
+    );
+  }
+  await setSwitch(database.pool, 'giving', true);
+  t.after(() => setSwitch(database.pool, 'giving', false));
+  const statuses = [];
+  for (const request of requests) {
+    const response = await send(request);
+    const text = await response.text();
+    statuses.push(response.status);
+    if (response.status === 404)
+      assert.notDeepEqual(
+        withoutReference(JSON.parse(text)),
+        expected,
+        `${request[0]} ${request[1]}`,
+      );
+  }
+  // Invite, list, unknown invitation, list, owner, unknown code twice.
+  assert.deepEqual(statuses, [201, 200, 404, 200, 409, 404, 404]);
+});
+
 test('with giving on, /v1/me/giving-roles is there: 401 signed out, 200 signed in', async (t) => {
   await setSwitch(database.pool, 'giving', true);
   t.after(() => setSwitch(database.pool, 'giving', false));
   const signedOut = await fetch(`${stack.api}/v1/me/giving-roles`);
   assert.equal(signedOut.status, 401);
-  const ada = await signIn(stack.api, ops.DEMO_PROFILES[0].phone);
+  const ada = await adaSignIn();
   const signedIn = await fetch(`${stack.api}/v1/me/giving-roles`, {
     headers: browserHeaders(ada.cookie),
   });

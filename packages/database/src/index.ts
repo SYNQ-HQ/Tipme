@@ -103,6 +103,7 @@ export * from './operations/giving-access.js';
 export * from './operations/giving-audit.js';
 export * from './operations/giving-organisations.js';
 export * from './operations/giving-images.js';
+export * from './operations/giving-admins.js';
 export * from './operations/covers.js';
 export * from './operations/page-moderation.js';
 export * from './operations/studio.js';

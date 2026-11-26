@@ -210,6 +210,10 @@ export const apiErrorCodes = [
   'GIVING_NAME_LOCKED',
   'GIVING_TYPE_LOCKED',
   'GIVING_QUICK_PICK_TOO_SMALL',
+  // Task 4: admins and invitations (rulings G-R3, G-R16).
+  'GIVING_ADMIN_LIMIT',
+  'GIVING_PRO_REQUIRED',
+  'GIVING_OWNER_REQUIRED',
   'INTERNAL_ERROR',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];

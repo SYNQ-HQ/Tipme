@@ -182,7 +182,11 @@ export interface GivingOrganisationDetail {
   /** Kobo, as integer strings. */
   quickPicksMinor: string[];
   description: string | null;
-  contact: { name: string; email: string; phone?: string };
+  /**
+   * The organisation's contact person, email and phone: profile data, so only roles that edit the
+   * profile (owner, HQ admin) see it (spec §3). Null for branch admins, Finance and Viewers.
+   */
+  contact: { name: string; email: string; phone?: string } | null;
   /**
    * The public addresses (`/v1/giving-images/<id>/<kind>/<n>.webp`), which serve only once the
    * organisation is verified; the dashboard previews through `/v1/me/giving/organisations/<id>/<kind>`.
@@ -204,4 +208,75 @@ export interface MyGivingRoles {
     /** The public logo address while verified and set; null otherwise (the menu shows the initial). */
     logoPath: string | null;
   }[];
+}
+
+// ---- Task 4: admins, roles and invitations (spec §3, §7) ----
+
+/** Every role but the owner's: ownership is the founder's and is never invited. */
+export const GIVING_INVITED_ROLES = [
+  'hq_admin',
+  'branch_admin',
+  'finance',
+  'viewer',
+] as const satisfies readonly Exclude<GivingRole, 'owner'>[];
+
+/**
+ * Inviting someone to help run an organisation: by email (the code goes only to that address) or by
+ * a one-time link shown once. A branch admin always names their branch; no other role does.
+ */
+export const givingInvitationRequestSchema = z
+  .object({
+    role: z.enum(GIVING_INVITED_ROLES),
+    branchId: z.uuid().optional(),
+    target: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('email'), email: emailSchema }).strict(),
+      z.object({ kind: z.literal('link') }).strict(),
+    ]),
+  })
+  .strict()
+  .refine(
+    (input) =>
+      (input.role === 'branch_admin') === (input.branchId !== undefined),
+    {
+      message: 'A branch admin needs a branch; no other role takes one.',
+      path: ['branchId'],
+    },
+  );
+export type GivingInvitationRequest = z.infer<
+  typeof givingInvitationRequestSchema
+>;
+
+/** The link is in this answer only (link invitations): just the code's hash is kept. */
+export interface GivingInvitationCreated {
+  invitationId: string;
+  link: string | null;
+}
+
+export interface GivingInvitationAccepted {
+  organisationId: string;
+  role: GivingRole;
+}
+
+/** One of an organisation's open seats. Never a phone or an email: the name their page shows. */
+export interface GivingAdminRow {
+  adminId: string;
+  role: GivingRole;
+  branchId?: string;
+  name: string;
+  you: boolean;
+  joinedAt: string;
+}
+
+export type GivingInvitationState =
+  'open' | 'accepted' | 'declined' | 'revoked' | 'expired';
+
+/** An invitation as its organisation's managers see it; the address is the one they typed. */
+export interface GivingInvitationRow {
+  id: string;
+  role: Exclude<GivingRole, 'owner'>;
+  branchId?: string;
+  target: 'email' | 'link';
+  email?: string;
+  state: GivingInvitationState;
+  expiresAt: string;
 }

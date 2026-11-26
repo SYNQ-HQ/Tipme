@@ -11,6 +11,7 @@ import {
   CURRENT_FEE_POLICY,
   GIVING_DEFAULT_CATEGORIES,
   GIVING_DEFAULT_QUICK_PICKS_MINOR,
+  givingMay,
   organisationSlugProblem,
   type GivingRole,
 } from '@tipme/domain';
@@ -338,11 +339,15 @@ async function readDetail(
     weeklySummary: org.weeklySummary,
     quickPicksMinor: org.quickPicksMinor.map((pick) => pick.toString()),
     description: org.description,
-    contact: {
-      name: org.contactName,
-      email: org.contactEmail,
-      ...(org.contactPhone ? { phone: org.contactPhone } : {}),
-    },
+    // Profile data (spec §3: "HQ admin: profile only"): only the roles that edit the profile see
+    // who to contact; branch admins, Finance and Viewers get null (Task 4).
+    contact: givingMay(seat.role, 'edit_profile')
+      ? {
+          name: org.contactName,
+          email: org.contactEmail,
+          ...(org.contactPhone ? { phone: org.contactPhone } : {}),
+        }
+      : null,
     logoPath: org.logoPath,
     coverPath: org.coverPath,
     studioStyle: org.studioStyle,

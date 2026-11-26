@@ -161,5 +161,11 @@ export const GIVING_COPY = {
       'Your organisation’s type was checked by TipMe. To change it, contact TipMe.',
     quickPickTooSmall: (minimum: string) =>
       `Each quick amount must be at least ${minimum}.`,
+    // Task 4: admins and invitations.
+    adminLimit:
+      'Your organisation has all the admins its plan allows. Remove one, or withdraw an invitation, first.',
+    proRequired: 'This is part of Giving Pro.',
+    ownerRequired:
+      'The owner can’t be removed: every organisation keeps its owner.',
   },
 } as const;

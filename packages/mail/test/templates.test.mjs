@@ -481,6 +481,8 @@ test('no sample value reaches a subject or preheader', () => {
     provider_test: ['providerLabel'],
     // The inviting business's public name (shown on its own TipMe pages), so the invitee knows who asks.
     business_invitation: ['businessName'],
+    // TipMe Giving: the inviting organisation's public name, so the invitee knows who asks.
+    giving_admin_invitation: ['organisationName'],
     // The business's public name (shown on its own TipMe pages), so the person knows who asks.
     share_proposed: ['businessName'],
     // Staff write an announcement's subject and preview line for everyone; they hold nobody's data.
@@ -757,6 +759,8 @@ const PREVIOUS_SAMPLES = {
   service_notice: MAIL_TYPES.service_notice.sample,
   // You collect (plan Task 9): a new type.
   dispute_hold: MAIL_TYPES.dispute_hold.sample,
+  // TipMe Giving (plan 2026-11-26, Task 4): a new type.
+  giving_admin_invitation: MAIL_TYPES.giving_admin_invitation.sample,
 };
 
 const settingsCtx = {

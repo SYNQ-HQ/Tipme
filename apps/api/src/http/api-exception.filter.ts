@@ -53,6 +53,9 @@ const messages: Record<ApiErrorCode, string> = {
   GIVING_QUICK_PICK_TOO_SMALL: GIVING_COPY.errors.quickPickTooSmall(
     wholeNgn(CURRENT_FEE_POLICY.minTipMinor),
   ),
+  GIVING_ADMIN_LIMIT: GIVING_COPY.errors.adminLimit,
+  GIVING_PRO_REQUIRED: GIVING_COPY.errors.proRequired,
+  GIVING_OWNER_REQUIRED: GIVING_COPY.errors.ownerRequired,
   EARNINGS_PRO_REQUIRED:
     'Past periods, your average tip, best day and notes are part of TipMe Pro.',
   RECAP_PRO_REQUIRED: 'The monthly recap is part of TipMe Pro.',
@@ -574,6 +577,16 @@ const operationErrors: Partial<
     status: 400,
     code: 'GIVING_QUICK_PICK_TOO_SMALL',
     fields: ['quickPicksMinor'],
+  },
+  // Task 4: a plan's limit or a Pro role is a state to change, not bad input.
+  GIVING_ADMIN_LIMIT: { status: 409, code: 'GIVING_ADMIN_LIMIT' },
+  GIVING_PRO_REQUIRED: { status: 409, code: 'GIVING_PRO_REQUIRED' },
+  GIVING_OWNER_REQUIRED: { status: 409, code: 'GIVING_OWNER_REQUIRED' },
+  // A closed branch, or branches not in force (Pro with branches on).
+  GIVING_BRANCH_UNAVAILABLE: {
+    status: 400,
+    code: 'VALIDATION_FAILED',
+    fields: ['branchId'],
   },
   ALREADY_A_MEMBER: { status: 409, code: 'ALREADY_A_MEMBER' },
   BUSINESS_LAST_OWNER: { status: 409, code: 'BUSINESS_LAST_OWNER' },

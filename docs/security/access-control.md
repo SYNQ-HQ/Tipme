@@ -246,11 +246,18 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/exports/tips.csv` | n/a (read) | – | – |
 | GET | `/v1/me/exports/work.csv` | n/a (read) | – | – |
 | GET | `/v1/me/giving-roles` | n/a (read) | – | – |
+| POST | `/v1/me/giving/invitations/accept` | yes | `handles` | – |
+| POST | `/v1/me/giving/invitations/decline` | yes | `handles` | – |
 | POST | `/v1/me/giving/organisations` | yes | `giving_apply` | – |
 | GET | `/v1/me/giving/organisations/{id}` | n/a (read) | – | – |
 | PATCH | `/v1/me/giving/organisations/{id}` | yes | – | – |
+| GET | `/v1/me/giving/organisations/{id}/admins` | n/a (read) | – | – |
+| POST | `/v1/me/giving/organisations/{id}/admins/{adminId}/remove` | yes | – | – |
 | GET | `/v1/me/giving/organisations/{id}/cover` | n/a (read) | – | – |
 | PUT | `/v1/me/giving/organisations/{id}/cover` | yes | `avatars` | – |
+| GET | `/v1/me/giving/organisations/{id}/invitations` | n/a (read) | – | – |
+| POST | `/v1/me/giving/organisations/{id}/invitations` | yes | `handles` | – |
+| POST | `/v1/me/giving/organisations/{id}/invitations/{invitationId}/revoke` | yes | – | – |
 | GET | `/v1/me/giving/organisations/{id}/logo` | n/a (read) | – | – |
 | PUT | `/v1/me/giving/organisations/{id}/logo` | yes | `avatars` | – |
 | PUT | `/v1/me/handle` | yes | – | – |

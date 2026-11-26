@@ -2,7 +2,9 @@ import { Module } from '@nestjs/common';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { RateLimitGuard } from '../checkout/rate-limit.guard.js';
+import { MailModule } from '../mail/mail.module.js';
 import { ProfilesModule } from '../profiles/profiles.module.js';
+import { GivingAdminsController } from './giving-admins.controller.js';
 import { GivingEnabledGuard } from './giving-enabled.guard.js';
 import { GivingImagesController } from './giving-images.controller.js';
 import { GivingManageController } from './giving-manage.controller.js';
@@ -13,12 +15,14 @@ import { GivingRolesController } from './giving-roles.controller.js';
  * their controllers here; each puts `GivingEnabledGuard` first.
  */
 @Module({
-  // ProfilesModule: the photo store the logo and cover are kept in.
-  imports: [ProfilesModule],
+  // ProfilesModule: the photo store the logo and cover are kept in. MailModule: invitation emails
+  // are sealed at rest.
+  imports: [ProfilesModule, MailModule],
   controllers: [
     GivingRolesController,
     GivingManageController,
     GivingImagesController,
+    GivingAdminsController,
   ],
   providers: [GivingEnabledGuard, SessionGuard, CsrfGuard, RateLimitGuard],
   exports: [GivingEnabledGuard],

@@ -33,6 +33,7 @@ import {
 } from './types/account-events.js';
 import { businessInvitation } from './types/business-invitation.js';
 import { businessOwnerChange } from './types/business-owner-change.js';
+import { givingAdminInvitation } from './types/giving.js';
 import { emailVerificationLink } from './types/email-verification-link.js';
 import { payoutDestinationChanged } from './types/payout-destination-changed.js';
 import { phoneChangeWarning } from './types/phone-change-warning.js';
@@ -131,6 +132,7 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     usernameAssigned,
     businessInvitation,
     businessOwnerChange,
+    givingAdminInvitation,
     shareProposed,
     announcement,
     serviceNotice,
