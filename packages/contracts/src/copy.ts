@@ -166,7 +166,7 @@ export const GIVING_COPY = {
       'Your organisation has all the admins its plan allows. Remove one, or withdraw an invitation, first.',
     proRequired: 'This is part of Giving Pro.',
     organisationSuspended:
-      'TipMe has paused this organisation, so nothing about it can change for now. Contact TipMe.',
+      'TipMe has paused this organisation, so its admins and categories can’t change for now. Contact TipMe.',
     ownerRequired:
       'The owner can’t be removed: every organisation keeps its owner.',
     // Task 5: verification (spec §6.2). The last three are what TipMe staff read in ops.

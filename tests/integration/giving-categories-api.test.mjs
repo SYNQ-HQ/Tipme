@@ -253,6 +253,12 @@ test('a suspended organisation can be listed but not changed (403)', async () =>
   const refused = await add(id, { name: 'X', slug: 'x', icon: 'heart' });
   assert.equal(refused.status, 403);
   assert.equal(refused.body.error.code, 'GIVING_ORGANISATION_SUSPENDED');
+  // Only what the refusal covers: profile edits still work for a paused organisation.
+  assert.match(
+    refused.body.error.message,
+    /admins and categories can.t change/,
+  );
+  assert.doesNotMatch(refused.body.error.message, /nothing/i);
 });
 
 test('a branch-only category on Free answers 409 GIVING_PRO_REQUIRED', async () => {

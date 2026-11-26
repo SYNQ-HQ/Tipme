@@ -559,7 +559,16 @@ test('fix round 1 (M4): a streamed upload with no length is refused past 5 MB', 
   ).catch((error) => ({
     status: `failed: ${error.cause?.code ?? error.message}`,
   }));
-  assert.equal(response.status, 413);
+  // The server answers 413 and closes the connection on an oversize stream. The client may still be
+  // writing when that happens and lose the race: a reset or broken pipe is a refusal too (the stream
+  // is never read to its end). Either way nothing was kept: the one writer, addVerificationDocument,
+  // runs only after the body was read in full under the cap.
+  assert.ok(
+    response.status === 413 ||
+      response.status === 'failed: EPIPE' ||
+      response.status === 'failed: ECONNRESET',
+    `refused, got ${response.status}`,
+  );
   assert.equal(
     (
       await q(

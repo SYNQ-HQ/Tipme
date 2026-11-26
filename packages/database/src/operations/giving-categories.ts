@@ -334,8 +334,11 @@ export function updateGivingCategory(
         category.archived_at === null &&
         category.lapse_archived_at === null;
       if (unhides) {
-        if (category.branch_id !== null && !branchesInForce(organisation))
-          throw new OperationError('GIVING_PRO_REQUIRED');
+        if (category.branch_id !== null) {
+          if (!branchesInForce(organisation))
+            throw new OperationError('GIVING_PRO_REQUIRED');
+          await assertBranchOpen(tx, organisationId, category.branch_id);
+        }
         await assertRoomForOne(tx, organisationId, organisation);
       }
       if (slugChanges) {

@@ -784,6 +784,81 @@ test('giving categories', async (t) => {
   );
 
   await t.test(
+    'a slug row always belongs to its category\u2019s own organisation, at add and at update (no key checks it since 0131)',
+    async () => {
+      const id = await setUp();
+      await assert.rejects(
+        addGivingCategory(db, ADA.userId, id, input('mission')),
+        { code: 'GIVING_CATEGORY_LIMIT' },
+      );
+      assert.equal((await slugRows(id, 'mission')).length, 0);
+      await plan(id, 'pro');
+      const created = await addGivingCategory(
+        db,
+        ADA.userId,
+        id,
+        input('mission'),
+      );
+      const [first] = await listGivingCategories(db, ADA.userId, id, {});
+      await updateGivingCategory(db, ADA.userId, id, first.id, {
+        slug: 'moved',
+      });
+      const mismatched = await q(
+        `SELECT s.slug FROM giving_slugs s JOIN giving_categories c ON c.id = s.category_id
+          WHERE s.organisation_id <> c.organisation_id`,
+      );
+      assert.deepEqual(mismatched, []);
+      const rows = await q(
+        `SELECT s.slug, c.slug AS category_slug FROM giving_slugs s
+           JOIN giving_categories c ON c.id = s.category_id AND c.organisation_id = s.organisation_id
+          WHERE s.organisation_id = $1 AND s.category_id IN ($2, $3)
+          ORDER BY s.slug`,
+        [id, created.id, first.id],
+      );
+      assert.deepEqual(
+        rows.map((r) => [r.slug, r.category_slug]),
+        [
+          ['mission', 'mission'],
+          ['moved', 'moved'],
+        ],
+      );
+    },
+  );
+
+  await t.test(
+    'un-hiding a category at a closed branch is refused as adding is',
+    async () => {
+      const id = await setUp();
+      await plan(id, 'pro', true);
+      const ikeja = await branch(id, 'ikeja');
+      const hall = await addGivingCategory(
+        db,
+        ADA.userId,
+        id,
+        input('hall', { branchId: ikeja }),
+      );
+      await updateGivingCategory(db, ADA.userId, id, hall.id, { hidden: true });
+      await q(`UPDATE giving_branches SET closed_at = now() WHERE id = $1`, [
+        ikeja,
+      ]);
+      assert.equal(
+        await errorOf(
+          updateGivingCategory(db, ADA.userId, id, hall.id, { hidden: false }),
+        ),
+        'GIVING_BRANCH_UNAVAILABLE',
+      );
+      await updateGivingCategory(db, ADA.userId, id, hall.id, { name: 'Hall' });
+      await q(`UPDATE giving_branches SET closed_at = NULL WHERE id = $1`, [
+        ikeja,
+      ]);
+      const shown = await updateGivingCategory(db, ADA.userId, id, hall.id, {
+        hidden: false,
+      });
+      assert.equal(shown.hidden, false);
+    },
+  );
+
+  await t.test(
     'archiving twice is quiet and writes one audit row',
     async () => {
       const id = await setUp();
