@@ -19,6 +19,7 @@ import {
   opsReasonSchema,
   type ApiDataResponse,
   type OpsActedAlone,
+  type OpsGivingContact,
   type OpsGivingOrganisationDetail,
   type OpsGivingQueueQuery,
   type OpsGivingQueueRow,
@@ -33,6 +34,7 @@ import {
   requestMoreVerification,
   requestSeriousAction,
   restoreGivingOrganisation,
+  revealGivingContact,
   suspendGivingOrganisation,
   type PhotoStore,
   type SeriousActionServices,
@@ -61,7 +63,8 @@ type Detail = ApiDataResponse<OpsGivingOrganisationDetail>;
  * TipMe Giving, Task 5 (spec §6.7): the verification queue and an organisation's page, with
  * contacts masked (`search.view`); verifying is a serious action (`giving.verify`); asking for more,
  * suspending and restoring are one person with a fresh code and a reason (`giving.manage`); opening
- * a document is `private.view` with a fresh code and a reason, audited (ruling G-R2). With the
+ * a document, or revealing the contacts, is `private.view` with a fresh code and a reason, audited
+ * (rulings G-R2, G-R28). Staff never act here on an organisation they run (G-R29). With the
  * `giving` switch off, every route here is an unknown path. Refreshing the public page after a
  * change is Task 8's (ruling G-R17): the actions already return the slug for it.
  */
@@ -94,6 +97,29 @@ export class OpsGivingController {
   async detail(@Param('id') id: string): Promise<Detail> {
     return {
       data: await opsGivingOrganisation(this.database.db, organisationIdOf(id)),
+    };
+  }
+
+  /**
+   * The full contact and the submission's contact person and authority note: `private.view`, a
+   * fresh code and a reason, audited (ruling G-R28, as a business's reveal).
+   */
+  @Post('organisations/:id/reveal')
+  @HttpCode(200)
+  @FreshCode()
+  @OpsPermission('private.view')
+  @Header('Cache-Control', 'private, no-store')
+  async reveal(
+    @CurrentOps() ops: OpsContext,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(opsReasonSchema)) body: OpsReasonRequest,
+  ): Promise<ApiDataResponse<OpsGivingContact>> {
+    return {
+      data: await revealGivingContact(this.database.db, {
+        organisationId: organisationIdOf(id),
+        staffUserId: ops.userId,
+        reason: body.reason,
+      }),
     };
   }
 

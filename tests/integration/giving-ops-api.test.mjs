@@ -121,7 +121,7 @@ const registered = () =>
     contactEmail: 'contact.person@example.com',
   });
 const details = {
-  registeredName: 'The Incorporated Trustees of Grace Assembly',
+  registeredName: 'Example Giving Trust Ltd',
   registrationNumber: 'IT-000000',
   contactPerson: 'Test Contact',
 };
@@ -467,6 +467,108 @@ test('a lone admin verifies at once and is told so', async () => {
   assert.equal(verify.body.data.actedAlone, true);
   assert.equal(verify.body.data.status, 'verified');
   assert.equal(verify.body.data.verification.state, 'approved');
+});
+
+test('fix round 1 (I2): the contact person is behind a private.view reveal with a reason, audited', async () => {
+  const org = await sent();
+  const reader = await staffWith(['search.view']);
+  const detail = await call(
+    'GET',
+    `/v1/ops/giving/organisations/${org.id}`,
+    reader.cookie,
+  );
+  assert.equal(detail.status, 200);
+  assert.equal(
+    detail.body.data.verification.registeredName,
+    details.registeredName,
+  );
+  assert.equal(detail.body.data.verification.contactPerson, undefined);
+  assert.ok(!detail.text.includes('Test Contact'));
+  const path = `/v1/ops/giving/organisations/${org.id}/reveal`;
+  assert.equal(
+    (await call('POST', path, reader.cookie, { reason: REASON })).status,
+    403,
+  );
+  const viewer = await staffWith(['private.view']);
+  assert.equal((await call('POST', path, viewer.cookie, {})).status, 400);
+  const revealed = await call('POST', path, viewer.cookie, { reason: REASON });
+  assert.equal(revealed.status, 200, revealed.text);
+  assert.equal(revealed.body.data.contactPerson, 'Test Contact');
+  assert.equal(revealed.body.data.contactEmail, 'contact.person@example.com');
+  assert.deepEqual(
+    await q(
+      `SELECT staff_user_id, reason FROM audit_events WHERE action = 'giving.reveal' AND subject_id = $1`,
+      [org.id],
+    ),
+    [{ staff_user_id: viewer.id, reason: REASON }],
+  );
+});
+
+test('fix round 1 (M3): staff who run the organisation are refused on its routes (403 APPROVAL_SUBJECT)', async () => {
+  const org = await sent();
+  // Ada owns it; as staff she may not act on it.
+  const adaStaff = await opsSignIn(stack.api, database.db, ADA.phone);
+  for (const [action, body] of [
+    ['request-more', { reason: REASON, note: 'More, please.' }],
+    ['reveal', { reason: REASON }],
+  ]) {
+    const refused = await call(
+      'POST',
+      `/v1/ops/giving/organisations/${org.id}/${action}`,
+      adaStaff.cookie,
+      body,
+    );
+    assert.equal(refused.status, 403, action);
+    assert.equal(refused.body.error.code, 'APPROVAL_SUBJECT', action);
+  }
+  assert.equal(
+    (
+      await q(
+        `SELECT state FROM giving_verifications WHERE organisation_id = $1`,
+        [org.id],
+      )
+    )[0].state,
+    'submitted',
+  );
+});
+
+test('fix round 1 (M4): a streamed upload with no length is refused past 5 MB', async () => {
+  const org = await registered();
+  const chunk = Buffer.alloc(1024 * 1024, 0x20);
+  let sentChunks = 0;
+  const body = new ReadableStream({
+    pull(controller) {
+      if (sentChunks === 7) return controller.close();
+      controller.enqueue(
+        sentChunks === 0 ? Buffer.concat([PDF, chunk]) : chunk,
+      );
+      sentChunks += 1;
+    },
+  });
+  const response = await fetch(
+    `${stack.api}/v1/me/giving/organisations/${org.id}/verification/documents?kind=other`,
+    {
+      method: 'POST',
+      headers: {
+        ...browserHeaders(ada.cookie),
+        'content-type': 'application/pdf',
+      },
+      body,
+      duplex: 'half',
+    },
+  ).catch((error) => ({
+    status: `failed: ${error.cause?.code ?? error.message}`,
+  }));
+  assert.equal(response.status, 413);
+  assert.equal(
+    (
+      await q(
+        `SELECT 1 FROM giving_documents d JOIN giving_verifications v ON v.id = d.verification_id WHERE v.organisation_id = $1`,
+        [org.id],
+      )
+    ).length,
+    0,
+  );
 });
 
 test('with giving off, the ops and verification routes answer as an unknown path', async () => {

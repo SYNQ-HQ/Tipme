@@ -1,5 +1,7 @@
 import type {
   GivingDocumentType,
+  GivingVerificationView,
+  OpsGivingContact,
   GivingOrganisationStatus,
   GivingOrgType,
   GivingRole,
@@ -26,6 +28,7 @@ import { recordGivingAudit } from './giving-audit.js';
 import { verificationViewOf } from './giving-verification.js';
 import { guarded, OperationError } from './errors.js';
 import { resolveIssue } from './issues.js';
+import { readMailboxes, sharesMailbox } from './staff.js';
 import type { MailSealing } from './mail-queue.js';
 
 // TipMe Giving, Task 5 (spec §6.2, §6.7, §9a): what TipMe staff see of an organisation and its
@@ -101,6 +104,42 @@ const userHintOf = (email: string | null, phone: string | null): string => {
   return last4 ? `Phone ending ${last4}` : 'No contact on the account';
 };
 
+/** The staff detail's submission: the contact person and authority note only through the reveal (G-R28). */
+function withoutPerson(
+  id: string,
+  view: GivingVerificationView,
+): NonNullable<OpsGivingOrganisationDetail['verification']> {
+  return {
+    id,
+    state: view.state,
+    registeredName: view.registeredName,
+    registrationNumber: view.registrationNumber,
+    staffNote: view.staffNote,
+    submittedAt: view.submittedAt,
+    documents: view.documents,
+    requiredDocuments: view.requiredDocuments,
+    missing: view.missing,
+  };
+}
+
+/**
+ * Ruling G-R29: nobody acts as staff on an organisation they run, or registered, by id or by a
+ * shared mailbox, as the serious actions refuse a subject (APPROVAL_SUBJECT, 403).
+ */
+async function refuseOwnOrganisation(
+  db: Database | Tx,
+  organisationId: string,
+  staffUserId: string,
+): Promise<void> {
+  const people = await givingOrganisationPeople(db, organisationId);
+  if (people.includes(staffUserId))
+    throw new OperationError('APPROVAL_SUBJECT');
+  const theirs = await readMailboxes(db, staffUserId);
+  for (const person of people)
+    if (sharesMailbox(theirs, await readMailboxes(db, person)))
+      throw new OperationError('APPROVAL_SUBJECT');
+}
+
 /** One organisation, masked. Throws GIVING_ORGANISATION_NOT_FOUND. */
 export function opsGivingOrganisation(
   db: Database | Tx,
@@ -168,7 +207,7 @@ export function opsGivingOrganisation(
       verification:
         verification.id === null
           ? null
-          : { ...verification.view, id: verification.id },
+          : withoutPerson(verification.id, verification.view),
     };
   });
 }
@@ -206,8 +245,9 @@ export async function givingOrganisationPeople(
 
 /**
  * What `giving.verify` pins: the slug and status (as `business.verify`), the name and type TipMe
- * checks (ruling G-R27), and the submission being decided. If any moves before approval, the
- * request goes stale.
+ * checks (ruling G-R27), and the submission as staff saw it: its row, state, when it was sent, the
+ * details staff check and its documents. If any moves before approval (fix round 1, I1: a
+ * more_needed round re-sends the same row with new content), the request goes stale.
  */
 export async function givingVerifyFacts(
   db: Database | Tx,
@@ -217,7 +257,16 @@ export async function givingVerifyFacts(
   slug: string;
   name: string;
   type: string;
-  verification: { id: string; state: string } | null;
+  verification: {
+    id: string;
+    state: string;
+    submittedAt: string | null;
+    registeredName: string | null;
+    registrationNumber: string | null;
+    contactPerson: string | null;
+    authorityNote: string | null;
+    documentIds: string[];
+  } | null;
 } | null> {
   if (!UUID.test(organisationId)) return null;
   const [row] = await db
@@ -231,7 +280,15 @@ export async function givingVerifyFacts(
     .where(eq(givingOrganisations.id, organisationId));
   if (!row) return null;
   const [open] = await db
-    .select({ id: givingVerifications.id, state: givingVerifications.state })
+    .select({
+      id: givingVerifications.id,
+      state: givingVerifications.state,
+      submittedAt: givingVerifications.submittedAt,
+      registeredName: givingVerifications.registeredName,
+      registrationNumber: givingVerifications.registrationNumber,
+      contactPerson: givingVerifications.contactPerson,
+      authorityNote: givingVerifications.authorityNote,
+    })
     .from(givingVerifications)
     .where(
       and(
@@ -239,7 +296,19 @@ export async function givingVerifyFacts(
         ne(givingVerifications.state, 'approved'),
       ),
     );
-  return { ...row, verification: open ?? null };
+  if (!open) return { ...row, verification: null };
+  const documents = await db
+    .select({ id: givingDocuments.id })
+    .from(givingDocuments)
+    .where(eq(givingDocuments.verificationId, open.id));
+  return {
+    ...row,
+    verification: {
+      ...open,
+      submittedAt: open.submittedAt?.toISOString() ?? null,
+      documentIds: documents.map((doc) => doc.id).sort(),
+    },
+  };
 }
 
 /** The approver's words: which organisation, at which address. No contact details. */
@@ -412,6 +481,7 @@ export function requestMoreVerification(
     db.transaction(async (tx) => {
       const now = input.now ?? new Date();
       const org = await lockOrganisation(tx, input.organisationId);
+      await refuseOwnOrganisation(tx, input.organisationId, input.staffUserId);
       const submission =
         org.status === 'pending'
           ? await lockSubmitted(tx, input.organisationId)
@@ -478,6 +548,7 @@ export function suspendGivingOrganisation(
     db.transaction(async (tx) => {
       const now = input.now ?? new Date();
       const org = await lockOrganisation(tx, input.organisationId);
+      await refuseOwnOrganisation(tx, input.organisationId, input.staffUserId);
       if (org.status === 'suspended') return { slug: org.slug, changed: false };
       if (org.status !== 'verified')
         throw new OperationError('GIVING_NOT_VERIFIED');
@@ -516,6 +587,7 @@ export function restoreGivingOrganisation(
   return guarded(() =>
     db.transaction(async (tx) => {
       const org = await lockOrganisation(tx, input.organisationId);
+      await refuseOwnOrganisation(tx, input.organisationId, input.staffUserId);
       if (org.status === 'verified') return { slug: org.slug, changed: false };
       if (org.status !== 'suspended')
         throw new OperationError('GIVING_NOT_VERIFIED');
@@ -557,6 +629,7 @@ export function openGivingDocument(
     if (!UUID.test(input.organisationId) || !UUID.test(input.documentId))
       throw new OperationError('GIVING_DOCUMENT_NOT_FOUND');
     const found = await db.transaction(async (tx) => {
+      await refuseOwnOrganisation(tx, input.organisationId, input.staffUserId);
       const [doc] = await tx
         .select({
           contentType: givingDocuments.contentType,
@@ -591,4 +664,46 @@ export function openGivingDocument(
     if (!bytes) throw new OperationError('GIVING_DOCUMENT_NOT_FOUND');
     return { contentType: found.contentType as GivingDocumentType, bytes };
   });
+}
+
+/**
+ * The organisation's full contact and the submission's contact person and authority note (ruling
+ * G-R28, after `revealBusinessContact`): `private.view` with a reason, audited as `giving.reveal`
+ * in the same transaction. Refused to the organisation's own people (G-R29).
+ */
+export function revealGivingContact(
+  db: Database,
+  input: { organisationId: string; staffUserId: string; reason: string },
+): Promise<OpsGivingContact> {
+  return guarded(() =>
+    db.transaction(async (tx) => {
+      const id = idOf(input.organisationId);
+      const [org] = await tx
+        .select({
+          contactName: givingOrganisations.contactName,
+          contactEmail: givingOrganisations.contactEmail,
+          contactPhone: givingOrganisations.contactPhone,
+        })
+        .from(givingOrganisations)
+        .where(eq(givingOrganisations.id, id));
+      if (!org) throw new OperationError('GIVING_ORGANISATION_NOT_FOUND');
+      await refuseOwnOrganisation(tx, id, input.staffUserId);
+      const { view } = await verificationViewOf(tx, id);
+      await recordAudit(tx, {
+        staffUserId: input.staffUserId,
+        action: 'giving.reveal',
+        permission: 'private.view',
+        subjectType: 'giving_organisation',
+        subjectId: id,
+        reason: input.reason,
+      });
+      return {
+        contactName: org.contactName,
+        contactEmail: org.contactEmail,
+        ...(org.contactPhone ? { contactPhone: org.contactPhone } : {}),
+        contactPerson: view.contactPerson,
+        authorityNote: view.authorityNote,
+      };
+    }),
+  );
 }

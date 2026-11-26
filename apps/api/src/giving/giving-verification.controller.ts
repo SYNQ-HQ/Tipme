@@ -11,6 +11,7 @@ import {
   Put,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -31,7 +32,7 @@ import {
   submitVerification,
   type PhotoStore,
 } from '@tipme/database';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import {
   CurrentUser,
@@ -60,20 +61,26 @@ function looksLike(type: GivingDocumentType, bytes: Buffer): boolean {
 /** One document from the request body (no parser handles these types), refused past 5 MB. */
 async function readDocument(
   request: Request,
+  response: Response,
 ): Promise<{ bytes: Buffer; type: GivingDocumentType }> {
   const type = (request.headers['content-type'] ?? '').split(';')[0]!.trim();
   if (!DOCUMENT_TYPES.has(type))
     throw new CodedHttpException(415, 'VALIDATION_FAILED');
   if (
     Number(request.headers['content-length'] ?? 0) > GIVING_DOCUMENT_MAX_BYTES
-  )
+  ) {
+    response.setHeader('Connection', 'close');
     throw new CodedHttpException(413, 'PAYLOAD_TOO_LARGE');
+  }
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size > GIVING_DOCUMENT_MAX_BYTES)
+    if (size > GIVING_DOCUMENT_MAX_BYTES) {
+      // The rest of the body is never read, so this connection can't carry another request.
+      response.setHeader('Connection', 'close');
       throw new CodedHttpException(413, 'PAYLOAD_TOO_LARGE');
+    }
     chunks.push(chunk);
   }
   const bytes = Buffer.concat(chunks);
@@ -135,8 +142,9 @@ export class GivingVerificationController {
     @Query(new ZodValidationPipe(givingDocumentUploadQuerySchema))
     query: { kind: GivingDocumentKind },
     @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
   ): Promise<ApiDataResponse<{ documentId: string }>> {
-    const file = await readDocument(request);
+    const file = await readDocument(request, response);
     return {
       data: await addVerificationDocument(
         this.database.db,

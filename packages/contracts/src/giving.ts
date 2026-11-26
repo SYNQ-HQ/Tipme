@@ -393,7 +393,26 @@ export interface OpsGivingOrganisationDetail {
   }[];
   /** Open seats; a masked email or a phone's last 4 digits, never more. */
   admins: { adminId: string; role: GivingRole; userHint: string }[];
-  verification: (GivingVerificationView & { id: string }) | null;
+  /**
+   * The submission as sent, without the contact person and the authority note: those are a
+   * person's details, behind the `private.view` reveal (ruling G-R28, as `revealBusinessContact`).
+   * The registered name and number are the organisation's own facts and stay.
+   */
+  verification:
+    | (Omit<GivingVerificationView, 'contactPerson' | 'authorityNote'> & {
+        id: string;
+      })
+    | null;
+}
+
+/** The full contacts, from the reveal: `private.view`, a fresh code and a reason, audited. */
+export interface OpsGivingContact {
+  contactName: string;
+  contactEmail: string;
+  contactPhone?: string;
+  /** The submission's, as sent; null before one is saved. */
+  contactPerson: string | null;
+  authorityNote: string | null;
 }
 
 /** Asking an organisation for more: the note is what it reads; the reason is the audit's. */

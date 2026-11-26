@@ -1045,7 +1045,7 @@ const wired = {
       contactEmail: 'contact@example.com',
     });
     await ops.saveVerification(database.db, ada.userId, org.id, {
-      registeredName: 'The Incorporated Trustees of Grace Assembly',
+      registeredName: 'Example Giving Trust Ltd',
       contactPerson: 'Test Contact',
     });
     for (const kind of ['registration_certificate', 'proof_of_authority'])

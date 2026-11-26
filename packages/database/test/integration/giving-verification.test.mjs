@@ -18,6 +18,7 @@ import {
   requestMoreVerification,
   requestSeriousAction,
   restoreGivingOrganisation,
+  revealGivingContact,
   saveVerification,
   sealSecret,
   submitVerification,
@@ -54,7 +55,7 @@ const registration = (overrides = {}) => ({
   ...overrides,
 });
 const details = {
-  registeredName: 'The Incorporated Trustees of Grace Assembly',
+  registeredName: 'Example Giving Trust Ltd',
   registrationNumber: 'IT-000000',
   contactPerson: 'Test Contact',
   authorityNote: 'The board minutes name the contact as a signatory.',
@@ -477,6 +478,207 @@ test('giving verification and staff review', async (t) => {
         assert.equal((await organisationRow(org.id)).status, 'pending');
         assert.equal((await outcomeMail()).length, 0);
       }
+    },
+  );
+
+  await t.test(
+    'fix round 1 (I1): a resubmission after more was asked for makes an earlier approval stale',
+    async () => {
+      const org = await submitted();
+      const requester = await staff();
+      const reviewer = await staff();
+      const outcome = await ask(requester, org.id);
+      assert.equal(outcome.state, 'pending');
+      // Someone asks for more; the owner swaps a document and the registered name, and sends again.
+      await requestMoreVerification(db, {
+        organisationId: org.id,
+        staffUserId: reviewer,
+        note: 'Please send the certificate again.',
+        reason: REASON,
+        sealing,
+      });
+      await saveVerification(db, ADA.userId, org.id, {
+        ...details,
+        registeredName: 'Example Other Trust Ltd',
+      });
+      await addVerificationDocument(db, ADA.userId, org.id, {
+        kind: 'registration_certificate',
+        contentType: 'application/pdf',
+        bytes: Buffer.from('%PDF-1.4\n% another certificate\n'),
+      });
+      assert.equal(
+        (await submitVerification(db, ADA.userId, org.id)).state,
+        'submitted',
+      );
+      const approved = await approve(outcome.requestId, reviewer);
+      assert.equal(approved.status, 'stale', JSON.stringify(approved));
+      assert.equal((await organisationRow(org.id)).status, 'pending');
+      assert.equal((await verificationRow(org.id)).state, 'submitted');
+    },
+  );
+
+  await t.test(
+    'fix round 1 (I1): a document added after asking makes the approval stale',
+    async () => {
+      const org = await submitted();
+      const requester = await staff();
+      const approver = await staff();
+      const outcome = await ask(requester, org.id);
+      assert.equal(outcome.state, 'pending');
+      // Straight in the database: the owner can't add one while submitted, but nothing else may either.
+      const [{ id: verificationId }] = await q(
+        `SELECT id FROM giving_verifications WHERE organisation_id = $1`,
+        [org.id],
+      );
+      await q(
+        `INSERT INTO giving_documents (id, verification_id, kind, content_type, size_bytes, bytes, uploaded_by)
+         VALUES (gen_random_uuid(), $1, 'other', 'application/pdf', 4, '\\x25504446', $2)`,
+        [verificationId, ADA.userId],
+      );
+      const approved = await approve(outcome.requestId, approver);
+      assert.equal(approved.status, 'stale', JSON.stringify(approved));
+    },
+  );
+
+  await t.test(
+    "fix round 1 (M3): staff who are the organisation's people can't ask for more, suspend, restore or open its documents",
+    async () => {
+      const org = await submitted();
+      await staff(ADA.userId);
+      const certificate = (await opsGivingOrganisation(db, org.id)).verification
+        .documents[0];
+      assert.equal(
+        await errorOf(
+          requestMoreVerification(db, {
+            organisationId: org.id,
+            staffUserId: ADA.userId,
+            note: 'More, please.',
+            reason: REASON,
+            sealing,
+          }),
+        ),
+        'APPROVAL_SUBJECT',
+      );
+      assert.equal(
+        await errorOf(
+          openGivingDocument(db, {
+            organisationId: org.id,
+            documentId: certificate.id,
+            staffUserId: ADA.userId,
+            reason: REASON,
+          }),
+        ),
+        'APPROVAL_SUBJECT',
+      );
+      assert.equal(
+        await errorOf(
+          revealGivingContact(db, {
+            organisationId: org.id,
+            staffUserId: ADA.userId,
+            reason: REASON,
+          }),
+        ),
+        'APPROVAL_SUBJECT',
+      );
+      await q(
+        `UPDATE giving_organisations SET status = 'verified', verified_at = now() WHERE id = $1`,
+        [org.id],
+      );
+      assert.equal(
+        await errorOf(
+          suspendGivingOrganisation(db, {
+            organisationId: org.id,
+            staffUserId: ADA.userId,
+            reason: REASON,
+          }),
+        ),
+        'APPROVAL_SUBJECT',
+      );
+      await q(
+        `UPDATE giving_organisations SET status = 'suspended', suspended_at = now(), suspended_reason = 'Test pause' WHERE id = $1`,
+        [org.id],
+      );
+      assert.equal(
+        await errorOf(
+          restoreGivingOrganisation(db, {
+            organisationId: org.id,
+            staffUserId: ADA.userId,
+            reason: REASON,
+          }),
+        ),
+        'APPROVAL_SUBJECT',
+      );
+      // Someone sharing a mailbox with one of its people counts as them.
+      const [{ id: twin }] = await q(
+        `INSERT INTO users (id, email, email_verified_at, recovery_email, recovery_email_verified_at)
+         VALUES (gen_random_uuid(), $1, now(), 'ada@example.com', now()) RETURNING id`,
+        [`twin.${randomUUID().slice(0, 8)}@example.com`],
+      );
+      await staff(twin);
+      assert.equal(
+        await errorOf(
+          restoreGivingOrganisation(db, {
+            organisationId: org.id,
+            staffUserId: twin,
+            reason: REASON,
+          }),
+        ),
+        'APPROVAL_SUBJECT',
+      );
+      assert.equal((await organisationRow(org.id)).status, 'suspended');
+      assert.equal(
+        (
+          await q(
+            `SELECT 1 FROM audit_events WHERE subject_id IN ($1, $2) AND action LIKE 'giving%'`,
+            [org.id, certificate.id],
+          )
+        ).length,
+        0,
+      );
+    },
+  );
+
+  await t.test(
+    'fix round 1 (I2): the detail leaves out the contact person and authority note; the reveal returns them, audited',
+    async () => {
+      const org = await submitted();
+      const staffer = await staff();
+      const detail = await opsGivingOrganisation(db, org.id);
+      assert.equal(detail.verification.registeredName, details.registeredName);
+      assert.equal(
+        detail.verification.registrationNumber,
+        details.registrationNumber,
+      );
+      assert.ok(!('contactPerson' in detail.verification));
+      assert.ok(!('authorityNote' in detail.verification));
+      const text = JSON.stringify(detail);
+      assert.ok(!text.includes(details.authorityNote));
+      assert.ok(!text.includes('Test Contact'));
+      const revealed = await revealGivingContact(db, {
+        organisationId: org.id,
+        staffUserId: staffer,
+        reason: REASON,
+      });
+      assert.deepEqual(revealed, {
+        contactName: 'Test Contact',
+        contactEmail: 'contact.person@example.com',
+        contactPerson: details.contactPerson,
+        authorityNote: details.authorityNote,
+      });
+      assert.deepEqual(
+        await q(
+          `SELECT staff_user_id, permission, subject_type, reason FROM audit_events WHERE action = 'giving.reveal' AND subject_id = $1`,
+          [org.id],
+        ),
+        [
+          {
+            staff_user_id: staffer,
+            permission: 'private.view',
+            subject_type: 'giving_organisation',
+            reason: REASON,
+          },
+        ],
+      );
     },
   );
 
