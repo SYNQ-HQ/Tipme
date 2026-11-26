@@ -215,6 +215,13 @@ export const apiErrorCodes = [
   'GIVING_PRO_REQUIRED',
   'GIVING_OWNER_REQUIRED',
   'GIVING_ORGANISATION_SUSPENDED',
+  // Task 5: verification and staff review (G-R16).
+  'GIVING_DOCUMENTS_MISSING',
+  'GIVING_DOCUMENT_LIMIT',
+  'GIVING_DOCUMENT_NOT_FOUND',
+  'GIVING_VERIFICATION_CLOSED',
+  'GIVING_NOT_WAITING',
+  'GIVING_NOT_VERIFIED',
   'INTERNAL_ERROR',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];

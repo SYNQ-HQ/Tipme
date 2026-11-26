@@ -37,6 +37,12 @@ import {
   verifyBusiness,
 } from './business-ops.js';
 import { startStaffRecovery } from './email-recovery.js';
+import {
+  describeGivingVerify,
+  givingOrganisationPeople,
+  givingVerifyFacts,
+  verifyGivingOrganisation,
+} from './giving-ops.js';
 import { guarded, OperationError } from './errors.js';
 import { grantFeeFreeTips, setAccountFee } from './fees.js';
 import { addIssueNote, resolveIssue } from './issues.js';
@@ -1224,6 +1230,33 @@ const businessOwnerRemove = acting<{ businessId: string; managerId: string }>({
   },
 });
 
+/* TipMe Giving */
+
+/**
+ * Verifying lets an organisation take gifts (plan 2026-11-26, Task 5). Pinned on its status and
+ * slug, as `business.verify` is, and on the name and type TipMe checks (ruling G-R27) and the
+ * submission being decided: a change to any after asking makes the approval stale. The
+ * organisation's own admins can't ask for or decide it, even when they are staff.
+ */
+const givingVerify = acting<{ organisationId: string }>({
+  name: 'giving.verify',
+  permission: 'giving.manage',
+  subjects: ({ organisationId }, db) =>
+    givingOrganisationPeople(db, organisationId),
+  target: ({ organisationId }) => organisationId,
+  current: (tx, { organisationId }) => givingVerifyFacts(tx, organisationId),
+  describe: (tx, { organisationId }) =>
+    describeGivingVerify(tx, organisationId),
+  act: (tx, { organisationId }, context) =>
+    verifyGivingOrganisation(tx, {
+      organisationId,
+      staffUserId: context.actorId,
+      reason: context.reason,
+      now: context.now,
+      sealing: servicesOf(context).sealing,
+    }),
+});
+
 const opsBusinessName = async (db: Database | Tx, businessId: string) => {
   const [row] = await db
     .select({ name: businesses.name, slug: businesses.slug })
@@ -1741,6 +1774,7 @@ export function registerRealSeriousActions(): void {
   registerSeriousAction(collectDisputeEvidence);
   registerSeriousAction(collectSameBankClear);
   registerSeriousAction(tipRefundRecordPaid);
+  registerSeriousAction(givingVerify);
 }
 
 /* Routes whose seriousness depends on what is being done */

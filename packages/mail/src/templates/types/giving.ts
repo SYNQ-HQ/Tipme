@@ -76,3 +76,91 @@ export const givingAdminInvitation = defineMailType({
       ctx,
     ),
 });
+
+/**
+ * TipMe staff decided on an organisation's verification (Task 5, spec §6.6), to its owner: verified,
+ * or more is needed, with what staff asked the organisation for (never the audit's reason). The field
+ * isn't called `note`: no mail type takes a field by that name (templates.test.mjs), so a
+ * supporter's message can never be mailed by mistake; this one is staff's own words.
+ */
+export const givingVerificationOutcome = defineMailType({
+  id: 'giving_verification_outcome',
+  category: 'account',
+  sender: 'notifications',
+  preference: null,
+  schema: z
+    .object({
+      organisationName: z.string().min(1).max(80),
+      outcome: z.enum(['verified', 'more_needed']),
+      staffRequest: z.string().min(1).max(500).nullable(),
+    })
+    .strict()
+    .refine(
+      (data) =>
+        (data.outcome === 'more_needed') === (data.staffRequest !== null),
+      {
+        message: 'What staff ask for goes with more_needed, and only with it.',
+        path: ['staffRequest'],
+      },
+    ),
+  sample: {
+    organisationName: 'Grace Assembly',
+    outcome: 'more_needed' as const,
+    staffRequest:
+      'The certificate photo is blurred. Please send a clearer copy.',
+  },
+  render: (data, ctx) =>
+    letter(
+      data.outcome === 'verified'
+        ? {
+            subject: `${data.organisationName} is verified on TipMe Giving`,
+            preheader: 'Your giving page can take gifts now.',
+            heading: 'Your organisation is verified',
+            blocks: [
+              {
+                kind: 'text',
+                text: `TipMe has checked ${data.organisationName}’s details. Its giving page now shows the Verified badge and can take gifts.`,
+              },
+              {
+                kind: 'button',
+                label: 'Open your dashboard',
+                href: mailLink(
+                  ctx,
+                  '/dashboard/giving',
+                  'giving_verification_outcome',
+                ),
+              },
+            ],
+            reason:
+              'You get this email because you own an organisation on TipMe Giving.',
+          }
+        : {
+            subject: `TipMe needs a little more from ${data.organisationName}`,
+            preheader: 'Add what TipMe asked for and send it again.',
+            heading: 'TipMe needs a little more',
+            blocks: [
+              {
+                kind: 'text',
+                text: `TipMe checked what you sent for ${data.organisationName} and needs a little more before its page can take gifts:`,
+              },
+              { kind: 'quiet', text: data.staffRequest ?? '' },
+              {
+                kind: 'button',
+                label: 'Open your dashboard',
+                href: mailLink(
+                  ctx,
+                  '/dashboard/giving',
+                  'giving_verification_outcome',
+                ),
+              },
+              {
+                kind: 'text',
+                text: 'Add it from your dashboard, then send your verification again.',
+              },
+            ],
+            reason:
+              'You get this email because you own an organisation on TipMe Giving.',
+          },
+      ctx,
+    ),
+});

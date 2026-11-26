@@ -280,3 +280,127 @@ export interface GivingInvitationRow {
   state: GivingInvitationState;
   expiresAt: string;
 }
+
+// ---- Task 5: verification and staff review (spec §6.2, §6.7, §9a) ----
+
+/** What a verification document is (`giving_documents.kind`). */
+export const GIVING_DOCUMENT_KINDS = [
+  'registration_certificate',
+  'proof_of_authority',
+  'other',
+] as const;
+export type GivingDocumentKind = (typeof GIVING_DOCUMENT_KINDS)[number];
+
+/** A document is a PDF or a photo of one, as uploaded: never re-encoded, so staff see what was sent. */
+export const GIVING_DOCUMENT_TYPES = [
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+] as const;
+export type GivingDocumentType = (typeof GIVING_DOCUMENT_TYPES)[number];
+export const GIVING_DOCUMENT_MAX_BYTES = 5 * 1024 * 1024;
+/** Documents on one submission, at most: room for a few re-sends, not a file store. */
+export const GIVING_DOCUMENTS_PER_VERIFICATION = 10;
+
+/**
+ * The details an owner sends with the documents (§6.2's default list for option B: the registered
+ * name, a contact person, and the registration number and proof of authority). A PUT replaces them
+ * all; a field left out is cleared. Submitting needs the registered name and the contact person.
+ */
+export const givingVerificationInputSchema = z
+  .object({
+    registeredName: plain(120).optional(),
+    registrationNumber: plain(40).optional(),
+    contactPerson: plain(80).optional(),
+    authorityNote: plain(500).optional(),
+  })
+  .strict();
+export type GivingVerificationInput = z.infer<
+  typeof givingVerificationInputSchema
+>;
+
+/** `POST .../verification/documents?kind=`: the body is the file itself. */
+export const givingDocumentUploadQuerySchema = z
+  .object({ kind: z.enum(GIVING_DOCUMENT_KINDS) })
+  .strict();
+
+export interface GivingVerificationDocument {
+  id: string;
+  kind: GivingDocumentKind;
+  contentType: GivingDocumentType;
+  sizeBytes: number;
+  uploadedAt: string;
+}
+
+/** The organisation's verification as its owner, and TipMe staff, see it. */
+export interface GivingVerificationView {
+  state: GivingVerificationState;
+  registeredName: string | null;
+  registrationNumber: string | null;
+  contactPerson: string | null;
+  authorityNote: string | null;
+  /** What TipMe asked for when it needed more; null until then. */
+  staffNote: string | null;
+  submittedAt: string | null;
+  documents: GivingVerificationDocument[];
+  /** The documents the settings in force ask for, and those still missing from this submission. */
+  requiredDocuments: GivingDocumentKind[];
+  missing: GivingDocumentKind[];
+}
+
+export const opsGivingQueueQuerySchema = z
+  .object({
+    state: z.enum(['submitted', 'more_needed']).optional(),
+    /** The `verificationId` of the last row already shown. */
+    cursor: z.uuid().optional(),
+  })
+  .strict();
+export type OpsGivingQueueQuery = z.infer<typeof opsGivingQueueQuerySchema>;
+
+/** One organisation waiting on staff (or on itself, `more_needed`). Oldest submission first. */
+export interface OpsGivingQueueRow {
+  organisationId: string;
+  verificationId: string;
+  slug: string;
+  name: string;
+  type: GivingOrgType;
+  state: 'submitted' | 'more_needed';
+  submittedAt: string | null;
+  /** Masked (access-control rule 6), as `listOpsBusinesses` does. */
+  contactEmailMasked: string;
+  documents: number;
+}
+
+/** One organisation as staff see it: contacts masked; the verification as sent. */
+export interface OpsGivingOrganisationDetail {
+  id: string;
+  slug: string;
+  name: string;
+  type: GivingOrgType;
+  status: GivingOrganisationStatus;
+  plan: 'free' | 'pro';
+  createdAt: string;
+  verifiedAt?: string;
+  suspendedReason?: string;
+  contactEmailMasked: string;
+  contactPhoneLast4?: string;
+  branches: {
+    id: string;
+    slug: string;
+    name: string;
+    city: string;
+    closed: boolean;
+  }[];
+  /** Open seats; a masked email or a phone's last 4 digits, never more. */
+  admins: { adminId: string; role: GivingRole; userHint: string }[];
+  verification: (GivingVerificationView & { id: string }) | null;
+}
+
+/** Asking an organisation for more: the note is what it reads; the reason is the audit's. */
+export const opsGivingRequestMoreSchema = z
+  .object({
+    reason: z.string().trim().min(10).max(500),
+    note: z.string().trim().min(1).max(500),
+  })
+  .strict();
+export type OpsGivingRequestMore = z.infer<typeof opsGivingRequestMoreSchema>;

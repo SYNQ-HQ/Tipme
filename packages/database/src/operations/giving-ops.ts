@@ -1,0 +1,594 @@
+import type {
+  GivingDocumentType,
+  GivingOrganisationStatus,
+  GivingOrgType,
+  GivingRole,
+  OpsGivingOrganisationDetail,
+  OpsGivingQueueRow,
+} from '@tipme/contracts';
+import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
+import type { Database, Tx } from '../client.js';
+import type { PhotoStore } from '../photo-store.js';
+import {
+  givingAdmins,
+  givingBranches,
+  givingDocuments,
+  givingOrganisations,
+  givingVerifications,
+  issues,
+  users,
+} from '../schema.js';
+import { recordAudit } from './audit.js';
+import { mailOwner } from './account-mail.js';
+import { maskPhoneLast4 } from './business-ops.js';
+import { maskEmail } from './email-address.js';
+import { recordGivingAudit } from './giving-audit.js';
+import { verificationViewOf } from './giving-verification.js';
+import { guarded, OperationError } from './errors.js';
+import { resolveIssue } from './issues.js';
+import type { MailSealing } from './mail-queue.js';
+
+// TipMe Giving, Task 5 (spec §6.2, §6.7, §9a): what TipMe staff see of an organisation and its
+// verification, and what they decide. Contacts are masked (access-control rule 6), as
+// `listOpsBusinesses` does. Verifying is the serious action `giving.verify` (its definition is in
+// serious-actions-registered.ts); asking for more, suspending and restoring are one person with a
+// reason on `giving.manage`; opening a document is `private.view` with a reason (ruling G-R2).
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const QUEUE_LIMIT = 100;
+
+const idOf = (organisationId: string) => {
+  if (!UUID.test(organisationId))
+    throw new OperationError('GIVING_ORGANISATION_NOT_FOUND');
+  return organisationId;
+};
+
+const iso = (value: Date | string) => new Date(value).toISOString();
+
+type QueueSql = {
+  organisation_id: string;
+  verification_id: string;
+  slug: string;
+  name: string;
+  type: GivingOrgType;
+  state: 'submitted' | 'more_needed';
+  submitted_at: Date | string | null;
+  contact_email: string;
+  documents: number;
+};
+
+/**
+ * The verification queue, oldest submission first (`submitted` by default: waiting on staff;
+ * `more_needed`: waiting on the organisation). `cursor` is the last row's `verificationId`.
+ */
+export function opsGivingVerificationQueue(
+  db: Database,
+  q: { state?: 'submitted' | 'more_needed'; cursor?: string },
+): Promise<OpsGivingQueueRow[]> {
+  return guarded(async () => {
+    const state = q.state ?? 'submitted';
+    const after =
+      q.cursor && UUID.test(q.cursor)
+        ? sql`AND (v.submitted_at, v.id) > (SELECT c.submitted_at, c.id FROM giving_verifications c WHERE c.id = ${q.cursor})`
+        : sql``;
+    const result = await db.execute<QueueSql>(sql`
+      SELECT o.id AS organisation_id, v.id AS verification_id, o.slug, o.name, o.type, v.state,
+             v.submitted_at, o.contact_email,
+             (SELECT count(*)::int FROM giving_documents d WHERE d.verification_id = v.id) AS documents
+        FROM giving_verifications v
+        JOIN giving_organisations o ON o.id = v.organisation_id
+       WHERE v.state = ${state} ${after}
+       ORDER BY v.submitted_at ASC, v.id ASC
+       LIMIT ${QUEUE_LIMIT}`);
+    return result.rows.map((row) => ({
+      organisationId: row.organisation_id,
+      verificationId: row.verification_id,
+      slug: row.slug,
+      name: row.name,
+      type: row.type,
+      state: row.state,
+      submittedAt: row.submitted_at ? iso(row.submitted_at) : null,
+      contactEmailMasked: maskEmail(row.contact_email),
+      documents: Number(row.documents),
+    }));
+  });
+}
+
+/** An admin as staff may see them without a reveal: a masked email, or the phone's last 4. */
+const userHintOf = (email: string | null, phone: string | null): string => {
+  if (email) return maskEmail(email);
+  const last4 = phone ? maskPhoneLast4(phone) : undefined;
+  return last4 ? `Phone ending ${last4}` : 'No contact on the account';
+};
+
+/** One organisation, masked. Throws GIVING_ORGANISATION_NOT_FOUND. */
+export function opsGivingOrganisation(
+  db: Database | Tx,
+  organisationId: string,
+): Promise<OpsGivingOrganisationDetail> {
+  return guarded(async () => {
+    const id = idOf(organisationId);
+    const [org] = await db
+      .select()
+      .from(givingOrganisations)
+      .where(eq(givingOrganisations.id, id));
+    if (!org) throw new OperationError('GIVING_ORGANISATION_NOT_FOUND');
+    const branches = await db
+      .select({
+        id: givingBranches.id,
+        slug: givingBranches.slug,
+        name: givingBranches.name,
+        city: givingBranches.city,
+        closedAt: givingBranches.closedAt,
+      })
+      .from(givingBranches)
+      .where(eq(givingBranches.organisationId, id))
+      .orderBy(asc(givingBranches.createdAt), asc(givingBranches.slug));
+    const admins = await db
+      .select({
+        adminId: givingAdmins.id,
+        role: givingAdmins.role,
+        email: users.email,
+        phone: users.phoneE164,
+      })
+      .from(givingAdmins)
+      .innerJoin(users, eq(users.id, givingAdmins.userId))
+      .where(
+        and(
+          eq(givingAdmins.organisationId, id),
+          isNull(givingAdmins.removedAt),
+        ),
+      )
+      .orderBy(asc(givingAdmins.createdAt), asc(givingAdmins.id));
+    const verification = await verificationViewOf(db, id);
+    const last4 = org.contactPhone
+      ? maskPhoneLast4(org.contactPhone)
+      : undefined;
+    return {
+      id: org.id,
+      slug: org.slug,
+      name: org.name,
+      type: org.type as GivingOrgType,
+      status: org.status as GivingOrganisationStatus,
+      plan: org.plan as 'free' | 'pro',
+      createdAt: org.createdAt.toISOString(),
+      ...(org.verifiedAt ? { verifiedAt: org.verifiedAt.toISOString() } : {}),
+      ...(org.suspendedReason ? { suspendedReason: org.suspendedReason } : {}),
+      contactEmailMasked: maskEmail(org.contactEmail),
+      ...(last4 ? { contactPhoneLast4: last4 } : {}),
+      branches: branches.map(({ closedAt, ...branch }) => ({
+        ...branch,
+        closed: closedAt !== null,
+      })),
+      admins: admins.map((admin) => ({
+        adminId: admin.adminId,
+        role: admin.role as GivingRole,
+        userHint: userHintOf(admin.email, admin.phone),
+      })),
+      verification:
+        verification.id === null
+          ? null
+          : { ...verification.view, id: verification.id },
+    };
+  });
+}
+
+/**
+ * Everyone a verification concerns, by user id: the organisation's open seats (lapse-suspended ones
+ * too: they still run it) and whoever registered it. None of them may ask for or decide it, even
+ * when they are staff (owner's ruling, 6 Nov 2026, as for a business).
+ */
+export async function givingOrganisationPeople(
+  db: Database | Tx,
+  organisationId: string,
+): Promise<string[]> {
+  if (!UUID.test(organisationId)) return [];
+  const admins = await db
+    .select({ userId: givingAdmins.userId })
+    .from(givingAdmins)
+    .where(
+      and(
+        eq(givingAdmins.organisationId, organisationId),
+        isNull(givingAdmins.removedAt),
+      ),
+    );
+  const [org] = await db
+    .select({ createdBy: givingOrganisations.createdBy })
+    .from(givingOrganisations)
+    .where(eq(givingOrganisations.id, organisationId));
+  return [
+    ...new Set([
+      ...admins.map((admin) => admin.userId),
+      ...(org ? [org.createdBy] : []),
+    ]),
+  ];
+}
+
+/**
+ * What `giving.verify` pins: the slug and status (as `business.verify`), the name and type TipMe
+ * checks (ruling G-R27), and the submission being decided. If any moves before approval, the
+ * request goes stale.
+ */
+export async function givingVerifyFacts(
+  db: Database | Tx,
+  organisationId: string,
+): Promise<{
+  status: string;
+  slug: string;
+  name: string;
+  type: string;
+  verification: { id: string; state: string } | null;
+} | null> {
+  if (!UUID.test(organisationId)) return null;
+  const [row] = await db
+    .select({
+      status: givingOrganisations.status,
+      slug: givingOrganisations.slug,
+      name: givingOrganisations.name,
+      type: givingOrganisations.type,
+    })
+    .from(givingOrganisations)
+    .where(eq(givingOrganisations.id, organisationId));
+  if (!row) return null;
+  const [open] = await db
+    .select({ id: givingVerifications.id, state: givingVerifications.state })
+    .from(givingVerifications)
+    .where(
+      and(
+        eq(givingVerifications.organisationId, organisationId),
+        ne(givingVerifications.state, 'approved'),
+      ),
+    );
+  return { ...row, verification: open ?? null };
+}
+
+/** The approver's words: which organisation, at which address. No contact details. */
+export async function describeGivingVerify(
+  db: Database | Tx,
+  organisationId: string,
+): Promise<string> {
+  const [row] = await db
+    .select({ name: givingOrganisations.name, slug: givingOrganisations.slug })
+    .from(givingOrganisations)
+    .where(eq(givingOrganisations.id, idOf(organisationId)));
+  if (!row) throw new OperationError('GIVING_ORGANISATION_NOT_FOUND');
+  return `Verify ${row.name} (usetipme.xyz/give/${row.slug}) so it can take gifts.`;
+}
+
+async function lockOrganisation(tx: Tx, organisationId: string) {
+  const [row] = await tx
+    .select({
+      slug: givingOrganisations.slug,
+      name: givingOrganisations.name,
+      status: givingOrganisations.status,
+      verifiedAt: givingOrganisations.verifiedAt,
+    })
+    .from(givingOrganisations)
+    .where(eq(givingOrganisations.id, idOf(organisationId)))
+    .for('update');
+  if (!row) throw new OperationError('GIVING_ORGANISATION_NOT_FOUND');
+  return row;
+}
+
+/** The submission staff are deciding, locked: there must be one, and it must be submitted. */
+async function lockSubmitted(tx: Tx, organisationId: string) {
+  const [row] = await tx
+    .select({
+      id: givingVerifications.id,
+      state: givingVerifications.state,
+      submittedAt: givingVerifications.submittedAt,
+    })
+    .from(givingVerifications)
+    .where(
+      and(
+        eq(givingVerifications.organisationId, organisationId),
+        ne(givingVerifications.state, 'approved'),
+      ),
+    )
+    .for('update');
+  return row?.state === 'submitted' ? row : null;
+}
+
+/** The organisation's owner: who hears the outcome. */
+async function ownerOf(tx: Tx, organisationId: string) {
+  const [row] = await tx
+    .select({ userId: givingAdmins.userId })
+    .from(givingAdmins)
+    .where(
+      and(
+        eq(givingAdmins.organisationId, organisationId),
+        eq(givingAdmins.role, 'owner'),
+        isNull(givingAdmins.removedAt),
+      ),
+    );
+  return row?.userId ?? null;
+}
+
+/**
+ * The serious action's work (`giving.verify`), in the caller's transaction: a pending organisation
+ * whose submission is waiting becomes verified (its slug, name and type lock: Task 3), the
+ * submission is approved, the `giving_waiting` issue is resolved and the owner is emailed once.
+ * Anything else is INVALID_INPUT, so a dry run at asking refuses it. The caller refreshes the public
+ * page with the slug (Task 8, ruling G-R17).
+ */
+export async function verifyGivingOrganisation(
+  tx: Tx,
+  input: {
+    organisationId: string;
+    staffUserId: string;
+    reason: string;
+    now: Date;
+    /** For the outcome email, queued in this transaction. */
+    sealing: MailSealing;
+  },
+): Promise<{ slug: string }> {
+  const org = await lockOrganisation(tx, input.organisationId);
+  if (org.status !== 'pending') throw new OperationError('INVALID_INPUT');
+  const submission = await lockSubmitted(tx, input.organisationId);
+  if (!submission) throw new OperationError('INVALID_INPUT');
+  await tx
+    .update(givingOrganisations)
+    .set({
+      status: 'verified',
+      verifiedAt: input.now,
+      verifiedBy: input.staffUserId,
+    })
+    .where(eq(givingOrganisations.id, input.organisationId));
+  await tx
+    .update(givingVerifications)
+    .set({
+      state: 'approved',
+      decidedBy: input.staffUserId,
+      decidedAt: input.now,
+    })
+    .where(eq(givingVerifications.id, submission.id));
+  // A null actor is TipMe staff; who decided is in the staff audit and on the submission.
+  await recordGivingAudit(tx, {
+    organisationId: input.organisationId,
+    actorUserId: null,
+    action: 'verification.decided',
+    subjectId: submission.id,
+    now: input.now,
+  });
+  const waiting = await tx
+    .select({ id: issues.id })
+    .from(issues)
+    .where(
+      and(
+        eq(issues.kind, 'giving_waiting'),
+        eq(issues.status, 'open'),
+        sql`${issues.subject}->>'organisationId' = ${input.organisationId}`,
+      ),
+    );
+  for (const issue of waiting)
+    await resolveIssue(tx, {
+      issueId: issue.id,
+      staffUserId: input.staffUserId,
+      reason: input.reason,
+      now: input.now,
+    });
+  const owner = await ownerOf(tx, input.organisationId);
+  if (owner)
+    await mailOwner(tx, input.sealing, {
+      userId: owner,
+      type: 'giving_verification_outcome',
+      data: {
+        organisationName: org.name,
+        outcome: 'verified',
+        staffRequest: null,
+      },
+      dedupeKey: `giving_verification_outcome.verified.${submission.id}`,
+      now: input.now,
+    });
+  await recordAudit(tx, {
+    staffUserId: input.staffUserId,
+    action: 'giving.verified',
+    permission: 'giving.manage',
+    subjectType: 'giving_organisation',
+    subjectId: input.organisationId,
+    reason: input.reason,
+    now: input.now,
+  });
+  return { slug: org.slug };
+}
+
+/**
+ * Staff need more before verifying: the waiting submission becomes `more_needed` with the note the
+ * owner reads (by email, and on the verification), and the owner can send it again. One person
+ * with a reason; nothing goes live. GIVING_NOT_WAITING unless a submission is waiting.
+ */
+export function requestMoreVerification(
+  db: Database,
+  input: {
+    organisationId: string;
+    staffUserId: string;
+    note: string;
+    reason: string;
+    sealing: MailSealing;
+    now?: Date;
+  },
+): Promise<void> {
+  return guarded(() =>
+    db.transaction(async (tx) => {
+      const now = input.now ?? new Date();
+      const org = await lockOrganisation(tx, input.organisationId);
+      const submission =
+        org.status === 'pending'
+          ? await lockSubmitted(tx, input.organisationId)
+          : null;
+      if (!submission) throw new OperationError('GIVING_NOT_WAITING');
+      await tx
+        .update(givingVerifications)
+        .set({
+          state: 'more_needed',
+          staffNote: input.note,
+          decidedBy: input.staffUserId,
+          decidedAt: now,
+        })
+        .where(eq(givingVerifications.id, submission.id));
+      await recordGivingAudit(tx, {
+        organisationId: input.organisationId,
+        actorUserId: null,
+        action: 'verification.decided',
+        subjectId: submission.id,
+        now,
+      });
+      const owner = await ownerOf(tx, input.organisationId);
+      // One email per round: each sending again has its own submitted time.
+      if (owner)
+        await mailOwner(tx, input.sealing, {
+          userId: owner,
+          type: 'giving_verification_outcome',
+          data: {
+            organisationName: org.name,
+            outcome: 'more_needed',
+            staffRequest: input.note,
+          },
+          dedupeKey: `giving_verification_outcome.more_needed.${submission.id}.${submission.submittedAt?.getTime() ?? 0}`,
+          now,
+        });
+      await recordAudit(tx, {
+        staffUserId: input.staffUserId,
+        action: 'giving.more_requested',
+        permission: 'giving.manage',
+        subjectType: 'giving_organisation',
+        subjectId: input.organisationId,
+        reason: input.reason,
+        now,
+      });
+    }),
+  );
+}
+
+/**
+ * Pauses a verified organisation (its page stops taking gifts; Task 8 shows it). The row keeps
+ * `verified_at` and gains `suspended_at` and the reason, as the table's checks require. Suspending a
+ * suspended one changes nothing; a pending one is GIVING_NOT_VERIFIED.
+ */
+export function suspendGivingOrganisation(
+  db: Database,
+  input: {
+    organisationId: string;
+    staffUserId: string;
+    reason: string;
+    now?: Date;
+  },
+): Promise<{ slug: string; changed: boolean }> {
+  return guarded(() =>
+    db.transaction(async (tx) => {
+      const now = input.now ?? new Date();
+      const org = await lockOrganisation(tx, input.organisationId);
+      if (org.status === 'suspended') return { slug: org.slug, changed: false };
+      if (org.status !== 'verified')
+        throw new OperationError('GIVING_NOT_VERIFIED');
+      await tx
+        .update(givingOrganisations)
+        .set({
+          status: 'suspended',
+          suspendedAt: now,
+          suspendedReason: input.reason,
+        })
+        .where(eq(givingOrganisations.id, input.organisationId));
+      await recordAudit(tx, {
+        staffUserId: input.staffUserId,
+        action: 'giving.suspended',
+        permission: 'giving.manage',
+        subjectType: 'giving_organisation',
+        subjectId: input.organisationId,
+        reason: input.reason,
+        now,
+      });
+      return { slug: org.slug, changed: true };
+    }),
+  );
+}
+
+/** Lifts a suspension: the organisation is verified again. A verified one changes nothing. */
+export function restoreGivingOrganisation(
+  db: Database,
+  input: {
+    organisationId: string;
+    staffUserId: string;
+    reason: string;
+    now?: Date;
+  },
+): Promise<{ slug: string; changed: boolean }> {
+  return guarded(() =>
+    db.transaction(async (tx) => {
+      const org = await lockOrganisation(tx, input.organisationId);
+      if (org.status === 'verified') return { slug: org.slug, changed: false };
+      if (org.status !== 'suspended')
+        throw new OperationError('GIVING_NOT_VERIFIED');
+      await tx
+        .update(givingOrganisations)
+        .set({ status: 'verified', suspendedAt: null, suspendedReason: null })
+        .where(eq(givingOrganisations.id, input.organisationId));
+      await recordAudit(tx, {
+        staffUserId: input.staffUserId,
+        action: 'giving.restored',
+        permission: 'giving.manage',
+        subjectType: 'giving_organisation',
+        subjectId: input.organisationId,
+        reason: input.reason,
+        ...(input.now ? { now: input.now } : {}),
+      });
+      return { slug: org.slug, changed: true };
+    }),
+  );
+}
+
+/**
+ * One verification document, inline (ruling G-R2, provisional: one person with `private.view`, a
+ * fresh code and a reason; §9a's "serious action" wording is the owner's open question). Every open
+ * is audited as `giving_document.open` with the reason, in the same transaction as the read; it
+ * never changes the verification. A document of another organisation reads as not found.
+ */
+export function openGivingDocument(
+  db: Database,
+  input: {
+    organisationId: string;
+    documentId: string;
+    staffUserId: string;
+    reason: string;
+  },
+  store?: PhotoStore,
+): Promise<{ contentType: GivingDocumentType; bytes: Buffer }> {
+  return guarded(async () => {
+    if (!UUID.test(input.organisationId) || !UUID.test(input.documentId))
+      throw new OperationError('GIVING_DOCUMENT_NOT_FOUND');
+    const found = await db.transaction(async (tx) => {
+      const [doc] = await tx
+        .select({
+          contentType: givingDocuments.contentType,
+          bytes: givingDocuments.bytes,
+          objectKey: givingDocuments.objectKey,
+        })
+        .from(givingDocuments)
+        .innerJoin(
+          givingVerifications,
+          eq(givingVerifications.id, givingDocuments.verificationId),
+        )
+        .where(
+          and(
+            eq(givingDocuments.id, input.documentId),
+            eq(givingVerifications.organisationId, input.organisationId),
+          ),
+        );
+      if (!doc) throw new OperationError('GIVING_DOCUMENT_NOT_FOUND');
+      await recordAudit(tx, {
+        staffUserId: input.staffUserId,
+        action: 'giving_document.open',
+        permission: 'private.view',
+        subjectType: 'giving_document',
+        subjectId: input.documentId,
+        reason: input.reason,
+      });
+      return doc;
+    });
+    const bytes =
+      found.bytes ??
+      (found.objectKey && store ? await store.get(found.objectKey) : null);
+    if (!bytes) throw new OperationError('GIVING_DOCUMENT_NOT_FOUND');
+    return { contentType: found.contentType as GivingDocumentType, bytes };
+  });
+}

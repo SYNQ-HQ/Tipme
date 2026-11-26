@@ -911,6 +911,13 @@
       "when": 1795677816407,
       "tag": "0129_giving",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1795707803031,
+      "tag": "0130_giving_ops",
+      "breakpoints": true
     }
   ]
 }

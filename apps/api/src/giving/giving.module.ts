@@ -9,6 +9,7 @@ import { GivingEnabledGuard } from './giving-enabled.guard.js';
 import { GivingImagesController } from './giving-images.controller.js';
 import { GivingManageController } from './giving-manage.controller.js';
 import { GivingRolesController } from './giving-roles.controller.js';
+import { GivingVerificationController } from './giving-verification.controller.js';
 
 /**
  * TipMe Giving (plan 2026-11-26-tipme-giving-phase1). Behind the `giving` switch. Later tasks add
@@ -23,6 +24,7 @@ import { GivingRolesController } from './giving-roles.controller.js';
     GivingManageController,
     GivingImagesController,
     GivingAdminsController,
+    GivingVerificationController,
   ],
   providers: [GivingEnabledGuard, SessionGuard, CsrfGuard, RateLimitGuard],
   exports: [GivingEnabledGuard],

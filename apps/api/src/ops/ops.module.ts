@@ -21,6 +21,8 @@ import { OpsUsernamesController } from './usernames.controller.js';
 import { OpsBusinessesController } from './businesses.controller.js';
 import { OpsBusinessNotesController } from './business-notes.controller.js';
 import { BusinessEnabledGuard } from '../business/business-enabled.guard.js';
+import { GivingEnabledGuard } from '../giving/giving-enabled.guard.js';
+import { OpsGivingController } from './giving.controller.js';
 import { OpsChangelogController } from './changelog.controller.js';
 import { OpsProPaymentsController } from './pro-payments.controller.js';
 import { OpsTipRefundsController } from './tip-refunds.controller.js';
@@ -74,6 +76,8 @@ import { seriousServicesProvider } from './serious-services.js';
     OpsTipRefundsController,
     OpsSwitchesController,
     OpsSplitAccountsController,
+    // TipMe Giving (plan 2026-11-26, Task 5): behind the `giving` switch.
+    OpsGivingController,
   ],
   providers: [
     CsrfGuard,
@@ -83,6 +87,7 @@ import { seriousServicesProvider } from './serious-services.js';
     FreshCodeGuard,
     seriousServicesProvider,
     BusinessEnabledGuard,
+    GivingEnabledGuard,
   ],
 })
 export class OpsModule {}

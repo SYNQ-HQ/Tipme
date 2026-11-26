@@ -1,0 +1,237 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Inject,
+  Optional,
+  Param,
+  Post,
+  Query,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import type { Response } from 'express';
+import {
+  opsGivingQueueQuerySchema,
+  opsGivingRequestMoreSchema,
+  opsReasonSchema,
+  type ApiDataResponse,
+  type OpsActedAlone,
+  type OpsGivingOrganisationDetail,
+  type OpsGivingQueueQuery,
+  type OpsGivingQueueRow,
+  type OpsGivingRequestMore,
+  type OpsReasonRequest,
+  type OpsSeriousPending,
+} from '@tipme/contracts';
+import {
+  openGivingDocument,
+  opsGivingOrganisation,
+  opsGivingVerificationQueue,
+  requestMoreVerification,
+  requestSeriousAction,
+  restoreGivingOrganisation,
+  suspendGivingOrganisation,
+  type PhotoStore,
+  type SeriousActionServices,
+} from '@tipme/database';
+import { RateLimit } from '../checkout/rate-limit.guard.js';
+import { GivingEnabledGuard } from '../giving/giving-enabled.guard.js';
+import { CodedHttpException } from '../http/coded.exception.js';
+import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
+import { DatabaseProvider } from '../infra/database.js';
+import { PHOTO_STORE } from '../profiles/photo-store.provider.js';
+import { FreshCode } from './fresh-code.guard.js';
+import { CurrentOps, type OpsContext } from './ops.guard.js';
+import { OpsPermission } from './permission.decorator.js';
+import { pendingOr, SERIOUS_SERVICES } from './serious-services.js';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const organisationIdOf = (value: string) => {
+  if (!UUID.test(value))
+    throw new CodedHttpException(404, 'GIVING_ORGANISATION_NOT_FOUND');
+  return value;
+};
+
+type Detail = ApiDataResponse<OpsGivingOrganisationDetail>;
+
+/**
+ * TipMe Giving, Task 5 (spec §6.7): the verification queue and an organisation's page, with
+ * contacts masked (`search.view`); verifying is a serious action (`giving.verify`); asking for more,
+ * suspending and restoring are one person with a fresh code and a reason (`giving.manage`); opening
+ * a document is `private.view` with a fresh code and a reason, audited (ruling G-R2). With the
+ * `giving` switch off, every route here is an unknown path. Refreshing the public page after a
+ * change is Task 8's (ruling G-R17): the actions already return the slug for it.
+ */
+@Controller('v1/ops/giving')
+@UseGuards(GivingEnabledGuard)
+export class OpsGivingController {
+  constructor(
+    @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
+    @Inject(SERIOUS_SERVICES) private readonly services: SeriousActionServices,
+    @Optional()
+    @Inject(PHOTO_STORE)
+    private readonly store: PhotoStore | null = null,
+  ) {}
+
+  @Get('verifications')
+  @OpsPermission('search.view')
+  @Header('Cache-Control', 'private, no-store')
+  async queue(
+    @Query(new ZodValidationPipe(opsGivingQueueQuerySchema))
+    query: OpsGivingQueueQuery,
+  ): Promise<ApiDataResponse<OpsGivingQueueRow[]>> {
+    return {
+      data: await opsGivingVerificationQueue(this.database.db, query),
+    };
+  }
+
+  @Get('organisations/:id')
+  @OpsPermission('search.view')
+  @Header('Cache-Control', 'private, no-store')
+  async detail(@Param('id') id: string): Promise<Detail> {
+    return {
+      data: await opsGivingOrganisation(this.database.db, organisationIdOf(id)),
+    };
+  }
+
+  /** Two people when possible (202 while it waits); a lone admin acts alone, with the alert. */
+  @Post('organisations/:id/verify')
+  @HttpCode(200)
+  @RateLimit('ops_request')
+  @FreshCode()
+  @OpsPermission('giving.manage')
+  async verify(
+    @CurrentOps() ops: OpsContext,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(opsReasonSchema)) body: OpsReasonRequest,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<
+    ApiDataResponse<
+      (OpsGivingOrganisationDetail & OpsActedAlone) | OpsSeriousPending
+    >
+  > {
+    const organisationId = organisationIdOf(id);
+    const answer = pendingOr<{ slug: string }>(
+      await requestSeriousAction(this.database.db, {
+        name: 'giving.verify',
+        payload: { organisationId },
+        actorId: ops.userId,
+        grantId: ops.grantId,
+        reason: body.reason,
+        services: this.services,
+      }),
+      response,
+    );
+    if ('pending' in answer) return { data: answer.pending };
+    return {
+      data: {
+        ...(await opsGivingOrganisation(this.database.db, organisationId)),
+        ...(answer.result.actedAlone ? { actedAlone: true as const } : {}),
+      },
+    };
+  }
+
+  /** The organisation reads the note (by email and on its verification) and sends again. */
+  @Post('organisations/:id/request-more')
+  @HttpCode(200)
+  @FreshCode()
+  @OpsPermission('giving.manage')
+  async requestMore(
+    @CurrentOps() ops: OpsContext,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(opsGivingRequestMoreSchema))
+    body: OpsGivingRequestMore,
+  ): Promise<Detail> {
+    const organisationId = organisationIdOf(id);
+    await requestMoreVerification(this.database.db, {
+      organisationId,
+      staffUserId: ops.userId,
+      note: body.note,
+      reason: body.reason,
+      sealing: this.services.sealing,
+    });
+    return {
+      data: await opsGivingOrganisation(this.database.db, organisationId),
+    };
+  }
+
+  @Post('organisations/:id/suspend')
+  @HttpCode(200)
+  @FreshCode()
+  @OpsPermission('giving.manage')
+  async suspend(
+    @CurrentOps() ops: OpsContext,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(opsReasonSchema)) body: OpsReasonRequest,
+  ): Promise<Detail> {
+    const organisationId = organisationIdOf(id);
+    await suspendGivingOrganisation(this.database.db, {
+      organisationId,
+      staffUserId: ops.userId,
+      reason: body.reason,
+    });
+    return {
+      data: await opsGivingOrganisation(this.database.db, organisationId),
+    };
+  }
+
+  @Post('organisations/:id/restore')
+  @HttpCode(200)
+  @FreshCode()
+  @OpsPermission('giving.manage')
+  async restore(
+    @CurrentOps() ops: OpsContext,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(opsReasonSchema)) body: OpsReasonRequest,
+  ): Promise<Detail> {
+    const organisationId = organisationIdOf(id);
+    await restoreGivingOrganisation(this.database.db, {
+      organisationId,
+      staffUserId: ops.userId,
+      reason: body.reason,
+    });
+    return {
+      data: await opsGivingOrganisation(this.database.db, organisationId),
+    };
+  }
+
+  /**
+   * One verification document, inline, as it was sent; never cached. Audited with the reason
+   * (`giving_document.open`). A POST, so the reason travels in the body and no link can open it.
+   */
+  @Post('organisations/:id/documents/:docId/open')
+  @HttpCode(200)
+  @FreshCode()
+  @OpsPermission('private.view')
+  async open(
+    @CurrentOps() ops: OpsContext,
+    @Param('id') id: string,
+    @Param('docId') docId: string,
+    @Body(new ZodValidationPipe(opsReasonSchema)) body: OpsReasonRequest,
+    @Res() response: Response,
+  ): Promise<void> {
+    if (!UUID.test(docId))
+      throw new CodedHttpException(404, 'GIVING_DOCUMENT_NOT_FOUND');
+    const document = await openGivingDocument(
+      this.database.db,
+      {
+        organisationId: organisationIdOf(id),
+        documentId: docId,
+        staffUserId: ops.userId,
+        reason: body.reason,
+      },
+      this.store ?? undefined,
+    );
+    response
+      .status(200)
+      .setHeader('Content-Type', document.contentType)
+      .setHeader('Content-Disposition', 'inline')
+      .setHeader('Cache-Control', 'private, no-store')
+      .setHeader('X-Content-Type-Options', 'nosniff')
+      .setHeader('Content-Security-Policy', "default-src 'none'")
+      .end(document.bytes);
+  }
+}

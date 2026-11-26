@@ -169,5 +169,15 @@ export const GIVING_COPY = {
       'TipMe has paused this organisation, so it can’t invite anyone for now. Contact TipMe.',
     ownerRequired:
       'The owner can’t be removed: every organisation keeps its owner.',
+    // Task 5: verification (spec §6.2). The last three are what TipMe staff read in ops.
+    documentsMissing:
+      'Add every document asked for before you send your verification.',
+    documentLimit:
+      'This verification has as many documents as it can take. Contact TipMe if you need to send more.',
+    documentNotFound: 'That document does not exist.',
+    verificationClosed:
+      'Your verification can’t change now: TipMe is checking it, or has already verified your organisation.',
+    notWaiting: 'This organisation isn’t waiting for a decision.',
+    notVerified: 'Only a verified organisation can be paused or restored.',
   },
 } as const;

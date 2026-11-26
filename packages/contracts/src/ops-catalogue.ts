@@ -32,6 +32,7 @@ export const OPS_PERMISSIONS = [
   'announcements.send',
   'collect.view',
   'collect.manage',
+  'giving.manage',
 ] as const;
 export type OpsPermission = (typeof OPS_PERMISSIONS)[number];
 
@@ -55,6 +56,14 @@ export const OPS_CATALOGUE: Record<OpsPermission, OpsCatalogueEntry> = {
   // Sensitive: verifying makes a business's codes live; suspending stops its pages at once.
   'businesses.manage': {
     description: 'Verify, suspend and restore businesses, with a reason',
+    group: 'people',
+    sensitive: true,
+  },
+  // TipMe Giving (plan 2026-11-26, Task 5): verifying lets an organisation take gifts; suspending
+  // stops its page at once. Sensitive, as `businesses.manage` is.
+  'giving.manage': {
+    description:
+      'Verify, suspend and restore Giving organisations, with a reason',
     group: 'people',
     sensitive: true,
   },
@@ -464,6 +473,8 @@ export const SERIOUS_ACTIONS = [
   'collect_dispute.evidence',
   'collect_same_bank.clear',
   'tip_refund.record_paid',
+  // TipMe Giving (plan 2026-11-26, Task 5): verifying lets an organisation take gifts.
+  'giving.verify',
 ] as const;
 export type SeriousAction = (typeof SERIOUS_ACTIONS)[number];
 
@@ -507,6 +518,7 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   'collect_same_bank.clear': 'Clear a shared bank account hold',
   'tip_refund.record_paid':
     'Record a refund the payment partner paid that TipMe didn’t book',
+  'giving.verify': 'Verify a Giving organisation',
 };
 
 /** The permission each action needs, and so who can be the second person (spec 6.9). */
@@ -546,4 +558,5 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     'collect_dispute.evidence': 'collect.manage',
     'collect_same_bank.clear': 'collect.manage',
     'tip_refund.record_paid': 'collect.manage',
+    'giving.verify': 'giving.manage',
   };

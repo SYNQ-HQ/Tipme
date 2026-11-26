@@ -109,3 +109,66 @@ test('the days the link works come from the data (INVITATION_DAYS), not the temp
   );
   assert.match(one.text, /This link works once, for 1 day\./);
 });
+
+// Task 5: the verification outcome (spec §6.6), to the organisation's owner.
+test('giving_verification_outcome: account mail from notifications, no preference', () => {
+  const type = MAIL_TYPES.giving_verification_outcome;
+  assert.ok(type, 'registered');
+  assert.equal(type.category, 'account');
+  assert.equal(type.sender, 'notifications');
+  assert.equal(type.preference, null);
+});
+
+test('verified says so and links to the dashboard; more needed carries the note', () => {
+  const verified = renderMail(
+    'giving_verification_outcome',
+    {
+      organisationName: 'Grace Assembly',
+      outcome: 'verified',
+      staffRequest: null,
+    },
+    ctx,
+  );
+  assert.equal(verified.subject, 'Grace Assembly is verified on TipMe Giving');
+  assert.match(verified.text, /Verified badge/);
+  assert.match(verified.html, /https:\/\/usetipme\.xyz\/[^"]*dashboard/);
+  const note = 'The certificate photo is blurred. Please send a clearer copy.';
+  const more = renderMail(
+    'giving_verification_outcome',
+    {
+      organisationName: 'Grace Assembly',
+      outcome: 'more_needed',
+      staffRequest: note,
+    },
+    ctx,
+  );
+  assert.equal(more.subject, 'TipMe needs a little more from Grace Assembly');
+  assert.ok(more.text.includes(note));
+  for (const out of [verified, more])
+    assert.doesNotMatch(
+      `${out.subject} ${out.text} ${out.html}`,
+      /bachs|wallet|licensed|regulated|approved|insured|protected/i,
+    );
+});
+
+test('more needed says what is needed; verified says nothing more', () => {
+  for (const bad of [
+    {
+      organisationName: 'Grace Assembly',
+      outcome: 'more_needed',
+      staffRequest: null,
+    },
+    {
+      organisationName: 'Grace Assembly',
+      outcome: 'verified',
+      staffRequest: 'x',
+    },
+    {
+      organisationName: 'Grace Assembly',
+      outcome: 'rejected',
+      staffRequest: null,
+    },
+    { organisationName: '', outcome: 'verified', staffRequest: null },
+  ])
+    assert.throws(() => renderMail('giving_verification_outcome', bad, ctx));
+});

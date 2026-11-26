@@ -1030,6 +1030,41 @@ const wired = {
         )[0].status === 'verified',
     };
   },
+  // TipMe Giving (Task 5): a submitted verification, its owner a non-staff account.
+  'giving.verify': async () => {
+    const [ada] = ops.DEMO_PROFILES;
+    await q(
+      `UPDATE users SET email = 'ada@example.com', email_verified_at = now() WHERE id = $1`,
+      [ada.userId],
+    );
+    const org = await ops.registerOrganisation(database.db, ada.userId, {
+      name: 'Grace Assembly',
+      slug: `grace-${randomUUID().slice(0, 8)}`,
+      type: 'church',
+      contactName: 'Test Contact',
+      contactEmail: 'contact@example.com',
+    });
+    await ops.saveVerification(database.db, ada.userId, org.id, {
+      registeredName: 'The Incorporated Trustees of Grace Assembly',
+      contactPerson: 'Test Contact',
+    });
+    for (const kind of ['registration_certificate', 'proof_of_authority'])
+      await ops.addVerificationDocument(database.db, ada.userId, org.id, {
+        kind,
+        contentType: 'application/pdf',
+        bytes: Buffer.from('%PDF-1.4 test'),
+      });
+    await ops.submitVerification(database.db, ada.userId, org.id);
+    return {
+      payload: { organisationId: org.id },
+      happened: async () =>
+        (
+          await q(`SELECT status FROM giving_organisations WHERE id = $1`, [
+            org.id,
+          ])
+        )[0].status === 'verified',
+    };
+  },
   'business.owner_remove': async () => {
     const { businessId } = await seedBusiness(database);
     const second = await seedManager(database, {

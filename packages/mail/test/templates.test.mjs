@@ -483,6 +483,8 @@ test('no sample value reaches a subject or preheader', () => {
     business_invitation: ['businessName'],
     // TipMe Giving: the inviting organisation's public name, so the invitee knows who asks.
     giving_admin_invitation: ['organisationName'],
+    // TipMe Giving (Task 5): the organisation's own name, so its owner knows which one.
+    giving_verification_outcome: ['organisationName'],
     // The business's public name (shown on its own TipMe pages), so the person knows who asks.
     share_proposed: ['businessName'],
     // Staff write an announcement's subject and preview line for everyone; they hold nobody's data.
@@ -761,6 +763,8 @@ const PREVIOUS_SAMPLES = {
   dispute_hold: MAIL_TYPES.dispute_hold.sample,
   // TipMe Giving (plan 2026-11-26, Task 4): a new type.
   giving_admin_invitation: MAIL_TYPES.giving_admin_invitation.sample,
+  // TipMe Giving (Task 5): a new type.
+  giving_verification_outcome: MAIL_TYPES.giving_verification_outcome.sample,
 };
 
 const settingsCtx = {
