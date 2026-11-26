@@ -1,0 +1,196 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  GIVING_ACTIONS,
+  GIVING_DEFAULT_CATEGORIES,
+  GIVING_DEFAULT_GRACE_DAYS,
+  GIVING_DEFAULT_QUICK_PICKS_MINOR,
+  GIVING_FREE_ADMIN_LIMIT,
+  GIVING_FREE_CATEGORY_LIMIT,
+  GIVING_FREE_RANGE_DAYS,
+  GIVING_ICONS,
+  GIVING_PRO_ADMIN_LIMIT,
+  GIVING_PRO_RANGE_DAYS,
+  GIVING_PRO_ROLES,
+  GIVING_RECEIPT_EMAIL_DAYS,
+  GIVING_ROLES,
+  branchesInForce,
+  givingMay,
+  givingPathSlugProblem,
+  isReservedHandle,
+  newGiftReference,
+  organisationSlugProblem,
+} from '../dist/index.js';
+
+test('the Giving limits are the plan’s', () => {
+  assert.equal(GIVING_FREE_CATEGORY_LIMIT, 6);
+  assert.equal(GIVING_FREE_ADMIN_LIMIT, 1);
+  assert.equal(GIVING_PRO_ADMIN_LIMIT, 25);
+  assert.deepEqual(GIVING_DEFAULT_QUICK_PICKS_MINOR, [
+    200_000n,
+    500_000n,
+    1_000_000n,
+  ]);
+  assert.equal(GIVING_DEFAULT_GRACE_DAYS, 14);
+  assert.equal(GIVING_RECEIPT_EMAIL_DAYS, 180);
+  assert.equal(GIVING_FREE_RANGE_DAYS, 92);
+  assert.equal(GIVING_PRO_RANGE_DAYS, 1096);
+  assert.deepEqual(GIVING_PRO_ROLES, ['branch_admin', 'finance', 'viewer']);
+});
+
+test('givingMay reproduces §3’s table row by row', () => {
+  // View all branches and consolidated totals.
+  assert.equal(givingMay('owner', 'view_all'), true);
+  assert.equal(givingMay('hq_admin', 'view_all'), true);
+  assert.equal(givingMay('branch_admin', 'view_all'), false);
+  assert.equal(givingMay('finance', 'view_all'), true);
+  assert.equal(givingMay('viewer', 'view_all'), true);
+  // View own branch: everyone, a branch admin only their own.
+  for (const role of ['owner', 'hq_admin', 'finance', 'viewer'])
+    assert.equal(givingMay(role, 'view_branch'), true, role);
+  assert.equal(
+    givingMay('branch_admin', 'view_branch', { ownBranch: true }),
+    true,
+  );
+  assert.equal(
+    givingMay('branch_admin', 'view_branch', { ownBranch: false }),
+    false,
+  );
+  assert.equal(givingMay('branch_admin', 'view_branch'), false);
+  // Organisation categories.
+  assert.equal(givingMay('hq_admin', 'manage_org_categories'), true);
+  assert.equal(givingMay('branch_admin', 'manage_org_categories'), false);
+  assert.equal(givingMay('finance', 'manage_org_categories'), false);
+  assert.equal(givingMay('viewer', 'manage_org_categories'), false);
+  // Own branch's categories and QR code.
+  assert.equal(givingMay('hq_admin', 'manage_branch_categories'), true);
+  assert.equal(
+    givingMay('branch_admin', 'manage_branch_categories', { ownBranch: true }),
+    true,
+  );
+  assert.equal(
+    givingMay('branch_admin', 'manage_branch_categories', {
+      ownBranch: false,
+    }),
+    false,
+  );
+  assert.equal(givingMay('finance', 'manage_branch_categories'), false);
+  assert.equal(givingMay('viewer', 'manage_branch_categories'), false);
+  // Branches and admins.
+  assert.equal(givingMay('hq_admin', 'manage_branches_admins'), true);
+  for (const role of ['branch_admin', 'finance', 'viewer'])
+    assert.equal(givingMay(role, 'manage_branches_admins'), false, role);
+  // Settlement, reports and export.
+  assert.equal(givingMay('hq_admin', 'export'), true);
+  assert.equal(givingMay('branch_admin', 'export', { ownBranch: true }), true);
+  assert.equal(
+    givingMay('branch_admin', 'export', { ownBranch: false }),
+    false,
+  );
+  assert.equal(givingMay('branch_admin', 'export'), false);
+  assert.equal(givingMay('finance', 'export'), true);
+  assert.equal(givingMay('viewer', 'export'), false);
+  assert.equal(givingMay('viewer', 'reports'), true);
+  assert.equal(givingMay('finance', 'reports'), true);
+  assert.equal(givingMay('branch_admin', 'reports', { ownBranch: true }), true);
+  assert.equal(givingMay('branch_admin', 'reports'), false);
+  // Profile: owner and HQ admin; verification and plan: owner only.
+  assert.equal(givingMay('hq_admin', 'edit_profile'), true);
+  for (const role of ['branch_admin', 'finance', 'viewer'])
+    assert.equal(givingMay(role, 'edit_profile'), false, role);
+  assert.equal(givingMay('hq_admin', 'manage_verification_plan'), false);
+  for (const role of ['branch_admin', 'finance', 'viewer'])
+    assert.equal(givingMay(role, 'manage_verification_plan'), false, role);
+});
+
+test('the owner may do every action, with or without a branch', () => {
+  for (const action of GIVING_ACTIONS) {
+    assert.equal(givingMay('owner', action), true, action);
+    assert.equal(
+      givingMay('owner', action, { ownBranch: false }),
+      true,
+      action,
+    );
+  }
+  assert.deepEqual(GIVING_ROLES, [
+    'owner',
+    'hq_admin',
+    'branch_admin',
+    'finance',
+    'viewer',
+  ]);
+});
+
+test('organisation slugs: Business’s charset, 3 to 40, never a reserved word', () => {
+  assert.equal(organisationSlugProblem('give'), 'reserved');
+  assert.equal(organisationSlugProblem('gift'), 'reserved');
+  assert.equal(organisationSlugProblem('ab'), 'too_short');
+  assert.equal(organisationSlugProblem('grace-assembly'), null);
+  assert.equal(organisationSlugProblem('Grace'), 'characters');
+  assert.equal(organisationSlugProblem('a'.repeat(41)), 'too_long');
+  assert.equal(organisationSlugProblem('a'.repeat(40)), null);
+  assert.equal(organisationSlugProblem(''), 'empty');
+});
+
+test('branch and category slugs run 1 to 30', () => {
+  assert.equal(givingPathSlugProblem('building-project'), null);
+  assert.equal(givingPathSlugProblem('a'), null);
+  assert.equal(givingPathSlugProblem('a'.repeat(31)), 'too_long');
+  assert.equal(givingPathSlugProblem('Ikeja'), 'characters');
+  assert.equal(givingPathSlugProblem(''), 'empty');
+});
+
+test('give and gift are reserved handles', () => {
+  assert.equal(isReservedHandle('gift'), true);
+  assert.equal(isReservedHandle('give'), true);
+});
+
+test('the default categories are §6.3’s six, in order, each with an icon in the list', () => {
+  assert.deepEqual(
+    GIVING_DEFAULT_CATEGORIES.map((c) => c.name),
+    [
+      'Tithe',
+      'Offering',
+      'Thanksgiving',
+      'Building Project',
+      'Welfare',
+      'Other',
+    ],
+  );
+  assert.deepEqual(
+    GIVING_DEFAULT_CATEGORIES.map((c) => c.slug),
+    [
+      'tithe',
+      'offering',
+      'thanksgiving',
+      'building-project',
+      'welfare',
+      'other',
+    ],
+  );
+  for (const c of GIVING_DEFAULT_CATEGORIES) {
+    assert.ok(GIVING_ICONS.includes(c.icon), c.icon);
+    assert.equal(givingPathSlugProblem(c.slug), null, c.slug);
+  }
+});
+
+test('gift references look like TMG-XXXX-XXXX in Crockford base32', () => {
+  const pattern = /^TMG-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/;
+  for (let i = 0; i < 50; i += 1) assert.match(newGiftReference(), pattern);
+  assert.equal(
+    newGiftReference(Uint8Array.from([0, 1, 2, 3, 4, 5, 6, 7])),
+    'TMG-0123-4567',
+  );
+  assert.equal(
+    newGiftReference(Uint8Array.from([31, 30, 29, 28, 27, 26, 25, 24])),
+    'TMG-ZYXW-VTSR',
+  );
+  assert.throws(() => newGiftReference(new Uint8Array(3)));
+});
+
+test('branches count only on Pro with branches on', () => {
+  assert.equal(branchesInForce({ plan: 'pro', branchesOn: true }), true);
+  assert.equal(branchesInForce({ plan: 'pro', branchesOn: false }), false);
+  assert.equal(branchesInForce({ plan: 'free', branchesOn: true }), false);
+  assert.equal(branchesInForce({ plan: 'free', branchesOn: false }), false);
+});

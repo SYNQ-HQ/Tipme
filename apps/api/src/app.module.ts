@@ -29,6 +29,7 @@ import { WebhooksModule } from './webhooks/webhooks.module.js';
 import { LiveModule } from './live/live.module.js';
 import { FeatureSwitchesModule } from './switches/feature-switches.service.js';
 import { BusinessModule } from './business/business.module.js';
+import { GivingModule } from './giving/giving.module.js';
 import { InsightsModule } from './insights/insights.controller.js';
 
 import { LOGGER } from './tokens.js';
@@ -57,6 +58,7 @@ export class AppModule {
         WebhooksModule,
         MailModule,
         BusinessModule,
+        GivingModule,
         ChangelogModule,
         InsightsModule,
         ...(config.PAYMENT_PROVIDER === 'mock' ? [MockCheckoutModule] : []),

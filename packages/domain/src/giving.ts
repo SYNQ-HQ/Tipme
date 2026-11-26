@@ -1,0 +1,184 @@
+import { isReservedHandle } from './handles.js';
+import {
+  businessSlugProblem,
+  locationSlugProblem,
+  type SlugProblem,
+} from './business.js';
+
+/*
+ * TipMe Giving's rules (spec 2026-11-23, §3, §6.3, §7; plan 2026-11-26-tipme-giving-phase1). The
+ * string tuples below are copies of `@tipme/contracts`' (contracts can't import domain, ruling G-R6);
+ * apps/api/test/giving-contract-agree.test.mjs fails if they drift.
+ */
+
+export const GIVING_ORG_TYPES = [
+  'church',
+  'mosque',
+  'other_religious',
+  'ngo_charity',
+  'other',
+] as const;
+export type GivingOrgType = (typeof GIVING_ORG_TYPES)[number];
+
+export const GIVING_ICONS = [
+  'coins',
+  'gift',
+  'sparkles',
+  'building',
+  'heart',
+  'dots',
+  'book',
+  'users',
+  'home',
+  'sun',
+  'star',
+  'leaf',
+] as const;
+export type GivingIcon = (typeof GIVING_ICONS)[number];
+
+/** Created with every organisation, in this order (§6.3). */
+export const GIVING_DEFAULT_CATEGORIES: readonly {
+  slug: string;
+  name: string;
+  icon: GivingIcon;
+}[] = [
+  { slug: 'tithe', name: 'Tithe', icon: 'coins' },
+  { slug: 'offering', name: 'Offering', icon: 'gift' },
+  { slug: 'thanksgiving', name: 'Thanksgiving', icon: 'sparkles' },
+  { slug: 'building-project', name: 'Building Project', icon: 'building' },
+  { slug: 'welfare', name: 'Welfare', icon: 'heart' },
+  { slug: 'other', name: 'Other', icon: 'dots' },
+];
+
+export const GIVING_FREE_CATEGORY_LIMIT = 6;
+/** Admins besides the owner on Free (G6). */
+export const GIVING_FREE_ADMIN_LIMIT = 1;
+export const GIVING_PRO_ADMIN_LIMIT = 25;
+/** G4: the spec's ₦1,000 is below the ₦2,000 platform minimum, so the defaults start at ₦2,000. */
+export const GIVING_DEFAULT_QUICK_PICKS_MINOR = [
+  200_000n,
+  500_000n,
+  1_000_000n,
+] as const;
+export const GIVING_DEFAULT_GRACE_DAYS = 14;
+/** A receipt email not shared with the organisation is deleted after this many days (§8). */
+export const GIVING_RECEIPT_EMAIL_DAYS = 180;
+/** Longest analytics period: Free 92 days, Pro 3 years (G7). */
+export const GIVING_FREE_RANGE_DAYS = 92;
+export const GIVING_PRO_RANGE_DAYS = 1096;
+
+/** An organisation's address part: Business's charset, 3 to 40 long, never a reserved word (G2). */
+export function organisationSlugProblem(
+  raw: string,
+): SlugProblem | 'too_short' | 'reserved' | null {
+  const problem = businessSlugProblem(raw);
+  if (problem) return problem;
+  if (raw.length < 3) return 'too_short';
+  // An active staff reservation is checked where the database is available.
+  return isReservedHandle(raw) ? 'reserved' : null;
+}
+
+/** A branch's or category's address part: 1 to 30 long, one namespace per organisation (G2). */
+export const givingPathSlugProblem = (raw: string): SlugProblem | null =>
+  locationSlugProblem(raw);
+
+export const GIVING_ROLES = [
+  'owner',
+  'hq_admin',
+  'branch_admin',
+  'finance',
+  'viewer',
+] as const;
+export type GivingRole = (typeof GIVING_ROLES)[number];
+/** Roles only a Pro organisation can hand out (G6). */
+export const GIVING_PRO_ROLES: readonly GivingRole[] = [
+  'branch_admin',
+  'finance',
+  'viewer',
+];
+
+export const GIVING_ACTIONS = [
+  'view_all',
+  'view_branch',
+  'manage_org_categories',
+  'manage_branch_categories',
+  'manage_branches_admins',
+  'export',
+  'reports',
+  'edit_profile',
+  'manage_verification_plan',
+] as const;
+export type GivingAction = (typeof GIVING_ACTIONS)[number];
+
+/** Actions a branch admin may take, but only on their own branch. */
+const BRANCH_ADMIN_OWN: ReadonlySet<GivingAction> = new Set([
+  'view_branch',
+  'manage_branch_categories',
+  'export',
+  'reports',
+]);
+
+const HQ_ADMIN_NOT: ReadonlySet<GivingAction> = new Set([
+  'manage_verification_plan',
+]);
+const FINANCE: ReadonlySet<GivingAction> = new Set([
+  'view_all',
+  'view_branch',
+  'export',
+  'reports',
+]);
+const VIEWER: ReadonlySet<GivingAction> = new Set([
+  'view_all',
+  'view_branch',
+  'reports',
+]);
+
+/**
+ * Spec §3's permission table. The owner may do everything; an HQ admin everything but verification
+ * and plan; a branch admin only the own-branch actions, and only when `where.ownBranch` is true (a
+ * missing answer is no); Finance reads and exports; a Viewer reads and sees reports.
+ */
+export function givingMay(
+  role: GivingRole,
+  action: GivingAction,
+  where?: { ownBranch: boolean },
+): boolean {
+  switch (role) {
+    case 'owner':
+      return true;
+    case 'hq_admin':
+      return !HQ_ADMIN_NOT.has(action);
+    case 'branch_admin':
+      return BRANCH_ADMIN_OWN.has(action) && where?.ownBranch === true;
+    case 'finance':
+      return FINANCE.has(action);
+    case 'viewer':
+      return VIEWER.has(action);
+  }
+}
+
+/**
+ * Branches count only while the organisation is on Pro and has them on (§6.4, §7.1; ruling G-R8).
+ * Turning them off, or a lapse, keeps every branch row; nothing reads them while this is false.
+ */
+export function branchesInForce(org: {
+  plan: 'free' | 'pro';
+  branchesOn: boolean;
+}): boolean {
+  return org.plan === 'pro' && org.branchesOn;
+}
+
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/**
+ * A gift's reference for receipts and support: `TMG-XXXX-XXXX`, Crockford base32 (no I, L, O, U).
+ * Eight random bytes, each kept to its low five bits, so every character is equally likely.
+ */
+export function newGiftReference(random?: Uint8Array): string {
+  const bytes = random ?? globalThis.crypto.getRandomValues(new Uint8Array(8));
+  if (bytes.length < 8)
+    throw new Error('a gift reference needs 8 random bytes');
+  let chars = '';
+  for (let i = 0; i < 8; i += 1) chars += CROCKFORD[(bytes[i] as number) & 31];
+  return `TMG-${chars.slice(0, 4)}-${chars.slice(4)}`;
+}

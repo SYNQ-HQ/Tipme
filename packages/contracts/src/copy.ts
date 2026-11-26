@@ -125,3 +125,24 @@ export const BUSINESS_SPLIT_COPY = {
   heldTitle: 'Some tips can’t be paid out yet',
   held: 'Some of the business’s tips were paid in a way TipMe can’t pay out from yet. They’re safe, and stay in the business’s balance until withdrawals open.',
 } as const;
+
+/**
+ * The words a giver and an organisation read in TipMe Giving (plan 2026-11-26-tipme-giving-phase1,
+ * Global Constraints; spec §6.1 fixes the exact strings). Never the payment provider's name (always
+ * "our payment partner"), and nothing implying a wallet, a licence, regulation, approval, insurance
+ * or protection. packages/contracts/test/giving-copy.test.mjs checks both.
+ */
+export const GIVING_COPY = {
+  whatToGive: 'What would you like to give towards?',
+  notSure: (organisation: string) => `Not sure? Give to ${organisation}`,
+  payingTo: (organisation: string, category: string) =>
+    `Paying to ${organisation} · ${category}`,
+  give: (amount: string) => `Give ${amount}`,
+  paidVia: (organisation: string) => `Paid via TipMe for ${organisation}`,
+  shareContact: (organisation: string) =>
+    `Share my contact with ${organisation}`,
+  verified: 'Verified',
+  notTakingGifts: (organisation: string) =>
+    `${organisation} isn’t taking gifts yet.`,
+  partner: 'our payment partner',
+} as const;

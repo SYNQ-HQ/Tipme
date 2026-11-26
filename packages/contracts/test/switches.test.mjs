@@ -26,6 +26,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'business_shares',
     'business_signup',
     'campaign_pages',
+    'giving',
     'page_studio',
     'pro_auto_renew',
     'pro_billing',
@@ -52,6 +53,7 @@ test('money switches are exactly the owner’s list (and team tips), and none de
   assert.deepEqual(money, [
     'business_payout_fee_absorbed',
     'business_shares',
+    'giving',
     'pro_auto_renew',
     'pro_billing',
     'pro_pay_from_balance',
@@ -326,10 +328,10 @@ test('tip_refunds is a money switch, off by default, seeded from TIP_REFUNDS (on
 
 // 16 Nov 2026: a switch with nothing built behind it stays registered (stored rows and old variables
 // stay valid) but is marked, so admin can't offer turning it on and the API refuses it.
-test('team_tips and business_owners are marked not built; every other switch is built', async () => {
+test('team_tips, business_owners and giving are marked not built; every other switch is built', async () => {
   const { featureSwitchBuilt } = await import('../dist/index.js');
   const notBuilt = FEATURE_SWITCHES.filter((key) => !featureSwitchBuilt(key));
-  assert.deepEqual(notBuilt.sort(), ['business_owners', 'team_tips']);
+  assert.deepEqual(notBuilt.sort(), ['business_owners', 'giving', 'team_tips']);
   for (const key of notBuilt) {
     assert.equal(FEATURE_SWITCH_CATALOGUE[key].notBuilt, true, key);
     assert.equal(FEATURE_SWITCH_CATALOGUE[key].default, false, key);
