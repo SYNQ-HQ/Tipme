@@ -134,6 +134,7 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
   collect_own_money_wait: 'money',
   provider_split_short: 'money',
   provider_unconnected_money: 'money',
+  giving_waiting: 'info',
 };
 
 /** Plain words for the inbox. Ids and the public handle only: never names, messages or numbers. */
@@ -200,6 +201,8 @@ function summaryOf(kind: IssueKind, handle: string | null): string {
       return `A username take-back for ${page} is more than an hour past its deadline and hasn't completed. The worker retries every minute.`;
     case 'business_waiting':
       return 'A business is waiting to be verified. Check its name, address and contact before its codes go live.';
+    case 'giving_waiting':
+      return 'An organisation is waiting to be verified. Check its documents and contact before its giving page goes live.';
     case 'business_note_reported':
       return 'A note a supporter wrote about someone at a business was reported. Read it only through Reveal.';
     case 'share_report':

@@ -290,6 +290,8 @@ export const ISSUE_KINDS = [
   // less than the ledger owes them, and money at a provider that is no longer connected.
   'provider_split_short',
   'provider_unconnected_money',
+  // TipMe Giving: an organisation's verification waits for staff (spec §6.2).
+  'giving_waiting',
 ] as const;
 export type OpsIssueKind = (typeof ISSUE_KINDS)[number];
 /**

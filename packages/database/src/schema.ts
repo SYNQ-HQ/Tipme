@@ -1,5 +1,9 @@
 import {
   BUSINESS_NOTE_TAGS,
+  GIVING_AUDIT_ACTIONS,
+  GIVING_ICONS,
+  GIVING_ORG_TYPES,
+  GIVING_ROLES,
   BUSINESS_NOTIFICATION_KINDS,
   ISSUE_KINDS,
   ISSUE_OUTCOMES,
@@ -4622,5 +4626,487 @@ export const providerSplitChecks = pgTable(
       table.businessId,
       table.checkedAt.desc(),
     ),
+  ],
+);
+
+// ---- TipMe Giving (phase 1; spec 2026-11-23-tipme-giving-design.md) ----
+
+/** Organisation slugs are the Business charset, 3-40; branch and category slugs are 1-30 (G-R4, provisional). */
+const GIVING_ORG_SLUG_RE = `'^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$'`;
+const GIVING_SLUG_RE = BUSINESS_SLUG_RE(30);
+export const GIVING_VERIFICATION_ROW_STATES = [
+  'draft',
+  'submitted',
+  'more_needed',
+  'approved',
+] as const;
+
+/** A church, mosque or charity that receives gifts. Verified by TipMe staff before its page goes live. */
+export const givingOrganisations = pgTable(
+  'giving_organisations',
+  {
+    id: uuid('id').primaryKey(),
+    // Locked once verified: printed codes are never reprinted.
+    slug: text('slug').notNull().unique(),
+    name: text('name').notNull(),
+    type: text('type').notNull(),
+    description: text('description'),
+    contactName: text('contact_name').notNull(),
+    contactEmail: text('contact_email').notNull(),
+    contactPhone: text('contact_phone'),
+    country: text('country').notNull().default('NG'),
+    status: text('status').notNull().default('pending'),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    verifiedBy: uuid('verified_by').references(() => users.id),
+    suspendedAt: timestamp('suspended_at', { withTimezone: true }),
+    suspendedReason: text('suspended_reason'),
+    logoPath: text('logo_path'),
+    logoVersion: integer('logo_version').notNull().default(0),
+    coverPath: text('cover_path'),
+    coverVersion: integer('cover_version').notNull().default(0),
+    plan: text('plan').notNull().default('free'),
+    proLapsedAt: timestamp('pro_lapsed_at', { withTimezone: true }),
+    branchesOn: boolean('branches_on').notNull().default(false),
+    askName: boolean('ask_name').notNull().default(false),
+    otherAsksPurpose: boolean('other_asks_purpose').notNull().default(false),
+    quickPicksMinor: bigint('quick_picks_minor', { mode: 'bigint' })
+      .array()
+      .notNull(),
+    studioStyle: text('studio_style').notNull().default('classic'),
+    studioAccent: text('studio_accent'),
+    weeklySummary: boolean('weekly_summary').notNull().default(false),
+    // When Pro lapses, the categories (and the admin) the organisation chose to keep.
+    lapseKeepCategoryIds: uuid('lapse_keep_category_ids').array(),
+    lapseKeepAdminId: uuid('lapse_keep_admin_id'),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'giving_organisations_slug',
+      sql`slug ~ ${sql.raw(GIVING_ORG_SLUG_RE)}`,
+    ),
+    check('giving_organisations_name', sql`char_length(name) BETWEEN 1 AND 80`),
+    check(
+      'giving_organisations_type',
+      sql`type IN (${quotedList(GIVING_ORG_TYPES)})`,
+    ),
+    check(
+      'giving_organisations_description',
+      sql`description IS NULL OR char_length(description) <= 500`,
+    ),
+    check(
+      'giving_organisations_contact',
+      sql`char_length(contact_name) BETWEEN 1 AND 80 AND char_length(contact_email) BETWEEN 3 AND 254 AND (contact_phone IS NULL OR char_length(contact_phone) <= 32)`,
+    ),
+    check('giving_organisations_country', sql`country = 'NG'`),
+    check(
+      'giving_organisations_status',
+      sql`status IN ('pending', 'verified', 'suspended')`,
+    ),
+    check(
+      'giving_organisations_suspended',
+      sql`(status = 'suspended') = (suspended_at IS NOT NULL) AND (suspended_at IS NULL OR suspended_reason IS NOT NULL)`,
+    ),
+    // A suspended organisation was verified first.
+    check(
+      'giving_organisations_verified',
+      sql`status = 'pending' OR verified_at IS NOT NULL`,
+    ),
+    check('giving_organisations_plan', sql`plan IN ('free', 'pro')`),
+    check(
+      'giving_organisations_quick_picks',
+      sql`cardinality(quick_picks_minor) = 3`,
+    ),
+    index('giving_organisations_created_by').on(table.createdBy),
+    index('giving_organisations_status_created').on(
+      table.status,
+      table.createdAt,
+    ),
+  ],
+);
+
+/** An organisation's logo or cover: one of each, in Postgres or in R2 (exactly one place), like `business_logos`. */
+export const givingImages = pgTable(
+  'giving_images',
+  {
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => givingOrganisations.id),
+    kind: text('kind').notNull(),
+    version: integer('version').notNull(),
+    bytes: bytea('bytes'),
+    objectKey: text('object_key'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.organisationId, table.kind] }),
+    check('giving_images_kind', sql`kind IN ('logo', 'cover')`),
+    check(
+      'giving_images_one_place',
+      sql`(bytes IS NULL) <> (object_key IS NULL)`,
+    ),
+  ],
+);
+
+export const givingBranches = pgTable(
+  'giving_branches',
+  {
+    id: uuid('id').primaryKey(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => givingOrganisations.id),
+    slug: text('slug').notNull(),
+    name: text('name').notNull(),
+    city: text('city').notNull(),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check('giving_branches_slug', sql`slug ~ ${sql.raw(GIVING_SLUG_RE)}`),
+    check('giving_branches_name', sql`char_length(name) BETWEEN 1 AND 60`),
+    check('giving_branches_city', sql`char_length(city) BETWEEN 1 AND 60`),
+    unique('giving_branches_slug_unique').on(table.organisationId, table.slug),
+    index('giving_branches_organisation').on(table.organisationId),
+  ],
+);
+
+export const givingCategories = pgTable(
+  'giving_categories',
+  {
+    id: uuid('id').primaryKey(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => givingOrganisations.id),
+    // Null for an organisation-wide category; set for a branch-only one.
+    branchId: uuid('branch_id').references(() => givingBranches.id),
+    slug: text('slug').notNull(),
+    name: text('name').notNull(),
+    icon: text('icon').notNull(),
+    position: integer('position').notNull(),
+    hidden: boolean('hidden').notNull().default(false),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    // Archived by a Pro lapse (not by an admin), so a renewal can bring it back.
+    lapseArchivedAt: timestamp('lapse_archived_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check('giving_categories_slug', sql`slug ~ ${sql.raw(GIVING_SLUG_RE)}`),
+    check('giving_categories_name', sql`char_length(name) BETWEEN 1 AND 40`),
+    check('giving_categories_icon', sql`icon IN (${quotedList(GIVING_ICONS)})`),
+    unique('giving_categories_slug_unique').on(
+      table.organisationId,
+      table.slug,
+    ),
+    index('giving_categories_organisation').on(
+      table.organisationId,
+      table.position,
+    ),
+  ],
+);
+
+/**
+ * One slug namespace per organisation (spec §6.1): a branch or a category owns a slug, never both,
+ * so `/give/<org>/<slug>` is never ambiguous. The operations write a row here with each one.
+ */
+export const givingSlugs = pgTable(
+  'giving_slugs',
+  {
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => givingOrganisations.id),
+    slug: text('slug').notNull(),
+    branchId: uuid('branch_id').references(() => givingBranches.id),
+    categoryId: uuid('category_id').references(() => givingCategories.id),
+  },
+  (table) => [
+    primaryKey({ columns: [table.organisationId, table.slug] }),
+    check('giving_slugs_slug', sql`slug ~ ${sql.raw(GIVING_SLUG_RE)}`),
+    check(
+      'giving_slugs_one_target',
+      sql`(branch_id IS NULL) <> (category_id IS NULL)`,
+    ),
+    uniqueIndex('giving_slugs_branch')
+      .on(table.branchId)
+      .where(sql`branch_id IS NOT NULL`),
+    uniqueIndex('giving_slugs_category')
+      .on(table.categoryId)
+      .where(sql`category_id IS NOT NULL`),
+  ],
+);
+
+export const givingAdmins = pgTable(
+  'giving_admins',
+  {
+    id: uuid('id').primaryKey(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => givingOrganisations.id),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    role: text('role').notNull(),
+    branchId: uuid('branch_id').references(() => givingBranches.id),
+    addedBy: uuid('added_by').references(() => users.id),
+    createdAt: createdAt(),
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+    // Set by a Pro lapse for an admin beyond the free limit; a renewal clears it.
+    lapseSuspendedAt: timestamp('lapse_suspended_at', { withTimezone: true }),
+  },
+  (table) => [
+    check('giving_admins_role', sql`role IN (${quotedList(GIVING_ROLES)})`),
+    check(
+      'giving_admins_branch',
+      sql`(role = 'branch_admin') = (branch_id IS NOT NULL)`,
+    ),
+    uniqueIndex('giving_admins_open')
+      .on(table.organisationId, table.userId)
+      .where(sql`removed_at IS NULL`),
+    uniqueIndex('giving_admins_one_owner')
+      .on(table.organisationId)
+      .where(sql`role = 'owner' AND removed_at IS NULL`),
+    index('giving_admins_user')
+      .on(table.userId)
+      .where(sql`removed_at IS NULL`),
+  ],
+);
+
+export const givingInvitations = pgTable(
+  'giving_invitations',
+  {
+    id: uuid('id').primaryKey(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => givingOrganisations.id),
+    role: text('role').notNull(),
+    branchId: uuid('branch_id').references(() => givingBranches.id),
+    target: text('target').notNull(),
+    emailLower: text('email_lower'),
+    codeSha256: text('code_sha256').notNull().unique(),
+    invitedBy: uuid('invited_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+    acceptedBy: uuid('accepted_by').references(() => users.id),
+    declinedAt: timestamp('declined_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (table) => [
+    // The owner is never invited: ownership is the founder's.
+    check(
+      'giving_invitations_role',
+      sql`role <> 'owner' AND role IN (${quotedList(GIVING_ROLES)}) AND (role = 'branch_admin') = (branch_id IS NOT NULL)`,
+    ),
+    check(
+      'giving_invitations_target',
+      sql`target IN ('email', 'link') AND (target = 'email') = (email_lower IS NOT NULL)`,
+    ),
+    check(
+      'giving_invitations_outcome',
+      sql`(accepted_at IS NOT NULL)::int + (declined_at IS NOT NULL)::int + (revoked_at IS NOT NULL)::int <= 1 AND (accepted_at IS NULL) = (accepted_by IS NULL)`,
+    ),
+    index('giving_invitations_organisation').on(
+      table.organisationId,
+      table.createdAt,
+    ),
+    index('giving_invitations_email')
+      .on(table.emailLower)
+      .where(sql`email_lower IS NOT NULL`),
+  ],
+);
+
+/** An organisation's verification submission (spec §6.2); a new one opens only after the last was approved. */
+export const givingVerifications = pgTable(
+  'giving_verifications',
+  {
+    id: uuid('id').primaryKey(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => givingOrganisations.id),
+    state: text('state').notNull(),
+    registeredName: text('registered_name'),
+    registrationNumber: text('registration_number'),
+    contactPerson: text('contact_person'),
+    authorityNote: text('authority_note'),
+    submittedBy: uuid('submitted_by').references(() => users.id),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }),
+    decidedBy: uuid('decided_by').references(() => users.id),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    staffNote: text('staff_note'),
+  },
+  (table) => [
+    check(
+      'giving_verifications_state',
+      sql`state IN (${quotedList(GIVING_VERIFICATION_ROW_STATES)})`,
+    ),
+    check(
+      'giving_verifications_authority_note',
+      sql`authority_note IS NULL OR char_length(authority_note) <= 500`,
+    ),
+    check(
+      'giving_verifications_staff_note',
+      sql`staff_note IS NULL OR char_length(staff_note) <= 500`,
+    ),
+    uniqueIndex('giving_verifications_open')
+      .on(table.organisationId)
+      .where(sql`state <> 'approved'`),
+    index('giving_verifications_state').on(table.state, table.submittedAt),
+  ],
+);
+
+/** A document attached to a verification: kept in Postgres or R2 (exactly one place), PDF or image, up to 5 MB. */
+export const givingDocuments = pgTable(
+  'giving_documents',
+  {
+    id: uuid('id').primaryKey(),
+    verificationId: uuid('verification_id')
+      .notNull()
+      .references(() => givingVerifications.id),
+    kind: text('kind').notNull(),
+    contentType: text('content_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    bytes: bytea('bytes'),
+    objectKey: text('object_key'),
+    uploadedBy: uuid('uploaded_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'giving_documents_kind',
+      sql`kind IN ('registration_certificate', 'proof_of_authority', 'other')`,
+    ),
+    check(
+      'giving_documents_content_type',
+      sql`content_type IN ('application/pdf', 'image/png', 'image/jpeg')`,
+    ),
+    check('giving_documents_size', sql`size_bytes BETWEEN 1 AND 5242880`),
+    check(
+      'giving_documents_one_place',
+      sql`(bytes IS NULL) <> (object_key IS NULL)`,
+    ),
+    index('giving_documents_verification').on(table.verificationId),
+  ],
+);
+
+export const givingGifts = pgTable(
+  'giving_gifts',
+  {
+    id: uuid('id').primaryKey(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => givingOrganisations.id),
+    branchId: uuid('branch_id').references(() => givingBranches.id),
+    categoryId: uuid('category_id')
+      .notNull()
+      .references(() => givingCategories.id),
+    reference: text('reference').notNull().unique(),
+    amountMinor: minor('amount_minor').notNull(),
+    currency: currency(),
+    status: text('status').notNull().default('pending'),
+    failure: text('failure'),
+    method: text('method'),
+    source: text('source').notNull(),
+    giverName: text('giver_name'),
+    note: text('note'),
+    purposeNote: text('purpose_note'),
+    receiptEmailSealed: text('receipt_email_sealed'),
+    receiptEmailHint: text('receipt_email_hint'),
+    shareContact: boolean('share_contact').notNull().default(false),
+    provider: text('provider').notNull(),
+    providerReference: text('provider_reference').unique(),
+    idempotencyKey: text('idempotency_key').notNull().unique(),
+    createdAt: createdAt(),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+  },
+  (table) => [
+    check('giving_gifts_amount', sql`amount_minor > 0`),
+    check('giving_gifts_currency', sql`currency = 'NGN'`),
+    check(
+      'giving_gifts_status',
+      sql`status IN ('pending', 'successful', 'failed', 'refunded')`,
+    ),
+    check(
+      'giving_gifts_failure',
+      sql`failure IS NULL OR failure IN ('not_paid', 'declined', 'amount_mismatch')`,
+    ),
+    check(
+      'giving_gifts_method',
+      sql`method IS NULL OR method IN ('card', 'bank_transfer')`,
+    ),
+    check('giving_gifts_source', sql`source IN ('qr', 'link')`),
+    check(
+      'giving_gifts_words',
+      sql`(giver_name IS NULL OR char_length(giver_name) <= 60) AND (note IS NULL OR char_length(note) <= 140) AND (purpose_note IS NULL OR char_length(purpose_note) <= 80)`,
+    ),
+    index('giving_gifts_organisation_created').on(
+      table.organisationId,
+      table.createdAt.desc(),
+    ),
+    index('giving_gifts_branch_created').on(
+      table.organisationId,
+      table.branchId,
+      table.createdAt.desc(),
+    ),
+    index('giving_gifts_status_created').on(table.status, table.createdAt),
+  ],
+);
+
+/** Who changed what on an organisation. Null actor = TipMe staff or the system. */
+export const givingAuditEvents = pgTable(
+  'giving_audit_events',
+  {
+    id: uuid('id').primaryKey(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => givingOrganisations.id),
+    actorUserId: uuid('actor_user_id').references(() => users.id),
+    action: text('action').notNull(),
+    subjectId: text('subject_id'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'giving_audit_events_action',
+      sql`action IN (${quotedList(GIVING_AUDIT_ACTIONS)})`,
+    ),
+    index('giving_audit_events_organisation_created').on(
+      table.organisationId,
+      table.createdAt.desc(),
+    ),
+  ],
+);
+
+/**
+ * Giving's ops settings, append-only like `plan_fee_rates`: the row in force is the latest whose
+ * `effective_from` has passed; with no row the coded defaults apply (`givingSettingsInForce`, T5).
+ */
+export const givingSettings = pgTable(
+  'giving_settings',
+  {
+    id: uuid('id').primaryKey(),
+    graceDays: integer('grace_days').notNull(),
+    maxGiftMinor: minor('max_gift_minor'),
+    requiredDocuments: text('required_documents').array().notNull(),
+    effectiveFrom: timestamp('effective_from', {
+      withTimezone: true,
+    }).notNull(),
+    setBy: uuid('set_by').references(() => users.id),
+    reason: text('reason').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check('giving_settings_grace_days', sql`grace_days BETWEEN 1 AND 60`),
+    check(
+      'giving_settings_max_gift',
+      sql`max_gift_minor IS NULL OR max_gift_minor > 0`,
+    ),
+    check('giving_settings_reason', sql`char_length(reason) > 0`),
+    index('giving_settings_effective_from').on(table.effectiveFrom),
   ],
 );
