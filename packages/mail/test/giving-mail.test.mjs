@@ -28,7 +28,7 @@ test('the invitation names the organisation and the role, links by fragment only
   ]) {
     const out = renderMail(
       'giving_admin_invitation',
-      { organisationName: 'Grace Assembly', roleWords, link },
+      { organisationName: 'Grace Assembly', roleWords, link, validDays: 7 },
       ctx,
     );
     assert.match(out.subject, /Grace Assembly/);
@@ -66,6 +66,7 @@ test('only a join link on /dashboard/giving and a known role are accepted', () =
     organisationName: 'Grace Assembly',
     roleWords: 'a Viewer',
     link,
+    validDays: 7,
   };
   for (const bad of [
     {
@@ -78,6 +79,33 @@ test('only a join link on /dashboard/giving and a known role are accepted', () =
     { ...ok, roleWords: 'the owner' },
     { ...ok, organisationName: '' },
     { ...ok, extra: 'x' },
+    { ...ok, validDays: 0 },
+    { ...ok, validDays: 1.5 },
   ])
     assert.throws(() => renderMail('giving_admin_invitation', bad, ctx));
+});
+
+test('the days the link works come from the data (INVITATION_DAYS), not the template', () => {
+  const out = renderMail(
+    'giving_admin_invitation',
+    {
+      organisationName: 'Grace Assembly',
+      roleWords: 'a Viewer',
+      link,
+      validDays: 3,
+    },
+    ctx,
+  );
+  assert.match(out.text, /This link works once, for 3 days\./);
+  const one = renderMail(
+    'giving_admin_invitation',
+    {
+      organisationName: 'Grace Assembly',
+      roleWords: 'a Viewer',
+      link,
+      validDays: 1,
+    },
+    ctx,
+  );
+  assert.match(one.text, /This link works once, for 1 day\./);
 });

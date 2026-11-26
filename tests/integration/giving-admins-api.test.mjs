@@ -367,3 +367,47 @@ test('contact details: the owner sees them, a Viewer gets null', async () => {
   assert.equal(viewer.status, 200);
   assert.equal(viewer.body.data.contact, null);
 });
+
+test('a suspended organisation: inviting is 403 GIVING_ORGANISATION_SUSPENDED; an open code reads as invalid, in Giving’s words', async () => {
+  const id = await register();
+  const created = await call('POST', `${base(id)}/invitations`, {
+    cookie: ada.cookie,
+    body: { role: 'hq_admin', target: { kind: 'link' } },
+  });
+  await database.pool.query(
+    `UPDATE giving_organisations SET status = 'suspended', verified_at = now(), suspended_at = now(), suspended_reason = 'Test suspension' WHERE id = $1`,
+    [id],
+  );
+  const refused = await call('POST', `${base(id)}/invitations`, {
+    cookie: ada.cookie,
+    body: {
+      role: 'hq_admin',
+      target: { kind: 'email', email: 'a@example.com' },
+    },
+  });
+  assert.equal(refused.status, 403);
+  assert.equal(refused.body.error.code, 'GIVING_ORGANISATION_SUSPENDED');
+  assert.ok(refused.body.error.message.length > 0);
+  const accept = await call('POST', '/v1/me/giving/invitations/accept', {
+    cookie: tobi.cookie,
+    body: { code: codeOf(created.body.data.link) },
+  });
+  assert.equal(accept.status, 404);
+  assert.equal(accept.body.error.code, 'INVITATION_INVALID');
+  // The reused answers name no business or location.
+  assert.doesNotMatch(accept.body.error.message, /business|location/i);
+  await database.pool.query(
+    `UPDATE giving_organisations SET status = 'verified', suspended_at = NULL, suspended_reason = NULL WHERE id = $1`,
+    [id],
+  );
+  await call('POST', '/v1/me/giving/invitations/accept', {
+    cookie: tobi.cookie,
+    body: { code: codeOf(created.body.data.link) },
+  });
+  const again = await call('POST', '/v1/me/giving/invitations/accept', {
+    cookie: tobi.cookie,
+    body: { code: codeOf(created.body.data.link) },
+  });
+  assert.equal(again.body.error.code, 'ALREADY_A_MEMBER');
+  assert.doesNotMatch(again.body.error.message, /business|location|team/i);
+});

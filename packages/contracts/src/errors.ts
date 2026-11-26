@@ -214,6 +214,7 @@ export const apiErrorCodes = [
   'GIVING_ADMIN_LIMIT',
   'GIVING_PRO_REQUIRED',
   'GIVING_OWNER_REQUIRED',
+  'GIVING_ORGANISATION_SUSPENDED',
   'INTERNAL_ERROR',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];

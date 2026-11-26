@@ -38,12 +38,15 @@ export const givingAdminInvitation = defineMailType({
       organisationName: z.string().min(1).max(80),
       roleWords: z.enum(ROLE_WORDS),
       link: z.string().regex(/^\/dashboard\/giving#join=[A-Z2-7]{16}$/),
+      // INVITATION_DAYS (@tipme/domain, which this package doesn't depend on), queued with the mail.
+      validDays: z.number().int().min(1).max(30),
     })
     .strict(),
   sample: {
     organisationName: 'Grace Assembly',
     roleWords: 'an HQ admin' as const,
     link: '/dashboard/giving#join=SAMPLEC2DEFGHJKM',
+    validDays: 7,
   },
   render: (data, ctx) =>
     letter(
@@ -64,7 +67,7 @@ export const givingAdminInvitation = defineMailType({
           },
           {
             kind: 'text',
-            text: 'This link works once, for 7 days. Sign in with this email address to accept or decline. If you weren’t expecting it, you can ignore this email.',
+            text: `This link works once, for ${data.validDays} ${data.validDays === 1 ? 'day' : 'days'}. Sign in with this email address to accept or decline. If you weren’t expecting it, you can ignore this email.`,
           },
         ],
         reason:

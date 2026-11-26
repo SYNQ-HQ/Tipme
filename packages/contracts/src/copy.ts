@@ -165,6 +165,8 @@ export const GIVING_COPY = {
     adminLimit:
       'Your organisation has all the admins its plan allows. Remove one, or withdraw an invitation, first.',
     proRequired: 'This is part of Giving Pro.',
+    organisationSuspended:
+      'TipMe has paused this organisation, so it can’t invite anyone for now. Contact TipMe.',
     ownerRequired:
       'The owner can’t be removed: every organisation keeps its owner.',
   },

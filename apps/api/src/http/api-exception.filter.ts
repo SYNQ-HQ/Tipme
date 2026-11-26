@@ -56,6 +56,7 @@ const messages: Record<ApiErrorCode, string> = {
   GIVING_ADMIN_LIMIT: GIVING_COPY.errors.adminLimit,
   GIVING_PRO_REQUIRED: GIVING_COPY.errors.proRequired,
   GIVING_OWNER_REQUIRED: GIVING_COPY.errors.ownerRequired,
+  GIVING_ORGANISATION_SUSPENDED: GIVING_COPY.errors.organisationSuspended,
   EARNINGS_PRO_REQUIRED:
     'Past periods, your average tip, best day and notes are part of TipMe Pro.',
   RECAP_PRO_REQUIRED: 'The monthly recap is part of TipMe Pro.',
@@ -88,12 +89,13 @@ const messages: Record<ApiErrorCode, string> = {
   BUSINESS_NAME_LOCKED:
     'Your name was checked by TipMe. To change it, contact TipMe.',
   OWNER_REQUIRED: 'Only an owner of this business can do that.',
+  // Shared by Business and Giving, so it names neither (each web screen shows its own words).
   INVITATION_INVALID:
-    'That invitation isn’t valid any more. Ask the business for a new one.',
+    'That invitation isn’t valid any more. Ask whoever invited you for a new one.',
   INVITATIONS_BLOCKED:
     'This person isn’t taking invitations from your business.',
   INVITEE_UNAVAILABLE: 'No TipMe page can be invited with that username.',
-  ALREADY_A_MEMBER: 'You’re already on the team at this location.',
+  ALREADY_A_MEMBER: 'You’ve already joined.',
   MEMBER_NOT_TIPPABLE: 'Your TipMe page needs to be live first.',
   NOTE_NOT_OPEN: 'A note can’t be added to this tip.',
   BUSINESS_LAST_OWNER:
@@ -582,6 +584,11 @@ const operationErrors: Partial<
   GIVING_ADMIN_LIMIT: { status: 409, code: 'GIVING_ADMIN_LIMIT' },
   GIVING_PRO_REQUIRED: { status: 409, code: 'GIVING_PRO_REQUIRED' },
   GIVING_OWNER_REQUIRED: { status: 409, code: 'GIVING_OWNER_REQUIRED' },
+  // As BUSINESS_NOT_VERIFIED for a suspended business: TipMe's pause, not the caller's input.
+  GIVING_ORGANISATION_SUSPENDED: {
+    status: 403,
+    code: 'GIVING_ORGANISATION_SUSPENDED',
+  },
   // A closed branch, or branches not in force (Pro with branches on).
   GIVING_BRANCH_UNAVAILABLE: {
     status: 400,

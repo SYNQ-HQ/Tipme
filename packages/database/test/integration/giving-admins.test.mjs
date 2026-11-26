@@ -604,6 +604,8 @@ test('giving admins and invitations', async (t) => {
       const data = JSON.parse(openSecret(sealing.key, mail.data_sealed));
       assert.equal(data.organisationName, 'Grace Assembly');
       assert.equal(data.roleWords, 'an HQ admin');
+      // INVITATION_DAYS (@tipme/domain), not words fixed in the template.
+      assert.equal(data.validDays, 7);
       assert.match(data.link, /^\/dashboard\/giving#join=[A-Z2-7]{16}$/);
       const code = codeOf(data.link);
       const [row] = await q(
@@ -880,6 +882,143 @@ test('giving admins and invitations', async (t) => {
           null,
           role,
         );
+    },
+  );
+
+  await t.test(
+    'a suspended organisation invites nobody, and its open invitations can’t be answered; revoke and remove still work',
+    async () => {
+      const id = await setUp();
+      await makePro(id);
+      const hqSeat = await addAdmin(id, await person(), 'hq_admin');
+      const open = await inviteGivingAdmin(
+        database.db,
+        sealing,
+        ADA.userId,
+        id,
+        byLink('viewer'),
+      );
+      const other = await inviteGivingAdmin(
+        database.db,
+        sealing,
+        ADA.userId,
+        id,
+        byLink('finance'),
+      );
+      await q(
+        `UPDATE giving_organisations SET status = 'suspended', verified_at = now(), suspended_at = now(), suspended_reason = 'Test suspension' WHERE id = $1`,
+        [id],
+      );
+      assert.equal(
+        await errorOf(
+          inviteGivingAdmin(database.db, sealing, ADA.userId, id, byLink()),
+        ),
+        'GIVING_ORGANISATION_SUSPENDED',
+      );
+      for (const answer of [acceptGivingInvitation, declineGivingInvitation])
+        assert.equal(
+          await errorOf(answer(database.db, TOBI.userId, codeOf(open.link))),
+          'INVITATION_INVALID',
+        );
+      await revokeGivingInvitation(
+        database.db,
+        ADA.userId,
+        id,
+        other.invitationId,
+      );
+      await removeGivingAdmin(database.db, ADA.userId, id, hqSeat);
+      // Restored, the open invitation works again.
+      await q(
+        `UPDATE giving_organisations SET status = 'verified', suspended_at = NULL, suspended_reason = NULL WHERE id = $1`,
+        [id],
+      );
+      await acceptGivingInvitation(database.db, TOBI.userId, codeOf(open.link));
+    },
+  );
+
+  await t.test(
+    'a removed admin reopening the link they joined with gets INVITATION_INVALID, not ALREADY_A_MEMBER',
+    async () => {
+      const id = await setUp();
+      const { link } = await inviteGivingAdmin(
+        database.db,
+        sealing,
+        ADA.userId,
+        id,
+        byLink(),
+      );
+      await acceptGivingInvitation(database.db, TOBI.userId, codeOf(link));
+      const [seat] = await q(
+        `SELECT id FROM giving_admins WHERE user_id = $1 AND organisation_id = $2`,
+        [TOBI.userId, id],
+      );
+      await removeGivingAdmin(database.db, ADA.userId, id, seat.id);
+      assert.equal(
+        await errorOf(
+          acceptGivingInvitation(database.db, TOBI.userId, codeOf(link)),
+        ),
+        'INVITATION_INVALID',
+      );
+    },
+  );
+
+  await t.test(
+    'removing an HQ admin withdraws the open invitations they sent; others’ stay open',
+    async () => {
+      const id = await setUp();
+      await makePro(id);
+      const hq = await person();
+      const hqSeat = await addAdmin(id, hq, 'hq_admin');
+      const theirs = await inviteGivingAdmin(
+        database.db,
+        sealing,
+        hq,
+        id,
+        byLink('viewer'),
+      );
+      const theirEmail = await inviteGivingAdmin(database.db, sealing, hq, id, {
+        role: 'finance',
+        target: { kind: 'email', email: 'later@example.com' },
+      });
+      const owners = await inviteGivingAdmin(
+        database.db,
+        sealing,
+        ADA.userId,
+        id,
+        byLink('viewer'),
+      );
+      // Already answered: left as it was.
+      const answered = await inviteGivingAdmin(
+        database.db,
+        sealing,
+        hq,
+        id,
+        byLink('viewer'),
+      );
+      await declineGivingInvitation(
+        database.db,
+        TOBI.userId,
+        codeOf(answered.link),
+      );
+      await removeGivingAdmin(database.db, ADA.userId, id, hqSeat);
+      const states = Object.fromEntries(
+        (await listGivingInvitations(database.db, ADA.userId, id)).map((i) => [
+          i.id,
+          i.state,
+        ]),
+      );
+      assert.deepEqual(states, {
+        [theirs.invitationId]: 'revoked',
+        [theirEmail.invitationId]: 'revoked',
+        [owners.invitationId]: 'open',
+        [answered.invitationId]: 'declined',
+      });
+      assert.equal(
+        await errorOf(
+          acceptGivingInvitation(database.db, TOBI.userId, codeOf(theirs.link)),
+        ),
+        'INVITATION_INVALID',
+      );
     },
   );
 });

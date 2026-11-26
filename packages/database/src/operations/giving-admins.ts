@@ -52,6 +52,7 @@ type LockedOrganisation = {
   name: string;
   plan: Plan;
   branchesOn: boolean;
+  suspended: boolean;
 };
 
 async function lockOrganisation(
@@ -62,8 +63,9 @@ async function lockOrganisation(
     name: string;
     plan: string;
     branches_on: boolean;
+    status: string;
   }>(sql`
-    SELECT name, plan, branches_on FROM giving_organisations
+    SELECT name, plan, branches_on, status FROM giving_organisations
      WHERE id = ${organisationId} FOR UPDATE`);
   const row = result.rows[0];
   if (!row) throw new OperationError('NOT_A_GIVING_ADMIN');
@@ -71,6 +73,7 @@ async function lockOrganisation(
     name: row.name,
     plan: row.plan as Plan,
     branchesOn: row.branches_on,
+    suspended: row.status === 'suspended',
   };
 }
 
@@ -163,6 +166,9 @@ export function inviteGivingAdmin(
   return guarded(() =>
     db.transaction(async (tx) => {
       const organisation = await lockAsManager(tx, userId, organisationId);
+      // An organisation TipMe paused invites nobody until it is restored (as Business does).
+      if (organisation.suspended)
+        throw new OperationError('GIVING_ORGANISATION_SUSPENDED');
       const role = input.role as GivingRole;
       // The contract checks this too; the database's check would answer a 500.
       if ((role === 'branch_admin') !== (input.branchId !== undefined))
@@ -233,6 +239,7 @@ export function inviteGivingAdmin(
             roleWords:
               GIVING_ROLE_WORDS[role as keyof typeof GIVING_ROLE_WORDS],
             link: givingJoinLink(code),
+            validDays: INVITATION_DAYS,
           },
           dedupeKey: `giving_admin_invitation.${id}`,
           expiresAt,
@@ -305,16 +312,25 @@ export function acceptGivingInvitation(
   return guarded(() =>
     db.transaction(async (tx) => {
       const { row, organisation } = await lockByCode(tx, userId, code, now);
-      if (row.accepted_by === userId)
-        throw new OperationError('ALREADY_A_MEMBER');
-      if (!row.open || !row.addressed)
+      // A paused organisation's invitations can't be answered until it is restored.
+      if (organisation.suspended)
         throw new OperationError('INVITATION_INVALID');
+      const seated =
+        (
+          await tx.execute(sql`
+            SELECT 1 FROM giving_admins
+             WHERE organisation_id = ${row.organisation_id} AND user_id = ${userId}
+               AND removed_at IS NULL`)
+        ).rows.length > 0;
+      if (!row.open || !row.addressed) {
+        // Only the person who used this code, still seated (a second tap, a parallel accept), is
+        // told they're in; a removed admin reopening it gets the one answer for a used code.
+        if (row.accepted_by === userId && seated)
+          throw new OperationError('ALREADY_A_MEMBER');
+        throw new OperationError('INVITATION_INVALID');
+      }
       const role = row.role as GivingRole;
-      const seated = await tx.execute(sql`
-        SELECT 1 FROM giving_admins
-         WHERE organisation_id = ${row.organisation_id} AND user_id = ${userId}
-           AND removed_at IS NULL`);
-      if (seated.rows.length > 0) throw new OperationError('ALREADY_A_MEMBER');
+      if (seated) throw new OperationError('ALREADY_A_MEMBER');
       await assertCanAddGivingAdmin(
         tx,
         row.organisation_id,
@@ -362,8 +378,8 @@ export function declineGivingInvitation(
 ): Promise<void> {
   return guarded(() =>
     db.transaction(async (tx) => {
-      const { row } = await lockByCode(tx, userId, code, now);
-      if (!row.open || !row.addressed)
+      const { row, organisation } = await lockByCode(tx, userId, code, now);
+      if (organisation.suspended || !row.open || !row.addressed)
         throw new OperationError('INVITATION_INVALID');
       await tx.execute(sql`
         UPDATE giving_invitations SET declined_at = ${now} WHERE id = ${row.id}`);
@@ -500,7 +516,9 @@ export function listGivingInvitations(
 
 /**
  * The owner or an HQ admin ends someone's seat. The owner's seat never ends this way
- * (GIVING_OWNER_REQUIRED). The row is kept with `removed_at`, and `admin.remove` is written.
+ * (GIVING_OWNER_REQUIRED). The row is kept with `removed_at`, and `admin.remove` is written. The
+ * open invitations the person sent are withdrawn with it: someone who lost access shouldn't still
+ * be bringing people in, and each would keep holding a seat.
  */
 export function removeGivingAdmin(
   db: Database,
@@ -513,8 +531,8 @@ export function removeGivingAdmin(
     db.transaction(async (tx) => {
       await lockAsManager(tx, userId, organisationId);
       if (!UUID.test(adminId)) throw new OperationError('NOT_A_GIVING_ADMIN');
-      const result = await tx.execute<{ role: string }>(sql`
-        SELECT role FROM giving_admins
+      const result = await tx.execute<{ role: string; user_id: string }>(sql`
+        SELECT role, user_id FROM giving_admins
          WHERE id = ${adminId} AND organisation_id = ${organisationId}
            AND removed_at IS NULL
            FOR UPDATE`);
@@ -524,6 +542,11 @@ export function removeGivingAdmin(
         throw new OperationError('GIVING_OWNER_REQUIRED');
       await tx.execute(sql`
         UPDATE giving_admins SET removed_at = ${now} WHERE id = ${adminId}`);
+      await tx.execute(sql`
+        UPDATE giving_invitations SET revoked_at = ${now}
+         WHERE organisation_id = ${organisationId} AND invited_by = ${row.user_id}
+           AND accepted_at IS NULL AND declined_at IS NULL AND revoked_at IS NULL
+           AND expires_at > ${now}`);
       await recordGivingAudit(tx, {
         organisationId,
         actorUserId: userId,
