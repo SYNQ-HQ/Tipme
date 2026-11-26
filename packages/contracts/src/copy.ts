@@ -166,7 +166,7 @@ export const GIVING_COPY = {
       'Your organisation has all the admins its plan allows. Remove one, or withdraw an invitation, first.',
     proRequired: 'This is part of Giving Pro.',
     organisationSuspended:
-      'TipMe has paused this organisation, so it can’t invite anyone for now. Contact TipMe.',
+      'TipMe has paused this organisation, so nothing about it can change for now. Contact TipMe.',
     ownerRequired:
       'The owner can’t be removed: every organisation keeps its owner.',
     // Task 5: verification (spec §6.2). The last three are what TipMe staff read in ops.
@@ -179,5 +179,10 @@ export const GIVING_COPY = {
       'Your verification can’t change now: TipMe is checking it, or has already verified your organisation.',
     notWaiting: 'This organisation isn’t waiting for a decision.',
     notVerified: 'Only a verified organisation can be paused or restored.',
+    categoryLimit:
+      'Free keeps up to 6 categories showing. Hide or archive one first, or upgrade to Giving Pro.',
+    categoryHasGifts:
+      'This category has gifts, so it can’t be deleted. Archive it instead.',
+    categoryNotFound: 'That category does not exist.',
   },
 } as const;

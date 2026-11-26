@@ -107,6 +107,7 @@ export * from './operations/giving-admins.js';
 export * from './operations/giving-settings.js';
 export * from './operations/giving-verification.js';
 export * from './operations/giving-ops.js';
+export * from './operations/giving-categories.js';
 export * from './operations/covers.js';
 export * from './operations/page-moderation.js';
 export * from './operations/studio.js';

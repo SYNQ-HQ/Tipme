@@ -222,6 +222,10 @@ export const apiErrorCodes = [
   'GIVING_VERIFICATION_CLOSED',
   'GIVING_NOT_WAITING',
   'GIVING_NOT_VERIFIED',
+  // Task 6: categories (G-R16).
+  'GIVING_CATEGORY_LIMIT',
+  'GIVING_CATEGORY_HAS_GIFTS',
+  'GIVING_CATEGORY_NOT_FOUND',
   'INTERNAL_ERROR',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];

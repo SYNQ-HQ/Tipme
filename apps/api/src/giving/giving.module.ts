@@ -5,6 +5,7 @@ import { RateLimitGuard } from '../checkout/rate-limit.guard.js';
 import { MailModule } from '../mail/mail.module.js';
 import { ProfilesModule } from '../profiles/profiles.module.js';
 import { GivingAdminsController } from './giving-admins.controller.js';
+import { GivingCategoriesController } from './giving-categories.controller.js';
 import { GivingEnabledGuard } from './giving-enabled.guard.js';
 import { GivingImagesController } from './giving-images.controller.js';
 import { GivingManageController } from './giving-manage.controller.js';
@@ -25,6 +26,7 @@ import { GivingVerificationController } from './giving-verification.controller.j
     GivingImagesController,
     GivingAdminsController,
     GivingVerificationController,
+    GivingCategoriesController,
   ],
   providers: [GivingEnabledGuard, SessionGuard, CsrfGuard, RateLimitGuard],
   exports: [GivingEnabledGuard],

@@ -423,3 +423,76 @@ export const opsGivingRequestMoreSchema = z
   })
   .strict();
 export type OpsGivingRequestMore = z.infer<typeof opsGivingRequestMoreSchema>;
+
+// ---- Task 6: categories (spec §6.3, §6.4, §7.1) ----
+
+/**
+ * A category's address part, `/give/<organisation>/<slug>`: 1 to 30 long, the database's charset.
+ * One namespace with branches. Locked once the organisation is verified (ruling G-R9).
+ */
+export const givingCategorySlugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$/, {
+    message: '1 to 30 lower-case letters, numbers and hyphens inside.',
+  });
+
+/** A branch id makes the category branch-only (Pro, branches on); without it, it shows everywhere. */
+export const givingCategoryInputSchema = z
+  .object({
+    name: plain(40),
+    slug: givingCategorySlugSchema,
+    icon: z.enum(GIVING_ICONS),
+    branchId: z.uuid().optional(),
+  })
+  .strict();
+export type GivingCategoryInput = z.infer<typeof givingCategoryInputSchema>;
+
+/** Name, icon and hiding always change; the slug only before verification. Archiving is its own act. */
+export const givingCategoryUpdateSchema = z
+  .object({
+    name: plain(40).optional(),
+    slug: givingCategorySlugSchema.optional(),
+    icon: z.enum(GIVING_ICONS).optional(),
+    hidden: z.boolean().optional(),
+  })
+  .strict()
+  .refine(
+    (patch) => Object.values(patch).some((value) => value !== undefined),
+    {
+      message: 'Change at least one thing.',
+    },
+  );
+export type GivingCategoryUpdate = z.infer<typeof givingCategoryUpdateSchema>;
+
+/** The categories in their new order; the ones named swap among the places they hold. */
+export const givingCategoryReorderSchema = z
+  .object({ ids: z.array(z.uuid()).min(1).max(200) })
+  .strict()
+  .refine((body) => new Set(body.ids).size === body.ids.length, {
+    message: 'Each category once.',
+    path: ['ids'],
+  });
+export type GivingCategoryReorder = z.infer<typeof givingCategoryReorderSchema>;
+
+/** One category as the organisation's admins see it, hidden and archived ones included. */
+export interface GivingCategoryRow {
+  id: string;
+  slug: string;
+  name: string;
+  icon: GivingIcon;
+  position: number;
+  hidden: boolean;
+  /** Archived by an admin or by a Pro lapse; either way givers no longer see it. */
+  archived: boolean;
+  /** Set for a branch-only category. */
+  branchId?: string;
+}
+
+export const givingCategoryListQuerySchema = z
+  .object({ branchId: z.uuid().optional() })
+  .strict();
+export type GivingCategoryListQuery = z.infer<
+  typeof givingCategoryListQuerySchema
+>;

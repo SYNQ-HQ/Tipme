@@ -429,13 +429,9 @@ test('giving schema', async (t) => {
         ),
         /giving_slugs_branch_org/,
       );
-      await refused(
-        q(
-          `INSERT INTO giving_slugs (organisation_id, slug, category_id) VALUES ($1, 'tithe', $2)`,
-          [a, categoryB],
-        ),
-        /giving_slugs_category_org/,
-      );
+      // No key from giving_slugs to a category since migration 0131: after verification a deleted
+      // category's slug stays taken (ruling G-R31), so the row outlives its category. The
+      // operations (giving-categories.ts) always write the category's own organisation.
       await refused(
         admin(a, { role: 'branch_admin', branchId: branchB }),
         /giving_admins_branch_org/,
