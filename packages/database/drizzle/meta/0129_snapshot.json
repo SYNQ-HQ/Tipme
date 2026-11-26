@@ -1,5 +1,5 @@
 {
-  "id": "1ce0367b-a9be-4bd6-bb79-c4a50b58cbac",
+  "id": "b76609b9-5774-4a33-8b4c-897377aa88a6",
   "prevId": "59da6907-7ddc-425d-be98-e1f5629e2c57",
   "version": "7",
   "dialect": "postgresql",
@@ -4508,21 +4508,21 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "giving_admins_branch_id_giving_branches_id_fk": {
-          "name": "giving_admins_branch_id_giving_branches_id_fk",
-          "tableFrom": "giving_admins",
-          "tableTo": "giving_branches",
-          "columnsFrom": ["branch_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "giving_admins_added_by_users_id_fk": {
           "name": "giving_admins_added_by_users_id_fk",
           "tableFrom": "giving_admins",
           "tableTo": "users",
           "columnsFrom": ["added_by"],
           "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "giving_admins_branch_org": {
+          "name": "giving_admins_branch_org",
+          "tableFrom": "giving_admins",
+          "tableTo": "giving_branches",
+          "columnsFrom": ["branch_id", "organisation_id"],
+          "columnsTo": ["id", "organisation_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -4720,6 +4720,11 @@
           "name": "giving_branches_slug_unique",
           "nullsNotDistinct": false,
           "columns": ["organisation_id", "slug"]
+        },
+        "giving_branches_id_organisation": {
+          "name": "giving_branches_id_organisation",
+          "nullsNotDistinct": false,
+          "columns": ["id", "organisation_id"]
         }
       },
       "policies": {},
@@ -4845,12 +4850,12 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "giving_categories_branch_id_giving_branches_id_fk": {
-          "name": "giving_categories_branch_id_giving_branches_id_fk",
+        "giving_categories_branch_org": {
+          "name": "giving_categories_branch_org",
           "tableFrom": "giving_categories",
           "tableTo": "giving_branches",
-          "columnsFrom": ["branch_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": ["branch_id", "organisation_id"],
+          "columnsTo": ["id", "organisation_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -4861,6 +4866,11 @@
           "name": "giving_categories_slug_unique",
           "nullsNotDistinct": false,
           "columns": ["organisation_id", "slug"]
+        },
+        "giving_categories_id_organisation": {
+          "name": "giving_categories_id_organisation",
+          "nullsNotDistinct": false,
+          "columns": ["id", "organisation_id"]
         }
       },
       "policies": {},
@@ -5221,21 +5231,21 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "giving_gifts_branch_id_giving_branches_id_fk": {
-          "name": "giving_gifts_branch_id_giving_branches_id_fk",
+        "giving_gifts_branch_org": {
+          "name": "giving_gifts_branch_org",
           "tableFrom": "giving_gifts",
           "tableTo": "giving_branches",
-          "columnsFrom": ["branch_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": ["branch_id", "organisation_id"],
+          "columnsTo": ["id", "organisation_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "giving_gifts_category_id_giving_categories_id_fk": {
-          "name": "giving_gifts_category_id_giving_categories_id_fk",
+        "giving_gifts_category_org": {
+          "name": "giving_gifts_category_org",
           "tableFrom": "giving_gifts",
           "tableTo": "giving_categories",
-          "columnsFrom": ["category_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": ["category_id", "organisation_id"],
+          "columnsTo": ["id", "organisation_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -5263,6 +5273,14 @@
         "giving_gifts_amount": {
           "name": "giving_gifts_amount",
           "value": "amount_minor > 0"
+        },
+        "giving_gifts_successful_verified": {
+          "name": "giving_gifts_successful_verified",
+          "value": "status <> 'successful' OR verified_at IS NOT NULL"
+        },
+        "giving_gifts_failure_when_failed": {
+          "name": "giving_gifts_failure_when_failed",
+          "value": "failure IS NULL OR status = 'failed'"
         },
         "giving_gifts_currency": {
           "name": "giving_gifts_currency",
@@ -5504,15 +5522,6 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "giving_invitations_branch_id_giving_branches_id_fk": {
-          "name": "giving_invitations_branch_id_giving_branches_id_fk",
-          "tableFrom": "giving_invitations",
-          "tableTo": "giving_branches",
-          "columnsFrom": ["branch_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "giving_invitations_invited_by_users_id_fk": {
           "name": "giving_invitations_invited_by_users_id_fk",
           "tableFrom": "giving_invitations",
@@ -5528,6 +5537,15 @@
           "tableTo": "users",
           "columnsFrom": ["accepted_by"],
           "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "giving_invitations_branch_org": {
+          "name": "giving_invitations_branch_org",
+          "tableFrom": "giving_invitations",
+          "tableTo": "giving_branches",
+          "columnsFrom": ["branch_id", "organisation_id"],
+          "columnsTo": ["id", "organisation_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -6048,21 +6066,21 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "giving_slugs_branch_id_giving_branches_id_fk": {
-          "name": "giving_slugs_branch_id_giving_branches_id_fk",
+        "giving_slugs_branch_org": {
+          "name": "giving_slugs_branch_org",
           "tableFrom": "giving_slugs",
           "tableTo": "giving_branches",
-          "columnsFrom": ["branch_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": ["branch_id", "organisation_id"],
+          "columnsTo": ["id", "organisation_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "giving_slugs_category_id_giving_categories_id_fk": {
-          "name": "giving_slugs_category_id_giving_categories_id_fk",
+        "giving_slugs_category_org": {
+          "name": "giving_slugs_category_org",
           "tableFrom": "giving_slugs",
           "tableTo": "giving_categories",
-          "columnsFrom": ["category_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": ["category_id", "organisation_id"],
+          "columnsTo": ["id", "organisation_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -6181,8 +6199,8 @@
           "method": "btree",
           "with": {}
         },
-        "giving_verifications_state": {
-          "name": "giving_verifications_state",
+        "giving_verifications_state_submitted": {
+          "name": "giving_verifications_state_submitted",
           "columns": [
             {
               "expression": "state",

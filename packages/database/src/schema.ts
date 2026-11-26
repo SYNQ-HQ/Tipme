@@ -33,6 +33,7 @@ import {
   char,
   check,
   customType,
+  foreignKey,
   date,
   doublePrecision,
   index,
@@ -4769,6 +4770,10 @@ export const givingBranches = pgTable(
     check('giving_branches_name', sql`char_length(name) BETWEEN 1 AND 60`),
     check('giving_branches_city', sql`char_length(city) BETWEEN 1 AND 60`),
     unique('giving_branches_slug_unique').on(table.organisationId, table.slug),
+    unique('giving_branches_id_organisation').on(
+      table.id,
+      table.organisationId,
+    ),
     index('giving_branches_organisation').on(table.organisationId),
   ],
 );
@@ -4781,7 +4786,7 @@ export const givingCategories = pgTable(
       .notNull()
       .references(() => givingOrganisations.id),
     // Null for an organisation-wide category; set for a branch-only one.
-    branchId: uuid('branch_id').references(() => givingBranches.id),
+    branchId: uuid('branch_id'),
     slug: text('slug').notNull(),
     name: text('name').notNull(),
     icon: text('icon').notNull(),
@@ -4800,6 +4805,15 @@ export const givingCategories = pgTable(
       table.organisationId,
       table.slug,
     ),
+    unique('giving_categories_id_organisation').on(
+      table.id,
+      table.organisationId,
+    ),
+    foreignKey({
+      name: 'giving_categories_branch_org',
+      columns: [table.branchId, table.organisationId],
+      foreignColumns: [givingBranches.id, givingBranches.organisationId],
+    }),
     index('giving_categories_organisation').on(
       table.organisationId,
       table.position,
@@ -4818,12 +4832,22 @@ export const givingSlugs = pgTable(
       .notNull()
       .references(() => givingOrganisations.id),
     slug: text('slug').notNull(),
-    branchId: uuid('branch_id').references(() => givingBranches.id),
-    categoryId: uuid('category_id').references(() => givingCategories.id),
+    branchId: uuid('branch_id'),
+    categoryId: uuid('category_id'),
   },
   (table) => [
     primaryKey({ columns: [table.organisationId, table.slug] }),
     check('giving_slugs_slug', sql`slug ~ ${sql.raw(GIVING_SLUG_RE)}`),
+    foreignKey({
+      name: 'giving_slugs_branch_org',
+      columns: [table.branchId, table.organisationId],
+      foreignColumns: [givingBranches.id, givingBranches.organisationId],
+    }),
+    foreignKey({
+      name: 'giving_slugs_category_org',
+      columns: [table.categoryId, table.organisationId],
+      foreignColumns: [givingCategories.id, givingCategories.organisationId],
+    }),
     check(
       'giving_slugs_one_target',
       sql`(branch_id IS NULL) <> (category_id IS NULL)`,
@@ -4848,7 +4872,7 @@ export const givingAdmins = pgTable(
       .notNull()
       .references(() => users.id),
     role: text('role').notNull(),
-    branchId: uuid('branch_id').references(() => givingBranches.id),
+    branchId: uuid('branch_id'),
     addedBy: uuid('added_by').references(() => users.id),
     createdAt: createdAt(),
     removedAt: timestamp('removed_at', { withTimezone: true }),
@@ -4857,6 +4881,11 @@ export const givingAdmins = pgTable(
   },
   (table) => [
     check('giving_admins_role', sql`role IN (${quotedList(GIVING_ROLES)})`),
+    foreignKey({
+      name: 'giving_admins_branch_org',
+      columns: [table.branchId, table.organisationId],
+      foreignColumns: [givingBranches.id, givingBranches.organisationId],
+    }),
     check(
       'giving_admins_branch',
       sql`(role = 'branch_admin') = (branch_id IS NOT NULL)`,
@@ -4881,7 +4910,7 @@ export const givingInvitations = pgTable(
       .notNull()
       .references(() => givingOrganisations.id),
     role: text('role').notNull(),
-    branchId: uuid('branch_id').references(() => givingBranches.id),
+    branchId: uuid('branch_id'),
     target: text('target').notNull(),
     emailLower: text('email_lower'),
     codeSha256: text('code_sha256').notNull().unique(),
@@ -4896,6 +4925,11 @@ export const givingInvitations = pgTable(
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
   },
   (table) => [
+    foreignKey({
+      name: 'giving_invitations_branch_org',
+      columns: [table.branchId, table.organisationId],
+      foreignColumns: [givingBranches.id, givingBranches.organisationId],
+    }),
     // The owner is never invited: ownership is the founder's.
     check(
       'giving_invitations_role',
@@ -4954,7 +4988,10 @@ export const givingVerifications = pgTable(
     uniqueIndex('giving_verifications_open')
       .on(table.organisationId)
       .where(sql`state <> 'approved'`),
-    index('giving_verifications_state').on(table.state, table.submittedAt),
+    index('giving_verifications_state_submitted').on(
+      table.state,
+      table.submittedAt,
+    ),
   ],
 );
 
@@ -5001,10 +5038,8 @@ export const givingGifts = pgTable(
     organisationId: uuid('organisation_id')
       .notNull()
       .references(() => givingOrganisations.id),
-    branchId: uuid('branch_id').references(() => givingBranches.id),
-    categoryId: uuid('category_id')
-      .notNull()
-      .references(() => givingCategories.id),
+    branchId: uuid('branch_id'),
+    categoryId: uuid('category_id').notNull(),
     reference: text('reference').notNull().unique(),
     amountMinor: minor('amount_minor').notNull(),
     currency: currency(),
@@ -5026,6 +5061,24 @@ export const givingGifts = pgTable(
   },
   (table) => [
     check('giving_gifts_amount', sql`amount_minor > 0`),
+    foreignKey({
+      name: 'giving_gifts_branch_org',
+      columns: [table.branchId, table.organisationId],
+      foreignColumns: [givingBranches.id, givingBranches.organisationId],
+    }),
+    foreignKey({
+      name: 'giving_gifts_category_org',
+      columns: [table.categoryId, table.organisationId],
+      foreignColumns: [givingCategories.id, givingCategories.organisationId],
+    }),
+    check(
+      'giving_gifts_successful_verified',
+      sql`status <> 'successful' OR verified_at IS NOT NULL`,
+    ),
+    check(
+      'giving_gifts_failure_when_failed',
+      sql`failure IS NULL OR status = 'failed'`,
+    ),
     check('giving_gifts_currency', sql`currency = 'NGN'`),
     check(
       'giving_gifts_status',

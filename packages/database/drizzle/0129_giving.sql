@@ -31,6 +31,7 @@ CREATE TABLE "giving_branches" (
 	"closed_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "giving_branches_slug_unique" UNIQUE("organisation_id","slug"),
+	CONSTRAINT "giving_branches_id_organisation" UNIQUE("id","organisation_id"),
 	CONSTRAINT "giving_branches_slug" CHECK (slug ~ '^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$'),
 	CONSTRAINT "giving_branches_name" CHECK (char_length(name) BETWEEN 1 AND 60),
 	CONSTRAINT "giving_branches_city" CHECK (char_length(city) BETWEEN 1 AND 60)
@@ -49,6 +50,7 @@ CREATE TABLE "giving_categories" (
 	"lapse_archived_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "giving_categories_slug_unique" UNIQUE("organisation_id","slug"),
+	CONSTRAINT "giving_categories_id_organisation" UNIQUE("id","organisation_id"),
 	CONSTRAINT "giving_categories_slug" CHECK (slug ~ '^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$'),
 	CONSTRAINT "giving_categories_name" CHECK (char_length(name) BETWEEN 1 AND 40),
 	CONSTRAINT "giving_categories_icon" CHECK (icon IN ('coins', 'gift', 'sparkles', 'building', 'heart', 'dots', 'book', 'users', 'home', 'sun', 'star', 'leaf'))
@@ -97,6 +99,8 @@ CREATE TABLE "giving_gifts" (
 	CONSTRAINT "giving_gifts_provider_reference_unique" UNIQUE("provider_reference"),
 	CONSTRAINT "giving_gifts_idempotency_key_unique" UNIQUE("idempotency_key"),
 	CONSTRAINT "giving_gifts_amount" CHECK (amount_minor > 0),
+	CONSTRAINT "giving_gifts_successful_verified" CHECK (status <> 'successful' OR verified_at IS NOT NULL),
+	CONSTRAINT "giving_gifts_failure_when_failed" CHECK (failure IS NULL OR status = 'failed'),
 	CONSTRAINT "giving_gifts_currency" CHECK (currency = 'NGN'),
 	CONSTRAINT "giving_gifts_status" CHECK (status IN ('pending', 'successful', 'failed', 'refunded')),
 	CONSTRAINT "giving_gifts_failure" CHECK (failure IS NULL OR failure IN ('not_paid', 'declined', 'amount_mismatch')),
@@ -229,29 +233,29 @@ CREATE TABLE "giving_verifications" (
 ALTER TABLE "issues" DROP CONSTRAINT "issues_kind";--> statement-breakpoint
 ALTER TABLE "giving_admins" ADD CONSTRAINT "giving_admins_organisation_id_giving_organisations_id_fk" FOREIGN KEY ("organisation_id") REFERENCES "public"."giving_organisations"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "giving_admins" ADD CONSTRAINT "giving_admins_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "giving_admins" ADD CONSTRAINT "giving_admins_branch_id_giving_branches_id_fk" FOREIGN KEY ("branch_id") REFERENCES "public"."giving_branches"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "giving_admins" ADD CONSTRAINT "giving_admins_added_by_users_id_fk" FOREIGN KEY ("added_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "giving_admins" ADD CONSTRAINT "giving_admins_branch_org" FOREIGN KEY ("branch_id","organisation_id") REFERENCES "public"."giving_branches"("id","organisation_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "giving_audit_events" ADD CONSTRAINT "giving_audit_events_organisation_id_giving_organisations_id_fk" FOREIGN KEY ("organisation_id") REFERENCES "public"."giving_organisations"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "giving_audit_events" ADD CONSTRAINT "giving_audit_events_actor_user_id_users_id_fk" FOREIGN KEY ("actor_user_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "giving_branches" ADD CONSTRAINT "giving_branches_organisation_id_giving_organisations_id_fk" FOREIGN KEY ("organisation_id") REFERENCES "public"."giving_organisations"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "giving_categories" ADD CONSTRAINT "giving_categories_organisation_id_giving_organisations_id_fk" FOREIGN KEY ("organisation_id") REFERENCES "public"."giving_organisations"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "giving_categories" ADD CONSTRAINT "giving_categories_branch_id_giving_branches_id_fk" FOREIGN KEY ("branch_id") REFERENCES "public"."giving_branches"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "giving_categories" ADD CONSTRAINT "giving_categories_branch_org" FOREIGN KEY ("branch_id","organisation_id") REFERENCES "public"."giving_branches"("id","organisation_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "giving_documents" ADD CONSTRAINT "giving_documents_verification_id_giving_verifications_id_fk" FOREIGN KEY ("verification_id") REFERENCES "public"."giving_verifications"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "giving_documents" ADD CONSTRAINT "giving_documents_uploaded_by_users_id_fk" FOREIGN KEY ("uploaded_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "giving_gifts" ADD CONSTRAINT "giving_gifts_organisation_id_giving_organisations_id_fk" FOREIGN KEY ("organisation_id") REFERENCES "public"."giving_organisations"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "giving_gifts" ADD CONSTRAINT "giving_gifts_branch_id_giving_branches_id_fk" FOREIGN KEY ("branch_id") REFERENCES "public"."giving_branches"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "giving_gifts" ADD CONSTRAINT "giving_gifts_category_id_giving_categories_id_fk" FOREIGN KEY ("category_id") REFERENCES "public"."giving_categories"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "giving_gifts" ADD CONSTRAINT "giving_gifts_branch_org" FOREIGN KEY ("branch_id","organisation_id") REFERENCES "public"."giving_branches"("id","organisation_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "giving_gifts" ADD CONSTRAINT "giving_gifts_category_org" FOREIGN KEY ("category_id","organisation_id") REFERENCES "public"."giving_categories"("id","organisation_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "giving_images" ADD CONSTRAINT "giving_images_organisation_id_giving_organisations_id_fk" FOREIGN KEY ("organisation_id") REFERENCES "public"."giving_organisations"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "giving_invitations" ADD CONSTRAINT "giving_invitations_organisation_id_giving_organisations_id_fk" FOREIGN KEY ("organisation_id") REFERENCES "public"."giving_organisations"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "giving_invitations" ADD CONSTRAINT "giving_invitations_branch_id_giving_branches_id_fk" FOREIGN KEY ("branch_id") REFERENCES "public"."giving_branches"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "giving_invitations" ADD CONSTRAINT "giving_invitations_invited_by_users_id_fk" FOREIGN KEY ("invited_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "giving_invitations" ADD CONSTRAINT "giving_invitations_accepted_by_users_id_fk" FOREIGN KEY ("accepted_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "giving_invitations" ADD CONSTRAINT "giving_invitations_branch_org" FOREIGN KEY ("branch_id","organisation_id") REFERENCES "public"."giving_branches"("id","organisation_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "giving_organisations" ADD CONSTRAINT "giving_organisations_verified_by_users_id_fk" FOREIGN KEY ("verified_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "giving_organisations" ADD CONSTRAINT "giving_organisations_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "giving_settings" ADD CONSTRAINT "giving_settings_set_by_users_id_fk" FOREIGN KEY ("set_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "giving_slugs" ADD CONSTRAINT "giving_slugs_organisation_id_giving_organisations_id_fk" FOREIGN KEY ("organisation_id") REFERENCES "public"."giving_organisations"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "giving_slugs" ADD CONSTRAINT "giving_slugs_branch_id_giving_branches_id_fk" FOREIGN KEY ("branch_id") REFERENCES "public"."giving_branches"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "giving_slugs" ADD CONSTRAINT "giving_slugs_category_id_giving_categories_id_fk" FOREIGN KEY ("category_id") REFERENCES "public"."giving_categories"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "giving_slugs" ADD CONSTRAINT "giving_slugs_branch_org" FOREIGN KEY ("branch_id","organisation_id") REFERENCES "public"."giving_branches"("id","organisation_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "giving_slugs" ADD CONSTRAINT "giving_slugs_category_org" FOREIGN KEY ("category_id","organisation_id") REFERENCES "public"."giving_categories"("id","organisation_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "giving_verifications" ADD CONSTRAINT "giving_verifications_organisation_id_giving_organisations_id_fk" FOREIGN KEY ("organisation_id") REFERENCES "public"."giving_organisations"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "giving_verifications" ADD CONSTRAINT "giving_verifications_submitted_by_users_id_fk" FOREIGN KEY ("submitted_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "giving_verifications" ADD CONSTRAINT "giving_verifications_decided_by_users_id_fk" FOREIGN KEY ("decided_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -273,13 +277,20 @@ CREATE INDEX "giving_settings_effective_from" ON "giving_settings" USING btree (
 CREATE UNIQUE INDEX "giving_slugs_branch" ON "giving_slugs" USING btree ("branch_id") WHERE branch_id IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "giving_slugs_category" ON "giving_slugs" USING btree ("category_id") WHERE category_id IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "giving_verifications_open" ON "giving_verifications" USING btree ("organisation_id") WHERE state <> 'approved';--> statement-breakpoint
-CREATE INDEX "giving_verifications_state" ON "giving_verifications" USING btree ("state","submitted_at");--> statement-breakpoint
+CREATE INDEX "giving_verifications_state_submitted" ON "giving_verifications" USING btree ("state","submitted_at");--> statement-breakpoint
 ALTER TABLE "issues" ADD CONSTRAINT "issues_kind" CHECK (kind IN ('payment_mismatch', 'payment_conflict', 'payment_unresolved', 'payment_attempt_unresolved', 'payment_account_unresolved', 'payment_account_setup_failed', 'payment_reversed', 'payment_settlement_currency', 'payout_failed', 'payout_conflict', 'payout_unexpected', 'payout_unresolved', 'payout_fee_short', 'payout_fee_adjusted', 'payout_held', 'provider_in_debt', 'provider_event_conflict', 'stuck_tip', 'unmatched_event', 'pending_recovery', 'message_reported', 'profile_reported', 'account_takeover_reported', 'reserve_empty', 'provider_key_refused', 'staff_acted_alone', 'staff_approval_pending', 'staff_last_approver_removed', 'username_take_back_unnoticed', 'username_take_back_overdue', 'business_waiting', 'business_note_reported', 'share_report', 'balance_below_zero', 'pro_amount_mismatch', 'pro_late_payment', 'pro_conflict', 'pro_reversed', 'support_request', 'pro_collect_unknown', 'pro_refund_failed', 'share_transfer_stuck', 'tip_refund_failed', 'collect_transfer_stuck', 'collect_transfer_review', 'collect_in_debt', 'collect_invariant_broken', 'collect_reserve_low', 'collect_auto_payout_on', 'collect_recon_mismatch', 'collect_same_bank', 'dispute_opened', 'dispute_deadline', 'dispute_fee_unposted', 'collect_refund_gap', 'collect_own_money_wait', 'provider_split_short', 'provider_unconnected_money', 'giving_waiting'));
 --> statement-breakpoint
--- Giving's ops settings are history (like plan_fee_rates, 0118): never edited, deleted or truncated
--- (test resets opt in). No starting row: with none, the coded defaults apply.
+-- Giving's ops settings and audit trail are history (like plan_fee_rates, 0118): never edited,
+-- deleted or truncated (test resets opt in). No starting settings row: with none, the coded
+-- defaults apply.
 CREATE TRIGGER giving_settings_append_only BEFORE UPDATE OR DELETE ON giving_settings
   FOR EACH ROW EXECUTE FUNCTION tipme_forbid_mutation();
 --> statement-breakpoint
 CREATE TRIGGER giving_settings_no_truncate BEFORE TRUNCATE ON giving_settings
+  FOR EACH STATEMENT EXECUTE FUNCTION tipme_forbid_truncate();
+--> statement-breakpoint
+CREATE TRIGGER giving_audit_events_append_only BEFORE UPDATE OR DELETE ON giving_audit_events
+  FOR EACH ROW EXECUTE FUNCTION tipme_forbid_mutation();
+--> statement-breakpoint
+CREATE TRIGGER giving_audit_events_no_truncate BEFORE TRUNCATE ON giving_audit_events
   FOR EACH STATEMENT EXECUTE FUNCTION tipme_forbid_truncate();

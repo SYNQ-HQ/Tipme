@@ -359,4 +359,166 @@ test('giving schema', async (t) => {
       [randomUUID(), randomUUID()],
     );
   });
+
+  await t.test(
+    'audit events are history: never edited, deleted or truncated',
+    async () => {
+      await database.fresh();
+      const organisationId = await organisation();
+      await q(
+        `INSERT INTO giving_audit_events (id, organisation_id, action) VALUES ($1, $2, 'category.add')`,
+        [randomUUID(), organisationId],
+      );
+      await refused(
+        q(`UPDATE giving_audit_events SET action = 'category.change'`),
+        /append-only|forbid|not allowed|cannot/i,
+      );
+      await refused(
+        q(`DELETE FROM giving_audit_events`),
+        /append-only|forbid|not allowed|cannot/i,
+      );
+      await refused(q(`TRUNCATE giving_audit_events`), /truncate/i);
+      // A test reset still empties it (history-table opt-in).
+      await database.reset();
+      assert.equal(await database.count('giving_audit_events'), 0);
+    },
+  );
+
+  await t.test(
+    'everything a row points at belongs to its own organisation',
+    async () => {
+      await database.fresh();
+      const a = await organisation();
+      const b = await organisation();
+      const branchB = await branch(b, 'ikeja');
+      const categoryB = randomUUID();
+      await q(
+        `INSERT INTO giving_categories (id, organisation_id, slug, name, icon, position) VALUES ($1, $2, 'tithe', 'Tithe', 'coins', 0)`,
+        [categoryB, b],
+      );
+      const gift = (organisationId, branchId, categoryId) =>
+        q(
+          `INSERT INTO giving_gifts (id, organisation_id, branch_id, category_id, reference, amount_minor, currency, source, provider, idempotency_key)
+         VALUES ($1, $2, $3, $4, $5, 100000, 'NGN', 'qr', 'mock', $6)`,
+          [
+            randomUUID(),
+            organisationId,
+            branchId,
+            categoryId,
+            randomUUID(),
+            randomUUID(),
+          ],
+        );
+      await gift(b, branchB, categoryB);
+      await refused(gift(a, null, categoryB), /giving_gifts_category_org/);
+      await refused(
+        gift(a, branchB, categoryB),
+        /giving_gifts_(branch|category)_org/,
+      );
+      await refused(
+        q(
+          `INSERT INTO giving_categories (id, organisation_id, branch_id, slug, name, icon, position) VALUES ($1, $2, $3, 'x', 'X', 'coins', 1)`,
+          [randomUUID(), a, branchB],
+        ),
+        /giving_categories_branch_org/,
+      );
+      await refused(
+        q(
+          `INSERT INTO giving_slugs (organisation_id, slug, branch_id) VALUES ($1, 'ikeja', $2)`,
+          [a, branchB],
+        ),
+        /giving_slugs_branch_org/,
+      );
+      await refused(
+        q(
+          `INSERT INTO giving_slugs (organisation_id, slug, category_id) VALUES ($1, 'tithe', $2)`,
+          [a, categoryB],
+        ),
+        /giving_slugs_category_org/,
+      );
+      await refused(
+        admin(a, { role: 'branch_admin', branchId: branchB }),
+        /giving_admins_branch_org/,
+      );
+      await refused(
+        q(
+          `INSERT INTO giving_invitations (id, organisation_id, role, branch_id, target, code_sha256, invited_by, expires_at)
+         VALUES ($1, $2, 'branch_admin', $3, 'link', $4, $5, now() + interval '7 days')`,
+          [randomUUID(), a, branchB, randomUUID(), ADA_USER],
+        ),
+        /giving_invitations_branch_org/,
+      );
+    },
+  );
+
+  await t.test(
+    'gift state: successful needs verified_at; failure only on failed; word limits; invitation branch rule; open verification',
+    async () => {
+      await database.fresh();
+      const organisationId = await organisation();
+      const categoryId = randomUUID();
+      await q(
+        `INSERT INTO giving_categories (id, organisation_id, slug, name, icon, position) VALUES ($1, $2, 'tithe', 'Tithe', 'coins', 0)`,
+        [categoryId, organisationId],
+      );
+      const gift = (status, failure, verifiedAt, giverName = null) =>
+        q(
+          `INSERT INTO giving_gifts (id, organisation_id, category_id, reference, amount_minor, currency, status, failure, verified_at, giver_name, source, provider, idempotency_key)
+         VALUES ($1, $2, $3, $4, 100000, 'NGN', $5, $6, $7, $8, 'qr', 'mock', $9)`,
+          [
+            randomUUID(),
+            organisationId,
+            categoryId,
+            randomUUID(),
+            status,
+            failure,
+            verifiedAt,
+            giverName,
+            randomUUID(),
+          ],
+        );
+      await gift('successful', null, new Date());
+      await gift('failed', 'declined', null);
+      await refused(
+        gift('successful', null, null),
+        /giving_gifts_successful_verified/,
+      );
+      await refused(
+        gift('pending', 'declined', null),
+        /giving_gifts_failure_when_failed/,
+      );
+      await refused(
+        gift('pending', null, null, 'a'.repeat(61)),
+        /giving_gifts_words/,
+      );
+      await gift('pending', null, null, 'a'.repeat(60));
+
+      const invite = (role, branchId) =>
+        q(
+          `INSERT INTO giving_invitations (id, organisation_id, role, branch_id, target, code_sha256, invited_by, expires_at)
+         VALUES ($1, $2, $3, $4, 'link', $5, $6, now() + interval '7 days')`,
+          [
+            randomUUID(),
+            organisationId,
+            role,
+            branchId,
+            randomUUID(),
+            ADA_USER,
+          ],
+        );
+      await refused(invite('branch_admin', null), /giving_invitations_role/);
+      const branchId = await branch(organisationId);
+      await refused(invite('viewer', branchId), /giving_invitations_role/);
+      await invite('branch_admin', branchId);
+
+      // The one-open-verification rule holds whichever non-approved state the open row is in.
+      const verification = (state) =>
+        q(
+          `INSERT INTO giving_verifications (id, organisation_id, state) VALUES ($1, $2, $3)`,
+          [randomUUID(), organisationId, state],
+        );
+      await verification('more_needed');
+      await refused(verification('draft'), /giving_verifications_open/);
+    },
+  );
 });
