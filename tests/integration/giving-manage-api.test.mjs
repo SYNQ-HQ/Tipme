@@ -233,6 +233,15 @@ test('PATCH: quick picks below the minimum, HQ admin slug, and locks after verif
   });
   assert.equal(slugByHq.status, 404);
   assert.equal(slugByHq.body.error.code, 'GIVING_ORGANISATION_NOT_FOUND');
+  const typeByHq = await call('PATCH', `/v1/me/giving/organisations/${id}`, {
+    cookie: tobi.cookie,
+    body: { type: 'mosque' },
+  });
+  assert.equal(typeByHq.status, 404);
+  assert.deepEqual(
+    withoutReference(typeByHq.body),
+    withoutReference(slugByHq.body),
+  );
 
   await verify(id);
   const slugLocked = await call('PATCH', `/v1/me/giving/organisations/${id}`, {
@@ -247,6 +256,12 @@ test('PATCH: quick picks below the minimum, HQ admin slug, and locks after verif
   });
   assert.equal(nameLocked.status, 409);
   assert.equal(nameLocked.body.error.code, 'GIVING_NAME_LOCKED');
+  const typeLocked = await call('PATCH', `/v1/me/giving/organisations/${id}`, {
+    cookie: ada.cookie,
+    body: { type: 'ngo_charity' },
+  });
+  assert.equal(typeLocked.status, 409);
+  assert.equal(typeLocked.body.error.code, 'GIVING_TYPE_LOCKED');
   const contact = await call('PATCH', `/v1/me/giving/organisations/${id}`, {
     cookie: ada.cookie,
     body: { contactEmail: 'Other@Example.com' },

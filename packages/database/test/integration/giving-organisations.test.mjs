@@ -290,6 +290,89 @@ test('giving organisations', async (t) => {
   );
 
   await t.test(
+    "the type is the owner's to change while pending, and locked once verified (G-R27)",
+    async () => {
+      await setUp();
+      const { id } = await registerOrganisation(
+        database.db,
+        ADA.userId,
+        registration({ type: 'church' }),
+      );
+      const changed = await updateOrganisation(database.db, ADA.userId, id, {
+        type: 'ngo_charity',
+      });
+      assert.equal(changed.type, 'ngo_charity');
+      await verify(id);
+      assert.equal(
+        await codeOf(
+          updateOrganisation(database.db, ADA.userId, id, { type: 'church' }),
+        ),
+        'GIVING_TYPE_LOCKED',
+      );
+      // The same type as now is no change.
+      await updateOrganisation(database.db, ADA.userId, id, {
+        type: 'ngo_charity',
+      });
+      const [row] = await q(
+        `SELECT type FROM giving_organisations WHERE id = $1`,
+        [id],
+      );
+      assert.equal(row.type, 'ngo_charity');
+    },
+  );
+
+  await t.test(
+    'a seat removed while the update waits for the organisation lock commits nothing',
+    async () => {
+      await setUp();
+      const { id } = await registerOrganisation(
+        database.db,
+        ADA.userId,
+        registration({ description: 'Before.' }),
+      );
+      await addAdmin(id, TOBI.userId, 'hq_admin');
+      const holder = await database.pool.connect();
+      try {
+        await holder.query('BEGIN');
+        await holder.query(
+          `SELECT id FROM giving_organisations WHERE id = $1 FOR UPDATE`,
+          [id],
+        );
+        const pending = codeOf(
+          updateOrganisation(database.db, TOBI.userId, id, {
+            description: 'After.',
+          }),
+        );
+        // Let the update pass its first seat check and queue on the lock.
+        for (let i = 0; i < 50; i += 1) {
+          const [waiting] = await q(
+            `SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+          );
+          if (waiting.n > 0) break;
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        const [queued] = await q(
+          `SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        );
+        assert.equal(queued.n, 1, 'the update waits on the organisation lock');
+        await holder.query(
+          `UPDATE giving_admins SET removed_at = now() WHERE user_id = $1 AND organisation_id = $2`,
+          [TOBI.userId, id],
+        );
+        await holder.query('COMMIT');
+        assert.equal(await pending, 'NOT_A_GIVING_ADMIN');
+      } finally {
+        holder.release();
+      }
+      const [row] = await q(
+        `SELECT description FROM giving_organisations WHERE id = $1`,
+        [id],
+      );
+      assert.equal(row.description, 'Before.');
+    },
+  );
+
+  await t.test(
     'a quick pick below the platform minimum is refused; at it, saved',
     async () => {
       await setUp();
@@ -343,6 +426,13 @@ test('giving organisations', async (t) => {
       assert.equal(
         await codeOf(
           updateOrganisation(database.db, TOBI.userId, id, { name: 'X' }),
+        ),
+        'NOT_A_GIVING_ADMIN',
+      );
+      // G-R27: the type is checked by TipMe too, so it is the owner's alone.
+      assert.equal(
+        await codeOf(
+          updateOrganisation(database.db, TOBI.userId, id, { type: 'mosque' }),
         ),
         'NOT_A_GIVING_ADMIN',
       );

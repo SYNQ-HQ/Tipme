@@ -68,6 +68,94 @@ test('with giving off, Giving paths answer as an unknown path does', async () =>
   assert.deepEqual(withoutReference(await signedIn.json()), expected);
 });
 
+// Every Task 3 route, signed in with the CSRF header, on an organisation that exists, is verified
+// and has a logo and cover: with the switch off, each still answers exactly as an unknown path.
+test('with giving off, every organisation route answers as an unknown path does', async () => {
+  const [ada] = ops.DEMO_PROFILES;
+  await database.pool.query(
+    `UPDATE users SET email = 'ada@example.com', email_verified_at = now() WHERE id = $1`,
+    [ada.userId],
+  );
+  const org = await ops.registerOrganisation(database.db, ada.userId, {
+    name: 'Flag Fellowship',
+    slug: 'flag-fellowship',
+    type: 'church',
+    contactName: 'Test Contact',
+    contactEmail: 'contact@example.com',
+  });
+  const webp = Buffer.from('RIFF\0\0\0\0WEBPVP8 test-bytes');
+  const logo = await ops.setGivingImage(
+    database.db,
+    ada.userId,
+    org.id,
+    'logo',
+    webp,
+  );
+  const cover = await ops.setGivingImage(
+    database.db,
+    ada.userId,
+    org.id,
+    'cover',
+    webp,
+  );
+  await database.pool.query(
+    `UPDATE giving_organisations SET status = 'verified', verified_at = now() WHERE id = $1`,
+    [org.id],
+  );
+  const session = await signIn(stack.api, ada.phone);
+  const withoutReference = ({ error }) => ({
+    error: { code: error.code, message: error.message },
+  });
+  const expected = withoutReference(
+    await (await fetch(`${stack.api}/v1/no-such-thing-at-all`)).json(),
+  );
+  const base = `/v1/me/giving/organisations`;
+  const json = (body) => JSON.stringify(body);
+  const image = { 'content-type': 'image/jpeg' };
+  const requests = [
+    [
+      'POST',
+      base,
+      json({
+        name: 'X',
+        slug: 'flag-two',
+        type: 'church',
+        contactName: 'X',
+        contactEmail: 'x@example.com',
+      }),
+    ],
+    ['GET', `${base}/${org.id}`],
+    ['PATCH', `${base}/${org.id}`, json({ description: 'Off' })],
+    ['PUT', `${base}/${org.id}/logo`, webp, image],
+    ['PUT', `${base}/${org.id}/cover`, webp, image],
+    ['GET', `${base}/${org.id}/logo`],
+    ['GET', `${base}/${org.id}/cover`],
+    ['GET', logo.path],
+    ['GET', cover.path],
+  ];
+  for (const [method, path, body, extra] of requests) {
+    const response = await fetch(`${stack.api}${path}`, {
+      method,
+      headers: browserHeaders(session.cookie, extra),
+      ...(body === undefined ? {} : { body }),
+    });
+    assert.equal(response.status, 404, `${method} ${path}`);
+    assert.deepEqual(
+      withoutReference(await response.json()),
+      expected,
+      `${method} ${path}`,
+    );
+  }
+  // And with it on, the same public image is served: the 404 above was the switch.
+  await setSwitch(database.pool, 'giving', true);
+  try {
+    const served = await fetch(`${stack.api}${logo.path}`);
+    assert.equal(served.status, 200);
+  } finally {
+    await setSwitch(database.pool, 'giving', false);
+  }
+});
+
 test('with giving on, /v1/me/giving-roles is there: 401 signed out, 200 signed in', async (t) => {
   await setSwitch(database.pool, 'giving', true);
   t.after(() => setSwitch(database.pool, 'giving', false));
@@ -78,7 +166,11 @@ test('with giving on, /v1/me/giving-roles is there: 401 signed out, 200 signed i
     headers: browserHeaders(ada.cookie),
   });
   assert.equal(signedIn.status, 200);
-  assert.deepEqual((await signedIn.json()).data, { organisations: [] });
+  // The organisation the test above seeded.
+  assert.deepEqual(
+    (await signedIn.json()).data.organisations.map((o) => [o.slug, o.role]),
+    [['flag-fellowship', 'owner']],
+  );
 });
 
 test('/ops/switches lists giving as not built, and turning it on is refused', async () => {

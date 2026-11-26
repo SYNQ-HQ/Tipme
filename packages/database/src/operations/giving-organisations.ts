@@ -139,9 +139,9 @@ export function organisationDetail(
 }
 
 /**
- * Owners and HQ admins edit the profile (spec §3: "HQ admin: profile only"). The slug and name are
- * what TipMe verifies, so only the owner changes them, and only while pending (GIVING_SLUG_LOCKED,
- * GIVING_NAME_LOCKED once verified). Quick picks are at least the platform minimum (ruling G-R1).
+ * Owners and HQ admins edit the profile (spec §3: "HQ admin: profile only"). The slug, name and type
+ * are what TipMe verifies, so only the owner changes them, and only while pending (GIVING_SLUG_LOCKED,
+ * GIVING_NAME_LOCKED, GIVING_TYPE_LOCKED once verified; ruling G-R27 for the type). Quick picks are at least the platform minimum (ruling G-R1).
  * Every change writes `profile.change` to the organisation's audit trail.
  */
 export function updateOrganisation(
@@ -157,12 +157,18 @@ export function updateOrganisation(
         action: 'edit_profile',
       });
       const current = await lockOrganisation(tx, organisationId);
+      // Again under the lock: a seat removed while this waited can't still change anything.
+      await givingAdminOf(tx, userId, organisationId, {
+        action: 'edit_profile',
+      });
       const changes: Partial<typeof givingOrganisations.$inferInsert> = {};
       const slugChanges =
         patch.slug !== undefined && patch.slug !== current.slug;
       const nameChanges =
         patch.name !== undefined && patch.name !== current.name;
-      if (slugChanges || nameChanges)
+      const typeChanges =
+        patch.type !== undefined && patch.type !== current.type;
+      if (slugChanges || nameChanges || typeChanges)
         await givingAdminOf(tx, userId, organisationId, {
           action: 'manage_verification_plan',
         });
@@ -189,7 +195,12 @@ export function updateOrganisation(
           throw new OperationError('GIVING_QUICK_PICK_TOO_SMALL');
         changes.quickPicksMinor = picks;
       }
-      if (patch.type !== undefined) changes.type = patch.type;
+      // G-R27: the type is checked by TipMe too (§6.2's documents depend on it).
+      if (typeChanges) {
+        if (current.status !== 'pending')
+          throw new OperationError('GIVING_TYPE_LOCKED');
+        changes.type = patch.type!;
+      }
       if (patch.description !== undefined)
         changes.description = patch.description;
       if (patch.contactName !== undefined)
@@ -270,11 +281,12 @@ export function myGivingRoles(
 async function lockOrganisation(
   tx: Tx,
   organisationId: string,
-): Promise<{ slug: string; name: string; status: string }> {
+): Promise<{ slug: string; name: string; type: string; status: string }> {
   const [row] = await tx
     .select({
       slug: givingOrganisations.slug,
       name: givingOrganisations.name,
+      type: givingOrganisations.type,
       status: givingOrganisations.status,
     })
     .from(givingOrganisations)

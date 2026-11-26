@@ -157,6 +157,8 @@ export const GIVING_COPY = {
       'The address can’t change once the organisation is verified, because printed codes use it.',
     nameLocked:
       'Your organisation’s name was checked by TipMe. To change it, contact TipMe.',
+    typeLocked:
+      'Your organisation’s type was checked by TipMe. To change it, contact TipMe.',
     quickPickTooSmall: (minimum: string) =>
       `Each quick amount must be at least ${minimum}.`,
   },

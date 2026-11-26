@@ -49,6 +49,7 @@ const messages: Record<ApiErrorCode, string> = {
   GIVING_SLUG_RESERVED: GIVING_COPY.errors.slugReserved,
   GIVING_SLUG_LOCKED: GIVING_COPY.errors.slugLocked,
   GIVING_NAME_LOCKED: GIVING_COPY.errors.nameLocked,
+  GIVING_TYPE_LOCKED: GIVING_COPY.errors.typeLocked,
   GIVING_QUICK_PICK_TOO_SMALL: GIVING_COPY.errors.quickPickTooSmall(
     wholeNgn(CURRENT_FEE_POLICY.minTipMinor),
   ),
@@ -568,6 +569,7 @@ const operationErrors: Partial<
   GIVING_SLUG_RESERVED: { status: 409, code: 'GIVING_SLUG_RESERVED' },
   GIVING_SLUG_LOCKED: { status: 409, code: 'GIVING_SLUG_LOCKED' },
   GIVING_NAME_LOCKED: { status: 409, code: 'GIVING_NAME_LOCKED' },
+  GIVING_TYPE_LOCKED: { status: 409, code: 'GIVING_TYPE_LOCKED' },
   GIVING_QUICK_PICK_TOO_SMALL: {
     status: 400,
     code: 'GIVING_QUICK_PICK_TOO_SMALL',

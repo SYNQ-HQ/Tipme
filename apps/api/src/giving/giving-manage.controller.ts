@@ -73,7 +73,7 @@ export class GivingManageController {
   }
 
   /**
-   * Owners and HQ admins edit the profile; only the owner changes the slug and name, and only until
+   * Owners and HQ admins edit the profile; only the owner changes the slug, name and type, and only until
    * the organisation is verified.
    */
   @Patch(':id')
