@@ -18,7 +18,8 @@ import {
   type DatabaseFailure,
   type OperationErrorCode,
 } from '@tipme/database';
-import { withdrawalMinimumMinor } from '@tipme/domain';
+import { GIVING_COPY } from '@tipme/contracts/copy';
+import { CURRENT_FEE_POLICY, withdrawalMinimumMinor } from '@tipme/domain';
 import type { ErrorReporter, Logger } from '@tipme/observability';
 import { NGN_PAYOUT_FEE_MINOR } from '@tipme/payments';
 import { RateLimitedException } from '../checkout/rate-limit.guard.js';
@@ -42,6 +43,15 @@ export class DependencyUnavailableError extends Error {
 // Fixed messages: framework and parser messages can quote request input.
 const messages: Record<ApiErrorCode, string> = {
   BUSINESS_NOT_FOUND: 'That business does not exist.',
+  // TipMe Giving: every word an organisation reads comes from GIVING_COPY.
+  GIVING_ORGANISATION_NOT_FOUND: GIVING_COPY.errors.organisationNotFound,
+  GIVING_SLUG_TAKEN: GIVING_COPY.errors.slugTaken,
+  GIVING_SLUG_RESERVED: GIVING_COPY.errors.slugReserved,
+  GIVING_SLUG_LOCKED: GIVING_COPY.errors.slugLocked,
+  GIVING_NAME_LOCKED: GIVING_COPY.errors.nameLocked,
+  GIVING_QUICK_PICK_TOO_SMALL: GIVING_COPY.errors.quickPickTooSmall(
+    wholeNgn(CURRENT_FEE_POLICY.minTipMinor),
+  ),
   EARNINGS_PRO_REQUIRED:
     'Past periods, your average tip, best day and notes are part of TipMe Pro.',
   RECAP_PRO_REQUIRED: 'The monthly recap is part of TipMe Pro.',
@@ -548,6 +558,21 @@ const operationErrors: Partial<
   LOCATION_SLUG_TAKEN: { status: 409, code: 'LOCATION_SLUG_TAKEN' },
   SLUG_LOCKED: { status: 409, code: 'SLUG_LOCKED' },
   BUSINESS_NAME_LOCKED: { status: 409, code: 'BUSINESS_NAME_LOCKED' },
+  // TipMe Giving (Task 3). Not an admin reads exactly like an unknown organisation.
+  NOT_A_GIVING_ADMIN: { status: 404, code: 'GIVING_ORGANISATION_NOT_FOUND' },
+  GIVING_ORGANISATION_NOT_FOUND: {
+    status: 404,
+    code: 'GIVING_ORGANISATION_NOT_FOUND',
+  },
+  GIVING_SLUG_TAKEN: { status: 409, code: 'GIVING_SLUG_TAKEN' },
+  GIVING_SLUG_RESERVED: { status: 409, code: 'GIVING_SLUG_RESERVED' },
+  GIVING_SLUG_LOCKED: { status: 409, code: 'GIVING_SLUG_LOCKED' },
+  GIVING_NAME_LOCKED: { status: 409, code: 'GIVING_NAME_LOCKED' },
+  GIVING_QUICK_PICK_TOO_SMALL: {
+    status: 400,
+    code: 'GIVING_QUICK_PICK_TOO_SMALL',
+    fields: ['quickPicksMinor'],
+  },
   ALREADY_A_MEMBER: { status: 409, code: 'ALREADY_A_MEMBER' },
   BUSINESS_LAST_OWNER: { status: 409, code: 'BUSINESS_LAST_OWNER' },
   INVITATIONS_BLOCKED: { status: 409, code: 'INVITATIONS_BLOCKED' },

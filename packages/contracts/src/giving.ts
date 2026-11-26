@@ -1,3 +1,6 @@
+import { z } from 'zod';
+import { cleanThanksLine } from './thanks.js';
+
 /**
  * TipMe Giving's shared tuples (plan 2026-11-26-tipme-giving-phase1, ruling G-R6). Contracts can't
  * import `@tipme/domain`, so the string lists schema checks and DTOs need live here, and domain keeps
@@ -83,3 +86,122 @@ export const GIVING_VERIFICATION_STATES = [
 ] as const;
 export type GivingVerificationState =
   (typeof GIVING_VERIFICATION_STATES)[number];
+
+// ---- Task 3: registering an organisation, its profile, logo and cover ----
+
+export const GIVING_ORGANISATION_STATUSES = [
+  'pending',
+  'verified',
+  'suspended',
+] as const;
+export type GivingOrganisationStatus =
+  (typeof GIVING_ORGANISATION_STATUSES)[number];
+
+const codePoints = (text: string) => Array.from(text).length;
+// Invisible format and control characters out, spaces collapsed (Business's rule).
+const plain = (max: number) =>
+  z
+    .string()
+    .max(max * 8)
+    .transform(cleanThanksLine)
+    .refine((text) => text.length > 0 && codePoints(text) <= max, {
+      message: `1 to ${max} characters.`,
+    });
+const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
+const phoneSchema = z
+  .string()
+  .trim()
+  .max(32)
+  .regex(/^\+?[\d\s\-()]{7,}$/);
+
+/**
+ * `/give/<slug>` (ruling G-R4, provisional): Business's charset, 3 to 40 long. Reserved words and
+ * staff reservations are refused by the API (`GIVING_SLUG_RESERVED`); locked once verified.
+ */
+export const givingOrganisationSlugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(3)
+  .max(40)
+  .regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/, {
+    message: 'Lower-case letters, numbers and hyphens inside.',
+  });
+
+/** A quick-pick amount in kobo: an integer string, never a float. The minimum is the API's. */
+const quickPickSchema = z.string().regex(/^[1-9]\d{0,11}$/);
+
+/** Signed in with a proven email (spec §6.2). Country is Nigeria; the logo is its own upload. */
+export const givingRegistrationSchema = z
+  .object({
+    name: plain(80),
+    slug: givingOrganisationSlugSchema,
+    type: z.enum(GIVING_ORG_TYPES),
+    contactName: plain(80),
+    contactEmail: emailSchema,
+    contactPhone: phoneSchema.optional(),
+    description: plain(500).optional(),
+  })
+  .strict();
+export type GivingRegistration = z.infer<typeof givingRegistrationSchema>;
+
+export const givingOrganisationUpdateSchema = z
+  .object({
+    name: plain(80).optional(),
+    slug: givingOrganisationSlugSchema.optional(),
+    type: z.enum(GIVING_ORG_TYPES).optional(),
+    contactName: plain(80).optional(),
+    contactEmail: emailSchema.optional(),
+    contactPhone: phoneSchema.nullable().optional(),
+    description: plain(500).nullable().optional(),
+    askName: z.boolean().optional(),
+    otherAsksPurpose: z.boolean().optional(),
+    quickPicksMinor: z
+      .tuple([quickPickSchema, quickPickSchema, quickPickSchema])
+      .optional(),
+    weeklySummary: z.boolean().optional(),
+  })
+  .strict();
+export type GivingOrganisationUpdate = z.infer<
+  typeof givingOrganisationUpdateSchema
+>;
+
+/** The organisation as one of its admins sees it. */
+export interface GivingOrganisationDetail {
+  id: string;
+  slug: string;
+  name: string;
+  type: GivingOrgType;
+  status: GivingOrganisationStatus;
+  verification: GivingVerificationState;
+  plan: 'free' | 'pro';
+  branchesOn: boolean;
+  askName: boolean;
+  otherAsksPurpose: boolean;
+  weeklySummary: boolean;
+  /** Kobo, as integer strings. */
+  quickPicksMinor: string[];
+  description: string | null;
+  contact: { name: string; email: string; phone?: string };
+  /**
+   * The public addresses (`/v1/giving-images/<id>/<kind>/<n>.webp`), which serve only once the
+   * organisation is verified; the dashboard previews through `/v1/me/giving/organisations/<id>/<kind>`.
+   */
+  logoPath: string | null;
+  coverPath: string | null;
+  studioStyle: string;
+  role: GivingRole;
+  links: { page: string };
+}
+
+/** What the account menu needs to show the Giving entry: open, unsuspended seats only. */
+export interface MyGivingRoles {
+  organisations: {
+    id: string;
+    slug: string;
+    name: string;
+    role: GivingRole;
+    /** The public logo address while verified and set; null otherwise (the menu shows the initial). */
+    logoPath: string | null;
+  }[];
+}

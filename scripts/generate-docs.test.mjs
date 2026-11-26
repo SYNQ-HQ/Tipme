@@ -54,6 +54,8 @@ const PUBLIC_REVIEWED = [
   'GET /v1/b/{business}/{location}/{handle}',
   'GET /v1/business-logos/{businessId}/{file}',
   'GET /v1/covers/{profileId}/{file}',
+  // TipMe Giving: an organisation's current logo or cover, only while it is verified (Task 3).
+  'GET /v1/giving-images/{organisationId}/{kind}/{file}',
   // Page Studio photos: only a crop the published design of a live Pro page uses; never a master.
   'GET /v1/studio-images/{profileId}/{imageId}/{version}/{file}',
   'POST /v1/events',

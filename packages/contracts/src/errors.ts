@@ -202,6 +202,13 @@ export const apiErrorCodes = [
   'STUDIO_PRO_REQUIRED',
   'IMAGE_TOO_SMALL',
   'STUDIO_IMAGE_LIMIT',
+  // TipMe Giving (plan 2026-11-26, Task 3). Not an admin reads as GIVING_ORGANISATION_NOT_FOUND.
+  'GIVING_ORGANISATION_NOT_FOUND',
+  'GIVING_SLUG_TAKEN',
+  'GIVING_SLUG_RESERVED',
+  'GIVING_SLUG_LOCKED',
+  'GIVING_NAME_LOCKED',
+  'GIVING_QUICK_PICK_TOO_SMALL',
   'INTERNAL_ERROR',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];

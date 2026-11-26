@@ -148,4 +148,16 @@ export const GIVING_COPY = {
   notTakingGifts: (organisation: string) =>
     `${organisation} isn’t taking gifts yet.`,
   partner: 'our payment partner',
+  // The API's answers to an organisation's admins (Task 3).
+  errors: {
+    organisationNotFound: 'That organisation does not exist.',
+    slugTaken: 'That address is taken. Try another.',
+    slugReserved: 'That address is kept for TipMe. Try another.',
+    slugLocked:
+      'The address can’t change once the organisation is verified, because printed codes use it.',
+    nameLocked:
+      'Your organisation’s name was checked by TipMe. To change it, contact TipMe.',
+    quickPickTooSmall: (minimum: string) =>
+      `Each quick amount must be at least ${minimum}.`,
+  },
 } as const;

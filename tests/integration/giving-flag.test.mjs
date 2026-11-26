@@ -4,7 +4,14 @@ import { startTelemetry } from '../../packages/observability/dist/index.js';
 import { InMemorySpanExporter } from '../../packages/observability/dist/testing.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import * as ops from '../../packages/database/dist/index.js';
-import { WEB, browserHeaders, opsSignIn, startStack } from './helpers.mjs';
+import {
+  WEB,
+  browserHeaders,
+  opsSignIn,
+  setSwitch,
+  signIn,
+  startStack,
+} from './helpers.mjs';
 
 // TipMe Giving, Task 1: with the `giving` switch off (the default), nothing of it shows.
 startTelemetry({
@@ -19,6 +26,7 @@ before(async () => {
   database = await openTestDatabase();
   await database.reset();
   await ops.ensureOwnerRole(database.db);
+  await ops.seedDemoProfiles(database.db);
   ops.registerRealSeriousActions();
   // No GIVING variable: the default is off.
   stack = await startStack({
@@ -35,8 +43,9 @@ after(async () => {
   await database.close();
 });
 
-// An unknown path is already 404, so this alone asserts nothing about the guard (ruling G-R5):
-// Tasks 3 and 8 add their real routes here, and the guard itself is tested below.
+// An unknown path is already 404, so for `/v1/give/...` (Task 8) this alone asserts nothing about the
+// guard (ruling G-R5). `/v1/me/giving-roles` is real from Task 3: below, with the switch on, the same
+// requests answer 401 and 200, so the 404 here is the guard's.
 test('with giving off, Giving paths answer as an unknown path does', async () => {
   const unknown = await fetch(`${stack.api}/v1/no-such-thing-at-all`);
   assert.equal(unknown.status, 404);
@@ -50,6 +59,26 @@ test('with giving off, Giving paths answer as an unknown path does', async () =>
     assert.equal(response.status, 404, path);
     assert.deepEqual(withoutReference(await response.json()), expected, path);
   }
+  // Signed in too: the guard answers before the session is read.
+  const ada = await signIn(stack.api, ops.DEMO_PROFILES[0].phone);
+  const signedIn = await fetch(`${stack.api}/v1/me/giving-roles`, {
+    headers: browserHeaders(ada.cookie),
+  });
+  assert.equal(signedIn.status, 404);
+  assert.deepEqual(withoutReference(await signedIn.json()), expected);
+});
+
+test('with giving on, /v1/me/giving-roles is there: 401 signed out, 200 signed in', async (t) => {
+  await setSwitch(database.pool, 'giving', true);
+  t.after(() => setSwitch(database.pool, 'giving', false));
+  const signedOut = await fetch(`${stack.api}/v1/me/giving-roles`);
+  assert.equal(signedOut.status, 401);
+  const ada = await signIn(stack.api, ops.DEMO_PROFILES[0].phone);
+  const signedIn = await fetch(`${stack.api}/v1/me/giving-roles`, {
+    headers: browserHeaders(ada.cookie),
+  });
+  assert.equal(signedIn.status, 200);
+  assert.deepEqual((await signedIn.json()).data, { organisations: [] });
 });
 
 test('/ops/switches lists giving as not built, and turning it on is refused', async () => {

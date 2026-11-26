@@ -125,6 +125,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/diagnostics/trace-probe` | – | – | yes |
 | GET | `/v1/diagnostics/trace-probe/{jobId}` | n/a (read) | – | yes |
 | POST | `/v1/events` | – | `analytics` | – |
+| GET | `/v1/giving-images/{organisationId}/{kind}/{file}` | n/a (read) | – | – |
 | GET | `/v1/handles/{handle}/availability` | n/a (read) | `handles` | – |
 | POST | `/v1/handles/claim-link/preview` | – | `username_claims` | – |
 | GET | `/v1/mail/unsubscribe` | n/a (read) | – | – |
@@ -244,6 +245,14 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/events` | n/a (read) | `live_connect` | – |
 | GET | `/v1/me/exports/tips.csv` | n/a (read) | – | – |
 | GET | `/v1/me/exports/work.csv` | n/a (read) | – | – |
+| GET | `/v1/me/giving-roles` | n/a (read) | – | – |
+| POST | `/v1/me/giving/organisations` | yes | `giving_apply` | – |
+| GET | `/v1/me/giving/organisations/{id}` | n/a (read) | – | – |
+| PATCH | `/v1/me/giving/organisations/{id}` | yes | – | – |
+| GET | `/v1/me/giving/organisations/{id}/cover` | n/a (read) | – | – |
+| PUT | `/v1/me/giving/organisations/{id}/cover` | yes | `avatars` | – |
+| GET | `/v1/me/giving/organisations/{id}/logo` | n/a (read) | – | – |
+| PUT | `/v1/me/giving/organisations/{id}/logo` | yes | `avatars` | – |
 | PUT | `/v1/me/handle` | yes | – | – |
 | POST | `/v1/me/handle/take-back/{id}/seen` | yes | – | – |
 | PUT | `/v1/me/links` | yes | – | – |
