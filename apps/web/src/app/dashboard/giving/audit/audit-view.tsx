@@ -37,8 +37,11 @@ function Audit({ organisation }: { organisation: GivingOrganisationDetail }) {
   } | null>(null);
   const rows = data ? [...data.rows, ...(more?.rows ?? [])] : null;
   const next = more ? more.next : (data?.next ?? null);
+  // A later page that fails says so; the button stays, to try again.
+  const [moreFailed, setMoreFailed] = useState(false);
   const showMore = async () => {
     if (!next) return;
+    setMoreFailed(false);
     const result = await apiFetch<GivingPage<GivingAuditRow>>(
       auditPath(organisation.id, next),
     );
@@ -47,6 +50,7 @@ function Audit({ organisation }: { organisation: GivingOrganisationDetail }) {
         rows: [...(more?.rows ?? []), ...result.data.rows],
         next: result.data.next,
       });
+    else setMoreFailed(true);
   };
   return (
     <>
@@ -69,6 +73,11 @@ function Audit({ organisation }: { organisation: GivingOrganisationDetail }) {
             </li>
           ))}
         </ol>
+      )}
+      {next && moreFailed && (
+        <p role="alert" className="tm-hint giving-money__more-failed">
+          {A.moreFailed}
+        </p>
       )}
       {next && (
         <Button variant="secondary" onClick={() => void showMore()}>

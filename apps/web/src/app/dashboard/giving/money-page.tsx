@@ -12,9 +12,9 @@ const COPY = GIVING_COPY.dashboard;
 
 /**
  * The frame of Task 11's own pages (transactions, a gift, its receipt, the audit log): the
- * organisation they belong to, read from `?org=`, a way back, and the page once it has loaded.
- * With the `giving` switch off, or for an organisation this login doesn't help run, the site's
- * generic not-found.
+ * organisation they belong to, read from `?org=` (the login's first one when the address names
+ * none), a way back, and the page once it has loaded. With the `giving` switch off, or for an
+ * `?org=` this login doesn't help run, the site's generic not-found.
  */
 export function GivingMoneyPage({
   className,

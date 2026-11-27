@@ -4,6 +4,7 @@ import type { GiftReceipt, GivingOrganisationDetail } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { Button, Skeleton, Slip } from '@tipme/ui';
 import { BusinessLogoTile } from '@/components/business/business-logo-tile';
+import { LoadFailed } from '@/components/dashboard/load-failed';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { GiftReceiptCard } from '@/components/giving/gift-receipt-card';
 import { Money } from '@/components/money';
@@ -45,11 +46,18 @@ function Receipt({
   organisation: GivingOrganisationDetail;
   giftId: string;
 }) {
-  const { data: receipt, error } = usePanel<GiftReceipt>(
-    giftReceiptPath(organisation.id, giftId),
-  );
+  const {
+    data: receipt,
+    error,
+    failedStatus,
+    reload,
+  } = usePanel<GiftReceipt>(giftReceiptPath(organisation.id, giftId));
   if (error === 'load' && !receipt)
-    return <Slip tone="error" title={COPY.gift.notFound} />;
+    return failedStatus === 404 ? (
+      <Slip tone="error" title={COPY.gift.notFound} />
+    ) : (
+      <LoadFailed title={COPY.gift.loadFailed} onRetry={reload} />
+    );
   if (!receipt) return <Skeleton label={COPY.gift.loading} />;
   return (
     <div className="gift-receipt giving-receipt-print__sheet">

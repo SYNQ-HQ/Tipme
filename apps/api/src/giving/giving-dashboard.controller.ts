@@ -24,6 +24,7 @@ import {
 } from '@tipme/contracts';
 import {
   OperationError,
+  assertGiftInScope,
   exportGiftsCsv,
   giftDetail,
   giftReceiptView,
@@ -151,9 +152,9 @@ export class GivingDashboardController {
     @Param('id') organisationId: string,
     @Param('giftId') giftId: string,
   ): Promise<ApiDataResponse<GiftReceipt>> {
-    await giftDetail(
+    // Scope only: nothing about the giver is read, so no shared email is opened here.
+    await assertGiftInScope(
       this.database.db,
-      this.sealing,
       auth.userId,
       organisationId,
       giftId,

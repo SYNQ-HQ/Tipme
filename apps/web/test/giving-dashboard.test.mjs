@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  chooseOrganisation,
   giftQuery,
+  giftTimelineSteps,
   periodDays,
   periodRange,
   ringSegments,
@@ -69,4 +71,39 @@ test('ring segments: shares of the whole, percentages that add up to 100', () =>
   );
   assert.deepEqual(ringSegments([]), []);
   assert.deepEqual(ringSegments(['0']), [{ start: 0, share: 0, percent: 0 }]);
+});
+
+// Fix round 1 (review I1, M6).
+
+test('the timeline says the payment was received only for a successful or refunded gift', () => {
+  const timeline = {
+    received: '2026-11-27T16:00:00.000Z',
+    verified: '2026-11-27T16:01:00.000Z',
+  };
+  assert.deepEqual(giftTimelineSteps('successful', timeline), [
+    { step: 'received', done: true, at: timeline.received },
+    { step: 'verified', done: true, at: timeline.verified },
+  ]);
+  assert.deepEqual(giftTimelineSteps('refunded', timeline), [
+    { step: 'received', done: true, at: timeline.received },
+    { step: 'verified', done: true, at: timeline.verified },
+  ]);
+  const unverified = { received: timeline.received, verified: null };
+  // Pending: nothing has happened yet; the time is only when the gift was started.
+  assert.deepEqual(giftTimelineSteps('pending', unverified), [
+    { step: 'received', done: false, at: null },
+    { step: 'verified', done: false, at: null },
+  ]);
+  // Failed: one step that says so, never "received".
+  assert.deepEqual(giftTimelineSteps('failed', unverified), [
+    { step: 'failed', done: false, at: timeline.received },
+  ]);
+});
+
+test('a money page is about ?org= when it is the login’s, the first one without it, nothing otherwise', () => {
+  const mine = ['org-a', 'org-b'];
+  assert.equal(chooseOrganisation('org-b', mine), 'org-b');
+  assert.equal(chooseOrganisation(null, mine), 'org-a');
+  assert.equal(chooseOrganisation('org-z', mine), null);
+  assert.equal(chooseOrganisation(null, []), null);
 });

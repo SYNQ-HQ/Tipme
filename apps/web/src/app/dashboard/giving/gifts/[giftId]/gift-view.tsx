@@ -3,10 +3,12 @@ import { useParams } from 'next/navigation';
 import type { GiftDetail, GivingOrganisationDetail } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { ActionLink, Skeleton, Slip, Surface } from '@tipme/ui';
+import { LoadFailed } from '@/components/dashboard/load-failed';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { GiftStatusWord } from '@/components/giving/gift-status';
 import { Money } from '@/components/money';
 import { giftPath, givingHref } from '@/lib/giving/dashboard-api';
+import { giftTimelineSteps } from '@/lib/giving/dashboard-period';
 import { dateTimeOf } from '@/lib/lagos-time';
 import { GivingMoneyPage } from '../../money-page';
 
@@ -30,18 +32,21 @@ export function GivingGiftView() {
 
 function Gift({ organisation }: { organisation: GivingOrganisationDetail }) {
   const { giftId } = useParams<{ giftId: string }>();
-  const { data: gift, error } = usePanel<GiftDetail>(
-    giftPath(organisation.id, giftId),
-  );
+  const {
+    data: gift,
+    error,
+    failedStatus,
+    reload,
+  } = usePanel<GiftDetail>(giftPath(organisation.id, giftId));
   if (error === 'load' && !gift)
-    return <Slip tone="error" title={G.notFound} />;
+    // Only a 404 means there is no such gift (for this login); any other failure can be retried.
+    return failedStatus === 404 ? (
+      <Slip tone="error" title={G.notFound} />
+    ) : (
+      <LoadFailed title={G.loadFailed} onRetry={reload} />
+    );
   if (!gift) return <Skeleton label={G.loading} />;
-  const verifiedLine =
-    gift.timeline.verified !== null
-      ? dateTimeOf(gift.timeline.verified)
-      : gift.status === 'failed'
-        ? G.notCompleted
-        : G.verifiedPending;
+  const steps = giftTimelineSteps(gift.status, gift.timeline);
   return (
     <Surface material="paper" className="giving-gift__card">
       <h1>
@@ -109,14 +114,26 @@ function Gift({ organisation }: { organisation: GivingOrganisationDetail }) {
       >
         <h2 id="gift-timeline">{G.timelineTitle}</h2>
         <ol className="giving-timeline">
-          <li data-done="true">
-            <strong>{G.received}</strong>
-            <span>{dateTimeOf(gift.timeline.received)}</span>
-          </li>
-          <li data-done={gift.timeline.verified !== null}>
-            <strong>{G.verified}</strong>
-            <span>{verifiedLine}</span>
-          </li>
+          {steps.map(({ step, done, at }) => (
+            <li key={step} data-done={done}>
+              <strong>
+                {step === 'failed'
+                  ? G.failedStep
+                  : step === 'received'
+                    ? G.received
+                    : G.verified}
+              </strong>
+              <span>
+                {step === 'failed'
+                  ? G.startedAt(dateTimeOf(at ?? gift.createdAt))
+                  : at
+                    ? dateTimeOf(at)
+                    : step === 'received'
+                      ? G.receivedPending
+                      : G.verifiedPending}
+              </span>
+            </li>
+          ))}
           {/* TODO(O1): the Paid out step, once O1 decides how organisations are paid. */}
         </ol>
       </section>

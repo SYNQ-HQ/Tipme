@@ -330,3 +330,33 @@ test('gift detail and the admin receipt', async () => {
   assert.equal(unknown.status, 404);
   assert.deepEqual(withoutReference(unknown.body), await unknownShape());
 });
+
+test('the admin receipt never opens the giver’s sealed email (fix round 1, review M4)', async () => {
+  // A shared contact that can't be opened: reading the receipt must not try.
+  const odd = await seedGift(database.pool, {
+    organisationId: org.organisationId,
+    categoryId: org.categories.offering,
+    branchId: org.branches.ikeja,
+    createdAt: at(9),
+    receiptEmailSealed: 'not-a-sealed-value',
+    shareContact: true,
+  });
+  const receipt = await call(`${base()}/gifts/${odd.giftId}/receipt`);
+  assert.equal(receipt.status, 200);
+  assert.equal(receipt.body.data.reference, odd.reference);
+  // The branch scope still holds: Ikeja's admin reads it, and another branch's gift stays hidden.
+  assert.equal(
+    (await call(`${base()}/gifts/${odd.giftId}/receipt`, branchAdmin.cookie))
+      .status,
+    200,
+  );
+  const hidden = await call(
+    `${base()}/gifts/${gifts.ten.giftId}/receipt`,
+    branchAdmin.cookie,
+  );
+  assert.equal(hidden.status, 404);
+  assert.deepEqual(withoutReference(hidden.body), await unknownShape());
+  await database.pool.query(`DELETE FROM giving_gifts WHERE id = $1`, [
+    odd.giftId,
+  ]);
+});

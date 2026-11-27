@@ -3,7 +3,7 @@ import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import type { GivingOrganisationDetail } from '@tipme/contracts';
 import { loadGivingOrganisation, loadGivingRoles } from './setup-api';
-import { giftQuery } from './dashboard-period';
+import { chooseOrganisation, giftQuery } from './dashboard-period';
 
 // TipMe Giving, Task 11: the dashboard's money views (`GET .../overview|gifts|gifts/:id|gifts.csv|
 // audit`). Every call is under `/v1/me/`, credentialed; with the `giving` switch off they all
@@ -53,8 +53,10 @@ export type OrganisationRead =
   | { kind: 'ready'; organisation: GivingOrganisationDetail };
 
 /**
- * The organisation a money page is about: `?org=` when this login helps run it, else its first
- * one. The detail carries the role and plan the page shows its parts by.
+ * The organisation a money page is about (`chooseOrganisation`): `?org=` when this login helps run
+ * it, its first one when the address names none (as the Giving page does), and `off` (the generic
+ * not-found) when it names one that isn't theirs. The detail carries the role and plan the page
+ * shows its parts by.
  */
 export function useGivingOrganisation(): {
   read: OrganisationRead;
@@ -68,9 +70,12 @@ export function useGivingOrganisation(): {
       setRead({ kind: 'off' });
       return;
     }
-    const id =
-      roles.organisations.find((entry) => entry.id === asked)?.id ??
-      roles.organisations[0]?.id;
+    // ?org= when it is this login's; the first one when the address names none; otherwise the
+    // generic not-found, never another organisation's page in its place.
+    const id = chooseOrganisation(
+      asked,
+      roles.organisations.map((entry) => entry.id),
+    );
     if (!id) {
       setRead({ kind: 'off' });
       return;

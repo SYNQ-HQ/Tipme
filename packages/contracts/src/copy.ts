@@ -648,6 +648,7 @@ export const GIVING_COPY = {
       empty: 'No gifts match these filters.',
       none: 'No gifts yet. They show here as people give.',
       more: 'Show more',
+      moreFailed: 'Those gifts didn’t load. Try again.',
       download: 'Download as CSV',
       preparing: 'Preparing your file…',
       downloaded:
@@ -675,7 +676,10 @@ export const GIVING_COPY = {
       received: 'Payment received',
       verified: 'Verified',
       verifiedPending: 'Not confirmed by our payment partner yet.',
-      notCompleted: 'This gift wasn’t completed.',
+      receivedPending: 'Not received yet.',
+      failedStep: 'Gift not completed',
+      startedAt: (time: string) => `Started ${time}. It didn’t go through.`,
+      loadFailed: 'This gift didn’t load.',
       downloadReceipt: 'Download receipt',
     },
     receiptPage: {
@@ -688,6 +692,7 @@ export const GIVING_COPY = {
       lead: 'Who changed what on this organisation, and when.',
       empty: 'Nothing has changed yet.',
       more: 'Show more',
+      moreFailed: 'Those changes didn’t load. Try again.',
       you: 'You',
       tipme: 'TipMe',
       someone: 'A TipMe user',

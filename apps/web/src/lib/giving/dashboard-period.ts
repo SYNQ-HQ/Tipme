@@ -76,3 +76,46 @@ export function ringSegments(
     return segment;
   });
 }
+
+export type GiftTimelineStep = {
+  step: 'received' | 'verified' | 'failed';
+  done: boolean;
+  /** When it happened; for a failed gift, when it was started. */
+  at: string | null;
+};
+
+/**
+ * The gift detail's timeline (spec §6.5), Payment received → Verified. The payment counts as
+ * received only once the server has read it back: a successful or refunded gift. A pending gift
+ * shows both steps still to come; a failed one shows a single step saying so, never "received"
+ * (review I1). TODO(O1): the Paid out step.
+ */
+export function giftTimelineSteps(
+  status: 'pending' | 'successful' | 'failed' | 'refunded',
+  timeline: { received: string; verified: string | null },
+): GiftTimelineStep[] {
+  if (status === 'failed')
+    return [{ step: 'failed', done: false, at: timeline.received }];
+  const paid = status === 'successful' || status === 'refunded';
+  return [
+    { step: 'received', done: paid, at: paid ? timeline.received : null },
+    {
+      step: 'verified',
+      done: paid && timeline.verified !== null,
+      at: paid ? timeline.verified : null,
+    },
+  ];
+}
+
+/**
+ * Which organisation a money page is about: `?org=` when this login helps run it; the first one
+ * when the address names none (as the Giving page itself does); null when it names one that isn't
+ * theirs, which shows the generic not-found rather than quietly another organisation.
+ */
+export function chooseOrganisation(
+  asked: string | null,
+  mine: readonly string[],
+): string | null {
+  if (asked === null) return mine[0] ?? null;
+  return mine.includes(asked) ? asked : null;
+}

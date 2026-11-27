@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { expectAccessible, signUpRecipient } from './helpers';
 import { accountOf } from './business-fixtures';
-import { seedGift, seedOrganisation } from './giving-fixtures';
+import { seedGift, seedGifts, seedOrganisation } from './giving-fixtures';
 
 // TipMe Giving, Task 11 (spec §6.5): the organisation's dashboard. The e2e stack runs with the
 // `giving` switch on (playwright.config.ts). Gifts are seeded rows (Task 18 starts real ones); every
@@ -231,3 +231,138 @@ for (const viewport of [PHONE, DESKTOP]) {
     });
   });
 }
+
+// Fix round 1 (review I1, M3, M5, M6): what the timeline claims, failed reads, and whose page it is.
+test.describe('fix round 1', () => {
+  test.use({ viewport: DESKTOP });
+
+  test('a failed gift never says the payment was received; a pending one waits', async ({
+    page,
+  }, testInfo) => {
+    const who = await signUpRecipient(page, testInfo, { live: false });
+    const { userId } = await accountOf(who.email);
+    const { organisationId, categories } = await seedOrganisation({
+      owner: userId,
+    });
+    const failed = await seedGift({
+      organisationId,
+      categoryId: categories.welfare!,
+      status: 'failed',
+      giverName: null,
+    });
+    const pending = await seedGift({
+      organisationId,
+      categoryId: categories.tithe!,
+      status: 'pending',
+      giverName: null,
+    });
+    await page.goto(
+      `/dashboard/giving/gifts/${failed.giftId}?org=${organisationId}`,
+    );
+    const failedTimeline = page
+      .locator('.giving-gift__card')
+      .getByRole('region', { name: 'Timeline' });
+    await expect(failedTimeline.getByRole('listitem')).toHaveCount(1);
+    await expect(failedTimeline).toContainText('Gift not completed');
+    await expect(failedTimeline).not.toContainText('received');
+    await expect(failedTimeline).not.toContainText('Verified');
+
+    await page.goto(
+      `/dashboard/giving/gifts/${pending.giftId}?org=${organisationId}`,
+    );
+    const pendingTimeline = page
+      .locator('.giving-gift__card')
+      .getByRole('region', { name: 'Timeline' });
+    const steps = pendingTimeline.getByRole('listitem');
+    await expect(steps).toHaveCount(2);
+    await expect(steps.nth(0)).toHaveAttribute('data-done', 'false');
+    await expect(steps.nth(0)).toContainText('Not received yet.');
+    await expect(steps.nth(1)).toHaveAttribute('data-done', 'false');
+    await expectAccessible(page);
+  });
+
+  test('a gift that fails to load can be tried again; an unknown one is not found', async ({
+    page,
+  }, testInfo) => {
+    const who = await signUpRecipient(page, testInfo, { live: false });
+    const { userId } = await accountOf(who.email);
+    const { organisationId, categories } = await seedOrganisation({
+      owner: userId,
+    });
+    const gift = await seedGift({
+      organisationId,
+      categoryId: categories.tithe!,
+      status: 'successful',
+    });
+    const giftRead = `**/v1/me/giving/organisations/${organisationId}/gifts/${gift.giftId}`;
+    await page.route(giftRead, (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: { code: 'INTERNAL_ERROR', message: 'x', reference: 'r' },
+        }),
+      }),
+    );
+    await page.goto(
+      `/dashboard/giving/gifts/${gift.giftId}?org=${organisationId}`,
+    );
+    const retry = page.getByRole('button', { name: 'Try again' });
+    await expect(retry).toBeVisible();
+    await expect(page.getByText('We couldn’t find that gift.')).toHaveCount(0);
+    await page.unroute(giftRead);
+    await retry.click();
+    await expect(
+      page.locator('.giving-gift__card').getByText(gift.reference),
+    ).toBeVisible();
+
+    await page.goto(
+      `/dashboard/giving/gifts/00000000-0000-7000-8000-000000000009?org=${organisationId}`,
+    );
+    await expect(page.getByText('We couldn’t find that gift.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(
+      0,
+    );
+  });
+
+  test('“Show more” that fails says so and stays; an organisation that isn’t yours is not found', async ({
+    page,
+  }, testInfo) => {
+    const who = await signUpRecipient(page, testInfo, { live: false });
+    const { userId } = await accountOf(who.email);
+    const { organisationId, categories } = await seedOrganisation({
+      owner: userId,
+    });
+    await seedGifts({
+      organisationId,
+      categoryId: categories.tithe!,
+      count: 51,
+    });
+    await page.goto(`/dashboard/giving/transactions?org=${organisationId}`);
+    const rows = page
+      .getByRole('table', { name: 'Gifts, newest first' })
+      .locator('tbody tr');
+    await expect(rows).toHaveCount(50);
+    const nextPage = (url: URL) =>
+      url.pathname.endsWith('/gifts') && url.searchParams.has('cursor');
+    await page.route(nextPage, (route) => route.abort());
+    const more = page.getByRole('button', { name: 'Show more' });
+    await more.click();
+    await expect(
+      page.getByRole('alert').filter({ hasText: 'Those gifts didn’t load.' }),
+    ).toBeVisible();
+    await expect(more).toBeVisible();
+    await page.unroute(nextPage);
+    await more.click();
+    await expect(rows).toHaveCount(51);
+    await expect(more).toHaveCount(0);
+
+    await page.goto(
+      '/dashboard/giving/transactions?org=00000000-0000-7000-8000-000000000009',
+    );
+    await expect(
+      page.getByRole('heading', { name: 'We can’t find that page.' }),
+    ).toBeVisible();
+    await expect(page.getByRole('table')).toHaveCount(0);
+  });
+});

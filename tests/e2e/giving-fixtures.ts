@@ -223,3 +223,29 @@ export async function seedGift({
     link: `/gift/${giftId}#t=${giftTokenFor(giftId)}`,
   };
 }
+
+/**
+ * Many successful guest gifts at once (Task 11's paging), a minute apart, newest now. Made-up
+ * references, no giver details.
+ */
+export async function seedGifts({
+  organisationId,
+  categoryId,
+  count,
+  amountMinor = 500_000,
+}: {
+  organisationId: string;
+  categoryId: string;
+  count: number;
+  amountMinor?: number;
+}): Promise<void> {
+  await sql(
+    `INSERT INTO giving_gifts (id, organisation_id, category_id, reference, amount_minor, currency,
+       status, verified_at, source, provider, idempotency_key, created_at)
+     SELECT gen_random_uuid(), $1, $2, 'GIFT-' || upper(substr(md5(random()::text), 1, 8)), $3,
+       'NGN', 'successful', now() - (n || ' minutes')::interval, 'link', 'mock',
+       gen_random_uuid()::text, now() - (n || ' minutes')::interval
+       FROM generate_series(1, $4::int) AS n`,
+    [organisationId, categoryId, amountMinor, count],
+  );
+}

@@ -406,6 +406,34 @@ export function giftDetail(
   });
 }
 
+/**
+ * Whether this login may see one gift (its organisation, and its branch for a branch admin), with
+ * nothing read about the giver: the admin receipt's check (G-R22), so a shared email is never
+ * opened only to be thrown away. Another organisation's or branch's gift: NOT_A_GIVING_ADMIN.
+ */
+export function assertGiftInScope(
+  db: Database,
+  userId: string,
+  organisationId: string,
+  giftId: string,
+): Promise<void> {
+  return guarded(async () => {
+    const scope = await scopeOf(
+      db,
+      userId,
+      organisationId,
+      undefined,
+      'view_all',
+      'view_branch',
+    );
+    if (!UUID.test(giftId)) throw new OperationError('NOT_A_GIVING_ADMIN');
+    const found = await db.execute<{ id: string }>(sql`
+      SELECT g.id FROM giving_gifts g
+       WHERE ${ownGifts(organisationId, scope)} AND g.id = ${giftId}::uuid`);
+    if (!found.rows[0]) throw new OperationError('NOT_A_GIVING_ADMIN');
+  });
+}
+
 const CSV_HEADER = 'time,reference,category,branch,amount,status,name,contact';
 
 /** Plain decimal naira from integer kobo ("5000.00"), so spreadsheets read a number. */

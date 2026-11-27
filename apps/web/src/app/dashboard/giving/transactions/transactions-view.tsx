@@ -96,8 +96,11 @@ function Transactions({
   const next = extra ? extra.next : (data?.next ?? null);
   const filtered = Object.values(applied).some(Boolean);
 
+  // A later page that fails says so; the button stays, to try again.
+  const [moreFailed, setMoreFailed] = useState(false);
   const showMore = async () => {
     if (!next) return;
+    setMoreFailed(false);
     const result = await apiFetch<GivingPage<GiftRow>>(
       giftsPath(organisation.id, { ...applied, cursor: next }),
     );
@@ -107,6 +110,7 @@ function Transactions({
         rows: [...(extra?.rows ?? []), ...result.data.rows],
         next: result.data.next,
       });
+    else setMoreFailed(true);
   };
   const apply = (event: FormEvent) => {
     event.preventDefault();
@@ -273,6 +277,11 @@ function Transactions({
             </tbody>
           </table>
         </div>
+      )}
+      {next && moreFailed && (
+        <p role="alert" className="tm-hint giving-money__more-failed">
+          {T.moreFailed}
+        </p>
       )}
       {next && (
         <Button variant="secondary" onClick={() => void showMore()}>
