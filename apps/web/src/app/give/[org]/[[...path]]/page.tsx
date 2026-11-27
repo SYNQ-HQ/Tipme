@@ -1,22 +1,25 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { GiveForm } from '@/components/giving/give-form';
 import { GivingHeader } from '@/components/giving/giving-header';
 import { GivingLook } from '@/components/giving/giving-look';
-import { GivingUnavailable } from '@/components/giving/giving-unavailable';
+import {
+  GivingNotFound,
+  GivingUnavailable,
+} from '@/components/giving/giving-unavailable';
 import { PageRetry } from '@/components/profile/page-retry';
 import { API_ORIGIN } from '@/lib/avatar-source';
-import { givingImageSource } from '@/lib/giving/giving-look-css';
+import { givingImageSource, givingLook } from '@/lib/giving/giving-look-css';
 import { loadPublicGivingPage } from '@/lib/giving/public-api';
 import '@/components/giving/giving.css';
 
 // TipMe Giving, Task 9 (spec §6.1): `/give/<org>`, `/give/<org>/<category>`, `/give/<org>/<branch>`
 // and `/give/<org>/<branch>/<category>`. A server page around one client island (the steps). An
 // address that no longer resolves is the organisation's page, never an error, so printed codes
-// never break (G-R33); an unknown organisation, or the `giving` switch off, is a plain 404. Wait
-// for the cached answer, as a business page does.
+// never break (G-R33). An unknown organisation, or the `giving` switch off, renders a not-found
+// screen (status 200 once the page streams, as /@handle; noindex). Wait for the cached answer, as a
+// business page does.
 export const instant = false;
 
 type Props = {
@@ -31,7 +34,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { org, path = [] } = await params;
   const page = await loadPublicGivingPage(org, path);
   if (page === 'unreachable')
-    return { title: 'Let’s try that again', robots: NOINDEX };
+    return { title: GIVING_COPY.page.unreachableTitle, robots: NOINDEX };
   if (!page) return { robots: NOINDEX };
   return {
     title: page.organisation.name,
@@ -53,16 +56,19 @@ export default async function GivingPage({ params, searchParams }: Props) {
         href={`/give/${[org, ...path].map(encodeURIComponent).join('/')}${qr ? '?src=qr' : ''}`}
       />
     );
-  if (!page) notFound();
+  if (!page) return <GivingNotFound />;
   const { organisation } = page;
+  const look = givingLook(organisation.look, organisation.name);
   return (
     <>
-      <GivingLook look={organisation.look} />
+      <GivingLook look={look} />
       <main
         id="main"
         tabIndex={-1}
         className="giving-public"
         data-look={organisation.look.style}
+        data-mode={look.mode}
+        style={look.tokens}
       >
         <div className="giving-public__sheet">
           <GivingHeader

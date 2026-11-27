@@ -6,6 +6,9 @@ import { formatNaira } from '../demo-amount.ts';
 // Pure, so it is tested in Node (test/give-flow.test.mjs). The server checks every amount again
 // when a gift starts (Task 18); this only stops obvious mistakes early.
 
+/** Set by the branch picker so the branch's page moves focus to its first question. */
+export const GIVING_FOCUS_KEY = 'tipme:giving-focus';
+
 export type GiveStep = 'branch' | 'category' | 'amount' | 'details' | 'summary';
 
 /**

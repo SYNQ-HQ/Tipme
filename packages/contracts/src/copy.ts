@@ -176,6 +176,7 @@ export const GIVING_COPY = {
     emailLabel: 'Email for your receipt (optional)',
     emailHint: 'We use it only to send your receipt.',
     emailInvalid: 'Check the email address, or leave it empty.',
+    shareNeedsEmail: 'Add your email to share it, or untick the box.',
     shareHint: (organisation: string) =>
       `Only if you tick this does ${organisation} see your email.`,
     noteLabel: (organisation: string) =>
@@ -190,6 +191,10 @@ export const GIVING_COPY = {
     back: 'Back',
     change: 'Change',
     unavailableHelp: 'Please check back here later.',
+    notFoundTitle: 'We can’t find that organisation.',
+    notFoundHelp:
+      'Check the link, or ask the organisation for its TipMe link or QR code.',
+    unreachableTitle: 'Let’s try that again',
     goToTipMe: 'Go to TipMe',
     privacy: 'Privacy',
     terms: 'Terms',

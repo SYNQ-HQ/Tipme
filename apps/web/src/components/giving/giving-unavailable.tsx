@@ -1,4 +1,6 @@
 import { GIVING_COPY } from '@tipme/contracts/copy';
+import { ActionLink } from '@tipme/ui';
+import { QuietScreen } from '@/components/quiet-screen';
 
 /**
  * An organisation's page while it can't take gifts (spec §6.2): waiting to be verified, or paused
@@ -15,5 +17,25 @@ export function GivingUnavailable({ organisation }: { organisation: string }) {
       </h2>
       <p className="give-panel__lead">{GIVING_COPY.page.unavailableHelp}</p>
     </section>
+  );
+}
+
+/**
+ * An address with no organisation behind it (or the `giving` switch off). Rendered, not thrown, as
+ * a person's page does (people/[handle]/page.tsx): the status is 200 either way once the page
+ * streams, and a thrown not-found leaves the page blank without scripts.
+ */
+export function GivingNotFound() {
+  return (
+    <QuietScreen
+      title={GIVING_COPY.page.notFoundTitle}
+      action={
+        <ActionLink variant="continue" href="/">
+          {GIVING_COPY.page.goToTipMe}
+        </ActionLink>
+      }
+    >
+      <p>{GIVING_COPY.page.notFoundHelp}</p>
+    </QuietScreen>
   );
 }

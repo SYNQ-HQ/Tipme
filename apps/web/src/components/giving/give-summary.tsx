@@ -28,7 +28,10 @@ export function GiveSummary({
   const name = page.organisation.name;
   return (
     <div className="give-summary" data-testid="give-summary">
-      <p className="give-summary__to">{lines.payingTo}</p>
+      {/* A no-break space after each "·": a line may break before "· part", never after the dot. */}
+      <p className="give-summary__to">
+        {lines.payingTo.replaceAll(' · ', ' ·\u00a0')}
+      </p>
       <dl className="give-summary__lines">
         <div>
           <dt>{GIVING_COPY.page.amountLine}</dt>

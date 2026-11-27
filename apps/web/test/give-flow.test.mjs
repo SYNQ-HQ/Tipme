@@ -9,7 +9,7 @@ import {
 import { givingTag } from '../src/lib/giving/giving-tag.ts';
 import {
   givingImageSource,
-  givingLookCss,
+  givingLook,
 } from '../src/lib/giving/giving-look-css.ts';
 
 // TipMe Giving, Task 9 (spec §6.1): the giver's steps, from the page the API resolved.
@@ -127,21 +127,54 @@ test('givingTag is lower-cased, so a mixed-case address shares the tag the API n
   assert.equal(givingTag('Grace-Assembly'), 'giving:grace-assembly');
 });
 
-test('givingLookCss writes the look’s light tokens on the page and the header, and nothing a person typed', () => {
-  const classic = givingLookCss({ style: 'classic', accent: null });
-  assert.match(
-    classic,
-    /\.giving-public\[data-look\]\{[^}]*--studio-bg:#f3f2ee;/,
+const GUARD =
+  ":not([style*='display: none'], [style*='display:none'], [style*='display: none'] *, [style*='display:none'] *)";
+
+test('givingLook: Classic is today’s site, light, with no Studio fonts', () => {
+  const look = givingLook({ style: 'classic', accent: null }, 'Grace Assembly');
+  assert.equal(look.mode, 'light');
+  assert.equal(look.tokens['--studio-bg'], '#f3f2ee');
+  assert.equal(look.tokens['--studio-acc'], '#7a32f9');
+  assert.equal(look.fontPreload, null);
+  assert.doesNotMatch(look.css, /@font-face/);
+  // The site's header takes the page's neutrals (chromeCss), only while the page is on screen.
+  assert.ok(
+    look.css.startsWith(`html:has(.giving-public[data-look]${GUARD}){`),
+    look.css,
   );
-  assert.match(classic, /--studio-acc:#7a32f9;/i);
-  // The site's header reads the page's neutrals, only while the page is on screen.
+  assert.match(look.css, /--studio-bg:#f3f2ee;/);
+});
+
+test('givingLook: a dark style renders in its own mode, as a Studio page does', () => {
+  const look = givingLook({ style: 'stage', accent: null }, 'Grace Assembly');
+  assert.equal(look.mode, 'dark');
+  // Stage's dark neutrals, not its light ones.
+  assert.equal(look.tokens['--studio-bg'], '#0f0f12');
+  assert.equal(look.tokens['--studio-fg'], '#f4f4f6');
+  assert.match(look.css, /--studio-bg:#0f0f12;/);
+  // No display face: Studio Inter sets everything, headings at a heavier weight.
+  assert.match(look.css, /@font-face\{font-family:'Studio Inter'/);
   assert.match(
-    classic,
-    /html:has\(\.giving-public\[data-look\]:not\(\[style\*='display: none'\], \[style\*='display:none'\], \[style\*='display: none'\] \*, \[style\*='display:none'\] \*\)\) \.site-header\{/,
+    look.css,
+    /\.giving-public\[data-look='stage'\]\{--font-editorial:'Studio Inter', 'Studio Inter Fallback', system-ui, sans-serif;/,
   );
-  const clear = givingLookCss({ style: 'clear', accent: null });
-  assert.doesNotMatch(clear, /--studio-bg:#f3f2ee;/);
-  assert.doesNotMatch(clear, /[<>{]script|url\(/i);
+  assert.match(look.fontPreload ?? '', /\.woff2$/);
+});
+
+test('givingLook: a style with a display face loads it and sets the headings in it', () => {
+  const look = givingLook({ style: 'journal', accent: null }, 'Grace Assembly');
+  assert.equal(look.mode, 'light');
+  assert.match(look.css, /@font-face\{font-family:'Studio Source Serif 4'/);
+  assert.match(
+    look.css,
+    /--font-editorial:'Studio Source Serif 4', 'Studio Source Serif 4 Fallback', Georgia, serif;/,
+  );
+  assert.match(
+    look.css,
+    /--font-interface:'Studio Inter', 'Studio Inter Fallback', system-ui, sans-serif;/,
+  );
+  // Nothing an organisation typed reaches the stylesheet.
+  assert.doesNotMatch(look.css, /<|script/i);
 });
 
 test('givingImageSource takes only the API’s own giving image addresses', () => {

@@ -4,6 +4,61 @@
    `--studio-*` tokens and is mapped onto the site's own, so the shared keys, fields and buttons
    take it. With Classic every value below is the site's own. */
 
+/* The page around the sheet and the site's header take the page's neutrals, which chromeCss writes
+   on <html> (as frame.css does for a styled tip page, ruling P). */
+html:has(
+  .giving-public[data-look]:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+) {
+  background: var(--studio-bg);
+}
+
+html:has(
+  .giving-public[data-mode='dark']:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+) {
+  color-scheme: dark;
+}
+
+html:has(
+    .giving-public[data-look]:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  )
+  .site-header {
+  --canvas: var(--studio-bg);
+  --surface-raised: var(--studio-card);
+  --surface-recessed: var(--studio-el2);
+  --text-primary: var(--studio-fg);
+  --text-secondary: var(--studio-fg2);
+  --edge-hairline: var(--studio-line);
+  color: var(--studio-fg);
+}
+
+html:has(
+    .giving-public[data-look]:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  )
+  .site-header
+  .brand__mark {
+  --logo-ink: var(--studio-fg);
+}
+
 .giving-public[data-look] {
   --canvas: var(--studio-bg);
   --surface-raised: var(--studio-card);
@@ -16,12 +71,15 @@
   --brand-primary: var(--studio-acc);
   --surface-signature: var(--studio-acc);
   --brand-ink: var(--studio-accText);
+  --surface-base: var(--studio-base, var(--studio-card));
   --giving-on-accent: var(--studio-accLabel);
   --giving-accent-soft: color-mix(
     in srgb,
     var(--studio-acc) 12%,
     var(--studio-card)
   );
+  /* The headings' weight: a display face's own (giving-look-css.ts sets it for a Studio style). */
+  --giving-display-weight: 400;
 
   display: flex;
   flex-direction: column;
@@ -29,6 +87,29 @@
   background: var(--canvas);
   color: var(--text-primary);
   padding-bottom: var(--space-8);
+}
+
+/* A dark style (Stage): the site's light-only materials step aside. The edge highlights and
+   shadows go (as Classic's dark tokens turn them off), errors and the badge take the page's ink,
+   and the logo tile inverts, so every word keeps its contrast on the dark page. */
+.giving-public[data-mode='dark'] {
+  --edge-light: transparent;
+  --surface-subtle: var(--studio-el2);
+  --border-control: var(--studio-control, var(--studio-fg2));
+  --state-success: var(--studio-fg);
+  --state-danger: var(--studio-fg);
+  --key-face-dark: var(--studio-fg);
+  --shadow-raised-1: 0 0 0 transparent;
+  --shadow-raised-signature: 0 0 0 transparent;
+  --shadow-recessed: 0 0 0 transparent;
+  --shadow-instrument: 0 0 0 transparent;
+  --shadow-raised-continue: 0 0 0 transparent;
+  --shadow-raised-continue-pressed: 0 0 0 transparent;
+  color-scheme: dark;
+}
+
+.giving-public[data-mode='dark'] .giving-header__logo {
+  color: var(--studio-bg);
 }
 
 .giving-public__sheet {
@@ -84,7 +165,7 @@
   border-radius: var(--radius-field);
   background: var(--key-face-dark);
   color: var(--surface-base);
-  font: 400 1.625rem/1 var(--font-editorial);
+  font: var(--giving-display-weight) 1.625rem/1 var(--font-editorial);
   box-shadow: var(--shadow-raised-1);
 }
 
@@ -109,7 +190,8 @@
 
 .giving-header__name {
   margin: 0;
-  font: 400 clamp(1.75rem, 7vw, 2.25rem) / 1.05 var(--font-editorial);
+  font: var(--giving-display-weight) clamp(1.75rem, 7vw, 2.25rem) / 1.05
+    var(--font-editorial);
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
@@ -154,7 +236,8 @@
 
 .give-panel__title {
   margin: 0;
-  font: 400 clamp(1.5rem, 6vw, 1.875rem) / 1.12 var(--font-editorial);
+  font: var(--giving-display-weight) clamp(1.5rem, 6vw, 1.875rem) / 1.12
+    var(--font-editorial);
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
@@ -250,7 +333,7 @@
 }
 
 .give-branch__name {
-  font: 400 1.25rem/1.15 var(--font-editorial);
+  font: var(--giving-display-weight) 1.25rem/1.15 var(--font-editorial);
   overflow-wrap: anywhere;
 }
 
@@ -356,7 +439,7 @@
 }
 
 .give-category__name {
-  font: 400 1.125rem/1.15 var(--font-editorial);
+  font: var(--giving-display-weight) 1.125rem/1.15 var(--font-editorial);
   overflow-wrap: anywhere;
 }
 
@@ -474,7 +557,7 @@
 
 .give-summary__to {
   margin: 0;
-  font: 400 1.25rem/1.3 var(--font-editorial);
+  font: var(--giving-display-weight) 1.25rem/1.3 var(--font-editorial);
   overflow-wrap: anywhere;
 }
 
@@ -574,7 +657,6 @@
     top: var(--space-8);
     align-self: start;
     gap: var(--space-6);
-    padding-top: var(--space-4);
   }
 
   .giving-header__who {

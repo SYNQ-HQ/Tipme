@@ -1,16 +1,17 @@
-import type { PublicGivingPage } from '@tipme/contracts';
-import { givingLookCss } from '@/lib/giving/giving-look-css';
+import { preload } from 'react-dom';
+import type { givingLook } from '@/lib/giving/giving-look-css';
 
 /**
- * The organisation's look (spec §6.1 "Look", §9a): Classic on Free, a curated Page Studio style on
- * Pro, as the API resolved it. The tokens sit on `.giving-public[data-look]`, which giving.css maps
- * onto the site's own tokens, so every shared key and field takes the look with no variant of its
- * own.
+ * The organisation's look (spec §6.1 "Look", §9a), as a styled tip page writes it
+ * (studio-styles/style-page.tsx): the header's neutrals and the style's fonts in a `<style>`, and
+ * one preload for the face that sets the name. The tokens themselves sit on the page root.
  */
-export function GivingLook({
-  look,
-}: {
-  look: PublicGivingPage['organisation']['look'];
-}) {
-  return <style>{givingLookCss(look)}</style>;
+export function GivingLook({ look }: { look: ReturnType<typeof givingLook> }) {
+  if (look.fontPreload)
+    preload(look.fontPreload, {
+      as: 'font',
+      type: 'font/woff2',
+      crossOrigin: 'anonymous',
+    });
+  return <style>{look.css}</style>;
 }

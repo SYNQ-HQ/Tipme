@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { GIVING_FOCUS_KEY } from '@/lib/giving/give-flow';
 import type { PublicGivingPage } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 
@@ -26,6 +27,14 @@ export function BranchPicker({
           {branches.map((branch) => (
             <li key={branch.slug}>
               <Link
+                // The branch's page moves focus to its first question (give-form.tsx).
+                onClick={() => {
+                  try {
+                    sessionStorage.setItem(GIVING_FOCUS_KEY, '1');
+                  } catch {
+                    // No storage: focus starts at the top of the page, as on any arrival.
+                  }
+                }}
                 className="give-branch"
                 href={`/give/${organisation.slug}/${branch.slug}${qr ? '?src=qr' : ''}`}
               >

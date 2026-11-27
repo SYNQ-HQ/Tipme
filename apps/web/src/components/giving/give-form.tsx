@@ -11,6 +11,7 @@ import {
   categoryOf,
   emptyDraft,
   firstStep,
+  GIVING_FOCUS_KEY,
   type GiveDraft,
   type GiveStep,
 } from '@/lib/giving/give-flow';
@@ -67,12 +68,23 @@ export function GiveForm({
   const [amountError, setAmountError] = useState('');
   const [emailError, setEmailError] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
+  const emailField = useRef<HTMLInputElement>(null);
   const moved = useRef(false);
 
   // A new step takes focus at its question, so a screen reader hears where it is (not on arrival).
   useEffect(() => {
     if (moved.current) heading.current?.focus();
   }, [step]);
+  // Arrived from the branch picker: its choice was a step too, so focus moves here as well.
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem(GIVING_FOCUS_KEY) !== '1') return;
+      sessionStorage.removeItem(GIVING_FOCUS_KEY);
+    } catch {
+      return;
+    }
+    heading.current?.focus();
+  }, []);
 
   const go = (next: GiveStep) => {
     moved.current = true;
@@ -135,9 +147,16 @@ export function GiveForm({
     const email = draft.email.trim();
     if (email && !EMAIL.test(email)) {
       setEmailError(COPY.emailInvalid);
+      emailField.current?.focus();
       return;
     }
-    edit({ email, shareContact: email ? draft.shareContact : false });
+    // Sharing is the email: a tick with none is refused, never silently dropped.
+    if (draft.shareContact && !email) {
+      setEmailError(COPY.shareNeedsEmail);
+      emailField.current?.focus();
+      return;
+    }
+    edit({ email });
     go('summary');
   };
 
@@ -341,6 +360,7 @@ export function GiveForm({
             autoComplete="email"
             inputMode="email"
             value={draft.email}
+            ref={emailField}
             onChange={(event) => {
               edit({ email: event.target.value });
               setEmailError('');
@@ -353,7 +373,10 @@ export function GiveForm({
               type="checkbox"
               checked={draft.shareContact}
               aria-describedby={`${id}-share-hint`}
-              onChange={(event) => edit({ shareContact: event.target.checked })}
+              onChange={(event) => {
+                edit({ shareContact: event.target.checked });
+                if (emailError === COPY.shareNeedsEmail) setEmailError('');
+              }}
             />
             <span>
               <label htmlFor={`${id}-share`}>

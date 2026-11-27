@@ -168,6 +168,10 @@ for (const viewport of [PHONE, DESKTOP]) {
           exact: true,
         }),
       ).toBeVisible();
+      // A line never ends on "·": each "· part" keeps together (a no-break space after the dot).
+      expect(await summary.locator('.give-summary__to').textContent()).toBe(
+        'Paying to Grace Assembly ·\u00a0Offering',
+      );
       await expect(summary.getByText('Fee')).toHaveCount(0);
       await expect(summary.locator('dd')).toHaveText(['₦5,000', '₦5,000']);
       await expect(
@@ -273,6 +277,10 @@ test('a branch link starts at its categories, and the summary names the branch; 
   await ikeja.click();
   await page.waitForURL(new RegExp(`/give/${org.slug}/ikeja\\?src=qr$`));
   await expect(main.getByText('Ikeja · Lagos')).toBeVisible();
+  // Choosing a branch moves focus to the next step's question, as every other step does.
+  await expect(
+    step(page, 'What would you like to give towards?'),
+  ).toBeFocused();
   const grid = main.getByRole('list', { name: 'Categories' });
   // The branch's own category shows at the branch only.
   await expect(grid.getByRole('button')).toHaveText(['Offering', 'Youth Fund']);
@@ -318,6 +326,21 @@ test('a category link starts at the amount; with "ask for name" on there is a na
   await expect(main.getByRole('alert')).toHaveText(
     'Check the email address, or leave it empty.',
   );
+  // Sharing needs an email: ticking the box without one is refused, never silently dropped.
+  const email = main.getByLabel('Email for your receipt (optional)');
+  await email.fill('');
+  const share = main.getByRole('checkbox', {
+    name: 'Share my contact with Grace Assembly',
+  });
+  await share.check();
+  await main.getByRole('button', { name: 'Continue' }).click();
+  await expect(main.getByRole('alert')).toHaveText(
+    'Add your email to share it, or untick the box.',
+  );
+  await expect(email).toBeFocused();
+  await share.uncheck();
+  await main.getByRole('button', { name: 'Continue' }).click();
+  await expect(step(page, 'Check your gift')).toBeVisible();
 });
 
 test('printed codes never break: a deleted category or a closed branch lands on the organisation’s page (G-R33)', async ({
@@ -351,39 +374,119 @@ test('printed codes never break: a deleted category or a closed branch lands on 
   ).toBeVisible();
 });
 
-test('an unknown organisation is the site’s not-found page, never indexed', async ({
+test('an unknown organisation renders a not-found screen in the page itself, never indexed', async ({
   page,
 }) => {
-  // The page streams, so the status is already sent; the screen and robots say not found.
+  // The page streams, so the status is already sent (as /@handle); the screen is rendered, not
+  // thrown, so it shows without scripts too.
   await page.goto('/give/nobody-here-at-all');
   await expect(
-    page
-      .getByRole('main')
-      .getByRole('heading', { level: 1, name: 'We can’t find that page.' }),
+    page.getByRole('main').getByRole('heading', {
+      level: 1,
+      name: 'We can’t find that organisation.',
+    }),
   ).toBeVisible();
   await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute(
     'content',
     /noindex/,
   );
+  await expectAccessible(page);
 });
 
-test('the look: Pro shows its Studio style, Free shows Classic whatever is stored', async ({
-  page,
+test('without scripts, an unknown organisation still shows its not-found screen', async ({
+  browser,
 }) => {
-  const background = () =>
-    page
-      .locator('main.giving-public')
-      .evaluate((el) => getComputedStyle(el).backgroundColor);
-  const pro = await seedOrganisation({ plan: 'pro', studioStyle: 'clear' });
-  await page.goto(`/give/${pro.slug}`);
-  // Clear's light bg (#f5f5f7), not Classic's paper.
-  expect(await background()).toBe('rgb(245, 245, 247)');
-  await expectAccessible(page);
-  await screen(page, '7-pro-clear');
-  const free = await seedOrganisation({ plan: 'free', studioStyle: 'clear' });
-  await page.goto(`/give/${free.slug}`);
-  expect(await background()).toBe('rgb(243, 242, 238)');
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto('/give/nobody-here-either');
+  await expect(
+    page.getByRole('heading', {
+      level: 1,
+      name: 'We can’t find that organisation.',
+    }),
+  ).toBeVisible();
+  await context.close();
 });
+
+for (const viewport of [PHONE, DESKTOP]) {
+  test(`the look at ${viewport.width}px: Pro shows its whole Studio style (mode and font), Free shows Classic`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    const main = page.locator('main.giving-public');
+    const background = () =>
+      main.evaluate((el) => getComputedStyle(el).backgroundColor);
+    const titleFont = () =>
+      main
+        .getByRole('heading', { level: 1 })
+        .evaluate((el) => getComputedStyle(el).fontFamily);
+
+    // Clear: its light bg (#f5f5f7), and Studio Inter everywhere (no display face).
+    const clear = await seedOrganisation({ plan: 'pro', studioStyle: 'clear' });
+    await page.goto(`/give/${clear.slug}`);
+    expect(await background()).toBe('rgb(245, 245, 247)');
+    expect(await titleFont()).toMatch(/^"Studio Inter"/);
+    await expectAccessible(page);
+    await screen(page, '7-pro-clear');
+
+    // Stage is dark by nature: its dark bg (#0f0f12), the site's header on it, and every step
+    // still passes contrast, the shared fields included.
+    const stage = await seedOrganisation({
+      plan: 'pro',
+      studioStyle: 'stage',
+      branchesOn: true,
+      branches: [{ slug: 'ikeja', name: 'Ikeja' }],
+    });
+    await page.goto(`/give/${stage.slug}`);
+    expect(await background()).toBe('rgb(15, 15, 18)');
+    expect(
+      await page
+        .locator('header.site-header')
+        .evaluate((el) => getComputedStyle(el).backgroundColor),
+    ).toBe('rgb(15, 15, 18)');
+    await expect(main).toHaveAttribute('data-mode', 'dark');
+    await expectAccessible(page);
+    await screen(page, '8-pro-stage-picker');
+    await main
+      .getByRole('button', { name: 'Not sure? Give to Grace Assembly' })
+      .click();
+    await expectAccessible(page);
+    await main.getByRole('button', { name: 'Offering' }).click();
+    await main.getByText('₦5,000', { exact: true }).click();
+    await expectAccessible(page);
+    await screen(page, '8-pro-stage-amount');
+    await main.getByRole('button', { name: 'Continue' }).click();
+    await main
+      .getByLabel('Email for your receipt (optional)')
+      .fill('not-an-email');
+    await main.getByRole('button', { name: 'Continue' }).click();
+    await expect(main.getByRole('alert')).toBeVisible();
+    await expectAccessible(page);
+    await main.getByLabel('Email for your receipt (optional)').fill('');
+    await main.getByRole('button', { name: 'Continue' }).click();
+    await expect(
+      main.getByRole('button', { name: 'Give ₦5,000' }),
+    ).toBeDisabled();
+    await expectAccessible(page);
+    await screen(page, '8-pro-stage-summary');
+
+    // Journal: its display face (Source Serif 4) sets the headings.
+    const journal = await seedOrganisation({
+      plan: 'pro',
+      studioStyle: 'journal',
+    });
+    await page.goto(`/give/${journal.slug}`);
+    expect(await titleFont()).toMatch(/^"Studio Source Serif 4"/);
+    await expectAccessible(page);
+
+    // Free with a Pro style stored: Classic, the site's paper and DM Serif.
+    const free = await seedOrganisation({ plan: 'free', studioStyle: 'stage' });
+    await page.goto(`/give/${free.slug}`);
+    expect(await background()).toBe('rgb(243, 242, 238)');
+    await expect(main).toHaveAttribute('data-mode', 'light');
+    expect(await titleFont()).not.toMatch(/Studio/);
+  });
+}
 
 test('reflows at 320px with no sideways scroll, step by step', async ({
   page,
