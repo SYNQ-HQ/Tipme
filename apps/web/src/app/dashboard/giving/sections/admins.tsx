@@ -173,6 +173,7 @@ export function AdminsSection({ organisation }: SectionProps) {
             key={admin.adminId}
             className="business-manager"
             data-testid="giving-admin"
+            data-paused={admin.paused ? 'true' : undefined}
           >
             <span className="business-manager__text">
               <strong>
@@ -185,6 +186,11 @@ export function AdminsSection({ organisation }: SectionProps) {
                   ? ` ${WORDS.atBranch(branchName(admin.branchId))}`
                   : ''}
               </span>
+              {admin.paused && (
+                <span className="tm-hint" data-testid="giving-admin-paused">
+                  {WORDS.paused}
+                </span>
+              )}
             </span>
             {admin.role !== 'owner' &&
               (confirm === admin.adminId ? (

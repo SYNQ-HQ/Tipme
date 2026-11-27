@@ -8,6 +8,7 @@ import { Money } from '@/components/money';
 import {
   givingPlanView,
   keepChoices,
+  keepRequest,
   planRefusal,
   toggleKept,
 } from '@/lib/giving/pro-plan';
@@ -129,6 +130,9 @@ export function PlanSection({ organisation, onChange }: SectionProps) {
                 </strong>
               </p>
               <p className="tm-hint">{WORDS.notVerified}</p>
+              {state.lapsedAt && (
+                <PausedLine organisationId={organisation.id} />
+              )}
             </>
           )}
           {view.kind === 'for_sale' && (
@@ -229,6 +233,8 @@ function KeepChooser({ organisationId }: { organisationId: string }) {
   );
   const [picked, setPicked] = useState<string[]>([]);
   const [adminId, setAdminId] = useState<string | null>(null);
+  // Whether the owner ticked a category here: until then the categories stay on the default.
+  const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState<{ tone: 'status' | 'error'; text: string }>({
     tone: 'status',
@@ -239,6 +245,7 @@ function KeepChooser({ organisationId }: { organisationId: string }) {
     setKeep(data);
     setPicked(data.keep.categoryIds);
     setAdminId(data.keep.adminId);
+    setTouched(false);
   }, []);
   const read = useCallback(async () => {
     const result = await loadGivingKeep(organisationId);
@@ -260,10 +267,10 @@ function KeepChooser({ organisationId }: { organisationId: string }) {
     if (busy) return;
     setBusy(true);
     setLine({ tone: 'status', text: '' });
-    const result = await saveGivingKeep(organisationId, {
-      categoryIds: picked,
-      adminId,
-    });
+    const result = await saveGivingKeep(
+      organisationId,
+      keepRequest(keep, picked, adminId, touched),
+    );
     setBusy(false);
     if (result.ok) {
       take(result.data);
@@ -294,7 +301,9 @@ function KeepChooser({ organisationId }: { organisationId: string }) {
         <p className="tm-hint">{WORDS.keepAllStay}</p>
       ) : (
         <>
-          {!keep.chosen && <p className="tm-hint">{WORDS.keepDefaults}</p>}
+          {!keep.categoriesChosen && choices.categories && (
+            <p className="tm-hint">{WORDS.keepDefaults}</p>
+          )}
           {choices.categories && (
             <fieldset
               className="giving-choices"
@@ -312,11 +321,12 @@ function KeepChooser({ organisationId }: { organisationId: string }) {
                       type="checkbox"
                       checked={on}
                       disabled={!on && picked.length >= keep.limit}
-                      onChange={() =>
+                      onChange={() => {
+                        setTouched(true);
                         setPicked((now) =>
                           toggleKept(now, category.id, keep.limit),
-                        )
-                      }
+                        );
+                      }}
                     />
                     <span className="giving-keep__item">
                       <span>{category.name}</span>

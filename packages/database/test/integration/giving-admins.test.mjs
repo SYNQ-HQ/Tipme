@@ -799,7 +799,7 @@ test('giving admins and invitations', async (t) => {
   );
 
   await t.test(
-    'the admin list: owner first, open unsuspended seats only, names from pages never contacts',
+    'the admin list: owner first, open seats only (lapse-paused ones last, marked), names from pages never contacts',
     async () => {
       const id = await setUp();
       await makePro(id);
@@ -818,11 +818,13 @@ test('giving admins and invitations', async (t) => {
       });
       const rows = await listGivingAdmins(database.db, ADA.userId, id);
       assert.deepEqual(
-        rows.map((r) => [r.role, r.name, r.you]),
+        rows.map((r) => [r.role, r.name, r.you, r.paused ?? false]),
         [
-          ['owner', 'Ada Okafor', true],
-          ['finance', 'Kemi Bello', false],
-          ['viewer', 'A TipMe user', false],
+          ['owner', 'Ada Okafor', true, false],
+          ['finance', 'Kemi Bello', false, false],
+          ['viewer', 'A TipMe user', false, false],
+          // Task 14 fix 1: a seat a Pro lapse paused is listed, so the owner can remove it.
+          ['viewer', 'Paused', false, true],
         ],
       );
       assert.equal(rows[1].adminId, kemiSeat);

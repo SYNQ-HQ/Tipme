@@ -379,7 +379,7 @@ export const GIVING_COPY = {
       keepAdminHint:
         'The other admins lose access until you renew. If you don’t choose, the longest-serving admin stays.',
       keepDefaults:
-        'You haven’t chosen yet, so this shows what stays by default.',
+        'You haven’t chosen categories, so these are the ones with the most gifts in the last 90 days. If you don’t choose, this is worked out again when Giving Pro ends.',
       keepSave: 'Save what stays',
       keepSaving: 'Saving…',
       keepSaved: 'Saved. This is what stays if Giving Pro ends.',
@@ -564,6 +564,8 @@ export const GIVING_COPY = {
         `Remove ${name}? They lose access to this organisation at once.`,
       confirm: 'Yes, remove',
       removed: (name: string) => `${name} removed.`,
+      // Task 14 fix 1: a seat a Giving Pro lapse suspended.
+      paused: 'Paused: no access until Giving Pro is renewed.',
       invitationsTitle: 'Invitations',
       invitationByLink: 'By link',
       expires: (date: string) => `Open until ${date}`,

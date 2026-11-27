@@ -1,4 +1,8 @@
-import type { GivingLapseKeep, GivingPro } from '@tipme/contracts';
+import type {
+  GivingLapseKeep,
+  GivingLapseKeepRequest,
+  GivingPro,
+} from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 
 // TipMe Giving, Task 13: what the dashboard's Plan section shows, decided from the server's answer
@@ -105,4 +109,20 @@ export function toggleKept(
 ): string[] {
   if (picked.includes(id)) return picked.filter((one) => one !== id);
   return picked.length >= limit ? [...picked] : [...picked, id];
+}
+
+/**
+ * What "Save what stays" sends (fix 1, M3). The categories go only when there is a choice to make
+ * and the owner made it (ticked here, or saved before); otherwise an empty list keeps them on the
+ * default, worked out from the gifts of the 90 days before the lapse, not frozen today.
+ */
+export function keepRequest(
+  keep: GivingLapseKeep,
+  picked: readonly string[],
+  adminId: string | null,
+  touched: boolean,
+): GivingLapseKeepRequest {
+  const choose =
+    keepChoices(keep).categories && (touched || keep.categoriesChosen);
+  return { categoryIds: choose ? [...picked] : [], adminId };
 }

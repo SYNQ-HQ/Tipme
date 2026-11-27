@@ -160,3 +160,33 @@ test('picking categories to keep stops at the limit, and a tap again unpicks', a
   assert.deepEqual(toggleKept(six, 'c2', 6), ['c0', 'c1', 'c3', 'c4', 'c5']);
   assert.deepEqual(toggleKept(['c0'], 'c7', 6), ['c0', 'c7']);
 });
+
+test('fix 1 (M3): saving sends categories only when the owner picked them', async () => {
+  const { keepRequest } = await import('../src/lib/giving/pro-plan.ts');
+  const eight = { ...keepState(8, 2), categoriesChosen: false };
+  const picked = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5'];
+  // Only the admin changed: the categories stay with the default at the lapse.
+  assert.deepEqual(keepRequest(eight, picked, 'a1', false), {
+    categoryIds: [],
+    adminId: 'a1',
+  });
+  assert.deepEqual(keepRequest(eight, picked, 'a1', true), {
+    categoryIds: picked,
+    adminId: 'a1',
+  });
+  // A choice already saved is kept as it is shown.
+  assert.deepEqual(
+    keepRequest({ ...eight, categoriesChosen: true }, picked, 'a0', false),
+    { categoryIds: picked, adminId: 'a0' },
+  );
+  // 6 or fewer categories: nothing to choose, so never a category choice.
+  assert.deepEqual(
+    keepRequest(
+      { ...keepState(5, 2), categoriesChosen: false },
+      ['c0'],
+      'a1',
+      true,
+    ),
+    { categoryIds: [], adminId: 'a1' },
+  );
+});

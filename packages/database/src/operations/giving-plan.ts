@@ -201,6 +201,11 @@ export interface GivingLapseKeep {
   admins: LapseKeepAdmin[];
   /** Whether the owner has saved a choice; without one the defaults apply. */
   chosen: boolean;
+  /**
+   * Whether that choice names categories. Without, the categories follow the default at the lapse
+   * (the most gifts in the 90 days before it), even when the admin was chosen (fix 1, M3).
+   */
+  categoriesChosen: boolean;
   /** What a lapse would keep if it happened now. */
   keep: { categoryIds: string[]; adminId: string | null };
   /** What the last lapse paused and a renewal brings back (zero unless lapsed). */
@@ -281,6 +286,7 @@ async function keepPlan(
     categories,
     admins,
     chosen: saved.length > 0 || savedAdmin !== null,
+    categoriesChosen: saved.length > 0,
     keep: {
       categoryIds: [...picked, ...rest],
       adminId: admins.some((row) => row.adminId === savedAdmin)
@@ -317,7 +323,8 @@ export function givingLapseKeep(
 
 /**
  * The owner saves what a lapse keeps (spec §7.1: "before or during the grace period"): up to 6
- * organisation-wide categories of this organisation, not archived, and one open HQ admin (G-R13)
+ * organisation-wide categories of this organisation that givers see (not hidden, not archived, by
+ * hand or by a lapse: fix 1, M2), and one open HQ admin (G-R13)
  * or null for the longest-serving. Anything else is INVALID_INPUT (VALIDATION_FAILED). Places left
  * are filled by the default when the lapse comes, so an empty list means "the default". Under the
  * organisation's lock, the owner re-checked there. Writes `plan.change`.
@@ -347,7 +354,7 @@ export function setLapseKeep(
         const found = await tx.execute<{ n: number }>(sql`
           SELECT count(*)::int AS n FROM giving_categories
            WHERE organisation_id = ${organisationId} AND branch_id IS NULL
-             AND archived_at IS NULL
+             AND NOT hidden AND archived_at IS NULL AND lapse_archived_at IS NULL
              AND id IN (${sql.join(
                ids.map((id) => sql`${id}::uuid`),
                sql`, `,

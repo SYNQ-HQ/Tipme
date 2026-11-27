@@ -315,13 +315,16 @@ export function acceptGivingInvitation(
       // A paused organisation's invitations can't be answered until it is restored.
       if (organisation.suspended)
         throw new OperationError('INVITATION_INVALID');
-      const seated =
-        (
-          await tx.execute(sql`
-            SELECT 1 FROM giving_admins
-             WHERE organisation_id = ${row.organisation_id} AND user_id = ${userId}
-               AND removed_at IS NULL`)
-        ).rows.length > 0;
+      // A seat a Giving Pro lapse paused isn't "seated" (Task 14 fix 1): it has no access, so the
+      // person may take this invitation, and the paused seat closes when they do.
+      const open = (
+        await tx.execute<{ id: string; paused: boolean }>(sql`
+          SELECT id, lapse_suspended_at IS NOT NULL AS paused FROM giving_admins
+           WHERE organisation_id = ${row.organisation_id} AND user_id = ${userId}
+             AND removed_at IS NULL
+           FOR UPDATE`)
+      ).rows[0];
+      const seated = open !== undefined && !open.paused;
       if (!row.open || !row.addressed) {
         // Only the person who used this code, still seated (a second tap, a parallel accept), is
         // told they're in; a removed admin reopening it gets the one answer for a used code.
@@ -349,6 +352,17 @@ export function acceptGivingInvitation(
             throw new OperationError('INVITATION_INVALID');
           throw error;
         });
+      if (open?.paused) {
+        await tx.execute(sql`
+          UPDATE giving_admins SET removed_at = ${now} WHERE id = ${open.id}`);
+        await recordGivingAudit(tx, {
+          organisationId: row.organisation_id,
+          actorUserId: userId,
+          action: 'admin.remove',
+          subjectId: open.id,
+          now,
+        });
+      }
       const adminId = newId();
       await tx.execute(sql`
         INSERT INTO giving_admins (id, organisation_id, user_id, role, branch_id, added_by, created_at)
@@ -414,8 +428,10 @@ export function revokeGivingInvitation(
 }
 
 /**
- * The organisation's open, unsuspended seats (G-R12), owner first, for the owner and HQ admins.
- * Never a phone or an email: the name the person's own page shows, else plain words.
+ * The organisation's open seats, owner first, for the owner and HQ admins. A seat a Giving Pro
+ * lapse suspended is listed `paused` (Task 14 fix 1): it has no access and holds no Free seat
+ * (G-R12), but the owner can see it and remove it to bring someone else in. Never a phone or an
+ * email: the name the person's own page shows, else plain words.
  */
 export function listGivingAdmins(
   db: Database,
@@ -433,13 +449,14 @@ export function listGivingAdmins(
       user_id: string;
       display_name: string | null;
       created_at: Date | string;
+      paused: boolean;
     }>(sql`
-      SELECT a.id, a.role, a.branch_id, a.user_id, p.display_name, a.created_at
+      SELECT a.id, a.role, a.branch_id, a.user_id, p.display_name, a.created_at,
+             a.lapse_suspended_at IS NOT NULL AS paused
         FROM giving_admins a
         LEFT JOIN profiles p ON p.user_id = a.user_id AND p.page_state <> 'deleted'
-       WHERE a.organisation_id = ${organisationId}
-         AND a.removed_at IS NULL AND a.lapse_suspended_at IS NULL
-       ORDER BY a.role <> 'owner', a.created_at, a.id`);
+       WHERE a.organisation_id = ${organisationId} AND a.removed_at IS NULL
+       ORDER BY a.role <> 'owner', a.lapse_suspended_at IS NOT NULL, a.created_at, a.id`);
     return result.rows.map((row) => ({
       adminId: row.id,
       role: row.role as GivingRole,
@@ -447,6 +464,7 @@ export function listGivingAdmins(
       name: row.display_name || 'A TipMe user',
       you: row.user_id === userId,
       joinedAt: new Date(row.created_at).toISOString(),
+      ...(row.paused ? { paused: true as const } : {}),
     }));
   });
 }

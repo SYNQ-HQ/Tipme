@@ -69,6 +69,7 @@ const wireKeep = (state: GivingLapseKeepState): GivingLapseKeep => ({
     joinedAt: row.joinedAt.toISOString(),
   })),
   chosen: state.chosen,
+  categoriesChosen: state.categoriesChosen,
   keep: state.keep,
   paused: state.paused,
 });

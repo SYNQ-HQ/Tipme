@@ -288,6 +288,11 @@ export interface GivingAdminRow {
   name: string;
   you: boolean;
   joinedAt: string;
+  /**
+   * Suspended by a Giving Pro lapse (Task 14): no access until a renewal, and no Free seat held.
+   * The owner can remove it to bring someone else in.
+   */
+  paused?: true;
 }
 
 export type GivingInvitationState =
@@ -797,6 +802,8 @@ export interface GivingLapseKeep {
   }[];
   admins: { adminId: string; name: string; joinedAt: string }[];
   chosen: boolean;
+  /** Whether the saved choice names categories; without, the default applies at the lapse. */
+  categoriesChosen: boolean;
   keep: { categoryIds: string[]; adminId: string | null };
   paused: { categories: number; admins: number };
 }
@@ -808,6 +815,7 @@ export interface GivingLapseKeep {
  */
 export const givingLapseKeepRequestSchema = z
   .object({
+    // GIVING_FREE_CATEGORY_LIMIT (domain); setLapseKeep checks the constant itself too.
     categoryIds: z.array(z.uuid()).max(6),
     adminId: z.uuid().nullable(),
   })

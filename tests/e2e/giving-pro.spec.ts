@@ -8,8 +8,8 @@ import {
 } from '@playwright/test';
 import { expectAccessible, signUpRecipient } from './helpers';
 import { accountOf } from './business-fixtures';
-import { seedOrganisation } from './giving-fixtures';
-import { enrolOwner } from './ops-helpers';
+import { seedOrganisation, seedOwner } from './giving-fixtures';
+import { enrolOwner, sql } from './ops-helpers';
 
 // TipMe Giving, Task 13 (spec §7): the owner's Plan section and the Giving Pro price in ops. The
 // e2e stack runs with the `giving` switch on. Giving Pro's price is shared, append-only state (no
@@ -125,6 +125,7 @@ const keepOf = (
     categories,
     admins: people,
     chosen: false,
+    categoriesChosen: false,
     keep: { categoryIds: kept, adminId: people[0]?.adminId ?? null },
     paused,
   };
@@ -248,6 +249,7 @@ for (const viewport of [PHONE, DESKTOP]) {
               keep = {
                 ...keep,
                 chosen: true,
+                categoriesChosen: saved!.categoryIds.length > 0,
                 keep: {
                   categoryIds: saved!.categoryIds,
                   adminId: saved!.adminId,
@@ -283,9 +285,7 @@ for (const viewport of [PHONE, DESKTOP]) {
       await expect(chooser).toContainText(
         'Branch admins, Finance and Viewer lose access',
       );
-      await expect(chooser).toContainText(
-        'so this shows what stays by default',
-      );
+      await expect(chooser).toContainText('You haven’t chosen categories');
       const categories = chooser.getByRole('group', {
         name: 'Categories that stay (up to 6)',
       });
@@ -328,7 +328,7 @@ for (const viewport of [PHONE, DESKTOP]) {
         '00000000-0000-7000-8000-000000000008',
       );
       expect(body.adminId).toBe('00000000-0000-7000-8000-0000000000a2');
-      await expect(chooser).not.toContainText('what stays by default');
+      await expect(chooser).not.toContainText('You haven’t chosen categories');
 
       shown = 'in-grace';
       await page.goto(`/dashboard/giving?org=${organisationId}`);
@@ -350,6 +350,28 @@ for (const viewport of [PHONE, DESKTOP]) {
       expect(await fits(page)).toBe(true);
       await expectAccessible(page);
       await screen(page, 'plan-lapsed', plan);
+
+      // Fix 1 (I1): a seat the lapse paused shows in Admins, with Remove (the real admins route).
+      const pausedUser = await seedOwner();
+      await sql(
+        `INSERT INTO giving_admins (id, organisation_id, user_id, role, lapse_suspended_at)
+         VALUES (gen_random_uuid(), $1, $2, 'hq_admin', now())`,
+        [organisationId, pausedUser],
+      );
+      await page.goto(`/dashboard/giving?org=${organisationId}`);
+      const team = page.getByRole('region', { name: 'Admins' });
+      const pausedRow = team.locator(
+        '[data-testid="giving-admin"][data-paused="true"]',
+      );
+      await expect(pausedRow).toContainText(
+        'Paused: no access until Giving Pro is renewed.',
+      );
+      expect(await fits(page)).toBe(true);
+      await expectAccessible(page);
+      await screen(page, 'admins-paused', team);
+      await pausedRow.getByRole('button', { name: /^Remove/ }).click();
+      await pausedRow.getByRole('button', { name: 'Yes, remove' }).click();
+      await expect(team.locator('[data-paused="true"]')).toHaveCount(0);
     });
 
     test('ops: the Giving Pro price page, not on sale until a price is set', async ({

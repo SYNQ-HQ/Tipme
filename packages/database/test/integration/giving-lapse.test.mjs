@@ -2,8 +2,12 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import {
+  acceptGivingInvitation,
   expireDuePeriods,
   givingAdminOf,
+  inviteGivingAdmin,
+  listGivingAdmins,
+  removeGivingAdmin,
   givingLapseKeep,
   mailSealing,
   publicGivingPage,
@@ -555,6 +559,153 @@ test('When Giving Pro ends', async (t) => {
       );
       assert.equal(page.branch?.slug, 'ikeja');
       assert.equal(page.organisation.look.style, 'journal');
+    },
+  );
+
+  await t.test(
+    'fix 1 (I1): after a lapse the owner sees paused admins, removes one and can bring a person back on Free',
+    async () => {
+      await database.fresh();
+      const org = await seedPro();
+      const lapsedAt = addMs(org.graceEndsAt, MINUTE);
+      await sweep(lapsedAt);
+      const seat = (who) => adminRow(org.organisationId, org.users[who]);
+      const hqOld = await seat('hqOld');
+      const finance = await seat('finance');
+      const hqNew = await seat('hqNew');
+
+      // Listed, paused: the kept admin isn't; Finance, the other HQ admin, Viewer and the branch admin are.
+      const listed = await listGivingAdmins(
+        db,
+        org.ownerId,
+        org.organisationId,
+      );
+      const paused = new Map(listed.map((row) => [row.adminId, row.paused]));
+      assert.equal(paused.get(hqOld.id), undefined);
+      assert.equal(paused.get(finance.id), true);
+      assert.equal(paused.get(hqNew.id), true);
+      assert.equal(listed.length, 6);
+      // Paused rows still have no access and hold no Free seat (G-R12).
+      assert.equal(
+        await codeOf(
+          givingAdminOf(db, org.users.finance, org.organisationId, {
+            action: 'view_all',
+          }),
+        ),
+        'NOT_A_GIVING_ADMIN',
+      );
+
+      // The owner gives the one Free admin place to the former Finance user.
+      await removeGivingAdmin(db, org.ownerId, org.organisationId, hqOld.id);
+      await removeGivingAdmin(db, org.ownerId, org.organisationId, finance.id);
+      const invite = () =>
+        inviteGivingAdmin(db, sealing, org.ownerId, org.organisationId, {
+          role: 'hq_admin',
+          target: { kind: 'link' },
+        });
+      const first = await invite();
+      await acceptGivingInvitation(
+        db,
+        org.users.finance,
+        first.link.split('#join=')[1],
+      );
+      const back = await givingAdminOf(
+        db,
+        org.users.finance,
+        org.organisationId,
+        { action: 'manage_org_categories' },
+      );
+      assert.equal(back.role, 'hq_admin');
+      assert.equal(back.plan, 'free');
+
+      // A paused person who wasn't removed first can accept too: the paused seat closes, the new opens.
+      await removeGivingAdmin(
+        db,
+        org.ownerId,
+        org.organisationId,
+        back.adminId,
+      );
+      const second = await invite();
+      await acceptGivingInvitation(
+        db,
+        org.users.hqNew,
+        second.link.split('#join=')[1],
+      );
+      const rows = await q(
+        `SELECT id, removed_at, lapse_suspended_at FROM giving_admins
+          WHERE organisation_id = $1 AND user_id = $2 ORDER BY created_at`,
+        [org.organisationId, org.users.hqNew],
+      );
+      assert.equal(rows.length, 2);
+      assert.equal(rows[0].id, hqNew.id);
+      assert.notEqual(rows[0].removed_at, null);
+      assert.equal(rows[1].removed_at, null);
+      assert.equal(rows[1].lapse_suspended_at, null);
+
+      // A renewal brings back only the paused seats still open; removed ones stay removed.
+      await db.transaction((tx) =>
+        startOrganisationPaidPeriod(tx, {
+          organisationId: org.organisationId,
+          purchaseId: randomUUID(),
+          paidBy: 'card',
+          amountMinor: 700_000n,
+          now: addMs(lapsedAt, DAY),
+        }),
+      );
+      assert.equal(
+        await codeOf(
+          givingAdminOf(db, org.users.hqOld, org.organisationId, {
+            action: 'view_all',
+          }),
+        ),
+        'NOT_A_GIVING_ADMIN',
+      );
+      await givingAdminOf(db, org.users.viewer, org.organisationId, {
+        action: 'view_all',
+      });
+      await givingAdminOf(db, org.users.hqNew, org.organisationId, {
+        action: 'manage_org_categories',
+      });
+    },
+  );
+
+  await t.test(
+    'fix 1 (M2, M3): a hidden category can’t be kept; choosing only the admin leaves the categories to the default',
+    async () => {
+      await database.fresh();
+      const org = await seedPro();
+      await q(`UPDATE giving_categories SET hidden = true WHERE id = $1`, [
+        org.ids[0],
+      ]);
+      assert.equal(
+        await codeOf(
+          setLapseKeep(db, org.ownerId, org.organisationId, {
+            categoryIds: [org.ids[0]],
+            adminId: null,
+          }),
+        ),
+        'INVALID_INPUT',
+      );
+      const hqNew = await adminRow(org.organisationId, org.users.hqNew);
+      await setLapseKeep(db, org.ownerId, org.organisationId, {
+        categoryIds: [],
+        adminId: hqNew.id,
+      });
+      const [row] = await q(
+        `SELECT lapse_keep_category_ids, lapse_keep_admin_id FROM giving_organisations WHERE id = $1`,
+        [org.organisationId],
+      );
+      assert.equal(row.lapse_keep_category_ids, null);
+      assert.equal(row.lapse_keep_admin_id, hqNew.id);
+      const keep = await givingLapseKeep(
+        db,
+        org.ownerId,
+        org.organisationId,
+        org.graceEndsAt,
+      );
+      assert.equal(keep.chosen, true);
+      assert.equal(keep.categoriesChosen, false);
+      assert.equal(keep.keep.adminId, hqNew.id);
     },
   );
 
