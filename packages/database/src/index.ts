@@ -145,3 +145,4 @@ export * from './operations/pro-auto-renew.js';
 export * from './operations/giving-branches.js';
 export * from './operations/giving-public.js';
 export * from './operations/giving-receipts.js';
+export * from './operations/giving-dashboard.js';

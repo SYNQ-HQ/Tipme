@@ -258,6 +258,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | PATCH | `/v1/me/giving/organisations/{id}` | yes | – | – |
 | GET | `/v1/me/giving/organisations/{id}/admins` | n/a (read) | – | – |
 | POST | `/v1/me/giving/organisations/{id}/admins/{adminId}/remove` | yes | – | – |
+| GET | `/v1/me/giving/organisations/{id}/audit` | n/a (read) | – | – |
 | GET | `/v1/me/giving/organisations/{id}/branches` | n/a (read) | – | – |
 | POST | `/v1/me/giving/organisations/{id}/branches` | yes | – | – |
 | PUT | `/v1/me/giving/organisations/{id}/branches-on` | yes | – | – |
@@ -271,12 +272,17 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | PUT | `/v1/me/giving/organisations/{id}/categories/order` | yes | – | – |
 | GET | `/v1/me/giving/organisations/{id}/cover` | n/a (read) | – | – |
 | PUT | `/v1/me/giving/organisations/{id}/cover` | yes | `avatars` | – |
+| GET | `/v1/me/giving/organisations/{id}/gifts` | n/a (read) | – | – |
+| GET | `/v1/me/giving/organisations/{id}/gifts.csv` | n/a (read) | – | – |
+| GET | `/v1/me/giving/organisations/{id}/gifts/{giftId}` | n/a (read) | – | – |
+| GET | `/v1/me/giving/organisations/{id}/gifts/{giftId}/receipt` | n/a (read) | – | – |
 | GET | `/v1/me/giving/organisations/{id}/invitations` | n/a (read) | – | – |
 | POST | `/v1/me/giving/organisations/{id}/invitations` | yes | `handles` | – |
 | POST | `/v1/me/giving/organisations/{id}/invitations/{invitationId}/revoke` | yes | – | – |
 | GET | `/v1/me/giving/organisations/{id}/logo` | n/a (read) | – | – |
 | PUT | `/v1/me/giving/organisations/{id}/logo` | yes | `avatars` | – |
 | PATCH | `/v1/me/giving/organisations/{id}/look` | yes | – | – |
+| GET | `/v1/me/giving/organisations/{id}/overview` | n/a (read) | – | – |
 | GET | `/v1/me/giving/organisations/{id}/verification` | n/a (read) | – | – |
 | PUT | `/v1/me/giving/organisations/{id}/verification` | yes | – | – |
 | POST | `/v1/me/giving/organisations/{id}/verification/documents` | yes | `avatars` | – |

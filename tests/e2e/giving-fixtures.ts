@@ -176,22 +176,32 @@ export async function seedGift({
   branchId = null,
   status = 'pending',
   amountMinor = 1_000_000,
+  giverName = 'Example Giver',
+  method = null,
+  source = 'link',
+  createdAt = new Date(),
 }: {
   organisationId: string;
   categoryId: string;
   branchId?: string | null;
   status?: 'pending' | 'successful' | 'failed' | 'refunded';
   amountMinor?: number;
+  /** Task 11: null is a guest gift. */
+  giverName?: string | null;
+  method?: 'card' | 'bank_transfer' | null;
+  source?: 'qr' | 'link';
+  createdAt?: Date;
 }): Promise<{ giftId: string; reference: string; link: string }> {
   const giftId = randomUUID();
   const reference = `GIFT-${giftId.slice(0, 6).toUpperCase()}`;
   await sql(
     `INSERT INTO giving_gifts (id, organisation_id, branch_id, category_id, reference, amount_minor,
        currency, status, failure, verified_at, source, giver_name, note, receipt_email_sealed,
-       receipt_email_hint, provider, idempotency_key)
+       receipt_email_hint, provider, idempotency_key, method, created_at)
      VALUES ($1, $2, $3, $4, $5, $6, 'NGN', $7, CASE WHEN $7 = 'failed' THEN 'declined' END,
-       CASE WHEN $7 IN ('successful', 'refunded') THEN now() END, 'link', 'Example Giver',
-       'Example private note', 'example-sealed-value', 'e***@example.com', 'mock', $8)`,
+       CASE WHEN $7 IN ('successful', 'refunded') THEN $12::timestamptz + interval '1 minute' END,
+       $9, $10, 'Example private note', 'example-sealed-value', 'e***@example.com', 'mock', $8,
+       $11, $12)`,
     [
       giftId,
       organisationId,
@@ -201,6 +211,10 @@ export async function seedGift({
       amountMinor,
       status,
       randomUUID(),
+      source,
+      giverName,
+      method,
+      createdAt,
     ],
   );
   return {

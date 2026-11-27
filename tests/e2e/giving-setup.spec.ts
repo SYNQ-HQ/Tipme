@@ -322,7 +322,13 @@ test('Finance sees no setup sections; the account menu lists the organisation', 
       exact: false,
     }),
   ).toBeVisible();
-  await expect(page.locator('section.giving-section')).toHaveCount(0);
+  // Task 11: Finance sees the money views, and no setup section.
+  await expect(
+    page.getByRole('region', { name: 'Giving', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.locator('section.giving-section:not(#overview)'),
+  ).toHaveCount(0);
   await page.getByRole('button', { name: /^Account:/ }).click();
   await expect(
     page

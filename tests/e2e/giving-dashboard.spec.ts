@@ -1,0 +1,233 @@
+import { mkdirSync, readFileSync } from 'node:fs';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expectAccessible, signUpRecipient } from './helpers';
+import { accountOf } from './business-fixtures';
+import { seedGift, seedOrganisation } from './giving-fixtures';
+
+// TipMe Giving, Task 11 (spec §6.5): the organisation's dashboard. The e2e stack runs with the
+// `giving` switch on (playwright.config.ts). Gifts are seeded rows (Task 18 starts real ones); every
+// read is the real API. TODO(O1): no Paid out card or step to look for.
+
+const PHONE = { width: 390, height: 844 };
+const DESKTOP = { width: 1440, height: 900 };
+
+/** Review screenshots only when GIVING_SCREENS names a folder; never a baseline, never in CI. */
+async function screen(page: Page, name: string, target?: Locator) {
+  const dir = process.env.GIVING_SCREENS;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  const width = page.viewportSize()?.width ?? 0;
+  await page.evaluate(() => document.fonts.ready);
+  await page.mouse.move(0, 0);
+  const options = {
+    path: `${dir}/${name}-${width}.png`,
+    animations: 'disabled' as const,
+    caret: 'hide' as const,
+  };
+  if (target) await target.screenshot(options);
+  else await page.screenshot({ ...options, fullPage: true });
+}
+
+const fits = (page: Page) =>
+  page.evaluate(
+    () =>
+      document.documentElement.scrollWidth <=
+      document.documentElement.clientWidth,
+  );
+
+const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000);
+
+for (const viewport of [PHONE, DESKTOP]) {
+  test.describe(`at ${viewport.width}px`, () => {
+    test.use({ viewport });
+
+    test('overview, transactions, a gift with its timeline and receipt, the CSV and the audit log', async ({
+      page,
+    }, testInfo) => {
+      const who = await signUpRecipient(page, testInfo, { live: false });
+      const { userId } = await accountOf(who.email);
+      const { organisationId, categories } = await seedOrganisation({
+        owner: userId,
+      });
+      const base = { organisationId, status: 'successful' as const };
+      await seedGift({
+        ...base,
+        categoryId: categories.tithe!,
+        amountMinor: 500_000,
+        giverName: null,
+        createdAt: minutesAgo(4),
+      });
+      const offering = await seedGift({
+        ...base,
+        categoryId: categories.offering!,
+        amountMinor: 1_000_000,
+        method: 'card',
+        source: 'qr',
+        createdAt: minutesAgo(3),
+      });
+      await seedGift({
+        ...base,
+        categoryId: categories.tithe!,
+        amountMinor: 1_500_000,
+        giverName: null,
+        createdAt: minutesAgo(2),
+      });
+      const failed = await seedGift({
+        organisationId,
+        categoryId: categories.welfare!,
+        status: 'failed',
+        amountMinor: 700_000,
+        giverName: null,
+        createdAt: minutesAgo(1),
+      });
+
+      // Overview: cards, the ring and recent gifts, successful gifts only.
+      await page.goto(`/dashboard/giving?org=${organisationId}`);
+      const overview = page.getByRole('region', {
+        name: 'Giving',
+        exact: true,
+      });
+      const cards = overview.getByTestId('giving-cards');
+      await expect(cards.getByRole('listitem').nth(0)).toHaveText(
+        /Total given\s*₦30,000/,
+      );
+      await expect(cards.getByRole('listitem').nth(1)).toHaveText(
+        /Number of gifts\s*3/,
+      );
+      await expect(cards.getByRole('listitem').nth(2)).toHaveText(
+        /Average gift\s*₦10,000/,
+      );
+      const ring = overview.getByRole('figure', {
+        name: 'Share of giving by category',
+      });
+      await expect(ring.locator('svg circle.giving-ring__seg')).toHaveCount(2);
+      await expect(ring.getByRole('listitem').nth(0)).toContainText(
+        'Tithe₦20,000 · 2 gifts · 67%',
+      );
+      await expect(ring.getByRole('listitem').nth(1)).toContainText(
+        'Offering₦10,000 · 1 gift · 33%',
+      );
+      await expect(overview.getByText('Welfare')).toHaveCount(0);
+      expect(await fits(page)).toBe(true);
+      await expectAccessible(page);
+      await screen(page, 'overview', overview);
+
+      // Transactions: every status, with filters.
+      await overview.getByRole('link', { name: 'Transactions' }).click();
+      await expect(page).toHaveURL(/\/dashboard\/giving\/transactions\?org=/);
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Transactions' }),
+      ).toBeVisible();
+      const table = page.getByRole('table', { name: 'Gifts, newest first' });
+      await expect(table.locator('tbody tr')).toHaveCount(4);
+      await page
+        .getByRole('combobox', { name: 'Category', exact: true })
+        .selectOption({ label: 'Offering' });
+      await page.getByRole('button', { name: 'Show gifts' }).click();
+      await expect(table.locator('tbody tr')).toHaveCount(1);
+      await expect(table.locator('tbody tr')).toContainText(offering.reference);
+      await page
+        .getByRole('combobox', { name: 'Category', exact: true })
+        .selectOption({ label: 'All' });
+      await page
+        .getByRole('combobox', { name: 'Status', exact: true })
+        .selectOption({ label: 'Failed' });
+      await page.getByRole('button', { name: 'Show gifts' }).click();
+      await expect(table.locator('tbody tr')).toHaveCount(1);
+      await expect(table.locator('tbody tr')).toContainText(failed.reference);
+      await expect(table.locator('tbody tr')).toContainText('Failed');
+      await page.getByRole('button', { name: 'Clear filters' }).click();
+      await expect(table.locator('tbody tr')).toHaveCount(4);
+      expect(await fits(page)).toBe(true);
+      await expectAccessible(page);
+      await screen(page, 'transactions');
+
+      // The CSV: the fixed columns; a guest's name cell is empty.
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('button', { name: 'Download as CSV' }).click(),
+      ]);
+      expect(download.suggestedFilename()).toMatch(
+        /^tipme-giving-\d{4}-\d{2}-\d{2}\.csv$/,
+      );
+      const csv = readFileSync(await download.path(), 'utf8')
+        .replace(/^﻿/, '')
+        .trim()
+        .split('\r\n');
+      expect(csv[0]).toBe(
+        'time,reference,category,branch,amount,status,name,contact',
+      );
+      expect(csv).toHaveLength(5);
+      const failedCells = csv.find((line) => line.includes(failed.reference))!;
+      expect(failedCells.split(',').slice(2)).toEqual([
+        'Welfare',
+        '',
+        '7000.00',
+        'Failed',
+        '',
+        '',
+      ]);
+      await expect(
+        page.getByRole('status').filter({ hasText: 'Downloaded.' }),
+      ).toBeVisible();
+
+      // A gift: its details and the timeline Payment received → Verified.
+      await table.getByRole('link', { name: offering.reference }).click();
+      await expect(page).toHaveURL(
+        new RegExp(`/dashboard/giving/gifts/${offering.giftId}\\?org=`),
+      );
+      // Pages visited before stay mounted, hidden, in the router: scope to this one's card.
+      const card = page.locator('.giving-gift__card');
+      const timeline = card.getByRole('region', { name: 'Timeline' });
+      await expect(timeline.getByRole('listitem').nth(0)).toContainText(
+        'Payment received',
+      );
+      await expect(timeline.getByRole('listitem').nth(1)).toContainText(
+        'Verified',
+      );
+      await expect(timeline.getByRole('listitem')).toHaveCount(2);
+      await expect(card.getByText('Example Giver')).toBeVisible();
+      await expect(card.getByText('Card', { exact: true })).toBeVisible();
+      await expect(card.getByText('QR code', { exact: true })).toBeVisible();
+      await expect(
+        card.getByText('The giver didn’t share a contact.'),
+      ).toBeVisible();
+      expect(await fits(page)).toBe(true);
+      await expectAccessible(page);
+      await screen(page, 'gift');
+
+      // Its receipt, to print: the giver's receipt card, no contact.
+      await card.getByRole('link', { name: 'Download receipt' }).click();
+      const receipt = page.locator('.gift-receipt__card');
+      await expect(
+        receipt.getByRole('heading', {
+          level: 1,
+          name: 'Thank you for giving to Grace Assembly',
+        }),
+      ).toBeVisible();
+      await expect(receipt.getByText(offering.reference)).toBeVisible();
+      await expect(
+        receipt.getByRole('button', { name: 'Print or save as PDF' }),
+      ).toBeVisible();
+      await expect(page.getByText('e***@example.com')).toHaveCount(0);
+      await expect(page.getByText('Example private note')).toHaveCount(0);
+      expect(await fits(page)).toBe(true);
+      await expectAccessible(page);
+      await screen(page, 'receipt');
+
+      // The audit log names the download.
+      await page.goto(`/dashboard/giving/audit?org=${organisationId}`);
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Audit log' }),
+      ).toBeVisible();
+      await expect(
+        page
+          .getByRole('listitem')
+          .filter({ hasText: 'Downloaded gifts as CSV' }),
+      ).toContainText('You');
+      expect(await fits(page)).toBe(true);
+      await expectAccessible(page);
+      await screen(page, 'audit');
+    });
+  });
+}

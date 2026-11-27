@@ -626,3 +626,128 @@ export interface GiftReceipt {
   /** `GIVING_COPY.paidVia(organisation name)`. */
   paidVia: string;
 }
+
+// ---- Task 11: the organisation's dashboard (spec §6.5, §8) ----
+
+/** Where a gift stands, as the organisation's admins filter it. */
+export const GIFT_STATUSES = [
+  'pending',
+  'successful',
+  'failed',
+  'refunded',
+] as const;
+export type GiftStatus = (typeof GIFT_STATUSES)[number];
+
+const lagosDay = z.iso.date();
+
+/**
+ * A period of Lagos days, both ends included. Longer than `GIVING_FREE_RANGE_DAYS` on Free is
+ * `GIVING_PRO_REQUIRED` (G7); the operation checks it, since it knows the plan.
+ */
+export const givingPeriodQuerySchema = z
+  .object({
+    from: lagosDay,
+    to: lagosDay,
+    branchId: z.uuid().optional(),
+  })
+  .strict();
+export type GivingPeriodQuery = z.infer<typeof givingPeriodQuerySchema>;
+
+/** Transactions' search and filters. `q` is (part of) a reference; `cursor` is the last row's id. */
+export const giftListQuerySchema = z
+  .object({
+    q: z
+      .string()
+      .trim()
+      .max(20)
+      .transform((text) => text || undefined)
+      .optional(),
+    categoryId: z.uuid().optional(),
+    branchId: z.uuid().optional(),
+    status: z.enum(GIFT_STATUSES).optional(),
+    from: lagosDay.optional(),
+    to: lagosDay.optional(),
+    cursor: z.uuid().optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+  })
+  .strict();
+export type GiftListQuery = z.infer<typeof giftListQuerySchema>;
+
+export const givingAuditQuerySchema = z
+  .object({ cursor: z.uuid().optional() })
+  .strict();
+
+/** Kobo, as integer strings, with how many gifts made them. */
+export interface GiftTally {
+  count: number;
+  totalMinor: string;
+}
+
+/** One gift in a list. `giver` is the name the giver chose to give, or "Guest". Never a contact. */
+export interface GiftRow {
+  id: string;
+  reference: string;
+  createdAt: string;
+  category: string;
+  /** The branch's name, when the gift was made at one. */
+  branch: string | null;
+  amountMinor: string;
+  status: GiftStatus;
+  giver: 'Guest' | (string & {});
+}
+
+/**
+ * `GET .../overview`: successful gifts only, in the period. There is no Paid out card here:
+ * TODO(O1) how organisations are paid decides it, and it never mixes with these totals (§6.5).
+ */
+export interface GivingOverview {
+  totalMinor: string;
+  count: number;
+  /** Whole kobo, rounded down; "0" with no gifts. */
+  averageMinor: string;
+  /** Every Lagos day of the period, oldest first, zero days included. */
+  trend: { day: string; totalMinor: string }[];
+  byCategory: {
+    categoryId: string;
+    name: string;
+    totalMinor: string;
+    count: number;
+  }[];
+  /** HQ's view of branches in force; null on Free, with branches off, or for one branch. */
+  byBranch:
+    | { branchId: string; name: string; totalMinor: string; count: number }[]
+    | null;
+  bySource: { qr: GiftTally; link: GiftTally };
+  /** How people paid: Pro analytics; null on Free. */
+  byMethod: { card: GiftTally; bank_transfer: GiftTally } | null;
+  recent: GiftRow[];
+}
+
+/**
+ * `GET .../gifts/:giftId`. `contact` is the giver's email only when they ticked "Share my contact
+ * with {Organisation}"; otherwise null. TODO(O1): the Paid out step and the refund action.
+ */
+export interface GiftDetail extends GiftRow {
+  method: 'card' | 'bank_transfer' | null;
+  source: 'qr' | 'link';
+  note: string | null;
+  purposeNote: string | null;
+  contact: string | null;
+  timeline: { received: string; verified: string | null };
+}
+
+/** One row of the organisation's own audit log: ids only, never the values changed. */
+export interface GivingAuditRow {
+  id: string;
+  action: GivingAuditAction;
+  at: string;
+  /** The admin's name; null for TipMe staff or the system. */
+  actor: string | null;
+  you: boolean;
+  subjectId: string | null;
+}
+
+export interface GivingPage<T> {
+  rows: T[];
+  next: string | null;
+}

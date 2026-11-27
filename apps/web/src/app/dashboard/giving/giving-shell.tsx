@@ -17,6 +17,7 @@ import {
   loadGivingOrganisation,
   loadGivingRoles,
 } from '@/lib/giving/setup-api';
+import { GivingOverviewSection } from './overview';
 import { AdminsSection } from './sections/admins';
 import { BranchesSection } from './sections/branches';
 import { CategoriesSection } from './sections/categories';
@@ -37,7 +38,8 @@ export type SectionProps = {
 /**
  * The setup sections (spec §3's table), each shown only to the roles that may use it: the owner and
  * HQ admins set up the organisation; a branch admin sees only their branch's categories and code;
- * Finance and Viewers see no setup at all. Tasks 11 and 13 add their own lines here.
+ * Finance and Viewers see no setup at all. Task 13 adds its own lines here (Task 11's money views
+ * sit above these, in overview.tsx).
  */
 const SECTIONS: readonly {
   id: keyof typeof COPY.sections;
@@ -288,10 +290,16 @@ export function GivingShell() {
           </Button>
         </div>
       ) : (
-        <GivingSections
-          organisation={detail}
-          onChange={(next) => setLoaded({ id: next.id, attempt, detail: next })}
-        />
+        <>
+          {/* Task 11: the money views come first, for every role (a branch admin's are their branch's). */}
+          <GivingOverviewSection key={detail.id} organisation={detail} />
+          <GivingSections
+            organisation={detail}
+            onChange={(next) =>
+              setLoaded({ id: next.id, attempt, detail: next })
+            }
+          />
+        </>
       )}
     </div>
   );

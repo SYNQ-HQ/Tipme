@@ -10262,3 +10262,502 @@ body:has(
   }
 }
 /* giving:T10 end */
+
+/* giving:T11 start — TipMe Giving, the organisation's dashboard (Task 11, spec §6.5): cards, then the
+   trend, then the breakdowns, then recent gifts; transactions, a gift and the audit log. On the
+   Business page's rhythm; purple only on the largest ring segment and the lit bar. */
+.giving-period {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.giving-period__custom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.giving-period__line {
+  margin: 0;
+}
+
+.giving-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.giving-cards li {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-field);
+  background: var(--surface-raised);
+}
+
+.giving-cards span {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.giving-cards strong,
+.giving-cards strong .money {
+  font-size: clamp(1.125rem, 4.5vw, 1.5rem);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.giving-panel {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.giving-panel h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.giving-ring {
+  display: grid;
+  grid-template-columns: minmax(7rem, 9rem) 1fr;
+  align-items: center;
+  gap: var(--space-4);
+  margin: 0;
+}
+
+.giving-ring__art {
+  width: 100%;
+  height: auto;
+}
+
+.giving-ring__track,
+.giving-ring__seg {
+  fill: none;
+  stroke-width: 6;
+}
+
+.giving-ring__track {
+  stroke: color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+.giving-ring__seg--0 {
+  stroke: var(--brand-primary);
+  background: var(--brand-primary);
+}
+
+.giving-ring__seg--1 {
+  stroke: color-mix(in srgb, var(--text-primary) 55%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 55%, transparent);
+}
+
+.giving-ring__seg--2 {
+  stroke: color-mix(in srgb, var(--text-primary) 38%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 38%, transparent);
+}
+
+.giving-ring__seg--3 {
+  stroke: color-mix(in srgb, var(--text-primary) 26%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 26%, transparent);
+}
+
+.giving-ring__seg--4 {
+  stroke: color-mix(in srgb, var(--text-primary) 17%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 17%, transparent);
+}
+
+.giving-ring__seg--5 {
+  stroke: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+.giving-ring__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.giving-ring__list li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-2);
+  align-items: baseline;
+}
+
+.giving-ring__swatch {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  border: 1px solid var(--edge-hairline);
+}
+
+.giving-ring__name {
+  font-weight: 600;
+}
+
+.giving-ring__value {
+  grid-column: 2;
+}
+
+.giving-ring__value small {
+  color: var(--text-secondary);
+}
+
+.giving-how {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+
+.giving-how div {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.giving-how dt {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.giving-how dd {
+  margin: 0;
+}
+
+.giving-recent,
+.giving-audit__list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.giving-recent li + li,
+.giving-audit__list li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.giving-recent__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-2) 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.giving-recent__row:hover .giving-recent__what strong {
+  text-decoration: underline;
+}
+
+.giving-recent__what {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.giving-recent__what small {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.giving-recent__amount {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.giving-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.giving-quick a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.giving-money {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 64rem;
+}
+
+.giving-money h1 {
+  margin: 0;
+}
+
+.giving-money__back,
+.giving-money__org {
+  margin: 0;
+}
+
+.giving-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.giving-filters__search {
+  grid-column: 1 / -1;
+  max-width: 28rem;
+}
+
+.giving-filters__actions,
+.giving-transactions__csv {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.giving-transactions__csv p {
+  margin: 0;
+}
+
+.giving-table-wrap {
+  overflow-x: auto;
+}
+
+.giving-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.giving-table caption {
+  display: block;
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: var(--space-2);
+}
+
+.giving-table th,
+.giving-table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  vertical-align: top;
+}
+
+.giving-table thead th {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.giving-table tbody th {
+  font-weight: 500;
+}
+
+.giving-table__reference {
+  white-space: nowrap;
+}
+
+/* A phone: each gift is a short card of labelled lines, not a table to scroll sideways. */
+@media (max-width: 47.99rem) {
+  .giving-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .giving-table,
+  .giving-table tbody,
+  .giving-table tr,
+  .giving-table th,
+  .giving-table td {
+    display: block;
+  }
+
+  .giving-table tr {
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .giving-table th,
+  .giving-table td {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: 2px 0;
+    border: 0;
+  }
+
+  .giving-table th::before,
+  .giving-table td::before {
+    content: attr(data-label);
+    color: var(--text-secondary);
+    font-weight: 400;
+  }
+
+  .giving-table td:empty {
+    display: none;
+  }
+}
+
+.giving-gift__card {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 36rem;
+  padding: var(--space-5);
+}
+
+.giving-gift__card h1 {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.giving-gift__card h1 small {
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.giving-gift__rows {
+  display: grid;
+  margin: 0;
+}
+
+.giving-gift__rows div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.giving-gift__rows dt {
+  color: var(--text-secondary);
+}
+
+.giving-gift__rows dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.giving-gift__reference {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.giving-gift__timeline h2 {
+  margin: 0 0 var(--space-2);
+  font-size: 1rem;
+}
+
+.giving-timeline {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.giving-timeline li {
+  display: grid;
+  gap: 2px;
+  padding-left: var(--space-6);
+  position: relative;
+}
+
+/* The dot is a second signal; each step says in words whether it has happened. */
+.giving-timeline li::before {
+  content: '';
+  position: absolute;
+  left: 0.25rem;
+  top: 0.35rem;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  border: 2px solid var(--text-tertiary);
+}
+
+.giving-timeline li[data-done='true']::before {
+  border-color: var(--text-primary);
+  background: var(--text-primary);
+}
+
+.giving-timeline li span {
+  color: var(--text-secondary);
+}
+
+.giving-gift__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.giving-audit__list li {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-3) 0;
+}
+
+@media (forced-colors: active) {
+  .giving-ring__seg,
+  .giving-ring__swatch {
+    stroke: CanvasText;
+    background: CanvasText;
+  }
+
+  .giving-ring__seg--0,
+  .giving-ring__swatch.giving-ring__seg--0 {
+    stroke: Highlight;
+    background: Highlight;
+  }
+
+  .giving-timeline li[data-done='true']::before {
+    background: CanvasText;
+  }
+}
+
+@media print {
+  .giving-receipt-print .giving-money__org {
+    display: none;
+  }
+
+  /* Only the receipt on paper: no page or attention notices from the dashboard around it. */
+  body:has(
+      .giving-receipt-print__sheet:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+    )
+    .dashboard-page
+    :is(.owner-attention, .pilot-notice, .tm-slip, .tm-warning):not(
+      .giving-receipt-print *
+    ) {
+    display: none !important;
+  }
+
+  .giving-receipt-print__sheet {
+    page: gift-receipt;
+  }
+
+  @page gift-receipt {
+    size: A5;
+    margin: 12mm;
+  }
+}
+/* giving:T11 end */

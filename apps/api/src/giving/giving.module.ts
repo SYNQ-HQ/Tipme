@@ -8,6 +8,7 @@ import { GiftReceiptController } from './gift-receipt.controller.js';
 import { GivingAdminsController } from './giving-admins.controller.js';
 import { GivingBranchesController } from './giving-branches.controller.js';
 import { GivingCategoriesController } from './giving-categories.controller.js';
+import { GivingDashboardController } from './giving-dashboard.controller.js';
 import { GivingEnabledGuard } from './giving-enabled.guard.js';
 import { GivingImagesController } from './giving-images.controller.js';
 import { GivingManageController } from './giving-manage.controller.js';
@@ -34,6 +35,7 @@ import { GivingVerificationController } from './giving-verification.controller.j
     GivingBranchesController,
     GivingPublicController,
     GiftReceiptController,
+    GivingDashboardController,
   ],
   providers: [
     GivingEnabledGuard,

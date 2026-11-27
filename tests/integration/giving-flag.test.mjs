@@ -205,6 +205,13 @@ test('with giving off, every admin and invitation route answers as an unknown pa
     ['GET', '/v1/give/flag-fellowship/ikeja/offering'],
     // Task 10: the giving page's look (Classic: Free may store it).
     ['PATCH', `${base}/look`, { style: 'classic', accent: null }],
+    // Task 11: the dashboard's money views.
+    ['GET', `${base}/overview?from=2026-11-01&to=2026-11-30`],
+    ['GET', `${base}/gifts`],
+    ['GET', `${base}/gifts.csv`],
+    ['GET', `${base}/gifts/00000000-0000-7000-8000-000000000001`],
+    ['GET', `${base}/gifts/00000000-0000-7000-8000-000000000001/receipt`],
+    ['GET', `${base}/audit`],
   ];
   const send = ([method, path, body]) =>
     fetch(`${stack.api}${path}`, {
@@ -236,10 +243,14 @@ test('with giving off, every admin and invitation route answers as an unknown pa
       );
   }
   // Invite, list, unknown invitation, list, owner, unknown code twice; then branches: list, off
-  // (already off), an unknown branch; then the public page three ways; then the look.
+  // (already off), an unknown branch; then the public page three ways; then the look; then the
+  // dashboard: overview, gifts, CSV, an unknown gift and its receipt, the audit log.
   assert.deepEqual(
     statuses,
-    [201, 200, 404, 200, 409, 404, 404, 200, 200, 404, 200, 200, 200, 200],
+    [
+      201, 200, 404, 200, 409, 404, 404, 200, 200, 404, 200, 200, 200, 200, 200,
+      200, 200, 404, 404, 200,
+    ],
   );
 });
 
