@@ -15,7 +15,7 @@ const GROUPS = [null, 'Work', 'Numbers', 'Email and records', 'Staff'] as const;
 type Group = (typeof GROUPS)[number];
 
 /** Features that are switched off by default; a link tied to one shows only while it is on. */
-type OpsMenuFeature = 'business';
+type OpsMenuFeature = 'business' | 'giving';
 export type OpsMenuFeatures = Partial<Record<OpsMenuFeature, boolean>>;
 
 /**
@@ -65,6 +65,14 @@ const LINKS: {
     label: 'Prices',
     group: 'Work',
     needs: ['pro.price'],
+  },
+  {
+    // TipMe Giving (Task 13): Giving Pro's monthly price (no default, O3), while Giving is on.
+    href: '/ops/giving/pro-price',
+    label: 'Giving Pro price',
+    group: 'Work',
+    needs: ['pro.price'],
+    feature: 'giving',
   },
   {
     // TipMe's fee per plan (owner, 18 Nov 2026): Free and Pro, for new tips only.

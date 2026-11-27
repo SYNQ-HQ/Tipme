@@ -84,6 +84,12 @@ const CASES = [
     'Business Pro price: not set → ₦7,000 a month',
   ],
   [
+    'giving_pro.price_changed',
+    'p',
+    { from: null, to: '700000', approvedBy: null },
+    'Giving Pro price: not set → ₦7,000 a month',
+  ],
+  [
     'username.released',
     'amaka',
     { takeBackId: A },

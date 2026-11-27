@@ -7902,6 +7902,124 @@
         ]
       }
     },
+    "/v1/me/giving/organisations/{id}/pro": {
+      "get": {
+        "operationId": "GivingPro.state",
+        "tags": [
+          "GivingPro"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/me/giving/organisations/{id}/pro/purchases": {
+      "post": {
+        "operationId": "GivingPro.buy",
+        "tags": [
+          "GivingPro"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedAmountMinor": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,11}$"
+                  },
+                  "method": {
+                    "type": "string",
+                    "const": "card"
+                  }
+                },
+                "required": [
+                  "expectedAmountMinor",
+                  "method"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
+        "x-tipme-csrf": true,
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/v1/me/giving/organisations/{id}/verification": {
       "get": {
         "operationId": "GivingVerification.read",
@@ -17556,6 +17674,107 @@
         "x-tipme-rate-limit": "auth_verify"
       }
     },
+    "/v1/ops/giving-pro-price": {
+      "get": {
+        "operationId": "OpsGivingProPrice.state",
+        "tags": [
+          "OpsGivingProPrice"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-rate-limit": "ops_read",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "pro.price"
+      },
+      "post": {
+        "operationId": "OpsGivingProPrice.change",
+        "tags": [
+          "OpsGivingProPrice"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500
+                  },
+                  "amountMinor": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,11}$"
+                  }
+                },
+                "required": [
+                  "reason",
+                  "amountMinor"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "pro.price"
+      }
+    },
     "/v1/ops/giving/organisations/{id}": {
       "get": {
         "operationId": "OpsGiving.detail",
@@ -25471,6 +25690,7 @@
                   "GIVING_CATEGORY_HAS_GIFTS",
                   "GIVING_CATEGORY_NOT_FOUND",
                   "GIVING_BRANCH_NOT_FOUND",
+                  "GIVING_PRO_NOT_FOR_SALE",
                   "INTERNAL_ERROR"
                 ]
               },

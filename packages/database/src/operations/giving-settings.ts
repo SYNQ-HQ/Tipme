@@ -2,6 +2,7 @@ import {
   GIVING_DOCUMENT_KINDS,
   type GivingDocumentKind,
 } from '@tipme/contracts';
+import { GIVING_DEFAULT_GRACE_DAYS } from '@tipme/domain';
 import { desc, lte } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { givingSettings } from '../schema.js';
@@ -26,7 +27,7 @@ const DEFAULT_DOCUMENTS: readonly GivingDocumentKind[] = [
 ];
 export const GIVING_SETTINGS_DEFAULTS: Readonly<GivingSettingsInForce> =
   Object.freeze({
-    graceDays: 14,
+    graceDays: GIVING_DEFAULT_GRACE_DAYS,
     maxGiftMinor: null,
     requiredDocuments: [...DEFAULT_DOCUMENTS],
   });

@@ -3,6 +3,7 @@ import { CsrfGuard } from '../auth/csrf.guard.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { RateLimitGuard } from '../checkout/rate-limit.guard.js';
 import { MailModule } from '../mail/mail.module.js';
+import { ProModule } from '../pro/pro.module.js';
 import { ProfilesModule } from '../profiles/profiles.module.js';
 import { GiftReceiptController } from './gift-receipt.controller.js';
 import { GivingAdminsController } from './giving-admins.controller.js';
@@ -13,6 +14,7 @@ import { GivingEnabledGuard } from './giving-enabled.guard.js';
 import { GivingImagesController } from './giving-images.controller.js';
 import { GivingManageController } from './giving-manage.controller.js';
 import { GivingPageRefresher } from './giving-page-refresher.js';
+import { GivingProController } from './giving-pro.controller.js';
 import { GivingPublicController } from './giving-public.controller.js';
 import { GivingRolesController } from './giving-roles.controller.js';
 import { GivingVerificationController } from './giving-verification.controller.js';
@@ -23,8 +25,8 @@ import { GivingVerificationController } from './giving-verification.controller.j
  */
 @Module({
   // ProfilesModule: the photo store the logo and cover are kept in. MailModule: invitation emails
-  // are sealed at rest.
-  imports: [ProfilesModule, MailModule],
+  // are sealed at rest. ProModule: Giving Pro is bought on Pro's checkout (Task 13).
+  imports: [ProfilesModule, MailModule, ProModule],
   controllers: [
     GivingRolesController,
     GivingManageController,
@@ -36,6 +38,7 @@ import { GivingVerificationController } from './giving-verification.controller.j
     GivingPublicController,
     GiftReceiptController,
     GivingDashboardController,
+    GivingProController,
   ],
   providers: [
     GivingEnabledGuard,

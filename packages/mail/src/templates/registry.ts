@@ -37,6 +37,10 @@ import {
   giftReceipt,
   givingAdminInvitation,
   givingFirstGift,
+  givingProEnded,
+  givingProGraceStarted,
+  givingProReceipt,
+  givingProReminder,
   givingVerificationOutcome,
 } from './types/giving.js';
 import { emailVerificationLink } from './types/email-verification-link.js';
@@ -141,6 +145,10 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     givingVerificationOutcome,
     giftReceipt,
     givingFirstGift,
+    givingProReminder,
+    givingProGraceStarted,
+    givingProEnded,
+    givingProReceipt,
     shareProposed,
     announcement,
     serviceNotice,

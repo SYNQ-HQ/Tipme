@@ -316,3 +316,15 @@ test('Split accounts sits in Work, for issues.view only', () => {
     .links.map((link) => link.label);
   assert.deepEqual(work, ['Issues', 'You collect', 'Split accounts']);
 });
+
+test('Giving Pro price shows for pro.price only while the giving feature is on', () => {
+  const links = (permissions, features) =>
+    opsMenu(permissions, features).map((link) => link.href);
+  assert.ok(!links(['pro.price']).includes('/ops/giving/pro-price'));
+  assert.ok(
+    links(['pro.price'], { giving: true }).includes('/ops/giving/pro-price'),
+  );
+  assert.ok(
+    !links(['search.view'], { giving: true }).includes('/ops/giving/pro-price'),
+  );
+});

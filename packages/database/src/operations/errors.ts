@@ -162,6 +162,8 @@ export type OperationErrorCode =
   | 'GIVING_CATEGORY_NOT_FOUND'
   // Task 7: branches.
   | 'GIVING_BRANCH_NOT_FOUND'
+  // Task 13: Giving Pro has no price yet (O3).
+  | 'GIVING_PRO_NOT_FOR_SALE'
   | 'OWNER_REQUIRED'
   | 'INVITATION_INVALID'
   | 'INVITATIONS_BLOCKED'

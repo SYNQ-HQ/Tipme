@@ -475,6 +475,8 @@ export const SERIOUS_ACTIONS = [
   'tip_refund.record_paid',
   // TipMe Giving (plan 2026-11-26, Task 5): verifying lets an organisation take gifts.
   'giving.verify',
+  // TipMe Giving (Task 13): Giving Pro's own monthly price (no default, O3).
+  'giving_pro_price.change',
 ] as const;
 export type SeriousAction = (typeof SERIOUS_ACTIONS)[number];
 
@@ -519,6 +521,7 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   'tip_refund.record_paid':
     'Record a refund the payment partner paid that TipMe didn’t book',
   'giving.verify': 'Verify a Giving organisation',
+  'giving_pro_price.change': 'Change the Giving Pro price',
 };
 
 /** The permission each action needs, and so who can be the second person (spec 6.9). */
@@ -559,4 +562,5 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     'collect_same_bank.clear': 'collect.manage',
     'tip_refund.record_paid': 'collect.manage',
     'giving.verify': 'giving.manage',
+    'giving_pro_price.change': 'pro.price',
   };

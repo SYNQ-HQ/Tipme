@@ -278,3 +278,237 @@ export const givingFirstGift = defineMailType({
       ctx,
     ),
 });
+
+// ---- Giving Pro (Task 13, spec §7, §7.1): to the organisation's owner only ----
+
+// A Lagos date written out, as lagosDateWords makes it: "9 December 2026".
+const date = z.string().regex(/^\d{1,2} [A-Z][a-z]+ \d{4}$/);
+const organisation = {
+  organisationName: z.string().min(1).max(80),
+  /** Which organisation the plan link opens (an owner may run several). */
+  organisationId: z.uuid(),
+};
+const PRO_REASON =
+  'You get this email because you own an organisation on TipMe Giving Pro.';
+const planPath = (organisationId: string) =>
+  `/dashboard/giving?org=${organisationId}#plan`;
+const SAMPLE_ORG = {
+  organisationName: 'Grace Assembly',
+  organisationId: '0b7e3a52-6a1c-4c53-9a3e-1f2d4b6c8e90',
+};
+
+/** 7 days and 1 day before a Giving Pro month ends (spec §7.1). No amount in the subject. */
+export const givingProReminder = defineMailType({
+  id: 'giving_pro_reminder',
+  category: 'account',
+  sender: 'notifications',
+  preference: null,
+  schema: z
+    .object({
+      ...organisation,
+      daysLeft: z.union([z.literal(7), z.literal(1)]),
+      endDate: date,
+      graceEndDate: date,
+      /** The server's current Giving Pro price, in kobo; absent if none is set. */
+      priceMinor: z
+        .string()
+        .regex(/^[1-9][0-9]{0,11}$/)
+        .optional(),
+    })
+    .strict(),
+  sample: {
+    ...SAMPLE_ORG,
+    daysLeft: 7 as 7 | 1,
+    endDate: '9 December 2026',
+    graceEndDate: '23 December 2026',
+    priceMinor: '700000' as string | undefined,
+  },
+  render: (data, ctx) =>
+    letter(
+      {
+        subject:
+          data.daysLeft === 1
+            ? `${data.organisationName}’s Giving Pro month ends tomorrow`
+            : `${data.organisationName}’s Giving Pro month ends soon`,
+        heading:
+          data.daysLeft === 1
+            ? 'Giving Pro ends tomorrow'
+            : 'Giving Pro ends in a week',
+        preheader: 'Renew to keep everything working as it is.',
+        blocks: [
+          {
+            kind: 'text',
+            text: `${data.organisationName}’s Giving Pro month ends on ${data.endDate}${data.daysLeft === 1 ? ', tomorrow' : ''}. Renew to keep its branches, admins and reports as they are.`,
+          },
+          ...(data.priceMinor
+            ? [
+                {
+                  kind: 'text' as const,
+                  text: `A new month is ${naira(data.priceMinor)}, paid by card or bank transfer through our payment partner. It is never taken from gifts.`,
+                },
+              ]
+            : []),
+          {
+            kind: 'quiet',
+            text: `If you don’t renew, Giving Pro keeps working until ${data.graceEndDate}, then the organisation moves to Giving Free. Nothing is deleted, and givers can always give.`,
+          },
+          {
+            kind: 'button',
+            label: 'Renew Giving Pro',
+            href: mailLink(
+              ctx,
+              planPath(data.organisationId),
+              'renew_giving_pro',
+            ),
+          },
+        ],
+        reason: PRO_REASON,
+      },
+      ctx,
+    ),
+});
+
+/** The month has ended and its grace begun (spec §7.1). */
+export const givingProGraceStarted = defineMailType({
+  id: 'giving_pro_grace_started',
+  category: 'account',
+  sender: 'notifications',
+  preference: null,
+  schema: z.object({ ...organisation, graceEndDate: date }).strict(),
+  sample: { ...SAMPLE_ORG, graceEndDate: '23 December 2026' },
+  render: (data, ctx) =>
+    letter(
+      {
+        subject: `${data.organisationName}’s Giving Pro month has ended`,
+        heading: 'Your Giving Pro month has ended',
+        preheader: 'Renew during the grace period to keep Giving Pro.',
+        blocks: [
+          {
+            kind: 'text',
+            text: `${data.organisationName} keeps Giving Pro until ${data.graceEndDate}. Renew before then to keep it, with no gap.`,
+          },
+          {
+            kind: 'quiet',
+            text: 'After that it moves to Giving Free. Nothing is deleted, givers can always give, and renewing brings everything back.',
+          },
+          {
+            kind: 'button',
+            label: 'Renew Giving Pro',
+            href: mailLink(
+              ctx,
+              planPath(data.organisationId),
+              'renew_giving_pro',
+            ),
+          },
+        ],
+        reason: PRO_REASON,
+      },
+      ctx,
+    ),
+});
+
+/** The grace has ended: the organisation is on Giving Free (spec §7.1). */
+export const givingProEnded = defineMailType({
+  id: 'giving_pro_ended',
+  category: 'account',
+  sender: 'notifications',
+  preference: null,
+  schema: z.object(organisation).strict(),
+  sample: SAMPLE_ORG,
+  render: (data, ctx) =>
+    letter(
+      {
+        subject: `${data.organisationName} is on Giving Free now`,
+        heading: 'Your organisation is on Giving Free',
+        preheader: 'Nothing is deleted.',
+        blocks: [
+          {
+            kind: 'text',
+            text: `${data.organisationName}’s Giving Pro month and its grace period have ended, so it now has Giving Free’s features.`,
+          },
+          {
+            kind: 'quiet',
+            text: 'Nothing is deleted, and every link and QR code still works. Going back to Giving Pro restores everything as it was.',
+          },
+          {
+            kind: 'button',
+            label: 'Go back to Giving Pro',
+            href: mailLink(
+              ctx,
+              planPath(data.organisationId),
+              'back_to_giving_pro',
+            ),
+          },
+        ],
+        reason: `You get this email because you own an organisation that was on TipMe Giving Pro until today.`,
+      },
+      ctx,
+    ),
+});
+
+const PAID_BY_WORDS = {
+  card: 'card through our payment partner',
+  bank_transfer: 'bank transfer through our payment partner',
+} as const;
+
+/** TipMe's own receipt for a Giving Pro month, to the owner who paid. No amount in the subject. */
+export const givingProReceipt = defineMailType({
+  id: 'giving_pro_receipt',
+  category: 'account',
+  sender: 'notifications',
+  preference: null,
+  schema: z
+    .object({
+      ...organisation,
+      amountMinor: z.string().regex(/^[1-9][0-9]{0,11}$/),
+      // Never the TipMe balance or gifts (§9a); no saved card until auto-renew (G-R23).
+      paidBy: z.enum(['card', 'bank_transfer']),
+      startDate: date,
+      endDate: date,
+      /** The purchase's short reference, to quote to support. */
+      purchaseRef: z.string().regex(/^[0-9a-f]{8}$/),
+    })
+    .strict(),
+  sample: {
+    ...SAMPLE_ORG,
+    amountMinor: '700000',
+    paidBy: 'card' as 'card' | 'bank_transfer',
+    startDate: '9 November 2026',
+    endDate: '9 December 2026',
+    purchaseRef: 'abcdef12',
+  },
+  render: (data, ctx) =>
+    letter(
+      {
+        subject: `Your Giving Pro receipt for ${data.organisationName}`,
+        heading: 'Thank you for Giving Pro',
+        preheader: 'Your receipt is inside.',
+        blocks: [
+          {
+            kind: 'facts',
+            rows: [
+              { label: 'Organisation', value: data.organisationName },
+              { label: 'Amount', value: naira(data.amountMinor) },
+              { label: 'Paid by', value: PAID_BY_WORDS[data.paidBy] },
+              {
+                label: 'Giving Pro',
+                value: `${data.startDate} to ${data.endDate}`,
+              },
+              { label: 'Reference', value: data.purchaseRef },
+            ],
+          },
+          {
+            kind: 'button',
+            label: 'See your plan',
+            href: mailLink(
+              ctx,
+              planPath(data.organisationId),
+              'giving_pro_plan',
+            ),
+          },
+        ],
+        reason: PRO_REASON,
+      },
+      ctx,
+    ),
+});

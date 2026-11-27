@@ -12,6 +12,7 @@ import type { ApiDataResponse } from '@tipme/contracts';
 import {
   findCheckoutByReference,
   findProPurchaseByReference,
+  givingProReturnPath,
   myProPurchaseById,
   OperationError,
 } from '@tipme/database';
@@ -184,7 +185,16 @@ export class MockCheckoutController {
         secret: this.config.MOCK_PROVIDER_WEBHOOK_SECRET ?? '',
       });
     }
-    return { data: { returnUrl: `${this.webOrigin}/dashboard/settings#plan` } };
+    // A Giving organisation's purchase (Task 13) goes back to its own plan section.
+    const giving = await givingProReturnPath(
+      this.database.db,
+      purchase.purchaseId,
+    );
+    return {
+      data: {
+        returnUrl: `${this.webOrigin}${giving ?? '/dashboard/settings#plan'}`,
+      },
+    };
   }
 
   private async findPro(reference: string) {

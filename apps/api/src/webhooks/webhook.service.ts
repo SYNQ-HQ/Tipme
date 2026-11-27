@@ -93,10 +93,13 @@ export class WebhookService {
     } | null = null,
   ) {}
 
-  /** After a Pro payment changed a page's plan: its public page and open tabs re-read. */
+  /**
+   * After a Pro payment changed a page's plan: its public page and open tabs re-read. A business's
+   * or a Giving organisation's purchase changes no page and sends no signal (ruling G-R26).
+   */
   private signalPlan(result: {
     planChanged: boolean;
-    /** Null for a business's purchase (Business Pro): no page changed. */
+    /** Null for a business's (Business Pro) or an organisation's (Giving Pro) purchase. */
     profileId: string | null;
     handleLower: string | null;
   }): void {

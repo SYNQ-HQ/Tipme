@@ -14,11 +14,14 @@ import type {
   GivingLookUpdate,
   GivingOrganisationDetail,
   GivingOrganisationUpdate,
+  GivingPro,
   GivingRegistration,
   MyGivingRoles,
+  ProPurchase,
 } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { branchesInForce } from '@tipme/domain';
+import { newUuid } from '@/lib/random-id';
 import { apiFetch, type SessionResult } from '@/lib/session-client';
 import { givingCodes, type GivingCode } from './codes';
 
@@ -268,3 +271,16 @@ export function refusalOf(
     return { fields: {}, form: result.message };
   return { fields: {}, form: COPY.didNotSave };
 }
+
+// ---- Task 13: Giving Pro, for the owner (anyone else gets the unknown organisation's 404). ----
+
+export const loadGivingPro = (id: string) =>
+  apiFetch<GivingPro>(`${base(id)}/pro`);
+
+/** Opens a purchase at the price the owner saw; the answer carries our payment partner's checkout. */
+export const startGivingPro = (id: string, expectedAmountMinor: string) =>
+  apiFetch<ProPurchase>(`${base(id)}/pro/purchases`, {
+    method: 'POST',
+    body: { expectedAmountMinor, method: 'card' },
+    headers: { 'idempotency-key': newUuid() },
+  });

@@ -276,3 +276,87 @@ test('giving_first_gift: account mail from notifications, names the organisation
     ),
   );
 });
+
+// TipMe Giving, Task 13 (spec §7.1): Giving Pro's notices and receipt, to the organisation's owner.
+const ORG_ID = '0b7e3a52-6a1c-4c53-9a3e-1f2d4b6c8e90';
+const GIVING_PRO = {
+  giving_pro_reminder: {
+    organisationName: 'Grace Assembly',
+    organisationId: ORG_ID,
+    daysLeft: 7,
+    endDate: '9 December 2026',
+    graceEndDate: '23 December 2026',
+    priceMinor: '700000',
+  },
+  giving_pro_grace_started: {
+    organisationName: 'Grace Assembly',
+    organisationId: ORG_ID,
+    graceEndDate: '23 December 2026',
+  },
+  giving_pro_ended: {
+    organisationName: 'Grace Assembly',
+    organisationId: ORG_ID,
+  },
+  giving_pro_receipt: {
+    organisationName: 'Grace Assembly',
+    organisationId: ORG_ID,
+    amountMinor: '700000',
+    paidBy: 'card',
+    startDate: '9 November 2026',
+    endDate: '9 December 2026',
+    purchaseRef: 'abcdef12',
+  },
+};
+
+test('Giving Pro mails: account mail to the owner, the plan link, no partner name or approval words', () => {
+  for (const [id, data] of Object.entries(GIVING_PRO)) {
+    const type = MAIL_TYPES[id];
+    assert.ok(type, `${id} registered`);
+    assert.equal(type.category, 'account');
+    assert.equal(type.sender, 'notifications');
+    assert.equal(type.preference, null);
+    const out = renderMail(id, data, ctx);
+    for (const part of [out, out.snapshot]) {
+      const all = `${part.subject} ${part.text} ${part.html}`;
+      assert.match(all, /Grace Assembly/, id);
+      assert.match(all, /Giving Pro/, id);
+      assert.doesNotMatch(
+        all,
+        /bachs|wallet|licensed|regulated|approved|insured|protected/i,
+        id,
+      );
+    }
+    assert.doesNotMatch(out.subject, /₦/, `${id}: no amount in the subject`);
+    assert.ok(
+      out.html.includes(`/dashboard/giving?org=${ORG_ID}`),
+      `${id} links to the organisation`,
+    );
+    assert.throws(() => renderMail(id, { ...data, extra: 1 }, ctx), id);
+  }
+});
+
+test('the Giving Pro reminder says when it ends, the grace, and the price in naira', () => {
+  const week = renderMail(
+    'giving_pro_reminder',
+    GIVING_PRO.giving_pro_reminder,
+    ctx,
+  );
+  assert.match(week.text, /9 December 2026/);
+  assert.match(week.text, /23 December 2026/);
+  assert.match(week.text, /₦7,000/);
+  assert.match(week.text, /our payment partner/);
+  const day = renderMail(
+    'giving_pro_reminder',
+    { ...GIVING_PRO.giving_pro_reminder, daysLeft: 1, priceMinor: undefined },
+    ctx,
+  );
+  assert.match(day.subject, /tomorrow/);
+  assert.doesNotMatch(day.text, /₦/);
+  assert.throws(() =>
+    renderMail(
+      'giving_pro_reminder',
+      { ...GIVING_PRO.giving_pro_reminder, daysLeft: 3 },
+      ctx,
+    ),
+  );
+});

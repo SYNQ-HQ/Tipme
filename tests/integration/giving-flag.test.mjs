@@ -212,6 +212,13 @@ test('with giving off, every admin and invitation route answers as an unknown pa
     ['GET', `${base}/gifts/00000000-0000-7000-8000-000000000001`],
     ['GET', `${base}/gifts/00000000-0000-7000-8000-000000000001/receipt`],
     ['GET', `${base}/audit`],
+    // Task 13: Giving Pro (no Idempotency-Key, so 400 once it is there).
+    ['GET', `${base}/pro`],
+    [
+      'POST',
+      `${base}/pro/purchases`,
+      { expectedAmountMinor: '700000', method: 'card' },
+    ],
   ];
   const send = ([method, path, body]) =>
     fetch(`${stack.api}${path}`, {
@@ -244,12 +251,13 @@ test('with giving off, every admin and invitation route answers as an unknown pa
   }
   // Invite, list, unknown invitation, list, owner, unknown code twice; then branches: list, off
   // (already off), an unknown branch; then the public page three ways; then the look; then the
-  // dashboard: overview, gifts, CSV, an unknown gift and its receipt, the audit log.
+  // dashboard: overview, gifts, CSV, an unknown gift and its receipt, the audit log; then Giving
+  // Pro's state and a purchase without its key.
   assert.deepEqual(
     statuses,
     [
       201, 200, 404, 200, 409, 404, 404, 200, 200, 404, 200, 200, 200, 200, 200,
-      200, 200, 404, 404, 200,
+      200, 200, 404, 404, 200, 200, 400,
     ],
   );
 });
@@ -293,4 +301,21 @@ test('/ops/switches lists giving as not built, and turning it on is refused', as
   });
   assert.equal(refused.status, 409);
   assert.equal((await refused.json()).error.code, 'SWITCH_NOT_BUILT');
+});
+
+// Task 13: the Giving Pro price in ops is an unknown path with the switch off, and there with it on.
+test('with giving off, /v1/ops/giving-pro-price answers as an unknown path does', async (t) => {
+  const session = await opsSignIn(stack.api, database.db, '+2348130000013');
+  const read = () =>
+    fetch(`${stack.api}/v1/ops/giving-pro-price`, {
+      headers: browserHeaders(session.cookie),
+    });
+  const off = await read();
+  assert.equal(off.status, 404);
+  assert.equal((await off.json()).error.code, 'NOT_FOUND');
+  await setSwitch(database.pool, 'giving', true);
+  t.after(() => setSwitch(database.pool, 'giving', false));
+  const on = await read();
+  assert.equal(on.status, 200);
+  assert.equal((await on.json()).data.current, null);
 });

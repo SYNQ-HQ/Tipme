@@ -23,6 +23,7 @@ import { BranchesSection } from './sections/branches';
 import { CategoriesSection } from './sections/categories';
 import { CodesSection } from './sections/codes';
 import { LookSection } from './sections/look';
+import { PlanSection } from './sections/plan';
 import { ProfileSection } from './sections/profile';
 import { SettingsSection } from './sections/settings';
 import { VerificationSection } from './sections/verification';
@@ -38,8 +39,8 @@ export type SectionProps = {
 /**
  * The setup sections (spec §3's table), each shown only to the roles that may use it: the owner and
  * HQ admins set up the organisation; a branch admin sees only their branch's categories and code;
- * Finance and Viewers see no setup at all. Task 13 adds its own lines here (Task 11's money views
- * sit above these, in overview.tsx).
+ * Finance and Viewers see no setup at all. Task 13's Plan is the owner's alone (Task 11's money
+ * views sit above these, in overview.tsx).
  */
 const SECTIONS: readonly {
   id: keyof typeof COPY.sections;
@@ -50,6 +51,11 @@ const SECTIONS: readonly {
     id: 'verification',
     Card: VerificationSection,
     shows: (o) => givingMay(o.role, 'edit_profile'),
+  },
+  {
+    id: 'plan',
+    Card: PlanSection,
+    shows: (o) => givingMay(o.role, 'manage_verification_plan'),
   },
   {
     id: 'profile',

@@ -2669,7 +2669,8 @@ const quotedList = (values: readonly string[]) =>
 /** A business account: verified by TipMe staff before its codes go live. */
 /** Business Pro (plan Task A1): a business's plan, and which Pro a price is for. */
 export const BUSINESS_PLANS = ['free', 'pro'] as const;
-export const PRO_PRICE_PLANS = ['personal', 'business'] as const;
+// TipMe Giving (Task 13): Giving Pro's own price, a staff setting with no default (O3).
+export const PRO_PRICE_PLANS = ['personal', 'business', 'giving'] as const;
 
 export const businesses = pgTable(
   'businesses',
@@ -3439,14 +3440,18 @@ export const proPrices = pgTable(
     setBy: uuid('set_by').references(() => users.id),
     approvedBy: uuid('approved_by').references(() => users.id),
     reason: text('reason').notNull(),
-    // Which Pro this price is for: a person's page or a business (Business Pro, plan Task A1).
+    // Which Pro this price is for: a person's page, a business (Business Pro, plan Task A1) or a
+    // Giving organisation (TipMe Giving, Task 13).
     plan: text('plan').notNull().default('personal'),
     createdAt: createdAt(),
   },
   (table) => [
     index('pro_prices_effective_from').on(table.effectiveFrom),
     index('pro_prices_plan_effective_from').on(table.plan, table.effectiveFrom),
-    check('pro_prices_plan', sql`${table.plan} IN ('personal', 'business')`),
+    check(
+      'pro_prices_plan',
+      sql`${table.plan} IN ('personal', 'business', 'giving')`,
+    ),
     check('pro_prices_amount_positive', sql`${table.amountMinor} > 0`),
     check('pro_prices_currency_ngn', sql`${table.currency} = 'NGN'`),
     check('pro_prices_reason', sql`char_length(${table.reason}) > 0`),
@@ -3510,9 +3515,13 @@ export const proPeriods = pgTable(
   'pro_periods',
   {
     id: uuid('id').primaryKey(),
-    // A page's month or a business's month (Business Pro): exactly one (`pro_periods_owner`).
+    // A page's month, a business's month (Business Pro) or a Giving organisation's (Giving Pro,
+    // Task 13): exactly one (`pro_periods_owner`).
     profileId: uuid('profile_id').references(() => profiles.id),
     businessId: uuid('business_id').references(() => businesses.id),
+    organisationId: uuid('organisation_id').references(
+      () => givingOrganisations.id,
+    ),
     // Null only for periods made in tests; every paid month has its purchase.
     purchaseId: uuid('purchase_id').unique(),
     startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
@@ -3533,9 +3542,16 @@ export const proPeriods = pgTable(
     uniqueIndex('pro_periods_business_one_scheduled')
       .on(table.businessId)
       .where(sql`${table.status} = 'SCHEDULED'`),
+    unique('pro_periods_organisation_start').on(
+      table.organisationId,
+      table.startsAt,
+    ),
+    uniqueIndex('pro_periods_organisation_one_scheduled')
+      .on(table.organisationId)
+      .where(sql`${table.status} = 'SCHEDULED'`),
     check(
       'pro_periods_owner',
-      sql`(${table.profileId} IS NULL) <> (${table.businessId} IS NULL)`,
+      sql`num_nonnulls(${table.profileId}, ${table.businessId}, ${table.organisationId}) = 1`,
     ),
     index('pro_periods_due').on(table.status, table.endsAt),
     check(
@@ -3565,10 +3581,15 @@ export const proPurchases = pgTable(
   'pro_purchases',
   {
     id: uuid('id').primaryKey(),
-    // A page's purchase or a business's (Business Pro): exactly one (`pro_purchases_owner`).
+    // A page's purchase, a business's (Business Pro) or a Giving organisation's (Giving Pro,
+    // Task 13): exactly one (`pro_purchases_owner`).
     profileId: uuid('profile_id').references(() => profiles.id),
     businessId: uuid('business_id').references(() => businesses.id),
-    // A business purchase: the owner who paid (receipts go to them). Null for a page's own.
+    organisationId: uuid('organisation_id').references(
+      () => givingOrganisations.id,
+    ),
+    // A business's or organisation's purchase: the owner who paid (receipts go to them). Null for
+    // a page's own.
     boughtBy: uuid('bought_by').references(() => users.id),
     method: text('method').notNull(),
     priceId: uuid('price_id')
@@ -3618,13 +3639,20 @@ export const proPurchases = pgTable(
     uniqueIndex('pro_purchases_business_one_open')
       .on(table.businessId)
       .where(sql`${table.status} IN ('PENDING', 'COLLECTING', 'UNKNOWN')`),
+    unique('pro_purchases_organisation_idempotency').on(
+      table.organisationId,
+      table.idempotencyKey,
+    ),
+    uniqueIndex('pro_purchases_organisation_one_open')
+      .on(table.organisationId)
+      .where(sql`${table.status} IN ('PENDING', 'COLLECTING', 'UNKNOWN')`),
     check(
       'pro_purchases_owner',
-      sql`(${table.profileId} IS NULL) <> (${table.businessId} IS NULL)`,
+      sql`num_nonnulls(${table.profileId}, ${table.businessId}, ${table.organisationId}) = 1`,
     ),
     check(
       'pro_purchases_bought_by',
-      sql`(${table.businessId} IS NULL) = (${table.boughtBy} IS NULL)`,
+      sql`(${table.businessId} IS NULL AND ${table.organisationId} IS NULL) = (${table.boughtBy} IS NULL)`,
     ),
     uniqueIndex('pro_purchases_provider_reference')
       .on(table.provider, table.providerReference)
@@ -4665,6 +4693,8 @@ export const givingOrganisations = pgTable(
     logoVersion: integer('logo_version').notNull().default(0),
     coverPath: text('cover_path'),
     coverVersion: integer('cover_version').notNull().default(0),
+    // Giving Pro (Task 13): a cache of the paid months, like `businesses.plan`. Only
+    // recomputeOrganisationPlan writes it; `pro_lapsed_at` is set when Pro ends, cleared when it starts.
     plan: text('plan').notNull().default('free'),
     proLapsedAt: timestamp('pro_lapsed_at', { withTimezone: true }),
     branchesOn: boolean('branches_on').notNull().default(false),

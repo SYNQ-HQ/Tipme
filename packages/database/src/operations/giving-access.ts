@@ -93,3 +93,21 @@ export async function givingAdminOf(
     throw new OperationError('NOT_A_GIVING_ADMIN');
   return seat;
 }
+
+/** The organisation's owner's account (one open owner row each), or null for a broken row. */
+export async function givingOwnerUserId(
+  db: Database | Tx,
+  organisationId: string,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ userId: givingAdmins.userId })
+    .from(givingAdmins)
+    .where(
+      and(
+        eq(givingAdmins.organisationId, organisationId),
+        eq(givingAdmins.role, 'owner'),
+        isNull(givingAdmins.removedAt),
+      ),
+    );
+  return row?.userId ?? null;
+}

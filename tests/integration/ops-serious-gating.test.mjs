@@ -549,6 +549,22 @@ const wired = {
   'pro_price.change': async () => priceFixture('personal'),
   // Business Pro (plan Task A5): its own price, changed the same way.
   'business_pro_price.change': async () => priceFixture('business'),
+  // TipMe Giving (Task 13): Giving Pro's price, which has no launch row (O3): the first one is set.
+  'giving_pro_price.change': async () => {
+    const latest = async () =>
+      (
+        await q(
+          `SELECT amount_minor::text AS amount FROM pro_prices WHERE plan = 'giving'
+            ORDER BY effective_from DESC, created_at DESC LIMIT 1`,
+        )
+      )[0]?.amount ?? null;
+    const before = await latest();
+    const next = before === null ? '700000' : String(BigInt(before) + 10000n);
+    return {
+      payload: { amountMinor: next },
+      happened: async () => (await latest()) === next,
+    };
+  },
   // TipMe's fee per plan (owner, 18 Nov 2026): one basis point below the rates in force.
   'plan_fees.change': async () => {
     const latest = async () => {

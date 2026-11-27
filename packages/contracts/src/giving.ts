@@ -5,6 +5,7 @@ import {
   type StudioAccentId,
   type StudioStyleId,
 } from './studio-styles.js';
+import type { ProPurchase } from './pro.js';
 import { cleanThanksLine } from './thanks.js';
 
 /**
@@ -751,3 +752,41 @@ export interface GivingPage<T> {
   rows: T[];
   next: string | null;
 }
+
+// ---- Giving Pro (Task 13, spec §7) ----
+
+/**
+ * `GET /v1/me/giving/organisations/:id/pro`, for the owner only: the plan, the price (null while
+ * staff haven't set one, so it isn't for sale, O3), the month covering now and its grace, and an
+ * open purchase to continue. Times are ISO strings; money is kobo as integer strings.
+ */
+export interface GivingPro {
+  plan: 'free' | 'pro';
+  priceMinor: string | null;
+  period: {
+    startsAt: string;
+    endsAt: string;
+    graceEndsAt: string;
+    status: 'ACTIVE' | 'GRACE';
+  } | null;
+  next: { startsAt: string; endsAt: string } | null;
+  openPurchase: ProPurchase | null;
+  lapsedAt: string | null;
+  /** Whether this copy sells it: never with real money while Giving is on pretend money only. */
+  billingOn: boolean;
+}
+
+/**
+ * `POST /v1/me/giving/organisations/:id/pro/purchases` (with an `Idempotency-Key`): the price the
+ * owner saw, to refuse a changed one. Card only: the partner's checkout takes card or bank
+ * transfer; never gifts or a TipMe balance (§9a). TODO(giving-auto-renew): no auto-renew (G-R23).
+ */
+export const givingProPurchaseRequestSchema = z
+  .object({
+    expectedAmountMinor: z.string().regex(/^[1-9][0-9]{0,11}$/),
+    method: z.literal('card'),
+  })
+  .strict();
+export type GivingProPurchaseRequest = z.infer<
+  typeof givingProPurchaseRequestSchema
+>;

@@ -800,6 +800,40 @@ const businessProPriceChange = acting<{ amountMinor: string }>({
     })),
 });
 
+/*
+ * TipMe Giving (Task 13): the Giving Pro monthly price, exactly like `business_pro_price.change`
+ * on plan 'giving'. There is no launch price (O3), so the first one reads "Set". Pinned on the
+ * current giving price only, so a personal or business change never makes it stale.
+ */
+const givingProPriceChange = acting<{ amountMinor: string }>({
+  name: 'giving_pro_price.change',
+  permission: 'pro.price',
+  target: () => 'giving_pro_price',
+  current: async (tx) => {
+    const price = await currentProPrice(tx, new Date(), 'giving');
+    return price
+      ? { id: price.id, amountMinor: String(price.amountMinor) }
+      : null;
+  },
+  describe: async (tx, { amountMinor }) => {
+    const to = checkedProPrice(amountMinor);
+    const from = await currentProPrice(tx, new Date(), 'giving');
+    return `${from ? `Change the Giving Pro price from ${nairaOf(from.amountMinor)}` : 'Set the Giving Pro price'} to ${nairaOf(to)} a month, for new months only`;
+  },
+  act: (tx, { amountMinor }, context) =>
+    setProPrice(tx, {
+      amountMinor: checkedProPrice(amountMinor),
+      plan: 'giving',
+      staffUserId: context.actorId,
+      approvedBy: context.approverId ?? null,
+      reason: context.reason,
+      now: context.now,
+    }).then((set) => ({
+      id: set.id,
+      amountMinor: String(set.amountMinor),
+    })),
+});
+
 /**
  * Paid Pro, plan Task 9 (ruling 6): refund a card-paid Pro month, on the member's request, within
  * 14 days. A second person decides; neither the page's owner nor anyone behind its mailbox can.
@@ -1759,6 +1793,7 @@ export function registerRealSeriousActions(): void {
   registerSeriousAction(proRefund);
   registerSeriousAction(featureSwitchSet);
   registerSeriousAction(businessProPriceChange);
+  registerSeriousAction(givingProPriceChange);
   registerSeriousAction(announcementSendAction);
   registerSeriousAction(tipRefund);
   registerSeriousAction(tipRefundAbsorbGap);

@@ -308,6 +308,49 @@ export const GIVING_COPY = {
       codes: 'Codes',
       look: 'Look',
       settings: 'Giving page settings',
+      plan: 'Plan',
+    },
+    // Task 13 (spec §7): Giving Pro, for the owner. Amounts arrive formatted (₦7,000), dates in
+    // words. Paid only through our payment partner, never from gifts (§9a).
+    plan: {
+      loading: 'Loading your plan',
+      loadFailed: 'Your plan didn’t load.',
+      freeTitle: 'Giving Free',
+      freeLine:
+        'Up to 6 categories, the owner and 1 admin, CSV export and the basic dashboard.',
+      proLine:
+        'Giving Pro adds branches, more admins with Finance and Viewer roles, unlimited categories, PDF and Excel reports, longer-range analytics and the full branded page.',
+      notForSale: 'Giving Pro isn’t on sale yet.',
+      notVerified:
+        'Giving Pro can be bought once TipMe has verified your organisation.',
+      // Each sits beside the amount, which the page sets in the money face (<Money>).
+      perMonth: 'a month',
+      buyLead: 'Get Giving Pro for',
+      renewLead: 'Renew for',
+      payNote:
+        'You pay by card or bank transfer through our payment partner. It is never taken from gifts.',
+      lapsed: (date: string) =>
+        `Giving Pro ended on ${date}. Renewing brings everything back as it was.`,
+      proTitle: 'Giving Pro',
+      paidUntil: (date: string) => `Paid until ${date}.`,
+      graceAfter: (date: string) =>
+        `If you don’t renew, everything keeps working until ${date}.`,
+      nextPaid: (date: string) => `The next month is paid, until ${date}.`,
+      graceTitle: 'Your Giving Pro month has ended',
+      graceBody: (date: string) =>
+        `Everything keeps working until ${date}. Renew before then to keep Giving Pro with no gap.`,
+      confirmingTitle: 'Waiting for our payment partner',
+      confirmingBody:
+        'Giving Pro starts as soon as our payment partner confirms your payment. This can take a few minutes.',
+      continuePayment: 'Continue to payment',
+      checkAgain: 'Check again',
+      starting: 'Opening the payment…',
+      priceChanged:
+        'The price of Giving Pro has changed. Check the new price and try again.',
+      unavailable:
+        'Our payment partner can’t take this payment right now. Please try again in a few minutes.',
+      alreadyRenewed: 'Your next month is already paid.',
+      failed: 'Something went wrong on our side. Please try again.',
     },
     join: {
       title: 'You’ve been invited to help run an organisation on TipMe Giving.',
@@ -757,5 +800,7 @@ export const GIVING_COPY = {
       'This category has gifts, so it can’t be deleted. Archive it instead.',
     categoryNotFound: 'That category does not exist.',
     branchNotFound: 'That branch does not exist.',
+    // Task 13: no Giving Pro price is set yet (O3).
+    proNotForSale: 'Giving Pro isn’t on sale yet.',
   },
 } as const;

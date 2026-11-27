@@ -228,6 +228,8 @@ export const apiErrorCodes = [
   'GIVING_CATEGORY_NOT_FOUND',
   // Task 7: branches (G-R16).
   'GIVING_BRANCH_NOT_FOUND',
+  // Task 13: Giving Pro has no price yet, so it isn't for sale (O3, G-R16).
+  'GIVING_PRO_NOT_FOR_SALE',
   'INTERNAL_ERROR',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];

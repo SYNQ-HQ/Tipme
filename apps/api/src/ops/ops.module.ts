@@ -33,6 +33,7 @@ import { OpsCollectController } from './collect.controller.js';
 import { OpsSwitchesController } from './switches.controller.js';
 import { OpsSplitAccountsController } from './split-accounts.controller.js';
 import { OpsBusinessProPriceController } from './business-pro-price.controller.js';
+import { OpsGivingProPriceController } from './giving-pro-price.controller.js';
 import { OpsAnnouncementsController } from './announcements.controller.js';
 import { MailModule } from '../mail/mail.module.js';
 import { CheckoutModule } from '../checkout/checkout.module.js';
@@ -78,6 +79,8 @@ import { seriousServicesProvider } from './serious-services.js';
     OpsSplitAccountsController,
     // TipMe Giving (plan 2026-11-26, Task 5): behind the `giving` switch.
     OpsGivingController,
+    // TipMe Giving (Task 13): the Giving Pro price, behind the `giving` switch.
+    OpsGivingProPriceController,
   ],
   providers: [
     CsrfGuard,
