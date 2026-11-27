@@ -172,3 +172,107 @@ test('more needed says what is needed; verified says nothing more', () => {
   ])
     assert.throws(() => renderMail('giving_verification_outcome', bad, ctx));
 });
+
+// Task 12: the giver's receipt (spec §6.1, §6.6) and the organisation's first gift.
+const giftId = '0b7e3a52-6a1c-4c53-9a3e-1f2d4b6c8e90';
+const giftToken = 'Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx5';
+const receipt = {
+  organisationName: 'Grace Assembly',
+  branch: 'Ikeja',
+  category: 'Offering',
+  amount: '1000000',
+  reference: 'GIFT-7K2M9Q',
+  time: '2026-11-22T10:32:00.000Z',
+  receiptPath: `/gift/${giftId}#t=${giftToken}`,
+};
+
+test('gift_receipt: transactional from receipts, no preference, untracked, no amount in the subject', () => {
+  const type = MAIL_TYPES.gift_receipt;
+  assert.ok(type, 'registered');
+  assert.equal(type.category, 'transactional');
+  assert.equal(type.sender, 'receipts');
+  assert.equal(type.preference, null);
+  assert.equal(type.tracking, false);
+  const out = renderMail('gift_receipt', receipt, ctx);
+  assert.equal(out.subject, 'Your gift receipt');
+  assert.doesNotMatch(out.subject, /[₦\d]/);
+});
+
+test('the receipt email says who it was paid for, the reference and the facts, and names no partner or wallet', () => {
+  const out = renderMail('gift_receipt', receipt, ctx);
+  for (const part of [out, out.snapshot]) {
+    const all = `${part.subject} ${part.text} ${part.html}`;
+    assert.match(all, /Paid via TipMe for Grace Assembly/);
+    assert.match(all, /GIFT-7K2M9Q/);
+    assert.doesNotMatch(all, /bachs|wallet/i);
+  }
+  assert.match(out.text, /₦10,000/);
+  assert.match(out.text, /Ikeja/);
+  assert.match(out.text, /Offering/);
+  // A Lagos time, as every other email prints one.
+  assert.match(out.text, /22 Nov 2026, 11:32/);
+  const noBranch = renderMail(
+    'gift_receipt',
+    { ...receipt, branch: null },
+    ctx,
+  );
+  assert.doesNotMatch(noBranch.text, /Branch/);
+});
+
+test('the receipt link is personal: untracked, fragment token, redacted in the snapshot', () => {
+  const out = renderMail('gift_receipt', receipt, ctx);
+  const href = /href="([^"]+)"/.exec(
+    out.html.slice(out.html.indexOf('See your receipt') - 400),
+  )?.[1];
+  assert.ok(href, 'the button has a link');
+  const url = new URL(href.replaceAll('&amp;', '&'));
+  assert.equal(url.pathname, `/gift/${giftId}`);
+  assert.equal(url.hash, `#t=${giftToken}`);
+  assert.equal(url.search.includes(giftToken), false, 'never in the query');
+  assert.ok(!out.snapshot.text.includes(giftToken));
+  assert.ok(!out.snapshot.html.includes(giftToken));
+  assert.match(out.snapshot.text, /\[personal link\]/);
+});
+
+test('only a receipt path on /gift is accepted, and nothing else rides along', () => {
+  for (const bad of [
+    {
+      ...receipt,
+      receiptPath: `https://evil.example/gift/${giftId}#t=${giftToken}`,
+    },
+    { ...receipt, receiptPath: `/tip/${giftId}#t=${giftToken}` },
+    { ...receipt, receiptPath: `/gift/${giftId}?t=${giftToken}` },
+    { ...receipt, receiptPath: `/gift/${giftId}#t=short` },
+    { ...receipt, amount: '100.5' },
+    { ...receipt, organisationName: '' },
+    { ...receipt, email: 'giver@example.com' },
+    { ...receipt, giverName: 'Example Giver' },
+    { ...receipt, note: 'a note' },
+  ])
+    assert.throws(() => renderMail('gift_receipt', bad, ctx));
+});
+
+test('giving_first_gift: account mail from notifications, names the organisation, no amount, no giver', () => {
+  const type = MAIL_TYPES.giving_first_gift;
+  assert.ok(type, 'registered');
+  assert.equal(type.category, 'account');
+  assert.equal(type.sender, 'notifications');
+  assert.equal(type.preference, null);
+  const out = renderMail(
+    'giving_first_gift',
+    { organisationName: 'Grace Assembly' },
+    ctx,
+  );
+  for (const part of [out, out.snapshot]) {
+    const all = `${part.subject} ${part.text} ${part.html}`;
+    assert.match(all, /Grace Assembly/);
+    assert.doesNotMatch(all, /bachs|wallet|₦/i);
+  }
+  assert.throws(() =>
+    renderMail(
+      'giving_first_gift',
+      { organisationName: 'Grace Assembly', amount: '1000' },
+      ctx,
+    ),
+  );
+});

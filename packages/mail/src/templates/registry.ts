@@ -34,7 +34,9 @@ import {
 import { businessInvitation } from './types/business-invitation.js';
 import { businessOwnerChange } from './types/business-owner-change.js';
 import {
+  giftReceipt,
   givingAdminInvitation,
+  givingFirstGift,
   givingVerificationOutcome,
 } from './types/giving.js';
 import { emailVerificationLink } from './types/email-verification-link.js';
@@ -137,6 +139,8 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     businessOwnerChange,
     givingAdminInvitation,
     givingVerificationOutcome,
+    giftReceipt,
+    givingFirstGift,
     shareProposed,
     announcement,
     serviceNotice,

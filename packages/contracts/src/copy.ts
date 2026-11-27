@@ -199,6 +199,57 @@ export const GIVING_COPY = {
     privacy: 'Privacy',
     terms: 'Terms',
   },
+  // Task 12: the giver's receipt page (spec §6.1 "Receipts"). Amounts arrive formatted (₦5,000).
+  // The page says "pending" until the server has read the payment back (§8); never the partner's name.
+  receipt: {
+    pageTitle: 'Your gift',
+    loadingLabel: 'Loading your receipt',
+    pendingTitle: 'Checking your gift',
+    pendingLine: 'We’re confirming your gift with our payment partner.',
+    pendingNote: 'This usually takes a moment. You don’t need to give again.',
+    successTitle: (organisation: string) =>
+      `Thank you for giving to ${organisation}`,
+    successLine: 'Confirmed by our payment partner.',
+    failedTitle: 'This gift didn’t go through',
+    failedLine: (organisation: string) =>
+      `Your gift to ${organisation} wasn’t completed. You can try again.`,
+    failedNote:
+      'If money left your account anyway, keep this receipt link and contact TipMe.',
+    refundedTitle: 'This gift was refunded',
+    refundedLine: (organisation: string) =>
+      `Your gift to ${organisation} was returned to you.`,
+    detailsTitle: 'Your receipt',
+    organisationLabel: 'Organisation',
+    branchLabel: 'Branch',
+    categoryLabel: 'Category',
+    amountLabel: 'Amount',
+    dateLabel: 'Date',
+    referenceLabel: 'Reference',
+    statusLabel: 'Status',
+    status: {
+      pending: 'Waiting for confirmation',
+      successful: 'Confirmed',
+      failed: 'Not completed',
+      refunded: 'Refunded',
+    },
+    copyLink: 'Copy receipt link',
+    linkCopied: 'Receipt link copied',
+    keepLink: 'Keep this link: it is the only way back to this receipt.',
+    giveAgain: (organisation: string) => `Give to ${organisation} again`,
+    stillChecking:
+      'This is taking longer than usual. Keep your receipt link and check back later.',
+    checkAgain: 'Check again',
+    noAnswerTitle: 'We can’t reach TipMe right now',
+    noAnswerHelp:
+      'Your gift is safe to check later: nothing changes while we can’t see it. Check your connection, then try again.',
+    incompleteTitle: 'This receipt link is incomplete',
+    incompleteHelp:
+      'The private part of the link is missing, so we can’t show this gift. Open the full receipt link you were sent, or use the same browser tab you gave from.',
+    notFoundTitle: 'We couldn’t find this gift',
+    notFoundHelp: 'The receipt link may be incomplete or mistyped.',
+    noScript:
+      'Your receipt needs JavaScript to load. Please turn it on and reload this page.',
+  },
   // The API's answers to an organisation's admins (Task 3).
   errors: {
     organisationNotFound: 'That organisation does not exist.',

@@ -689,3 +689,157 @@ html:has(
     grid-column: 1 / -1;
   }
 }
+
+/* TipMe Giving, Task 12 (spec §6.1 "Receipts"): the giver's receipt at /gift/<id>. TipMe's own look,
+   not the organisation's: one centred card, as a tip's receipt, and the header is the logo alone
+   (globals.css). Phone first; the card never grows past a comfortable reading width. */
+.gift-receipt {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-8) 0 var(--space-16);
+}
+
+.gift-receipt__card,
+.gift-receipt__plain {
+  width: 100%;
+  max-width: 32rem;
+  box-sizing: border-box;
+  margin: 0 auto;
+  display: grid;
+  gap: var(--space-5);
+  padding: clamp(1.5rem, 5vw, 2.5rem);
+  border-color: var(--edge-hairline);
+  border-radius: 1.5rem;
+  box-shadow: var(--shadow-instrument);
+  text-align: center;
+}
+
+.gift-receipt__who {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  margin: 0;
+  color: var(--text-secondary);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.gift-receipt__logo {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  overflow: hidden;
+  border-radius: 0.625rem;
+  background: var(--surface-recessed);
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.gift-receipt__logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gift-receipt__live {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.gift-receipt__card h1,
+.gift-receipt__plain h1 {
+  margin: 0;
+  font: 400 clamp(1.75rem, 4.5vw, 2.25rem) / 1.12 var(--font-editorial);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.gift-receipt__card p,
+.gift-receipt__plain p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.gift-receipt__tick {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: var(--brand-primary);
+  color: #fff;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.gift-receipt__card .gift-receipt__amount {
+  color: var(--text-primary);
+  font: 400 2.5rem / 1 var(--font-editorial);
+  font-variant-numeric: var(--numeric-variant);
+}
+
+.gift-receipt__details {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-field);
+  background: var(--surface-recessed);
+  box-shadow: var(--shadow-recessed);
+  text-align: left;
+}
+
+.gift-receipt__details h2 {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: 700;
+}
+
+.gift-receipt__details dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.gift-receipt__details dt {
+  color: var(--text-secondary);
+}
+
+.gift-receipt__details dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.gift-receipt__reference {
+  font-variant-numeric: tabular-nums;
+}
+
+.gift-receipt__card .gift-receipt__paid-via {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.gift-receipt__actions {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+}
+
+.gift-receipt__actions .tm-button {
+  min-width: min(100%, 16rem);
+}
+
+.gift-receipt__card .gift-receipt__keep {
+  font-size: var(--text-sm);
+}
+
+.gift-receipt__noscript {
+  margin: 0 0 var(--space-4);
+}

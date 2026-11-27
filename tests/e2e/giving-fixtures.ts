@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { sql } from './ops-helpers';
 
 // TipMe Giving: e2e fixtures (ruling G-R25), following business-fixtures.ts. They write rows
@@ -153,5 +153,59 @@ export async function seedOrganisation({
     ownerId,
     branches: branchIds,
     categories: categoryIds,
+  };
+}
+
+/** The e2e API's STATUS_TOKEN_SECRET (playwright.config.ts). */
+const E2E_STATUS_TOKEN_SECRET = 'e2e-only-status-token-secret-32-characters';
+
+/** A gift's receipt token, as the API makes it: the status HMAC over `gift:<id>` (Task 12). */
+export const giftTokenFor = (giftId: string) =>
+  createHmac('sha256', E2E_STATUS_TOKEN_SECRET)
+    .update(`gift:${giftId}`)
+    .digest('base64url');
+
+/**
+ * A gift row, seeded straight into the table (gifts aren't started by the app until Task 18). The
+ * giver's name, note and email are filled with made-up words so a spec can prove none reaches the
+ * receipt. Returns the receipt's address with its token in the fragment, as the giver's link has it.
+ */
+export async function seedGift({
+  organisationId,
+  categoryId,
+  branchId = null,
+  status = 'pending',
+  amountMinor = 1_000_000,
+}: {
+  organisationId: string;
+  categoryId: string;
+  branchId?: string | null;
+  status?: 'pending' | 'successful' | 'failed' | 'refunded';
+  amountMinor?: number;
+}): Promise<{ giftId: string; reference: string; link: string }> {
+  const giftId = randomUUID();
+  const reference = `GIFT-${giftId.slice(0, 6).toUpperCase()}`;
+  await sql(
+    `INSERT INTO giving_gifts (id, organisation_id, branch_id, category_id, reference, amount_minor,
+       currency, status, failure, verified_at, source, giver_name, note, receipt_email_sealed,
+       receipt_email_hint, provider, idempotency_key)
+     VALUES ($1, $2, $3, $4, $5, $6, 'NGN', $7, CASE WHEN $7 = 'failed' THEN 'declined' END,
+       CASE WHEN $7 IN ('successful', 'refunded') THEN now() END, 'link', 'Example Giver',
+       'Example private note', 'example-sealed-value', 'e***@example.com', 'mock', $8)`,
+    [
+      giftId,
+      organisationId,
+      branchId,
+      categoryId,
+      reference,
+      amountMinor,
+      status,
+      randomUUID(),
+    ],
+  );
+  return {
+    giftId,
+    reference,
+    link: `/gift/${giftId}#t=${giftTokenFor(giftId)}`,
   };
 }

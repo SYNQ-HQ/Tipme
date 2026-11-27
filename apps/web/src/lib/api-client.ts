@@ -1,4 +1,5 @@
 import type {
+  GiftReceipt,
   ProfileReportReason,
   PublicPlanFees,
   PublicProPrice,
@@ -81,6 +82,12 @@ export const createTip = (
 /** The receipt token travels only in this header, never in a URL the server sees. */
 export const tipStatus = (tipId: string, token: string) =>
   call<TipStatusView>(`/v1/tips/${encodeURIComponent(tipId)}/status`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+
+/** A giver's receipt (TipMe Giving, Task 12): the token travels only in this header, as a tip's does. */
+export const giftReceipt = (giftId: string, token: string) =>
+  call<GiftReceipt>(`/v1/gifts/${encodeURIComponent(giftId)}/receipt`, {
     headers: { authorization: `Bearer ${token}` },
   });
 

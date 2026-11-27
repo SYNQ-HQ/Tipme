@@ -21,6 +21,8 @@ const CROSS_ORIGIN_PATHS = [
   '/v1/tip-quotes',
   '/v1/tip-intents',
   '/v1/tips/',
+  // A giver's receipt (TipMe Giving, Task 12): read with a bearer token, like a tip's, never credentialed.
+  '/v1/gifts/',
   '/v1/mock-provider/',
   '/v1/events',
   '/v1/vitals',

@@ -7059,6 +7059,37 @@ body:has(
   display: none;
 }
 
+/* TipMe Giving (Task 12): the giver's receipt is a giving page too, so its header is the logo alone. */
+body:has(
+    .gift-receipt:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+  )
+  .site-nav,
+body:has(
+    .gift-receipt:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+  )
+  .menu-toggle,
+body:has(
+    .gift-receipt:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+  )
+  > .site-footer {
+  display: none;
+}
+
 .business-public {
   display: flex;
   flex-direction: column;

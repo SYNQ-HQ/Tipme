@@ -49,6 +49,8 @@ const PUBLIC_REVIEWED = [
   'POST /v1/auth/verify',
   'GET /v1/avatars/{profileId}/{file}',
   // TipMe Giving (Task 8): the giver's page, reads only, no rate limit (cached at the edge).
+  // TipMe Giving (Task 12): a giver's receipt, read with the gift's status token like a tip's.
+  'GET /v1/gifts/{giftId}/receipt',
   'GET /v1/give/{org}',
   'GET /v1/give/{org}/{a}',
   'GET /v1/give/{org}/{a}/{b}',

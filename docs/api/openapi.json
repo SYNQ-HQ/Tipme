@@ -1423,6 +1423,47 @@
         "x-tipme-rate-limit": "analytics"
       }
     },
+    "/v1/gifts/{giftId}/receipt": {
+      "get": {
+        "operationId": "GiftReceipt.receipt",
+        "tags": [
+          "GiftReceipt"
+        ],
+        "parameters": [
+          {
+            "name": "giftId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public"
+      }
+    },
     "/v1/give/{org}": {
       "get": {
         "operationId": "GivingPublic.organisation",

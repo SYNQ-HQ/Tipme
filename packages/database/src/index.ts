@@ -144,3 +144,4 @@ export * from './operations/tip-refunds.js';
 export * from './operations/pro-auto-renew.js';
 export * from './operations/giving-branches.js';
 export * from './operations/giving-public.js';
+export * from './operations/giving-receipts.js';

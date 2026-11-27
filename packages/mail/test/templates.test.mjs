@@ -485,6 +485,8 @@ test('no sample value reaches a subject or preheader', () => {
     giving_admin_invitation: ['organisationName'],
     // TipMe Giving (Task 5): the organisation's own name, so its owner knows which one.
     giving_verification_outcome: ['organisationName'],
+    // TipMe Giving (Task 12): the first-gift mail goes to the organisation's own owner, who needs to know which one.
+    giving_first_gift: ['organisationName'],
     // The business's public name (shown on its own TipMe pages), so the person knows who asks.
     share_proposed: ['businessName'],
     // Staff write an announcement's subject and preview line for everyone; they hold nobody's data.
@@ -765,6 +767,9 @@ const PREVIOUS_SAMPLES = {
   giving_admin_invitation: MAIL_TYPES.giving_admin_invitation.sample,
   // TipMe Giving (Task 5): a new type.
   giving_verification_outcome: MAIL_TYPES.giving_verification_outcome.sample,
+  // TipMe Giving (Task 12): new types.
+  gift_receipt: MAIL_TYPES.gift_receipt.sample,
+  giving_first_gift: MAIL_TYPES.giving_first_gift.sample,
 };
 
 const settingsCtx = {

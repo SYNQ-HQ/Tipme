@@ -579,3 +579,29 @@ export interface PublicGivingPage {
   /** `/give/<org>[/<a>[/<b>]]` as resolved. */
   canonicalPath: string;
 }
+
+/** Where a gift stands. Only `successful` is a gift TipMe has read back from the payment (§8). */
+export type GiftReceiptStatus =
+  'pending' | 'successful' | 'failed' | 'refunded';
+
+/**
+ * `GET /v1/gifts/:giftId/receipt` (Task 12, spec §6.1 "Receipts"), read with the gift's status token.
+ * Nothing about the giver: no name, email, note or purpose (§8). `logoPath` follows the public page's
+ * rule (null until TipMe has verified the organisation, G-R14).
+ */
+export interface GiftReceipt {
+  /** The whole reference: a giver quotes it, and the token already proves it is theirs. */
+  reference: string;
+  organisation: { name: string; slug: string; logoPath: string | null };
+  /** The branch's name, when the gift was made at one. */
+  branch: string | null;
+  /** The category's name, as it is now. */
+  category: string;
+  /** Kobo, an integer string. The currency is always NGN. */
+  amountMinor: string;
+  /** When the gift was made, an ISO time. */
+  createdAt: string;
+  status: GiftReceiptStatus;
+  /** `GIVING_COPY.paidVia(organisation name)`. */
+  paidVia: string;
+}

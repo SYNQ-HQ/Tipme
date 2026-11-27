@@ -4,6 +4,7 @@ import { SessionGuard } from '../auth/session.guard.js';
 import { RateLimitGuard } from '../checkout/rate-limit.guard.js';
 import { MailModule } from '../mail/mail.module.js';
 import { ProfilesModule } from '../profiles/profiles.module.js';
+import { GiftReceiptController } from './gift-receipt.controller.js';
 import { GivingAdminsController } from './giving-admins.controller.js';
 import { GivingBranchesController } from './giving-branches.controller.js';
 import { GivingCategoriesController } from './giving-categories.controller.js';
@@ -32,6 +33,7 @@ import { GivingVerificationController } from './giving-verification.controller.j
     GivingCategoriesController,
     GivingBranchesController,
     GivingPublicController,
+    GiftReceiptController,
   ],
   providers: [
     GivingEnabledGuard,
