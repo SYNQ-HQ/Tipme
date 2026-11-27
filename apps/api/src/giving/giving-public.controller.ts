@@ -58,7 +58,10 @@ export class GivingPublicController {
     path: string[],
   ): Promise<ApiDataResponse<PublicGivingPage>> {
     const page = await publicGivingPage(this.database.db, org, path);
-    if (!page) throw new CodedHttpException(404, 'NOT_FOUND');
+    // Its own code, unlike the switch's plain NOT_FOUND: the web page then shows "We can't find
+    // that organisation." only while Giving is on, and the site's generic not-found otherwise.
+    if (!page)
+      throw new CodedHttpException(404, 'GIVING_ORGANISATION_NOT_FOUND');
     return { data: page };
   }
 }

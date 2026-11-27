@@ -203,6 +203,8 @@ test('with giving off, every admin and invitation route answers as an unknown pa
     ['GET', '/v1/give/flag-fellowship'],
     ['GET', '/v1/give/flag-fellowship/offering'],
     ['GET', '/v1/give/flag-fellowship/ikeja/offering'],
+    // Task 10: the giving page's look (Classic: Free may store it).
+    ['PATCH', `${base}/look`, { style: 'classic', accent: null }],
   ];
   const send = ([method, path, body]) =>
     fetch(`${stack.api}${path}`, {
@@ -234,10 +236,10 @@ test('with giving off, every admin and invitation route answers as an unknown pa
       );
   }
   // Invite, list, unknown invitation, list, owner, unknown code twice; then branches: list, off
-  // (already off), an unknown branch; then the public page three ways.
+  // (already off), an unknown branch; then the public page three ways; then the look.
   assert.deepEqual(
     statuses,
-    [201, 200, 404, 200, 409, 404, 404, 200, 200, 404, 200, 200, 200],
+    [201, 200, 404, 200, 409, 404, 404, 200, 200, 404, 200, 200, 200, 200],
   );
 });
 

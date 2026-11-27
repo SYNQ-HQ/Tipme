@@ -139,7 +139,7 @@ test('givingLook: Classic is today’s site, light, with no Studio fonts', () =>
   assert.doesNotMatch(look.css, /@font-face/);
   // The site's header takes the page's neutrals (chromeCss), only while the page is on screen.
   assert.ok(
-    look.css.startsWith(`html:has(.giving-public[data-look]${GUARD}){`),
+    look.css.startsWith(`html:has(main.giving-public[data-look]${GUARD}){`),
     look.css,
   );
   assert.match(look.css, /--studio-bg:#f3f2ee;/);

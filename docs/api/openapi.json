@@ -7306,6 +7306,104 @@
         ]
       }
     },
+    "/v1/me/giving/organisations/{id}/look": {
+      "patch": {
+        "operationId": "GivingManage.look",
+        "tags": [
+          "GivingManage"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "style": {
+                    "type": "string",
+                    "enum": [
+                      "classic",
+                      "clear",
+                      "journal",
+                      "stage",
+                      "signboard",
+                      "sprint",
+                      "tiles",
+                      "linen",
+                      "horizon"
+                    ]
+                  },
+                  "accent": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "ink",
+                          "blue",
+                          "lagoon",
+                          "green",
+                          "violet",
+                          "rose",
+                          "coral",
+                          "amber"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "style",
+                  "accent"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
+        "x-tipme-csrf": true,
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/v1/me/giving/organisations/{id}/verification": {
       "get": {
         "operationId": "GivingVerification.read",

@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import type { StudioAccentId, StudioStyleId } from './studio-styles.js';
+import {
+  STUDIO_ACCENT_IDS,
+  STUDIO_STYLE_IDS,
+  type StudioAccentId,
+  type StudioStyleId,
+} from './studio-styles.js';
 import { cleanThanksLine } from './thanks.js';
 
 /**
@@ -195,9 +200,25 @@ export interface GivingOrganisationDetail {
   logoPath: string | null;
   coverPath: string | null;
   studioStyle: string;
+  /** The stored accent (Task 10); null is the style's own default. */
+  studioAccent: string | null;
   role: GivingRole;
   links: { page: string };
 }
+
+/**
+ * `PATCH /v1/me/giving/organisations/:id/look` (Task 10, spec §9a, ruling G-R11): one of the
+ * curated Page Studio styles and accents, never a colour. Free stores Classic with its own purple
+ * only; any other style or an accent is GIVING_PRO_REQUIRED. No photo accent: a giving page has no
+ * person's photo to take one from.
+ */
+export const givingLookUpdateSchema = z
+  .object({
+    style: z.enum(STUDIO_STYLE_IDS),
+    accent: z.enum(STUDIO_ACCENT_IDS).exclude(['photo']).nullable(),
+  })
+  .strict();
+export type GivingLookUpdate = z.infer<typeof givingLookUpdateSchema>;
 
 /** What the account menu needs to show the Giving entry: open, unsuspended seats only. */
 export interface MyGivingRoles {

@@ -35,6 +35,9 @@ const CROSS_ORIGIN_PATHS = [
   // A verified business's public logo, drawn on a printed sign's canvas: the browser loads it with
   // CORS so the canvas can still be downloaded. Public bytes, GET only, never credentialed.
   '/v1/business-logos/',
+  // A verified organisation's public logo, drawn on its printed giving codes the same way
+  // (TipMe Giving, Task 10). Public bytes, GET only, never credentialed.
+  '/v1/giving-images/',
 ];
 // Recipient routes carry the session cookie, so the browser must send credentials.
 const CREDENTIALED_PATHS = [

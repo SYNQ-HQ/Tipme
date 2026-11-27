@@ -7030,30 +7030,30 @@ body:has(
 /* TipMe Giving (Task 9): every giving page's header is the TipMe logo alone, as on a tip page
    (owner, 19 Nov 2026): no menu, Sign in or Get tipped, and the site's footer steps aside. */
 body:has(
-    .giving-public:not(
-      [style*='display: none'],
-      [style*='display:none'],
-      [style*='display: none'] *,
-      [style*='display:none'] *
-    )
+    main.giving-public:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
   )
   .site-nav,
 body:has(
-    .giving-public:not(
-      [style*='display: none'],
-      [style*='display:none'],
-      [style*='display: none'] *,
-      [style*='display:none'] *
-    )
+    main.giving-public:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
   )
   .menu-toggle,
 body:has(
-    .giving-public:not(
-      [style*='display: none'],
-      [style*='display:none'],
-      [style*='display: none'] *,
-      [style*='display:none'] *
-    )
+    main.giving-public:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
   )
   > .site-footer {
   display: none;

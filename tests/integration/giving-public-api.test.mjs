@@ -169,10 +169,11 @@ test('one and two path parts resolve, and a wrong order falls back', async () =>
   assert.equal(unknown.body.data.canonicalPath, '/give/grace');
 });
 
-test('an unknown organisation is 404 NOT_FOUND; there is no rate limit', async () => {
+// Its own code since Task 10, so the web tells it from the switch being off (plain NOT_FOUND).
+test('an unknown organisation is 404 GIVING_ORGANISATION_NOT_FOUND; there is no rate limit', async () => {
   const unknown = await get('/v1/give/no-such-place');
   assert.equal(unknown.status, 404);
-  assert.equal(unknown.body.error.code, 'NOT_FOUND');
+  assert.equal(unknown.body.error.code, 'GIVING_ORGANISATION_NOT_FOUND');
   const statuses = await Promise.all(
     Array.from({ length: 60 }, () =>
       get('/v1/give/grace').then((response) => response.status),

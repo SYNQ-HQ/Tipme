@@ -1,4 +1,5 @@
 import type {
+  GivingLookUpdate,
   GivingOrganisationDetail,
   GivingOrganisationStatus,
   GivingOrganisationUpdate,
@@ -238,6 +239,51 @@ export function updateOrganisation(
 }
 
 /**
+ * The giving page's look (Task 10, spec §9a): owners and HQ admins, as the rest of the profile. Free
+ * stores Classic with its own purple only (ruling G-R11): any other style, the free Studio styles
+ * included, or an accent is GIVING_PRO_REQUIRED. Pro picks any curated style and accent; a lapse
+ * keeps what was stored and the public page reads Classic until a renewal (Task 8). Writes
+ * `look.change`.
+ */
+export function updateGivingLook(
+  db: Database,
+  userId: string,
+  organisationId: string,
+  look: GivingLookUpdate,
+  now: Date = new Date(),
+): Promise<GivingOrganisationDetail> {
+  return guarded(async () => {
+    await db.transaction(async (tx) => {
+      await givingAdminOf(tx, userId, organisationId, {
+        action: 'edit_profile',
+      });
+      await lockOrganisation(tx, organisationId);
+      // Again under the lock, with the plan as it is now: a seat removed, or a lapse, while this
+      // waited can't still write a Pro look.
+      const seat = await givingAdminOf(tx, userId, organisationId, {
+        action: 'edit_profile',
+      });
+      if (
+        seat.plan !== 'pro' &&
+        (look.style !== 'classic' || look.accent !== null)
+      )
+        throw new OperationError('GIVING_PRO_REQUIRED');
+      await tx
+        .update(givingOrganisations)
+        .set({ studioStyle: look.style, studioAccent: look.accent })
+        .where(eq(givingOrganisations.id, organisationId));
+      await recordGivingAudit(tx, {
+        organisationId,
+        actorUserId: userId,
+        action: 'look.change',
+        now,
+      });
+    });
+    return readDetail(db, userId, organisationId);
+  });
+}
+
+/**
  * The organisations this account administers, for the account menu. Removed seats and seats a Pro
  * lapse suspended never count (ruling G-R12).
  */
@@ -351,6 +397,7 @@ async function readDetail(
     logoPath: org.logoPath,
     coverPath: org.coverPath,
     studioStyle: org.studioStyle,
+    studioAccent: org.studioAccent,
     role: seat.role,
     links: { page: `/give/${org.slug}` },
   };

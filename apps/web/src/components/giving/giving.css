@@ -5,9 +5,10 @@
    take it. With Classic every value below is the site's own. */
 
 /* The page around the sheet and the site's header take the page's neutrals, which chromeCss writes
-   on <html> (as frame.css does for a styled tip page, ruling P). */
+   on <html> (as frame.css does for a styled tip page, ruling P). Only the page's own <main>: the
+   dashboard's look preview (Task 10) wears the same tokens inside a div and leaves the page alone. */
 html:has(
-  .giving-public[data-look]:not(
+  main.giving-public[data-look]:not(
       [style*='display: none'],
       [style*='display:none'],
       [style*='display: none'] *,
@@ -18,7 +19,7 @@ html:has(
 }
 
 html:has(
-  .giving-public[data-mode='dark']:not(
+  main.giving-public[data-mode='dark']:not(
       [style*='display: none'],
       [style*='display:none'],
       [style*='display: none'] *,
@@ -29,7 +30,7 @@ html:has(
 }
 
 html:has(
-    .giving-public[data-look]:not(
+    main.giving-public[data-look]:not(
         [style*='display: none'],
         [style*='display:none'],
         [style*='display: none'] *,
@@ -47,7 +48,7 @@ html:has(
 }
 
 html:has(
-    .giving-public[data-look]:not(
+    main.giving-public[data-look]:not(
         [style*='display: none'],
         [style*='display:none'],
         [style*='display: none'] *,

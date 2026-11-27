@@ -30,7 +30,8 @@ type Look = PublicGivingPage['organisation']['look'];
 /** The guard every document-level rule carries (test/shown-page.test.mjs). */
 const ON_SCREEN =
   ":not([style*='display: none'], [style*='display:none'], [style*='display: none'] *, [style*='display:none'] *)";
-const MARKER = `.giving-public[data-look]${ON_SCREEN}`;
+// The public page's <main> only: the dashboard's preview (Task 10) is a div, and leaves the page alone.
+const MARKER = `main.giving-public[data-look]${ON_SCREEN}`;
 
 /** Studio Inter, as frame.css's `--studio-ui`. */
 const UI_STACK =
@@ -85,13 +86,5 @@ export function givingLook(
   };
 }
 
-/** An organisation's logo or cover as the API serves it (Task 3); anything else is dropped. */
-export function givingImageSource(
-  path: string | null | undefined,
-  apiOrigin: string,
-): string | null {
-  return path &&
-    /^\/v1\/giving-images\/[0-9a-f-]{36}\/(?:logo|cover)\/\d+\.webp$/.test(path)
-    ? `${apiOrigin}${path}`
-    : null;
-}
+// Kept in its own small file so the account menu can use it without the look's font tables.
+export { givingImageSource } from './image-source.ts';

@@ -11,9 +11,11 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  givingLookUpdateSchema,
   givingOrganisationUpdateSchema,
   givingRegistrationSchema,
   type ApiDataResponse,
+  type GivingLookUpdate,
   type GivingOrganisationDetail,
   type GivingOrganisationUpdate,
   type GivingRegistration,
@@ -22,6 +24,7 @@ import {
   givingSlugOf,
   organisationDetail,
   registerOrganisation,
+  updateGivingLook,
   updateOrganisation,
 } from '@tipme/database';
 import { CsrfGuard } from '../auth/csrf.guard.js';
@@ -102,6 +105,28 @@ export class GivingManageController {
       body,
     );
     if (before && before !== data.slug) this.pages.refreshSlug(before);
+    this.pages.refreshSlug(data.slug);
+    return { data };
+  }
+
+  /**
+   * The giving page's look (Task 10, spec §9a): owners and HQ admins. Free keeps Classic only
+   * (ruling G-R11); any other style or an accent is GIVING_PRO_REQUIRED.
+   */
+  @Patch(':id/look')
+  @Header('Cache-Control', 'private, no-store')
+  async look(
+    @CurrentUser() auth: AuthContext,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(givingLookUpdateSchema))
+    body: GivingLookUpdate,
+  ): Promise<ApiDataResponse<GivingOrganisationDetail>> {
+    const data = await updateGivingLook(
+      this.database.db,
+      auth.userId,
+      id,
+      body,
+    );
     this.pages.refreshSlug(data.slug);
     return { data };
   }

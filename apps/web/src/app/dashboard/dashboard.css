@@ -10015,3 +10015,250 @@ body:has(
   margin: 0 0 var(--space-3);
   font-weight: 600;
 }
+
+/* giving:T10 start — TipMe Giving, the organisation's setup screens (Task 10). They sit on the
+   Business page's rules (business-page, business-section, business-location...); only what Giving
+   adds is here. */
+.giving-page__link {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.giving-page__link a {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.giving-profile__cover-image,
+.giving-profile__cover-blank {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 1;
+  border-radius: var(--radius-field);
+  object-fit: cover;
+  background: var(--surface-recessed);
+}
+
+.giving-category__who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.giving-category__icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-field);
+  background: var(--surface-recessed);
+  color: var(--text-primary);
+}
+
+.giving-add {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--edge-hairline);
+}
+
+.giving-add h3,
+.giving-categories-section h3,
+.business-managers h3 {
+  margin: 0;
+  font-size: var(--text-base);
+}
+
+.giving-choices,
+.giving-picks,
+.giving-look__styles {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.giving-choices legend,
+.giving-picks legend,
+.giving-look__styles legend {
+  padding: 0 0 var(--space-2);
+  font-weight: 600;
+}
+
+.giving-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+}
+
+.giving-choice input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--brand-primary);
+}
+
+.giving-toggle {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.giving-toggle .tm-hint {
+  margin: 0 0 0 2rem;
+}
+
+.giving-picks__row {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.giving-link {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 36rem;
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-field);
+  background: var(--surface-raised);
+}
+
+.giving-link p {
+  margin: 0;
+}
+
+.giving-codes__preview {
+  display: flex;
+}
+
+/* Look: the curated styles as a list of choices, then the giving page itself in a frame. */
+.giving-look {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.giving-look__styles {
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+}
+
+.giving-look__styles legend {
+  grid-column: 1 / -1;
+}
+
+.giving-look__style {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-field);
+  background: var(--surface-raised);
+}
+
+.giving-look__style:has(input:checked) {
+  border-color: var(--brand-primary);
+  box-shadow: inset 0 0 0 1px var(--brand-primary);
+}
+
+.giving-look__style:has(input:disabled) {
+  color: var(--text-secondary);
+}
+
+.giving-look__style input {
+  margin-top: 0.2rem;
+  accent-color: var(--brand-primary);
+}
+
+.giving-look__name {
+  display: grid;
+  gap: 0.125rem;
+  font-weight: 600;
+}
+
+.giving-look__name small {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+.giving-look__accent {
+  max-width: 24rem;
+}
+
+.giving-preview {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  max-width: 28rem;
+}
+
+.giving-preview__page {
+  overflow: hidden;
+  max-height: 44rem;
+  border: 1px solid var(--edge-hairline);
+  border-radius: var(--radius-card);
+  pointer-events: none;
+  user-select: none;
+}
+
+.giving-preview__page .giving-public__sheet {
+  padding-top: var(--space-4);
+}
+
+.giving-preview figcaption,
+.giving-preview .tm-hint {
+  margin: 0;
+}
+
+@media (min-width: 40rem) {
+  .giving-picks__row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .giving-category {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+/* The preview is a phone-width frame at every screen size: the giving page's phone layout, not the
+   desktop pair its own wide-screen rules draw. */
+@media (min-width: 60rem) {
+  .giving-preview__page .giving-public__sheet {
+    grid-template-columns: none;
+    grid-template-rows: auto auto 1fr;
+    width: 100%;
+    max-width: 36rem;
+    padding: var(--space-4) 1.25rem 0;
+    row-gap: var(--space-5);
+  }
+
+  .giving-preview__page .giving-header {
+    position: static;
+    gap: var(--space-4);
+  }
+
+  .giving-preview__page .giving-header__who {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .giving-preview__page .giving-header__logo {
+    width: 3.5rem;
+    height: 3.5rem;
+    font-size: 1.5rem;
+  }
+
+  .giving-preview__page .giving-header__name {
+    font-size: 2rem;
+  }
+
+  .giving-preview__page .give-panel {
+    padding: var(--space-5);
+  }
+}
+/* giving:T10 end */

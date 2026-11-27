@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { GIVING_COPY } from '@tipme/contracts/copy';
+import NotFound from '@/app/not-found';
 import { GiveForm } from '@/components/giving/give-form';
 import { GivingHeader } from '@/components/giving/giving-header';
 import { GivingLook } from '@/components/giving/giving-look';
@@ -17,8 +18,8 @@ import '@/components/giving/giving.css';
 // TipMe Giving, Task 9 (spec §6.1): `/give/<org>`, `/give/<org>/<category>`, `/give/<org>/<branch>`
 // and `/give/<org>/<branch>/<category>`. A server page around one client island (the steps). An
 // address that no longer resolves is the organisation's page, never an error, so printed codes
-// never break (G-R33). An unknown organisation, or the `giving` switch off, renders a not-found
-// screen (status 200 once the page streams, as /@handle; noindex). Wait for the cached answer, as a
+// never break (G-R33). An unknown organisation renders the giving not-found; the `giving` switch
+// off, the site's generic one (Task 10). Either is a screen (status 200 once the page streams, as /@handle; noindex). Wait for the cached answer, as a
 // business page does.
 export const instant = false;
 
@@ -35,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const page = await loadPublicGivingPage(org, path);
   if (page === 'unreachable')
     return { title: GIVING_COPY.page.unreachableTitle, robots: NOINDEX };
-  if (!page) return { robots: NOINDEX };
+  if (!page || page === 'off') return { robots: NOINDEX };
   return {
     title: page.organisation.name,
     robots: NOINDEX,
@@ -56,6 +57,9 @@ export default async function GivingPage({ params, searchParams }: Props) {
         href={`/give/${[org, ...path].map(encodeURIComponent).join('/')}${qr ? '?src=qr' : ''}`}
       />
     );
+  // The switch off (or an address no organisation could have): the site's own not-found, so
+  // nothing shows that Giving exists (Task 9 review, N1).
+  if (page === 'off') return <NotFound />;
   if (!page) return <GivingNotFound />;
   const { organisation } = page;
   const look = givingLook(organisation.look, organisation.name);

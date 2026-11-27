@@ -132,6 +132,15 @@ export const BUSINESS_SPLIT_COPY = {
  * "our payment partner"), and nothing implying a wallet, a licence, regulation, approval, insurance
  * or protection. packages/contracts/test/giving-copy.test.mjs checks both.
  */
+/** What each Giving role is called on screen (Task 10). */
+const GIVING_ROLE_WORDS = {
+  owner: 'Owner',
+  hq_admin: 'HQ admin',
+  branch_admin: 'Branch admin',
+  finance: 'Finance',
+  viewer: 'Viewer',
+} as const;
+
 export const GIVING_COPY = {
   whatToGive: 'What would you like to give towards?',
   notSure: (organisation: string) => `Not sure? Give to ${organisation}`,
@@ -249,6 +258,315 @@ export const GIVING_COPY = {
     notFoundHelp: 'The receipt link may be incomplete or mistyped.',
     noScript:
       'Your receipt needs JavaScript to load. Please turn it on and reload this page.',
+  },
+  // Task 10: the organisation's setup screens in the dashboard (spec §6.2–§6.4, §9a). Neutral about
+  // verification (ruling G-R38): the screens say where it stands, never how it will happen.
+  setup: {
+    navLabel: 'Giving',
+    hatGroup: 'Organisations',
+    hatAdd: 'Register an organisation',
+    hatDetail: (role: string) =>
+      `${GIVING_ROLE_WORDS[role as keyof typeof GIVING_ROLE_WORDS] ?? 'Admin'} · Giving`,
+    roles: GIVING_ROLE_WORDS,
+    types: {
+      church: 'Church',
+      mosque: 'Mosque',
+      other_religious: 'Other religious organisation',
+      ngo_charity: 'NGO or charity',
+      other: 'Other',
+    },
+    loading: 'Loading your organisation',
+    loadFailed: 'Your organisation didn’t load.',
+    tryAgain: 'Try again',
+    saved: 'Saved.',
+    saving: 'Saving…',
+    cancel: 'Cancel',
+    didNotSave: 'That didn’t save. Try again in a moment.',
+    offline: 'We couldn’t reach TipMe. Check your connection and try again.',
+    tooMany: 'You’ve sent a lot of these. Try again in an hour.',
+    checkFields: 'Check the fields marked above.',
+    noneTitle: 'You don’t run an organisation on TipMe Giving.',
+    noneBody:
+      'Register your church, mosque or charity and its giving page, categories and codes are set up here.',
+    picker: 'Organisation',
+    planLine: (role: string, plan: string) =>
+      `${GIVING_ROLE_WORDS[role as keyof typeof GIVING_ROLE_WORDS] ?? 'Admin'} · ${plan === 'pro' ? 'Giving Pro' : 'Giving Free'}`,
+    status: {
+      pending: 'Not verified yet',
+      verified: 'Verified',
+      suspended: 'Paused by TipMe',
+    },
+    viewPage: 'View giving page',
+    readOnlyRole:
+      'Setup is for the organisation’s owner and admins. Your role sees its gifts and reports.',
+    sections: {
+      profile: 'Profile',
+      verification: 'Verification',
+      categories: 'Categories',
+      branches: 'Branches',
+      admins: 'Admins',
+      codes: 'Codes',
+      look: 'Look',
+      settings: 'Giving page settings',
+    },
+    join: {
+      title: 'You’ve been invited to help run an organisation on TipMe Giving.',
+      body: 'Accept to join it with this account. It then shows in your account menu.',
+      accept: 'Accept',
+      decline: 'Decline',
+      accepted: 'You’ve joined. It’s now in your account menu.',
+      declined: 'Invitation declined.',
+      invalid:
+        'This invitation link has been used, withdrawn or has expired. Ask for a new one.',
+    },
+    register: {
+      title: 'Register an organisation',
+      lead: 'It uses your own TipMe account. You can set everything up and preview its giving page now. It takes gifts once TipMe has verified it.',
+      confirmEmailTitle: 'Confirm your email first.',
+      confirmEmailBody:
+        'TipMe writes to you there about your organisation, so your account needs a confirmed email before you register one.',
+      goToSettings: 'Go to Settings',
+      aboutGroup: 'Your organisation',
+      contactGroup: 'Contact for TipMe',
+      contactHint:
+        'Only your admins and TipMe staff see this. Givers never do.',
+      name: 'Organisation name',
+      slug: 'Address on TipMe',
+      type: 'Type of organisation',
+      description: 'About (optional)',
+      descriptionHint: 'A line or two givers read on your page.',
+      contactName: 'Contact name',
+      contactEmail: 'Contact email',
+      contactPhone: 'Contact phone (optional)',
+      submit: 'Register organisation',
+      sending: 'Registering…',
+      needsEmail:
+        'Confirm your email in Settings first: TipMe writes to you there about your organisation.',
+    },
+    fields: {
+      name: 'Enter a name, up to 80 characters.',
+      slug: 'Use 3 to 40 lower-case letters, numbers and hyphens inside.',
+      contactName: 'Enter a name, up to 80 characters.',
+      contactEmail: 'Enter an email address.',
+      contactPhone:
+        'Enter a phone number with at least 7 digits, or leave it empty.',
+      description: 'Up to 500 characters.',
+      categoryName: 'Enter a name, up to 40 characters.',
+      pathSlug: 'Use up to 30 lower-case letters, numbers and hyphens inside.',
+      branchName: 'Enter a name, up to 60 characters.',
+      city: 'Enter a city, up to 60 characters.',
+      email: 'Enter an email address.',
+      branch: 'Choose a branch.',
+      quickPick: 'Type an amount in naira, like 5,000.',
+    },
+    profile: {
+      logo: 'Logo (optional). It shows beside your name on your giving page.',
+      logoLimits:
+        'JPEG, PNG or WebP, up to 5 MB. TipMe crops it to a square and removes hidden details such as where it was taken.',
+      logoSaved: 'Logo saved.',
+      cover:
+        'Cover photo (optional). It runs across the top of your giving page.',
+      coverLimits:
+        'JPEG, PNG or WebP, up to 5 MB. TipMe removes hidden details such as where it was taken.',
+      coverSaved: 'Cover saved.',
+      lockedName:
+        'Your organisation’s name was checked by TipMe. To change it, contact TipMe.',
+      lockedSlug: (path: string) =>
+        `Your address is ${path}. It can’t change now that the organisation is verified, because printed codes use it.`,
+      slugHint: (path: string) =>
+        `${path}. You can change it until TipMe has verified the organisation.`,
+      ownerOnly: 'Only the owner can change the name, address and type.',
+      save: 'Save profile',
+    },
+    verification: {
+      pendingTitle: 'Not verified yet',
+      pendingBody: (organisation: string) =>
+        `You can set ${organisation} up and preview its giving page now. Until TipMe has verified it, the page shows “${organisation} isn’t taking gifts yet.” to everyone, you included.`,
+      verifiedTitle: 'Verified',
+      verifiedBody: (organisation: string) =>
+        `TipMe has verified ${organisation}. Its giving page shows the Verified badge.`,
+      suspendedTitle: 'Paused by TipMe',
+      suspendedBody: (organisation: string) =>
+        `${organisation} can’t take gifts while TipMe has paused it. Contact TipMe.`,
+    },
+    categories: {
+      lead: 'Givers choose one of these on your giving page. Hidden ones stay set up but don’t show.',
+      count: (shown: string) => `${shown} of 6 showing on Free.`,
+      countPro: (shown: string) => `${shown} showing.`,
+      branchLead: (branch: string) =>
+        `The organisation’s categories show at ${branch} too. You can add categories that show only at ${branch}.`,
+      hidden: 'Hidden',
+      branchOnly: (branch: string) => `Only at ${branch}`,
+      edit: 'Edit',
+      editLabel: (name: string) => `Edit ${name}`,
+      up: 'Up',
+      upLabel: (name: string) => `Move ${name} up`,
+      down: 'Down',
+      downLabel: (name: string) => `Move ${name} down`,
+      hide: 'Hide',
+      hideLabel: (name: string) => `Hide ${name}`,
+      show: 'Show',
+      showLabel: (name: string) => `Show ${name}`,
+      archive: 'Archive',
+      archiveLabel: (name: string) => `Archive ${name}`,
+      archiveConfirm: (name: string) =>
+        `Archive ${name}? Givers stop seeing it. Its gifts stay in your records, and it can’t be brought back.`,
+      remove: 'Delete',
+      removeLabel: (name: string) => `Delete ${name}`,
+      removeConfirm: (name: string) =>
+        `Delete ${name}? This can’t be undone. A category with gifts can’t be deleted: archive it instead.`,
+      confirm: 'Yes',
+      archivedTitle: 'Archived',
+      name: 'Name',
+      slug: 'Address',
+      slugHint: (path: string) => path,
+      icon: 'Icon',
+      where: 'Shows',
+      everywhere: 'Everywhere',
+      atBranch: (branch: string) => `Only at ${branch}`,
+      save: 'Save category',
+      addTitle: 'Add a category',
+      add: 'Add category',
+      added: (name: string) => `${name} added.`,
+      archived: (name: string) => `${name} archived.`,
+      removed: (name: string) => `${name} deleted.`,
+      icons: {
+        coins: 'Coins',
+        gift: 'Gift',
+        sparkles: 'Sparkles',
+        building: 'Building',
+        heart: 'Heart',
+        dots: 'Dots',
+        book: 'Book',
+        users: 'People',
+        home: 'Home',
+        sun: 'Sun',
+        star: 'Star',
+        leaf: 'Leaf',
+      },
+    },
+    branches: {
+      proOnly:
+        'Branches are part of Giving Pro. Each branch gets its own giving page, QR code and branch admins.',
+      onLead:
+        'Branches are on: givers choose a branch, and each branch has its own page and code.',
+      offLead:
+        'Branches are off: givers see one page for the whole organisation. Branches you add are kept.',
+      turnOn: 'Turn branches on',
+      turnOff: 'Turn branches off',
+      empty: 'No branches yet.',
+      closed: 'Closed',
+      edit: 'Edit',
+      editLabel: (name: string) => `Edit ${name}`,
+      close: 'Close',
+      closeLabel: (name: string) => `Close ${name}`,
+      closeConfirm: (name: string) =>
+        `Close ${name}? Its page and codes then lead to the organisation’s page. This can’t be undone.`,
+      confirm: 'Yes, close it',
+      name: 'Branch name',
+      slug: 'Address',
+      city: 'City',
+      save: 'Save branch',
+      addTitle: 'Add a branch',
+      add: 'Add branch',
+      added: (name: string) => `${name} added.`,
+      closedDone: (name: string) => `${name} closed.`,
+    },
+    admins: {
+      lead: 'The people who help run this organisation on TipMe. Each joins with their own account.',
+      freeLimit:
+        'Free has the owner and 1 admin. Giving Pro adds more admins, branch admins, and Finance and Viewer roles.',
+      you: '(you)',
+      atBranch: (branch: string) => `at ${branch}`,
+      remove: 'Remove',
+      removeLabel: (name: string) => `Remove ${name}`,
+      removeConfirm: (name: string) =>
+        `Remove ${name}? They lose access to this organisation at once.`,
+      confirm: 'Yes, remove',
+      removed: (name: string) => `${name} removed.`,
+      invitationsTitle: 'Invitations',
+      invitationByLink: 'By link',
+      expires: (date: string) => `Open until ${date}`,
+      withdraw: 'Withdraw',
+      withdrawLabel: (who: string) => `Withdraw the invitation for ${who}`,
+      withdrawn: 'Invitation withdrawn.',
+      inviteTitle: 'Invite someone',
+      role: 'Role',
+      branch: 'Branch',
+      how: 'How to invite them',
+      byEmail: 'By email',
+      byLink: 'By link',
+      email: 'Their email',
+      send: 'Send invitation',
+      makeLink: 'Make invitation link',
+      sent: (email: string) => `Invitation sent to ${email}.`,
+      linkTitle: 'Share this link with them',
+      linkBody: 'It works once, for 7 days, and it’s shown only now.',
+      copy: 'Copy link',
+      copied: 'Link copied.',
+      roleHints: {
+        hq_admin:
+          'Everything but the plan, verification and the organisation’s name.',
+        branch_admin: 'Only their branch’s categories and code.',
+        finance: 'Gifts, reports and exports. Changes no setup.',
+        viewer: 'Reads gifts and reports.',
+      },
+    },
+    codes: {
+      notVerified: (organisation: string) =>
+        `Your codes can be printed once TipMe has verified ${organisation}, so no code goes up that leads nowhere.`,
+      paused: (organisation: string) =>
+        `TipMe has paused ${organisation}, so its codes can’t be printed right now.`,
+      loading: 'Loading your codes',
+      failed: 'Your codes didn’t load.',
+      lead: 'Print these where people give. Each one opens your giving page at the right place, and never needs reprinting when you rename a category.',
+      scanLine: 'Scan to give',
+      orgLine: 'Choose what to give towards',
+      download: (label: string) => `Download ${label} code`,
+      print: (label: string) => `Print ${label} code`,
+      printAll: 'Print every code',
+      signLabel: (label: string, link: string) =>
+        `Code for ${label}: QR code for ${link}`,
+      printTitle: 'Print your codes',
+      printLead: (organisation: string) =>
+        `One code per printed page. Each one leads to ${organisation} on TipMe.`,
+      format: 'Format',
+      colour: 'Colour',
+      black: 'Black',
+      printButton: 'Print',
+      back: 'Back',
+      none: 'No codes to print.',
+      formats: {
+        sign: { name: 'Sign', size: 'Prints on A5' },
+        tent: { name: 'Table tent', size: 'Prints on A6' },
+      },
+    },
+    look: {
+      lead: 'Your giving page wears one of TipMe’s finished styles. Free has Classic; Giving Pro unlocks the others.',
+      style: 'Style',
+      accent: 'Accent colour',
+      accentDefault: 'The style’s own',
+      pro: 'Giving Pro',
+      proOnly: 'The other styles and accents are part of Giving Pro.',
+      preview: 'Preview of your giving page',
+      previewNote:
+        'The top of your giving page as givers see it. Until TipMe has verified you, the public page shows it without your logo and cover.',
+      save: 'Save look',
+    },
+    settings: {
+      askName: 'Ask givers for their name',
+      askNameHint:
+        'Off by default. Givers may still leave it empty and give as a guest.',
+      otherPurpose: 'Ask what an “Other” gift is for',
+      otherPurposeHint: 'Givers who choose Other can add a short note.',
+      quickPicks: 'Quick amounts',
+      quickPicksHint: (minimum: string) =>
+        `The three amounts givers can tap, in naira. Each is at least ${minimum}.`,
+      quickPick: (n: string) => `Quick amount ${n}`,
+      weekly: 'Weekly summary email',
+      weeklyHint: 'An email each week about your giving. Part of Giving Pro.',
+      save: 'Save settings',
+    },
   },
   // The API's answers to an organisation's admins (Task 3).
   errors: {

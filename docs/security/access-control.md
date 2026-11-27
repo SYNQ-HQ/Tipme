@@ -276,6 +276,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/me/giving/organisations/{id}/invitations/{invitationId}/revoke` | yes | – | – |
 | GET | `/v1/me/giving/organisations/{id}/logo` | n/a (read) | – | – |
 | PUT | `/v1/me/giving/organisations/{id}/logo` | yes | `avatars` | – |
+| PATCH | `/v1/me/giving/organisations/{id}/look` | yes | – | – |
 | GET | `/v1/me/giving/organisations/{id}/verification` | n/a (read) | – | – |
 | PUT | `/v1/me/giving/organisations/{id}/verification` | yes | – | – |
 | POST | `/v1/me/giving/organisations/{id}/verification/documents` | yes | `avatars` | – |

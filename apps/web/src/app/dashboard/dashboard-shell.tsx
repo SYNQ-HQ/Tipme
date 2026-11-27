@@ -12,6 +12,7 @@ import type {
   BachsPaymentAccountStatus,
   MyAccount,
   MyBusinessRoles,
+  MyGivingRoles,
   MyProfile,
   RecoveryEmailStatus,
   VisitsToday,
@@ -48,6 +49,7 @@ import { businessLinks, loadBusinessRoles } from '@/lib/business/roles-api';
 import { BUSINESS_ROLES_CHANGED } from '@/lib/business/setup-api';
 import { keepJoinLink, takeJoinCode } from '@/lib/business/join-link';
 import { WORK_CHANGED } from '@/lib/business/members-api';
+import { GIVING_ROLES_CHANGED, loadGivingRoles } from '@/lib/giving/setup-api';
 import { hasNewUpdates } from '@/lib/whats-new';
 
 const WHATS_NEW = '/dashboard/whats-new';
@@ -59,7 +61,7 @@ const WHATS_NEW = '/dashboard/whats-new';
  */
 const links = (
   handle: string | null,
-  business: { business: boolean; work: boolean } = {
+  business: { business: boolean; work: boolean; giving?: boolean } = {
     business: false,
     work: false,
   },
@@ -79,6 +81,10 @@ const links = (
       : []),
     ...(business.work
       ? [{ href: '/dashboard/work', label: 'Work', phone: false }]
+      : []),
+    // TipMe Giving (Task 10): only for someone who helps run an organisation, with the switch on.
+    ...(business.giving
+      ? [{ href: '/dashboard/giving', label: 'Giving', phone: false }]
       : []),
     { href: WHATS_NEW, label: 'What’s new', phone: false },
     { href: '/dashboard/settings', label: 'Settings', phone: true },
@@ -196,6 +202,15 @@ export function DashboardShell({
   // Once per dashboard load: while BUSINESS_ENABLED is off the API answers 404 and no link shows.
   const [business, setBusiness] = useState({ business: false, work: false });
   const [roles, setRoles] = useState<MyBusinessRoles | null>(null);
+  // TipMe Giving (Task 10): null while the switch is off (the API answers 404), so nothing shows.
+  const [giving, setGiving] = useState<MyGivingRoles | null>(null);
+  useEffect(() => {
+    const refresh = () => void loadGivingRoles().then(setGiving);
+    refresh();
+    // Again after registering an organisation or joining one, so its hat shows without a reload.
+    window.addEventListener(GIVING_ROLES_CHANGED, refresh);
+    return () => window.removeEventListener(GIVING_ROLES_CHANGED, refresh);
+  }, []);
   useEffect(() => {
     const refresh = () =>
       void loadBusinessRoles().then((roles) => {
@@ -329,7 +344,10 @@ export function DashboardShell({
               <nav aria-label="Dashboard" className="dashboard-nav">
                 {(accountOnly && !profile
                   ? accountOnlyLinks(business)
-                  : links(profile?.handle ?? null, business)
+                  : links(profile?.handle ?? null, {
+                      ...business,
+                      giving: (giving?.organisations.length ?? 0) > 0,
+                    })
                 ).map((link) => (
                   <Link
                     key={link.href}
@@ -375,6 +393,7 @@ export function DashboardShell({
                 <HatSwitcher
                   account={account}
                   roles={roles}
+                  giving={giving}
                   personName={profile?.displayName ?? null}
                   personAvatarPath={profile?.avatarPath ?? null}
                   onSignOut={() => void signOut()}
