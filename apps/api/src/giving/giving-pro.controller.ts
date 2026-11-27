@@ -19,6 +19,7 @@ import {
 } from '@tipme/contracts';
 import {
   buyGivingPro,
+  givingProSoldThrough,
   givingProState,
   type ProPurchaseView,
 } from '@tipme/database';
@@ -30,7 +31,6 @@ import {
   type AuthContext,
 } from '../auth/session.guard.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
-import { CodedHttpException } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { PRO_CHECKOUT_TOKEN, type ProCheckout } from '../pro/pro-provider.js';
@@ -53,7 +53,8 @@ const wire = (purchase: ProPurchaseView): ProPurchase => ({
  * (none by default, O3: then it isn't for sale and the partner is never asked). Paid by card or
  * bank transfer on our payment partner's checkout, on TipMe's own account; a month starts only
  * from the partner's confirmed payment, read back. Anyone but the owner reads it as an unknown
- * organisation. Giving is pretend money only, so a copy wired to live money doesn't sell it.
+ * organisation. Giving is pretend money only (ruling G-R40): a copy wired to the real partner,
+ * its sandbox included, doesn't sell it (`givingProSoldThrough`; TODO(giving-live)).
  * TODO(giving-auto-renew): no auto-renew (ruling G-R23). With the `giving` switch off, every route
  * here is an unknown path.
  */
@@ -106,7 +107,7 @@ export class GivingProController {
           ? this.absolute(wire(state.openPurchase))
           : null,
         lapsedAt: state.lapsedAt?.toISOString() ?? null,
-        billingOn: !this.checkout.live,
+        billingOn: givingProSoldThrough(this.checkout.name),
       },
     };
   }
@@ -125,9 +126,8 @@ export class GivingProController {
       type: 'custom',
       data: 'idempotency-key',
     });
-    // Pretend money only (Global Constraints): never a live checkout for Giving.
-    if (this.checkout.live)
-      throw new CodedHttpException(404, 'PRO_BILLING_OFF');
+    // Pretend money only (G-R40): buyGivingPro refuses any provider but the pretend one with
+    // GIVING_PRO_NOT_FOR_SALE, before the partner is asked. TODO(giving-live).
     const plan = `${this.webOrigin}/dashboard/giving?org=${encodeURIComponent(id)}#plan`;
     const bought = await buyGivingPro(
       this.database.db,

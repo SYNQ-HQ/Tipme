@@ -5,7 +5,7 @@ import { GIVING_COPY } from '@tipme/contracts/copy';
 import { Button, Skeleton, Slip, StateLine } from '@tipme/ui';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { Money } from '@/components/money';
-import { givingPlanView } from '@/lib/giving/pro-plan';
+import { givingPlanView, planRefusal } from '@/lib/giving/pro-plan';
 import {
   loadGivingOrganisation,
   loadGivingPro,
@@ -16,13 +16,6 @@ import type { SectionProps } from '../giving-shell';
 
 const COPY = GIVING_COPY.setup;
 const WORDS = COPY.plan;
-
-const REFUSALS: Record<string, string> = {
-  PRO_PRICE_CHANGED: WORDS.priceChanged,
-  PRO_CHECKOUT_UNAVAILABLE: WORDS.unavailable,
-  PRO_ALREADY_RENEWED: WORDS.alreadyRenewed,
-  NETWORK: COPY.offline,
-};
 
 /**
  * Giving Pro (Task 13, spec §7), for the owner only: the plan, the price staff set (none means it
@@ -71,7 +64,7 @@ export function PlanSection({ organisation, onChange }: SectionProps) {
       await read();
       return;
     }
-    setLine(REFUSALS[result.code] ?? WORDS.failed);
+    setLine(planRefusal(result.code));
     if (result.code !== 'NETWORK') await read();
   };
 

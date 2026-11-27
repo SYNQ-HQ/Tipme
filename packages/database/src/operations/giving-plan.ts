@@ -98,6 +98,15 @@ export function givingProState(
 }
 
 /**
+ * Whether this copy sells Giving Pro: only through the pretend provider (ruling G-R40, Global
+ * Constraints "pretend money only"), as gifts are. Not bachs-sandbox, not bachs-live.
+ * TODO(giving-live): lifts when the owner opens Giving to real money (live activation, Task 20 or
+ * later); a live allowlist then needs its own answer, since `liveCheckoutOpenFor` keys on a page.
+ */
+export const givingProSoldThrough = (providerName: string): boolean =>
+  providerName === 'mock';
+
+/**
  * The owner buys a month of Giving Pro by card (the partner's checkout also takes bank transfer):
  * opened at the server's giving price, then one checkout on TipMe's own partner account. With no
  * price it is GIVING_PRO_NOT_FOR_SALE and the partner is never asked. The owner check runs again
@@ -119,6 +128,9 @@ export async function buyGivingPro(
 ): Promise<ProPurchaseView> {
   await guarded(() => givingAdminOf(db, userId, organisationId, NEED));
   if (input.method !== 'card') throw new OperationError('INVALID_INPUT');
+  // Pretend money only (G-R40): any real partner, its sandbox included, is never asked.
+  if (!givingProSoldThrough(checkout.name))
+    throw new OperationError('GIVING_PRO_NOT_FOR_SALE');
   const { purchase, replayed } = await requestProPurchase(db, {
     subject: { organisationId },
     boughtBy: userId,

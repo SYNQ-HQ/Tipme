@@ -254,6 +254,8 @@ export function requestProPurchase(
           .for('update');
         if (!organisation)
           throw new OperationError('GIVING_ORGANISATION_NOT_FOUND');
+        // Ruling G-R39 (as Business Pro's R11): only a verified organisation can buy Giving Pro;
+        // an unverified one can't take gifts, so Pro first has no use and invites chargebacks.
         if (organisation.status !== 'verified')
           throw new OperationError('GIVING_NOT_VERIFIED');
       } else if (isBusiness) {
@@ -950,14 +952,17 @@ export async function reconcileProPurchases(
         row.method === 'card' &&
         input.provider.initializePlatformCheckout
       ) {
+        // A Giving organisation's purchase returns to its own plan section, on the same site.
+        const back = (url: string | undefined) =>
+          row.organisationId === null
+            ? (url ?? 'https://usetipme.xyz/dashboard/settings#plan')
+            : `${new URL(url ?? 'https://usetipme.xyz').origin}/dashboard/giving?org=${row.organisationId}#plan`;
         const created = await input.provider.initializePlatformCheckout({
           purchaseId: row.id,
           amountMinor: row.amountMinor,
           currency: 'NGN',
-          successUrl:
-            input.successUrl ?? 'https://usetipme.xyz/dashboard/settings#plan',
-          cancelUrl:
-            input.cancelUrl ?? 'https://usetipme.xyz/dashboard/settings#plan',
+          successUrl: back(input.successUrl),
+          cancelUrl: back(input.cancelUrl),
           idempotencyKey: proIdempotencyKey(row.id),
         });
         await attachCheckout(db, {

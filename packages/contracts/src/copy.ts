@@ -351,6 +351,13 @@ export const GIVING_COPY = {
         'Our payment partner can’t take this payment right now. Please try again in a few minutes.',
       alreadyRenewed: 'Your next month is already paid.',
       failed: 'Something went wrong on our side. Please try again.',
+      // Refusals that aren't TipMe's fault, each in its own words (fix round 1).
+      notForSaleNow: 'Giving Pro isn’t on sale right now. Nothing was taken.',
+      notVerifiedYet:
+        'Giving Pro can be bought once TipMe has verified your organisation. Nothing was taken.',
+      ownerOnly: 'Only your organisation’s owner can buy Giving Pro.',
+      purchaseOpen:
+        'A payment for Giving Pro is already open. Continue it below, or check again.',
     },
     join: {
       title: 'You’ve been invited to help run an organisation on TipMe Giving.',
@@ -793,7 +800,9 @@ export const GIVING_COPY = {
     verificationClosed:
       'Your verification can’t change now: TipMe is checking it, or has already verified your organisation.',
     notWaiting: 'This organisation isn’t waiting for a decision.',
-    notVerified: 'Only a verified organisation can be paused or restored.',
+    // One code for staff's pause and restore and for buying Giving Pro (G-R39), so neutral words.
+    notVerified:
+      'TipMe hasn’t verified this organisation yet, so it can’t do this.',
     categoryLimit:
       'Free keeps up to 6 categories showing. Hide or archive one first, or upgrade to Giving Pro.',
     categoryHasGifts:

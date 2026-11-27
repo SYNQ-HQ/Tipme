@@ -26,10 +26,13 @@ export async function handleProExpire(deps: {
   log?: (entry: Record<string, unknown>) => void;
   /** For tests: the sweep itself has its own integration tests. */
   expire?: typeof expireDuePeriods;
+  /** The `giving` switch: Giving organisations' months are swept only while it is on (Task 13). */
+  givingOn?: boolean;
 }): Promise<'swept'> {
   const result = await (deps.expire ?? expireDuePeriods)(deps.db, {
     now: deps.now(),
     sealing: deps.sealing,
+    givingOn: deps.givingOn ?? false,
   });
   deps.log?.({
     event: 'pro.expire_swept',
@@ -68,11 +71,14 @@ export async function handleProReminders(deps: {
   autoRenewOn?: boolean;
   log?: (entry: Record<string, unknown>) => void;
   remind?: typeof sendProReminders;
+  /** The `giving` switch: Giving Pro's reminders go only while it is on (Task 13). */
+  givingOn?: boolean;
 }): Promise<'reminded'> {
   const { queued } = await (deps.remind ?? sendProReminders)(deps.db, {
     now: deps.now(),
     sealing: deps.sealing,
     autoRenewOn: deps.autoRenewOn ?? false,
+    givingOn: deps.givingOn ?? false,
   });
   deps.log?.({ event: 'pro.reminders_sent', queued });
   return 'reminded';

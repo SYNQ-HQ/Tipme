@@ -1020,6 +1020,7 @@ export async function startJobWorker(
               now: () => new Date(),
               revalidate: takeBackRevalidate,
               publishLive,
+              givingOn: await featureOn(database.db, 'giving'),
               log: (entry) => logger.info({ ...entry, ...fields }),
             });
             processed.add(1, { outcome });
@@ -1050,6 +1051,7 @@ export async function startJobWorker(
               db: database.db,
               sealing,
               autoRenewOn: await featureOn(database.db, 'pro_auto_renew'),
+              givingOn: await featureOn(database.db, 'giving'),
               now: () => new Date(),
               log: (entry) => logger.info({ ...entry, ...fields }),
             });

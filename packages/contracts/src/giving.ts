@@ -772,7 +772,10 @@ export interface GivingPro {
   next: { startsAt: string; endsAt: string } | null;
   openPurchase: ProPurchase | null;
   lapsedAt: string | null;
-  /** Whether this copy sells it: never with real money while Giving is on pretend money only. */
+  /**
+   * Whether this copy sells it: only through the pretend provider, never the real partner or its
+   * sandbox, while Giving is pretend money only (ruling G-R40).
+   */
   billingOn: boolean;
 }
 

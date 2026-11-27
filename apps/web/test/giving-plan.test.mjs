@@ -86,3 +86,28 @@ test('on Pro, in grace, and a payment still being confirmed', () => {
   );
   assert.equal(waiting.kind, 'confirming');
 });
+
+test('fix 1 (M5): each refusal that is not our fault has its own plain words', async () => {
+  const { planRefusal } = await import('../src/lib/giving/pro-plan.ts');
+  const ours = 'Something went wrong on our side. Please try again.';
+  for (const code of [
+    'GIVING_PRO_NOT_FOR_SALE',
+    'GIVING_NOT_VERIFIED',
+    'GIVING_ORGANISATION_NOT_FOUND',
+    'PRO_PURCHASE_OPEN',
+    'PRO_PRICE_CHANGED',
+    'PRO_CHECKOUT_UNAVAILABLE',
+    'PRO_ALREADY_RENEWED',
+    'NETWORK',
+  ]) {
+    const words = planRefusal(code);
+    assert.ok(words.length > 0, code);
+    assert.notEqual(words, ours, code);
+    assert.doesNotMatch(words, /our side/, code);
+  }
+  assert.equal(planRefusal('INTERNAL_ERROR'), ours);
+  assert.notEqual(
+    planRefusal('GIVING_PRO_NOT_FOR_SALE'),
+    planRefusal('GIVING_NOT_VERIFIED'),
+  );
+});

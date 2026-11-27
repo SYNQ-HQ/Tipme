@@ -523,7 +523,17 @@ const DUE = (now: Date) =>
  */
 export async function expireDuePeriods(
   db: Database,
-  input: { now: Date; sealing: MailSealing; limit?: number },
+  input: {
+    now: Date;
+    sealing: MailSealing;
+    limit?: number;
+    /**
+     * The `giving` switch: organisation months are swept (and their owners mailed) only while it
+     * is on, so Giving off behaves as before it existed. A month skipped meanwhile is swept, and
+     * its plan recomputed, on the first run after it comes back on.
+     */
+    givingOn?: boolean;
+  },
 ): Promise<{
   changed: ProPlanChange[];
   businessChanges: BusinessPlanChange[];
@@ -603,11 +613,13 @@ export async function expireDuePeriods(
     moved += result.count;
     if (result.change) businessChanges.push(result.change);
   }
-  const dueOrganisations = await db
-    .selectDistinct({ organisationId: proPeriods.organisationId })
-    .from(proPeriods)
-    .where(sql`${proPeriods.organisationId} IS NOT NULL AND ${DUE(now)}`)
-    .limit(input.limit ?? 200);
+  const dueOrganisations = input.givingOn
+    ? await db
+        .selectDistinct({ organisationId: proPeriods.organisationId })
+        .from(proPeriods)
+        .where(sql`${proPeriods.organisationId} IS NOT NULL AND ${DUE(now)}`)
+        .limit(input.limit ?? 200)
+    : [];
   const organisationChanges: OrganisationPlanChange[] = [];
   for (const { organisationId } of dueOrganisations) {
     if (organisationId === null) continue;
@@ -674,6 +686,8 @@ export async function sendProReminders(
      * reminder, unless its renewal was refused, when the reminders go as usual.
      */
     autoRenewOn?: boolean;
+    /** The `giving` switch: Giving Pro's reminders go only while it is on. */
+    givingOn?: boolean;
   },
 ): Promise<{ queued: number }> {
   const { now } = input;
@@ -717,6 +731,7 @@ export async function sendProReminders(
     });
     if (sent) queued += 1;
   }
+  if (!input.givingOn) return { queued };
   return { queued: queued + (await sendOrganisationReminders(db, input)) };
 }
 

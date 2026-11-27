@@ -9,6 +9,7 @@ import {
   expireDuePeriods,
   givingProState,
   mailSealing,
+  reconcileProPurchases,
   recomputeOrganisationPlan,
   sendProReminders,
   setProPrice,
@@ -48,11 +49,11 @@ const codeOf = async (promise) => {
 };
 
 /** A pretend partner that records every checkout it is asked for. */
-function fakeCheckout() {
+function fakeCheckout(name = 'mock') {
   const calls = [];
   return {
     calls,
-    name: 'mock',
+    name,
     provider: {
       async initializePlatformCheckout(input) {
         calls.push(input);
@@ -437,7 +438,11 @@ test('Giving Pro', async (t) => {
         );
       const inGrace = addDays(endsAt, 1);
       for (let i = 0; i < 2; i += 1) {
-        const swept = await expireDuePeriods(db, { now: inGrace, sealing });
+        const swept = await expireDuePeriods(db, {
+          now: inGrace,
+          sealing,
+          givingOn: true,
+        });
         assert.deepEqual(swept.organisationChanges, []);
       }
       assert.equal((await readOrg(org.organisationId)).plan, 'pro');
@@ -455,11 +460,19 @@ test('Giving Pro', async (t) => {
         },
       ]);
       const after = new Date(graceEndsAt.getTime() + 60_000);
-      const swept = await expireDuePeriods(db, { now: after, sealing });
+      const swept = await expireDuePeriods(db, {
+        now: after,
+        sealing,
+        givingOn: true,
+      });
       assert.deepEqual(swept.organisationChanges, [
         { organisationId: org.organisationId, plan: 'free' },
       ]);
-      await expireDuePeriods(db, { now: addDays(after, 1), sealing });
+      await expireDuePeriods(db, {
+        now: addDays(after, 1),
+        sealing,
+        givingOn: true,
+      });
       const row = await readOrg(org.organisationId);
       assert.equal(row.plan, 'free');
       assert.equal(row.pro_lapsed_at.toISOString(), after.toISOString());
@@ -499,7 +512,8 @@ test('Giving Pro', async (t) => {
         `SELECT id, ends_at FROM pro_periods WHERE organisation_id = $1`,
         [org.organisationId],
       );
-      const remind = (at) => sendProReminders(db, { now: at, sealing });
+      const remind = (at) =>
+        sendProReminders(db, { now: at, sealing, givingOn: true });
       await remind(addDays(endsAt, -10));
       assert.deepEqual(await mails('giving_pro_reminder'), []);
       await remind(addDays(endsAt, -6.5));
@@ -546,7 +560,11 @@ test('Giving Pro', async (t) => {
       `SELECT ends_at FROM pro_periods WHERE organisation_id = $1 AND status = 'ACTIVE'`,
       [org.organisationId],
     );
-    await sendProReminders(db, { now: addDays(endsAt, -3), sealing });
+    await sendProReminders(db, {
+      now: addDays(endsAt, -3),
+      sealing,
+      givingOn: true,
+    });
     assert.deepEqual(await mails('giving_pro_reminder'), []);
   });
 
@@ -596,6 +614,110 @@ test('Giving Pro', async (t) => {
         ),
         /pro_prices_plan/,
       );
+    },
+  );
+
+  await t.test(
+    'fix 1 (G-R40): with the real partner wired, even its sandbox, it is not for sale and the partner is never asked',
+    async () => {
+      await database.fresh();
+      await setGivingPrice(db, PRICE);
+      const org = await seedOrganisation(pool);
+      // bachs-sandbox and bachs-live both record their provider as 'bachs'.
+      const checkout = fakeCheckout('bachs');
+      assert.equal(
+        await codeOf(
+          buyGivingPro(
+            db,
+            org.ownerId,
+            org.organisationId,
+            {
+              method: 'card',
+              expectedAmountMinor: PRICE,
+              idempotencyKey: randomUUID(),
+            },
+            checkout,
+            URLS,
+          ),
+        ),
+        'GIVING_PRO_NOT_FOR_SALE',
+      );
+      assert.equal(checkout.calls.length, 0);
+      assert.equal((await q(`SELECT 1 FROM pro_purchases`)).length, 0);
+    },
+  );
+
+  await t.test(
+    'fix 1 (M4): with the giving switch off, the sweeps leave organisations alone and mail no owner',
+    async () => {
+      await database.fresh();
+      await setGivingPrice(db, PRICE);
+      const org = await seedOrganisation(pool);
+      await emailUser(pool, org.ownerId, 'owner.off@example.com');
+      await db.transaction((tx) =>
+        startOrganisationPaidPeriod(tx, {
+          organisationId: org.organisationId,
+          purchaseId: randomUUID(),
+          paidBy: 'card',
+          amountMinor: PRICE,
+          now: new Date(),
+        }),
+      );
+      const [{ ends_at: endsAt, grace_ends_at: graceEndsAt }] = await q(
+        `SELECT ends_at, grace_ends_at FROM pro_periods WHERE organisation_id = $1`,
+        [org.organisationId],
+      );
+      await sendProReminders(db, { now: addDays(endsAt, -3), sealing });
+      await expireDuePeriods(db, { now: addDays(endsAt, 1), sealing });
+      const swept = await expireDuePeriods(db, {
+        now: addDays(graceEndsAt, 1),
+        sealing,
+      });
+      assert.deepEqual(swept.organisationChanges, []);
+      const sent = await q(
+        `SELECT type FROM mail_messages WHERE type LIKE 'giving_pro_%'`,
+      );
+      assert.deepEqual(sent, []);
+      assert.equal((await readOrg(org.organisationId)).plan, 'pro');
+    },
+  );
+
+  await t.test(
+    'fix 1 (M6): reconciliation re-asks for a lost organisation checkout with the Giving plan as its return',
+    async () => {
+      await database.fresh();
+      await setGivingPrice(db, PRICE);
+      const org = await seedOrganisation(pool);
+      const failing = fakeCheckout();
+      failing.provider.initializePlatformCheckout = async () => {
+        throw new Error('socket hang up');
+      };
+      const bought = await buyGivingPro(
+        db,
+        org.ownerId,
+        org.organisationId,
+        {
+          method: 'card',
+          expectedAmountMinor: PRICE,
+          idempotencyKey: randomUUID(),
+        },
+        failing,
+        URLS,
+      );
+      assert.equal(bought.status, 'UNKNOWN');
+      const checkout = fakeCheckout();
+      await reconcileProPurchases(db, {
+        provider: checkout.provider,
+        providerName: 'mock',
+        now: new Date(Date.now() + 10 * 60_000),
+        sealing,
+        successUrl: 'https://web.test/dashboard/settings#plan',
+        cancelUrl: 'https://web.test/dashboard/settings#plan',
+      });
+      assert.equal(checkout.calls.length, 1);
+      const plan = `https://web.test/dashboard/giving?org=${org.organisationId}#plan`;
+      assert.equal(checkout.calls[0].successUrl, plan);
+      assert.equal(checkout.calls[0].cancelUrl, plan);
     },
   );
 

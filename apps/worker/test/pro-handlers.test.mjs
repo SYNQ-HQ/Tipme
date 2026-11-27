@@ -77,3 +77,38 @@ test('reminders run the reminder sweep with the clock', async () => {
   assert.equal(outcome, 'reminded');
   assert.equal(seen, at);
 });
+
+test('Giving Pro (Task 13 fix 1): both sweeps pass the giving switch on, off by default', async () => {
+  const seen = [];
+  const expire = async (_db, input) => {
+    seen.push(['expire', input.givingOn]);
+    return { moved: 0, changed: [] };
+  };
+  const remind = async (_db, input) => {
+    seen.push(['remind', input.givingOn]);
+    return { queued: 0 };
+  };
+  const base = { db: {}, sealing, now: () => new Date() };
+  const expiry = { ...base, revalidate: null, publishLive: async () => {} };
+  await handleProExpire({ ...expiry, expire });
+  await handleProExpire({ ...expiry, expire, givingOn: true });
+  await handleProReminders({ ...base, remind });
+  await handleProReminders({ ...base, remind, givingOn: true });
+  assert.deepEqual(seen, [
+    ['expire', false],
+    ['expire', true],
+    ['remind', false],
+    ['remind', true],
+  ]);
+});
+
+test('the worker reads the giving switch for both Pro sweeps', () => {
+  const worker = readFileSync(
+    new URL('../src/job-worker.ts', import.meta.url),
+    'utf8',
+  );
+  const giving = worker.match(
+    /givingOn: await featureOn\(database\.db, 'giving'\)/g,
+  );
+  assert.equal(giving?.length, 2);
+});

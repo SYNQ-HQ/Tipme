@@ -1,4 +1,5 @@
 import type { GivingPro } from '@tipme/contracts';
+import { GIVING_COPY } from '@tipme/contracts/copy';
 
 // TipMe Giving, Task 13: what the dashboard's Plan section shows, decided from the server's answer
 // alone (pure, so it is tested without React). The server owns the price, the plan and the months.
@@ -58,3 +59,24 @@ export function givingPlanView(
     lapsedAt: state.lapsedAt,
   };
 }
+
+const WORDS = GIVING_COPY.setup.plan;
+
+/**
+ * What the Plan section says when buying is refused. Only a failure on TipMe's side says so; a
+ * refusal that isn't (no price, not verified, not the owner, a payment already open) has its own.
+ */
+const REFUSALS: Record<string, string> = {
+  GIVING_PRO_NOT_FOR_SALE: WORDS.notForSaleNow,
+  PRO_BILLING_OFF: WORDS.notForSaleNow,
+  GIVING_NOT_VERIFIED: WORDS.notVerifiedYet,
+  GIVING_ORGANISATION_NOT_FOUND: WORDS.ownerOnly,
+  PRO_PURCHASE_OPEN: WORDS.purchaseOpen,
+  PRO_PRICE_CHANGED: WORDS.priceChanged,
+  PRO_CHECKOUT_UNAVAILABLE: WORDS.unavailable,
+  PRO_ALREADY_RENEWED: WORDS.alreadyRenewed,
+  NETWORK: GIVING_COPY.setup.offline,
+};
+
+export const planRefusal = (code: string): string =>
+  REFUSALS[code] ?? WORDS.failed;

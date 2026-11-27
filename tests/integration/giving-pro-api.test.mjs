@@ -265,6 +265,11 @@ test('an unverified organisation can’t buy yet', async () => {
   const refused = await buy(owner.cookie, undefined, pending.organisationId);
   assert.equal(refused.status, 409);
   assert.equal(refused.body.error.code, 'GIVING_NOT_VERIFIED');
+  // Fix round 1 (M2): the words fit a purchase as well as staff's pause and restore.
+  assert.equal(
+    refused.body.error.message,
+    'TipMe hasn’t verified this organisation yet, so it can’t do this.',
+  );
 });
 
 test('no answer names the payment partner', () => {
