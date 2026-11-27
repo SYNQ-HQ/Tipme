@@ -104,12 +104,22 @@ Decision: ADOPTED (pinned exact).
 ## TipMe Giving reports (plan 2026-11-26, Task 15)
 
 `pdfkit` 0.20.2 (MIT, https://github.com/foliojs/pdfkit; published 30 August 2026, the latest release at least two weeks old when added on 28 November 2026), a dependency of `@tipme/api` only.
-- **Use:** draws Giving Pro's PDF reports on the server (`apps/api/src/giving/reports/pdf.ts`). It is never shipped to browsers. Only the built-in Helvetica faces are used, so no font file is loaded or embedded; text outside Latin-1 loses its accents (Ọ → O) and amounts read "NGN", because Helvetica has no naira sign.
+- **Use:** draws Giving Pro's PDF reports on the server (`apps/api/src/giving/reports/pdf.ts`). It is never shipped to browsers. Text is set in embedded, subset Inter (below), so Nigerian names print whole (Ɗ Ƙ Ɓ, Ṣ Ọ Ẹ, tone marks) and amounts use ₦. No standard PDF font is used. Correction (fix round 1, 28 November 2026): the first version of this entry said text outside Latin-1 "loses its accents". In fact that version used Helvetica: it removed every accent, Latin-1 ones included (Adéwálé became Adewale), turned Hausa hooked letters into "?" (Ɗanjuma became ?anjuma), and printed "NGN" for ₦. That version was never released.
 - **Dependencies:** `fontkit` 2.0.4, `linebreak` 1.1.0, `png-js` 2.0.0, `fflate` 0.8.3, `@noble/hashes` 1.8.0, `@noble/ciphers` 1.3.0 and their small helpers. Licences checked in `node_modules`: `fontkit` Apache-2.0; `png-js` MIT (its LICENSE file; no field in package.json); every other one MIT. About 10 MB on disk, most of it font metrics and the browser builds, which the API never loads.
-- **Determinism and privacy:** the creation date is the report's own time, so the same report gives the same bytes. It renders a `GivingReport`, a type with no email field.
+- **Determinism and privacy:** the creation date is the report's own time and fontkit's subsetting is deterministic, so the same report gives the same bytes (tested). It renders a `GivingReport`, a type with no email field.
 - **Tests:** `apps/api/test/giving-pdf.test.mjs`; `tests/integration/giving-reports-api.test.mjs`.
 - **Accessibility and motion:** a downloaded document with no interactive surface or motion. Its text is real text (not images), so it can be searched and read aloud.
 - **Excel files** need no package: `apps/api/src/giving/reports/xlsx.ts` writes a stored ZIP of SpreadsheetML parts with `node:zlib`'s `crc32`.
 - **Decision:** ADOPTED (pinned exact).
 
-`@types/pdfkit` 0.17.7 (MIT, DefinitelyTyped): type definitions only, development dependency of `@tipme/api`.
+`@types/pdfkit` 0.17.7 (MIT, DefinitelyTyped; published 22 October 2026): type definitions only, development dependency of `@tipme/api`.
+
+**Inter for the PDF reports** (SIL Open Font License 1.1, 28 November 2026): `apps/api/assets/fonts/Inter-400.ttf` and `Inter-700.ttf`, with `OFL-Inter.txt` beside them (byte-identical to `apps/web/src/fonts/OFL-Inter.txt`).
+- **Source:** these are static instances of the site's own `apps/web/src/fonts/Inter-400-700.woff2` (sha256 `c865eb66…7e58eae`, entry above), so they have the same characters: Latin, Latin Extended, ₦, combining marks, ɓ ɗ ƙ ƴ, Ọ Ẹ Ṣ.
+- **Why TTF:** pdfkit embeds fonts through fontkit, which reads WOFF2 but cannot subset it (it has no `loca` table). fontkit also cannot make a weight instance of this WOFF2.
+- **Built** once, at development time, with fontTools 4.60.1 and brotli 1.2.0 (no runtime dependency):
+  - `SOURCE_DATE_EPOCH=1794582672 fonttools varLib.instancer --static Inter-400-700.woff2 wght=<400|700>`;
+  - then saved unflavoured (TTF) with `reorderTables=True`.
+- **Output:** 111,688 bytes (sha256 `6138f66e0d81bb6d981a827359c1eb18ae55939b9f1a06f6d5b19020492d8321`) and 112,288 bytes (sha256 `61ae364bebb800dae6d8eb1d662f43e006d01594f310ad6a4e065a766ec0174a`). A rebuild was byte-for-byte the same.
+- **Loading:** read by the API from disk for each report; each PDF embeds only the glyphs it uses. Inter's name is not reserved.
+- **Tests:** `apps/api/test/giving-pdf.test.mjs` renders with `compress: false`, reads the text back through the PDF's ToUnicode maps, and checks "Ɗanjuma Ƙofar Ɓauchi", "Ṣọla Adéwálé" and ₦ (never "NGN").

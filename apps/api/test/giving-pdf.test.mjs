@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { renderGivingReportPdf } from '../dist/giving/reports/pdf.js';
+import {
+  drawGivingReportPdf,
+  renderGivingReportPdf,
+} from '../dist/giving/reports/pdf.js';
 
 // TipMe Giving, Task 15: the PDF report. pdfkit compresses and hex-encodes text, so a search of its
 // bytes for a string would always pass (ruling G-R18). What the PDF says is checked on its one
@@ -12,6 +15,7 @@ const REPORT = {
   kind: 'summary',
   organisationId: '0b7e3a52-6a1c-4c53-9a3e-1f2d4b6c8e90',
   organisationName: 'Grace Assembly',
+  branchId: null,
   branchName: null,
   from: '2026-11-01',
   to: '2026-11-30',
@@ -84,6 +88,8 @@ test('the PDF takes only a GivingReport, a type with no email or contact field',
   // It reads the tables without contacts, so there is no contact column to fill.
   assert.match(pdfSource, /givingReportTables\(report\)/);
   assert.doesNotMatch(pdfSource, /contacts|sealing|openSecret/);
+  // Text goes to the embedded Inter as written (NFC), never stripped of its marks.
+  assert.doesNotMatch(pdfSource, /normalize\('NFD'\)|Helvetica/);
   const types = readFileSync(
     new URL(
       '../../../packages/database/src/operations/giving-reports.ts',
@@ -97,4 +103,117 @@ test('the PDF takes only a GivingReport, a type with no email or contact field',
     const body = types.slice(start, types.indexOf('\n}\n', start));
     assert.doesNotMatch(body, /email|contact|sealed/i, name);
   }
+});
+
+/**
+ * The text an uncompressed PDF draws, page by page: each font's ToUnicode map read from its own
+ * object, then every hex string in a TJ/Tj decoded with the font set by the last Tf.
+ */
+function pdfTextOf(bytes) {
+  const raw = bytes.toString('latin1');
+  const objects = new Map();
+  for (const match of raw.matchAll(/(\d+) 0 obj\s*([\s\S]*?)endobj/g))
+    objects.set(match[1], match[2]);
+  const cmapOf = (ref) => {
+    const body = objects.get(ref) ?? '';
+    const map = new Map();
+    const units = (hex) =>
+      String.fromCharCode(...hex.match(/.{4}/g).map((u) => parseInt(u, 16)));
+    for (const block of body.matchAll(/beginbfrange([\s\S]*?)endbfrange/g))
+      for (const range of block[1].matchAll(
+        /<([0-9a-f]+)> <([0-9a-f]+)> \[([^\]]*)\]/gi,
+      )) {
+        const start = parseInt(range[1], 16);
+        [...range[3].matchAll(/<([0-9a-f]+)>/gi)].forEach((hex, index) =>
+          map.set(start + index, units(hex[1])),
+        );
+      }
+    for (const block of body.matchAll(/beginbfchar([\s\S]*?)endbfchar/g))
+      for (const one of block[1].matchAll(/<([0-9a-f]+)> <([0-9a-f]+)>/gi))
+        map.set(parseInt(one[1], 16), units(one[2]));
+    return map;
+  };
+  // /F2 12 0 R in a resource dictionary → the font object → its /ToUnicode object.
+  const fonts = new Map();
+  for (const match of raw.matchAll(/\/(F\d+) (\d+) 0 R/g)) {
+    const font = objects.get(match[2]) ?? '';
+    const unicode = /\/ToUnicode (\d+) 0 R/.exec(font);
+    if (unicode) fonts.set(match[1], cmapOf(unicode[1]));
+  }
+  let current = new Map();
+  let text = '';
+  for (const op of raw.matchAll(
+    /\/(F\d+) [\d.]+ Tf|\[([^\]]*)\] TJ|<([0-9a-f]+)> Tj|\bET\b/gi,
+  )) {
+    if (op[1]) current = fonts.get(op[1]) ?? new Map();
+    else if (op[0] === 'ET') text += '\n';
+    else {
+      const hexes =
+        op[2] !== undefined
+          ? [...op[2].matchAll(/<([0-9a-f]+)>/gi)].map((m) => m[1])
+          : [op[3]];
+      for (const hex of hexes)
+        for (const glyph of hex.match(/.{4}/g) ?? [])
+          text += current.get(parseInt(glyph, 16)) ?? '\uFFFD';
+    }
+  }
+  return text;
+}
+
+test('Nigerian names and the naira sign survive into the PDF text (G-R18, compress off)', async () => {
+  const named = {
+    ...REPORT,
+    organisationName: 'Ṣọla Adéwálé Assembly',
+    byCategory: [{ name: 'Ọrẹ Ìdúpẹ́', count: 1, totalMinor: '1500000' }],
+    byBranch: [
+      { name: 'Ɗanjuma Ƙofar Ɓauchi', count: 2, totalMinor: '2000000' },
+    ],
+    gifts: REPORT.gifts.slice(0, 3).map((gift) => ({
+      ...gift,
+      name: 'Ɗanjuma Ƙofar Ɓauchi',
+    })),
+  };
+  const text = pdfTextOf(await drawGivingReportPdf(named, { compress: false }));
+  assert.ok(text.includes('Ɗanjuma Ƙofar Ɓauchi'), 'Hausa hooked letters');
+  assert.ok(text.includes('Ṣọla Adéwálé'), 'Yoruba under-dots and tones');
+  assert.ok(text.includes('Ọrẹ Ìdúpẹ́'), 'stacked marks');
+  assert.ok(text.includes('₦20,000.00'), 'the naira sign');
+  assert.ok(text.includes('Amount (₦)'));
+  assert.equal(text.includes('NGN'), false, 'never NGN');
+  assert.equal(text.includes('?anjuma'), false);
+  assert.equal(text.includes('\uFFFD'), false, 'every glyph maps back to text');
+  // The compressed file is the same document.
+  assert.equal(drawGivingReportPdf.length, 2);
+});
+
+test('the embedded Inter files are the ones the component register records', async () => {
+  const { createHash } = await import('node:crypto');
+  const sha = (name) =>
+    createHash('sha256')
+      .update(readFileSync(new URL(`../assets/fonts/${name}`, import.meta.url)))
+      .digest('hex');
+  assert.equal(
+    sha('Inter-400.ttf'),
+    '6138f66e0d81bb6d981a827359c1eb18ae55939b9f1a06f6d5b19020492d8321',
+  );
+  assert.equal(
+    sha('Inter-700.ttf'),
+    '61ae364bebb800dae6d8eb1d662f43e006d01594f310ad6a4e065a766ec0174a',
+  );
+  const register = readFileSync(
+    new URL('../../../docs/third-party-component-register.md', import.meta.url),
+    'utf8',
+  );
+  assert.ok(register.includes(sha('Inter-400.ttf')));
+  assert.ok(register.includes(sha('Inter-700.ttf')));
+  assert.equal(
+    sha('OFL-Inter.txt'),
+    createHash('sha256')
+      .update(
+        readFileSync(
+          new URL('../../web/src/fonts/OFL-Inter.txt', import.meta.url),
+        ),
+      )
+      .digest('hex'),
+  );
 });

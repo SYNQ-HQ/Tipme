@@ -833,6 +833,9 @@ export const GIVING_COPY = {
       preparing: 'Preparing your report…',
       downloaded:
         'Downloaded. Names appear only when the giver gave one. Emails appear only in the Excel summary, and only when the giver chose to share theirs.',
+      // A role without export (a Viewer): no giver contact in any report.
+      downloadedNoContact:
+        'Downloaded. Names appear only when the giver gave one. Reports for your role carry no giver contact.',
       failed: 'We couldn’t prepare the report. Please try again.',
       tooLong: 'Choose a period of up to three years.',
       file: {

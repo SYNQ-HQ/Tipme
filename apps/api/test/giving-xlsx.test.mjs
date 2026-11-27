@@ -112,6 +112,7 @@ const REPORT = {
   kind: 'summary',
   organisationId: '0b7e3a52-6a1c-4c53-9a3e-1f2d4b6c8e90',
   organisationName: 'Grace Assembly',
+  branchId: null,
   branchName: null,
   from: '2026-11-01',
   to: '2026-11-30',

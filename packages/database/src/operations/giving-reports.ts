@@ -8,7 +8,13 @@ import { sql } from 'drizzle-orm';
 import type { Database } from '../client.js';
 import { givingOverview } from './giving-dashboard.js';
 import { recordGivingAudit } from './giving-audit.js';
-import { lagosEnd, lagosStart, ownGifts, scopeOf } from './giving-scope.js';
+import {
+  lagosEnd,
+  lagosStart,
+  ownGifts,
+  scopeOf,
+  type Scope,
+} from './giving-scope.js';
 import { EXPORT_LIMIT } from './export.js';
 import { OperationError, guarded } from './errors.js';
 import type { MailSealing } from './mail-queue.js';
@@ -48,6 +54,7 @@ export interface GivingReport {
   organisationId: string;
   organisationName: string;
   /** Set when the report is one branch's (a branch admin's, or HQ asking for one). */
+  branchId: string | null;
   branchName: string | null;
   from: string;
   to: string;
@@ -176,6 +183,7 @@ export function givingReport(
       kind,
       organisationId,
       organisationName: names.rows[0]?.org ?? '',
+      branchId: scope.branchId,
       branchName,
       from: q.from,
       to: q.to,
@@ -201,13 +209,38 @@ export function givingReport(
  * The shared emails of a report's gifts, by gift id, for the Excel transactions sheet: only gifts
  * whose giver ticked "Share my contact with {Organisation}" (§8), opened with the mail sealing key.
  * An unshared email never leaves the database (the CASE, as in the CSV export).
+ *
+ * A list of contacts is an export, so it needs `export` for the report's scope, as the CSV does
+ * (spec §3: a Viewer gets reports only). Null when the caller lacks it, or when the report's scope
+ * isn't the caller's own (a branch admin reading a whole-organisation report): then the sheet has
+ * no contact column at all.
  */
 export function givingReportContacts(
   db: Database,
   sealing: MailSealing,
-  report: Pick<GivingReport, 'organisationId' | 'gifts'>,
-): Promise<ReadonlyMap<string, string>> {
+  userId: string,
+  report: Pick<GivingReport, 'organisationId' | 'branchId' | 'gifts'>,
+): Promise<ReadonlyMap<string, string> | null> {
   return guarded(async () => {
+    let scope: Scope;
+    try {
+      scope = await scopeOf(
+        db,
+        userId,
+        report.organisationId,
+        report.branchId ?? undefined,
+        'export',
+        'export',
+      );
+    } catch (error) {
+      if (
+        error instanceof OperationError &&
+        error.code === 'NOT_A_GIVING_ADMIN'
+      )
+        return null;
+      throw error;
+    }
+    if (scope.branchId !== report.branchId) return null;
     const contacts = new Map<string, string>();
     if (report.gifts.length === 0) return contacts;
     const ids = report.gifts.map((gift) => gift.giftId);
@@ -217,7 +250,7 @@ export function givingReportContacts(
     }>(sql`
       SELECT g.id, CASE WHEN g.share_contact THEN g.receipt_email_sealed END AS shared_sealed
         FROM giving_gifts g
-       WHERE g.organisation_id = ${report.organisationId}
+       WHERE ${ownGifts(report.organisationId, scope)}
          AND g.id = ANY(${`{${ids.join(',')}}`}::uuid[])`);
     for (const row of result.rows)
       if (row.shared_sealed)

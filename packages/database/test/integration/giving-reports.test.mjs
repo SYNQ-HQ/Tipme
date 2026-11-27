@@ -179,11 +179,53 @@ test('giving reports', async (t) => {
       'summary',
       NOV,
     );
-    const contacts = await givingReportContacts(db, sealing, summary);
+    const contacts = await givingReportContacts(
+      db,
+      sealing,
+      org.ownerId,
+      summary,
+    );
     assert.deepEqual(
       [...contacts.entries()],
       [[gifts.offering.giftId, SHARED]],
     );
+    // Contacts need `export` (fix round 1, I-2): a Viewer has reports but no export, so null (no
+    // contact column at all); Finance and HQ have export.
+    const viewer = await seedAdmin(pool, org.organisationId, 'viewer');
+    const viewed = await givingReport(
+      db,
+      viewer,
+      org.organisationId,
+      'summary',
+      NOV,
+    );
+    assert.equal(await givingReportContacts(db, sealing, viewer, viewed), null);
+    for (const role of ['finance', 'hq_admin']) {
+      const userId = await seedAdmin(pool, org.organisationId, role);
+      const seen = await givingReportContacts(db, sealing, userId, viewed);
+      assert.deepEqual([...seen.values()], [SHARED], role);
+    }
+    // A branch admin exports their own branch: Lekki's admin sees Lekki's shared email.
+    const lekki = await seedAdmin(
+      pool,
+      org.organisationId,
+      'branch_admin',
+      org.branches.lekki,
+    );
+    const own = await givingReport(
+      db,
+      lekki,
+      org.organisationId,
+      'summary',
+      NOV,
+    );
+    assert.equal(own.branchId, org.branches.lekki);
+    assert.deepEqual(
+      [...(await givingReportContacts(db, sealing, lekki, own)).values()],
+      [SHARED],
+    );
+    // A report object for the whole organisation can't be used to read it as a branch admin.
+    assert.equal(await givingReportContacts(db, sealing, lekki, summary), null);
   });
 
   await t.test(

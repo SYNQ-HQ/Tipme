@@ -59,6 +59,8 @@ function Reports({ organisation }: { organisation: GivingOrganisationDetail }) {
   const pro = organisation.plan === 'pro';
   const allowed = givingMay(organisation.role, 'reports', { ownBranch: true });
   const branchAdmin = organisation.role === 'branch_admin';
+  // Contacts in the Excel summary need export, as the CSV does (the API holds to it).
+  const exports = givingMay(organisation.role, 'export', { ownBranch: true });
   const kinds = GIVING_REPORT_KINDS.filter(
     (report) => report !== 'branch' || branchesInForce(organisation),
   );
@@ -83,7 +85,9 @@ function Reports({ organisation }: { organisation: GivingOrganisationDetail }) {
       reportPath(organisation.id, report, format, period),
       `tipme-giving-${report}-${period.from}-to-${period.to}.${format}`,
     );
-    setStatus(result.ok ? R.downloaded : R.failed);
+    setStatus(
+      result.ok ? (exports ? R.downloaded : R.downloadedNoContact) : R.failed,
+    );
   };
 
   return (

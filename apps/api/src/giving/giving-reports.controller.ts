@@ -47,7 +47,7 @@ const CONTENT_TYPES: Record<GivingReportFormat, string> = {
 /**
  * TipMe Giving, Task 15 (spec §6.5, §7): Giving Pro's reports, `GET .../reports/:kind.pdf|.xlsx`,
  * for a period (`from`, `to`, and optionally one `branchId`). Needs Giving Pro and the `reports`
- * permission (a Viewer has it, unlike CSV export); a branch admin gets their own branch only; the
+ * permission (a Viewer has it, unlike CSV export, and gets no giver contact); a branch admin gets their own branch only; the
  * branch report needs branches in force. Refusals are the usual JSON errors; the file's headers are
  * set only on success. TODO(O1): the settlement report. With the `giving` switch off, every route
  * here is an unknown path.
@@ -80,22 +80,21 @@ export class GivingReportsController {
       kind,
       query,
     );
-    // The PDF reads the report alone; only the Excel summary adds emails, and only shared ones.
+    // The PDF reads the report alone. Only the Excel summary adds emails: shared ones, and only for a
+    // caller with `export` (a Viewer gets reports without any giver contact).
+    const contacts =
+      format === 'xlsx' && kind === 'summary'
+        ? await givingReportContacts(
+            this.database.db,
+            this.sealing,
+            auth.userId,
+            report,
+          )
+        : null;
     const bytes =
       format === 'pdf'
         ? await renderGivingReportPdf(report)
-        : writeXlsx(
-            givingReportSheets(
-              report,
-              kind === 'summary'
-                ? await givingReportContacts(
-                    this.database.db,
-                    this.sealing,
-                    report,
-                  )
-                : undefined,
-            ),
-          );
+        : writeXlsx(givingReportSheets(report, contacts ?? undefined));
     response
       .status(200)
       .setHeader('Content-Type', CONTENT_TYPES[format])

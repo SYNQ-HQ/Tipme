@@ -33,6 +33,7 @@ startTelemetry({
 const [ADA] = DEMO_PROFILES;
 const BRANCH_PHONE = '+2348031295021';
 const VIEWER_PHONE = '+2348031295022';
+const HQ_PHONE = '+2348031295023';
 const sealing = mailSealing(Buffer.from(MAIL_SEAL_KEY, 'base64'));
 const UNSHARED = 'quiet.giver@example.com';
 const SHARED = 'open.giver@example.com';
@@ -42,6 +43,7 @@ let stack;
 let ada;
 let branchAdmin;
 let viewer;
+let hq;
 let org;
 let gifts;
 
@@ -99,6 +101,7 @@ before(async () => {
   ada = await signIn(stack.api, ADA.phone);
   branchAdmin = await signIn(stack.api, BRANCH_PHONE);
   viewer = await signIn(stack.api, VIEWER_PHONE);
+  hq = await signIn(stack.api, HQ_PHONE);
   const { pool } = database;
   org = await seedOrganisation(pool, {
     ownerId: ADA.userId,
@@ -112,12 +115,14 @@ before(async () => {
   await pool.query(
     `INSERT INTO giving_admins (id, organisation_id, user_id, role, branch_id)
      VALUES (gen_random_uuid(), $1, $2, 'branch_admin', $3),
-            (gen_random_uuid(), $1, $4, 'viewer', NULL)`,
+            (gen_random_uuid(), $1, $4, 'viewer', NULL),
+            (gen_random_uuid(), $1, $5, 'hq_admin', NULL)`,
     [
       org.organisationId,
       await userOf(BRANCH_PHONE),
       org.branches.ikeja,
       await userOf(VIEWER_PHONE),
+      await userOf(HQ_PHONE),
     ],
   );
   const base = { organisationId: org.organisationId };
@@ -208,6 +213,32 @@ test('reports carry no unshared email: the Excel summary lists the shared one on
     audit.rows.map((row) => row.subject_id),
     ['summary', 'category', 'branch', 'summary'],
   );
+});
+
+test('contacts need export: a Viewer’s Excel summary has no contact column; an HQ admin’s does', async () => {
+  const viewed = await call(
+    `${base()}/reports/summary.xlsx?${NOV}`,
+    viewer.cookie,
+  );
+  assert.equal(viewed.status, 200);
+  const viewerParts = readStoredZip(viewed.bytes);
+  const viewerText = [...viewerParts.values()].join('\n');
+  assert.equal(viewerText.includes(SHARED), false);
+  assert.doesNotMatch(viewerText, /@example\.com/);
+  assert.equal(
+    viewerParts.get('xl/worksheets/sheet5.xml').includes('>Contact<'),
+    false,
+  );
+  assert.ok(
+    viewerText.includes(gifts.lekki.reference),
+    'the gift is still listed',
+  );
+  const hqFile = await call(`${base()}/reports/summary.xlsx?${NOV}`, hq.cookie);
+  assert.equal(hqFile.status, 200);
+  const hqSheet = readStoredZip(hqFile.bytes).get('xl/worksheets/sheet5.xml');
+  assert.ok(hqSheet.includes('>Contact<'));
+  assert.ok(hqSheet.includes(SHARED));
+  assert.equal(hqSheet.includes(UNSHARED), false);
 });
 
 test('Viewer gets reports (reports true), not CSV', async () => {
