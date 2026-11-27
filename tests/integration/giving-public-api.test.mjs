@@ -348,3 +348,32 @@ test('staff suspending and restoring an organisation refresh its page', async ()
     true,
   );
 });
+
+test('renaming a pending organisation refreshes the old slug as well as the new one', async () => {
+  const base = '/v1/me/giving/organisations';
+  const created = await send('POST', base, ada.cookie, {
+    name: 'Renamed Assembly',
+    slug: 'before-rename',
+    type: 'church',
+    contactName: 'Example Contact',
+    contactEmail: 'contact@example.com',
+  });
+  assert.equal(created.status, 201, created.text);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  revalidations = [];
+  const renamed = await send(
+    'PATCH',
+    `${base}/${created.body.data.id}`,
+    ada.cookie,
+    {
+      slug: 'after-rename',
+    },
+  );
+  assert.equal(renamed.status, 200, renamed.text);
+  for (let tries = 0; tries < 50 && revalidations.length < 2; tries += 1)
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.deepEqual(revalidations.map((body) => body.giving).sort(), [
+    'after-rename',
+    'before-rename',
+  ]);
+});

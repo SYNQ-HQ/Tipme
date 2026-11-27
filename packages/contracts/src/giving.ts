@@ -559,6 +559,7 @@ export interface PublicGivingPage {
     /** Public image addresses; null until TipMe has verified the organisation (ruling G-R14). */
     logoPath: string | null;
     coverPath: string | null;
+    /** Verified and in good standing: a suspended organisation reads false (no badge). */
     verified: boolean;
     /** Verified and not suspended. TODO(O1): and settlement details set. */
     takingGifts: boolean;

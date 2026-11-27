@@ -48,6 +48,10 @@ const PUBLIC_REVIEWED = [
   'POST /v1/auth/recover/complete',
   'POST /v1/auth/verify',
   'GET /v1/avatars/{profileId}/{file}',
+  // TipMe Giving (Task 8): the giver's page, reads only, no rate limit (cached at the edge).
+  'GET /v1/give/{org}',
+  'GET /v1/give/{org}/{a}',
+  'GET /v1/give/{org}/{a}/{b}',
   'GET /v1/b/{business}',
   'GET /v1/b/{business}/people',
   'GET /v1/b/{business}/{location}',

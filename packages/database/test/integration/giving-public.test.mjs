@@ -376,6 +376,55 @@ test('public giving page', async (t) => {
     assert.equal(next.maxMinor, '500000000');
   });
 
+  await t.test(
+    'the look is the stored one on Pro, Classic on Free or after a lapse (spec §7.1)',
+    async () => {
+      const { org } = await setUp();
+      await q(
+        `UPDATE giving_organisations SET studio_style = 'journal', studio_accent = 'blue' WHERE id = $1`,
+        [org.id],
+      );
+      const pro = await publicGivingPage(db, 'grace', []);
+      assert.deepEqual(pro.organisation.look, {
+        style: 'journal',
+        accent: 'blue',
+      });
+      await q(`UPDATE giving_organisations SET plan = 'free' WHERE id = $1`, [
+        org.id,
+      ]);
+      const lapsed = await publicGivingPage(db, 'grace', []);
+      assert.deepEqual(lapsed.organisation.look, {
+        style: 'classic',
+        accent: null,
+      });
+    },
+  );
+
+  await t.test(
+    'a branch and category code whose branch is gone keeps the organisation-wide category',
+    async () => {
+      const { org, category, branch } = await setUp();
+      const ikeja = await branch('ikeja');
+      await category('youth', { branchId: ikeja.id });
+      // Closed branch: the organisation-wide Tithe still resolves; the branch-only one doesn't.
+      await closeGivingBranch(db, ADA.userId, org.id, ikeja.id);
+      const kept = await publicGivingPage(db, 'grace', ['ikeja', 'tithe']);
+      assert.equal(kept.branch, null);
+      assert.equal(kept.category.slug, 'tithe');
+      assert.equal(kept.canonicalPath, '/give/grace/tithe');
+      const gone = await publicGivingPage(db, 'grace', ['ikeja', 'youth']);
+      assert.equal(gone.category, null);
+      assert.equal(gone.canonicalPath, '/give/grace');
+      // Branches not in force (a lapse) behave the same.
+      await q(`UPDATE giving_organisations SET plan = 'free' WHERE id = $1`, [
+        org.id,
+      ]);
+      const lapsed = await publicGivingPage(db, 'grace', ['ikeja', 'tithe']);
+      assert.equal(lapsed.category.slug, 'tithe');
+      assert.equal(lapsed.canonicalPath, '/give/grace/tithe');
+    },
+  );
+
   await t.test('the answer holds no contact, admin or gift data', async () => {
     const { branch } = await setUp();
     await branch('ikeja');

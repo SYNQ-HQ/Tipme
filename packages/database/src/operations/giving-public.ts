@@ -183,6 +183,12 @@ export function publicGivingPage(
       const [a, b] = wanted;
       if (a === undefined) return { branch: null, category: null, path: [] };
       const branch = branchOf(a);
+      // A branch that no longer resolves (closed, or not in force) still keeps an organisation-wide
+      // category after it: the printed code lands on that category, not the picker.
+      if (!branch && b !== undefined && bySlug.get(a)?.branchId != null) {
+        const category = categoryOf(b, null);
+        if (category) return { branch: null, category, path: [category.slug] };
+      }
       if (branch) {
         const category = b === undefined ? null : categoryOf(b, branch.id);
         return {
@@ -220,10 +226,14 @@ export function publicGivingPage(
         verified,
         // TODO(O1): and settlement details set.
         takingGifts: verified,
-        look: {
-          style: org.studioStyle as StudioStyleId,
-          accent: org.studioAccent as StudioAccentId | null,
-        },
+        // Free, or Pro lapsed, reads as Classic (spec §7.1, G-R11): the stored look waits for a renewal.
+        look:
+          org.plan === 'pro'
+            ? {
+                style: org.studioStyle as StudioStyleId,
+                accent: org.studioAccent as StudioAccentId | null,
+              }
+            : { style: 'classic', accent: null },
       },
       branch: resolved.branch && {
         slug: resolved.branch.slug,

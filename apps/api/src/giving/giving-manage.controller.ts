@@ -19,6 +19,7 @@ import {
   type GivingRegistration,
 } from '@tipme/contracts';
 import {
+  givingSlugOf,
   organisationDetail,
   registerOrganisation,
   updateOrganisation,
@@ -90,12 +91,17 @@ export class GivingManageController {
     @Body(new ZodValidationPipe(givingOrganisationUpdateSchema))
     body: GivingOrganisationUpdate,
   ): Promise<ApiDataResponse<GivingOrganisationDetail>> {
+    // A rename before verification frees the old slug: its cached page is refreshed too (it then
+    // reads as unknown, or as whoever takes the slug next).
+    const before =
+      body.slug === undefined ? null : await givingSlugOf(this.database.db, id);
     const data = await updateOrganisation(
       this.database.db,
       auth.userId,
       id,
       body,
     );
+    if (before && before !== data.slug) this.pages.refreshSlug(before);
     this.pages.refreshSlug(data.slug);
     return { data };
   }
