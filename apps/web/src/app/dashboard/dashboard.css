@@ -10781,3 +10781,48 @@ body:has(
   }
 }
 /* giving:T11 end */
+
+/* giving:T15 start — TipMe Giving Pro's reports (Task 15, spec §6.5): a period, then one hairline
+   panel per report with its two downloads. No purple beyond the chosen period button. */
+.giving-reports__list {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.giving-reports__list li {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-field);
+  background: var(--surface-raised);
+}
+
+.giving-reports__list h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.giving-reports__list p,
+.giving-reports__pro p {
+  margin: 0;
+}
+
+.giving-reports__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.giving-reports__pro {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.giving-reports__status:empty {
+  display: none;
+}
+/* giving:T15 end */

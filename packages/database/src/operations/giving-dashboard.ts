@@ -16,16 +16,24 @@ import {
   GIVING_PRO_RANGE_DAYS,
   LAGOS_TIME_ZONE,
   branchesInForce,
-  type GivingAction,
 } from '@tipme/domain';
 import { sql, type SQL } from 'drizzle-orm';
 import type { Database } from '../client.js';
-import { givingAdminOf, givingSeatOf } from './giving-access.js';
+import { givingAdminOf } from './giving-access.js';
 import { recordGivingAudit } from './giving-audit.js';
 import { EXPORT_LIMIT, csvCell } from './export.js';
 import { OperationError, guarded } from './errors.js';
 import type { MailSealing } from './mail-queue.js';
 import { openSecret } from './secret-box.js';
+import {
+  dayValid,
+  lagosEnd,
+  lagosStart,
+  ownGifts,
+  periodDays,
+  scopeOf,
+  type Scope,
+} from './giving-scope.js';
 
 // TipMe Giving, Task 11 (spec §6.5, §8): what an organisation's admins read about its gifts.
 // - Totals count `successful` gifts only: the server has read those back from the payment (§8).
@@ -36,81 +44,8 @@ import { openSecret } from './secret-box.js';
 // - No Paid out figure anywhere: TODO(O1) how organisations are paid decides it.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DAY_MS = 86_400_000;
 const PAGE = 50;
 const RECENT = 5;
-
-interface Scope {
-  userId: string;
-  /** Set when every answer is one branch's. */
-  branchId: string | null;
-  plan: 'free' | 'pro';
-  branchesOn: boolean;
-}
-
-/**
- * Who may read, and how far. A branch admin is always held to their own branch; anyone asking for
- * one branch must be allowed it; otherwise the whole organisation needs `view_all` (or `export`).
- */
-async function scopeOf(
-  db: Database,
-  userId: string,
-  organisationId: string,
-  branchId: string | undefined,
-  whole: GivingAction,
-  branch: GivingAction,
-): Promise<Scope> {
-  const seat = await givingSeatOf(db, userId, organisationId);
-  let scoped: string | null = null;
-  if (branchId !== undefined) {
-    await givingAdminOf(db, userId, organisationId, {
-      action: branch,
-      branchId,
-    });
-    scoped = branchId;
-  } else if (seat.role === 'branch_admin' && seat.branchId) {
-    await givingAdminOf(db, userId, organisationId, {
-      action: branch,
-      branchId: seat.branchId,
-    });
-    scoped = seat.branchId;
-  } else {
-    await givingAdminOf(db, userId, organisationId, { action: whole });
-  }
-  const found = await db.execute<{ branches_on: boolean }>(sql`
-    SELECT branches_on FROM giving_organisations WHERE id = ${organisationId}`);
-  return {
-    userId,
-    branchId: scoped,
-    plan: seat.plan,
-    branchesOn: Boolean(found.rows[0]?.branches_on),
-  };
-}
-
-/** The timestamp a Lagos day starts at. */
-const lagosStart = (day: string) =>
-  sql`((${day})::date::timestamp AT TIME ZONE ${LAGOS_TIME_ZONE})`;
-/** The timestamp after a Lagos day ends. */
-const lagosEnd = (day: string) =>
-  sql`(((${day})::date + 1)::timestamp AT TIME ZONE ${LAGOS_TIME_ZONE})`;
-
-/** `g` rows of the organisation, held to the scope's branch. */
-const ownGifts = (organisationId: string, scope: Scope) =>
-  sql`g.organisation_id = ${organisationId}${
-    scope.branchId ? sql` AND g.branch_id = ${scope.branchId}::uuid` : sql``
-  }`;
-
-const dayValid = (day: string) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(day));
-
-/** A period's length in Lagos days, both ends included; INVALID_INPUT when it runs backwards. */
-function periodDays(from: string, to: string): number {
-  if (!dayValid(from) || !dayValid(to))
-    throw new OperationError('INVALID_INPUT');
-  const days = (Date.parse(to) - Date.parse(from)) / DAY_MS + 1;
-  if (days < 1) throw new OperationError('INVALID_INPUT');
-  return days;
-}
 
 type GiftSqlRow = {
   id: string;

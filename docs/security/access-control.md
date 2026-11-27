@@ -287,6 +287,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/giving/organisations/{id}/pro/keep` | n/a (read) | – | – |
 | POST | `/v1/me/giving/organisations/{id}/pro/keep` | yes | – | – |
 | POST | `/v1/me/giving/organisations/{id}/pro/purchases` | yes | – | – |
+| GET | `/v1/me/giving/organisations/{id}/reports/{file}` | n/a (read) | – | – |
 | GET | `/v1/me/giving/organisations/{id}/verification` | n/a (read) | – | – |
 | PUT | `/v1/me/giving/organisations/{id}/verification` | yes | – | – |
 | POST | `/v1/me/giving/organisations/{id}/verification/documents` | yes | `avatars` | – |

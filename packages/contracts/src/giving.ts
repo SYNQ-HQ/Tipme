@@ -659,6 +659,15 @@ export const givingPeriodQuerySchema = z
   .strict();
 export type GivingPeriodQuery = z.infer<typeof givingPeriodQuerySchema>;
 
+/**
+ * Giving Pro's reports (Task 15, spec §6.5), each as PDF or Excel. TODO(O1): the settlement report
+ * joins these once O1 decides how organisations are paid.
+ */
+export const GIVING_REPORT_KINDS = ['summary', 'category', 'branch'] as const;
+export type GivingReportKind = (typeof GIVING_REPORT_KINDS)[number];
+export const GIVING_REPORT_FORMATS = ['pdf', 'xlsx'] as const;
+export type GivingReportFormat = (typeof GIVING_REPORT_FORMATS)[number];
+
 /** Transactions' search and filters. `q` is (part of) a reference; `cursor` is the last row's id. */
 export const giftListQuerySchema = z
   .object({

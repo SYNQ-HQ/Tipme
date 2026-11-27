@@ -360,3 +360,48 @@ test('the Giving Pro reminder says when it ends, the grace, and the price in nai
     ),
   );
 });
+
+// TipMe Giving, Task 15: the weekly summary (Pro, optional), to the owner only.
+const WEEKLY = {
+  organisationName: 'Grace Assembly',
+  organisationId: ORG_ID,
+  isoWeek: '2026-W47',
+  totalMinor: '2000000',
+  giftCount: 3,
+  topCategory: 'Offering',
+};
+
+test('giving_weekly_summary: the week, total, count and top category; never a giver', () => {
+  const type = MAIL_TYPES.giving_weekly_summary;
+  assert.ok(type, 'registered');
+  assert.equal(type.sender, 'reports');
+  // The organisation's own switch (weekly summary in its settings) turns it off, not a profile one.
+  assert.equal(type.preference, null);
+  const out = renderMail('giving_weekly_summary', WEEKLY, ctx);
+  assert.match(out.subject, /Grace Assembly/);
+  assert.doesNotMatch(out.subject, /₦/, 'no amount in the subject');
+  assert.match(out.text, /16 November to 22 November/);
+  assert.match(out.text, /₦20,000/);
+  assert.match(out.text, /3 gifts/);
+  assert.match(out.text, /Offering/);
+  assert.ok(out.html.includes(`/dashboard/giving?org=${ORG_ID}`));
+  const all = `${out.subject} ${out.text} ${out.html}`;
+  assert.doesNotMatch(
+    all,
+    /bachs|wallet|licensed|regulated|approved|insured|protected|Paid via TipMe/i,
+  );
+  const one = renderMail(
+    'giving_weekly_summary',
+    { ...WEEKLY, giftCount: 1, totalMinor: '500000', topCategory: null },
+    ctx,
+  );
+  assert.match(one.text, /1 gift\b/);
+  assert.doesNotMatch(one.text, /null|undefined/);
+  // A giver's name or email has no field to travel in.
+  assert.throws(() =>
+    renderMail('giving_weekly_summary', { ...WEEKLY, giverName: 'X' }, ctx),
+  );
+  assert.throws(() =>
+    renderMail('giving_weekly_summary', { ...WEEKLY, giftCount: 0 }, ctx),
+  );
+});

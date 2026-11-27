@@ -100,3 +100,16 @@ Decision: ADOPTED (pinned exact).
 
 **Page Studio styles faces** (SIL Open Font License 1.1, 17 November 2026; plan `docs/superpowers/plans/2026-11-17-page-studio-styles.md`, Task 1, behind the `page_studio` switch, which is off in production): same pinned source commit (`29b4ec6df2522a8aee279414b78a07910b065874`), same build and `SOURCE_DATE_EPOCH`, fontTools 4.60.1, brotli 1.2.1. New: Unbounded (`wght=600:700`), Anton (static), Source Serif 4 italic (`wght=400`, `opsz` dropped), Gentium Book Plus (three static files) and Inter widened to `wght=400:800` with `tnum` and `lnum` added to the layout features so money sets in tabular lining figures. Unbounded and Anton carry no Reserved Font Name. **Gentium Book Plus reserves the names "Gentium" and "SIL"** (OFL 1.1 §3 bars a Modified Version, and a subset is one, from using them), so its three files ship as a Modified Version renamed **"Linen Serif"** (owner-approved ruling R2): name IDs 1, 4 and 6 (and 16 where present) are rewritten to Linen Serif, and the copyright (0), unique ID (3), trademark (7), manufacturer, designer, URL and licence records, which carry the reserved words, are dropped from the font. The licence beside them, `OFL-GentiumBookPlus.txt`, is the original text with the original copyright (SIL International, 2003-2022) and the Reserved Font Name lines, as OFL 1.1 §2 asks. `scripts/studio-fonts.test.mjs` reads every Linen Serif file's `name` table and fails if any record contains "Gentium" or "SIL". Not endorsed by SIL International or the Gentium authors. A style page loads Inter plus one display family, at most 4 files and 200 KB (Linen is the widest, at 192,700 bytes).
 
+
+## TipMe Giving reports (plan 2026-11-26, Task 15)
+
+`pdfkit` 0.20.2 (MIT, https://github.com/foliojs/pdfkit; published 30 August 2026, the latest release at least two weeks old when added on 28 November 2026), a dependency of `@tipme/api` only.
+- **Use:** draws Giving Pro's PDF reports on the server (`apps/api/src/giving/reports/pdf.ts`). It is never shipped to browsers. Only the built-in Helvetica faces are used, so no font file is loaded or embedded; text outside Latin-1 loses its accents (Ọ → O) and amounts read "NGN", because Helvetica has no naira sign.
+- **Dependencies:** `fontkit` 2.0.4, `linebreak` 1.1.0, `png-js` 2.0.0, `fflate` 0.8.3, `@noble/hashes` 1.8.0, `@noble/ciphers` 1.3.0 and their small helpers. Licences checked in `node_modules`: `fontkit` Apache-2.0; `png-js` MIT (its LICENSE file; no field in package.json); every other one MIT. About 10 MB on disk, most of it font metrics and the browser builds, which the API never loads.
+- **Determinism and privacy:** the creation date is the report's own time, so the same report gives the same bytes. It renders a `GivingReport`, a type with no email field.
+- **Tests:** `apps/api/test/giving-pdf.test.mjs`; `tests/integration/giving-reports-api.test.mjs`.
+- **Accessibility and motion:** a downloaded document with no interactive surface or motion. Its text is real text (not images), so it can be searched and read aloud.
+- **Excel files** need no package: `apps/api/src/giving/reports/xlsx.ts` writes a stored ZIP of SpreadsheetML parts with `node:zlib`'s `crc32`.
+- **Decision:** ADOPTED (pinned exact).
+
+`@types/pdfkit` 0.17.7 (MIT, DefinitelyTyped): type definitions only, development dependency of `@tipme/api`.

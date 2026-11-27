@@ -16,6 +16,7 @@ import { GivingManageController } from './giving-manage.controller.js';
 import { GivingPageRefresher } from './giving-page-refresher.js';
 import { GivingProController } from './giving-pro.controller.js';
 import { GivingPublicController } from './giving-public.controller.js';
+import { GivingReportsController } from './giving-reports.controller.js';
 import { GivingRolesController } from './giving-roles.controller.js';
 import { GivingVerificationController } from './giving-verification.controller.js';
 
@@ -39,6 +40,7 @@ import { GivingVerificationController } from './giving-verification.controller.j
     GiftReceiptController,
     GivingDashboardController,
     GivingProController,
+    GivingReportsController,
   ],
   providers: [
     GivingEnabledGuard,

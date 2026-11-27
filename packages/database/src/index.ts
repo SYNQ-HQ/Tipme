@@ -147,3 +147,5 @@ export * from './operations/giving-public.js';
 export * from './operations/giving-receipts.js';
 export * from './operations/giving-dashboard.js';
 export * from './operations/giving-plan.js';
+export * from './operations/giving-reports.js';
+export * from './operations/giving-weekly.js';

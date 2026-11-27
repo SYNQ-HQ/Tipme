@@ -1,7 +1,11 @@
 'use client';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import type { GivingOrganisationDetail } from '@tipme/contracts';
+import type {
+  GivingOrganisationDetail,
+  GivingReportFormat,
+  GivingReportKind,
+} from '@tipme/contracts';
 import { loadGivingOrganisation, loadGivingRoles } from './setup-api';
 import { chooseOrganisation, giftQuery } from './dashboard-period';
 
@@ -29,6 +33,14 @@ export const giftPath = (id: string, giftId: string) =>
 export const giftReceiptPath = (id: string, giftId: string) =>
   `${giftPath(id, giftId)}/receipt`;
 
+/** A Giving Pro report file (Task 15): `reports/<kind>.<format>?from&to`. */
+export const reportPath = (
+  id: string,
+  kind: GivingReportKind,
+  format: GivingReportFormat,
+  period: { from: string; to: string },
+) => `${base(id)}/reports/${kind}.${format}${giftQuery(period)}`;
+
 export const auditPath = (id: string, cursor?: string) =>
   `${base(id)}/audit${giftQuery({ cursor })}`;
 
@@ -43,6 +55,8 @@ export const givingHref = {
     `/dashboard/giving/gifts/${encodeURIComponent(giftId)}/receipt?org=${encodeURIComponent(id)}`,
   audit: (id: string) =>
     `/dashboard/giving/audit?org=${encodeURIComponent(id)}`,
+  reports: (id: string) =>
+    `/dashboard/giving/reports?org=${encodeURIComponent(id)}`,
 };
 
 export type OrganisationRead =

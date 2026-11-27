@@ -492,6 +492,8 @@ test('no sample value reaches a subject or preheader', () => {
     giving_pro_grace_started: ['organisationName'],
     giving_pro_ended: ['organisationName'],
     giving_pro_receipt: ['organisationName'],
+    // TipMe Giving (Task 15): the weekly summary goes to the organisation's owner, who needs to know which one.
+    giving_weekly_summary: ['organisationName'],
     // The business's public name (shown on its own TipMe pages), so the person knows who asks.
     share_proposed: ['businessName'],
     // Staff write an announcement's subject and preview line for everyone; they hold nobody's data.
@@ -780,6 +782,8 @@ const PREVIOUS_SAMPLES = {
   giving_pro_grace_started: MAIL_TYPES.giving_pro_grace_started.sample,
   giving_pro_ended: MAIL_TYPES.giving_pro_ended.sample,
   giving_pro_receipt: MAIL_TYPES.giving_pro_receipt.sample,
+  // TipMe Giving (Task 15): a new type.
+  giving_weekly_summary: MAIL_TYPES.giving_weekly_summary.sample,
 };
 
 const settingsCtx = {

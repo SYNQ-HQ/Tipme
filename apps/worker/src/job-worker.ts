@@ -129,6 +129,7 @@ import {
   businessTipSignals,
 } from './live-signals.js';
 import { handleWithdrawalsSwitchChanged } from './handlers/withdrawals-switch.js';
+import { handleGivingWeekly } from './handlers/giving-weekly.js';
 import { handleUsernameTakeBacks } from './handlers/username-take-backs.js';
 import {
   ANNOUNCEMENTS_TICK_MS,
@@ -976,6 +977,14 @@ export async function startJobWorker(
             void publishLive(
               jobSignalsFor(WEEKLY_REPORTS_JOB, 'reported', { profileIds }),
             );
+            // TipMe Giving (Task 15): Giving Pro organisations' weekly summaries, on this same run.
+            await handleGivingWeekly({
+              db: database.db,
+              sealing,
+              now: () => new Date(),
+              givingOn: await featureOn(database.db, 'giving'),
+              log: (entry) => logger.info({ ...entry, ...fields }),
+            });
             processed.add(1, { outcome: 'reported' });
             return 'reported';
           }

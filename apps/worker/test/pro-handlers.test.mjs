@@ -150,7 +150,7 @@ test('Giving Pro (Task 13 fix 1): both sweeps pass the giving switch on, off by 
   ]);
 });
 
-test('the worker reads the giving switch for both Pro sweeps', () => {
+test('the worker reads the giving switch for both Pro sweeps (and the weekly summary)', () => {
   const worker = readFileSync(
     new URL('../src/job-worker.ts', import.meta.url),
     'utf8',
@@ -158,7 +158,8 @@ test('the worker reads the giving switch for both Pro sweeps', () => {
   const giving = worker.match(
     /givingOn: await featureOn\(database\.db, 'giving'\)/g,
   );
-  assert.equal(giving?.length, 2);
+  // The Pro expiry and reminder sweeps, and (Task 15) the weekly summary on the weekly job.
+  assert.equal(giving?.length, 3);
 });
 
 test('the giving revalidator posts the organisation slug as the web route takes it (G-R17)', async () => {

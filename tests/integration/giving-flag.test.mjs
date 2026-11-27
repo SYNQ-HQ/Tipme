@@ -226,6 +226,8 @@ test('with giving off, every admin and invitation route answers as an unknown pa
       `${base}/pro/keep`,
       { categoryIds: [], adminId: '00000000-0000-7000-8000-000000000001' },
     ],
+    // Task 15: a report (the organisation is on Free, so 409 GIVING_PRO_REQUIRED once on).
+    ['GET', `${base}/reports/summary.pdf?from=2026-11-01&to=2026-11-30`],
   ];
   const send = ([method, path, body]) =>
     fetch(`${stack.api}${path}`, {
@@ -259,12 +261,13 @@ test('with giving off, every admin and invitation route answers as an unknown pa
   // Invite, list, unknown invitation, list, owner, unknown code twice; then branches: list, off
   // (already off), an unknown branch; then the public page three ways; then the look; then the
   // dashboard: overview, gifts, CSV, an unknown gift and its receipt, the audit log; then Giving
-  // Pro's state and a purchase without its key; then what stays when Pro ends, and an unknown admin.
+  // Pro's state and a purchase without its key; then what stays when Pro ends, and an unknown admin;
+  // then a report on Free.
   assert.deepEqual(
     statuses,
     [
       201, 200, 404, 200, 409, 404, 404, 200, 200, 404, 200, 200, 200, 200, 200,
-      200, 200, 404, 404, 200, 200, 400, 200, 400,
+      200, 200, 404, 404, 200, 200, 400, 200, 400, 409,
     ],
   );
 });

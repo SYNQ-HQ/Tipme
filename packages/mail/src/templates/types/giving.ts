@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineMailType, mailLink } from '../define.js';
-import { lagosMinute } from '../dates.js';
+import { lagosMinute, weekDays } from '../dates.js';
 import { letter } from '../layout.js';
 import { naira } from '../money.js';
 
@@ -508,6 +508,84 @@ export const givingProReceipt = defineMailType({
           },
         ],
         reason: PRO_REASON,
+      },
+      ctx,
+    ),
+});
+
+/**
+ * The weekly summary (Task 15, spec §6.6): Monday 07:00 Lagos, for a Giving Pro organisation that
+ * turned it on, to its owner only. Last week's confirmed total, count and top category. There is no
+ * field for a giver: the email can never name one. Sent only for a week with gifts.
+ */
+export const givingWeeklySummary = defineMailType({
+  id: 'giving_weekly_summary',
+  category: 'account',
+  sender: 'reports',
+  // The organisation's own "weekly summary" setting turns it off, not a profile preference.
+  preference: null,
+  schema: z
+    .object({
+      ...organisation,
+      isoWeek: z.string().regex(/^\d{4}-W\d{2}$/),
+      totalMinor: z.string().regex(/^[1-9][0-9]{0,14}$/),
+      giftCount: z.number().int().min(1),
+      /** The category with the most given; null only for a broken row. */
+      topCategory: z.string().min(1).max(80).nullable(),
+    })
+    .strict(),
+  sample: {
+    ...SAMPLE_ORG,
+    isoWeek: '2026-W47',
+    totalMinor: '2000000',
+    giftCount: 3,
+    topCategory: 'Offering' as string | null,
+  },
+  render: (data, ctx) =>
+    letter(
+      {
+        subject: `${data.organisationName}’s week of giving`,
+        heading: 'Last week’s giving',
+        preheader: 'Your weekly summary from TipMe Giving.',
+        blocks: [
+          {
+            kind: 'text',
+            text: `${data.organisationName}, ${weekDays(data.isoWeek)}.`,
+          },
+          {
+            kind: 'stats',
+            items: [
+              { value: naira(data.totalMinor), label: 'given' },
+              {
+                value: String(data.giftCount),
+                label: data.giftCount === 1 ? 'gift' : 'gifts',
+              },
+            ],
+          },
+          ...(data.topCategory
+            ? [
+                {
+                  kind: 'text' as const,
+                  text: `Most was given to ${data.topCategory}.`,
+                },
+              ]
+            : []),
+          {
+            kind: 'quiet',
+            text: 'Confirmed gifts only. Reports in PDF and Excel are on your dashboard.',
+          },
+          {
+            kind: 'button',
+            label: 'Open your dashboard',
+            href: mailLink(
+              ctx,
+              `/dashboard/giving?org=${data.organisationId}`,
+              'giving_weekly_summary',
+            ),
+          },
+        ],
+        reason:
+          'You get this email every Monday after a week with gifts, because the weekly summary is on in your organisation’s settings on TipMe Giving Pro.',
       },
       ctx,
     ),

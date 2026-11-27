@@ -204,6 +204,12 @@ export function GivingOverviewSection({
             {COPY.quick.audit}
           </Link>
         )}
+        {/* A branch admin's reports are their own branch's (Task 15). */}
+        {givingMay(organisation.role, 'reports', { ownBranch: true }) && (
+          <Link href={givingHref.reports(organisation.id)}>
+            {COPY.quick.reports}
+          </Link>
+        )}
         {(givingMay(organisation.role, 'manage_org_categories') ||
           organisation.role === 'branch_admin') && (
           <>
