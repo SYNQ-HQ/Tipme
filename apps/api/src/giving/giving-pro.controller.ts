@@ -11,16 +11,22 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  givingLapseKeepRequestSchema,
   givingProPurchaseRequestSchema,
   type ApiDataResponse,
+  type GivingLapseKeep,
+  type GivingLapseKeepRequest,
   type GivingPro,
   type GivingProPurchaseRequest,
   type ProPurchase,
 } from '@tipme/contracts';
 import {
   buyGivingPro,
+  givingLapseKeep,
   givingProSoldThrough,
   givingProState,
+  setLapseKeep,
+  type GivingLapseKeep as GivingLapseKeepState,
   type ProPurchaseView,
 } from '@tipme/database';
 import { z } from 'zod';
@@ -48,6 +54,25 @@ const wire = (purchase: ProPurchaseView): ProPurchase => ({
   paidAt: purchase.paidAt?.toISOString() ?? null,
 });
 
+const wireKeep = (state: GivingLapseKeepState): GivingLapseKeep => ({
+  limit: state.limit,
+  categories: state.categories.map((row) => ({
+    id: row.id,
+    name: row.name,
+    icon: row.icon as GivingLapseKeep['categories'][number]['icon'],
+    position: row.position,
+    giftsLast90Days: row.giftsLast90Days,
+  })),
+  admins: state.admins.map((row) => ({
+    adminId: row.adminId,
+    name: row.name,
+    joinedAt: row.joinedAt.toISOString(),
+  })),
+  chosen: state.chosen,
+  keep: state.keep,
+  paused: state.paused,
+});
+
 /**
  * TipMe Giving, Task 13 (spec §7): Giving Pro for the organisation's owner, at the price staff set
  * (none by default, O3: then it isn't for sale and the partner is never asked). Paid by card or
@@ -56,7 +81,8 @@ const wire = (purchase: ProPurchaseView): ProPurchase => ({
  * organisation. Giving is pretend money only (ruling G-R40): a copy wired to the real partner,
  * its sandbox included, doesn't sell it (`givingProSoldThrough`; TODO(giving-live)).
  * TODO(giving-auto-renew): no auto-renew (ruling G-R23). With the `giving` switch off, every route
- * here is an unknown path.
+ * here is an unknown path. Task 14: `keep` is the owner's choice of what stays when Pro's grace
+ * ends (spec §7.1).
  */
 @Controller('v1/me/giving/organisations/:id/pro')
 @UseGuards(GivingEnabledGuard, SessionGuard, CsrfGuard)
@@ -142,5 +168,36 @@ export class GivingProController {
       { successUrl: plan, cancelUrl: plan },
     );
     return { data: this.absolute(wire(bought)) };
+  }
+
+  /** What stays when Giving Pro's grace ends (Task 14, spec §7.1), for the owner only. */
+  @Get('keep')
+  @Header('Cache-Control', 'private, no-store')
+  async keep(
+    @CurrentUser() auth: AuthContext,
+    @Param('id') id: string,
+  ): Promise<ApiDataResponse<GivingLapseKeep>> {
+    return {
+      data: wireKeep(await givingLapseKeep(this.database.db, auth.userId, id)),
+    };
+  }
+
+  /** The owner saves what stays (G-R13: the kept admin is an open HQ admin). */
+  @Post('keep')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  async chooseKeep(
+    @CurrentUser() auth: AuthContext,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(givingLapseKeepRequestSchema))
+    body: GivingLapseKeepRequest,
+  ): Promise<ApiDataResponse<GivingLapseKeep>> {
+    await setLapseKeep(this.database.db, auth.userId, id, {
+      categoryIds: body.categoryIds,
+      adminId: body.adminId,
+    });
+    return {
+      data: wireKeep(await givingLapseKeep(this.database.db, auth.userId, id)),
+    };
   }
 }

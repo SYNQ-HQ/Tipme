@@ -10101,6 +10101,26 @@ body:has(
   accent-color: var(--brand-primary);
 }
 
+/* Task 14: what stays when Giving Pro ends, under the plan. */
+.giving-keep {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--edge-hairline);
+}
+
+.giving-keep h3,
+.giving-keep p {
+  margin: 0;
+}
+
+.giving-keep__item {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
 .giving-toggle {
   display: grid;
   gap: var(--space-1);

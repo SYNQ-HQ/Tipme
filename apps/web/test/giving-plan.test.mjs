@@ -111,3 +111,52 @@ test('fix 1 (M5): each refusal that is not our fault has its own plain words', a
     planRefusal('GIVING_NOT_VERIFIED'),
   );
 });
+
+// ---- Task 14: what stays when Giving Pro ends ----
+
+const keepState = (n, admins = 2) => ({
+  limit: 6,
+  categories: Array.from({ length: n }, (_, i) => ({
+    id: `c${i}`,
+    name: `Category ${i}`,
+    icon: 'gift',
+    position: i,
+    giftsLast90Days: n - i,
+  })),
+  admins: Array.from({ length: admins }, (_, i) => ({
+    adminId: `a${i}`,
+    name: `Admin ${i}`,
+    joinedAt: '2026-01-01T00:00:00Z',
+  })),
+  chosen: false,
+  keep: {
+    categoryIds: Array.from({ length: Math.min(n, 6) }, (_, i) => `c${i}`),
+    adminId: admins > 0 ? 'a0' : null,
+  },
+  paused: { categories: 0, admins: 0 },
+});
+
+test('the keep chooser asks only what a choice can change', async () => {
+  const { keepChoices } = await import('../src/lib/giving/pro-plan.ts');
+  assert.deepEqual(keepChoices(keepState(8, 2)), {
+    categories: true,
+    admins: true,
+  });
+  // 6 or fewer categories all stay; one HQ admin or none stays as is.
+  assert.deepEqual(keepChoices(keepState(6, 1)), {
+    categories: false,
+    admins: false,
+  });
+  assert.deepEqual(keepChoices(keepState(7, 0)), {
+    categories: true,
+    admins: false,
+  });
+});
+
+test('picking categories to keep stops at the limit, and a tap again unpicks', async () => {
+  const { toggleKept } = await import('../src/lib/giving/pro-plan.ts');
+  const six = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5'];
+  assert.deepEqual(toggleKept(six, 'c6', 6), six);
+  assert.deepEqual(toggleKept(six, 'c2', 6), ['c0', 'c1', 'c3', 'c4', 'c5']);
+  assert.deepEqual(toggleKept(['c0'], 'c7', 6), ['c0', 'c7']);
+});

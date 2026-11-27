@@ -1,4 +1,4 @@
-import type { GivingPro } from '@tipme/contracts';
+import type { GivingLapseKeep, GivingPro } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 
 // TipMe Giving, Task 13: what the dashboard's Plan section shows, decided from the server's answer
@@ -80,3 +80,29 @@ const REFUSALS: Record<string, string> = {
 
 export const planRefusal = (code: string): string =>
   REFUSALS[code] ?? WORDS.failed;
+
+// ---- Task 14 (spec §7.1): what stays when Giving Pro ends ----
+
+/**
+ * Which parts of the keep chooser have a choice to make: categories only when more than Free's
+ * limit are active (otherwise they all stay), the admin only when there are two HQ admins or more.
+ */
+export function keepChoices(keep: GivingLapseKeep): {
+  categories: boolean;
+  admins: boolean;
+} {
+  return {
+    categories: keep.categories.length > keep.limit,
+    admins: keep.admins.length > 1,
+  };
+}
+
+/** Ticks or unticks a category to keep; a tick beyond the limit is ignored. */
+export function toggleKept(
+  picked: readonly string[],
+  id: string,
+  limit: number,
+): string[] {
+  if (picked.includes(id)) return picked.filter((one) => one !== id);
+  return picked.length >= limit ? [...picked] : [...picked, id];
+}

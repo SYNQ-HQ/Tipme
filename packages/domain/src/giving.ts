@@ -168,6 +168,45 @@ export function branchesInForce(org: {
   return org.plan === 'pro' && org.branchesOn;
 }
 
+/**
+ * What a lapse keeps by default when the owner chose nothing (spec §7.1, §10): the `limit` (Free's
+ * 6) organisation categories with the most gifts in the last 90 days, ties to the lower position.
+ * The caller passes active organisation-level categories only.
+ */
+export function defaultKeptCategories(
+  rows: readonly { id: string; giftsLast90Days: number; position: number }[],
+  limit: number = GIVING_FREE_CATEGORY_LIMIT,
+): string[] {
+  return [...rows]
+    .sort(
+      (a, b) =>
+        b.giftsLast90Days - a.giftsLast90Days ||
+        a.position - b.position ||
+        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    )
+    .slice(0, Math.max(0, limit))
+    .map((row) => row.id);
+}
+
+/**
+ * The admin a lapse keeps by default (spec §7.1, §10): the longest-serving, the smaller id on a
+ * tie; null with none. The caller passes open HQ admins only (ruling G-R13).
+ */
+export function defaultKeptAdmin(
+  rows: readonly { id: string; createdAt: Date }[],
+): string | null {
+  let best: { id: string; createdAt: Date } | null = null;
+  for (const row of rows) {
+    if (
+      best === null ||
+      row.createdAt.getTime() < best.createdAt.getTime() ||
+      (row.createdAt.getTime() === best.createdAt.getTime() && row.id < best.id)
+    )
+      best = row;
+  }
+  return best?.id ?? null;
+}
+
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 /**

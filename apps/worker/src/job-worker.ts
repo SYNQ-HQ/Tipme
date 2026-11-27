@@ -64,6 +64,7 @@ import {
   registerRealSeriousActions,
   businessLiveAudience,
   featureOn,
+  givingSlugOf,
   onFeatureSwitchReadError,
   seedFeatureSwitches,
   withdrawalSignalDue,
@@ -134,7 +135,7 @@ import {
   handleAnnouncements,
 } from './handlers/announcements.js';
 import { handleProExpire, handleProReminders } from './handlers/pro.js';
-import { workerRevalidator } from './revalidate.js';
+import { workerGivingRevalidator, workerRevalidator } from './revalidate.js';
 import { databaseFailureFields, jobFailure } from './job-retry.js';
 import { runUnlessRunning } from './run-lock.js';
 import { shareTransferKinds } from './share-transfer-kinds.js';
@@ -339,6 +340,8 @@ export interface ProCollectionPaid {
   profileId: string | null;
   handleLower: string | null;
   planChanged: boolean;
+  /** Set for a Giving organisation's purchase (Giving Pro, card only). */
+  organisationId?: string | null;
 }
 
 /**
@@ -554,6 +557,9 @@ export async function startJobWorker(
   const takeBackRevalidate = workerRevalidator(config, {
     log: (entry) => logger.warn(entry),
   });
+  const givingRevalidate = workerGivingRevalidator(config, {
+    log: (entry) => logger.warn(entry),
+  });
   const reporter = createErrorReporter({
     dsn: config.SENTRY_DSN,
     service: 'worker',
@@ -601,6 +607,18 @@ export async function startJobWorker(
   /** A page whose plan changed: refresh it and tell open screens. */
   const announce = (pages: readonly ProCollectionPaid[]) => {
     for (const page of pages.filter((p) => p.planChanged)) {
+      // Giving Pro started again (Task 14): a renewal restored what the lapse archived, so the
+      // organisation's cached giving page is told. No live signal for one (ruling G-R26).
+      if (page.organisationId) {
+        const organisationId = page.organisationId;
+        if (givingRevalidate)
+          void givingSlugOf(database.db, organisationId)
+            .then((slug) => (slug ? givingRevalidate(slug) : undefined))
+            .catch(() =>
+              logger.warn({ event: 'giving.revalidate_lookup_failed' }),
+            );
+        continue;
+      }
       // A business's month (Business Pro) changes no page; its signals come with Phase B.
       if (page.profileId === null) continue;
       void publishLive([
@@ -1019,6 +1037,7 @@ export async function startJobWorker(
               sealing,
               now: () => new Date(),
               revalidate: takeBackRevalidate,
+              revalidateGiving: givingRevalidate,
               publishLive,
               givingOn: await featureOn(database.db, 'giving'),
               log: (entry) => logger.info({ ...entry, ...fields }),

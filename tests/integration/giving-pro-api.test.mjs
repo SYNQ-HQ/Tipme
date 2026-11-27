@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
 import { after, before, test } from 'node:test';
 import { startTelemetry } from '../../packages/observability/dist/index.js';
 import { InMemorySpanExporter } from '../../packages/observability/dist/testing.js';
@@ -38,6 +39,8 @@ let stack;
 let owner;
 let hq;
 let org;
+let revalidateServer;
+const revalidations = [];
 
 const q = (text, values = []) =>
   database.pool.query(text, values).then((result) => result.rows);
@@ -54,9 +57,22 @@ before(async () => {
   await seedDemoProfiles(database.db);
   await ensureOwnerRole(database.db);
   registerRealSeriousActions();
+  // Task 14: the web's revalidation route, to see the giving page told when the plan changes.
+  revalidateServer = createServer((request, response) => {
+    let raw = '';
+    request.on('data', (chunk) => (raw += chunk));
+    request.on('end', () => {
+      revalidations.push(JSON.parse(raw));
+      response.writeHead(200).end('{}');
+    });
+  });
+  await new Promise((resolve) =>
+    revalidateServer.listen(0, '127.0.0.1', resolve),
+  );
   stack = await startStack({
     databaseUrl: database.url,
     apiEnv: {
+      WEB_REVALIDATE_URL: `http://127.0.0.1:${revalidateServer.address().port}/api/revalidate`,
       WEB_ORIGIN: WEB,
       GIVING: 'on',
       RATE_LIMIT_AUTH_PER_HOUR: '1000',
@@ -78,6 +94,7 @@ before(async () => {
 after(async () => {
   await stack.stop();
   await database.close();
+  revalidateServer.close();
 });
 
 const proPath = (id = org.organisationId) =>
@@ -255,6 +272,81 @@ test('the owner buys on pretend money; the confirmation starts a month with 14 d
   assert.equal(row.plan, 'pro');
   const [page] = await q(`SELECT plan FROM profiles WHERE id = $1`, [ADA.id]);
   assert.equal(page.plan, 'free');
+  // Task 14: Pro started, so the cached giving page is told after commit (its look follows the plan).
+  const [{ slug }] = await q(
+    `SELECT slug FROM giving_organisations WHERE id = $1`,
+    [org.organisationId],
+  );
+  for (
+    let tries = 0;
+    tries < 50 && !revalidations.some((body) => body.giving === slug);
+    tries += 1
+  )
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.ok(revalidations.some((body) => body.giving === slug));
+});
+
+test('Task 14: only the owner reads and saves what stays when Giving Pro ends', async () => {
+  const keepPath = `${stack.api}${proPath()}/keep`;
+  const keep = (cookie, body) =>
+    body === undefined
+      ? fetch(keepPath, { headers: browserHeaders(cookie) }).then(json)
+      : fetch(keepPath, {
+          method: 'POST',
+          headers: browserHeaders(cookie),
+          body: JSON.stringify(body),
+        }).then(json);
+  const read = await keep(owner.cookie);
+  assert.equal(read.status, 200, JSON.stringify(read.body));
+  assert.equal(read.body.data.limit, 6);
+  assert.equal(read.body.data.chosen, false);
+  assert.equal(read.body.data.categories.length, 6);
+  assert.equal(read.body.data.admins.length, 1);
+  const hqAdmin = read.body.data.admins[0].adminId;
+  assert.equal(read.body.data.keep.adminId, hqAdmin);
+  assert.deepEqual(read.body.data.paused, { categories: 0, admins: 0 });
+
+  // An HQ admin gets the unknown organisation answer, reading or saving.
+  for (const answer of [
+    await keep(hq.cookie),
+    await keep(hq.cookie, { categoryIds: [], adminId: null }),
+  ]) {
+    assert.equal(answer.status, 404);
+    assert.equal(answer.body.error.code, 'GIVING_ORGANISATION_NOT_FOUND');
+  }
+  // G-R13: the owner's own seat isn't an HQ admin to keep; 7 categories is too many.
+  const [{ id: ownerSeat }] = await q(
+    `SELECT id FROM giving_admins WHERE organisation_id = $1 AND role = 'owner'`,
+    [org.organisationId],
+  );
+  const notHq = await keep(owner.cookie, {
+    categoryIds: [],
+    adminId: ownerSeat,
+  });
+  assert.equal(notHq.status, 400);
+  assert.equal(notHq.body.error.code, 'VALIDATION_FAILED');
+  const tooMany = await keep(owner.cookie, {
+    categoryIds: Array.from({ length: 7 }, () => randomUUID()),
+    adminId: null,
+  });
+  assert.equal(tooMany.status, 400);
+  assert.equal(tooMany.body.error.code, 'VALIDATION_FAILED');
+
+  const two = read.body.data.categories.slice(0, 2).map((row) => row.id);
+  const saved = await keep(owner.cookie, {
+    categoryIds: two,
+    adminId: hqAdmin,
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(saved.body.data.chosen, true);
+  assert.deepEqual(saved.body.data.keep.categoryIds.slice(0, 2), two);
+  assert.equal(saved.body.data.keep.categoryIds.length, 6);
+  const [row] = await q(
+    `SELECT lapse_keep_category_ids, lapse_keep_admin_id FROM giving_organisations WHERE id = $1`,
+    [org.organisationId],
+  );
+  assert.deepEqual(row.lapse_keep_category_ids, two);
+  assert.equal(row.lapse_keep_admin_id, hqAdmin);
 });
 
 test('an unverified organisation can’t buy yet', async () => {

@@ -15,6 +15,8 @@ import {
   GIVING_RECEIPT_EMAIL_DAYS,
   GIVING_ROLES,
   branchesInForce,
+  defaultKeptAdmin,
+  defaultKeptCategories,
   givingMay,
   givingPathSlugProblem,
   isReservedHandle,
@@ -193,4 +195,56 @@ test('branches count only on Pro with branches on', () => {
   assert.equal(branchesInForce({ plan: 'pro', branchesOn: false }), false);
   assert.equal(branchesInForce({ plan: 'free', branchesOn: true }), false);
   assert.equal(branchesInForce({ plan: 'free', branchesOn: false }), false);
+});
+
+test('on a lapse the default keeps the 6 categories with most gifts, ties by position', () => {
+  const counts = [9, 0, 5, 5, 1, 7, 3, 2];
+  const rows = counts.map((giftsLast90Days, i) => ({
+    id: `c${i}`,
+    giftsLast90Days,
+    position: i,
+  }));
+  // Counts 9, 7, 5, 5, 3, 2 → positions 0, 5, 2, 3, 6, 7.
+  assert.deepEqual(defaultKeptCategories(rows), [
+    'c0',
+    'c5',
+    'c2',
+    'c3',
+    'c6',
+    'c7',
+  ]);
+  // Ties go to the lower position whatever the input order.
+  assert.deepEqual(defaultKeptCategories([...rows].reverse()), [
+    'c0',
+    'c5',
+    'c2',
+    'c3',
+    'c6',
+    'c7',
+  ]);
+  assert.deepEqual(defaultKeptCategories(rows, 2), ['c0', 'c5']);
+  assert.equal(GIVING_FREE_CATEGORY_LIMIT, 6);
+  assert.deepEqual(defaultKeptCategories(rows.slice(0, 3)), ['c0', 'c2', 'c1']);
+  assert.deepEqual(defaultKeptCategories([]), []);
+});
+
+test('on a lapse the default kept admin is the longest-serving', () => {
+  assert.equal(defaultKeptAdmin([]), null);
+  assert.equal(
+    defaultKeptAdmin([
+      { id: 'b', createdAt: new Date('2026-03-02T00:00:00Z') },
+      { id: 'a', createdAt: new Date('2026-03-01T00:00:00Z') },
+      { id: 'c', createdAt: new Date('2026-04-01T00:00:00Z') },
+    ]),
+    'a',
+  );
+  // Same moment: the smaller id, so the answer never depends on row order.
+  const at = new Date('2026-03-01T00:00:00Z');
+  assert.equal(
+    defaultKeptAdmin([
+      { id: 'y', createdAt: at },
+      { id: 'x', createdAt: at },
+    ]),
+    'x',
+  );
 });

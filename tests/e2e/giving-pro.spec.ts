@@ -83,6 +83,54 @@ const STATES = {
   },
 } as const;
 
+// Task 14: what stays when Giving Pro ends, in the server's shape (`GET .../pro/keep`). The real
+// route, its owner-only rule and G-R13 are proven in giving-pro-api and giving-lapse.
+const CATEGORY_NAMES = [
+  'Tithe',
+  'Offering',
+  'Thanksgiving',
+  'Building Project',
+  'Welfare',
+  'Other',
+  'Youth',
+  'Missions',
+];
+const GIFTS = [9, 0, 5, 5, 1, 7, 3, 2];
+const keepOf = (
+  count: number,
+  admins: string[],
+  paused = { categories: 0, admins: 0 },
+) => {
+  const categories = CATEGORY_NAMES.slice(0, count).map((name, position) => ({
+    id: `00000000-0000-7000-8000-00000000000${position + 1}`,
+    name,
+    icon: 'gift',
+    position,
+    giftsLast90Days: GIFTS[position] ?? 0,
+  }));
+  const kept = [...categories]
+    .sort(
+      (a, b) =>
+        b.giftsLast90Days - a.giftsLast90Days || a.position - b.position,
+    )
+    .slice(0, 6)
+    .map((row) => row.id);
+  const people = admins.map((name, i) => ({
+    adminId: `00000000-0000-7000-8000-0000000000a${i + 1}`,
+    name,
+    joinedAt: iso(now - (400 - i * 100) * DAY),
+  }));
+  return {
+    limit: 6,
+    categories,
+    admins: people,
+    chosen: false,
+    keep: { categoryIds: kept, adminId: people[0]?.adminId ?? null },
+    paused,
+  };
+};
+const ALL_STAY = keepOf(6, ['Ngozi Bello']);
+
 for (const viewport of [PHONE, DESKTOP]) {
   test.describe(`at ${viewport.width}px`, () => {
     test.use({ viewport });
@@ -98,6 +146,12 @@ for (const viewport of [PHONE, DESKTOP]) {
       await page.route(
         `**/v1/me/giving/organisations/${organisationId}/pro**`,
         async (route: Route) => {
+          if (route.request().url().endsWith('/pro/keep'))
+            return route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({ data: ALL_STAY }),
+            });
           if (route.request().method() === 'POST') {
             asked = route.request().postDataJSON();
             return route.fulfill({
@@ -157,6 +211,10 @@ for (const viewport of [PHONE, DESKTOP]) {
 
       await open('on-pro');
       await expect(plan).toContainText('Paid until');
+      // Task 14: 6 categories and one admin fit Giving Free, so nothing to choose.
+      await expect(plan.getByTestId('giving-keep')).toContainText(
+        'All your categories and your admin stay',
+      );
       await expect(
         plan.getByRole('button', { name: 'Renew for ₦7,000' }),
       ).toBeVisible();
@@ -168,6 +226,130 @@ for (const viewport of [PHONE, DESKTOP]) {
       await expect(plan).toContainText('Everything keeps working until');
       await expectAccessible(page);
       await screen(page, 'plan-in-grace', plan);
+    });
+
+    test('Task 14: the owner chooses what stays when Giving Pro ends, and sees what a lapse paused', async ({
+      page,
+    }, testInfo) => {
+      const who = await signUpRecipient(page, testInfo, { live: false });
+      const { userId } = await accountOf(who.email);
+      const { organisationId } = await seedOrganisation({ owner: userId });
+      let shown: keyof typeof STATES | 'lapsed' = 'on-pro';
+      let keep = keepOf(8, ['Ngozi Bello', 'Tunde Okafor']);
+      let saved: { categoryIds: string[]; adminId: string | null } | null =
+        null;
+      await page.route(
+        `**/v1/me/giving/organisations/${organisationId}/pro**`,
+        async (route: Route) => {
+          const request = route.request();
+          if (request.url().endsWith('/pro/keep')) {
+            if (request.method() === 'POST') {
+              saved = request.postDataJSON();
+              keep = {
+                ...keep,
+                chosen: true,
+                keep: {
+                  categoryIds: saved!.categoryIds,
+                  adminId: saved!.adminId,
+                },
+              };
+            }
+            return route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({ data: keep }),
+            });
+          }
+          const data =
+            shown === 'lapsed'
+              ? {
+                  ...STATES['for-sale'],
+                  lapsedAt: iso(now - 3 * DAY),
+                }
+              : STATES[shown];
+          return route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({ data }),
+          });
+        },
+      );
+      const plan = page.getByRole('region', { name: 'Plan' });
+      await page.goto(`/dashboard/giving?org=${organisationId}`);
+      const chooser = plan.getByTestId('giving-keep');
+      await expect(
+        chooser.getByRole('heading', { name: 'If Giving Pro ends' }),
+      ).toBeVisible();
+      await expect(chooser).toContainText(
+        'Branch admins, Finance and Viewer lose access',
+      );
+      await expect(chooser).toContainText(
+        'so this shows what stays by default',
+      );
+      const categories = chooser.getByRole('group', {
+        name: 'Categories that stay (up to 6)',
+      });
+      // The default: most gifts in the last 90 days; the 7th and 8th wait unticked and can't be added.
+      await expect(
+        categories.getByRole('checkbox', { checked: true }),
+      ).toHaveCount(6);
+      await expect(
+        categories.getByRole('checkbox', { name: /Offering/ }),
+      ).not.toBeChecked();
+      await expect(
+        categories.getByRole('checkbox', { name: /Offering/ }),
+      ).toBeDisabled();
+      await expect(categories).toContainText('6 of 6 chosen');
+      expect(await fits(page)).toBe(true);
+      await expectAccessible(page);
+      await screen(page, 'plan-keep', plan);
+
+      await categories.getByRole('checkbox', { name: /Missions/ }).uncheck();
+      await expect(categories).toContainText('5 of 6 chosen');
+      await categories.getByRole('checkbox', { name: /Offering/ }).check();
+      const admins = chooser.getByRole('group', {
+        name: 'The admin who stays',
+      });
+      await admins.getByRole('radio', { name: 'Tunde Okafor' }).check();
+      await chooser.getByRole('button', { name: 'Save what stays' }).click();
+      await expect(chooser.getByRole('status')).toContainText(
+        'Saved. This is what stays if Giving Pro ends.',
+      );
+      expect(saved).not.toBeNull();
+      const body = saved as unknown as {
+        categoryIds: string[];
+        adminId: string | null;
+      };
+      expect(body.categoryIds).toHaveLength(6);
+      expect(body.categoryIds).toContain(
+        '00000000-0000-7000-8000-000000000002',
+      );
+      expect(body.categoryIds).not.toContain(
+        '00000000-0000-7000-8000-000000000008',
+      );
+      expect(body.adminId).toBe('00000000-0000-7000-8000-0000000000a2');
+      await expect(chooser).not.toContainText('what stays by default');
+
+      shown = 'in-grace';
+      await page.goto(`/dashboard/giving?org=${organisationId}`);
+      await expect(plan).toContainText('Your Giving Pro month has ended');
+      await expect(plan.getByTestId('giving-keep')).toBeVisible();
+      await screen(page, 'plan-in-grace-keep', plan);
+
+      shown = 'lapsed';
+      keep = keepOf(6, ['Tunde Okafor'], { categories: 4, admins: 3 });
+      await page.goto(`/dashboard/giving?org=${organisationId}`);
+      await expect(plan.getByTestId('giving-plan')).toHaveAttribute(
+        'data-plan',
+        'for_sale',
+      );
+      await expect(plan.getByTestId('giving-plan-paused')).toHaveText(
+        'On Giving Free, 4 categories are archived and 3 admins have lost access. Renewing brings them back.',
+      );
+      await expect(plan.getByTestId('giving-keep')).toHaveCount(0);
+      expect(await fits(page)).toBe(true);
+      await expectAccessible(page);
+      await screen(page, 'plan-lapsed', plan);
     });
 
     test('ops: the Giving Pro price page, not on sale until a price is set', async ({

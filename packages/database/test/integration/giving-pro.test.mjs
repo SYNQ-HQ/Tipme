@@ -465,8 +465,13 @@ test('Giving Pro', async (t) => {
         sealing,
         givingOn: true,
       });
+      // Task 14: the slug too, for the caller to revalidate the giving page after commit.
+      const [{ slug }] = await q(
+        `SELECT slug FROM giving_organisations WHERE id = $1`,
+        [org.organisationId],
+      );
       assert.deepEqual(swept.organisationChanges, [
-        { organisationId: org.organisationId, plan: 'free' },
+        { organisationId: org.organisationId, plan: 'free', slug },
       ]);
       await expireDuePeriods(db, {
         now: addDays(after, 1),

@@ -17,6 +17,7 @@ import {
 } from '../schema.js';
 import { mailOwner } from './account-mail.js';
 import { givingOwnerUserId } from './giving-access.js';
+import { applyGivingLapse, restoreGivingLapse } from './giving-plan.js';
 import { givingSettingsInForce } from './giving-settings.js';
 import { type MoneyOwner, ownerColumns, personOf } from './owner.js';
 import { guarded, OperationError } from './errors.js';
@@ -332,6 +333,7 @@ async function lockOrganisation(tx: Tx, organisationId: string) {
   const [row] = await tx
     .select({
       id: givingOrganisations.id,
+      slug: givingOrganisations.slug,
       name: givingOrganisations.name,
       plan: givingOrganisations.plan,
     })
@@ -345,7 +347,10 @@ async function lockOrganisation(tx: Tx, organisationId: string) {
 /**
  * Rewrites `giving_organisations.plan` from its paid months, under the organisation lock, as
  * recomputeBusinessPlan does: pro while a paid month covers now (its grace included). Pro to free
- * stamps `pro_lapsed_at`; free to pro clears it. Task 14 acts on the lapse (admins, categories).
+ * stamps `pro_lapsed_at` and applies the lapse (Task 14: categories and admins beyond Free are
+ * marked); free to pro clears it and restores exactly what the lapse marked, in the same
+ * transaction. Pro ends only from the expiry sweep, which skips organisations while the `giving`
+ * switch is off; a renewal restores from the confirmed payment that starts the month.
  */
 export async function recomputeOrganisationPlan(
   tx: Tx,
@@ -370,6 +375,8 @@ export async function recomputeOrganisationPlan(
     .update(givingOrganisations)
     .set({ plan, proLapsedAt: plan === 'free' ? now : null })
     .where(eq(givingOrganisations.id, organisationId));
+  if (plan === 'free') await applyGivingLapse(tx, organisationId, now);
+  else await restoreGivingLapse(tx, organisationId, now);
   return { plan, changed: true };
 }
 
@@ -499,12 +506,14 @@ export interface BusinessPlanChange {
 }
 
 /**
- * A Giving organisation whose plan changed (Giving Pro). No live signal goes for one (ruling
- * G-R26); Task 14 acts on a lapse.
+ * A Giving organisation whose plan changed (Giving Pro), for the caller to revalidate its giving
+ * page after commit (the look and the categories follow the plan). No live signal goes for one
+ * (ruling G-R26).
  */
 export interface OrganisationPlanChange {
   organisationId: string;
   plan: 'free' | 'pro';
+  slug: string;
 }
 
 const DUE = (now: Date) =>
@@ -660,7 +669,7 @@ export async function expireDuePeriods(
           change:
             plan.plan === before.plan
               ? null
-              : { organisationId, plan: plan.plan },
+              : { organisationId, plan: plan.plan, slug: before.slug },
           count,
         };
       }),

@@ -16,6 +16,7 @@ import {
   tipRefundIdOf,
   recordSavedCard,
   confirmProCheckout,
+  givingSlugOf,
   endProForReversal,
   findProPurchaseByReference,
   flagPaymentReversal,
@@ -81,10 +82,10 @@ export class WebhookService {
     // Paid Pro: the public page changes with the plan. Optional, as above.
     @Optional()
     @Inject(ProfileRevalidator)
-    private readonly revalidator: Pick<
-      ProfileRevalidator,
-      'revalidate'
-    > | null = null,
+    private readonly revalidator:
+      | (Pick<ProfileRevalidator, 'revalidate'> &
+          Partial<Pick<ProfileRevalidator, 'revalidateGiving'>>)
+      | null = null,
     // The pretend provider, to read a pretend Pro payment back as Bachs' would be.
     @Optional()
     @Inject(PAYMENT_PROVIDER_TOKEN)
@@ -102,13 +103,34 @@ export class WebhookService {
     /** Null for a business's (Business Pro) or an organisation's (Giving Pro) purchase. */
     profileId: string | null;
     handleLower: string | null;
+    /** Set for an organisation's (Giving Pro) purchase. */
+    organisationId?: string | null;
   }): void {
+    if (result.planChanged && result.organisationId)
+      this.refreshGiving(result.organisationId);
     if (!result.planChanged || result.profileId === null) return;
     if (result.handleLower) this.revalidator?.revalidate(result.handleLower);
     void this.publishLive({
       to: { profile: result.profileId },
       type: 'profile.changed',
     });
+  }
+
+  /**
+   * Giving Pro started again (Task 14): a renewal restored what the lapse archived and the look, so
+   * the organisation's cached giving page is told after commit. Best effort, as for pages; no live
+   * signal goes for an organisation (ruling G-R26).
+   */
+  private refreshGiving(organisationId: string): void {
+    const revalidateGiving = this.revalidator?.revalidateGiving;
+    if (!revalidateGiving) return;
+    void givingSlugOf(this.database.db, organisationId)
+      .then((slug) => {
+        if (slug) revalidateGiving.call(this.revalidator, slug);
+      })
+      .catch(() =>
+        this.logger.warn({ event: 'giving.revalidate_lookup_failed' }),
+      );
   }
 
   /**

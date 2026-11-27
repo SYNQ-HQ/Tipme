@@ -780,6 +780,43 @@ export interface GivingPro {
 }
 
 /**
+ * `GET /v1/me/giving/organisations/:id/pro/keep` (Task 14, spec §7.1), owner only: what stays when
+ * Giving Pro's grace ends. Up to `limit` (6) organisation categories and one HQ admin stay; every
+ * other admin, Finance, Viewer and branch admin loses access until a renewal, and branch-only
+ * categories are archived. Without a choice, the categories with the most gifts in the last 90
+ * days and the longest-serving HQ admin stay (§10).
+ */
+export interface GivingLapseKeep {
+  limit: number;
+  categories: {
+    id: string;
+    name: string;
+    icon: GivingIcon;
+    position: number;
+    giftsLast90Days: number;
+  }[];
+  admins: { adminId: string; name: string; joinedAt: string }[];
+  chosen: boolean;
+  keep: { categoryIds: string[]; adminId: string | null };
+  paused: { categories: number; admins: number };
+}
+
+/**
+ * `POST /v1/me/giving/organisations/:id/pro/keep`: the owner's choice. Up to 6 organisation-wide
+ * categories (an empty list means the default) and one open HQ admin, or null for the
+ * longest-serving. Anything else is VALIDATION_FAILED (ruling G-R13).
+ */
+export const givingLapseKeepRequestSchema = z
+  .object({
+    categoryIds: z.array(z.uuid()).max(6),
+    adminId: z.uuid().nullable(),
+  })
+  .strict();
+export type GivingLapseKeepRequest = z.infer<
+  typeof givingLapseKeepRequestSchema
+>;
+
+/**
  * `POST /v1/me/giving/organisations/:id/pro/purchases` (with an `Idempotency-Key`): the price the
  * owner saw, to refuse a changed one. Card only: the partner's checkout takes card or bank
  * transfer; never gifts or a TipMe balance (§9a). TODO(giving-auto-renew): no auto-renew (G-R23).

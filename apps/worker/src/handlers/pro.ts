@@ -21,6 +21,11 @@ export async function handleProExpire(deps: {
   now: () => Date;
   /** Null when no revalidation secret is set. */
   revalidate: ((handle: string) => Promise<void>) | null;
+  /**
+   * A Giving organisation's giving page, by slug (Task 14): its look and categories follow the
+   * plan. Null or left out when no revalidation secret is set.
+   */
+  revalidateGiving?: ((slug: string) => Promise<void>) | null;
   publishLive: (messages: LiveMessage[]) => Promise<void>;
   revalidateWithinMs?: number;
   log?: (entry: Record<string, unknown>) => void;
@@ -39,7 +44,20 @@ export async function handleProExpire(deps: {
     moved: result.moved,
     changed: result.changed.length,
   });
-  if (result.changed.length === 0) return 'swept';
+  // Giving Pro ended (the lapse marked categories and admins) or started again: no live signal
+  // (ruling G-R26), only the cached giving page.
+  const organisations = result.organisationChanges ?? [];
+  const revalidateGiving = deps.revalidateGiving;
+  const givingDone =
+    revalidateGiving && organisations.length > 0
+      ? Promise.allSettled(
+          organisations.map((change) => revalidateGiving(change.slug)),
+        )
+      : Promise.resolve([]);
+  if (result.changed.length === 0) {
+    await within(givingDone, deps);
+    return 'swept';
+  }
   await deps.publishLive(
     result.changed.map((page) => ({
       to: { profile: page.profileId },
@@ -47,19 +65,30 @@ export async function handleProExpire(deps: {
     })),
   );
   const revalidate = deps.revalidate;
-  if (revalidate) {
-    const all = Promise.allSettled(
-      result.changed.map((page) => revalidate(page.handleLower)),
-    );
-    const outcome = await Promise.race([
-      all.then(() => 'done' as const),
-      sleep(deps.revalidateWithinMs ?? REVALIDATE_WITHIN_MS, 'late' as const, {
-        ref: false,
-      }),
-    ]);
-    if (outcome === 'late') deps.log?.({ event: 'pro.expire_revalidate_late' });
-  }
+  const pagesDone = revalidate
+    ? Promise.allSettled(
+        result.changed.map((page) => revalidate(page.handleLower)),
+      )
+    : Promise.resolve([]);
+  await within(Promise.all([pagesDone, givingDone]), deps);
   return 'swept';
+}
+
+/** Waits for the revalidations, but no longer than `revalidateWithinMs`; late is only logged. */
+async function within(
+  work: Promise<unknown>,
+  deps: {
+    revalidateWithinMs?: number;
+    log?: (entry: Record<string, unknown>) => void;
+  },
+): Promise<void> {
+  const outcome = await Promise.race([
+    work.then(() => 'done' as const),
+    sleep(deps.revalidateWithinMs ?? REVALIDATE_WITHIN_MS, 'late' as const, {
+      ref: false,
+    }),
+  ]);
+  if (outcome === 'late') deps.log?.({ event: 'pro.expire_revalidate_late' });
 }
 
 /** The `pro.reminders` job, every 15 minutes: 7-day and 1-day renewal reminders, once each. */

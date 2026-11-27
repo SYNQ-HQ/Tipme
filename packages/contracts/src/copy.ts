@@ -358,6 +358,36 @@ export const GIVING_COPY = {
       ownerOnly: 'Only your organisation’s owner can buy Giving Pro.',
       purchaseOpen:
         'A payment for Giving Pro is already open. Continue it below, or check again.',
+      // Task 14 (spec §7.1): what stays when Giving Pro ends.
+      keepTitle: 'If Giving Pro ends',
+      keepLead:
+        'After the grace period your organisation goes back to Giving Free. Choose what stays. Renewing brings everything back as it was.',
+      keepAlways:
+        'Branch admins, Finance and Viewer lose access, and branch-only categories are archived. Branches, past gifts and their records are all kept, and every link and QR code still opens your giving page.',
+      keepAllStay:
+        'All your categories and your admin stay: they fit Giving Free.',
+      keepCategoriesTitle: (limit: number) =>
+        `Categories that stay (up to ${limit})`,
+      keepCategoriesHint:
+        'Any place you leave empty goes to the category with the most gifts in the last 90 days. The rest are archived, and their links open your main giving page.',
+      keepCount: (n: number, limit: number) => `${n} of ${limit} chosen`,
+      giftsIn90Days: (n: number) =>
+        n === 1
+          ? '1 gift in the last 90 days'
+          : `${n} gifts in the last 90 days`,
+      keepAdminTitle: 'The admin who stays',
+      keepAdminHint:
+        'The other admins lose access until you renew. If you don’t choose, the longest-serving admin stays.',
+      keepDefaults:
+        'You haven’t chosen yet, so this shows what stays by default.',
+      keepSave: 'Save what stays',
+      keepSaving: 'Saving…',
+      keepSaved: 'Saved. This is what stays if Giving Pro ends.',
+      keepChanged:
+        'Something on this list has changed. Check it and save again.',
+      keepLoadFailed: 'What stays when Giving Pro ends didn’t load.',
+      paused: (categories: number, admins: number) =>
+        `On Giving Free, ${categories === 1 ? '1 category is' : `${categories} categories are`} archived and ${admins === 1 ? '1 admin has' : `${admins} admins have`} lost access. Renewing brings them back.`,
     },
     join: {
       title: 'You’ve been invited to help run an organisation on TipMe Giving.',

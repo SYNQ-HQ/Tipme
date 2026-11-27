@@ -11,6 +11,8 @@ import type {
   GivingInvitationCreated,
   GivingInvitationRequest,
   GivingInvitationRow,
+  GivingLapseKeep,
+  GivingLapseKeepRequest,
   GivingLookUpdate,
   GivingOrganisationDetail,
   GivingOrganisationUpdate,
@@ -276,6 +278,14 @@ export function refusalOf(
 
 export const loadGivingPro = (id: string) =>
   apiFetch<GivingPro>(`${base(id)}/pro`);
+
+/** What stays when Giving Pro ends (Task 14), owner only. */
+export const loadGivingKeep = (id: string) =>
+  apiFetch<GivingLapseKeep>(`${base(id)}/pro/keep`);
+
+/** Saves the owner's choice; the answer is what would stay now. */
+export const saveGivingKeep = (id: string, body: GivingLapseKeepRequest) =>
+  apiFetch<GivingLapseKeep>(`${base(id)}/pro/keep`, { method: 'POST', body });
 
 /** Opens a purchase at the price the owner saw; the answer carries our payment partner's checkout. */
 export const startGivingPro = (id: string, expectedAmountMinor: string) =>
