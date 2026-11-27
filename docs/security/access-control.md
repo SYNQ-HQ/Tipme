@@ -254,6 +254,11 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | PATCH | `/v1/me/giving/organisations/{id}` | yes | – | – |
 | GET | `/v1/me/giving/organisations/{id}/admins` | n/a (read) | – | – |
 | POST | `/v1/me/giving/organisations/{id}/admins/{adminId}/remove` | yes | – | – |
+| GET | `/v1/me/giving/organisations/{id}/branches` | n/a (read) | – | – |
+| POST | `/v1/me/giving/organisations/{id}/branches` | yes | – | – |
+| PUT | `/v1/me/giving/organisations/{id}/branches-on` | yes | – | – |
+| PATCH | `/v1/me/giving/organisations/{id}/branches/{branchId}` | yes | – | – |
+| POST | `/v1/me/giving/organisations/{id}/branches/{branchId}/close` | yes | – | – |
 | GET | `/v1/me/giving/organisations/{id}/categories` | n/a (read) | – | – |
 | POST | `/v1/me/giving/organisations/{id}/categories` | yes | – | – |
 | DELETE | `/v1/me/giving/organisations/{id}/categories/{categoryId}` | yes | – | – |

@@ -195,6 +195,10 @@ test('with giving off, every admin and invitation route answers as an unknown pa
     ['POST', `${base}/admins/${owner.id}/remove`],
     ['POST', '/v1/me/giving/invitations/accept', code],
     ['POST', '/v1/me/giving/invitations/decline', code],
+    // Task 7: branches.
+    ['GET', `${base}/branches`],
+    ['PUT', `${base}/branches-on`, { on: false }],
+    ['POST', `${base}/branches/00000000-0000-7000-8000-000000000001/close`],
   ];
   const send = ([method, path, body]) =>
     fetch(`${stack.api}${path}`, {
@@ -225,8 +229,12 @@ test('with giving off, every admin and invitation route answers as an unknown pa
         `${request[0]} ${request[1]}`,
       );
   }
-  // Invite, list, unknown invitation, list, owner, unknown code twice.
-  assert.deepEqual(statuses, [201, 200, 404, 200, 409, 404, 404]);
+  // Invite, list, unknown invitation, list, owner, unknown code twice; then branches: list, off
+  // (already off), an unknown branch.
+  assert.deepEqual(
+    statuses,
+    [201, 200, 404, 200, 409, 404, 404, 200, 200, 404],
+  );
 });
 
 test('with giving on, /v1/me/giving-roles is there: 401 signed out, 200 signed in', async (t) => {

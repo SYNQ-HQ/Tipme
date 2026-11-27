@@ -184,5 +184,6 @@ export const GIVING_COPY = {
     categoryHasGifts:
       'This category has gifts, so it can’t be deleted. Archive it instead.',
     categoryNotFound: 'That category does not exist.',
+    branchNotFound: 'That branch does not exist.',
   },
 } as const;

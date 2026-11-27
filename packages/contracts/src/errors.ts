@@ -226,6 +226,8 @@ export const apiErrorCodes = [
   'GIVING_CATEGORY_LIMIT',
   'GIVING_CATEGORY_HAS_GIFTS',
   'GIVING_CATEGORY_NOT_FOUND',
+  // Task 7: branches (G-R16).
+  'GIVING_BRANCH_NOT_FOUND',
   'INTERNAL_ERROR',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];

@@ -496,3 +496,46 @@ export const givingCategoryListQuerySchema = z
 export type GivingCategoryListQuery = z.infer<
   typeof givingCategoryListQuerySchema
 >;
+
+// ---- Task 7: branches (Pro; spec §6.4, §7.1) ----
+
+/** A branch's address part shares the category charset and the organisation's one namespace. */
+export const givingBranchInputSchema = z
+  .object({
+    name: plain(60),
+    slug: givingCategorySlugSchema,
+    city: plain(60),
+  })
+  .strict();
+export type GivingBranchInput = z.infer<typeof givingBranchInputSchema>;
+
+/** Name and city always change; the slug only before verification. Closing is its own act. */
+export const givingBranchUpdateSchema = z
+  .object({
+    name: plain(60).optional(),
+    slug: givingCategorySlugSchema.optional(),
+    city: plain(60).optional(),
+  })
+  .strict()
+  .refine(
+    (patch) => Object.values(patch).some((value) => value !== undefined),
+    {
+      message: 'Change at least one thing.',
+    },
+  );
+export type GivingBranchUpdate = z.infer<typeof givingBranchUpdateSchema>;
+
+/** Branches on or off. Off keeps every branch and branch admin. */
+export const givingBranchesSwitchSchema = z
+  .object({ on: z.boolean() })
+  .strict();
+export type GivingBranchesSwitch = z.infer<typeof givingBranchesSwitchSchema>;
+
+/** One branch as the organisation's admins see it, closed ones included. */
+export interface GivingBranchRow {
+  id: string;
+  slug: string;
+  name: string;
+  city: string;
+  closed: boolean;
+}
