@@ -126,6 +126,9 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/diagnostics/trace-probe` | – | – | yes |
 | GET | `/v1/diagnostics/trace-probe/{jobId}` | n/a (read) | – | yes |
 | POST | `/v1/events` | – | `analytics` | – |
+| GET | `/v1/give/{org}` | n/a (read) | – | – |
+| GET | `/v1/give/{org}/{a}` | n/a (read) | – | – |
+| GET | `/v1/give/{org}/{a}/{b}` | n/a (read) | – | – |
 | GET | `/v1/giving-images/{organisationId}/{kind}/{file}` | n/a (read) | – | – |
 | GET | `/v1/handles/{handle}/availability` | n/a (read) | `handles` | – |
 | POST | `/v1/handles/claim-link/preview` | – | `username_claims` | – |

@@ -98,11 +98,13 @@ export class OpsApprovalsController {
           revalidateHandle,
           revalidateHandles,
           revalidateBusiness,
+          revalidateGiving,
           featureSwitchChanged,
         } = (outcome.result ?? {}) as {
           revalidateHandle?: unknown;
           revalidateHandles?: unknown;
           revalidateBusiness?: unknown;
+          revalidateGiving?: unknown;
           featureSwitchChanged?: unknown;
         };
         // A money switch turned on or off: this copy forgets its switches, the others hear it.
@@ -116,6 +118,9 @@ export class OpsApprovalsController {
         // A business verified on approval: its `/b/` pages go live (PR B2).
         if (typeof revalidateBusiness === 'string')
           this.revalidator.revalidateBusiness(revalidateBusiness);
+        // An organisation verified on approval: its `/give/` pages go live (Giving, Task 8).
+        if (typeof revalidateGiving === 'string')
+          this.revalidator.revalidateGiving(revalidateGiving);
         return { data: { status: 'approved' } };
       }
       case 'stale':

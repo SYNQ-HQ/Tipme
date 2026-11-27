@@ -38,6 +38,7 @@ import {
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { GivingEnabledGuard } from './giving-enabled.guard.js';
+import { GivingPageRefresher } from './giving-page-refresher.js';
 
 /**
  * TipMe Giving, Task 7 (spec §6.4): branches, a Pro feature. Signed in, under `/v1/me/`; every
@@ -50,6 +51,8 @@ import { GivingEnabledGuard } from './giving-enabled.guard.js';
 export class GivingBranchesController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
+    @Inject(GivingPageRefresher)
+    private readonly pages: GivingPageRefresher,
   ) {}
 
   @Get('branches')
@@ -76,14 +79,14 @@ export class GivingBranchesController {
     @Body(new ZodValidationPipe(givingBranchesSwitchSchema))
     body: GivingBranchesSwitch,
   ): Promise<ApiDataResponse<GivingOrganisationDetail>> {
-    return {
-      data: await setBranchesOn(
-        this.database.db,
-        auth.userId,
-        organisationId,
-        body.on,
-      ),
-    };
+    const data = await setBranchesOn(
+      this.database.db,
+      auth.userId,
+      organisationId,
+      body.on,
+    );
+    this.pages.refreshSlug(data.slug);
+    return { data };
   }
 
   @Post('branches')
@@ -95,14 +98,14 @@ export class GivingBranchesController {
     @Body(new ZodValidationPipe(givingBranchInputSchema))
     body: GivingBranchInput,
   ): Promise<ApiDataResponse<GivingBranchRow>> {
-    return {
-      data: await addGivingBranch(
-        this.database.db,
-        auth.userId,
-        organisationId,
-        body,
-      ),
-    };
+    const data = await addGivingBranch(
+      this.database.db,
+      auth.userId,
+      organisationId,
+      body,
+    );
+    this.pages.refresh(organisationId);
+    return { data };
   }
 
   @Patch('branches/:branchId')
@@ -114,15 +117,15 @@ export class GivingBranchesController {
     @Body(new ZodValidationPipe(givingBranchUpdateSchema))
     body: GivingBranchUpdate,
   ): Promise<ApiDataResponse<GivingBranchRow>> {
-    return {
-      data: await updateGivingBranch(
-        this.database.db,
-        auth.userId,
-        organisationId,
-        branchId,
-        body,
-      ),
-    };
+    const data = await updateGivingBranch(
+      this.database.db,
+      auth.userId,
+      organisationId,
+      branchId,
+      body,
+    );
+    this.pages.refresh(organisationId);
+    return { data };
   }
 
   /** The slug stays taken and the link still resolves (to a "closed" page, G-R33). */
@@ -139,5 +142,6 @@ export class GivingBranchesController {
       organisationId,
       branchId,
     );
+    this.pages.refresh(organisationId);
   }
 }

@@ -385,7 +385,11 @@ test('giving verification and staff review', async (t) => {
       );
       const approved = await approve(outcome.requestId, approver);
       assert.equal(approved.status, 'approved', JSON.stringify(approved));
-      assert.deepEqual(approved.result, { slug: org.slug });
+      // Task 8: the approval also names the page to refresh.
+      assert.deepEqual(approved.result, {
+        slug: org.slug,
+        revalidateGiving: org.slug,
+      });
       const row = await organisationRow(org.id);
       assert.equal(row.status, 'verified');
       assert.ok(row.verified_at);

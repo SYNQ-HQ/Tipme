@@ -33,6 +33,7 @@ import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { GivingEnabledGuard } from './giving-enabled.guard.js';
+import { GivingPageRefresher } from './giving-page-refresher.js';
 
 /**
  * TipMe Giving, Task 3 (spec §6.2): register an organisation and edit its profile. Signed in, under
@@ -44,6 +45,8 @@ import { GivingEnabledGuard } from './giving-enabled.guard.js';
 export class GivingManageController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
+    @Inject(GivingPageRefresher)
+    private readonly pages: GivingPageRefresher,
   ) {}
 
   /** Anyone signed in with a proven email. Pending, taking no gifts, until TipMe verifies it. */
@@ -55,9 +58,13 @@ export class GivingManageController {
     @Body(new ZodValidationPipe(givingRegistrationSchema))
     body: GivingRegistration,
   ): Promise<ApiDataResponse<GivingOrganisationDetail>> {
-    return {
-      data: await registerOrganisation(this.database.db, auth.userId, body),
-    };
+    const data = await registerOrganisation(
+      this.database.db,
+      auth.userId,
+      body,
+    );
+    this.pages.refreshSlug(data.slug);
+    return { data };
   }
 
   /** Any of its admins. */
@@ -83,8 +90,13 @@ export class GivingManageController {
     @Body(new ZodValidationPipe(givingOrganisationUpdateSchema))
     body: GivingOrganisationUpdate,
   ): Promise<ApiDataResponse<GivingOrganisationDetail>> {
-    return {
-      data: await updateOrganisation(this.database.db, auth.userId, id, body),
-    };
+    const data = await updateOrganisation(
+      this.database.db,
+      auth.userId,
+      id,
+      body,
+    );
+    this.pages.refreshSlug(data.slug);
+    return { data };
   }
 }

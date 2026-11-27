@@ -199,6 +199,10 @@ test('with giving off, every admin and invitation route answers as an unknown pa
     ['GET', `${base}/branches`],
     ['PUT', `${base}/branches-on`, { on: false }],
     ['POST', `${base}/branches/00000000-0000-7000-8000-000000000001/close`],
+    // Task 8: the public page (a real route, so the 404 off is the guard's: ruling G-R5).
+    ['GET', '/v1/give/flag-fellowship'],
+    ['GET', '/v1/give/flag-fellowship/offering'],
+    ['GET', '/v1/give/flag-fellowship/ikeja/offering'],
   ];
   const send = ([method, path, body]) =>
     fetch(`${stack.api}${path}`, {
@@ -230,10 +234,10 @@ test('with giving off, every admin and invitation route answers as an unknown pa
       );
   }
   // Invite, list, unknown invitation, list, owner, unknown code twice; then branches: list, off
-  // (already off), an unknown branch.
+  // (already off), an unknown branch; then the public page three ways.
   assert.deepEqual(
     statuses,
-    [201, 200, 404, 200, 409, 404, 404, 200, 200, 404],
+    [201, 200, 404, 200, 409, 404, 404, 200, 200, 404, 200, 200, 200],
   );
 });
 

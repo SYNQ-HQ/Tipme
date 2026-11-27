@@ -42,6 +42,7 @@ import {
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { GivingEnabledGuard } from './giving-enabled.guard.js';
+import { GivingPageRefresher } from './giving-page-refresher.js';
 
 /**
  * TipMe Giving, Task 6 (spec §6.3): an organisation's giving categories. Signed in, under
@@ -53,6 +54,8 @@ import { GivingEnabledGuard } from './giving-enabled.guard.js';
 export class GivingCategoriesController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
+    @Inject(GivingPageRefresher)
+    private readonly pages: GivingPageRefresher,
   ) {}
 
   @Get()
@@ -82,14 +85,14 @@ export class GivingCategoriesController {
     @Body(new ZodValidationPipe(givingCategoryInputSchema))
     body: GivingCategoryInput,
   ): Promise<ApiDataResponse<GivingCategoryRow>> {
-    return {
-      data: await addGivingCategory(
-        this.database.db,
-        auth.userId,
-        organisationId,
-        body,
-      ),
-    };
+    const data = await addGivingCategory(
+      this.database.db,
+      auth.userId,
+      organisationId,
+      body,
+    );
+    this.pages.refresh(organisationId);
+    return { data };
   }
 
   /** Declared before `:categoryId` so "order" is never read as an id. */
@@ -107,6 +110,7 @@ export class GivingCategoriesController {
       organisationId,
       body.ids,
     );
+    this.pages.refresh(organisationId);
   }
 
   @Patch(':categoryId')
@@ -118,15 +122,15 @@ export class GivingCategoriesController {
     @Body(new ZodValidationPipe(givingCategoryUpdateSchema))
     body: GivingCategoryUpdate,
   ): Promise<ApiDataResponse<GivingCategoryRow>> {
-    return {
-      data: await updateGivingCategory(
-        this.database.db,
-        auth.userId,
-        organisationId,
-        categoryId,
-        body,
-      ),
-    };
+    const data = await updateGivingCategory(
+      this.database.db,
+      auth.userId,
+      organisationId,
+      categoryId,
+      body,
+    );
+    this.pages.refresh(organisationId);
+    return { data };
   }
 
   @Post(':categoryId/archive')
@@ -142,6 +146,7 @@ export class GivingCategoriesController {
       organisationId,
       categoryId,
     );
+    this.pages.refresh(organisationId);
   }
 
   /** Only a category with no gifts; after verification its slug stays taken (ruling G-R31). */
@@ -158,5 +163,6 @@ export class GivingCategoriesController {
       organisationId,
       categoryId,
     );
+    this.pages.refresh(organisationId);
   }
 }

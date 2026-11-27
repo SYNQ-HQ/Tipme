@@ -45,6 +45,7 @@ import { CodedHttpException } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { PHOTO_STORE } from '../profiles/photo-store.provider.js';
+import { ProfileRevalidator } from '../profiles/revalidate.js';
 import { FreshCode } from './fresh-code.guard.js';
 import { CurrentOps, type OpsContext } from './ops.guard.js';
 import { OpsPermission } from './permission.decorator.js';
@@ -74,6 +75,8 @@ export class OpsGivingController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
     @Inject(SERIOUS_SERVICES) private readonly services: SeriousActionServices,
+    @Inject(ProfileRevalidator)
+    private readonly revalidator: ProfileRevalidator,
     @Optional()
     @Inject(PHOTO_STORE)
     private readonly store: PhotoStore | null = null,
@@ -140,7 +143,7 @@ export class OpsGivingController {
     >
   > {
     const organisationId = organisationIdOf(id);
-    const answer = pendingOr<{ slug: string }>(
+    const answer = pendingOr<{ slug: string; revalidateGiving: string }>(
       await requestSeriousAction(this.database.db, {
         name: 'giving.verify',
         payload: { organisationId },
@@ -152,6 +155,9 @@ export class OpsGivingController {
       response,
     );
     if ('pending' in answer) return { data: answer.pending };
+    // After the commit: the organisation's public page goes live (the second person's approval
+    // does the same, in the approvals controller).
+    this.revalidator.revalidateGiving(answer.result.revalidateGiving);
     return {
       data: {
         ...(await opsGivingOrganisation(this.database.db, organisationId)),
@@ -199,9 +205,7 @@ export class OpsGivingController {
       staffUserId: ops.userId,
       reason: body.reason,
     });
-    return {
-      data: await opsGivingOrganisation(this.database.db, organisationId),
-    };
+    return this.refreshed(organisationId);
   }
 
   @Post('organisations/:id/restore')
@@ -219,9 +223,7 @@ export class OpsGivingController {
       staffUserId: ops.userId,
       reason: body.reason,
     });
-    return {
-      data: await opsGivingOrganisation(this.database.db, organisationId),
-    };
+    return this.refreshed(organisationId);
   }
 
   /**
@@ -259,5 +261,15 @@ export class OpsGivingController {
       .setHeader('X-Content-Type-Options', 'nosniff')
       .setHeader('Content-Security-Policy', "default-src 'none'")
       .end(document.bytes);
+  }
+
+  /** The organisation as staff see it, after its public page was refreshed (suspend, restore). */
+  private async refreshed(organisationId: string): Promise<Detail> {
+    const detail = await opsGivingOrganisation(
+      this.database.db,
+      organisationId,
+    );
+    this.revalidator.revalidateGiving(detail.slug);
+    return { data: detail };
   }
 }

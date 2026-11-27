@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { StudioAccentId, StudioStyleId } from './studio-styles.js';
 import { cleanThanksLine } from './thanks.js';
 
 /**
@@ -538,4 +539,42 @@ export interface GivingBranchRow {
   name: string;
   city: string;
   closed: boolean;
+}
+
+/** A category as a giver sees it: nothing about gifts, admins or visibility. */
+export interface PublicGivingCategory {
+  slug: string;
+  name: string;
+  icon: GivingIcon;
+}
+
+/**
+ * `GET /v1/give/:org[/:a[/:b]]` (Task 8, spec §6.1, §6.3). No contact, admin or gift data. A path
+ * that no longer resolves answers the organisation's page, with `canonicalPath` naming what was kept.
+ */
+export interface PublicGivingPage {
+  organisation: {
+    slug: string;
+    name: string;
+    /** Public image addresses; null until TipMe has verified the organisation (ruling G-R14). */
+    logoPath: string | null;
+    coverPath: string | null;
+    verified: boolean;
+    /** Verified and not suspended. TODO(O1): and settlement details set. */
+    takingGifts: boolean;
+    look: { style: StudioStyleId; accent: StudioAccentId | null };
+  };
+  branch: { slug: string; name: string; city: string } | null;
+  /** The picker's branches; null when there is no picker (no branches in force, or one is chosen). */
+  branches: { slug: string; name: string; city: string }[] | null;
+  category: PublicGivingCategory | null;
+  categories: PublicGivingCategory[];
+  askName: boolean;
+  asksPurpose: boolean;
+  /** Kobo, as integer strings. */
+  quickPicksMinor: string[];
+  minMinor: string;
+  maxMinor: string | null;
+  /** `/give/<org>[/<a>[/<b>]]` as resolved. */
+  canonicalPath: string;
 }

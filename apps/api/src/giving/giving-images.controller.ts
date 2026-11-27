@@ -43,6 +43,7 @@ import {
 } from '../profiles/image-upload.js';
 import { PHOTO_STORE } from '../profiles/photo-store.provider.js';
 import { GivingEnabledGuard } from './giving-enabled.guard.js';
+import { GivingPageRefresher } from './giving-page-refresher.js';
 
 // TipMe Giving, Task 3: an organisation's logo and cover, through the page photo's pipeline (the
 // same limits, signature check, re-encoding without metadata, rate limit and slots, and storage).
@@ -64,6 +65,8 @@ function kindOf(raw: string): GivingImageKind {
 export class GivingImagesController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
+    @Inject(GivingPageRefresher)
+    private readonly pages: GivingPageRefresher,
     @Optional()
     @Inject(PHOTO_STORE)
     private readonly photos: PhotoStore | null = null,
@@ -161,9 +164,9 @@ export class GivingImagesController {
       webp,
       this.photos ?? undefined,
     );
-    return {
-      data: await organisationDetail(this.database.db, auth.userId, id),
-    };
+    const data = await organisationDetail(this.database.db, auth.userId, id);
+    this.pages.refreshSlug(data.slug);
+    return { data };
   }
 
   private async preview(

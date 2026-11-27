@@ -10,6 +10,8 @@ import { GivingCategoriesController } from './giving-categories.controller.js';
 import { GivingEnabledGuard } from './giving-enabled.guard.js';
 import { GivingImagesController } from './giving-images.controller.js';
 import { GivingManageController } from './giving-manage.controller.js';
+import { GivingPageRefresher } from './giving-page-refresher.js';
+import { GivingPublicController } from './giving-public.controller.js';
 import { GivingRolesController } from './giving-roles.controller.js';
 import { GivingVerificationController } from './giving-verification.controller.js';
 
@@ -29,8 +31,15 @@ import { GivingVerificationController } from './giving-verification.controller.j
     GivingVerificationController,
     GivingCategoriesController,
     GivingBranchesController,
+    GivingPublicController,
   ],
-  providers: [GivingEnabledGuard, SessionGuard, CsrfGuard, RateLimitGuard],
-  exports: [GivingEnabledGuard],
+  providers: [
+    GivingEnabledGuard,
+    GivingPageRefresher,
+    SessionGuard,
+    CsrfGuard,
+    RateLimitGuard,
+  ],
+  exports: [GivingEnabledGuard, GivingPageRefresher],
 })
 export class GivingModule {}

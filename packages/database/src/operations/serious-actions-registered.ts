@@ -1254,7 +1254,7 @@ const givingVerify = acting<{ organisationId: string }>({
       reason: context.reason,
       now: context.now,
       sealing: servicesOf(context).sealing,
-    }),
+    }).then(({ slug }) => ({ slug, revalidateGiving: slug })),
 });
 
 const opsBusinessName = async (db: Database | Tx, businessId: string) => {

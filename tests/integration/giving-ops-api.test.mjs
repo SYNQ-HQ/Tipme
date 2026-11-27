@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
 import { after, before, test } from 'node:test';
 import { startTelemetry } from '../../packages/observability/dist/index.js';
 import { InMemorySpanExporter } from '../../packages/observability/dist/testing.js';
@@ -32,6 +33,8 @@ const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2]);
 let database;
 let stack;
 let ada;
+let revalidateServer;
+const revalidations = [];
 const q = (text, values = []) =>
   database.pool.query(text, values).then((result) => result.rows);
 
@@ -45,9 +48,21 @@ before(async () => {
     `UPDATE users SET email = 'ada@example.com', email_verified_at = now() WHERE id = $1`,
     [ADA.userId],
   );
+  revalidateServer = createServer((request, response) => {
+    let raw = '';
+    request.on('data', (chunk) => (raw += chunk));
+    request.on('end', () => {
+      revalidations.push(JSON.parse(raw));
+      response.writeHead(200).end('{}');
+    });
+  });
+  await new Promise((resolve) =>
+    revalidateServer.listen(0, '127.0.0.1', resolve),
+  );
   stack = await startStack({
     databaseUrl: database.url,
     apiEnv: {
+      WEB_REVALIDATE_URL: `http://127.0.0.1:${revalidateServer.address().port}/api/revalidate`,
       WEB_ORIGIN: WEB,
       RATE_LIMIT_AUTH_PER_HOUR: '1000',
       RATE_LIMIT_OPS_REQUEST_PER_HOUR: '1000',
@@ -61,6 +76,7 @@ before(async () => {
 after(async () => {
   await stack.stop();
   await database.close();
+  revalidateServer.close();
 });
 
 const call = async (method, path, cookie, body) => {
@@ -467,6 +483,14 @@ test('a lone admin verifies at once and is told so', async () => {
   assert.equal(verify.body.data.actedAlone, true);
   assert.equal(verify.body.data.status, 'verified');
   assert.equal(verify.body.data.verification.state, 'approved');
+  // Task 8: its public page goes live, so the web is told the slug.
+  const [{ slug }] = await q(
+    `SELECT slug FROM giving_organisations WHERE id = $1`,
+    [org.id],
+  );
+  for (let tries = 0; tries < 50 && revalidations.length === 0; tries += 1)
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.ok(revalidations.some((body) => body.giving === slug));
 });
 
 test('fix round 1 (I2): the contact person is behind a private.view reveal with a reason, audited', async () => {
