@@ -15,6 +15,8 @@ test('every top-level route and public folder that could be a handle is reserved
     .filter((name) => !name.startsWith('[') && !name.startsWith('('))
     .filter((name) => normaliseHandle(name) !== null);
   assert.ok(candidates.length > 0);
+  // TipMe Giving's pages (/give/<org>, Task 9): `give` is a reserved word (spec §6.1).
+  assert.ok(candidates.includes('give'), 'the /give folder is checked');
   for (const name of candidates)
     assert.equal(isReservedHandle(name), true, `${name} must be reserved`);
 });

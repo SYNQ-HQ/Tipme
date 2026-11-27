@@ -1,0 +1,93 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { GIVING_COPY } from '@tipme/contracts/copy';
+import { GiveForm } from '@/components/giving/give-form';
+import { GivingHeader } from '@/components/giving/giving-header';
+import { GivingLook } from '@/components/giving/giving-look';
+import { GivingUnavailable } from '@/components/giving/giving-unavailable';
+import { PageRetry } from '@/components/profile/page-retry';
+import { API_ORIGIN } from '@/lib/avatar-source';
+import { givingImageSource } from '@/lib/giving/giving-look-css';
+import { loadPublicGivingPage } from '@/lib/giving/public-api';
+import '@/components/giving/giving.css';
+
+// TipMe Giving, Task 9 (spec §6.1): `/give/<org>`, `/give/<org>/<category>`, `/give/<org>/<branch>`
+// and `/give/<org>/<branch>/<category>`. A server page around one client island (the steps). An
+// address that no longer resolves is the organisation's page, never an error, so printed codes
+// never break (G-R33); an unknown organisation, or the `giving` switch off, is a plain 404. Wait
+// for the cached answer, as a business page does.
+export const instant = false;
+
+type Props = {
+  params: Promise<{ org: string; path?: string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+// Staging only, and never indexed until the owner's call at launch (plan Task 20).
+const NOINDEX = { index: false, follow: false } as const;
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { org, path = [] } = await params;
+  const page = await loadPublicGivingPage(org, path);
+  if (page === 'unreachable')
+    return { title: 'Let’s try that again', robots: NOINDEX };
+  if (!page) return { robots: NOINDEX };
+  return {
+    title: page.organisation.name,
+    robots: NOINDEX,
+    // The address as resolved, without `?src=qr`: one page however a giver arrived.
+    alternates: { canonical: page.canonicalPath },
+    openGraph: { title: page.organisation.name, siteName: 'TipMe' },
+  };
+}
+
+export default async function GivingPage({ params, searchParams }: Props) {
+  const { org, path = [] } = await params;
+  const query = await searchParams;
+  const qr = query['src'] === 'qr';
+  const page = await loadPublicGivingPage(org, path);
+  if (page === 'unreachable')
+    return (
+      <PageRetry
+        href={`/give/${[org, ...path].map(encodeURIComponent).join('/')}${qr ? '?src=qr' : ''}`}
+      />
+    );
+  if (!page) notFound();
+  const { organisation } = page;
+  return (
+    <>
+      <GivingLook look={organisation.look} />
+      <main
+        id="main"
+        tabIndex={-1}
+        className="giving-public"
+        data-look={organisation.look.style}
+      >
+        <div className="giving-public__sheet">
+          <GivingHeader
+            name={organisation.name}
+            verified={organisation.verified}
+            logoSrc={givingImageSource(organisation.logoPath, API_ORIGIN)}
+            coverSrc={givingImageSource(organisation.coverPath, API_ORIGIN)}
+            branch={page.branch}
+          />
+          {organisation.takingGifts ? (
+            <GiveForm
+              page={page}
+              source={qr ? 'qr' : 'link'}
+              // Task 18 turns this on with checkout.
+              giveEnabled={false}
+            />
+          ) : (
+            <GivingUnavailable organisation={organisation.name} />
+          )}
+          <footer className="giving-public__foot">
+            <Link href="/legal/privacy">{GIVING_COPY.page.privacy}</Link>
+            <Link href="/legal/terms">{GIVING_COPY.page.terms}</Link>
+          </footer>
+        </div>
+      </main>
+    </>
+  );
+}

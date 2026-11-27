@@ -148,6 +148,52 @@ export const GIVING_COPY = {
   notTakingGifts: (organisation: string) =>
     `${organisation} isn’t taking gifts yet.`,
   partner: 'our payment partner',
+  // Task 9: the giver's pages (spec §6.1), from the branch picker to the summary. Amounts arrive
+  // formatted (₦5,000). No phone field anywhere: receipts are email only (§9a, D-11).
+  page: {
+    branchQuestion: 'Which branch are you giving to?',
+    branchesLabel: 'Branches',
+    categoriesLabel: 'Categories',
+    noCategories: (organisation: string) =>
+      `${organisation} hasn’t set up anything to give towards yet.`,
+    amountQuestion: 'How much would you like to give?',
+    amountsInNaira: 'Amounts are in naira.',
+    otherAmount: (range: string) => `Other amount (${range})`,
+    rangeFrom: (minimum: string) => `${minimum} or more`,
+    rangeBetween: (minimum: string, maximum: string) =>
+      `${minimum} to ${maximum}`,
+    amountMissing: 'Choose an amount, or type one.',
+    amountUnreadable: 'Type the amount in naira, like 5,000.',
+    belowMinimum: (minimum: string) => `The smallest gift is ${minimum}.`,
+    aboveMaximum: (maximum: string) => `The largest gift is ${maximum}.`,
+    belowFlag: (minimum: string) => `below ${minimum}`,
+    aboveFlag: (maximum: string) => `above ${maximum}`,
+    detailsQuestion: 'Anything to add?',
+    detailsLead: 'All of this is optional.',
+    nameLabel: 'Your name (optional)',
+    nameHint: (organisation: string) =>
+      `${organisation} sees it with your gift. Leave it empty to give as a guest.`,
+    emailLabel: 'Email for your receipt (optional)',
+    emailHint: 'We use it only to send your receipt.',
+    emailInvalid: 'Check the email address, or leave it empty.',
+    shareHint: (organisation: string) =>
+      `Only if you tick this does ${organisation} see your email.`,
+    noteLabel: (organisation: string) =>
+      `A note for ${organisation} (optional)`,
+    purposeLabel: 'What is this gift for? (optional)',
+    summaryQuestion: 'Check your gift',
+    amountLine: 'Amount',
+    feeLine: 'Fee',
+    totalLine: 'Total',
+    giveNotOpen: 'Paying online opens here soon.',
+    continue: 'Continue',
+    back: 'Back',
+    change: 'Change',
+    unavailableHelp: 'Please check back here later.',
+    goToTipMe: 'Go to TipMe',
+    privacy: 'Privacy',
+    terms: 'Terms',
+  },
   // The API's answers to an organisation's admins (Task 3).
   errors: {
     organisationNotFound: 'That organisation does not exist.',

@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  amountProblem,
+  emptyDraft,
+  firstStep,
+  summaryLines,
+} from '../src/lib/giving/give-flow.ts';
+import { givingTag } from '../src/lib/giving/giving-tag.ts';
+import {
+  givingImageSource,
+  givingLookCss,
+} from '../src/lib/giving/giving-look-css.ts';
+
+// TipMe Giving, Task 9 (spec §6.1): the giver's steps, from the page the API resolved.
+
+const OFFERING = { slug: 'offering', name: 'Offering', icon: 'gift' };
+const TITHE = { slug: 'tithe', name: 'Tithe', icon: 'coins' };
+const IKEJA = { slug: 'ikeja', name: 'Ikeja', city: 'Lagos' };
+
+/** A verified Pro organisation's page at `/give/grace-assembly`, as Task 8 answers it. */
+const page = (over = {}) => ({
+  organisation: {
+    slug: 'grace-assembly',
+    name: 'Grace Assembly',
+    logoPath: null,
+    coverPath: null,
+    verified: true,
+    takingGifts: true,
+    look: { style: 'classic', accent: null },
+  },
+  branch: null,
+  branches: null,
+  category: null,
+  categories: [TITHE, OFFERING],
+  askName: false,
+  asksPurpose: false,
+  quickPicksMinor: ['200000', '500000', '1000000'],
+  minMinor: '200000',
+  maxMinor: null,
+  canonicalPath: '/give/grace-assembly',
+  ...over,
+});
+
+test('firstStep: the picker first, a branch link at the categories, a category link at the amount', () => {
+  assert.equal(firstStep(page({ branches: [IKEJA] })), 'branch');
+  assert.equal(firstStep(page({ branch: IKEJA })), 'category');
+  assert.equal(firstStep(page({ category: OFFERING })), 'amount');
+  // A category link at an organisation with branches: the category is already chosen (§6.1).
+  assert.equal(
+    firstStep(page({ branches: [IKEJA], category: OFFERING })),
+    'amount',
+  );
+  assert.equal(firstStep(page()), 'category');
+});
+
+test('summaryLines names the organisation, the branch and the category; no fee until O2', () => {
+  const at = page({ branch: IKEJA });
+  const lines = summaryLines(
+    {
+      ...emptyDraft(at, 'link'),
+      categorySlug: 'offering',
+      amountMinor: 1_000_000n,
+    },
+    at,
+  );
+  assert.deepEqual(lines, {
+    payingTo: 'Paying to Grace Assembly · Ikeja · Offering',
+    amount: '₦10,000',
+    // TODO(O2): the giver's fee, if any, comes from Task 18's pricing seam.
+    fee: null,
+    total: '₦10,000',
+  });
+  const noBranch = summaryLines(
+    {
+      ...emptyDraft(page(), 'qr'),
+      categorySlug: 'tithe',
+      amountMinor: 500_000n,
+    },
+    page(),
+  );
+  assert.equal(noBranch.payingTo, 'Paying to Grace Assembly · Tithe');
+  assert.equal(noBranch.total, '₦5,000');
+});
+
+test('summaryLines refuses a draft with no category or amount: the summary is never reached without them', () => {
+  assert.throws(() =>
+    summaryLines(
+      { ...emptyDraft(page(), 'link'), amountMinor: 500_000n },
+      page(),
+    ),
+  );
+  assert.throws(() =>
+    summaryLines(
+      { ...emptyDraft(page(), 'link'), categorySlug: 'tithe' },
+      page(),
+    ),
+  );
+});
+
+test('amountProblem: below the platform minimum, above the maximum, or fine', () => {
+  assert.equal(amountProblem(199_999n, page()), 'below_min');
+  assert.equal(amountProblem(200_000n, page()), null);
+  // No maximum set: any amount at or above the minimum.
+  assert.equal(amountProblem(999_999_999_999n, page()), null);
+  const capped = page({ maxMinor: '5000000' });
+  assert.equal(amountProblem(5_000_000n, capped), null);
+  assert.equal(amountProblem(5_000_001n, capped), 'above_max');
+});
+
+test('emptyDraft starts at the address: its branch and category, nothing typed, contact not shared', () => {
+  const draft = emptyDraft(page({ branch: IKEJA, category: OFFERING }), 'qr');
+  assert.deepEqual(draft, {
+    branchSlug: 'ikeja',
+    categorySlug: 'offering',
+    amountMinor: null,
+    name: '',
+    email: '',
+    shareContact: false,
+    note: '',
+    purposeNote: '',
+    source: 'qr',
+  });
+});
+
+test('givingTag is lower-cased, so a mixed-case address shares the tag the API names', () => {
+  assert.equal(givingTag('Grace-Assembly'), 'giving:grace-assembly');
+});
+
+test('givingLookCss writes the look’s light tokens on the page and the header, and nothing a person typed', () => {
+  const classic = givingLookCss({ style: 'classic', accent: null });
+  assert.match(
+    classic,
+    /\.giving-public\[data-look\]\{[^}]*--studio-bg:#f3f2ee;/,
+  );
+  assert.match(classic, /--studio-acc:#7a32f9;/i);
+  // The site's header reads the page's neutrals, only while the page is on screen.
+  assert.match(
+    classic,
+    /html:has\(\.giving-public\[data-look\]:not\(\[style\*='display: none'\], \[style\*='display:none'\], \[style\*='display: none'\] \*, \[style\*='display:none'\] \*\)\) \.site-header\{/,
+  );
+  const clear = givingLookCss({ style: 'clear', accent: null });
+  assert.doesNotMatch(clear, /--studio-bg:#f3f2ee;/);
+  assert.doesNotMatch(clear, /[<>{]script|url\(/i);
+});
+
+test('givingImageSource takes only the API’s own giving image addresses', () => {
+  const id = '0b7f0a6e-3c1d-4a51-9c84-0d3c4b1e9f10';
+  assert.equal(
+    givingImageSource(`/v1/giving-images/${id}/logo/3.webp`, 'https://api.x'),
+    `https://api.x/v1/giving-images/${id}/logo/3.webp`,
+  );
+  assert.equal(givingImageSource(null, 'https://api.x'), null);
+  assert.equal(
+    givingImageSource('https://evil.example/logo.webp', 'https://api.x'),
+    null,
+  );
+  assert.equal(
+    givingImageSource(`/v1/giving-images/${id}/other/3.webp`, 'https://api.x'),
+    null,
+  );
+});

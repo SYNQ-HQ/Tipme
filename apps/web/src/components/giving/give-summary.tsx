@@ -1,0 +1,74 @@
+'use client';
+
+import { useState } from 'react';
+import type { PublicGivingPage } from '@tipme/contracts';
+import { GIVING_COPY } from '@tipme/contracts/copy';
+import { Button } from '@tipme/ui';
+import { summaryLines, type GiveDraft } from '@/lib/giving/give-flow';
+
+/**
+ * The summary shown before paying (spec §6.1 step 5): who the gift goes to (with the branch), the
+ * amount, any fee (only once O2 makes the giver pay one) and the total, then "Give ₦…". Task 18
+ * wires `onGive` to checkout; until then the page passes `giveEnabled={false}`. An organisation
+ * that can't take gifts never shows the button.
+ */
+export function GiveSummary({
+  page,
+  draft,
+  giveEnabled,
+  onGive,
+}: {
+  page: PublicGivingPage;
+  draft: GiveDraft;
+  giveEnabled: boolean;
+  onGive: (draft: GiveDraft) => Promise<void>;
+}) {
+  const [giving, setGiving] = useState(false);
+  const lines = summaryLines(draft, page);
+  const name = page.organisation.name;
+  return (
+    <div className="give-summary" data-testid="give-summary">
+      <p className="give-summary__to">{lines.payingTo}</p>
+      <dl className="give-summary__lines">
+        <div>
+          <dt>{GIVING_COPY.page.amountLine}</dt>
+          <dd className="money">{lines.amount}</dd>
+        </div>
+        {lines.fee !== null && (
+          <div>
+            <dt>{GIVING_COPY.page.feeLine}</dt>
+            <dd className="money">{lines.fee}</dd>
+          </div>
+        )}
+        <div className="give-summary__total">
+          <dt>{GIVING_COPY.page.totalLine}</dt>
+          <dd className="money">{lines.total}</dd>
+        </div>
+      </dl>
+      {page.organisation.takingGifts ? (
+        <>
+          <Button
+            className="give-summary__give"
+            disabled={!giveEnabled || giving}
+            aria-describedby={giveEnabled ? undefined : 'give-not-open'}
+            onClick={() => {
+              setGiving(true);
+              void onGive(draft).finally(() => setGiving(false));
+            }}
+          >
+            {GIVING_COPY.give(lines.total)}
+          </Button>
+          {!giveEnabled && (
+            <p id="give-not-open" className="give-summary__note">
+              {GIVING_COPY.page.giveNotOpen}
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="give-summary__note" role="status">
+          {GIVING_COPY.notTakingGifts(name)}
+        </p>
+      )}
+    </div>
+  );
+}
