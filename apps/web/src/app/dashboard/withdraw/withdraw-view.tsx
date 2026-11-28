@@ -50,8 +50,10 @@ import {
   collectWithdrawView,
   TOO_SMALL,
   withdrawableNow,
-  withdrawDayNote,
+  firstWithdrawalNote,
+  firstWithdrawalRowNote,
   withdrawFee,
+  withdrawRequestBody,
   withdrawSummary,
   FEE_DIFFERENCE_NOTE,
   partsView,
@@ -172,6 +174,7 @@ function History({
             const split = partsView(row.parts);
             const open = view.steps > 0 && view.steps < 3;
             const bank = bankLine(row.bank);
+            const first = firstWithdrawalRowNote(row, rows, next);
             // History, not news: a row has no live role, so nothing here is announced.
             return (
               <li key={row.payoutId} className="withdraw__row" data-open={open}>
@@ -187,6 +190,14 @@ function History({
                   />
                 )}
                 <p className="withdraw__note">{view.note}</p>
+                {first && (
+                  <p
+                    className="withdraw__note"
+                    data-testid="first-withdrawal-row-note"
+                  >
+                    {first}
+                  </p>
+                )}
                 {split && <PartList parts={split.parts} />}
                 {/* Proven: a failed payout is released and its amount no longer reserved
                     (withdraw-and-audit plan, money-safety proofs). Only on a row the API reports failed. */}
@@ -492,7 +503,7 @@ export default function WithdrawPage({
       '/v1/me/withdrawals',
       {
         method: 'POST',
-        body: { amountMinor: String(amount) },
+        body: withdrawRequestBody(amount, figures),
         headers: { 'idempotency-key': sent },
       },
     );
@@ -542,14 +553,18 @@ export default function WithdrawPage({
     chosen !== null &&
     chosen <= withdrawable &&
     !belowWithdrawalMinimum(chosen, withdrawable);
-  // A person's withdrawals are free (owner, 18 Nov 2026): what arrives is the amount. Under the
-  // user-pays rule it is the amount less the fee. Only an amount that sends something gets figures.
+  // A person pays the partner's fee from the amount on every withdrawal (owner, 25 Nov 2026), so
+  // what arrives is the amount less the fee; only an unused top-up or a fee waiver (TipMe pays)
+  // sends the whole amount. Only an amount that sends something gets figures.
   const figures =
     sendable && chosen !== null ? withdrawSummary(quote, chosen) : null;
   const covered = figures !== null;
   const lamp = withdrawLamp(state, withdrawable);
-  const feeLine = withdrawFee(quote);
-  const dayNote = withdrawDayNote(quote);
+  // For the amount typed, once it can be sent: who pays can differ by provider (Ruling R6).
+  const feeLine = withdrawFee(quote, sendable ? chosen : null);
+  const firstNote = state.canWithdraw
+    ? firstWithdrawalNote(quote, withdrawals, nextWithdrawals)
+    : null;
   // Ready with money to send: the lamp line and the bank chip say what the notice used to.
   const readyWithMoney = state.kind === 'ready' && withdrawable > BigInt(0);
   const notice = state.notice;
@@ -781,9 +796,9 @@ export default function WithdrawPage({
                     {WITHDRAW_SPLIT_COPY.mayArrive(state.partsFor(chosen))}
                   </p>
                 )}
-                {dayNote && (
-                  <p className="tm-hint" data-testid="withdrawal-day-note">
-                    {dayNote}
+                {firstNote && (
+                  <p className="tm-hint" data-testid="first-withdrawal-note">
+                    {firstNote}
                   </p>
                 )}
                 <Button

@@ -59,8 +59,8 @@ test('usernames.manage is a sensitive people permission', () => {
   });
 });
 
-test('the serious actions are the agreed thirty-six', () => {
-  assert.equal(new Set(SERIOUS_ACTIONS).size, 36);
+test('the serious actions are the agreed thirty-seven', () => {
+  assert.equal(new Set(SERIOUS_ACTIONS).size, 37);
   // TipMe Giving (Task 13): Giving Pro's price is changed as Business Pro's is.
   assert.equal(
     SERIOUS_ACTION_PERMISSIONS['giving_pro_price.change'],

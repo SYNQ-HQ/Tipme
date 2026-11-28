@@ -1,6 +1,6 @@
 {
-  "id": "7e87e3c6-506e-4481-b850-bd315ff4b564",
-  "prevId": "9b6f15bf-8881-4efc-a852-036c398f41f2",
+  "id": "f7de259d-2fbf-45b5-9d5a-7258979a2837",
+  "prevId": "7622d976-3943-409f-987c-5ace525da223",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2354,6 +2354,126 @@
         "campaigns_slug_format": {
           "name": "campaigns_slug_format",
           "value": "slug ~ '^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.card_cost_settings": {
+      "name": "card_cost_settings",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "rate_bps": {
+          "name": "rate_bps",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fixed_minor": {
+          "name": "fixed_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "margin_minor": {
+          "name": "margin_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "effective_from": {
+          "name": "effective_from",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "set_by": {
+          "name": "set_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "approved_by": {
+          "name": "approved_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "card_cost_settings_effective_from": {
+          "name": "card_cost_settings_effective_from",
+          "columns": [
+            {
+              "expression": "effective_from",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "card_cost_settings_set_by_users_id_fk": {
+          "name": "card_cost_settings_set_by_users_id_fk",
+          "tableFrom": "card_cost_settings",
+          "tableTo": "users",
+          "columnsFrom": ["set_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "card_cost_settings_approved_by_users_id_fk": {
+          "name": "card_cost_settings_approved_by_users_id_fk",
+          "tableFrom": "card_cost_settings",
+          "tableTo": "users",
+          "columnsFrom": ["approved_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "card_cost_settings_rate_bps": {
+          "name": "card_cost_settings_rate_bps",
+          "value": "\"card_cost_settings\".\"rate_bps\" BETWEEN 0 AND 10000"
+        },
+        "card_cost_settings_fixed_minor": {
+          "name": "card_cost_settings_fixed_minor",
+          "value": "\"card_cost_settings\".\"fixed_minor\" >= 0"
+        },
+        "card_cost_settings_margin_minor": {
+          "name": "card_cost_settings_margin_minor",
+          "value": "\"card_cost_settings\".\"margin_minor\" >= 0"
+        },
+        "card_cost_settings_reason": {
+          "name": "card_cost_settings_reason",
+          "value": "char_length(\"card_cost_settings\".\"reason\") > 0"
         }
       },
       "isRLSEnabled": false
@@ -10725,12 +10845,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "organisation_id": {
-          "name": "organisation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "purchase_id": {
           "name": "purchase_id",
           "type": "uuid",
@@ -10820,22 +10934,6 @@
           "method": "btree",
           "with": {}
         },
-        "pro_periods_organisation_one_scheduled": {
-          "name": "pro_periods_organisation_one_scheduled",
-          "columns": [
-            {
-              "expression": "organisation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"pro_periods\".\"status\" = 'SCHEDULED'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "pro_periods_due": {
           "name": "pro_periods_due",
           "columns": [
@@ -10876,15 +10974,6 @@
           "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
-        },
-        "pro_periods_organisation_id_giving_organisations_id_fk": {
-          "name": "pro_periods_organisation_id_giving_organisations_id_fk",
-          "tableFrom": "pro_periods",
-          "tableTo": "giving_organisations",
-          "columnsFrom": ["organisation_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -10903,18 +10992,13 @@
           "name": "pro_periods_business_start",
           "nullsNotDistinct": false,
           "columns": ["business_id", "starts_at"]
-        },
-        "pro_periods_organisation_start": {
-          "name": "pro_periods_organisation_start",
-          "nullsNotDistinct": false,
-          "columns": ["organisation_id", "starts_at"]
         }
       },
       "policies": {},
       "checkConstraints": {
         "pro_periods_owner": {
           "name": "pro_periods_owner",
-          "value": "num_nonnulls(\"pro_periods\".\"profile_id\", \"pro_periods\".\"business_id\", \"pro_periods\".\"organisation_id\") = 1"
+          "value": "(\"pro_periods\".\"profile_id\" IS NULL) <> (\"pro_periods\".\"business_id\" IS NULL)"
         },
         "pro_periods_status": {
           "name": "pro_periods_status",
@@ -11064,7 +11148,7 @@
       "checkConstraints": {
         "pro_prices_plan": {
           "name": "pro_prices_plan",
-          "value": "\"pro_prices\".\"plan\" IN ('personal', 'business', 'giving')"
+          "value": "\"pro_prices\".\"plan\" IN ('personal', 'business')"
         },
         "pro_prices_amount_positive": {
           "name": "pro_prices_amount_positive",
@@ -11099,12 +11183,6 @@
         },
         "business_id": {
           "name": "business_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "organisation_id": {
-          "name": "organisation_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -11278,22 +11356,6 @@
           "method": "btree",
           "with": {}
         },
-        "pro_purchases_organisation_one_open": {
-          "name": "pro_purchases_organisation_one_open",
-          "columns": [
-            {
-              "expression": "organisation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"pro_purchases\".\"status\" IN ('PENDING', 'COLLECTING', 'UNKNOWN')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "pro_purchases_provider_reference": {
           "name": "pro_purchases_provider_reference",
           "columns": [
@@ -11357,15 +11419,6 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "pro_purchases_organisation_id_giving_organisations_id_fk": {
-          "name": "pro_purchases_organisation_id_giving_organisations_id_fk",
-          "tableFrom": "pro_purchases",
-          "tableTo": "giving_organisations",
-          "columnsFrom": ["organisation_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "pro_purchases_bought_by_users_id_fk": {
           "name": "pro_purchases_bought_by_users_id_fk",
           "tableFrom": "pro_purchases",
@@ -11401,22 +11454,17 @@
           "name": "pro_purchases_business_idempotency",
           "nullsNotDistinct": false,
           "columns": ["business_id", "idempotency_key"]
-        },
-        "pro_purchases_organisation_idempotency": {
-          "name": "pro_purchases_organisation_idempotency",
-          "nullsNotDistinct": false,
-          "columns": ["organisation_id", "idempotency_key"]
         }
       },
       "policies": {},
       "checkConstraints": {
         "pro_purchases_owner": {
           "name": "pro_purchases_owner",
-          "value": "num_nonnulls(\"pro_purchases\".\"profile_id\", \"pro_purchases\".\"business_id\", \"pro_purchases\".\"organisation_id\") = 1"
+          "value": "(\"pro_purchases\".\"profile_id\" IS NULL) <> (\"pro_purchases\".\"business_id\" IS NULL)"
         },
         "pro_purchases_bought_by": {
           "name": "pro_purchases_bought_by",
-          "value": "(\"pro_purchases\".\"business_id\" IS NULL AND \"pro_purchases\".\"organisation_id\" IS NULL) = (\"pro_purchases\".\"bought_by\" IS NULL)"
+          "value": "(\"pro_purchases\".\"business_id\" IS NULL) = (\"pro_purchases\".\"bought_by\" IS NULL)"
         },
         "pro_purchases_status": {
           "name": "pro_purchases_status",

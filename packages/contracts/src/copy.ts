@@ -112,6 +112,40 @@ export const WITHDRAW_SPLIT_COPY = {
 } as const;
 
 /**
+ * The transfer fee on a withdrawal (profit guards). The fee comes in already formatted (₦50), from
+ * the payout fee constant: this file has no imports. Never the partner's name.
+ */
+export const WITHDRAW_FEE_COPY = {
+  /** The person pays it, from the amount. */
+  line: (fee: string) =>
+    `Transfer fee: ${fee}, charged by our payment partner. It comes off the amount you withdraw.`,
+  /** An unused top-up or a waiver covers it, for this withdrawal only: never "withdrawals are free". */
+  tipmePays:
+    'TipMe pays the transfer fee on this withdrawal: you receive the whole amount.',
+  /** WITHDRAWAL_BELOW_FEE: nothing would arrive. */
+  belowFee: (fee: string) =>
+    `The amount must be more than the ${fee} transfer fee, which comes off it.`,
+  /** WITHDRAWAL_FEE_CHANGED (Ruling R6): who pays changed since the quote; nothing was recorded. */
+  changed: 'The transfer fee changed. Check the new amount and confirm again.',
+} as const;
+/**
+ * A person's first withdrawal (owner, 26 Nov 2026): their first time on our payment partner's identity
+ * check, and the first payout then takes hours. Never a provider's name: always "our payment partner".
+ * A business's Money section doesn't use these.
+ */
+export const FIRST_WITHDRAWAL_COPY = {
+  setupTitle: 'Confirm who you are',
+  setupBody:
+    'Before your first withdrawal, our payment partner needs to confirm who you are. You’ll finish this on their page; it takes a few minutes. Your first withdrawal can then take a few hours.',
+  setupLink: 'Continue to verify',
+  /** Before confirming the first withdrawal. */
+  beforeConfirm:
+    'Your first withdrawal can take a few hours. After that, they’re usually quicker.',
+  /** On a first withdrawal's row while it is still processing. */
+  processing: 'First withdrawals can take a few hours.',
+} as const;
+
+/**
  * The same notices on a business's Money section (Task 9 fix round 1), in the business's words.
  * Never a provider's name, never the payment partner's.
  */

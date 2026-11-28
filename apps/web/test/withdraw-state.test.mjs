@@ -9,11 +9,13 @@ import {
   collectDelayLine,
   collectWithdrawView,
   withdrawableNow,
-  withdrawDayNote,
+  firstWithdrawalNote,
+  firstWithdrawalRowNote,
   withdrawFee,
   withdrawSummary,
   withdrawLamp,
   withdrawRefusal,
+  withdrawRequestBody,
   withdrawState,
   withdrawUnsure,
 } from '../src/lib/withdraw-state.ts';
@@ -76,7 +78,7 @@ test('every other state has its own words and no Withdraw', () => {
     ],
     [
       { state: 'setup_needed', requirementsDue: [] },
-      'Finish setting up how you get paid to withdraw.',
+      'Before your first withdrawal, our payment partner needs to confirm who you are. You’ll finish this on their page; it takes a few minutes. Your first withdrawal can then take a few hours.',
     ],
     [
       { state: 'destination_pending' },
@@ -429,7 +431,7 @@ test('no bank is a stamped slip; a pause is a standing warning; the rest stay on
       of({ state: 'setup_needed', requirementsDue: [], inReview: false }),
       0n,
     ),
-    { tone: 'off', text: 'Finish your setup' },
+    { tone: 'off', text: 'Confirm who you are' },
   );
   assert.deepEqual(
     withdrawLamp(of({ state: 'destination_pending', inReview: false }), 0n),
@@ -499,19 +501,19 @@ test('the unsure words are today’s sentence, split at the full stop', () => {
 });
 
 test('the fee line says who pays the transfer fee, and nothing when there is none', () => {
-  // Owner, 12 Nov 2026: users pay it, from the amount.
+  // Owner, 25 Nov 2026: a person pays it, from the amount (a business since 12 Nov 2026).
   assert.equal(
     withdrawFee(ready()),
     'Transfer fee: ₦50, charged by our payment partner. It comes off the amount you withdraw.',
   );
-  // Owner, 18 Nov 2026: a person's withdrawals are free (TipMe pays). The API sends no fee for them.
+  // When TipMe pays (an unused top-up or a fee waiver covers it), the whole amount arrives.
   assert.equal(
     withdrawFee(ready({ feePaidBy: 'tipme', feeMinor: '0' })),
-    'Withdrawals are free: you receive the whole amount.',
+    'TipMe pays the transfer fee on this withdrawal: you receive the whole amount.',
   );
   assert.equal(
     withdrawFee(ready({ feePaidBy: 'tipme' })),
-    'Withdrawals are free: you receive the whole amount.',
+    'TipMe pays the transfer fee on this withdrawal: you receive the whole amount.',
   );
   assert.equal(withdrawFee(ready({ feeMinor: '0' })), null);
   assert.equal(withdrawFee({ state: 'no_destination', inReview: false }), null);
@@ -590,14 +592,15 @@ test('the fee line names its source plainly, never the partner, and a different 
     assert.doesNotMatch(text, /bachs|paystack|flutterwave/i);
 });
 
-test('a person’s ready notice says withdrawals are free, with no fee figure (owner, 18 Nov 2026)', () => {
+test('a ready notice says the whole amount arrives when TipMe pays the fee (top-up or waiver), with no fee figure', () => {
   const view = of(ready({ feePaidBy: 'tipme', feeMinor: '0' }));
   assert.equal(view.canWithdraw, true);
   assert.equal(
     view.notice.body,
-    'You can withdraw ₦1,800 to GTBank ••1234. Withdrawals are free: you receive the whole amount.',
+    'You can withdraw ₦1,800 to GTBank ••1234. TipMe pays the transfer fee on this withdrawal: you receive the whole amount.',
   );
-  assert.doesNotMatch(view.notice.body, /₦50|transfer fee/);
+  // No fee figure, never the partner's name, and never "free" (the next withdrawal may cost ₦50).
+  assert.doesNotMatch(view.notice.body, /₦50|comes off|free|bachs/i);
 });
 
 test('the withdraw screen shows “Free” for the fee when TipMe pays, and no fee-difference note', async () => {
@@ -608,44 +611,6 @@ test('the withdraw screen shows “Free” for the fee when TipMe pays, and no f
   );
   assert.match(src, /figures\.feePaidBy === 'tipme' \? \(\s*'Free'/);
   assert.doesNotMatch(src, /Paid by TipMe/);
-});
-
-test('the 3rd withdrawal of the day says plainly that the transfer fee comes off it', () => {
-  const personal = (over) =>
-    ready({ feePaidBy: 'user', freePerDay: 2, ordinalToday: 3, ...over });
-  assert.equal(
-    withdrawDayNote(personal()),
-    'This is your 3rd withdrawal today, so the ₦50 transfer fee comes off it. Withdrawals are free twice a day.',
-  );
-  assert.match(
-    withdrawDayNote(personal({ ordinalToday: 4 })),
-    /your 4th withdrawal today/,
-  );
-  assert.match(
-    withdrawDayNote(personal({ ordinalToday: 11 })),
-    /your 11th withdrawal/,
-  );
-  assert.match(
-    withdrawDayNote(personal({ ordinalToday: 12 })),
-    /your 12th withdrawal/,
-  );
-  assert.match(
-    withdrawDayNote(personal({ ordinalToday: 23 })),
-    /your 23rd withdrawal/,
-  );
-  // The first two are free: no note. A business has no daily allowance: no note.
-  assert.equal(
-    withdrawDayNote(
-      ready({ feePaidBy: 'tipme', freePerDay: 2, ordinalToday: 2 }),
-    ),
-    null,
-  );
-  assert.equal(
-    withdrawDayNote(ready({ freePerDay: 0, ordinalToday: 1 })),
-    null,
-  );
-  assert.equal(withdrawDayNote(ready()), null);
-  assert.equal(withdrawDayNote({ state: 'no_destination' }), null);
 });
 
 // You collect (owner, 23 Nov 2026; ADR-0016): each tip's share moves to the recipient's own account
@@ -788,4 +753,236 @@ test('a request’s answer reads as its parts: just asked for is on its way', ()
     ['requested', 'processing', 'sent', 'failed'],
   );
   assert.equal(partsView(parts.slice(0, 2)).parts[0].words, 'on its way');
+});
+
+test('the setup card asks to confirm who you are, and links to the partner’s check', () => {
+  const { notice } = of({
+    state: 'setup_needed',
+    requirementsDue: [],
+    onboardingUrl: 'https://partner.example/check',
+    inReview: false,
+  });
+  assert.equal(notice.title, 'Confirm who you are');
+  assert.equal(notice.linkLabel, 'Continue to verify');
+  assert.equal(notice.href, 'https://partner.example/check');
+  assert.match(notice.body, /our payment partner/);
+  assert.match(notice.body, /first withdrawal can then take a few hours/);
+  assert.doesNotMatch(`${notice.title} ${notice.body}`, /bachs|stripe/i);
+  // Without a link from the partner the href falls back to settings, as before.
+  assert.equal(
+    of({ state: 'setup_needed', requirementsDue: [], inReview: false }).notice
+      .href,
+    '/dashboard/settings#payments',
+  );
+});
+
+const row = (state, over = {}) => ({
+  payoutId: `p-${state}`,
+  requestedAt: '2026-11-20T10:00:00.000Z',
+  paidAt: state === 'sent' ? '2026-11-20T12:00:00.000Z' : null,
+  currency: 'NGN',
+  amountMinor: '500000',
+  state,
+  bank: null,
+  parts: null,
+  ...over,
+});
+const FIRST_NOTE =
+  'Your first withdrawal can take a few hours. After that, they’re usually quicker.';
+const FIRST_ROW = 'First withdrawals can take a few hours.';
+
+test('before a first withdrawal is confirmed, the form says it can take a few hours', () => {
+  const q = ready({ feePaidBy: 'tipme' });
+  // Never had one: an empty list, or only ones that failed.
+  assert.equal(firstWithdrawalNote(q, [], null), FIRST_NOTE);
+  assert.equal(firstWithdrawalNote(q, [row('failed')], null), FIRST_NOTE);
+  assert.equal(firstWithdrawalNote(q, [row('processing')], null), FIRST_NOTE);
+  // A second withdrawal: one was paid (or paid and reversed), so no note.
+  assert.equal(firstWithdrawalNote(q, [row('sent')], null), null);
+  assert.equal(firstWithdrawalNote(q, [row('reversed')], null), null);
+  assert.equal(
+    firstWithdrawalNote(
+      q,
+      [
+        row('processing', {
+          parts: [
+            { amountMinor: '1', state: 'sent' },
+            { amountMinor: '1', state: 'processing' },
+          ],
+        }),
+      ],
+      null,
+    ),
+    null,
+  );
+  // The history isn't loaded, or only its first page is and nothing paid is in it: unknown, no note.
+  assert.equal(firstWithdrawalNote(q, null, null), null);
+  assert.equal(firstWithdrawalNote(q, [row('failed')], 'cursor'), null);
+  assert.equal(firstWithdrawalNote(q, [row('sent')], 'cursor'), null);
+  // Only beside a form that can send.
+  assert.equal(
+    firstWithdrawalNote({ state: 'no_destination' }, [], null),
+    null,
+  );
+  assert.equal(firstWithdrawalNote(null, [], null), null);
+});
+
+test('a first withdrawal that is processing says first withdrawals can take a few hours', () => {
+  for (const state of ['requested', 'processing', 'in_review'])
+    assert.equal(
+      firstWithdrawalRowNote(row(state), [row(state)], null),
+      FIRST_ROW,
+      state,
+    );
+  // Not while it is paid, failed or reversed.
+  for (const state of ['sent', 'failed', 'reversed'])
+    assert.equal(firstWithdrawalRowNote(row(state), [row(state)], null), null);
+  // A second one on its way after a paid one: no note.
+  assert.equal(
+    firstWithdrawalRowNote(
+      row('processing'),
+      [row('processing'), row('sent')],
+      null,
+    ),
+    null,
+  );
+  // More pages unread and none paid so far: unknown, no note.
+  assert.equal(
+    firstWithdrawalRowNote(row('processing'), [row('processing')], 'cursor'),
+    null,
+  );
+});
+
+test('the first-withdrawal words are in the shared copy and are shown by the Withdraw screen only', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(
+    new URL('../src/app/dashboard/withdraw/withdraw-view.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.match(src, /firstWithdrawalNote\(/);
+  assert.match(src, /firstWithdrawalRowNote\(/);
+  // A business's Money section doesn't use these.
+  for (const file of ['../src/lib/business/money-state.ts']) {
+    const business = await readFile(new URL(file, import.meta.url), 'utf8');
+    assert.doesNotMatch(business, /firstWithdrawal/);
+  }
+});
+
+// Ruling R6 (profit guards): never a fee the person didn't see. The request says who the quote on
+// screen showed paying the transfer fee; when that changed, the page reloads the quote, shows the new
+// fee and asks again.
+test('the request sends who the quote showed paying the fee', () => {
+  assert.deepEqual(
+    withdrawRequestBody(500_000n, withdrawSummary(ready(), 500_000n)),
+    { amountMinor: '500000', feePaidBy: 'user' },
+  );
+  assert.deepEqual(
+    withdrawRequestBody(
+      500_000n,
+      withdrawSummary(ready({ feePaidBy: 'tipme' }), 500_000n),
+    ),
+    { amountMinor: '500000', feePaidBy: 'tipme' },
+  );
+  // No figures on screen: the amount alone, decided by the server as before.
+  assert.deepEqual(withdrawRequestBody(500_000n, null), {
+    amountMinor: '500000',
+  });
+});
+
+test('a changed fee says so at the amount, reloads the quote, and the new fee shows', () => {
+  assert.deepEqual(withdrawRefusal('WITHDRAWAL_FEE_CHANGED'), {
+    message:
+      'The transfer fee changed. Check the new amount and confirm again.',
+    reload: true,
+  });
+  // Nothing was recorded: it is not an unsure answer, and the fee below fits the same rule.
+  assert.equal(withdrawUnsure('WITHDRAWAL_FEE_CHANGED'), null);
+  assert.equal(withdrawUnsure('WITHDRAWAL_BELOW_FEE'), null);
+  // The reloaded quote: the top-up was used up, so the person now pays the ₦50.
+  const fresh = ready({ withdrawableMinor: '500000' });
+  assert.deepEqual(withdrawSummary(fresh, 500_000n), {
+    feeMinor: 5000n,
+    feePaidBy: 'user',
+    receiveMinor: 495_000n,
+  });
+  assert.equal(
+    withdrawFee(fresh),
+    'Transfer fee: ₦50, charged by our payment partner. It comes off the amount you withdraw.',
+  );
+});
+
+test('both withdraw screens send the quoted payer with the amount', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const path of [
+    '../src/app/dashboard/withdraw/withdraw-view.tsx',
+    '../src/app/dashboard/business/sections/money.tsx',
+  ]) {
+    const src = await readFile(new URL(path, import.meta.url), 'utf8');
+    assert.match(src, /body: withdrawRequestBody\(amount, (figures|summary)\)/);
+    assert.doesNotMatch(src, /body: \{ amountMinor: String\(amount\) \}/);
+  }
+});
+
+// Ruling R6 with a split account: an unused top-up is held at one provider only, so who pays depends
+// on which provider carries the amount typed. The quote lists each provider's cap, fee and payer;
+// the summary decides for the amount exactly as the request splits it, so the payer sent is the one
+// the request decides and a confirm never loops on WITHDRAWAL_FEE_CHANGED.
+test('the summary decides the fee for the amount typed from the provider that carries it', () => {
+  const split = ready({
+    withdrawableMinor: '2800000',
+    ledgerMinor: '2800000',
+    providerMinor: '2800000',
+    capsMinor: ['800000', '2000000'],
+    // Overall (the whole balance, mostly from the second provider): the person pays.
+    feePaidBy: 'user',
+    feeMinor: '5000',
+    feeParts: [
+      { capMinor: '800000', feeMinor: '0', feePaidBy: 'tipme' },
+      { capMinor: '2000000', feeMinor: '5000', feePaidBy: 'user' },
+    ],
+  });
+  // ₦5,000 fits the first provider, where the top-up is: TipMe pays, the whole amount arrives.
+  assert.deepEqual(withdrawSummary(split, 500_000n), {
+    feeMinor: 0n,
+    feePaidBy: 'tipme',
+    receiveMinor: 500_000n,
+  });
+  assert.deepEqual(
+    withdrawRequestBody(500_000n, withdrawSummary(split, 500_000n)),
+    { amountMinor: '500000', feePaidBy: 'tipme' },
+  );
+  // ₦15,000 goes from the second alone: the ₦50 comes off.
+  assert.deepEqual(withdrawSummary(split, 1_500_000n), {
+    feeMinor: 5000n,
+    feePaidBy: 'user',
+    receiveMinor: 1_495_000n,
+  });
+  // The fee line follows the amount typed when there is one.
+  assert.equal(
+    withdrawFee(split, 500_000n),
+    'TipMe pays the transfer fee on this withdrawal: you receive the whole amount.',
+  );
+  assert.match(withdrawFee(split, 1_500_000n), /^Transfer fee: ₦50/);
+  assert.match(withdrawFee(split), /^Transfer fee: ₦50/);
+  // A quote without the parts (an older API): the overall answer, as before.
+  const { feeParts, ...older } = split;
+  assert.equal(feeParts.length, 2);
+  assert.equal(withdrawSummary(older, 500_000n).feePaidBy, 'user');
+});
+
+test('the fee copy comes from the shared copy, with the fee from its constant', async () => {
+  const { WITHDRAW_FEE_COPY } = await import('@tipme/contracts/copy');
+  assert.equal(
+    withdrawRefusal('WITHDRAWAL_FEE_CHANGED').message,
+    WITHDRAW_FEE_COPY.changed,
+  );
+  assert.equal(
+    withdrawRefusal('WITHDRAWAL_BELOW_FEE').message,
+    WITHDRAW_FEE_COPY.belowFee('₦50'),
+  );
+  assert.equal(
+    withdrawFee(ready({ feePaidBy: 'tipme' })),
+    WITHDRAW_FEE_COPY.tipmePays,
+  );
+  assert.equal(withdrawFee(ready()), WITHDRAW_FEE_COPY.line('₦50'));
 });

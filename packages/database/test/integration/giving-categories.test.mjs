@@ -784,7 +784,7 @@ test('giving categories', async (t) => {
   );
 
   await t.test(
-    'a slug row always belongs to its category\u2019s own organisation, at add and at update (no key checks it since 0131)',
+    'a slug row always belongs to its category\u2019s own organisation, at add and at update (no key checks it since 0132)',
     async () => {
       const id = await setUp();
       await assert.rejects(
