@@ -7,6 +7,7 @@ import {
   addVerificationDocument,
   approveRequest,
   ensureOwnerRole,
+  givingRequiredDocuments,
   givingSettingsInForce,
   mailSealing,
   openGivingDocument,
@@ -178,15 +179,18 @@ test('giving verification and staff review', async (t) => {
     );
 
   await t.test(
-    'the settings in force: the coded defaults with no rows, then the latest row in force (G-R7)',
+    'the settings in force: the coded defaults with no rows, then the latest row in force (G-R7, G-R41)',
     async () => {
       await database.fresh();
       await q(`DELETE FROM giving_settings`).catch(() => undefined);
       assert.deepEqual(await givingSettingsInForce(db), {
         graceDays: 14,
         maxGiftMinor: null,
-        requiredDocuments: ['registration_certificate', 'proof_of_authority'],
       });
+      assert.deepEqual(await givingRequiredDocuments(db), [
+        'registration_certificate',
+        'proof_of_authority',
+      ]);
       await q(
         `INSERT INTO giving_settings (id, grace_days, max_gift_minor, required_documents, effective_from, reason)
          VALUES (gen_random_uuid(), 20, 50000000, '{registration_certificate}', now() - interval '1 day', 'Test row in force'),
@@ -195,16 +199,18 @@ test('giving verification and staff review', async (t) => {
       assert.deepEqual(await givingSettingsInForce(db), {
         graceDays: 20,
         maxGiftMinor: 50_000_000n,
-        requiredDocuments: ['registration_certificate'],
       });
-      assert.deepEqual(
-        await givingSettingsInForce(db, new Date(Date.now() + 2 * 86_400_000)),
-        {
-          graceDays: 30,
-          maxGiftMinor: null,
-          requiredDocuments: ['proof_of_authority'],
-        },
-      );
+      assert.deepEqual(await givingRequiredDocuments(db), [
+        'registration_certificate',
+      ]);
+      const later = new Date(Date.now() + 2 * 86_400_000);
+      assert.deepEqual(await givingSettingsInForce(db, later), {
+        graceDays: 30,
+        maxGiftMinor: null,
+      });
+      assert.deepEqual(await givingRequiredDocuments(db, later), [
+        'proof_of_authority',
+      ]);
     },
   );
 

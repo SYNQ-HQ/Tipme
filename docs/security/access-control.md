@@ -67,7 +67,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `collect.view` | GET `/v1/ops/collect/disputes`<br>GET `/v1/ops/collect/disputes/{id}`<br>GET `/v1/ops/collect/held`<br>GET `/v1/ops/collect/reserve`<br>GET `/v1/ops/collect/same-bank`<br>GET `/v1/ops/collect/transfers`<br>GET `/v1/ops/collect/unclaimed` |
 | `email.export` | GET `/v1/ops/email/export.csv`<br>GET `/v1/ops/email/messages`<br>GET `/v1/ops/email/series`<br>GET `/v1/ops/email/summary` |
 | `email.read` | GET `/v1/ops/email/messages`<br>GET `/v1/ops/email/messages/{id}/content`<br>GET `/v1/ops/email/messages/{id}/timeline`<br>GET `/v1/ops/email/series`<br>GET `/v1/ops/email/summary` |
-| `fees.manage` | GET `/v1/ops/collect-settings`<br>POST `/v1/ops/collect-settings`<br>POST `/v1/ops/pages/{profileId}/fee`<br>POST `/v1/ops/pages/{profileId}/fee-free`<br>GET `/v1/ops/pages/{profileId}/pricing`<br>GET `/v1/ops/plan-fees`<br>POST `/v1/ops/plan-fees` |
+| `fees.manage` | GET `/v1/ops/collect-settings`<br>POST `/v1/ops/collect-settings`<br>GET `/v1/ops/giving/settings`<br>POST `/v1/ops/giving/settings`<br>POST `/v1/ops/pages/{profileId}/fee`<br>POST `/v1/ops/pages/{profileId}/fee-free`<br>GET `/v1/ops/pages/{profileId}/pricing`<br>GET `/v1/ops/plan-fees`<br>POST `/v1/ops/plan-fees` |
 | `giving.manage` | POST `/v1/ops/giving/organisations/{id}/request-more`<br>POST `/v1/ops/giving/organisations/{id}/restore`<br>POST `/v1/ops/giving/organisations/{id}/suspend`<br>POST `/v1/ops/giving/organisations/{id}/verify` |
 | `issues.resolve` | POST `/v1/ops/business-notes/{tipId}/review`<br>POST `/v1/ops/issues/{id}/resolve` |
 | `issues.view` | GET `/v1/ops/database-budget`<br>GET `/v1/ops/email/messages`<br>GET `/v1/ops/email/series`<br>GET `/v1/ops/email/summary`<br>GET `/v1/ops/issues`<br>GET `/v1/ops/issues/{id}`<br>POST `/v1/ops/issues/{id}/notes`<br>GET `/v1/ops/providers/mail`<br>POST `/v1/ops/providers/tests/confirm`<br>GET `/v1/ops/split-accounts`<br>POST `/v1/ops/split-accounts/read` |
@@ -82,7 +82,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `providers.manage` | GET `/v1/ops/providers/mail`<br>POST `/v1/ops/providers/mail/{provider}/health/clear`<br>POST `/v1/ops/providers/mail/{provider}/test`<br>POST `/v1/ops/providers/mail/active`<br>POST `/v1/ops/providers/mail/failover`<br>POST `/v1/ops/providers/overrides`<br>POST `/v1/ops/providers/overrides/remove`<br>GET `/v1/ops/providers/payments/retire`<br>POST `/v1/ops/providers/suppressions/remove`<br>POST `/v1/ops/providers/tests/confirm` |
 | `recoveries.cancel` | POST `/v1/ops/users/{userId}/cancel-recovery` |
 | `recoveries.manage` | POST `/v1/ops/accounts/{userId}/email-recovery`<br>POST `/v1/ops/accounts/{userId}/end-sessions`<br>POST `/v1/ops/collect/name` |
-| `search.view` | GET `/v1/ops/businesses`<br>GET `/v1/ops/businesses/{id}`<br>GET `/v1/ops/businesses/{id}/logo`<br>GET `/v1/ops/giving/organisations/{id}`<br>GET `/v1/ops/giving/verifications`<br>GET `/v1/ops/search`<br>GET `/v1/ops/users` |
+| `search.view` | GET `/v1/ops/businesses`<br>GET `/v1/ops/businesses/{id}`<br>GET `/v1/ops/businesses/{id}/logo`<br>GET `/v1/ops/giving/gifts`<br>GET `/v1/ops/giving/organisations`<br>GET `/v1/ops/giving/organisations/{id}`<br>GET `/v1/ops/giving/overview`<br>GET `/v1/ops/giving/verifications`<br>GET `/v1/ops/search`<br>GET `/v1/ops/users` |
 | `staff.manage` | GET `/v1/ops/staff`<br>POST `/v1/ops/staff`<br>GET `/v1/ops/staff/{userId}/access`<br>PUT `/v1/ops/staff/{userId}/access`<br>POST `/v1/ops/staff/{userId}/remove`<br>POST `/v1/ops/staff/{userId}/resend-invitation`<br>POST `/v1/ops/staff/{userId}/reset-authenticator`<br>PUT `/v1/ops/staff/{userId}/role`<br>GET `/v1/ops/staff/roles`<br>POST `/v1/ops/staff/roles`<br>PATCH `/v1/ops/staff/roles/{roleId}`<br>POST `/v1/ops/staff/roles/{roleId}/delete`<br>POST `/v1/ops/staff/roles/{roleId}/impact` |
 | `switches.manage` | GET `/v1/ops/switches`<br>POST `/v1/ops/switches/{key}`<br>POST `/v1/ops/switches/display/{key}` |
 | `usernames.manage` | GET `/v1/ops/usernames`<br>POST `/v1/ops/usernames`<br>POST `/v1/ops/usernames/{name}/assign`<br>POST `/v1/ops/usernames/{name}/handover-link`<br>POST `/v1/ops/usernames/{name}/handover-link/cancel`<br>POST `/v1/ops/usernames/{name}/release`<br>POST `/v1/ops/usernames/{name}/take-back`<br>GET `/v1/ops/usernames/check/{name}`<br>POST `/v1/ops/usernames/handover-accounts`<br>POST `/v1/ops/usernames/take-backs/{id}/cancel` |
@@ -457,6 +457,8 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/ops/email/summary` | `issues.view,email.read,email.export` | n/a (read) | – | – |
 | GET | `/v1/ops/giving-pro-price` | `pro.price` | n/a (read) | `ops_read` | – |
 | POST | `/v1/ops/giving-pro-price` | `pro.price` | yes | `ops_request` | – |
+| GET | `/v1/ops/giving/gifts` | `search.view` | n/a (read) | `ops_read` | – |
+| GET | `/v1/ops/giving/organisations` | `search.view` | n/a (read) | – | – |
 | GET | `/v1/ops/giving/organisations/{id}` | `search.view` | n/a (read) | – | – |
 | POST | `/v1/ops/giving/organisations/{id}/documents/{docId}/open` | `private.view` | yes | – | – |
 | POST | `/v1/ops/giving/organisations/{id}/request-more` | `giving.manage` | yes | – | – |
@@ -464,6 +466,9 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/ops/giving/organisations/{id}/reveal` | `private.view` | yes | – | – |
 | POST | `/v1/ops/giving/organisations/{id}/suspend` | `giving.manage` | yes | – | – |
 | POST | `/v1/ops/giving/organisations/{id}/verify` | `giving.manage` | yes | `ops_request` | – |
+| GET | `/v1/ops/giving/overview` | `search.view` | n/a (read) | – | – |
+| GET | `/v1/ops/giving/settings` | `fees.manage` | n/a (read) | `ops_read` | – |
+| POST | `/v1/ops/giving/settings` | `fees.manage` | yes | `ops_request` | – |
 | GET | `/v1/ops/giving/verifications` | `search.view` | n/a (read) | – | – |
 | GET | `/v1/ops/issues` | `issues.view` | n/a (read) | – | – |
 | GET | `/v1/ops/issues/{id}` | `issues.view` | n/a (read) | – | – |

@@ -94,7 +94,12 @@ const call = async (method, path, cookie, body) => {
   } catch {
     json = null;
   }
-  return { status: response.status, body: json, text };
+  return {
+    status: response.status,
+    body: json,
+    text,
+    headers: Object.fromEntries(response.headers),
+  };
 };
 const upload = (id, kind, type, bytes, cookie = ada.cookie) =>
   fetch(
@@ -604,6 +609,216 @@ test('fix round 1 (M4): a streamed upload with no length is refused past 5 MB', 
   );
 });
 
+// ---- Task 16: the ops screens' routes (ruling G-R41: no document review) ----
+
+test('Task 16: the organisations list and overview are search.view, masked, filtered by status', async () => {
+  const org = await sent();
+  const outsider = await staffWith(['issues.view']);
+  const reader = await staffWith(['search.view']);
+  for (const path of [
+    '/v1/ops/giving/organisations?status=pending',
+    '/v1/ops/giving/overview',
+  ])
+    assert.equal((await call('GET', path, outsider.cookie)).status, 403, path);
+  const list = await call(
+    'GET',
+    '/v1/ops/giving/organisations?status=pending',
+    reader.cookie,
+  );
+  assert.equal(list.status, 200, list.text);
+  const row = list.body.data.find((r) => r.id === org.id);
+  assert.ok(row);
+  assert.equal(row.status, 'pending');
+  assert.equal(row.verification, 'submitted');
+  assert.ok(!list.text.includes('contact.person@example.com'));
+  assert.equal(
+    (
+      await call(
+        'GET',
+        '/v1/ops/giving/organisations?status=verified',
+        reader.cookie,
+      )
+    ).body.data.some((r) => r.id === org.id),
+    false,
+  );
+  assert.equal(
+    (
+      await call(
+        'GET',
+        '/v1/ops/giving/organisations?status=nope',
+        reader.cookie,
+      )
+    ).status,
+    400,
+  );
+  const overview = await call('GET', '/v1/ops/giving/overview', reader.cookie);
+  assert.equal(overview.status, 200);
+  assert.ok(overview.body.data.pending >= 1);
+  assert.ok(overview.body.data.waiting >= 1);
+});
+
+test('Task 16: a gift by reference is search.view and never answers the full email, name or note', async () => {
+  const org = await registered();
+  const [category] = await q(
+    `SELECT id FROM giving_categories WHERE organisation_id = $1 AND slug = 'offering'`,
+    [org.id],
+  );
+  await q(
+    `INSERT INTO giving_gifts (id, organisation_id, category_id, reference, amount_minor, currency, status,
+       verified_at, method, source, giver_name, note, purpose_note, receipt_email_sealed,
+       receipt_email_hint, share_contact, provider, idempotency_key)
+     VALUES (gen_random_uuid(), $1, $2, 'TMG-ABCD-EFGH', 500000, 'NGN', 'successful', now(), 'card',
+       'link', 'Example Giver Name', 'Example private note', 'Example purpose', 'example-sealed-value',
+       'g•••@example.com', true, 'mock', gen_random_uuid()::text)
+     ON CONFLICT (reference) DO NOTHING`,
+    [org.id, category.id],
+  );
+  const outsider = await staffWith(['issues.view']);
+  const reader = await staffWith(['search.view']);
+  const path = '/v1/ops/giving/gifts?reference=tmg-abcd-efgh';
+  assert.equal((await call('GET', path, outsider.cookie)).status, 403);
+  const found = await call('GET', path, reader.cookie);
+  assert.equal(found.status, 200, found.text);
+  assert.equal(found.body.data.reference, 'TMG-ABCD-EFGH');
+  assert.equal(found.body.data.amountMinor, '500000');
+  assert.equal(found.body.data.category, 'Offering');
+  assert.equal(found.body.data.emailHint, 'g•••@example.com');
+  assert.match(found.headers['cache-control'], /no-store/);
+  for (const secret of [
+    'Example Giver Name',
+    'Example private note',
+    'Example purpose',
+    'example-sealed-value',
+    'giver',
+  ])
+    assert.ok(!found.text.includes(secret), secret);
+  const missing = await call(
+    'GET',
+    '/v1/ops/giving/gifts?reference=TMG-ZZZZ-ZZZZ',
+    reader.cookie,
+  );
+  assert.equal(missing.status, 200);
+  assert.equal(missing.body.data, null);
+  for (const bad of ['', 'TMG-ABCD', 'TMG-ABCD-EFGI', 'x'.repeat(200)])
+    assert.equal(
+      (
+        await call(
+          'GET',
+          `/v1/ops/giving/gifts?reference=${encodeURIComponent(bad)}`,
+          reader.cookie,
+        )
+      ).status,
+      400,
+      bad,
+    );
+});
+
+test('Task 16: the settings read is fees.manage without a fresh code; a change needs a fresh code and a reason, and is audited', async () => {
+  // giving_settings is append-only; nothing earlier in this file writes it.
+  const searcher = await staffWith(['search.view', 'giving.manage']);
+  const fees = await staffWith(['fees.manage']);
+  assert.equal(
+    (await call('GET', '/v1/ops/giving/settings', searcher.cookie)).status,
+    403,
+  );
+  assert.equal(
+    (
+      await call('POST', '/v1/ops/giving/settings', searcher.cookie, {
+        reason: REASON,
+        graceDays: 20,
+        maxGiftMinor: null,
+      })
+    ).status,
+    403,
+  );
+  // Reading needs no fresh code (OPS_FRESH_CODE_EXEMPT); changing does.
+  await q(
+    `UPDATE ops_sessions SET last_totp_at = now() - interval '1 hour' WHERE user_id = $1`,
+    [fees.id],
+  );
+  const read = await call('GET', '/v1/ops/giving/settings', fees.cookie);
+  assert.equal(read.status, 200, read.text);
+  assert.deepEqual(read.body.data.current, {
+    graceDays: 14,
+    maxGiftMinor: null,
+    effectiveFrom: null,
+  });
+  assert.equal(read.body.data.minGiftMinor, '200000');
+  assert.deepEqual(read.body.data.history, []);
+  assert.equal('requiredDocuments' in read.body.data.current, false);
+  const change = {
+    reason: REASON,
+    graceDays: 21,
+    maxGiftMinor: '50000000',
+  };
+  const stale = await call(
+    'POST',
+    '/v1/ops/giving/settings',
+    fees.cookie,
+    change,
+  );
+  assert.equal(stale.status, 403);
+  assert.equal(stale.body.error.code, 'FRESH_CODE_REQUIRED');
+  await q(`UPDATE ops_sessions SET last_totp_at = now() WHERE user_id = $1`, [
+    fees.id,
+  ]);
+  for (const bad of [
+    { ...change, reason: 'short' },
+    { graceDays: 21, maxGiftMinor: null },
+    { ...change, graceDays: 0 },
+    { ...change, graceDays: 61 },
+    { ...change, maxGiftMinor: 50_000_000 },
+    { ...change, requiredDocuments: ['registration_certificate'] },
+  ])
+    assert.equal(
+      (await call('POST', '/v1/ops/giving/settings', fees.cookie, bad)).status,
+      400,
+      JSON.stringify(bad),
+    );
+  const below = await call('POST', '/v1/ops/giving/settings', fees.cookie, {
+    ...change,
+    maxGiftMinor: '100000',
+  });
+  assert.equal(below.status, 400);
+  assert.deepEqual(below.body.error.fields, ['maxGiftMinor']);
+  assert.equal(
+    (await q(`SELECT count(*)::int AS n FROM giving_settings`))[0].n,
+    0,
+  );
+  const saved = await call(
+    'POST',
+    '/v1/ops/giving/settings',
+    fees.cookie,
+    change,
+  );
+  assert.equal(saved.status, 200, saved.text);
+  assert.equal(saved.body.data.current.graceDays, 21);
+  assert.equal(saved.body.data.current.maxGiftMinor, '50000000');
+  assert.ok(saved.body.data.current.effectiveFrom);
+  assert.equal(saved.body.data.history.length, 1);
+  assert.equal(saved.body.data.history[0].setBy, fees.id);
+  assert.equal(saved.body.data.history[0].reason, REASON);
+  assert.deepEqual(
+    await q(
+      `SELECT staff_user_id, permission, reason FROM audit_events WHERE action = 'giving_settings.change'`,
+    ),
+    [{ staff_user_id: fees.id, permission: 'fees.manage', reason: REASON }],
+  );
+  // The public page reads the largest gift from the settings in force.
+  const org = await registered();
+  await q(
+    `UPDATE giving_organisations SET status = 'verified', verified_at = now() WHERE id = $1`,
+    [org.id],
+  );
+  const [{ slug }] = await q(
+    `SELECT slug FROM giving_organisations WHERE id = $1`,
+    [org.id],
+  );
+  const page = await call('GET', `/v1/give/${slug}`, '');
+  assert.equal(page.status, 200, page.text);
+  assert.equal(page.body.data.maxMinor, '50000000');
+});
+
 test('with giving off, the ops and verification routes answer as an unknown path', async () => {
   const org = await registered();
   const reader = await staffWith();
@@ -613,6 +828,11 @@ test('with giving off, the ops and verification routes answer as an unknown path
       ['GET', '/v1/ops/giving/verifications', reader.cookie],
       ['GET', `/v1/ops/giving/organisations/${org.id}`, reader.cookie],
       ['POST', `/v1/ops/giving/organisations/${org.id}/verify`, reader.cookie],
+      ['GET', '/v1/ops/giving/organisations', reader.cookie],
+      ['GET', '/v1/ops/giving/overview', reader.cookie],
+      ['GET', '/v1/ops/giving/gifts?reference=TMG-ABCD-EFGH', reader.cookie],
+      ['GET', '/v1/ops/giving/settings', reader.cookie],
+      ['POST', '/v1/ops/giving/settings', reader.cookie],
       ['GET', `/v1/me/giving/organisations/${org.id}/verification`, ada.cookie],
       [
         'POST',

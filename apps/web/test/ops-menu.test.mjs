@@ -328,3 +328,26 @@ test('Giving Pro price shows for pro.price only while the giving feature is on',
     !links(['search.view'], { giving: true }).includes('/ops/giving/pro-price'),
   );
 });
+
+// TipMe Giving, Task 16: one "Giving" entry (overview, verifications, gifts, settings as tabs) for
+// search.view, while the giving feature is on; its pages sit under it.
+test('Giving shows for search.view only while the giving feature is on', () => {
+  const links = (permissions, features) =>
+    opsMenu(permissions, features).map((link) => link.href);
+  assert.ok(!links(['search.view']).includes('/ops/giving'));
+  assert.ok(links(['search.view'], { giving: true }).includes('/ops/giving'));
+  assert.ok(!links(['fees.manage'], { giving: true }).includes('/ops/giving'));
+  const menu = opsMenu(['search.view', 'pro.price'], { giving: true });
+  assert.equal(
+    opsMenuCurrent(menu, '/ops/giving/settings')?.href,
+    '/ops/giving',
+  );
+  assert.equal(
+    opsMenuCurrent(menu, '/ops/giving/organisations/x')?.href,
+    '/ops/giving',
+  );
+  assert.equal(
+    opsMenuCurrent(menu, '/ops/giving/pro-price')?.href,
+    '/ops/giving/pro-price',
+  );
+});

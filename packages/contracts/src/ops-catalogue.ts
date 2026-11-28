@@ -315,6 +315,13 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     reason:
       'The You collect limits and their history: amounts, days, reasons and staff ids, nobody’s private details.',
   },
+  // TipMe Giving (Task 16): the grace days and the largest gift, read on every visit.
+  'OpsGivingController.settings': {
+    verb: 'GET',
+    permission: 'fees.manage',
+    reason:
+      'The Giving grace days and largest gift and their history: days, amounts, reasons and staff ids, nobody’s private details.',
+  },
   'OpsSwitchesController.list': {
     verb: 'GET',
     permission: 'switches.manage',
@@ -326,6 +333,13 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     permission: 'pro.price',
     reason:
       'The Business Pro price and its history: amounts, reasons and staff ids, nobody’s private details.',
+  },
+  // TipMe Giving (Task 13; entry added in Task 16, the gating test found it missing).
+  'OpsGivingProPriceController.state': {
+    verb: 'GET',
+    permission: 'pro.price',
+    reason:
+      'The Giving Pro price and its history: amounts, reasons and staff ids, nobody’s private details.',
   },
   'OpsPagesController.pro': {
     verb: 'GET',

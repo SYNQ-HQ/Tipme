@@ -1,12 +1,19 @@
-import type {
-  GivingDocumentType,
-  GivingVerificationView,
-  OpsGivingContact,
-  GivingOrganisationStatus,
-  GivingOrgType,
-  GivingRole,
-  OpsGivingOrganisationDetail,
-  OpsGivingQueueRow,
+import {
+  GIFT_REFERENCE_PATTERN,
+  type GiftStatus,
+  type GivingDocumentType,
+  type GivingVerificationState,
+  type GivingVerificationView,
+  type OpsGiftRow,
+  type OpsGivingContact,
+  type GivingOrganisationStatus,
+  type GivingOrgType,
+  type GivingRole,
+  type OpsGivingListQuery,
+  type OpsGivingOrganisationDetail,
+  type OpsGivingOrganisationRow,
+  type OpsGivingOverview,
+  type OpsGivingQueueRow,
 } from '@tipme/contracts';
 import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
@@ -706,4 +713,154 @@ export function revealGivingContact(
       };
     }),
   );
+}
+
+// ---- Task 16: the staff screens' reads (spec §6.7, ruling G-R41) ----
+
+const LIST_LIMIT = 100;
+const likeOf = (text: string) =>
+  `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+type OrganisationRowSql = {
+  id: string;
+  slug: string;
+  name: string;
+  type: GivingOrgType;
+  status: GivingOrganisationStatus;
+  plan: 'free' | 'pro';
+  created_at: Date | string;
+  contact_email: string;
+  branches: number;
+  verification: string | null;
+  submitted_at: Date | string | null;
+};
+
+/**
+ * Every organisation, newest first, contacts masked (as `listOpsBusinesses`). `q` matches the name
+ * or slug only, never a contact. The verification is the open submission's state (or the approved
+ * one's, once verified), `not_started` with none.
+ */
+export function listOpsGivingOrganisations(
+  db: Database,
+  query: OpsGivingListQuery,
+): Promise<OpsGivingOrganisationRow[]> {
+  return guarded(async () => {
+    const conditions = [sql`TRUE`];
+    if (query.status) conditions.push(sql`o.status = ${query.status}`);
+    if (query.q) {
+      const like = likeOf(query.q.toLowerCase());
+      conditions.push(sql`(lower(o.name) LIKE ${like} OR o.slug LIKE ${like})`);
+    }
+    const result = await db.execute<OrganisationRowSql>(sql`
+      SELECT o.id, o.slug, o.name, o.type, o.status, o.plan, o.created_at, o.contact_email,
+             (SELECT count(*)::int FROM giving_branches b
+               WHERE b.organisation_id = o.id AND b.closed_at IS NULL) AS branches,
+             v.state AS verification, v.submitted_at
+        FROM giving_organisations o
+        LEFT JOIN LATERAL (
+          SELECT state, CASE WHEN state = 'submitted' THEN submitted_at END AS submitted_at
+            FROM giving_verifications
+           WHERE organisation_id = o.id
+           ORDER BY (state <> 'approved') DESC, decided_at DESC NULLS FIRST
+           LIMIT 1) v ON TRUE
+       WHERE ${sql.join(conditions, sql` AND `)}
+       ORDER BY o.created_at DESC, o.id
+       LIMIT ${LIST_LIMIT}`);
+    return result.rows.map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      name: row.name,
+      type: row.type,
+      status: row.status,
+      plan: row.plan,
+      createdAt: iso(row.created_at),
+      contactEmailMasked: maskEmail(row.contact_email),
+      branches: Number(row.branches),
+      verification: (row.verification ??
+        'not_started') as GivingVerificationState,
+      submittedAt: row.submitted_at ? iso(row.submitted_at) : null,
+    }));
+  });
+}
+
+/** The Giving overview's counts: organisations by status, and submissions waiting on staff. */
+export function opsGivingOverview(db: Database): Promise<OpsGivingOverview> {
+  return guarded(async () => {
+    const result = await db.execute<{
+      pending: number;
+      verified: number;
+      suspended: number;
+      waiting: number;
+    }>(sql`
+      SELECT count(*) FILTER (WHERE status = 'pending')::int AS pending,
+             count(*) FILTER (WHERE status = 'verified')::int AS verified,
+             count(*) FILTER (WHERE status = 'suspended')::int AS suspended,
+             (SELECT count(*)::int FROM giving_verifications WHERE state = 'submitted') AS waiting
+        FROM giving_organisations`);
+    const row = result.rows[0];
+    return {
+      pending: Number(row?.pending ?? 0),
+      verified: Number(row?.verified ?? 0),
+      suspended: Number(row?.suspended ?? 0),
+      waiting: Number(row?.waiting ?? 0),
+    };
+  });
+}
+
+type GiftSql = {
+  reference: string;
+  organisation_id: string;
+  organisation_slug: string;
+  organisation_name: string;
+  branch: string | null;
+  category: string;
+  amount_minor: string;
+  status: GiftStatus;
+  method: 'card' | 'bank_transfer' | null;
+  created_at: Date | string;
+  verified_at: Date | string | null;
+  receipt_email_hint: string | null;
+};
+
+/**
+ * One gift by its whole reference, for support (§8). It never reads the giver's name, note,
+ * purpose or sealed email: only the masked hint stored with the gift. Null when none matches.
+ */
+export function opsGiftByReference(
+  db: Database,
+  reference: string,
+): Promise<OpsGiftRow | null> {
+  return guarded(async () => {
+    const wanted = reference.trim().toUpperCase();
+    if (!GIFT_REFERENCE_PATTERN.test(wanted)) return null;
+    const result = await db.execute<GiftSql>(sql`
+      SELECT g.reference, o.id AS organisation_id, o.slug AS organisation_slug,
+             o.name AS organisation_name, b.name AS branch, c.name AS category,
+             g.amount_minor::text AS amount_minor, g.status, g.method, g.created_at, g.verified_at,
+             g.receipt_email_hint
+        FROM giving_gifts g
+        JOIN giving_organisations o ON o.id = g.organisation_id
+        JOIN giving_categories c ON c.id = g.category_id
+        LEFT JOIN giving_branches b ON b.id = g.branch_id
+       WHERE g.reference = ${wanted}`);
+    const row = result.rows[0];
+    if (!row) return null;
+    return {
+      reference: row.reference,
+      organisation: {
+        id: row.organisation_id,
+        slug: row.organisation_slug,
+        name: row.organisation_name,
+      },
+      branch: row.branch,
+      category: row.category,
+      amountMinor: String(row.amount_minor),
+      currency: 'NGN',
+      status: row.status,
+      method: row.method,
+      createdAt: iso(row.created_at),
+      verifiedAt: row.verified_at ? iso(row.verified_at) : null,
+      emailHint: row.receipt_email_hint,
+    };
+  });
 }

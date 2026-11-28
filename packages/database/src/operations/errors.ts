@@ -164,6 +164,8 @@ export type OperationErrorCode =
   | 'GIVING_BRANCH_NOT_FOUND'
   // Task 13: Giving Pro has no price yet (O3).
   | 'GIVING_PRO_NOT_FOR_SALE'
+  // Task 16: the largest gift staff set is under the platform minimum or not whole naira (400).
+  | 'GIVING_MAX_GIFT_INVALID'
   | 'OWNER_REQUIRED'
   | 'INVITATION_INVALID'
   | 'INVITATIONS_BLOCKED'

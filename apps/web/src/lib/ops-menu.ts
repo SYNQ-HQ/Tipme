@@ -104,6 +104,15 @@ const LINKS: {
     feature: 'business',
   },
   {
+    // TipMe Giving (Task 16): organisations, verification, the gift lookup and the settings, as tabs
+    // of one entry, while Giving is on.
+    href: '/ops/giving',
+    label: 'Giving',
+    group: 'Work',
+    needs: ['search.view'],
+    feature: 'giving',
+  },
+  {
     href: '/ops/visibility',
     label: 'Visibility',
     group: 'Numbers',

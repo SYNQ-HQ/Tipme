@@ -621,6 +621,12 @@ const operationErrors: Partial<
   },
   GIVING_NOT_WAITING: { status: 409, code: 'GIVING_NOT_WAITING' },
   GIVING_NOT_VERIFIED: { status: 409, code: 'GIVING_NOT_VERIFIED' },
+  // Task 16: the Giving settings' largest gift (ops), under the minimum or not whole naira.
+  GIVING_MAX_GIFT_INVALID: {
+    status: 400,
+    code: 'VALIDATION_FAILED',
+    fields: ['maxGiftMinor'],
+  },
   // Task 6: categories.
   GIVING_CATEGORY_LIMIT: { status: 409, code: 'GIVING_CATEGORY_LIMIT' },
   GIVING_CATEGORY_HAS_GIFTS: { status: 409, code: 'GIVING_CATEGORY_HAS_GIFTS' },

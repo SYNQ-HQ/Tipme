@@ -18,7 +18,7 @@ import {
 } from '../schema.js';
 import { givingAdminOf } from './giving-access.js';
 import { recordGivingAudit } from './giving-audit.js';
-import { givingSettingsInForce } from './giving-settings.js';
+import { givingRequiredDocuments } from './giving-settings.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { removeObjects } from './page-images.js';
@@ -125,7 +125,7 @@ export async function verificationViewOf(
     .where(eq(givingVerifications.organisationId, organisationId))
     .orderBy(sql`${givingVerifications.decidedAt} DESC NULLS FIRST`);
   const row = rows.find((r) => r.state !== 'approved') ?? rows[0] ?? null;
-  const { requiredDocuments } = await givingSettingsInForce(db, now);
+  const requiredDocuments = await givingRequiredDocuments(db, now);
   const documents = row ? await documentsOf(db, row.id) : [];
   const has = new Set(documents.map((doc) => doc.kind));
   return {
@@ -268,7 +268,7 @@ export function submitVerification(
         throw new OperationError('GIVING_VERIFICATION_CLOSED');
       const row = await openRow(tx, organisationId);
       if (row?.state === 'submitted') return;
-      const { requiredDocuments } = await givingSettingsInForce(tx, now);
+      const requiredDocuments = await givingRequiredDocuments(tx, now);
       const sent = row ? await documentsOf(tx, row.id) : [];
       const has = new Set(sent.map((doc) => doc.kind));
       if (!row || requiredDocuments.some((kind) => !has.has(kind)))

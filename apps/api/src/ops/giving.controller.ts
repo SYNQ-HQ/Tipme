@@ -14,31 +14,50 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import {
+  opsGiftLookupQuerySchema,
+  opsGivingListQuerySchema,
   opsGivingQueueQuerySchema,
   opsGivingRequestMoreSchema,
+  opsGivingSettingsChangeSchema,
   opsReasonSchema,
   type ApiDataResponse,
   type OpsActedAlone,
+  type OpsGiftLookupQuery,
+  type OpsGiftRow,
   type OpsGivingContact,
+  type OpsGivingListQuery,
   type OpsGivingOrganisationDetail,
+  type OpsGivingOrganisationRow,
+  type OpsGivingOverview,
   type OpsGivingQueueQuery,
   type OpsGivingQueueRow,
   type OpsGivingRequestMore,
+  type OpsGivingSettings,
+  type OpsGivingSettingsChange,
   type OpsReasonRequest,
   type OpsSeriousPending,
 } from '@tipme/contracts';
 import {
+  GIVING_GRACE_DAYS_MAX,
+  GIVING_GRACE_DAYS_MIN,
+  givingSettingsHistory,
+  givingSettingsInForce,
+  listOpsGivingOrganisations,
   openGivingDocument,
+  opsGiftByReference,
   opsGivingOrganisation,
+  opsGivingOverview,
   opsGivingVerificationQueue,
   requestMoreVerification,
   requestSeriousAction,
   restoreGivingOrganisation,
   revealGivingContact,
+  setGivingSettings,
   suspendGivingOrganisation,
   type PhotoStore,
   type SeriousActionServices,
 } from '@tipme/database';
+import { CURRENT_FEE_POLICY } from '@tipme/domain';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { GivingEnabledGuard } from '../giving/giving-enabled.guard.js';
 import { CodedHttpException } from '../http/coded.exception.js';
@@ -67,7 +86,9 @@ type Detail = ApiDataResponse<OpsGivingOrganisationDetail>;
  * a document, or revealing the contacts, is `private.view` with a fresh code and a reason, audited
  * (rulings G-R2, G-R28). Staff never act here on an organisation they run (G-R29). With the
  * `giving` switch off, every route here is an unknown path. Refreshing the public page after a
- * change is Task 8's (ruling G-R17): the actions already return the slug for it.
+ * change is Task 8's (ruling G-R17): the actions already return the slug for it. Task 16 adds the
+ * overview, the organisations list and the gift lookup (`search.view`, masked) and the settings
+ * (`fees.manage`).
  */
 @Controller('v1/ops/giving')
 @UseGuards(GivingEnabledGuard)
@@ -81,6 +102,77 @@ export class OpsGivingController {
     @Inject(PHOTO_STORE)
     private readonly store: PhotoStore | null = null,
   ) {}
+
+  /** Task 16: the Giving overview's counts. */
+  @Get('overview')
+  @OpsPermission('search.view')
+  @Header('Cache-Control', 'private, no-store')
+  async overview(): Promise<ApiDataResponse<OpsGivingOverview>> {
+    return { data: await opsGivingOverview(this.database.db) };
+  }
+
+  /** Task 16: every organisation, newest first, contacts masked; by status, name or slug. */
+  @Get('organisations')
+  @OpsPermission('search.view')
+  @Header('Cache-Control', 'private, no-store')
+  async organisations(
+    @Query(new ZodValidationPipe(opsGivingListQuerySchema))
+    query: OpsGivingListQuery,
+  ): Promise<ApiDataResponse<OpsGivingOrganisationRow[]>> {
+    return { data: await listOpsGivingOrganisations(this.database.db, query) };
+  }
+
+  /**
+   * Task 16 (§8): one gift by its whole reference, for support. Masked only: never the giver's
+   * name, email or note. Null when no gift has that reference.
+   */
+  @Get('gifts')
+  @RateLimit('ops_read')
+  @OpsPermission('search.view')
+  @Header('Cache-Control', 'private, no-store')
+  async gift(
+    @Query(new ZodValidationPipe(opsGiftLookupQuerySchema))
+    query: OpsGiftLookupQuery,
+  ): Promise<ApiDataResponse<OpsGiftRow | null>> {
+    return {
+      data: await opsGiftByReference(this.database.db, query.reference),
+    };
+  }
+
+  /**
+   * Task 16: the grace days and the largest gift, with their history. `fees.manage` without a
+   * fresh code (OPS_FRESH_CODE_EXEMPT): days, amounts, reasons and staff ids. TODO(O1): the
+   * documents an organisation sends are added here once O1 is answered (ruling G-R41).
+   */
+  @Get('settings')
+  @RateLimit('ops_read')
+  @OpsPermission('fees.manage')
+  @Header('Cache-Control', 'private, no-store')
+  async settings(): Promise<ApiDataResponse<OpsGivingSettings>> {
+    return { data: await this.readSettings() };
+  }
+
+  /** In force at once, audited (`giving_settings.change`). One person: neither moves money. */
+  @Post('settings')
+  @HttpCode(200)
+  @RateLimit('ops_request')
+  @FreshCode()
+  @OpsPermission('fees.manage')
+  @Header('Cache-Control', 'private, no-store')
+  async changeSettings(
+    @CurrentOps() ops: OpsContext,
+    @Body(new ZodValidationPipe(opsGivingSettingsChangeSchema))
+    body: OpsGivingSettingsChange,
+  ): Promise<ApiDataResponse<OpsGivingSettings>> {
+    await setGivingSettings(this.database.db, {
+      graceDays: body.graceDays,
+      maxGiftMinor:
+        body.maxGiftMinor === null ? null : BigInt(body.maxGiftMinor),
+      staffUserId: ops.userId,
+      reason: body.reason,
+    });
+    return { data: await this.readSettings() };
+  }
 
   @Get('verifications')
   @OpsPermission('search.view')
@@ -261,6 +353,34 @@ export class OpsGivingController {
       .setHeader('X-Content-Type-Options', 'nosniff')
       .setHeader('Content-Security-Policy', "default-src 'none'")
       .end(document.bytes);
+  }
+
+  private async readSettings(): Promise<OpsGivingSettings> {
+    const db = this.database.db;
+    const [current, history] = await Promise.all([
+      givingSettingsInForce(db),
+      givingSettingsHistory(db),
+    ]);
+    const now = Date.now();
+    const inForce = history.find((row) => row.effectiveFrom.getTime() <= now);
+    return {
+      current: {
+        graceDays: current.graceDays,
+        maxGiftMinor: current.maxGiftMinor?.toString() ?? null,
+        effectiveFrom: inForce?.effectiveFrom.toISOString() ?? null,
+      },
+      history: history.map((row) => ({
+        id: row.id,
+        graceDays: row.graceDays,
+        maxGiftMinor: row.maxGiftMinor?.toString() ?? null,
+        effectiveFrom: row.effectiveFrom.toISOString(),
+        setBy: row.setBy,
+        reason: row.reason,
+      })),
+      minGiftMinor: CURRENT_FEE_POLICY.minTipMinor.toString(),
+      graceDaysMin: GIVING_GRACE_DAYS_MIN,
+      graceDaysMax: GIVING_GRACE_DAYS_MAX,
+    };
   }
 
   /** The organisation as staff see it, after its public page was refreshed (suspend, restore). */

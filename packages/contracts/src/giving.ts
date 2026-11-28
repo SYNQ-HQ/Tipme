@@ -847,3 +847,115 @@ export const givingProPurchaseRequestSchema = z
 export type GivingProPurchaseRequest = z.infer<
   typeof givingProPurchaseRequestSchema
 >;
+
+// ---- Task 16: the staff (ops) screens (spec §6.7) ----
+
+/** `GET /v1/ops/giving/organisations`: newest first. `q` matches the name or slug only. */
+export const opsGivingListQuerySchema = z
+  .object({
+    status: z.enum(GIVING_ORGANISATION_STATUSES).optional(),
+    q: z.string().trim().min(2).max(80).optional(),
+  })
+  .strict();
+export type OpsGivingListQuery = z.infer<typeof opsGivingListQuerySchema>;
+
+/** One organisation in the staff list: contacts masked, as `OpsBusinessRow`. */
+export interface OpsGivingOrganisationRow {
+  id: string;
+  slug: string;
+  name: string;
+  type: GivingOrgType;
+  status: GivingOrganisationStatus;
+  plan: 'free' | 'pro';
+  createdAt: string;
+  /** Masked (access-control rule 6). */
+  contactEmailMasked: string;
+  branches: number;
+  /** Where its verification stands; `not_started` before anything was saved. */
+  verification: GivingVerificationState;
+  /** When the open submission was sent; null if none is waiting. */
+  submittedAt: string | null;
+}
+
+/** `GET /v1/ops/giving/overview`: organisations by status, and submissions waiting on staff. */
+export interface OpsGivingOverview {
+  pending: number;
+  verified: number;
+  suspended: number;
+  /** Submissions sent and waiting on staff (`submitted`). */
+  waiting: number;
+}
+
+/** A gift's reference, `TMG-XXXX-XXXX` in Crockford base32 (no I, L, O, U); any case on input. */
+export const GIFT_REFERENCE_PATTERN =
+  /^TMG-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/;
+
+/** `GET /v1/ops/giving/gifts?reference=`: the whole reference, as the giver's receipt shows it. */
+export const opsGiftLookupQuerySchema = z
+  .object({
+    reference: z.string().trim().toUpperCase().regex(GIFT_REFERENCE_PATTERN),
+  })
+  .strict();
+export type OpsGiftLookupQuery = z.infer<typeof opsGiftLookupQuerySchema>;
+
+/**
+ * One gift as staff look it up (§8): never the giver's name, email or note. `emailHint` is the
+ * masked receipt address stored with the gift (null once deleted, or when none was given).
+ */
+export interface OpsGiftRow {
+  reference: string;
+  organisation: { id: string; slug: string; name: string };
+  branch: string | null;
+  category: string;
+  /** Kobo, an integer string. */
+  amountMinor: string;
+  currency: 'NGN';
+  status: GiftStatus;
+  method: 'card' | 'bank_transfer' | null;
+  createdAt: string;
+  /** When TipMe read the payment back; null until then. */
+  verifiedAt: string | null;
+  emailHint: string | null;
+}
+
+/**
+ * `GET /v1/ops/giving/settings` (`fees.manage`, no fresh code: days, amounts, reasons and staff
+ * ids). TODO(O1): the documents an organisation sends join these once O1 decides how verification
+ * happens (ruling G-R41).
+ */
+export interface OpsGivingSettings {
+  current: {
+    graceDays: number;
+    /** Kobo; null: no largest gift. */
+    maxGiftMinor: string | null;
+    /** Null while the coded defaults apply. */
+    effectiveFrom: string | null;
+  };
+  history: {
+    id: string;
+    graceDays: number;
+    maxGiftMinor: string | null;
+    effectiveFrom: string;
+    setBy: string | null;
+    reason: string;
+  }[];
+  /** The platform minimum gift, kobo: the largest gift can't be below it. */
+  minGiftMinor: string;
+  graceDaysMin: number;
+  graceDaysMax: number;
+}
+
+/** `POST /v1/ops/giving/settings`: in force at once, with a reason (`fees.manage`, a fresh code). */
+export const opsGivingSettingsChangeSchema = z
+  .object({
+    reason: z.string().trim().min(10).max(500),
+    graceDays: z.number().int().min(1).max(60),
+    maxGiftMinor: z
+      .string()
+      .regex(/^[1-9][0-9]{0,11}$/)
+      .nullable(),
+  })
+  .strict();
+export type OpsGivingSettingsChange = z.infer<
+  typeof opsGivingSettingsChangeSchema
+>;
