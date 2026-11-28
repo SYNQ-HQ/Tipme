@@ -112,6 +112,39 @@ there is one (`feature_switch.set`), like every money switch.
 - Switching off does not refund or move anyone's held money, and no code moves a `collect` recipient back to
   `direct` (Ops → Users shows the mode, read-only).
 
+### Giving: turning it on and off
+
+`giving` is a money switch (plan `2026-11-26-tipme-giving-phase1`). It is off by default, **staging only, never on in
+production** (owner, 23 Nov 2026), and it can't be turned on yet: it stays `notBuilt` (`409 SWITCH_NOT_BUILT`) until
+the plan's Task 20. This section describes the code as built through Task 17. Nothing here is an approval: D-04, D-06,
+D-07 and D-11 stay open.
+
+**Off** (the default):
+
+- Every Giving route answers `404` exactly like an unknown path, before any session or rate-limit check
+  (`GivingEnabledGuard`, first on every Giving controller): the public routes (`/v1/give/...`), a gift's receipt
+  (`/v1/gifts/:id/receipt`), the organisation dashboard routes (`/v1/me/giving/...`, including images, reports and Pro),
+  and the ops routes (`/v1/ops/giving...`, the Giving Pro price). So the public giving pages (`/give/...`) show the
+  not-found page, the dashboard Giving screens and the ops Giving screens have no data behind them, and Individual and
+  Business behave as before.
+- The worker skips the Giving Pro work: the expiry sweep of Giving Pro months, the Pro reminders for Giving, and the
+  Monday weekly summaries. Nothing is sent and no Giving month is moved while it is off.
+- **The retention job still runs.** Deleting unshared receipt emails older than 180 days (daily, 01:00 Lagos, on the
+  analytics job) reads no switch: expired personal data must be deleted whether Giving is on or off.
+
+**On:**
+
+- The routes above answer, and the public pages, dashboard and ops screens work for organisations that exist. Staff
+  review verifications and set Giving Pro's price in Ops → Giving.
+- The Giving Pro jobs and weekly summaries run. The retention job runs as before.
+- **Gift checkout is not built yet (Task 18).** A giver can open a page and see the form, but no gift can be started or
+  paid for, so no gift is created by the app. Gifts exist only if inserted directly (tests, staging fixtures).
+- Money stays pretend. With a real payment provider chosen, starting a gift is refused (`GIVING_COLLECTION_NOT_CHOSEN`,
+  `TODO(O1)`).
+
+**Turning it off again** stops the routes and jobs above at once (the switch is read for each request and run, cached
+15 seconds like every switch). It deletes nothing: organisations, gifts and settings stay in the database.
+
 ### Release day and after
 
 1. **Nothing changes on deploy.** At start, each API and worker process writes any switch that has no row yet:

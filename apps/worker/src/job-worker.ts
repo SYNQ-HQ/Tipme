@@ -130,6 +130,7 @@ import {
 } from './live-signals.js';
 import { handleWithdrawalsSwitchChanged } from './handlers/withdrawals-switch.js';
 import { handleGivingWeekly } from './handlers/giving-weekly.js';
+import { handleGivingRetention } from './handlers/giving-retention.js';
 import { handleUsernameTakeBacks } from './handlers/username-take-backs.js';
 import {
   ANNOUNCEMENTS_TICK_MS,
@@ -1107,6 +1108,13 @@ export async function startJobWorker(
             // Page reports are kept 180 days (PR-013), purged on the same daily run.
             const reportsPurged = await purgeProfileReports(database.db, {
               now,
+            });
+            // Unshared receipt emails past 180 days (Giving §8). No switch read: expired personal
+            // data goes even while `giving` is off.
+            await handleGivingRetention({
+              db: database.db,
+              now: () => now,
+              log: (entry) => logger.info(entry),
             });
             logger.info({
               event: 'analytics.daily.completed',
