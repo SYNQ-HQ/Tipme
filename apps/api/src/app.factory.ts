@@ -21,8 +21,9 @@ const CROSS_ORIGIN_PATHS = [
   '/v1/tip-quotes',
   '/v1/tip-intents',
   '/v1/tips/',
-  // A giver's receipt (TipMe Giving, Task 12): read with a bearer token, like a tip's, never credentialed.
-  '/v1/gifts/',
+  // A giver's gift (TipMe Giving, Task 18) and receipt (Task 12): a guest's, like a tip's; the receipt
+  // is read with a bearer token. Never credentialed.
+  '/v1/gifts',
   '/v1/mock-provider/',
   '/v1/events',
   '/v1/vitals',
@@ -99,10 +100,22 @@ export async function createApp(
         : ['GET', 'POST', 'OPTIONS'],
       allowedHeaders: preview
         ? // Preview: every call is credentialed, so allow both kinds' headers.
-          ['content-type', 'x-tipme-csrf', 'idempotency-key', 'authorization']
+          [
+            'content-type',
+            'x-tipme-csrf',
+            'idempotency-key',
+            'authorization',
+            'x-tipme-device',
+          ]
         : credentialed
           ? ['content-type', 'x-tipme-csrf', 'idempotency-key']
-          : ['content-type', 'authorization', 'idempotency-key'],
+          : // x-tipme-device: a giver's per-tab id, for gift starts' limit (Task 18).
+            [
+              'content-type',
+              'authorization',
+              'idempotency-key',
+              'x-tipme-device',
+            ],
       // The art route says when it drew a marked preview.
       exposedHeaders: ['x-qr-preview'],
       credentials: credentialed,

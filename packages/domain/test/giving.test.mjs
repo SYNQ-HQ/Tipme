@@ -18,6 +18,7 @@ import {
   defaultKeptAdmin,
   defaultKeptCategories,
   givingMay,
+  priceGift,
   givingPathSlugProblem,
   isReservedHandle,
   newGiftReference,
@@ -247,4 +248,23 @@ test('on a lapse the default kept admin is the longest-serving', () => {
     ]),
     'x',
   );
+});
+
+// Task 18: the pricing seam. Who pays the fee and TipMe's share are open (O2, O5), so the giver pays
+// the amount and nothing more, and the share is unknown (null), never a guess.
+test('priceGift: no giver fee, the total is the amount, the share is unknown until O2', () => {
+  assert.deepEqual(priceGift({ amountMinor: 1_000_000n, plan: 'free' }), {
+    giverFeeMinor: 0n,
+    giverTotalMinor: 1_000_000n,
+    tipmeShareMinor: null,
+    decided: false,
+    openDecision: 'O2',
+  });
+  assert.deepEqual(priceGift({ amountMinor: 200_000n, plan: 'pro' }), {
+    giverFeeMinor: 0n,
+    giverTotalMinor: 200_000n,
+    tipmeShareMinor: null,
+    decided: false,
+    openDecision: 'O2',
+  });
 });

@@ -1,5 +1,7 @@
 import type {
   GiftReceipt,
+  GiftStart,
+  GiftStarted,
   ProfileReportReason,
   PublicPlanFees,
   PublicProPrice,
@@ -129,11 +131,24 @@ export async function stopRecognition(
   };
 }
 
-export const mockCheckoutSummary = (reference: string) =>
-  call<{ amountMinor: string; currency: string; recipientDisplayName: string }>(
-    `/v1/mock-provider/checkout/${encodeURIComponent(reference)}`,
-    {},
+/**
+ * Starts a gift (TipMe Giving, Task 18): a guest's, no session. The device key is this tab's random
+ * id, for the API's per-device limit only.
+ */
+export const startGift = (body: GiftStart, deviceKey: string | undefined) =>
+  call<GiftStarted>(
+    '/v1/gifts',
+    json(body, deviceKey ? { 'x-tipme-device': deviceKey } : {}),
   );
+
+export const mockCheckoutSummary = (reference: string) =>
+  call<{
+    amountMinor: string;
+    currency: string;
+    recipientDisplayName: string;
+    /** A gift's: the methods the server chose for it (Task 18). */
+    methods?: ('card' | 'bank_transfer')[];
+  }>(`/v1/mock-provider/checkout/${encodeURIComponent(reference)}`, {});
 
 export const mockCheckoutPay = (
   reference: string,

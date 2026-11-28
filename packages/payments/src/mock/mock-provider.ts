@@ -97,6 +97,18 @@ const lostAnswer = (key: string) =>
     { cause: 'no_response' },
   );
 
+/** A gift checkout's methods, checked as the partner's adapter checks them. */
+function giftMethods(methods: readonly CheckoutMethod[]): CheckoutMethod[] {
+  if (methods.length === 0)
+    throw new TypeError('A checkout needs at least one of the payment methods');
+  if (new Set(methods).size !== methods.length)
+    throw new TypeError('A checkout lists each of its payment methods once');
+  for (const method of methods)
+    if (method !== 'card' && method !== 'bank_transfer')
+      throw new TypeError('Unknown checkout payment methods');
+  return [...methods];
+}
+
 const FINAL_DISPUTE: ReadonlySet<string> = new Set(['won', 'lost', 'closed']);
 
 /** A pretend dispute's webhook body, as the mock webhook contract reads it. */
@@ -150,6 +162,26 @@ export interface MockProvider
     destinationRef?: string;
     scenario?: Scenario;
   }): ReturnType<PayoutPort['initiatePayout']>;
+  /**
+   * TipMe Giving (Task 18): a pretend checkout for one gift, `mock_gift_<uuid>`, one per gift however
+   * often it is asked (the idempotency key's job at a real partner). It keeps the methods the server
+   * chose, in order, so the pretend checkout offers only those. Empty, unknown or repeated is refused.
+   */
+  initializeGiftCheckout(input: {
+    giftId: string;
+    amountMinor: bigint;
+    currency: 'NGN';
+    paymentMethods: readonly CheckoutMethod[];
+    successUrl: string;
+    cancelUrl: string;
+    idempotencyKey: string;
+  }): Promise<{
+    providerReference: string;
+    checkoutUrl: string;
+    expiresAt: Date;
+  }>;
+  /** The methods a pretend gift checkout offers, in order; null for an unknown reference. */
+  giftCheckoutMethods(reference: string): Promise<CheckoutMethod[] | null>;
   markStatus(reference: string, status: TransactionStatus): Promise<void>;
   /** Paid Pro: how the pretend payer paid a `mock_pro_` checkout (card unless set). */
   markMethod(
@@ -288,6 +320,50 @@ export function createMockProvider(options: {
         checkoutUrl: `/mock-checkout/${providerReference}`,
         expiresAt: new Date(Date.now() + 30 * 60_000),
       };
+    },
+
+    async initializeGiftCheckout({
+      giftId,
+      amountMinor,
+      currency,
+      paymentMethods,
+    }) {
+      const methods = giftMethods(paymentMethods);
+      const reference = `mock_gift_${randomUUID()}`;
+      const claimKey = attemptKey(prefix, `gift:${giftId}`);
+      const claimed = await redis.set(claimKey, reference, 'NX');
+      const providerReference =
+        claimed === 'OK'
+          ? reference
+          : ((await redis.get(claimKey)) ?? reference);
+      if (claimed === 'OK')
+        await redis.hset(paymentKey(prefix, reference), {
+          giftId,
+          amountMinor: amountMinor.toString(),
+          currency,
+          feeMinor: mockProviderFee(amountMinor).toString(),
+          scenario: 'succeed',
+          status: 'pending',
+          methods: methods.join(','),
+          // The payer picks on the checkout page; until then the first offered.
+          method: methods[0] === 'card' ? 'NGN_CARD' : 'NGN_BANK_TRANSFER',
+        });
+      return {
+        providerReference,
+        checkoutUrl: `/mock-checkout/${providerReference}`,
+        expiresAt: new Date(Date.now() + 30 * 60_000),
+      };
+    },
+
+    async giftCheckoutMethods(reference) {
+      const stored = await redis.hget(paymentKey(prefix, reference), 'methods');
+      if (stored === null) return null;
+      return stored
+        .split(',')
+        .filter(
+          (method): method is CheckoutMethod =>
+            method === 'card' || method === 'bank_transfer',
+        );
     },
 
     /**

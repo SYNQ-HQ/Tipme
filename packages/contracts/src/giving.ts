@@ -962,3 +962,67 @@ export const opsGivingSettingsChangeSchema = z
 export type OpsGivingSettingsChange = z.infer<
   typeof opsGivingSettingsChangeSchema
 >;
+
+// ---- Task 18: starting a gift (spec §6.1 step 5, §8, §9a) ----
+
+/**
+ * The longest each thing a giver types may be, in characters, as the database's checks hold them
+ * (`giving_gifts_words`). One list for the give form's fields and the API's checks.
+ */
+export const GIFT_FIELD_LIMITS = {
+  name: 60,
+  email: 254,
+  note: 140,
+  purposeNote: 80,
+} as const;
+
+/** The category whose purpose question an organisation can turn on (spec §6.3, "Other"). */
+export const GIVING_OTHER_CATEGORY_SLUG = 'other';
+
+/**
+ * Whether a gift may carry a purpose: only to "Other", with the organisation's purpose question on.
+ * The give form shows the field by this rule and the API refuses a purpose by the same one.
+ */
+export const purposeAsked = (input: {
+  asksPurpose: boolean;
+  categorySlug: string | null;
+}): boolean =>
+  input.asksPurpose && input.categorySlug === GIVING_OTHER_CATEGORY_SLUG;
+
+/**
+ * `POST /v1/gifts` (Task 18): a guest's gift, no session. Everything the giver typed is optional; an
+ * empty field is left out, never sent empty. The name is refused unless the organisation asks for it,
+ * and the purpose unless `purposeAsked` (the API checks both against the organisation). Sharing is the
+ * email: ticking it with none is refused. The amount is kobo as an integer string; the server checks
+ * it against the platform minimum and the staff maximum. The same `idempotencyKey` is the same gift.
+ */
+export const giftStartSchema = z
+  .object({
+    organisation: givingOrganisationSlugSchema,
+    branch: givingCategorySlugSchema.optional(),
+    category: givingCategorySlugSchema,
+    amountMinor: z.string().regex(/^\d{1,12}$/),
+    name: plain(GIFT_FIELD_LIMITS.name).optional(),
+    email: emailSchema.optional(),
+    shareContact: z.boolean(),
+    note: plain(GIFT_FIELD_LIMITS.note).optional(),
+    purposeNote: plain(GIFT_FIELD_LIMITS.purposeNote).optional(),
+    source: z.enum(['qr', 'link']),
+    idempotencyKey: z.uuid(),
+  })
+  .strict()
+  .refine((gift) => !gift.shareContact || gift.email !== undefined, {
+    path: ['email'],
+    message: 'Sharing your contact needs an email.',
+  });
+export type GiftStart = z.infer<typeof giftStartSchema>;
+
+/**
+ * The gift started: where to pay, and the receipt's token (kept in the giver's tab, never in a URL a
+ * server logs). The same answer for the same `idempotencyKey`.
+ */
+export interface GiftStarted {
+  giftId: string;
+  receiptToken: string;
+  checkoutUrl: string;
+}

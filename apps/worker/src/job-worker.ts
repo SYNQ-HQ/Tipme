@@ -131,6 +131,7 @@ import {
 import { handleWithdrawalsSwitchChanged } from './handlers/withdrawals-switch.js';
 import { handleGivingWeekly } from './handlers/giving-weekly.js';
 import { handleGivingRetention } from './handlers/giving-retention.js';
+import { handleGivingGifts } from './handlers/giving-gifts.js';
 import { handleUsernameTakeBacks } from './handlers/username-take-backs.js';
 import {
   ANNOUNCEMENTS_TICK_MS,
@@ -895,6 +896,15 @@ export async function startJobWorker(
             // Paid Pro (ADR-0015): open purchases on TipMe's own account, read back from the same
             // provider that made them. A page whose plan changed is revalidated and signalled.
             const pro = await reconcileProEverywhere(now);
+            // TipMe Giving (Task 18): open pretend gifts, read back (no schedule of its own).
+            const gifts = await handleGivingGifts({
+              db: database.db,
+              mock: mockProvider,
+              sealing,
+              now,
+              minAgeMs: config.RECONCILE_MIN_AGE_MS,
+              givingOn: await featureOn(database.db, 'giving'),
+            });
             // Option B: business shares between partner accounts, each leg once and read back.
             // Shares move with the `business` and `business_shares` switches (admin); a chargeback's
             // fee return always moves (owner, 14 Nov 2026: TipMe always bears its fee), and so does
@@ -949,6 +959,10 @@ export async function startJobWorker(
               pro_checked: pro.checked,
               pro_paid: pro.paid,
               pro_errors: pro.failed,
+              gifts_checked: gifts.checked,
+              gifts_successful: gifts.successful,
+              gifts_failed: gifts.failed,
+              gifts_errors: gifts.errors,
               shares_checked: shares.checked,
               shares_errors: shares.failed,
             });

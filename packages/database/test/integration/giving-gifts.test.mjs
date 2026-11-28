@@ -1,0 +1,743 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import {
+  confirmGift,
+  mailSealing,
+  openSecret,
+  reconcileGifts,
+  recordGiftEvent,
+  startGift,
+  unchosenGiftCollection,
+} from '../../dist/index.js';
+import { seedOrganisation, seedUser } from './giving-fixtures.mjs';
+import { useDatabase } from './helpers.mjs';
+
+// TipMe Giving, Task 18 (spec §4.2, §6.1, §8, §9a): the collection boundary. A gift starts only for
+// an organisation taking gifts, at an address the page resolves, within the platform minimum and the
+// staff maximum, and with nothing the organisation didn't ask for. The receipt email is sealed before
+// it is stored. A gift becomes `successful` only from a read-back that matches it, once.
+
+const sealing = mailSealing(Buffer.alloc(32, 7));
+const WEB = 'http://localhost:3000';
+const EMAIL = 'giver.example@example.com';
+const MIN = 60_000;
+const tokenOf = (giftId) => `token-for-${giftId}-padded-to-twenty`;
+
+/** The pretend boundary, by hand: records every call, answers what each reference was told. */
+function fakeCollection({ name = 'fake' } = {}) {
+  const calls = [];
+  const answers = new Map();
+  let n = 0;
+  return {
+    name,
+    calls,
+    answers,
+    async start(input) {
+      calls.push(input);
+      // A little later, as a real partner answers, so parallel starts overlap.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      n += 1;
+      const providerReference = `fake_gift_${input.giftId}`;
+      return {
+        providerReference,
+        checkoutUrl: `/pay/${providerReference}`,
+        expiresAt: new Date(Date.now() + 30 * MIN),
+      };
+    },
+    async verify(reference) {
+      return (
+        answers.get(reference) ?? {
+          status: 'pending',
+          amountMinor: 0n,
+          currency: 'NGN',
+        }
+      );
+    },
+    started: () => n,
+  };
+}
+
+test('giving gifts', async (t) => {
+  const database = await useDatabase(t);
+  const { db } = database;
+  const q = (text, values) =>
+    database.pool.query(text, values).then((result) => result.rows);
+
+  const setUp = async (options = {}) => {
+    await database.fresh();
+    const ownerId = await seedUser(database.pool);
+    await q(
+      `UPDATE users SET email = 'owner.example@example.com', email_verified_at = now() WHERE id = $1`,
+      [ownerId],
+    );
+    const org = await seedOrganisation(database.pool, { ownerId, ...options });
+    const [{ slug }] = await q(
+      `SELECT slug FROM giving_organisations WHERE id = $1`,
+      [org.organisationId],
+    );
+    return { ...org, slug };
+  };
+  const gift = (org, extra = {}) => ({
+    organisation: org.slug,
+    category: 'offering',
+    amountMinor: '500000',
+    shareContact: false,
+    source: 'link',
+    idempotencyKey: randomUUID(),
+    ...extra,
+  });
+  const start = (collection, input, now) =>
+    startGift(db, collection, sealing, {
+      ...input,
+      urls: { webOrigin: WEB },
+      receiptTokenOf: tokenOf,
+      ...(now ? { now } : {}),
+    });
+  const refused = async (promise, code) => {
+    await assert.rejects(promise, (error) => {
+      assert.equal(error.code, code);
+      return true;
+    });
+  };
+  const gifts = () => q(`SELECT * FROM giving_gifts ORDER BY created_at`);
+
+  await t.test(
+    'a gift starts pending with one checkout; the email is sealed, never stored plain',
+    async () => {
+      const org = await setUp();
+      const collection = fakeCollection();
+      const started = await start(
+        collection,
+        gift(org, { email: EMAIL, shareContact: true, note: 'For the choir' }),
+      );
+      const [row] = await gifts();
+      assert.equal(started.giftId, row.id);
+      assert.equal(started.receiptToken, tokenOf(row.id));
+      assert.equal(started.checkoutUrl, `${WEB}/pay/fake_gift_${row.id}`);
+      assert.equal(row.status, 'pending');
+      assert.equal(row.amount_minor, '500000');
+      assert.equal(row.category_id, org.categories.offering);
+      assert.equal(row.branch_id, null);
+      assert.equal(row.provider, 'fake');
+      assert.equal(row.provider_reference, `fake_gift_${row.id}`);
+      assert.equal(row.note, 'For the choir');
+      assert.equal(row.share_contact, true);
+      assert.match(
+        row.reference,
+        /^TMG-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/,
+      );
+      // G-R19: sealed before the insert, a masked hint beside it, no plaintext anywhere in the row.
+      assert.ok(!JSON.stringify(row).includes(EMAIL));
+      assert.ok(!JSON.stringify(row).includes('giver.example'));
+      assert.equal(openSecret(sealing.key, row.receipt_email_sealed), EMAIL);
+      assert.match(row.receipt_email_hint, /^g•+@example\.com$/);
+      assert.equal(
+        openSecret(sealing.key, row.receipt_link_sealed),
+        `/gift/${row.id}#t=${tokenOf(row.id)}`,
+      );
+      // One start, on TipMe's terms: bank transfer only while TipMe takes nothing (G12).
+      assert.equal(collection.calls.length, 1);
+      assert.deepEqual(collection.calls[0], {
+        giftId: row.id,
+        amountMinor: 500_000n,
+        currency: 'NGN',
+        paymentMethods: ['bank_transfer'],
+        successUrl: `${WEB}/gift/${row.id}`,
+        cancelUrl: `${WEB}/gift/${row.id}`,
+        idempotencyKey: `tipme-gift-${row.id}`,
+      });
+    },
+  );
+
+  await t.test('without an email nothing about one is kept', async () => {
+    const org = await setUp();
+    await start(fakeCollection(), gift(org));
+    const [row] = await gifts();
+    assert.equal(row.receipt_email_sealed, null);
+    assert.equal(row.receipt_email_hint, null);
+    assert.equal(row.receipt_link_sealed, null);
+  });
+
+  await t.test(
+    'an unverified organisation never starts a checkout (Review Focus 5)',
+    async () => {
+      for (const status of ['pending', 'suspended']) {
+        const org = await setUp({
+          status: status === 'pending' ? 'pending' : 'verified',
+        });
+        if (status === 'suspended')
+          await q(
+            `UPDATE giving_organisations SET status = 'suspended', suspended_at = now(), suspended_reason = 'Test suspension' WHERE id = $1`,
+            [org.organisationId],
+          );
+        const collection = fakeCollection();
+        await refused(start(collection, gift(org)), 'GIVING_NOT_TAKING_GIFTS');
+        assert.equal((await gifts()).length, 0, status);
+        assert.equal(collection.calls.length, 0, status);
+      }
+      await setUp();
+      await refused(
+        start(fakeCollection(), gift({ slug: 'no-such-organisation' })),
+        'GIVING_ORGANISATION_NOT_FOUND',
+      );
+    },
+  );
+
+  await t.test(
+    'a hidden, archived, unknown or other branch’s category is not found',
+    async () => {
+      const org = await setUp({
+        plan: 'pro',
+        branchesOn: true,
+        branches: [
+          { slug: 'ikeja', name: 'Ikeja' },
+          { slug: 'yaba', name: 'Yaba' },
+        ],
+      });
+      await q(`UPDATE giving_categories SET hidden = true WHERE id = $1`, [
+        org.categories.tithe,
+      ]);
+      await q(
+        `UPDATE giving_categories SET archived_at = now() WHERE id = $1`,
+        [org.categories.welfare],
+      );
+      await q(`UPDATE giving_categories SET branch_id = $1 WHERE id = $2`, [
+        org.branches.ikeja,
+        org.categories.thanksgiving,
+      ]);
+      const collection = fakeCollection();
+      for (const input of [
+        { category: 'tithe' },
+        { category: 'welfare' },
+        { category: 'no-such-category' },
+        { category: 'thanksgiving' },
+        { branch: 'yaba', category: 'thanksgiving' },
+        // A category slug is not a branch.
+        { branch: 'offering', category: 'other' },
+      ])
+        await refused(
+          start(collection, gift(org, input)),
+          'GIVING_CATEGORY_NOT_FOUND',
+        );
+      assert.equal(collection.calls.length, 0);
+      // The branch's own category, at its branch.
+      await start(
+        collection,
+        gift(org, { branch: 'ikeja', category: 'thanksgiving' }),
+      );
+      const [row] = await gifts();
+      assert.equal(row.branch_id, org.branches.ikeja);
+      assert.equal(row.category_id, org.categories.thanksgiving);
+    },
+  );
+
+  await t.test(
+    'a branch when branches are not in force: the gift is unbranched, as the page',
+    async () => {
+      const org = await setUp({
+        plan: 'free',
+        branchesOn: true,
+        branches: [{ slug: 'ikeja', name: 'Ikeja' }],
+      });
+      await start(fakeCollection(), gift(org, { branch: 'ikeja' }));
+      const [row] = await gifts();
+      assert.equal(row.branch_id, null);
+      assert.equal(row.category_id, org.categories.offering);
+    },
+  );
+
+  await t.test(
+    'the platform minimum and the staff maximum are the server’s',
+    async () => {
+      const org = await setUp();
+      const collection = fakeCollection();
+      await refused(
+        start(collection, gift(org, { amountMinor: '199999' })),
+        'GIVING_AMOUNT_TOO_SMALL',
+      );
+      await refused(
+        start(collection, gift(org, { amountMinor: '0' })),
+        'GIVING_AMOUNT_TOO_SMALL',
+      );
+      await q(
+        `INSERT INTO giving_settings (id, grace_days, max_gift_minor, required_documents, effective_from, reason)
+         VALUES (gen_random_uuid(), 14, 1000000, '{registration_certificate,proof_of_authority}', now() - interval '1 minute', 'Test maximum')`,
+      );
+      await refused(
+        start(collection, gift(org, { amountMinor: '1000001' })),
+        'GIVING_AMOUNT_TOO_LARGE',
+      );
+      assert.equal(collection.calls.length, 0);
+      assert.equal((await gifts()).length, 0);
+      await start(collection, gift(org, { amountMinor: '200000' }));
+      await start(collection, gift(org, { amountMinor: '1000000' }));
+      assert.equal((await gifts()).length, 2);
+    },
+  );
+
+  await t.test(
+    'a name only when asked for; a purpose only for Other with the question on',
+    async () => {
+      const org = await setUp();
+      const collection = fakeCollection();
+      await refused(
+        start(collection, gift(org, { name: 'Example Giver' })),
+        'GIVING_NAME_NOT_ASKED',
+      );
+      await refused(
+        start(
+          collection,
+          gift(org, { category: 'other', purposeNote: 'Choir robes' }),
+        ),
+        'GIVING_PURPOSE_NOT_ASKED',
+      );
+      await q(
+        `UPDATE giving_organisations SET ask_name = true, other_asks_purpose = true WHERE id = $1`,
+        [org.organisationId],
+      );
+      await refused(
+        start(collection, gift(org, { purposeNote: 'Choir robes' })),
+        'GIVING_PURPOSE_NOT_ASKED',
+      );
+      assert.equal(collection.calls.length, 0);
+      await start(
+        collection,
+        gift(org, {
+          category: 'other',
+          name: 'Example Giver',
+          purposeNote: 'Choir robes',
+        }),
+      );
+      const [row] = await gifts();
+      assert.equal(row.giver_name, 'Example Giver');
+      assert.equal(row.purpose_note, 'Choir robes');
+    },
+  );
+
+  await t.test(
+    'the same idempotency key twice in parallel: one gift, one start, one checkout',
+    async () => {
+      const org = await setUp();
+      const collection = fakeCollection();
+      const input = gift(org);
+      const [a, b] = await Promise.all([
+        start(collection, input),
+        start(collection, input),
+      ]);
+      assert.equal(a.giftId, b.giftId);
+      assert.equal(a.checkoutUrl, b.checkoutUrl);
+      assert.equal(a.receiptToken, b.receiptToken);
+      assert.equal(collection.calls.length, 1);
+      assert.equal((await gifts()).length, 1);
+      // Later, the same answer again without asking the partner.
+      const c = await start(collection, input);
+      assert.equal(c.checkoutUrl, a.checkoutUrl);
+      assert.equal(collection.calls.length, 1);
+      // The same key for a different gift is refused.
+      await refused(
+        start(collection, { ...input, amountMinor: '600000' }),
+        'IDEMPOTENCY_CONFLICT',
+      );
+    },
+  );
+
+  await t.test(
+    'a start whose answer was lost is asked again with the same key',
+    async () => {
+      const org = await setUp();
+      const collection = fakeCollection();
+      const input = gift(org);
+      const lost = {
+        ...collection,
+        async start(value) {
+          collection.calls.push(value);
+          throw new Error('no answer');
+        },
+      };
+      await assert.rejects(start(lost, input), /no answer/);
+      const [row] = await gifts();
+      assert.equal(row.status, 'pending');
+      assert.equal(row.provider_reference, null);
+      // Asked again a minute later: no first start is still waiting for its answer.
+      await q(
+        `UPDATE giving_gifts SET created_at = now() - interval '1 minute' WHERE id = $1`,
+        [row.id],
+      );
+      const again = await start(collection, input);
+      assert.equal(again.giftId, row.id);
+      assert.equal(collection.calls.length, 2);
+      assert.equal(
+        collection.calls[0].idempotencyKey,
+        collection.calls[1].idempotencyKey,
+      );
+    },
+  );
+
+  await t.test(
+    'no money flow chosen (O1): refused before anything is stored',
+    async () => {
+      const org = await setUp();
+      const unchosen = unchosenGiftCollection('bachs');
+      await refused(start(unchosen, gift(org)), 'GIVING_COLLECTION_NOT_CHOSEN');
+      assert.equal((await gifts()).length, 0);
+      await refused(
+        unchosen.verify('anything'),
+        'GIVING_COLLECTION_NOT_CHOSEN',
+      );
+    },
+  );
+
+  const startOne = async (org, extra = {}) => {
+    const collection = fakeCollection();
+    const started = await start(collection, gift(org, extra));
+    const [row] = await q(`SELECT * FROM giving_gifts WHERE id = $1`, [
+      started.giftId,
+    ]);
+    return { collection, started, row };
+  };
+  const confirm = (giftId, verified, extra = {}) =>
+    confirmGift(db, { giftId, verified, sealing, now: new Date(), ...extra });
+  const paid = (amountMinor = 500_000n, extra = {}) => ({
+    status: 'succeeded',
+    amountMinor,
+    currency: 'NGN',
+    method: 'NGN_BANK_TRANSFER',
+    ...extra,
+  });
+  const mail = (type) =>
+    q(
+      `SELECT dedupe_key, data_sealed, user_id FROM mail_messages WHERE type = $1 ORDER BY created_at`,
+      [type],
+    );
+
+  await t.test(
+    'a matching read-back makes it successful once; the receipt is queued once',
+    async () => {
+      const org = await setUp();
+      const { row } = await startOne(org, { email: EMAIL });
+      const first = await confirm(row.id, paid());
+      assert.deepEqual(first, {
+        outcome: 'successful',
+        organisationSlug: org.slug,
+      });
+      const again = await confirm(row.id, paid());
+      assert.equal(again.outcome, 'already');
+      const [after] = await q(`SELECT * FROM giving_gifts WHERE id = $1`, [
+        row.id,
+      ]);
+      assert.equal(after.status, 'successful');
+      assert.equal(after.method, 'bank_transfer');
+      assert.ok(after.verified_at);
+      assert.equal(after.failure, null);
+      // The link is only kept until the receipt is queued.
+      assert.equal(after.receipt_link_sealed, null);
+      const receipts = await mail('gift_receipt');
+      assert.equal(receipts.length, 1);
+      assert.equal(receipts[0].dedupe_key, `gift_receipt:${row.id}`);
+      const data = JSON.parse(openSecret(sealing.key, receipts[0].data_sealed));
+      assert.deepEqual(data, {
+        organisationName: 'Grace Assembly',
+        branch: null,
+        category: 'Offering',
+        amount: '500000',
+        reference: row.reference,
+        time: row.created_at.toISOString(),
+        receiptPath: `/gift/${row.id}#t=${tokenOf(row.id)}`,
+      });
+    },
+  );
+
+  await t.test(
+    'the first-gift email goes once per organisation, to its owner',
+    async () => {
+      const org = await setUp();
+      const one = await startOne(org);
+      const two = await startOne(org);
+      await Promise.all([
+        confirm(one.row.id, paid()),
+        confirm(two.row.id, paid()),
+      ]);
+      const firsts = await mail('giving_first_gift');
+      assert.equal(firsts.length, 1);
+      assert.equal(
+        firsts[0].dedupe_key,
+        `giving_first_gift:${org.organisationId}`,
+      );
+      assert.equal(firsts[0].user_id, org.ownerId);
+      // No receipt without an email.
+      assert.equal((await mail('gift_receipt')).length, 0);
+    },
+  );
+
+  await t.test(
+    'with the giving switch off a paid gift is still recorded and receipted; no first-gift email',
+    async () => {
+      const org = await setUp();
+      const { row } = await startOne(org, { email: EMAIL });
+      const result = await confirm(row.id, paid(), { givingOn: false });
+      assert.equal(result.outcome, 'successful');
+      assert.equal((await mail('gift_receipt')).length, 1);
+      assert.equal((await mail('giving_first_gift')).length, 0);
+    },
+  );
+
+  await t.test(
+    'a different amount or currency: failed, amount_mismatch, one issue, no receipt',
+    async () => {
+      const org = await setUp();
+      const { row } = await startOne(org, { email: EMAIL });
+      const result = await confirm(row.id, paid(499_999n));
+      assert.equal(result.outcome, 'failed');
+      assert.equal((await confirm(row.id, paid(499_999n))).outcome, 'already');
+      const [after] = await q(`SELECT * FROM giving_gifts WHERE id = $1`, [
+        row.id,
+      ]);
+      assert.equal(after.status, 'failed');
+      assert.equal(after.failure, 'amount_mismatch');
+      assert.equal(after.receipt_link_sealed, null);
+      const issues = await q(
+        `SELECT kind, severity, subject, summary FROM issues WHERE kind = 'payment_mismatch'`,
+      );
+      assert.equal(issues.length, 1);
+      assert.equal(issues[0].severity, 'money');
+      assert.deepEqual(issues[0].subject, {
+        organisationId: org.organisationId,
+        giftId: row.id,
+      });
+      assert.match(issues[0].summary, /gift to a Giving organisation/);
+      assert.equal((await mail('gift_receipt')).length, 0);
+      // The currency too.
+      const other = await startOne(org);
+      assert.equal(
+        (await confirm(other.row.id, paid(500_000n, { currency: 'USD' })))
+          .outcome,
+        'failed',
+      );
+    },
+  );
+
+  await t.test(
+    'pending or not found is no proof; a decline fails it; after 30 minutes it is not paid',
+    async () => {
+      const org = await setUp();
+      const { row } = await startOne(org);
+      for (const status of ['pending', 'not_found'])
+        assert.equal(
+          (
+            await confirm(row.id, {
+              status,
+              amountMinor: 0n,
+              currency: 'XXX',
+            })
+          ).outcome,
+          'still_pending',
+        );
+      const declined = await startOne(org);
+      assert.equal(
+        (
+          await confirm(declined.row.id, {
+            status: 'failed',
+            amountMinor: 500_000n,
+            currency: 'NGN',
+          })
+        ).outcome,
+        'failed',
+      );
+      const [failed] = await q(
+        `SELECT status, failure FROM giving_gifts WHERE id = $1`,
+        [declined.row.id],
+      );
+      assert.deepEqual(failed, { status: 'failed', failure: 'declined' });
+      // Older than 30 minutes and still unknown at the provider: not paid.
+      const later = new Date(row.created_at.getTime() + 31 * MIN);
+      assert.equal(
+        (
+          await confirm(
+            row.id,
+            { status: 'not_found', amountMinor: 0n, currency: 'XXX' },
+            { now: later },
+          )
+        ).outcome,
+        'failed',
+      );
+      const [expired] = await q(
+        `SELECT status, failure FROM giving_gifts WHERE id = $1`,
+        [row.id],
+      );
+      assert.deepEqual(expired, { status: 'failed', failure: 'not_paid' });
+    },
+  );
+
+  await t.test(
+    'a late payment after "not paid" or a decline is still recorded: the money was taken',
+    async () => {
+      const org = await setUp();
+      const { row } = await startOne(org, { email: EMAIL });
+      await confirm(
+        row.id,
+        { status: 'not_found', amountMinor: 0n, currency: 'XXX' },
+        { now: new Date(row.created_at.getTime() + 31 * MIN) },
+      );
+      const late = await confirm(row.id, paid());
+      assert.equal(late.outcome, 'successful');
+      const [after] = await q(
+        `SELECT status, failure FROM giving_gifts WHERE id = $1`,
+        [row.id],
+      );
+      assert.deepEqual(after, { status: 'successful', failure: null });
+      // The link went when it failed, so no receipt can be made; nothing breaks.
+      assert.equal((await mail('gift_receipt')).length, 0);
+      // After a decline too; never after a mismatch (that stays failed for staff).
+      const declined = await startOne(org);
+      await confirm(declined.row.id, {
+        status: 'failed',
+        amountMinor: 500_000n,
+        currency: 'NGN',
+      });
+      assert.equal(
+        (await confirm(declined.row.id, paid())).outcome,
+        'successful',
+      );
+      const mismatch = await startOne(org);
+      await confirm(mismatch.row.id, paid(1n));
+      assert.equal((await confirm(mismatch.row.id, paid())).outcome, 'already');
+    },
+  );
+
+  await t.test(
+    'an event is stored once per provider event id, against its gift',
+    async () => {
+      const org = await setUp();
+      const { row } = await startOne(org);
+      const event = {
+        provider: 'fake',
+        providerEventId: `evt_${randomUUID()}`,
+        eventType: 'payment.succeeded',
+        providerReference: row.provider_reference,
+        payload: { id: 'evt', amount: 5n },
+      };
+      assert.deepEqual(await recordGiftEvent(db, event), { giftId: row.id });
+      assert.deepEqual(await recordGiftEvent(db, event), { giftId: row.id });
+      const stored = await q(
+        `SELECT gift_id, event_type FROM giving_gift_events`,
+      );
+      assert.deepEqual(stored, [
+        { gift_id: row.id, event_type: 'payment.succeeded' },
+      ]);
+      // Another provider's reference never matches this gift.
+      assert.deepEqual(
+        await recordGiftEvent(db, {
+          ...event,
+          provider: 'other',
+          providerEventId: `evt_${randomUUID()}`,
+        }),
+        { giftId: null },
+      );
+      assert.equal((await q(`SELECT 1 FROM giving_gift_events`)).length, 2);
+    },
+  );
+
+  await t.test(
+    'reconciliation reads back open gifts older than the minimum age, once each',
+    async () => {
+      const org = await setUp();
+      const collection = fakeCollection();
+      const one = await start(collection, gift(org));
+      const two = await start(collection, gift(org));
+      const old = await start(collection, gift(org));
+      await q(
+        `UPDATE giving_gifts SET created_at = now() - interval '5 minutes' WHERE id IN ($1, $2)`,
+        [one.giftId, two.giftId],
+      );
+      await q(
+        `UPDATE giving_gifts SET created_at = now() - interval '40 minutes' WHERE id = $1`,
+        [old.giftId],
+      );
+      const [r1] = await q(
+        `SELECT provider_reference FROM giving_gifts WHERE id = $1`,
+        [one.giftId],
+      );
+      collection.answers.set(r1.provider_reference, paid());
+      const [r3] = await q(
+        `SELECT provider_reference FROM giving_gifts WHERE id = $1`,
+        [old.giftId],
+      );
+      collection.answers.set(r3.provider_reference, {
+        status: 'not_found',
+        amountMinor: 0n,
+        currency: 'XXX',
+      });
+      const result = await reconcileGifts(db, {
+        collection,
+        sealing,
+        now: new Date(),
+        minAgeMs: 2 * MIN,
+      });
+      assert.deepEqual(result, {
+        checked: 3,
+        successful: 1,
+        failed: 1,
+        errors: 0,
+      });
+      const rows = await q(
+        `SELECT id, status, failure FROM giving_gifts ORDER BY created_at`,
+      );
+      const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
+      assert.equal(byId[one.giftId].status, 'successful');
+      assert.equal(byId[two.giftId].status, 'pending');
+      assert.deepEqual(
+        { status: byId[old.giftId].status, failure: byId[old.giftId].failure },
+        { status: 'failed', failure: 'not_paid' },
+      );
+      // Another provider's gifts are not this collection's to read.
+      const other = fakeCollection({ name: 'other' });
+      assert.equal(
+        (
+          await reconcileGifts(db, {
+            collection: other,
+            sealing,
+            now: new Date(),
+            minAgeMs: 0,
+          })
+        ).checked,
+        0,
+      );
+    },
+  );
+
+  await t.test('one gift’s trouble never stops the others', async () => {
+    const org = await setUp();
+    const collection = fakeCollection();
+    const a = await start(collection, gift(org));
+    const b = await start(collection, gift(org));
+    const [ra] = await q(
+      `SELECT provider_reference FROM giving_gifts WHERE id = $1`,
+      [a.giftId],
+    );
+    const [rb] = await q(
+      `SELECT provider_reference FROM giving_gifts WHERE id = $1`,
+      [b.giftId],
+    );
+    collection.answers.set(rb.provider_reference, paid());
+    const flaky = {
+      ...collection,
+      async verify(reference) {
+        if (reference === ra.provider_reference) throw new Error('down');
+        return collection.verify(reference);
+      },
+    };
+    const result = await reconcileGifts(db, {
+      collection: flaky,
+      sealing,
+      now: new Date(),
+      minAgeMs: 0,
+    });
+    assert.deepEqual(result, {
+      checked: 2,
+      successful: 1,
+      failed: 0,
+      errors: 1,
+    });
+  });
+});

@@ -51,6 +51,8 @@ const PUBLIC_REVIEWED = [
   // TipMe Giving (Task 8): the giver's page, reads only, no rate limit (cached at the edge).
   // TipMe Giving (Task 12): a giver's receipt, read with the gift's status token like a tip's.
   'GET /v1/gifts/{giftId}/receipt',
+  // TipMe Giving (Task 18): a guest starts a gift, like a tip intent; limited per device (§9a).
+  'POST /v1/gifts',
   'GET /v1/give/{org}',
   'GET /v1/give/{org}/{a}',
   'GET /v1/give/{org}/{a}/{b}',

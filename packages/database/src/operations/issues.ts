@@ -138,10 +138,17 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
 };
 
 /** Plain words for the inbox. Ids and the public handle only: never names, messages or numbers. */
-function summaryOf(kind: IssueKind, handle: string | null): string {
+function summaryOf(
+  kind: IssueKind,
+  handle: string | null,
+  subject: IssueSubject = {},
+): string {
   const page = handle ? `@${handle}` : 'a recipient';
   switch (kind) {
     case 'payment_mismatch':
+      // TipMe Giving (Task 18): a gift's read-back, not a tip's.
+      if (subject.giftId)
+        return 'The provider reported a different amount or currency for a gift to a Giving organisation. Nothing was booked; the gift is marked failed.';
       return `The provider reported a different amount or currency for a tip to ${page}. Nothing was booked.`;
     case 'payment_conflict':
       return `The provider says a payment succeeded for a tip to ${page} that had already ended. Money may have been taken.`;
@@ -349,8 +356,8 @@ export async function openIssue(
       severity: SEVERITY[input.kind],
       subject,
       summary: input.note
-        ? `${summaryOf(input.kind, handle)} ${input.note}`
-        : summaryOf(input.kind, handle),
+        ? `${summaryOf(input.kind, handle, subject)} ${input.note}`
+        : summaryOf(input.kind, handle, subject),
       openedAt: input.now,
       rehearsal,
       priority: input.priority === true,

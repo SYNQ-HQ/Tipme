@@ -231,6 +231,12 @@ export const apiErrorCodes = [
   'GIVING_BRANCH_NOT_FOUND',
   // Task 13: Giving Pro has no price yet, so it isn't for sale (O3, G-R16).
   'GIVING_PRO_NOT_FOR_SALE',
+  // Task 18: starting a gift (G-R16). Not taking gifts: unverified or suspended (409); the amount
+  // outside the platform minimum or the staff maximum (400); no real money flow chosen yet (503, O1).
+  'GIVING_NOT_TAKING_GIFTS',
+  'GIVING_AMOUNT_TOO_SMALL',
+  'GIVING_AMOUNT_TOO_LARGE',
+  'GIVING_COLLECTION_NOT_CHOSEN',
   'INTERNAL_ERROR',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];

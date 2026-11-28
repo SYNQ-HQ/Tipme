@@ -249,3 +249,29 @@ export async function seedGifts({
     [organisationId, categoryId, amountMinor, count],
   );
 }
+
+/**
+ * Task 18: the gifts an organisation's givers started through the app (not seeded), newest first,
+ * for a spec to find its own gift and the reference its receipt shows.
+ */
+export async function giftsOf(organisationId: string): Promise<
+  {
+    giftId: string;
+    reference: string;
+    status: string;
+    source: string;
+    method: string | null;
+  }[]
+> {
+  return sql<{
+    giftId: string;
+    reference: string;
+    status: string;
+    source: string;
+    method: string | null;
+  }>(
+    `SELECT id AS "giftId", reference, status, source, method
+       FROM giving_gifts WHERE organisation_id = $1 ORDER BY created_at DESC`,
+    [organisationId],
+  );
+}

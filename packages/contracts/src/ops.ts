@@ -332,8 +332,10 @@ export interface OpsIssueSubject {
   providerEventRowId?: string;
   /** TipMe for businesses: the business (business_waiting) or the noted tip's business. */
   businessId?: string;
-  /** TipMe Giving: the organisation waiting to be verified (giving_waiting). */
+  /** TipMe Giving: the organisation waiting to be verified (giving_waiting), or a gift's. */
   organisationId?: string;
+  /** TipMe Giving (Task 18): the gift a `payment_mismatch` is about. */
+  giftId?: string;
   /**
    * Business release 2 (R2-A): the partner's refund or dispute a `payment_reversed` issue is about
    * (`refund.<id>` / `dispute.<id>`). Only an issue with one can be reversed from TipMe.

@@ -228,6 +228,19 @@ test('with giving off, every admin and invitation route answers as an unknown pa
     ],
     // Task 15: a report (the organisation is on Free, so 409 GIVING_PRO_REQUIRED once on).
     ['GET', `${base}/reports/summary.pdf?from=2026-11-01&to=2026-11-30`],
+    // Task 18: a gift start (under the platform minimum, so 400 once on, before any provider call).
+    [
+      'POST',
+      '/v1/gifts',
+      {
+        organisation: 'flag-fellowship',
+        category: 'offering',
+        amountMinor: '100',
+        shareContact: false,
+        source: 'link',
+        idempotencyKey: '00000000-0000-4000-8000-000000000018',
+      },
+    ],
   ];
   const send = ([method, path, body]) =>
     fetch(`${stack.api}${path}`, {
@@ -262,12 +275,12 @@ test('with giving off, every admin and invitation route answers as an unknown pa
   // (already off), an unknown branch; then the public page three ways; then the look; then the
   // dashboard: overview, gifts, CSV, an unknown gift and its receipt, the audit log; then Giving
   // Pro's state and a purchase without its key; then what stays when Pro ends, and an unknown admin;
-  // then a report on Free.
+  // then a report on Free; then a gift below the minimum.
   assert.deepEqual(
     statuses,
     [
       201, 200, 404, 200, 409, 404, 404, 200, 200, 404, 200, 200, 200, 200, 200,
-      200, 200, 404, 404, 200, 200, 400, 200, 400, 409,
+      200, 200, 404, 404, 200, 200, 400, 200, 400, 409, 400,
     ],
   );
 });

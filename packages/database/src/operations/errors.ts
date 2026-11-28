@@ -168,6 +168,15 @@ export type OperationErrorCode =
   | 'GIVING_PRO_NOT_FOR_SALE'
   // Task 16: the largest gift staff set is under the platform minimum or not whole naira (400).
   | 'GIVING_MAX_GIFT_INVALID'
+  // Task 18: starting a gift. The two *_NOT_ASKED answer 400 VALIDATION_FAILED on their field;
+  // GIVING_COLLECTION_NOT_CHOSEN is 503 (no real money flow until O1).
+  | 'GIVING_NOT_TAKING_GIFTS'
+  | 'GIVING_AMOUNT_TOO_SMALL'
+  | 'GIVING_AMOUNT_TOO_LARGE'
+  | 'GIVING_NAME_NOT_ASKED'
+  | 'GIVING_PURPOSE_NOT_ASKED'
+  | 'GIVING_COLLECTION_NOT_CHOSEN'
+  | 'GIFT_NOT_FOUND'
   | 'OWNER_REQUIRED'
   | 'INVITATION_INVALID'
   | 'INVITATIONS_BLOCKED'

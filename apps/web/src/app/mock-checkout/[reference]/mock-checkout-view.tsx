@@ -48,6 +48,16 @@ const proOutcomes = [
   },
 ] as const;
 
+// TipMe Giving (`mock_gift_`, Task 18): only the methods the server chose for the gift, as the
+// partner's page would offer them, and a decline.
+const giftMethodButtons = {
+  bank_transfer: {
+    label: 'Pay by bank transfer',
+    hint: 'The transfer arrives.',
+  },
+  card: { label: 'Pay by card', hint: 'The card payment succeeds.' },
+} as const;
+
 const describeFailure = (code: string, status: number) =>
   code === 'TIP_NOT_PAYABLE'
     ? 'This payment has expired and can no longer be paid.'
@@ -59,6 +69,7 @@ type Summary = {
   amountMinor: string;
   currency: string;
   recipientDisplayName: string;
+  methods?: ('card' | 'bank_transfer')[];
 };
 
 /**
@@ -95,6 +106,7 @@ export function MockCheckoutView() {
   }, [reference, loads]);
 
   const pro = reference.startsWith('mock_pro_');
+  const gift = reference.startsWith('mock_gift_');
   const pay = async (outcome: string, method?: 'card' | 'bank_transfer') => {
     setPaying(true);
     const result = await mockCheckoutPay(reference, outcome, method);
@@ -138,7 +150,9 @@ export function MockCheckoutView() {
           <p>
             {pro
               ? 'One month of TipMe Pro, paid to TipMe'
-              : `To ${summary.recipientDisplayName}, via TipMe`}
+              : gift
+                ? `A gift to ${summary.recipientDisplayName}, via TipMe`
+                : `To ${summary.recipientDisplayName}, via TipMe`}
           </p>
           <fieldset className="mock-provider__outcomes" disabled={paying}>
             <legend>Choose what happens</legend>
@@ -154,7 +168,31 @@ export function MockCheckoutView() {
                   <span>{hint}</span>
                 </button>
               ))}
+            {gift && (
+              <>
+                {(summary.methods ?? ['bank_transfer']).map((method) => (
+                  <button
+                    key={method}
+                    type="button"
+                    className="mock-provider__button"
+                    onClick={() => void pay('succeed', method)}
+                  >
+                    <strong>{giftMethodButtons[method].label}</strong>
+                    <span>{giftMethodButtons[method].hint}</span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="mock-provider__button"
+                  onClick={() => void pay('decline')}
+                >
+                  <strong>Decline</strong>
+                  <span>The payment is declined.</span>
+                </button>
+              </>
+            )}
             {!pro &&
+              !gift &&
               outcomes.map(({ outcome, label, hint }) => (
                 <button
                   key={outcome}

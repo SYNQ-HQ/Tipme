@@ -14,7 +14,8 @@ const DAY_MS = 86_400_000;
 export const GIVING_RETENTION_BATCH = 1000;
 
 /**
- * Clears `receipt_email_sealed` and `receipt_email_hint` on unshared gifts older than the
+ * Clears `receipt_email_sealed`, `receipt_email_hint` and any receipt link still waiting
+ * (`receipt_link_sealed`, Task 18) on unshared gifts older than the
  * retention time, 1,000 ids at a time. Safe to repeat: a gift with no email left is not selected,
  * so a second run deletes 0. Runs whatever the `giving` switch says.
  */
@@ -30,12 +31,13 @@ export function deleteExpiredReceiptEmails(
     for (;;) {
       const result = await db.execute(sql`
         UPDATE giving_gifts
-           SET receipt_email_sealed = NULL, receipt_email_hint = NULL
+           SET receipt_email_sealed = NULL, receipt_email_hint = NULL, receipt_link_sealed = NULL
          WHERE id IN (
            SELECT id FROM giving_gifts
             WHERE share_contact = false
               AND created_at < ${cutoff.toISOString()}::timestamptz
-              AND (receipt_email_sealed IS NOT NULL OR receipt_email_hint IS NOT NULL)
+              AND (receipt_email_sealed IS NOT NULL OR receipt_email_hint IS NOT NULL
+                   OR receipt_link_sealed IS NOT NULL)
             ORDER BY id
             LIMIT ${batchSize})
         RETURNING id`);

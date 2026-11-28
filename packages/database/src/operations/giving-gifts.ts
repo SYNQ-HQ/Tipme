@@ -1,0 +1,580 @@
+import { checkoutMethodsFor, newGiftReference, priceGift } from '@tipme/domain';
+import {
+  purposeAsked,
+  type GiftStart,
+  type GiftStarted,
+} from '@tipme/contracts';
+import { and, asc, count, eq, isNull, lte, ne } from 'drizzle-orm';
+import type { Database, Tx } from '../client.js';
+import {
+  givingAdmins,
+  givingBranches,
+  givingCategories,
+  givingGiftEvents,
+  givingGifts,
+  givingOrganisations,
+} from '../schema.js';
+import { cardCostAt } from './card-cost-settings.js';
+import { maskEmail } from './email-address.js';
+import { guarded, OperationError } from './errors.js';
+import {
+  bookGift,
+  collectionChosen,
+  type GiftCollection,
+  type GiftVerified,
+} from './giving-collection.js';
+import { resolveGivingAddress } from './giving-public.js';
+import { newId } from './ids.js';
+import { openIssue } from './issues.js';
+import { enqueueMail, type MailSealing } from './mail-queue.js';
+import { mailOwner } from './account-mail.js';
+import { jsonSafe } from './provider-events.js';
+import { openSecret, sealSecret } from './secret-box.js';
+
+// TipMe Giving, Task 18 (spec §4.2, §6.1, §8, §9a): starting a gift, and the read-back that decides
+// it. A gift starts only where the giver's page says it can (one resolver: resolveGivingAddress), on
+// amounts and fields the server checks again, and is `successful` only when the provider's read-back
+// matches it (amount and currency), once, under the gift's row lock. A webhook only triggers a read.
+
+/** A checkout's life at the partner; after it, a gift nobody paid is `failed` (`not_paid`, G8). */
+export const GIFT_CHECKOUT_LIFE_MS = 30 * 60_000;
+/**
+ * How long after a gift was made a repeat start waits for the first start's checkout before asking
+ * the partner itself (with the same idempotency key, so the same checkout).
+ */
+const REPLAY_WAIT_MS = 5_000;
+const REPLAY_POLL_MS = 50;
+
+/** The partner's idempotency key: one checkout per gift, however often it is asked. */
+export const giftIdempotencyKey = (giftId: string) => `tipme-gift-${giftId}`;
+
+type GiftRow = typeof givingGifts.$inferSelect;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Starts a gift, or answers the gift this `idempotencyKey` already started. Checks, in order: the
+ * address (unknown organisation 404; not taking gifts 409; category not found 404), the amount
+ * (platform minimum, staff maximum), then what the giver typed (a name only if asked for, a purpose
+ * only for Other with the question on). Nothing is stored and the partner is never asked when any
+ * check fails, nor while no money flow is chosen. The receipt email and link are sealed before the
+ * insert (G-R19). The checkout offers what `checkoutMethodsFor` allows on TipMe's share, which is
+ * unknown until O2: bank transfer only (G12).
+ */
+export async function startGift(
+  db: Database,
+  collection: GiftCollection,
+  sealing: MailSealing,
+  input: GiftStart & {
+    now?: Date;
+    urls: { webOrigin: string };
+    /** The receipt's status token for a gift id (the API's secret; never stored plain). */
+    receiptTokenOf: (giftId: string) => string;
+  },
+): Promise<GiftStarted> {
+  const now = input.now ?? new Date();
+  const origin = new URL(input.urls.webOrigin).origin;
+  if (!collectionChosen(collection))
+    throw new OperationError('GIVING_COLLECTION_NOT_CHOSEN');
+
+  const resolved = await guarded(() =>
+    resolveGivingAddress(
+      db,
+      input.organisation,
+      input.branch ? [input.branch, input.category] : [input.category],
+      now,
+    ),
+  );
+  if (!resolved) throw new OperationError('GIVING_ORGANISATION_NOT_FOUND');
+  const { page } = resolved;
+  if (!page.organisation.takingGifts)
+    throw new OperationError('GIVING_NOT_TAKING_GIFTS');
+  if (
+    resolved.categoryId === null ||
+    page.category?.slug !== input.category.toLowerCase()
+  )
+    throw new OperationError('GIVING_CATEGORY_NOT_FOUND');
+  const amountMinor = BigInt(input.amountMinor);
+  if (amountMinor < BigInt(page.minMinor))
+    throw new OperationError('GIVING_AMOUNT_TOO_SMALL');
+  if (page.maxMinor !== null && amountMinor > BigInt(page.maxMinor))
+    throw new OperationError('GIVING_AMOUNT_TOO_LARGE');
+  if (input.name !== undefined && !page.askName)
+    throw new OperationError('GIVING_NAME_NOT_ASKED');
+  if (
+    input.purposeNote !== undefined &&
+    !purposeAsked({
+      asksPurpose: page.asksPurpose,
+      categorySlug: page.category.slug,
+    })
+  )
+    throw new OperationError('GIVING_PURPOSE_NOT_ASKED');
+
+  const id = newId();
+  const email = input.email;
+  const values: typeof givingGifts.$inferInsert = {
+    id,
+    organisationId: resolved.organisationId,
+    branchId: resolved.branchId,
+    categoryId: resolved.categoryId,
+    reference: newGiftReference(),
+    amountMinor,
+    currency: 'NGN',
+    status: 'pending',
+    source: input.source,
+    giverName: input.name ?? null,
+    note: input.note ?? null,
+    purposeNote: input.purposeNote ?? null,
+    // Sealed before it is stored (§8, G-R19): the plain address never reaches a row.
+    receiptEmailSealed: email ? sealSecret(sealing.key, email) : null,
+    receiptEmailHint: email ? maskEmail(email) : null,
+    receiptLinkSealed: email
+      ? sealSecret(sealing.key, `/gift/${id}#t=${input.receiptTokenOf(id)}`)
+      : null,
+    shareContact: input.shareContact,
+    provider: collection.name,
+    idempotencyKey: input.idempotencyKey,
+    createdAt: now,
+  };
+  const inserted = await guarded(() =>
+    db
+      .insert(givingGifts)
+      .values(values)
+      .onConflictDoNothing({ target: givingGifts.idempotencyKey })
+      .returning(),
+  );
+  let row = inserted[0] ?? null;
+  if (!row) {
+    // The same key again (a double tap, a retry): the same gift, if it is the same gift.
+    const [existing] = await guarded(() =>
+      db
+        .select()
+        .from(givingGifts)
+        .where(eq(givingGifts.idempotencyKey, input.idempotencyKey)),
+    );
+    if (
+      !existing ||
+      existing.organisationId !== resolved.organisationId ||
+      existing.categoryId !== resolved.categoryId ||
+      existing.branchId !== resolved.branchId ||
+      existing.amountMinor !== amountMinor
+    )
+      throw new OperationError('IDEMPOTENCY_CONFLICT');
+    row = await waitForCheckout(db, existing);
+  }
+  const started = (checkoutUrl: string): GiftStarted => ({
+    giftId: row.id,
+    receiptToken: input.receiptTokenOf(row.id),
+    checkoutUrl: new URL(checkoutUrl, origin).toString(),
+  });
+  if (row.checkoutUrl) return started(row.checkoutUrl);
+  if (row.status !== 'pending')
+    throw new OperationError('IDEMPOTENCY_CONFLICT');
+
+  // TODO(O2): the giver's fee and TipMe's share are open; unknown is none, so bank transfer only.
+  const price = priceGift({ amountMinor, plan: resolved.plan });
+  const paymentMethods = checkoutMethodsFor({
+    amountMinor: price.giverTotalMinor,
+    tipmeShareMinor: price.tipmeShareMinor ?? 0n,
+    // As the gift was made, so every start of it sends the same list (the key doesn't include it).
+    card: await guarded(() => cardCostAt(db, row.createdAt)),
+  });
+  const back = `${origin}/gift/${row.id}`;
+  // Outside any transaction: a slow partner never holds a connection. A lost answer leaves the gift
+  // pending with no reference; a retry with the same key asks again with the same idempotency key.
+  const created = await collection.start({
+    giftId: row.id,
+    amountMinor: row.amountMinor,
+    currency: 'NGN',
+    paymentMethods,
+    successUrl: back,
+    cancelUrl: back,
+    idempotencyKey: giftIdempotencyKey(row.id),
+  });
+  await guarded(() =>
+    db.transaction(async (tx) => {
+      const locked = await lockGift(tx, row.id);
+      if (
+        locked.providerReference &&
+        locked.providerReference !== created.providerReference
+      )
+        throw new OperationError('INVALID_INPUT');
+      await tx
+        .update(givingGifts)
+        .set({
+          providerReference: created.providerReference,
+          checkoutUrl: created.checkoutUrl,
+        })
+        .where(eq(givingGifts.id, row.id));
+    }),
+  );
+  return started(created.checkoutUrl);
+}
+
+/** A repeat start: the first start's checkout, once it has one (or the row as it is after a wait). */
+async function waitForCheckout(db: Database, row: GiftRow): Promise<GiftRow> {
+  // Only a start still in flight is waited for: a gift older than that asks the partner again.
+  const until = row.createdAt.getTime() + REPLAY_WAIT_MS;
+  let current = row;
+  while (!current.checkoutUrl && current.status === 'pending') {
+    if (Date.now() >= until) break;
+    await sleep(REPLAY_POLL_MS);
+    const [again] = await guarded(() =>
+      db.select().from(givingGifts).where(eq(givingGifts.id, row.id)),
+    );
+    if (!again) break;
+    current = again;
+  }
+  return current;
+}
+
+async function lockGift(tx: Tx, giftId: string): Promise<GiftRow> {
+  const [row] = await tx
+    .select()
+    .from(givingGifts)
+    .where(eq(givingGifts.id, giftId))
+    .for('update');
+  if (!row) throw new OperationError('GIFT_NOT_FOUND');
+  return row;
+}
+
+/**
+ * Stores a verified provider event about a gift, once per provider event id (a repeat delivery is
+ * ignored). Matched by the provider's reference recorded when the gift started, never by an id the
+ * event claims. The event decides nothing: the caller reads the payment back.
+ */
+export function recordGiftEvent(
+  db: Database,
+  input: {
+    provider: string;
+    providerEventId: string;
+    eventType: string;
+    providerReference: string;
+    payload: unknown;
+  },
+): Promise<{ giftId: string | null }> {
+  return guarded(async () => {
+    const [gift] = await db
+      .select({ id: givingGifts.id })
+      .from(givingGifts)
+      .where(
+        and(
+          eq(givingGifts.provider, input.provider),
+          eq(givingGifts.providerReference, input.providerReference),
+        ),
+      );
+    await db
+      .insert(givingGiftEvents)
+      .values({
+        id: newId(),
+        provider: input.provider,
+        providerEventId: input.providerEventId,
+        giftId: gift?.id ?? null,
+        eventType: input.eventType,
+        payload: jsonSafe(input.payload),
+      })
+      .onConflictDoNothing({
+        target: [givingGiftEvents.provider, givingGiftEvents.providerEventId],
+      });
+    return { giftId: gift?.id ?? null };
+  });
+}
+
+/** A gift by the provider's reference (the pretend checkout page), or null. */
+export function findGiftByReference(
+  db: Database,
+  input: { provider: string; providerReference: string },
+): Promise<{
+  giftId: string;
+  status: string;
+  amountMinor: bigint;
+  currency: string;
+  organisationName: string;
+  createdAt: Date;
+} | null> {
+  return guarded(async () => {
+    const [row] = await db
+      .select({
+        giftId: givingGifts.id,
+        status: givingGifts.status,
+        amountMinor: givingGifts.amountMinor,
+        currency: givingGifts.currency,
+        organisationName: givingOrganisations.name,
+        createdAt: givingGifts.createdAt,
+      })
+      .from(givingGifts)
+      .innerJoin(
+        givingOrganisations,
+        eq(givingOrganisations.id, givingGifts.organisationId),
+      )
+      .where(
+        and(
+          eq(givingGifts.provider, input.provider),
+          eq(givingGifts.providerReference, input.providerReference),
+        ),
+      );
+    return row ?? null;
+  });
+}
+
+const methodOf = (verified: GiftVerified): 'card' | 'bank_transfer' | null =>
+  verified.method === 'NGN_CARD'
+    ? 'card'
+    : verified.method === 'NGN_BANK_TRANSFER'
+      ? 'bank_transfer'
+      : null;
+
+/**
+ * Applies a read-back to a gift, once, under its row lock. Succeeded with the gift's amount and
+ * currency: `successful`, booked (`bookGift`, a no-op until O1), the giver's receipt if they left an
+ * email, and the organisation's first-gift email on its first. Succeeded with anything else: `failed`
+ * (`amount_mismatch`) and a money issue for staff. Failed: `declined`, or `not_paid` once the
+ * checkout's 30 minutes are over; not found after them is `not_paid` too; before, pending or not
+ * found proves nothing. A gift already decided answers `already`, except a late payment after
+ * `declined` or `not_paid`: the money was taken, so it is recorded.
+ *
+ * The giving switch off (`givingOn: false`) never stops a paid gift being recorded or receipted (the
+ * money was taken; the email carries the whole receipt); only the organisation's first-gift email,
+ * which points at a dashboard that is off, is not sent.
+ */
+export function confirmGift(
+  db: Database,
+  input: {
+    giftId: string;
+    verified: GiftVerified;
+    sealing: MailSealing;
+    now: Date;
+    givingOn?: boolean;
+  },
+): Promise<{
+  outcome: 'successful' | 'failed' | 'still_pending' | 'already';
+  organisationSlug: string;
+}> {
+  const { verified, now } = input;
+  return guarded(() =>
+    db.transaction(async (tx) => {
+      const row = await lockGift(tx, input.giftId);
+      const [organisation] = await tx
+        .select({
+          slug: givingOrganisations.slug,
+          name: givingOrganisations.name,
+        })
+        .from(givingOrganisations)
+        .where(eq(givingOrganisations.id, row.organisationId));
+      const organisationSlug = organisation?.slug ?? '';
+      const done = (
+        outcome: 'successful' | 'failed' | 'still_pending' | 'already',
+      ) => ({ outcome, organisationSlug });
+      // A gift failed as declined or not paid that the provider then says succeeded with its amount
+      // (a late bank transfer): the money was taken, so it is recorded. A mismatch stays for staff.
+      const late =
+        row.status === 'failed' &&
+        (row.failure === 'not_paid' || row.failure === 'declined');
+      if (
+        row.status !== 'pending' &&
+        !(late && verified.status === 'succeeded')
+      )
+        return done('already');
+      const fail = async (
+        failure: 'declined' | 'not_paid' | 'amount_mismatch',
+      ) => {
+        await tx
+          .update(givingGifts)
+          .set({ status: 'failed', failure, receiptLinkSealed: null })
+          .where(eq(givingGifts.id, row.id));
+        return done('failed');
+      };
+      const over =
+        now.getTime() - row.createdAt.getTime() > GIFT_CHECKOUT_LIFE_MS;
+      if (verified.status === 'pending') return done('still_pending');
+      if (verified.status === 'not_found')
+        return over ? fail('not_paid') : done('still_pending');
+      if (verified.status === 'failed')
+        return fail(over ? 'not_paid' : 'declined');
+      // Succeeded: the money was taken. Only an exact match is a gift.
+      if (
+        verified.amountMinor !== row.amountMinor ||
+        verified.currency !== row.currency
+      ) {
+        await openIssue(tx, {
+          dedupeKey: `giving.gift_mismatch.${row.id}`,
+          kind: 'payment_mismatch',
+          subject: { organisationId: row.organisationId, giftId: row.id },
+          now,
+        });
+        return fail('amount_mismatch');
+      }
+      await tx
+        .update(givingGifts)
+        .set({
+          status: 'successful',
+          failure: null,
+          method: methodOf(verified),
+          verifiedAt: now,
+          receiptLinkSealed: null,
+        })
+        .where(eq(givingGifts.id, row.id));
+      await bookGift(tx, row.id);
+      if (row.receiptEmailSealed && row.receiptLinkSealed)
+        await queueReceipt(
+          tx,
+          input.sealing,
+          row,
+          organisation?.name ?? '',
+          now,
+        );
+      if (input.givingOn !== false)
+        await mailFirstGift(
+          tx,
+          input.sealing,
+          row,
+          organisation?.name ?? '',
+          now,
+        );
+      return done('successful');
+    }),
+  );
+}
+
+/** The giver's receipt: the facts of the gift and its link, nothing about the giver (§6.1, §8). */
+async function queueReceipt(
+  tx: Tx,
+  sealing: MailSealing,
+  row: GiftRow,
+  organisationName: string,
+  now: Date,
+): Promise<void> {
+  const [category] = await tx
+    .select({ name: givingCategories.name })
+    .from(givingCategories)
+    .where(eq(givingCategories.id, row.categoryId));
+  const [branch] = row.branchId
+    ? await tx
+        .select({ name: givingBranches.name })
+        .from(givingBranches)
+        .where(eq(givingBranches.id, row.branchId))
+    : [];
+  await enqueueMail(tx, sealing, {
+    type: 'gift_receipt',
+    to: openSecret(sealing.key, row.receiptEmailSealed as string),
+    data: {
+      organisationName,
+      branch: branch?.name ?? null,
+      category: category?.name ?? '',
+      amount: row.amountMinor.toString(),
+      reference: row.reference,
+      time: row.createdAt.toISOString(),
+      receiptPath: openSecret(sealing.key, row.receiptLinkSealed as string),
+    },
+    dedupeKey: `gift_receipt:${row.id}`,
+    now,
+  });
+}
+
+/**
+ * To the organisation's owner on its first successful gift (§6.6). The dedupe key makes it once per
+ * organisation, whichever of two first gifts commits first.
+ */
+async function mailFirstGift(
+  tx: Tx,
+  sealing: MailSealing,
+  row: GiftRow,
+  organisationName: string,
+  now: Date,
+): Promise<void> {
+  const [others] = await tx
+    .select({ n: count() })
+    .from(givingGifts)
+    .where(
+      and(
+        eq(givingGifts.organisationId, row.organisationId),
+        eq(givingGifts.status, 'successful'),
+        ne(givingGifts.id, row.id),
+      ),
+    );
+  if ((others?.n ?? 0) > 0) return;
+  const [owner] = await tx
+    .select({ userId: givingAdmins.userId })
+    .from(givingAdmins)
+    .where(
+      and(
+        eq(givingAdmins.organisationId, row.organisationId),
+        eq(givingAdmins.role, 'owner'),
+        isNull(givingAdmins.removedAt),
+      ),
+    )
+    .limit(1);
+  if (!owner) return;
+  await mailOwner(tx, sealing, {
+    userId: owner.userId,
+    type: 'giving_first_gift',
+    data: { organisationName },
+    dedupeKey: `giving_first_gift:${row.organisationId}`,
+    now,
+  });
+}
+
+/**
+ * Reconciliation (in the worker's payments tick): reads back every pending gift of this collection
+ * older than `minAgeMs` and applies it with `confirmGift`. A gift whose start never got an answer
+ * (no reference) is `not_paid` once its 30 minutes are over. One gift's trouble never stops the
+ * others; it is asked again next run.
+ */
+export async function reconcileGifts(
+  db: Database,
+  input: {
+    collection: GiftCollection;
+    sealing: MailSealing;
+    now: Date;
+    minAgeMs: number;
+    givingOn?: boolean;
+    limit?: number;
+  },
+): Promise<{
+  checked: number;
+  successful: number;
+  failed: number;
+  errors: number;
+}> {
+  const { now, collection } = input;
+  const before = new Date(now.getTime() - input.minAgeMs);
+  const rows = await guarded(() =>
+    db
+      .select({
+        id: givingGifts.id,
+        providerReference: givingGifts.providerReference,
+        createdAt: givingGifts.createdAt,
+      })
+      .from(givingGifts)
+      .where(
+        and(
+          eq(givingGifts.status, 'pending'),
+          eq(givingGifts.provider, collection.name),
+          lte(givingGifts.createdAt, before),
+        ),
+      )
+      .orderBy(asc(givingGifts.createdAt))
+      .limit(input.limit ?? 50),
+  );
+  const totals = { checked: rows.length, successful: 0, failed: 0, errors: 0 };
+  for (const row of rows) {
+    try {
+      const verified: GiftVerified = row.providerReference
+        ? await collection.verify(row.providerReference)
+        : // Never reached the partner: nothing to read; it ends with its checkout's life.
+          { status: 'not_found', amountMinor: 0n, currency: 'XXX' };
+      const result = await confirmGift(db, {
+        giftId: row.id,
+        verified,
+        sealing: input.sealing,
+        now,
+        ...(input.givingOn === undefined ? {} : { givingOn: input.givingOn }),
+      });
+      if (result.outcome === 'successful') totals.successful += 1;
+      if (result.outcome === 'failed') totals.failed += 1;
+    } catch {
+      totals.errors += 1;
+    }
+  }
+  return totals;
+}

@@ -221,3 +221,32 @@ export function newGiftReference(random?: Uint8Array): string {
   for (let i = 0; i < 8; i += 1) chars += CROCKFORD[(bytes[i] as number) & 31];
   return `TMG-${chars.slice(0, 4)}-${chars.slice(4)}`;
 }
+
+/**
+ * What a gift costs the giver and what TipMe keeps (Task 18). Both are open: who pays the fee (O2)
+ * and TipMe's share (O5), so this is a seam, never a guess. Until they are decided the giver pays the
+ * amount and nothing more, and TipMe's share is unknown (`null`). A caller that needs a share (the
+ * checkout methods, G12) treats unknown as none, which offers bank transfer only.
+ */
+export interface GiftPrice {
+  giverFeeMinor: bigint;
+  giverTotalMinor: bigint;
+  tipmeShareMinor: bigint | null;
+  decided: false;
+  openDecision: 'O2';
+}
+
+// TODO(O2): who pays the fee (the giver, the organisation, or TipMe) and the giver's fee line.
+// TODO(O5): TipMe's share of a gift, by plan.
+export function priceGift(input: {
+  amountMinor: bigint;
+  plan: 'free' | 'pro';
+}): GiftPrice {
+  return {
+    giverFeeMinor: 0n,
+    giverTotalMinor: input.amountMinor,
+    tipmeShareMinor: null,
+    decided: false,
+    openDecision: 'O2',
+  };
+}

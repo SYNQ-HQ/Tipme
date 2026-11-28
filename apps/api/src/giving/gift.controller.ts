@@ -1,0 +1,87 @@
+import {
+  Body,
+  Controller,
+  Headers,
+  Inject,
+  Post,
+  Req,
+  Res,
+  SetMetadata,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  giftStartSchema,
+  type ApiDataResponse,
+  type GiftStart,
+  type GiftStarted,
+} from '@tipme/contracts';
+import {
+  OperationError,
+  PersistenceError,
+  startGift,
+  type GiftCollection,
+  type MailSealing,
+} from '@tipme/database';
+import type { Request, Response } from 'express';
+import { RATE_LIMIT_ROUTE } from '../checkout/rate-limit.guard.js';
+import { API_CONFIG, type ApiConfig } from '../config.js';
+import { CodedHttpException } from '../http/coded.exception.js';
+import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
+import { DatabaseProvider } from '../infra/database.js';
+import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
+import { GIFT_COLLECTION } from './gift-collection.provider.js';
+import { GiftRateLimit } from './gift-rate-limit.js';
+import { giftTokenOf } from './gift-token.js';
+import { GivingEnabledGuard } from './giving-enabled.guard.js';
+
+/**
+ * `POST /v1/gifts` (Task 18, spec §6.1 step 5): a guest starts a gift. No session and no CSRF token
+ * (a giver has no account), never cached. The server checks the address, amount and fields again
+ * (startGift) and answers where to pay and the receipt's token. The same `idempotencyKey` is the same
+ * gift and checkout. Limited per device, organisation and address (gift-rate-limit.ts). With the
+ * `giving` switch off it is an unknown path.
+ */
+@Controller('v1/gifts')
+@UseGuards(GivingEnabledGuard)
+export class GiftController {
+  constructor(
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
+    @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
+    @Inject(MAIL_SEALING) private readonly sealing: MailSealing,
+    @Inject(GIFT_COLLECTION) private readonly collection: GiftCollection,
+    @Inject(GiftRateLimit) private readonly limits: GiftRateLimit,
+  ) {}
+
+  @Post()
+  // For the route docs only: the limit is GiftRateLimit's (per device, organisation and address),
+  // counted in the handler once the organisation is known, not RateLimitGuard's.
+  @SetMetadata(RATE_LIMIT_ROUTE, 'gift_start')
+  async start(
+    @Body(new ZodValidationPipe(giftStartSchema)) body: GiftStart,
+    @Headers('x-tipme-device') device: string | undefined,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<ApiDataResponse<GiftStarted>> {
+    response.setHeader('Cache-Control', 'no-store');
+    await this.limits.consume({
+      device,
+      ip: request.ip,
+      organisation: body.organisation,
+    });
+    try {
+      return {
+        data: await startGift(this.database.db, this.collection, this.sealing, {
+          ...body,
+          urls: { webOrigin: this.config.WEB_ORIGIN },
+          receiptTokenOf: (giftId) =>
+            giftTokenOf(this.config.STATUS_TOKEN_SECRET, giftId),
+        }),
+      };
+    } catch (error) {
+      if (error instanceof OperationError || error instanceof PersistenceError)
+        throw error;
+      // The provider's answer never came: the gift waits, and the same key asks again.
+      throw new CodedHttpException(503, 'PROVIDER_OUTCOME_UNKNOWN');
+    }
+  }
+}

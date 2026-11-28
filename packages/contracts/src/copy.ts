@@ -230,6 +230,15 @@ export const GIVING_COPY = {
     feeLine: 'Fee',
     totalLine: 'Total',
     giveNotOpen: 'Paying online opens here soon.',
+    // Task 18: starting the gift. Nothing is taken until our payment partner's page is paid.
+    giving: 'Opening our payment partner…',
+    giveFailedTitle: 'Your gift hasn’t started',
+    giveNetwork:
+      'We couldn’t reach TipMe. Check your connection, then try again. No money was taken.',
+    giveRateLimited:
+      'Too many tries from this device. Wait a minute, then try again.',
+    giveOther:
+      'Something went wrong, and no money was taken. Please try again.',
     continue: 'Continue',
     back: 'Back',
     change: 'Change',
@@ -954,5 +963,12 @@ export const GIVING_COPY = {
     branchNotFound: 'That branch does not exist.',
     // Task 13: no Giving Pro price is set yet (O3).
     proNotForSale: 'Giving Pro isn’t on sale yet.',
+    // Task 18: starting a gift.
+    notTakingGifts: 'This organisation isn’t taking gifts yet.',
+    amountTooSmall: (minimum: string) => `The smallest gift is ${minimum}.`,
+    amountTooLarge:
+      'That gift is more than this organisation can take at once.',
+    collectionNotChosen:
+      'Giving online isn’t open here yet. No money was taken. Please try again later.',
   },
 } as const;

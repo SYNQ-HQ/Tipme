@@ -158,8 +158,9 @@ test('the worker reads the giving switch for both Pro sweeps (and the weekly sum
   const giving = worker.match(
     /givingOn: await featureOn\(database\.db, 'giving'\)/g,
   );
-  // The Pro expiry and reminder sweeps, and (Task 15) the weekly summary on the weekly job.
-  assert.equal(giving?.length, 3);
+  // The Pro expiry and reminder sweeps, (Task 15) the weekly summary on the weekly job, and (Task 18)
+  // the gifts' read-back on the payments tick.
+  assert.equal(giving?.length, 4);
 });
 
 test('the giving revalidator posts the organisation slug as the web route takes it (G-R17)', async () => {

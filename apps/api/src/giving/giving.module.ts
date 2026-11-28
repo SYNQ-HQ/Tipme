@@ -1,10 +1,14 @@
 import { Module } from '@nestjs/common';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import { SessionGuard } from '../auth/session.guard.js';
+import { CheckoutModule } from '../checkout/checkout.module.js';
 import { RateLimitGuard } from '../checkout/rate-limit.guard.js';
 import { MailModule } from '../mail/mail.module.js';
 import { ProModule } from '../pro/pro.module.js';
 import { ProfilesModule } from '../profiles/profiles.module.js';
+import { giftCollectionProvider } from './gift-collection.provider.js';
+import { GiftController } from './gift.controller.js';
+import { GiftRateLimit } from './gift-rate-limit.js';
 import { GiftReceiptController } from './gift-receipt.controller.js';
 import { GivingAdminsController } from './giving-admins.controller.js';
 import { GivingBranchesController } from './giving-branches.controller.js';
@@ -26,8 +30,9 @@ import { GivingVerificationController } from './giving-verification.controller.j
  */
 @Module({
   // ProfilesModule: the photo store the logo and cover are kept in. MailModule: invitation emails
-  // are sealed at rest. ProModule: Giving Pro is bought on Pro's checkout (Task 13).
-  imports: [ProfilesModule, MailModule, ProModule],
+  // are sealed at rest. ProModule: Giving Pro is bought on Pro's checkout (Task 13). CheckoutModule:
+  // the pretend provider a gift is collected on (Task 18).
+  imports: [ProfilesModule, MailModule, ProModule, CheckoutModule],
   controllers: [
     GivingRolesController,
     GivingManageController,
@@ -37,6 +42,7 @@ import { GivingVerificationController } from './giving-verification.controller.j
     GivingCategoriesController,
     GivingBranchesController,
     GivingPublicController,
+    GiftController,
     GiftReceiptController,
     GivingDashboardController,
     GivingProController,
@@ -48,6 +54,8 @@ import { GivingVerificationController } from './giving-verification.controller.j
     SessionGuard,
     CsrfGuard,
     RateLimitGuard,
+    GiftRateLimit,
+    giftCollectionProvider,
   ],
   exports: [GivingEnabledGuard, GivingPageRefresher],
 })

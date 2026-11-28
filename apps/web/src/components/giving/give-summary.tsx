@@ -3,25 +3,28 @@
 import { useState } from 'react';
 import type { PublicGivingPage } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
-import { Button } from '@tipme/ui';
+import { Button, Slip } from '@tipme/ui';
 import { summaryLines, type GiveDraft } from '@/lib/giving/give-flow';
 
 /**
  * The summary shown before paying (spec §6.1 step 5): who the gift goes to (with the branch), the
- * amount, any fee (only once O2 makes the giver pay one) and the total, then "Give ₦…". Task 18
- * wires `onGive` to checkout; until then the page passes `giveEnabled={false}`. An organisation
- * that can't take gifts never shows the button.
+ * amount, any fee (only once O2 makes the giver pay one) and the total, then "Give ₦…", which starts
+ * the gift (Task 18) and opens our payment partner's page. `onGive` resolves true when it is leaving
+ * for that page (the button stays busy), false when the gift didn't start (`error` says why). The
+ * look preview passes `giveEnabled={false}`. An organisation that can't take gifts never shows it.
  */
 export function GiveSummary({
   page,
   draft,
   giveEnabled,
   onGive,
+  error = '',
 }: {
   page: PublicGivingPage;
   draft: GiveDraft;
   giveEnabled: boolean;
-  onGive: (draft: GiveDraft) => Promise<void>;
+  onGive: (draft: GiveDraft) => Promise<boolean>;
+  error?: string;
 }) {
   const [giving, setGiving] = useState(false);
   const lines = summaryLines(draft, page);
@@ -54,13 +57,24 @@ export function GiveSummary({
             className="give-summary__give"
             disabled={!giveEnabled || giving}
             aria-describedby={giveEnabled ? undefined : 'give-not-open'}
+            aria-busy={giving || undefined}
             onClick={() => {
               setGiving(true);
-              void onGive(draft).finally(() => setGiving(false));
+              void onGive(draft).then(
+                (leaving) => {
+                  if (!leaving) setGiving(false);
+                },
+                () => setGiving(false),
+              );
             }}
           >
-            {GIVING_COPY.give(lines.total)}
+            {giving ? GIVING_COPY.page.giving : GIVING_COPY.give(lines.total)}
           </Button>
+          {error && (
+            <Slip tone="error" title={GIVING_COPY.page.giveFailedTitle}>
+              {error}
+            </Slip>
+          )}
           {!giveEnabled && (
             <p id="give-not-open" className="give-summary__note">
               {GIVING_COPY.page.giveNotOpen}

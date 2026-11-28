@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { giftStartSchema } from '@tipme/contracts';
+import {
+  giftStartBody,
+  giveDeviceKey,
+  giveRefusal,
+} from '../src/lib/giving/give-api.ts';
+
+// TipMe Giving, Task 18: what the give form sends to `POST /v1/gifts`, by the same rules the API
+// checks (the shared contract and `purposeAsked`), and the giver's words for each refusal.
+
+const OFFERING = { slug: 'offering', name: 'Offering', icon: 'gift' };
+const OTHER = { slug: 'other', name: 'Other', icon: 'dots' };
+const page = (over = {}) => ({
+  organisation: {
+    slug: 'grace-assembly',
+    name: 'Grace Assembly',
+    logoPath: null,
+    coverPath: null,
+    verified: true,
+    takingGifts: true,
+    look: { style: 'classic', accent: null },
+  },
+  branch: null,
+  branches: null,
+  category: null,
+  categories: [OFFERING, OTHER],
+  askName: false,
+  asksPurpose: false,
+  quickPicksMinor: ['200000', '500000', '1000000'],
+  minMinor: '200000',
+  maxMinor: null,
+  canonicalPath: '/give/grace-assembly',
+  ...over,
+});
+const draft = (over = {}) => ({
+  branchSlug: null,
+  categorySlug: 'offering',
+  amountMinor: 500_000n,
+  name: '',
+  email: '',
+  shareContact: false,
+  note: '',
+  purposeNote: '',
+  source: 'qr',
+  ...over,
+});
+const KEY = '7b0c1e2a-3f4d-4a5b-8c6d-7e8f9a0b1c2d';
+
+test('only what was typed, trimmed; the contract accepts it', () => {
+  const body = giftStartBody(
+    draft({ email: ' giver@example.com ', note: '  For the choir ' }),
+    page(),
+    KEY,
+  );
+  assert.deepEqual(body, {
+    organisation: 'grace-assembly',
+    category: 'offering',
+    amountMinor: '500000',
+    email: 'giver@example.com',
+    shareContact: false,
+    note: 'For the choir',
+    source: 'qr',
+    idempotencyKey: KEY,
+  });
+  assert.equal(giftStartSchema.safeParse(body).success, true);
+});
+
+test('a name only when the organisation asks; a purpose only for Other with the question on', () => {
+  const typed = { name: 'Example Giver', purposeNote: 'Choir robes' };
+  const off = giftStartBody(draft(typed), page(), KEY);
+  assert.equal('name' in off, false);
+  assert.equal('purposeNote' in off, false);
+  const notOther = giftStartBody(
+    draft(typed),
+    page({ askName: true, asksPurpose: true }),
+    KEY,
+  );
+  assert.equal(notOther.name, 'Example Giver');
+  assert.equal('purposeNote' in notOther, false);
+  const other = giftStartBody(
+    draft({ ...typed, categorySlug: 'other' }),
+    page({ askName: true, asksPurpose: true }),
+    KEY,
+  );
+  assert.equal(other.purposeNote, 'Choir robes');
+  assert.equal(giftStartSchema.safeParse(other).success, true);
+});
+
+test('the branch the page resolved goes with it', () => {
+  const ikeja = { slug: 'ikeja', name: 'Ikeja', city: 'Lagos' };
+  const body = giftStartBody(
+    draft({ branchSlug: 'ikeja' }),
+    page({ branch: ikeja }),
+    KEY,
+  );
+  assert.equal(body.branch, 'ikeja');
+});
+
+test('the device key: kept for the tab, made once, nothing without storage', () => {
+  const store = new Map();
+  const storage = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, v),
+  };
+  const first = giveDeviceKey(storage);
+  assert.match(first, /^[A-Za-z0-9_-]{16,64}$/);
+  assert.equal(giveDeviceKey(storage), first);
+  assert.equal(
+    giveDeviceKey({
+      getItem() {
+        throw new Error('blocked');
+      },
+      setItem() {
+        throw new Error('blocked');
+      },
+    }),
+    undefined,
+  );
+});
+
+test('every refusal reads in the giver’s words, never the partner’s name', () => {
+  const name = 'Grace Assembly';
+  const codes = [
+    'NETWORK',
+    'RATE_LIMITED',
+    'GIVING_NOT_TAKING_GIFTS',
+    'GIVING_AMOUNT_TOO_SMALL',
+    'GIVING_AMOUNT_TOO_LARGE',
+    'GIVING_COLLECTION_NOT_CHOSEN',
+    'GIVING_CATEGORY_NOT_FOUND',
+    'INTERNAL_ERROR',
+  ];
+  const words = codes.map((code) => giveRefusal(code, name, page()));
+  for (const text of words) {
+    assert.ok(text.length > 10, text);
+    assert.doesNotMatch(text, /bachs|licen|regulat|approv|insur|protect/i);
+  }
+  assert.equal(new Set(words).size, words.length - 1, 'default shared once');
+  assert.match(
+    giveRefusal('GIVING_NOT_TAKING_GIFTS', name, page()),
+    /Grace Assembly/,
+  );
+});

@@ -5112,9 +5112,17 @@ export const givingGifts = pgTable(
     purposeNote: text('purpose_note'),
     receiptEmailSealed: text('receipt_email_sealed'),
     receiptEmailHint: text('receipt_email_hint'),
+    /**
+     * The receipt link (`/gift/<id>#t=<token>`), sealed with the mail key, kept only until the receipt
+     * email is queued or the gift fails (Task 18): the worker, which holds no status-token secret,
+     * can then queue a receipt for a gift its reconciliation confirms. Set only with an email.
+     */
+    receiptLinkSealed: text('receipt_link_sealed'),
     shareContact: boolean('share_contact').notNull().default(false),
     provider: text('provider').notNull(),
     providerReference: text('provider_reference').unique(),
+    /** The provider's hosted checkout for this gift (Task 18): a retry with the same key reopens it. */
+    checkoutUrl: text('checkout_url'),
     idempotencyKey: text('idempotency_key').notNull().unique(),
     createdAt: createdAt(),
     verifiedAt: timestamp('verified_at', { withTimezone: true }),
@@ -5167,6 +5175,34 @@ export const givingGifts = pgTable(
       table.createdAt.desc(),
     ),
     index('giving_gifts_status_created').on(table.status, table.createdAt),
+  ],
+);
+
+/**
+ * What the payment provider said about a gift (Task 18, plan G11): stored once per provider event, so
+ * a repeat delivery changes nothing, and kept apart from `provider_events` so tip event code is
+ * untouched. An event only ever triggers a read-back; it never decides a gift. `gift_id` is null for
+ * a reference no gift holds.
+ */
+export const givingGiftEvents = pgTable(
+  'giving_gift_events',
+  {
+    id: uuid('id').primaryKey(),
+    provider: text('provider').notNull(),
+    providerEventId: text('provider_event_id').notNull(),
+    giftId: uuid('gift_id').references(() => givingGifts.id),
+    eventType: text('event_type').notNull(),
+    payload: jsonb('payload').notNull(),
+    receivedAt: timestamp('received_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique('giving_gift_events_provider_event').on(
+      table.provider,
+      table.providerEventId,
+    ),
+    index('giving_gift_events_gift').on(table.giftId),
   ],
 );
 

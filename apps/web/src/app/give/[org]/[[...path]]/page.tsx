@@ -86,8 +86,8 @@ export default async function GivingPage({ params, searchParams }: Props) {
             <GiveForm
               page={page}
               source={qr ? 'qr' : 'link'}
-              // Task 18 turns this on with checkout.
-              giveEnabled={false}
+              // Task 18: the gift starts on the pretend provider (G-R21).
+              giveEnabled
             />
           ) : (
             <GivingUnavailable organisation={organisation.name} />

@@ -2,7 +2,11 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
-import type { PublicGivingPage } from '@tipme/contracts';
+import {
+  GIFT_FIELD_LIMITS,
+  purposeAsked,
+  type PublicGivingPage,
+} from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { AmountChoice, Button, InputField, TextareaField } from '@tipme/ui';
 import { formatNaira } from '@/lib/demo-amount';
@@ -15,24 +19,29 @@ import {
   type GiveDraft,
   type GiveStep,
 } from '@/lib/giving/give-flow';
+import { startGift } from '@/lib/api-client';
+import {
+  giftStartBody,
+  giveDeviceKey,
+  giveRefusal,
+} from '@/lib/giving/give-api';
+import { giftTokenKey } from '@/lib/giving/pending-gift';
 import { amountOptions, keyLayout } from '@/lib/tip-amounts';
 import { BranchPicker } from './branch-picker';
 import { CategoryGrid, CategoryIcon } from './category-grid';
 import { GiveSummary } from './give-summary';
 
 // TipMe Giving, Task 9 (spec §6.1): the giver's steps, one at a time, on one page. The only client
-// island on a giving page. Nothing here is sent anywhere yet: Task 18 starts the gift from the
-// summary, and the server checks every amount and field again then.
+// island on a giving page. The summary starts the gift (Task 18) and opens our payment partner's
+// page; the server checks every amount and field again then, by the same rules (give-api.ts).
 
 const COPY = GIVING_COPY.page;
-// Field lengths until Task 18's gift schema fixes them (builder's call, as the tip form's).
-const NAME_LIMIT = 60;
-const NOTE_LIMIT = 200;
-const PURPOSE_LIMIT = 100;
-const EMAIL_LIMIT = 254;
+// The gift contract's lengths, which the database's checks hold too.
+const NAME_LIMIT = GIFT_FIELD_LIMITS.name;
+const NOTE_LIMIT = GIFT_FIELD_LIMITS.note;
+const PURPOSE_LIMIT = GIFT_FIELD_LIMITS.purposeNote;
+const EMAIL_LIMIT = GIFT_FIELD_LIMITS.email;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-/** The category whose purpose question the organisation can turn on (spec §6.3, "Other"). */
-const OTHER = 'other';
 
 /** Where Back goes from each step; null where there is nothing before it on this page. */
 function previous(step: GiveStep, page: PublicGivingPage): GiveStep | null {
@@ -67,6 +76,9 @@ export function GiveForm({
   const [custom, setCustom] = useState('');
   const [amountError, setAmountError] = useState('');
   const [emailError, setEmailError] = useState('');
+  const [giveError, setGiveError] = useState('');
+  // One gift per visit to the summary: a retry there is the same gift (the API's idempotency key).
+  const giftKey = useRef<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const emailField = useRef<HTMLInputElement>(null);
   const moved = useRef(false);
@@ -157,7 +169,40 @@ export function GiveForm({
       return;
     }
     edit({ email });
+    giftKey.current = null;
+    setGiveError('');
     go('summary');
+  };
+
+  /** Starts the gift and leaves for our payment partner's page; false when it didn't start. */
+  const give = async (current: GiveDraft): Promise<boolean> => {
+    setGiveError('');
+    giftKey.current ??= globalThis.crypto.randomUUID();
+    let storage: Storage | undefined;
+    try {
+      storage = sessionStorage;
+    } catch {
+      storage = undefined;
+    }
+    const result = await startGift(
+      giftStartBody(current, page, giftKey.current),
+      giveDeviceKey(storage),
+    );
+    if (!result.ok) {
+      setGiveError(giveRefusal(result.code, name, page));
+      return false;
+    }
+    // The receipt's token stays in this tab, never in an address a server logs (as for tips).
+    try {
+      storage?.setItem(
+        giftTokenKey(result.data.giftId),
+        result.data.receiptToken,
+      );
+    } catch {
+      // Without session storage the receipt asks for its link; the email carries it too.
+    }
+    location.assign(result.data.checkoutUrl);
+    return true;
   };
 
   const question =
@@ -385,7 +430,10 @@ export function GiveForm({
               <small id={`${id}-share-hint`}>{COPY.shareHint(name)}</small>
             </span>
           </div>
-          {page.asksPurpose && draft.categorySlug === OTHER && (
+          {purposeAsked({
+            asksPurpose: page.asksPurpose,
+            categorySlug: draft.categorySlug,
+          }) && (
             <InputField
               id={`${id}-purpose`}
               label={COPY.purposeLabel}
@@ -414,8 +462,8 @@ export function GiveForm({
           page={page}
           draft={draft}
           giveEnabled={giveEnabled}
-          // Task 18 starts the gift here.
-          onGive={async () => {}}
+          onGive={give}
+          error={giveError}
         />
       )}
     </section>

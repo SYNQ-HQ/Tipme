@@ -69,6 +69,13 @@ const messages: Record<ApiErrorCode, string> = {
   GIVING_CATEGORY_NOT_FOUND: GIVING_COPY.errors.categoryNotFound,
   GIVING_BRANCH_NOT_FOUND: GIVING_COPY.errors.branchNotFound,
   GIVING_PRO_NOT_FOR_SALE: GIVING_COPY.errors.proNotForSale,
+  // Task 18: starting a gift.
+  GIVING_NOT_TAKING_GIFTS: GIVING_COPY.errors.notTakingGifts,
+  GIVING_AMOUNT_TOO_SMALL: GIVING_COPY.errors.amountTooSmall(
+    wholeNgn(CURRENT_FEE_POLICY.minTipMinor),
+  ),
+  GIVING_AMOUNT_TOO_LARGE: GIVING_COPY.errors.amountTooLarge,
+  GIVING_COLLECTION_NOT_CHOSEN: GIVING_COPY.errors.collectionNotChosen,
   EARNINGS_PRO_REQUIRED:
     'Past periods, your average tip, best day and notes are part of TipMe Pro.',
   RECAP_PRO_REQUIRED: 'The monthly recap is part of TipMe Pro.',
@@ -638,6 +645,34 @@ const operationErrors: Partial<
   GIVING_CATEGORY_NOT_FOUND: { status: 404, code: 'GIVING_CATEGORY_NOT_FOUND' },
   GIVING_BRANCH_NOT_FOUND: { status: 404, code: 'GIVING_BRANCH_NOT_FOUND' },
   GIVING_PRO_NOT_FOR_SALE: { status: 409, code: 'GIVING_PRO_NOT_FOR_SALE' },
+  // Task 18: starting a gift. Not taking gifts is the organisation's state, not bad input.
+  GIVING_NOT_TAKING_GIFTS: { status: 409, code: 'GIVING_NOT_TAKING_GIFTS' },
+  GIVING_AMOUNT_TOO_SMALL: {
+    status: 400,
+    code: 'GIVING_AMOUNT_TOO_SMALL',
+    fields: ['amountMinor'],
+  },
+  GIVING_AMOUNT_TOO_LARGE: {
+    status: 400,
+    code: 'GIVING_AMOUNT_TOO_LARGE',
+    fields: ['amountMinor'],
+  },
+  GIVING_NAME_NOT_ASKED: {
+    status: 400,
+    code: 'VALIDATION_FAILED',
+    fields: ['name'],
+  },
+  GIVING_PURPOSE_NOT_ASKED: {
+    status: 400,
+    code: 'VALIDATION_FAILED',
+    fields: ['purposeNote'],
+  },
+  // No money flow is chosen for this copy's payment partner (O1, G-R20): ours, not the giver's.
+  GIVING_COLLECTION_NOT_CHOSEN: {
+    status: 503,
+    code: 'GIVING_COLLECTION_NOT_CHOSEN',
+  },
+  GIFT_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
   ALREADY_A_MEMBER: { status: 409, code: 'ALREADY_A_MEMBER' },
   BUSINESS_LAST_OWNER: { status: 409, code: 'BUSINESS_LAST_OWNER' },
   INVITATIONS_BLOCKED: { status: 409, code: 'INVITATIONS_BLOCKED' },

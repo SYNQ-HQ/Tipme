@@ -5,7 +5,7 @@ import { seedOrganisation } from './giving-fixtures';
 import { sql } from './ops-helpers';
 
 // TipMe Giving, Task 9 (spec §6.1): a giver's pages at /give/<org>[/<branch>][/<category>], from
-// the branch picker to the summary. The Give button stays disabled until Task 18 wires checkout.
+// the branch picker to the summary. The Give button starts the gift (Task 18, giving-gift.spec.ts).
 // The e2e stack runs with the `giving` switch on (playwright.config.ts).
 
 const PHONE = { width: 390, height: 844 };
@@ -75,7 +75,7 @@ for (const viewport of [PHONE, DESKTOP]) {
   test.describe(`at ${viewport.width}px`, () => {
     test.use({ viewport });
 
-    test('picker → not sure → category → ₦5,000 → details → summary, with a disabled Give', async ({
+    test('picker → not sure → category → ₦5,000 → details → summary, with Give ready', async ({
       page,
     }) => {
       const org = await proWithBranch();
@@ -176,7 +176,7 @@ for (const viewport of [PHONE, DESKTOP]) {
       await expect(summary.locator('dd')).toHaveText(['₦5,000', '₦5,000']);
       await expect(
         summary.getByRole('button', { name: 'Give ₦5,000' }),
-      ).toBeDisabled();
+      ).toBeEnabled();
       expect(await fits(page)).toBe(true);
       await expectAccessible(page);
       await screen(page, '5-summary');
@@ -249,7 +249,7 @@ test('keyboard alone: picker, category, amount, details and the summary', async 
   ).toBeVisible();
   await expect(
     main.getByRole('button', { name: 'Give ₦10,000' }),
-  ).toBeDisabled();
+  ).toBeEnabled();
 });
 
 test('a branch link starts at its categories, and the summary names the branch; a QR visit keeps src=qr only on its links', async ({
@@ -300,9 +300,7 @@ test('a branch link starts at its categories, and the summary names the branch; 
         exact: true,
       }),
   ).toBeVisible();
-  await expect(
-    main.getByRole('button', { name: 'Give ₦2,500' }),
-  ).toBeDisabled();
+  await expect(main.getByRole('button', { name: 'Give ₦2,500' })).toBeEnabled();
 });
 
 test('a category link starts at the amount; with "ask for name" on there is a name field', async ({
@@ -466,7 +464,7 @@ for (const viewport of [PHONE, DESKTOP]) {
     await main.getByRole('button', { name: 'Continue' }).click();
     await expect(
       main.getByRole('button', { name: 'Give ₦5,000' }),
-    ).toBeDisabled();
+    ).toBeEnabled();
     await expectAccessible(page);
     await screen(page, '8-pro-stage-summary');
 

@@ -11,6 +11,7 @@ import {
 import type { ApiDataResponse } from '@tipme/contracts';
 import {
   findCheckoutByReference,
+  findGiftByReference,
   findProPurchaseByReference,
   givingProReturnPath,
   myProPurchaseById,
@@ -27,7 +28,10 @@ import { randomUUID } from 'node:crypto';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { API_CONFIG, type ApiConfig } from '../config.js';
-import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
+import {
+  ValidationFailedException,
+  ZodValidationPipe,
+} from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { LOGGER } from '../tokens.js';
 import { PAYMENT_PROVIDER_TOKEN } from './payment-provider.provider.js';
@@ -37,6 +41,8 @@ const REFERENCE = /^mock_pay_[0-9a-f-]{36}$/;
 const COLLECT_REFERENCE = /^platform:mock_collect_[0-9a-f-]{36}$/;
 // Paid Pro (ADR-0015): a pretend checkout on TipMe's own account.
 const PRO_REFERENCE = /^mock_pro_[0-9a-f-]{36}$/;
+// TipMe Giving (Task 18): a pretend gift checkout.
+const GIFT_REFERENCE = /^mock_gift_[0-9a-f-]{36}$/;
 const outcomeSchema = z
   .object({
     outcome: z.enum([
@@ -46,7 +52,7 @@ const outcomeSchema = z
       'no-reply',
       'wrong-amount',
     ]),
-    // Pro only: how the pretend payer paid. Tips ignore it.
+    // Pro and gifts: how the pretend payer paid. Tips ignore it.
     method: z.enum(['card', 'bank_transfer']).optional(),
   })
   .strict();
@@ -75,8 +81,23 @@ export class MockCheckoutController {
       amountMinor: string;
       currency: string;
       recipientDisplayName: string;
+      /** A gift's: the methods the server chose for it, in order (profit guards, G12). */
+      methods?: ('card' | 'bank_transfer')[];
     }>
   > {
+    if (GIFT_REFERENCE.test(reference)) {
+      const gift = await this.findGift(reference);
+      // Like an expired hosted session: a decided gift can't be paid here.
+      if (gift.status !== 'pending') throw new NotFoundException();
+      return {
+        data: {
+          amountMinor: gift.amountMinor.toString(),
+          currency: gift.currency,
+          recipientDisplayName: gift.organisationName,
+          methods: await this.giftMethods(reference),
+        },
+      };
+    }
     if (PRO_REFERENCE.test(reference)) {
       const purchase = await this.findPro(reference);
       return {
@@ -106,6 +127,8 @@ export class MockCheckoutController {
   ): Promise<ApiDataResponse<{ returnUrl: string }>> {
     if (PRO_REFERENCE.test(reference))
       return this.payPro(reference, body, request);
+    if (GIFT_REFERENCE.test(reference))
+      return this.payGift(reference, body, request);
     const checkout = await this.find(reference);
     // Only the first choice plays; a repeat (back button, double tap) just returns to the receipt.
     if (await this.provider.chooseScenario(reference, body.outcome)) {
@@ -195,6 +218,73 @@ export class MockCheckoutController {
         returnUrl: `${this.webOrigin}${giving ?? '/dashboard/settings#plan'}`,
       },
     };
+  }
+
+  /**
+   * Pays a pretend gift checkout (Task 18), as a Pro one: the pretend partner settles first, then
+   * says so in a signed webhook, which TipMe reads back. Only the first choice plays; a gift already
+   * decided (back button, double tap) just returns to its receipt. Only an offered method can pay.
+   */
+  private async payGift(
+    reference: string,
+    body: z.infer<typeof outcomeSchema>,
+    request: Request,
+  ): Promise<ApiDataResponse<{ returnUrl: string }>> {
+    const gift = await this.findGift(reference);
+    const returnUrl = `${this.webOrigin}/gift/${gift.giftId}`;
+    if (gift.status !== 'pending') return { data: { returnUrl } };
+    const methods = await this.giftMethods(reference);
+    const method = body.method ?? methods[0] ?? 'bank_transfer';
+    if (!methods.includes(method))
+      throw new ValidationFailedException(['method']);
+    const outcome = body.outcome === 'decline' ? 'decline' : 'succeed';
+    if (await this.provider.chooseScenario(reference, outcome)) {
+      await this.provider.markMethod(
+        reference,
+        method === 'card' ? 'NGN_CARD' : 'NGN_BANK_TRANSFER',
+      );
+      await this.provider.settle(reference);
+      const local = request.socket.localAddress ?? '127.0.0.1';
+      const host = local.includes(':') ? `[${local}]` : local;
+      await runScenario({
+        plan: [
+          {
+            body: {
+              id: `evt_${randomUUID()}`,
+              type:
+                outcome === 'decline' ? 'payment.failed' : 'payment.succeeded',
+              data: {
+                reference,
+                amountMinor: gift.amountMinor.toString(),
+                currency: gift.currency,
+                feeMinor: mockProviderFee(gift.amountMinor).toString(),
+              },
+            },
+            signed: true,
+            delayMs: 0,
+          },
+        ],
+        webhookUrl: `http://${host}:${request.socket.localPort}/v1/webhooks/mock`,
+        secret: this.config.MOCK_PROVIDER_WEBHOOK_SECRET ?? '',
+      });
+    }
+    // No receipt token here: the tab that started the gift keeps it (as for tips).
+    return { data: { returnUrl } };
+  }
+
+  private async findGift(reference: string) {
+    const gift = await findGiftByReference(this.database.db, {
+      provider: 'mock',
+      providerReference: reference,
+    });
+    if (!gift) throw new NotFoundException();
+    return gift;
+  }
+
+  private async giftMethods(reference: string) {
+    return (
+      (await this.provider.giftCheckoutMethods(reference)) ?? ['bank_transfer']
+    );
   }
 
   private async findPro(reference: string) {
