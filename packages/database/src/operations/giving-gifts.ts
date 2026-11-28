@@ -98,6 +98,8 @@ export async function startGift(
     receiptTokenOf: (giftId: string) => string;
     /** For tests only: draws the gift's reference (newGiftReference otherwise). */
     newReference?: () => string;
+    /** For tests only: prices the gift (priceGift otherwise), so a test can force a giver fee. */
+    priceOf?: typeof priceGift;
   },
 ): Promise<GiftStarted> {
   const now = input.now ?? new Date();
@@ -140,16 +142,22 @@ export async function startGift(
 
   // Priced before anything is stored: a total the giver didn't see stores nothing. A repeat start
   // of a gift already made is held to that gift's own price instead (below), never today's.
-  const quoted = priceGift({
+  const pricer = input.priceOf ?? priceGift;
+  const quoted = pricer({
     amountMinor,
     plan: resolved.plan,
     waiver: await guarded(() => givingFeeWaiver(db, { fee: 'tip', now })),
   });
+  const seen = BigInt(input.totalMinor);
   const requireSeenTotal = (price: GiftPrice) => {
-    if (BigInt(input.totalMinor) !== price.giverTotalMinor)
-      throw new OperationError('GIVING_TOTAL_CHANGED');
+    // Carries the total charged now, so the giver's summary can show it (`currentGiftTotalOf`).
+    if (seen !== price.giverTotalMinor)
+      throw new OperationError(
+        'GIVING_TOTAL_CHANGED',
+        price.giverTotalMinor.toString(),
+      );
   };
-  if (BigInt(input.totalMinor) !== quoted.giverTotalMinor) {
+  if (seen !== quoted.giverTotalMinor) {
     const [made] = await guarded(() =>
       db
         .select({ id: givingGifts.id })
@@ -157,7 +165,7 @@ export async function startGift(
         .where(eq(givingGifts.idempotencyKey, input.idempotencyKey)),
     );
     if (!made) requireSeenTotal(quoted);
-  }
+  } else requireChargeable(quoted, amountMinor);
 
   const id = newId();
   const email = input.email;
@@ -233,15 +241,11 @@ export async function startGift(
     receiptToken: input.receiptTokenOf(row.id),
     checkoutUrl: new URL(checkoutUrl, origin).toString(),
   });
-  // A gift already decided (a double submit after a decline, a retry after paying): its checkout is
-  // closed, so the answer is its receipt, which says what happened (and offers to give again), as the
-  // pretend checkout does for a decided gift. Never the closed checkout.
-  if (row.status !== 'pending') return started(`/gift/${row.id}`);
-  if (row.checkoutUrl) return started(row.checkoutUrl);
-
-  // As the gift was made: a repeat start keeps the waiver it recorded, whatever is in force now.
+  // As the gift was made: every start of it, a repeat one included (whether or not it already has a
+  // checkout, or is decided), is held to the total the gift was priced at, with the waiver it
+  // recorded, whatever is in force now. TODO(O5): the plan is today's; it doesn't change the price yet.
   // TODO(O2): the giver's fee and TipMe's share are open; unknown is none, so bank transfer only.
-  const price = priceGift({
+  const price = pricer({
     amountMinor: row.amountMinor,
     plan: resolved.plan,
     waiver: row.feeWaiverId
@@ -249,6 +253,13 @@ export async function startGift(
       : { payer: 'default', ruleId: null },
   });
   requireSeenTotal(price);
+  // A gift already decided (a double submit after a decline, a retry after paying): its checkout is
+  // closed, so the answer is its receipt, which says what happened (and offers to give again), as the
+  // pretend checkout does for a decided gift. Never the closed checkout.
+  if (row.status !== 'pending') return started(`/gift/${row.id}`);
+  if (row.checkoutUrl) return started(row.checkoutUrl);
+  // The partner is asked for the gift's amount: never for a price that charges the giver otherwise.
+  requireChargeable(price, row.amountMinor);
   const paymentMethods = checkoutMethodsFor({
     amountMinor: price.giverTotalMinor,
     tipmeShareMinor: price.tipmeShareMinor ?? 0n,
@@ -285,6 +296,29 @@ export async function startGift(
     }),
   );
   return started(created.checkoutUrl);
+}
+
+/**
+ * The checkout and the read-back (`confirmGift`) both use the gift's amount: no giver total is stored.
+ * So a price whose giver total isn't the amount (a giver fee) is refused, ours not the giver's, before
+ * anything is stored or the partner is asked. TODO(O2): store and charge the giver total (the checkout
+ * amount and confirmGift's match with it), then drop this.
+ */
+function requireChargeable(price: GiftPrice, amountMinor: bigint): void {
+  if (price.giverTotalMinor !== amountMinor)
+    throw new OperationError('GIVING_GIVER_TOTAL_NOT_CHARGED');
+}
+
+/** The total a GIVING_TOTAL_CHANGED refusal says the gift costs now, for the summary; else null. */
+export function currentGiftTotalOf(error: unknown): bigint | null {
+  if (
+    !(error instanceof OperationError) ||
+    error.code !== 'GIVING_TOTAL_CHANGED' ||
+    !error.detail ||
+    !/^(0|[1-9][0-9]{0,15})$/.test(error.detail)
+  )
+    return null;
+  return BigInt(error.detail);
 }
 
 /** A repeat start: the first start's checkout, once it has one (or the row as it is after a wait). */
@@ -476,7 +510,9 @@ export function confirmGift(
         return over ? fail('not_paid') : done('still_pending');
       if (verified.status === 'failed')
         return fail(over ? 'not_paid' : 'declined');
-      // Succeeded: the money was taken. Only an exact match is a gift.
+      // Succeeded: the money was taken. Only an exact match is a gift. The checkout asked for the
+      // gift's amount, which is also the giver's total (startGift refuses any other price:
+      // requireChargeable). TODO(O2): match the stored giver total once a giver can pay a fee.
       if (
         verified.amountMinor !== row.amountMinor ||
         verified.currency !== row.currency

@@ -27,6 +27,7 @@ import { RateLimitedException } from '../checkout/rate-limit.guard.js';
 import {
   CodedHttpException,
   FeeWaiverConfirmException,
+  GiftTotalChangedException,
   StudioCheckFailedException,
 } from './coded.exception.js';
 import { isRetryablePersistenceError } from '../webhooks/retryable.js';
@@ -900,6 +901,10 @@ export class ApiExceptionFilter implements ExceptionFilter {
       body.error.issues = exception.issues;
     if (exception instanceof FeeWaiverConfirmException)
       body.error.costEstimateMinor = exception.costEstimateMinor;
+    if (exception instanceof GiftTotalChangedException) {
+      body.error.giverTotalMinor = exception.giverTotalMinor;
+      body.error.fields = ['totalMinor'];
+    }
     const limit = withdrawalLimitMessage(exception);
     if (limit) body.error.message = limit;
     const problems = changelogProblemsOf(exception);

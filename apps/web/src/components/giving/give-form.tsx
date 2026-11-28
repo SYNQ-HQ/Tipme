@@ -22,6 +22,7 @@ import {
 } from '@/lib/giving/give-flow';
 import { startGift } from '@/lib/api-client';
 import {
+  feeAfterTotalChanged,
   giftStartBody,
   giveDeviceKey,
   giveRefusal,
@@ -78,6 +79,9 @@ export function GiveForm({
   const [amountError, setAmountError] = useState('');
   const [emailError, setEmailError] = useState('');
   const [giveError, setGiveError] = useState('');
+  // The giver's fee the summary shows and the start sends: GIVER_FEE_MINOR until the server says the
+  // total changed (GIVING_TOTAL_CHANGED carries the one it charges now, Task 19).
+  const [giverFee, setGiverFee] = useState(GIVER_FEE_MINOR);
   // One gift per visit to the summary: a retry there is the same gift (the API's idempotency key).
   const giftKey = useRef<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -172,6 +176,7 @@ export function GiveForm({
     edit({ email });
     giftKey.current = null;
     setGiveError('');
+    setGiverFee(GIVER_FEE_MINOR);
     go('summary');
   };
 
@@ -186,11 +191,22 @@ export function GiveForm({
       storage = undefined;
     }
     const result = await startGift(
-      giftStartBody(current, page, giftKey.current, GIVER_FEE_MINOR),
+      giftStartBody(current, page, giftKey.current, giverFee),
       giveDeviceKey(storage),
     );
     if (!result.ok) {
       setGiveError(giveRefusal(result.code, name, page));
+      // The summary shows the total the server charges now; the next Give sends that one.
+      if (
+        result.code === 'GIVING_TOTAL_CHANGED' &&
+        current.amountMinor !== null
+      ) {
+        const fee = feeAfterTotalChanged(
+          current.amountMinor,
+          result.giverTotalMinor,
+        );
+        if (fee !== null) setGiverFee(fee);
+      }
       return false;
     }
     // The receipt's token stays in this tab, never in an address a server logs (as for tips).
@@ -462,7 +478,7 @@ export function GiveForm({
         <GiveSummary
           page={page}
           draft={draft}
-          giverFeeMinor={GIVER_FEE_MINOR}
+          giverFeeMinor={giverFee}
           giveEnabled={giveEnabled}
           onGive={give}
           error={giveError}

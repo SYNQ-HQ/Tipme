@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { giftStartSchema } from '@tipme/contracts';
 import {
+  feeAfterTotalChanged,
   giftStartBody,
   giveDeviceKey,
   giveRefusal,
@@ -135,6 +136,18 @@ test('the device key: kept for the tab, made once, nothing without storage', () 
   );
 });
 
+// Review minor 1: GIVING_TOTAL_CHANGED carries the total the server charges now. The summary shows it
+// (its fee line from the difference) so the next Give sends it, instead of the giver going round in a
+// loop on a total the server won't charge.
+test('after GIVING_TOTAL_CHANGED the summary takes the server’s total: the fee is its difference', () => {
+  assert.equal(feeAfterTotalChanged(500_000n, '507500'), 7_500n);
+  assert.equal(feeAfterTotalChanged(500_000n, '500000'), 0n);
+  // Nothing usable: keep the summary as it is.
+  assert.equal(feeAfterTotalChanged(500_000n, undefined), null);
+  assert.equal(feeAfterTotalChanged(500_000n, '499999'), null);
+  assert.equal(feeAfterTotalChanged(500_000n, '5e5'), null);
+});
+
 test('every refusal reads in the giver’s words, never the partner’s name', () => {
   const name = 'Grace Assembly';
   const codes = [
@@ -160,6 +173,6 @@ test('every refusal reads in the giver’s words, never the partner’s name', (
   );
   assert.equal(
     giveRefusal('GIVING_TOTAL_CHANGED', name, page()),
-    'The total for this gift changed. No money was taken. Go back, check your gift and give again.',
+    'The total for this gift changed. No money was taken. Check the new total, then give again.',
   );
 });

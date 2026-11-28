@@ -60,6 +60,20 @@ export function giftStartBody(
   };
 }
 
+/**
+ * The giver's fee after a GIVING_TOTAL_CHANGED refusal: the server's total now (`giverTotalMinor`,
+ * digits) less the amount; null when the refusal carries nothing usable (the summary stays as it is).
+ */
+export function feeAfterTotalChanged(
+  amountMinor: bigint,
+  giverTotalMinor: string | undefined,
+): bigint | null {
+  if (giverTotalMinor === undefined || !/^\d{1,15}$/.test(giverTotalMinor))
+    return null;
+  const fee = BigInt(giverTotalMinor) - amountMinor;
+  return fee < BigInt(0) ? null : fee;
+}
+
 /** The tab's device key, made once; undefined when the browser keeps no session storage. */
 export function giveDeviceKey(
   storage: Pick<Storage, 'getItem' | 'setItem'> | undefined,

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { priceGift } from '@tipme/domain';
 import {
   checkedFeeWaiverPayload,
+  currentGiftTotalOf,
   givingFeeWaiver,
   mailSealing,
   startGift,
@@ -92,12 +94,13 @@ test('giving fee waivers', async (t) => {
     idempotencyKey: randomUUID(),
     ...extra,
   });
-  const start = (collection, input, now) =>
+  const start = (collection, input, now, extra = {}) =>
     startGift(db, collection, sealing, {
       ...input,
       urls: { webOrigin: WEB },
       receiptTokenOf: tokenOf,
       now,
+      ...extra,
     });
   const gifts = () => q(`SELECT * FROM giving_gifts ORDER BY created_at`);
   const refused = (promise, code) =>
@@ -241,6 +244,68 @@ test('giving fee waivers', async (t) => {
         assert.equal(collection.calls.length, 0, totalMinor);
       }
       assert.equal((await gifts()).length, 0);
+    },
+  );
+
+  // Review I1: until O2 stores and charges a giver total, the partner is asked for the gift's amount,
+  // so a price whose giver total isn't the amount must never reach a checkout (or be stored).
+  await t.test(
+    'a giver fee (forced, as O2 might set one) is refused before anything is stored or the partner asked',
+    async () => {
+      const org = await setUp();
+      const withFee = (input) => ({
+        ...priceGift(input),
+        giverFeeMinor: 7_500n,
+        giverTotalMinor: input.amountMinor + 7_500n,
+      });
+      const collection = fakeCollection();
+      await refused(
+        start(collection, gift(org, { totalMinor: '507500' }), new Date(), {
+          priceOf: withFee,
+        }),
+        'GIVING_GIVER_TOTAL_NOT_CHARGED',
+      );
+      assert.equal(collection.calls.length, 0);
+      assert.equal((await gifts()).length, 0);
+    },
+  );
+
+  await t.test(
+    'GIVING_TOTAL_CHANGED carries the total the server charges now, for the summary to show',
+    async () => {
+      const org = await setUp();
+      await assert.rejects(
+        start(
+          fakeCollection(),
+          gift(org, { totalMinor: '507500' }),
+          new Date(),
+        ),
+        (error) => {
+          assert.equal(error.code, 'GIVING_TOTAL_CHANGED');
+          assert.equal(currentGiftTotalOf(error), 500_000n);
+          return true;
+        },
+      );
+      assert.equal(currentGiftTotalOf(new Error('other')), null);
+    },
+  );
+
+  await t.test(
+    'a repeat start of a gift that already has its checkout still checks the total against the gift’s own price',
+    async () => {
+      const org = await setUp();
+      const collection = fakeCollection();
+      const input = gift(org);
+      await start(collection, input, new Date());
+      await refused(
+        start(collection, { ...input, totalMinor: '500001' }, new Date()),
+        'GIVING_TOTAL_CHANGED',
+      );
+      // The matching total is the same gift and checkout, still.
+      const again = await start(collection, input, new Date());
+      assert.equal(again.giftId, (await gifts())[0].id);
+      assert.equal(collection.calls.length, 1);
+      assert.equal((await gifts()).length, 1);
     },
   );
 

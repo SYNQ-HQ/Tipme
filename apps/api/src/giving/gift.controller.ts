@@ -16,6 +16,7 @@ import {
   type GiftStarted,
 } from '@tipme/contracts';
 import {
+  currentGiftTotalOf,
   OperationError,
   PersistenceError,
   startGift,
@@ -25,7 +26,10 @@ import {
 import type { Request, Response } from 'express';
 import { RATE_LIMIT_ROUTE } from '../checkout/rate-limit.guard.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
-import { CodedHttpException } from '../http/coded.exception.js';
+import {
+  CodedHttpException,
+  GiftTotalChangedException,
+} from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
@@ -78,6 +82,8 @@ export class GiftController {
         }),
       };
     } catch (error) {
+      const total = currentGiftTotalOf(error);
+      if (total !== null) throw new GiftTotalChangedException(total.toString());
       if (error instanceof OperationError || error instanceof PersistenceError)
         throw error;
       // The provider's answer never came: the gift waits, and the same key asks again.

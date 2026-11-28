@@ -262,6 +262,11 @@ export interface ApiErrorResponse {
      * when no figure was confirmed, `estimate_moved` when the one sent is no longer the live one.
      */
     costEstimateMinor?: string;
+    /**
+     * GIVING_TOTAL_CHANGED from `POST /v1/gifts`: what the gift costs the giver now (minor units,
+     * digits), for the summary to show before the giver gives again (Task 19).
+     */
+    giverTotalMinor?: string;
   };
 }
 

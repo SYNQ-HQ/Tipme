@@ -81,7 +81,8 @@ export function categoryOf(draft: GiveDraft, page: PublicGivingPage) {
  * The giver's fee on a gift (Task 19): 0 on every gift, waived or not, until O2 decides who pays it.
  * TODO(O2): once the giver can pay one, it comes from the server's price (`priceGift`, with the Giving
  * fee waiver in force), as the withdrawal fee comes from its quote; the start refuses a total the
- * giver didn't see (GIVING_TOTAL_CHANGED).
+ * giver didn't see (GIVING_TOTAL_CHANGED), and that refusal carries the total charged now, which the
+ * summary then shows (give-form, `feeAfterTotalChanged`), so the giver never loops on a stale one.
  */
 export const GIVER_FEE_MINOR = BigInt(0);
 

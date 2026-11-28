@@ -308,8 +308,10 @@ test('a gift start needs the total the giver saw, and refuses one it would not c
   assert.equal(changed.body.error.code, 'GIVING_TOTAL_CHANGED');
   assert.equal(
     changed.body.error.message,
-    'The total for this gift changed. No money was taken. Go back, check your gift and give again.',
+    'The total for this gift changed. No money was taken. Check the new total, then give again.',
   );
+  // The total the server charges now, so the summary shows it without another request.
+  assert.equal(changed.body.error.giverTotalMinor, '500000');
   assert.equal((await giftsTo(org.organisationId)).length, before);
 });
 

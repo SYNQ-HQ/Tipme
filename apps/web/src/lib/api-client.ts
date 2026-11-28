@@ -15,7 +15,13 @@ const API_ORIGIN =
   process.env.NEXT_PUBLIC_API_ORIGIN ?? 'http://localhost:4000';
 
 /** `NETWORK` means the API could not be reached; the request can be retried as is. */
-export type ApiFailure = { ok: false; status: number; code: string };
+export type ApiFailure = {
+  ok: false;
+  status: number;
+  code: string;
+  /** GIVING_TOTAL_CHANGED only: what the gift costs the giver now (minor units, digits). */
+  giverTotalMinor?: string;
+};
 export type ApiResult<T> = { ok: true; data: T } | ApiFailure;
 
 async function call<T>(path: string, init: RequestInit): Promise<ApiResult<T>> {
@@ -38,14 +44,18 @@ async function call<T>(path: string, init: RequestInit): Promise<ApiResult<T>> {
   }
   const body = (await response.json().catch(() => null)) as {
     data?: T;
-    error?: { code?: string };
+    error?: { code?: string; giverTotalMinor?: unknown };
   } | null;
   if (response.ok && body && 'data' in body)
     return { ok: true, data: body.data as T };
+  const total = body?.error?.giverTotalMinor;
   return {
     ok: false,
     status: response.status,
     code: body?.error?.code ?? 'INTERNAL_ERROR',
+    ...(typeof total === 'string' && /^\d{1,15}$/.test(total)
+      ? { giverTotalMinor: total }
+      : {}),
   };
 }
 
