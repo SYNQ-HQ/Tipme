@@ -83,6 +83,8 @@ const body = (extra = {}) => ({
   source: 'qr',
   idempotencyKey: randomUUID(),
   ...extra,
+  // The summary's total: the amount, as no gift has a giver fee until O2 (Task 19).
+  totalMinor: extra.totalMinor ?? extra.amountMinor ?? '500000',
 });
 const give = async (payload, headers = {}) => {
   const response = await fetch(`${stack.api}/v1/gifts`, {
@@ -257,9 +259,12 @@ test('categories, branches, amounts and fields are the server’s to check', asy
   );
   await expect({ shareContact: true }, 400, 'VALIDATION_FAILED', ['email']);
   await expect({ note: 'x'.repeat(141) }, 400, 'VALIDATION_FAILED', ['note']);
-  await expect({ amountMinor: '5000.50' }, 400, 'VALIDATION_FAILED', [
-    'amountMinor',
-  ]);
+  await expect(
+    { amountMinor: '5000.50', totalMinor: '500000' },
+    400,
+    'VALIDATION_FAILED',
+    ['amountMinor'],
+  );
   await expect({ surprise: true }, 400, 'VALIDATION_FAILED');
   await expect(
     { organisation: 'no-such-organisation' },
@@ -286,6 +291,26 @@ test('categories, branches, amounts and fields are the server’s to check', asy
   assert.equal(answer.status, 201, answer.text);
   const [row] = await giftsTo(branchy.organisationId);
   assert.equal(row.branch_id, null);
+});
+
+// Task 19 (as WITHDRAWAL_FEE_CHANGED, Ruling R6): the start carries the total the summary showed, and
+// a total the server doesn't charge now is refused before anything is stored.
+test('a gift start needs the total the giver saw, and refuses one it would not charge: 409, nothing stored', async () => {
+  const before = (await giftsTo(org.organisationId)).length;
+  const { totalMinor, ...noTotal } = body();
+  assert.equal(totalMinor, '500000');
+  const missing = await give(noTotal);
+  assert.equal(missing.status, 400, missing.text);
+  assert.equal(missing.body.error.code, 'VALIDATION_FAILED');
+  assert.deepEqual(missing.body.error.fields, ['totalMinor']);
+  const changed = await give(body({ totalMinor: '507500' }));
+  assert.equal(changed.status, 409, changed.text);
+  assert.equal(changed.body.error.code, 'GIVING_TOTAL_CHANGED');
+  assert.equal(
+    changed.body.error.message,
+    'The total for this gift changed. No money was taken. Go back, check your gift and give again.',
+  );
+  assert.equal((await giftsTo(org.organisationId)).length, before);
 });
 
 test('the same idempotency key twice in parallel is one gift with one checkout', async () => {

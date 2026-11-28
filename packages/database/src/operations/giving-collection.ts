@@ -37,7 +37,10 @@ export interface GiftCollection {
   verify(providerReference: string): Promise<GiftVerified>;
 }
 
-/** TODO(O1): no-op until the money flow is chosen; then A or B books the gift here. */
+/**
+ * TODO(O1): no-op until the money flow is chosen; then A or B books the gift here, and with it the
+ * fee TipMe pays on a waived gift (`giving_gifts.fee_waiver_id`), at the cost O2 decides (TODO(O2)).
+ */
 export async function bookGift(tx: Tx, giftId: string): Promise<void> {
   // Nothing to book yet: no ledger posting until the money flow (and who holds the money) is chosen.
   void tx;

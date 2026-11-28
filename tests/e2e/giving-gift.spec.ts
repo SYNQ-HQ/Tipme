@@ -92,6 +92,8 @@ for (const viewport of [PHONE, DESKTOP]) {
           exact: true,
         }),
       ).toBeVisible();
+      // No giver fee (none until O2), so no fee line (Task 19).
+      await expect(summary.locator('dt')).toHaveText(['Amount', 'Total']);
       await expect(
         summary.getByRole('button', { name: 'Give ₦5,000' }),
       ).toBeEnabled();
@@ -278,5 +280,63 @@ test('@alone above the staff maximum: the form flags it, and the server refuses 
     await expect(amount.getByText('above ₦3,000')).toBeVisible();
     await expectAccessible(page);
     expect(await giftsOf(late.organisationId)).toHaveLength(0);
+  });
+});
+
+/**
+ * A kind-wide Giving fee waiver (Task 19) for this test, ended after: the table is append-only, so
+ * "ended" is a newer row on the key with normal rules. @alone: it is one rule for every gift.
+ */
+async function withGivingWaiver(run: (ruleId: string) => Promise<void>) {
+  const key = `scope = 'kind' AND kind = 'giving' AND fee = 'tip'`;
+  const add = (payer: string, reason: string) =>
+    sql<{ id: string }>(
+      `INSERT INTO fee_waivers (id, scope, kind, fee, payer, starts_at, reason, created_at)
+       SELECT gen_random_uuid(), 'kind', 'giving', 'tip', $1,
+              GREATEST(clock_timestamp(), (SELECT max(starts_at) FROM fee_waivers WHERE ${key})),
+              $2, clock_timestamp()
+       RETURNING id`,
+      [payer, reason],
+    );
+  const [rule] = await add(
+    'tipme',
+    'e2e: a Giving waiver for giving-gift.spec',
+  );
+  try {
+    await run(rule!.id);
+  } finally {
+    await add('account', 'e2e: normal rules again after giving-gift.spec');
+  }
+}
+
+test('@alone under a Giving fee waiver: no fee line, the giver pays the amount, the gift records the rule, bank transfer only', async ({
+  page,
+}) => {
+  await withGivingWaiver(async (ruleId) => {
+    for (const viewport of [PHONE, DESKTOP]) {
+      await page.setViewportSize(viewport);
+      const org = await seedOrganisation();
+      const main = await toSummary(page, org.slug, '');
+      const summary = main.getByTestId('give-summary');
+      // Amount and total only: TipMe paying the fee never shows the giver a fee line.
+      await expect(summary.locator('dt')).toHaveText(['Amount', 'Total']);
+      await expect(
+        summary.getByRole('button', { name: 'Give ₦5,000' }),
+      ).toBeEnabled();
+      expect(await fits(page)).toBe(true);
+      await expectAccessible(page);
+      await screen(page, '5-summary-waived');
+      const checkout = await give(page, main);
+      await expect(
+        checkout.getByRole('button', { name: /^Pay by card/ }),
+      ).toHaveCount(0);
+      await expect(checkout.getByText('NGN 5,000.00')).toBeVisible();
+      const [gift] = await giftsOf(org.organisationId);
+      const [row] = await sql<{ fee_waiver_id: string | null }>(
+        `SELECT fee_waiver_id FROM giving_gifts WHERE id = $1`,
+        [gift!.giftId],
+      );
+      expect(row?.fee_waiver_id).toBe(ruleId);
+    }
   });
 });

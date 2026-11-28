@@ -1,4 +1,9 @@
-import { checkoutMethodsFor, newGiftReference, priceGift } from '@tipme/domain';
+import {
+  checkoutMethodsFor,
+  newGiftReference,
+  priceGift,
+  type GiftPrice,
+} from '@tipme/domain';
 import {
   purposeAsked,
   type GiftStart,
@@ -17,6 +22,7 @@ import {
 import { cardCostAt } from './card-cost-settings.js';
 import { maskEmail } from './email-address.js';
 import { guarded, OperationError, sqlStateOf } from './errors.js';
+import { givingFeeWaiver } from './fee-waivers.js';
 import {
   bookGift,
   collectionChosen,
@@ -73,6 +79,13 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * check fails, nor while no money flow is chosen. The receipt email and link are sealed before the
  * insert (G-R19). The checkout offers what `checkoutMethodsFor` allows on TipMe's share, which is
  * unknown until O2: bank transfer only (G12).
+ *
+ * Fee waivers (Task 19): who pays the gift fee is the Giving rule in force when the gift is made
+ * (`givingFeeWaiver`), recorded on the gift (`fee_waiver_id`) and kept by every repeat start. A
+ * waived gift leaves TipMe nothing, so bank transfer only. `totalMinor` must be what `priceGift`
+ * charges the giver at the start, else GIVING_TOTAL_CHANGED and nothing is stored (as Ruling R6's
+ * WITHDRAWAL_FEE_CHANGED): a waiver that starts or ends after the summary is refused only if it
+ * changes the total the giver saw, which it can't until O2 gives the giver a fee.
  */
 export async function startGift(
   db: Database,
@@ -125,6 +138,27 @@ export async function startGift(
   )
     throw new OperationError('GIVING_PURPOSE_NOT_ASKED');
 
+  // Priced before anything is stored: a total the giver didn't see stores nothing. A repeat start
+  // of a gift already made is held to that gift's own price instead (below), never today's.
+  const quoted = priceGift({
+    amountMinor,
+    plan: resolved.plan,
+    waiver: await guarded(() => givingFeeWaiver(db, { fee: 'tip', now })),
+  });
+  const requireSeenTotal = (price: GiftPrice) => {
+    if (BigInt(input.totalMinor) !== price.giverTotalMinor)
+      throw new OperationError('GIVING_TOTAL_CHANGED');
+  };
+  if (BigInt(input.totalMinor) !== quoted.giverTotalMinor) {
+    const [made] = await guarded(() =>
+      db
+        .select({ id: givingGifts.id })
+        .from(givingGifts)
+        .where(eq(givingGifts.idempotencyKey, input.idempotencyKey)),
+    );
+    if (!made) requireSeenTotal(quoted);
+  }
+
   const id = newId();
   const email = input.email;
   const values: typeof givingGifts.$inferInsert = {
@@ -149,6 +183,7 @@ export async function startGift(
     shareContact: input.shareContact,
     provider: collection.name,
     idempotencyKey: input.idempotencyKey,
+    feeWaiverId: quoted.feeWaiverId,
     createdAt: now,
   };
   const draw = input.newReference ?? newGiftReference;
@@ -204,8 +239,16 @@ export async function startGift(
   if (row.status !== 'pending') return started(`/gift/${row.id}`);
   if (row.checkoutUrl) return started(row.checkoutUrl);
 
+  // As the gift was made: a repeat start keeps the waiver it recorded, whatever is in force now.
   // TODO(O2): the giver's fee and TipMe's share are open; unknown is none, so bank transfer only.
-  const price = priceGift({ amountMinor, plan: resolved.plan });
+  const price = priceGift({
+    amountMinor: row.amountMinor,
+    plan: resolved.plan,
+    waiver: row.feeWaiverId
+      ? { payer: 'tipme', ruleId: row.feeWaiverId }
+      : { payer: 'default', ruleId: null },
+  });
+  requireSeenTotal(price);
   const paymentMethods = checkoutMethodsFor({
     amountMinor: price.giverTotalMinor,
     tipmeShareMinor: price.tipmeShareMinor ?? 0n,

@@ -153,6 +153,23 @@ export async function feeWaiverFor(
 }
 
 /**
+ * Giving has kind-scope rules only (fee waivers W1): who pays `fee` on gifts at `now`. An
+ * organisation-scope Giving rule is refused when asked (`feeWaiverShapeProblem`) and by the table
+ * (`fee_waivers_account`), so there is no account row to read.
+ */
+export async function givingFeeWaiver(
+  db: Database | Tx,
+  input: { fee: FeeWaiverFee; now: Date },
+): Promise<FeeWaiverResolution> {
+  const kindRows = await latestStarted(
+    db,
+    { scope: 'kind', kind: 'giving', fee: input.fee },
+    input.now,
+  );
+  return resolveFeeWaiver({ accountRows: [], kindRows, now: input.now });
+}
+
+/**
  * The rules staff see (§8): each key's row in force at `now` (whatever its payer), and the rows not
  * started yet, soonest first. `filter.kind` keeps one kind's rules (kind-wide and account);
  * `filter.owner` keeps that one account's own rules.
@@ -484,8 +501,8 @@ const DAY_MS = 86_400_000;
  * figure is still the live one when the code is entered. For the tip fee, the fees (platform +
  * provider) of SUCCEEDED tips completed then; for the withdrawal fee, the user fees of that kind's
  * non-FAILED withdrawals asked for then (for individuals, each request once, and one TipMe paid
- * without a waiver at today's partner fee: spec addendum 27–28 Nov 2026). Giving is 0 until it is
- * built. Team tips count too: their fee is charged like a person's tip. A withdrawal TipMe already
+ * without a waiver at today's partner fee: spec addendum 27–28 Nov 2026). Giving is 0 until O2
+ * gives a gift a fee. Team tips count too: their fee is charged like a person's tip. A withdrawal TipMe already
  * covered counts the fee it would have charged (`waived_fee_minor`) instead of its user fee, which
  * is then 0 (W8), and a tip it covered counts `waived_platform_fee_minor` (R23), so each counts
  * once and renewing a waiver doesn't read as free.
@@ -497,6 +514,7 @@ export async function estimateFeeWaiverMonthlyCost(
   const { kind, fee, now } = input;
   const until = lagosDayStart(now);
   const since = new Date(until.getTime() - ESTIMATE_DAYS * DAY_MS);
+  // TODO(O2): what a waived gift costs TipMe is open (no gift has a fee yet), so Giving is 0.
   if (kind === 'giving') return 0n;
   if (fee === 'tip') {
     if (kind !== 'individual') return 0n;

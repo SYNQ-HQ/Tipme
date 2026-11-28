@@ -239,6 +239,8 @@ export const apiErrorCodes = [
   'GIVING_AMOUNT_TOO_SMALL',
   'GIVING_AMOUNT_TOO_LARGE',
   'GIVING_COLLECTION_NOT_CHOSEN',
+  // Task 19: the total the giver saw is not what the gift costs now (a fee waiver changed; 409).
+  'GIVING_TOTAL_CHANGED',
   'INTERNAL_ERROR',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];

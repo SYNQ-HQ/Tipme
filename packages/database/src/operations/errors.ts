@@ -177,6 +177,8 @@ export type OperationErrorCode =
   | 'GIVING_NAME_NOT_ASKED'
   | 'GIVING_PURPOSE_NOT_ASKED'
   | 'GIVING_COLLECTION_NOT_CHOSEN'
+  // Task 19: the summary's total is not the gift's price now (409, as WITHDRAWAL_FEE_CHANGED).
+  | 'GIVING_TOTAL_CHANGED'
   | 'GIFT_NOT_FOUND'
   | 'OWNER_REQUIRED'
   | 'INVITATION_INVALID'

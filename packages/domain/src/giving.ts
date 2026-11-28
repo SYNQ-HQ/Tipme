@@ -232,25 +232,48 @@ export function newGiftReference(random?: Uint8Array): string {
  * and TipMe's share (O5), so this is a seam, never a guess. Until they are decided the giver pays the
  * amount and nothing more, and TipMe's share is unknown (`null`). A caller that needs a share (the
  * checkout methods, G12) treats unknown as none, which offers bank transfer only.
+ *
+ * Under a Giving fee waiver (Task 19, fee waivers W1) TipMe pays the fee: the giver still pays the
+ * amount, TipMe keeps nothing on the gift (`0n`, so bank transfer only, profit guards 27 Nov 2026),
+ * and `feeWaiverId` names the rule, which the gift records.
  */
 export interface GiftPrice {
   giverFeeMinor: bigint;
   giverTotalMinor: bigint;
   tipmeShareMinor: bigint | null;
+  /** The fee waiver rule TipMe pays the fee under, or null. */
+  feeWaiverId: string | null;
   decided: false;
   openDecision: 'O2';
 }
 
-// TODO(O2): who pays the fee (the giver, the organisation, or TipMe) and the giver's fee line.
+// TODO(O2): who pays the fee (the giver, the organisation, or TipMe) and the giver's fee line; also
+// what a waived gift costs TipMe. TODO(O1): how that cost is booked.
 // TODO(O5): TipMe's share of a gift, by plan.
 export function priceGift(input: {
   amountMinor: bigint;
   plan: 'free' | 'pro';
+  /** Who pays the gift fee now (`givingFeeWaiver`): `tipme` under a rule, else `default`. */
+  waiver: { payer: 'tipme' | 'default'; ruleId: string | null };
 }): GiftPrice {
+  const { waiver } = input;
+  if (waiver.payer === 'tipme') {
+    if (waiver.ruleId === null)
+      throw new RangeError('a TipMe-pays waiver names its rule');
+    return {
+      giverFeeMinor: 0n,
+      giverTotalMinor: input.amountMinor,
+      tipmeShareMinor: 0n,
+      feeWaiverId: waiver.ruleId,
+      decided: false,
+      openDecision: 'O2',
+    };
+  }
   return {
     giverFeeMinor: 0n,
     giverTotalMinor: input.amountMinor,
     tipmeShareMinor: null,
+    feeWaiverId: null,
     decided: false,
     openDecision: 'O2',
   };

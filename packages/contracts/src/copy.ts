@@ -970,6 +970,9 @@ export const GIVING_COPY = {
       'That gift is more than this organisation can take at once.',
     collectionNotChosen:
       'Giving online isn’t open here yet. No money was taken. Please try again later.',
+    // Task 19: who pays the fee changed since the summary (a fee waiver); nothing was taken.
+    totalChanged:
+      'The total for this gift changed. No money was taken. Go back, check your gift and give again.',
   },
 } as const;
 

@@ -5276,6 +5276,11 @@ export const givingGifts = pgTable(
     /** The provider's hosted checkout for this gift (Task 18): a retry with the same key reopens it. */
     checkoutUrl: text('checkout_url'),
     idempotencyKey: text('idempotency_key').notNull().unique(),
+    /**
+     * Fee waivers (Task 19, W1): the Giving rule under which TipMe pays this gift's fee, fixed when the
+     * gift is made and never re-read (a repeat start keeps it). Null for every other gift.
+     */
+    feeWaiverId: uuid('fee_waiver_id').references(() => feeWaivers.id),
     createdAt: createdAt(),
     verifiedAt: timestamp('verified_at', { withTimezone: true }),
   },

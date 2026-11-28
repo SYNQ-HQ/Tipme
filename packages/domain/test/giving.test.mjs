@@ -14,7 +14,9 @@ import {
   GIVING_PRO_ROLES,
   GIVING_RECEIPT_EMAIL_DAYS,
   GIVING_ROLES,
+  DEFAULT_CARD_COST,
   branchesInForce,
+  checkoutMethodsFor,
   defaultKeptAdmin,
   defaultKeptCategories,
   givingMay,
@@ -252,19 +254,84 @@ test('on a lapse the default kept admin is the longest-serving', () => {
 
 // Task 18: the pricing seam. Who pays the fee and TipMe's share are open (O2, O5), so the giver pays
 // the amount and nothing more, and the share is unknown (null), never a guess.
+const NO_WAIVER = { payer: 'default', ruleId: null };
+const RULE = '0b0b0b0b-0000-4000-8000-000000000019';
+
 test('priceGift: no giver fee, the total is the amount, the share is unknown until O2', () => {
-  assert.deepEqual(priceGift({ amountMinor: 1_000_000n, plan: 'free' }), {
-    giverFeeMinor: 0n,
-    giverTotalMinor: 1_000_000n,
-    tipmeShareMinor: null,
-    decided: false,
-    openDecision: 'O2',
-  });
-  assert.deepEqual(priceGift({ amountMinor: 200_000n, plan: 'pro' }), {
-    giverFeeMinor: 0n,
-    giverTotalMinor: 200_000n,
-    tipmeShareMinor: null,
-    decided: false,
-    openDecision: 'O2',
-  });
+  assert.deepEqual(
+    priceGift({ amountMinor: 1_000_000n, plan: 'free', waiver: NO_WAIVER }),
+    {
+      giverFeeMinor: 0n,
+      giverTotalMinor: 1_000_000n,
+      tipmeShareMinor: null,
+      feeWaiverId: null,
+      decided: false,
+      openDecision: 'O2',
+    },
+  );
+  assert.deepEqual(
+    priceGift({ amountMinor: 200_000n, plan: 'pro', waiver: NO_WAIVER }),
+    {
+      giverFeeMinor: 0n,
+      giverTotalMinor: 200_000n,
+      tipmeShareMinor: null,
+      feeWaiverId: null,
+      decided: false,
+      openDecision: 'O2',
+    },
+  );
+});
+
+// Task 19: a Giving fee waiver (fee waivers W1, kind rules only). TipMe pays the fee, so the giver's
+// total is the amount, TipMe keeps nothing on the gift, and the gift carries the rule's id.
+test('priceGift with a TipMe-pays waiver: no giver fee, total = amount, TipMe keeps 0, the rule is named', () => {
+  for (const plan of ['free', 'pro']) {
+    assert.deepEqual(
+      priceGift({
+        amountMinor: 750_000n,
+        plan,
+        waiver: { payer: 'tipme', ruleId: RULE },
+      }),
+      {
+        giverFeeMinor: 0n,
+        giverTotalMinor: 750_000n,
+        tipmeShareMinor: 0n,
+        feeWaiverId: RULE,
+        decided: false,
+        openDecision: 'O2',
+      },
+    );
+  }
+});
+
+test('priceGift refuses a TipMe-pays waiver that names no rule: a waived gift always records its rule', () => {
+  assert.throws(
+    () =>
+      priceGift({
+        amountMinor: 750_000n,
+        plan: 'free',
+        waiver: { payer: 'tipme', ruleId: null },
+      }),
+    RangeError,
+  );
+});
+
+// Profit guards (owner, 27 Nov 2026): card only where TipMe's share covers it. A waived gift's share
+// is 0, so even the largest gift offers bank transfer only.
+test('a waived gift offers bank transfer only, at any amount', () => {
+  for (const amountMinor of [200_000n, 100_000_000n, 999_999_999_999n]) {
+    const price = priceGift({
+      amountMinor,
+      plan: 'pro',
+      waiver: { payer: 'tipme', ruleId: RULE },
+    });
+    assert.deepEqual(
+      checkoutMethodsFor({
+        amountMinor: price.giverTotalMinor,
+        tipmeShareMinor: price.tipmeShareMinor,
+        card: DEFAULT_CARD_COST,
+      }),
+      ['bank_transfer'],
+    );
+  }
 });

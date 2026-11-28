@@ -86,6 +86,8 @@ test('giving gifts', async (t) => {
     source: 'link',
     idempotencyKey: randomUUID(),
     ...extra,
+    // The summary's total: the amount, as no gift has a giver fee until O2 (Task 19).
+    totalMinor: extra.totalMinor ?? extra.amountMinor ?? '500000',
   });
   const start = (collection, input, now) =>
     startGift(db, collection, sealing, {

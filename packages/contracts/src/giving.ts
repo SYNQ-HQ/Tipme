@@ -995,6 +995,10 @@ export const purposeAsked = (input: {
  * and the purpose unless `purposeAsked` (the API checks both against the organisation). Sharing is the
  * email: ticking it with none is refused. The amount is kobo as an integer string; the server checks
  * it against the platform minimum and the staff maximum. The same `idempotencyKey` is the same gift.
+ * `totalMinor` is the total the summary showed the giver (Task 19, as Ruling R6's `feePaidBy`): when
+ * the server prices the gift otherwise (a fee waiver started or ended since) it is refused
+ * `GIVING_TOTAL_CHANGED`, so nobody pays a total they did not see. Until O2 gives the giver a fee it
+ * is always the amount.
  */
 export const giftStartSchema = z
   .object({
@@ -1002,6 +1006,7 @@ export const giftStartSchema = z
     branch: givingCategorySlugSchema.optional(),
     category: givingCategorySlugSchema,
     amountMinor: z.string().regex(/^\d{1,12}$/),
+    totalMinor: z.string().regex(/^\d{1,12}$/),
     name: plain(GIFT_FIELD_LIMITS.name).optional(),
     email: emailSchema.optional(),
     shareContact: z.boolean(),

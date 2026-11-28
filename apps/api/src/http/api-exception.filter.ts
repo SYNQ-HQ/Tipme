@@ -77,6 +77,7 @@ const messages: Record<ApiErrorCode, string> = {
   ),
   GIVING_AMOUNT_TOO_LARGE: GIVING_COPY.errors.amountTooLarge,
   GIVING_COLLECTION_NOT_CHOSEN: GIVING_COPY.errors.collectionNotChosen,
+  GIVING_TOTAL_CHANGED: GIVING_COPY.errors.totalChanged,
   EARNINGS_PRO_REQUIRED:
     'Past periods, your average tip, best day and notes are part of TipMe Pro.',
   RECAP_PRO_REQUIRED: 'The monthly recap is part of TipMe Pro.',
@@ -678,6 +679,12 @@ const operationErrors: Partial<
   GIVING_COLLECTION_NOT_CHOSEN: {
     status: 503,
     code: 'GIVING_COLLECTION_NOT_CHOSEN',
+  },
+  // Task 19 (as WITHDRAWAL_FEE_CHANGED): the summary's total is stale; nothing was stored.
+  GIVING_TOTAL_CHANGED: {
+    status: 409,
+    code: 'GIVING_TOTAL_CHANGED',
+    fields: ['totalMinor'],
   },
   GIFT_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
   ALREADY_A_MEMBER: { status: 409, code: 'ALREADY_A_MEMBER' },

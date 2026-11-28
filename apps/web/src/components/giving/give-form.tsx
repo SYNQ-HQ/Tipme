@@ -15,6 +15,7 @@ import {
   categoryOf,
   emptyDraft,
   firstStep,
+  GIVER_FEE_MINOR,
   GIVING_FOCUS_KEY,
   type GiveDraft,
   type GiveStep,
@@ -185,7 +186,7 @@ export function GiveForm({
       storage = undefined;
     }
     const result = await startGift(
-      giftStartBody(current, page, giftKey.current),
+      giftStartBody(current, page, giftKey.current, GIVER_FEE_MINOR),
       giveDeviceKey(storage),
     );
     if (!result.ok) {
@@ -461,6 +462,7 @@ export function GiveForm({
         <GiveSummary
           page={page}
           draft={draft}
+          giverFeeMinor={GIVER_FEE_MINOR}
           giveEnabled={giveEnabled}
           onGive={give}
           error={giveError}

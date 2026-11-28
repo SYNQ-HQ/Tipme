@@ -236,6 +236,7 @@ test('with giving off, every admin and invitation route answers as an unknown pa
         organisation: 'flag-fellowship',
         category: 'offering',
         amountMinor: '100',
+        totalMinor: '100',
         shareContact: false,
         source: 'link',
         idempotencyKey: '00000000-0000-4000-8000-000000000018',

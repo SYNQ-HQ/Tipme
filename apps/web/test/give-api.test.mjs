@@ -53,11 +53,13 @@ test('only what was typed, trimmed; the contract accepts it', () => {
     draft({ email: ' giver@example.com ', note: '  For the choir ' }),
     page(),
     KEY,
+    0n,
   );
   assert.deepEqual(body, {
     organisation: 'grace-assembly',
     category: 'offering',
     amountMinor: '500000',
+    totalMinor: '500000',
     email: 'giver@example.com',
     shareContact: false,
     note: 'For the choir',
@@ -69,13 +71,14 @@ test('only what was typed, trimmed; the contract accepts it', () => {
 
 test('a name only when the organisation asks; a purpose only for Other with the question on', () => {
   const typed = { name: 'Example Giver', purposeNote: 'Choir robes' };
-  const off = giftStartBody(draft(typed), page(), KEY);
+  const off = giftStartBody(draft(typed), page(), KEY, 0n);
   assert.equal('name' in off, false);
   assert.equal('purposeNote' in off, false);
   const notOther = giftStartBody(
     draft(typed),
     page({ askName: true, asksPurpose: true }),
     KEY,
+    0n,
   );
   assert.equal(notOther.name, 'Example Giver');
   assert.equal('purposeNote' in notOther, false);
@@ -83,6 +86,7 @@ test('a name only when the organisation asks; a purpose only for Other with the 
     draft({ ...typed, categorySlug: 'other' }),
     page({ askName: true, asksPurpose: true }),
     KEY,
+    0n,
   );
   assert.equal(other.purposeNote, 'Choir robes');
   assert.equal(giftStartSchema.safeParse(other).success, true);
@@ -94,8 +98,19 @@ test('the branch the page resolved goes with it', () => {
     draft({ branchSlug: 'ikeja' }),
     page({ branch: ikeja }),
     KEY,
+    0n,
   );
   assert.equal(body.branch, 'ikeja');
+});
+
+// Task 19: the total the summary showed goes with the start, so the server refuses a gift it would
+// price otherwise (GIVING_TOTAL_CHANGED). Until O2 the giver's fee is 0 on every gift, waived or not.
+test('the start carries the summary’s total: the amount plus the giver’s fee', () => {
+  assert.equal(giftStartBody(draft(), page(), KEY, 0n).totalMinor, '500000');
+  const withFee = giftStartBody(draft(), page(), KEY, 7_500n);
+  assert.equal(withFee.amountMinor, '500000');
+  assert.equal(withFee.totalMinor, '507500');
+  assert.equal(giftStartSchema.safeParse(withFee).success, true);
 });
 
 test('the device key: kept for the tab, made once, nothing without storage', () => {
@@ -129,6 +144,7 @@ test('every refusal reads in the giver’s words, never the partner’s name', (
     'GIVING_AMOUNT_TOO_SMALL',
     'GIVING_AMOUNT_TOO_LARGE',
     'GIVING_COLLECTION_NOT_CHOSEN',
+    'GIVING_TOTAL_CHANGED',
     'GIVING_CATEGORY_NOT_FOUND',
     'INTERNAL_ERROR',
   ];
@@ -141,5 +157,9 @@ test('every refusal reads in the giver’s words, never the partner’s name', (
   assert.match(
     giveRefusal('GIVING_NOT_TAKING_GIFTS', name, page()),
     /Grace Assembly/,
+  );
+  assert.equal(
+    giveRefusal('GIVING_TOTAL_CHANGED', name, page()),
+    'The total for this gift changed. No money was taken. Go back, check your gift and give again.',
   );
 });

@@ -19,11 +19,15 @@ const text = (value: string) => {
   return trimmed === '' ? undefined : trimmed;
 };
 
-/** The request body for this draft at this page. The same `idempotencyKey` is the same gift. */
+/**
+ * The request body for this draft at this page. The same `idempotencyKey` is the same gift.
+ * `totalMinor` is the total the summary showed (the amount plus `giverFeeMinor`, Task 19).
+ */
 export function giftStartBody(
   draft: GiveDraft,
   page: PublicGivingPage,
   idempotencyKey: string,
+  giverFeeMinor: bigint,
 ): GiftStart {
   if (draft.categorySlug === null || draft.amountMinor === null)
     throw new Error('a gift needs a category and an amount');
@@ -45,6 +49,7 @@ export function giftStartBody(
     ...(branch ? { branch } : {}),
     category: draft.categorySlug,
     amountMinor: draft.amountMinor.toString(),
+    totalMinor: (draft.amountMinor + giverFeeMinor).toString(),
     ...(name ? { name } : {}),
     ...(email ? { email } : {}),
     shareContact: draft.shareContact && email !== undefined,
@@ -92,6 +97,8 @@ export function giveRefusal(
         : copy.aboveMaximum(formatNaira(page.maxMinor));
     case 'GIVING_COLLECTION_NOT_CHOSEN':
       return GIVING_COPY.errors.collectionNotChosen;
+    case 'GIVING_TOTAL_CHANGED':
+      return GIVING_COPY.errors.totalChanged;
     default:
       return copy.giveOther;
   }

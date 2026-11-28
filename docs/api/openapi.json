@@ -1454,6 +1454,10 @@
                     "type": "string",
                     "pattern": "^\\d{1,12}$"
                   },
+                  "totalMinor": {
+                    "type": "string",
+                    "pattern": "^\\d{1,12}$"
+                  },
                   "name": {
                     "type": "string",
                     "maxLength": 480
@@ -1489,6 +1493,7 @@
                   "organisation",
                   "category",
                   "amountMinor",
+                  "totalMinor",
                   "shareContact",
                   "source",
                   "idempotencyKey"
@@ -26655,6 +26660,7 @@
                   "GIVING_AMOUNT_TOO_SMALL",
                   "GIVING_AMOUNT_TOO_LARGE",
                   "GIVING_COLLECTION_NOT_CHOSEN",
+                  "GIVING_TOTAL_CHANGED",
                   "INTERNAL_ERROR"
                 ]
               },

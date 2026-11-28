@@ -54,7 +54,7 @@ test('firstStep: the picker first, a branch link at the categories, a category l
   assert.equal(firstStep(page()), 'category');
 });
 
-test('summaryLines names the organisation, the branch and the category; no fee until O2', () => {
+test('summaryLines names the organisation, the branch and the category; no fee line without a fee', () => {
   const at = page({ branch: IKEJA });
   const lines = summaryLines(
     {
@@ -63,13 +63,15 @@ test('summaryLines names the organisation, the branch and the category; no fee u
       amountMinor: 1_000_000n,
     },
     at,
+    // TODO(O2): every gift's giver fee is 0 until O2, waived or not (Task 19).
+    0n,
   );
   assert.deepEqual(lines, {
     payingTo: 'Paying to Grace Assembly · Ikeja · Offering',
     amount: '₦10,000',
-    // TODO(O2): the giver's fee, if any, comes from Task 18's pricing seam.
     fee: null,
     total: '₦10,000',
+    totalMinor: 1_000_000n,
   });
   const noBranch = summaryLines(
     {
@@ -78,9 +80,26 @@ test('summaryLines names the organisation, the branch and the category; no fee u
       amountMinor: 500_000n,
     },
     page(),
+    0n,
   );
   assert.equal(noBranch.payingTo, 'Paying to Grace Assembly · Tithe');
   assert.equal(noBranch.total, '₦5,000');
+});
+
+// Task 19: the fee line shows only when the giver pays a fee (giverFeeMinor > 0n), and the total
+// includes it. No gift has one until O2; this is the line's shape when one does.
+test('summaryLines: a fee line only with a fee, and the total is amount plus fee', () => {
+  const draft = {
+    ...emptyDraft(page(), 'link'),
+    categorySlug: 'offering',
+    amountMinor: 500_000n,
+  };
+  const withFee = summaryLines(draft, page(), 7_500n);
+  assert.equal(withFee.amount, '₦5,000');
+  assert.equal(withFee.fee, '₦75');
+  assert.equal(withFee.total, '₦5,075');
+  assert.equal(withFee.totalMinor, 507_500n);
+  assert.throws(() => summaryLines(draft, page(), -1n), RangeError);
 });
 
 test('summaryLines refuses a draft with no category or amount: the summary is never reached without them', () => {
@@ -88,12 +107,14 @@ test('summaryLines refuses a draft with no category or amount: the summary is ne
     summaryLines(
       { ...emptyDraft(page(), 'link'), amountMinor: 500_000n },
       page(),
+      0n,
     ),
   );
   assert.throws(() =>
     summaryLines(
       { ...emptyDraft(page(), 'link'), categorySlug: 'tithe' },
       page(),
+      0n,
     ),
   );
 });
