@@ -292,6 +292,10 @@ export const ISSUE_KINDS = [
   'provider_unconnected_money',
   // TipMe Giving: an organisation's verification waits for staff (spec §6.2).
   'giving_waiting',
+  // Fee waivers (spec 2026-11-23 §5, §6; W13, W14): a TipMe-pays rule ends within a day, and tip
+  // waivers are paused while TipMe's own partner balance reads low.
+  'fee_waiver_ending',
+  'fee_waivers_paused',
 ] as const;
 export type OpsIssueKind = (typeof ISSUE_KINDS)[number];
 /**

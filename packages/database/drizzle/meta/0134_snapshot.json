@@ -1,6 +1,6 @@
 {
-  "id": "f4436c09-ac64-40ec-b15f-58cada57fbc8",
-  "prevId": "1827411c-1b80-49b9-bf90-c0550a3cc02c",
+  "id": "dc890f7e-21bc-4147-b380-0b694c655ae3",
+  "prevId": "810a9db6-113c-4fc9-87f7-26241df70210",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -4493,6 +4493,453 @@
       },
       "isRLSEnabled": false
     },
+    "public.fee_waiver_account_notices": {
+      "name": "fee_waiver_account_notices",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "rule_id": {
+          "name": "rule_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "profile_id": {
+          "name": "profile_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "business_id": {
+          "name": "business_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "fee_waiver_account_notices_profile": {
+          "name": "fee_waiver_account_notices_profile",
+          "columns": [
+            {
+              "expression": "rule_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "profile_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "profile_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "fee_waiver_account_notices_business": {
+          "name": "fee_waiver_account_notices_business",
+          "columns": [
+            {
+              "expression": "rule_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "business_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "business_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "fee_waiver_account_notices_rule_id_fee_waivers_id_fk": {
+          "name": "fee_waiver_account_notices_rule_id_fee_waivers_id_fk",
+          "tableFrom": "fee_waiver_account_notices",
+          "tableTo": "fee_waivers",
+          "columnsFrom": ["rule_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "fee_waiver_account_notices_profile_id_profiles_id_fk": {
+          "name": "fee_waiver_account_notices_profile_id_profiles_id_fk",
+          "tableFrom": "fee_waiver_account_notices",
+          "tableTo": "profiles",
+          "columnsFrom": ["profile_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "fee_waiver_account_notices_business_id_businesses_id_fk": {
+          "name": "fee_waiver_account_notices_business_id_businesses_id_fk",
+          "tableFrom": "fee_waiver_account_notices",
+          "tableTo": "businesses",
+          "columnsFrom": ["business_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "fee_waiver_account_notices_kind": {
+          "name": "fee_waiver_account_notices_kind",
+          "value": "\"fee_waiver_account_notices\".\"kind\" IN ('ended')"
+        },
+        "fee_waiver_account_notices_account": {
+          "name": "fee_waiver_account_notices_account",
+          "value": "(profile_id IS NULL) <> (business_id IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.fee_waiver_notices": {
+      "name": "fee_waiver_notices",
+      "schema": "",
+      "columns": {
+        "rule_id": {
+          "name": "rule_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "fee_waiver_notices_rule_id_fee_waivers_id_fk": {
+          "name": "fee_waiver_notices_rule_id_fee_waivers_id_fk",
+          "tableFrom": "fee_waiver_notices",
+          "tableTo": "fee_waivers",
+          "columnsFrom": ["rule_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "fee_waiver_notices_rule_id_kind_pk": {
+          "name": "fee_waiver_notices_rule_id_kind_pk",
+          "columns": ["rule_id", "kind"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "fee_waiver_notices_kind": {
+          "name": "fee_waiver_notices_kind",
+          "value": "\"fee_waiver_notices\".\"kind\" IN ('started', 'ended')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.fee_waivers": {
+      "name": "fee_waivers",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "profile_id": {
+          "name": "profile_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "business_id": {
+          "name": "business_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fee": {
+          "name": "fee",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payer": {
+          "name": "payer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "starts_at": {
+          "name": "starts_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "set_by": {
+          "name": "set_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "approved_by": {
+          "name": "approved_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "fee_waivers_kind_key": {
+          "name": "fee_waivers_kind_key",
+          "columns": [
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "fee",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "starts_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "scope = 'kind'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "fee_waivers_profile_key": {
+          "name": "fee_waivers_profile_key",
+          "columns": [
+            {
+              "expression": "profile_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "fee",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "starts_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "profile_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "fee_waivers_business_key": {
+          "name": "fee_waivers_business_key",
+          "columns": [
+            {
+              "expression": "business_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "fee",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "starts_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "business_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "fee_waivers_profile_id_profiles_id_fk": {
+          "name": "fee_waivers_profile_id_profiles_id_fk",
+          "tableFrom": "fee_waivers",
+          "tableTo": "profiles",
+          "columnsFrom": ["profile_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "fee_waivers_business_id_businesses_id_fk": {
+          "name": "fee_waivers_business_id_businesses_id_fk",
+          "tableFrom": "fee_waivers",
+          "tableTo": "businesses",
+          "columnsFrom": ["business_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "fee_waivers_set_by_users_id_fk": {
+          "name": "fee_waivers_set_by_users_id_fk",
+          "tableFrom": "fee_waivers",
+          "tableTo": "users",
+          "columnsFrom": ["set_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "fee_waivers_approved_by_users_id_fk": {
+          "name": "fee_waivers_approved_by_users_id_fk",
+          "tableFrom": "fee_waivers",
+          "tableTo": "users",
+          "columnsFrom": ["approved_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "fee_waivers_scope": {
+          "name": "fee_waivers_scope",
+          "value": "\"fee_waivers\".\"scope\" IN ('kind', 'account')"
+        },
+        "fee_waivers_kind": {
+          "name": "fee_waivers_kind",
+          "value": "\"fee_waivers\".\"kind\" IN ('individual', 'business', 'giving')"
+        },
+        "fee_waivers_fee": {
+          "name": "fee_waivers_fee",
+          "value": "\"fee_waivers\".\"fee\" IN ('tip', 'withdrawal')"
+        },
+        "fee_waivers_payer": {
+          "name": "fee_waivers_payer",
+          "value": "\"fee_waivers\".\"payer\" IN ('tipme', 'account', 'inherit')"
+        },
+        "fee_waivers_account": {
+          "name": "fee_waivers_account",
+          "value": "(\"fee_waivers\".\"scope\" = 'kind' AND \"fee_waivers\".\"profile_id\" IS NULL AND \"fee_waivers\".\"business_id\" IS NULL)\n        OR (\"fee_waivers\".\"scope\" = 'account' AND \"fee_waivers\".\"kind\" = 'individual' AND \"fee_waivers\".\"profile_id\" IS NOT NULL AND \"fee_waivers\".\"business_id\" IS NULL)\n        OR (\"fee_waivers\".\"scope\" = 'account' AND \"fee_waivers\".\"kind\" = 'business' AND \"fee_waivers\".\"business_id\" IS NOT NULL AND \"fee_waivers\".\"profile_id\" IS NULL)"
+        },
+        "fee_waivers_inherit": {
+          "name": "fee_waivers_inherit",
+          "value": "\"fee_waivers\".\"payer\" <> 'inherit' OR \"fee_waivers\".\"scope\" = 'account'"
+        },
+        "fee_waivers_business_tip": {
+          "name": "fee_waivers_business_tip",
+          "value": "NOT (\"fee_waivers\".\"kind\" = 'business' AND \"fee_waivers\".\"fee\" = 'tip')"
+        },
+        "fee_waivers_window": {
+          "name": "fee_waivers_window",
+          "value": "\"fee_waivers\".\"ends_at\" IS NULL OR \"fee_waivers\".\"ends_at\" > \"fee_waivers\".\"starts_at\""
+        },
+        "fee_waivers_reason": {
+          "name": "fee_waivers_reason",
+          "value": "char_length(\"fee_waivers\".\"reason\") > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.giving_admins": {
       "name": "giving_admins",
       "schema": "",
@@ -5130,94 +5577,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.giving_gift_events": {
-      "name": "giving_gift_events",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "provider": {
-          "name": "provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider_event_id": {
-          "name": "provider_event_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "gift_id": {
-          "name": "gift_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "event_type": {
-          "name": "event_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "payload": {
-          "name": "payload",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "received_at": {
-          "name": "received_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "giving_gift_events_gift": {
-          "name": "giving_gift_events_gift",
-          "columns": [
-            {
-              "expression": "gift_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "giving_gift_events_gift_id_giving_gifts_id_fk": {
-          "name": "giving_gift_events_gift_id_giving_gifts_id_fk",
-          "tableFrom": "giving_gift_events",
-          "tableTo": "giving_gifts",
-          "columnsFrom": ["gift_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "giving_gift_events_provider_event": {
-          "name": "giving_gift_events_provider_event",
-          "nullsNotDistinct": false,
-          "columns": ["provider", "provider_event_id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.giving_gifts": {
       "name": "giving_gifts",
       "schema": "",
@@ -5319,12 +5678,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "receipt_link_sealed": {
-          "name": "receipt_link_sealed",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "share_contact": {
           "name": "share_contact",
           "type": "boolean",
@@ -5340,12 +5693,6 @@
         },
         "provider_reference": {
           "name": "provider_reference",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "checkout_url": {
-          "name": "checkout_url",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -6291,6 +6638,15 @@
           "tableFrom": "giving_slugs",
           "tableTo": "giving_branches",
           "columnsFrom": ["branch_id", "organisation_id"],
+          "columnsTo": ["id", "organisation_id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "giving_slugs_category_org": {
+          "name": "giving_slugs_category_org",
+          "tableFrom": "giving_slugs",
+          "tableTo": "giving_categories",
+          "columnsFrom": ["category_id", "organisation_id"],
           "columnsTo": ["id", "organisation_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
@@ -7359,7 +7715,7 @@
       "checkConstraints": {
         "issues_kind": {
           "name": "issues_kind",
-          "value": "kind IN ('payment_mismatch', 'payment_conflict', 'payment_unresolved', 'payment_attempt_unresolved', 'payment_account_unresolved', 'payment_account_setup_failed', 'payment_reversed', 'payment_settlement_currency', 'payout_failed', 'payout_conflict', 'payout_unexpected', 'payout_unresolved', 'payout_fee_short', 'payout_fee_adjusted', 'payout_held', 'provider_in_debt', 'provider_event_conflict', 'stuck_tip', 'unmatched_event', 'pending_recovery', 'message_reported', 'profile_reported', 'account_takeover_reported', 'reserve_empty', 'provider_key_refused', 'staff_acted_alone', 'staff_approval_pending', 'staff_last_approver_removed', 'username_take_back_unnoticed', 'username_take_back_overdue', 'business_waiting', 'business_note_reported', 'share_report', 'balance_below_zero', 'pro_amount_mismatch', 'pro_late_payment', 'pro_conflict', 'pro_reversed', 'support_request', 'pro_collect_unknown', 'pro_refund_failed', 'share_transfer_stuck', 'tip_refund_failed', 'collect_transfer_stuck', 'collect_transfer_review', 'collect_in_debt', 'collect_invariant_broken', 'collect_reserve_low', 'collect_auto_payout_on', 'collect_recon_mismatch', 'collect_same_bank', 'dispute_opened', 'dispute_deadline', 'dispute_fee_unposted', 'collect_refund_gap', 'collect_own_money_wait', 'provider_split_short', 'provider_unconnected_money', 'giving_waiting')"
+          "value": "kind IN ('payment_mismatch', 'payment_conflict', 'payment_unresolved', 'payment_attempt_unresolved', 'payment_account_unresolved', 'payment_account_setup_failed', 'payment_reversed', 'payment_settlement_currency', 'payout_failed', 'payout_conflict', 'payout_unexpected', 'payout_unresolved', 'payout_fee_short', 'payout_fee_adjusted', 'payout_held', 'provider_in_debt', 'provider_event_conflict', 'stuck_tip', 'unmatched_event', 'pending_recovery', 'message_reported', 'profile_reported', 'account_takeover_reported', 'reserve_empty', 'provider_key_refused', 'staff_acted_alone', 'staff_approval_pending', 'staff_last_approver_removed', 'username_take_back_unnoticed', 'username_take_back_overdue', 'business_waiting', 'business_note_reported', 'share_report', 'balance_below_zero', 'pro_amount_mismatch', 'pro_late_payment', 'pro_conflict', 'pro_reversed', 'support_request', 'pro_collect_unknown', 'pro_refund_failed', 'share_transfer_stuck', 'tip_refund_failed', 'collect_transfer_stuck', 'collect_transfer_review', 'collect_in_debt', 'collect_invariant_broken', 'collect_reserve_low', 'collect_auto_payout_on', 'collect_recon_mismatch', 'collect_same_bank', 'dispute_opened', 'dispute_deadline', 'dispute_fee_unposted', 'collect_refund_gap', 'collect_own_money_wait', 'provider_split_short', 'provider_unconnected_money', 'giving_waiting', 'fee_waiver_ending', 'fee_waivers_paused')"
         },
         "issues_severity": {
           "name": "issues_severity",
@@ -8989,7 +9345,7 @@
       "checkConstraints": {
         "notifications_kind": {
           "name": "notifications_kind",
-          "value": "kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_verified', 'collect_name_recheck', 'dispute_hold', 'business_invitation', 'business_verified', 'business_share_held_back')"
+          "value": "kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_verified', 'collect_name_recheck', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', 'business_invitation', 'business_verified', 'business_share_held_back')"
         }
       },
       "isRLSEnabled": false
@@ -10319,6 +10675,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "fee_waiver_id": {
+          "name": "fee_waiver_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "waived_fee_minor": {
+          "name": "waived_fee_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "0"
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -10328,6 +10697,22 @@
         }
       },
       "indexes": {
+        "payouts_fee_waiver": {
+          "name": "payouts_fee_waiver",
+          "columns": [
+            {
+              "expression": "fee_waiver_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "fee_waiver_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "payouts_withdrawal_group": {
           "name": "payouts_withdrawal_group",
           "columns": [
@@ -10457,6 +10842,15 @@
           "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "payouts_fee_waiver_id_fee_waivers_id_fk": {
+          "name": "payouts_fee_waiver_id_fee_waivers_id_fk",
+          "tableFrom": "payouts",
+          "tableTo": "fee_waivers",
+          "columnsFrom": ["fee_waiver_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -10477,6 +10871,10 @@
         "payouts_currency_iso": {
           "name": "payouts_currency_iso",
           "value": "currency ~ '^[A-Z]{3}$'"
+        },
+        "payouts_waived_fee": {
+          "name": "payouts_waived_fee",
+          "value": "waived_fee_minor >= 0 AND (waived_fee_minor = 0 OR fee_waiver_id IS NOT NULL)"
         },
         "payouts_group_part": {
           "name": "payouts_group_part",
@@ -10945,12 +11343,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "organisation_id": {
-          "name": "organisation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "purchase_id": {
           "name": "purchase_id",
           "type": "uuid",
@@ -11040,22 +11432,6 @@
           "method": "btree",
           "with": {}
         },
-        "pro_periods_organisation_one_scheduled": {
-          "name": "pro_periods_organisation_one_scheduled",
-          "columns": [
-            {
-              "expression": "organisation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"pro_periods\".\"status\" = 'SCHEDULED'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "pro_periods_due": {
           "name": "pro_periods_due",
           "columns": [
@@ -11096,15 +11472,6 @@
           "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
-        },
-        "pro_periods_organisation_id_giving_organisations_id_fk": {
-          "name": "pro_periods_organisation_id_giving_organisations_id_fk",
-          "tableFrom": "pro_periods",
-          "tableTo": "giving_organisations",
-          "columnsFrom": ["organisation_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -11123,18 +11490,13 @@
           "name": "pro_periods_business_start",
           "nullsNotDistinct": false,
           "columns": ["business_id", "starts_at"]
-        },
-        "pro_periods_organisation_start": {
-          "name": "pro_periods_organisation_start",
-          "nullsNotDistinct": false,
-          "columns": ["organisation_id", "starts_at"]
         }
       },
       "policies": {},
       "checkConstraints": {
         "pro_periods_owner": {
           "name": "pro_periods_owner",
-          "value": "num_nonnulls(\"pro_periods\".\"profile_id\", \"pro_periods\".\"business_id\", \"pro_periods\".\"organisation_id\") = 1"
+          "value": "(\"pro_periods\".\"profile_id\" IS NULL) <> (\"pro_periods\".\"business_id\" IS NULL)"
         },
         "pro_periods_status": {
           "name": "pro_periods_status",
@@ -11284,7 +11646,7 @@
       "checkConstraints": {
         "pro_prices_plan": {
           "name": "pro_prices_plan",
-          "value": "\"pro_prices\".\"plan\" IN ('personal', 'business', 'giving')"
+          "value": "\"pro_prices\".\"plan\" IN ('personal', 'business')"
         },
         "pro_prices_amount_positive": {
           "name": "pro_prices_amount_positive",
@@ -11319,12 +11681,6 @@
         },
         "business_id": {
           "name": "business_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "organisation_id": {
-          "name": "organisation_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -11498,22 +11854,6 @@
           "method": "btree",
           "with": {}
         },
-        "pro_purchases_organisation_one_open": {
-          "name": "pro_purchases_organisation_one_open",
-          "columns": [
-            {
-              "expression": "organisation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"pro_purchases\".\"status\" IN ('PENDING', 'COLLECTING', 'UNKNOWN')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "pro_purchases_provider_reference": {
           "name": "pro_purchases_provider_reference",
           "columns": [
@@ -11577,15 +11917,6 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "pro_purchases_organisation_id_giving_organisations_id_fk": {
-          "name": "pro_purchases_organisation_id_giving_organisations_id_fk",
-          "tableFrom": "pro_purchases",
-          "tableTo": "giving_organisations",
-          "columnsFrom": ["organisation_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "pro_purchases_bought_by_users_id_fk": {
           "name": "pro_purchases_bought_by_users_id_fk",
           "tableFrom": "pro_purchases",
@@ -11621,22 +11952,17 @@
           "name": "pro_purchases_business_idempotency",
           "nullsNotDistinct": false,
           "columns": ["business_id", "idempotency_key"]
-        },
-        "pro_purchases_organisation_idempotency": {
-          "name": "pro_purchases_organisation_idempotency",
-          "nullsNotDistinct": false,
-          "columns": ["organisation_id", "idempotency_key"]
         }
       },
       "policies": {},
       "checkConstraints": {
         "pro_purchases_owner": {
           "name": "pro_purchases_owner",
-          "value": "num_nonnulls(\"pro_purchases\".\"profile_id\", \"pro_purchases\".\"business_id\", \"pro_purchases\".\"organisation_id\") = 1"
+          "value": "(\"pro_purchases\".\"profile_id\" IS NULL) <> (\"pro_purchases\".\"business_id\" IS NULL)"
         },
         "pro_purchases_bought_by": {
           "name": "pro_purchases_bought_by",
-          "value": "(\"pro_purchases\".\"business_id\" IS NULL AND \"pro_purchases\".\"organisation_id\" IS NULL) = (\"pro_purchases\".\"bought_by\" IS NULL)"
+          "value": "(\"pro_purchases\".\"business_id\" IS NULL) = (\"pro_purchases\".\"bought_by\" IS NULL)"
         },
         "pro_purchases_status": {
           "name": "pro_purchases_status",
@@ -13475,7 +13801,7 @@
       "checkConstraints": {
         "role_permissions_known": {
           "name": "role_permissions_known",
-          "value": "permission IN ('issues.view', 'issues.resolve', 'pages.suspend', 'recoveries.cancel', 'analytics.view', 'market.edit', 'audit.view', 'payments.recheck', 'private.view', 'pages.plan', 'search.view', 'fees.manage', 'providers.manage', 'recoveries.manage', 'payouts.resolve', 'email.read', 'email.export', 'payments.repair', 'staff.manage', 'usernames.manage', 'businesses.manage', 'changelog.edit', 'changelog.publish', 'pro.price', 'switches.manage', 'announcements.send', 'collect.view', 'collect.manage', 'giving.manage')"
+          "value": "permission IN ('issues.view', 'issues.resolve', 'pages.suspend', 'recoveries.cancel', 'analytics.view', 'market.edit', 'audit.view', 'payments.recheck', 'private.view', 'pages.plan', 'search.view', 'fees.manage', 'providers.manage', 'recoveries.manage', 'payouts.resolve', 'email.read', 'email.export', 'payments.repair', 'staff.manage', 'usernames.manage', 'businesses.manage', 'changelog.edit', 'changelog.publish', 'pro.price', 'switches.manage', 'announcements.send', 'collect.view', 'collect.manage')"
         }
       },
       "isRLSEnabled": false
@@ -14858,7 +15184,7 @@
       "checkConstraints": {
         "staff_permission_overrides_known": {
           "name": "staff_permission_overrides_known",
-          "value": "permission IN ('issues.view', 'issues.resolve', 'pages.suspend', 'recoveries.cancel', 'analytics.view', 'market.edit', 'audit.view', 'payments.recheck', 'private.view', 'pages.plan', 'search.view', 'fees.manage', 'providers.manage', 'recoveries.manage', 'payouts.resolve', 'email.read', 'email.export', 'payments.repair', 'staff.manage', 'usernames.manage', 'businesses.manage', 'changelog.edit', 'changelog.publish', 'pro.price', 'switches.manage', 'announcements.send', 'collect.view', 'collect.manage', 'giving.manage')"
+          "value": "permission IN ('issues.view', 'issues.resolve', 'pages.suspend', 'recoveries.cancel', 'analytics.view', 'market.edit', 'audit.view', 'payments.recheck', 'private.view', 'pages.plan', 'search.view', 'fees.manage', 'providers.manage', 'recoveries.manage', 'payouts.resolve', 'email.read', 'email.export', 'payments.repair', 'staff.manage', 'usernames.manage', 'businesses.manage', 'changelog.edit', 'changelog.publish', 'pro.price', 'switches.manage', 'announcements.send', 'collect.view', 'collect.manage')"
         },
         "staff_permission_overrides_effect": {
           "name": "staff_permission_overrides_effect",
@@ -16081,6 +16407,12 @@
           "notNull": true,
           "default": "'direct'"
         },
+        "fee_waiver_id": {
+          "name": "fee_waiver_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "expires_at": {
           "name": "expires_at",
           "type": "timestamp with time zone",
@@ -16095,7 +16427,30 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "tip_quotes_fee_waiver": {
+          "name": "tip_quotes_fee_waiver",
+          "columns": [
+            {
+              "expression": "fee_waiver_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "profile_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "fee_waiver_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "tip_quotes_profile_id_profiles_id_fk": {
           "name": "tip_quotes_profile_id_profiles_id_fk",
@@ -16120,6 +16475,15 @@
           "tableFrom": "tip_quotes",
           "tableTo": "share_agreements",
           "columnsFrom": ["share_agreement_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "tip_quotes_fee_waiver_id_fee_waivers_id_fk": {
+          "name": "tip_quotes_fee_waiver_id_fee_waivers_id_fk",
+          "tableFrom": "tip_quotes",
+          "tableTo": "fee_waivers",
+          "columnsFrom": ["fee_waiver_id"],
           "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"

@@ -429,7 +429,7 @@ test('giving schema', async (t) => {
         ),
         /giving_slugs_branch_org/,
       );
-      // No key from giving_slugs to a category since migration 0132: after verification a deleted
+      // No key from giving_slugs to a category since migration 0136: after verification a deleted
       // category's slug stays taken (ruling G-R31), so the row outlives its category. The
       // operations (giving-categories.ts) always write the category's own organisation.
       await refused(
