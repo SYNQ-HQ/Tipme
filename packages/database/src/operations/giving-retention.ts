@@ -1,4 +1,7 @@
-import { GIVING_RECEIPT_EMAIL_DAYS } from '@tipme/domain';
+import {
+  GIVING_RECEIPT_EMAIL_DAYS,
+  GIVING_RECEIPT_LINK_DAYS,
+} from '@tipme/domain';
 import { sql } from 'drizzle-orm';
 import type { Database } from '../client.js';
 import { guarded } from './errors.js';
@@ -44,6 +47,40 @@ export function deleteExpiredReceiptEmails(
       const count = result.rows.length;
       deleted += count;
       if (count < batchSize) return { deleted };
+    }
+  });
+}
+
+/**
+ * Task 18: a failed gift keeps its sealed receipt link so a late payment can still be receipted, for
+ * GIVING_RECEIPT_LINK_DAYS; after that the link goes, whatever `share_contact` says (the link is a
+ * bearer token, not contact data). Success clears its own link once the receipt is queued, and a
+ * pending gift is reconciled within 30 minutes, so only failed gifts are swept. Safe to repeat.
+ */
+export function deleteStaleReceiptLinks(
+  db: Database,
+  now: Date,
+  options: { batchSize?: number } = {},
+): Promise<{ cleared: number }> {
+  const batchSize = options.batchSize ?? GIVING_RETENTION_BATCH;
+  const cutoff = new Date(now.getTime() - GIVING_RECEIPT_LINK_DAYS * DAY_MS);
+  return guarded(async () => {
+    let cleared = 0;
+    for (;;) {
+      const result = await db.execute(sql`
+        UPDATE giving_gifts
+           SET receipt_link_sealed = NULL
+         WHERE id IN (
+           SELECT id FROM giving_gifts
+            WHERE status = 'failed'
+              AND created_at < ${cutoff.toISOString()}::timestamptz
+              AND receipt_link_sealed IS NOT NULL
+            ORDER BY id
+            LIMIT ${batchSize})
+        RETURNING id`);
+      const count = result.rows.length;
+      cleared += count;
+      if (count < batchSize) return { cleared };
     }
   });
 }

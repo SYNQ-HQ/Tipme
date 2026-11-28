@@ -8,21 +8,30 @@ import { handleGivingRetention } from '../dist/handlers/giving-retention.js';
 // time must go even while Giving is off.
 const NOW = new Date('2026-11-27T00:00:00Z');
 
-test('runs with the job time and logs the count', async () => {
+test('runs with the job time and logs the counts: emails, and failed gifts’ receipt links (Task 18)', async () => {
   const calls = [];
   const logs = [];
   const outcome = await handleGivingRetention({
     db: { tag: 'db' },
     now: () => NOW,
     purge: async (db, now) => {
-      calls.push([db.tag, now]);
+      calls.push(['emails', db.tag, now]);
       return { deleted: 3 };
+    },
+    purgeLinks: async (db, now) => {
+      calls.push(['links', db.tag, now]);
+      return { cleared: 2 };
     },
     log: (entry) => logs.push(entry),
   });
   assert.equal(outcome, 'purged');
-  assert.deepEqual(calls, [['db', NOW]]);
-  assert.deepEqual(logs, [{ event: 'giving.retention', deleted: 3 }]);
+  assert.deepEqual(calls, [
+    ['emails', 'db', NOW],
+    ['links', 'db', NOW],
+  ]);
+  assert.deepEqual(logs, [
+    { event: 'giving.retention', deleted: 3, linksCleared: 2 },
+  ]);
 });
 
 test('takes no switch: it is not skipped while giving is off', () => {

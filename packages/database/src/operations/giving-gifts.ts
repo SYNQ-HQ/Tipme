@@ -16,7 +16,7 @@ import {
 } from '../schema.js';
 import { cardCostAt } from './card-cost-settings.js';
 import { maskEmail } from './email-address.js';
-import { guarded, OperationError } from './errors.js';
+import { guarded, OperationError, sqlStateOf } from './errors.js';
 import {
   bookGift,
   collectionChosen,
@@ -50,6 +50,19 @@ export const giftIdempotencyKey = (giftId: string) => `tipme-gift-${giftId}`;
 
 type GiftRow = typeof givingGifts.$inferSelect;
 
+/** How many references a start draws before giving up (a collision is about 1 in 10^12). */
+const REFERENCE_DRAWS = 3;
+
+/** The violated constraint's name, from the driver's error or its causes. */
+function constraintOf(error: unknown): string {
+  for (let current: unknown = error, depth = 0; current && depth < 5; depth++) {
+    const name = (current as { constraint?: unknown }).constraint;
+    if (typeof name === 'string') return name;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return '';
+}
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -70,6 +83,8 @@ export async function startGift(
     urls: { webOrigin: string };
     /** The receipt's status token for a gift id (the API's secret; never stored plain). */
     receiptTokenOf: (giftId: string) => string;
+    /** For tests only: draws the gift's reference (newGiftReference otherwise). */
+    newReference?: () => string;
   },
 ): Promise<GiftStarted> {
   const now = input.now ?? new Date();
@@ -117,7 +132,7 @@ export async function startGift(
     organisationId: resolved.organisationId,
     branchId: resolved.branchId,
     categoryId: resolved.categoryId,
-    reference: newGiftReference(),
+    reference: '',
     amountMinor,
     currency: 'NGN',
     status: 'pending',
@@ -136,13 +151,29 @@ export async function startGift(
     idempotencyKey: input.idempotencyKey,
     createdAt: now,
   };
-  const inserted = await guarded(() =>
-    db
-      .insert(givingGifts)
-      .values(values)
-      .onConflictDoNothing({ target: givingGifts.idempotencyKey })
-      .returning(),
-  );
+  const draw = input.newReference ?? newGiftReference;
+  let inserted: GiftRow[] = [];
+  // A reference already taken (about 1 in 10^12 a pair) is drawn again, a few times at most; the
+  // idempotency key's conflict is the replay below, never a retry here.
+  for (let attempt = 1; ; attempt += 1) {
+    values.reference = draw();
+    try {
+      inserted = await db
+        .insert(givingGifts)
+        .values(values)
+        .onConflictDoNothing({ target: givingGifts.idempotencyKey })
+        .returning();
+      break;
+    } catch (error) {
+      if (
+        attempt < REFERENCE_DRAWS &&
+        sqlStateOf(error) === '23505' &&
+        /reference/.test(constraintOf(error))
+      )
+        continue;
+      return guarded(() => Promise.reject(error));
+    }
+  }
   let row = inserted[0] ?? null;
   if (!row) {
     // The same key again (a double tap, a retry): the same gift, if it is the same gift.
@@ -167,9 +198,11 @@ export async function startGift(
     receiptToken: input.receiptTokenOf(row.id),
     checkoutUrl: new URL(checkoutUrl, origin).toString(),
   });
+  // A gift already decided (a double submit after a decline, a retry after paying): its checkout is
+  // closed, so the answer is its receipt, which says what happened (and offers to give again), as the
+  // pretend checkout does for a decided gift. Never the closed checkout.
+  if (row.status !== 'pending') return started(`/gift/${row.id}`);
   if (row.checkoutUrl) return started(row.checkoutUrl);
-  if (row.status !== 'pending')
-    throw new OperationError('IDEMPOTENCY_CONFLICT');
 
   // TODO(O2): the giver's fee and TipMe's share are open; unknown is none, so bank transfer only.
   const price = priceGift({ amountMinor, plan: resolved.plan });
@@ -380,7 +413,16 @@ export function confirmGift(
       ) => {
         await tx
           .update(givingGifts)
-          .set({ status: 'failed', failure, receiptLinkSealed: null })
+          .set({
+            status: 'failed',
+            failure,
+            // A late payment can still succeed after a decline or "not paid", and its receipt needs
+            // the link; a mismatch never becomes a gift. Retention clears links on failed gifts
+            // after GIVING_RECEIPT_LINK_DAYS (deleteStaleReceiptLinks).
+            ...(failure === 'amount_mismatch'
+              ? { receiptLinkSealed: null }
+              : {}),
+          })
           .where(eq(givingGifts.id, row.id));
         return done('failed');
       };

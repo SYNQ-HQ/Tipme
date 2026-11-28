@@ -316,6 +316,63 @@ test('giving gifts', async (t) => {
   );
 
   await t.test(
+    'replaying the key of a decided gift answers its receipt, never its closed checkout',
+    async () => {
+      const org = await setUp();
+      const collection = fakeCollection();
+      const input = gift(org);
+      const first = await start(collection, input);
+      await confirmGift(db, {
+        giftId: first.giftId,
+        sealing,
+        now: new Date(),
+        verified: {
+          status: 'failed',
+          amountMinor: 500_000n,
+          currency: 'NGN',
+        },
+      });
+      const again = await start(collection, input);
+      assert.deepEqual(again, {
+        giftId: first.giftId,
+        receiptToken: first.receiptToken,
+        checkoutUrl: `${WEB}/gift/${first.giftId}`,
+      });
+      assert.equal(collection.calls.length, 1);
+    },
+  );
+
+  await t.test(
+    'a reference already taken is drawn again, a bounded number of times',
+    async () => {
+      const org = await setUp();
+      const collection = fakeCollection();
+      const taken = await start(collection, gift(org));
+      const [{ reference }] = await q(
+        `SELECT reference FROM giving_gifts WHERE id = $1`,
+        [taken.giftId],
+      );
+      const draws = [reference, reference, 'TMG-AAAA-BBBB'];
+      const started = await start(collection, {
+        ...gift(org),
+        newReference: () => draws.shift(),
+      });
+      const [row] = await q(
+        `SELECT reference FROM giving_gifts WHERE id = $1`,
+        [started.giftId],
+      );
+      assert.equal(row.reference, 'TMG-AAAA-BBBB');
+      // Always taken: refused after the bounded tries, nothing stored, the partner never asked.
+      const before = collection.calls.length;
+      await assert.rejects(
+        start(collection, { ...gift(org), newReference: () => reference }),
+      );
+      assert.equal(collection.calls.length, before);
+      assert.equal((await gifts()).length, 2);
+    },
+  );
+
+  await t.test(
     'the same idempotency key twice in parallel: one gift, one start, one checkout',
     async () => {
       const org = await setUp();
@@ -586,10 +643,18 @@ test('giving gifts', async (t) => {
         [row.id],
       );
       assert.deepEqual(after, { status: 'successful', failure: null });
-      // The link went when it failed, so no receipt can be made; nothing breaks.
-      assert.equal((await mail('gift_receipt')).length, 0);
+      // The link is kept while the gift is failed, so the late success still sends the receipt, once.
+      assert.equal((await confirm(row.id, paid())).outcome, 'already');
+      const receipts = await mail('gift_receipt');
+      assert.equal(receipts.length, 1);
+      assert.equal(receipts[0].dedupe_key, `gift_receipt:${row.id}`);
+      const [cleared] = await q(
+        `SELECT receipt_link_sealed FROM giving_gifts WHERE id = $1`,
+        [row.id],
+      );
+      assert.equal(cleared.receipt_link_sealed, null);
       // After a decline too; never after a mismatch (that stays failed for staff).
-      const declined = await startOne(org);
+      const declined = await startOne(org, { email: EMAIL });
       await confirm(declined.row.id, {
         status: 'failed',
         amountMinor: 500_000n,
@@ -599,6 +664,7 @@ test('giving gifts', async (t) => {
         (await confirm(declined.row.id, paid())).outcome,
         'successful',
       );
+      assert.equal((await mail('gift_receipt')).length, 2);
       const mismatch = await startOne(org);
       await confirm(mismatch.row.id, paid(1n));
       assert.equal((await confirm(mismatch.row.id, paid())).outcome, 'already');

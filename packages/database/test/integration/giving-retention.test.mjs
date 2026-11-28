@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { deleteExpiredReceiptEmails } from '../../dist/index.js';
+import {
+  deleteExpiredReceiptEmails,
+  deleteStaleReceiptLinks,
+} from '../../dist/index.js';
 import { useDatabase } from './helpers.mjs';
 import { seedGift, seedOrganisation } from './giving-fixtures.mjs';
 
@@ -92,4 +95,54 @@ test('a gift with only a hint left is cleared, and batches cover every row', asy
       WHERE receipt_email_sealed IS NOT NULL OR receipt_email_hint IS NOT NULL`,
   );
   assert.equal(left.n, 0);
+});
+
+// Task 18 fix round 1: a failed gift keeps its sealed receipt link so a late payment can still be
+// receipted, but only for GIVING_RECEIPT_LINK_DAYS (7); after that it goes, shared or not. A
+// pending or successful gift is never touched here (success clears its own link).
+test('receipt links on failed gifts are cleared after 7 days, shared or not', async (t) => {
+  const database = await useDatabase(t);
+  const q = (text, values) =>
+    database.pool.query(text, values).then((result) => result.rows);
+  await database.fresh();
+  const org = await seedOrganisation(database.pool);
+  const seed = async (status, days, shareContact = false) => {
+    const { giftId: id } = await seedGift(database.pool, {
+      organisationId: org.organisationId,
+      categoryId: org.categories.offering,
+      status,
+      createdAt: daysAgo(days),
+      receiptEmailSealed: 'sealed-bytes',
+      receiptEmailHint: 'a***@example.com',
+      shareContact,
+    });
+    await q(
+      `UPDATE giving_gifts SET receipt_link_sealed = 'sealed-link' WHERE id = $1`,
+      [id],
+    );
+    return id;
+  };
+  const oldFailed = await seed('failed', 8);
+  const oldFailedShared = await seed('failed', 8, true);
+  const newFailed = await seed('failed', 6);
+  const oldPending = await seed('pending', 8);
+  const link = async (id) =>
+    (
+      await q(
+        `SELECT receipt_link_sealed AS l, receipt_email_sealed AS e FROM giving_gifts WHERE id = $1`,
+        [id],
+      )
+    )[0];
+  assert.deepEqual(await deleteStaleReceiptLinks(database.db, NOW), {
+    cleared: 2,
+  });
+  assert.equal((await link(oldFailed)).l, null);
+  assert.equal((await link(oldFailedShared)).l, null);
+  // Only the link: the email keeps its own 180-day rule.
+  assert.equal((await link(oldFailed)).e, 'sealed-bytes');
+  assert.equal((await link(newFailed)).l, 'sealed-link');
+  assert.equal((await link(oldPending)).l, 'sealed-link');
+  assert.deepEqual(await deleteStaleReceiptLinks(database.db, NOW), {
+    cleared: 0,
+  });
 });

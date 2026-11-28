@@ -63,6 +63,11 @@ export const GIVING_DEFAULT_QUICK_PICKS_MINOR = [
 export const GIVING_DEFAULT_GRACE_DAYS = 14;
 /** A receipt email not shared with the organisation is deleted after this many days (§8). */
 export const GIVING_RECEIPT_EMAIL_DAYS = 180;
+/**
+ * Days a failed gift keeps its sealed receipt link (Task 18): long enough for a late bank transfer
+ * over a weekend or a bank holiday to still be receipted, then cleared, shared or not.
+ */
+export const GIVING_RECEIPT_LINK_DAYS = 7;
 /** Longest analytics period: Free 92 days, Pro 3 years (G7). */
 export const GIVING_FREE_RANGE_DAYS = 92;
 export const GIVING_PRO_RANGE_DAYS = 1096;
