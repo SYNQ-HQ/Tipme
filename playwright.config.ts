@@ -124,7 +124,7 @@ export default defineConfig({
         LIVE_UPDATES_ENABLED: 'true',
         // TipMe for businesses: the e2e stack tests it on (it is off by default everywhere else).
         BUSINESS_ENABLED: 'true',
-        // TipMe Giving: the e2e stack tests it on (off by default everywhere else; not built until plan Task 20).
+        // TipMe Giving: the e2e stack tests it on (built in plan Task 20; off by default everywhere else).
         GIVING: 'on',
         // Business release 2 (R2-C1's share agreement, R2-B's Money section: only shares fill a
         // business's own balance), also off by default everywhere else.

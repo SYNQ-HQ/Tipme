@@ -10,14 +10,14 @@ import {
   featureSwitchBuilt,
 } from '../dist/index.js';
 
-test('the giving switch is a money switch, off, and not built', () => {
+test('the giving switch is a money switch, off, and built', () => {
   const entry = FEATURE_SWITCH_CATALOGUE.giving;
   assert.equal(entry.label, 'TipMe Giving');
   assert.equal(entry.money, true);
   assert.equal(entry.default, false);
-  assert.equal(entry.notBuilt, true);
+  assert.notEqual(entry.notBuilt, true);
   assert.deepEqual(entry.env, { name: 'GIVING', on: 'on', off: 'off' });
-  assert.equal(featureSwitchBuilt('giving'), false);
+  assert.equal(featureSwitchBuilt('giving'), true);
 });
 
 test('the shared Giving tuples hold what the schema checks need', () => {

@@ -302,7 +302,9 @@ test('with giving on, /v1/me/giving-roles is there: 401 signed out, 200 signed i
   );
 });
 
-test('/ops/switches lists giving as not built, and turning it on is refused', async () => {
+// Task 20: the switch is built. Staff see it as built, and turning it on is the serious action
+// `feature_switch.set` (a reason, a fresh code and a second person when one exists), not a refusal.
+test('/ops/switches lists giving as built, and turning it on is a serious action', async () => {
   const session = await opsSignIn(stack.api, database.db, '+2348130000001');
   const call = (method, path, body) =>
     fetch(`${stack.api}${path}`, {
@@ -314,16 +316,29 @@ test('/ops/switches lists giving as not built, and turning it on is refused', as
     .data;
   const giving = switches.find((s) => s.key === 'giving');
   assert.equal(giving.label, 'TipMe Giving');
-  assert.equal(giving.notBuilt, true);
+  assert.equal(giving.notBuilt, false);
   assert.equal(giving.money, true);
   assert.equal(giving.on, false);
   assert.equal(giving.envName, 'GIVING');
-  const refused = await call('POST', '/v1/ops/switches/giving', {
+  // A second staff member exists, so asking waits for them: 202 and an approval request for the
+  // serious action `feature_switch.set`. Nothing is refused as unbuilt and nothing turns on yet.
+  await opsSignIn(stack.api, database.db, '+2348130000002');
+  const asked = await call('POST', '/v1/ops/switches/giving', {
     on: true,
-    reason: 'Trying it on staging today, nothing built yet',
+    reason: 'Trying it on staging today, the flow is built',
   });
-  assert.equal(refused.status, 409);
-  assert.equal((await refused.json()).error.code, 'SWITCH_NOT_BUILT');
+  assert.equal(asked.status, 202, await asked.clone().text());
+  const requests = await database.pool.query(
+    `SELECT summary FROM approval_requests WHERE action = 'feature_switch.set'`,
+  );
+  assert.equal(requests.rowCount, 1);
+  assert.match(requests.rows[0].summary, /giving/i);
+  const [row] = (
+    await database.pool.query(
+      `SELECT enabled FROM feature_switches WHERE key = 'giving'`,
+    )
+  ).rows;
+  assert.equal(row.enabled, false);
 });
 
 // Task 13: the Giving Pro price in ops is an unknown path with the switch off, and there with it on.

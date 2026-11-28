@@ -103,7 +103,7 @@ test('an owner reads every switch with its state, default and history', async ()
   const response = await opsCall(session, 'GET', '/v1/ops/switches');
   assert.equal(response.status, 200);
   const { switches } = (await response.json()).data;
-  // 12 from #216, business_pro, business_signup, business_owners, campaign_pages (train 2), tip_refunds (#221), business_payout_fee_absorbed (18 Nov 2026), and you_collect (19 Nov 2026; built 22 Nov 2026, off), and giving (26 Nov 2026; not built until plan Task 20).
+  // 12 from #216, business_pro, business_signup, business_owners, campaign_pages (train 2), tip_refunds (#221), business_payout_fee_absorbed (18 Nov 2026), and you_collect (19 Nov 2026; built 22 Nov 2026, off), and giving (26 Nov 2026; built in plan Task 20, off).
   assert.equal(switches.length, 20);
   const studio = switches.find((s) => s.key === 'page_studio');
   assert.equal(studio.on, false);
@@ -198,7 +198,7 @@ test('a non-money switch changes at once with a reason, is audited, and gates it
 
 // 16 Nov 2026: team_tips (no routes) and business_owners (read by no screen) have nothing built
 // behind them. They stay registered, marked, and can't be turned on; off always works. You collect
-// was marked too until its last task (plan Task 16) built it.
+// was marked too until its last task (plan Task 16) built it, and giving until plan Task 20.
 test('a switch with nothing built behind it is marked, and turning it on is refused before any approval', async () => {
   const session = await opsSignIn(stack.api, database.db, phone());
   const listed = (
@@ -209,7 +209,7 @@ test('a switch with nothing built behind it is marked, and turning it on is refu
       .filter((s) => s.notBuilt)
       .map((s) => s.key)
       .sort(),
-    ['business_owners', 'giving', 'team_tips'],
+    ['business_owners', 'team_tips'],
   );
   assert.ok(listed.every((s) => typeof s.notBuilt === 'boolean'));
   const before = await q(
