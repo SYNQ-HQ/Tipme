@@ -142,8 +142,9 @@ D-07 and D-11 stay open.
 - Money stays pretend. With a real payment provider chosen, starting a gift is refused (`GIVING_COLLECTION_NOT_CHOSEN`,
   `TODO(O1)`).
 
-**Turning it off again** stops the routes and jobs above at once (the switch is read for each request and run, cached
-15 seconds like every switch). It deletes nothing: organisations, gifts and settings stay in the database.
+**Turning it off again** stops the API routes and the jobs above within 15 seconds (the switch is cached that long, like every switch).
+The public pages may take up to about 5 minutes to follow, because the public page cache keeps a page 30 seconds
+before revalidating and expires it after 300 seconds. It deletes nothing: organisations, gifts and settings stay in the database.
 
 ### Release day and after
 
