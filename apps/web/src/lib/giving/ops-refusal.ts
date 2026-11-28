@@ -11,6 +11,8 @@ export function givingRefusal(
   switch (answer.code) {
     case 'VALIDATION_FAILED':
       return 'Nothing changed. It may have changed since you opened it, or its details aren’t sent: reload and check where it stands.';
+    case 'GIVING_NOT_WAITING':
+      return 'Nothing changed. It isn’t waiting on staff any more: reload and check where it stands.';
     case 'GIVING_NOT_VERIFIED':
       return 'Nothing changed. This organisation isn’t verified yet, so it has no giving page to pause.';
     case 'APPROVAL_SUBJECT':

@@ -9,6 +9,7 @@ import {
   type OpsGivingOrganisationDetail,
   type OpsGivingOrganisationRow,
   type OpsGivingOverview,
+  type OpsGivingQueueRow,
   type OpsGivingSettings,
 } from '@tipme/contracts';
 import { opsAct, opsFetch } from '@/lib/ops-staff-api';
@@ -111,6 +112,34 @@ export const changeOrganisation = (
   opsAct<OpsGivingOrganisationDetail>(path(organisationId, `/${action}`), {
     method: 'POST',
     body: { reason },
+  });
+
+/** Task 5's queue: oldest sent first, a page at a time; `cursor` is the last row's verification. */
+export function loadQueue(state: 'submitted' | 'more_needed', cursor?: string) {
+  const query = new URLSearchParams({ state });
+  if (cursor) query.set('cursor', cursor);
+  return opsFetch<OpsGivingQueueRow[]>(
+    `/v1/ops/giving/verifications?${query.toString()}`,
+  );
+}
+
+/** The queue's two lists: waiting on staff, or sent back and waiting on the organisation. */
+export const OPS_GIVING_QUEUE_FILTERS: {
+  value: 'submitted' | 'more_needed';
+  label: string;
+}[] = [
+  { value: 'submitted', label: 'Sent, waiting for staff' },
+  { value: 'more_needed', label: 'Waiting on the organisation' },
+];
+
+/** Task 5's request-more: one person, a reason for the audit and a note the organisation reads. */
+export const askForMore = (
+  organisationId: string,
+  input: { reason: string; note: string },
+) =>
+  opsFetch<OpsGivingOrganisationDetail>(path(organisationId, '/request-more'), {
+    method: 'POST',
+    body: input,
   });
 
 export const lookUpGift = (reference: string) =>

@@ -93,6 +93,12 @@ export default function GivingSettingsPage() {
           'Largest gift: it can’t be below the smallest gift anyone can give.',
         );
     }
+    // Saving the values in force would only add a duplicate row to the history.
+    if (
+      Number(grace) === current.graceDays &&
+      maxGiftMinor === current.maxGiftMinor
+    )
+      return setError('Nothing to save: these are the settings in force.');
     const reason = text('reason');
     if (reason.length < 10)
       return setError('Please write a reason of at least 10 characters.');

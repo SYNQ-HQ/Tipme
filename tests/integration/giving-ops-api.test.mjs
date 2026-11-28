@@ -657,6 +657,53 @@ test('Task 16: the organisations list and overview are search.view, masked, filt
   assert.ok(overview.body.data.waiting >= 1);
 });
 
+test('Task 16 fix round 1 (I2): the queue pages oldest sent first; a cursor reaches the rest', async () => {
+  // 101 sent submissions, older than any other in this file, a minute apart.
+  await q(
+    `WITH orgs AS (
+       INSERT INTO giving_organisations (id, slug, name, type, contact_name, contact_email, status, quick_picks_minor, created_by)
+       SELECT gen_random_uuid(), 'queued-' || n, 'Queued ' || lpad(n::text, 3, '0'), 'church',
+              'Church Office', 'office@example.com', 'pending', '{200000,500000,1000000}', $1
+         FROM generate_series(1, 101) AS n
+       RETURNING id, name)
+     INSERT INTO giving_verifications (id, organisation_id, state, submitted_at)
+     SELECT gen_random_uuid(), id, 'submitted',
+            timestamptz '2001-01-01T00:00:00Z' + (substr(name, 8)::int || ' minutes')::interval
+       FROM orgs`,
+    [ADA.userId],
+  );
+  const reader = await staffWith(['search.view']);
+  const page1 = await call(
+    'GET',
+    '/v1/ops/giving/verifications?state=submitted',
+    reader.cookie,
+  );
+  assert.equal(page1.status, 200, page1.text);
+  assert.equal(page1.body.data.length, 100);
+  assert.deepEqual(
+    page1.body.data.slice(0, 3).map((row) => row.name),
+    ['Queued 001', 'Queued 002', 'Queued 003'],
+  );
+  const last = page1.body.data.at(-1);
+  assert.equal(last.name, 'Queued 100');
+  const page2 = await call(
+    'GET',
+    `/v1/ops/giving/verifications?state=submitted&cursor=${last.verificationId}`,
+    reader.cookie,
+  );
+  assert.equal(page2.status, 200);
+  assert.equal(page2.body.data[0].name, 'Queued 101');
+  const seen = new Set(
+    [...page1.body.data, ...page2.body.data].map((row) => row.verificationId),
+  );
+  assert.equal(seen.size, page1.body.data.length + page2.body.data.length);
+  // Out of the way of later tests: nothing else in this file pages the queue.
+  await q(
+    `UPDATE giving_verifications SET state = 'more_needed', staff_note = 'Test cleanup'
+      WHERE organisation_id IN (SELECT id FROM giving_organisations WHERE slug LIKE 'queued-%')`,
+  );
+});
+
 test('Task 16: a gift by reference is search.view and never answers the full email, name or note', async () => {
   const org = await registered();
   const [category] = await q(

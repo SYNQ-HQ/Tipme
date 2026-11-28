@@ -1,5 +1,6 @@
 import {
   GIFT_REFERENCE_PATTERN,
+  OPS_GIVING_QUEUE_PAGE,
   type GiftStatus,
   type GivingDocumentType,
   type GivingVerificationState,
@@ -45,7 +46,7 @@ import type { MailSealing } from './mail-queue.js';
 // reason on `giving.manage`; opening a document is `private.view` with a reason (ruling G-R2).
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const QUEUE_LIMIT = 100;
+const QUEUE_LIMIT = OPS_GIVING_QUEUE_PAGE;
 
 const idOf = (organisationId: string) => {
   if (!UUID.test(organisationId))

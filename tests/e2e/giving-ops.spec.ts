@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { expectAccessible } from './helpers';
 import { seedGift, seedOrganisation, seedOwner } from './giving-fixtures';
 import { enrolOwner, noOtherStaff, openOpsLink, sql } from './ops-helpers';
@@ -60,6 +60,19 @@ async function sentOrganisation() {
   );
   return { ...org, name };
 }
+
+/**
+ * Takes a test's sent submission out of the shared queue when the test ends, so the queue (oldest
+ * first) never fills with earlier runs' organisations ahead of a later run's.
+ */
+const leaveQueue = (organisationId: string) =>
+  sql(
+    `UPDATE giving_verifications SET state = 'more_needed', staff_note = 'Test cleanup', decided_at = now()
+      WHERE organisation_id = $1 AND state = 'submitted'`,
+    [organisationId],
+  );
+
+const NOTE = 'Please send the registration number as it is on the certificate.';
 
 const shown = (page: Page, text: string) =>
   page
@@ -161,7 +174,7 @@ for (const viewport of [PHONE, DESKTOP]) {
       expect(audit?.n).toBe(1);
     });
 
-    test('staff without giving.manage see no Verify button', async ({
+    test('staff without giving.manage see no Verify or Ask for more button', async ({
       page,
     }, testInfo) => {
       const person = await enrolOwner(page, testInfo);
@@ -201,9 +214,144 @@ for (const viewport of [PHONE, DESKTOP]) {
         0,
       );
       await expect(
+        main.getByRole('button', { name: /ask for more/i }),
+      ).toHaveCount(0);
+      await expect(
         main.getByRole('heading', { name: 'Verify', exact: true }),
       ).toHaveCount(0);
       await expectAccessible(page);
+      await leaveQueue(org.organisationId);
+    });
+
+    test('staff with giving.manage ask an organisation for more from its page; it then waits on the organisation', async ({
+      page,
+    }, testInfo) => {
+      await enrolOwner(page, testInfo);
+      const org = await sentOrganisation();
+      await page.goto(`/ops/giving/organisations/${org.organisationId}`);
+      const main = page.getByRole('main');
+      const verify = main
+        .locator('.settings-section')
+        .filter({ has: page.getByRole('heading', { name: 'Verify' }) });
+      await verify.getByRole('button', { name: 'Ask for more…' }).click();
+      await verify
+        .getByLabel('What should the organisation send or change?')
+        .fill(NOTE);
+      await verify.getByLabel('Why are you asking?').fill(REASON);
+      await expectAccessible(page);
+      await verify.getByRole('button', { name: 'Send the request' }).click();
+      await expect(main.getByTestId('action-outcome')).toContainText(
+        `${org.name} was asked for more information.`,
+      );
+      const facts = main
+        .locator('.settings-section')
+        .filter({ has: page.getByRole('heading', { name: 'Verification' }) });
+      await expect(facts).toContainText('Waiting on the organisation');
+      await expect(facts).toContainText(NOTE);
+      // Nothing left to verify until it sends again.
+      await expect(main.getByRole('button', { name: 'Verify…' })).toHaveCount(
+        0,
+      );
+      await expectAccessible(page);
+      const [row] = await sql<{ state: string; staff_note: string }>(
+        `SELECT state, staff_note FROM giving_verifications WHERE organisation_id = $1`,
+        [org.organisationId],
+      );
+      expect(row).toEqual({ state: 'more_needed', staff_note: NOTE });
+    });
+
+    test('staff ask for more from the verifications queue; the row says it waits on the organisation', async ({
+      page,
+    }, testInfo) => {
+      await enrolOwner(page, testInfo);
+      const org = await sentOrganisation();
+      await page.goto('/ops/giving/verifications');
+      const main = page.getByRole('main');
+      const row = main
+        .getByTestId('ops-giving-verifications')
+        .getByRole('listitem')
+        .filter({ hasText: org.name });
+      await row
+        .getByRole('button', { name: `Ask ${org.name} for more…` })
+        .click();
+      await row
+        .getByLabel('What should the organisation send or change?')
+        .fill(NOTE);
+      await row.getByLabel('Why are you asking?').fill(REASON);
+      await row.getByRole('button', { name: 'Send the request' }).click();
+      await expect(main.getByTestId('action-outcome')).toContainText(
+        `${org.name} was asked for more information.`,
+      );
+      await expect(row).toContainText('Waiting on the organisation');
+      await expect(row.getByRole('button')).toHaveCount(0);
+      await expectAccessible(page);
+      // The other list holds it now.
+      await page.reload();
+      await main
+        .getByLabel('Show')
+        .selectOption({ label: 'Waiting on the organisation' });
+      await expect(
+        main
+          .getByTestId('ops-giving-verifications')
+          .getByRole('listitem')
+          .filter({ hasText: org.name }),
+      ).toBeVisible();
+    });
+
+    test('the queue is oldest sent first and pages through the rest', async ({
+      page,
+    }, testInfo) => {
+      // The queue is shared, so this answers it in the server's shape: 100 rows (a full page),
+      // then the rest after the last row's id. The integration test proves the real ordering.
+      const row = (n: number, name = `Queued Chapel ${n}`) => ({
+        organisationId: randomUUID(),
+        verificationId: randomUUID(),
+        slug: `queued-${n}`,
+        name,
+        type: 'church',
+        state: 'submitted',
+        submittedAt: new Date(Date.UTC(2026, 9, 1, 0, n)).toISOString(),
+        contactEmailMasked: 'o•••@example.com',
+        documents: 0,
+      });
+      const first = Array.from({ length: 100 }, (_, i) =>
+        row(i, i === 0 ? 'Oldest Waiting Chapel' : undefined),
+      );
+      const rest = [row(100), row(101, 'Newest Waiting Chapel')];
+      const asked: string[] = [];
+      await page.route('**/v1/ops/giving/verifications**', (route: Route) => {
+        const url = new URL(route.request().url());
+        asked.push(url.search);
+        const cursor = url.searchParams.get('cursor');
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            data:
+              cursor === first[99]!.verificationId ? rest : cursor ? [] : first,
+          }),
+        });
+      });
+      await enrolOwner(page, testInfo);
+      await page.goto('/ops/giving/verifications');
+      const list = page
+        .getByRole('main')
+        .getByTestId('ops-giving-verifications')
+        .getByRole('listitem');
+      await expect(list.first()).toContainText('Oldest Waiting Chapel');
+      await expect(list).toHaveCount(100);
+      await expect(
+        page.getByRole('main').getByText('Newest Waiting Chapel'),
+      ).toHaveCount(0);
+      await page.getByRole('button', { name: 'Show more' }).click();
+      await expect(list).toHaveCount(102);
+      await expect(list.last()).toContainText('Newest Waiting Chapel');
+      // A short page is the end.
+      await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(
+        0,
+      );
+      expect(asked[0]).toContain('state=submitted');
+      expect(asked.at(-1)).toContain(`cursor=${first[99]!.verificationId}`);
     });
 
     test('staff look a gift up by its reference, masked, and read the settings', async ({
@@ -259,14 +407,23 @@ for (const viewport of [PHONE, DESKTOP]) {
         /^[0-9]+$/,
       );
       await expect(main).not.toContainText(/document/i);
-      // Saving what is in force changes nothing for anyone else in this shared database.
+      // Saving the values already in force writes nothing: the screen says so, and no row is added
+      // to this shared database. tests/integration/giving-ops-api.test.mjs proves a real change.
+      const count = async () =>
+        (
+          await sql<{ n: number }>(
+            `SELECT count(*)::int AS n FROM giving_settings`,
+          )
+        )[0]!.n;
+      const before = await count();
       await main
         .getByLabel('Reason for this change')
         .fill('Confirming the settings in force');
       await main.getByRole('button', { name: 'Save settings' }).click();
-      await expect(
-        main.getByText('The new settings are in force now.', { exact: false }),
-      ).toBeVisible();
+      await expect(main).toContainText(
+        'Nothing to save: these are the settings in force.',
+      );
+      expect(await count()).toBe(before);
       expect(await fits(page)).toBe(true);
       await expectAccessible(page);
       await screen(page, 'ops-giving-settings');

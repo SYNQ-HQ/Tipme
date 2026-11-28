@@ -385,6 +385,9 @@ export const opsGivingQueueQuerySchema = z
   .strict();
 export type OpsGivingQueueQuery = z.infer<typeof opsGivingQueueQuerySchema>;
 
+/** How many queue rows one page holds; a full page means there may be more (Task 16's paging). */
+export const OPS_GIVING_QUEUE_PAGE = 100;
+
 /** One organisation waiting on staff (or on itself, `more_needed`). Oldest submission first. */
 export interface OpsGivingQueueRow {
   organisationId: string;

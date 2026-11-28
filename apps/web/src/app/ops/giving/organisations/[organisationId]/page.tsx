@@ -13,6 +13,7 @@ import {
   outcomeOf,
   type ActionOutcomeState,
 } from '@/components/ops/action-outcome';
+import { GivingAskMore } from '@/components/ops/giving-ask-more';
 import { ReasonAction } from '@/components/ops/reason-action';
 import {
   changeOrganisation,
@@ -301,7 +302,28 @@ export default function OpsGivingOrganisationPage() {
                   )
                 }
               />
+              <p>
+                If something is missing or doesn’t match, ask the organisation
+                for more information instead. It can change its details and send
+                them again.
+              </p>
+              <GivingAskMore
+                organisationId={org.id}
+                onDone={(detail) => {
+                  setOrg(detail);
+                  setOutcome({
+                    kind: 'done',
+                    actedAlone: false,
+                    text: `${org.name} was asked for more information. Its owner was emailed your note.`,
+                  });
+                }}
+              />
             </>
+          ) : verification?.state === 'more_needed' ? (
+            <p className="tm-hint">
+              Waiting on the organisation: it was asked for more information and
+              hasn’t sent its details again yet.
+            </p>
           ) : (
             <p className="tm-hint">
               Nothing to verify yet: its details haven’t been sent.
