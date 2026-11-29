@@ -46,6 +46,7 @@ const STUBS = {
   './style-sheets': './stub-sheets.mjs',
   './parts': './parts.mjs',
   './style-fonts': './style-fonts.mjs',
+  './style-words': './style-words.mjs',
   './style-tokens': './style-tokens.mjs',
   // Classic is tested in studio-classic.test.mjs.
   './classic': './stub-classic.mjs',
@@ -118,6 +119,7 @@ stub('stub-classic.mjs', 'export const ClassicStudio = () => null;');
 stub('stub-standard-profile.mjs', 'export const StandardProfile = () => null;');
 build('style-tokens.mjs', 'style-tokens.ts');
 build('style-fonts.mjs', 'style-fonts.ts');
+build('style-words.mjs', 'style-words.ts');
 build('parts.mjs', 'parts.tsx');
 build('style-page.mjs', 'style-page.tsx');
 const { StudioStylePage } = await import(new URL('style-page.mjs', out));

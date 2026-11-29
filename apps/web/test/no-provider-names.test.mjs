@@ -4,17 +4,14 @@ import { extname, join, relative, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { PROVIDER_GUARD_ROOTS } from './provider-guard-roots.mjs';
 
 // Owner rule (1 Nov 2026): users never see a payment provider's name. TipMe's own words say
 // "our payment partner". Staff screens (/ops) and test-only screens may name providers.
 // Identifiers (BachsPaymentAccountStatus) and comments are fine; text a user can read is not.
 const webRoot = fileURLToPath(new URL('..', import.meta.url));
 const repoRoot = join(webRoot, '..', '..');
-const roots = [
-  join(webRoot, 'src'),
-  join(repoRoot, 'packages/mail/src'),
-  join(repoRoot, 'packages/contracts/src'),
-];
+const roots = PROVIDER_GUARD_ROOTS;
 
 const exempt = [
   'apps/web/src/app/ops/',

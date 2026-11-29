@@ -5,6 +5,7 @@ import { after, before, test } from 'node:test';
 import { startTelemetry } from '../../packages/observability/dist/index.js';
 import { InMemorySpanExporter } from '../../packages/observability/dist/testing.js';
 import {
+  CLASSIC_PURPLE,
   DESIGN_CHECK_VERSION,
   photoAccentNotice,
   resolveStudio,
@@ -749,6 +750,91 @@ test('resumed Pro shows the design again', async () => {
   const back = (await publicPage(handle)).studio;
   assert.deepEqual(back.document, design);
   assert.deepEqual(back.palette, studioTokens('horizon', 'violet'));
+});
+
+// Creator and Professional are Pro styles through the registry alone (Creator plan Task 5): the
+// server keys gating on the style's plan, with no code of its own for them.
+test("Free can't switch to Creator or Professional (403) or publish either (422 pro-only)", async () => {
+  const free = await page({ pro: false });
+  const s = (await json(await save(free.cookie, 0, v2()))).body.data;
+  for (const style of ['creator', 'professional']) {
+    const refused = await json(await save(free.cookie, s.rev, v2({ style })));
+    assert.equal(refused.status, 403, style);
+    assert.equal(refused.body.error.code, 'STUDIO_PRO_REQUIRED', style);
+  }
+  assert.deepEqual((await stored(free.profileId)).draft, v2());
+  for (const style of ['creator', 'professional']) {
+    // Saved on Pro, then Free: the publish is refused and nothing goes live.
+    const { cookie, handle, profileId } = await page();
+    const design = v2({ style, accent: null, mode: 'dark' });
+    const saved = (await json(await save(cookie, 0, design))).body.data;
+    await setPlan(profileId, 'free');
+    const refused = await json(await publish(cookie, saved.rev));
+    assert.equal(refused.status, 422, style);
+    assert.equal(refused.body.error.code, 'STUDIO_DESIGN_CHECK_FAILED');
+    assert.deepEqual(
+      refused.body.error.issues.map((i) => i.rule),
+      ['pro-only'],
+      style,
+    );
+    assert.equal((await stored(profileId)).published, null, style);
+    assert.equal((await publicPage(handle)).studio, undefined, style);
+  }
+});
+
+/** A live Creator page: Creator's own accent (TipMe purple, null), dark, a text and a quote. */
+async function liveCreator() {
+  const { cookie, handle, profileId } = await page();
+  const design = v2({
+    style: 'creator',
+    accent: null,
+    mode: 'dark',
+    cover: 'yours',
+    blocks: [
+      title('blk00001'),
+      { id: 'blk00002', kind: 'quote', text: 'Sang like home.' },
+      {
+        id: 'blk00003',
+        kind: 'text',
+        variant: 'paragraph',
+        text: 'Tips pay for studio hours.',
+      },
+    ],
+  });
+  const s = (await json(await save(cookie, 0, design))).body.data;
+  const done = await json(await publish(cookie, s.rev));
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  assert.deepEqual((await publicPage(handle)).studio.document, design);
+  return { handle, profileId, design };
+}
+
+test("a lapsed Creator page shows Classic with TipMe purple, the person's mode, and their text and quote blocks", async () => {
+  const { handle, profileId, design } = await liveCreator();
+  await setPlan(profileId, 'free');
+  const shown = (await publicPage(handle)).studio;
+  assert.deepEqual(shown.document, {
+    v: 2,
+    style: 'classic',
+    accent: null,
+    mode: 'dark',
+    cover: 'yours',
+    blocks: design.blocks,
+  });
+  assert.deepEqual(shown.palette, studioTokens('classic', null));
+  assert.equal(shown.palette.light.acc, CLASSIC_PURPLE.light.fill);
+  assert.equal(shown.palette.dark.acc, CLASSIC_PURPLE.dark.fill);
+  // Nothing is deleted: the design is kept as published.
+  assert.deepEqual((await stored(profileId)).published, design);
+});
+
+test('renewed Pro shows Creator again', async () => {
+  const { handle, profileId, design } = await liveCreator();
+  await setPlan(profileId, 'free');
+  assert.equal((await publicPage(handle)).studio.document.style, 'classic');
+  await setPlan(profileId, 'pro');
+  const back = (await publicPage(handle)).studio;
+  assert.deepEqual(back.document, design);
+  assert.deepEqual(back.palette, studioTokens('creator', null));
 });
 
 test('a plan change during publish cannot put a Pro style live', async () => {

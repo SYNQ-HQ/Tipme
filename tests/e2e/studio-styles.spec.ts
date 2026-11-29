@@ -8,6 +8,10 @@ import {
   studioModules,
 } from './studio-probes';
 import {
+  STUDIO_STYLE_IDS,
+  type StudioStyleId,
+} from '../../packages/contracts/src/studio-styles';
+import {
   LINK_CASES,
   LINKS_OF,
   startStack,
@@ -17,21 +21,13 @@ import {
 // Page Studio styles, PR 2a (spec 2026-11-17-page-studio-styles §8, §9, §13, §14.3). Each style's
 // lab example (LAB_STYLE_EXAMPLES: default accent, natural mode, a generated cover photo, a text,
 // a quote, three photos, links on) renders through the real StudioStylePage around the real tip
-// form. Only the styles drawn so far are listed; each later style PR adds its id here. Classic
-// (PR 2b, §9.1) is today's page with its choices: its root is `main.profile-page`, its form today's.
-const STYLES = [
-  'classic',
-  'clear',
-  'journal',
-  'linen',
-  'stage',
-  'horizon',
-  'signboard',
-  'sprint',
-  'tiles',
-  'creator',
-  'professional',
-] as const;
+// form. Every style the registry lists is tested, so a new one is covered with no list to edit.
+// Classic (PR 2b, §9.1) is today's page with its choices: its root is `main.profile-page`, its form today's.
+const STYLES = STUDIO_STYLE_IDS;
+/** The styled pages: every style but Classic, which is today's page and today's form (§9.1). */
+const STYLED = STUDIO_STYLE_IDS.filter(
+  (style): style is Exclude<StudioStyleId, 'classic'> => style !== 'classic',
+);
 const rootOf = (style: string) =>
   style === 'classic' ? '.profile-page' : '.studio';
 const WIDTHS = [320, 390, 768, 1024, 1440];
@@ -559,17 +555,7 @@ test("every new style draws every block within the design check's slot, and exac
 }) => {
   test.setTimeout(120_000);
   const { contracts } = await studioModules();
-  for (const style of [
-    'journal',
-    'linen',
-    'stage',
-    'horizon',
-    'signboard',
-    'sprint',
-    'tiles',
-    'creator',
-    'professional',
-  ] as const)
+  for (const style of STYLED)
     for (const width of [390, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(
@@ -611,18 +597,7 @@ test("every new style draws every block within the design check's slot, and exac
 // Narrow phones (fix round 1): every amount label fits inside its chip, unselected and selected
 // (650 is wider than 500), in every new style drawn so far. The chip's own box is
 // overflow: visible, so the layout probe can't see this.
-for (const style of [
-  'clear',
-  'journal',
-  'linen',
-  'stage',
-  'horizon',
-  'signboard',
-  'sprint',
-  'tiles',
-  'creator',
-  'professional',
-] as const)
+for (const style of STYLED)
   test(`${style} fits every amount label inside its chip at 320, 360 and 375`, async ({
     page,
   }) => {
@@ -2281,6 +2256,26 @@ test("Creator's Tip fits the largest amount at 320 without clipping", async ({
   expect(usual.amount.left).toBeGreaterThan(usual.lines.left);
 });
 
+// Creator's name is its phone LCP. Fading it in from opacity 0 held the LCP until the fade ran
+// (2.7 s in perf:lab against the 2000 ms budget, Task 5), so the name rises by transform alone.
+test("Creator's name, its likely LCP, never starts invisible", async ({
+  page,
+}) => {
+  for (const motion of ['no-preference', 'reduce'] as const) {
+    await page.emulateMedia({ reducedMotion: motion });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(CREATOR);
+    await ready(page);
+    const faded = await page.locator('.studio-name').evaluate((el) =>
+      el
+        .getAnimations()
+        .flatMap((a) => (a as CSSAnimation).effect?.getKeyframes?.() ?? [])
+        .some((k) => 'opacity' in k),
+    );
+    expect(faded, motion).toBe(false);
+  }
+});
+
 test('while a tip starts, Creator\'s Tip reads "Starting your tip…"', async ({
   page,
 }) => {
@@ -2493,13 +2488,20 @@ for (const style of ['creator', 'professional'] as const) {
             `${p} at ${width}`,
           ).toContain(p.replace(/ \(.*$/, ''));
         if (motion === 'no-preference') continue;
-        // Reduced motion: Creator's avatar and name fade only; nothing scales when pressed.
-        if (style === 'creator')
+        // Reduced motion: Creator's avatar fades only and its name stays still (it never fades:
+        // see the LCP test below); nothing scales when pressed.
+        if (style === 'creator') {
+          expect(
+            await page
+              .locator('.studio-identity .studio-avatar')
+              .evaluate((el) => getComputedStyle(el).animationName),
+          ).toBe('studio-creator-fade');
           expect(
             await page
               .locator('.studio-name')
               .evaluate((el) => getComputedStyle(el).animationName),
-          ).toBe('studio-creator-fade');
+          ).toBe('none');
+        }
         const tip = page.locator('.studio-tip .composer-submit');
         await tip.scrollIntoViewIfNeeded();
         await tip.hover();
@@ -2897,7 +2899,9 @@ test("with no photo and no bio, Professional keeps the avatar on the card's top 
 
 // Ruling S-R3: every site's row words fit one line of Professional's narrower card rows at 320.
 // The board's 156 px held neither "Watch me on YouTube" (158) nor "My WhatsApp channel" (161), so
-// below 360 the card's sides are 16 and the words have 164.
+// below 360 the card's sides are 16 and the row's gap and sides are 8 and 10: the words have 178.
+// Linux sets them wider than a Mac (164 held on a Mac and not in CI, PR #359), so each one keeps a
+// 6% margin here too.
 test("every site's row words fit one line of a Professional row at 320", async ({
   page,
 }) => {
@@ -2915,15 +2919,18 @@ test("every site's row words fit one line of a Professional row at 320", async (
         (el) => el.parentElement!.getBoundingClientRect().width,
       ),
     ),
-  ).toBe(164);
+  ).toBe(178);
   const fits = await title.evaluate((el, all: string[]) => {
     const line = parseFloat(getComputedStyle(el).lineHeight);
     return all.map((w) => {
       el.textContent = w;
+      const range = document.createRange();
+      range.selectNodeContents(el);
       return {
         w,
         lines: Math.round(el.getBoundingClientRect().height / line),
         fits: el.scrollWidth <= el.clientWidth + 0.5,
+        spare: el.clientWidth - range.getBoundingClientRect().width * 1.06,
       };
     });
   }, words);
@@ -2931,6 +2938,7 @@ test("every site's row words fit one line of a Professional row at 320", async (
   for (const f of fits) {
     expect(f.lines, f.w).toBe(1);
     expect(f.fits, f.w).toBe(true);
+    expect(f.spare, f.w).toBeGreaterThanOrEqual(0);
   }
 });
 
