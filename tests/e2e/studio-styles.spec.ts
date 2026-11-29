@@ -2256,6 +2256,40 @@ test("Creator's Tip fits the largest amount at 320 without clipping", async ({
   expect(usual.amount.left).toBeGreaterThan(usual.lines.left);
 });
 
+// 200% zoom on a 390 phone is a 195 px page (owner's visibility rule, 28 Nov; board audit v35): the
+// Tip's words wrap inside it, with the largest preset chosen, in both modes, and nothing runs off.
+for (const style of ['creator', 'professional'] as const)
+  test(`${style}'s Tip wraps its words inside a 195 px page (390 at 200% zoom)`, async ({
+    page,
+  }) => {
+    for (const mode of ['light', 'dark'] as const) {
+      await page.setViewportSize({ width: 195, height: 422 });
+      await page.goto(`/dev/studio-lab?style=${style}&mode=${mode}`);
+      await ready(page);
+      await page.locator('.studio-tip .tm-amount-choice').nth(2).click();
+      const tip = page.locator('.studio-tip .composer-action .composer-submit');
+      const parts = await tip.evaluate((button) => {
+        const width = document.documentElement.clientWidth;
+        const box = button.getBoundingClientRect();
+        return [button, ...button.querySelectorAll('*')]
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            return (
+              r.width > 0 &&
+              (r.left < box.left - 0.5 ||
+                r.right > box.right + 0.5 ||
+                r.right > width + 0.5 ||
+                el.scrollWidth > el.clientWidth + 1)
+            );
+          })
+          .map((el) => el.getAttribute('class') ?? el.tagName);
+      });
+      expect(parts, mode).toEqual([]);
+      expect(await geometryProblems(page), mode).toEqual([]);
+      expect(await fitsViewport(page), mode).toBe(true);
+    }
+  });
+
 // Creator's name is its phone LCP. Fading it in from opacity 0 held the LCP until the fade ran
 // (2.7 s in perf:lab against the 2000 ms budget, Task 5), so the name rises by transform alone.
 test("Creator's name, its likely LCP, never starts invisible", async ({
