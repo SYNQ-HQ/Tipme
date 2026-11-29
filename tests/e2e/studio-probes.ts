@@ -178,7 +178,7 @@ export async function geometryProblems(
 
       type Box = { left: number; top: number; right: number; bottom: number };
       // How far two boxes cross, in px each way (0 when they only touch).
-      const cross = (a: Box, b: Box) => [
+      const cross = (a: Box, b: Box): [number, number] => [
         Math.min(a.right, b.right) - Math.max(a.left, b.left),
         Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top),
       ];

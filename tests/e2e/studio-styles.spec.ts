@@ -2303,7 +2303,9 @@ test("Creator's name, its likely LCP, never starts invisible", async ({
     const faded = await page.locator('.studio-name').evaluate((el) =>
       el
         .getAnimations()
-        .flatMap((a) => (a as CSSAnimation).effect?.getKeyframes?.() ?? [])
+        .flatMap(
+          (a) => (a.effect as KeyframeEffect | null)?.getKeyframes() ?? [],
+        )
         .some((k) => 'opacity' in k),
     );
     expect(faded, motion).toBe(false);
