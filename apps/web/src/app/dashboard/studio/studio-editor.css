@@ -855,6 +855,9 @@
   height: 200px;
   zoom: 0.8667;
   -webkit-font-smoothing: antialiased;
+  /* A miniature is a picture of the style's own colours: forced colours leave it as drawn (as they
+   * do an image), so its tiny name never becomes system text on a half-repainted ground. */
+  forced-color-adjust: none;
 }
 
 .pst-mini > *,
@@ -906,7 +909,9 @@
 /* The canvas's cover stand-ins: warm night, cool night, dusk, linen, sunset. */
 .pst-mini[data-mini='classic'] .pst-mini__cover,
 .pst-mini[data-mini='clear'] .pst-mini__cover,
-.pst-mini[data-mini='stage'] .pst-mini__cover {
+.pst-mini[data-mini='stage'] .pst-mini__cover,
+.pst-mini[data-mini='creator'] .pst-mini__cover,
+.pst-mini[data-mini='professional'] .pst-mini__cover {
   background:
     radial-gradient(
       36% 60% at 70% 30%,
@@ -1681,6 +1686,170 @@
   margin-top: 4px;
   border-radius: 9px;
   background: #f4f4f4;
+}
+
+/* Creator: its dark neutrals (bg #0E0B16, card #1A1626, el2 #262033), r14 on the card. */
+.pst-mini[data-mini='creator'] {
+  background: #0e0b16;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__cover {
+  position: relative;
+  height: 76px;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 45%, #0e0b16);
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__pad {
+  position: relative;
+  padding: 0 8px;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__avatar {
+  width: 30px;
+  height: 30px;
+  margin-top: -15px;
+  box-shadow: 0 0 0 2px #0e0b16;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__name {
+  margin-top: 4px;
+  color: #f5f3fa;
+  font:
+    800 11px / 13px var(--font-inter),
+    sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__bar {
+  background: #aba5ba;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__icons,
+.pst-mini[data-mini='professional'] .pst-mini__icons {
+  display: flex !important;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__icons span,
+.pst-mini[data-mini='professional'] .pst-mini__icons span {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__icons span {
+  background: #262033;
+  box-shadow: inset 0 0 0 1px #3a3350;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__deep {
+  display: grid !important;
+  align-content: center;
+  justify-items: center;
+  gap: 3px;
+  height: 26px;
+  margin-top: 7px;
+  border-radius: 8px;
+  background: var(--m-deep, var(--m-acc));
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__line {
+  width: 46px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--m-deep-label, var(--m-acc-label));
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__line + .pst-mini__line {
+  width: 62px;
+  height: 2px;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__row {
+  height: 13px;
+  margin-top: 4px;
+  border-radius: 5px;
+  background: #1a1626;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__deep + .pst-mini__row {
+  margin-top: 6px;
+}
+
+/* Professional: the light neutrals (bg #F2EFEA, the rising card #FAF8F4, rows #FFFFFF). */
+.pst-mini[data-mini='professional'] {
+  background: #f2efea;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__cover {
+  height: 64px;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__rise {
+  position: relative;
+  margin: -16px 6px 0;
+  padding: 0 7px 8px;
+  border-radius: 10px;
+  background: #faf8f4;
+  box-shadow: 0 4px 10px -6px rgb(22 21 26 / 30%);
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__avatar {
+  width: 26px;
+  height: 26px;
+  margin: -13px auto 0;
+  box-shadow: 0 0 0 2px #faf8f4;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__name {
+  margin-top: 4px;
+  color: #16151a;
+  font:
+    700 10px / 12px var(--font-inter),
+    sans-serif;
+  text-align: center;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__bar {
+  margin-right: auto;
+  margin-left: auto;
+  background: #5e5b63;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__icons {
+  justify-content: center;
+  margin-top: 5px;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__icons span {
+  border: 1px solid #e4dfd6;
+  background: #ffffff;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__row {
+  height: 12px;
+  margin-top: 4px;
+  border: 1px solid #e4dfd6;
+  border-radius: 5px;
+  background: #ffffff;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__icons + .pst-mini__row {
+  margin-top: 7px;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__pill {
+  height: 13px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: var(--m-acc);
 }
 
 /* ---------------------------------------------------------------------------------------------

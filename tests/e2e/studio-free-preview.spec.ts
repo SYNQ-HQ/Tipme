@@ -102,9 +102,17 @@ test('a Free person previews Stage: the preview shows it with a PRO tag, the sta
   await openEditor(page);
   const seen = countRequests(page);
   // Every Pro card is a real, selectable radio; Free still sees them marked PRO.
-  for (const name of ['Stage', 'Signboard', 'Sprint', 'Tiles', 'Horizon'])
+  for (const name of [
+    'Stage',
+    'Signboard',
+    'Sprint',
+    'Tiles',
+    'Horizon',
+    'Creator',
+    'Professional',
+  ])
     await expect(card(page, name)).not.toHaveAttribute('aria-disabled', 'true');
-  await expect(cards(page).getByText('PRO', { exact: true })).toHaveCount(5);
+  await expect(cards(page).getByText('PRO', { exact: true })).toHaveCount(7);
   await expect(proTag(page)).toHaveAttribute('role', 'status');
   await expect(proTag(page)).toHaveText('');
 
@@ -123,6 +131,33 @@ test('a Free person previews Stage: the preview shows it with a PRO tag, the sta
   await expect(status(page)).toHaveText(PREVIEWING);
   const stored = (await savedStudio(page)).draft;
   expect([stored.style, stored.mode]).toEqual(['classic', 'light']);
+});
+
+test('a Free person previews Creator: the preview shows it with a PRO tag, the status reads "Previewing a Pro style: not saved", and no save is sent', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo, { live: false });
+  await openEditor(page);
+  const seen = countRequests(page);
+  const creator = card(page, 'Creator');
+  await expect(creator).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(creator.getByText('PRO', { exact: true })).toBeVisible();
+  await expect(
+    creator.locator('[data-mini="creator"] .pst-mini__deep'),
+  ).toBeVisible();
+
+  await creator.click();
+  await expect(creator).toHaveAttribute('aria-checked', 'true');
+  await expect(previewPage(page)).toHaveAttribute('data-style', 'creator');
+  await expect(proTag(page)).toBeVisible();
+  await expect(proTag(page)).toContainText('PRO');
+  await expect(proTag(page)).toContainText('Creator comes with Pro.');
+  await expect(status(page)).toHaveText(PREVIEWING);
+  await pastTheSavePause(page);
+  expect(seen.saves).toBe(0);
+  expect(seen.publishes).toBe(0);
+  await expect(status(page)).toHaveText(PREVIEWING);
+  expect((await savedStudio(page)).draft.style).toBe('classic');
 });
 
 test('choosing a free style resumes saving', async ({ page }, testInfo) => {
