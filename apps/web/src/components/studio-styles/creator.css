@@ -447,7 +447,9 @@
 }
 
 .studio[data-style='creator'] .studio-tip .tip-skin__amount {
-  overflow-wrap: anywhere;
+  /* Breaks only after a thousands separator (a <wbr> follows each comma), never inside a digit
+     group: at 200% zoom "₦100,00 / 0" would misread the amount (final review A, Minor 1). */
+  overflow-wrap: normal;
 }
 
 .studio[data-style='creator'] .studio-tip .composer-action {

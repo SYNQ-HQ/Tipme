@@ -483,7 +483,9 @@
 
 .studio[data-style='professional'] .studio-tip .tip-skin__words {
   min-width: 0;
-  overflow-wrap: anywhere;
+  /* Words wrap between words, and the amount only after a thousands separator (a <wbr> follows
+     each comma), never inside a digit group (final review A, Minor 1). */
+  overflow-wrap: normal;
 }
 
 .studio[data-style='professional']

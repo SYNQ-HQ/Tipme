@@ -1008,6 +1008,7 @@ export function AppreciationForm({
                       minor={amount}
                       code={!onProfile}
                       className="tip-skin__amount"
+                      breakAtGroups
                     />
                   ) : null}
                 </span>
@@ -1034,6 +1035,7 @@ export function AppreciationForm({
                         minor={amount}
                         code={!onProfile}
                         className="tip-skin__amount"
+                        breakAtGroups
                       />{' '}
                     </>
                   ) : null}
