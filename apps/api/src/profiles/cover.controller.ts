@@ -23,6 +23,7 @@ import {
 import {
   coverFor,
   coverRenditionFor,
+  featureOn,
   myCover,
   removeCover,
   setCover,
@@ -110,7 +111,11 @@ export class CoverController {
    * The raw picture as the body. Without a query it is stored as before: the band the browser cut,
    * re-encoded, and the automatic tall crop. With `?frames=1&wide=…&tall=…` (addendum 28 Nov 2026,
    * A3) it is the whole picture, and both crops are cut from it at the person's regions; the answer
-   * then carries `meta.framed`, so a web that sent frames knows they were used.
+   * then carries `meta.framed`, so a web that sent frames knows they were used. Phone framing is
+   * Page Studio's (final review I1): while the `page_studio` switch is off the query is not read,
+   * exactly as before framing. Ignored, not refused: a page opened before staff turned the switch
+   * off gets no `meta.framed` and re-sends the band it framed (the web's overlap guard), where a
+   * refusal would fail that person's save.
    */
   @Put('me/cover')
   @UseGuards(SessionGuard, CsrfGuard)
@@ -119,9 +124,9 @@ export class CoverController {
     @CurrentUser() auth: AuthContext,
     @Req() request: Request,
   ): Promise<ApiDataResponse<MyProfile>> {
-    const query = coverFramesFromQuery(
-      (request.query ?? {}) as Record<string, unknown>,
-    );
+    const query = (await featureOn(this.database.db, 'page_studio'))
+      ? coverFramesFromQuery((request.query ?? {}) as Record<string, unknown>)
+      : ({ ok: true, frames: null } as const);
     if (!query.ok) throw new CodedHttpException(400, 'VALIDATION_FAILED');
     const upload = await readUpload(request);
     const { webp, renditions, framed, sizedFailed } = await withSlot(() =>

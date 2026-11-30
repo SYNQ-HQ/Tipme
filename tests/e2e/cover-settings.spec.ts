@@ -11,7 +11,7 @@ import {
 import { sql } from './ops-helpers';
 import { UNBROKEN_NAME } from './profile-fixtures';
 import { API_ORIGIN } from './stack';
-import { chooseAndSave, chooseImage } from './image-picker-helpers';
+import { chooseAndSave, chooseImage, cropStep } from './image-picker-helpers';
 
 // Choosing a cover in Settings (design spec §6, motion §7.6). Reduced motion is on in this suite,
 // so a choice shows at once; the crossfade timings are in the component and the motion document.
@@ -841,5 +841,45 @@ test('an API that ignores frames gets the band again', async ({
   expect(puts[0]!.url).toMatch(/\?frames=1&/);
   expect(new URL(puts[1]!.url).search).toBe('');
   const band = await sharpMeta(puts[1]!.body).metadata();
+  expect([band.width, band.height]).toEqual([2240, 600]);
+});
+
+// Final review I1 (ruling 30 Nov 2026): phone framing is Page Studio's. With the `page_studio`
+// switch off (the Studio API's own 404, played here so the lane's switch stays on for the other
+// tests), the cover step is today's: one wide frame, no hint naming styles, and one band upload.
+test('with Page Studio off, the cover step is one wide frame and sends only the band', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo);
+  let asked = 0;
+  await page.route(`${API_ORIGIN}/v1/me/studio`, (route) => {
+    asked += 1;
+    return route.fulfill({
+      status: 404,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { code: 'NOT_FOUND' } }),
+    });
+  });
+  await page.goto('/dashboard/settings');
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  const puts = coverPuts(page);
+  const card = page.locator('#cover');
+  await chooseImage(page, card, 'Upload a cover', await widePicture());
+  const step = cropStep(card, 'cover');
+  await expect(
+    step.getByRole('button', { name: 'Save', exact: true }),
+  ).toBeVisible();
+  await expect(step.getByRole('radiogroup', { name: 'Frame' })).toHaveCount(0);
+  await expect(step.getByRole('radio', { name: 'On phones' })).toHaveCount(0);
+  await expect(
+    step.getByText(/Stage|Horizon|Creator|Professional/),
+  ).toHaveCount(0);
+  await step.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(
+    card.getByRole('status').getByText('Cover saved.'),
+  ).toBeVisible();
+  expect(puts).toHaveLength(1);
+  expect(new URL(puts[0]!.url).search).toBe('');
+  const band = await sharpMeta(puts[0]!.body).metadata();
   expect([band.width, band.height]).toEqual([2240, 600]);
 });

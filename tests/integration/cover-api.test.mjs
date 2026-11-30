@@ -27,7 +27,13 @@ import { CoverController } from '../../apps/api/dist/profiles/cover.controller.j
 import { framedCoverOf } from '../../apps/api/dist/profiles/cover-renditions.js';
 import { photoLike } from '../../apps/api/test/photo-like.mjs';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
-import { WEB, browserHeaders, signIn, startStack } from './helpers.mjs';
+import {
+  WEB,
+  browserHeaders,
+  setSwitch,
+  signIn,
+  startStack,
+} from './helpers.mjs';
 
 // Page covers: a design from the catalogue, or an upload the server re-encodes to a 2240×600 WebP
 // with no metadata. Same safeguards as profile photos (tests/integration/avatars.test.mjs).
@@ -67,6 +73,9 @@ before(async () => {
       WEB_REVALIDATE_URL: `http://127.0.0.1:${revalidateServer.address().port}/api/revalidate`,
     },
   });
+  // Phone cover framing is Page Studio's (final review I1): the framed tests run with it on, as
+  // production will once staff turn it on. Off, frames are ignored (the test below).
+  await setSwitch(database.pool, 'page_studio', true);
 });
 after(async () => {
   await stack.stop();
@@ -2016,6 +2025,41 @@ test('an upload without frames is stored as today, not framed', async () => {
   assert.equal(body.meta, undefined);
   assert.deepEqual(body.data.cover.tall, [480]);
   assert.equal(await phoneFramed(profileId), false);
+});
+
+// Final review I1 (ruling 30 Nov 2026): with the `page_studio` switch off the query is ignored, as
+// an API from before framing ignored it: the picture is stored as any upload is (re-encoded to the
+// band, the automatic 480 crop), nothing is cut at the frames, nothing is refused and nothing is
+// logged. The web sends no frames while it is off; a page opened before staff turned it off gets
+// no `meta.framed` and re-sends the band it framed (the overlap guard).
+test('with the page_studio switch off, frames are ignored: stored as an upload without them', async () => {
+  const cookie = await livePage('+2348031290209', 'cover_framed_off');
+  const { profileId } = await userAndPage('cover_framed_off');
+  await setSwitch(database.pool, 'page_studio', false);
+  try {
+    for (const query of [
+      FRAMES_QUERY,
+      // Not even read: a frame the switch-on API would refuse is not a 400 either.
+      'frames=1&wide=0,0,1,0.6667&tall=0.2,0,0.6,1',
+    ]) {
+      const response = await framedUpload(cookie, await wholePicture(), query);
+      assert.equal(response.status, 200, query);
+      const body = await response.json();
+      assert.equal(body.meta, undefined, query);
+      assert.deepEqual(body.data.cover.tall, [480], query);
+      assert.equal(await phoneFramed(profileId), false, query);
+      const wide = await sharp(
+        Buffer.from(
+          await (
+            await fetch(`${stack.api}${body.data.cover.path}`)
+          ).arrayBuffer(),
+        ),
+      ).metadata();
+      assert.deepEqual([wide.width, wide.height], [2240, 600], query);
+    }
+  } finally {
+    await setSwitch(database.pool, 'page_studio', true);
+  }
 });
 
 test('a bad frame is refused with 400 VALIDATION_FAILED and stores nothing', async () => {

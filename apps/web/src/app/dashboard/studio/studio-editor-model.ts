@@ -235,6 +235,17 @@ export function studioEntry(answer: {
 }
 
 /**
+ * Whether Settings' cover step offers the "On phones" frame (final review I1, ruling 30 Nov 2026):
+ * only where the same answer opens the editor. Off, failed or not yet answered, the cover step is
+ * today's single wide frame and the band upload, with no hint naming styles the person can't use.
+ */
+export function offersPhoneFrame(
+  answer: { status: number; access?: 'edit' } | null,
+): boolean {
+  return answer !== null && studioEntry(answer) === 'edit';
+}
+
+/**
  * Whether this draft is a Free preview of a Pro style (§12.4): on Free, a Pro style that neither
  * the stored draft nor the published version holds. The server would refuse to save it (§11), so
  * the editor keeps it in memory and sends nothing. "Held" is the server's own definition

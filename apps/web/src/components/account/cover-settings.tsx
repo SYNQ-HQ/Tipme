@@ -156,8 +156,11 @@ function designName(id: string | null) {
  */
 export function CoverSettings({
   onPreview,
+  phoneFrame = false,
 }: {
   onPreview?: (layer: Layer) => void;
+  /** The "On phones" frame and the whole-picture upload: only while Page Studio is on (I1). */
+  phoneFrame?: boolean;
 } = {}) {
   const id = useId();
   const { profile, setProfile } = useRecipient();
@@ -378,7 +381,7 @@ export function CoverSettings({
         tile={<Preview next={layer} />}
         limits="JPEG, PNG or WebP, up to 5 MB. Wide photos work best. TipMe removes hidden details such as where it was taken."
         onSave={upload}
-        phoneFrame
+        phoneFrame={phoneFrame}
         status={photoDone}
         error={error}
         disabled={busy}

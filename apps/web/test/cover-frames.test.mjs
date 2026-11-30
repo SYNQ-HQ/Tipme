@@ -11,6 +11,7 @@ import {
   FRAMING_NUDGE,
   coverNeedsFraming,
 } from '../src/app/dashboard/studio/style-tab-model.ts';
+import { offersPhoneFrame } from '../src/app/dashboard/studio/studio-editor-model.ts';
 
 // Phone cover framing (addendum 28 Nov 2026, A3, A6): what the picker sends for its two frames,
 // and when the Style tab asks for a phone framing.
@@ -62,4 +63,15 @@ test('coverNeedsFraming is true only for Stage, Horizon, Creator and Professiona
         );
       }
   assert.equal(FRAMING_NUDGE, 'Add a phone framing for a sharper cover');
+});
+
+// Final review I1 (ruling 30 Nov 2026): the "On phones" frame, its hint and the whole-picture
+// upload are Page Studio's. Settings offers them only when /v1/me/studio opens the editor (the
+// `page_studio` switch on); off, unanswered or failed, the cover step is today's single wide frame.
+test('Settings offers the phone frame only when Page Studio is open to the person', () => {
+  assert.equal(offersPhoneFrame(null), false);
+  assert.equal(offersPhoneFrame({ status: 404 }), false);
+  assert.equal(offersPhoneFrame({ status: 500 }), false);
+  assert.equal(offersPhoneFrame({ status: 200 }), false);
+  assert.equal(offersPhoneFrame({ status: 200, access: 'edit' }), true);
 });
