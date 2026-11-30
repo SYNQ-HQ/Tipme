@@ -46,6 +46,7 @@ const STUBS = {
   './style-sheets': './stub-sheets.mjs',
   './parts': './parts.mjs',
   './style-fonts': './style-fonts.mjs',
+  './style-words': './style-words.mjs',
   './style-tokens': './style-tokens.mjs',
   // Classic is tested in studio-classic.test.mjs.
   './classic': './stub-classic.mjs',
@@ -118,6 +119,7 @@ stub('stub-classic.mjs', 'export const ClassicStudio = () => null;');
 stub('stub-standard-profile.mjs', 'export const StandardProfile = () => null;');
 build('style-tokens.mjs', 'style-tokens.ts');
 build('style-fonts.mjs', 'style-fonts.ts');
+build('style-words.mjs', 'style-words.ts');
 build('parts.mjs', 'parts.tsx');
 build('style-page.mjs', 'style-page.tsx');
 const { StudioStylePage } = await import(new URL('style-page.mjs', out));
@@ -1812,20 +1814,25 @@ test("Signboard's Tip has the one hard shadow 3px 3px 0, and no other shadow is 
   assert.match(tip, /box-shadow: 3px 3px 0 var\(--studio-shadow\);/);
   assert.match(tip, /border: 2px solid var\(--studio-ink\);/);
   assert.match(tip, /font: 700 17px\/22px var\(--studio-ui\);/);
-  // Tiles' only shadow is its light tile shadow (none in dark, from the registry).
+  // Tiles' only shadow is its light tile shadow (none in dark, from the registry), besides the
+  // Tip's 1 px inset edge (Task 5b).
   for (const s of [...sheet('tiles').matchAll(/box-shadow: ([^;]+);/g)].map(
     (m) => m[1],
   ))
     assert.match(
       s,
-      /^(none|var\(--studio-shadow\)|inset 0 0 0 1\.5px[\s\S]*)$/,
+      /^(none|var\(--studio-shadow\)|inset 0 0 0 1\.5px[\s\S]*|inset 0 0 0 1px var\(--tip-edge(, transparent)?\))$/,
       s,
     );
-  // Sprint draws none.
+  // Sprint draws none but the Tip's 1 px inset edge (Task 5b).
   for (const s of [...sheet('sprint').matchAll(/box-shadow: ([^;]+);/g)].map(
     (m) => m[1],
   ))
-    assert.equal(s, 'none');
+    assert.match(
+      s,
+      /^(none|inset 0 0 0 1px var\(--tip-edge, var\(--studio-tipEdge\)\))$/,
+      s,
+    );
 });
 
 test('long names step down in Signboard (over 18 letters, 30 to 24), Sprint (64 to 52 at 1.2, names with marks opened further) and Tiles (about 80%)', () => {
@@ -2707,10 +2714,32 @@ const PINNED_MARKUP = JSON.parse(
   ),
 );
 
+// Task 5b added the Tip's edge, hover and press tokens to the canvas nine (Classic excepted) and
+// raised Creator's edges to 3.25. Those tokens, and nothing else, may differ from the pins: each
+// is dropped (or, for Creator's edges, its value blanked) on both sides before comparing.
+const TASK_5B_TOKEN =
+  '--studio-(?:tipEdge|tipBarEdge|tipPhotoEdge|tipHover|tipActive):[^;"}]*';
+const TASK_5B_VALUES = /(--studio-deep(?:Bar)?Edge:)#[0-9a-f]{6}/g;
+const before5b = (html) =>
+  html
+    .replace(new RegExp(`;${TASK_5B_TOKEN}`, 'g'), '')
+    .replace(new RegExp(`${TASK_5B_TOKEN};`, 'g'), '')
+    .replace(TASK_5B_VALUES, '$1#');
+
 test("no other style's markup changes", () => {
   assert.deepEqual(Object.keys(PINNED_MARKUP), NINE);
   for (const style of NINE)
-    assert.equal(labMarkup(style), PINNED_MARKUP[style], style);
+    assert.equal(
+      before5b(labMarkup(style)),
+      before5b(PINNED_MARKUP[style]),
+      style,
+    );
+  // Classic is byte for byte: none of those tokens reaches it.
+  assert.equal(labMarkup('classic'), PINNED_MARKUP.classic);
+  // The others differ by exactly those tokens.
+  // (Signboard's edge is its ink border: it takes none.)
+  for (const style of NINE.filter((s) => !['classic', 'signboard'].includes(s)))
+    assert.match(labMarkup(style), /--studio-tipBarEdge:#[0-9a-f]{6}/, style);
 });
 
 // Creator renders exactly as before Professional: its lab example and its cover and link cases,
@@ -2755,7 +2784,7 @@ test("Creator's markup is unchanged by Professional", () => {
   };
   assert.deepEqual(Object.keys(PINNED_CREATOR), Object.keys(now));
   for (const [name, html] of Object.entries(now))
-    assert.equal(html, PINNED_CREATOR[name], name);
+    assert.equal(before5b(html), before5b(PINNED_CREATOR[name]), name);
 });
 
 // Professional (addendum 2026-11-27-studio-creator-professional §6.5, §6.6, §7.2; Creator plan
@@ -3252,4 +3281,149 @@ test('without tall crops, or in any other style, the cover is today’s <img> ex
     assert.equal(withTall, PINNED_COVERS[style].withTall, `${style} with tall`);
     assert.doesNotMatch(withTall, /<picture|<source|-tall-/, style);
   }
+});
+
+// Task 5b B.4: no Tip rule in any style's Studio CSS changes a filter or opacity on hover or press
+// (either would fade the proven 1 px edge with the fill); the hovered and pressed fills are tokens.
+const tipStateRules = (css) => {
+  const flat = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
+  return [...flat.matchAll(/(?:^|\})\s*([^{}@]+)\{([^}]*)\}/g)]
+    .map(([, selector, body]) => [selector.trim(), body])
+    .filter(
+      ([selector]) =>
+        /composer-submit|tip-bar__button|studio-hero__tip/.test(selector) &&
+        /:(hover|active)/.test(selector),
+    );
+};
+test('no Tip rule in any Studio style uses a filter or opacity on hover or press', () => {
+  const styles = STUDIO_STYLE_IDS.filter((s) => s !== 'classic');
+  let rules = 0;
+  for (const style of styles)
+    for (const [selector, body] of tipStateRules(sheet(style))) {
+      rules += 1;
+      assert.doesNotMatch(body, /filter: (?!none)/, `${style}: ${selector}`);
+      assert.doesNotMatch(body, /opacity: (?!1\b)/, `${style}: ${selector}`);
+      assert.doesNotMatch(body, /brightness\(/, `${style}: ${selector}`);
+    }
+  assert.ok(rules >= 14, `${rules} hover and press rules read`);
+  for (const style of styles)
+    assert.doesNotMatch(sheet(style), /brightness\(/, style);
+});
+
+// Task 5b A, B: the canvas nine's Tips draw their edge as a 1 px inset ring in the registry's
+// token, at rest, hovered and pressed; the hover and press fills are tipHover and tipActive.
+/** The declarations of the first rule with exactly this selector, inside a media query or not. */
+const anyRule = (css, selector) => {
+  const flat = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rule = new RegExp(`(?:^|[{}]) ?${escaped} \\{([^}]*)\\}`).exec(flat);
+  assert.ok(rule, selector);
+  return rule[1];
+};
+test("the canvas nine's Tips draw a 1 px inset edge in tipEdge (bar: tipBarEdge) in every state", () => {
+  // tipEdge is the ring's fallback; the bar's Tip sets --tip-edge to tipBarEdge (a custom
+  // property set in the shared rule would outrank the bar's own rule).
+  const RING =
+    'box-shadow: inset 0 0 0 1px var(--tip-edge, var(--studio-tipEdge));';
+  const both = (style) =>
+    `.studio[data-style='${style}'] :is(.studio-tip .composer-submit, .tip-bar__button)`;
+  for (const [style, press] of [
+    ['clear', true],
+    ['journal', true],
+    ['stage', false],
+    ['sprint', false],
+    ['linen', true],
+  ]) {
+    const css = sheet(style);
+    const rest = declarations(css, both(style));
+    assert.doesNotMatch(rest, /--tip-edge:/, style);
+    assert.ok(rest.includes(RING), style);
+    assert.match(
+      declarations(css, `.studio[data-style='${style}'] .tip-bar__button`),
+      /--tip-edge: var\(--studio-tipBarEdge\);/,
+      style,
+    );
+    const hover = anyRule(css, `${both(style)}:hover`);
+    assert.match(hover, /background: var\(--studio-tipHover\);/, style);
+    assert.ok(hover.includes(RING), style);
+    const active = declarations(css, `${both(style)}:active`);
+    assert.ok(active.includes(RING), style);
+    if (press)
+      assert.match(active, /background: var\(--studio-tipActive\);/, style);
+  }
+  const h = sheet('horizon');
+  assert.match(
+    declarations(
+      h,
+      ".studio[data-style='horizon'] .studio-scrim .studio-hero__tip",
+    ),
+    /--tip-edge: var\(--studio-tipPhotoEdge\);/,
+  );
+  assert.ok(
+    declarations(h, ".studio[data-style='horizon'] .studio-hero__tip").includes(
+      RING,
+    ),
+  );
+  assert.match(
+    declarations(h, ".studio[data-style='horizon'] .tip-bar__button"),
+    /--tip-edge: var\(--studio-tipBarEdge\);/,
+  );
+  // Tiles: the bar's Tip only (the in-tile Tip is accLabel on acc).
+  assert.match(
+    declarations(
+      sheet('tiles'),
+      ".studio[data-style='tiles'] .tip-bar__button",
+    ),
+    /--tip-edge: var\(--studio-tipBarEdge\);/,
+  );
+});
+
+// Task 5b C.7: the closed card on a Studio page takes the style's tokens, from frame.css (which
+// Classic never loads), so the signature card's white words and button stay Classic's.
+test('the closed card takes the style tokens on every Studio page, and Classic keeps its own', () => {
+  const frame = frameCss();
+  const card = declarations(
+    frame,
+    ".studio[data-style] .tips-not-ready[data-material='signature']",
+  );
+  for (const want of [
+    '--closed-fg: var(--studio-fg);',
+    '--closed-fg2: var(--studio-fg2);',
+    '--closed-fill: var(--studio-acc);',
+    '--closed-label: var(--studio-accLabel);',
+    '--closed-edge: var(--studio-tipEdge);',
+    'color: var(--closed-fg);',
+  ])
+    assert.ok(card.includes(want), want);
+  assert.match(
+    declarations(
+      frame,
+      ".studio[data-style] .tips-not-ready[data-material='signature'] h2",
+    ),
+    /font-family: var\(--closed-face, var\(--studio-ui\)\);/,
+  );
+  const claim = declarations(
+    frame,
+    '.studio[data-style] .tips-not-ready .tips-not-ready__claim, .studio[data-style] .tips-not-ready .tips-not-ready__claim:is(:hover, :active)',
+  );
+  assert.match(claim, /background: var\(--closed-fill\);/);
+  assert.match(claim, /color: var\(--closed-label\);/);
+  assert.match(claim, /box-shadow: inset 0 0 0 1px var\(--closed-edge\);/);
+  // A name the display face can't draw sets the heading in Inter (§4.1).
+  assert.match(
+    frame.replace(/\s+/g, ' '),
+    /\.studio\[data-style\]:has\(\.studio-name--fallback\) \.tips-not-ready\[data-material='signature'\] h2 \{ font-family: var\(--studio-ui\); \}/,
+  );
+  for (const [style, face] of [
+    ['journal', 'var(--serif)'],
+    ['linen', 'var(--serif)'],
+  ])
+    assert.ok(
+      declarations(
+        sheet(style),
+        `.studio[data-style='${style}'] .tips-not-ready`,
+      ).includes(`--closed-face: ${face};`),
+      style,
+    );
+  assert.doesNotMatch(sheet('classic'), /tips-not-ready/);
 });

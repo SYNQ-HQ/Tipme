@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import type { PublicProfile } from '../../packages/contracts/src/profiles';
 import type { SocialLink } from '../../packages/contracts/src/social-links';
 import type { StudioDocument } from '../../packages/contracts/src/studio-document';
+import { STUDIO_STYLE_IDS } from '../../packages/contracts/src/studio-styles';
 import { API_ORIGIN, E2E_REVALIDATE_SECRET } from './stack';
 
 // The e2e API runs one payment mode, and a web instance keeps its mode for a minute. So the page's
@@ -59,20 +60,11 @@ export const STUDIO_HANDLES = [
 ] as const;
 export type StudioHandle = (typeof STUDIO_HANDLES)[number];
 
-/** The nine styles (styles spec §9), in the canvas's order, then Creator and Professional (addendum §7). */
-export const STYLE_IDS = [
-  'classic',
-  'clear',
-  'journal',
-  'stage',
-  'signboard',
-  'sprint',
-  'tiles',
-  'linen',
-  'horizon',
-  'creator',
-  'professional',
-] as const;
+/**
+ * Every style in the registry, in its order (the nine of styles spec §9, then Creator and
+ * Professional, addendum §5.1), so a style added there is tested here with no list to edit.
+ */
+export const STYLE_IDS = STUDIO_STYLE_IDS;
 export type StyleId = (typeof STYLE_IDS)[number];
 /** One published page per style: /@styleclassic, /@styleclear, … (ruling R6). */
 export const STYLE_HANDLES = STYLE_IDS.map((id) => `style${id}` as const);
@@ -333,6 +325,13 @@ export async function studioFixtures() {
     // The same pages without links: no links area, and no "See links" (§8, §14.8).
     ...STYLE_IDS.map((style) =>
       studioPage(`style${style}nolinks`, styleDocument(style), { links: [] }),
+    ),
+    // Each styled page in light and in dark: /@style<id>light, /@style<id>dark (Task 5b: the closed
+    // card in both modes).
+    ...STYLE_IDS.filter((style) => style !== 'classic').flatMap((style) =>
+      (['light', 'dark'] as const).map((mode) =>
+        studioPage(`style${style}${mode}`, styleDocument(style, { mode })),
+      ),
     ),
     // Creator and Professional in every link case (addendum §9.3), and with no photo and no bio
     // (Review Focus 5): /@<style>links<case>, /@<style>nophoto.

@@ -133,10 +133,17 @@
   line-height: 18px;
 }
 
-/* Load: the avatar and the name fade up 8 px (reduced motion: fade only). */
+/* Load: the avatar fades up 8 px (reduced motion: fade only). The name, the phone's LCP, rises
+   by transform alone and stays still under reduced motion: a fade from 0 held its LCP to 2.7 s. */
 @keyframes studio-creator-rise {
   from {
     opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes studio-creator-lift {
+  from {
     transform: translateY(8px);
   }
 }
@@ -147,10 +154,12 @@
   }
 }
 
-.studio[data-style='creator']
-  .studio-identity
-  :is(.studio-avatar, .studio-name) {
+.studio[data-style='creator'] .studio-identity .studio-avatar {
   animation: studio-creator-rise 240ms var(--ease) both;
+}
+
+.studio[data-style='creator'] .studio-identity .studio-name {
+  animation: studio-creator-lift 240ms var(--ease) both;
 }
 
 /* The icon row: 44 px circles on el2, gap 12, centred, wrapping; each the site's badge in fg. */
@@ -438,7 +447,9 @@
 }
 
 .studio[data-style='creator'] .studio-tip .tip-skin__amount {
-  overflow-wrap: anywhere;
+  /* Breaks only after a thousands separator (a <wbr> follows each comma), never inside a digit
+     group: at 200% zoom "₦100,00 / 0" would misread the amount (final review A, Minor 1). */
+  overflow-wrap: normal;
 }
 
 .studio[data-style='creator'] .studio-tip .composer-action {
@@ -905,10 +916,12 @@
 
 /* Reduced motion (§7.1): fades only. No rise, no press scale. */
 @media (prefers-reduced-motion: reduce) {
-  .studio[data-style='creator']
-    .studio-identity
-    :is(.studio-avatar, .studio-name) {
+  .studio[data-style='creator'] .studio-identity .studio-avatar {
     animation-name: studio-creator-fade;
+  }
+
+  .studio[data-style='creator'] .studio-identity .studio-name {
+    animation: none;
   }
 
   .studio[data-style='creator']

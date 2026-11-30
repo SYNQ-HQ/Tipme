@@ -27,6 +27,7 @@ import { LinkBadge } from '@/components/profile/link-badge';
 import { Money } from '@/components/money';
 import { API_ORIGIN } from '@/lib/avatar-source';
 import { needsInter } from './style-fonts';
+import { POWERED_BY } from './style-words';
 import { VideoEmbed } from './video-embed';
 
 /**
@@ -685,9 +686,10 @@ export function PoweredBy() {
       className="studio-powered"
       href="/"
       prefetch={false}
-      aria-label="Powered by TipMe"
+      aria-label={POWERED_BY.name}
     >
-      Powered by <Wordmark className="studio-powered__mark" label={null} />
+      {POWERED_BY.words}{' '}
+      <Wordmark className="studio-powered__mark" label={null} />
     </Link>
   );
 }

@@ -9,8 +9,13 @@ import {
   STUDIO_STYLES,
   STUDIO_STYLE_IDS,
   STUDIO_DEEP_SHEEN,
+  STUDIO_HORIZON_SCRIM_MIN,
   STUDIO_PILL_EDGE_MIN,
+  STUDIO_SPRINT_HOVER_MIX,
   STUDIO_TILES_RING_MIX,
+  STUDIO_TIP_EDGE_MIN,
+  STUDIO_TIP_HOVER,
+  STUDIO_TIP_PRESS,
   accentValues,
   blend,
   contrastRatio,
@@ -20,6 +25,7 @@ import {
   studioTipHover,
   studioContrastPairs,
   studioTipEdge,
+  studioTipMix,
   studioTokens,
 } from '../dist/index.js';
 
@@ -558,7 +564,9 @@ test('on Clear the lowest accent ratio is violet on the dark segmented thumb, 4.
         accentValues('clear', accent, mode),
         mode,
       )) {
-        if (!/acc/.test(p.name)) continue; // the board's numbers are the accent's pairs
+        // The board's numbers are the accent's pairs; the hovered and pressed fills (Task 5b) are
+        // computed to hold 4.5 and aren't on the board.
+        if (!/acc/.test(p.name) || /tipHover|tipActive/.test(p.name)) continue;
         const ratio = contrastRatio(p.fg, p.bg);
         if (ratio < lowest.ratio) lowest = { ...p, ratio, accent, mode };
       }
@@ -840,19 +848,20 @@ test('new surfaces sit inside the photo-accent envelope', () => {
 
 // Ruling S-R2 (owner, 28 Nov: every design passes contrast and visibility): Creator's Tip keeps
 // 3:1 against the page at its weakest point (WCAG 1.4.11). The sheen darkens its lower end, so the
-// button carries a 1 px edge (`deepEdge`): the fill itself where the fill reaches 3:1 on bg, else
-// the fill's hue moved in lightness to the nearest value that does.
-test('Creator’s Tip keeps 3:1 against the page at its weakest edge, every accent and mode', () => {
+// button carries a 1 px edge (`deepEdge`): the fill itself where the fill reaches the target on bg,
+// else the fill's hue moved in lightness to the nearest value that does. Task 5b raised the target
+// to 3.25 with every other Tip (Amber light's edge drew exactly 3.00 at 3).
+test('Creator’s Tip keeps 3.25 against the page at its weakest edge, every accent and mode', () => {
   let lowest = Infinity;
   for (const accent of [...CURATED, null])
     for (const mode of MODES) {
       const t = studioTokens('creator', accent)[mode];
       assert.match(t.deepEdge, /^#[0-9a-f]{6}$/, `${accent} ${mode}`);
       const edge = contrastRatio(t.deepEdge, t.bg);
-      assert.ok(edge >= 3, `${accent} ${mode}: edge ${edge.toFixed(2)}`);
+      assert.ok(edge >= 3.25, `${accent} ${mode}: edge ${edge.toFixed(2)}`);
       lowest = Math.min(lowest, edge);
       // The look is kept: where the fill already reaches 3:1 the edge is the fill.
-      if (contrastRatio(t.deep, t.bg) >= 3)
+      if (contrastRatio(t.deep, t.bg) >= 3.25)
         assert.equal(t.deepEdge, t.deep, `${accent} ${mode}`);
       const pair = studioContrastPairs(
         'creator',
@@ -864,16 +873,16 @@ test('Creator’s Tip keeps 3:1 against the page at its weakest edge, every acce
         name: 'Tip edge (deepEdge) on bg',
         fg: t.deepEdge,
         bg: t.bg,
-        min: 3,
+        min: 3.25,
       });
     }
-  assert.ok(lowest >= 3);
+  assert.ok(lowest >= 3.25);
 });
 
 // Ruling S-R2, the phone's sticky bar (Creator plan Task 3): its `deep` pill sits on `bar`, the
 // page's bg at 85% (d9) over whatever scrolls under it, so its 1 px edge (`deepBarEdge`) keeps 3:1
 // against that bar over pure white and over pure black, the two ends anything under it can make.
-test('Creator’s sticky Tip pill keeps 3:1 against its 85% bar over anything, every accent and mode', () => {
+test('Creator’s sticky Tip pill keeps 3.25 against its 85% bar over anything, every accent and mode', () => {
   const BAR = 217 / 255;
   let lowest = Infinity;
   for (const accent of [...CURATED, null])
@@ -891,7 +900,7 @@ test('Creator’s sticky Tip pill keeps 3:1 against its 85% bar over anything, e
         const bar = blend(t.bg, BAR, under);
         const edge = contrastRatio(t.deepBarEdge, bar);
         assert.ok(
-          edge >= 3,
+          edge >= 3.25,
           `${accent} ${mode} over ${under}: ${edge.toFixed(2)}`,
         );
         lowest = Math.min(lowest, edge);
@@ -904,22 +913,22 @@ test('Creator’s sticky Tip pill keeps 3:1 against its 85% bar over anything, e
             name: `sticky Tip edge (deepBarEdge) on bar over ${under}`,
             fg: t.deepBarEdge,
             bg: bar,
-            min: 3,
+            min: 3.25,
           },
         );
       }
       // The look is kept where the in-page edge already holds on the bar.
       if (
         ['#ffffff', '#000000'].every(
-          (u) => contrastRatio(t.deepEdge, blend(t.bg, BAR, u)) >= 3,
+          (u) => contrastRatio(t.deepEdge, blend(t.bg, BAR, u)) >= 3.25,
         )
       )
         assert.equal(t.deepBarEdge, t.deepEdge, `${accent} ${mode}`);
     }
-  assert.ok(lowest >= 3);
+  assert.ok(lowest >= 3.25);
 });
 
-test('Creator’s Tip edge holds 3:1 for every light fill the photo accent can make, in both modes', () => {
+test('Creator’s Tip edge holds 3.25 for every light fill the photo accent can make, in both modes', () => {
   // §6 step 3: light fills are clamped to OKLCH L .45–.55, chroma at most .16; labels are white.
   const dark = STUDIO_ACCENTS.blue.dark;
   for (const l of [0.45, 0.5, 0.55])
@@ -936,7 +945,7 @@ test('Creator’s Tip edge holds 3:1 for every light fill the photo accent can m
           );
           assert.ok(pair, `${fill} ${mode}`);
           assert.ok(
-            contrastRatio(pair.fg, pair.bg) >= 3,
+            contrastRatio(pair.fg, pair.bg) >= 3.25,
             `${fill} ${mode}: ${contrastRatio(pair.fg, pair.bg).toFixed(2)}`,
           );
         }
@@ -969,7 +978,7 @@ test('the pill edge target is 3.25, and studioTipEdge reaches any target it is g
   assert.ok(contrastRatio(at325, card) < 3.4);
   // Its hue is the fill's.
   assert.ok(Math.abs(hexToOklch(at325).h - hexToOklch(amber).h) < 3);
-  // The default target is still 3 (Creator's edges are unchanged).
+  // studioTipEdge's own default target is still 3; every Tip passes 3.25 (Task 5b).
   assert.equal(studioTipEdge(amber, card, 'light', 3), at3);
 });
 
@@ -1154,6 +1163,319 @@ test("Creator's hovered Tip: both sheen ends lighten 1.06, the edge does not, bo
         ['deepLabel on deep (sheen end) (hover)', t.deepEndHover],
         ['second line on deep (sheen end) (hover)', t.deepEndHover],
       ]);
-      assert.ok(contrastRatio(t.deepEdge, t.bg) >= 3);
+      assert.ok(contrastRatio(t.deepEdge, t.bg) >= 3.25);
     }
+});
+
+// Task 5b (rulings S-R2, S-R4; board audit v34/v35; owner, 28 Nov: non-text contrast at the worst
+// pixel). Every Tip control in every style but Classic keeps 3.25 at its edge against the surface
+// right next to it: the in-page Tip, the sticky-bar pill, Horizon's on-photo "Send a tip" and
+// Professional's pill on its card, for every accent in light and dark. Each edge is named as a pair
+// so the exhaustive proof covers it.
+const BAR = 217 / 255;
+const barOver = (bg) =>
+  ['#ffffff', '#000000'].map((u) => [u, blend(bg, BAR, u)]);
+// Horizon's "Send a tip" sits on the scrim's lowest 45% (at least 62% black): the brightest pixel
+// beside it is a white glint through 62% black, the darkest a black photo.
+const SCRIM = ['#616161', '#000000'];
+const tipEdgesOf = (style, n) => {
+  const inPage = (token) => [
+    [`Tip edge (${token}) on bg`, token, n.bg],
+    [`Tip edge (${token}) on card`, token, n.card],
+  ];
+  const glass = (token) =>
+    barOver(n.bg).map(([u, bar]) => [
+      `sticky Tip edge (${token}) on bar over ${u}`,
+      token,
+      bar,
+    ]);
+  const solid = (token) => [[`sticky Tip edge (${token}) on bg`, token, n.bg]];
+  switch (style) {
+    case 'clear':
+    case 'stage':
+    case 'linen':
+      return [...inPage('tipEdge'), ...glass('tipBarEdge')];
+    case 'journal':
+    case 'sprint':
+      return [...inPage('tipEdge'), ...solid('tipBarEdge')];
+    case 'horizon':
+      return [
+        ...inPage('tipEdge'),
+        ...glass('tipBarEdge'),
+        ...SCRIM.map((s) => [
+          `on-photo Tip edge (tipPhotoEdge) on scrim at ${s}`,
+          'tipPhotoEdge',
+          s,
+        ]),
+      ];
+    case 'signboard':
+      // Its 2 px ink border is the edge; its bar is solid bg.
+      return [...inPage('ink'), ...solid('ink')];
+    case 'tiles':
+      // The in-tile Tip is accLabel on the acc tile; the bar's is acc on the 85% bar.
+      return [
+        ['Tip edge (accLabel) on its tile (acc)', 'accLabel', n.acc],
+        ...glass('tipBarEdge'),
+      ];
+    case 'creator':
+      return [
+        ['Tip edge (deepEdge) on bg', 'deepEdge', n.bg],
+        // The closed card's acc-filled Claim button (Task 5b C.7).
+        ...inPage('tipEdge'),
+        ...barOver(n.bg).map(([u, bar]) => [
+          `sticky Tip edge (deepBarEdge) on bar over ${u}`,
+          'deepBarEdge',
+          bar,
+        ]),
+      ];
+    case 'professional':
+      return [
+        ['Tip pill edge (tipEdge) on card', 'tipEdge', n.card],
+        ['sticky Tip pill edge (tipBarEdge) on bg', 'tipBarEdge', n.bg],
+      ];
+  }
+  return [];
+};
+const STYLED = STUDIO_STYLE_IDS.filter((id) => id !== 'classic');
+
+test('every Tip control keeps 3.25 at its edge, every style but Classic × accent × mode', () => {
+  assert.equal(STUDIO_TIP_EDGE_MIN, 3.25);
+  assert.equal(STUDIO_PILL_EDGE_MIN, STUDIO_TIP_EDGE_MIN);
+  const changed = new Set();
+  let lowest = Infinity;
+  for (const style of STYLED)
+    for (const accent of [...CURATED, null])
+      for (const mode of MODES) {
+        const t = studioTokens(style, accent)[mode];
+        const pairs = studioContrastPairs(
+          style,
+          accentValues(style, accent, mode),
+          mode,
+          style === 'creator' ? creatorTip(accent, mode) : undefined,
+        );
+        const at = `${style} ${accent ?? 'default'} ${mode}`;
+        const want = tipEdgesOf(style, t);
+        assert.ok(want.length >= 2, at);
+        for (const [name, token, bg] of want) {
+          assert.match(t[token] ?? '', /^#[0-9a-f]{6}$/, `${at}: ${token}`);
+          assert.deepEqual(
+            pairs.find((p) => p.name === name),
+            { name, fg: t[token], bg, min: 3.25 },
+            `${at}: ${name}`,
+          );
+          const ratio = contrastRatio(t[token], bg);
+          assert.ok(ratio >= 3.25, `${at}: ${name} ${ratio.toFixed(2)}`);
+          lowest = Math.min(lowest, ratio);
+        }
+        // The look is kept: an edge is its Tip's own fill wherever that fill already holds.
+        for (const token of ['tipEdge', 'tipBarEdge', 'tipPhotoEdge'])
+          if (t[token] && t[token] !== t.acc) changed.add(`${style} ${token}`);
+      }
+  assert.ok(lowest >= 3.25);
+  // Only Amber light (the default on Signboard, whose edge is ink) moves an in-page or bar edge;
+  // the photo edge moves wherever the fill is dark against the scrim's white glint.
+  for (const style of STYLED)
+    for (const accent of [...CURATED, null])
+      for (const mode of MODES) {
+        const t = studioTokens(style, accent)[mode];
+        const fill = accentValues(style, accent, mode).fill;
+        for (const token of ['tipEdge', 'tipBarEdge'])
+          if (t[token] && style !== 'creator')
+            assert.equal(
+              t[token] === fill,
+              !(fill === STUDIO_ACCENTS.amber.light.fill),
+              `${style} ${accent} ${mode} ${token}`,
+            );
+      }
+  assert.ok(changed.has('horizon tipPhotoEdge'));
+});
+
+test('studioTokens gives the Tip edges only to the styles that draw them', () => {
+  const has = (style, key) => key in studioTokens(style, null).light;
+  for (const style of STUDIO_STYLE_IDS) {
+    const t = studioTokens(style, null).light;
+    const keys = [
+      'tipEdge',
+      'tipBarEdge',
+      'tipPhotoEdge',
+      'tipHover',
+      'tipActive',
+    ].filter((k) => k in t);
+    const expected = {
+      classic: [],
+      clear: ['tipEdge', 'tipBarEdge', 'tipHover', 'tipActive'],
+      journal: ['tipEdge', 'tipBarEdge', 'tipHover', 'tipActive'],
+      stage: ['tipEdge', 'tipBarEdge', 'tipHover'],
+      signboard: [],
+      sprint: ['tipEdge', 'tipBarEdge', 'tipHover'],
+      tiles: ['tipBarEdge'],
+      linen: ['tipEdge', 'tipBarEdge', 'tipHover', 'tipActive'],
+      horizon: [
+        'tipEdge',
+        'tipBarEdge',
+        'tipPhotoEdge',
+        'tipHover',
+        'tipActive',
+      ],
+      // Creator's Tip draws deepEdge; tipEdge is the closed card's Claim button.
+      creator: ['tipEdge'],
+      professional: ['tipEdge', 'tipBarEdge', 'tipHover'],
+    }[style];
+    assert.deepEqual(keys, expected, style);
+  }
+  assert.ok(has('creator', 'deepEdge'));
+  // Classic's tokens are today's: nothing added.
+  assert.deepEqual(
+    Object.keys(studioTokens('classic', null).light).filter((k) =>
+      /^tip|deep/.test(k),
+    ),
+    [],
+  );
+});
+
+// B. Fill-only hover: the hovered (and pressed) Tip changes its fill alone, through a token per
+// mode, and keeps its resting edge, so the edge stays 3.25 while hovered. The fills are each
+// style's spec brightness (Sprint's opacity .88 as the fill mixed into bg) wherever the label
+// keeps 4.5, else the nearest that does.
+test('every hovered or pressed Tip changes its fill only; the edge and its 3.25 hold, the label keeps 4.5', () => {
+  const HOVER = {
+    clear: 1.06,
+    journal: 1.08,
+    stage: 1.08,
+    linen: 1.06,
+    horizon: 1.08,
+  };
+  const PRESS = { clear: 0.94, journal: 0.92, linen: 0.95, horizon: 0.9 };
+  assert.deepEqual(
+    Object.fromEntries(
+      Object.entries(STUDIO_TIP_HOVER).filter(([k]) => k in HOVER),
+    ),
+    HOVER,
+  );
+  assert.deepEqual(STUDIO_TIP_PRESS, PRESS);
+  assert.equal(STUDIO_SPRINT_HOVER_MIX, 0.88);
+  for (const style of [...Object.keys(HOVER), 'sprint'])
+    for (const accent of [...CURATED, null])
+      for (const mode of MODES) {
+        const t = studioTokens(style, accent)[mode];
+        const at = `${style} ${accent} ${mode}`;
+        const hover =
+          style === 'sprint'
+            ? studioTipMix(t.acc, t.accLabel, t.bg, 0.88)
+            : studioTipHover(t.acc, t.accLabel, HOVER[style]);
+        assert.equal(t.tipHover, hover, at);
+        assert.ok(contrastRatio(t.accLabel, t.tipHover) >= 4.5, at);
+        const pairs = studioContrastPairs(
+          style,
+          accentValues(style, accent, mode),
+          mode,
+        );
+        assert.deepEqual(
+          pairs.find((p) => p.name === 'accLabel on tipHover (Tip hover)'),
+          {
+            name: 'accLabel on tipHover (Tip hover)',
+            fg: t.accLabel,
+            bg: t.tipHover,
+            min: 4.5,
+          },
+          at,
+        );
+        if (style in PRESS) {
+          assert.equal(
+            t.tipActive,
+            studioTipHover(t.acc, t.accLabel, PRESS[style]),
+            at,
+          );
+          assert.deepEqual(
+            pairs.find((p) => p.name === 'accLabel on tipActive (Tip pressed)'),
+            {
+              name: 'accLabel on tipActive (Tip pressed)',
+              fg: t.accLabel,
+              bg: t.tipActive,
+              min: 4.5,
+            },
+            at,
+          );
+        } else assert.equal(t.tipActive, undefined, at);
+        // No hover edge: the hovered Tip draws its resting edge, proven at 3.25 on its surfaces.
+        assert.equal(t.tipHoverEdge, undefined, at);
+        for (const [, token, bg] of tipEdgesOf(style, t))
+          assert.ok(contrastRatio(t[token], bg) >= 3.25, `${at} ${token}`);
+      }
+});
+
+test('studioTipMix is the fill mixed into a ground, stopping short of costing the label 4.5', () => {
+  assert.equal(
+    studioTipMix('#0a5bd3', '#ffffff', '#ffffff', 0.88),
+    blend('#0a5bd3', 0.88, '#ffffff'),
+  );
+  // Amber light's dark label: mixing toward white only raises it, so the plain mix stands.
+  const amber = STUDIO_ACCENTS.amber.light;
+  assert.equal(
+    studioTipMix(amber.fill, amber.label, '#ffffff', 0.88),
+    blend(amber.fill, 0.88, '#ffffff'),
+  );
+  // A white label on a fill near 4.5: the mix stops where the label still holds.
+  const fill = '#48823b';
+  assert.ok(contrastRatio('#ffffff', blend(fill, 0.88, '#ffffff')) < 4.5);
+  const mixed = studioTipMix(fill, '#ffffff', '#ffffff', 0.88);
+  assert.ok(contrastRatio('#ffffff', mixed) >= 4.5);
+  assert.ok(contrastRatio('#ffffff', mixed) < 4.6);
+});
+
+test('every Tip edge holds 3.25 for every fill the photo accent can make, in both modes', () => {
+  const band = (mode) => {
+    const [lo, hi] = PHOTO_ACCENT_BAND[mode];
+    return [lo, (lo + hi) / 2, hi];
+  };
+  const dark = STUDIO_ACCENTS.blue.dark;
+  for (const style of STYLED)
+    for (const [mode, label] of [
+      ['light', '#ffffff'],
+      ['dark', '#0e1116'],
+    ])
+      for (const l of band(mode))
+        for (const c of [PHOTO_ACCENT_BAND.grey, 0.1, PHOTO_ACCENT_BAND.chroma])
+          for (let h = 0; h < 360; h += 30) {
+            const fill = oklchToHex({ l, c, h });
+            const values = { fill, label, text: fill };
+            const tip =
+              style === 'creator'
+                ? mode === 'light'
+                  ? { fill, label }
+                  : { fill: oklchToHex({ l: 0.5, c, h }), label: '#ffffff' }
+                : undefined;
+            const pairs = studioContrastPairs(
+              style,
+              mode === 'dark' && style === 'creator' ? dark : values,
+              mode,
+              tip,
+            ).filter((p) => /edge/.test(p.name) && /Tip/.test(p.name));
+            assert.ok(pairs.length >= 2, `${style} ${fill} ${mode}`);
+            for (const p of pairs)
+              assert.ok(
+                contrastRatio(p.fg, p.bg) >= p.min && p.min === 3.25,
+                `${style} ${fill} ${mode} ${p.name}: ${contrastRatio(p.fg, p.bg).toFixed(2)}`,
+              );
+          }
+});
+
+// Requirement A.3: Horizon's "Send a tip" over the photo is measured against the worst case. The
+// buttons sit in the scrim's lowest 45%, where it is at least 62% black, so the brightest pixel
+// beside them is the photo's brightest glint (white) through 62% black, #616161; the darkest is a
+// black photo. Its edge keeps 3.25 against both, lightening away from both (white reaches 6.1).
+test("Horizon's on-photo Tip edge is proven against the scrim's two ends", () => {
+  assert.equal(STUDIO_HORIZON_SCRIM_MIN, 0.62);
+  assert.equal(blend('#000000', 0.62, '#ffffff'), '#616161');
+  const t = studioTokens('horizon', 'blue').light;
+  assert.ok(
+    contrastRatio(t.acc, '#616161') < 1.1,
+    'blue alone vanishes on the glint',
+  );
+  assert.ok(contrastRatio(t.tipPhotoEdge, '#616161') >= 3.25);
+  assert.ok(contrastRatio(t.tipPhotoEdge, '#000000') >= 3.25);
+  assert.ok(hexToOklch(t.tipPhotoEdge).l > hexToOklch(t.acc).l);
+  // Amber light already holds on both ends: its edge is its fill.
+  const amber = studioTokens('horizon', 'amber').light;
+  assert.equal(amber.tipPhotoEdge, amber.acc);
 });

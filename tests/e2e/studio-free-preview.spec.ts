@@ -2,6 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
+import {
+  STUDIO_STYLES,
+  STUDIO_STYLE_IDS,
+} from '../../packages/contracts/src/studio-styles';
 
 // Page Studio, Free previews of Pro styles and the lapse banner (styles plan Task 16, PR 5c; spec
 // §12.4–12.5). On Free every Pro card can be chosen: the preview shows the real style under a PRO
@@ -11,6 +15,10 @@ import { API_ORIGIN, WEB_ORIGIN } from './stack';
 // the e2e stack.
 
 const headers = { origin: WEB_ORIGIN, 'x-tipme-csrf': '1' };
+/** Every Pro style's name, from the registry: a style added there is checked here too. */
+const PRO_NAMES = STUDIO_STYLE_IDS.filter(
+  (id) => STUDIO_STYLES[id].plan === 'pro',
+).map((id) => STUDIO_STYLES[id].name);
 
 // Sign-up and saves take a while on a busy machine; the steps wait on end states.
 test.describe.configure({ timeout: 90_000 });
@@ -102,17 +110,11 @@ test('a Free person previews Stage: the preview shows it with a PRO tag, the sta
   await openEditor(page);
   const seen = countRequests(page);
   // Every Pro card is a real, selectable radio; Free still sees them marked PRO.
-  for (const name of [
-    'Stage',
-    'Signboard',
-    'Sprint',
-    'Tiles',
-    'Horizon',
-    'Creator',
-    'Professional',
-  ])
+  for (const name of PRO_NAMES)
     await expect(card(page, name)).not.toHaveAttribute('aria-disabled', 'true');
-  await expect(cards(page).getByText('PRO', { exact: true })).toHaveCount(7);
+  await expect(cards(page).getByText('PRO', { exact: true })).toHaveCount(
+    PRO_NAMES.length,
+  );
   await expect(proTag(page)).toHaveAttribute('role', 'status');
   await expect(proTag(page)).toHaveText('');
 

@@ -386,7 +386,7 @@
   padding: 0 22px;
   border: 0;
   border-radius: 999px;
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px var(--tip-edge, transparent);
   font: 650 17px/22px var(--studio-ui);
   font-variant-numeric: tabular-nums lining-nums;
   cursor: pointer;
@@ -399,7 +399,10 @@
   color: var(--studio-acc);
 }
 
+/* Task 5b (rulings S-R2, S-R4): the bar's Tip (acc on the 85% bar) carries a 1 px inset ring in
+   tipBarEdge, 3.25 on the bar over anything; the in-tile Tip (accLabel on acc) needs none. */
 .studio[data-style='tiles'] .tip-bar__button {
+  --tip-edge: var(--studio-tipBarEdge);
   background: var(--studio-acc);
   color: var(--studio-accLabel);
 }
@@ -416,14 +419,14 @@
 
   .studio[data-style='tiles'] .tip-bar__button:hover {
     background: var(--studio-acc);
-    box-shadow: none;
+    box-shadow: inset 0 0 0 1px var(--tip-edge);
     transform: none;
   }
 }
 
 .studio[data-style='tiles']
   :is(.studio-tip .composer-submit, .tip-bar__button):active {
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px var(--tip-edge, transparent);
   transform: scale(0.97);
 }
 
@@ -1065,4 +1068,16 @@
     ) {
     transition: none;
   }
+}
+
+/* The closed card sits in the acc tile, as the Tip does (frame.css, Task 5b): its words in accLabel,
+   "Claim your username" inverted as the in-tile Tip is (accLabel with acc words, 4.5 on the tile),
+   "Copy page link" outlined in accLabel. */
+.studio[data-style='tiles'] .tips-not-ready[data-material='signature'] {
+  --closed-fg: var(--studio-accLabel);
+  --closed-fg2: var(--studio-accLabel);
+  --closed-fill: var(--studio-accLabel);
+  --closed-label: var(--studio-acc);
+  --closed-edge: var(--studio-accLabel);
+  --closed-line: var(--studio-accLabel);
 }

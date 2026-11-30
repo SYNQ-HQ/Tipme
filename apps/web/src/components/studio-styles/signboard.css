@@ -843,3 +843,12 @@
     border-top: var(--nav-height) solid var(--studio-acc);
   }
 }
+
+/* The closed card (frame.css, Task 5b): the heading in Unbounded, as the style's titles; "Claim
+   your username" and "Copy page link" edged in ink, as its Tip is. */
+.studio[data-style='signboard'] .tips-not-ready[data-material='signature'] {
+  --closed-face:
+    'Studio Unbounded', 'Studio Unbounded Fallback', var(--studio-ui);
+  --closed-edge: var(--studio-ink);
+  --closed-line: var(--studio-ink);
+}
