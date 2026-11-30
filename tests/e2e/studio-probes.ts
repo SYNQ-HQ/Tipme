@@ -297,14 +297,22 @@ export async function geometryProblems(
             out.push(`text ${quoted(a.text)} overlaps text ${quoted(b.text)}`);
         }
 
-      // No block's text is set a word or so to a line because its column is no wider than its
-      // widest word (the same fault: a grid track sized to min-content). Blocks only: a name whose
-      // long words each fill a line of the column is not this. Nor is a long word filling a column
-      // as wide as the blocks get: the fault is a column under half the room its section is given.
+      // No text or quote block is set a word or so to a line because its column is no wider than
+      // its widest word (the same fault: a grid track sized to min-content). Text and quote blocks
+      // only, five words or more: a name whose long words each fill a line is not this, nor a short
+      // detail in a list's narrow cell, a caption or a note (fast-check found each). Nor is a long
+      // word filling a column as wide as the blocks get: the fault is a column under 200 px and
+      // under half the room its section is given.
       for (const el of new Set(runs.map((run) => run.el))) {
-        if (!el.closest('.studio-block') || el.children.length > 0) continue;
+        if (
+          !el.closest(
+            '.studio-block:is([data-kind="text"], [data-kind="quote"])',
+          ) ||
+          el.children.length > 0
+        )
+          continue;
         const words = (el.textContent ?? '').trim().split(/\s+/);
-        if (words.length < 3) continue;
+        if (words.length < 5) continue;
         const run = runs.find((r) => r.el === el)!;
         // Its lines: fragments whose tops are within 4 px share one.
         const lines = run.lines
@@ -319,7 +327,13 @@ export async function geometryProblems(
         while (room !== studio && room.getBoundingClientRect().width <= 1)
           room = room.parentElement ?? studio;
         const section = room.getBoundingClientRect().width;
-        if (lines >= 0.6 * words.length && box.width < section / 2)
+        // Narrow outright, too: a word or two a line in a box 440 wide is a long word wrapping
+        // (fast-check seed -602735424, a photo caption in Classic at 1024), not a column.
+        if (
+          lines >= 0.6 * words.length &&
+          box.width < section / 2 &&
+          box.width < 200
+        )
           out.push(
             `${label(el)} is one word wide (${words.length} words on ${lines} lines, ${Math.round(box.width)} px)`,
           );

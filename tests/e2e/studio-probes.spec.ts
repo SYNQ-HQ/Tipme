@@ -36,10 +36,18 @@ test('the probe passes a page whose blocks stack and whose text wraps across the
          <section class="studio-block" data-kind="quote"><blockquote>${BIO}</blockquote></section>
          <div style="width:288px"><div class="studio-blocks">
            <section class="studio-block" data-kind="events"><span>Ọlápéjú Adébáyọ̀ WWWWWWWWWWWWWWW</span></section>
-         </div></div>`,
+         </div></div>
+         <div style="width:1000px;max-width:100%"><div class="studio-blocks">
+           <figure class="studio-block" data-kind="photo" style="width:440px;max-width:100%;margin:0"><figcaption style="overflow-wrap:anywhere">W S WWWWWWWWWWWWWWWWWWWWWWWWWWWW</figcaption></figure>
+         </div></div>
+         <div class="studio-blocks">
+           <section class="studio-block" data-kind="services"><span style="display:inline-block;width:98px">W W WWWW</span></section>
+         </div>`,
         // A display name set tight, one huge word to a line: the words fill the column, so it is
         // not a one-word column, and its lines' glyph boxes touching is not text over text. Nor is
-        // a long word filling its section's column (fast-check seed 1899664508, an event note).
+        // a long word filling its section's column (fast-check seed 1899664508, an event note), or a
+        // long word wrapping in a box under half its room (seed -602735424, a photo caption), or a
+        // service's short detail in its narrow cell (a services sub, Task 5 run 30 Nov).
         '.studio-name { font-size: 48px; line-height: 0.9; margin: 0; }',
       ),
     );
