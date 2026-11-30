@@ -24,6 +24,7 @@ import {
 import { hasImageSignature } from '../../apps/api/dist/profiles/image-upload.js';
 import { backfillCoverRenditions } from '../../apps/api/dist/profiles/cover-backfill.js';
 import { CoverController } from '../../apps/api/dist/profiles/cover.controller.js';
+import { framedCoverOf } from '../../apps/api/dist/profiles/cover-renditions.js';
 import { photoLike } from '../../apps/api/test/photo-like.mjs';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import { WEB, browserHeaders, signIn, startStack } from './helpers.mjs';
@@ -2077,38 +2078,71 @@ test('the framed upload has the upload limits of any upload', async () => {
   assert.equal((await myPage(cookie)).coverChoice.hasPhoto, false);
 });
 
-test('if the tall cut fails the cover is saved with the automatic crop and one warning', async () => {
-  await livePage('+2348031290205', 'cover_framing_fail');
-  const { profileId, userId } = await userAndPage('cover_framing_fail');
-  const warnings = [];
-  const controller = new CoverController(
-    { db: database.db },
-    { revalidate: () => {} },
-    null,
-    async () => undefined,
-    { warn: (entry) => warnings.push(entry), info() {}, error() {} },
-    undefined,
-    async () => {
-      throw new Error('sharp: timeout');
-    },
-  );
-  const body = await wholePicture();
-  const request = Readable.from([body]);
-  request.headers = {
-    'content-type': 'image/jpeg',
-    'content-length': String(body.length),
-  };
-  request.query = {
-    frames: '1',
-    wide: '0,0.3214,1,0.3571',
-    tall: '0.2,0,0.6,1',
-  };
-  const answer = await controller.upload({ userId }, request);
-  assert.equal(answer.meta, undefined);
-  assert.equal(answer.data.cover.kind, 'photo');
-  assert.deepEqual(answer.data.cover.tall, [480]);
-  assert.equal(await phoneFramed(profileId), false);
-  assert.deepEqual(warnings, [{ event: 'cover.framing_failed', profileId }]);
+// Fix round 1 (review I1): the failure comes from the real framedCoverOf, its cut failing the way
+// sharp fails under load (a timeout), so this pins production behaviour, not a stand-in's.
+const failingCut = (failure) => () => ({
+  timeout: () => ({
+    extract: () => ({
+      resize: () => ({
+        webp: () => ({ toBuffer: () => Promise.reject(failure) }),
+      }),
+    }),
+  }),
+});
+
+for (const [label, failure] of [
+  ['an error', new Error('sharp: cut failed')],
+  [
+    'a timeout',
+    Object.assign(new Error('Processing timeout'), { code: 'ETIMEDOUT' }),
+  ],
+])
+  test(`if the tall cut fails (${label}) the cover is saved with the automatic crop and one warning`, async () => {
+    const phone = label === 'an error' ? '+2348031290205' : '+2348031290207';
+    const handle =
+      label === 'an error' ? 'cover_framing_fail' : 'cover_framing_slow';
+    await livePage(phone, handle);
+    const { profileId, userId } = await userAndPage(handle);
+    const warnings = [];
+    const controller = new CoverController(
+      { db: database.db },
+      { revalidate: () => {} },
+      null,
+      async () => undefined,
+      { warn: (entry) => warnings.push(entry), info() {}, error() {} },
+      undefined,
+      (upload, frames) => framedCoverOf(upload, frames, failingCut(failure)),
+    );
+    const body = await wholePicture();
+    const request = Readable.from([body]);
+    request.headers = {
+      'content-type': 'image/jpeg',
+      'content-length': String(body.length),
+    };
+    request.query = {
+      frames: '1',
+      wide: '0,0.3214,1,0.3571',
+      tall: '0.2,0,0.6,1',
+    };
+    const answer = await controller.upload({ userId }, request);
+    assert.equal(answer.meta, undefined);
+    assert.equal(answer.data.cover.kind, 'photo');
+    assert.deepEqual(answer.data.cover.tall, [480]);
+    assert.equal(await phoneFramed(profileId), false);
+    assert.deepEqual(warnings, [{ event: 'cover.framing_failed', profileId }]);
+  });
+
+test('a framed upload of a file that cannot be decoded is still a 400 INVALID_IMAGE', async () => {
+  const cookie = await livePage('+2348031290208', 'cover_framed_garbage');
+  // A JPEG signature with nothing decodable behind it.
+  const garbage = Buffer.concat([
+    Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+    Buffer.alloc(2048, 7),
+  ]);
+  const response = await framedUpload(cookie, garbage);
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error.code, 'INVALID_IMAGE');
+  assert.equal((await myPage(cookie)).coverChoice.hasPhoto, false);
 });
 
 test('replacing, removing, staff removal and account deletion take every tall copy and its object', async () => {

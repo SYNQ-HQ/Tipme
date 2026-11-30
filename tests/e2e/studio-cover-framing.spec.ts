@@ -183,67 +183,79 @@ test('no nudge on Clear, on a design cover, or on Plain', async ({
   await expect(page.getByRole('link', { name: NUDGE })).toHaveCount(0);
 });
 
-test('the public Stage page fetches -tall-960 at 390 (DPR 3) and the band at 1440', async ({
-  page,
-  browser,
-}, testInfo) => {
-  const who = await proWithCover(page, testInfo, { framed: true, live: true });
-  const mine = await savedStudio(page);
-  expect(mine.coverFraming).toBe('framed');
-  const published = await page.request.post(
-    `${API_ORIGIN}/v1/me/studio/publish`,
-    { headers, data: { rev: mine.rev } },
-  );
-  expect(published.status(), await published.text()).toBe(200);
-  const visit = async (options: {
-    viewport: { width: number; height: number };
-    deviceScaleFactor: number;
-  }) => {
-    const context = await browser.newContext(options);
-    const visitor = await context.newPage();
-    const covers: string[] = [];
-    visitor.on('request', (request) => {
-      if (/\/v1\/covers\//.test(request.url())) covers.push(request.url());
+// Horizon too (fix round 1): its LCP check leaves it out (Chromium skips a full-viewport photo),
+// and its media width is 572, not Stage's 451.
+for (const [style, name] of [
+  ['stage', 'Stage'],
+  ['horizon', 'Horizon'],
+] as const)
+  test(`the public ${name} page fetches -tall-960 at 390 (DPR 3) and the band at 1440`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const who = await proWithCover(page, testInfo, {
+      framed: true,
+      live: true,
+      style,
     });
-    await expect(async () => {
-      covers.length = 0;
-      await visitor.goto(`/@${who.handle}`);
-      await expect(visitor.locator('.studio[data-style="stage"]')).toBeVisible({
-        timeout: 3000,
-      });
-    }).toPass({ timeout: 30_000 });
-    const photo = visitor.locator('img.studio-cover__photo');
-    await expect
-      .poll(() => photo.evaluate((img: HTMLImageElement) => img.currentSrc))
-      .not.toBe('');
-    await expect
-      .poll(() =>
-        photo.evaluate(
-          (img: HTMLImageElement) => img.complete && img.naturalWidth,
-        ),
-      )
-      .toBeGreaterThan(0);
-    const current = await photo.evaluate(
-      (img: HTMLImageElement) => img.currentSrc,
+    const mine = await savedStudio(page);
+    expect(mine.coverFraming).toBe('framed');
+    const published = await page.request.post(
+      `${API_ORIGIN}/v1/me/studio/publish`,
+      { headers, data: { rev: mine.rev } },
     );
-    await context.close();
-    return { covers, current };
-  };
-  const phone = await visit({
-    viewport: { width: 390, height: 844 },
-    deviceScaleFactor: 3,
+    expect(published.status(), await published.text()).toBe(200);
+    const visit = async (options: {
+      viewport: { width: number; height: number };
+      deviceScaleFactor: number;
+    }) => {
+      const context = await browser.newContext(options);
+      const visitor = await context.newPage();
+      const covers: string[] = [];
+      visitor.on('request', (request) => {
+        if (/\/v1\/covers\//.test(request.url())) covers.push(request.url());
+      });
+      await expect(async () => {
+        covers.length = 0;
+        await visitor.goto(`/@${who.handle}`);
+        await expect(
+          visitor.locator(`.studio[data-style="${style}"]`),
+        ).toBeVisible({
+          timeout: 3000,
+        });
+      }).toPass({ timeout: 30_000 });
+      const photo = visitor.locator('img.studio-cover__photo');
+      await expect
+        .poll(() => photo.evaluate((img: HTMLImageElement) => img.currentSrc))
+        .not.toBe('');
+      await expect
+        .poll(() =>
+          photo.evaluate(
+            (img: HTMLImageElement) => img.complete && img.naturalWidth,
+          ),
+        )
+        .toBeGreaterThan(0);
+      const current = await photo.evaluate(
+        (img: HTMLImageElement) => img.currentSrc,
+      );
+      await context.close();
+      return { covers, current };
+    };
+    const phone = await visit({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 3,
+    });
+    expect(phone.current).toMatch(/-tall-960\.webp$/);
+    expect(phone.covers.filter((u) => /-tall-960\.webp$/.test(u))).toHaveLength(
+      1,
+    );
+    // Not the band as well: the phone fetches its crop only.
+    expect(phone.covers.filter((u) => !/-tall-/.test(u))).toEqual([]);
+    const desk = await visit({
+      viewport: { width: 1440, height: 900 },
+      deviceScaleFactor: 1,
+    });
+    expect(desk.current).not.toMatch(/-tall-/);
+    expect(desk.covers.filter((u) => /-tall-/.test(u))).toEqual([]);
+    expect(desk.covers.length).toBeGreaterThan(0);
   });
-  expect(phone.current).toMatch(/-tall-960\.webp$/);
-  expect(phone.covers.filter((u) => /-tall-960\.webp$/.test(u))).toHaveLength(
-    1,
-  );
-  // Not the band as well: the phone fetches its crop only.
-  expect(phone.covers.filter((u) => !/-tall-/.test(u))).toEqual([]);
-  const desk = await visit({
-    viewport: { width: 1440, height: 900 },
-    deviceScaleFactor: 1,
-  });
-  expect(desk.current).not.toMatch(/-tall-/);
-  expect(desk.covers.filter((u) => /-tall-/.test(u))).toEqual([]);
-  expect(desk.covers.length).toBeGreaterThan(0);
-});

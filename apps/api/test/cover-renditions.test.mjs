@@ -329,3 +329,38 @@ test('coverRenditionsOf(cover, { tall: false }) makes the wide copies only', asy
     ['wide-640', 'wide-1080', 'wide-1600'],
   );
 });
+
+// Fix round 1 (review I1): only a bad file (decode) or a bad shape is a coded 400. A failure while
+// cutting a good photo, a timeout under load say, is a plain error, so the controller saves the
+// cover with the automatic crop instead (A3) rather than calling the photo invalid.
+test('a cut that fails after a good decode is a plain error, never INVALID_IMAGE', async () => {
+  const source = await photoLike({ width: 1600, height: 1200, shapes: 600 });
+  const frames = {
+    wide: { x: 0, y: 0.3214, w: 1, h: 0.3571 },
+    tall: { x: 0.2, y: 0, w: 0.6, h: 1 },
+  };
+  for (const failure of [
+    new Error('sharp: timeout'),
+    Object.assign(new Error('Processing timeout'), { code: 'ETIMEDOUT' }),
+  ]) {
+    const failingCut = () => ({
+      timeout: () => ({
+        extract: () => ({
+          resize: () => ({
+            webp: () => ({ toBuffer: () => Promise.reject(failure) }),
+          }),
+        }),
+      }),
+    });
+    await assert.rejects(framedCoverOf(source, frames, failingCut), (error) => {
+      assert.equal(error, failure);
+      assert.equal(typeof error.getStatus, 'undefined', 'not an HTTP error');
+      return true;
+    });
+  }
+  // A real undecodable file is still INVALID_IMAGE, whatever the cut would do.
+  await assert.rejects(
+    framedCoverOf(Buffer.from([0xff, 0xd8, 0xff, 0x00, 1, 2, 3]), frames),
+    (error) => error.code === 'INVALID_IMAGE' && error.getStatus() === 400,
+  );
+});

@@ -7,7 +7,7 @@ import {
   type CoverTallWidth,
   type FrameRect,
 } from '@tipme/contracts';
-import sharp from 'sharp';
+import sharp, { type Sharp, type SharpOptions } from 'sharp';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { decodeUpload, reencodeTo } from './image-upload.js';
 
@@ -144,48 +144,53 @@ const shaped = (
  * from the upright original: the wide cover at 2240×600 (q80, as `toCover`), and the tall crop at
  * 480 always and at 720 and 960 only when the region is at least that wide (q75, as renditions).
  * Each region's shape is checked in pixels before anything is cut: 400 VALIDATION_FAILED when the
- * wide one is not 2240:600 or the tall one not 4:5, within 1%. Nothing is kept of the original.
+ * wide one is not 2240:600 or the tall one not 4:5, within 1%. An undecodable file is 400
+ * INVALID_IMAGE (`decodeUpload`); a failure while cutting is a plain error. Nothing is kept of the
+ * original.
  * The caller holds a re-encoding slot (`withSlot`).
  */
 export async function framedCoverOf(
   upload: Buffer,
   frames: CoverFrames,
+  /** The cutting pipeline; a test passes one that fails, as a timeout under load would. */
+  cut: (
+    pixels: Buffer,
+    options: SharpOptions,
+  ) => Pick<Sharp, 'timeout'> = sharp,
 ): Promise<{ webp: Buffer; tall: CoverRendition[] }> {
   const { pixels, width, height, channels } = await decodeUpload(upload);
   const wide = pixelRegion(frames.wide, width, height);
   const tallRegion = pixelRegion(frames.tall, width, height);
   if (!shaped(wide, WIDE_ASPECT) || !shaped(tallRegion, TALL_ASPECT))
     throw new CodedHttpException(400, 'VALIDATION_FAILED');
+  // A failure from here on (a timeout under load, say) is the photo's cut failing, not a bad
+  // photo: it is thrown as it is, never as a coded 400, so the controller saves the cover with
+  // the automatic crop instead (A3). Only `decodeUpload` says INVALID_IMAGE.
   const from = () =>
-    sharp(pixels, { raw: { width, height, channels } }).timeout({
+    cut(pixels, { raw: { width, height, channels } }).timeout({
       seconds: 5,
     });
-  try {
-    const webp = await from()
-      .extract(wide)
-      .resize(COVER_SIZE.width, COVER_SIZE.height, { fit: 'fill' })
-      .webp({ quality: 80 })
-      .toBuffer();
-    const tall: CoverRendition[] = [];
-    for (const target of COVER_TALL_WIDTHS) {
-      // 480 always (a small original is stretched to it, as `toCover` stretches a small band);
-      // wider only where the region has the pixels.
-      if (target !== COVER_TALL_WIDTHS[0] && target > tallRegion.width)
-        continue;
-      tall.push({
-        shape: 'tall',
-        width: target,
-        webp: await from()
-          .extract(tallRegion)
-          .resize(target, Math.round(target * 1.25), { fit: 'fill' })
-          .webp({ quality: RENDITION_QUALITY, effort: TALL_EFFORT })
-          .toBuffer(),
-      });
-    }
-    return { webp, tall };
-  } catch {
-    throw new CodedHttpException(400, 'INVALID_IMAGE');
+  const webp = await from()
+    .extract(wide)
+    .resize(COVER_SIZE.width, COVER_SIZE.height, { fit: 'fill' })
+    .webp({ quality: 80 })
+    .toBuffer();
+  const tall: CoverRendition[] = [];
+  for (const target of COVER_TALL_WIDTHS) {
+    // 480 always (a small original is stretched to it, as `toCover` stretches a small band);
+    // wider only where the region has the pixels.
+    if (target !== COVER_TALL_WIDTHS[0] && target > tallRegion.width) continue;
+    tall.push({
+      shape: 'tall',
+      width: target,
+      webp: await from()
+        .extract(tallRegion)
+        .resize(target, Math.round(target * 1.25), { fit: 'fill' })
+        .webp({ quality: RENDITION_QUALITY, effort: TALL_EFFORT })
+        .toBuffer(),
+    });
   }
+  return { webp, tall };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
