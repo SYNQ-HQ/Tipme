@@ -289,29 +289,38 @@
   border: 0;
   border-radius: 6px;
   background: var(--studio-acc);
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px var(--tip-edge, var(--studio-tipEdge));
   color: var(--studio-accLabel);
   font: 600 16px/20px var(--studio-ui);
   font-variant-numeric: tabular-nums lining-nums;
   cursor: pointer;
   transform: none;
-  transition: filter 150ms;
+  transition: background-color 150ms;
+}
+
+/* Task 5b (rulings S-R2, S-R4): every Tip carries a 1 px edge, an inset ring so nothing moves, in
+   tipEdge (3.25 on bg and card) or, on the phone bar, tipBarEdge (3.25 on the bar). Each is the
+   fill itself wherever the fill already holds, so only Amber light shows a ring of its own. Hover
+   and press change the fill alone (tipHover, tipActive), never a filter, so the edge holds. */
+.studio[data-style='journal'] .tip-bar__button {
+  --tip-edge: var(--studio-tipBarEdge);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .studio[data-style='journal']
     :is(.studio-tip .composer-submit, .tip-bar__button):hover {
-    background: var(--studio-acc);
-    box-shadow: none;
-    filter: brightness(1.08);
+    background: var(--studio-tipHover);
+    box-shadow: inset 0 0 0 1px var(--tip-edge, var(--studio-tipEdge));
+    filter: none;
     transform: none;
   }
 }
 
 .studio[data-style='journal']
   :is(.studio-tip .composer-submit, .tip-bar__button):active {
-  box-shadow: none;
-  filter: brightness(0.92);
+  background: var(--studio-tipActive);
+  box-shadow: inset 0 0 0 1px var(--tip-edge, var(--studio-tipEdge));
+  filter: none;
   transform: none;
 }
 
@@ -846,4 +855,9 @@
   .studio[data-style='journal'] .studio-barname {
     transition: none;
   }
+}
+
+/* The closed card's heading in the style's title face (frame.css, Task 5b). */
+.studio[data-style='journal'] .tips-not-ready {
+  --closed-face: var(--serif);
 }

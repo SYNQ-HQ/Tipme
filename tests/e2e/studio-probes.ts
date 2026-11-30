@@ -175,6 +175,171 @@ export async function geometryProblems(
             `${label(el)} clips its content (${el.scrollHeight} > ${el.clientHeight})`,
           );
       }
+
+      type Box = { left: number; top: number; right: number; bottom: number };
+      // How far two boxes cross, in px each way (0 when they only touch).
+      const cross = (a: Box, b: Box): [number, number] => [
+        Math.min(a.right, b.right) - Math.max(a.left, b.left),
+        Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top),
+      ];
+      const shown = (el: Element) => {
+        const box = el.getBoundingClientRect();
+        return box.width > 1 && box.height > 1;
+      };
+
+      // Blocks never overlap one another (Professional's card rules once laid text blocks over its
+      // photos, Creator plan Task 4). Each block is a box of its own in its style's flow or grid.
+      const blocks = [...studio.querySelectorAll('.studio-block')].filter(
+        shown,
+      );
+      const blockLabel = (el: Element) =>
+        `${label(el)}[${el.getAttribute('data-kind') ?? '?'}]`;
+      for (let i = 0; i < blocks.length; i++)
+        for (let j = i + 1; j < blocks.length; j++) {
+          const [a, b] = [blocks[i]!, blocks[j]!];
+          if (a.contains(b) || b.contains(a)) continue;
+          const [x, y] = cross(
+            a.getBoundingClientRect(),
+            b.getBoundingClientRect(),
+          );
+          if (x > 1 && y > 1)
+            out.push(
+              `${blockLabel(a)} overlaps ${blockLabel(b)} (${Math.round(x)}×${Math.round(y)})`,
+            );
+        }
+
+      // Text never lies over other text. Each text node's drawn lines, outside what is fixed or
+      // sticky (the header and the sticky Tip bar ride over the page by design), the cover, and
+      // what assistive tech alone reads.
+      type Run = { el: Element; text: string; lines: Box[] };
+      const runs: Run[] = [];
+      // What a run is drawn through: it rides over the page (fixed or sticky), is faded out (a
+      // label that swaps in), or is cut to the boxes of the ancestors that clip it (a closed
+      // drawer still lays out its text, at no height).
+      const drawnThrough = (el: Element) => {
+        const clips: Box[] = [];
+        let opacity = 1;
+        for (let at: Element | null = el; at; at = at.parentElement) {
+          const cs = getComputedStyle(at);
+          if (
+            at !== studio &&
+            (cs.position === 'fixed' || cs.position === 'sticky')
+          )
+            return null;
+          opacity *= Number(cs.opacity);
+          if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible')
+            clips.push(at.getBoundingClientRect());
+          if (at === studio) break;
+        }
+        return opacity < 0.1 ? null : clips;
+      };
+      const clipTo = (line: Box, clips: Box[]): Box | null => {
+        let box = line;
+        for (const clip of clips) {
+          box = {
+            left: Math.max(box.left, clip.left),
+            top: Math.max(box.top, clip.top),
+            right: Math.min(box.right, clip.right),
+            bottom: Math.min(box.bottom, clip.bottom),
+          };
+          if (box.right - box.left <= 1 || box.bottom - box.top <= 1)
+            return null;
+        }
+        return box;
+      };
+      const walker = document.createTreeWalker(studio, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = node.textContent?.trim();
+        const el = node.parentElement;
+        if (
+          !text ||
+          !el ||
+          el.closest(
+            '.studio-cover, .profile-cover, .sr-only, [aria-hidden="true"]',
+          ) ||
+          // Hidden, faded out, or in a closed drawer (<details> keeps laying out its text).
+          !el.checkVisibility({
+            contentVisibilityAuto: true,
+            opacityProperty: true,
+            visibilityProperty: true,
+          }) ||
+          el.closest('details:not([open]) > :not(summary)')
+        )
+          continue;
+        const clips = drawnThrough(el);
+        if (!clips) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const lines = [...range.getClientRects()]
+          .filter((r) => r.width > 1 && r.height > 1)
+          .map((r) => clipTo(r, clips))
+          .filter((r): r is Box => r !== null);
+        if (lines.length > 0) runs.push({ el, text, lines });
+      }
+      const quoted = (text: string) => `“${text.slice(0, 20)}”`;
+      for (let i = 0; i < runs.length; i++)
+        for (let j = i + 1; j < runs.length; j++) {
+          const [a, b] = [runs[i]!, runs[j]!];
+          // One element's own runs, or a run and its parent's: lines of one block of text, whose
+          // glyph boxes touch where the line height is tight.
+          if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el))
+            continue;
+          const hit = a.lines.some((p) =>
+            b.lines.some((q) => {
+              const [x, y] = cross(p, q);
+              // Over 40% of the shorter line's height: more than glyph boxes grazing.
+              return (
+                x > 2 && y > 0.4 * Math.min(p.bottom - p.top, q.bottom - q.top)
+              );
+            }),
+          );
+          if (hit)
+            out.push(`text ${quoted(a.text)} overlaps text ${quoted(b.text)}`);
+        }
+
+      // No text or quote block is set a word or so to a line because its column is no wider than
+      // its widest word (the same fault: a grid track sized to min-content). Text and quote blocks
+      // only, five words or more: a name whose long words each fill a line is not this, nor a short
+      // detail in a list's narrow cell, a caption or a note (fast-check found each). Nor is a long
+      // word filling a column as wide as the blocks get: the fault is a column under 200 px and
+      // under half the room its section is given. Not watched, so not covered: events, services,
+      // captions and links; quotes under five words; a paragraph with inline markup.
+      for (const el of new Set(runs.map((run) => run.el))) {
+        if (
+          !el.closest(
+            '.studio-block:is([data-kind="text"], [data-kind="quote"])',
+          ) ||
+          el.children.length > 0
+        )
+          continue;
+        const words = (el.textContent ?? '').trim().split(/\s+/);
+        if (words.length < 5) continue;
+        const run = runs.find((r) => r.el === el)!;
+        // Its lines: fragments whose tops are within 4 px share one.
+        const lines = run.lines
+          .map((line) => line.top)
+          .sort((a, b) => a - b)
+          .filter((top, k, all) => k === 0 || top - all[k - 1]! > 4).length;
+        const box = el.getBoundingClientRect();
+        // The room its section is given (a section may shrink to its blocks): the first box
+        // around it that is drawn (a grid with display: contents has none).
+        let room: Element =
+          el.closest('.studio-blocks')?.parentElement ?? studio;
+        while (room !== studio && room.getBoundingClientRect().width <= 1)
+          room = room.parentElement ?? studio;
+        const section = room.getBoundingClientRect().width;
+        // Narrow outright, too: a word or two a line in a box 440 wide is a long word wrapping
+        // (fast-check seed -602735424, a photo caption in Classic at 1024), not a column. This can
+        // hide a real min-content column whose widest word (a long link) is over 200 px.
+        if (
+          lines >= 0.6 * words.length &&
+          box.width < section / 2 &&
+          box.width < 200
+        )
+          out.push(
+            `${label(el)} is one word wide (${words.length} words on ${lines} lines, ${Math.round(box.width)} px)`,
+          );
+      }
       return out;
     },
     [scope, NEVER_TRUNCATED] as const,

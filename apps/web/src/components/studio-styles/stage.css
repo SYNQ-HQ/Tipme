@@ -368,7 +368,7 @@
   border: 0;
   border-radius: 999px;
   background: var(--studio-acc);
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px var(--tip-edge, var(--studio-tipEdge));
   color: var(--studio-accLabel);
   font: 600 17px/22px var(--studio-ui);
   font-variant-numeric: tabular-nums lining-nums;
@@ -376,23 +376,31 @@
   cursor: pointer;
   transform: none;
   transition:
-    filter 180ms var(--ease),
+    background-color 180ms var(--ease),
     transform 180ms var(--ease);
+}
+
+/* Task 5b (rulings S-R2, S-R4): every Tip carries a 1 px edge, an inset ring so nothing moves, in
+   tipEdge (3.25 on bg and card) or, on the phone bar, tipBarEdge (3.25 on the bar). Each is the
+   fill itself wherever the fill already holds, so only Amber light shows a ring of its own. Hover
+   changes the fill alone (tipHover), never a filter, so the edge holds. */
+.studio[data-style='stage'] .tip-bar__button {
+  --tip-edge: var(--studio-tipBarEdge);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .studio[data-style='stage']
     :is(.studio-tip .composer-submit, .tip-bar__button):hover {
-    background: var(--studio-acc);
-    box-shadow: none;
-    filter: brightness(1.08);
+    background: var(--studio-tipHover);
+    box-shadow: inset 0 0 0 1px var(--tip-edge, var(--studio-tipEdge));
+    filter: none;
     transform: none;
   }
 }
 
 .studio[data-style='stage']
   :is(.studio-tip .composer-submit, .tip-bar__button):active {
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px var(--tip-edge, var(--studio-tipEdge));
   transform: scale(0.97);
 }
 
@@ -986,7 +994,7 @@
   }
 }
 
-/* Reduced motion (§4.5): no scale; colours and filters may still fade. */
+/* Reduced motion (§4.5): no scale; colours may still fade. */
 @media (prefers-reduced-motion: reduce) {
   .studio[data-style='stage']
     :is(
@@ -1005,8 +1013,7 @@
     ) {
     transition:
       background-color 180ms var(--ease),
-      border-color 180ms var(--ease),
-      filter 180ms var(--ease);
+      border-color 180ms var(--ease);
   }
 }
 
