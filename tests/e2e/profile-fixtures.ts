@@ -326,6 +326,13 @@ export async function studioFixtures() {
     ...STYLE_IDS.map((style) =>
       studioPage(`style${style}nolinks`, styleDocument(style), { links: [] }),
     ),
+    // Each styled page in light and in dark: /@style<id>light, /@style<id>dark (Task 5b: the closed
+    // card in both modes).
+    ...STYLE_IDS.filter((style) => style !== 'classic').flatMap((style) =>
+      (['light', 'dark'] as const).map((mode) =>
+        studioPage(`style${style}${mode}`, styleDocument(style, { mode })),
+      ),
+    ),
     // Creator and Professional in every link case (addendum §9.3), and with no photo and no bio
     // (Review Focus 5): /@<style>links<case>, /@<style>nophoto.
     ...(['creator', 'professional'] as const).flatMap((style) => [

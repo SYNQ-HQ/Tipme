@@ -741,18 +741,83 @@ export function studioTipHover(fill: Hex, label: Hex, k: number): Hex {
   return at(near);
 }
 
-/** Each Tip's hover brightness (addendum §7.1, §7.2). */
+/**
+ * Each Tip's hover brightness (addendum §7.1, §7.2; the canvas nine's own CSS, which drew it as a
+ * filter until Task 5b).
+ */
 export const STUDIO_TIP_HOVER = {
+  clear: 1.06,
+  journal: 1.08,
+  stage: 1.08,
+  linen: 1.06,
+  horizon: 1.08,
   creator: 1.06,
   professional: { light: 1.08, dark: 0.94 },
 } as const;
 
+/** The pressed Tip's brightness, where a style darkens it on press (their CSS before Task 5b). */
+export const STUDIO_TIP_PRESS = {
+  clear: 0.94,
+  journal: 0.92,
+  linen: 0.95,
+  horizon: 0.9,
+} as const;
+
 /**
- * The target a pill-shaped Tip's 1 px edge is computed to (rulings S-R2, S-R4): 3:1 plus a margin
- * for antialiasing on the pill's curved ends, where the boards measured 2.91 drawn on an edge
- * computed at 3.01. Professional's "Send a tip" pill and its sticky pill (addendum §6.5).
+ * Sprint's hover was the button at 88% opacity over the page, which faded its edge and label with
+ * the fill. It is now that fill alone: the accent mixed into bg at 88% (`studioTipMix`).
  */
-export const STUDIO_PILL_EDGE_MIN = 3.25;
+export const STUDIO_SPRINT_HOVER_MIX = 0.88;
+
+/**
+ * A Tip's fill mixed into `ground` at `p` (sRGB, as opacity over it), wherever the label keeps 4.5
+ * on it, else the mix nearest `p` that does (between 1, the proven fill, and `p`).
+ */
+export function studioTipMix(
+  fill: Hex,
+  label: Hex,
+  ground: Hex,
+  p: number,
+): Hex {
+  const at = (x: number) => blend(fill, x, ground);
+  if (contrastRatio(label, at(p)) >= 4.5) return at(p);
+  let near = 1;
+  let far = p;
+  for (let i = 0; i < 20; i += 1) {
+    const mid = (near + far) / 2;
+    if (contrastRatio(label, at(mid)) >= 4.5) near = mid;
+    else far = mid;
+  }
+  return at(near);
+}
+
+/**
+ * The target every Tip's 1 px edge is computed to (rulings S-R2, S-R4, Task 5b): 3:1 plus a margin
+ * for antialiasing on curved ends, where the boards measured 2.91 drawn on an edge computed at
+ * 3.01. First Professional's pill; since Task 5b every Tip control in every style but Classic.
+ */
+export const STUDIO_TIP_EDGE_MIN = 3.25;
+/** The same target under its first name (Professional's pill, addendum §6.5). */
+export const STUDIO_PILL_EDGE_MIN = STUDIO_TIP_EDGE_MIN;
+
+/**
+ * Horizon's "Send a tip" over a photo sits in the scrim's lowest 45%, where it is at least 62%
+ * black (horizon.css). The brightest pixel beside it is the photo's brightest glint, white, through
+ * that 62% (#616161); the darkest a black photo. Its edge is proven against both ends (Task 5b).
+ */
+export const STUDIO_HORIZON_SCRIM_MIN = 0.62;
+const SCRIM_ENDS = [
+  blend('#000000', STUDIO_HORIZON_SCRIM_MIN, '#ffffff'),
+  '#000000',
+] as const;
+
+/** The styles whose phone bar is solid bg (no 85% glass): their sticky Tip sits on bg. */
+const SOLID_BAR: readonly StudioStyleId[] = [
+  'journal',
+  'signboard',
+  'sprint',
+  'professional',
+];
 
 /**
  * The phone's sticky bar (§6.5): `bar` is the page's bg at 85% (`d9`) over whatever scrolls under
@@ -763,12 +828,101 @@ const BAR_ALPHA = 217 / 255;
 const barEnds = (bg: Hex) =>
   [blend(bg, BAR_ALPHA, '#ffffff'), blend(bg, BAR_ALPHA, '#000000')] as const;
 
+/**
+ * The canvas nine's Tip edges (Task 5b), each an `inset 0 0 0 1px` ring in its style's CSS: the
+ * token, the surfaces it is proven on, and the way it moves to reach 3.25 (away from the page;
+ * lighter on the photo's scrim in either mode). The in-page Tip sits on bg or card; the sticky Tip
+ * on the bar (85% glass over anything, or solid bg); Horizon's "Send a tip" also on the scrim.
+ * Tiles' in-tile Tip is accLabel on the acc tile and Signboard's edge is its 2 px ink border, so
+ * neither needs a token; Creator and Professional keep their own (`deepEdge`, `tipEdge`). The
+ * closed card's acc-filled "Claim your username" draws `tipEdge` too (Creator gets one for it).
+ */
+type TipEdgeSpec = {
+  token: 'tipEdge' | 'tipBarEdge' | 'tipPhotoEdge';
+  grounds: readonly (readonly [string, Hex])[];
+  away: 'light' | 'dark';
+};
+function tipEdgeSpecs(
+  style: StudioStyleId,
+  n: StudioNeutrals,
+  mode: 'light' | 'dark',
+): TipEdgeSpec[] {
+  if (['classic', 'signboard', 'professional'].includes(style)) return [];
+  const specs: TipEdgeSpec[] = [];
+  if (style !== 'tiles')
+    specs.push({
+      token: 'tipEdge',
+      grounds: [
+        ['bg', n.bg],
+        ['card', n.card],
+      ],
+      away: mode,
+    });
+  // Creator's Tip draws deepEdge; its tipEdge is the edge of the one acc-filled control beside it,
+  // the closed card's "Claim your username" (Task 5b C.7), on bg or card.
+  if (style === 'creator') return specs;
+  specs.push({
+    token: 'tipBarEdge',
+    grounds: SOLID_BAR.includes(style)
+      ? [['bg', n.bg]]
+      : barEnds(n.bg).map(
+          (bar, i) =>
+            [`bar over ${i === 0 ? '#ffffff' : '#000000'}`, bar] as const,
+        ),
+    away: mode,
+  });
+  if (style === 'horizon')
+    specs.push({
+      token: 'tipPhotoEdge',
+      grounds: SCRIM_ENDS.map((s) => [`scrim at ${s}`, s] as const),
+      away: 'dark',
+    });
+  return specs;
+}
+const tipEdgeOf = (fill: Hex, spec: TipEdgeSpec) =>
+  studioTipEdge(
+    fill,
+    spec.grounds.map(([, g]) => g),
+    spec.away,
+    STUDIO_TIP_EDGE_MIN,
+  );
+const EDGE_PAIR_NAME: Record<TipEdgeSpec['token'], string> = {
+  tipEdge: 'Tip edge (tipEdge)',
+  tipBarEdge: 'sticky Tip edge (tipBarEdge)',
+  tipPhotoEdge: 'on-photo Tip edge (tipPhotoEdge)',
+};
+
+const NINE_HOVER: Partial<Record<StudioStyleId, number>> = {
+  clear: STUDIO_TIP_HOVER.clear,
+  journal: STUDIO_TIP_HOVER.journal,
+  stage: STUDIO_TIP_HOVER.stage,
+  linen: STUDIO_TIP_HOVER.linen,
+  horizon: STUDIO_TIP_HOVER.horizon,
+};
+const NINE_PRESS: Partial<Record<StudioStyleId, number>> = STUDIO_TIP_PRESS;
+
+/** The hovered and pressed fills of the canvas nine's Tips (Task 5b): tokens, never a filter. */
+function tipStateFills(
+  style: StudioStyleId,
+  a: StudioAccentValues,
+  n: StudioNeutrals,
+): { tipHover?: Hex; tipActive?: Hex } {
+  const out: { tipHover?: Hex; tipActive?: Hex } = {};
+  const hover = NINE_HOVER[style];
+  if (style === 'sprint')
+    out.tipHover = studioTipMix(a.fill, a.label, n.bg, STUDIO_SPRINT_HOVER_MIX);
+  else if (hover) out.tipHover = studioTipHover(a.fill, a.label, hover);
+  const press = NINE_PRESS[style];
+  if (press) out.tipActive = studioTipHover(a.fill, a.label, press);
+  return out;
+}
+
 export interface StudioContrastPair {
   name: string;
   fg: Hex;
   bg: Hex;
-  /** 4.5 text, 3 non-text UI (§4.2); 3.25 a pill's edge (STUDIO_PILL_EDGE_MIN). */
-  min: 3 | typeof STUDIO_PILL_EDGE_MIN | 4.5;
+  /** 4.5 text, 3 non-text UI (§4.2); 3.25 a Tip's edge (STUDIO_TIP_EDGE_MIN). */
+  min: 3 | typeof STUDIO_TIP_EDGE_MIN | 4.5;
 }
 
 /**
@@ -863,6 +1017,15 @@ export function studioContrastPairs(
       chipBorder(n.ink as Hex);
       add('selected chip (bg) on ink', n.bg, n.ink as Hex, 4.5);
       add('band text (accLabel) on acc', accLabel, acc, 4.5);
+      // Its Tip's edge is the 2 px ink border, in the page and on the solid bar (Task 5b).
+      add('Tip edge (ink) on bg', n.ink as Hex, n.bg, STUDIO_TIP_EDGE_MIN);
+      add('Tip edge (ink) on card', n.ink as Hex, n.card, STUDIO_TIP_EDGE_MIN);
+      add(
+        'sticky Tip edge (ink) on bg',
+        n.ink as Hex,
+        n.bg,
+        STUDIO_TIP_EDGE_MIN,
+      );
       break;
     case 'sprint':
       chipBorder(n.control as Hex);
@@ -883,6 +1046,13 @@ export function studioContrastPairs(
         tilesRing(accent),
         acc,
         3,
+      );
+      // The in-tile Tip (accLabel) against its tile, at the Tip edge target (Task 5b).
+      add(
+        'Tip edge (accLabel) on its tile (acc)',
+        accLabel,
+        acc,
+        STUDIO_TIP_EDGE_MIN,
       );
       break;
     case 'horizon':
@@ -932,20 +1102,26 @@ export function studioContrastPairs(
           );
         }
         // Ruling S-R2: the button's edge against the page, its weakest point (non-text, 3:1).
+        // Task 5b: at the Tip edge target, 3.25 (Amber light's drew exactly 3.00 at 3).
         add(
           'Tip edge (deepEdge) on bg',
-          studioTipEdge(deep.fill, n.bg, mode),
+          studioTipEdge(deep.fill, n.bg, mode, STUDIO_TIP_EDGE_MIN),
           n.bg,
-          3,
+          STUDIO_TIP_EDGE_MIN,
         );
         // The sticky bar's pill: its edge on the bar's two ends (over white, over black).
-        const barEdge = studioTipEdge(deep.fill, barEnds(n.bg), mode);
+        const barEdge = studioTipEdge(
+          deep.fill,
+          barEnds(n.bg),
+          mode,
+          STUDIO_TIP_EDGE_MIN,
+        );
         barEnds(n.bg).forEach((bar, i) =>
           add(
             `sticky Tip edge (deepBarEdge) on bar over ${i === 0 ? '#ffffff' : '#000000'}`,
             barEdge,
             bar,
-            3,
+            STUDIO_TIP_EDGE_MIN,
           ),
         );
       }
@@ -986,6 +1162,24 @@ export function studioContrastPairs(
       );
       break;
     }
+  }
+  // The canvas nine's Tip edges, and their hovered and pressed fills (Task 5b).
+  for (const spec of tipEdgeSpecs(style, n, mode)) {
+    const edge = tipEdgeOf(acc, spec);
+    for (const [name, g] of spec.grounds)
+      add(
+        `${EDGE_PAIR_NAME[spec.token]} on ${name}`,
+        edge,
+        g,
+        STUDIO_TIP_EDGE_MIN,
+      );
+  }
+  if (style !== 'professional') {
+    const { tipHover, tipActive } = tipStateFills(style, accent, n);
+    if (tipHover)
+      add('accLabel on tipHover (Tip hover)', accLabel, tipHover, 4.5);
+    if (tipActive)
+      add('accLabel on tipActive (Tip pressed)', accLabel, tipActive, 4.5);
   }
   return pairs;
 }
@@ -1029,8 +1223,13 @@ export function studioTokens(
       t.deep = deep.fill;
       t.deepEnd = sheenEnd(deep.fill);
       t.deepLabel = deep.label;
-      t.deepEdge = studioTipEdge(deep.fill, n.bg, mode);
-      t.deepBarEdge = studioTipEdge(deep.fill, barEnds(n.bg), mode);
+      t.deepEdge = studioTipEdge(deep.fill, n.bg, mode, STUDIO_TIP_EDGE_MIN);
+      t.deepBarEdge = studioTipEdge(
+        deep.fill,
+        barEnds(n.bg),
+        mode,
+        STUDIO_TIP_EDGE_MIN,
+      );
       // The hover's fills (addendum §7.1: brightness 1.06), drawn in place of a filter so the edge
       // keeps its colour.
       t.deepHover = studioTipHover(
@@ -1055,6 +1254,10 @@ export function studioTokens(
         STUDIO_TIP_HOVER.professional[mode],
       );
     }
+    // The canvas nine's Tip edges and hovered and pressed fills (Task 5b; Classic has none).
+    for (const spec of tipEdgeSpecs(style, n, mode))
+      t[spec.token] = tipEdgeOf(a.fill, spec);
+    if (style !== 'professional') Object.assign(t, tipStateFills(style, a, n));
     return t;
   };
   return { light: forMode('light'), dark: forMode('dark') };
