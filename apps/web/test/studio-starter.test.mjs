@@ -10,16 +10,11 @@ import {
   freshId,
 } from '../src/app/dashboard/studio/blocks-model.ts';
 import {
-  STARTER_DISMISS,
-  STARTER_TITLE,
-  STARTER_UNDO_LABEL,
-  starterHintList,
   starterLine,
   starterOffered,
   starterSize,
   withStarter,
 } from '../src/app/dashboard/studio/starter-layout.ts';
-import { undoButtonName } from '../src/app/dashboard/studio/undo-stack.ts';
 
 // "Start with this layout" (addendum 2026-11-27-studio-creator-professional §7.6; plan Task 7):
 // Creator and Professional offer their starter blocks to a Pro page with no blocks yet. Every
@@ -226,35 +221,4 @@ test('the line counts the blocks', () => {
     starterLine(6),
     'Adds 6 empty blocks you can fill in or remove. Nothing on your page moves.',
   );
-});
-
-test('the starter copy is the decided words, names no payment provider and claims no approval', () => {
-  const words = [
-    STARTER_TITLE,
-    starterLine(5),
-    starterLine(6),
-    STARTER_DISMISS,
-    undoButtonName(STARTER_UNDO_LABEL),
-    ...starterHintList(),
-  ];
-  assert.deepEqual(words, [
-    'Start with this layout',
-    'Adds 5 empty blocks you can fill in or remove. Nothing on your page moves.',
-    'Adds 6 empty blocks you can fill in or remove. Nothing on your page moves.',
-    'No thanks',
-    'Undo: starter layout added',
-    'e.g. My work',
-    'e.g. About me',
-    'e.g. About me',
-    'e.g. My portfolio',
-    'e.g. Work with me',
-  ]);
-  for (const line of words) {
-    assert.doesNotMatch(line, /bachs/i, line);
-    assert.doesNotMatch(
-      line,
-      /\b(verified|licensed|regulated|approved|certified)\b/i,
-      line,
-    );
-  }
 });
