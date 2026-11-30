@@ -2974,7 +2974,8 @@ test("every site's row words fit one line of a Professional row at 320", async (
   for (const f of fits) {
     expect(f.lines, f.w).toBe(1);
     expect(f.fits, f.w).toBe(true);
-    // The margin stands in for Linux on a Mac; on Linux the line count above is the measure.
+    // The margin stands in for Linux on a Mac; on Linux the line count above is the measure. Linux
+    // headroom is thin: "Support me on Patreon" has about 7 px (4%) to spare in 178 (CI, 29 Nov).
     if (process.platform === 'darwin')
       expect(f.spare, f.w).toBeGreaterThanOrEqual(0);
   }

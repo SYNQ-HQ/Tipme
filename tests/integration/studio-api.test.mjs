@@ -771,7 +771,7 @@ test("Free can't switch to Creator or Professional (403) or publish either (422 
     await setPlan(profileId, 'free');
     const refused = await json(await publish(cookie, saved.rev));
     assert.equal(refused.status, 422, style);
-    assert.equal(refused.body.error.code, 'STUDIO_DESIGN_CHECK_FAILED');
+    assert.equal(refused.body.error.code, 'STUDIO_DESIGN_CHECK_FAILED', style);
     assert.deepEqual(
       refused.body.error.issues.map((i) => i.rule),
       ['pro-only'],

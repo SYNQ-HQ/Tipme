@@ -42,12 +42,16 @@ test('the probe passes a page whose blocks stack and whose text wraps across the
          </div></div>
          <div class="studio-blocks">
            <section class="studio-block" data-kind="services"><span style="display:inline-block;width:98px">W W WWWW</span></section>
-         </div>`,
+         </div>
+         <div style="width:1000px;max-width:100%"><div class="studio-blocks">
+           <section class="studio-block" data-kind="text" style="width:300px;max-width:100%"><p>${'W'.repeat(17)} a ${'W'.repeat(17)} b ${'W'.repeat(17)}</p></section>
+         </div></div>`,
         // A display name set tight, one huge word to a line: the words fill the column, so it is
         // not a one-word column, and its lines' glyph boxes touching is not text over text. Nor is
         // a long word filling its section's column (fast-check seed 1899664508, an event note), or a
         // long word wrapping in a box under half its room (seed -602735424, a photo caption), or a
-        // service's short detail in its narrow cell (a services sub, Task 5 run 30 Nov).
+        // service's short detail in its narrow cell (a services sub, Task 5 run 30 Nov), or a text
+        // block's long words two to a line in a 300 px box under half its room (the 200 px rule).
         '.studio-name { font-size: 48px; line-height: 0.9; margin: 0; }',
       ),
     );

@@ -302,7 +302,8 @@ export async function geometryProblems(
       // only, five words or more: a name whose long words each fill a line is not this, nor a short
       // detail in a list's narrow cell, a caption or a note (fast-check found each). Nor is a long
       // word filling a column as wide as the blocks get: the fault is a column under 200 px and
-      // under half the room its section is given.
+      // under half the room its section is given. Not watched, so not covered: events, services,
+      // captions and links; quotes under five words; a paragraph with inline markup.
       for (const el of new Set(runs.map((run) => run.el))) {
         if (
           !el.closest(
@@ -328,7 +329,8 @@ export async function geometryProblems(
           room = room.parentElement ?? studio;
         const section = room.getBoundingClientRect().width;
         // Narrow outright, too: a word or two a line in a box 440 wide is a long word wrapping
-        // (fast-check seed -602735424, a photo caption in Classic at 1024), not a column.
+        // (fast-check seed -602735424, a photo caption in Classic at 1024), not a column. This can
+        // hide a real min-content column whose widest word (a long link) is over 200 px.
         if (
           lines >= 0.6 * words.length &&
           box.width < section / 2 &&
