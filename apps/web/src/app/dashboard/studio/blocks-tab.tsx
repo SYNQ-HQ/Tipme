@@ -49,6 +49,8 @@ import {
   type FixField,
 } from './blocks-model';
 import { ICONS, ProPill } from './segmented';
+import { StarterCard, useDoublePressGuard } from './starter-card';
+import type { Starter } from './style-tab';
 
 /** Studio photos are kept whole, up to 2400 px (the API's master), so shrinking starts there. */
 const STUDIO_SHRINK_MAX = 2400;
@@ -86,6 +88,8 @@ export function BlocksTab({
   upload,
   links,
   target,
+  starter,
+  hints,
 }: {
   draft: StudioDocument;
   plan: 'free' | 'pro';
@@ -96,9 +100,14 @@ export function BlocksTab({
   /** The number of saved profile links (the "Your links" row shows only with some). */
   links: number;
   target: BlocksTarget | null;
+  /** "Start with this layout", when the editor offers it (addendum §7.6). */
+  starter?: Starter | null;
+  /** The starter headings' placeholder hints, by block id (never saved). */
+  hints: Record<string, string>;
 }) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
+  const guard = useDoublePressGuard();
   const [openBlock, setOpenBlock] = useState<string | null>(null);
   const [said, setSaid] = useState('');
   const [confirm, setConfirm] = useState<StudioBlock | null>(null);
@@ -203,7 +212,11 @@ export function BlocksTab({
   };
 
   return (
-    <div ref={root} className="pst-blocks">
+    <div
+      ref={root}
+      className="pst-blocks"
+      onClickCapture={guard.onClickCapture}
+    >
       <div className="pst-section__head">
         <h2>Blocks</h2>
         <span>
@@ -242,7 +255,25 @@ export function BlocksTab({
         ))}
       </ul>
       {total === 0 ? (
-        <p className="pst-note">No blocks yet. Add one below.</p>
+        <>
+          <p className="pst-note">No blocks yet. Add one below.</p>
+          {starter && (
+            <StarterCard
+              style={starter.style}
+              onStart={() => {
+                guard.arm();
+                // Focus goes to the first new block once it is drawn.
+                focusNext.current = '.pst-block-list [data-block-handle]';
+                starter.onStart();
+              }}
+              onDismiss={() => {
+                guard.arm();
+                focusNext.current = '[data-add-block]';
+                starter.onDismiss();
+              }}
+            />
+          )}
+        </>
       ) : (
         <ol className="pst-block-list" aria-label="Your blocks">
           {draft.blocks.map((block, index) => (
@@ -326,6 +357,7 @@ export function BlocksTab({
                     images={images}
                     savePhoto={savePhoto}
                     photoReason={photoReason}
+                    placeholder={hints[block.id]}
                     onChange={(next) =>
                       update((doc) => updateBlock(doc, block.id, () => next))
                     }

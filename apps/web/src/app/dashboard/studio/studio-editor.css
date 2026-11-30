@@ -2107,6 +2107,41 @@
   font: 600 14px / 20px var(--font-interface);
 }
 
+/*
+ * "Start with this layout" (starter-card.tsx; addendum §7.6): under the style cards and in the
+ * Blocks tab's empty state. A real border (not a shadow), so forced colours keep its edge. No
+ * motion of its own; the buttons are the shared 48 px ones.
+ */
+.pst-starter {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--surface-base);
+}
+
+.pst-starter__line {
+  margin: 0;
+  color: var(--text-primary);
+  font: 500 14px / 20px var(--font-interface);
+  overflow-wrap: anywhere;
+}
+
+.pst-starter__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.pst-starter__actions .tm-button {
+  max-width: 100%;
+  white-space: normal;
+}
+
 /* The block forms (block-forms.tsx). */
 .pst-input {
   display: grid;
@@ -2129,6 +2164,13 @@
   background: var(--surface-base);
   color: inherit;
   font: inherit;
+}
+
+/* A starter heading's hint: the secondary text colour, which reads at 4.5:1 on the field. */
+.pst-input input::placeholder,
+.pst-input textarea::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
 }
 
 .pst-count,

@@ -46,6 +46,8 @@ export interface BlockFormProps<B extends StudioBlock> {
   savePhoto: SavePhoto;
   /** Room for more photos on the page (24), or why not. */
   photoReason: string | null;
+  /** A starter heading's hint ("e.g. My work"), shown while it is empty and never saved. */
+  placeholder?: string | undefined;
 }
 
 export const PHOTO_LIMITS =
@@ -84,12 +86,14 @@ export function WordsField({
   paragraph = false,
   field,
   hint,
+  placeholder,
   onChange,
 }: {
   label: string;
   value: string;
   max: number;
   paragraph?: boolean;
+  placeholder?: string | undefined;
   /** The design check's fixes find a field by this (`data-field`). */
   field?: string;
   hint?: string;
@@ -114,6 +118,7 @@ export function WordsField({
     maxLength: max,
     'aria-describedby': `${id}-count${hint ? ` ${id}-hint` : ''}`,
     'data-field': field,
+    placeholder,
     onChange: (e: { target: { value: string } }) => type(e.target.value),
   };
   return (
@@ -162,7 +167,11 @@ const without = <T extends object>(o: T, key: keyof T): T => {
   return copy;
 };
 
-function TextForm({ block, onChange }: BlockFormProps<Block<'text'>>) {
+function TextForm({
+  block,
+  onChange,
+  placeholder,
+}: BlockFormProps<Block<'text'>>) {
   const max = block.variant === 'heading' ? L.headingText : L.paragraphText;
   return (
     <>
@@ -181,6 +190,7 @@ function TextForm({ block, onChange }: BlockFormProps<Block<'text'>>) {
         max={max}
         paragraph={block.variant === 'paragraph'}
         field="text"
+        placeholder={placeholder}
         hint={
           block.variant === 'paragraph'
             ? 'Leave a blank line between paragraphs (up to 4).'

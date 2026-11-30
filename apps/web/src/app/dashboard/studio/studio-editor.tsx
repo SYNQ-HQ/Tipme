@@ -37,7 +37,8 @@ import {
   type PublishFailure,
 } from './studio-editor-model';
 import { StudioPreview, type PreviewDevice } from './studio-preview';
-import { StyleTab } from './style-tab';
+import { StyleTab, type Starter } from './style-tab';
+import { starterOffered } from './starter-layout';
 import { accentHeading, styleSummary } from './style-tab-model';
 import { useStudioDraft } from './use-studio-draft';
 import { undoButtonName } from './undo-stack';
@@ -159,6 +160,8 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
   // The last cover type the person chose, outside the document: browsing styles that lack it
   // (Signboard, Sprint) shows Your cover, and the next style that offers it gets it back.
   const [coverChoice, setCoverChoice] = useState(initial.draft.cover);
+  /** "No thanks" on the starter offer: React state, so it lasts until the editor opens again. */
+  const [starterDismissed, setStarterDismissed] = useState(false);
   const refs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   // The publish gate (§12.1): the dialog, a publish on its way, and the last try's failure.
   const publishRef = useRef<HTMLButtonElement>(null);
@@ -322,6 +325,16 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
     event.preventDefault();
     open(TABS[to]!.key);
   };
+
+  // "Start with this layout" (addendum §7.6): Creator or Professional, no blocks, Pro, editable.
+  const starter: Starter | null =
+    !readOnly && !starterDismissed && starterOffered(draft, plan)
+      ? {
+          style: draft.style,
+          onStart: studio.startLayout,
+          onDismiss: () => setStarterDismissed(true),
+        }
+      : null;
 
   const style = STUDIO_STYLES[draft.style];
   // On Free, a Pro style (a preview, or one a lapsed draft holds) carries a PRO tag above the
@@ -603,6 +616,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
                     onChange={studio.change}
                     onBlocks={() => open('blocks')}
                     readOnly={readOnly}
+                    starter={starter}
                   />
                 ) : t.key === 'blocks' ? (
                   <BlocksTab
@@ -614,6 +628,8 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
                     upload={studio.upload}
                     links={studio.context.profile.links}
                     target={target}
+                    starter={starter}
+                    hints={studio.starterHints}
                   />
                 ) : (
                   <CheckPanel

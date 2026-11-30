@@ -11,6 +11,8 @@ import {
   type StudioIssue,
 } from '@tipme/contracts';
 import { apiFetch } from '@/lib/session-client';
+import { freshId } from './blocks-model';
+import { STARTER_UNDO_LABEL, withStarter } from './starter-layout';
 import {
   checkShown,
   previewsPro,
@@ -79,6 +81,18 @@ export interface StudioDraft {
   /** A change made from the latest draft (an edit that lands after an upload or a moment's wait). */
   update(fn: (doc: StudioDocument) => StudioDocument): void;
   fix(issue: StudioIssue, fixId: string): void;
+  /**
+   * "Start with this layout" (addendum §7.6): appends the style's empty starter blocks to the
+   * latest draft as one undo step ("starter layout added") and saves like any change. Does nothing
+   * unless the latest draft is offered it (Creator or Professional, no blocks, Pro), so a second
+   * press, or one landing after the first, adds nothing.
+   */
+  startLayout(): void;
+  /**
+   * The starter headings' placeholder hints, by block id, for this session only: never saved, and
+   * gone on reload, when the blocks are simply empty (ruling P5).
+   */
+  starterHints: Record<string, string>;
   /**
    * Uploads a photo (`POST /v1/me/studio/images`): the id of the new image, or the API's error
    * code. It isn't on the page until a block or row uses it.
@@ -165,6 +179,7 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
   const stack = useRef(createUndoStack());
   const [undoLabel, setUndoLabel] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [starterHints, setStarterHints] = useState<Record<string, string>>({});
   /**
    * Set by an undo until a save that includes it is answered: a 403 STUDIO_PRO_REQUIRED for that
    * save is the undo refused (R4), not the read-only kind. A fresh object per undo.
@@ -309,13 +324,15 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
     timer.current = setTimeout(() => void send(), SAVE_AFTER_MS);
   }, [send]);
 
-  const change = useCallback(
-    (next: StudioDocument) => {
+  /** A change to the draft; `label` names its undo step when the usual words don't fit. */
+  const apply = useCallback(
+    (next: StudioDocument, label?: string) => {
       if (blocked.current || discarding.current) return;
       setNotice(null);
       latest.current = next;
       setDraft(next);
-      const step = describeChange(base.current, next);
+      const described = describeChange(base.current, next);
+      const step = described && label ? { label } : described;
       if (isPreview(next)) {
         // Kept in memory: no step, and nothing new to save (a save already waiting for the pause
         // still sends the draft before the preview). Undo takes back the whole preview, edits
@@ -325,13 +342,32 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
         return;
       }
       markPreviewing(false);
-      if (step) stack.current.push(base.current, step.label, step.field);
+      if (step)
+        stack.current.push(
+          base.current,
+          step.label,
+          'field' in step ? step.field : undefined,
+        );
       base.current = next;
       setUndoLabel(stack.current.peek()?.label ?? null);
       schedule();
     },
     [isPreview, markPreviewing, schedule],
   );
+
+  const change = useCallback((next: StudioDocument) => apply(next), [apply]);
+
+  const startLayout = useCallback(() => {
+    if (blocked.current || discarding.current) return;
+    // From the latest draft and plan, never what was last drawn: a second press sees the blocks.
+    const from = latest.current;
+    const made = withStarter(from, planNow.current, (taken) =>
+      freshId(from, taken),
+    );
+    if (!made) return;
+    setStarterHints((hints) => ({ ...hints, ...made.hints }));
+    apply(made.doc, STARTER_UNDO_LABEL);
+  }, [apply]);
 
   const update = useCallback(
     (fn: (doc: StudioDocument) => StudioDocument) => {
@@ -524,6 +560,8 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
     change,
     update,
     fix,
+    startLayout,
+    starterHints,
     retry: () => void send(),
     reload,
     undo,
