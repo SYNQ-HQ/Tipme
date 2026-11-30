@@ -5,6 +5,8 @@ import {
   MIN_ZOOM,
   clampView,
   cropRect,
+  followView,
+  frameRect,
   imagePlacement,
   initialView,
   outputSize,
@@ -143,4 +145,57 @@ test('the saved image is the crop, never larger than the size the server keeps',
   });
   const cover = outputSize({ width: 4000, height: 4000 / COVER }, 2240);
   assert.deepEqual(cover, { width: 2240, height: 600 });
+});
+
+// Phone cover framing (addendum 28 Nov 2026, A6): the "On phones" frame (4:5) follows the wide one
+// until it is moved, and each frame is sent as fractions of the picture.
+const PHONE = 4 / 5;
+
+test('the phone frame follows the wide frame: the same centre, zoom 1, kept inside the picture', () => {
+  const size = { width: 3200, height: 2400 };
+  // At zoom 1 the 4:5 crop is 1920 wide, so its centre can go from 0.3 to 0.7 across.
+  assert.deepEqual(followView({ x: 0.7, y: 0.5, zoom: 2 }, size), {
+    x: 0.7,
+    y: 0.5,
+    zoom: 1,
+  });
+  assert.deepEqual(followView({ x: 0.95, y: 0.1, zoom: 3 }, size), {
+    x: 0.7,
+    y: 0.5,
+    zoom: 1,
+  });
+  // A tall picture: the 4:5 crop at zoom 1 is the full width, and moves only up and down.
+  const tall = { width: 1000, height: 2000 };
+  const followed = followView({ x: 0.2, y: 0.1, zoom: 1 }, tall);
+  assert.equal(followed.x, 0.5);
+  assert.ok(Math.abs(followed.y - 0.3125) < 1e-9, `${followed.y}`);
+  for (const view of [
+    { x: 0.5, y: 0.5, zoom: 1 },
+    { x: 0, y: 1, zoom: 4 },
+    { x: Number.NaN, y: 0.5, zoom: 2 },
+  ]) {
+    const rect = cropRect(size, PHONE, followView(view, size));
+    assert.ok(rect.x >= -1e-9 && rect.y >= -1e-9);
+    assert.ok(rect.x + rect.width <= size.width + 1e-9);
+    assert.ok(rect.y + rect.height <= size.height + 1e-9);
+  }
+});
+
+test('a frame is its crop as fractions of the picture', () => {
+  const size = { width: 4000, height: 3000 };
+  assert.deepEqual(frameRect(size, SQUARE, initialView()), {
+    x: 0.125,
+    y: 0,
+    w: 0.75,
+    h: 1,
+  });
+  const r = frameRect(size, PHONE, { x: 0.3, y: 0.5, zoom: 2 });
+  assert.ok(Math.abs(r.w - 0.3) < 1e-9 && Math.abs(r.h - 0.5) < 1e-9);
+  assert.ok(Math.abs(r.x - 0.15) < 1e-9 && Math.abs(r.y - 0.25) < 1e-9);
+  assert.deepEqual(frameRect({ width: 0, height: 0 }, PHONE, initialView()), {
+    x: 0,
+    y: 0,
+    w: 0,
+    h: 0,
+  });
 });

@@ -73,6 +73,13 @@ export interface StudioDraft {
   context: MyStudio['context'];
   plan: MyStudio['plan'];
   photoAccent: MyStudio['photoAccent'];
+  /** How the uploaded cover's phone crop was made (the Style tab's framing nudge). */
+  coverFraming: MyStudio['coverFraming'];
+  /**
+   * Reads the server's facts again after the profile changed elsewhere (a cover framed in
+   * Settings): only `coverFraming` is taken, so nothing being edited here moves.
+   */
+  refreshCoverFraming(): Promise<void>;
   /** The editor's own check on every change; the server's once a save has checked this draft. */
   check: StudioCheckResult;
   /** The page's Studio photos, including ones uploaded in this editor (the preview draws these). */
@@ -138,6 +145,7 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
   /** `plan`, for the save loop (whether a Pro style is a preview, §12.4). */
   const planNow = useRef(initial.plan);
   const [photoAccent, setPhotoAccent] = useState(initial.photoAccent);
+  const [coverFraming, setCoverFraming] = useState(initial.coverFraming);
   const [images, setImages] = useState(initial.images);
   const imagesNow = useRef(initial.images);
   const [server, setServer] = useState<{
@@ -202,6 +210,7 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
     setPlan(studio.plan);
     planNow.current = studio.plan;
     setPhotoAccent(studio.photoAccent);
+    setCoverFraming(studio.coverFraming);
     imagesNow.current = studio.images;
     setImages(studio.images);
     setServer({ doc: JSON.stringify(studio.draft), check: studio.check });
@@ -538,6 +547,11 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
     return outcome;
   }, [adopt, send]);
 
+  const refreshCoverFraming = useCallback(async () => {
+    const result = await apiFetch<MyStudio>('/v1/me/studio');
+    if (result.ok) setCoverFraming(result.data.coverFraming);
+  }, []);
+
   const local = useMemo(() => checkDesign(draft, context), [draft, context]);
   return {
     draft,
@@ -554,6 +568,8 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
     context,
     plan,
     photoAccent,
+    coverFraming,
+    refreshCoverFraming,
     check: withRefusal(draft, checkShown(draft, local, server), refused),
     images,
     upload,

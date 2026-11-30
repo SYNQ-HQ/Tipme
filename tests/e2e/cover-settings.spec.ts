@@ -742,3 +742,104 @@ test('a Pro animation on a page that left Pro says it shows as a still picture',
     ),
   ).toBeVisible();
 });
+
+// Phone cover framing (addendum 28 Nov 2026, A3, A6): one Save sends the whole picture with both
+// frames. "Try again" sends exactly that again; an API from before framing (no `meta.framed`) gets
+// the band the person framed, at once.
+
+const sharpMeta = createRequire(resolve('apps/api/package.json'))('sharp') as (
+  input: Buffer,
+) => { metadata(): Promise<{ width?: number; height?: number }> };
+
+function coverPuts(page: Page) {
+  const sent: { url: string; body: Buffer }[] = [];
+  page.on('request', (request) => {
+    if (
+      new URL(request.url()).pathname === '/v1/me/cover' &&
+      request.method() === 'PUT'
+    )
+      sent.push({ url: request.url(), body: request.postDataBuffer()! });
+  });
+  return sent;
+}
+
+const widePicture = async () => ({
+  name: 'cover.jpg',
+  mimeType: 'image/jpeg',
+  buffer: await sharp({
+    create: {
+      width: 2400,
+      height: 1200,
+      channels: 3,
+      background: { r: 31, g: 77, b: 58 },
+    },
+  })
+    .jpeg()
+    .toBuffer(),
+});
+
+test('Try again resends the same picture and frames', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo);
+  await page.goto('/dashboard/settings');
+  const puts = coverPuts(page);
+  let failed = false;
+  await page.route('**/v1/me/cover?*', (route) => {
+    if (route.request().method() !== 'PUT' || failed) return route.fallback();
+    failed = true;
+    return route.fulfill({
+      status: 503,
+      json: { error: { code: 'INTERNAL_ERROR', message: 'x' } },
+    });
+  });
+  const card = page.locator('#cover');
+  await chooseAndSave(
+    page,
+    card,
+    'Upload a cover',
+    'cover',
+    await widePicture(),
+  );
+  await card.getByRole('button', { name: 'Try again' }).click();
+  await expect(
+    card.getByRole('status').getByText('Cover saved.'),
+  ).toBeVisible();
+  expect(puts).toHaveLength(2);
+  expect(puts[0]!.url).toMatch(/\?frames=1&wide=[\d.,]+&tall=[\d.,]+$/);
+  expect(puts[1]!.url).toBe(puts[0]!.url);
+  expect(puts[1]!.body.equals(puts[0]!.body)).toBe(true);
+});
+
+test('an API that ignores frames gets the band again', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo);
+  await page.goto('/dashboard/settings');
+  const puts = coverPuts(page);
+  // An older API: it stores whatever arrives and answers without meta.
+  await page.route('**/v1/me/cover?*', async (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback();
+    const answer = await route.fetch({
+      url: route.request().url().split('?')[0],
+    });
+    const { data } = await answer.json();
+    return route.fulfill({ status: 200, json: { data } });
+  });
+  const card = page.locator('#cover');
+  await chooseAndSave(
+    page,
+    card,
+    'Upload a cover',
+    'cover',
+    await widePicture(),
+  );
+  await expect(
+    card.getByRole('status').getByText('Cover saved.'),
+  ).toBeVisible();
+  expect(puts).toHaveLength(2);
+  expect(puts[0]!.url).toMatch(/\?frames=1&/);
+  expect(new URL(puts[1]!.url).search).toBe('');
+  const band = await sharpMeta(puts[1]!.body).metadata();
+  expect([band.width, band.height]).toEqual([2240, 600]);
+});

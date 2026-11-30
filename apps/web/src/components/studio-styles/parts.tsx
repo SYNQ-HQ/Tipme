@@ -7,6 +7,7 @@ import {
   STUDIO_IMAGE_ASPECT,
   COVER_SIZE,
   coverRenditionPath,
+  coverTallPath,
   embedUrl,
   linkHandle,
   linkRowWords,
@@ -102,11 +103,19 @@ function coverSizes(
   return '100vw';
 }
 
+/**
+ * The phone source of a photo-led style's cover (addendum 28 Nov 2026, A5): its tall crops, used
+ * only while the cover box is 4:5 or taller. The box is `STYLE_COVER[style].tall` high below
+ * 1024 px, so its shape depends on the width alone: 4:5 or taller up to ⌊0.8 × box⌋, where the crop
+ * is drawn ⌈0.8 × box⌉ wide (it fills the height and trims its sides on a narrower phone).
+ */
+type TallSource = { media: string; sizes: string; srcSet: string };
+
 function coverPhoto(
   cover: PublicProfile['cover'],
   style: StudioStyleId,
   size?: CoverSize,
-): { src: string; srcSet?: string; sizes?: string } | null {
+): { src: string; srcSet?: string; sizes?: string; tall?: TallSource } | null {
   if (cover?.kind !== 'photo') return null;
   // An uploaded cover (the API's, or the lab's stand-in): one 2240 × 600 file, and its renditions
   // when the API lists them; without them, the one file, as before.
@@ -116,6 +125,8 @@ function coverPhoto(
     const widths = cover.widths ?? [];
     if (widths.length === 0) return { src: at(cover.path) };
     const narrow = widths.filter((w) => w <= 1080).at(-1) ?? widths[0]!;
+    const box = STYLE_COVER[style]?.tall;
+    const tall = cover.tall ?? [];
     return {
       src: at(coverRenditionPath(cover.path, narrow)),
       srcSet: [
@@ -124,6 +135,17 @@ function coverPhoto(
       ].join(', '),
       // Drawn at the band's own shape: a tall crop shows it far wider than the screen.
       sizes: coverSizes(style, COVER_SIZE.width / COVER_SIZE.height),
+      ...(box && tall.length
+        ? {
+            tall: {
+              media: `(max-width: ${Math.floor(box * 0.8)}px)`,
+              sizes: `${Math.ceil(box * 0.8)}px`,
+              srcSet: tall
+                .map((w) => `${at(coverTallPath(cover.path, w))} ${w}w`)
+                .join(', '),
+            },
+          }
+        : {}),
     };
   }
   if (!LAB_COVER.test(cover.path)) return null;
@@ -141,13 +163,18 @@ function coverPhoto(
   };
 }
 
-/** The cover photo: the likely LCP, so eager and high priority; cropped by the style's CSS. */
+/**
+ * The cover photo: the likely LCP, so eager and high priority; cropped by the style's CSS. With
+ * tall crops (a photo-led style), a <picture> whose <source> serves them where the box is 4:5 or
+ * taller; the <img> inside is the same element as without, so it stays the LCP everywhere else.
+ * The <picture> is inline and unpositioned: the <img> still fills the cover box (frame.css).
+ */
 function CoverPhoto({
   photo,
 }: {
   photo: NonNullable<ReturnType<typeof coverPhoto>>;
 }) {
-  return (
+  const img = (
     // eslint-disable-next-line @next/next/no-img-element -- the cover's own file, already sized
     <img
       className="studio-cover__photo"
@@ -158,6 +185,18 @@ function CoverPhoto({
       fetchPriority="high"
       decoding="async"
     />
+  );
+  if (!photo.tall) return img;
+  return (
+    <picture>
+      <source
+        type="image/webp"
+        media={photo.tall.media}
+        sizes={photo.tall.sizes}
+        srcSet={photo.tall.srcSet}
+      />
+      {img}
+    </picture>
   );
 }
 

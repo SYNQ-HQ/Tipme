@@ -208,3 +208,33 @@ export function styleSummary(doc: StudioDocument, blockCount: number): string {
     `${blockCount} ${blockCount === 1 ? 'block' : 'blocks'}`,
   ].join(' · ');
 }
+
+/**
+ * The photo-led styles (parts.tsx `STYLE_COVER`; a unit test holds the two lists equal): their
+ * phone hero is a 4:5 box filled by the cover, so a framed phone crop shows there.
+ */
+export const PHOTO_LED_STYLES: readonly StudioStyleId[] = [
+  'stage',
+  'horizon',
+  'creator',
+  'professional',
+];
+
+/** The Style tab's one line when the cover's phone crop is the automatic one (addendum A6). */
+export const FRAMING_NUDGE = 'Add a phone framing for a sharper cover';
+
+/**
+ * Whether the Style tab asks for a phone framing: a photo-led style, Your cover, and an uploaded
+ * cover whose phone crop is the automatic one. Never for a framed cover, a design or no cover
+ * (`framing` null), and never on Gradient or Plain. Not a design-check notice: publish never waits.
+ */
+export function coverNeedsFraming(
+  doc: StudioDocument,
+  framing: 'framed' | 'automatic' | null,
+): boolean {
+  return (
+    PHOTO_LED_STYLES.includes(doc.style) &&
+    doc.cover === 'yours' &&
+    framing === 'automatic'
+  );
+}

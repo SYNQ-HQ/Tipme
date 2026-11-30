@@ -20,6 +20,7 @@ import { Button, EmptySlip, Skeleton, Slip } from '@tipme/ui';
 import { useRecipient } from '@/components/account/recipient-context';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { LoadFailed } from '@/components/dashboard/load-failed';
+import { useLiveEvents } from '@/components/live/live-provider';
 import { apiFetch } from '@/lib/session-client';
 import { BlocksTab, type BlocksTarget } from './blocks-tab';
 import { fixTarget } from './blocks-model';
@@ -149,10 +150,14 @@ const lagosToday = () =>
     new Date(),
   );
 
+/** A cover framed in Settings (another tab, or before coming back) refreshes the nudge. */
+const PROFILE_CHANGED = ['profile.changed'] as const;
+
 function StudioEditor({ initial }: { initial: MyStudio }) {
   const id = useId();
   const { profile } = useRecipient();
   const studio = useStudioDraft(initial);
+  useLiveEvents(PROFILE_CHANGED, studio.refreshCoverFraming);
   const wide = useMedia('(min-width: 1024px)');
   const [tab, setTab] = useState<Tab>('style');
   const [device, setDevice] = useState<PreviewDevice>('phone');
@@ -604,6 +609,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
                     cardsId={cardsId}
                     coverChoice={coverChoice}
                     onCoverChoice={setCoverChoice}
+                    coverFraming={studio.coverFraming}
                     {...(wide
                       ? {}
                       : {

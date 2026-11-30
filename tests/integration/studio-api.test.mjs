@@ -1524,3 +1524,34 @@ test('when Pro lapses, a published photo accent goes back to the style’s own a
   assert.equal(classic.document.accent, null);
   assert.deepEqual(classic.palette, studioTokens('classic', null));
 });
+
+// Phone cover framing (addendum 28 Nov 2026, A4, A6): the Style tab's framing nudge reads how the
+// uploaded cover's phone crop was made. Owner-only; never on the public page.
+test('MyStudio.coverFraming is null without a photo cover, automatic for an unframed one, framed after a framed upload', async () => {
+  const { cookie, handle } = await page();
+  assert.equal((await studio(cookie)).coverFraming, null, 'no cover');
+  await call(cookie, 'PUT', '/v1/me/cover-design', { design: 'danfo' });
+  assert.equal((await studio(cookie)).coverFraming, null, 'a design');
+  const picture = await sharp({
+    create: { width: 1600, height: 1200, channels: 3, background: '#3a79c2' },
+  })
+    .jpeg()
+    .toBuffer();
+  const send = (query = '') =>
+    fetch(`${stack.api}/v1/me/cover${query}`, {
+      method: 'PUT',
+      headers: { ...browserHeaders(cookie), 'content-type': 'image/jpeg' },
+      body: picture,
+    });
+  assert.equal((await send()).status, 200);
+  assert.equal((await studio(cookie)).coverFraming, 'automatic');
+  assert.equal(
+    (await send('?frames=1&wide=0,0.3214,1,0.3571&tall=0.2,0,0.6,1')).status,
+    200,
+  );
+  assert.equal((await studio(cookie)).coverFraming, 'framed');
+  const shown = JSON.stringify(await publicPage(handle));
+  assert.doesNotMatch(shown, /coverFraming|phone_?framed/i);
+  await call(cookie, 'DELETE', '/v1/me/cover');
+  assert.equal((await studio(cookie)).coverFraming, null, 'removed');
+});

@@ -1929,3 +1929,240 @@ test('the database refuses a tall crop at a wide width, and a wide copy at a tal
       `${shape} ${width}`,
     );
 });
+
+// Phone cover framing (addendum 28 Nov 2026, A3–A4): one upload, two framings. The whole picture
+// arrives with both regions in the query; both crops are cut from it, and the cover is marked
+// phone_framed. Without a query the upload is stored exactly as before.
+
+/** A 1600×1200 grainy JPEG: its 0.6-wide 4:5 region is 960×1200, so every tall width fits. */
+const wholePicture = () =>
+  sharp({
+    create: {
+      width: 1600,
+      height: 1200,
+      channels: 3,
+      background: { r: 90, g: 120, b: 180 },
+      noise: { type: 'gaussian', mean: 128, sigma: 30 },
+    },
+  })
+    .jpeg({ quality: 88 })
+    .toBuffer();
+const FRAMES_QUERY = 'frames=1&wide=0,0.3214,1,0.3571&tall=0.2,0,0.6,1';
+const framedUpload = (
+  cookie,
+  body,
+  query = FRAMES_QUERY,
+  type = 'image/jpeg',
+) =>
+  fetch(`${stack.api}/v1/me/cover?${query}`, {
+    method: 'PUT',
+    headers: { ...browserHeaders(cookie), 'content-type': type },
+    body,
+  });
+const phoneFramed = async (profileId) =>
+  (
+    await database.pool.query(
+      'SELECT phone_framed FROM profile_covers WHERE profile_id = $1',
+      [profileId],
+    )
+  ).rows[0]?.phone_framed;
+
+test('a framed upload stores the wide cover, the tall crops at 480, 720 and 960, and phone_framed', async () => {
+  const cookie = await livePage('+2348031290201', 'cover_framed');
+  const { profileId } = await userAndPage('cover_framed');
+  const response = await framedUpload(cookie, await wholePicture());
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.meta, { framed: true });
+  const { cover } = body.data;
+  assert.deepEqual(cover.widths, [640, 1080, 1600]);
+  assert.deepEqual(cover.tall, [480, 720, 960]);
+  const version = versionOf(cover.path);
+  assert.deepEqual(
+    (await renditionRows(profileId, 'tall')).map((r) => [r.width, r.version]),
+    [
+      [480, version],
+      [720, version],
+      [960, version],
+    ],
+  );
+  assert.equal(await phoneFramed(profileId), true);
+  const served = await fetch(`${stack.api}${tallPath(cover.path, 960)}`);
+  assert.equal(served.status, 200);
+  assert.equal(served.headers.get('content-type'), 'image/webp');
+  const meta = await sharp(Buffer.from(await served.arrayBuffer())).metadata();
+  assert.deepEqual([meta.format, meta.width, meta.height], ['webp', 960, 1200]);
+  assert.equal(meta.exif, undefined);
+  const wide = await sharp(
+    Buffer.from(await (await fetch(`${stack.api}${cover.path}`)).arrayBuffer()),
+  ).metadata();
+  assert.deepEqual([wide.width, wide.height], [2240, 600]);
+  assert.deepEqual(
+    (await publicPage('cover_framed')).cover.tall,
+    [480, 720, 960],
+  );
+});
+
+test('an upload without frames is stored as today, not framed', async () => {
+  const cookie = await livePage('+2348031290202', 'cover_unframed');
+  const { profileId } = await userAndPage('cover_unframed');
+  // Framed first, then a plain upload: the new cover is automatic again.
+  await framedUpload(cookie, await wholePicture());
+  assert.equal(await phoneFramed(profileId), true);
+  const response = await upload(cookie, await photo());
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.meta, undefined);
+  assert.deepEqual(body.data.cover.tall, [480]);
+  assert.equal(await phoneFramed(profileId), false);
+});
+
+test('a bad frame is refused with 400 VALIDATION_FAILED and stores nothing', async () => {
+  const cookie = await livePage('+2348031290203', 'cover_badframe');
+  const { profileId } = await userAndPage('cover_badframe');
+  const first = (await (await upload(cookie, await photo())).json()).data.cover;
+  const picture = await wholePicture();
+  for (const query of [
+    // The whole 4:3 picture as the phone frame: 1.33, not 0.8.
+    'frames=1&wide=0,0.3214,1,0.3571&tall=0,0,1,1',
+    // A 2:1 wide frame.
+    'frames=1&wide=0,0,1,0.6667&tall=0.2,0,0.6,1',
+    // Two of three, past the edge, not numbers.
+    'frames=1&wide=0,0.3214,1,0.3571',
+    'frames=1&wide=0,0.3214,1.01,0.3571&tall=0.2,0,0.6,1',
+    'frames=1&wide=NaN,0.3214,1,0.3571&tall=0.2,0,0.6,1',
+    'frames=1&wide=0,0.3214,1,0.3571&tall=0.2,0,0.6,1&tall=0.2,0,0.6,1',
+  ]) {
+    const response = await framedUpload(cookie, picture, query);
+    assert.equal(response.status, 400, query);
+    assert.equal((await response.json()).error.code, 'VALIDATION_FAILED');
+  }
+  assert.equal((await myPage(cookie)).cover.path, first.path);
+  assert.deepEqual(
+    (await renditionRows(profileId, 'tall')).map((r) => r.version),
+    [versionOf(first.path)],
+  );
+  assert.equal(await phoneFramed(profileId), false);
+});
+
+test('the framed upload has the upload limits of any upload', async () => {
+  const cookie = await livePage('+2348031290204', 'cover_framed_bad');
+  const svg = Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+  );
+  assert.equal(
+    (await framedUpload(cookie, svg, FRAMES_QUERY, 'image/svg+xml')).status,
+    415,
+  );
+  const disguised = await framedUpload(cookie, svg);
+  assert.equal(disguised.status, 400);
+  assert.equal((await disguised.json()).error.code, 'INVALID_IMAGE');
+  const bomb = await sharp({
+    create: {
+      width: 16000,
+      height: 16000,
+      channels: 3,
+      background: { r: 0, g: 0, b: 0 },
+    },
+  })
+    .png({ compressionLevel: 9 })
+    .toBuffer();
+  const bombed = await framedUpload(cookie, bomb, FRAMES_QUERY, 'image/png');
+  assert.equal(bombed.status, 400);
+  assert.equal((await bombed.json()).error.code, 'INVALID_IMAGE');
+  assert.equal(
+    (await framedUpload(cookie, Buffer.alloc(5 * 1024 * 1024 + 1, 1))).status,
+    413,
+  );
+  assert.equal((await myPage(cookie)).coverChoice.hasPhoto, false);
+});
+
+test('if the tall cut fails the cover is saved with the automatic crop and one warning', async () => {
+  await livePage('+2348031290205', 'cover_framing_fail');
+  const { profileId, userId } = await userAndPage('cover_framing_fail');
+  const warnings = [];
+  const controller = new CoverController(
+    { db: database.db },
+    { revalidate: () => {} },
+    null,
+    async () => undefined,
+    { warn: (entry) => warnings.push(entry), info() {}, error() {} },
+    undefined,
+    async () => {
+      throw new Error('sharp: timeout');
+    },
+  );
+  const body = await wholePicture();
+  const request = Readable.from([body]);
+  request.headers = {
+    'content-type': 'image/jpeg',
+    'content-length': String(body.length),
+  };
+  request.query = {
+    frames: '1',
+    wide: '0,0.3214,1,0.3571',
+    tall: '0.2,0,0.6,1',
+  };
+  const answer = await controller.upload({ userId }, request);
+  assert.equal(answer.meta, undefined);
+  assert.equal(answer.data.cover.kind, 'photo');
+  assert.deepEqual(answer.data.cover.tall, [480]);
+  assert.equal(await phoneFramed(profileId), false);
+  assert.deepEqual(warnings, [{ event: 'cover.framing_failed', profileId }]);
+});
+
+test('replacing, removing, staff removal and account deletion take every tall copy and its object', async () => {
+  await livePage('+2348031290206', 'cover_framed_store');
+  const { profileId, userId } = await userAndPage('cover_framed_store');
+  const store = memoryStore();
+  const framed = (label) => [
+    ...fakeRenditions(label),
+    ...[480, 720, 960].map((width) => ({
+      shape: 'tall',
+      width,
+      webp: fakeWebp(`${label}-tall-${width}`),
+    })),
+  ];
+  const tall960 = () =>
+    [...store.objects.keys()].filter((key) => /-tall-960-/.test(key));
+  const put = (label) =>
+    setCover(database.db, userId, fakeWebp(label), store, framed(label), {
+      phoneFramed: true,
+    });
+  await put('one');
+  assert.equal(store.objects.size, 7);
+  assert.equal(tall960().length, 1);
+  assert.equal(await phoneFramed(profileId), true);
+  // Replaced: the old seven go.
+  await put('two');
+  assert.equal(store.objects.size, 7);
+  assert.deepEqual(await orphans(store), []);
+  // Removed.
+  await removeCover(database.db, userId, store);
+  assert.equal(store.objects.size, 0, 'remove');
+  assert.deepEqual(await renditionRows(profileId, 'tall'), []);
+  assert.equal(await phoneFramed(profileId), undefined);
+  // Staff removal.
+  await put('three');
+  await staffRemovePageImage(database.db, {
+    profileId,
+    staffUserId: await staffId(),
+    image: 'cover',
+    reason: 'Abusive image reported by a visitor, seen by staff',
+    sealing: mailSealing(Buffer.alloc(32, 7)),
+    store,
+  });
+  assert.deepEqual(tall960(), [], 'staff removal');
+  assert.equal(store.objects.size, 0, 'staff removal');
+  assert.deepEqual(await renditionRows(profileId, 'tall'), []);
+  // Account deletion.
+  await put('four');
+  await deleteAccount(database.db, {
+    userId,
+    sealing: mailSealing(Buffer.alloc(32, 7)),
+    photos: store,
+  });
+  assert.deepEqual(tall960(), [], 'account deletion');
+  assert.equal(store.objects.size, 0, 'account deletion');
+  assert.deepEqual(await renditionRows(profileId, 'tall'), []);
+});

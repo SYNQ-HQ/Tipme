@@ -278,3 +278,64 @@ test('removing a stored image removes its object, after the commit', async () =>
   assert.equal(objects.size, 0);
   assert.equal(pathAtRemove, null);
 });
+
+// Phone cover framing (addendum 28 Nov 2026, A4): a framed cover's tall crops, the 960 copy
+// included, go with it when staff remove it, and so does its phone_framed mark.
+test('removing a framed cover takes every tall copy, its objects and the framed mark', async () => {
+  const { profileId } = await pageWithImages('+2348031300007', 'mod_framed');
+  const [{ user_id: userId }] = (
+    await database.pool.query('SELECT user_id FROM profiles WHERE id = $1', [
+      profileId,
+    ])
+  ).rows;
+  const objects = new Map();
+  const store = {
+    endpoint: 'memory://',
+    async put(key, webp) {
+      objects.set(key, webp);
+    },
+    async get(key) {
+      return objects.get(key) ?? null;
+    },
+    async remove(key) {
+      objects.delete(key);
+    },
+  };
+  const fake = (label) => Buffer.from(`RIFF0000WEBPVP8 ${label}`);
+  await setCover(
+    database.db,
+    userId,
+    fake('framed'),
+    store,
+    [480, 720, 960].map((width) => ({
+      shape: 'tall',
+      width,
+      webp: fake(`tall-${width}`),
+    })),
+    { phoneFramed: true },
+  );
+  assert.equal(
+    [...objects.keys()].filter((key) => /-tall-960-/.test(key)).length,
+    1,
+  );
+  const result = await staffRemovePageImage(database.db, {
+    profileId,
+    staffUserId: (
+      await database.pool.query(
+        `SELECT id FROM users WHERE phone_e164 = '+2348031300099'`,
+      )
+    ).rows[0].id,
+    image: 'cover',
+    reason: REASON,
+    sealing: mailSealing(Buffer.alloc(32, 7)),
+    store,
+  });
+  assert.equal(result.changed, true);
+  assert.equal(objects.size, 0);
+  const { rows } = await database.pool.query(
+    `SELECT (SELECT count(*) FROM profile_cover_renditions WHERE profile_id = $1)::int AS tall,
+            (SELECT count(*) FROM profile_covers WHERE profile_id = $1)::int AS covers`,
+    [profileId],
+  );
+  assert.deepEqual(rows[0], { tall: 0, covers: 0 });
+});

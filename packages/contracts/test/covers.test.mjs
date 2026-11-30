@@ -17,7 +17,10 @@ import {
   COVER_RENDITION_WIDTHS,
   coverRenditionPath,
   COVER_TALL_WIDTHS,
+  COVER_TALL_SIZE,
   coverTallPath,
+  coverFramesFromQuery,
+  coverFramesQuery,
 } from '../dist/index.js';
 
 const HEARTS = ['scattered', 'large', 'dark', 'outline', 'ripple', 'rising'];
@@ -538,9 +541,6 @@ test('cover renditions: fixed widths, a path beside the original, listed only wh
 // (object-position 50% 33%), cut in advance. Widths disjoint from the wide ones, so a row's width
 // alone never makes an older API serve a tall crop as a wide copy.
 test('cover tall crops: fixed widths, their own path, listed only when stored', () => {
-  assert.deepEqual([...COVER_TALL_WIDTHS], [480, 720]);
-  for (const w of COVER_TALL_WIDTHS)
-    assert.equal(COVER_RENDITION_WIDTHS.includes(w), false, `${w}`);
   const path = '/v1/covers/0d7f6d2c-6a51-4c0a-9d3e-6b9f3c2a1e00/3.webp';
   assert.equal(
     coverTallPath(path, 480),
@@ -562,4 +562,85 @@ test('cover tall crops: fixed widths, their own path, listed only when stored', 
     { kind: 'photo', path, tall: [480] },
   );
   assert.equal(resolveCover(page({ coverTall: [480] })).kind, 'design');
+});
+
+// Phone cover framing (addendum 28 Nov 2026, A3–A4): the person frames the tall crop too, and the
+// server cuts it from the original at up to 960×1200.
+test('tall widths are 480, 720 and 960, and never a wide width', () => {
+  assert.deepEqual([...COVER_TALL_WIDTHS], [480, 720, 960]);
+  for (const w of COVER_TALL_WIDTHS)
+    assert.equal(COVER_RENDITION_WIDTHS.includes(w), false, `${w}`);
+  assert.deepEqual(COVER_TALL_SIZE, { width: 960, height: 1200 });
+});
+
+test('cover frames parse from the query: all three or none, inside the picture', () => {
+  assert.deepEqual(coverFramesFromQuery({}), { ok: true, frames: null });
+  const good = {
+    frames: '1',
+    wide: '0,0.3214,1,0.3571',
+    tall: '0.2,0,0.6,1',
+  };
+  const parsed = coverFramesFromQuery(good);
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(parsed.frames.tall, { x: 0.2, y: 0, w: 0.6, h: 1 });
+  assert.deepEqual(parsed.frames.wide, { x: 0, y: 0.3214, w: 1, h: 0.3571 });
+  const bad = [
+    { frames: '1', wide: good.wide },
+    { tall: good.tall, wide: good.wide },
+    { frames: '1', tall: good.tall },
+    { ...good, wide: '0,0,1.01,0.3' },
+    { ...good, wide: 'NaN,0,1,0.3' },
+    { ...good, wide: '0,0,1' },
+    { ...good, wide: '-0.1,0,1,0.3' },
+    { ...good, wide: '0,0,1,0.3,0' },
+    { ...good, wide: '0,0,0,0.3' },
+    { ...good, wide: 'Infinity,0,1,0.3' },
+    { ...good, frames: '2' },
+    { ...good, wide: ['0,0,1,0.3', '0,0,1,0.3'] },
+    { ...good, wide: '0x1,0,1,0.3' },
+    { ...good, wide: ' 0,0,1,0.3' },
+    { ...good, tall: '0.5,0,0.5002,1' },
+  ];
+  for (const query of bad)
+    assert.deepEqual(
+      coverFramesFromQuery(query),
+      { ok: false },
+      JSON.stringify(query),
+    );
+  // At most 1.0001 past the edge, for rounding at 4 decimals.
+  assert.equal(
+    coverFramesFromQuery({ ...good, tall: '0.4,0,0.6001,1' }).ok,
+    true,
+  );
+});
+
+test('the frames query round-trips at 4 decimals', () => {
+  const frames = {
+    wide: { x: 0, y: 0.32142857, w: 1, h: 0.35714286 },
+    tall: { x: 0.2, y: 0, w: 0.6, h: 1 },
+  };
+  const query = coverFramesQuery(frames);
+  assert.equal(query, 'frames=1&wide=0,0.3214,1,0.3571&tall=0.2,0,0.6,1');
+  const back = coverFramesFromQuery(
+    Object.fromEntries(new URLSearchParams(query)),
+  );
+  assert.deepEqual(back, {
+    ok: true,
+    frames: {
+      wide: { x: 0, y: 0.3214, w: 1, h: 0.3571 },
+      tall: { x: 0.2, y: 0, w: 0.6, h: 1 },
+    },
+  });
+});
+
+test('resolveCover lists a 960 tall crop', () => {
+  const path = '/v1/covers/0d7f6d2c-6a51-4c0a-9d3e-6b9f3c2a1e00/3.webp';
+  assert.deepEqual(
+    resolveCover(page({ coverPath: path, coverTall: [960, 480, 1200] })).tall,
+    [480, 960],
+  );
+  assert.equal(
+    coverTallPath(path, 960),
+    '/v1/covers/0d7f6d2c-6a51-4c0a-9d3e-6b9f3c2a1e00/3-tall-960.webp',
+  );
 });

@@ -15,10 +15,12 @@ import { StarterCard, useDoublePressGuard } from './starter-card';
 import type { StarterStyle } from './starter-layout';
 import { StyleCards } from './style-cards';
 import {
+  FRAMING_NUDGE,
   MODE_LABEL,
   accentHeading,
   accentNote,
   coverChoices,
+  coverNeedsFraming,
   proBanner,
   selectedAccent,
   styleHeading,
@@ -60,6 +62,7 @@ export function StyleTab({
   cardsId,
   coverChoice,
   onCoverChoice,
+  coverFraming = null,
   starter,
 }: {
   draft: StudioDocument;
@@ -80,6 +83,8 @@ export function StyleTab({
   /** The person's last explicit cover choice, kept by the editor outside the document. */
   coverChoice: StudioCoverType;
   onCoverChoice(cover: StudioCoverType): void;
+  /** How the uploaded cover's phone crop was made, for the framing nudge (addendum A6). */
+  coverFraming?: 'framed' | 'automatic' | null;
   /** "Start with this layout", when the editor offers it (addendum §7.6). */
   starter?: Starter | null;
 }) {
@@ -196,7 +201,12 @@ export function StyleTab({
           }}
         />
         <p className="pst-note">
-          <Link href={COVER_SETTING}>Change your cover in Settings.</Link>
+          {/* One link to one place: the nudge replaces the usual line while it shows. */}
+          <Link href={COVER_SETTING}>
+            {coverNeedsFraming(draft, coverFraming)
+              ? FRAMING_NUDGE
+              : 'Change your cover in Settings.'}
+          </Link>
         </p>
         {coverNotice && (
           <p className="pst-note pst-note--notice">{coverNotice.message}</p>
