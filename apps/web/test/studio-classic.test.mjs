@@ -762,3 +762,16 @@ test('dark Classic turns off the featured link’s and the remember box’s shad
     assert.equal(dark[token], '0 0 0 transparent', token);
   }
 });
+
+// The design check's spots (design 2026-12-01-studio-check-spots): only the editor's preview tags
+// Classic's blocks; the public page's markup is unchanged.
+test('Classic tags its blocks for the check only in the preview', () => {
+  const html = page();
+  assert.doesNotMatch(html, /data-spot|studio-spot-empty/);
+  const preview = renderToStaticMarkup(
+    createElement(ClassicStudio, { ...props(doc()), spots: true }),
+  );
+  assert.match(preview, /data-spot-block="head0001"/);
+  assert.match(preview, new RegExp(`<li data-spot-image="${IMG}"`));
+  assert.equal(preview.replace(/ data-spot-(block|image)="[^"]*"/g, ''), html);
+});

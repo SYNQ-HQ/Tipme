@@ -516,7 +516,8 @@ function sameIssue(
   return a.at.row === b.at.row && a.at.block === b.at.block;
 }
 
-function isEmpty(b: StudioBlock): boolean {
+/** A block that would show nothing (the `empty-block` rule; the editor's preview keeps its place). */
+export function isEmptyStudioBlock(b: StudioBlock): boolean {
   switch (b.kind) {
     case 'gallery':
       return b.images.length === 0;
@@ -657,7 +658,7 @@ function rawIssues(doc: StudioDocument, ctx: StudioCheckContext): Raw[] {
 
   // empty-block
   for (const b of doc.blocks)
-    if (isEmpty(b))
+    if (isEmptyStudioBlock(b))
       out.push({
         rule: 'empty-block',
         at: { row: '', block: b.id },

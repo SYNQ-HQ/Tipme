@@ -156,9 +156,10 @@ const doc = (over = {}) =>
     },
     '2026-11-17',
   );
-const page = ({ document = doc(), profile = {} } = {}) =>
+const page = ({ document = doc(), profile = {}, spots } = {}) =>
   renderToStaticMarkup(
     createElement(StudioStylePage, {
+      ...(spots ? { spots } : {}),
       studio: {
         document,
         images: {
@@ -3426,4 +3427,45 @@ test('the closed card takes the style tokens on every Studio page, and Classic k
       style,
     );
   assert.doesNotMatch(sheet('classic'), /tips-not-ready/);
+});
+
+// The design check's spots (design 2026-12-01-studio-check-spots): the preview marks blocks and
+// gallery photos by id, so the renderer tags them, but only when asked (the preview). The public
+// page passes nothing and its markup is unchanged.
+test('only the preview tags blocks and gallery photos for the check, and draws an empty block', () => {
+  const blocks = [...doc().blocks, { id: 'empty001', kind: 'quote', text: '' }];
+  const document = { ...doc(), blocks };
+  for (const style of STUDIO_STYLE_IDS.filter((s) => s !== 'classic')) {
+    const d = { ...document, style };
+    const publicHtml = page({ document: d });
+    assert.doesNotMatch(publicHtml, /data-spot|studio-spot-empty/, style);
+    const preview = page({ document: d, spots: true });
+    for (const id of ['head0001', 'text0001', 'quote001', 'gall0001'])
+      assert.match(preview, new RegExp(`data-spot-block="${id}"`), style);
+    assert.match(
+      preview,
+      new RegExp(`<li data-spot-image="${IMG}"`),
+      `${style}: the gallery photo`,
+    );
+    // An empty block shows nothing on the page; the preview keeps its place, so its finding has
+    // a spot.
+    assert.doesNotMatch(publicHtml, /empty001/, style);
+    assert.match(
+      preview,
+      /data-spot-block="empty001"[^>]*><div class="studio-spot-empty"/,
+      style,
+    );
+    // Without the tags and the placeholder, the preview's markup is the public page's.
+    assert.equal(
+      preview
+        .replace(/ data-spot-(block|image)="[^"]*"/g, '')
+        .replace(
+          /<div class="studio-block" data-kind="quote"><div class="studio-spot-empty"[^]*?<\/div><\/div>/g,
+          '',
+        )
+        .replace(/<div class="studio-section"><\/div>/g, ''),
+      publicHtml,
+      style,
+    );
+  }
 });

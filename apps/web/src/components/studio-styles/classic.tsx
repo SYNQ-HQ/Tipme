@@ -21,6 +21,7 @@ export function ClassicStudio({
   tipBlock,
   footer,
   lead,
+  spots = false,
 }: {
   studio: PublicStudio;
   profile: PublicProfile;
@@ -30,11 +31,13 @@ export function ClassicStudio({
   footer: ReactNode;
   /** Before the sheet: the public page's view tracker. */
   lead?: ReactNode;
+  /** The editor's preview only: blocks tagged for the design check's markers (StyleBlocks). */
+  spots?: boolean;
 }) {
   const { document: doc, images, palette } = studio;
   const firstName = profile.displayName.split(/\s+/)[0] ?? profile.displayName;
   // A plain function (no hooks): null when no block has anything to show.
-  const blocks = StyleBlocks({ doc, images });
+  const blocks = StyleBlocks({ doc, images, spots });
   return (
     <StandardProfile
       root={{
