@@ -2,9 +2,10 @@
  * Open roles. One typed list, no database: a role is added, changed or closed by editing this file.
  * Candidates apply by email, so TipMe stores no applicant data.
  *
- * The wording is the owner's own (1 Dec 2026). Anything the owner has not settled yet (salary,
- * commission, benefits, location requirement, targets, closing date) is left out rather than
- * published as a placeholder; a guard test fails if a bracketed placeholder is ever added.
+ * The wording is the owner's own (1 Dec 2026, updated the same day with pay, benefits and the KPI
+ * line). Anything the owner has not settled yet (the location requirement, the closing date) is
+ * left out rather than published as a placeholder; a guard test fails if a bracketed placeholder
+ * is ever added.
  * Kept free of imports so a plain node test can load it.
  */
 export type CareerList = {
@@ -34,6 +35,8 @@ export type CareerRole = {
     heading: string;
     intro: string;
     rows: { when: string; expect: string }[];
+    /** Said after the table. */
+    note?: string;
   };
   offer: CareerList;
   apply: {
@@ -125,19 +128,22 @@ export const CAREER_ROLES: readonly CareerRole[] = [
             'Hit your agreed onboarding and activation targets, with a weekly report and clear feedback from the field',
         },
       ],
+      note: 'KPIs for your role will be agreed with you in your first week.',
     },
     offer: {
       heading: 'What we offer',
       items: [
+        'A competitive package: ₦70,000 – ₦100,000 plus commission / performance bonus',
         'Real ownership and visibility in an early-stage company, with direct access to the founders',
         'Room to grow into senior partnerships and growth roles as TipMe scales',
         'A mission you can be proud of: making giving and appreciation easier across Africa',
+        'Benefits: Flexible work, data/transport allowance, equipment',
       ],
     },
     apply: {
       heading: 'How to apply',
       intro:
-        'Email your resume and portfolio to hr@usetipme.xyz. Interviews begin Monday, Dec 7, 2026.',
+        'Email your resume to hr@usetipme.xyz. Interviews begin Monday, Dec 7, 2026.',
       steps: [
         'Send your resume and a portfolio of your work to hr@usetipme.xyz, with "BRM Application" and your name in the subject line.',
         'Tell us in a few lines why TipMe, and share one deal, partnership or campaign you are proud of.',
