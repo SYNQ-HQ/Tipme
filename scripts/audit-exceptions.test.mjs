@@ -9,8 +9,9 @@ import { test } from 'node:test';
 const EXCEPTIONS = {
   // picomatch ReDoS (single-branch repeated extglobs). No patched release yet (<= 4.0.7, the
   // latest). Only reached at build time: @sentry/nextjs > @rollup/plugin-commonjs > picomatch,
-  // which never sees visitor input. Owner approved a skip until 1 Dec 2026 (17 Nov 2026).
-  'GHSA-fc5q-39xc-vjpf': { until: '2026-12-01' },
+  // which never sees visitor input. Owner approved a skip until 1 Dec 2026 (17 Nov 2026), then
+  // extended it to 1 Jan 2027 (1 Dec 2026): still no patched release.
+  'GHSA-fc5q-39xc-vjpf': { until: '2027-01-01' },
 };
 
 function ignoredGhsas(yaml) {
