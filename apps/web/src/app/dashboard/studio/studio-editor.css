@@ -1923,6 +1923,83 @@
   line-height: 1.45;
 }
 
+/*
+ * A finding with a spot (design 2026-12-01-studio-check-spots): its number, and the photo it is
+ * about, beside the words; the preview marks the spot with the same number, black on a white
+ * edge. "Show me" sits with the fixes (a notice's under its words).
+ */
+.pst-issue[data-spot],
+.pst-fixed .pst-notice-spot {
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 12px;
+}
+
+.pst-issue[data-spot] > *,
+.pst-notice-spot > * {
+  grid-column: 2;
+}
+
+.pst-fixed .pst-notice-spot {
+  display: grid;
+  row-gap: 4px;
+}
+
+.pst-issue[data-spot] > .pst-issue__spot,
+.pst-notice-spot > .pst-issue__spot {
+  grid-row: 1 / span 3;
+  grid-column: 1;
+}
+
+.pst-issue__spot {
+  position: relative;
+  align-self: start;
+  min-width: 28px;
+  padding: 6px 0 0 6px;
+}
+
+.pst-issue__spot .pst-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+}
+
+.pst-spot-n {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #000;
+  color: #fff;
+  box-shadow: 0 0 0 2px #fff;
+  font: 800 13px / 24px var(--font-interface);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* With no photo, the number alone stands in the column. */
+.pst-issue__spot:not(:has(.pst-thumb)) .pst-spot-n {
+  position: static;
+}
+
+.pst-issue__spot:not(:has(.pst-thumb)) {
+  padding: 0;
+}
+
+.pst-notice-spot .pst-show-me {
+  justify-self: start;
+  margin-left: -1.25rem;
+}
+
+@media (forced-colors: active) {
+  .pst-spot-n {
+    border: 1px solid CanvasText;
+  }
+}
+
 .pst-passing li {
   display: flex;
   justify-content: space-between;

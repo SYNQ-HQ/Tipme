@@ -13,9 +13,12 @@ import { apiUrl } from '@/lib/session-client';
 import {
   PREVIEW_READY,
   PREVIEW_SHOW,
+  goMessage,
   isPreviewMessage,
+  marksMessage,
   type PreviewMessage,
   type PreviewPayload,
+  type PreviewSpot,
 } from '../../studio-preview/preview-message';
 
 export type PreviewDevice = 'phone' | 'desktop';
@@ -32,6 +35,10 @@ export const PREVIEW_PAGE: Record<PreviewDevice, { w: number; h: number }> = {
  * follows the preview's width and only that style's sheet and fonts load. `frame` is the canvas's
  * size: 'small' is the phone tab's 174 × 290 phone (r22, padding 6), 'phone' the desktop's
  * 312 × 520 (r40, padding 10), 'desktop' a 1280 px page scaled to the room it has.
+ *
+ * The design check's spots are marked on the page with their numbers, and "Show me" (`go`, a new
+ * `round` each press) brings the frame into view and the spot into the frame's (design
+ * 2026-12-01-studio-check-spots).
  */
 export function StudioPreview({
   draft,
@@ -39,12 +46,16 @@ export function StudioPreview({
   profile,
   photoAccent,
   frame,
+  spots = [],
+  go = null,
 }: {
   draft: StudioDocument;
   images: StudioImage[];
   profile: MyProfile;
   photoAccent: PhotoAccentValues | PhotoAccentFailed | null;
   frame: 'small' | 'phone' | 'desktop';
+  spots?: PreviewSpot[];
+  go?: { spot: PreviewSpot; round: number } | null;
 }) {
   const paymentMode = usePaymentMode();
   const iframe = useRef<HTMLIFrameElement>(null);
@@ -102,6 +113,35 @@ export function StudioPreview({
       window.location.origin,
     );
   }, [payload]);
+  // The spots, posted when they or the frame's scale change (the check re-runs on every edit).
+  const spotsKey = JSON.stringify(spots);
+  const marks = useMemo(
+    () => marksMessage(JSON.parse(spotsKey) as PreviewSpot[], scale || 1),
+    [spotsKey, scale],
+  );
+  const latestMarks = useRef(marks);
+  useEffect(() => {
+    latestMarks.current = marks;
+    iframe.current?.contentWindow?.postMessage(marks, window.location.origin);
+  }, [marks]);
+  // "Show me": only a press made while this frame is on screen (a frame drawn later, on another
+  // tab, doesn't replay the last one).
+  const shownRound = useRef(go?.round ?? 0);
+  useEffect(() => {
+    if (!go || go.round === shownRound.current) return;
+    shownRound.current = go.round;
+    const reduce = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+    room.current?.scrollIntoView({
+      block: 'nearest',
+      behavior: reduce ? 'instant' : 'smooth',
+    });
+    iframe.current?.contentWindow?.postMessage(
+      goMessage(go.spot),
+      window.location.origin,
+    );
+  }, [go]);
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const target = iframe.current?.contentWindow;
@@ -120,6 +160,7 @@ export function StudioPreview({
         } satisfies PreviewMessage,
         window.location.origin,
       );
+      target.postMessage(latestMarks.current, window.location.origin);
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
