@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import {
+  askProRefund,
   buyGivingPro,
   confirmProCheckout,
   currentProPrice,
@@ -9,6 +10,7 @@ import {
   expireDuePeriods,
   givingProState,
   mailSealing,
+  proRefundFacts,
   reconcileProPurchases,
   recomputeOrganisationPlan,
   sendProReminders,
@@ -735,6 +737,71 @@ test('Giving Pro', async (t) => {
         recomputeOrganisationPlan(tx, org.organisationId, new Date()),
       );
       assert.deepEqual(result, { plan: 'free', changed: false });
+    },
+  );
+
+  await t.test(
+    'final review A (M2): a paid Giving Pro card month is refused a refund (TODO(giving-live))',
+    async () => {
+      await database.fresh();
+      await setGivingPrice(db, PRICE);
+      const org = await seedOrganisation(pool);
+      const bought = await buyGivingPro(
+        db,
+        org.ownerId,
+        org.organisationId,
+        {
+          method: 'card',
+          expectedAmountMinor: PRICE,
+          idempotencyKey: randomUUID(),
+        },
+        fakeCheckout(),
+        URLS,
+      );
+      const now = new Date();
+      assert.equal(
+        (
+          await confirmProCheckout(db, {
+            purchaseId: bought.purchaseId,
+            verified: {
+              status: 'succeeded',
+              amountMinor: PRICE,
+              currency: 'NGN',
+              feeMinor: 10_500n,
+            },
+            now,
+            sealing,
+          })
+        ).outcome,
+        'paid',
+      );
+      // Everything else a refund needs is there: a card payment, within 14 days, with its charge.
+      await q(`UPDATE pro_purchases SET charge_reference = $2 WHERE id = $1`, [
+        bought.purchaseId,
+        `charge_${bought.purchaseId}`,
+      ]);
+      const facts = await proRefundFacts(db, bought.purchaseId, now);
+      assert.equal(facts.refundable, false);
+      assert.equal(facts.refusal, 'not_a_page');
+      assert.equal(
+        await codeOf(
+          db.transaction((tx) =>
+            askProRefund(tx, {
+              purchaseId: bought.purchaseId,
+              staffUserId: STAFF,
+              approvedBy: null,
+              reason: REASON,
+              now,
+            }),
+          ),
+        ),
+        'PRO_REFUND_REFUSED',
+      );
+      assert.equal(
+        (await q(`SELECT count(*)::int AS n FROM pro_refunds`))[0].n,
+        0,
+      );
+      assert.equal((await readOrg(org.organisationId)).plan, 'pro');
     },
   );
 });

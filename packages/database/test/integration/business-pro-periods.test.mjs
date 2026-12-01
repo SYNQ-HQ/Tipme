@@ -10,6 +10,7 @@ import {
   mailSealing,
   OperationError,
   proPriceHistory,
+  askProRefund,
   proRefundFacts,
   recomputeBusinessPlan,
   requestProPurchase,
@@ -273,6 +274,51 @@ test('a refund of a business month names its open owners as subjects', async (t)
     [biz.businessId],
   );
   assert.equal(owners.length, 2);
+});
+
+test('final review A (M2): a paid business card month is refused a refund until refunds know businesses', async (t) => {
+  const { db, biz, q } = await setup(t);
+  const { purchase } = await requestProPurchase(db.db, {
+    subject: { businessId: biz.businessId },
+    boughtBy: ADA_USER,
+    method: 'card',
+    expectedAmountMinor: 700000n,
+    idempotencyKey: key(),
+    now: T0,
+  });
+  await confirmProCheckout(db.db, {
+    purchaseId: purchase.id,
+    verified: {
+      status: 'succeeded',
+      amountMinor: 700000n,
+      currency: 'NGN',
+      feeMinor: 10500n,
+    },
+    now: T0,
+    sealing,
+  });
+  // Everything else a refund needs is there: a card payment, within 14 days, with its charge.
+  await q(`UPDATE pro_purchases SET charge_reference = $2 WHERE id = $1`, [
+    purchase.id,
+    `charge_${purchase.id}`,
+  ]);
+  const facts = await proRefundFacts(db.db, purchase.id, T0);
+  assert.equal(facts.refundable, false);
+  assert.equal(facts.refusal, 'not_a_page');
+  await assert.rejects(
+    db.db.transaction((tx) =>
+      askProRefund(tx, {
+        purchaseId: purchase.id,
+        staffUserId: TOBI_USER,
+        approvedBy: null,
+        reason: REASON,
+        now: T0,
+      }),
+    ),
+    (error) =>
+      error.code === 'PRO_REFUND_REFUSED' && error.detail === 'not_a_page',
+  );
+  assert.equal((await q(`SELECT count(*)::int AS n FROM pro_refunds`))[0].n, 0);
 });
 
 test('business and personal prices move separately', async (t) => {

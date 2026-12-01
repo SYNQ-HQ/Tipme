@@ -35,6 +35,7 @@ const RESEND_AFTER_MS = 2 * 60_000;
 
 export type ProRefundRefusal =
   | 'not_paid'
+  | 'not_a_page'
   | 'bank_transfer'
   | 'balance'
   | 'too_late'
@@ -44,6 +45,8 @@ export type ProRefundRefusal =
 /** What staff read, in plain words (the partner may be named on staff screens; here it isn't). */
 const REFUSAL_WORDS: Record<ProRefundRefusal, string> = {
   not_paid: 'Only a paid Pro month can be refunded.',
+  not_a_page:
+    'Only a page’s own Pro month can be refunded from here. Business Pro and Giving Pro months can’t be refunded yet.',
   bank_transfer:
     'This payment was made by bank transfer, so it can’t be refunded through our payment partner. Any return is handled outside TipMe.',
   balance:
@@ -104,17 +107,24 @@ export async function proRefundFacts(
   const refusal: ProRefundRefusal | null =
     !purchase || purchase.status !== 'PAID' || !purchase.paidAt
       ? 'not_paid'
-      : paidBy === 'bank_transfer'
-        ? 'bank_transfer'
-        : purchase.method === 'balance' || paidBy === 'balance'
-          ? 'balance'
-          : now.getTime() - purchase.paidAt.getTime() > PRO_REFUND_WINDOW_MS
-            ? 'too_late'
-            : refund
-              ? 'already'
-              : !purchase.chargeReference
-                ? 'no_charge'
-                : null;
+      : // Final review A, M2: a business's or organisation's month has no page, and a failed
+        // refund, `refund.paid` (endPaidMonth) and a reversal all read the page (personOf), so
+        // they would throw NOT_A_PERSON and roll back, leaving the refund stuck. TODO(giving-live):
+        // refunds that end a business's or organisation's month (Giving Pro is pretend money
+        // until then, ruling G-R40).
+        !purchase.profileId
+        ? 'not_a_page'
+        : paidBy === 'bank_transfer'
+          ? 'bank_transfer'
+          : purchase.method === 'balance' || paidBy === 'balance'
+            ? 'balance'
+            : now.getTime() - purchase.paidAt.getTime() > PRO_REFUND_WINDOW_MS
+              ? 'too_late'
+              : refund
+                ? 'already'
+                : !purchase.chargeReference
+                  ? 'no_charge'
+                  : null;
   return {
     refundable: refusal === null,
     refusal,
