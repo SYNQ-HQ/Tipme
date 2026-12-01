@@ -129,30 +129,57 @@ export function SpotMarks({
     };
   }, [spots, version, k]);
 
-  // "Show me": the spot to the middle of the page's height, and into its strip's view.
+  // "Show me": the spot to the middle of the page's height, and into its strip's view. A press
+  // that lands before the draft is drawn waits for it; for a second after, the spot is kept in
+  // place while late photos and fonts move the page.
   const round = go?.round ?? 0;
+  const brought = useRef({ round: 0, until: 0, at: 0 });
   useLayoutEffect(() => {
     if (!go) return;
-    const el = shown(spotSelector(go.spot));
-    if (!el) return;
-    const behavior = reduced() ? 'instant' : 'smooth';
-    const strip = el.closest('[data-strip]');
-    if (strip instanceof HTMLElement) {
-      const s = strip.getBoundingClientRect();
+    const bring = (behavior: ScrollBehavior) => {
+      const el = shown(spotSelector(go.spot));
+      if (!el) return false;
+      const strip = el.closest('[data-strip]');
+      if (strip instanceof HTMLElement) {
+        const s = strip.getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        strip.scrollTo({
+          left: strip.scrollLeft + r.left - s.left - (s.width - r.width) / 2,
+          behavior,
+        });
+      }
       const r = el.getBoundingClientRect();
-      strip.scrollTo({
-        left: strip.scrollLeft + r.left - s.left - (s.width - r.width) / 2,
-        behavior,
-      });
+      const room = window.innerHeight;
+      const top =
+        r.height > room - 32 ? r.top - 16 : r.top - (room - r.height) / 2;
+      window.scrollTo({ top: Math.max(0, window.scrollY + top), behavior });
+      return true;
+    };
+    // Where the spot is on the page (not on screen: scrolling doesn't move it).
+    const at = () => {
+      const el = shown(spotSelector(go.spot));
+      return el ? el.getBoundingClientRect().top + window.scrollY : null;
+    };
+    if (brought.current.round !== round) {
+      if (!bring(reduced() ? 'instant' : 'smooth')) return;
+      brought.current = {
+        round,
+        until: performance.now() + 1000,
+        at: at() ?? 0,
+      };
+      return;
     }
-    const r = el.getBoundingClientRect();
-    const room = window.innerHeight;
-    const top =
-      r.height > room - 32 ? r.top - 16 : r.top - (room - r.height) / 2;
-    window.scrollTo({ top: Math.max(0, window.scrollY + top), behavior });
-    // `round` restarts the pulse when the same spot is asked for again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [round]);
+    // The page moved under a spot just shown (a photo or font arrived): keep it in view.
+    const now = at();
+    if (
+      performance.now() < brought.current.until &&
+      now !== null &&
+      Math.abs(now - brought.current.at) > 1
+    ) {
+      brought.current.at = now;
+      bring('instant');
+    }
+  }, [round, go, boxes]);
 
   return createPortal(
     <div

@@ -145,6 +145,13 @@ async function previewFrame(page: Page): Promise<Frame> {
   const frame = await handle!.contentFrame();
   return frame!;
 }
+/** The preview has drawn the draft (a new frame loads its own document first). */
+const previewDrawn = (page: Page) =>
+  expect(
+    page
+      .frameLocator('iframe[title="Preview of your page"]')
+      .locator('.studio-preview-doc'),
+  ).toBeVisible({ timeout: 20_000 });
 const marks = (page: Page) =>
   page
     .frameLocator('iframe[title="Preview of your page"]')
@@ -197,6 +204,7 @@ test('the Check tab numbers each spot, shows the exact photo, and "Show me" find
   await expect(cards.nth(1).locator('img')).toHaveCount(0);
 
   // The phone frame beside the panel: both spots marked; the photo starts out of view.
+  await previewDrawn(page);
   await expect(marks(page)).toHaveCount(2);
   let frame = await previewFrame(page);
   expect((await photoInView(frame, photos[1]!)).photo).toBe(false);
@@ -219,6 +227,7 @@ test('the Check tab numbers each spot, shows the exact photo, and "Show me" find
   await expect(
     page.locator('.pst-frame[data-frame="desktop"] iframe'),
   ).toBeVisible();
+  await previewDrawn(page);
   await expect(marks(page)).toHaveCount(2);
   frame = await previewFrame(page);
   await cards
@@ -264,6 +273,7 @@ test('on a phone the Check tab shows the small preview; targets are 44 px, nothi
       await expect(
         panel.locator('.pst-frame[data-frame="small"] iframe'),
       ).toBeVisible();
+    await previewDrawn(page);
     await expect(marks(page)).toHaveCount(2);
     expect(
       await page.evaluate(
@@ -289,6 +299,8 @@ test('on a phone the Check tab shows the small preview; targets are 44 px, nothi
   // The phone tab's small frame: "Show me" brings the frame and the photo into view.
   await page.setViewportSize({ width: 390, height: 844 });
   const panel = await openCheck(page);
+  await previewDrawn(page);
+  await expect(marks(page)).toHaveCount(2);
   await panel.locator('.pst-issue').nth(1).scrollIntoViewIfNeeded();
   await panel
     .getByRole('button', { name: 'Show me spot 1 on the preview' })
@@ -307,6 +319,7 @@ test('the marker stays black and white in forced colours, and pulses only withou
 }, testInfo) => {
   await setUp(page, testInfo);
   const panel = await openCheck(page);
+  await previewDrawn(page);
   await expect(marks(page)).toHaveCount(2);
   const frame = await previewFrame(page);
   const look = () =>
@@ -455,7 +468,7 @@ test('every marker keeps 3:1 against the page on all 11 styles, light and dark',
   const results: string[] = [];
   for (const style of STYLES)
     for (const mode of ['light', 'dark'] as const) {
-      const document = {
+      const draft = {
         v: 2,
         style,
         accent: null,
@@ -494,7 +507,7 @@ test('every marker keeps 3:1 against the page on all 11 styles, light and dark',
         },
         {
           payload: {
-            document,
+            document: draft,
             profile: {
               handle: who.handle,
               displayName: 'Kemi Adeyinka',
