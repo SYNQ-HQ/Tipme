@@ -65,6 +65,21 @@
   font: 500 12px / 16px var(--font-interface);
 }
 
+/* Every status line stacked in one cell, unseen and no height: the name block takes the width of
+   the longest, so whether the actions fit beside it never depends on which line shows. */
+.pst-bar__sizer {
+  display: grid;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font: 500 12px / 16px var(--font-interface);
+}
+
+.pst-bar__sizer > span {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
 .pst-bar__actions {
   display: flex;
   flex-wrap: wrap;

@@ -33,6 +33,7 @@ import {
   hasChangesToDiscard,
   lapseBanner,
   publishLabel,
+  SAVE_WORDS,
   saveWords,
   staleBannerWords,
   type PublishFailure,
@@ -387,6 +388,12 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
           <p className="pst-bar__status" role="status">
             {saveWords(studio.save, published, studio.previewing)}
           </p>
+          {/* As wide as the longest status line, so the bar's rows never change with it. */}
+          <span className="pst-bar__sizer" aria-hidden="true">
+            {SAVE_WORDS.map((words) => (
+              <span key={words}>{words}</span>
+            ))}
+          </span>
         </div>
         <div className="pst-bar__actions">
           {studio.save === 'failed' && !readOnly && (

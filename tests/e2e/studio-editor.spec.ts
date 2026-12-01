@@ -567,6 +567,36 @@ for (const width of [320, 390, 430, 720, 1024, 1440])
     expect(await noOverflow()).toBe(true);
   });
 
+// CI 30 Nov 2026: on Linux at 720 (705 px inside its 15 px scrollbar) the header bar took two rows
+// on "Saved · not published" and one on "Saving…", so everything below it jumped 48 px on every
+// save. 705 is that width on any machine. The bar keeps one height whatever its status line says.
+for (const width of [320, 390, 705, 720, 1024])
+  test(`the header bar keeps its height while a save runs, at ${width}`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    const who = await signUpRecipient(page, testInfo, { live: false });
+    await setPlan(who.handle, 'pro');
+    await openEditor(page);
+    const bar = page.locator('.pst-bar');
+    const status = bar.getByRole('status');
+    const height = () =>
+      bar.evaluate((el) => Math.round(el.getBoundingClientRect().height));
+    // The draft's save is held until the bar has been measured while it runs.
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    await page.route(`${API_ORIGIN}/v1/me/studio/draft`, async (route) => {
+      if (route.request().method() === 'PUT') await held;
+      return route.fallback();
+    });
+    await card(page, 'Creator').click();
+    await expect(status).toHaveText('Saving…');
+    const saving = await height();
+    release();
+    await expect(status).toHaveText('Saved · not published');
+    expect(await height()).toBe(saving);
+  });
+
 test('the style cards: a 2 px focus ring, transform-only motion, none when reduced, and rings in forced colours', async ({
   page,
 }, testInfo) => {

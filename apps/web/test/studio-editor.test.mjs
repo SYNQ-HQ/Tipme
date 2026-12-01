@@ -43,6 +43,7 @@ import {
   publishOutcome,
   publishTally,
   RELOAD_FAILED,
+  SAVE_WORDS,
   saveWords,
   staleBannerWords,
   studioEntry,
@@ -684,6 +685,18 @@ test('while previewing a Pro style the status line reads "Previewing a Pro style
     for (const published of [false, true, 'same'])
       assert.equal(saveWords(state, published, true), PREVIEWING);
   assert.equal(saveWords('saved', 'same', false), 'Published');
+});
+
+// CI 30 Nov 2026 (Linux, 720 px less a 15 px scrollbar): the header bar wrapped to two rows on
+// "Saved · not published" and fitted one on "Saving…", so the cards jumped 48 px on every save. The
+// bar sizes its name block to the longest of every status line it can show (SAVE_WORDS).
+test('SAVE_WORDS lists every status line the header can show, and nothing else', () => {
+  const shown = new Set();
+  for (const state of ['saved', 'pending', 'saving', 'failed'])
+    for (const published of [false, true, 'same'])
+      for (const previewing of [false, true])
+        shown.add(saveWords(state, published, previewing));
+  assert.deepEqual([...SAVE_WORDS].sort(), [...shown].sort());
 });
 
 test('the lapse banner names what visitors see', () => {

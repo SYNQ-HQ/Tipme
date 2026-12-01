@@ -224,6 +224,19 @@ export function saveWords(
 }
 
 /**
+ * Every line `saveWords` can show. The header sizes its name block to the longest of them, so the
+ * bar's rows never change with the status (CI 30 Nov 2026: at 705 px it took two rows on "Saved ·
+ * not published" and one on "Saving…", and the page below jumped 48 px on every save).
+ */
+export const SAVE_WORDS = [
+  PREVIEWING,
+  'Not saved',
+  'Saving…',
+  'Published',
+  'Saved · not published',
+] as const;
+
+/**
  * What the dashboard offers, from the answer to `GET /v1/me/studio`: nothing while Page Studio is
  * switched off (404) or the answer failed; otherwise the editor, for every page (§5.4).
  */
