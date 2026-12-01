@@ -173,6 +173,9 @@ test('a reload in the same tab keeps the receipt; without the token it is incomp
       name: 'This receipt link is incomplete',
     }),
   ).toBeVisible();
+  // Final review B I3: the one way on is a 44px target.
+  const onward = bare.getByRole('link', { name: 'Go to TipMe' });
+  expect((await onward.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   await other.close();
 });
 
@@ -182,6 +185,8 @@ test('a wrong token, or a tip-style one, finds nothing', async ({ page }) => {
   await expect(
     page.getByRole('heading', { level: 1, name: 'We couldn’t find this gift' }),
   ).toBeVisible();
+  const onward = page.getByRole('link', { name: 'Go to TipMe' });
+  expect((await onward.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   // The token another gift would have does not open this one.
   const other = await seed('successful');
   await page.goto(`/gift/${gift.giftId}#t=${giftTokenFor(other.giftId)}`);

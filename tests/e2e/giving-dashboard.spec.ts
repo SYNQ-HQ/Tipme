@@ -385,3 +385,48 @@ test.describe('fix round 1', () => {
     await expect(page.getByTestId('giving-status')).toHaveCount(0);
   });
 });
+
+/** The rendered height of a link, in CSS pixels. */
+const heightOf = async (link: Locator) =>
+  (await link.boundingBox())?.height ?? 0;
+
+test.describe('final fix wave', () => {
+  test.use({ viewport: PHONE });
+
+  // Final review B I3: every standalone link is a 44px target, as `.giving-quick a` is.
+  test('standalone links on the dashboard are at least 44px tall', async ({
+    page,
+  }, testInfo) => {
+    const who = await signUpRecipient(page, testInfo, { live: false });
+    const { userId } = await accountOf(who.email);
+    const { organisationId, categories } = await seedOrganisation({
+      owner: userId,
+    });
+    const gift = await seedGift({
+      organisationId,
+      categoryId: categories.offering!,
+      status: 'successful',
+    });
+    await page.goto(`/dashboard/giving?org=${organisationId}`);
+    const viewPage = page.getByRole('link', { name: 'View giving page' });
+    await expect(viewPage).toBeVisible();
+    expect(await heightOf(viewPage)).toBeGreaterThanOrEqual(44);
+
+    await page.goto(`/dashboard/giving/transactions?org=${organisationId}`);
+    const back = page.getByRole('link', { name: 'Back to Giving' });
+    await expect(back).toBeVisible();
+    expect(await heightOf(back)).toBeGreaterThanOrEqual(44);
+
+    await page.goto(
+      `/dashboard/giving/gifts/${gift.giftId}/receipt?org=${organisationId}`,
+    );
+    const toGift = page.getByRole('link', { name: 'Back to the gift' });
+    await expect(toGift).toBeVisible();
+    expect(await heightOf(toGift)).toBeGreaterThanOrEqual(44);
+
+    await page.goto(`/dashboard/giving/reports?org=${organisationId}`);
+    const pro = page.getByRole('link', { name: 'See Giving Pro' });
+    await expect(pro).toBeVisible();
+    expect(await heightOf(pro)).toBeGreaterThanOrEqual(44);
+  });
+});

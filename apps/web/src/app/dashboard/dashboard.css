@@ -10145,6 +10145,9 @@ body:has(
 }
 
 .giving-page__link a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--text-primary);
   text-decoration: underline;
   text-underline-offset: 0.2em;
@@ -10643,6 +10646,15 @@ body:has(
 .giving-money__back,
 .giving-money__org {
   margin: 0;
+}
+
+/* A standalone link is a 44px target, as `.giving-quick a` is (never stretched across a grid). */
+.giving-money__back a,
+.giving-reports__pro a {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: 44px;
 }
 
 .giving-filters {

@@ -764,6 +764,14 @@ html:has(
   color: var(--text-secondary);
 }
 
+/* "Go to TipMe", the one way on from a receipt that can't be shown: a 44px target. */
+.gift-receipt__plain > a {
+  display: inline-flex;
+  align-items: center;
+  justify-self: center;
+  min-height: 44px;
+}
+
 .gift-receipt__tick {
   display: grid;
   place-items: center;
