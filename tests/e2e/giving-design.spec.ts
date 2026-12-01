@@ -1,4 +1,9 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import {
+  expect as baseExpect,
+  test,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 import { signUpRecipient } from './helpers';
 import { accountOf } from './business-fixtures';
 import { seedGift, seedGifts, seedOrganisation } from './giving-fixtures';
@@ -19,6 +24,10 @@ const WIDTHS = [
   // 1280 × 900 at 200% zoom.
   { width: 640, height: 450 },
 ];
+
+// Each test walks four widths and two media settings (and a sign-up on the dashboard ones).
+test.describe.configure({ timeout: 90_000 });
+const expect = baseExpect.configure({ timeout: 15_000 });
 
 const fits = (page: Page) =>
   page.evaluate(
@@ -57,8 +66,15 @@ const cueOf = (locator: Locator) =>
     };
   });
 
+/** Polled: forced colours reach the computed style a frame after emulateMedia. */
 async function expectOwnCue(chosen: Locator, other: Locator) {
-  expect(await cueOf(chosen)).not.toEqual(await cueOf(other));
+  await expect
+    .poll(async () =>
+      JSON.stringify(await cueOf(chosen)) === JSON.stringify(await cueOf(other))
+        ? `same cue: ${JSON.stringify(await cueOf(chosen))}`
+        : 'own cue',
+    )
+    .toBe('own cue');
 }
 
 const edgeOf = (locator: Locator) =>
@@ -147,9 +163,9 @@ test('the give flow: fits at every width, keeps its chosen states in forced colo
   await main.getByText('₦5,000', { exact: true }).click();
   const checked = main.locator('.tm-choice input:checked + span');
   await expect(checked).toHaveCount(1);
-  expect(
-    await checked.evaluate((el) => getComputedStyle(el).outlineStyle),
-  ).not.toBe('none');
+  await expect
+    .poll(() => checked.evaluate((el) => getComputedStyle(el).outlineStyle))
+    .not.toBe('none');
   await expectStill(page);
   // Back to the categories: the one chosen before keeps a cue of its own (B M7).
   await main.getByRole('button', { name: 'Back' }).click();
@@ -159,9 +175,9 @@ test('the give flow: fits at every width, keeps its chosen states in forced colo
   const chosen = categories.getByRole('button', { name: 'Offering' });
   await expect(chosen).toHaveAttribute('aria-current', 'true');
   await expectOwnCue(chosen, categories.getByRole('button', { name: 'Tithe' }));
-  expect(
-    await edgeOf(categories.getByRole('button', { name: 'Tithe' })),
-  ).not.toBe('none');
+  await expect
+    .poll(() => edgeOf(categories.getByRole('button', { name: 'Tithe' })))
+    .not.toBe('none');
   await expectStill(page);
 });
 
@@ -189,7 +205,9 @@ test('the receipt: fits at every width, keeps its edges in forced colours, and k
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
   for (const selector of ['.gift-receipt__card', '.gift-receipt__tick'])
-    expect(await edgeOf(page.locator(selector)), selector).not.toBe('none');
+    await expect
+      .poll(() => edgeOf(page.locator(selector)), { message: selector })
+      .not.toBe('none');
   await expectStill(page);
 
   // Checking: the pulse waits still.
