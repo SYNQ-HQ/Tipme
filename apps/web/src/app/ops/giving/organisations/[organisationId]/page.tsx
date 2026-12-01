@@ -22,6 +22,7 @@ import {
   OPS_GIVING_VERIFICATION_WORDS,
   revealOrganisationContact,
 } from '@/lib/giving/ops-api';
+import { useWebOrigin } from '@/lib/business/codes-api';
 import { givingRefusal } from '@/lib/giving/ops-refusal';
 import { can, useOpsAccess, when } from '@/lib/ops-client';
 import { outcomeIsUnknown } from '@/lib/ops-answers';
@@ -67,6 +68,8 @@ function Facts({ rows }: { rows: FactRow[] }) {
 export default function OpsGivingOrganisationPage() {
   const { organisationId } = useParams<{ organisationId: string }>();
   const access = useOpsAccess();
+  // This copy of TipMe's host (staging staff see staging's), never production's written in.
+  const webHost = useWebOrigin().replace(/^https?:\/\//, '');
   const [org, setOrg] = useState<OpsGivingOrganisationDetail | null>(null);
   const [missing, setMissing] = useState<'not_found' | 'failed' | null>(null);
   const [contact, setContact] = useState<OpsGivingContact | null>(null);
@@ -153,7 +156,9 @@ export default function OpsGivingOrganisationPage() {
         <Badge className={`ops-giving-status--${org.status}`}>
           {OPS_GIVING_STATUS_WORDS[org.status]}
         </Badge>{' '}
-        <span className="tm-hint">usetipme.xyz/give/{org.slug}</span>
+        <span className="tm-hint">
+          {webHost}/give/{org.slug}
+        </span>
       </p>
       {outcome && <ActionOutcome outcome={outcome} />}
 

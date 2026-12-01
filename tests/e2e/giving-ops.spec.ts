@@ -230,6 +230,12 @@ for (const viewport of [PHONE, DESKTOP]) {
       const org = await sentOrganisation();
       await page.goto(`/ops/giving/organisations/${org.organisationId}`);
       const main = page.getByRole('main');
+      // Final review B minor 8: the page's address is this copy of TipMe's, never production's.
+      const host = new URL(page.url()).host;
+      await expect(
+        main.getByText(`${host}/give/${org.slug}`, { exact: true }),
+      ).toBeVisible();
+      await expect(main).not.toContainText('usetipme.xyz');
       const verify = main
         .locator('.settings-section')
         .filter({ has: page.getByRole('heading', { name: 'Verify' }) });
