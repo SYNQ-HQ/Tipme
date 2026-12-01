@@ -8,7 +8,7 @@ import { handleGivingRetention } from '../dist/handlers/giving-retention.js';
 // time must go even while Giving is off.
 const NOW = new Date('2026-11-27T00:00:00Z');
 
-test('runs with the job time and logs the counts: emails, and failed gifts’ receipt links (Task 18)', async () => {
+test('runs with the job time and logs the counts: emails, failed gifts’ receipt links (Task 18) and old gift event payloads (final review A, M6)', async () => {
   const calls = [];
   const logs = [];
   const outcome = await handleGivingRetention({
@@ -22,15 +22,25 @@ test('runs with the job time and logs the counts: emails, and failed gifts’ re
       calls.push(['links', db.tag, now]);
       return { cleared: 2 };
     },
+    purgeEventPayloads: async (db, now) => {
+      calls.push(['event payloads', db.tag, now]);
+      return { cleared: 4 };
+    },
     log: (entry) => logs.push(entry),
   });
   assert.equal(outcome, 'purged');
   assert.deepEqual(calls, [
     ['emails', 'db', NOW],
     ['links', 'db', NOW],
+    ['event payloads', 'db', NOW],
   ]);
   assert.deepEqual(logs, [
-    { event: 'giving.retention', deleted: 3, linksCleared: 2 },
+    {
+      event: 'giving.retention',
+      deleted: 3,
+      linksCleared: 2,
+      eventPayloadsCleared: 4,
+    },
   ]);
 });
 

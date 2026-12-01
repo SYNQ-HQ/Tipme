@@ -68,6 +68,13 @@ export const GIVING_RECEIPT_EMAIL_DAYS = 180;
  * over a weekend or a bank holiday to still be receipted, then cleared, shared or not.
  */
 export const GIVING_RECEIPT_LINK_DAYS = 7;
+/**
+ * Days a gift's provider event keeps its payload as it came (final review A, M6). A real partner's
+ * usually names the payer in plain text, so it goes long before an unshared receipt email (180):
+ * past the late-payment window (7) with room for staff to look into a money issue, then the payload
+ * is emptied and the row (type, time, gift, event id for dedupe) stays. Provisional until D-07.
+ */
+export const GIVING_GIFT_EVENT_PAYLOAD_DAYS = 30;
 /** Longest analytics period: Free 92 days, Pro 3 years (G7). */
 export const GIVING_FREE_RANGE_DAYS = 92;
 export const GIVING_PRO_RANGE_DAYS = 1096;

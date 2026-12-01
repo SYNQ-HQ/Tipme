@@ -1,4 +1,5 @@
 import {
+  GIVING_GIFT_EVENT_PAYLOAD_DAYS,
   GIVING_RECEIPT_EMAIL_DAYS,
   GIVING_RECEIPT_LINK_DAYS,
 } from '@tipme/domain';
@@ -75,6 +76,42 @@ export function deleteStaleReceiptLinks(
             WHERE status = 'failed'
               AND created_at < ${cutoff.toISOString()}::timestamptz
               AND receipt_link_sealed IS NOT NULL
+            ORDER BY id
+            LIMIT ${batchSize})
+        RETURNING id`);
+      const count = result.rows.length;
+      cleared += count;
+      if (count < batchSize) return { cleared };
+    }
+  });
+}
+
+/**
+ * Final review A, M6: empties the payload of gift events received more than
+ * GIVING_GIFT_EVENT_PAYLOAD_DAYS ago (`'{}'`), 1,000 at a time. The row stays: its provider event id
+ * still deduplicates a resent event, and its type, time and gift remain for staff. Pretend payloads
+ * hold no personal data; a real partner's usually carry the payer's email. TODO(O1): strip or seal
+ * the payload when it is stored, so it is not plain text even for these 30 days. Safe to repeat.
+ */
+export function clearOldGiftEventPayloads(
+  db: Database,
+  now: Date,
+  options: { batchSize?: number } = {},
+): Promise<{ cleared: number }> {
+  const batchSize = options.batchSize ?? GIVING_RETENTION_BATCH;
+  const cutoff = new Date(
+    now.getTime() - GIVING_GIFT_EVENT_PAYLOAD_DAYS * DAY_MS,
+  );
+  return guarded(async () => {
+    let cleared = 0;
+    for (;;) {
+      const result = await db.execute(sql`
+        UPDATE giving_gift_events
+           SET payload = '{}'::jsonb
+         WHERE id IN (
+           SELECT id FROM giving_gift_events
+            WHERE received_at < ${cutoff.toISOString()}::timestamptz
+              AND payload <> '{}'::jsonb
             ORDER BY id
             LIMIT ${batchSize})
         RETURNING id`);

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { randomUUID } from 'node:crypto';
+import { GIVING_GIFT_EVENT_PAYLOAD_DAYS } from '@tipme/domain';
 import {
+  clearOldGiftEventPayloads,
   deleteExpiredReceiptEmails,
   deleteStaleReceiptLinks,
 } from '../../dist/index.js';
@@ -145,4 +148,69 @@ test('receipt links on failed gifts are cleared after 7 days, shared or not', as
   assert.deepEqual(await deleteStaleReceiptLinks(database.db, NOW), {
     cleared: 0,
   });
+});
+
+// Final review A, M6: a provider's event is kept as it came (giving_gift_events.payload), and a real
+// partner's usually names the payer. The payload is emptied after GIVING_GIFT_EVENT_PAYLOAD_DAYS
+// (30); the row stays, so the event is still deduplicated and its type, time and gift are known.
+test('gift event payloads are emptied after 30 days; the event row stays', async (t) => {
+  const database = await useDatabase(t);
+  const q = (text, values) =>
+    database.pool.query(text, values).then((result) => result.rows);
+  await database.fresh();
+  assert.equal(GIVING_GIFT_EVENT_PAYLOAD_DAYS, 30);
+  const org = await seedOrganisation(database.pool);
+  const { giftId } = await seedGift(database.pool, {
+    organisationId: org.organisationId,
+    categoryId: org.categories.offering,
+    createdAt: daysAgo(40),
+  });
+  const payload = {
+    id: 'evt',
+    customer: { email: 'payer.example@example.com' },
+  };
+  const event = async (days, gift = giftId) => {
+    const [{ id }] = await q(
+      `INSERT INTO giving_gift_events (id, provider, provider_event_id, gift_id, event_type, payload, received_at)
+       VALUES ($1, 'mock', $2, $3, 'payment.succeeded', $4::jsonb, $5) RETURNING id`,
+      [
+        randomUUID(),
+        `evt_${randomUUID()}`,
+        gift,
+        JSON.stringify(payload),
+        daysAgo(days),
+      ],
+    );
+    return id;
+  };
+  const old = await event(31);
+  const oldUnmatched = await event(45, null);
+  const recent = await event(29);
+  const read = async (id) =>
+    (
+      await q(
+        `SELECT payload, event_type, gift_id, provider_event_id FROM giving_gift_events WHERE id = $1`,
+        [id],
+      )
+    )[0];
+  assert.deepEqual(
+    await clearOldGiftEventPayloads(database.db, NOW, { batchSize: 1 }),
+    { cleared: 2 },
+  );
+  for (const id of [old, oldUnmatched]) {
+    const row = await read(id);
+    assert.deepEqual(row.payload, {});
+    assert.equal(row.event_type, 'payment.succeeded');
+    assert.match(row.provider_event_id, /^evt_/);
+  }
+  assert.equal((await read(old)).gift_id, giftId);
+  assert.deepEqual((await read(recent)).payload, payload);
+  // Safe to repeat: an emptied payload is not selected again.
+  assert.deepEqual(await clearOldGiftEventPayloads(database.db, NOW), {
+    cleared: 0,
+  });
+  const [left] = await q(
+    `SELECT count(*)::int AS n FROM giving_gift_events WHERE payload::text LIKE '%payer.example%'`,
+  );
+  assert.equal(left.n, 1);
 });
