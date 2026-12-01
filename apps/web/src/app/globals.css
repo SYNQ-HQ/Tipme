@@ -583,6 +583,24 @@ body:has(
   background: var(--canvas);
 }
 
+/* Careers is listed in the footer of marketing pages only (their <main> carries .marketing-page).
+   A tip page, receipt or business page that shows this footer keeps exactly the links it had. */
+.footer-careers {
+  display: none;
+}
+
+body:has(
+    .marketing-page:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+  )
+  .footer-careers {
+  display: list-item;
+}
+
 .footer-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);

@@ -25,6 +25,9 @@ const groups = [
     title: 'About',
     links: [
       { href: '/about-preview', label: 'About this preview', testOnly: true },
+      // Shown on marketing pages only (globals.css .footer-careers): a tip page, receipt or business
+      // page that shows this footer keeps exactly the links it had.
+      { href: '/careers', label: 'Careers', marketingOnly: true },
       { href: '/legal/privacy', label: 'Privacy' },
       { href: '/legal/terms', label: 'Terms' },
     ],
@@ -47,7 +50,12 @@ export function Footer() {
                 <ul>
                   {group.links.map((link) => {
                     const item = (
-                      <li key={link.href}>
+                      <li
+                        key={link.href}
+                        className={
+                          'marketingOnly' in link ? 'footer-careers' : undefined
+                        }
+                      >
                         <Link href={link.href}>{link.label}</Link>
                       </li>
                     );
