@@ -743,7 +743,8 @@ export interface GivingOverview {
 
 /**
  * `GET .../gifts/:giftId`. `contact` is the giver's email only when they ticked "Share my contact
- * with {Organisation}"; otherwise null. TODO(O1): the Paid out step and the refund action.
+ * with {Organisation}" and this role may export; otherwise null. TODO(O1): the Paid out step and
+ * the refund action.
  */
 export interface GiftDetail extends GiftRow {
   method: 'card' | 'bank_transfer' | null;
@@ -751,6 +752,11 @@ export interface GiftDetail extends GiftRow {
   note: string | null;
   purposeNote: string | null;
   contact: string | null;
+  /**
+   * Whether this role sees shared contacts at all (it may `export`, as for the CSV). False for a
+   * Viewer: the page leaves the contact out rather than say none was shared.
+   */
+  contactVisible: boolean;
   timeline: { received: string; verified: string | null };
 }
 

@@ -480,6 +480,52 @@ test('giving dashboard', async (t) => {
     },
   );
 
+  await t.test(
+    'final review A (M3): a shared contact in gift detail needs export, as the CSV does',
+    async () => {
+      await database.fresh();
+      const org = await seedOrganisation(pool, {
+        plan: 'pro',
+        branchesOn: true,
+        branches: [{ slug: 'ikeja', name: 'Ikeja' }],
+      });
+      const email = 'giver.example@example.com';
+      const shared = await seedGift(pool, {
+        organisationId: org.organisationId,
+        categoryId: org.categories.tithe,
+        branchId: org.branches.ikeja,
+        receiptEmailSealed: sealSecret(sealing.key, email),
+        receiptEmailHint: 'g***@example.com',
+        shareContact: true,
+        createdAt: at(8),
+      });
+      const detailFor = (userId) =>
+        giftDetail(db, sealing, userId, org.organisationId, shared.giftId);
+      // A Viewer reads the gift, but not the email: one gift at a time would be an export.
+      const viewer = await seedAdmin(pool, org.organisationId, 'viewer');
+      const seen = await detailFor(viewer);
+      assert.equal(seen.id, shared.giftId);
+      assert.equal(seen.contact, null);
+      assert.equal(seen.contactVisible, false);
+      assert.ok(!JSON.stringify(seen).includes(email));
+      assert.ok(!JSON.stringify(seen).includes('g***@example.com'));
+      // Every role that may export sees it: owner, HQ, Finance, and the branch's own admin.
+      const finance = await seedAdmin(pool, org.organisationId, 'finance');
+      const hq = await seedAdmin(pool, org.organisationId, 'hq_admin');
+      const branchAdmin = await seedAdmin(
+        pool,
+        org.organisationId,
+        'branch_admin',
+        org.branches.ikeja,
+      );
+      for (const userId of [org.ownerId, hq, finance, branchAdmin]) {
+        const detail = await detailFor(userId);
+        assert.equal(detail.contact, email, userId);
+        assert.equal(detail.contactVisible, true, userId);
+      }
+    },
+  );
+
   await t.test('filters and keyset paging', async () => {
     await database.fresh();
     const org = await seedOrganisation(pool);

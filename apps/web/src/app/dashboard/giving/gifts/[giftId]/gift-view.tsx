@@ -101,12 +101,14 @@ function Gift({ organisation }: { organisation: GivingOrganisationDetail }) {
             <dd>{gift.note}</dd>
           </div>
         )}
-        <div>
-          <dt>{G.contact}</dt>
-          <dd>
-            {gift.contact ?? <span className="tm-hint">{G.noContact}</span>}
-          </dd>
-        </div>
+        {gift.contactVisible && (
+          <div>
+            <dt>{G.contact}</dt>
+            <dd>
+              {gift.contact ?? <span className="tm-hint">{G.noContact}</span>}
+            </dd>
+          </div>
+        )}
       </dl>
       <section
         aria-labelledby="gift-timeline"

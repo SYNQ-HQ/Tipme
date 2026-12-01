@@ -16,10 +16,11 @@ import {
   GIVING_PRO_RANGE_DAYS,
   LAGOS_TIME_ZONE,
   branchesInForce,
+  givingMay,
 } from '@tipme/domain';
 import { sql, type SQL } from 'drizzle-orm';
 import type { Database } from '../client.js';
-import { givingAdminOf } from './giving-access.js';
+import { givingAdminOf, givingSeatOf } from './giving-access.js';
 import { recordGivingAudit } from './giving-audit.js';
 import { EXPORT_LIMIT, csvCell } from './export.js';
 import { OperationError, guarded } from './errors.js';
@@ -288,7 +289,9 @@ export function listGifts(
 /**
  * One gift (spec §6.5 "Gift detail"): how the giver paid, their note and the "Other" purpose, and
  * the timeline Payment received → Verified. TODO(O1): the Paid out step and the refund action.
- * The email is opened only when the giver shared it.
+ * The email is opened only when the giver shared it, and only for a role that may `export` (final
+ * review A, M3): a Viewer could otherwise collect the shared emails one gift at a time, which the
+ * CSV and XLSX exports refuse it.
  */
 export function giftDetail(
   db: Database,
@@ -307,6 +310,11 @@ export function giftDetail(
       'view_branch',
     );
     if (!UUID.test(giftId)) throw new OperationError('NOT_A_GIVING_ADMIN');
+    const seat = await givingSeatOf(db, userId, organisationId);
+    // A branch admin's scope is always their own branch, where they may export.
+    const contactVisible = givingMay(seat.role, 'export', {
+      ownBranch: scope.branchId !== null && scope.branchId === seat.branchId,
+    });
     const result = await db.execute<
       GiftSqlRow & {
         method: string | null;
@@ -318,7 +326,7 @@ export function giftDetail(
       }
     >(sql`
       SELECT ${ROW_COLUMNS}, g.method, g.source, g.note, g.purpose_note, g.verified_at,
-             CASE WHEN g.share_contact THEN g.receipt_email_sealed END AS shared_sealed
+             CASE WHEN g.share_contact AND ${contactVisible} THEN g.receipt_email_sealed END AS shared_sealed
         ${ROW_FROM}
        WHERE ${ownGifts(organisationId, scope)} AND g.id = ${giftId}::uuid`);
     const row = result.rows[0];
@@ -333,6 +341,7 @@ export function giftDetail(
       contact: row.shared_sealed
         ? openSecret(sealing.key, row.shared_sealed)
         : null,
+      contactVisible,
       timeline: {
         received: iso(row.created_at),
         verified: row.verified_at ? iso(row.verified_at) : null,
