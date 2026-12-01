@@ -159,7 +159,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 15: with TipMe Giving's suites a shard's tests take about 9 minutes, past the old 10 with setup.
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
