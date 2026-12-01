@@ -7875,7 +7875,9 @@
                       "sprint",
                       "tiles",
                       "linen",
-                      "horizon"
+                      "horizon",
+                      "creator",
+                      "professional"
                     ]
                   },
                   "accent": {
