@@ -464,4 +464,44 @@ test.describe('final fix wave', () => {
     await expect(card).not.toContainText('example.com');
     await expectAccessible(page);
   });
+
+  // Final review B minor 3: the giver-receipt header rule (logo only) is for /gift, not for the
+  // dashboard's "Download receipt" page, which keeps the dashboard's own header and footer.
+  test('the dashboard’s receipt page keeps the site’s header and footer, as the gift page does', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize(DESKTOP);
+    const who = await signUpRecipient(page, testInfo, { live: false });
+    const { userId } = await accountOf(who.email);
+    const { organisationId, categories } = await seedOrganisation({
+      owner: userId,
+    });
+    const gift = await seedGift({
+      organisationId,
+      categoryId: categories.offering!,
+      status: 'successful',
+    });
+    const chrome = () =>
+      page.evaluate(() =>
+        ['.site-header .site-nav', '.menu-toggle', 'body > .site-footer'].map(
+          (selector) => {
+            const element = document.querySelector(selector);
+            return [
+              selector,
+              element ? getComputedStyle(element).display : 'absent',
+            ];
+          },
+        ),
+      );
+    await page.goto(
+      `/dashboard/giving/gifts/${gift.giftId}?org=${organisationId}`,
+    );
+    await expect(page.locator('.giving-gift__card')).toBeVisible();
+    const onGift = await chrome();
+    await page.goto(
+      `/dashboard/giving/gifts/${gift.giftId}/receipt?org=${organisationId}`,
+    );
+    await expect(page.locator('.gift-receipt__card')).toBeVisible();
+    expect(await chrome()).toEqual(onGift);
+  });
 });

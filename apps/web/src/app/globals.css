@@ -7059,32 +7059,33 @@ body:has(
   display: none;
 }
 
-/* TipMe Giving (Task 12): the giver's receipt is a giving page too, so its header is the logo alone. */
+/* TipMe Giving (Task 12): the giver's receipt is a giving page too, so its header is the logo alone.
+   Only the giver's page (`main.gift-receipt`): the dashboard's receipt card keeps the site's header. */
 body:has(
-    .gift-receipt:not(
-      [style*='display: none'],
-      [style*='display:none'],
-      [style*='display: none'] *,
-      [style*='display:none'] *
-    )
+    main.gift-receipt:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
   )
   .site-nav,
 body:has(
-    .gift-receipt:not(
-      [style*='display: none'],
-      [style*='display:none'],
-      [style*='display: none'] *,
-      [style*='display:none'] *
-    )
+    main.gift-receipt:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
   )
   .menu-toggle,
 body:has(
-    .gift-receipt:not(
-      [style*='display: none'],
-      [style*='display:none'],
-      [style*='display: none'] *,
-      [style*='display:none'] *
-    )
+    main.gift-receipt:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
   )
   > .site-footer {
   display: none;
