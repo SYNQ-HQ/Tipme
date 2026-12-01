@@ -146,6 +146,88 @@ test('a Pro person picks Stage, Rose and Dark, and the preview shows it', async 
   );
 });
 
+test('a Pro person in Light picks Creator: the preview shows Creator in Light with TipMe purple selected, one tap from Dark', async ({
+  page,
+}, testInfo) => {
+  const who = await signUpRecipient(page, testInfo, { live: false });
+  await setPlan(who.handle, 'pro');
+  await openEditor(page);
+  await expect(choice(page, 'Appearance', 'Light')).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  // Creator's card draws its own miniature: the deep two-line Tip, a picture screen readers skip.
+  const mini = card(page, 'Creator').locator('[data-mini="creator"]');
+  await expect(mini).toHaveAttribute('aria-hidden', 'true');
+  await expect(mini.locator('.pst-mini__deep')).toBeVisible();
+  await expect(mini.locator('.pst-mini__line')).toHaveCount(2);
+
+  await card(page, 'Creator').click();
+  await expect(card(page, 'Creator')).toHaveAttribute('aria-checked', 'true');
+  const shown = previewPage(page);
+  await expect(shown).toHaveAttribute('data-style', 'creator');
+  // Switching keeps the mode (owner): Creator is dark by default, but this page stays Light.
+  await expect(shown).toHaveAttribute('data-mode', 'light');
+  await expect(choice(page, 'Appearance', 'Light')).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await expect(swatch(page, 'TipMe purple')).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await savedSoon(page, (d) => [d.style, d.accent, d.mode]).toEqual([
+    'creator',
+    null,
+    'light',
+  ]);
+  await choice(page, 'Appearance', 'Dark').click();
+  await expect(shown).toHaveAttribute('data-mode', 'dark');
+  await savedSoon(page, (d) => [d.style, d.accent, d.mode]).toEqual([
+    'creator',
+    null,
+    'dark',
+  ]);
+});
+
+test('a Pro person picks Professional and the preview shows the card with Ink', async ({
+  page,
+}, testInfo) => {
+  const who = await signUpRecipient(page, testInfo, { live: false });
+  await setPlan(who.handle, 'pro');
+  await openEditor(page);
+  const mini = card(page, 'Professional').locator('[data-mini="professional"]');
+  await expect(mini).toHaveAttribute('aria-hidden', 'true');
+  await expect(mini.locator('.pst-mini__rise .pst-mini__pill')).toBeVisible();
+
+  await card(page, 'Professional').click();
+  await expect(card(page, 'Professional')).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  const shown = previewPage(page);
+  await expect(shown).toHaveAttribute('data-style', 'professional');
+  await expect(
+    shown.locator('.studio-card:has(> .studio-card__side)'),
+  ).toBeVisible();
+  // Professional's own accent is Ink: no accent is stored, Ink is the one chosen.
+  await expect(swatch(page, 'Ink')).toHaveAttribute('aria-checked', 'true');
+  await expect(
+    page.locator('.pst-section__head').filter({ hasText: 'Accent' }),
+  ).toContainText('Ink');
+  await expect
+    .poll(() =>
+      shown.evaluate((el) =>
+        (el as HTMLElement).style.getPropertyValue('--studio-acc'),
+      ),
+    )
+    .toBe('#1d1d1f');
+  await savedSoon(page, (d) => [d.style, d.accent]).toEqual([
+    'professional',
+    null,
+  ]);
+});
+
 test('a Free person picks Journal and Green and it saves @mobile', async ({
   page,
 }, testInfo) => {
@@ -412,3 +494,158 @@ for (const width of [390, 1440])
     await expectAccessible(page);
     expect(await fitsViewport(page)).toBe(true);
   });
+
+/**
+ * The owner's design rules (28 Nov) for the style cards and the Style tab: no page overflow at any
+ * width, every card a ≥ 44 px target whose name is never clipped, the phone's card strip scrolls
+ * to its last card, the selected and focused cards ringed, and nothing moves when a card is chosen.
+ * 720 is a 1440 window at 200% zoom; 320 is a 640 one.
+ */
+const cardBoxes = (page: Page) =>
+  cards(page)
+    .getByRole('radio')
+    .evaluateAll((all) =>
+      all.map((el) => {
+        const art = el.querySelector('.pst-card__art')!.getBoundingClientRect();
+        const name = el.querySelector('.pst-card__name') as HTMLElement;
+        const box = el.getBoundingClientRect();
+        return {
+          left: Math.round(box.left + (el.parentElement?.scrollLeft ?? 0)),
+          top: Math.round(box.top + scrollY),
+          width: Math.round(box.width),
+          height: Math.round(box.height),
+          art: [Math.round(art.width), Math.round(art.height)],
+          nameFits:
+            name.scrollWidth <= name.clientWidth + 1 &&
+            name.getBoundingClientRect().right <= box.right + 1,
+        };
+      }),
+    );
+
+for (const width of [320, 390, 430, 720, 1024, 1440])
+  test(`the style cards fit, scroll and stay still at ${width}`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: width < 720 ? 844 : 900 });
+    const who = await signUpRecipient(page, testInfo, { live: false });
+    await setPlan(who.handle, 'pro');
+    await openEditor(page);
+    const noOverflow = () =>
+      page.evaluate(
+        () =>
+          document.documentElement.scrollWidth <=
+          document.documentElement.clientWidth,
+      );
+    expect(await noOverflow()).toBe(true);
+    const before = await cardBoxes(page);
+    expect(before).toHaveLength(11);
+    for (const box of before) {
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.nameFits).toBe(true);
+    }
+    // Every card can be reached: the last one scrolls fully into the panel.
+    const last = card(page, 'Professional');
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    expect(await noOverflow()).toBe(true);
+    // Choosing a card moves no card and resizes none.
+    await card(page, 'Creator').click();
+    await expect(previewPage(page)).toHaveAttribute('data-style', 'creator');
+    await card(page, 'Professional').click();
+    await expect(previewPage(page)).toHaveAttribute(
+      'data-style',
+      'professional',
+    );
+    const after = await cardBoxes(page);
+    expect(after.map(({ width, height, art }) => [width, height, art])).toEqual(
+      before.map(({ width, height, art }) => [width, height, art]),
+    );
+    expect(after.map(({ left, top }) => [left, top])).toEqual(
+      before.map(({ left, top }) => [left, top]),
+    );
+    expect(await noOverflow()).toBe(true);
+  });
+
+// CI 30 Nov 2026: on Linux at 720 (705 px inside its 15 px scrollbar) the header bar took two rows
+// on "Saved · not published" and one on "Saving…", so everything below it jumped 48 px on every
+// save. 705 is that width on any machine. The bar keeps one height whatever its status line says.
+for (const width of [320, 390, 705, 720, 1024])
+  test(`the header bar keeps its height while a save runs, at ${width}`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    const who = await signUpRecipient(page, testInfo, { live: false });
+    await setPlan(who.handle, 'pro');
+    await openEditor(page);
+    const bar = page.locator('.pst-bar');
+    const status = bar.getByRole('status');
+    const height = () =>
+      bar.evaluate((el) => Math.round(el.getBoundingClientRect().height));
+    // The draft's save is held until the bar has been measured while it runs.
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    await page.route(`${API_ORIGIN}/v1/me/studio/draft`, async (route) => {
+      if (route.request().method() === 'PUT') await held;
+      return route.fallback();
+    });
+    await card(page, 'Creator').click();
+    await expect(status).toHaveText('Saving…');
+    const saving = await height();
+    release();
+    await expect(status).toHaveText('Saved · not published');
+    expect(await height()).toBe(saving);
+  });
+
+test('the style cards: a 2 px focus ring, transform-only motion, none when reduced, and rings in forced colours', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const who = await signUpRecipient(page, testInfo, { live: false });
+  await setPlan(who.handle, 'pro');
+  await openEditor(page);
+  const creator = card(page, 'Creator');
+  const art = (name: string) => card(page, name).locator('.pst-card__art');
+  // Motion: the lift and press animate transform only (no layout, no colour). The suite runs
+  // with reduced motion, so full motion is asked for here first.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  expect(
+    await creator.evaluate((el) => getComputedStyle(el).transitionProperty),
+  ).toBe('transform');
+  // Keyboard focus draws a 2 px ring around the miniature.
+  await card(page, 'Classic').focus();
+  await page.keyboard.press('End');
+  await expect(card(page, 'Professional')).toBeFocused();
+  expect(
+    await art('Professional').evaluate((el) => {
+      const s = getComputedStyle(el);
+      return [s.outlineStyle, s.outlineWidth];
+    }),
+  ).toEqual(['solid', '2px']);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await creator.hover();
+  // The app's global reduced-motion rule leaves a 0.01 ms transition; nothing lifts.
+  const [duration, transform] = await creator.evaluate((el) => [
+    parseFloat(getComputedStyle(el).transitionDuration),
+    getComputedStyle(el).transform,
+  ]);
+  expect(duration).toBeLessThan(0.001);
+  expect(transform).toBe('none');
+
+  // Forced colours drop the box-shadow ring, so the chosen card gets a system-colour outline.
+  await page.emulateMedia({ forcedColors: 'active' });
+  await creator.click();
+  await expect(creator).toHaveAttribute('aria-checked', 'true');
+  await page.mouse.move(0, 0);
+  expect(
+    await art('Creator').evaluate((el) => {
+      const s = getComputedStyle(el);
+      return [s.outlineStyle, s.outlineWidth];
+    }),
+  ).toEqual(['solid', '2px']);
+  expect(
+    await art('Stage').evaluate((el) => getComputedStyle(el).outlineStyle),
+  ).toBe('none');
+  await expectAccessible(page);
+});

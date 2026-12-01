@@ -55,6 +55,12 @@ export interface MyStudio {
    * has been computed; the page then uses the style's default accent.
    */
   photoAccent: PhotoAccentValues | PhotoAccentFailed | null;
+  /**
+   * How the uploaded cover's phone crop was made (addendum 28 Nov 2026, A4): `framed` when the
+   * person framed it at upload, `automatic` for the middle crop cut from the band. Null unless
+   * the page has an uploaded cover. The Style tab's framing nudge reads it; owner-only.
+   */
+  coverFraming: 'framed' | 'automatic' | null;
 }
 
 /**

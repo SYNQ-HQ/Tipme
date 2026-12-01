@@ -59,6 +59,8 @@ const checkRenditions = (renditions: CoverRenditionBytes[]) => {
 /**
  * Replaces the page's cover with already re-encoded WebP bytes; a new version, a new URL. Its
  * renditions are kept where the cover is, under the same version; the last cover's go with it.
+ * `phoneFramed` records that its tall crops were framed by the person (addendum 28 Nov 2026, A4);
+ * a new cover without it is automatic again.
  */
 export function setCover(
   db: Database,
@@ -66,6 +68,7 @@ export function setCover(
   webp: Buffer,
   store?: PhotoStore,
   renditions: CoverRenditionBytes[] = [],
+  options: { phoneFramed?: boolean } = {},
 ): Promise<MyProfile> {
   return guarded(async () => {
     checkRenditions(renditions);
@@ -110,9 +113,12 @@ export function setCover(
           .where(eq(profiles.id, profileId))
           .returning({ version: profiles.coverVersion });
         const version = next!.version;
-        const stored = objectKey
-          ? { bytes: null, objectKey }
-          : { bytes: webp, objectKey: null };
+        const stored = {
+          ...(objectKey
+            ? { bytes: null, objectKey }
+            : { bytes: webp, objectKey: null }),
+          phoneFramed: options.phoneFramed === true,
+        };
         await tx
           .insert(profileCovers)
           .values({ profileId, version, ...stored })

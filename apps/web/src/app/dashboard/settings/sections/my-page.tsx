@@ -24,7 +24,10 @@ import {
 } from '@/components/image-picker/image-picker';
 import { shrinkPhoto } from '@/lib/shrink-photo';
 import { useSiteHost } from '@/lib/site-host';
-import { studioEntry } from '../../studio/studio-editor-model';
+import {
+  offersPhoneFrame,
+  studioEntry,
+} from '../../studio/studio-editor-model';
 import { PagePreview } from './page-preview';
 import { YourLinks, linksDraftFrom } from './your-links';
 import { SettingsChapter } from './section';
@@ -89,24 +92,21 @@ export function PageState() {
   );
 }
 
-/**
- * Page Studio's way in (plan Task 9; styles plan Task 12). Shown only while the `page_studio`
- * switch is on: the Studio API answers 404 while it is off, and then nothing shows here. Every
- * page opens the editor (§5.4): Free saves and publishes the free styles.
- */
-export function StudioEntry() {
+/** The answer to `GET /v1/me/studio` (404 while the `page_studio` switch is off), or null until it comes. */
+type StudioAnswer = { status: number; access?: 'edit' } | null;
+
+/** Asked once for the whole My page: the Studio entry and the cover's phone frame both follow it. */
+function useStudioAnswer(): StudioAnswer {
   const { profile } = useRecipient();
-  const [entry, setEntry] = useState<ReturnType<typeof studioEntry>>(null);
+  const [answer, setAnswer] = useState<StudioAnswer>(null);
   useEffect(() => {
     let current = true;
     void apiFetch<MyStudio>('/v1/me/studio').then((result) => {
       if (current)
-        setEntry(
-          studioEntry(
-            result.ok
-              ? { status: result.status, access: result.data.access }
-              : { status: result.status },
-          ),
+        setAnswer(
+          result.ok
+            ? { status: result.status, access: result.data.access }
+            : { status: result.status },
         );
     });
     return () => {
@@ -114,6 +114,16 @@ export function StudioEntry() {
     };
     // Asked again when the plan changes (Pro bought, or ended, while this page is open).
   }, [profile.plan]);
+  return answer;
+}
+
+/**
+ * Page Studio's way in (plan Task 9; styles plan Task 12). Shown only while the `page_studio`
+ * switch is on: the Studio API answers 404 while it is off, and then nothing shows here. Every
+ * page opens the editor (§5.4): Free saves and publishes the free styles.
+ */
+export function StudioEntry({ studio }: { studio: StudioAnswer }) {
+  const entry = studio ? studioEntry(studio) : null;
   if (!entry) return null;
   return (
     <Card id="page-studio" className="settings-section">
@@ -885,17 +895,21 @@ export function MyPageSection() {
   const [about, setAbout] = useState(() => aboutFrom(profile));
   const [links, setLinks] = useState(() => linksDraftFrom(profile));
   const [cover, setCover] = useState<Layer | null>(null);
+  const studio = useStudioAnswer();
   return (
     <SettingsChapter id="page" className="settings-chapter--editor">
       <div className="settings-editor">
         <PageState />
-        <StudioEntry />
+        <StudioEntry studio={studio} />
         <PhotoSettings />
         <AboutYou form={about} setForm={setAbout} />
         <YourLinks draft={links} setDraft={setLinks} />
         <HandleChange />
         <TipAmountsSettings />
-        <CoverSettings onPreview={setCover} />
+        <CoverSettings
+          onPreview={setCover}
+          phoneFrame={offersPhoneFrame(studio)}
+        />
       </div>
       <PagePreview
         profile={profile}

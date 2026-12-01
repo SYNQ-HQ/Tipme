@@ -4,6 +4,7 @@ import {
   COVER_ANIMATIONS,
   COVER_COLOURS,
   COVER_DESIGNS,
+  coverFramesQuery,
   type CoverMotion,
   type MyProfile,
   type ResolvedCover,
@@ -23,11 +24,16 @@ import {
 import {
   ImagePicker,
   pickerFailure,
+  type PickerFraming,
   type PickerOutcome,
 } from '@/components/image-picker/image-picker';
 import { PHOTO_LIMIT_BYTES, photoErrors } from '@/lib/photo-errors';
 import { apiFetch, apiUrl } from '@/lib/session-client';
-import { COVER_SHRINK_MAX, shrinkPhoto } from '@/lib/shrink-photo';
+import {
+  COVER_FRAMED_MAX,
+  COVER_SHRINK_MAX,
+  shrinkPhoto,
+} from '@/lib/shrink-photo';
 
 // Choosing a cover (design spec §6, motion §7.6). Looking at a choice changes nothing; selecting
 // one changes the preview at once, crossfading in 240ms (150ms for a colour). Nothing is saved
@@ -150,8 +156,11 @@ function designName(id: string | null) {
  */
 export function CoverSettings({
   onPreview,
+  phoneFrame = false,
 }: {
   onPreview?: (layer: Layer) => void;
+  /** The "On phones" frame and the whole-picture upload: only while Page Studio is on (I1). */
+  phoneFrame?: boolean;
 } = {}) {
   const id = useId();
   const { profile, setProfile } = useRecipient();
@@ -263,8 +272,27 @@ export function CoverSettings({
     } else setError('We couldn’t save that. Please try again.');
   };
 
-  /** The positioned cover from the picker; nothing is sent before Save. */
-  const upload = async (picture: Blob): Promise<PickerOutcome> => {
+  /**
+   * The whole picture for a framed upload (addendum 28 Nov 2026, A3): upright, at most 3200 px
+   * (JPEG 0.88), or 2560 if that is over the limit. Null when even that is too large: the band
+   * alone is then sent, as before.
+   */
+  const wholePicture = async (original: Blob): Promise<Blob | null> => {
+    for (const max of [COVER_FRAMED_MAX, COVER_SHRINK_MAX]) {
+      const whole = await shrinkPhoto(original, max, 0.88);
+      if (whole.size <= PHOTO_LIMIT_BYTES) return whole;
+    }
+    return null;
+  };
+
+  /**
+   * The positioned cover from the picker; nothing is sent before Save. With both frames, the
+   * whole picture goes with them, and the server cuts the band and the phone crop from it.
+   */
+  const upload = async (
+    picture: Blob,
+    framing?: PickerFraming,
+  ): Promise<PickerOutcome> => {
     setBusy(true);
     setError('');
     setDone('');
@@ -277,10 +305,19 @@ export function CoverSettings({
     }
     // The real picture shows at once; if the upload fails it goes back to the cover it was.
     setPending(URL.createObjectURL(photo));
-    const result = await apiFetch<MyProfile>('/v1/me/cover', {
-      method: 'PUT',
-      file: photo,
-    });
+    const band = () =>
+      apiFetch<MyProfile>('/v1/me/cover', { method: 'PUT', file: photo });
+    const whole = framing ? await wholePicture(framing.original) : null;
+    let result = whole
+      ? await apiFetch<MyProfile>(
+          `/v1/me/cover?${coverFramesQuery(framing!.frames)}`,
+          { method: 'PUT', file: whole },
+        )
+      : await band();
+    // The overlap guard: an API from before framing stores the whole picture centre-cropped and
+    // answers without `meta.framed`. The band the person framed goes at once in its place.
+    if (whole && result.ok && result.meta?.['framed'] !== true)
+      result = await band();
     setBusy(false);
     if (result.ok) {
       setProfile(result.data);
@@ -344,6 +381,7 @@ export function CoverSettings({
         tile={<Preview next={layer} />}
         limits="JPEG, PNG or WebP, up to 5 MB. Wide photos work best. TipMe removes hidden details such as where it was taken."
         onSave={upload}
+        phoneFrame={phoneFrame}
         status={photoDone}
         error={error}
         disabled={busy}

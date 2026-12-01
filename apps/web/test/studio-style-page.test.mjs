@@ -3193,6 +3193,96 @@ test("Creator's and Professional's hovered Tips change their fill only, never th
   assert.match(root, new RegExp(`--studio-deepEndHover:${t.deepEndHover}`));
 });
 
+// Phone cover framing (addendum 28 Nov 2026, A5): the photo-led styles serve an uploaded cover's
+// tall crops through <picture>, only where their cover box is 4:5 or taller. The box's height is
+// fixed in px on a phone, so that is a width: ⌊0.8 × box⌋, and the crop is drawn ⌈0.8 × box⌉ wide.
+const API_COVER = '/v1/covers/0d7f6d2c-6a51-4c0a-9d3e-6b9f3c2a1e00/3.webp';
+const uploaded = (tall) => ({
+  kind: 'photo',
+  path: API_COVER,
+  widths: [640, 1080, 1600],
+  ...(tall ? { tall } : {}),
+});
+const PHOTO_LED = ['stage', 'horizon', 'creator', 'professional'];
+const { PHOTO_LED_STYLES } =
+  await import('../src/app/dashboard/studio/style-tab-model.ts');
+const uploadedMarkup = (style, tall) =>
+  over(style, { profile: { cover: uploaded(tall) } });
+const PINNED_COVERS = JSON.parse(
+  readFileSync(
+    new URL('./fixtures/studio-cover-markup-before-tall.json', import.meta.url),
+    'utf8',
+  ),
+);
+
+test('a photo-led cover with tall crops is a <picture> serving them only where the box is 4:5 or taller', () => {
+  const base = `https://api.tipme.example${API_COVER.replace(/\.webp$/, '')}`;
+  const want = {
+    stage: [451, 452],
+    horizon: [572, 573],
+    creator: [451, 452],
+    professional: [451, 452],
+  };
+  // The Style tab's framing nudge names the same four.
+  assert.deepEqual(Object.keys(STYLE_COVER), PHOTO_LED);
+  assert.deepEqual([...PHOTO_LED_STYLES], PHOTO_LED);
+  for (const style of PHOTO_LED) {
+    const [media, size] = want[style];
+    assert.equal(STYLE_COVER[style].tall, media === 451 ? 564 : 716);
+    const html = uploadedMarkup(style, [480, 720, 960]);
+    const picture = /<picture>([\s\S]*?)<\/picture>/.exec(html);
+    assert.ok(picture, `${style}: a <picture>`);
+    assert.equal(
+      /<source[^>]*>/.exec(picture[1])?.[0],
+      `<source type="image/webp" media="(max-width: ${media}px)" sizes="${size}px" srcSet="${base}-tall-480.webp 480w, ${base}-tall-720.webp 720w, ${base}-tall-960.webp 960w"/>`,
+      style,
+    );
+    // Exactly one <picture>, and the <img> inside it is today's, attribute for attribute.
+    assert.equal(html.match(/<picture>/g).length, 1, style);
+    const before = /<img class="studio-cover__photo"[^>]*>/.exec(
+      PINNED_COVERS[style].withTall,
+    )[0];
+    assert.equal(
+      /<img class="studio-cover__photo"[^>]*>/.exec(picture[1])?.[0],
+      before,
+      style,
+    );
+    // React preloads a high-priority <img>, but never one inside <picture>: a phone must not
+    // fetch the 2240 band beside its tall crop. So today's band preload is the one other change.
+    assert.match(
+      PINNED_COVERS[style].withTall,
+      /<link rel="preload" as="image"[^>]*-640\.webp/,
+    );
+    assert.doesNotMatch(
+      html,
+      /<link rel="preload" as="image"[^>]*\/v1\/covers\//,
+      style,
+    );
+    // Only the cover changed: take the <picture> away and the page is today's.
+    assert.equal(
+      html.replace(/<picture><source[^>]*\/>/, '').replace('</picture>', ''),
+      PINNED_COVERS[style].withTall.replace(
+        /<link rel="preload" as="image" imageSrcSet="[^"]*-640\.webp[^>]*>/,
+        '',
+      ),
+      `${style}: nothing else changed`,
+    );
+  }
+});
+
+test('without tall crops, or in any other style, the cover is today’s <img> exactly', () => {
+  assert.deepEqual(Object.keys(PINNED_COVERS), [...STUDIO_STYLE_IDS]);
+  for (const style of STUDIO_STYLE_IDS) {
+    const withTall = uploadedMarkup(style, [480, 720, 960]);
+    const without = uploadedMarkup(style, undefined);
+    assert.equal(without, PINNED_COVERS[style].without, `${style} without`);
+    assert.doesNotMatch(without, /<picture|<source/, style);
+    if (PHOTO_LED.includes(style)) continue;
+    assert.equal(withTall, PINNED_COVERS[style].withTall, `${style} with tall`);
+    assert.doesNotMatch(withTall, /<picture|<source|-tall-/, style);
+  }
+});
+
 // Task 5b B.4: no Tip rule in any style's Studio CSS changes a filter or opacity on hover or press
 // (either would fade the proven 1 px edge with the fill); the hovered and pressed fills are tokens.
 const tipStateRules = (css) => {

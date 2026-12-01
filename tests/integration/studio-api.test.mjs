@@ -21,6 +21,7 @@ import {
 } from '../../packages/database/dist/index.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import { StudioPhotoAccent } from '../../apps/api/dist/studio/photo-accent.js';
+import { withStarter } from '../../apps/web/src/app/dashboard/studio/starter-layout.ts';
 import {
   REDIS_URL,
   Redis,
@@ -522,6 +523,40 @@ test("Free can't add a gallery block or switch to a Pro style (403)", async () =
   // The free styles and blocks save.
   const free = v2({ style: 'linen', accent: 'green', mode: 'dark' });
   assert.equal((await save(cookie, s.rev, free)).status, 200);
+});
+
+test('a Free PUT with starter blocks is refused (403 STUDIO_PRO_REQUIRED)', async () => {
+  // The editor hides "Start with this layout" on Free (§7.6); the server refuses it anyway, as for
+  // any Pro block. Each style's starter, on its own style and on a free one (Clear): the gallery
+  // and services blocks need Pro either way.
+  const { cookie, profileId } = await page({ pro: false });
+  const s = (await json(await save(cookie, 0, withBlocks([])))).body.data;
+  let n = 0;
+  const newId = () => `strt${String(++n).padStart(4, '0')}`;
+  for (const style of ['creator', 'professional']) {
+    const starter = withStarter(withBlocks([], { style }), 'pro', newId);
+    assert.ok(starter, style);
+    for (const draft of [starter.doc, { ...starter.doc, style: 'clear' }]) {
+      const refused = await json(await save(cookie, s.rev, draft));
+      assert.equal(
+        refused.status,
+        403,
+        `${draft.style} with ${style}'s starter`,
+      );
+      assert.equal(refused.body.error.code, 'STUDIO_PRO_REQUIRED');
+    }
+  }
+  assert.deepEqual((await stored(profileId)).draft.blocks, []);
+  // The same starter saves on Pro.
+  await setPlan(profileId, 'pro');
+  const creator = withStarter(
+    withBlocks([], { style: 'creator' }),
+    'pro',
+    newId,
+  );
+  const saved = await json(await save(cookie, s.rev, creator.doc));
+  assert.equal(saved.status, 200, JSON.stringify(saved.body).slice(0, 200));
+  assert.deepEqual((await stored(profileId)).draft.blocks, creator.doc.blocks);
 });
 
 test("Free can't upload a photo or change a focus (403)", async () => {
@@ -1574,4 +1609,35 @@ test('when Pro lapses, a published photo accent goes back to the style’s own a
   assert.equal(classic.document.style, 'classic');
   assert.equal(classic.document.accent, null);
   assert.deepEqual(classic.palette, studioTokens('classic', null));
+});
+
+// Phone cover framing (addendum 28 Nov 2026, A4, A6): the Style tab's framing nudge reads how the
+// uploaded cover's phone crop was made. Owner-only; never on the public page.
+test('MyStudio.coverFraming is null without a photo cover, automatic for an unframed one, framed after a framed upload', async () => {
+  const { cookie, handle } = await page();
+  assert.equal((await studio(cookie)).coverFraming, null, 'no cover');
+  await call(cookie, 'PUT', '/v1/me/cover-design', { design: 'danfo' });
+  assert.equal((await studio(cookie)).coverFraming, null, 'a design');
+  const picture = await sharp({
+    create: { width: 1600, height: 1200, channels: 3, background: '#3a79c2' },
+  })
+    .jpeg()
+    .toBuffer();
+  const send = (query = '') =>
+    fetch(`${stack.api}/v1/me/cover${query}`, {
+      method: 'PUT',
+      headers: { ...browserHeaders(cookie), 'content-type': 'image/jpeg' },
+      body: picture,
+    });
+  assert.equal((await send()).status, 200);
+  assert.equal((await studio(cookie)).coverFraming, 'automatic');
+  assert.equal(
+    (await send('?frames=1&wide=0,0.3214,1,0.3571&tall=0.2,0,0.6,1')).status,
+    200,
+  );
+  assert.equal((await studio(cookie)).coverFraming, 'framed');
+  const shown = JSON.stringify(await publicPage(handle));
+  assert.doesNotMatch(shown, /coverFraming|phone_?framed/i);
+  await call(cookie, 'DELETE', '/v1/me/cover');
+  assert.equal((await studio(cookie)).coverFraming, null, 'removed');
 });

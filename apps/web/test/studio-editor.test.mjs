@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
+import ts from 'typescript';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import {
+  STUDIO_STYLES,
   STUDIO_STYLE_IDS,
   checkDesign,
   studioDocumentSchema,
@@ -39,6 +43,7 @@ import {
   publishOutcome,
   publishTally,
   RELOAD_FAILED,
+  SAVE_WORDS,
   saveWords,
   staleBannerWords,
   studioEntry,
@@ -195,6 +200,143 @@ test('card labels: "Clear, Quiet, bright, precise. Free." and Classic adds "The 
   );
   for (const id of STUDIO_STYLE_IDS)
     assert.match(styleCardLabel(id), /^[A-Z][a-z]+, .+\. (Free|Pro)\./, id);
+});
+
+// The style cards are TSX with an `@/` import, so they and the radio group are transpiled into a
+// cache folder inside the app, their imports pointed at the real modules (as
+// studio-style-page.test.mjs does for the renderer).
+async function loadStyleCards() {
+  const studio = new URL('../src/app/dashboard/studio/', import.meta.url);
+  const out = new URL(
+    '../node_modules/.cache/studio-cards-test/',
+    import.meta.url,
+  );
+  mkdirSync(out, { recursive: true });
+  const point = {
+    '@/components/studio-styles/style-fonts': new URL(
+      '../src/components/studio-styles/style-fonts.ts',
+      import.meta.url,
+    ).href,
+    './style-tab-model': new URL('style-tab-model.ts', studio).href,
+    './segmented': './segmented.mjs',
+  };
+  for (const [name, from] of [
+    ['segmented.mjs', 'segmented.tsx'],
+    ['style-cards.mjs', 'style-cards.tsx'],
+  ]) {
+    let js = ts.transpileModule(readFileSync(new URL(from, studio), 'utf8'), {
+      compilerOptions: {
+        jsx: ts.JsxEmit.ReactJSX,
+        module: ts.ModuleKind.ES2022,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText;
+    for (const [spec, to] of Object.entries(point))
+      js = js
+        .replaceAll(`'${spec}'`, `'${to}'`)
+        .replaceAll(`"${spec}"`, `"${to}"`);
+    writeFileSync(new URL(name, out), js);
+  }
+  return import(new URL('style-cards.mjs', out).href);
+}
+
+/** Each card's miniature as the sequence of its parts' classes (its drawing, minus the colours). */
+function miniatures(html) {
+  const found = {};
+  const starts = [
+    ...html.matchAll(/<span class="pst-mini" data-mini="([a-z]+)"/g),
+  ];
+  for (const [i, match] of starts.entries()) {
+    const end = html.indexOf('<span class="pst-card__', match.index);
+    const body = html.slice(
+      match.index,
+      end < 0 ? (starts[i + 1]?.index ?? html.length) : end,
+    );
+    found[match[1]] = {
+      body,
+      parts: [...body.matchAll(/class="([^"]+)"/g)].map((m) => m[1]).join(' '),
+    };
+  }
+  return found;
+}
+
+test('every style card draws its own miniature', async () => {
+  const { StyleCards } = await loadStyleCards();
+  for (const plan of ['free', 'pro']) {
+    const html = renderToStaticMarkup(
+      createElement(StyleCards, {
+        doc: doc({ style: 'creator', accent: null }),
+        plan,
+        name: 'Kemi Adeyinka',
+        photoAccent: null,
+        labelledBy: 'style-heading',
+        onChange() {},
+        readOnly: false,
+      }),
+    );
+    const minis = miniatures(html);
+    // One miniature per card, in registry order, each its own.
+    assert.deepEqual(Object.keys(minis), [...STUDIO_STYLE_IDS]);
+    for (const id of STUDIO_STYLE_IDS)
+      assert.equal(
+        html.split(`data-mini="${id}"`).length - 1,
+        1,
+        `one ${id} miniature`,
+      );
+    for (const [i, a] of STUDIO_STYLE_IDS.entries())
+      for (const b of STUDIO_STYLE_IDS.slice(i + 1))
+        assert.notEqual(
+          minis[a].parts,
+          minis[b].parts,
+          `${a} and ${b} draw different miniatures (no fallback drawing)`,
+        );
+    // A miniature is a picture: hidden from screen readers, the card's visible name says what it is.
+    for (const id of STUDIO_STYLE_IDS) {
+      assert.match(
+        minis[id].body,
+        /^<span class="pst-mini"[^>]*aria-hidden="true"/,
+        id,
+      );
+      assert.match(
+        html,
+        new RegExp(`<span class="pst-card__name">${STUDIO_STYLES[id].name}`),
+        id,
+      );
+    }
+    // Creator: a photo band, the avatar overlapping it, icon dots, a deep two-line Tip, rows.
+    const creator = minis.creator.parts;
+    for (const part of [
+      'pst-mini__cover',
+      'pst-mini__avatar',
+      'pst-mini__name',
+      'pst-mini__icons',
+      'pst-mini__deep',
+      'pst-mini__row',
+    ])
+      assert.ok(creator.includes(part), `Creator draws ${part}`);
+    assert.equal(
+      (minis.creator.body.match(/pst-mini__line/g) ?? []).length,
+      2,
+      'Creator’s Tip has two lines',
+    );
+    assert.match(minis.creator.body, /--m-deep:#[0-9a-f]{6}/i);
+    // Professional: a photo band, a rising card with the identity, icons, rows and a dark pill.
+    const pro = minis.professional.parts;
+    for (const part of [
+      'pst-mini__cover',
+      'pst-mini__rise',
+      'pst-mini__avatar',
+      'pst-mini__name',
+      'pst-mini__icons',
+      'pst-mini__row',
+      'pst-mini__pill',
+    ])
+      assert.ok(pro.includes(part), `Professional draws ${part}`);
+    assert.ok(
+      pro.indexOf('pst-mini__pill') > pro.indexOf('pst-mini__rise'),
+      'the pill sits on the card',
+    );
+  }
 });
 
 test('the heading reads "4 of 11 free" on Free and "11 styles" on Pro', () => {
@@ -543,6 +685,18 @@ test('while previewing a Pro style the status line reads "Previewing a Pro style
     for (const published of [false, true, 'same'])
       assert.equal(saveWords(state, published, true), PREVIEWING);
   assert.equal(saveWords('saved', 'same', false), 'Published');
+});
+
+// CI 30 Nov 2026 (Linux, 720 px less a 15 px scrollbar): the header bar wrapped to two rows on
+// "Saved · not published" and fitted one on "Saving…", so the cards jumped 48 px on every save. The
+// bar sizes its name block to the longest of every status line it can show (SAVE_WORDS).
+test('SAVE_WORDS lists every status line the header can show, and nothing else', () => {
+  const shown = new Set();
+  for (const state of ['saved', 'pending', 'saving', 'failed'])
+    for (const published of [false, true, 'same'])
+      for (const previewing of [false, true])
+        shown.add(saveWords(state, published, previewing));
+  assert.deepEqual([...SAVE_WORDS].sort(), [...shown].sort());
 });
 
 test('the lapse banner names what visitors see', () => {

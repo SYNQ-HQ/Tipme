@@ -11,7 +11,7 @@ import {
 import { sql } from './ops-helpers';
 import { UNBROKEN_NAME } from './profile-fixtures';
 import { API_ORIGIN } from './stack';
-import { chooseAndSave, chooseImage } from './image-picker-helpers';
+import { chooseAndSave, chooseImage, cropStep } from './image-picker-helpers';
 
 // Choosing a cover in Settings (design spec §6, motion §7.6). Reduced motion is on in this suite,
 // so a choice shows at once; the crossfade timings are in the component and the motion document.
@@ -46,6 +46,19 @@ const coverPhoto = () =>
     .toBuffer();
 
 const preview = (page: Page) => page.getByTestId('cover-preview');
+
+/**
+ * The cover save's answer, awaited within the test's own time and named by its status. Re-encoding
+ * a cover (and, with Page Studio on, its tall crops) can take longer than an expect's 5 s under a
+ * parallel run (CI 1 Dec 2026, burn-in): a slow save passes, and a refused one says why.
+ */
+function coverAnswer(page: Page) {
+  return page.waitForResponse(
+    (r) =>
+      r.url().split('?')[0] === `${API_ORIGIN}/v1/me/cover` &&
+      r.request().method() === 'PUT',
+  );
+}
 const shown = (page: Page) => preview(page).locator('[data-profile-cover]');
 const AUTOMATIC = /^(scattered|large|rising)$/;
 const HINT = 'If you don’t choose, we’ll pick one for your page.';
@@ -147,11 +160,14 @@ test('uploading a cover wins over a design; removing it returns to the chosen de
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await publicCover(browser, handle, 'dark');
 
+  const answered = coverAnswer(page);
   await chooseAndSave(page, page.locator('#cover'), 'Upload a cover', 'cover', {
     name: 'cover.jpg',
     mimeType: 'image/jpeg',
     buffer: await coverPhoto(),
   });
+  const answer = await answered;
+  expect(answer.status(), await answer.text()).toBe(200);
   await expect(
     page.locator('#cover').getByRole('status').getByText('Cover saved.'),
   ).toBeVisible();
@@ -741,4 +757,148 @@ test('a Pro animation on a page that left Pro says it shows as a still picture',
       'Your page is on Free, so Night sky shows as a still picture. Choose Drifting, Rising or Ripple to play it.',
     ),
   ).toBeVisible();
+});
+
+// Phone cover framing (addendum 28 Nov 2026, A3, A6): one Save sends the whole picture with both
+// frames. "Try again" sends exactly that again; an API from before framing (no `meta.framed`) gets
+// the band the person framed, at once.
+
+const sharpMeta = createRequire(resolve('apps/api/package.json'))('sharp') as (
+  input: Buffer,
+) => { metadata(): Promise<{ width?: number; height?: number }> };
+
+function coverPuts(page: Page) {
+  const sent: { url: string; body: Buffer }[] = [];
+  page.on('request', (request) => {
+    if (
+      new URL(request.url()).pathname === '/v1/me/cover' &&
+      request.method() === 'PUT'
+    )
+      sent.push({ url: request.url(), body: request.postDataBuffer()! });
+  });
+  return sent;
+}
+
+const widePicture = async () => ({
+  name: 'cover.jpg',
+  mimeType: 'image/jpeg',
+  buffer: await sharp({
+    create: {
+      width: 2400,
+      height: 1200,
+      channels: 3,
+      background: { r: 31, g: 77, b: 58 },
+    },
+  })
+    .jpeg()
+    .toBuffer(),
+});
+
+test('Try again resends the same picture and frames', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo);
+  await page.goto('/dashboard/settings');
+  const puts = coverPuts(page);
+  let failed = false;
+  await page.route('**/v1/me/cover?*', (route) => {
+    if (route.request().method() !== 'PUT' || failed) return route.fallback();
+    failed = true;
+    return route.fulfill({
+      status: 503,
+      json: { error: { code: 'INTERNAL_ERROR', message: 'x' } },
+    });
+  });
+  const card = page.locator('#cover');
+  await chooseAndSave(
+    page,
+    card,
+    'Upload a cover',
+    'cover',
+    await widePicture(),
+  );
+  await card.getByRole('button', { name: 'Try again' }).click();
+  await expect(
+    card.getByRole('status').getByText('Cover saved.'),
+  ).toBeVisible();
+  expect(puts).toHaveLength(2);
+  expect(puts[0]!.url).toMatch(/\?frames=1&wide=[\d.,]+&tall=[\d.,]+$/);
+  expect(puts[1]!.url).toBe(puts[0]!.url);
+  expect(puts[1]!.body.equals(puts[0]!.body)).toBe(true);
+});
+
+test('an API that ignores frames gets the band again', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo);
+  await page.goto('/dashboard/settings');
+  const puts = coverPuts(page);
+  // An older API: it stores whatever arrives and answers without meta.
+  await page.route('**/v1/me/cover?*', async (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback();
+    const answer = await route.fetch({
+      url: route.request().url().split('?')[0],
+    });
+    const { data } = await answer.json();
+    return route.fulfill({ status: 200, json: { data } });
+  });
+  const card = page.locator('#cover');
+  await chooseAndSave(
+    page,
+    card,
+    'Upload a cover',
+    'cover',
+    await widePicture(),
+  );
+  await expect(
+    card.getByRole('status').getByText('Cover saved.'),
+  ).toBeVisible();
+  expect(puts).toHaveLength(2);
+  expect(puts[0]!.url).toMatch(/\?frames=1&/);
+  expect(new URL(puts[1]!.url).search).toBe('');
+  const band = await sharpMeta(puts[1]!.body).metadata();
+  expect([band.width, band.height]).toEqual([2240, 600]);
+});
+
+// Final review I1 (ruling 30 Nov 2026): phone framing is Page Studio's. With the `page_studio`
+// switch off (the Studio API's own 404, played here so the lane's switch stays on for the other
+// tests), the cover step is today's: one wide frame, no hint naming styles, and one band upload.
+test('with Page Studio off, the cover step is one wide frame and sends only the band', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo);
+  let asked = 0;
+  await page.route(`${API_ORIGIN}/v1/me/studio`, (route) => {
+    asked += 1;
+    return route.fulfill({
+      status: 404,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { code: 'NOT_FOUND' } }),
+    });
+  });
+  await page.goto('/dashboard/settings');
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  const puts = coverPuts(page);
+  const card = page.locator('#cover');
+  await chooseImage(page, card, 'Upload a cover', await widePicture());
+  const step = cropStep(card, 'cover');
+  await expect(
+    step.getByRole('button', { name: 'Save', exact: true }),
+  ).toBeVisible();
+  await expect(step.getByRole('radiogroup', { name: 'Frame' })).toHaveCount(0);
+  await expect(step.getByRole('radio', { name: 'On phones' })).toHaveCount(0);
+  await expect(
+    step.getByText(/Stage|Horizon|Creator|Professional/),
+  ).toHaveCount(0);
+  const answered = coverAnswer(page);
+  await step.getByRole('button', { name: 'Save', exact: true }).click();
+  const answer = await answered;
+  expect(answer.status(), await answer.text()).toBe(200);
+  await expect(
+    card.getByRole('status').getByText('Cover saved.'),
+  ).toBeVisible();
+  expect(puts).toHaveLength(1);
+  expect(new URL(puts[0]!.url).search).toBe('');
+  const band = await sharpMeta(puts[0]!.body).metadata();
+  expect([band.width, band.height]).toEqual([2240, 600]);
 });

@@ -43,10 +43,13 @@ test('staff view a page’s cover and photo with their session, and remove the c
   // "saved" line follows that answer. So wait for the answer itself, within the test's time rather
   // than an expect's 5 s, and name its status: a slow save passes, and a refused one says why
   // instead of failing as a missing line.
+  // Matched without the query: a cover save sends its phone framing as `?frames=1&…` while Page
+  // Studio is on (it is in the e2e stack).
   const upload = async (path: string, save: () => Promise<void>) => {
     const answered = page.waitForResponse(
       (r) =>
-        r.url() === `${API_ORIGIN}${path}` && r.request().method() === 'PUT',
+        r.url().split('?')[0] === `${API_ORIGIN}${path}` &&
+        r.request().method() === 'PUT',
     );
     await save();
     const answer = await answered;

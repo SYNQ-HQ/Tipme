@@ -66,10 +66,11 @@ const today = () =>
  *   ?style=<id> (LAB_STYLE_EXAMPLES), &mode=light|dark|auto, &accent=<id>, &cover=yours|gradient|plain,
  *   &doc=<a v2 (or v1, migrated) document, deflate-raw JSON as base64url, at most 12 KB>,
  *   &name=<display name>, &links=0..8, &bio=0|1,
- *   &yours=photo|small|upload|single|design|automatic|animated (the Settings cover: the generated
- *   photo, the same photo said to be 640 × 360, a generated 2240 × 600 WebP stored like the API's
- *   with its 640/1080/1600 renditions, the same file without renditions, a design, the automatic
- *   one, an animation)
+ *   &yours=photo|small|upload|upload-auto|single|design|automatic|animated (the Settings cover: the
+ *   generated photo, the same photo said to be 640 × 360, a generated 2240 × 600 WebP stored like
+ *   the API's with its 640/1080/1600 renditions and a framed upload's 480/720/960 tall crops, the
+ *   same with only the automatic crop's 480, the same file without renditions, a design, the
+ *   automatic one, an animation)
  *   ?example=styles-min|styles-max|long-names|hostile (&style=<id>, Clear by default)
  */
 export default async function StudioLabPage({ searchParams }: Props) {
@@ -158,6 +159,7 @@ function StyleLab({ one }: { one: (k: string) => string | undefined }) {
       'photo',
       'small',
       'upload',
+      'upload-auto',
       'single',
       'design',
       'automatic',
@@ -167,6 +169,7 @@ function StyleLab({ one }: { one: (k: string) => string | undefined }) {
     yours === 'photo' ||
     yours === 'small' ||
     yours === 'upload' ||
+    yours === 'upload-auto' ||
     yours === 'single'
       ? null
       : resolveCover({
@@ -179,11 +182,12 @@ function StyleLab({ one }: { one: (k: string) => string | undefined }) {
         });
   if (settingsCover) profile.cover = settingsCover;
   // The API's shape for an uploaded cover with its renditions (or, ?yours=single, without).
-  if (yours === 'upload')
+  if (yours === 'upload' || yours === 'upload-auto')
     profile.cover = {
       kind: 'photo',
       path: '/dev/studio-lab/cover/1.webp',
       widths: [640, 1080, 1600],
+      tall: yours === 'upload' ? [480, 720, 960] : [480],
     };
   if (yours === 'single')
     profile.cover = { kind: 'photo', path: '/dev/studio-lab/cover/1.webp' };
@@ -209,7 +213,10 @@ function StyleLab({ one }: { one: (k: string) => string | undefined }) {
     profile: { name, bio, links: links.length },
     plan,
     coverKind:
-      yours === 'small' || yours === 'upload' || yours === 'single'
+      yours === 'small' ||
+      yours === 'upload' ||
+      yours === 'upload-auto' ||
+      yours === 'single'
         ? 'photo'
         : yours,
     hasAvatar: false,
