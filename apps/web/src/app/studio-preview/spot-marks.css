@@ -2,11 +2,13 @@
  * The design check's spots on the editor's preview (design 2026-12-01-studio-check-spots). Only
  * the /studio-preview document loads this sheet; the public page never does.
  *
- * Each spot: a white ring just outside it and a black ring outside that, and a black number with a
- * white edge. Any page colour has at least 4.58:1 with black or with white, so the mark keeps 3:1
- * on every style, light and dark, photo or not. `--spot-k` is 1 ÷ the frame's scale: the rings
- * are 2 + 3 px and the badge 24 px on screen at any preview size. Forced colours leave the marks
- * alone (Canvas would hide a ring).
+ * Each spot: three 2 px rings just outside it, black, white, black, and a black number with a white
+ * edge. Next to a light spot the inner black ring stands out; on a light page the outer one; on
+ * dark spots and dark pages the white ring between the two blacks. (Two rings, white inside and
+ * black outside, vanished where a light photo met a dark page: the white merged with the photo
+ * and the black with the page. Fix pass 1, I-1, measured it in Classic dark.) `--spot-k` is 1 ÷
+ * the frame's scale: the rings are 2 + 2 + 2 px and the badge 24 px on screen at any preview
+ * size. Forced colours leave the marks alone (Canvas would hide a ring).
  */
 .spot-layer {
   position: absolute;
@@ -24,15 +26,22 @@
 .spot-mark {
   position: absolute;
   box-sizing: content-box;
-  margin: calc(-2px * var(--spot-k));
-  border: calc(2px * var(--spot-k)) solid #fff;
-  border-radius: calc(4px * var(--spot-k));
-  outline: calc(3px * var(--spot-k)) solid #000;
+  /* The rings lie outside the spot: the box is the spot's, grown by them. */
+  margin: calc(-6px * var(--spot-k));
+  padding: calc(4px * var(--spot-k));
+  /* Outer black, then the white and the inner black painted inside the border. */
+  border: calc(2px * var(--spot-k)) solid #000;
+  border-radius: calc(6px * var(--spot-k));
+  box-shadow:
+    inset 0 0 0 calc(2px * var(--spot-k)) #fff,
+    inset 0 0 0 calc(4px * var(--spot-k)) #000;
 }
 
-/* Placed by the script: over the mark's top left corner, kept on the page. */
+/* Placed by the script: over the mark's top left corner, kept on the page, apart from other
+   marks' numbers, and over every mark's rings (a photo's ring can run through its gallery's corner). */
 .spot-mark__badges {
   position: absolute;
+  z-index: 1;
   display: flex;
   gap: calc(6px * var(--spot-k));
 }
@@ -53,7 +62,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* "Show me": the outline pulses outward twice. Nothing moves with reduced motion. */
+/* "Show me": the mark pulses twice. Nothing moves with reduced motion. */
 @media (prefers-reduced-motion: no-preference) {
   .spot-mark[data-go] {
     animation: spot-pulse 600ms ease-out 2;
@@ -62,7 +71,7 @@
 
 @keyframes spot-pulse {
   50% {
-    outline-offset: calc(8px * var(--spot-k));
+    transform: scale(1.03);
   }
 }
 

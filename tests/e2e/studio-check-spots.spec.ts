@@ -92,6 +92,7 @@ const words = (id: string, n: number) => ({
 async function setUp(
   page: Page,
   testInfo: Parameters<typeof signUpRecipient>[1],
+  { empties = 1 }: { empties?: number } = {},
 ) {
   const who = await signUpRecipient(page, testInfo, { live: false });
   await makePro(who.handle);
@@ -120,6 +121,12 @@ async function setUp(
             })),
           },
           { id: 'e2espemp', kind: 'text', variant: 'paragraph', text: '' },
+          ...Array.from({ length: empties - 1 }, (_, i) => ({
+            id: `e2espem${i + 2}`,
+            kind: 'text',
+            variant: 'paragraph',
+            text: '',
+          })),
         ],
       },
     },
@@ -165,7 +172,7 @@ const photoInView = (frame: Frame, imageId: string) =>
     const r = li.getBoundingClientRect();
     const m = mark.getBoundingClientRect();
     const w = document.documentElement.clientWidth;
-    // The rings keep their size on screen: 2 px white, 3 px black, times 1 ÷ the frame's scale.
+    // The rings keep their size on screen: three of 2 px, times 1 ÷ the frame's scale.
     const k = Number(
       (
         document.querySelector('.spot-layer') as HTMLElement
@@ -176,12 +183,32 @@ const photoInView = (frame: Frame, imageId: string) =>
         r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= w,
       // The mark sits just outside the photo.
       around:
-        Math.abs(m.left - (r.left - 2 * k)) <= 1 &&
-        Math.abs(m.top - (r.top - 2 * k)) <= 1 &&
-        Math.abs(m.width - (r.width + 4 * k)) <= 1,
+        Math.abs(m.left - (r.left - 6 * k)) <= 1 &&
+        Math.abs(m.top - (r.top - 6 * k)) <= 1 &&
+        Math.abs(m.width - (r.width + 12 * k)) <= 1,
       badge: mark.querySelector('.spot-badge')?.textContent,
+      // Not compared (toMatchObject): shown when the check fails, to say why.
+      where: JSON.stringify({
+        photo: [r.left, r.top, r.width, r.height],
+        mark: [m.left, m.top, m.width, m.height],
+        k,
+        marks: document.querySelectorAll('.spot-mark[data-spot-mark="1"]')
+          .length,
+        width: w,
+      }),
     };
   }, imageId);
+
+/** The photo is in the preview's view, marked, with badge 1; says where things are if not. */
+async function photoShown(frame: Frame, imageId: string, timeout = 5000) {
+  await expect
+    .poll(() => photoInView(frame, imageId), { timeout })
+    .toMatchObject({ photo: true, around: true, badge: '1' })
+    .catch(async (error: unknown) => {
+      console.log(`SPOT_WHERE ${(await photoInView(frame, imageId)).where}`);
+      throw error;
+    });
+}
 
 test('the Check tab numbers each spot, shows the exact photo, and "Show me" finds it in both frames; a fix removes its marker', async ({
   page,
@@ -212,12 +239,14 @@ test('the Check tab numbers each spot, shows the exact photo, and "Show me" find
     .nth(0)
     .getByRole('button', { name: 'Show me spot 1 on the preview' })
     .click();
-  await expect
-    .poll(() => photoInView(frame, photos[1]!))
-    .toEqual({ photo: true, around: true, badge: '1' });
+  await photoShown(frame, photos[1]!);
   await expect(
     page.locator('iframe[title="Preview of your page"]'),
   ).toBeInViewport();
+  // Said to a screen reader through the panel's status line (fix pass 1, M-5).
+  await expect(panel.locator('.pst-check > p[role="status"]')).toHaveText(
+    'Spot 1 shown on the preview.',
+  );
 
   // The desktop frame (a 1280 px page, scaled): the same.
   await page
@@ -234,9 +263,7 @@ test('the Check tab numbers each spot, shows the exact photo, and "Show me" find
     .nth(0)
     .getByRole('button', { name: 'Show me spot 1 on the preview' })
     .click();
-  await expect
-    .poll(() => photoInView(frame, photos[1]!))
-    .toEqual({ photo: true, around: true, badge: '1' });
+  await photoShown(frame, photos[1]!);
 
   // The empty block's spot: its place is kept in the preview, and marked 2.
   await expect(
@@ -309,9 +336,7 @@ test('on a phone the Check tab shows the small preview; targets are 44 px, nothi
     panel.locator('iframe[title="Preview of your page"]'),
   ).toBeInViewport();
   const frame = await previewFrame(page);
-  await expect
-    .poll(() => photoInView(frame, photos[1]!))
-    .toEqual({ photo: true, around: true, badge: '1' });
+  await photoShown(frame, photos[1]!);
 });
 
 test('the marker stays black and white in forced colours, and pulses only without reduced motion', async ({
@@ -329,10 +354,10 @@ test('the marker stays black and white in forced colours, and pulses only withou
       const s = getComputedStyle(mark);
       const b = getComputedStyle(badge);
       return {
-        outline: `${s.outlineStyle} ${s.outlineColor}`,
-        ring: `${s.borderTopStyle} ${s.borderTopColor}`,
+        outer: `${s.borderTopStyle} ${s.borderTopColor}`,
+        inner: s.boxShadow,
         badge: `${b.backgroundColor} ${b.color}`,
-        outlineWidth: parseFloat(s.outlineWidth),
+        outerWidth: parseFloat(s.borderTopWidth),
         animations: mark.getAnimations().length,
         go: mark.hasAttribute('data-go'),
       };
@@ -344,10 +369,13 @@ test('the marker stays black and white in forced colours, and pulses only withou
 
   await page.emulateMedia({ forcedColors: 'active' });
   const forced = await look();
-  expect(forced.outline).toBe('solid rgb(0, 0, 0)');
-  expect(forced.ring).toBe('solid rgb(255, 255, 255)');
+  // Black, white, black: the outer ring is the border, the white and inner black inset shadows.
+  expect(forced.outer).toBe('solid rgb(0, 0, 0)');
+  expect(forced.inner).toMatch(
+    /^rgb\(255, 255, 255\) .*inset, rgb\(0, 0, 0\) .*inset$/,
+  );
   expect(forced.badge).toBe('rgb(0, 0, 0) rgb(255, 255, 255)');
-  expect(forced.outlineWidth).toBeGreaterThan(0);
+  expect(forced.outerWidth).toBeGreaterThan(0);
   // The card's number keeps an edge too.
   await expect(panel.locator('.pst-spot-n').first()).toBeVisible();
   await page.emulateMedia({ forcedColors: 'none' });
@@ -447,9 +475,14 @@ const STYLES = [
 /**
  * The owner's design test (28 Nov): the marker keeps ≥ 3:1 against the page at its worst pixel, in
  * every style, light and dark. The preview document is opened on its own (it then takes its own
- * messages) with each style, and each mark's ring band is read twice: the page under it (marks
- * hidden), and the rings themselves (marks shown). At every pixel along the rings the better of
- * the two rings must keep 3:1 with the page there.
+ * messages) with each style, and the drawn marks are read from a screenshot. At every point along
+ * each mark: the inner black ring against the spot's pixel just inside it, the outer black ring
+ * against the page's pixel just outside it, and the white ring against the two blacks beside it;
+ * the ring that stands out there must keep 3:1 (the owner's reading of a ringed marker). Each
+ * badge: its white edge (or, on a white page, its black fill) against the page next to it. All
+ * three rings, the badge fill and its edge must actually be drawn. (Fix pass 1, I-1: the first
+ * version compared the page with ideal black and white, which can't fail; measured for real, the
+ * two-ring mark failed in Classic dark, where a light photo meets the dark page.)
  */
 test('every marker keeps 3:1 against the page on all 11 styles, light and dark', async ({
   page,
@@ -570,6 +603,15 @@ test('every marker keeps 3:1 against the page on all 11 styles, light and dark',
       };
       // Both pictures and the marks' places from one settled page: taken again if anything
       // moved while they were taken (a late font or photo).
+      // The page's fixed and sticky bars (the sticky Tip bar) lie over the marks by design, and a
+      // full-page picture puts them anywhere: hidden while the marks are read.
+      await page.evaluate(() => {
+        for (const el of document.querySelectorAll<HTMLElement>('body *')) {
+          if (el.closest('.spot-layer')) continue;
+          const at = getComputedStyle(el).position;
+          if (at === 'fixed' || at === 'sticky') el.style.visibility = 'hidden';
+        }
+      });
       let boxes = await measure();
       let under = await shot(false);
       let over = await shot(true);
@@ -585,67 +627,414 @@ test('every marker keeps 3:1 against the page on all 11 styles, light and dark',
           fullPage: true,
           path: `${process.env.SPOT_DEBUG}/${style}-${mode}.png`,
         });
+      // The pixel holding a point (the screenshots are at 1 device pixel per CSS pixel).
       const at = ({ data, info }: Raw, x: number, y: number) => {
-        const i = (Math.round(y) * info.width + Math.round(x)) * 4;
+        const i = (Math.floor(y) * info.width + Math.floor(x)) * 4;
         return [data[i]!, data[i + 1]!, data[i + 2]!] as const;
       };
-      let worst = Infinity;
-      let ringsDrawn = 0;
-      let ringsSeen = 0;
-      const BLACK = luminance(0, 0, 0);
-      const WHITE = luminance(255, 255, 255);
+      const lum = (p: readonly [number, number, number]) => luminance(...p);
+      const isWhite = (p: readonly number[]) => p.every((c) => c > 215);
+      const isBlack = (p: readonly number[]) => p.every((c) => c < 40);
+      const inside = (img: Raw, x: number, y: number) =>
+        x >= 0 && y >= 0 && x < img.info.width && y < img.info.height;
+      /**
+       * Where another drawing lies: for a mark, any other mark or badge (its own badges too); for
+       * a badge, any other badge (it sits over its own mark's corner by design).
+       */
+      const covered = (self: (typeof boxes)[number], x: number, y: number) =>
+        boxes.some(
+          (o) =>
+            o !== self &&
+            (!self.badge || o.badge) &&
+            x >= o.x - 6 &&
+            x <= o.x + o.w + 6 &&
+            y >= o.y - 6 &&
+            y <= o.y + o.h + 6,
+        );
+      const tally = {
+        ring: Infinity,
+        inner: Infinity,
+        outer: Infinity,
+        middle: Infinity,
+        badge: Infinity,
+        whiteSeen: 0,
+        whiteDrawn: 0,
+        blackSeen: 0,
+        blackDrawn: 0,
+        badgeSeen: 0,
+        badgeDrawn: 0,
+      };
       for (const box of boxes) {
-        // The mark's box includes its white ring; the black ring is 3 px outside it. A badge has
-        // a 2 px white edge outside its black fill. Sample the band from 3 px inside to 4 px
-        // outside the box on every side, away from the rounded corners.
-        const band = box.badge ? [-3, -1, 1] : [-1, 1, 2, 3];
-        const along = (len: number) =>
-          Array.from(
-            { length: Math.max(0, Math.floor(len) - 12) },
-            (_, i) => i + 6,
-          );
-        const points: [number, number, number][] = [];
-        for (const d of band) {
-          for (const t of along(box.w)) {
-            points.push([box.x + t, box.y - d - 0.5, d]);
-            points.push([box.x + t, box.y + box.h + d - 0.5, d]);
-          }
-          for (const t of along(box.h)) {
-            points.push([box.x - d - 0.5, box.y + t, d]);
-            points.push([box.x + box.w + d - 0.5, box.y + t, d]);
-          }
+        // Every edge as a run of points, each with its outward direction.
+        const runs: { x: number; y: number; dx: number; dy: number }[] = [];
+        // A badge is round: only the middle of its top and bottom, where its edge is flat.
+        const from = box.badge ? box.w / 2 - 1.5 : 8;
+        const to = box.badge ? box.w / 2 + 1.5 : box.w - 8;
+        for (let t = from; t < to; t += 1) {
+          runs.push({ x: box.x + t, y: box.y, dx: 0, dy: -1 });
+          runs.push({ x: box.x + t, y: box.y + box.h, dx: 0, dy: 1 });
         }
-        for (const [x, y, d] of points) {
-          if (x < 0 || y < 0 || x >= under.info.width || y >= under.info.height)
-            continue;
-          const page = luminance(...at(under, x, y));
-          worst = Math.min(
-            worst,
-            Math.max(contrast(page, BLACK), contrast(page, WHITE)),
-          );
-          // The rings are drawn: the black ring 1–3 px outside a mark's box (where no other mark
-          // or badge lies over it).
-          const covered = boxes.some(
-            (o) =>
-              o !== box &&
-              x >= o.x - 6 &&
-              x <= o.x + o.w + 6 &&
-              y >= o.y - 6 &&
-              y <= o.y + o.h + 6,
-          );
-          if (!box.badge && d >= 1 && d <= 2 && !covered) {
-            ringsSeen += 1;
-            const [r, g, b] = at(over, x, y);
-            if (r < 40 && g < 40 && b < 40) ringsDrawn += 1;
+        if (!box.badge)
+          for (let t = 8; t < box.h - 8; t += 1) {
+            runs.push({ x: box.x, y: box.y + t, dx: -1, dy: 0 });
+            runs.push({ x: box.x + box.w, y: box.y + t, dx: 1, dy: 0 });
           }
+        for (const r of runs) {
+          // `d` > 0 is outside the box, < 0 inside it.
+          const point = (d: number) =>
+            [r.x + r.dx * d, r.y + r.dy * d] as const;
+          const reach = [point(-9), point(3)];
+          if (reach.some(([x, y]) => !inside(over, x, y) || covered(box, x, y)))
+            continue;
+          if (box.badge) {
+            // The black fill 2 px inside its edge, the white edge 1 px outside, the page at 4.
+            const fill = at(over, ...point(-2));
+            const edge = at(over, ...point(1));
+            const page = at(over, ...point(4));
+            tally.badgeSeen += 1;
+            if (isBlack(fill) && isWhite(edge)) tally.badgeDrawn += 1;
+            tally.badge = Math.min(
+              tally.badge,
+              Math.max(
+                contrast(lum(edge), lum(page)),
+                contrast(lum(fill), lum(page)),
+              ),
+            );
+            continue;
+          }
+          // The mark's box is its outer ring's outside edge. Inward: black 0–2 px, white 2–4,
+          // black 4–6, then the spot's own pixels; outward, the page.
+          const outer = at(over, ...point(-1));
+          const white = at(over, ...point(-3));
+          const inner = at(over, ...point(-5));
+          const spot = at(over, ...point(-8));
+          const page = at(over, ...point(2));
+          tally.whiteSeen += 1;
+          tally.blackSeen += 1;
+          if (isWhite(white)) tally.whiteDrawn += 1;
+          if (isBlack(outer) && isBlack(inner)) tally.blackDrawn += 1;
+          // The inner black against the spot, the outer black against the page, and the white
+          // between the two blacks (which shows on dark spots and dark pages).
+          const i = contrast(lum(inner), lum(spot));
+          const o = contrast(lum(outer), lum(page));
+          const m = Math.min(
+            contrast(lum(white), lum(inner)),
+            contrast(lum(white), lum(outer)),
+          );
+          tally.inner = Math.min(tally.inner, i);
+          tally.outer = Math.min(tally.outer, o);
+          tally.middle = Math.min(tally.middle, m);
+          // At each point, the ring that stands out there.
+          tally.ring = Math.min(tally.ring, Math.max(i, o, m));
         }
       }
-      results.push(`${style} ${mode}: ${worst.toFixed(2)}:1`);
-      expect(worst, `${style} ${mode}`).toBeGreaterThanOrEqual(3);
+      // Under the marks the page is what it was (the hidden picture is the page alone).
+      expect(under.info.width).toBe(over.info.width);
+      const f = (n: number) => n.toFixed(2);
+      results.push(
+        `${style} ${mode}: ring ${f(tally.ring)} (inner black/spot ${f(tally.inner)}, outer black/page ${f(tally.outer)}, white/blacks ${f(tally.middle)}), badge ${f(tally.badge)}`,
+      );
+      expect(tally.ring, `${style} ${mode}: ring`).toBeGreaterThanOrEqual(3);
+      expect(tally.badge, `${style} ${mode}: badge`).toBeGreaterThanOrEqual(3);
       expect(
-        ringsDrawn / ringsSeen,
-        `${style} ${mode}: black ring`,
+        tally.whiteDrawn / tally.whiteSeen,
+        `${style} ${mode}: white ring drawn`,
       ).toBeGreaterThan(0.95);
+      expect(
+        tally.blackDrawn / tally.blackSeen,
+        `${style} ${mode}: both black rings drawn`,
+      ).toBeGreaterThan(0.95);
+      expect(
+        tally.badgeDrawn / tally.badgeSeen,
+        `${style} ${mode}: badge fill and white edge drawn`,
+      ).toBeGreaterThan(0.9);
     }
   console.log(`SPOT_CONTRAST ${results.join('; ')}`);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Fix pass 1 (final review of PR #362)
+
+/** Posts messages to the preview document opened on its own (it then takes its own messages). */
+const post = (page: Page, messages: unknown[]) =>
+  page.evaluate((messages) => {
+    for (const m of messages) window.postMessage(m, location.origin);
+  }, messages);
+
+async function standalonePreview(page: Page, photos: string[]) {
+  const mine = await savedStudio(page);
+  const images = Object.fromEntries(
+    mine.images.map((i) => [
+      i.imageId,
+      { path: `${API_ORIGIN}${i.path}`, width: i.width, height: i.height },
+    ]),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/studio-preview');
+  // What the frame says back about each "Show me" (to its parent: itself here).
+  await page.evaluate(() => {
+    (window as unknown as { shown: unknown[] }).shown = [];
+    window.addEventListener('message', (e) => {
+      if (e.data?.type === 'tipme:studio-preview:shown')
+        (window as unknown as { shown: unknown[] }).shown.push(e.data);
+    });
+  });
+  const show = (blocks: unknown[], only = images) => ({
+    type: 'tipme:studio-preview:show',
+    payload: {
+      document: {
+        v: 2,
+        style: 'clear',
+        accent: null,
+        mode: 'light',
+        cover: 'yours',
+        blocks,
+      },
+      profile: {
+        handle: 'e2espots',
+        displayName: 'Kemi Adeyinka',
+        plan: 'pro',
+        acceptingTips: true,
+      },
+      images: only,
+      photoAccent: null,
+      paymentMode: 'test',
+    },
+  });
+  const gallery = {
+    id: 'e2espgal',
+    kind: 'gallery',
+    images: photos.map((imageId, i) => ({ imageId, alt: `Photo ${i + 1}` })),
+  };
+  return { images, show, gallery };
+}
+
+test('M-1: malformed marks, a malformed "Show me" and an id with a quote never blank the preview', async ({
+  page,
+}, testInfo) => {
+  const { photos } = await setUp(page, testInfo);
+  const { show, gallery } = await standalonePreview(page, photos);
+  await post(page, [show([words('e2espw01', 2), gallery])]);
+  await expect(page.locator('.studio-preview-doc')).toBeVisible();
+  await post(page, [
+    { type: 'tipme:studio-preview:marks', spots: [null], scale: 1 },
+    { type: 'tipme:studio-preview:marks', spots: [{ n: '1' }], scale: 1 },
+    { type: 'tipme:studio-preview:go', spot: { n: 1, block: 5 } },
+    {
+      type: 'tipme:studio-preview:marks',
+      spots: [
+        { n: 1, block: 'a"]b' },
+        { n: 2, block: 'e2espgal' },
+      ],
+      scale: 1,
+    },
+    { type: 'tipme:studio-preview:go', spot: { n: 1, block: 'a"]b' } },
+  ]);
+  // Still drawn, and the good spot in the last marks is marked.
+  await expect(page.locator('.studio-preview-doc')).toBeVisible();
+  await expect(page.locator('.spot-mark[data-spot-mark="2"]')).toHaveCount(1);
+});
+
+test("M-2: a photo the preview doesn't draw is marked on its block; a block it doesn't draw says so", async ({
+  page,
+}, testInfo) => {
+  const { photos } = await setUp(page, testInfo);
+  const { images, show, gallery } = await standalonePreview(page, photos);
+  // The 2nd photo's file is missing from what the preview has, and so is the photo block's.
+  const without = Object.fromEntries(
+    Object.entries(images).filter(([id]) => id !== photos[1]),
+  );
+  await post(page, [
+    show(
+      [
+        words('e2espw01', 2),
+        gallery,
+        { id: 'e2espph1', kind: 'photo', imageId: photos[1], alt: 'A photo' },
+      ],
+      without,
+    ),
+    {
+      type: 'tipme:studio-preview:marks',
+      spots: [
+        { n: 1, block: 'e2espgal', image: photos[1] },
+        { n: 2, block: 'e2espph1' },
+      ],
+      scale: 1,
+    },
+  ]);
+  await expect(page.locator('.spot-mark[data-spot-mark="1"]')).toHaveCount(1);
+  const onBlock = await page.evaluate(() => {
+    const block = document
+      .querySelector('[data-spot-block="e2espgal"]')!
+      .getBoundingClientRect();
+    const mark = document
+      .querySelector('.spot-mark[data-spot-mark="1"]')!
+      .getBoundingClientRect();
+    return Math.abs(mark.width - block.width - 12) <= 1;
+  });
+  expect(onBlock, 'spot 1 is marked on the gallery block').toBe(true);
+  const answers = () =>
+    page.evaluate(() =>
+      (
+        window as unknown as {
+          shown: { spot: { n: number }; found: string }[];
+        }
+      ).shown.map((m) => `${m.spot.n}:${m.found}`),
+    );
+  // One press at a time (two in one moment are one press: the last). The block stands in for the
+  // photo; the photo block isn't drawn, which the frame says within its short deadline.
+  await post(page, [
+    {
+      type: 'tipme:studio-preview:go',
+      spot: { n: 1, block: 'e2espgal', image: photos[1] },
+    },
+  ]);
+  await expect.poll(answers).toEqual(['1:block']);
+  await post(page, [
+    { type: 'tipme:studio-preview:go', spot: { n: 2, block: 'e2espph1' } },
+  ]);
+  await expect
+    .poll(answers, { timeout: 10_000 })
+    .toEqual(['1:block', '2:none']);
+});
+
+test('I-2: a Pro gallery on Free with a too-small first photo shows both numbers', async ({
+  page,
+}, testInfo) => {
+  // On Free the gallery is a Pro block, finding 1; its first photo is too small for
+  // Clear's tile (141 px at 1440), finding 2 (its size set in the database: uploads are ≥ 600).
+  // Pro while the photos are uploaded and the draft saved, then back on Free.
+  const who = await signUpRecipient(page, testInfo, { live: false });
+  await makePro(who.handle);
+  const photos = [await upload(page, 1600), await upload(page, 1600)];
+  await sql(
+    `UPDATE studio_images SET width = 130, height = 130 WHERE id = $1`,
+    [photos[0]],
+  );
+  const mine = await savedStudio(page);
+  const saved = await page.request.put(`${API_ORIGIN}/v1/me/studio/draft`, {
+    headers,
+    data: {
+      rev: mine.rev,
+      draft: {
+        ...mine.draft,
+        style: 'clear',
+        blocks: [
+          {
+            id: 'e2espgal',
+            kind: 'gallery',
+            images: photos.map((imageId, i) => ({
+              imageId,
+              alt: `Photo ${i + 1}`,
+            })),
+          },
+        ],
+      },
+    },
+  });
+  expect(saved.status(), await saved.text()).toBe(200);
+  await sql(
+    `UPDATE profiles SET staff_pro = false, plan = 'free' WHERE handle_lower = $1`,
+    [who.handle],
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  const panel = await openCheck(page);
+  await expect(panel.locator('.pst-issue')).toHaveCount(2);
+  await previewDrawn(page);
+  await expect(marks(page)).toHaveCount(2);
+  const frame = await previewFrame(page);
+  await panel
+    .getByRole('button', { name: 'Show me spot 2 on the preview' })
+    .click();
+  // Each badge is the topmost thing at its own centre: neither covers the other.
+  await expect
+    .poll(() =>
+      frame.evaluate(() => {
+        // The marks ignore the pointer; for this hit test only, they take it.
+        const layer = document.querySelector('.spot-layer') as HTMLElement;
+        layer.style.pointerEvents = 'auto';
+        const seen = [...document.querySelectorAll('.spot-badge')].map((b) => {
+          const r = b.getBoundingClientRect();
+          const top = document.elementFromPoint(
+            r.left + r.width / 2,
+            r.top + r.height / 2,
+          );
+          return `${b.textContent}:${top === b || b.contains(top)}`;
+        });
+        layer.style.pointerEvents = '';
+        return seen;
+      }),
+    )
+    .toEqual(['1:true', '2:true']);
+});
+
+test("I-3: after a fix renumbers the spots, no other spot pulses; an undo later doesn't move the preview", async ({
+  page,
+}, testInfo) => {
+  await setUp(page, testInfo, { empties: 2 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const panel = await openCheck(page);
+  const cards = panel.locator('.pst-issue');
+  await expect(cards).toHaveCount(3);
+  await previewDrawn(page);
+  await expect(marks(page)).toHaveCount(3);
+  const frame = await previewFrame(page);
+  // Show me on 2 (the first empty block), then fix it at once: the other empty block becomes 2.
+  await cards
+    .nth(1)
+    .getByRole('button', { name: 'Show me spot 2 on the preview' })
+    .click();
+  await cards.nth(1).getByRole('button', { name: 'Remove the block' }).click();
+  await expect(cards).toHaveCount(2);
+  await expect(marks(page)).toHaveCount(2);
+  const pulsing = () =>
+    frame.evaluate(() => ({
+      go: document.querySelectorAll('.spot-mark[data-go]').length,
+      moving: [...document.querySelectorAll('.spot-mark')].filter(
+        (m) => m.getAnimations().length > 0,
+      ).length,
+    }));
+  for (let i = 0; i < 5; i += 1) {
+    expect(await pulsing()).toEqual({ go: 0, moving: 0 });
+    await page.waitForTimeout(200);
+  }
+  // Long after, Undo brings the block back: the preview stays where it is, with no pulse.
+  await page.waitForTimeout(3500);
+  const before = await frame.evaluate(() => scrollY);
+  await page.getByRole('button', { name: /^Undo/ }).click();
+  await expect(cards).toHaveCount(3);
+  await expect(marks(page)).toHaveCount(3);
+  await page.waitForTimeout(1000);
+  expect(await frame.evaluate(() => scrollY)).toBe(before);
+  expect(await pulsing()).toEqual({ go: 0, moving: 0 });
+});
+
+test('M-3: a "Show me" pressed while the phone\'s preview is still loading is shown once it loads', async ({
+  page,
+}, testInfo) => {
+  const { photos } = await setUp(page, testInfo);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/dashboard/studio');
+  await expect(
+    page.getByRole('heading', { name: 'Page Studio', level: 1 }),
+  ).toBeVisible({ timeout: 20_000 });
+  // Hold the Check tab's new frame until "Show me" has been pressed.
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route('**/studio-preview', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByRole('tab', { name: /^Check/ }).click();
+  const panel = page.getByRole('tabpanel');
+  await panel
+    .getByRole('button', { name: 'Show me spot 1 on the preview' })
+    .click();
+  release();
+  await previewDrawn(page);
+  const frame = await previewFrame(page);
+  await photoShown(frame, photos[1]!, 10_000);
+  await expect(panel.locator('.pst-check > p[role="status"]')).toHaveText(
+    'Spot 1 shown on the preview.',
+  );
 });
