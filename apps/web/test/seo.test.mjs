@@ -38,11 +38,17 @@ test('once indexing is on, marketing pages are listed and private areas are alwa
   ])
     assert.ok(rule.disallow.includes(path), path);
   assert.deepEqual(rule.disallow, PRIVATE_PATHS);
-  const urls = sitemapFor({ indexing: true, origin }).map((entry) => entry.url);
+  const urls = sitemapFor({
+    indexing: true,
+    origin,
+    now: new Date('2026-12-02T00:00:00Z'),
+  }).map((entry) => entry.url);
   assert.deepEqual(urls, [
     `${origin}/`,
     `${origin}/for-creators`,
     `${origin}/pro`,
+    `${origin}/careers`,
+    `${origin}/careers/business-relationship-manager`,
   ]);
   for (const url of urls)
     assert.equal(
