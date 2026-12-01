@@ -5064,7 +5064,7 @@ export const givingSlugs = pgTable(
       columns: [table.branchId, table.organisationId],
       foreignColumns: [givingBranches.id, givingBranches.organisationId],
     }),
-    // No foreign key to the category (migration 0136): once an organisation is verified, deleting a
+    // No foreign key to the category (migration 0137): once an organisation is verified, deleting a
     // category keeps its slug taken, so printed codes never point elsewhere (ruling G-R31).
     check(
       'giving_slugs_one_target',
