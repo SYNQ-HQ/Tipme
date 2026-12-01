@@ -52,7 +52,7 @@ export type CareerRole = {
 export const CAREER_ROLES: readonly CareerRole[] = [
   {
     slug: 'business-relationship-manager',
-    title: 'Business Relationship Manager',
+    title: 'Business Relationship Manager (BRM)',
     team: 'Growth and Partnerships',
     reportsTo: 'Head of Growth',
     employmentType: 'Contract, renewable every 3 months',

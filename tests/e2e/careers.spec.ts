@@ -26,15 +26,18 @@ test('home footer → Careers → the role → Apply opens an email to hr@ with 
   await expect(card).toContainText('Growth and Partnerships');
   await expect(card).toContainText('Uyo, Nigeria / Remote');
   await expect(card).toContainText('Contract, renewable every 3 months');
-  await expect(card).toContainText('Interviews begin Monday 7 December 2026');
+  await expect(card).toContainText('Interviews begin Monday, 7 December 2026');
   await card.getByRole('link', { name: /View role/ }).click();
   await expect(page).toHaveURL(new RegExp(`${ROLE}$`));
   await expect(
     page.getByRole('heading', {
       level: 1,
-      name: 'Business Relationship Manager',
+      name: 'Business Relationship Manager (BRM)',
     }),
   ).toBeVisible();
+  await expect(page.locator('.role-meta')).toContainText(
+    'Interviews beginMonday, 7 December 2026',
+  );
   for (const heading of [
     'About TipMe and the role',
     'What you will do',

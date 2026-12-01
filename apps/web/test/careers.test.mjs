@@ -8,6 +8,7 @@ import {
   longDate,
   mailtoHref,
   openRoles,
+  roleDescription,
   roleBySlug,
 } from '../src/lib/careers/careers.ts';
 import { CAREER_ROLES } from '../src/lib/careers/roles.ts';
@@ -41,6 +42,31 @@ test('slugs are unique and URL-safe', () => {
   for (const slug of slugs) assert.match(slug, /^[a-z0-9]+(-[a-z0-9]+)*$/);
 });
 
+test('the title is the owner’s, with (BRM)', () => {
+  assert.equal(role.title, 'Business Relationship Manager (BRM)');
+  assert.equal(role.slug, 'business-relationship-manager');
+});
+
+test('the open/closed answer is rebuilt within 15 minutes of the clock', () => {
+  const text = readFileSync(
+    new URL('../src/lib/careers/open-now.ts', import.meta.url),
+    'utf8',
+  );
+  const life = text.match(/cacheLife\(\{([^}]*)\}\)/);
+  assert.ok(life, 'cacheLife takes an explicit profile, not a named one');
+  const secs = (key) =>
+    Number(life[1].match(new RegExp(`${key}:\\s*(\\d+)`))?.[1]);
+  assert.ok(secs('revalidate') <= 900, 'revalidate is at most 900 s');
+  assert.ok(secs('expire') <= 900, 'a stale copy is never served after 900 s');
+  assert.match(text, /openRoles\(new Date\(\)\)/);
+});
+
+test('a closed role is not described as open to applications', () => {
+  assert.match(roleDescription(role, true), /Apply by email/);
+  assert.doesNotMatch(roleDescription(role, false), /Apply by email/);
+  assert.match(roleDescription(role, false), /closed/);
+});
+
 test('the owner words with the briefed edits only', () => {
   assert.equal(role.employmentType, 'Contract, renewable every 3 months');
   assert.match(role.who.items[0], /^One to two years/);
@@ -69,7 +95,7 @@ test('the Apply link is a mailto with the encoded subject', () => {
 });
 
 test('dates read as the owner wrote them', () => {
-  assert.equal(longDate('2026-12-07'), 'Monday 7 December 2026');
+  assert.equal(longDate('2026-12-07'), 'Monday, 7 December 2026');
 });
 
 test('the job posting says only what the content says', () => {
@@ -84,8 +110,14 @@ test('the job posting says only what the content says', () => {
   assert.equal(posting.hiringOrganization.name, 'TipMe');
   assert.ok(!('baseSalary' in posting));
   assert.ok(!('validThrough' in posting));
+  assert.equal(posting.hiringOrganization.url, 'https://www.usetipme.xyz/');
+  // The end of the closing day in Lagos (UTC+1), the same moment the page closes.
   const closing = jobPostingJsonLd(withClose('2026-12-20'), 'https://x.test');
-  assert.equal(closing.validThrough, '2026-12-20');
+  assert.equal(closing.validThrough, '2026-12-20T23:59:59+01:00');
+  assert.equal(
+    new Date(closing.validThrough).getTime(),
+    Date.parse('2026-12-20T22:59:59Z'),
+  );
 });
 
 test('the sitemap lists the careers page and each open role', () => {
@@ -167,7 +199,7 @@ test('the careers list shows the role as a card that opens its page', () => {
   assert.match(html, /Business Relationship Manager/);
   assert.match(html, /Growth and Partnerships/);
   assert.match(html, /Uyo, Nigeria \/ Remote/);
-  assert.match(html, /Interviews begin Monday 7 December 2026/);
+  assert.match(html, /Interviews begin Monday, 7 December 2026/);
   assert.match(html, /href="\/careers\/business-relationship-manager"/);
 });
 
@@ -209,5 +241,8 @@ test('a closed role keeps its words but loses the way to apply', () => {
     createElement(RoleDetail, { role, open: false }),
   );
   assert.match(html, /Applications for this role have closed/);
-  assert.doesNotMatch(html, /mailto:/);
+  assert.doesNotMatch(html, /mailto:|Apply by email|hr@usetipme/);
+  assert.doesNotMatch(html, /Email your resume|Send your resume/);
+  assert.doesNotMatch(html, /<ol/);
+  assert.match(html, /Together, we build bigger\./);
 });

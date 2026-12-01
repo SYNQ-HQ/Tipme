@@ -1,7 +1,11 @@
 import { notFound } from 'next/navigation';
 import { Container } from '@tipme/ui';
 import { RoleDetail } from '@/components/careers/role-detail';
-import { jobPostingJsonLd, roleBySlug } from '@/lib/careers/careers';
+import {
+  jobPostingJsonLd,
+  roleBySlug,
+  roleDescription,
+} from '@/lib/careers/careers';
 import { openSlugsNow } from '@/lib/careers/open-now';
 import { CAREER_ROLES } from '@/lib/careers/roles';
 import { marketingMetadata, siteOrigin } from '@/lib/metadata';
@@ -18,7 +22,7 @@ export async function generateMetadata({ params }: Props) {
   if (!role) return {};
   return marketingMetadata(
     `${role.title} — Careers`,
-    `${role.title}, ${role.team}. ${role.employmentType}. ${role.location}. Apply by email.`,
+    roleDescription(role, (await openSlugsNow()).includes(role.slug)),
     `/careers/${role.slug}`,
   );
 }

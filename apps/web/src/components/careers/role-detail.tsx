@@ -67,9 +67,7 @@ export function RoleDetail({
         {open ? (
           <ApplyAction role={role} />
         ) : (
-          <p className="role-closed" role="status">
-            Applications for this role have closed.
-          </p>
+          <p className="role-closed">Applications for this role have closed.</p>
         )}
       </header>
       <section aria-labelledby="role-about">
@@ -104,13 +102,19 @@ export function RoleDetail({
       <Bullets list={role.offer} id="role-offer" />
       <section aria-labelledby="role-apply">
         <h2 id="role-apply">{role.apply.heading}</h2>
-        <p>{role.apply.intro}</p>
-        <ol>
-          {role.apply.steps.map((step) => (
-            <li key={step}>{step}</li>
-          ))}
-        </ol>
-        {open ? <ApplyAction role={role} /> : null}
+        {open ? (
+          <>
+            <p>{role.apply.intro}</p>
+            <ol>
+              {role.apply.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+            <ApplyAction role={role} />
+          </>
+        ) : (
+          <p>Applications for this role have closed.</p>
+        )}
         <p>
           {role.apply.learnMore} <Link href="/">www.usetipme.xyz</Link>.
         </p>
