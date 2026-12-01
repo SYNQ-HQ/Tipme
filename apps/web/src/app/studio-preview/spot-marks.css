@@ -12,7 +12,9 @@
   position: absolute;
   top: 0;
   left: 0;
-  z-index: 2147483000;
+  /* Over the page's blocks (z-index ≤ 1), under its sticky Tip and name bars (20, 21): a spot the
+     bar covers is covered with it. */
+  z-index: 10;
   width: 0;
   height: 0;
   pointer-events: none;
