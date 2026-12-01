@@ -233,7 +233,11 @@ test('restored from the back/forward cache, "Give ₦5,000" is ready to tap agai
   await expect(
     summary.getByRole('button', { name: 'Opening our payment partner…' }),
   ).toBeDisabled();
-  expect(await giftsOf(org.organisationId)).toHaveLength(1);
+  // The start answered (the checkout address went nowhere): the gift exists, still busy.
+  await expect
+    .poll(async () => (await giftsOf(org.organisationId)).length)
+    .toBe(1);
+  await page.waitForLoadState('networkidle');
   await page.evaluate(() =>
     window.dispatchEvent(
       new PageTransitionEvent('pageshow', { persisted: true }),
