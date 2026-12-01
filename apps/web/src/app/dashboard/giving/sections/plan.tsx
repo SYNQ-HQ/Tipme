@@ -53,6 +53,15 @@ export function PlanSection({ organisation, onChange }: SectionProps) {
       setState(result.ok ? result.data : null),
     );
   }, [organisation.id]);
+  // Back from our payment partner's page may restore this page from the back/forward cache, still
+  // busy (as appreciation-form.tsx handles for tips): the buy button is ready again.
+  useEffect(() => {
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) setBusy(false);
+    };
+    addEventListener('pageshow', restored);
+    return () => removeEventListener('pageshow', restored);
+  }, []);
 
   if (state === undefined) return <Skeleton label={WORDS.loading} />;
   if (state === null)

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { PublicGivingPage } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { Button, Slip } from '@tipme/ui';
@@ -31,6 +31,16 @@ export function GiveSummary({
   error?: string;
 }) {
   const [giving, setGiving] = useState(false);
+  // Back from our payment partner's page may restore this page from the back/forward cache, still
+  // busy (as appreciation-form.tsx handles for tips). Ready again; the gift key in GiveForm is kept,
+  // so Give again is the same gift, never a second one.
+  useEffect(() => {
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) setGiving(false);
+    };
+    addEventListener('pageshow', restored);
+    return () => removeEventListener('pageshow', restored);
+  }, []);
   const lines = summaryLines(draft, page, giverFeeMinor);
   const name = page.organisation.name;
   return (

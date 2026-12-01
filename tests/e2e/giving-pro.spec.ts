@@ -407,3 +407,53 @@ for (const viewport of [PHONE, DESKTOP]) {
     });
   });
 }
+
+// Final review B I1: the Giving Pro buy button has the same gap as the Give button. Restored from
+// the back/forward cache (simulated as in giving-gift.spec.ts: a checkout address that goes nowhere
+// keeps this page, then `pageshow` with `persisted`), it must be ready again, never stuck busy.
+test('restored from the back/forward cache, the Giving Pro buy button is ready', async ({
+  page,
+}, testInfo) => {
+  const who = await signUpRecipient(page, testInfo, { live: false });
+  const { userId } = await accountOf(who.email);
+  const { organisationId } = await seedOrganisation({ owner: userId });
+  await page.route(
+    `**/v1/me/giving/organisations/${organisationId}/pro**`,
+    async (route: Route) => {
+      const request = route.request();
+      if (request.url().endsWith('/pro/keep'))
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ data: ALL_STAY }),
+        });
+      if (request.method() === 'POST')
+        return route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            data: { checkoutUrl: 'javascript:void 0' },
+          }),
+        });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ data: STATES['for-sale'] }),
+      });
+    },
+  );
+  await page.goto(`/dashboard/giving?org=${organisationId}`);
+  const plan = page.getByRole('region', { name: 'Plan' });
+  await plan.getByRole('button', { name: 'Get Giving Pro for ₦7,000' }).click();
+  await expect(
+    plan.getByRole('button', { name: /^Get Giving Pro/ }),
+  ).toHaveCount(0);
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new PageTransitionEvent('pageshow', { persisted: true }),
+    ),
+  );
+  const buy = plan.getByRole('button', { name: 'Get Giving Pro for ₦7,000' });
+  await expect(buy).toBeEnabled();
+  await expect(buy).not.toHaveAttribute('aria-busy', 'true');
+});

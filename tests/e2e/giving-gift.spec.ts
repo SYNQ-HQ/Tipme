@@ -211,6 +211,42 @@ for (const viewport of [PHONE, DESKTOP]) {
   });
 }
 
+// Final review B I1: Back from our payment partner's page may restore the summary from the
+// back/forward cache, mid-"Opening our payment partner…". Playwright's Chromium reloads on goBack
+// instead (a mark left on the window is gone), so the test does what such a restore does: the
+// gift starts for real, its checkout address is swapped for one that goes nowhere (`javascript:`,
+// so this page stays), then the browser fires `pageshow` with `persisted`. The Give button must be
+// ready again, and a second tap is the same gift (its key is kept), never a second one.
+test('restored from the back/forward cache, "Give ₦5,000" is ready to tap again', async ({
+  page,
+}) => {
+  const org = await seedOrganisation();
+  const main = await toSummary(page, org.slug, 'giver.example@example.com');
+  await page.route('**/v1/gifts', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.data.checkoutUrl = 'javascript:void 0';
+    await route.fulfill({ response, json: body });
+  });
+  const summary = main.getByTestId('give-summary');
+  await summary.getByRole('button', { name: 'Give ₦5,000' }).click();
+  await expect(
+    summary.getByRole('button', { name: 'Opening our payment partner…' }),
+  ).toBeDisabled();
+  expect(await giftsOf(org.organisationId)).toHaveLength(1);
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new PageTransitionEvent('pageshow', { persisted: true }),
+    ),
+  );
+  const again = summary.getByRole('button', { name: 'Give ₦5,000' });
+  await expect(again).toBeEnabled();
+  await expect(again).not.toHaveAttribute('aria-busy', 'true');
+  await page.unroute('**/v1/gifts');
+  await give(page, main);
+  expect(await giftsOf(org.organisationId)).toHaveLength(1);
+});
+
 /**
  * Staff's largest gift (Task 16) for this test, put back after: settings are history, so "back" is a
  * newer row with what was in force before. @alone: it is one setting for every organisation.
