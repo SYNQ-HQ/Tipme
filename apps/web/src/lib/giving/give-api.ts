@@ -5,6 +5,7 @@ import {
 } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { formatNaira } from '../demo-amount.ts';
+import { newUuid } from '../random-id.ts';
 import type { GiveDraft } from './give-flow.ts';
 
 // TipMe Giving, Task 18 (spec §6.1 step 5): what the give form sends to `POST /v1/gifts`. Pure, so
@@ -81,7 +82,8 @@ export function giveDeviceKey(
   try {
     const kept = storage?.getItem(GIVE_DEVICE_KEY);
     if (kept && /^[A-Za-z0-9_-]{16,64}$/.test(kept)) return kept;
-    const made = globalThis.crypto.randomUUID().replaceAll('-', '');
+    // newUuid: crypto.randomUUID is missing on older browsers and in non-secure contexts.
+    const made = newUuid().replaceAll('-', '');
     storage?.setItem(GIVE_DEVICE_KEY, made);
     return storage ? made : undefined;
   } catch {

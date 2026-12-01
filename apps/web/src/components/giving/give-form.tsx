@@ -28,6 +28,7 @@ import {
   giveRefusal,
 } from '@/lib/giving/give-api';
 import { giftTokenKey } from '@/lib/giving/pending-gift';
+import { newUuid } from '@/lib/random-id';
 import { amountOptions, keyLayout } from '@/lib/tip-amounts';
 import { BranchPicker } from './branch-picker';
 import { CategoryGrid, CategoryIcon } from './category-grid';
@@ -183,7 +184,7 @@ export function GiveForm({
   /** Starts the gift and leaves for our payment partner's page; false when it didn't start. */
   const give = async (current: GiveDraft): Promise<boolean> => {
     setGiveError('');
-    giftKey.current ??= globalThis.crypto.randomUUID();
+    giftKey.current ??= newUuid();
     let storage: Storage | undefined;
     try {
       storage = sessionStorage;

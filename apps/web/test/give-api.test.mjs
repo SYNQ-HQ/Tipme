@@ -176,3 +176,36 @@ test('every refusal reads in the giver’s words, never the partner’s name', (
     'The total for this gift changed. No money was taken. Check the new total, then give again.',
   );
 });
+
+// Final review B minor 1: crypto.randomUUID is missing on older Safari/Chrome and in non-secure
+// contexts. The device key falls back as the tip form's newUuid does, never to no key at all.
+test('the device key is made where crypto.randomUUID is missing', () => {
+  // randomUUID lives on Crypto.prototype: an own property hides it, as an older browser lacks it.
+  Object.defineProperty(globalThis.crypto, 'randomUUID', {
+    value: undefined,
+    configurable: true,
+  });
+  try {
+    const store = new Map();
+    const key = giveDeviceKey({
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => store.set(k, v),
+    });
+    assert.match(key ?? '', /^[0-9a-f]{32}$/);
+  } finally {
+    delete globalThis.crypto.randomUUID;
+  }
+  assert.equal(typeof globalThis.crypto.randomUUID, 'function');
+});
+
+// And nothing in the give flow calls crypto.randomUUID itself (the gift key too, in give-form.tsx).
+test('the give flow makes its keys with newUuid', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const file of [
+    '../src/lib/giving/give-api.ts',
+    '../src/components/giving/give-form.tsx',
+  ]) {
+    const source = await readFile(new URL(file, import.meta.url), 'utf8');
+    assert.ok(!/crypto\.randomUUID\(/.test(source), file);
+  }
+});
