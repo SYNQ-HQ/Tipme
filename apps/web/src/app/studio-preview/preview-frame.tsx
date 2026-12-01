@@ -18,6 +18,7 @@ import {
   PREVIEW_READY,
   PREVIEW_SHOW,
   isPreviewMessage,
+  shownMessage,
   type PreviewPayload,
   type PreviewSpot,
 } from './preview-message';
@@ -126,6 +127,13 @@ export function PreviewFrame() {
         scale={marks.scale}
         go={go}
         version={payload}
+        // The editor's panel says what happened (and the editor stops re-sending the press).
+        onShown={(spot, found) =>
+          window.parent.postMessage(
+            shownMessage(spot, found),
+            window.location.origin,
+          )
+        }
       />
     </div>
   );
