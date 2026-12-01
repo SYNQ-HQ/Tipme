@@ -239,6 +239,9 @@ export const GIVING_COPY = {
       'Too many tries from this device. Wait a minute, then try again.',
     giveOther:
       'Something went wrong, and no money was taken. Please try again.',
+    // A refusal that a retry can't fix: the category closed while the page was open (review B m2).
+    categoryGone:
+      'This is no longer open, and no money was taken. Choose another.',
     continue: 'Continue',
     back: 'Back',
     change: 'Change',

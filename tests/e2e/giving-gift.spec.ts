@@ -247,6 +247,42 @@ test('restored from the back/forward cache, "Give ₦5,000" is ready to tap agai
   expect(await giftsOf(org.organisationId)).toHaveLength(1);
 });
 
+// Final review B minor 2: a refusal that can never succeed on retry doesn't say "try again". A
+// category archived or hidden while the page was open takes the giver back to the categories,
+// without it, to choose another.
+test('a category closed while the page was open: back to the categories, choose another', async ({
+  page,
+}) => {
+  const org = await seedOrganisation();
+  const main = await toSummary(page, org.slug, 'giver.example@example.com');
+  await page.route('**/v1/gifts', (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        error: {
+          code: 'GIVING_CATEGORY_NOT_FOUND',
+          message: 'Not found',
+          reference: 'r',
+        },
+      }),
+    }),
+  );
+  await main.getByRole('button', { name: 'Give ₦5,000' }).click();
+  await expect(
+    step(page, 'What would you like to give towards?'),
+  ).toBeFocused();
+  await expect(main.getByRole('alert')).toHaveText(
+    'This is no longer open, and no money was taken. Choose another.',
+  );
+  const list = main.getByRole('list', { name: 'Categories' });
+  await expect(list.getByRole('button', { name: 'Offering' })).toHaveCount(0);
+  await expect(list.getByRole('button', { name: 'Tithe' })).toBeVisible();
+  await expect(main).not.toContainText('Please try again');
+  await expectAccessible(page);
+  expect(await giftsOf(org.organisationId)).toHaveLength(0);
+});
+
 /**
  * Staff's largest gift (Task 16) for this test, put back after: settings are history, so "back" is a
  * newer row with what was in force before. @alone: it is one setting for every organisation.

@@ -6,7 +6,7 @@ import {
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { formatNaira } from '../demo-amount.ts';
 import { newUuid } from '../random-id.ts';
-import type { GiveDraft } from './give-flow.ts';
+import type { GiveDraft, GiveStep } from './give-flow.ts';
 
 // TipMe Giving, Task 18 (spec §6.1 step 5): what the give form sends to `POST /v1/gifts`. Pure, so
 // it is tested in Node (test/give-api.test.mjs). The rules are the API's own (the shared contract and
@@ -115,7 +115,21 @@ export function giveRefusal(
       return GIVING_COPY.errors.collectionNotChosen;
     case 'GIVING_TOTAL_CHANGED':
       return GIVING_COPY.errors.totalChanged;
+    // Never "try again" where a retry can't succeed (review B minor 2).
+    case 'GIVING_CATEGORY_NOT_FOUND':
+      return copy.categoryGone;
+    case 'GIVING_ORGANISATION_NOT_FOUND':
+    case 'NOT_FOUND':
+      return GIVING_COPY.notTakingGifts(organisation);
     default:
       return copy.giveOther;
   }
+}
+
+/**
+ * Where the giver goes after a refusal: back to the categories when the one chosen closed while
+ * the page was open (to choose another); null to stay on the summary.
+ */
+export function refusalStep(code: string): GiveStep | null {
+  return code === 'GIVING_CATEGORY_NOT_FOUND' ? 'category' : null;
 }

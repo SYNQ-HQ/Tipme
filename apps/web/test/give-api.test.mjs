@@ -6,6 +6,7 @@ import {
   giftStartBody,
   giveDeviceKey,
   giveRefusal,
+  refusalStep,
 } from '../src/lib/giving/give-api.ts';
 
 // TipMe Giving, Task 18: what the give form sends to `POST /v1/gifts`, by the same rules the API
@@ -166,7 +167,8 @@ test('every refusal reads in the giver’s words, never the partner’s name', (
     assert.ok(text.length > 10, text);
     assert.doesNotMatch(text, /bachs|licen|regulat|approv|insur|protect/i);
   }
-  assert.equal(new Set(words).size, words.length - 1, 'default shared once');
+  // Each its own words (a closed category no longer falls back to "try again", minor 2).
+  assert.equal(new Set(words).size, words.length);
   assert.match(
     giveRefusal('GIVING_NOT_TAKING_GIFTS', name, page()),
     /Grace Assembly/,
@@ -208,4 +210,26 @@ test('the give flow makes its keys with newUuid', async () => {
     const source = await readFile(new URL(file, import.meta.url), 'utf8');
     assert.ok(!/crypto\.randomUUID\(/.test(source), file);
   }
+});
+
+// Final review B minor 2: refusals that can never succeed on retry don't say "try again". A
+// category closed while the page was open sends the giver back to choose another; an organisation
+// gone or switched off reads as not taking gifts.
+test('refusals that a retry can’t fix say what to do instead', () => {
+  const name = 'Grace Assembly';
+  assert.equal(
+    giveRefusal('GIVING_CATEGORY_NOT_FOUND', name, page()),
+    'This is no longer open, and no money was taken. Choose another.',
+  );
+  assert.equal(refusalStep('GIVING_CATEGORY_NOT_FOUND'), 'category');
+  for (const code of ['GIVING_ORGANISATION_NOT_FOUND', 'NOT_FOUND']) {
+    assert.equal(
+      giveRefusal(code, name, page()),
+      'Grace Assembly isn’t taking gifts yet.',
+      code,
+    );
+    assert.equal(refusalStep(code), null, code);
+  }
+  for (const code of ['NETWORK', 'INTERNAL_ERROR', 'GIVING_TOTAL_CHANGED'])
+    assert.equal(refusalStep(code), null, code);
 });

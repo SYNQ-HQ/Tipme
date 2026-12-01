@@ -26,6 +26,7 @@ import {
   giftStartBody,
   giveDeviceKey,
   giveRefusal,
+  refusalStep,
 } from '@/lib/giving/give-api';
 import { giftTokenKey } from '@/lib/giving/pending-gift';
 import { newUuid } from '@/lib/random-id';
@@ -80,6 +81,9 @@ export function GiveForm({
   const [amountError, setAmountError] = useState('');
   const [emailError, setEmailError] = useState('');
   const [giveError, setGiveError] = useState('');
+  // Categories the server said closed while this page was open: left out, with why (review B m2).
+  const [closed, setClosed] = useState<string[]>([]);
+  const [categoryNotice, setCategoryNotice] = useState('');
   // The giver's fee the summary shows and the start sends: GIVER_FEE_MINOR until the server says the
   // total changed (GIVING_TOTAL_CHANGED carries the one it charges now, Task 19).
   const [giverFee, setGiverFee] = useState(GIVER_FEE_MINOR);
@@ -124,6 +128,7 @@ export function GiveForm({
   const min = formatNaira(page.minMinor);
   const max = page.maxMinor === null ? null : formatNaira(page.maxMinor);
   const category = categoryOf(draft, page);
+  const open = page.categories.filter((entry) => !closed.includes(entry.slug));
   const back = previous(step, page);
 
   const chooseAmount = (event: FormEvent) => {
@@ -196,7 +201,17 @@ export function GiveForm({
       giveDeviceKey(storage),
     );
     if (!result.ok) {
-      setGiveError(giveRefusal(result.code, name, page));
+      const refusal = giveRefusal(result.code, name, page);
+      // The category closed: back to the categories without it, to choose another.
+      if (refusalStep(result.code) === 'category') {
+        const gone = current.categorySlug;
+        if (gone !== null) setClosed((now) => [...now, gone]);
+        edit({ categorySlug: null });
+        setCategoryNotice(refusal);
+        go('category');
+        return false;
+      }
+      setGiveError(refusal);
       // The summary shows the total the server charges now; the next Give sends that one.
       if (
         result.code === 'GIVING_TOTAL_CHANGED' &&
@@ -296,15 +311,21 @@ export function GiveForm({
         />
       )}
 
+      {step === 'category' && categoryNotice && (
+        <p className="tm-field-error" role="alert">
+          {categoryNotice}
+        </p>
+      )}
       {step === 'category' &&
-        (page.categories.length === 0 ? (
+        (open.length === 0 ? (
           <p className="give-panel__lead">{COPY.noCategories(name)}</p>
         ) : (
           <CategoryGrid
-            categories={page.categories}
+            categories={open}
             label={COPY.categoriesLabel}
             chosen={draft.categorySlug}
             onChoose={(slug) => {
+              setCategoryNotice('');
               edit({ categorySlug: slug });
               go('amount');
             }}
