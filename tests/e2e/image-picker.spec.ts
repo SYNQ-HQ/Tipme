@@ -9,6 +9,7 @@ import {
   cropStep,
   jpegOf,
 } from './image-picker-helpers';
+import { API_ORIGIN } from './stack';
 
 // One picker for the page photo, a business logo and the cover (owner, 14 Nov 2026): a real
 // button, drag and drop on desktop, and a position-and-zoom step before anything is saved.
@@ -17,6 +18,20 @@ const photoCard = (page: Page) => page.locator('#photo');
 const PHONE_HINT =
   'Phones show this frame on Stage, Horizon, Creator and Professional.';
 const coverCard = (page: Page) => page.locator('#cover');
+
+/**
+ * The cover save's answer, awaited within the test's own time and named by its status. A framed
+ * save sends the whole picture and the API cuts the band and three tall crops from it, so under a
+ * parallel run it can take longer than an expect's 5 s (CI 1 Dec 2026, burn-in): a slow save
+ * passes, and a refused one says why instead of failing as a missing "Cover saved." line.
+ */
+function coverAnswer(page: Page) {
+  return page.waitForResponse(
+    (r) =>
+      r.url().split('?')[0] === `${API_ORIGIN}/v1/me/cover` &&
+      r.request().method() === 'PUT',
+  );
+}
 
 /** Every upload or removal the page sends to this address. */
 function watchWrites(page: Page, path: string) {
@@ -293,7 +308,10 @@ test('the cover: a wide frame, Cancel sends nothing, Save shows the new cover', 
   await expect(step).toHaveCount(0);
   expect(writes).toEqual([]);
 
+  const answered = coverAnswer(page);
   await chooseAndSave(page, card, 'Upload a cover', 'cover', file);
+  const answer = await answered;
+  expect(answer.status(), await answer.text()).toBe(200);
   await expect(
     card.getByRole('status').getByText('Cover saved.'),
   ).toBeVisible();
@@ -505,7 +523,10 @@ test('the cover step has Wide and On phones: each frame moves on its own, both l
   await expect(looks).toHaveText(['Wide', 'On phones']);
 
   // One Save, one upload: the whole picture with both frames.
+  const answered = coverAnswer(page);
   await step.getByRole('button', { name: 'Save', exact: true }).click();
+  const answer = await answered;
+  expect(answer.status(), await answer.text()).toBe(200);
   await expect(
     card.getByRole('status').getByText('Cover saved.'),
   ).toBeVisible();
