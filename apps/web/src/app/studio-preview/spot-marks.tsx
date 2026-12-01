@@ -107,7 +107,10 @@ export function SpotMarks({
           badgeY: Math.max(over, pageTop + 4 * k - top),
         });
       }
-      setBoxes(next);
+      // Only a change re-renders (the check below runs every second).
+      setBoxes((last) =>
+        JSON.stringify(last) === JSON.stringify(next) ? last : next,
+      );
     };
     const place = () => {
       cancelAnimationFrame(frame);
@@ -120,12 +123,19 @@ export function SpotMarks({
     // A photo strip scrolled sideways, and photos that load late and move what follows them.
     document.addEventListener('scroll', place, true);
     document.addEventListener('load', place, true);
+    // A font swap can move a spot without changing the page's size (a short page keeps its
+    // min-height), which the observer above doesn't see: placed again when fonts load, and once a
+    // second as a backstop (a few rectangles).
+    document.fonts.addEventListener('loadingdone', place);
+    const backstop = window.setInterval(place, 1000);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener('resize', place);
       document.removeEventListener('scroll', place, true);
       document.removeEventListener('load', place, true);
+      document.fonts.removeEventListener('loadingdone', place);
+      window.clearInterval(backstop);
     };
   }, [spots, version, k]);
 
