@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { expectAccessible, signUpRecipient } from './helpers';
 import { accountOf } from './business-fixtures';
 import { seedGift, seedGifts, seedOrganisation } from './giving-fixtures';
+import { sql } from './ops-helpers';
 
 // TipMe Giving, Task 11 (spec §6.5): the organisation's dashboard. The e2e stack runs with the
 // `giving` switch on (playwright.config.ts). Gifts are seeded rows (Task 18 starts real ones); every
@@ -428,5 +429,39 @@ test.describe('final fix wave', () => {
     const pro = page.getByRole('link', { name: 'See Giving Pro' });
     await expect(pro).toBeVisible();
     expect(await heightOf(pro)).toBeGreaterThanOrEqual(44);
+  });
+
+  // Carried from Part 1 (A M3, GiftDetail.contactVisible): a Viewer can't export, so the gift page
+  // shows no Contact row at all, not even "didn’t share", though this giver shared one.
+  test('a Viewer sees no Contact row on a gift whose giver shared one', async ({
+    page,
+  }, testInfo) => {
+    const who = await signUpRecipient(page, testInfo, { live: false });
+    const { userId } = await accountOf(who.email);
+    const { organisationId, categories } = await seedOrganisation();
+    await sql(
+      `INSERT INTO giving_admins (id, organisation_id, user_id, role) VALUES (gen_random_uuid(), $1, $2, 'viewer')`,
+      [organisationId, userId],
+    );
+    const gift = await seedGift({
+      organisationId,
+      categoryId: categories.offering!,
+      status: 'successful',
+    });
+    await sql(`UPDATE giving_gifts SET share_contact = true WHERE id = $1`, [
+      gift.giftId,
+    ]);
+    await page.goto(
+      `/dashboard/giving/gifts/${gift.giftId}?org=${organisationId}`,
+    );
+    const card = page.locator('.giving-gift__card');
+    await expect(card.getByText(gift.reference)).toBeVisible();
+    await expect(card.getByText('Example Giver')).toBeVisible();
+    await expect(card.getByText('Contact the giver shared')).toHaveCount(0);
+    await expect(
+      card.getByText('The giver didn’t share a contact.'),
+    ).toHaveCount(0);
+    await expect(card).not.toContainText('example.com');
+    await expectAccessible(page);
   });
 });
