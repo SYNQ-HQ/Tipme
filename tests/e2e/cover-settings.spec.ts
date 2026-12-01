@@ -46,6 +46,19 @@ const coverPhoto = () =>
     .toBuffer();
 
 const preview = (page: Page) => page.getByTestId('cover-preview');
+
+/**
+ * The cover save's answer, awaited within the test's own time and named by its status. Re-encoding
+ * a cover (and, with Page Studio on, its tall crops) can take longer than an expect's 5 s under a
+ * parallel run (CI 1 Dec 2026, burn-in): a slow save passes, and a refused one says why.
+ */
+function coverAnswer(page: Page) {
+  return page.waitForResponse(
+    (r) =>
+      r.url().split('?')[0] === `${API_ORIGIN}/v1/me/cover` &&
+      r.request().method() === 'PUT',
+  );
+}
 const shown = (page: Page) => preview(page).locator('[data-profile-cover]');
 const AUTOMATIC = /^(scattered|large|rising)$/;
 const HINT = 'If you don’t choose, we’ll pick one for your page.';
@@ -147,11 +160,14 @@ test('uploading a cover wins over a design; removing it returns to the chosen de
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await publicCover(browser, handle, 'dark');
 
+  const answered = coverAnswer(page);
   await chooseAndSave(page, page.locator('#cover'), 'Upload a cover', 'cover', {
     name: 'cover.jpg',
     mimeType: 'image/jpeg',
     buffer: await coverPhoto(),
   });
+  const answer = await answered;
+  expect(answer.status(), await answer.text()).toBe(200);
   await expect(
     page.locator('#cover').getByRole('status').getByText('Cover saved.'),
   ).toBeVisible();
@@ -874,7 +890,10 @@ test('with Page Studio off, the cover step is one wide frame and sends only the 
   await expect(
     step.getByText(/Stage|Horizon|Creator|Professional/),
   ).toHaveCount(0);
+  const answered = coverAnswer(page);
   await step.getByRole('button', { name: 'Save', exact: true }).click();
+  const answer = await answered;
+  expect(answer.status(), await answer.text()).toBe(200);
   await expect(
     card.getByRole('status').getByText('Cover saved.'),
   ).toBeVisible();
