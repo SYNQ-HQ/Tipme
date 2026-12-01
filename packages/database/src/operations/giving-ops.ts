@@ -16,6 +16,7 @@ import {
   type OpsGivingOverview,
   type OpsGivingQueueRow,
 } from '@tipme/contracts';
+import { createHash } from 'node:crypto';
 import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import type { PhotoStore } from '../photo-store.js';
@@ -256,6 +257,12 @@ export async function givingOrganisationPeople(
  * checks (ruling G-R27), and the submission as staff saw it: its row, state, when it was sent, the
  * details staff check and its documents. If any moves before approval (fix round 1, I1: a
  * more_needed round re-sends the same row with new content), the request goes stale.
+ *
+ * The contact person and authority note are private (ruling G-R28: read only through the audited
+ * reveal), and the pin is stored in `approval_requests.pinned` for as long as the request is kept.
+ * So they are pinned as one sha256 digest (final review A, M1), never in plain text: a change to
+ * either still moves the pin. The digest covers both with the submission's id, so it matches nothing
+ * outside this row and is not a lookup of a name by itself.
  */
 export async function givingVerifyFacts(
   db: Database | Tx,
@@ -271,8 +278,7 @@ export async function givingVerifyFacts(
     submittedAt: string | null;
     registeredName: string | null;
     registrationNumber: string | null;
-    contactPerson: string | null;
-    authorityNote: string | null;
+    privateDetailsSha256: string;
     documentIds: string[];
   } | null;
 } | null> {
@@ -309,11 +315,22 @@ export async function givingVerifyFacts(
     .select({ id: givingDocuments.id })
     .from(givingDocuments)
     .where(eq(givingDocuments.verificationId, open.id));
+  const { contactPerson, authorityNote, ...visible } = open;
   return {
     ...row,
     verification: {
-      ...open,
+      ...visible,
       submittedAt: open.submittedAt?.toISOString() ?? null,
+      privateDetailsSha256: createHash('sha256')
+        .update(
+          JSON.stringify([
+            'giving.verify',
+            open.id,
+            contactPerson,
+            authorityNote,
+          ]),
+        )
+        .digest('hex'),
       documentIds: documents.map((doc) => doc.id).sort(),
     },
   };

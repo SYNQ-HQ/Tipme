@@ -551,6 +551,35 @@ test('giving verification and staff review', async (t) => {
   );
 
   await t.test(
+    'final review A (M1): the request never keeps the contact person or authority note in plain text, yet a change to either makes it stale',
+    async () => {
+      for (const column of ['contact_person', 'authority_note']) {
+        const org = await submitted();
+        const requester = await staff();
+        const approver = await staff();
+        const outcome = await ask(requester, org.id);
+        assert.equal(outcome.state, 'pending');
+        // Private (G-R28): nothing about the request, its pin included, holds either in plain text.
+        const [request] = await q(
+          `SELECT row_to_json(r)::text AS text FROM approval_requests r WHERE id = $1`,
+          [outcome.requestId],
+        );
+        assert.ok(!request.text.includes(details.contactPerson), column);
+        assert.ok(!request.text.includes(details.authorityNote), column);
+        assert.ok(!request.text.includes('board minutes'), column);
+        // Straight in the database, as nobody may change them while submitted.
+        await q(
+          `UPDATE giving_verifications SET ${column} = 'Changed after asking' WHERE organisation_id = $1`,
+          [org.id],
+        );
+        const approved = await approve(outcome.requestId, approver);
+        assert.equal(approved.status, 'stale', column);
+        assert.equal((await organisationRow(org.id)).status, 'pending');
+      }
+    },
+  );
+
+  await t.test(
     "fix round 1 (M3): staff who are the organisation's people can't ask for more, suspend, restore or open its documents",
     async () => {
       const org = await submitted();
