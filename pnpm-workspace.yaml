@@ -22,3 +22,5 @@ auditConfig:
   ignoreGhsas:
     # picomatch ReDoS: no patched release yet; build-time only (via @sentry/nextjs). Until 1 Jan 2027.
     - GHSA-fc5q-39xc-vjpf
+    # cross-spawn: Windows-only; reached only through ESLint. Fixed releases too new to trust yet. Until 15 Dec 2026.
+    - GHSA-ghv9-86vm-4v8m
