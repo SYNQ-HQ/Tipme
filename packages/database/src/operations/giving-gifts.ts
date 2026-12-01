@@ -45,6 +45,14 @@ import { openSecret, sealSecret } from './secret-box.js';
 /** A checkout's life at the partner; after it, a gift nobody paid is `failed` (`not_paid`, G8). */
 export const GIFT_CHECKOUT_LIFE_MS = 30 * 60_000;
 /**
+ * How long past its checkout's life a gift the partner still calls `pending` waits before it is
+ * `not_paid` (final review A, I-1): the worker's default RECONCILE_MIN_AGE_MS, which reconciliation
+ * passes as its own. The pretend provider answers `pending` for an unpaid checkout for as long as it
+ * keeps it, so without this an abandoned gift stayed pending for good and, fifty of them, stalled
+ * reconciliation for every newer gift.
+ */
+export const GIFT_PENDING_GRACE_MS = 2 * 60_000;
+/**
  * How long after a gift was made a repeat start waits for the first start's checkout before asking
  * the partner itself (with the same idempotency key, so the same checkout).
  */
@@ -439,8 +447,8 @@ const methodOf = (verified: GiftVerified): 'card' | 'bank_transfer' | null =>
  * currency: `successful`, booked (`bookGift`, a no-op until O1), the giver's receipt if they left an
  * email, and the organisation's first-gift email on its first. Succeeded with anything else: `failed`
  * (`amount_mismatch`) and a money issue for staff. Failed: `declined`, or `not_paid` once the
- * checkout's 30 minutes are over; not found after them is `not_paid` too; before, pending or not
- * found proves nothing. A gift already decided answers `already`, except a late payment after
+ * checkout's 30 minutes are over; not found after them is `not_paid` too, and so is pending once
+ * the grace after them is over too; before, pending or not found proves nothing. A gift already decided answers `already`, except a late payment after
  * `declined` or `not_paid`: the money was taken, so it is recorded.
  *
  * The giving switch off (`givingOn: false`) never stops a paid gift being recorded or receipted (the
@@ -455,6 +463,8 @@ export function confirmGift(
     sealing: MailSealing;
     now: Date;
     givingOn?: boolean;
+    /** Past the checkout's life, how long `pending` still proves nothing (GIFT_PENDING_GRACE_MS). */
+    pendingGraceMs?: number;
   },
 ): Promise<{
   outcome: 'successful' | 'failed' | 'still_pending' | 'already';
@@ -503,9 +513,17 @@ export function confirmGift(
           .where(eq(givingGifts.id, row.id));
         return done('failed');
       };
-      const over =
-        now.getTime() - row.createdAt.getTime() > GIFT_CHECKOUT_LIFE_MS;
-      if (verified.status === 'pending') return done('still_pending');
+      const ageMs = now.getTime() - row.createdAt.getTime();
+      const over = ageMs > GIFT_CHECKOUT_LIFE_MS;
+      // Still pending well after its checkout's life: nobody paid it (an abandoned checkout). A late
+      // payment is still recorded by the `late` path above. TODO(O1): reconciliation never re-reads a
+      // failed gift, so a real partner's late bank transfer then counts only through its webhook.
+      if (verified.status === 'pending')
+        return ageMs >
+          GIFT_CHECKOUT_LIFE_MS +
+            (input.pendingGraceMs ?? GIFT_PENDING_GRACE_MS)
+          ? fail('not_paid')
+          : done('still_pending');
       if (verified.status === 'not_found')
         return over ? fail('not_paid') : done('still_pending');
       if (verified.status === 'failed')
@@ -638,8 +656,9 @@ async function mailFirstGift(
 /**
  * Reconciliation (in the worker's payments tick): reads back every pending gift of this collection
  * older than `minAgeMs` and applies it with `confirmGift`. A gift whose start never got an answer
- * (no reference) is `not_paid` once its 30 minutes are over. One gift's trouble never stops the
- * others; it is asked again next run.
+ * (no reference) is `not_paid` once its 30 minutes are over, and one still `pending` once they and
+ * `minAgeMs` are, so abandoned gifts leave the oldest-first window instead of filling it. One gift's
+ * trouble never stops the others; it is asked again next run.
  */
 export async function reconcileGifts(
   db: Database,
@@ -689,6 +708,7 @@ export async function reconcileGifts(
         verified,
         sealing: input.sealing,
         now,
+        pendingGraceMs: input.minAgeMs,
         ...(input.givingOn === undefined ? {} : { givingOn: input.givingOn }),
       });
       if (result.outcome === 'successful') totals.successful += 1;

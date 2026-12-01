@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import {
   confirmGift,
   mailSealing,
   openSecret,
+  pretendGiftCollection,
   reconcileGifts,
   recordGiftEvent,
   startGift,
@@ -12,6 +14,11 @@ import {
 } from '../../dist/index.js';
 import { seedOrganisation, seedUser } from './giving-fixtures.mjs';
 import { useDatabase } from './helpers.mjs';
+
+const { createMockProvider } = await import('../../../payments/dist/index.js');
+const { Redis } = createRequire(
+  new URL('../../../payments/package.json', import.meta.url),
+)('ioredis');
 
 // TipMe Giving, Task 18 (spec §4.2, §6.1, §8, §9a): the collection boundary. A gift starts only for
 // an organisation taking gifts, at an address the page resolves, within the platform minimum and the
@@ -808,4 +815,141 @@ test('giving gifts', async (t) => {
       errors: 1,
     });
   });
+
+  // Final review A, I-1: the real pretend provider answers `pending` for an unpaid checkout for as
+  // long as it keeps it, never `not_found`. So "not paid" (G8) must also come from age alone.
+  const redis = new Redis(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379');
+  t.after(() => redis.quit());
+  const pretend = () => {
+    const mock = createMockProvider({
+      redis,
+      secret: 'test-secret-that-is-at-least-32-chars!!',
+      prefix: `t-${randomUUID().slice(0, 8)}`,
+    });
+    return { mock, collection: pretendGiftCollection(mock) };
+  };
+  const age = (giftId, minutes) =>
+    q(
+      `UPDATE giving_gifts SET created_at = now() - $2::float8 * interval '1 minute' WHERE id = $1`,
+      [giftId, minutes],
+    );
+  const payAtPretend = async (mock, giftId) => {
+    const [{ provider_reference: reference }] = await q(
+      `SELECT provider_reference FROM giving_gifts WHERE id = $1`,
+      [giftId],
+    );
+    await mock.chooseScenario(reference, 'succeed');
+    await mock.markMethod(reference, 'NGN_BANK_TRANSFER');
+    await mock.settle(reference);
+  };
+  const statusOf = async (giftId) =>
+    (
+      await q(`SELECT status, failure FROM giving_gifts WHERE id = $1`, [
+        giftId,
+      ])
+    )[0];
+
+  await t.test(
+    'an abandoned pretend checkout is not paid once its life and the reconcile wait are over; a late payment still counts',
+    async () => {
+      const org = await setUp();
+      const { mock, collection } = pretend();
+      const started = await start(collection, gift(org, { email: EMAIL }));
+      const [{ provider_reference: reference }] = await q(
+        `SELECT provider_reference FROM giving_gifts WHERE id = $1`,
+        [started.giftId],
+      );
+      assert.equal((await collection.verify(reference)).status, 'pending');
+      // Inside the checkout's life plus the reconcile wait (2 minutes): it may still be paid.
+      await age(started.giftId, 31);
+      const early = await reconcileGifts(db, {
+        collection,
+        sealing,
+        now: new Date(),
+        minAgeMs: 2 * MIN,
+      });
+      assert.equal(early.checked, 1);
+      assert.deepEqual(await statusOf(started.giftId), {
+        status: 'pending',
+        failure: null,
+      });
+      // Past both, still pending at the pretend provider: nobody paid it.
+      await age(started.giftId, 33);
+      const late = await reconcileGifts(db, {
+        collection,
+        sealing,
+        now: new Date(),
+        minAgeMs: 2 * MIN,
+      });
+      assert.deepEqual(late, {
+        checked: 1,
+        successful: 0,
+        failed: 1,
+        errors: 0,
+      });
+      assert.deepEqual(await statusOf(started.giftId), {
+        status: 'failed',
+        failure: 'not_paid',
+      });
+      // The read-back that a webhook triggers decides the same way, with the default wait.
+      const other = await start(collection, gift(org));
+      await age(other.giftId, 33);
+      const [{ provider_reference: otherReference }] = await q(
+        `SELECT provider_reference FROM giving_gifts WHERE id = $1`,
+        [other.giftId],
+      );
+      assert.equal(
+        (await confirm(other.giftId, await collection.verify(otherReference)))
+          .outcome,
+        'failed',
+      );
+      // Paid after all (a late transfer): the existing late path makes it a gift, with its receipt.
+      await payAtPretend(mock, started.giftId);
+      assert.equal(
+        (await confirm(started.giftId, await collection.verify(reference)))
+          .outcome,
+        'successful',
+      );
+      assert.deepEqual(await statusOf(started.giftId), {
+        status: 'successful',
+        failure: null,
+      });
+      assert.equal((await mail('gift_receipt')).length, 1);
+    },
+  );
+
+  await t.test(
+    'fifty-one abandoned pretend gifts never stop a newer paid one being read back',
+    async () => {
+      const org = await setUp();
+      const { mock, collection } = pretend();
+      const abandoned = [];
+      for (let i = 0; i < 51; i += 1) {
+        const started = await start(collection, gift(org));
+        abandoned.push(started.giftId);
+        // Oldest first, one second apart, all well past the checkout's life.
+        await age(started.giftId, 60 + (51 - i) / 60);
+      }
+      // Paid at the pretend provider, but its webhook was lost (an API restart, say).
+      const paidGift = await start(collection, gift(org));
+      await age(paidGift.giftId, 10);
+      await payAtPretend(mock, paidGift.giftId);
+      for (let tick = 0; tick < 2; tick += 1)
+        await reconcileGifts(db, {
+          collection,
+          sealing,
+          now: new Date(),
+          minAgeMs: 2 * MIN,
+        });
+      assert.deepEqual(await statusOf(paidGift.giftId), {
+        status: 'successful',
+        failure: null,
+      });
+      const [{ n }] = await q(
+        `SELECT count(*)::int AS n FROM giving_gifts WHERE id = ANY($1) AND status = 'failed' AND failure = 'not_paid'`,
+        [abandoned],
+      );
+      assert.equal(n, 51);
+    },
+  );
 });
