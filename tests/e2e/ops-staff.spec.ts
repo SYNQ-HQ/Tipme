@@ -112,13 +112,15 @@ test('an owner adds a person; they sign in, enrol, and see only their menu', asy
   await them.getByLabel('Authenticator code').fill(await totpNow(secret, 1n));
   await them.getByRole('button', { name: 'Confirm' }).click();
   await expect(nav(them).getByRole('link', { name: 'Search' })).toBeVisible();
-  // People and Businesses read with search.view too (the e2e stack has BUSINESS_ENABLED on).
+  // People, Businesses and Giving read with search.view too (the e2e stack has the business and
+  // giving switches on).
   await expect(nav(them).getByRole('link')).toHaveText([
     'Overview',
     'Approvals',
     'Search',
     'People',
     'Businesses',
+    'Giving',
     'Your access',
   ]);
   // Overview works without analytics: it says what it can and no more.
