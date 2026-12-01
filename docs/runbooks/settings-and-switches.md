@@ -118,8 +118,14 @@ there is one (`feature_switch.set`), like every money switch.
 production** (owner, 23 Nov 2026). It is built (plan Task 20) and off in every environment; turning it on is the
 serious action `feature_switch.set` (a reason, a fresh code and a second person when one exists). Do not turn it on
 in production: staging only until O1 is answered in writing. The launch gates still open are O1 in writing, O2, the
-load test and a two-person switch-on; the Giving fee line and the fee waivers are not built yet (plan Task 19).
-Nothing here is an approval: D-04, D-06, D-07 and D-11 stay open.
+load test and a two-person switch-on. Nothing here is an approval: D-04, D-06, D-07 and D-11 stay open.
+
+**Fees and fee waivers (plan Task 19, built).** The giver's fee line is built but never shows yet: the summary shows it
+only when the giver pays a fee, and every gift's giver fee is 0 until O2 decides who pays it (`priceGift`, `TODO(O2)`).
+A Giving fee waiver is recorded: a gift started while a TipMe-pays Giving rule is in force stores that rule on the gift
+(`fee_waiver_id`), and a repeat start keeps it. Giving rules are **kind-scope only**: an organisation-scope Giving rule
+is refused. On Ops → Fees, "Who pays the fees" marks the Giving row "(not live)" and shows no monthly cost
+("—"): what a waived gift costs TipMe is open (O1, O2), so the estimate is 0.
 
 **Off** (the default):
 
@@ -130,9 +136,18 @@ Nothing here is an approval: D-04, D-06, D-07 and D-11 stay open.
   not-found page, the dashboard Giving screens and the ops Giving screens have no data behind them, and Individual and
   Business behave as before.
 - The worker skips the Giving Pro work: the expiry sweep of Giving Pro months, the Pro reminders for Giving, and the
-  Monday weekly summaries. Nothing is sent and no Giving month is moved while it is off.
-- **The retention job still runs.** Deleting unshared receipt emails older than 180 days (daily, 01:00 Lagos, on the
-  analytics job) reads no switch: expired personal data must be deleted whether Giving is on or off.
+  Monday weekly summaries. No Giving Pro month is lapsed and no reminder or weekly summary is sent while it is off.
+- **Gifts already started are still finished.** A gift that was mid-checkout when the switch went off is still read
+  back, by its payment event (the pretend provider's webhook, `POST /v1/webhooks/mock`, which reads no switch) and by
+  the reconcile tick in the worker's payments job. A paid one turns successful and its giver still gets the `gift_receipt` email when they left
+  an address: the money was taken. Only the organisation's first-gift email (`giving_first_gift`) is skipped, and it
+  is skipped **for good**: it is sent only for an organisation's first successful gift, so it never goes later.
+- **Giving Pro purchases already paid are still confirmed.** The Pro payment event and the Pro reconcile read no
+  switch, so a Giving Pro month someone paid for is still applied (ruling G-R45: TipMe must not hold money without
+  delivering the plan).
+- **The retention job still runs.** On the analytics job (daily, 01:00 Lagos) it deletes unshared receipt emails older
+  than 180 days, clears the receipt link a failed gift keeps for a late payment after 7 days, and empties gift event
+  payloads older than 30 days. It reads no switch: expired personal data must be deleted whether Giving is on or off.
 
 **On:**
 
