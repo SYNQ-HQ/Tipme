@@ -427,6 +427,14 @@ html:has(
     var(--shadow-raised-1);
 }
 
+/* Forced colours repaint every edge alike and drop the inset shadow, so the chosen one takes the
+   system's selection colour and a heavier edge (final review B M7). */
+@media (forced-colors: active) {
+  .give-category[aria-current='true'] {
+    border: 3px solid Highlight;
+  }
+}
+
 .give-category__icon,
 .give-chosen__icon {
   display: inline-flex;
@@ -783,6 +791,13 @@ html:has(
   color: #fff;
   font-size: 1.5rem;
   font-weight: 700;
+}
+
+/* Forced colours take the purple disc away: the tick keeps its round edge. */
+@media (forced-colors: active) {
+  .gift-receipt__tick {
+    border: 2px solid CanvasText;
+  }
 }
 
 .gift-receipt__card .gift-receipt__amount {
