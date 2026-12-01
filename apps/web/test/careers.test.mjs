@@ -246,3 +246,27 @@ test('a closed role keeps its words but loses the way to apply', () => {
   assert.doesNotMatch(html, /<ol/);
   assert.match(html, /Together, we build bigger\./);
 });
+
+// The owner's 1 Dec update: pay, benefits and the KPI line are settled; the apply intro asks for
+// the resume only. Location requirement and closing date are still unset, so still left out.
+test('the 1 Dec update: pay, benefits, the KPI line and the apply intro', () => {
+  assert.equal(
+    role.offer.items[0],
+    'A competitive package: ₦70,000 – ₦100,000 plus commission / performance bonus',
+  );
+  assert.equal(
+    role.offer.items.at(-1),
+    'Benefits: Flexible work, data/transport allowance, equipment',
+  );
+  assert.equal(role.offer.items.length, 5);
+  assert.equal(
+    role.success.note,
+    'KPIs for your role will be agreed with you in your first week.',
+  );
+  assert.match(role.apply.intro, /^Email your resume to hr@usetipme\.xyz\. /);
+  const html = renderToStaticMarkup(
+    createElement(RoleDetail, { role, open: true }),
+  );
+  assert.match(html, /<\/table><p>KPIs for your role will be agreed/);
+  assert.match(html, /₦70,000 – ₦100,000/);
+});

@@ -98,6 +98,7 @@ export function RoleDetail({
             ))}
           </tbody>
         </table>
+        {role.success.note ? <p>{role.success.note}</p> : null}
       </section>
       <Bullets list={role.offer} id="role-offer" />
       <section aria-labelledby="role-apply">
