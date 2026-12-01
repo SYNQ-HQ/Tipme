@@ -160,6 +160,7 @@ test('cover-photo is a notice for Stage and Horizon on Your cover without a phot
       {
         rule: 'cover-photo',
         message: 'Stage looks best with a cover photo. Add one in Settings.',
+        spot: 'cover',
       },
     ],
   );
@@ -196,6 +197,7 @@ test('name-fallback names the face', () => {
         rule: 'name-fallback',
         message:
           "Your name has a letter Source Serif 4 can't draw, so it's set in Inter.",
+        spot: 'name',
       },
     ],
   );
@@ -442,6 +444,7 @@ test('cover-photo fires for Creator on Your cover without a photo, never for Pro
           rule: 'cover-photo',
           message:
             'Creator looks best with a cover photo. Add one in Settings.',
+          spot: 'cover',
         },
       ],
       coverKind,
@@ -811,4 +814,128 @@ test('checkDesign is pure and deterministic', () => {
     ),
     { numRuns: runs(500), seed: seed() },
   );
+});
+
+// The design check shows each finding's spot (design 2026-12-01-studio-check-spots): every
+// finding that points at a spot names its exact target, and a finding about the whole page names
+// none.
+test('each finding names its exact spot: the block, the gallery photo, the cover or the name', () => {
+  const [A, B, C] = IMAGE_POOL;
+  const sized = {
+    ...CTX,
+    images: {
+      [A]: { width: 2400, height: 2400, bytes: 300_000 },
+      // Too small for a gallery tile in Classic (296 at 1440).
+      [B]: { width: 200, height: 200, bytes: 30_000 },
+      [C]: { width: 2400, height: 2400, bytes: 300_000 },
+    },
+  };
+  const gallery = (images) => ({ id: 'gal00001', kind: 'gallery', images });
+  const ref = (imageId, alt = 'A photo') => ({ imageId, alt });
+
+  // photo-resolution: the gallery's photo 2, the one that is small, not the first.
+  const blurry = checkDesign(
+    doc({ blocks: [gallery([ref(A), ref(B), ref(C)])] }),
+    sized,
+  );
+  assert.deepEqual(rules(blurry), ['photo-resolution']);
+  assert.deepEqual(blurry.issues[0].at, {
+    row: '',
+    block: 'gal00001',
+    image: B,
+  });
+  assert.match(blurry.issues[0].detail, /^Gallery photo 2:/);
+  // A photo block is the block alone.
+  const blurryPhoto = checkDesign(doc({ blocks: [photo()] }), {
+    ...CTX,
+    images: {},
+  });
+  assert.deepEqual(blurryPhoto.issues[0].at, { row: '', block: 'photo001' });
+
+  // photo-alt: the first photo with no description.
+  const alt = checkDesign(
+    doc({ blocks: [gallery([ref(A), ref(C, ''), ref(B, '')])] }),
+    { ...sized, images: { ...sized.images, [B]: sized.images[A] } },
+  );
+  assert.deepEqual(rules(alt), ['photo-alt']);
+  assert.deepEqual(alt.issues[0].at, { row: '', block: 'gal00001', image: C });
+  const altPhoto = checkDesign(
+    doc({ blocks: [photo('photo001', { alt: '' })] }),
+    CTX,
+  );
+  assert.deepEqual(altPhoto.issues[0].at, { row: '', block: 'photo001' });
+
+  // Blocks: pro-only, empty-block, broken-video, long-word point at the block, no image.
+  const [url] = VIDEO_POOL;
+  const blocks = checkDesign(
+    doc({
+      style: 'signboard',
+      blocks: [
+        photo(),
+        heading('', 'empty001'),
+        { id: 'vid00001', kind: 'video', url },
+        heading('W'.repeat(40), 'long0001'),
+      ],
+    }),
+    { ...free, videos: { [url]: 'gone' } },
+  );
+  const at = Object.fromEntries(
+    blocks.issues.map((i) => [`${i.rule}:${i.at.block ?? i.at.row}`, i.at]),
+  );
+  assert.deepEqual(at['pro-only:photo001'], { row: '', block: 'photo001' });
+  assert.deepEqual(at['empty-block:empty001'], { row: '', block: 'empty001' });
+  assert.deepEqual(at['broken-video:vid00001'], { row: '', block: 'vid00001' });
+  assert.deepEqual(at['long-word:long0001'], { row: '', block: 'long0001' });
+
+  // Without a spot: a Pro style, the photo accent, a page-weight with no photo to name.
+  const page = checkDesign(doc({ style: 'stage', accent: 'photo' }), free);
+  assert.deepEqual(
+    page.issues.map((i) => i.at),
+    [{ row: 'style' }, { row: 'accent' }],
+  );
+
+  // page-weight: its heaviest block.
+  const heavy = checkDesign(
+    doc({
+      blocks: IMAGE_POOL.slice(0, 6).map((imageId, i) =>
+        photo(`heavy00${i}`, { imageId }),
+      ),
+    }),
+    {
+      ...CTX,
+      images: Object.fromEntries(
+        IMAGE_POOL.slice(0, 6).map((id) => [
+          id,
+          { width: 1500, height: 1500, bytes: 3_000_000 },
+        ]),
+      ),
+    },
+  );
+  const weight = heavy.issues.find((i) => i.rule === 'page-weight');
+  assert.match(weight.at.block, /^heavy00\d$/);
+  assert.equal(weight.at.image, undefined);
+});
+
+test('notices with a spot name it: the cover, the name; missing links has none', () => {
+  const cover = checkDesign(doc({ style: 'stage' }), {
+    ...CTX,
+    coverKind: 'design',
+  });
+  assert.equal(
+    cover.notices.find((n) => n.rule === 'cover-photo').spot,
+    'cover',
+  );
+  const name = checkDesign(doc({ style: 'journal' }), {
+    ...CTX,
+    profile: { ...CTX.profile, name: 'Ɗanlami Ƙwairanga Ɓello' },
+  });
+  assert.equal(
+    name.notices.find((n) => n.rule === 'name-fallback').spot,
+    'name',
+  );
+  const links = checkDesign(doc(), {
+    ...CTX,
+    profile: { ...CTX.profile, links: 0 },
+  });
+  assert.equal('spot' in links.notices[0], false);
 });
