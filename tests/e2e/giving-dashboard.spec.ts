@@ -1,5 +1,11 @@
 import { mkdirSync, readFileSync } from 'node:fs';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from '@playwright/test';
 import { expectAccessible, signUpRecipient } from './helpers';
 import { accountOf } from './business-fixtures';
 import { seedGift, seedGifts, seedOrganisation } from './giving-fixtures';
@@ -38,51 +44,71 @@ const fits = (page: Page) =>
 
 const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000);
 
+/**
+ * A signed-in owner of a fresh organisation with four gifts: Tithe ₦5,000 and ₦15,000 (guests),
+ * Offering ₦10,000 (named, card, QR) and a failed Welfare ₦7,000. Each test seeds its own, so the
+ * tests are independent and each stays well inside the time limit (final review C, I1).
+ */
+async function ownerWithFourGifts(page: Page, testInfo: TestInfo) {
+  const who = await signUpRecipient(page, testInfo, { live: false });
+  const { userId } = await accountOf(who.email);
+  const { organisationId, categories } = await seedOrganisation({
+    owner: userId,
+  });
+  const base = { organisationId, status: 'successful' as const };
+  await seedGift({
+    ...base,
+    categoryId: categories.tithe!,
+    amountMinor: 500_000,
+    giverName: null,
+    createdAt: minutesAgo(4),
+  });
+  const offering = await seedGift({
+    ...base,
+    categoryId: categories.offering!,
+    amountMinor: 1_000_000,
+    method: 'card',
+    source: 'qr',
+    createdAt: minutesAgo(3),
+  });
+  await seedGift({
+    ...base,
+    categoryId: categories.tithe!,
+    amountMinor: 1_500_000,
+    giverName: null,
+    createdAt: minutesAgo(2),
+  });
+  const failed = await seedGift({
+    organisationId,
+    categoryId: categories.welfare!,
+    status: 'failed',
+    amountMinor: 700_000,
+    giverName: null,
+    createdAt: minutesAgo(1),
+  });
+  return { organisationId, offering, failed };
+}
+
+/** The transactions page with all four gifts listed. */
+async function openTransactions(page: Page, organisationId: string) {
+  await page.goto(`/dashboard/giving/transactions?org=${organisationId}`);
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Transactions' }),
+  ).toBeVisible();
+  const table = page.getByRole('table', { name: 'Gifts, newest first' });
+  await expect(table.locator('tbody tr')).toHaveCount(4);
+  return table;
+}
+
 for (const viewport of [PHONE, DESKTOP]) {
   test.describe(`at ${viewport.width}px`, () => {
     test.use({ viewport });
 
-    test('overview, transactions, a gift with its timeline and receipt, the CSV and the audit log', async ({
+    test('overview: the cards, the ring and recent gifts count successful gifts only', async ({
       page,
     }, testInfo) => {
-      const who = await signUpRecipient(page, testInfo, { live: false });
-      const { userId } = await accountOf(who.email);
-      const { organisationId, categories } = await seedOrganisation({
-        owner: userId,
-      });
-      const base = { organisationId, status: 'successful' as const };
-      await seedGift({
-        ...base,
-        categoryId: categories.tithe!,
-        amountMinor: 500_000,
-        giverName: null,
-        createdAt: minutesAgo(4),
-      });
-      const offering = await seedGift({
-        ...base,
-        categoryId: categories.offering!,
-        amountMinor: 1_000_000,
-        method: 'card',
-        source: 'qr',
-        createdAt: minutesAgo(3),
-      });
-      await seedGift({
-        ...base,
-        categoryId: categories.tithe!,
-        amountMinor: 1_500_000,
-        giverName: null,
-        createdAt: minutesAgo(2),
-      });
-      const failed = await seedGift({
-        organisationId,
-        categoryId: categories.welfare!,
-        status: 'failed',
-        amountMinor: 700_000,
-        giverName: null,
-        createdAt: minutesAgo(1),
-      });
+      const { organisationId } = await ownerWithFourGifts(page, testInfo);
 
-      // Overview: cards, the ring and recent gifts, successful gifts only.
       await page.goto(`/dashboard/giving?org=${organisationId}`);
       const overview = page.getByRole('region', {
         name: 'Giving',
@@ -113,14 +139,22 @@ for (const viewport of [PHONE, DESKTOP]) {
       await expectAccessible(page);
       await screen(page, 'overview', overview);
 
-      // Transactions: every status, with filters.
+      // The way on to every status.
       await overview.getByRole('link', { name: 'Transactions' }).click();
       await expect(page).toHaveURL(/\/dashboard\/giving\/transactions\?org=/);
       await expect(
         page.getByRole('heading', { level: 1, name: 'Transactions' }),
       ).toBeVisible();
-      const table = page.getByRole('table', { name: 'Gifts, newest first' });
-      await expect(table.locator('tbody tr')).toHaveCount(4);
+    });
+
+    test('transactions: every status, filtered by category and by status', async ({
+      page,
+    }, testInfo) => {
+      const { organisationId, offering, failed } = await ownerWithFourGifts(
+        page,
+        testInfo,
+      );
+      const table = await openTransactions(page, organisationId);
       await page
         .getByRole('combobox', { name: 'Category', exact: true })
         .selectOption({ label: 'Offering' });
@@ -142,8 +176,18 @@ for (const viewport of [PHONE, DESKTOP]) {
       expect(await fits(page)).toBe(true);
       await expectAccessible(page);
       await screen(page, 'transactions');
+    });
 
-      // The CSV: the fixed columns; a guest's name cell is empty.
+    test('the CSV has the fixed columns, and the audit log names the download', async ({
+      page,
+    }, testInfo) => {
+      const { organisationId, failed } = await ownerWithFourGifts(
+        page,
+        testInfo,
+      );
+      await openTransactions(page, organisationId);
+
+      // A guest's name cell is empty.
       const [download] = await Promise.all([
         page.waitForEvent('download'),
         page.getByRole('button', { name: 'Download as CSV' }).click(),
@@ -172,7 +216,28 @@ for (const viewport of [PHONE, DESKTOP]) {
         page.getByRole('status').filter({ hasText: 'Downloaded.' }),
       ).toBeVisible();
 
-      // A gift: its details and the timeline Payment received → Verified.
+      await page.goto(`/dashboard/giving/audit?org=${organisationId}`);
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Audit log' }),
+      ).toBeVisible();
+      await expect(
+        page
+          .getByRole('listitem')
+          .filter({ hasText: 'Downloaded gifts as CSV' }),
+      ).toContainText('You');
+      expect(await fits(page)).toBe(true);
+      await expectAccessible(page);
+      await screen(page, 'audit');
+    });
+
+    test('a gift: its details, the timeline Payment received → Verified, and its receipt to print', async ({
+      page,
+    }, testInfo) => {
+      const { organisationId, offering } = await ownerWithFourGifts(
+        page,
+        testInfo,
+      );
+      const table = await openTransactions(page, organisationId);
       await table.getByRole('link', { name: offering.reference }).click();
       await expect(page).toHaveURL(
         new RegExp(`/dashboard/giving/gifts/${offering.giftId}\\?org=`),
@@ -215,20 +280,6 @@ for (const viewport of [PHONE, DESKTOP]) {
       expect(await fits(page)).toBe(true);
       await expectAccessible(page);
       await screen(page, 'receipt');
-
-      // The audit log names the download.
-      await page.goto(`/dashboard/giving/audit?org=${organisationId}`);
-      await expect(
-        page.getByRole('heading', { level: 1, name: 'Audit log' }),
-      ).toBeVisible();
-      await expect(
-        page
-          .getByRole('listitem')
-          .filter({ hasText: 'Downloaded gifts as CSV' }),
-      ).toContainText('You');
-      expect(await fits(page)).toBe(true);
-      await expectAccessible(page);
-      await screen(page, 'audit');
     });
   });
 }
