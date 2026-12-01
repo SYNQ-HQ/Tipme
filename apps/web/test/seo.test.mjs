@@ -28,6 +28,7 @@ test('once indexing is on, marketing pages are listed and private areas are alwa
     '/dev',
     '/mock-checkout',
     '/tip/',
+    '/gift/',
     '/preview-login',
     '/api/',
     '/sign-in',

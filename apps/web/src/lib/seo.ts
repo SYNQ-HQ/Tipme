@@ -9,6 +9,7 @@ export const PRIVATE_PATHS = [
   '/dev',
   '/mock-checkout',
   '/tip/',
+  '/gift/',
   '/preview-login',
   '/preview-states',
   '/design-system',

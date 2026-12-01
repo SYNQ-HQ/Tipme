@@ -22,6 +22,9 @@ const CROSS_ORIGIN_PATHS = [
   '/v1/tip-quotes',
   '/v1/tip-intents',
   '/v1/tips/',
+  // A giver's gift (TipMe Giving, Task 18) and receipt (Task 12): a guest's, like a tip's; the receipt
+  // is read with a bearer token. Never credentialed.
+  '/v1/gifts',
   '/v1/mock-provider/',
   '/v1/events',
   '/v1/vitals',
@@ -34,6 +37,9 @@ const CROSS_ORIGIN_PATHS = [
   // A verified business's public logo, drawn on a printed sign's canvas: the browser loads it with
   // CORS so the canvas can still be downloaded. Public bytes, GET only, never credentialed.
   '/v1/business-logos/',
+  // A verified organisation's public logo, drawn on its printed giving codes the same way
+  // (TipMe Giving, Task 10). Public bytes, GET only, never credentialed.
+  '/v1/giving-images/',
 ];
 // Recipient routes carry the session cookie, so the browser must send credentials.
 const CREDENTIALED_PATHS = [
@@ -101,6 +107,7 @@ export async function createApp(
             'x-tipme-csrf',
             'idempotency-key',
             'authorization',
+            'x-tipme-device',
             LIVE_BACKGROUND_HEADER,
           ]
         : credentialed
@@ -110,7 +117,13 @@ export async function createApp(
               'idempotency-key',
               LIVE_BACKGROUND_HEADER,
             ]
-          : ['content-type', 'authorization', 'idempotency-key'],
+          : // x-tipme-device: a giver's per-tab id, for gift starts' limit (Task 18).
+            [
+              'content-type',
+              'authorization',
+              'idempotency-key',
+              'x-tipme-device',
+            ],
       // The art route says when it drew a marked preview.
       exposedHeaders: ['x-qr-preview'],
       credentials: credentialed,

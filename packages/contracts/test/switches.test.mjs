@@ -25,6 +25,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'business_shares',
     'business_signup',
     'campaign_pages',
+    'giving',
     'page_studio',
     'pro_auto_renew',
     'pro_billing',
@@ -50,6 +51,7 @@ test('money switches are exactly the owner’s list (and team tips), and none de
   ).sort();
   assert.deepEqual(money, [
     'business_shares',
+    'giving',
     'pro_auto_renew',
     'pro_billing',
     'pro_pay_from_balance',

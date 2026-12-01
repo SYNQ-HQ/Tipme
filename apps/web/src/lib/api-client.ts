@@ -1,4 +1,7 @@
 import type {
+  GiftReceipt,
+  GiftStart,
+  GiftStarted,
   ProfileReportReason,
   PublicPlanFees,
   PublicProPrice,
@@ -26,7 +29,13 @@ export const checkoutCredentials = (): RequestCredentials =>
       : 'omit';
 
 /** `NETWORK` means the API could not be reached; the request can be retried as is. */
-export type ApiFailure = { ok: false; status: number; code: string };
+export type ApiFailure = {
+  ok: false;
+  status: number;
+  code: string;
+  /** GIVING_TOTAL_CHANGED only: what the gift costs the giver now (minor units, digits). */
+  giverTotalMinor?: string;
+};
 export type ApiResult<T> = { ok: true; data: T } | ApiFailure;
 
 async function call<T>(path: string, init: RequestInit): Promise<ApiResult<T>> {
@@ -44,14 +53,18 @@ async function call<T>(path: string, init: RequestInit): Promise<ApiResult<T>> {
   }
   const body = (await response.json().catch(() => null)) as {
     data?: T;
-    error?: { code?: string };
+    error?: { code?: string; giverTotalMinor?: unknown };
   } | null;
   if (response.ok && body && 'data' in body)
     return { ok: true, data: body.data as T };
+  const total = body?.error?.giverTotalMinor;
   return {
     ok: false,
     status: response.status,
     code: body?.error?.code ?? 'INTERNAL_ERROR',
+    ...(typeof total === 'string' && /^\d{1,15}$/.test(total)
+      ? { giverTotalMinor: total }
+      : {}),
   };
 }
 
@@ -93,6 +106,12 @@ export const tipStatus = (tipId: string, token: string) =>
     headers: { authorization: `Bearer ${token}` },
   });
 
+/** A giver's receipt (TipMe Giving, Task 12): the token travels only in this header, as a tip's does. */
+export const giftReceipt = (giftId: string, token: string) =>
+  call<GiftReceipt>(`/v1/gifts/${encodeURIComponent(giftId)}/receipt`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+
 /**
  * "Stop {name} recognising me", with the receipt's token. 204 whether or not anything was left to
  * stop; a wrong token is 404, like the receipt itself.
@@ -126,11 +145,24 @@ export async function stopRecognition(
   };
 }
 
-export const mockCheckoutSummary = (reference: string) =>
-  call<{ amountMinor: string; currency: string; recipientDisplayName: string }>(
-    `/v1/mock-provider/checkout/${encodeURIComponent(reference)}`,
-    {},
+/**
+ * Starts a gift (TipMe Giving, Task 18): a guest's, no session. The device key is this tab's random
+ * id, for the API's per-device limit only.
+ */
+export const startGift = (body: GiftStart, deviceKey: string | undefined) =>
+  call<GiftStarted>(
+    '/v1/gifts',
+    json(body, deviceKey ? { 'x-tipme-device': deviceKey } : {}),
   );
+
+export const mockCheckoutSummary = (reference: string) =>
+  call<{
+    amountMinor: string;
+    currency: string;
+    recipientDisplayName: string;
+    /** A gift's: the methods the server chose for it (Task 18). */
+    methods?: ('card' | 'bank_transfer')[];
+  }>(`/v1/mock-provider/checkout/${encodeURIComponent(reference)}`, {});
 
 export const mockCheckoutPay = (
   reference: string,

@@ -16,6 +16,10 @@ import {
   tipRefundIdOf,
   recordSavedCard,
   confirmProCheckout,
+  confirmGift,
+  recordGiftEvent,
+  type GiftCollection,
+  givingSlugOf,
   endProForReversal,
   findProPurchaseByReference,
   flagPaymentReversal,
@@ -50,6 +54,7 @@ import type { EventResult, MailSealing } from '@tipme/database';
 import { LIVE_PUBLISHER, type PublishLive } from '../live/live-publisher.js';
 import { ProfileRevalidator } from '../profiles/revalidate.js';
 import { PAYMENT_PROVIDER_TOKEN } from '../checkout/payment-provider.provider.js';
+import { GIFT_COLLECTION } from '../giving/gift-collection.provider.js';
 import { AccountSetupInFlightError } from './retryable.js';
 
 const PROVIDER = 'mock';
@@ -81,31 +86,88 @@ export class WebhookService {
     // Paid Pro: the public page changes with the plan. Optional, as above.
     @Optional()
     @Inject(ProfileRevalidator)
-    private readonly revalidator: Pick<
-      ProfileRevalidator,
-      'revalidate'
-    > | null = null,
+    private readonly revalidator:
+      | (Pick<ProfileRevalidator, 'revalidate'> &
+          Partial<Pick<ProfileRevalidator, 'revalidateGiving'>>)
+      | null = null,
     // The pretend provider, to read a pretend Pro payment back as Bachs' would be.
     @Optional()
     @Inject(PAYMENT_PROVIDER_TOKEN)
     private readonly mockProvider: {
       verifyTransaction(reference: string): Promise<ProVerified>;
     } | null = null,
+    // TipMe Giving (Task 18): the collection a gift is read back from. Optional, as above.
+    @Optional()
+    @Inject(GIFT_COLLECTION)
+    private readonly giftCollection: GiftCollection | null = null,
   ) {}
 
-  /** After a Pro payment changed a page's plan: its public page and open tabs re-read. */
+  /**
+   * TipMe Giving (Task 18): an event about a pretend gift checkout. Stored once per event id against
+   * its gift, then it only triggers a read-back, which decides (plan Review Focus 3). A failed read
+   * throws, so the event comes again; reconciliation asks too. A paid gift is recorded even with the
+   * `giving` switch off: the money was taken (confirmGift says what the switch still changes).
+   */
+  private async applyGiftEvent(event: MockWebhook): Promise<string> {
+    const { db } = this.database;
+    const { giftId } = await recordGiftEvent(db, {
+      provider: PROVIDER,
+      providerEventId: event.id,
+      eventType: event.type,
+      providerReference: event.data.reference,
+      payload: event,
+    });
+    if (!giftId) return 'gift_unmatched';
+    // Only the pretend collection reads a pretend gift back; any other copy just keeps the event.
+    if (this.giftCollection?.name !== PROVIDER) return 'gift_stored';
+    const verified = await this.giftCollection.verify(event.data.reference);
+    const result = await confirmGift(db, {
+      giftId,
+      verified,
+      sealing: this.sealing,
+      now: new Date(),
+      givingOn: await featureOn(db, 'giving'),
+    });
+    return `gift_${result.outcome}`;
+  }
+
+  /**
+   * After a Pro payment changed a page's plan: its public page and open tabs re-read. A business's
+   * or a Giving organisation's purchase changes no page and sends no signal (ruling G-R26).
+   */
   private signalPlan(result: {
     planChanged: boolean;
-    /** Null for a business's purchase (Business Pro): no page changed. */
+    /** Null for a business's (Business Pro) or an organisation's (Giving Pro) purchase. */
     profileId: string | null;
     handleLower: string | null;
+    /** Set for an organisation's (Giving Pro) purchase. */
+    organisationId?: string | null;
   }): void {
+    if (result.planChanged && result.organisationId)
+      this.refreshGiving(result.organisationId);
     if (!result.planChanged || result.profileId === null) return;
     if (result.handleLower) this.revalidator?.revalidate(result.handleLower);
     void this.publishLive({
       to: { profile: result.profileId },
       type: 'profile.changed',
     });
+  }
+
+  /**
+   * Giving Pro started again (Task 14): a renewal restored what the lapse archived and the look, so
+   * the organisation's cached giving page is told after commit. Best effort, as for pages; no live
+   * signal goes for an organisation (ruling G-R26).
+   */
+  private refreshGiving(organisationId: string): void {
+    const revalidateGiving = this.revalidator?.revalidateGiving;
+    if (!revalidateGiving) return;
+    void givingSlugOf(this.database.db, organisationId)
+      .then((slug) => {
+        if (slug) revalidateGiving.call(this.revalidator, slug);
+      })
+      .catch(() =>
+        this.logger.warn({ event: 'giving.revalidate_lookup_failed' }),
+      );
   }
 
   /**
@@ -229,6 +291,9 @@ export class WebhookService {
   async apply(event: MockWebhook): Promise<string> {
     const { db } = this.database;
     const { reference } = event.data;
+    // TipMe Giving: a pretend gift checkout (Task 18).
+    if (reference.startsWith('mock_gift_') && event.type.startsWith('payment.'))
+      return this.applyGiftEvent(event);
     // Paid Pro on pretend money: the same path as TipMe's own Bachs account.
     if (
       (reference.startsWith('mock_pro_') ||

@@ -32,6 +32,7 @@ export const OPS_PERMISSIONS = [
   'announcements.send',
   'collect.view',
   'collect.manage',
+  'giving.manage',
 ] as const;
 export type OpsPermission = (typeof OPS_PERMISSIONS)[number];
 
@@ -55,6 +56,14 @@ export const OPS_CATALOGUE: Record<OpsPermission, OpsCatalogueEntry> = {
   // Sensitive: verifying makes a business's codes live; suspending stops its pages at once.
   'businesses.manage': {
     description: 'Verify, suspend and restore businesses, with a reason',
+    group: 'people',
+    sensitive: true,
+  },
+  // TipMe Giving (plan 2026-11-26, Task 5): verifying lets an organisation take gifts; suspending
+  // stops its page at once. Sensitive, as `businesses.manage` is.
+  'giving.manage': {
+    description:
+      'Verify, suspend and restore Giving organisations, with a reason',
     group: 'people',
     sensitive: true,
   },
@@ -331,6 +340,13 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     reason:
       'The You collect limits and their history: amounts, days, reasons and staff ids, nobody’s private details.',
   },
+  // TipMe Giving (Task 16): the grace days and the largest gift, read on every visit.
+  'OpsGivingController.settings': {
+    verb: 'GET',
+    permission: 'fees.manage',
+    reason:
+      'The Giving grace days and largest gift and their history: days, amounts, reasons and staff ids, nobody’s private details.',
+  },
   'OpsSwitchesController.list': {
     verb: 'GET',
     permission: 'switches.manage',
@@ -342,6 +358,13 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     permission: 'pro.price',
     reason:
       'The Business Pro price and its history: amounts, reasons and staff ids, nobody’s private details.',
+  },
+  // TipMe Giving (Task 13; entry added in Task 16, the gating test found it missing).
+  'OpsGivingProPriceController.state': {
+    verb: 'GET',
+    permission: 'pro.price',
+    reason:
+      'The Giving Pro price and its history: amounts, reasons and staff ids, nobody’s private details.',
   },
   'OpsPagesController.pro': {
     verb: 'GET',
@@ -497,6 +520,10 @@ export const SERIOUS_ACTIONS = [
   'collect_dispute.evidence',
   'collect_same_bank.clear',
   'tip_refund.record_paid',
+  // TipMe Giving (plan 2026-11-26, Task 5): verifying lets an organisation take gifts.
+  'giving.verify',
+  // TipMe Giving (Task 13): Giving Pro's own monthly price (no default, O3).
+  'giving_pro_price.change',
   // Fee waivers (spec 2026-11-23 §6): who pays the tip or withdrawal fee, by kind or per account.
   'fee_waiver.set',
 ] as const;
@@ -543,6 +570,8 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   'collect_same_bank.clear': 'Clear a shared bank account hold',
   'tip_refund.record_paid':
     'Record a refund the payment partner paid that TipMe didn’t book',
+  'giving.verify': 'Verify a Giving organisation',
+  'giving_pro_price.change': 'Change the Giving Pro price',
   'fee_waiver.set': 'Set who pays a fee',
 };
 
@@ -584,5 +613,7 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     'collect_dispute.evidence': 'collect.manage',
     'collect_same_bank.clear': 'collect.manage',
     'tip_refund.record_paid': 'collect.manage',
+    'giving.verify': 'giving.manage',
+    'giving_pro_price.change': 'pro.price',
     'fee_waiver.set': 'fees.manage',
   };

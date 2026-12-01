@@ -36,6 +36,10 @@ export const FEATURE_SWITCHES = [
   // on its own account and transfers them on. Built (plan Task 16) and off everywhere: production
   // stays off until the owner turns it on.
   'you_collect',
+  // TipMe Giving (spec 2026-11-23; plan 2026-11-26-tipme-giving-phase1, Task 1): collections for
+  // churches and organisations. Built (plan Task 20) and off everywhere; never on in production in
+  // this plan.
+  'giving',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -213,6 +217,20 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     // it on with a second person. It stays off by default, and turning it on is the owner's decision
     // once ADR-0016 is accepted and the payment partner has confirmed P1 in writing; D-04, D-06 and
     // D-07 stay open (docs/runbooks/live-activation.md).
+  },
+  giving: {
+    label: 'TipMe Giving',
+    description:
+      'Organisations can register and receive gifts through a QR code or link, on pretend money until the money flow is decided. Off, every Giving page answers as if it did not exist.',
+    money: true,
+    default: false,
+    env: onOff('GIVING'),
+    // Plan Task 20 removed `notBuilt` (Task 1's mark): the Giving flow is built on pretend money, so
+    // staff can turn it on with a second person. It is off everywhere, and production stays off (owner,
+    // 23 Nov 2026) until O1 is answered in writing. Still open before any launch: O1 in writing, O2,
+    // the load test, and a two-person switch-on. The fee line and Giving fee waivers are built (plan
+    // Task 19); the line shows only once O2 gives the giver a fee. The e2e stack seeds it on
+    // (playwright.config.ts).
   },
 };
 

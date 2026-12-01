@@ -23,6 +23,16 @@ export class StudioCheckFailedException extends CodedHttpException {
 }
 
 /**
+ * 409 GIVING_TOTAL_CHANGED with what the gift costs the giver now, so the summary shows the new total
+ * and the next Give sends it (Task 19), rather than the giver going round on a stale one.
+ */
+export class GiftTotalChangedException extends CodedHttpException {
+  constructor(readonly giverTotalMinor: string) {
+    super(409, 'GIVING_TOTAL_CHANGED');
+  }
+}
+
+/**
  * 400 FEE_WAIVER_CONFIRM_REQUIRED with the live estimate of a kind-wide waiver's monthly cost, so the
  * screen shows the figure and asks once more. `reason` is `confirm_cost` (none confirmed) or
  * `estimate_moved` (the figure sent is no longer the live one).

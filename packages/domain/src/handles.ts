@@ -39,6 +39,8 @@ export const RESERVED_HANDLES = [
   'fonts',
   'for_creators',
   'for_professionals',
+  'gift',
+  'give',
   'help',
   'home',
   'how_it_works',

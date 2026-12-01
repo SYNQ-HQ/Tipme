@@ -37,6 +37,12 @@ import {
   verifyBusiness,
 } from './business-ops.js';
 import { startStaffRecovery } from './email-recovery.js';
+import {
+  describeGivingVerify,
+  givingOrganisationPeople,
+  givingVerifyFacts,
+  verifyGivingOrganisation,
+} from './giving-ops.js';
 import { guarded, OperationError } from './errors.js';
 import { grantFeeFreeTips, setAccountFee } from './fees.js';
 import { addIssueNote, resolveIssue } from './issues.js';
@@ -1004,6 +1010,40 @@ const businessProPriceChange = acting<{ amountMinor: string }>({
     })),
 });
 
+/*
+ * TipMe Giving (Task 13): the Giving Pro monthly price, exactly like `business_pro_price.change`
+ * on plan 'giving'. There is no launch price (O3), so the first one reads "Set". Pinned on the
+ * current giving price only, so a personal or business change never makes it stale.
+ */
+const givingProPriceChange = acting<{ amountMinor: string }>({
+  name: 'giving_pro_price.change',
+  permission: 'pro.price',
+  target: () => 'giving_pro_price',
+  current: async (tx) => {
+    const price = await currentProPrice(tx, new Date(), 'giving');
+    return price
+      ? { id: price.id, amountMinor: String(price.amountMinor) }
+      : null;
+  },
+  describe: async (tx, { amountMinor }) => {
+    const to = checkedProPrice(amountMinor);
+    const from = await currentProPrice(tx, new Date(), 'giving');
+    return `${from ? `Change the Giving Pro price from ${nairaOf(from.amountMinor)}` : 'Set the Giving Pro price'} to ${nairaOf(to)} a month, for new months only`;
+  },
+  act: (tx, { amountMinor }, context) =>
+    setProPrice(tx, {
+      amountMinor: checkedProPrice(amountMinor),
+      plan: 'giving',
+      staffUserId: context.actorId,
+      approvedBy: context.approverId ?? null,
+      reason: context.reason,
+      now: context.now,
+    }).then((set) => ({
+      id: set.id,
+      amountMinor: String(set.amountMinor),
+    })),
+});
+
 /**
  * Paid Pro, plan Task 9 (ruling 6): refund a card-paid Pro month, on the member's request, within
  * 14 days. A second person decides; neither the page's owner nor anyone behind its mailbox can.
@@ -1432,6 +1472,33 @@ const businessOwnerRemove = acting<{ businessId: string; managerId: string }>({
       sealing: context.services.sealing,
     });
   },
+});
+
+/* TipMe Giving */
+
+/**
+ * Verifying lets an organisation take gifts (plan 2026-11-26, Task 5). Pinned on its status and
+ * slug, as `business.verify` is, and on the name and type TipMe checks (ruling G-R27) and the
+ * submission being decided: a change to any after asking makes the approval stale. The
+ * organisation's own admins can't ask for or decide it, even when they are staff.
+ */
+const givingVerify = acting<{ organisationId: string }>({
+  name: 'giving.verify',
+  permission: 'giving.manage',
+  subjects: ({ organisationId }, db) =>
+    givingOrganisationPeople(db, organisationId),
+  target: ({ organisationId }) => organisationId,
+  current: (tx, { organisationId }) => givingVerifyFacts(tx, organisationId),
+  describe: (tx, { organisationId }) =>
+    describeGivingVerify(tx, organisationId),
+  act: (tx, { organisationId }, context) =>
+    verifyGivingOrganisation(tx, {
+      organisationId,
+      staffUserId: context.actorId,
+      reason: context.reason,
+      now: context.now,
+      sealing: servicesOf(context).sealing,
+    }).then(({ slug }) => ({ slug, revalidateGiving: slug })),
 });
 
 const opsBusinessName = async (db: Database | Tx, businessId: string) => {
@@ -1936,6 +2003,7 @@ export function registerRealSeriousActions(): void {
   registerSeriousAction(proRefund);
   registerSeriousAction(featureSwitchSet);
   registerSeriousAction(businessProPriceChange);
+  registerSeriousAction(givingProPriceChange);
   registerSeriousAction(announcementSendAction);
   registerSeriousAction(tipRefund);
   registerSeriousAction(tipRefundAbsorbGap);
@@ -1952,6 +2020,7 @@ export function registerRealSeriousActions(): void {
   registerSeriousAction(collectDisputeEvidence);
   registerSeriousAction(collectSameBankClear);
   registerSeriousAction(tipRefundRecordPaid);
+  registerSeriousAction(givingVerify);
   registerSeriousAction(feeWaiverSet);
 }
 

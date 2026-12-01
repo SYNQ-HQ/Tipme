@@ -27,7 +27,8 @@ type Owner = { userId: string } | { profileId: string };
 /**
  * Queues an email to an account's verified address, in the caller's transaction, so it exists only
  * if the operation does. An account with no verified address simply gets no email: null. Otherwise
- * the queued message's id (the existing one when the dedupe key was used before).
+ * the queued message's id (the existing one when the dedupe key was used before), and whether this
+ * call queued it.
  */
 export async function mailOwner(
   tx: Tx | Database,
@@ -38,7 +39,7 @@ export async function mailOwner(
     dedupeKey: string;
     now?: Date;
   },
-): Promise<{ id: string } | null> {
+): Promise<{ id: string; created: boolean } | null> {
   const [owner] =
     'userId' in input
       ? await tx
@@ -63,7 +64,7 @@ export async function mailOwner(
             ),
           );
   if (!owner?.email) return null;
-  const { id } = await enqueueMail(tx as Tx, sealing, {
+  const { id, created } = await enqueueMail(tx as Tx, sealing, {
     type: input.type,
     to: owner.email,
     userId: owner.userId,
@@ -71,7 +72,7 @@ export async function mailOwner(
     dedupeKey: input.dedupeKey,
     ...(input.now ? { now: input.now } : {}),
   });
-  return { id };
+  return { id, created };
 }
 
 const UUID = /^[0-9a-f-]{36}$/;

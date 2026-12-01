@@ -481,6 +481,19 @@ test('no sample value reaches a subject or preheader', () => {
     provider_test: ['providerLabel'],
     // The inviting business's public name (shown on its own TipMe pages), so the invitee knows who asks.
     business_invitation: ['businessName'],
+    // TipMe Giving: the inviting organisation's public name, so the invitee knows who asks.
+    giving_admin_invitation: ['organisationName'],
+    // TipMe Giving (Task 5): the organisation's own name, so its owner knows which one.
+    giving_verification_outcome: ['organisationName'],
+    // TipMe Giving (Task 12): the first-gift mail goes to the organisation's own owner, who needs to know which one.
+    giving_first_gift: ['organisationName'],
+    // TipMe Giving (Task 13): Giving Pro's notices go to the organisation's owner, who needs to know which one.
+    giving_pro_reminder: ['organisationName'],
+    giving_pro_grace_started: ['organisationName'],
+    giving_pro_ended: ['organisationName'],
+    giving_pro_receipt: ['organisationName'],
+    // TipMe Giving (Task 15): the weekly summary goes to the organisation's owner, who needs to know which one.
+    giving_weekly_summary: ['organisationName'],
     // The business's public name (shown on its own TipMe pages), so the person knows who asks.
     share_proposed: ['businessName'],
     // Staff write an announcement's subject and preview line for everyone; they hold nobody's data.
@@ -757,6 +770,20 @@ const PREVIOUS_SAMPLES = {
   service_notice: MAIL_TYPES.service_notice.sample,
   // You collect (plan Task 9): a new type.
   dispute_hold: MAIL_TYPES.dispute_hold.sample,
+  // TipMe Giving (plan 2026-11-26, Task 4): a new type.
+  giving_admin_invitation: MAIL_TYPES.giving_admin_invitation.sample,
+  // TipMe Giving (Task 5): a new type.
+  giving_verification_outcome: MAIL_TYPES.giving_verification_outcome.sample,
+  // TipMe Giving (Task 12): new types.
+  gift_receipt: MAIL_TYPES.gift_receipt.sample,
+  giving_first_gift: MAIL_TYPES.giving_first_gift.sample,
+  // TipMe Giving (Task 13): new types.
+  giving_pro_reminder: MAIL_TYPES.giving_pro_reminder.sample,
+  giving_pro_grace_started: MAIL_TYPES.giving_pro_grace_started.sample,
+  giving_pro_ended: MAIL_TYPES.giving_pro_ended.sample,
+  giving_pro_receipt: MAIL_TYPES.giving_pro_receipt.sample,
+  // TipMe Giving (Task 15): a new type.
+  giving_weekly_summary: MAIL_TYPES.giving_weekly_summary.sample,
 };
 
 const settingsCtx = {

@@ -43,6 +43,7 @@ type RateLimitedRoute =
   | 'business_public'
   | 'business_note'
   | 'business_apply'
+  | 'giving_apply'
   | 'changelog_ingest'
   | 'username_claims'
   | 'plan_fees';
@@ -59,6 +60,8 @@ const TIP_LIVE_CONNECT_WINDOW_MS = 900_000;
 // Applying for a business (PR B1), per signed-in person: each one opens an issue for TipMe staff.
 // A real owner applies once or twice; a script filling the staff inbox stops here.
 const BUSINESS_APPLICATIONS_PER_USER_PER_HOUR = 10;
+// Registering a Giving organisation (Task 3), per signed-in person, for the same reason.
+const GIVING_REGISTRATIONS_PER_USER_PER_HOUR = 10;
 // CI's signed changelog calls, per address per minute: a deploy makes two, a merge one.
 const CHANGELOG_INGEST_PER_MIN = 60;
 
@@ -133,6 +136,11 @@ export class RateLimitGuard implements CanActivate {
     if (route === 'business_apply')
       return this.count(route, `user:${userId}`, {
         limit: BUSINESS_APPLICATIONS_PER_USER_PER_HOUR,
+        windowMs: 3_600_000,
+      });
+    if (route === 'giving_apply')
+      return this.count(route, `user:${userId}`, {
+        limit: GIVING_REGISTRATIONS_PER_USER_PER_HOUR,
         windowMs: 3_600_000,
       });
     if (route === 'bank_resolve') {

@@ -66,6 +66,7 @@ import {
   registerRealSeriousActions,
   businessLiveAudience,
   featureOn,
+  givingSlugOf,
   onFeatureSwitchReadError,
   seedFeatureSwitches,
   withdrawalSignalDue,
@@ -141,13 +142,16 @@ import {
   businessTipSignals,
 } from './live-signals.js';
 import { handleWithdrawalsSwitchChanged } from './handlers/withdrawals-switch.js';
+import { handleGivingWeekly } from './handlers/giving-weekly.js';
+import { handleGivingRetention } from './handlers/giving-retention.js';
+import { handleGivingGifts } from './handlers/giving-gifts.js';
 import { handleUsernameTakeBacks } from './handlers/username-take-backs.js';
 import {
   ANNOUNCEMENTS_TICK_MS,
   handleAnnouncements,
 } from './handlers/announcements.js';
 import { handleProExpire, handleProReminders } from './handlers/pro.js';
-import { workerRevalidator } from './revalidate.js';
+import { workerGivingRevalidator, workerRevalidator } from './revalidate.js';
 import { databaseFailureFields, jobFailure } from './job-retry.js';
 import { runUnlessRunning } from './run-lock.js';
 import { shareTransferKinds } from './share-transfer-kinds.js';
@@ -352,6 +356,8 @@ export interface ProCollectionPaid {
   profileId: string | null;
   handleLower: string | null;
   planChanged: boolean;
+  /** Set for a Giving organisation's purchase (Giving Pro, card only). */
+  organisationId?: string | null;
 }
 
 /** A purchase a read-back moved out of the open states, whatever the outcome (`pro.changed`). */
@@ -597,6 +603,9 @@ export async function startJobWorker(
   const takeBackRevalidate = workerRevalidator(config, {
     log: (entry) => logger.warn(entry),
   });
+  const givingRevalidate = workerGivingRevalidator(config, {
+    log: (entry) => logger.warn(entry),
+  });
   const reporter = createErrorReporter({
     dsn: config.SENTRY_DSN,
     service: 'worker',
@@ -652,6 +661,18 @@ export async function startJobWorker(
     const buyers = proSettledSignals(settled);
     if (buyers.length > 0) void publishLive(buyers);
     for (const page of pages.filter((p) => p.planChanged)) {
+      // Giving Pro started again (Task 14): a renewal restored what the lapse archived, so the
+      // organisation's cached giving page is told. No live signal for one (ruling G-R26).
+      if (page.organisationId) {
+        const organisationId = page.organisationId;
+        if (givingRevalidate)
+          void givingSlugOf(database.db, organisationId)
+            .then((slug) => (slug ? givingRevalidate(slug) : undefined))
+            .catch(() =>
+              logger.warn({ event: 'giving.revalidate_lookup_failed' }),
+            );
+        continue;
+      }
       // A business's month (Business Pro) changes no page; its signals come with Phase B.
       if (page.profileId === null) continue;
       void publishLive([
@@ -928,6 +949,15 @@ export async function startJobWorker(
             // Paid Pro (ADR-0015): open purchases on TipMe's own account, read back from the same
             // provider that made them. A page whose plan changed is revalidated and signalled.
             const pro = await reconcileProEverywhere(now);
+            // TipMe Giving (Task 18): open pretend gifts, read back (no schedule of its own).
+            const gifts = await handleGivingGifts({
+              db: database.db,
+              mock: mockProvider,
+              sealing,
+              now,
+              minAgeMs: config.RECONCILE_MIN_AGE_MS,
+              givingOn: await featureOn(database.db, 'giving'),
+            });
             // Option B: business shares between partner accounts, each leg once and read back.
             // Shares move with the `business` and `business_shares` switches (admin); a chargeback's
             // fee return always moves (owner, 14 Nov 2026: TipMe always bears its fee), and so does
@@ -991,6 +1021,10 @@ export async function startJobWorker(
               pro_checked: pro.checked,
               pro_paid: pro.paid,
               pro_errors: pro.failed,
+              gifts_checked: gifts.checked,
+              gifts_successful: gifts.successful,
+              gifts_failed: gifts.failed,
+              gifts_errors: gifts.errors,
               shares_checked: shares.checked,
               shares_errors: shares.failed,
             });
@@ -1020,6 +1054,14 @@ export async function startJobWorker(
             void publishLive(
               jobSignalsFor(WEEKLY_REPORTS_JOB, 'reported', { profileIds }),
             );
+            // TipMe Giving (Task 15): Giving Pro organisations' weekly summaries, on this same run.
+            await handleGivingWeekly({
+              db: database.db,
+              sealing,
+              now: () => new Date(),
+              givingOn: await featureOn(database.db, 'giving'),
+              log: (entry) => logger.info({ ...entry, ...fields }),
+            });
             processed.add(1, { outcome: 'reported' });
             return 'reported';
           }
@@ -1082,7 +1124,9 @@ export async function startJobWorker(
               sealing,
               now: () => new Date(),
               revalidate: takeBackRevalidate,
+              revalidateGiving: givingRevalidate,
               publishLive,
+              givingOn: await featureOn(database.db, 'giving'),
               log: (entry) => logger.info({ ...entry, ...fields }),
             });
             processed.add(1, { outcome });
@@ -1113,6 +1157,7 @@ export async function startJobWorker(
               db: database.db,
               sealing,
               autoRenewOn: await featureOn(database.db, 'pro_auto_renew'),
+              givingOn: await featureOn(database.db, 'giving'),
               now: () => new Date(),
               log: (entry) => logger.info({ ...entry, ...fields }),
             });
@@ -1140,6 +1185,13 @@ export async function startJobWorker(
             // Page reports are kept 180 days (PR-013), purged on the same daily run.
             const reportsPurged = await purgeProfileReports(database.db, {
               now,
+            });
+            // Unshared receipt emails past 180 days (Giving §8). No switch read: expired personal
+            // data goes even while `giving` is off.
+            await handleGivingRetention({
+              db: database.db,
+              now: () => now,
+              log: (entry) => logger.info(entry),
             });
             logger.info({
               event: 'analytics.daily.completed',

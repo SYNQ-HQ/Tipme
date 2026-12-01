@@ -18,7 +18,8 @@ import {
   type DatabaseFailure,
   type OperationErrorCode,
 } from '@tipme/database';
-import { withdrawalMinimumMinor } from '@tipme/domain';
+import { GIVING_COPY } from '@tipme/contracts/copy';
+import { CURRENT_FEE_POLICY, withdrawalMinimumMinor } from '@tipme/domain';
 import type { ErrorReporter, Logger } from '@tipme/observability';
 import { WITHDRAW_FEE_COPY } from '@tipme/contracts/copy';
 import { NGN_PAYOUT_FEE_MINOR } from '@tipme/payments';
@@ -26,6 +27,7 @@ import { RateLimitedException } from '../checkout/rate-limit.guard.js';
 import {
   CodedHttpException,
   FeeWaiverConfirmException,
+  GiftTotalChangedException,
   StudioCheckFailedException,
 } from './coded.exception.js';
 import { isRetryablePersistenceError } from '../webhooks/retryable.js';
@@ -44,6 +46,39 @@ export class DependencyUnavailableError extends Error {
 // Fixed messages: framework and parser messages can quote request input.
 const messages: Record<ApiErrorCode, string> = {
   BUSINESS_NOT_FOUND: 'That business does not exist.',
+  // TipMe Giving: every word an organisation reads comes from GIVING_COPY.
+  GIVING_ORGANISATION_NOT_FOUND: GIVING_COPY.errors.organisationNotFound,
+  GIVING_SLUG_TAKEN: GIVING_COPY.errors.slugTaken,
+  GIVING_SLUG_RESERVED: GIVING_COPY.errors.slugReserved,
+  GIVING_SLUG_LOCKED: GIVING_COPY.errors.slugLocked,
+  GIVING_NAME_LOCKED: GIVING_COPY.errors.nameLocked,
+  GIVING_TYPE_LOCKED: GIVING_COPY.errors.typeLocked,
+  GIVING_QUICK_PICK_TOO_SMALL: GIVING_COPY.errors.quickPickTooSmall(
+    wholeNgn(CURRENT_FEE_POLICY.minTipMinor),
+  ),
+  GIVING_ADMIN_LIMIT: GIVING_COPY.errors.adminLimit,
+  GIVING_PRO_REQUIRED: GIVING_COPY.errors.proRequired,
+  GIVING_OWNER_REQUIRED: GIVING_COPY.errors.ownerRequired,
+  GIVING_ORGANISATION_SUSPENDED: GIVING_COPY.errors.organisationSuspended,
+  GIVING_DOCUMENTS_MISSING: GIVING_COPY.errors.documentsMissing,
+  GIVING_DOCUMENT_LIMIT: GIVING_COPY.errors.documentLimit,
+  GIVING_DOCUMENT_NOT_FOUND: GIVING_COPY.errors.documentNotFound,
+  GIVING_VERIFICATION_CLOSED: GIVING_COPY.errors.verificationClosed,
+  GIVING_NOT_WAITING: GIVING_COPY.errors.notWaiting,
+  GIVING_NOT_VERIFIED: GIVING_COPY.errors.notVerified,
+  GIVING_CATEGORY_LIMIT: GIVING_COPY.errors.categoryLimit,
+  GIVING_CATEGORY_HAS_GIFTS: GIVING_COPY.errors.categoryHasGifts,
+  GIVING_CATEGORY_NOT_FOUND: GIVING_COPY.errors.categoryNotFound,
+  GIVING_BRANCH_NOT_FOUND: GIVING_COPY.errors.branchNotFound,
+  GIVING_PRO_NOT_FOR_SALE: GIVING_COPY.errors.proNotForSale,
+  // Task 18: starting a gift.
+  GIVING_NOT_TAKING_GIFTS: GIVING_COPY.errors.notTakingGifts,
+  GIVING_AMOUNT_TOO_SMALL: GIVING_COPY.errors.amountTooSmall(
+    wholeNgn(CURRENT_FEE_POLICY.minTipMinor),
+  ),
+  GIVING_AMOUNT_TOO_LARGE: GIVING_COPY.errors.amountTooLarge,
+  GIVING_COLLECTION_NOT_CHOSEN: GIVING_COPY.errors.collectionNotChosen,
+  GIVING_TOTAL_CHANGED: GIVING_COPY.errors.totalChanged,
   EARNINGS_PRO_REQUIRED:
     'Past periods, your average tip, best day and notes are part of TipMe Pro.',
   RECAP_PRO_REQUIRED: 'The monthly recap is part of TipMe Pro.',
@@ -76,12 +111,13 @@ const messages: Record<ApiErrorCode, string> = {
   BUSINESS_NAME_LOCKED:
     'Your name was checked by TipMe. To change it, contact TipMe.',
   OWNER_REQUIRED: 'Only an owner of this business can do that.',
+  // Shared by Business and Giving, so it names neither (each web screen shows its own words).
   INVITATION_INVALID:
-    'That invitation isn’t valid any more. Ask the business for a new one.',
+    'That invitation isn’t valid any more. Ask whoever invited you for a new one.',
   INVITATIONS_BLOCKED:
     'This person isn’t taking invitations from your business.',
   INVITEE_UNAVAILABLE: 'No TipMe page can be invited with that username.',
-  ALREADY_A_MEMBER: 'You’re already on the team at this location.',
+  ALREADY_A_MEMBER: 'You’ve already joined.',
   MEMBER_NOT_TIPPABLE: 'Your TipMe page needs to be live first.',
   NOTE_NOT_OPEN: 'A note can’t be added to this tip.',
   BUSINESS_LAST_OWNER:
@@ -560,6 +596,98 @@ const operationErrors: Partial<
   LOCATION_SLUG_TAKEN: { status: 409, code: 'LOCATION_SLUG_TAKEN' },
   SLUG_LOCKED: { status: 409, code: 'SLUG_LOCKED' },
   BUSINESS_NAME_LOCKED: { status: 409, code: 'BUSINESS_NAME_LOCKED' },
+  // TipMe Giving (Task 3). Not an admin reads exactly like an unknown organisation.
+  NOT_A_GIVING_ADMIN: { status: 404, code: 'GIVING_ORGANISATION_NOT_FOUND' },
+  GIVING_ORGANISATION_NOT_FOUND: {
+    status: 404,
+    code: 'GIVING_ORGANISATION_NOT_FOUND',
+  },
+  GIVING_SLUG_TAKEN: { status: 409, code: 'GIVING_SLUG_TAKEN' },
+  GIVING_SLUG_RESERVED: { status: 409, code: 'GIVING_SLUG_RESERVED' },
+  GIVING_SLUG_LOCKED: { status: 409, code: 'GIVING_SLUG_LOCKED' },
+  GIVING_NAME_LOCKED: { status: 409, code: 'GIVING_NAME_LOCKED' },
+  GIVING_TYPE_LOCKED: { status: 409, code: 'GIVING_TYPE_LOCKED' },
+  GIVING_QUICK_PICK_TOO_SMALL: {
+    status: 400,
+    code: 'GIVING_QUICK_PICK_TOO_SMALL',
+    fields: ['quickPicksMinor'],
+  },
+  // Task 4: a plan's limit or a Pro role is a state to change, not bad input.
+  GIVING_ADMIN_LIMIT: { status: 409, code: 'GIVING_ADMIN_LIMIT' },
+  GIVING_PRO_REQUIRED: { status: 409, code: 'GIVING_PRO_REQUIRED' },
+  GIVING_OWNER_REQUIRED: { status: 409, code: 'GIVING_OWNER_REQUIRED' },
+  // As BUSINESS_NOT_VERIFIED for a suspended business: TipMe's pause, not the caller's input.
+  GIVING_ORGANISATION_SUSPENDED: {
+    status: 403,
+    code: 'GIVING_ORGANISATION_SUSPENDED',
+  },
+  // A closed branch, or branches not in force (Pro with branches on).
+  GIVING_BRANCH_UNAVAILABLE: {
+    status: 400,
+    code: 'VALIDATION_FAILED',
+    fields: ['branchId'],
+  },
+  // Task 5: the documents and details a submission needs, and what staff may decide when.
+  GIVING_DOCUMENTS_MISSING: { status: 409, code: 'GIVING_DOCUMENTS_MISSING' },
+  GIVING_DETAILS_MISSING: {
+    status: 400,
+    code: 'VALIDATION_FAILED',
+    fields: ['registeredName', 'contactPerson'],
+  },
+  GIVING_DOCUMENT_LIMIT: { status: 409, code: 'GIVING_DOCUMENT_LIMIT' },
+  GIVING_DOCUMENT_NOT_FOUND: { status: 404, code: 'GIVING_DOCUMENT_NOT_FOUND' },
+  GIVING_VERIFICATION_CLOSED: {
+    status: 409,
+    code: 'GIVING_VERIFICATION_CLOSED',
+  },
+  GIVING_NOT_WAITING: { status: 409, code: 'GIVING_NOT_WAITING' },
+  GIVING_NOT_VERIFIED: { status: 409, code: 'GIVING_NOT_VERIFIED' },
+  // Task 16: the Giving settings' largest gift (ops), under the minimum or not whole naira.
+  GIVING_MAX_GIFT_INVALID: {
+    status: 400,
+    code: 'VALIDATION_FAILED',
+    fields: ['maxGiftMinor'],
+  },
+  // Task 6: categories.
+  GIVING_CATEGORY_LIMIT: { status: 409, code: 'GIVING_CATEGORY_LIMIT' },
+  GIVING_CATEGORY_HAS_GIFTS: { status: 409, code: 'GIVING_CATEGORY_HAS_GIFTS' },
+  GIVING_CATEGORY_NOT_FOUND: { status: 404, code: 'GIVING_CATEGORY_NOT_FOUND' },
+  GIVING_BRANCH_NOT_FOUND: { status: 404, code: 'GIVING_BRANCH_NOT_FOUND' },
+  GIVING_PRO_NOT_FOR_SALE: { status: 409, code: 'GIVING_PRO_NOT_FOR_SALE' },
+  // Task 18: starting a gift. Not taking gifts is the organisation's state, not bad input.
+  GIVING_NOT_TAKING_GIFTS: { status: 409, code: 'GIVING_NOT_TAKING_GIFTS' },
+  GIVING_AMOUNT_TOO_SMALL: {
+    status: 400,
+    code: 'GIVING_AMOUNT_TOO_SMALL',
+    fields: ['amountMinor'],
+  },
+  GIVING_AMOUNT_TOO_LARGE: {
+    status: 400,
+    code: 'GIVING_AMOUNT_TOO_LARGE',
+    fields: ['amountMinor'],
+  },
+  GIVING_NAME_NOT_ASKED: {
+    status: 400,
+    code: 'VALIDATION_FAILED',
+    fields: ['name'],
+  },
+  GIVING_PURPOSE_NOT_ASKED: {
+    status: 400,
+    code: 'VALIDATION_FAILED',
+    fields: ['purposeNote'],
+  },
+  // No money flow is chosen for this copy's payment partner (O1, G-R20): ours, not the giver's.
+  GIVING_COLLECTION_NOT_CHOSEN: {
+    status: 503,
+    code: 'GIVING_COLLECTION_NOT_CHOSEN',
+  },
+  // Task 19 (as WITHDRAWAL_FEE_CHANGED): the summary's total is stale; nothing was stored.
+  GIVING_TOTAL_CHANGED: {
+    status: 409,
+    code: 'GIVING_TOTAL_CHANGED',
+    fields: ['totalMinor'],
+  },
+  GIFT_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
   ALREADY_A_MEMBER: { status: 409, code: 'ALREADY_A_MEMBER' },
   BUSINESS_LAST_OWNER: { status: 409, code: 'BUSINESS_LAST_OWNER' },
   INVITATIONS_BLOCKED: { status: 409, code: 'INVITATIONS_BLOCKED' },
@@ -773,6 +901,10 @@ export class ApiExceptionFilter implements ExceptionFilter {
       body.error.issues = exception.issues;
     if (exception instanceof FeeWaiverConfirmException)
       body.error.costEstimateMinor = exception.costEstimateMinor;
+    if (exception instanceof GiftTotalChangedException) {
+      body.error.giverTotalMinor = exception.giverTotalMinor;
+      body.error.fields = ['totalMinor'];
+    }
     const limit = withdrawalLimitMessage(exception);
     if (limit) body.error.message = limit;
     const problems = changelogProblemsOf(exception);

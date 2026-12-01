@@ -109,6 +109,8 @@ export function chromeCss(
   style: StudioStyleId,
   palette: { light: StudioTokenMap; dark: StudioTokenMap },
   mode: 'light' | 'dark' | 'auto',
+  /** The page's marker: a Studio page's root, or a giving page's (TipMe Giving, Task 9). */
+  marker = '.studio[data-style]',
 ): string {
   const block = (m: 'light' | 'dark') => {
     const t = modeTokens(style, palette, m);
@@ -121,7 +123,7 @@ export function chromeCss(
     const body = Object.entries(styleTokens(own))
       .map(([key, value]) => `${key}:${value};`)
       .join('');
-    return `html:has(.studio[data-style]){${body}}`;
+    return `html:has(${marker}){${body}}`;
   };
   if (mode !== 'auto') return block(mode);
   return `${block('light')}@media (prefers-color-scheme: dark){${block('dark')}}`;

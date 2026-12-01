@@ -194,6 +194,11 @@ const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
       `Business Pro price: ${naira(c.from)} → ${naira(c.to)} a month`,
       approved(c),
     ),
+  'giving_pro.price_changed': (c) =>
+    parts(
+      `Giving Pro price: ${naira(c.from)} → ${naira(c.to)} a month`,
+      approved(c),
+    ),
 
   'username.released': (c) => `Was held for take-back ${short(c.takeBackId)}`,
   'username.free_change_used': (c) =>

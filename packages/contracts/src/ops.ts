@@ -296,6 +296,8 @@ export const ISSUE_KINDS = [
   // less than the ledger owes them, and money at a provider that is no longer connected.
   'provider_split_short',
   'provider_unconnected_money',
+  // TipMe Giving: an organisation's verification waits for staff (spec §6.2).
+  'giving_waiting',
   // Fee waivers (spec 2026-11-23 §5, §6; W13, W14): a TipMe-pays rule ends within a day, and tip
   // waivers are paused while TipMe's own partner balance reads low.
   'fee_waiver_ending',
@@ -340,6 +342,10 @@ export interface OpsIssueSubject {
   providerEventRowId?: string;
   /** TipMe for businesses: the business (business_waiting) or the noted tip's business. */
   businessId?: string;
+  /** TipMe Giving: the organisation waiting to be verified (giving_waiting), or a gift's. */
+  organisationId?: string;
+  /** TipMe Giving (Task 18): the gift a `payment_mismatch` is about. */
+  giftId?: string;
   /**
    * Business release 2 (R2-A): the partner's refund or dispute a `payment_reversed` issue is about
    * (`refund.<id>` / `dispute.<id>`). Only an issue with one can be reversed from TipMe.

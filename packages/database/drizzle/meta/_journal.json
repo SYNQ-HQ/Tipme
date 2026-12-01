@@ -946,6 +946,48 @@
       "when": 1795999454916,
       "tag": "0134_cover_phone_framing",
       "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1795999455916,
+      "tag": "0135_giving",
+      "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1795999480161,
+      "tag": "0136_giving_ops",
+      "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1795999496091,
+      "tag": "0137_giving_slug_tombstones",
+      "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1795999521226,
+      "tag": "0138_giving_pro",
+      "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1795999534965,
+      "tag": "0139_giving_gift_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1796013286093,
+      "tag": "0140_giving_fee_waiver",
+      "breakpoints": true
     }
   ]
 }

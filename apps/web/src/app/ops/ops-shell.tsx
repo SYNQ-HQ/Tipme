@@ -23,6 +23,7 @@ import {
   type OpsAccess,
 } from '@/lib/ops-client';
 import { loadBusinessRoles } from '@/lib/business/roles-api';
+import { loadGivingRoles } from '@/lib/giving/setup-api';
 import { isTemporaryFailure, keepsEnrolLink } from '@/lib/ops-enrol-link';
 import { opsLiveEnabled } from '@/lib/live-enabled';
 import { createStreamEndRecheck } from '@/lib/ops-stream-end';
@@ -248,10 +249,15 @@ function OpsGranted({
   useEffect(() => {
     void loadBusinessRoles().then((roles) => setBusiness(roles !== null));
   }, []);
+  // TipMe Giving (Task 13): the same for Giving, whose roles route is 404 while it is off.
+  const [giving, setGiving] = useState(false);
+  useEffect(() => {
+    void loadGivingRoles().then((roles) => setGiving(roles !== null));
+  }, []);
   return (
     <OpsFrame
       permissions={access.permissions}
-      features={{ business }}
+      features={{ business, giving }}
       pathname={pathname}
       approvals={<ApprovalsCount count={approvals.count} />}
       onLeave={onLeave}

@@ -20,3 +20,12 @@ export const dateOf = (iso: string) =>
     month: 'short',
     timeZone: ZONE,
   });
+
+/** 22 Nov 2026, 11:32: a receipt's absolute Lagos time. */
+export const dateTimeOf = (iso: string) =>
+  `${new Date(iso).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: ZONE,
+  })}, ${timeOf(iso)}`;

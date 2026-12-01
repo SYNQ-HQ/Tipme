@@ -15,18 +15,54 @@ export function workerRevalidator(
     log?: (entry: { event: string; status: number }) => void;
   } = {},
 ): ((handle: string) => Promise<void>) | null {
+  const post = poster(config, deps);
+  return post && ((handle) => (handle ? post({ handle }) : Promise.resolve()));
+}
+
+/**
+ * The same call for a TipMe Giving organisation's `/give/<slug>/...` pages (the web route's
+ * `giving` field, ruling G-R17): after Giving Pro ends or starts again (Task 14), since the page's
+ * look and categories follow the plan. Null with no secret set, as above.
+ */
+export function workerGivingRevalidator(
+  config: {
+    WEB_ORIGIN: string;
+    WEB_REVALIDATE_URL?: string | undefined;
+    WEB_REVALIDATE_SECRET?: string | undefined;
+  },
+  deps: {
+    fetchImpl?: typeof fetch;
+    log?: (entry: { event: string; status: number }) => void;
+  } = {},
+): ((slug: string) => Promise<void>) | null {
+  const post = poster(config, deps);
+  return (
+    post && ((slug) => (slug ? post({ giving: slug }) : Promise.resolve()))
+  );
+}
+
+function poster(
+  config: {
+    WEB_ORIGIN: string;
+    WEB_REVALIDATE_URL?: string | undefined;
+    WEB_REVALIDATE_SECRET?: string | undefined;
+  },
+  deps: {
+    fetchImpl?: typeof fetch;
+    log?: (entry: { event: string; status: number }) => void;
+  },
+): ((target: { handle: string } | { giving: string }) => Promise<void>) | null {
   const secret = config.WEB_REVALIDATE_SECRET;
   if (!secret) return null;
   const url =
     config.WEB_REVALIDATE_URL ??
     `${new URL(config.WEB_ORIGIN).origin}/api/revalidate`;
   const send = deps.fetchImpl ?? fetch;
-  return async (handle) => {
-    if (!handle) return;
+  return async (target) => {
     const status = await send(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ handle, secret }),
+      body: JSON.stringify({ ...target, secret }),
       signal: AbortSignal.timeout(2000),
     }).then(
       (response) => (response.ok ? 0 : response.status),

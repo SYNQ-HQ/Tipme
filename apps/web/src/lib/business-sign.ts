@@ -172,6 +172,8 @@ export function drawLocationSign(
     width: number;
     /** The business's logo, already loaded (`loadSignLogo`); without it, the initial. */
     logo?: SignLogo | null;
+    /** The line under the code: a giving code says "Scan to give" (TipMe Giving, Task 10). */
+    tagline?: string;
   },
 ): void {
   const { style, width } = input;
@@ -233,7 +235,7 @@ export function drawLocationSign(
     box,
   });
   ctx.fillStyle = style.frameText;
-  fitText(ctx, 'Scan to tip our team', {
+  fitText(ctx, input.tagline ?? 'Scan to tip our team', {
     x: centre,
     y: codeTop + drawn + height * 0.08,
     maxWidth,

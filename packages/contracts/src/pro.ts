@@ -53,11 +53,14 @@ export interface OpsProPriceRow {
   approvedBy: string | null;
   reason: string;
   createdAt: string;
-  /** Which Pro the price is for (Business Pro, plan Task A5). */
-  plan: 'personal' | 'business';
+  /** Which Pro the price is for (Business Pro, plan Task A5; Giving Pro, Giving Task 13). */
+  plan: 'personal' | 'business' | 'giving';
 }
 
-/** `GET /v1/ops/pro-price` and, for Business Pro, `GET /v1/ops/business-pro-price`. */
+/**
+ * `GET /v1/ops/pro-price` and, for Business Pro, `GET /v1/ops/business-pro-price` (Giving Pro:
+ * `GET /v1/ops/giving-pro-price`, whose `current` is null until staff set it, O3).
+ */
 export interface OpsProPrice {
   current: OpsProPriceRow | null;
   history: OpsProPriceRow[];

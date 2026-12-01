@@ -93,7 +93,7 @@ async function setup(t) {
 
 test('the plan names are exported', () => {
   assert.deepEqual([...BUSINESS_PLANS], ['free', 'pro']);
-  assert.deepEqual([...PRO_PRICE_PLANS], ['personal', 'business']);
+  assert.deepEqual([...PRO_PRICE_PLANS], ['personal', 'business', 'giving']);
 });
 
 test('pro_periods take exactly one of a page or a business', async (t) => {

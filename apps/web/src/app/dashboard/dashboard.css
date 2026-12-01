@@ -10135,3 +10135,826 @@ body:has(
   margin: 0 0 var(--space-3);
   font-weight: 600;
 }
+
+/* giving:T10 start — TipMe Giving, the organisation's setup screens (Task 10). They sit on the
+   Business page's rules (business-page, business-section, business-location...); only what Giving
+   adds is here. */
+.giving-page__link {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.giving-page__link a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.giving-profile__cover-image,
+.giving-profile__cover-blank {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 1;
+  border-radius: var(--radius-field);
+  object-fit: cover;
+  background: var(--surface-recessed);
+}
+
+.giving-category__who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.giving-category__icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-field);
+  background: var(--surface-recessed);
+  color: var(--text-primary);
+}
+
+.giving-add {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--edge-hairline);
+}
+
+.giving-add h3,
+.giving-categories-section h3,
+.business-managers h3 {
+  margin: 0;
+  font-size: var(--text-base);
+}
+
+.giving-choices,
+.giving-picks,
+.giving-look__styles {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.giving-choices legend,
+.giving-picks legend,
+.giving-look__styles legend {
+  padding: 0 0 var(--space-2);
+  font-weight: 600;
+}
+
+.giving-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+}
+
+.giving-choice input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--brand-primary);
+}
+
+/* Task 14: what stays when Giving Pro ends, under the plan. */
+.giving-keep {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--edge-hairline);
+}
+
+.giving-keep h3,
+.giving-keep p {
+  margin: 0;
+}
+
+.giving-keep__item {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.giving-toggle {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.giving-toggle .tm-hint {
+  margin: 0 0 0 2rem;
+}
+
+.giving-picks__row {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.giving-link {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 36rem;
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-field);
+  background: var(--surface-raised);
+}
+
+.giving-link p {
+  margin: 0;
+}
+
+.giving-codes__preview {
+  display: flex;
+}
+
+/* Look: the curated styles as a list of choices, then the giving page itself in a frame. */
+.giving-look {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.giving-look__styles {
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+}
+
+.giving-look__styles legend {
+  grid-column: 1 / -1;
+}
+
+.giving-look__style {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-field);
+  background: var(--surface-raised);
+}
+
+.giving-look__style:has(input:checked) {
+  border-color: var(--brand-primary);
+  box-shadow: inset 0 0 0 1px var(--brand-primary);
+}
+
+.giving-look__style:has(input:disabled) {
+  color: var(--text-secondary);
+}
+
+.giving-look__style input {
+  margin-top: 0.2rem;
+  accent-color: var(--brand-primary);
+}
+
+.giving-look__name {
+  display: grid;
+  gap: 0.125rem;
+  font-weight: 600;
+}
+
+.giving-look__name small {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+.giving-look__accent {
+  max-width: 24rem;
+}
+
+.giving-preview {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  max-width: 28rem;
+}
+
+.giving-preview__page {
+  overflow: hidden;
+  max-height: 44rem;
+  border: 1px solid var(--edge-hairline);
+  border-radius: var(--radius-card);
+  pointer-events: none;
+  user-select: none;
+}
+
+.giving-preview__page .giving-public__sheet {
+  padding-top: var(--space-4);
+}
+
+.giving-preview figcaption,
+.giving-preview .tm-hint {
+  margin: 0;
+}
+
+@media (min-width: 40rem) {
+  .giving-picks__row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .giving-category {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+/* The preview is a phone-width frame at every screen size: the giving page's phone layout, not the
+   desktop pair its own wide-screen rules draw. */
+@media (min-width: 60rem) {
+  .giving-preview__page .giving-public__sheet {
+    grid-template-columns: none;
+    grid-template-rows: auto auto 1fr;
+    width: 100%;
+    max-width: 36rem;
+    padding: var(--space-4) 1.25rem 0;
+    row-gap: var(--space-5);
+  }
+
+  .giving-preview__page .giving-header {
+    position: static;
+    gap: var(--space-4);
+  }
+
+  .giving-preview__page .giving-header__who {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .giving-preview__page .giving-header__logo {
+    width: 3.5rem;
+    height: 3.5rem;
+    font-size: 1.5rem;
+  }
+
+  .giving-preview__page .giving-header__name {
+    font-size: 2rem;
+  }
+
+  .giving-preview__page .give-panel {
+    padding: var(--space-5);
+  }
+}
+/* giving:T10 end */
+
+/* giving:T11 start — TipMe Giving, the organisation's dashboard (Task 11, spec §6.5): cards, then the
+   trend, then the breakdowns, then recent gifts; transactions, a gift and the audit log. On the
+   Business page's rhythm; purple only on the largest ring segment and the lit bar. */
+.giving-period {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.giving-period__custom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.giving-period__line {
+  margin: 0;
+}
+
+.giving-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.giving-cards li {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-field);
+  background: var(--surface-raised);
+}
+
+.giving-cards span {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.giving-cards strong,
+.giving-cards strong .money {
+  font-size: clamp(1.125rem, 4.5vw, 1.5rem);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.giving-panel {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.giving-panel h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.giving-ring {
+  display: grid;
+  grid-template-columns: minmax(7rem, 9rem) 1fr;
+  align-items: center;
+  gap: var(--space-4);
+  margin: 0;
+}
+
+.giving-ring__art {
+  width: 100%;
+  height: auto;
+}
+
+.giving-ring__track,
+.giving-ring__seg {
+  fill: none;
+  stroke-width: 6;
+}
+
+.giving-ring__track {
+  stroke: color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+.giving-ring__seg--0 {
+  stroke: var(--brand-primary);
+  background: var(--brand-primary);
+}
+
+.giving-ring__seg--1 {
+  stroke: color-mix(in srgb, var(--text-primary) 55%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 55%, transparent);
+}
+
+.giving-ring__seg--2 {
+  stroke: color-mix(in srgb, var(--text-primary) 38%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 38%, transparent);
+}
+
+.giving-ring__seg--3 {
+  stroke: color-mix(in srgb, var(--text-primary) 26%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 26%, transparent);
+}
+
+.giving-ring__seg--4 {
+  stroke: color-mix(in srgb, var(--text-primary) 17%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 17%, transparent);
+}
+
+.giving-ring__seg--5 {
+  stroke: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+.giving-ring__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.giving-ring__list li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-2);
+  align-items: baseline;
+}
+
+.giving-ring__swatch {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  border: 1px solid var(--edge-hairline);
+}
+
+.giving-ring__name {
+  font-weight: 600;
+}
+
+.giving-ring__value {
+  grid-column: 2;
+}
+
+.giving-ring__value small {
+  color: var(--text-secondary);
+}
+
+.giving-how {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+
+.giving-how div {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.giving-how dt {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.giving-how dd {
+  margin: 0;
+}
+
+.giving-recent,
+.giving-audit__list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.giving-recent li + li,
+.giving-audit__list li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.giving-recent__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-2) 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.giving-recent__row:hover .giving-recent__what strong {
+  text-decoration: underline;
+}
+
+.giving-recent__what {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.giving-recent__what small {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.giving-recent__amount {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.giving-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.giving-quick a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.giving-money {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 64rem;
+}
+
+.giving-money h1 {
+  margin: 0;
+}
+
+.giving-money__back,
+.giving-money__org {
+  margin: 0;
+}
+
+/* A standalone link is a 44px target, as `.giving-quick a` is (never stretched across a grid). */
+.giving-money__back a,
+.giving-reports__pro a {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: 44px;
+}
+
+.giving-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.giving-filters__search {
+  grid-column: 1 / -1;
+  max-width: 28rem;
+}
+
+.giving-filters__actions,
+.giving-transactions__csv {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.giving-transactions__csv p {
+  margin: 0;
+}
+
+.giving-table-wrap {
+  overflow-x: auto;
+}
+
+.giving-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.giving-table caption {
+  display: block;
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: var(--space-2);
+}
+
+.giving-table th,
+.giving-table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  vertical-align: top;
+}
+
+.giving-table thead th {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.giving-table tbody th {
+  font-weight: 500;
+}
+
+.giving-table__reference {
+  white-space: nowrap;
+}
+
+/* A phone: each gift is a short card of labelled lines, not a table to scroll sideways. */
+@media (max-width: 47.99rem) {
+  .giving-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .giving-table,
+  .giving-table tbody,
+  .giving-table tr,
+  .giving-table th,
+  .giving-table td {
+    display: block;
+  }
+
+  .giving-table tr {
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .giving-table th,
+  .giving-table td {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: 2px 0;
+    border: 0;
+  }
+
+  .giving-table th::before,
+  .giving-table td::before {
+    content: attr(data-label);
+    color: var(--text-secondary);
+    font-weight: 400;
+  }
+
+  .giving-table td:empty {
+    display: none;
+  }
+}
+
+.giving-gift__card {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 36rem;
+  padding: var(--space-5);
+}
+
+.giving-gift__card h1 {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.giving-gift__card h1 small {
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.giving-gift__rows {
+  display: grid;
+  margin: 0;
+}
+
+.giving-gift__rows div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.giving-gift__rows dt {
+  color: var(--text-secondary);
+}
+
+.giving-gift__rows dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.giving-gift__reference {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.giving-gift__timeline h2 {
+  margin: 0 0 var(--space-2);
+  font-size: 1rem;
+}
+
+.giving-timeline {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.giving-timeline li {
+  display: grid;
+  gap: 2px;
+  padding-left: var(--space-6);
+  position: relative;
+}
+
+/* The dot is a second signal; each step says in words whether it has happened. */
+.giving-timeline li::before {
+  content: '';
+  position: absolute;
+  left: 0.25rem;
+  top: 0.35rem;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  border: 2px solid var(--text-tertiary);
+}
+
+.giving-timeline li[data-done='true']::before {
+  border-color: var(--text-primary);
+  background: var(--text-primary);
+}
+
+.giving-timeline li span {
+  color: var(--text-secondary);
+}
+
+.giving-gift__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.giving-audit__list li {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-3) 0;
+}
+
+@media (forced-colors: active) {
+  .giving-ring__seg,
+  .giving-ring__swatch {
+    stroke: CanvasText;
+    background: CanvasText;
+  }
+
+  .giving-ring__seg--0,
+  .giving-ring__swatch.giving-ring__seg--0 {
+    stroke: Highlight;
+    background: Highlight;
+  }
+
+  .giving-timeline li[data-done='true']::before {
+    background: CanvasText;
+  }
+}
+
+@media print {
+  .giving-receipt-print .giving-money__org {
+    display: none;
+  }
+
+  /* Only the receipt on paper: no page or attention notices from the dashboard around it. */
+  body:has(
+      .giving-receipt-print__sheet:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+    )
+    .dashboard-page
+    :is(.owner-attention, .pilot-notice, .tm-slip, .tm-warning):not(
+      .giving-receipt-print *
+    ) {
+    display: none !important;
+  }
+
+  .giving-receipt-print__sheet {
+    page: gift-receipt;
+  }
+
+  @page gift-receipt {
+    size: A5;
+    margin: 12mm;
+  }
+}
+/* giving:T11 end */
+
+/* giving:T15 start — TipMe Giving Pro's reports (Task 15, spec §6.5): a period, then one hairline
+   panel per report with its two downloads. No purple beyond the chosen period button. */
+.giving-reports__list {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.giving-reports__list li {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-field);
+  background: var(--surface-raised);
+}
+
+.giving-reports__list h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.giving-reports__list p,
+.giving-reports__pro p {
+  margin: 0;
+}
+
+.giving-reports__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.giving-reports__pro {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.giving-reports__status:empty {
+  display: none;
+}
+/* giving:T15 end */

@@ -33,18 +33,19 @@ cleared at once in the process that changed it and, while live updates are on, i
 switch is a serious action (`feature_switch.set`: a reason, a fresh code and a second person when one exists); any
 other needs a reason and a fresh code. Every change is in the audit log and the switch's own history.
 
-| Variable                  | Switch key              | Money | Default | What it does                                                                                           | Where   |
-| ------------------------- | ----------------------- | ----- | ------- | ------------------------------------------------------------------------------------------------------ | ------- |
-| `PRO_BILLING_ENABLED`     | `pro_billing`           | yes   | off     | Recipients may buy a Pro month (live money also needs the live gates below)                            | A P S   |
-| `PRO_PAY_FROM_BALANCE`    | `pro_pay_from_balance`  | yes   | off     | Pay for Pro from the TipMe balance (waits on the partner's answer, plan Q1)                            | A P S   |
-| `PRO_REFUNDS`             | `pro_refunds`           | yes   | off     | Staff refunds of card-paid Pro months (the payment history on the admin page view shows either way)    | A P S   |
-| `PRO_AUTO_RENEW`          | `pro_auto_renew`        | yes   | off     | Auto-renew on a saved card: the offer (API) and the `pro.renew` sweep (worker), now one switch         | A W P S |
-| `BUSINESS_SHARES_ENABLED` | `business_shares`       | yes   | off     | Business release 2 share agreements, a business's own balance, and the worker's share moves (option B) | A W P S |
-| `TEAM_TIPS_ENABLED`       | `team_tips`             | yes   | off     | Tipping a whole business team (release 2). **Not built yet**: can't be turned on (see below)           | A P S   |
-| `BUSINESS_ENABLED`        | `business`              | no    | off     | TipMe for businesses: every business route, and a tip's business member                                | A P S   |
-| `ANALYTICS_ENABLED`       | `analytics`             | no    | on      | Anonymous, cookieless visit counts and server outcomes (owner, 9 Nov 2026; D-07 stays open)            | A W P S |
-| `ADULT_PLATFORM_LINKS`    | `adult_platform_links`  | no    | on      | OnlyFans and Fansly links on Pro pages (`adult-platform-links.md`)                                     | A P S   |
-| `SUPPORTER_RECOGNITION`   | `supporter_recognition` | no    | on      | The repeat supporters' tick box on Pro pages (`supporter-recognition.md`)                              | A P S   |
+| Variable                  | Switch key              | Money | Default | What it does                                                                                                                                                                                                                                                                                                                                              | Where   |
+| ------------------------- | ----------------------- | ----- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `PRO_BILLING_ENABLED`     | `pro_billing`           | yes   | off     | Recipients may buy a Pro month (live money also needs the live gates below)                                                                                                                                                                                                                                                                               | A P S   |
+| `PRO_PAY_FROM_BALANCE`    | `pro_pay_from_balance`  | yes   | off     | Pay for Pro from the TipMe balance (waits on the partner's answer, plan Q1)                                                                                                                                                                                                                                                                               | A P S   |
+| `PRO_REFUNDS`             | `pro_refunds`           | yes   | off     | Staff refunds of card-paid Pro months (the payment history on the admin page view shows either way)                                                                                                                                                                                                                                                       | A P S   |
+| `PRO_AUTO_RENEW`          | `pro_auto_renew`        | yes   | off     | Auto-renew on a saved card: the offer (API) and the `pro.renew` sweep (worker), now one switch                                                                                                                                                                                                                                                            | A W P S |
+| `BUSINESS_SHARES_ENABLED` | `business_shares`       | yes   | off     | Business release 2 share agreements, a business's own balance, and the worker's share moves (option B)                                                                                                                                                                                                                                                    | A W P S |
+| `TEAM_TIPS_ENABLED`       | `team_tips`             | yes   | off     | Tipping a whole business team (release 2). **Not built yet**: can't be turned on (see below)                                                                                                                                                                                                                                                              | A P S   |
+| `BUSINESS_ENABLED`        | `business`              | no    | off     | TipMe for businesses: every business route, and a tip's business member                                                                                                                                                                                                                                                                                   | A P S   |
+| `ANALYTICS_ENABLED`       | `analytics`             | no    | on      | Anonymous, cookieless visit counts and server outcomes (owner, 9 Nov 2026; D-07 stays open)                                                                                                                                                                                                                                                               | A W P S |
+| `ADULT_PLATFORM_LINKS`    | `adult_platform_links`  | no    | on      | OnlyFans and Fansly links on Pro pages (`adult-platform-links.md`)                                                                                                                                                                                                                                                                                        | A P S   |
+| `SUPPORTER_RECOGNITION`   | `supporter_recognition` | no    | on      | The repeat supporters' tick box on Pro pages (`supporter-recognition.md`)                                                                                                                                                                                                                                                                                 | A P S   |
+| `GIVING`                  | `giving`                | yes   | off     | TipMe Giving (plan 2026-11-26-tipme-giving-phase1): organisations register and receive gifts through a QR code or link, on pretend money until the money flow is decided. Built (Task 20), off everywhere; **do not turn on in production** (owner, 23 Nov 2026): staging only until O1 is answered in writing. See "Giving: turning it on and off" below | A W     |
 
 Registered for open pull requests, so they can read the switch instead of adding a variable:
 
@@ -110,6 +111,57 @@ there is one (`feature_switch.set`), like every money switch.
   You collect → Settings), and resume with `collect_transfers.resume`; that is separate from this switch.
 - Switching off does not refund or move anyone's held money, and no code moves a `collect` recipient back to
   `direct` (Ops → Users shows the mode, read-only).
+
+### Giving: turning it on and off
+
+`giving` is a money switch (plan `2026-11-26-tipme-giving-phase1`). It is off by default, **staging only, never on in
+production** (owner, 23 Nov 2026). It is built (plan Task 20) and off in every environment; turning it on is the
+serious action `feature_switch.set` (a reason, a fresh code and a second person when one exists). Do not turn it on
+in production: staging only until O1 is answered in writing. The launch gates still open are O1 in writing, O2, the
+load test and a two-person switch-on. Nothing here is an approval: D-04, D-06, D-07 and D-11 stay open.
+
+**Fees and fee waivers (plan Task 19, built).** The giver's fee line is built but never shows yet: the summary shows it
+only when the giver pays a fee, and every gift's giver fee is 0 until O2 decides who pays it (`priceGift`, `TODO(O2)`).
+A Giving fee waiver is recorded: a gift started while a TipMe-pays Giving rule is in force stores that rule on the gift
+(`fee_waiver_id`), and a repeat start keeps it. Giving rules are **kind-scope only**: an organisation-scope Giving rule
+is refused. On Ops → Fees, "Who pays the fees" marks the Giving row "(not live)" and shows no monthly cost
+("—"): what a waived gift costs TipMe is open (O1, O2), so the estimate is 0.
+
+**Off** (the default):
+
+- Every Giving route answers `404` exactly like an unknown path, before any session or rate-limit check
+  (`GivingEnabledGuard`, first on every Giving controller): the public routes (`/v1/give/...`), a gift's receipt
+  (`/v1/gifts/:id/receipt`), the organisation dashboard routes (`/v1/me/giving/...`, including images, reports and Pro),
+  and the ops routes (`/v1/ops/giving...`, the Giving Pro price). So the public giving pages (`/give/...`) show the
+  not-found page, the dashboard Giving screens and the ops Giving screens have no data behind them, and Individual and
+  Business behave as before.
+- The worker skips the Giving Pro work: the expiry sweep of Giving Pro months, the Pro reminders for Giving, and the
+  Monday weekly summaries. No Giving Pro month is lapsed and no reminder or weekly summary is sent while it is off.
+- **Gifts already started are still finished.** A gift that was mid-checkout when the switch went off is still read
+  back, by its payment event (the pretend provider's webhook, `POST /v1/webhooks/mock`, which reads no switch) and by
+  the reconcile tick in the worker's payments job. A paid one turns successful and its giver still gets the `gift_receipt` email when they left
+  an address: the money was taken. Only the organisation's first-gift email (`giving_first_gift`) is skipped, and it
+  is skipped **for good**: it is sent only for an organisation's first successful gift, so it never goes later.
+- **Giving Pro purchases already paid are still confirmed.** The Pro payment event and the Pro reconcile read no
+  switch, so a Giving Pro month someone paid for is still applied (ruling G-R45: TipMe must not hold money without
+  delivering the plan).
+- **The retention job still runs.** On the analytics job (daily, 01:00 Lagos) it deletes unshared receipt emails older
+  than 180 days, clears the receipt link a failed gift keeps for a late payment after 7 days, and empties gift event
+  payloads older than 30 days. It reads no switch: expired personal data must be deleted whether Giving is on or off.
+
+**On:**
+
+- The routes above answer, and the public pages, dashboard and ops screens work for organisations that exist. Staff
+  review verifications and set Giving Pro's price in Ops → Giving.
+- The Giving Pro jobs and weekly summaries run. The retention job runs as before.
+- A giver can start and pay a gift on the pretend provider (`POST /v1/gifts`, Task 18); the receipt follows once the
+  server has read the payment back.
+- Money stays pretend. With a real payment provider chosen, starting a gift is refused (`GIVING_COLLECTION_NOT_CHOSEN`,
+  `TODO(O1)`).
+
+**Turning it off again** stops the API routes and the jobs above within 15 seconds (the switch is cached that long, like every switch).
+The public pages may take up to about 5 minutes to follow, because the public page cache keeps a page 30 seconds
+before revalidating and expires it after 300 seconds. It deletes nothing: organisations, gifts and settings stay in the database.
 
 ### Release day and after
 

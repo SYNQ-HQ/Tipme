@@ -48,12 +48,22 @@ const PUBLIC_REVIEWED = [
   'POST /v1/auth/recover/complete',
   'POST /v1/auth/verify',
   'GET /v1/avatars/{profileId}/{file}',
+  // TipMe Giving (Task 8): the giver's page, reads only, no rate limit (cached at the edge).
+  // TipMe Giving (Task 12): a giver's receipt, read with the gift's status token like a tip's.
+  'GET /v1/gifts/{giftId}/receipt',
+  // TipMe Giving (Task 18): a guest starts a gift, like a tip intent; limited per device (§9a).
+  'POST /v1/gifts',
+  'GET /v1/give/{org}',
+  'GET /v1/give/{org}/{a}',
+  'GET /v1/give/{org}/{a}/{b}',
   'GET /v1/b/{business}',
   'GET /v1/b/{business}/people',
   'GET /v1/b/{business}/{location}',
   'GET /v1/b/{business}/{location}/{handle}',
   'GET /v1/business-logos/{businessId}/{file}',
   'GET /v1/covers/{profileId}/{file}',
+  // TipMe Giving: an organisation's current logo or cover, only while it is verified (Task 3).
+  'GET /v1/giving-images/{organisationId}/{kind}/{file}',
   // Page Studio photos: only a crop the published design of a live Pro page uses; never a master.
   'GET /v1/studio-images/{profileId}/{imageId}/{version}/{file}',
   'POST /v1/events',

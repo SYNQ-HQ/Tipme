@@ -549,6 +549,22 @@ const wired = {
   'pro_price.change': async () => priceFixture('personal'),
   // Business Pro (plan Task A5): its own price, changed the same way.
   'business_pro_price.change': async () => priceFixture('business'),
+  // TipMe Giving (Task 13): Giving Pro's price, which has no launch row (O3): the first one is set.
+  'giving_pro_price.change': async () => {
+    const latest = async () =>
+      (
+        await q(
+          `SELECT amount_minor::text AS amount FROM pro_prices WHERE plan = 'giving'
+            ORDER BY effective_from DESC, created_at DESC LIMIT 1`,
+        )
+      )[0]?.amount ?? null;
+    const before = await latest();
+    const next = before === null ? '700000' : String(BigInt(before) + 10000n);
+    return {
+      payload: { amountMinor: next },
+      happened: async () => (await latest()) === next,
+    };
+  },
   // TipMe's fee per plan (owner, 18 Nov 2026): one basis point below the rates in force.
   'plan_fees.change': async () => {
     const latest = async () => {
@@ -1070,6 +1086,41 @@ const wired = {
       happened: async () =>
         (
           await q(`SELECT status FROM businesses WHERE id = $1`, [businessId])
+        )[0].status === 'verified',
+    };
+  },
+  // TipMe Giving (Task 5): a submitted verification, its owner a non-staff account.
+  'giving.verify': async () => {
+    const [ada] = ops.DEMO_PROFILES;
+    await q(
+      `UPDATE users SET email = 'ada@example.com', email_verified_at = now() WHERE id = $1`,
+      [ada.userId],
+    );
+    const org = await ops.registerOrganisation(database.db, ada.userId, {
+      name: 'Grace Assembly',
+      slug: `grace-${randomUUID().slice(0, 8)}`,
+      type: 'church',
+      contactName: 'Test Contact',
+      contactEmail: 'contact@example.com',
+    });
+    await ops.saveVerification(database.db, ada.userId, org.id, {
+      registeredName: 'Example Giving Trust Ltd',
+      contactPerson: 'Test Contact',
+    });
+    for (const kind of ['registration_certificate', 'proof_of_authority'])
+      await ops.addVerificationDocument(database.db, ada.userId, org.id, {
+        kind,
+        contentType: 'application/pdf',
+        bytes: Buffer.from('%PDF-1.4 test'),
+      });
+    await ops.submitVerification(database.db, ada.userId, org.id);
+    return {
+      payload: { organisationId: org.id },
+      happened: async () =>
+        (
+          await q(`SELECT status FROM giving_organisations WHERE id = $1`, [
+            org.id,
+          ])
         )[0].status === 'verified',
     };
   },

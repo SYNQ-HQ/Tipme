@@ -136,6 +136,53 @@ export type OperationErrorCode =
   | 'LOCATION_SLUG_TAKEN'
   | 'SLUG_LOCKED'
   | 'BUSINESS_NAME_LOCKED'
+  // TipMe Giving (Task 3). NOT_A_GIVING_ADMIN answers as GIVING_ORGANISATION_NOT_FOUND (404).
+  | 'NOT_A_GIVING_ADMIN'
+  | 'GIVING_ORGANISATION_NOT_FOUND'
+  | 'GIVING_SLUG_TAKEN'
+  | 'GIVING_SLUG_RESERVED'
+  | 'GIVING_SLUG_LOCKED'
+  | 'GIVING_NAME_LOCKED'
+  | 'GIVING_TYPE_LOCKED'
+  | 'GIVING_QUICK_PICK_TOO_SMALL'
+  // Task 4: admins and invitations. GIVING_BRANCH_UNAVAILABLE answers 400 on `branchId`.
+  | 'GIVING_ADMIN_LIMIT'
+  | 'GIVING_PRO_REQUIRED'
+  | 'GIVING_OWNER_REQUIRED'
+  | 'GIVING_ORGANISATION_SUSPENDED'
+  | 'GIVING_BRANCH_UNAVAILABLE'
+  // Task 5: verification and staff review. GIVING_DETAILS_MISSING answers 400 on the fields.
+  | 'GIVING_DOCUMENTS_MISSING'
+  | 'GIVING_DETAILS_MISSING'
+  | 'GIVING_DOCUMENT_LIMIT'
+  | 'GIVING_DOCUMENT_NOT_FOUND'
+  | 'GIVING_VERIFICATION_CLOSED'
+  | 'GIVING_NOT_WAITING'
+  | 'GIVING_NOT_VERIFIED'
+  // Task 6: categories.
+  | 'GIVING_CATEGORY_LIMIT'
+  | 'GIVING_CATEGORY_HAS_GIFTS'
+  | 'GIVING_CATEGORY_NOT_FOUND'
+  // Task 7: branches.
+  | 'GIVING_BRANCH_NOT_FOUND'
+  // Task 13: Giving Pro has no price yet (O3).
+  | 'GIVING_PRO_NOT_FOR_SALE'
+  // Task 16: the largest gift staff set is under the platform minimum or not whole naira (400).
+  | 'GIVING_MAX_GIFT_INVALID'
+  // Task 18: starting a gift. The two *_NOT_ASKED answer 400 VALIDATION_FAILED on their field;
+  // GIVING_COLLECTION_NOT_CHOSEN is 503 (no real money flow until O1).
+  | 'GIVING_NOT_TAKING_GIFTS'
+  | 'GIVING_AMOUNT_TOO_SMALL'
+  | 'GIVING_AMOUNT_TOO_LARGE'
+  | 'GIVING_NAME_NOT_ASKED'
+  | 'GIVING_PURPOSE_NOT_ASKED'
+  | 'GIVING_COLLECTION_NOT_CHOSEN'
+  // Task 19: the summary's total is not the gift's price now (409, as WITHDRAWAL_FEE_CHANGED).
+  | 'GIVING_TOTAL_CHANGED'
+  // Review I1: a price whose giver total isn't the gift's amount (a giver fee) can't be charged until
+  // O2 stores and charges the giver total. Ours, not the giver's: unmapped, so 500 INTERNAL_ERROR.
+  | 'GIVING_GIVER_TOTAL_NOT_CHARGED'
+  | 'GIFT_NOT_FOUND'
   | 'OWNER_REQUIRED'
   | 'INVITATION_INVALID'
   | 'INVITATIONS_BLOCKED'

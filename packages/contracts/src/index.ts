@@ -47,3 +47,4 @@ export * from './studio-api.js';
 export * from './studio-gate.js';
 export * from './studio-styles.js';
 export * from './studio-photo-accent.js';
+export * from './giving.js';
