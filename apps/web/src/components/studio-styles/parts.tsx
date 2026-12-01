@@ -9,6 +9,7 @@ import {
   coverRenditionPath,
   coverTallPath,
   embedUrl,
+  isEmptyStudioBlock,
   linkHandle,
   linkRowWords,
   parseVideoLink,
@@ -812,15 +813,33 @@ const SITE = {
   audiomack: 'Audiomack',
 } as const;
 
+/** What an empty block is called in the preview's placeholder. */
+const EMPTY_WORDS: Record<StudioBlock['kind'], string> = {
+  text: 'Empty text',
+  photo: 'Empty photo',
+  gallery: 'Empty gallery',
+  video: 'Empty video',
+  services: 'Empty services',
+  events: 'Empty events',
+  quote: 'Empty quote',
+  supporters: 'Empty supporter wall',
+};
+
 function Block({
   block: b,
   style,
   images,
+  spots = false,
 }: {
   block: StudioBlock;
   style: StudioStyleId;
   images: Images;
+  spots?: boolean;
 }) {
+  // The preview keeps an empty block's place (design 2026-12-01-studio-check-spots), so the check's
+  // "is empty" has a spot to mark; the public page draws nothing (publishing refuses it anyway).
+  if (spots && isEmptyStudioBlock(b))
+    return <div className="studio-spot-empty">{EMPTY_WORDS[b.kind]}</div>;
   switch (b.kind) {
     case 'text':
       if (!b.text) return null;
@@ -874,7 +893,10 @@ function Block({
           aria-label="Photos"
         >
           {shown.map((image, i) => (
-            <li key={`${image.imageId}-${i}`}>
+            <li
+              key={`${image.imageId}-${i}`}
+              {...(spots ? { 'data-spot-image': image.imageId } : {})}
+            >
               <Photo
                 images={images}
                 imageId={image.imageId}
@@ -978,6 +1000,7 @@ export function StyleBlocks({
   lead = false,
   part = 'all',
   beside = false,
+  spots = false,
 }: {
   doc: StudioDocument;
   images: Images;
@@ -988,6 +1011,9 @@ export function StyleBlocks({
    * heading keeps other blocks under it; otherwise that photo's whole section; and with no photo,
    * the first section whole, its heading over its words. A heading is never left alone. */
   beside?: boolean;
+  /** The editor's preview only: tag blocks and gallery photos for the design check's markers,
+   * and keep an empty block's place. The public page never sets it. */
+  spots?: boolean;
 }) {
   // Sprint's photos run edge to edge (§9.6, ruling AC): a photo or gallery never shares a section
   // with text, so it can leave the column.
@@ -1002,7 +1028,7 @@ export function StyleBlocks({
   }[] = [];
   for (const block of doc.blocks) {
     // A plain function (no hooks): called here so an empty block leaves no empty cell.
-    const shown = Block({ block, style: doc.style, images });
+    const shown = Block({ block, style: doc.style, images, spots });
     if (!shown) continue;
     const heading = block.kind === 'text' && block.variant === 'heading';
     const media = block.kind === 'photo' || block.kind === 'gallery';
@@ -1064,6 +1090,7 @@ export function StyleBlocks({
               className="studio-block"
               data-kind={block.kind}
               {...(block.id === besideBlock ? { 'data-beside': '' } : {})}
+              {...(spots ? { 'data-spot-block': block.id } : {})}
             >
               {cell}
             </div>

@@ -50,8 +50,12 @@ export interface StudioFix {
 export interface StudioIssue {
   rule: StudioRuleId;
   severity: 'error';
-  /** The block (the document has no rows, so `row` is empty), and for a crowded column its index. */
-  at: { row: string; block?: string; cell?: number };
+  /**
+   * The block (the document has no rows, so `row` is empty), and for a crowded column its index.
+   * `image` is the gallery photo the issue is about (its image id), so the editor can show that
+   * photo and mark it on the preview. A page-wide issue (`row` 'style' or 'accent') names no block.
+   */
+  at: { row: string; block?: string; cell?: number; image?: string };
   message: string;
   detail?: string;
   fixes: StudioFix[];
@@ -61,6 +65,8 @@ export interface StudioIssue {
 export interface StudioNotice {
   rule: StudioRuleId;
   message: string;
+  /** The part of the page it is about, when it is one (the editor marks it on the preview). */
+  spot?: 'cover' | 'name';
 }
 
 export interface StudioCheckResult {
@@ -510,7 +516,8 @@ function sameIssue(
   return a.at.row === b.at.row && a.at.block === b.at.block;
 }
 
-function isEmpty(b: StudioBlock): boolean {
+/** A block that would show nothing (the `empty-block` rule; the editor's preview keeps its place). */
+export function isEmptyStudioBlock(b: StudioBlock): boolean {
   switch (b.kind) {
     case 'gallery':
       return b.images.length === 0;
@@ -612,7 +619,11 @@ function rawIssues(doc: StudioDocument, ctx: StudioCheckContext): Raw[] {
     if (!blurry) continue;
     out.push({
       rule: 'photo-resolution',
-      at: { row: '', block: b.id },
+      at: {
+        row: '',
+        block: b.id,
+        ...(b.kind === 'gallery' ? { image: blurry.imageId } : {}),
+      },
       message: 'A photo will look blurry',
       detail: `${b.kind === 'gallery' ? `Gallery photo ${blurry.n + 1}: ` : ''}${number(usable(ctx, blurry.imageId, blurry.shape))} pixels wide, shown at up to ${number(blurry.need)}.`,
       fixes: ['replace-photo'],
@@ -621,15 +632,23 @@ function rawIssues(doc: StudioDocument, ctx: StudioCheckContext): Raw[] {
 
   // photo-alt: every photo is described or marked decorative.
   for (const b of doc.blocks) {
+    // A gallery's first photo with no description is the one the editor shows.
+    const undescribed =
+      b.kind === 'gallery'
+        ? b.images.find((i) => !i.decorative && i.alt === '')
+        : undefined;
     const missing =
       b.kind === 'photo'
         ? !b.decorative && b.alt === ''
-        : b.kind === 'gallery' &&
-          b.images.some((i) => !i.decorative && i.alt === '');
+        : undescribed !== undefined;
     if (missing)
       out.push({
         rule: 'photo-alt',
-        at: { row: '', block: b.id },
+        at: {
+          row: '',
+          block: b.id,
+          ...(undescribed ? { image: undescribed.imageId } : {}),
+        },
         message: 'A photo has no description',
         detail:
           'Describe it for people who can’t see it, or mark it as decorative.',
@@ -639,7 +658,7 @@ function rawIssues(doc: StudioDocument, ctx: StudioCheckContext): Raw[] {
 
   // empty-block
   for (const b of doc.blocks)
-    if (isEmpty(b))
+    if (isEmptyStudioBlock(b))
       out.push({
         rule: 'empty-block',
         at: { row: '', block: b.id },
@@ -724,6 +743,7 @@ function notices(doc: StudioDocument, ctx: StudioCheckContext): StudioNotice[] {
     out.push({
       rule: 'cover-photo',
       message: `${style.name} looks best with a cover photo. Add one in Settings.`,
+      spot: 'cover',
     });
 
   if (style.displayFont) {
@@ -732,6 +752,7 @@ function notices(doc: StudioDocument, ctx: StudioCheckContext): StudioNotice[] {
       out.push({
         rule: 'name-fallback',
         message: `Your name has a letter ${face.name} can't draw, so it's set in Inter.`,
+        spot: 'name',
       });
   }
 

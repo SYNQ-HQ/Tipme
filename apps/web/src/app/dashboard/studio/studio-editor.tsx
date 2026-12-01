@@ -5,6 +5,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -25,6 +26,11 @@ import { apiFetch } from '@/lib/session-client';
 import { BlocksTab, type BlocksTarget } from './blocks-tab';
 import { fixTarget } from './blocks-model';
 import { CheckPanel } from './check-panel';
+import { numberFindings } from './check-spots';
+import type {
+  PreviewSpot,
+  SpotFound,
+} from '../../studio-preview/preview-message';
 import { ProPill, RadioGroup } from './segmented';
 import { PublishDialog } from './publish-dialog';
 import {
@@ -215,6 +221,31 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
         ? 'same'
         : true;
   const canUndo = studio.canUndo && !readOnly;
+  // The design check's spots, marked on the preview; "Show me" asks the preview for one.
+  const spots = useMemo(
+    () => numberFindings(studio.check, draft).spots,
+    [studio.check, draft],
+  );
+  const [go, setGo] = useState<{ spot: PreviewSpot; round: number } | null>(
+    null,
+  );
+  const showSpot = (spot: PreviewSpot) =>
+    setGo((last) => ({ spot, round: (last?.round ?? 0) + 1 }));
+  // The preview's answer, for the Check tab's status line.
+  const [shown, setShown] = useState<{
+    n: number;
+    found: SpotFound;
+    round: number;
+  } | null>(null);
+  const onShown = useCallback(
+    (spot: PreviewSpot, found: SpotFound) =>
+      setShown((last) => ({
+        n: spot.n,
+        found,
+        round: (last?.round ?? 0) + 1,
+      })),
+    [],
+  );
   // Not while another tab's newer draft is unseen: a discard would throw that away too.
   const canDiscard = !studio.stale && hasChangesToDiscard(draft, published);
 
@@ -368,6 +399,9 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
         profile={profile}
         photoAccent={photoAccent}
         frame={frame}
+        spots={spots}
+        go={go}
+        onShown={onShown}
       />
     </div>
   );
@@ -648,9 +682,22 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
                   <CheckPanel
                     id={`${id}-tab-check`}
                     check={studio.check}
+                    draft={draft}
+                    images={studio.images}
                     onFix={studio.fix}
                     onInput={input}
+                    onShow={showSpot}
+                    shown={shown}
                     readOnly={readOnly}
+                    {...(wide
+                      ? {}
+                      : {
+                          preview: (
+                            <div className="pst-phone-preview">
+                              {preview('small')}
+                            </div>
+                          ),
+                        })}
                   />
                 ))}
             </div>

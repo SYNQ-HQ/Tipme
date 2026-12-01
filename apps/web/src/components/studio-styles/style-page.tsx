@@ -102,6 +102,7 @@ export function StudioStylePage({
   footer,
   coverArt,
   coverSize,
+  spots = false,
 }: {
   studio: PublicStudio;
   profile: PublicProfile;
@@ -110,6 +111,8 @@ export function StudioStylePage({
   coverArt: ReactNode;
   /** The cover photo's own size, when known, so no rendition wider than it is offered. */
   coverSize?: CoverSize;
+  /** The editor's preview only: blocks tagged for the design check's markers (StyleBlocks). */
+  spots?: boolean;
 }) {
   const { document: doc, images, palette } = studio;
   const style = doc.style;
@@ -220,7 +223,12 @@ export function StudioStylePage({
             <div className="studio-side">
               {identity}
               {tip}
-              <StyleBlocks doc={doc} images={images} part="lead" />
+              <StyleBlocks
+                doc={doc}
+                images={images}
+                part="lead"
+                spots={spots}
+              />
             </div>
           </>
         ) : style === 'tiles' ? (
@@ -266,7 +274,7 @@ export function StudioStylePage({
           // With no blocks the page ends at the card, then the footer (§7.2).
           doc.blocks.length > 0 && (
             <div className="studio-grid">
-              <StyleBlocks doc={doc} images={images} />
+              <StyleBlocks doc={doc} images={images} spots={spots} />
             </div>
           )
         ) : style === 'tiles' ? (
@@ -281,6 +289,7 @@ export function StudioStylePage({
               beside={
                 doc.cover === 'plain' && (profile.links?.length ?? 0) === 0
               }
+              spots={spots}
             />
           </div>
         ) : (
@@ -290,6 +299,7 @@ export function StudioStylePage({
               doc={doc}
               images={images}
               lead={style === 'signboard'}
+              spots={spots}
             />
           </div>
         )}
