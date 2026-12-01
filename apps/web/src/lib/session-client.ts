@@ -10,7 +10,13 @@ const API_ORIGIN =
 export const apiUrl = (path: string) => `${API_ORIGIN}${path}`;
 
 export type SessionResult<T> =
-  | { ok: true; status: number; data: T }
+  | {
+      ok: true;
+      status: number;
+      data: T;
+      /** The answer's `meta`, when it has one (a framed cover upload: `{ framed: true }`). */
+      meta?: Record<string, unknown>;
+    }
   | {
       ok: false;
       status: number;
@@ -131,6 +137,7 @@ async function sendWith<T>(
     return { ok: true, status: 204, data: undefined as T };
   const body = (await response.json().catch(() => null)) as {
     data?: T;
+    meta?: unknown;
     error?: {
       code?: string;
       fields?: string[];
@@ -141,7 +148,14 @@ async function sendWith<T>(
     };
   } | null;
   if (response.ok && body && 'data' in body)
-    return { ok: true, status: response.status, data: body.data as T };
+    return {
+      ok: true,
+      status: response.status,
+      data: body.data as T,
+      ...(body.meta && typeof body.meta === 'object'
+        ? { meta: body.meta as Record<string, unknown> }
+        : {}),
+    };
   return {
     ok: false,
     status: response.status,

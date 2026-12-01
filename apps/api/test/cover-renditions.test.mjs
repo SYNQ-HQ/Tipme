@@ -5,6 +5,7 @@ import { COVER_RENDITION_WIDTHS, COVER_TALL_WIDTHS } from '@tipme/contracts';
 import { reencodeTo } from '../dist/profiles/image-upload.js';
 import {
   coverRenditionsOf,
+  framedCoverOf,
   renditionFile,
   tallCropRegion,
   tallCropWidths,
@@ -103,11 +104,11 @@ test('tall crop geometry: a 2240×600 cover gives a 480×600 region at x=880, y=
 });
 
 test('tall crop widths come from the crop: never upscaled, a width wider than the crop skipped', () => {
-  assert.deepEqual([...COVER_TALL_WIDTHS], [480, 720]);
+  assert.deepEqual([...COVER_TALL_WIDTHS], [480, 720, 960]);
   assert.deepEqual(tallCropWidths(480), [480]);
   assert.deepEqual(tallCropWidths(719), [480]);
   assert.deepEqual(tallCropWidths(720), [480, 720]);
-  assert.deepEqual(tallCropWidths(1000), [480, 720]);
+  assert.deepEqual(tallCropWidths(1000), [480, 720, 960]);
   assert.deepEqual(tallCropWidths(479), []);
   assert.deepEqual(tallCropWidths(0), []);
 });
@@ -146,7 +147,7 @@ test('a stored cover gets a 480×600 tall crop showing exactly the hero region, 
   console.log(`cover tall crop bytes: ${JSON.stringify(sizes)}`);
 });
 
-test('a taller source gets both tall widths, at 4:5, from its 33% band', async () => {
+test('a taller source gets every tall width its crop allows', async () => {
   const source = await sharp(
     await photoLike({ width: 1000, height: 1500, shapes: 1500 }),
   )
@@ -165,6 +166,7 @@ test('a taller source gets both tall widths, at 4:5, from its 33% band', async (
     [
       [480, 480, 600],
       [720, 720, 900],
+      [960, 960, 1200],
     ],
   );
 });
@@ -175,6 +177,11 @@ test('a tall crop address names its shape; anything else is not one', () => {
     version: 3,
     shape: 'tall',
     width: 480,
+  });
+  assert.deepEqual(renditionFile(id, '3-tall-960.webp'), {
+    version: 3,
+    shape: 'tall',
+    width: 960,
   });
   assert.deepEqual(renditionFile(id, '3-640.webp'), {
     version: 3,
@@ -190,4 +197,170 @@ test('a tall crop address names its shape; anything else is not one', () => {
     '3-wide-640.webp',
   ])
     assert.equal(renditionFile(id, file), null, file);
+});
+
+// Phone cover framing (addendum 28 Nov 2026, A3): one upload, two framings. The whole picture
+// arrives with both regions; both crops are cut from it, never from the band.
+
+/** The mean absolute difference per channel between two images of one size. */
+async function meanDifference(a, b) {
+  const x = await sharp(a).removeAlpha().raw().toBuffer();
+  const y = await sharp(b).removeAlpha().raw().toBuffer();
+  assert.equal(x.length, y.length);
+  let diff = 0;
+  for (let i = 0; i < x.length; i += 1) diff += Math.abs(x[i] - y[i]);
+  return diff / x.length;
+}
+
+// The 3200×2400 source the web sends at most (COVER_FRAMED_MAX), generated once: it is slow.
+let large;
+const largeSource = () => (large ??= photoLike({ width: 3200, height: 2400 }));
+
+const FRAMES = {
+  wide: { x: 0, y: 0.1, w: 1, h: 0.3571 },
+  tall: { x: 0.55, y: 0.05, w: 0.45, h: 0.75 },
+};
+
+test('a framed upload cuts both crops from the original at the chosen regions', async () => {
+  const source = await largeSource();
+  const { webp, tall } = await framedCoverOf(source, FRAMES);
+  const meta = await sharp(webp).metadata();
+  assert.deepEqual([meta.format, meta.width, meta.height], ['webp', 2240, 600]);
+  assert.equal(meta.exif, undefined);
+  assert.equal(meta.icc, undefined);
+  assert.deepEqual(
+    tall.map((r) => r.width),
+    [480, 720, 960],
+  );
+  for (const r of tall) {
+    const m = await sharp(r.webp).metadata();
+    assert.equal(r.shape, 'tall');
+    assert.deepEqual(
+      [m.format, m.width, m.height],
+      ['webp', r.width, r.width * 1.25],
+    );
+    assert.equal(m.exif, undefined);
+    assert.equal(m.icc, undefined);
+  }
+  // 0.55 × 3200 = 1760, 0.05 × 2400 = 120, 0.45 × 3200 = 1440, 0.75 × 2400 = 1800.
+  const expected = await sharp(source)
+    .extract({ left: 1760, top: 120, width: 1440, height: 1800 })
+    .resize(480, 600)
+    .png()
+    .toBuffer();
+  const mean = await meanDifference(tall[0].webp, expected);
+  assert.ok(mean < 6, `mean difference ${mean.toFixed(2)} per channel`);
+  // The wide band is the chosen region too: y 0.1 × 2400 = 240, h 0.3571 × 2400 = 857.
+  const band = await sharp(source)
+    .extract({ left: 0, top: 240, width: 3200, height: 857 })
+    .resize(2240, 600, { fit: 'fill' })
+    .png()
+    .toBuffer();
+  const wideMean = await meanDifference(webp, band);
+  assert.ok(wideMean < 6, `wide mean difference ${wideMean.toFixed(2)}`);
+});
+
+test('the 960 copy is cut from the original, sharper than any crop of the band', async () => {
+  const source = await largeSource();
+  const { webp, tall } = await framedCoverOf(source, FRAMES);
+  const largest = tall.find((r) => r.width === 960);
+  assert.ok(largest, 'a 960 copy');
+  const sizes = Object.fromEntries(tall.map((r) => [r.width, r.webp.length]));
+  console.log(
+    `framed tall crop bytes: ${JSON.stringify({ wide: webp.length, ...sizes })}`,
+  );
+  assert.ok(largest.webp.length < webp.length / 2, JSON.stringify(sizes));
+});
+
+test('a small original still gets the 480 crop; wider widths only without upscaling', async () => {
+  const source = await photoLike({ width: 600, height: 750, shapes: 600 });
+  const { tall } = await framedCoverOf(source, {
+    wide: { x: 0, y: 0.4, w: 1, h: 0.2143 },
+    tall: { x: 0, y: 0, w: 1, h: 1 },
+  });
+  assert.deepEqual(
+    tall.map((r) => r.width),
+    [480],
+  );
+  // A region of 800 wide gives 480 and 720, not 960.
+  const mid = await framedCoverOf(
+    await photoLike({ width: 800, height: 1000, shapes: 800 }),
+    {
+      wide: { x: 0, y: 0.4, w: 1, h: 0.2143 },
+      tall: { x: 0, y: 0, w: 1, h: 1 },
+    },
+  );
+  assert.deepEqual(
+    mid.tall.map((r) => r.width),
+    [480, 720],
+  );
+});
+
+test('a frame of the wrong shape is refused before anything is stored', async () => {
+  const source = await largeSource();
+  const refused = (frames) =>
+    assert.rejects(framedCoverOf(source, frames), (error) => {
+      assert.equal(error.getStatus(), 400);
+      assert.equal(error.code, 'VALIDATION_FAILED');
+      return true;
+    });
+  // The whole 4:3 picture is 1.33, not 0.8.
+  await refused({ wide: FRAMES.wide, tall: { x: 0, y: 0, w: 1, h: 1 } });
+  // A wide region at 2:1, not 2240:600.
+  await refused({ wide: { x: 0, y: 0, w: 1, h: 0.6667 }, tall: FRAMES.tall });
+});
+
+test('a framed upload that is not an image is INVALID_IMAGE, as any upload', async () => {
+  await assert.rejects(
+    framedCoverOf(Buffer.from('not an image'), FRAMES),
+    (error) => {
+      assert.equal(error.getStatus(), 400);
+      assert.equal(error.code, 'INVALID_IMAGE');
+      return true;
+    },
+  );
+});
+
+test('coverRenditionsOf(cover, { tall: false }) makes the wide copies only', async () => {
+  const full = await toCover(await photoLike());
+  const all = await coverRenditionsOf(full, { tall: false });
+  assert.deepEqual(
+    all.map((r) => `${r.shape}-${r.width}`),
+    ['wide-640', 'wide-1080', 'wide-1600'],
+  );
+});
+
+// Fix round 1 (review I1): only a bad file (decode) or a bad shape is a coded 400. A failure while
+// cutting a good photo, a timeout under load say, is a plain error, so the controller saves the
+// cover with the automatic crop instead (A3) rather than calling the photo invalid.
+test('a cut that fails after a good decode is a plain error, never INVALID_IMAGE', async () => {
+  const source = await photoLike({ width: 1600, height: 1200, shapes: 600 });
+  const frames = {
+    wide: { x: 0, y: 0.3214, w: 1, h: 0.3571 },
+    tall: { x: 0.2, y: 0, w: 0.6, h: 1 },
+  };
+  for (const failure of [
+    new Error('sharp: timeout'),
+    Object.assign(new Error('Processing timeout'), { code: 'ETIMEDOUT' }),
+  ]) {
+    const failingCut = () => ({
+      timeout: () => ({
+        extract: () => ({
+          resize: () => ({
+            webp: () => ({ toBuffer: () => Promise.reject(failure) }),
+          }),
+        }),
+      }),
+    });
+    await assert.rejects(framedCoverOf(source, frames, failingCut), (error) => {
+      assert.equal(error, failure);
+      assert.equal(typeof error.getStatus, 'undefined', 'not an HTTP error');
+      return true;
+    });
+  }
+  // A real undecodable file is still INVALID_IMAGE, whatever the cut would do.
+  await assert.rejects(
+    framedCoverOf(Buffer.from([0xff, 0xd8, 0xff, 0x00, 1, 2, 3]), frames),
+    (error) => error.code === 'INVALID_IMAGE' && error.getStatus() === 400,
+  );
 });

@@ -1,6 +1,6 @@
 {
-  "id": "0f51b866-04be-4af1-b2d2-6e9264efcf5d",
-  "prevId": "9f1c7f9f-9bc6-48f9-b350-22f17db4affa",
+  "id": "9f1c7f9f-9bc6-48f9-b350-22f17db4affa",
+  "prevId": "63f92491-048b-4438-be83-b5315f36eb4a",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5803,12 +5803,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "fee_waiver_id": {
-          "name": "fee_waiver_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -5900,15 +5894,6 @@
           "tableFrom": "giving_gifts",
           "tableTo": "giving_organisations",
           "columnsFrom": ["organisation_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "giving_gifts_fee_waiver_id_fee_waivers_id_fk": {
-          "name": "giving_gifts_fee_waiver_id_fee_waivers_id_fk",
-          "tableFrom": "giving_gifts",
-          "tableTo": "fee_waivers",
-          "columnsFrom": ["fee_waiver_id"],
           "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
@@ -12478,7 +12463,7 @@
         },
         "profile_cover_renditions_width": {
           "name": "profile_cover_renditions_width",
-          "value": "(shape = 'wide' AND width IN (640, 1080, 1600)) OR (shape = 'tall' AND width IN (480, 720))"
+          "value": "(shape = 'wide' AND width IN (640, 1080, 1600)) OR (shape = 'tall' AND width IN (480, 720, 960))"
         }
       },
       "isRLSEnabled": false
@@ -12510,6 +12495,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "phone_framed": {
+          "name": "phone_framed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",

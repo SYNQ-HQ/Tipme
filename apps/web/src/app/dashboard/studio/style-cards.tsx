@@ -4,6 +4,7 @@ import {
   STUDIO_STYLES,
   STUDIO_STYLE_IDS,
   accentValues,
+  studioDeep,
   type PhotoAccentFailed,
   type PhotoAccentValues,
   type StudioDocument,
@@ -56,6 +57,15 @@ export function StyleCards({
         const style = STUDIO_STYLES[id];
         const natural = style.naturalMode;
         const acc = accentValues(id, doc.accent, natural, photoAccent);
+        // Creator's Tip is its own "deep" fill (the accent's light pair, Ink's dark one on dark).
+        const deep =
+          id === 'creator'
+            ? studioDeep(
+                accentValues(id, doc.accent, 'light', photoAccent),
+                accentValues(id, doc.accent, 'dark', photoAccent),
+                natural,
+              )
+            : null;
         return (
           <>
             <span className="pst-card__art">
@@ -66,6 +76,10 @@ export function StyleCards({
                   '--m-acc': acc.fill,
                   '--m-acc-label': acc.label,
                   '--m-acc-text': acc.text,
+                  ...(deep && {
+                    '--m-deep': deep.fill,
+                    '--m-deep-label': deep.label,
+                  }),
                 }}
               />
               {id === 'classic' ? (
@@ -96,7 +110,11 @@ export function StyleCards({
 
 type Vars = CSSProperties & Record<`--${string}`, string>;
 
-/** The canvas's schematic of each style, 120 × 200 drawn at 104 wide. Decorative. */
+/**
+ * The canvas's schematic of each style, 120 × 200 drawn at 104 wide. Decorative (aria-hidden): the
+ * card's visible name and its radio label say what it is, so its tiny parts are never read as text.
+ * Every style has its own branch; a new id fails the type check instead of borrowing a drawing.
+ */
 function Miniature({
   styleId,
   name,
@@ -126,6 +144,14 @@ function Miniature({
     </span>
   );
   const avatar = <span className="pst-mini__avatar" />;
+  const icons = (
+    <span className="pst-mini__icons">
+      <span />
+      <span />
+      <span />
+      <span />
+    </span>
+  );
   return (
     <span className="pst-mini" data-mini={styleId} style={vars} aria-hidden>
       {styleId === 'classic' ? (
@@ -254,7 +280,7 @@ function Miniature({
             </span>
           </span>
         </>
-      ) : (
+      ) : styleId === 'horizon' ? (
         <>
           <span className="pst-mini__cover">
             <span className="pst-mini__over">
@@ -268,7 +294,46 @@ function Miniature({
             <span className="pst-mini__card" />
           </span>
         </>
+      ) : styleId === 'creator' ? (
+        // Creator (addendum §7.1): dark, the photo band, the avatar overlapping its foot, the icon
+        // row, the deep two-line Tip and the link rows.
+        <>
+          <span className="pst-mini__cover" />
+          <span className="pst-mini__pad">
+            {avatar}
+            {shown}
+            {bars(64)}
+            {icons}
+            <span className="pst-mini__deep">
+              <span className="pst-mini__line" />
+              <span className="pst-mini__line" />
+            </span>
+            <span className="pst-mini__row" />
+            <span className="pst-mini__row" />
+          </span>
+        </>
+      ) : styleId === 'professional' ? (
+        // Professional (addendum §7.2): the photo band and a card rising over it with the identity,
+        // the icon row, the link rows and the dark pill.
+        <>
+          <span className="pst-mini__cover" />
+          <span className="pst-mini__rise">
+            {avatar}
+            {shown}
+            {bars(52)}
+            {icons}
+            <span className="pst-mini__row" />
+            <span className="pst-mini__row" />
+            <span className="pst-mini__pill" />
+          </span>
+        </>
+      ) : (
+        unknownStyle(styleId)
       )}
     </span>
   );
+}
+
+function unknownStyle(id: never): never {
+  throw new Error(`No miniature for style ${String(id)}`);
 }

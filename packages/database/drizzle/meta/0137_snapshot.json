@@ -1,6 +1,6 @@
 {
-  "id": "63f92491-048b-4438-be83-b5315f36eb4a",
-  "prevId": "d610701f-f39c-4a6b-897a-9c2e62adb513",
+  "id": "d610701f-f39c-4a6b-897a-9c2e62adb513",
+  "prevId": "2a44f2ef-10c7-41be-80a5-e51e34c00806",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -11334,12 +11334,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "organisation_id": {
-          "name": "organisation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "purchase_id": {
           "name": "purchase_id",
           "type": "uuid",
@@ -11429,22 +11423,6 @@
           "method": "btree",
           "with": {}
         },
-        "pro_periods_organisation_one_scheduled": {
-          "name": "pro_periods_organisation_one_scheduled",
-          "columns": [
-            {
-              "expression": "organisation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"pro_periods\".\"status\" = 'SCHEDULED'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "pro_periods_due": {
           "name": "pro_periods_due",
           "columns": [
@@ -11485,15 +11463,6 @@
           "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
-        },
-        "pro_periods_organisation_id_giving_organisations_id_fk": {
-          "name": "pro_periods_organisation_id_giving_organisations_id_fk",
-          "tableFrom": "pro_periods",
-          "tableTo": "giving_organisations",
-          "columnsFrom": ["organisation_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -11512,18 +11481,13 @@
           "name": "pro_periods_business_start",
           "nullsNotDistinct": false,
           "columns": ["business_id", "starts_at"]
-        },
-        "pro_periods_organisation_start": {
-          "name": "pro_periods_organisation_start",
-          "nullsNotDistinct": false,
-          "columns": ["organisation_id", "starts_at"]
         }
       },
       "policies": {},
       "checkConstraints": {
         "pro_periods_owner": {
           "name": "pro_periods_owner",
-          "value": "num_nonnulls(\"pro_periods\".\"profile_id\", \"pro_periods\".\"business_id\", \"pro_periods\".\"organisation_id\") = 1"
+          "value": "(\"pro_periods\".\"profile_id\" IS NULL) <> (\"pro_periods\".\"business_id\" IS NULL)"
         },
         "pro_periods_status": {
           "name": "pro_periods_status",
@@ -11673,7 +11637,7 @@
       "checkConstraints": {
         "pro_prices_plan": {
           "name": "pro_prices_plan",
-          "value": "\"pro_prices\".\"plan\" IN ('personal', 'business', 'giving')"
+          "value": "\"pro_prices\".\"plan\" IN ('personal', 'business')"
         },
         "pro_prices_amount_positive": {
           "name": "pro_prices_amount_positive",
@@ -11708,12 +11672,6 @@
         },
         "business_id": {
           "name": "business_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "organisation_id": {
-          "name": "organisation_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -11887,22 +11845,6 @@
           "method": "btree",
           "with": {}
         },
-        "pro_purchases_organisation_one_open": {
-          "name": "pro_purchases_organisation_one_open",
-          "columns": [
-            {
-              "expression": "organisation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"pro_purchases\".\"status\" IN ('PENDING', 'COLLECTING', 'UNKNOWN')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "pro_purchases_provider_reference": {
           "name": "pro_purchases_provider_reference",
           "columns": [
@@ -11966,15 +11908,6 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "pro_purchases_organisation_id_giving_organisations_id_fk": {
-          "name": "pro_purchases_organisation_id_giving_organisations_id_fk",
-          "tableFrom": "pro_purchases",
-          "tableTo": "giving_organisations",
-          "columnsFrom": ["organisation_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "pro_purchases_bought_by_users_id_fk": {
           "name": "pro_purchases_bought_by_users_id_fk",
           "tableFrom": "pro_purchases",
@@ -12010,22 +11943,17 @@
           "name": "pro_purchases_business_idempotency",
           "nullsNotDistinct": false,
           "columns": ["business_id", "idempotency_key"]
-        },
-        "pro_purchases_organisation_idempotency": {
-          "name": "pro_purchases_organisation_idempotency",
-          "nullsNotDistinct": false,
-          "columns": ["organisation_id", "idempotency_key"]
         }
       },
       "policies": {},
       "checkConstraints": {
         "pro_purchases_owner": {
           "name": "pro_purchases_owner",
-          "value": "num_nonnulls(\"pro_purchases\".\"profile_id\", \"pro_purchases\".\"business_id\", \"pro_purchases\".\"organisation_id\") = 1"
+          "value": "(\"pro_purchases\".\"profile_id\" IS NULL) <> (\"pro_purchases\".\"business_id\" IS NULL)"
         },
         "pro_purchases_bought_by": {
           "name": "pro_purchases_bought_by",
-          "value": "(\"pro_purchases\".\"business_id\" IS NULL AND \"pro_purchases\".\"organisation_id\" IS NULL) = (\"pro_purchases\".\"bought_by\" IS NULL)"
+          "value": "(\"pro_purchases\".\"business_id\" IS NULL) = (\"pro_purchases\".\"bought_by\" IS NULL)"
         },
         "pro_purchases_status": {
           "name": "pro_purchases_status",
@@ -12363,7 +12291,7 @@
         },
         "profile_cover_renditions_width": {
           "name": "profile_cover_renditions_width",
-          "value": "(shape = 'wide' AND width IN (640, 1080, 1600)) OR (shape = 'tall' AND width IN (480, 720))"
+          "value": "(shape = 'wide' AND width IN (640, 1080, 1600)) OR (shape = 'tall' AND width IN (480, 720, 960))"
         }
       },
       "isRLSEnabled": false
@@ -12395,6 +12323,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "phone_framed": {
+          "name": "phone_framed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",

@@ -12,11 +12,15 @@ import {
   type RefObject,
   type DragEvent,
 } from 'react';
+import type { CoverFrames } from '@tipme/contracts';
 import { Button, Lamp } from '@tipme/ui';
 import {
   MAX_ZOOM,
   MIN_ZOOM,
+  PHONE_ASPECT,
   cropRect,
+  followView,
+  frameRect,
   imagePlacement,
   initialView,
   outputSize,
@@ -34,6 +38,24 @@ import { PHOTO_LIMIT_BYTES, photoErrors } from '@/lib/photo-errors';
 // checks its size and calls the same API as before. The server still re-encodes whatever arrives.
 
 export type PickerKind = 'photo' | 'logo' | 'cover';
+
+/**
+ * A cover's second framing (addendum 28 Nov 2026, A3, A6): the whole chosen picture and both
+ * frames, as fractions of it, so the server cuts the band and the phone crop from the original.
+ */
+export type PickerFraming = { original: Blob; frames: CoverFrames };
+
+/** The "On phones" frame's one line, shown while it is selected. */
+export const PHONE_FRAME_HINT =
+  'Phones show this frame on Stage, Horizon, Creator and Professional.';
+
+/** The cover's two frames: the saved band, and the 4:5 crop phones show (A6). */
+type CoverShape = 'wide' | 'phone';
+const SHAPE_WORDS: Record<CoverShape, { label: string; frame: string }> = {
+  wide: { label: 'Wide', frame: 'Cover position, wide' },
+  phone: { label: 'On phones', frame: 'Cover position on phones' },
+};
+const SHAPES: readonly CoverShape[] = ['wide', 'phone'];
 
 /** What the caller's save came to; `retry` offers "Try again" with the same image and frame. */
 export type PickerOutcome =
@@ -106,7 +128,7 @@ const useFinePointer = () =>
     () => false,
   );
 
-type Editing = { url: string; size: Size; type: string };
+type Editing = { url: string; size: Size; type: string; file: Blob };
 
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -187,6 +209,7 @@ export function ImagePicker({
   disabled = false,
   keepAlpha = false,
   frame: framed = true,
+  phoneFrame = false,
   buttonRef,
 }: {
   kind: PickerKind;
@@ -196,8 +219,11 @@ export function ImagePicker({
   tile: ReactNode;
   /** One line: the formats, the 5 MB limit and what TipMe does to the picture. */
   limits: string;
-  /** Shrinks, checks and sends the cropped picture; the caller shows its own success line. */
-  onSave: (picture: Blob) => Promise<PickerOutcome>;
+  /**
+   * Shrinks, checks and sends the cropped picture; the caller shows its own success line. With
+   * `phoneFrame`, `framing` carries the whole picture and both frames too.
+   */
+  onSave: (picture: Blob, framing?: PickerFraming) => Promise<PickerOutcome>;
   /** The quiet Remove button, as today. */
   remove?: { label: string; onRemove: () => void };
   /** The caller's saved or removed line, announced politely. */
@@ -212,11 +238,15 @@ export function ImagePicker({
    * the whole photo and cuts every shape from it on the server, around a focal point (plan Task 10).
    */
   frame?: boolean;
+  /**
+   * Covers only (addendum 28 Nov 2026, A6): a second frame, "On phones" (4:5), over the same
+   * picture, with its own position and zoom. It follows the wide frame until it is moved.
+   */
+  phoneFrame?: boolean;
   buttonRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const id = useId();
   const words = WORDS[kind];
-  const aspect = ASPECT[kind];
   const fine = useFinePointer();
   const ownButton = useRef<HTMLButtonElement>(null);
   const button = buttonRef ?? ownButton;
@@ -224,11 +254,30 @@ export function ImagePicker({
   const frame = useRef<HTMLDivElement>(null);
   const picture = useRef<HTMLImageElement | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [view, setView] = useState<CropView>(initialView);
+  const [wideView, setWideView] = useState<CropView>(initialView);
+  /** The phone frame's own view, once it has been moved; until then it follows (`followView`). */
+  const [phoneView, setPhoneView] = useState<CropView | null>(null);
+  const [shape, setShape] = useState<CoverShape>('wide');
+  const twoFrames = kind === 'cover' && phoneFrame;
+  const onPhone = twoFrames && shape === 'phone';
+  const shownPhone = editing
+    ? (phoneView ?? followView(wideView, editing.size))
+    : wideView;
+  const view = onPhone ? shownPhone : wideView;
+  const aspect = onPhone ? PHONE_ASPECT : ASPECT[kind];
+  const setView = (next: (v: CropView) => CropView) =>
+    onPhone
+      ? setPhoneView((v) =>
+          next(v ?? (editing ? followView(wideView, editing.size) : wideView)),
+        )
+      : setWideView(next);
   const [saving, setSaving] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const [retry, setRetry] = useState<Blob | null>(null);
+  const [retry, setRetry] = useState<{
+    blob: Blob;
+    framing?: PickerFraming;
+  } | null>(null);
   const [dropping, setDropping] = useState(false);
   const refocus = useRef<'button' | 'frame' | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -271,12 +320,15 @@ export function ImagePicker({
         return;
       }
       picture.current = img;
-      setView(initialView());
+      setWideView(initialView());
+      setPhoneView(null);
+      setShape('wide');
       refocus.current = 'frame';
       setEditing({
         url,
         size: { width: img.naturalWidth, height: img.naturalHeight },
         type: file.type,
+        file,
       });
     } catch {
       URL.revokeObjectURL(url);
@@ -289,18 +341,19 @@ export function ImagePicker({
     }
   };
 
-  const send = async (blob: Blob) => {
+  const send = async (blob: Blob, framing?: PickerFraming) => {
     setSaving(true);
     setError('');
     setRetry(null);
     setPending(URL.createObjectURL(blob));
-    const outcome = await onSave(blob);
+    const outcome = await onSave(blob, framing);
     setSaving(false);
     setPending(null);
     refocus.current = 'button';
     if (!outcome.ok) {
       setError(outcome.message);
-      if (outcome.retry) setRetry(blob);
+      // "Try again" sends the same picture and, for a cover, the same two frames.
+      if (outcome.retry) setRetry({ blob, ...(framing ? { framing } : {}) });
     }
   };
 
@@ -315,16 +368,26 @@ export function ImagePicker({
     const blob = await renderCrop(
       img,
       kind,
-      view,
+      wideView,
       keepAlpha && editing.type !== 'image/jpeg',
     );
+    // Fractions of the upright picture, so they survive the caller's shrink.
+    const framing: PickerFraming | undefined = twoFrames
+      ? {
+          original: editing.file,
+          frames: {
+            wide: frameRect(editing.size, ASPECT.cover, wideView),
+            tall: frameRect(editing.size, PHONE_ASPECT, shownPhone),
+          },
+        }
+      : undefined;
     setEditing(null);
     if (!blob) {
       refocus.current = 'button';
       setError('We couldn’t prepare that picture. Please try another.');
       return;
     }
-    await send(blob);
+    await send(blob, framing);
   };
 
   const move = (dx: number, dy: number) =>
@@ -453,16 +516,93 @@ export function ImagePicker({
       width: `${place.width}%`,
       height: `${place.height}%`,
     };
+    const lookOf = (shapeAspect: number, shapeView: CropView) => {
+      const at = imagePlacement(editing.size, shapeAspect, shapeView);
+      return {
+        left: `${at.left}%`,
+        top: `${at.top}%`,
+        width: `${at.width}%`,
+        height: `${at.height}%`,
+      };
+    };
+    // The group's arrow keys move between its two options and select (a radio group's rule).
+    const onShapeKey = (event: KeyboardEvent<HTMLButtonElement>) => {
+      const step =
+        event.key === 'ArrowRight' || event.key === 'ArrowDown'
+          ? 1
+          : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+            ? -1
+            : 0;
+      const to =
+        event.key === 'Home'
+          ? SHAPES[0]!
+          : event.key === 'End'
+            ? SHAPES.at(-1)!
+            : step
+              ? SHAPES[
+                  (SHAPES.indexOf(shape) + step + SHAPES.length) % SHAPES.length
+                ]!
+              : null;
+      if (!to) return;
+      event.preventDefault();
+      setShape(to);
+      event.currentTarget.parentElement
+        ?.querySelector<HTMLElement>(`[data-shape="${to}"]`)
+        ?.focus();
+    };
     return (
       <>
         <div
           className={`image-picker-crop image-picker-crop--${kind}`}
           role="group"
           aria-labelledby={`${id}-crop-title`}
+          data-frames={twoFrames ? shape : undefined}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') cancel();
+          }}
         >
-          <p className="image-picker-crop__title" id={`${id}-crop-title`}>
-            Position your {kind}
-          </p>
+          <div className="image-picker-crop__head">
+            <p className="image-picker-crop__title" id={`${id}-crop-title`}>
+              Position your {kind}
+            </p>
+            {twoFrames && (
+              <span className="image-picker-crop__shape" aria-hidden="true">
+                {SHAPE_WORDS[shape].label}
+              </span>
+            )}
+          </div>
+          {twoFrames && (
+            <>
+              <div
+                className="image-picker-crop__shapes"
+                role="radiogroup"
+                aria-label="Frame"
+              >
+                {SHAPES.map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    role="radio"
+                    data-shape={option}
+                    aria-checked={shape === option}
+                    tabIndex={shape === option ? 0 : -1}
+                    className="image-picker-crop__shape-option"
+                    onClick={() => setShape(option)}
+                    onKeyDown={onShapeKey}
+                  >
+                    {SHAPE_WORDS[option].label}
+                  </button>
+                ))}
+              </div>
+              <p
+                className="tm-hint image-picker-crop__shape-hint"
+                data-shown={onPhone ? 'true' : undefined}
+                aria-hidden={onPhone ? undefined : 'true'}
+              >
+                {PHONE_FRAME_HINT}
+              </p>
+            </>
+          )}
           <div
             className="image-picker-crop__stage"
             onPointerDown={onPointerDown}
@@ -471,16 +611,18 @@ export function ImagePicker({
             onPointerCancel={onPointerEnd}
           >
             <div
+              // A new frame fades in (dashboard.css); the picture is the same blob, never reloaded.
+              key={twoFrames ? shape : 'frame'}
               ref={frame}
               className="image-picker-crop__frame"
+              data-shape={twoFrames ? shape : undefined}
               style={{ aspectRatio: String(aspect) }}
               role="application"
-              aria-label={words.frame}
+              aria-label={twoFrames ? SHAPE_WORDS[shape].frame : words.frame}
               aria-describedby={`${id}-crop-hint`}
               tabIndex={0}
               onKeyDown={(event) => {
-                if (event.key === 'Escape') cancel();
-                else onFrameKey(event);
+                if (event.key !== 'Escape') onFrameKey(event);
               }}
             >
               {/* A private blob of the chosen file: the image optimiser has no part in it. */}
@@ -534,6 +676,36 @@ export function ImagePicker({
               +
             </button>
           </div>
+          {twoFrames && (
+            // Both results, always on screen, whichever frame is being moved.
+            <div
+              className="image-picker-crop__looks image-picker-crop__looks--cover"
+              aria-hidden="true"
+            >
+              <figure>
+                <span className="image-picker-crop__look image-picker-crop__look--wide">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={editing.url}
+                    alt=""
+                    style={lookOf(ASPECT.cover, wideView)}
+                  />
+                </span>
+                <figcaption>{SHAPE_WORDS.wide.label}</figcaption>
+              </figure>
+              <figure>
+                <span className="image-picker-crop__look image-picker-crop__look--phone">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={editing.url}
+                    alt=""
+                    style={lookOf(PHONE_ASPECT, shownPhone)}
+                  />
+                </span>
+                <figcaption>{SHAPE_WORDS.phone.label}</figcaption>
+              </figure>
+            </div>
+          )}
           {kind !== 'cover' && (
             <div className="image-picker-crop__looks" aria-hidden="true">
               {kind === 'photo' && (
@@ -663,7 +835,7 @@ export function ImagePicker({
             <Button
               variant="secondary"
               disabled={busy}
-              onClick={() => void send(retry)}
+              onClick={() => void send(retry.blob, retry.framing)}
             >
               Try again
             </Button>

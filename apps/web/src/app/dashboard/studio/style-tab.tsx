@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useId, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import type {
   PhotoAccentFailed,
   PhotoAccentValues,
@@ -11,12 +11,16 @@ import type {
 } from '@tipme/contracts';
 import { AccentSwatches } from './accent-swatches';
 import { ICONS, ProPill, Segmented } from './segmented';
+import { StarterCard, useDoublePressGuard } from './starter-card';
+import type { StarterStyle } from './starter-layout';
 import { StyleCards } from './style-cards';
 import {
+  FRAMING_NUDGE,
   MODE_LABEL,
   accentHeading,
   accentNote,
   coverChoices,
+  coverNeedsFraming,
   proBanner,
   selectedAccent,
   styleHeading,
@@ -25,6 +29,13 @@ import {
   withMode,
   withStyle,
 } from './style-tab-model';
+
+/** The starter offer's style and what its two buttons do (the editor holds "No thanks"). */
+export interface Starter {
+  style: StarterStyle;
+  onStart(): void;
+  onDismiss(): void;
+}
 
 /** The cover is chosen in Settings, the only place it is set (§10.5). */
 export const COVER_SETTING = '/dashboard/settings#cover';
@@ -51,6 +62,8 @@ export function StyleTab({
   cardsId,
   coverChoice,
   onCoverChoice,
+  coverFraming = null,
+  starter,
 }: {
   draft: StudioDocument;
   plan: 'free' | 'pro';
@@ -70,13 +83,26 @@ export function StyleTab({
   /** The person's last explicit cover choice, kept by the editor outside the document. */
   coverChoice: StudioCoverType;
   onCoverChoice(cover: StudioCoverType): void;
+  /** How the uploaded cover's phone crop was made, for the framing nudge (addendum A6). */
+  coverFraming?: 'framed' | 'automatic' | null;
+  /** "Start with this layout", when the editor offers it (addendum §7.6). */
+  starter?: Starter | null;
 }) {
   const id = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const guard = useDoublePressGuard();
+  /** After the offer goes, focus stays in the tab: on the chosen card, just above it. */
+  const backToCards = () =>
+    root.current
+      ?.querySelector<HTMLElement>(
+        `[aria-labelledby="${cardsId}"] [role="radio"][tabindex="0"]`,
+      )
+      ?.focus();
   const note = accentNote(draft, { plan, hasAvatar, photoAccent });
   // The design check's notice for Stage and Horizon on a cover that isn't a photo (§5.5).
   const coverNotice = check.notices.find((n) => n.rule === 'cover-photo');
   return (
-    <div className="pst-style">
+    <div ref={root} className="pst-style" onClickCapture={guard.onClickCapture}>
       {preview}
       <section className="pst-section" aria-labelledby={cardsId}>
         <div className="pst-section__head">
@@ -92,6 +118,21 @@ export function StyleTab({
           readOnly={readOnly}
           onChange={(style) => onChange(withStyle(draft, style, coverChoice))}
         />
+        {starter && (
+          <StarterCard
+            style={starter.style}
+            onStart={() => {
+              guard.arm();
+              backToCards();
+              starter.onStart();
+            }}
+            onDismiss={() => {
+              guard.arm();
+              backToCards();
+              starter.onDismiss();
+            }}
+          />
+        )}
         {plan !== 'pro' && (
           <Link className="pst-banner" href="/pro">
             <ProPill large />
@@ -160,7 +201,12 @@ export function StyleTab({
           }}
         />
         <p className="pst-note">
-          <Link href={COVER_SETTING}>Change your cover in Settings.</Link>
+          {/* One link to one place: the nudge replaces the usual line while it shows. */}
+          <Link href={COVER_SETTING}>
+            {coverNeedsFraming(draft, coverFraming)
+              ? FRAMING_NUDGE
+              : 'Change your cover in Settings.'}
+          </Link>
         </p>
         {coverNotice && (
           <p className="pst-note pst-note--notice">{coverNotice.message}</p>

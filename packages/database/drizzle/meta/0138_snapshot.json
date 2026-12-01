@@ -1,6 +1,6 @@
 {
-  "id": "9f1c7f9f-9bc6-48f9-b350-22f17db4affa",
-  "prevId": "63f92491-048b-4438-be83-b5315f36eb4a",
+  "id": "63f92491-048b-4438-be83-b5315f36eb4a",
+  "prevId": "d610701f-f39c-4a6b-897a-9c2e62adb513",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5577,94 +5577,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.giving_gift_events": {
-      "name": "giving_gift_events",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "provider": {
-          "name": "provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider_event_id": {
-          "name": "provider_event_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "gift_id": {
-          "name": "gift_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "event_type": {
-          "name": "event_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "payload": {
-          "name": "payload",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "received_at": {
-          "name": "received_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "giving_gift_events_gift": {
-          "name": "giving_gift_events_gift",
-          "columns": [
-            {
-              "expression": "gift_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "giving_gift_events_gift_id_giving_gifts_id_fk": {
-          "name": "giving_gift_events_gift_id_giving_gifts_id_fk",
-          "tableFrom": "giving_gift_events",
-          "tableTo": "giving_gifts",
-          "columnsFrom": ["gift_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "giving_gift_events_provider_event": {
-          "name": "giving_gift_events_provider_event",
-          "nullsNotDistinct": false,
-          "columns": ["provider", "provider_event_id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.giving_gifts": {
       "name": "giving_gifts",
       "schema": "",
@@ -5766,12 +5678,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "receipt_link_sealed": {
-          "name": "receipt_link_sealed",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "share_contact": {
           "name": "share_contact",
           "type": "boolean",
@@ -5787,12 +5693,6 @@
         },
         "provider_reference": {
           "name": "provider_reference",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "checkout_url": {
-          "name": "checkout_url",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -12463,7 +12363,7 @@
         },
         "profile_cover_renditions_width": {
           "name": "profile_cover_renditions_width",
-          "value": "(shape = 'wide' AND width IN (640, 1080, 1600)) OR (shape = 'tall' AND width IN (480, 720))"
+          "value": "(shape = 'wide' AND width IN (640, 1080, 1600)) OR (shape = 'tall' AND width IN (480, 720, 960))"
         }
       },
       "isRLSEnabled": false
@@ -12495,6 +12395,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "phone_framed": {
+          "name": "phone_framed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",

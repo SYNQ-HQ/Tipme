@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { accountOf, seedBusiness } from './business-fixtures';
 import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
@@ -7,12 +9,29 @@ import {
   cropStep,
   jpegOf,
 } from './image-picker-helpers';
+import { API_ORIGIN } from './stack';
 
 // One picker for the page photo, a business logo and the cover (owner, 14 Nov 2026): a real
 // button, drag and drop on desktop, and a position-and-zoom step before anything is saved.
 
 const photoCard = (page: Page) => page.locator('#photo');
+const PHONE_HINT =
+  'Phones show this frame on Stage, Horizon, Creator and Professional.';
 const coverCard = (page: Page) => page.locator('#cover');
+
+/**
+ * The cover save's answer, awaited within the test's own time and named by its status. A framed
+ * save sends the whole picture and the API cuts the band and three tall crops from it, so under a
+ * parallel run it can take longer than an expect's 5 s (CI 1 Dec 2026, burn-in): a slow save
+ * passes, and a refused one says why instead of failing as a missing "Cover saved." line.
+ */
+function coverAnswer(page: Page) {
+  return page.waitForResponse(
+    (r) =>
+      r.url().split('?')[0] === `${API_ORIGIN}/v1/me/cover` &&
+      r.request().method() === 'PUT',
+  );
+}
 
 /** Every upload or removal the page sends to this address. */
 function watchWrites(page: Page, path: string) {
@@ -289,7 +308,10 @@ test('the cover: a wide frame, Cancel sends nothing, Save shows the new cover', 
   await expect(step).toHaveCount(0);
   expect(writes).toEqual([]);
 
+  const answered = coverAnswer(page);
   await chooseAndSave(page, card, 'Upload a cover', 'cover', file);
+  const answer = await answered;
+  expect(answer.status(), await answer.text()).toBe(200);
   await expect(
     card.getByRole('status').getByText('Cover saved.'),
   ).toBeVisible();
@@ -399,4 +421,247 @@ test('on a touch phone the button carries the job: no drag line, and touch drag 
   await expect.poll(() => imageLeft(step)).toBeGreaterThan(before);
   expect(await fitsViewport(page)).toBe(true);
   await context.close();
+});
+
+// Phone cover framing (addendum 28 Nov 2026, A6): the cover step has a second frame, "On phones"
+// (4:5), over the same picture. Each frame has its own position and zoom, both looks always show,
+// and one Save sends the whole picture with both frames.
+
+const widthOf = createRequire(resolve('apps/api/package.json'))('sharp') as (
+  input: Buffer,
+) => { metadata(): Promise<{ width?: number; height?: number }> };
+
+/**
+ * Every cover upload the page sends, with its address and body. Read through a route: Chromium
+ * reports a large file body to `page.on('request')` as null.
+ */
+async function watchCoverPuts(page: Page) {
+  const sent: { url: () => string; body: Buffer | null }[] = [];
+  await page.route('**/v1/me/cover*', (route) => {
+    const request = route.request();
+    if (request.method() === 'PUT') {
+      const url = request.url();
+      sent.push({ url: () => url, body: request.postDataBuffer() });
+    }
+    return route.fallback();
+  });
+  return sent;
+}
+
+const imageAt = (step: Locator, side: 'left' | 'top') =>
+  step
+    .getByTestId('image-picker-crop-image')
+    .evaluate((img: HTMLElement, side) => parseFloat(img.style[side]), side);
+
+/** A wide 2:1 picture: the band moves only up and down, the 4:5 frame only across. */
+const twoToOne = async () => ({
+  name: 'cover.jpg',
+  mimeType: 'image/jpeg',
+  buffer: await jpegOf(2400, 1200, { r: 58, g: 98, b: 160 }),
+});
+
+async function openCoverStep(page: Page) {
+  await page.goto('/dashboard/settings');
+  const card = coverCard(page);
+  await chooseImage(page, card, 'Upload a cover', await twoToOne());
+  const step = cropStep(card, 'cover');
+  await expect(step).toBeVisible();
+  return { card, step };
+}
+
+const frameGroup = (step: Locator) =>
+  step.getByRole('radiogroup', { name: 'Frame' });
+
+test('the cover step has Wide and On phones: each frame moves on its own, both looks show, one Save sends both', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo);
+  const puts = await watchCoverPuts(page);
+  const { card, step } = await openCoverStep(page);
+  const group = frameGroup(step);
+  await expect(group.getByRole('radio', { name: 'Wide' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await expect(group.getByRole('radio', { name: 'On phones' })).toHaveAttribute(
+    'aria-checked',
+    'false',
+  );
+  // Both looks, whichever frame is selected.
+  const looks = step.locator('.image-picker-crop__looks--cover figcaption');
+  await expect(looks).toHaveText(['Wide', 'On phones']);
+  await expect(step.getByText(PHONE_HINT)).toBeHidden();
+
+  // Move the band down.
+  const wide = step.getByRole('application', { name: 'Cover position, wide' });
+  await expect(wide).toBeFocused();
+  const wideTop = await imageAt(step, 'top');
+  for (let i = 0; i < 3; i += 1) await wide.press('ArrowDown');
+  const movedTop = await imageAt(step, 'top');
+  expect(movedTop).toBeGreaterThan(wideTop);
+
+  // On phones: its own frame, 4:5, its hint, and moving it leaves the band alone.
+  await group.getByRole('radio', { name: 'On phones' }).click();
+  const phone = step.getByRole('application', {
+    name: 'Cover position on phones',
+  });
+  await expect(phone).toBeVisible();
+  const box = (await phone.boundingBox())!;
+  expect(Math.abs(box.width / box.height - 0.8)).toBeLessThan(0.02);
+  await expect(step.getByText(PHONE_HINT)).toBeVisible();
+  await expect(step.locator('.image-picker-crop__shape')).toHaveText(
+    'On phones',
+  );
+  const phoneLeft = await imageAt(step, 'left');
+  for (let i = 0; i < 3; i += 1) await phone.press('ArrowRight');
+  expect(await imageAt(step, 'left')).toBeGreaterThan(phoneLeft);
+  await step.getByRole('button', { name: 'Zoom in' }).click();
+
+  await group.getByRole('radio', { name: 'Wide' }).click();
+  await expect(wide).toBeVisible();
+  expect(await imageAt(step, 'top')).toBe(movedTop);
+  await expect(looks).toHaveText(['Wide', 'On phones']);
+
+  // One Save, one upload: the whole picture with both frames.
+  const answered = coverAnswer(page);
+  await step.getByRole('button', { name: 'Save', exact: true }).click();
+  const answer = await answered;
+  expect(answer.status(), await answer.text()).toBe(200);
+  await expect(
+    card.getByRole('status').getByText('Cover saved.'),
+  ).toBeVisible();
+  expect(puts).toHaveLength(1);
+  expect(puts[0]!.url()).toMatch(/\?frames=1&wide=[\d.,]+&tall=[\d.,]+$/);
+  expect(puts[0]!.body, 'the upload body').not.toBeNull();
+  const sent = await widthOf(puts[0]!.body!).metadata();
+  expect(sent.width).not.toBe(2240);
+  expect([sent.width, sent.height]).toEqual([2400, 1200]);
+  // The phone frame was moved right and zoomed: its region is narrower than at the first view.
+  const tall = /tall=([\d.]+),([\d.]+),([\d.]+),([\d.]+)$/
+    .exec(puts[0]!.url())!
+    .slice(1)
+    .map(Number);
+  expect(tall[2]).toBeLessThan(0.4);
+  expect(tall[0]).toBeGreaterThan(0);
+});
+
+test('On phones by keyboard: arrows switch the group, the frame moves with arrows, Escape cancels and sends nothing', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo);
+  const puts = await watchCoverPuts(page);
+  const { card, step } = await openCoverStep(page);
+  // Tab order: the group, then the frame (focused when the step opens).
+  await page.keyboard.press('Shift+Tab');
+  const group = frameGroup(step);
+  await expect(group.getByRole('radio', { name: 'Wide' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  const onPhones = group.getByRole('radio', { name: 'On phones' });
+  await expect(onPhones).toBeFocused();
+  await expect(onPhones).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Tab');
+  const phone = step.getByRole('application', {
+    name: 'Cover position on phones',
+  });
+  await expect(phone).toBeFocused();
+  const before = await imageAt(step, 'left');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  expect(await imageAt(step, 'left')).not.toBe(before);
+  // Back to Wide with an arrow from the group, and End/Home move too.
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('ArrowLeft');
+  await expect(group.getByRole('radio', { name: 'Wide' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await page.keyboard.press('End');
+  await expect(onPhones).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
+  await expect(step).toHaveCount(0);
+  await expect(
+    card.getByRole('button', { name: 'Upload a cover', exact: true }),
+  ).toBeFocused();
+  expect(puts).toHaveLength(0);
+});
+
+test('switching frames moves nothing below the stage', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo);
+  const { step } = await openCoverStep(page);
+  // Measured from the step's own top: the Settings page above it may still be settling.
+  const at = () =>
+    step.evaluate((root) => {
+      const top = root.getBoundingClientRect().top;
+      return [
+        ...root.querySelectorAll<HTMLElement>(
+          '.image-picker-crop__zoom, .image-picker-crop__actions, .image-picker-crop__looks--cover',
+        ),
+      ].map((el) => {
+        const box = el.getBoundingClientRect();
+        return [box.top - top, box.height, box.left, box.width];
+      });
+    });
+  const first = await at();
+  expect(first).toHaveLength(3);
+  await frameGroup(step).getByRole('radio', { name: 'On phones' }).click();
+  await expect(
+    step.getByRole('application', { name: 'Cover position on phones' }),
+  ).toBeVisible();
+  expect(await at()).toEqual(first);
+  await frameGroup(step).getByRole('radio', { name: 'Wide' }).click();
+  expect(await at()).toEqual(first);
+});
+
+test('at 320 and 390 the phone frame, zoom and Save fit with no horizontal scroll, controls at least 44px @mobile', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo);
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const { step } = await openCoverStep(page);
+    await frameGroup(step).getByRole('radio', { name: 'On phones' }).click();
+    const phone = step.getByRole('application', {
+      name: 'Cover position on phones',
+    });
+    await expect(phone).toBeVisible();
+    expect(await fitsViewport(page), `page overflows at ${width}px`).toBe(true);
+    const frameBox = (await phone.boundingBox())!;
+    expect(frameBox.x).toBeGreaterThanOrEqual(0);
+    expect(frameBox.x + frameBox.width).toBeLessThanOrEqual(width);
+    expect(Math.abs(frameBox.width / frameBox.height - 0.8)).toBeLessThan(0.02);
+    for (const target of [
+      frameGroup(step).getByRole('radio', { name: 'Wide' }),
+      frameGroup(step).getByRole('radio', { name: 'On phones' }),
+      step.getByRole('button', { name: 'Zoom in' }),
+      step.getByRole('button', { name: 'Zoom out' }),
+      step.getByRole('button', { name: 'Save', exact: true }),
+      step.getByRole('button', { name: 'Cancel', exact: true }),
+    ]) {
+      const box = (await target.boundingBox())!;
+      expect(box.height, `${width}px`).toBeGreaterThanOrEqual(44);
+      expect(box.width, `${width}px`).toBeGreaterThanOrEqual(44);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+    await step.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(step).toHaveCount(0);
+  }
+});
+
+test('the two-frame cover step is accessible, light and dark', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo);
+  const { step } = await openCoverStep(page);
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    for (const shape of ['Wide', 'On phones']) {
+      await frameGroup(step).getByRole('radio', { name: shape }).click();
+      await expectAccessible(page);
+    }
+  }
 });

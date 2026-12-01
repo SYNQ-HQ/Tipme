@@ -255,14 +255,67 @@ export const coverRenditionPath = (path: string, width: CoverRenditionWidth) =>
   path.replace(/\.webp$/, `-${width}.webp`);
 
 /**
- * Tall crops of an uploaded cover: the 4:5 region the phone hero of Stage and Horizon shows
- * (`object-fit: cover`, `object-position: 50% 33%`), cut on the server so a phone fetches that region
- * and not the whole band. Its full height, so a 2240×600 cover's crop is 480×600 and only 480 is
- * made (720 would be an upscale); a taller source also gets 720. Never the same numbers as
- * `COVER_RENDITION_WIDTHS`: an API from before these existed reads rows by width alone.
+ * Tall crops of an uploaded cover: the 4:5 region the phone hero of the photo-led styles (Stage,
+ * Horizon, Creator, Professional) shows, so a phone fetches that region and not the whole band.
+ * A framed upload (`CoverFrames`) cuts it from the original at the region the person chose, at
+ * each width the region allows without upscaling past 480 (`COVER_TALL_SIZE` at most). Any other
+ * cover gets the automatic crop (`object-position: 50% 33%`) cut from the stored band, whose
+ * 480×600 region makes 480 alone. Never the same numbers as `COVER_RENDITION_WIDTHS`: an API from
+ * before these existed reads rows by width alone.
  */
-export const COVER_TALL_WIDTHS = [480, 720] as const;
+export const COVER_TALL_WIDTHS = [480, 720, 960] as const;
 export type CoverTallWidth = (typeof COVER_TALL_WIDTHS)[number];
+
+/** The largest tall crop: what a 3× phone needs across Stage's 452 px box, nearly. */
+export const COVER_TALL_SIZE = { width: 960, height: 1200 } as const;
+
+/** A region of the uploaded picture, as fractions (0–1) of its upright width and height. */
+export type FrameRect = { x: number; y: number; w: number; h: number };
+/** The two framings of one upload (addendum 28 Nov 2026, A3): the wide band and "On phones". */
+export type CoverFrames = { wide: FrameRect; tall: FrameRect };
+
+/** Past the edge by at most this much, for a region rounded to 4 decimals. */
+const FRAME_SLACK = 1.0001;
+const FRAME_NUMBER = /^(?:0|[1-9]\d*)?(?:\.\d{1,4})?$/;
+
+function frameRect(value: unknown): FrameRect | null {
+  if (typeof value !== 'string') return null;
+  const parts = value.split(',');
+  if (parts.length !== 4) return null;
+  if (parts.some((p) => p === '' || p === '.' || !FRAME_NUMBER.test(p)))
+    return null;
+  const [x, y, w, h] = parts.map(Number) as [number, number, number, number];
+  if (![x, y, w, h].every(Number.isFinite)) return null;
+  if (w <= 0 || h <= 0 || x + w > FRAME_SLACK || y + h > FRAME_SLACK)
+    return null;
+  return { x, y, w, h };
+}
+
+/**
+ * `?frames=1&wide=x,y,w,h&tall=x,y,w,h` on `PUT /v1/me/cover`: all three or none. Each number is a
+ * plain decimal of at most 4 places, x and y at least 0, w and h above 0, and each region inside
+ * the picture (to 1.0001). The shape (2240:600, 4:5) is checked in pixels by the API, which alone
+ * knows the decoded size.
+ */
+export function coverFramesFromQuery(
+  query: Record<string, unknown>,
+): { ok: true; frames: CoverFrames | null } | { ok: false } {
+  const given = ['frames', 'wide', 'tall'].filter(
+    (k) => query[k] !== undefined,
+  );
+  if (given.length === 0) return { ok: true, frames: null };
+  if (given.length !== 3 || query['frames'] !== '1') return { ok: false };
+  const wide = frameRect(query['wide']);
+  const tall = frameRect(query['tall']);
+  return wide && tall ? { ok: true, frames: { wide, tall } } : { ok: false };
+}
+
+const frameValue = (r: FrameRect) =>
+  [r.x, r.y, r.w, r.h].map((v) => Number(v.toFixed(4))).join(',');
+
+/** The query the web sends: each number `Number(v.toFixed(4))`, commas left unencoded. */
+export const coverFramesQuery = (frames: CoverFrames): string =>
+  `frames=1&wide=${frameValue(frames.wide)}&tall=${frameValue(frames.tall)}`;
 
 /** `/v1/covers/<page>/<n>.webp` as a tall crop: `/v1/covers/<page>/<n>-tall-480.webp`. */
 export const coverTallPath = (path: string, width: CoverTallWidth) =>

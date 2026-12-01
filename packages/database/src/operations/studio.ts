@@ -44,6 +44,7 @@ import type { PhotoStore } from '../photo-store.js';
 import {
   pageStudios,
   profileAvatars,
+  profileCovers,
   profiles,
   studioImageFiles,
   studioImages,
@@ -365,7 +366,22 @@ async function myStudioOf(db: Db, profileId: string): Promise<MyStudio> {
     access: 'edit',
     plan: page.plan === 'pro' ? 'pro' : 'free',
     photoAccent: photoAccentOf(row?.photoAccent ?? null, page.avatar),
+    coverFraming: await coverFramingOf(db, page),
   };
+}
+
+/** How the uploaded cover's phone crop was made; null unless the page has one (A4). */
+async function coverFramingOf(
+  db: Db,
+  page: PageFacts,
+): Promise<MyStudio['coverFraming']> {
+  if (page.coverKind !== 'photo') return null;
+  const [cover] = await db
+    .select({ phoneFramed: profileCovers.phoneFramed })
+    .from(profileCovers)
+    .where(eq(profileCovers.profileId, page.id));
+  if (!cover) return null;
+  return cover.phoneFramed ? 'framed' : 'automatic';
 }
 
 /** The owner's Studio: the draft, the published version, the check and the photos. */

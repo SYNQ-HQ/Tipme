@@ -24,7 +24,7 @@
 
 ## Rulings on gaps in the spec (made by this plan; flag to the coordinator if any is wrong)
 
-- **P1. PR slicing.** Listing an id breaks every exhaustive `Record<StudioStyleId,…>` (web `SHEETS`, contracts `DESKTOP`, `STUDIO_HEADING_PX`) and every registry loop (lab examples, sheet test), and once merged to dev a Pro person on staging could publish a style with no renderer. So §10 steps 1–2 are **one PR (A, Tasks 1–5)**, committed task by task and pushed only after Task 5; Task 1 adds stub sheets and lab examples so every commit stays green. §10 step 3 is **PR B (Tasks 6–7)**. §10 step 4 is Task 8 (design, in parallel). Between the PR A and PR B merges, the Style tab on staging draws the two new cards with the chain's fallback miniature; PR B follows directly.
+- **P1. PR slicing.** Listing an id breaks every exhaustive `Record<StudioStyleId,…>` (web `SHEETS`, contracts `DESKTOP`, `STUDIO_HEADING_PX`) and every registry loop (lab examples, sheet test), and once merged to dev a Pro person on staging could publish a style with no renderer. So §10 steps 1–2 are **one PR (A, Tasks 1–5)**, committed task by task and pushed only after Task 5; Task 1 adds stub sheets and lab examples so every commit stays green. §10 step 3 is **PR B (Tasks 6, 7 and 7b)**. §10 step 4 is Task 8 (design, in parallel). Between the PR A and PR B merges, the Style tab on staging draws the two new cards with the chain's fallback miniature; PR B follows directly.
 - **P2. Creator's second Tip line.** §6.5 draws "Give, tip or appreciate" in `deepLabel` at 85%. Measured on 27 Nov with the contracts' `contrastRatio` and `blend`: Green 4.36 and Coral 4.29 on the unsheened fill, under the 4.5 the 13 px line needs (styles §4.2). Ruling: the line is `deepLabel` at **full opacity**, set apart by size and weight only, and its pair is in the contrast test at the opacity drawn, so any later opacity is proven. Changing it needs the coordinator.
 - **P3. Slot widths and heading sizes** (§5.1 says "from section 8"; the layouts are in §7). Creator: desktop main column 1040 − 420 − 80 = **540** for text, media and lists; a gallery photo is a **156** strip tile at every width. Professional: blocks in one **640** column on desktop; gallery 3-up, gap 8: **208** desktop, `round((column − 16) / 3)` below 1024. `STUDIO_HEADING_PX`: Creator **20**, Professional **18** (phone section titles, §7.1, §7.2).
 - **P4. The over-photo hero.** `overPhoto` keys on `needsPhoto`, which Creator sets `true`; that would set Creator's name on the photo, which §7.1 forbids. `style-page.tsx` gets `const OVER_PHOTO: readonly StudioStyleId[] = ['stage', 'horizon']` instead; `needsPhoto` keeps meaning only "a non-photo cover draws the gradient and the `cover-photo` notice".
@@ -37,7 +37,7 @@ Every task includes these.
 
 - **Spec precedence:** every styles-spec rule applies unless the addendum's §11 names the change. A board in the canvas wins on any look once it exists; the PR names each difference. A neutral outside the envelope (§5.2) is never the builder's call: stop and ask the coordinator.
 - **Registry:** ids appended after `'horizon'` in the order `'creator'`, `'professional'`; both `plan: 'pro'`; `displayFont: null` (Inter only; no new face, no font bytes); Creator `defaultAccent: null`, `naturalMode: 'dark'`, `needsPhoto: true`; Professional `defaultAccent: 'ink'`, `naturalMode: 'light'`, `needsPhoto: false`; both `modes` light/dark/auto, `covers` yours/gradient/plain, `linksAt: 'after-identity'`. Names "Creator" / "Professional"; moods "Bold, personal, made to be shared" / "Clean, composed, easy to trust".
-- **No stored presentation:** no new document field, column, migration, SQL, API route or check version (`DESIGN_CHECK_VERSION` stays 3). Button labels and starter hints are fixed per style, never stored.
+- **No stored presentation:** no new document field, column, migration, SQL, API route or check version (`DESIGN_CHECK_VERSION` stays 3). The one exception is Task 7b (owner, 28 Nov): one column (`profile_covers.phone_framed`) and a widened width check, with no route and no document field. Button labels and starter hints are fixed per style, never stored.
 - **Accent placement (styles §7.2):** Tip button, selected amount, focus ring, link underlines. No glow behind Creator's Tip. Professional's heart is drawn in `accLabel`. The accent never fills a block.
 - **Contrast (styles §4.2):** text 4.5:1, large text 3:1, non-text UI 3:1, light and dark, proven in `studioContrastPairs` for every accent. No text on a cover photo in either style.
 - **Classic and the nine unchanged:** Classic byte-identical; the 18 existing style snapshots and `profile.visual` must not change; the other nine render links exactly as today (`place` is read only by the two new styles).
@@ -46,7 +46,7 @@ Every task includes these.
 - **Tip form (§6.5, styles §13):** `AppreciationForm` keeps its props, amounts, minimum, "Custom", drawer, fee line, errors and closed states; amount chips always show; the sticky bar reads "Tip ₦…".
 - **Header:** TipMe logo only, no menu button, no Sign in (owner, 19 Nov). **No verified mark** anywhere. "Powered by tipme" on these two styles only: one link to `/`, accessible name "Powered by TipMe", no query string.
 - **Copy:** users never see the payment provider's name ("our payment partner"); no copy implies regulatory approval, verification or licensing; pronoun "they".
-- **Switch:** the `page_studio` switch stays **off in production**. Nothing here turns it on or edits its runbook row (`docs/runbooks/settings-and-switches.md`, `PAGE_STUDIO_ENABLED`); its preconditions (#283 tall crops through `<picture>`, a `perf:lab` re-run on every `/@style*` fixture on merged dev) stay open. Every PR is safe with it off and green with it on.
+- **Switch:** the `page_studio` switch stays **off in production**. Nothing here turns it on or edits its runbook row (`docs/runbooks/settings-and-switches.md`, `PAGE_STUDIO_ENABLED`); its preconditions (#283 tall crops through `<picture>`, a `perf:lab` re-run on every `/@style*` fixture on merged dev) stay open until Task 7b, which builds the first; the second stays open after PR B merges. Every PR is safe with it off and green with it on.
 - **Money:** nothing changes a fee, minimum, checkout amount, ledger posting or payout. No real payments; tests never call `api.bachs.io`.
 - **Analytics and ops:** none (D-07 stays open; §8).
 - **Process:** test first, each behaviour watched red then green. Never `--no-verify`. Never edit `docs/agent/ACTIVE_TASK.md`, `HANDOFF.md`, `docs/design/DECISION-LOG.md`, `docs/design/redesign/README.md`. Commit trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. PRs go into `dev`.
@@ -83,16 +83,17 @@ Inputs the spec implies but no drawn board shows, most likely to bite first. Eac
 
 ## Delivery order
 
-| PR  | Task                                                      | Touches API? | Visible UI?             |
-| --- | --------------------------------------------------------- | ------------ | ----------------------- |
-| A   | 1 Registry, tokens, contrast and envelope                 | No           | No (stubs)              |
-| A   | 2 Link placement                                          | No           | No                      |
-| A   | 3 Creator on the public page                              | No           | Lab, public (switch on) |
-| A   | 4 Professional on the public page                         | No           | Lab, public (switch on) |
-| A   | 5 Registry-driven tests, gating, budgets, perf, baselines | No           | (evidence)              |
-| B   | 6 Style cards for the two styles                          | No           | Editor                  |
-| B   | 7 "Start with this layout"                                | No           | Editor                  |
-| —   | 8 Boards in the existing canvas (parallel)                | No           | Canvas                  |
+| PR  | Task                                                      | Touches API? | Visible UI?              |
+| --- | --------------------------------------------------------- | ------------ | ------------------------ |
+| A   | 1 Registry, tokens, contrast and envelope                 | No           | No (stubs)               |
+| A   | 2 Link placement                                          | No           | No                       |
+| A   | 3 Creator on the public page                              | No           | Lab, public (switch on)  |
+| A   | 4 Professional on the public page                         | No           | Lab, public (switch on)  |
+| A   | 5 Registry-driven tests, gating, budgets, perf, baselines | No           | (evidence)               |
+| B   | 6 Style cards for the two styles                          | No           | Editor                   |
+| B   | 7 "Start with this layout"                                | No           | Editor                   |
+| B   | 7b Phone cover framing                                    | Yes          | Settings, editor, public |
+| —   | 8 Boards in the existing canvas (parallel)                | No           | Canvas                   |
 
 PR A pushes once, after Task 5 (ruling P1). PR B starts after PR A merges. No PR regenerates OpenAPI (no API shape changes; confirm `pnpm api:openapi --check` stays clean in Task 5).
 
@@ -371,6 +372,176 @@ PR A pushes once, after Task 5 (ruling P1). PR B starts after PR A merges. No PR
 
 ---
 
+### Task 7b: Phone cover framing (PR B)
+
+Spec: the addendum of 28 Nov 2026, "phone cover framing" (A1–A9). Owner decided 28 Nov ("add it in PR B"). Coordinator ruling S-R6.
+
+This task is the plan's one exception to "No stored presentation": one additive column and one widened check, no new route, no document field. It also builds switch precondition 1 (A9).
+
+**Files:**
+
+- Modify (contracts): `packages/contracts/src/covers.ts` (`COVER_TALL_WIDTHS`, `COVER_TALL_SIZE`, `CoverFrames`, `coverFramesFromQuery`, `coverFramesQuery`), `studio-api.ts` (`MyStudio.coverFraming`).
+- Modify (database):
+  - `packages/database/src/schema.ts` (`profileCovers.phoneFramed`, the renditions width check);
+  - `src/operations/covers.ts` (`setCover` takes `{ phoneFramed }`);
+  - `src/operations/studio.ts` (`coverFraming` in `myStudioOf` / `pageFacts`).
+- Create (database): `packages/database/drizzle/<next>_cover_phone_framing.sql` (0134 on today's dev; take the next free number) and its snapshot and journal entry, generated by drizzle-kit.
+- Modify (API): `apps/api/src/profiles/cover-renditions.ts` (`framedCoverOf`, `coverRenditionsOf(cover, { tall })`), `cover.controller.ts` (`upload` reads the frames, `meta.framed`, `cover.framing_failed`).
+- Modify (web):
+  - `apps/web/src/lib/image-crop.ts` (`followView`);
+  - `apps/web/src/lib/shrink-photo.ts` (`COVER_FRAMED_MAX = 3200`);
+  - `apps/web/src/lib/session-client.ts` (`SessionResult` ok-branch keeps `meta`);
+  - `components/image-picker/image-picker.tsx` (`phoneFrame`, the radio group, the two looks, `onSave(picture, extra?)`);
+  - `components/account/cover-settings.tsx` (framed upload and the overlap guard);
+  - `components/studio-styles/parts.tsx` (`coverPhoto` gains `tall`, `CoverPhoto` renders `<picture>`);
+  - `app/dashboard/studio/style-tab-model.ts` (`coverNeedsFraming`), `style-tab.tsx` (the nudge), `studio-editor.tsx` (passes `coverFraming`);
+  - `app/dashboard/dashboard.css` (the group, looks, frame edge);
+  - `app/dev/studio-lab/page.tsx` (`?yours=upload` lists `tall: [480, 720, 960]`; `?yours=upload-auto` lists `tall: [480]`) and the lab cover route, with `upload-tall-480.webp`, `upload-tall-720.webp` and `upload-tall-960.webp` generated with `apps/api/test/photo-like.mjs`.
+- Test:
+  - `packages/contracts/test/covers.test.mjs`;
+  - `apps/api/test/cover-renditions.test.mjs`;
+  - `tests/integration/cover-api.test.mjs`, `tests/integration/cover-moderation.test.mjs`, `tests/integration/studio-api.test.mjs`;
+  - `apps/web/test/cover-frames.test.mjs` (new), `apps/web/test/image-crop.test.mjs`, `apps/web/test/studio-style-page.test.mjs`;
+  - `tests/e2e/image-picker.spec.ts`, `tests/e2e/cover-settings.spec.ts`, `tests/e2e/studio-cover-framing.spec.ts` (new);
+  - `tests/e2e-perf/lcp.spec.ts`.
+
+**Interfaces:**
+
+- Consumes: `readUpload`, `withSlot`, `reencodeTo`'s limits (`image-upload.ts`); `renditionFile`, `tallCropRegion`; `setCover`, `deleteCoverRenditions`, `coverWidthsOf`; `cropRect`, `clampView` (`image-crop.ts`); `STYLE_COVER`, `COVER_SETTING`.
+- Produces:
+
+  ```ts
+  // contracts covers.ts
+  export const COVER_TALL_WIDTHS = [480, 720, 960] as const;
+  export const COVER_TALL_SIZE = { width: 960, height: 1200 } as const;
+  export type FrameRect = { x: number; y: number; w: number; h: number }; // fractions 0–1
+  export type CoverFrames = { wide: FrameRect; tall: FrameRect };
+  /** `?frames=1&wide=x,y,w,h&tall=x,y,w,h`: all three or none; shape is checked in pixels by the API. */
+  export function coverFramesFromQuery(
+    query: Record<string, unknown>,
+  ): { ok: true; frames: CoverFrames | null } | { ok: false };
+  /** The query the web sends: each number `Number(v.toFixed(4))`, commas unencoded. */
+  export function coverFramesQuery(frames: CoverFrames): string;
+  // contracts studio-api.ts — MyStudio gains:
+  coverFraming: 'framed' | 'automatic' | null; // null unless the page has an uploaded cover
+
+  // api cover-renditions.ts
+  export async function framedCoverOf(
+    upload: Buffer,
+    frames: CoverFrames,
+  ): Promise<{ webp: Buffer; tall: CoverRendition[] }>; // throws 400 VALIDATION_FAILED on a bad shape, INVALID_IMAGE as reencodeTo
+  export async function coverRenditionsOf(
+    cover: Buffer,
+    options?: { tall?: boolean }, // default true; false when the tall crops came from framedCoverOf
+  ): Promise<CoverRendition[]>;
+
+  // database covers.ts
+  setCover(db, userId, webp, store?, renditions = [], options: { phoneFramed?: boolean } = {});
+
+  // web
+  export function followView(wide: CropView, image: Size): CropView; // image-crop.ts: same centre, zoom 1, clamped at 4:5
+  export function coverNeedsFraming(
+    doc: StudioDocument,
+    framing: 'framed' | 'automatic' | null,
+  ): boolean; // style-tab-model.ts
+  export const FRAMING_NUDGE = 'Add a phone framing for a sharper cover';
+  export const PHONE_FRAME_HINT =
+    'Phones show this frame on Stage, Horizon, Creator and Professional.';
+  ```
+
+- [ ] **Step 1: Write the failing contracts and API unit tests.**
+  - `covers.test.mjs`:
+    - `tall widths are 480, 720 and 960, and never a wide width`: `deepEqual([...COVER_TALL_WIDTHS], [480, 720, 960])`, and no member is in `COVER_RENDITION_WIDTHS`.
+    - `cover frames parse from the query: all three or none, inside the picture`:
+      - `{}` gives `{ ok: true, frames: null }`;
+      - `{ frames: '1', wide: '0,0.3214,1,0.3571', tall: '0.2,0,0.6,1' }` gives `ok: true` with `frames.tall` deep-equal to `{ x: 0.2, y: 0, w: 0.6, h: 1 }`;
+      - a missing `tall`, `wide: '0,0,1.01,0.3'`, `wide: 'NaN,0,1,0.3'`, `wide: '0,0,1'` and `wide: '-0.1,0,1,0.3'` each give `{ ok: false }`.
+    - `the frames query round-trips at 4 decimals`: `coverFramesQuery({ wide: { x: 0, y: 0.32142857, w: 1, h: 0.35714286 }, tall: { x: 0.2, y: 0, w: 0.6, h: 1 } })` equals `'frames=1&wide=0,0.3214,1,0.3571&tall=0.2,0,0.6,1'`.
+    - `resolveCover lists a 960 tall crop`: `coverTall: [960, 480, 1200]` gives `tall` deep-equal `[480, 960]`.
+  - `cover-renditions.test.mjs`:
+    - `a framed upload cuts both crops from the original at the chosen regions`:
+      - source `photoLike({ width: 3200, height: 2400 })` as JPEG; frames wide `{ x: 0, y: 0.1, w: 1, h: 0.3571 }`, tall `{ x: 0.55, y: 0.05, w: 0.45, h: 0.75 }`;
+      - `webp` is 2240×600 WebP;
+      - `tall.map(r => r.width)` deep-equals `[480, 720, 960]`, and the 960 is 960×1200;
+      - the 480 against `sharp(source).extract({ left: 1760, top: 120, width: 1440, height: 1800 }).resize(480, 600)` has a mean difference per channel `< 6`;
+      - every output has `exif` and `icc` undefined.
+    - `the 960 copy is cut from the original, sharper than any crop of the band`: the 960 copy exists, and its byte size is printed and less than `webp.length / 2`.
+    - `a small original still gets the 480 crop; wider widths only without upscaling`: source 600×750, tall `{ x: 0, y: 0, w: 1, h: 1 }` gives widths `[480]`.
+    - `a frame of the wrong shape is refused before anything is stored`: tall `{ x: 0, y: 0, w: 1, h: 1 }` on a 3200×2400 source (1.33, not 0.8) rejects with `status` 400 and code `VALIDATION_FAILED`; wide at 2:1 likewise.
+    - `without frames nothing changes`: `coverRenditionsOf(toCover(band))` still gives tall `[480]` at 480×600 (the existing test, unchanged).
+    - `coverRenditionsOf(cover, { tall: false }) makes the wide copies only`.
+    - **Update** `a taller source gets both tall widths…` to expect `[480, 480, 600], [720, 720, 900], [960, 960, 1200]`, because its 1000×1250 region now allows 960. Rename it `a taller source gets every tall width its crop allows`.
+    - `a tall crop address names its shape` gains `3-tall-960.webp` giving `{ version: 3, shape: 'tall', width: 960 }`.
+- [ ] **Step 2: Write the failing integration tests.**
+  - `cover-api.test.mjs`:
+    - `a framed upload stores the wide cover, the tall crops at 480, 720 and 960, and phone_framed`: PUT with the query; `meta.framed === true`; three `tall` rows at the cover's version; `profile_covers.phone_framed = true`; `GET /v1/covers/<page>/<n>-tall-960.webp` 200 `image/webp` 960×1200; the public profile's `cover.tall` deep-equals `[480, 720, 960]`.
+    - `an upload without frames is stored as today, not framed`: tall `[480]`, `phone_framed = false`, no `meta.framed`.
+    - `a bad frame is refused with 400 VALIDATION_FAILED and stores nothing`: same version, no rows.
+    - `the framed upload shares the avatars rate limit and the upload limits` (5 MB 413, SVG 415, pixel bomb 400 with a valid query).
+    - `if the tall cut fails the cover is saved with the automatic crop and one warning` (inject `COVER_RENDITIONS` and a failing framing step; log `{ event: 'cover.framing_failed', profileId }` and nothing else).
+    - `replacing, removing, staff removal and account deletion take every tall copy and its object` (extend the store tests: after each path, no `profile_cover_renditions` row and no `-tall-960-` object in the store).
+  - `studio-api.test.mjs`: `MyStudio.coverFraming is null without a photo cover, automatic for an unframed one, framed after a framed upload`.
+- [ ] **Step 3: Write the failing web unit tests.**
+  - `cover-frames.test.mjs`:
+    - `a 3200×2400 picture at the first view sends wide=0,0.3214,1,0.3571 and tall=0.2,0,0.6,1`.
+    - `the phone frame follows the wide frame until it is moved` (`followView({ x: 0.7, y: 0.5, zoom: 2 }, size)` gives `x` 0.7 within the clamp, zoom 1).
+    - `coverNeedsFraming is true only for Stage, Horizon, Creator and Professional, Your cover, and an automatic crop`: every style × three framings × three covers; true only for those four styles, `cover: 'yours'` and `'automatic'`.
+  - `studio-style-page.test.mjs`:
+    - `a photo-led cover with tall crops is a <picture> serving them only where the box is 4:5 or taller`:
+      - Stage with `{ kind: 'photo', path: '/v1/covers/<uuid>/3.webp', widths: [640, 1080, 1600], tall: [480, 720, 960] }` renders `<source type="image/webp" media="(max-width: 451px)" sizes="452px" srcset="…/3-tall-480.webp 480w, …/3-tall-720.webp 720w, …/3-tall-960.webp 960w">`;
+      - Horizon: `(max-width: 572px)` and `573px`;
+      - Creator and Professional: Stage's numbers;
+      - the inner `<img>`'s `src`, `srcset`, `sizes`, class, `loading` and `fetchpriority` equal today's.
+    - `without tall crops, or in any other style, the cover is today's <img> exactly`: no `<picture>`; markup equal to the pre-change render, for every non-photo-led style and for the four without `tall`.
+- [ ] **Step 4: Write the failing browser tests** (Pro and Free e2e users made per test; lanes 3–8).
+  - `image-picker.spec.ts`:
+    - `the cover step has Wide and On phones: each frame moves on its own, both looks show, one Save sends both`: the request URL matches `/frames=1&wide=[\d.,]+&tall=[\d.,]+/`; the body is not 2240 wide.
+    - `On phones by keyboard: arrows switch the group, the frame moves with arrows, Escape cancels and sends nothing`.
+    - `switching frames moves nothing below the stage`: Save's bounding box is unchanged.
+    - `at 320 and 390 the phone frame, zoom and Save fit with no horizontal scroll, controls at least 44px @mobile`.
+    - axe is clean on the step in light and dark.
+  - `cover-settings.spec.ts`:
+    - `Try again resends the same picture and frames`.
+    - `an API that ignores frames gets the band again` (`page.route` answers the first PUT 200 without `meta`; a second PUT follows with no query and a 2240-wide body).
+  - `studio-cover-framing.spec.ts`:
+    - `a Stage page with an automatic crop shows "Add a phone framing for a sharper cover", linking to Settings#cover, in place of "Change your cover in Settings."`.
+    - `after a framed upload the nudge is gone without a reload`.
+    - `no nudge on Clear, on a design cover, or on Plain`.
+    - `the public Stage page fetches -tall-960 at 390 (DPR 3) and the band at 1440`: in `page.on('request')`, no `-tall-` request at 1440.
+  - `lcp.spec.ts`: turn `test.fixme('lab LCP sample: Stage and Horizon on a real photo cover'` into `test`, with `urls` for stage, horizon, creator and professional at `yours=upload`. Every sample is `< 2000`, and the LCP element matches `/^img\.studio-cover__photo /`.
+- [ ] **Step 5: Run to see them fail.** Contracts tests, the API unit suite (`pnpm --filter @tipme/api build && pnpm --filter @tipme/api test`), integration, web unit and each spec. Each new test is red for the stated reason.
+- [ ] **Step 6: Implement.**
+  - Contracts first.
+  - Then the migration (`pnpm --filter @tipme/database db:generate`; check that the SQL is only the `ADD COLUMN … DEFAULT false NOT NULL` and the check drop and re-add allowing tall `480, 720, 960`).
+  - Then `framedCoverOf`: one decode and one slot. Shapes are checked on the upright size before any cut.
+  - Then the controller:
+    - frames → `framedCoverOf`, then the wide copies with `coverRenditionsOf(webp, { tall: false })`, then `setCover(…, { phoneFramed: true })`;
+    - a framing failure falls back to `toCover` and the automatic crop, with the warning;
+    - no frames → exactly today's path.
+  - Then the web:
+    - the picker step;
+    - the upload (whole picture via `COVER_FRAMED_MAX`, then 2560 if over 5 MB; the overlap guard);
+    - `<picture>` in `CoverPhoto`;
+    - the nudge;
+    - the lab stand-ins.
+  - **Not done here:** no switch flip and no runbook edit.
+- [ ] **Step 7: Run.**
+  - Contracts, API unit, `pnpm test:integration`, web unit and scripts;
+  - `pnpm api:openapi --check` (expected: `meta.framed` on the cover PUT and `coverFraming` on `MyStudio`; regenerate and commit if it reports them);
+  - budgets on a build (`route-css.test.mjs`; the `picture` rule stays in the photo-led sheets, under 12 KB);
+  - `tests/e2e/studio-page.spec.ts` (the 3 KB script delta and "a profile without studio renders exactly today's page" unchanged);
+  - `studio-styles.visual.spec.ts` (no baseline moves: the lab default is `?yours` without tall crops);
+  - each new or changed spec with `--repeat-each=5 --retries=0`;
+  - `E2E_LANE=<n> pnpm perf:lab -g "Studio"` (every sample `< 2000`, including the re-enabled real-photo test);
+  - the whole gate.
+- [ ] **Step 8: Commit.** `feat: phone cover framing (one upload, two framings)`. Add to PR B's body:
+  - the migration SQL;
+  - the measured tall crop bytes (480, 720, 960);
+  - the LCP samples, with a statement that switch precondition 1 (A9) is met and precondition 2 (the `perf:lab` re-run on merged dev) is still open;
+  - screenshots on `pr-assets/pr-<n>/`: the picker step in Wide and On phones at 390 and 1440, light and dark; the Studio nudge at 390; the public Stage and Horizon covers at 390 before and after.
+
+---
+
 ### Task 8: Boards in the existing canvas (parallel with Task 1)
 
 **Files:** none in the repository. Canvas: https://claude.ai/artifact/CFaqbtC1zkoyvVqNVhFz4q only; **never publish a new artifact**.
@@ -402,10 +573,11 @@ PR A pushes once, after Task 5 (ruling P1). PR B starts after PR A merges. No PR
 | §9.1–9.8 evidence                           | 1, 3, 4, 5, 7 |
 | §10 order of work                           | P1, 1–8       |
 | §11 departures                              | 1, 3, 4       |
+| Addendum 28 Nov: phone cover framing        | 7b            |
 
 ## Risks
 
-- **Creator's photo cover LCP.** It is Stage's box (564 px on a phone). Lab fixtures pass today for Stage; a real photo would not until #283's `<picture>` read lands (runbook). This plan only adds `STYLE_COVER.creator` so that work serves it; it does not build #283 and does not turn the switch on.
+- **Creator's photo cover LCP.** It is Stage's box (564 px on a phone). Lab fixtures pass today for Stage; a real photo would not until #283's `<picture>` read lands (runbook). Task 7b builds the `<picture>` read for all four photo-led styles and re-enables the real-photo LCP test; nothing turns the switch on.
 - **12 KB budget.** Creator's two-line Tip and Professional's card add rules to `frame.css`-plus-sheet pages; if a sheet would pass 12 KB, stop and report the measured bytes before trimming anything visible.
 - **Interim staging cards** between PR A and PR B (ruling P1).
 - **Board drift.** If Task 8 lands after Task 3 or 4, reconcile in a follow-up commit on the same PR before merge.

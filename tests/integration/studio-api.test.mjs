@@ -5,6 +5,7 @@ import { after, before, test } from 'node:test';
 import { startTelemetry } from '../../packages/observability/dist/index.js';
 import { InMemorySpanExporter } from '../../packages/observability/dist/testing.js';
 import {
+  CLASSIC_PURPLE,
   DESIGN_CHECK_VERSION,
   photoAccentNotice,
   resolveStudio,
@@ -20,6 +21,7 @@ import {
 } from '../../packages/database/dist/index.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import { StudioPhotoAccent } from '../../apps/api/dist/studio/photo-accent.js';
+import { withStarter } from '../../apps/web/src/app/dashboard/studio/starter-layout.ts';
 import {
   REDIS_URL,
   Redis,
@@ -523,6 +525,40 @@ test("Free can't add a gallery block or switch to a Pro style (403)", async () =
   assert.equal((await save(cookie, s.rev, free)).status, 200);
 });
 
+test('a Free PUT with starter blocks is refused (403 STUDIO_PRO_REQUIRED)', async () => {
+  // The editor hides "Start with this layout" on Free (§7.6); the server refuses it anyway, as for
+  // any Pro block. Each style's starter, on its own style and on a free one (Clear): the gallery
+  // and services blocks need Pro either way.
+  const { cookie, profileId } = await page({ pro: false });
+  const s = (await json(await save(cookie, 0, withBlocks([])))).body.data;
+  let n = 0;
+  const newId = () => `strt${String(++n).padStart(4, '0')}`;
+  for (const style of ['creator', 'professional']) {
+    const starter = withStarter(withBlocks([], { style }), 'pro', newId);
+    assert.ok(starter, style);
+    for (const draft of [starter.doc, { ...starter.doc, style: 'clear' }]) {
+      const refused = await json(await save(cookie, s.rev, draft));
+      assert.equal(
+        refused.status,
+        403,
+        `${draft.style} with ${style}'s starter`,
+      );
+      assert.equal(refused.body.error.code, 'STUDIO_PRO_REQUIRED');
+    }
+  }
+  assert.deepEqual((await stored(profileId)).draft.blocks, []);
+  // The same starter saves on Pro.
+  await setPlan(profileId, 'pro');
+  const creator = withStarter(
+    withBlocks([], { style: 'creator' }),
+    'pro',
+    newId,
+  );
+  const saved = await json(await save(cookie, s.rev, creator.doc));
+  assert.equal(saved.status, 200, JSON.stringify(saved.body).slice(0, 200));
+  assert.deepEqual((await stored(profileId)).draft.blocks, creator.doc.blocks);
+});
+
 test("Free can't upload a photo or change a focus (403)", async () => {
   const { cookie, profileId } = await page();
   const imageId = await uploadPhoto(cookie);
@@ -749,6 +785,91 @@ test('resumed Pro shows the design again', async () => {
   const back = (await publicPage(handle)).studio;
   assert.deepEqual(back.document, design);
   assert.deepEqual(back.palette, studioTokens('horizon', 'violet'));
+});
+
+// Creator and Professional are Pro styles through the registry alone (Creator plan Task 5): the
+// server keys gating on the style's plan, with no code of its own for them.
+test("Free can't switch to Creator or Professional (403) or publish either (422 pro-only)", async () => {
+  const free = await page({ pro: false });
+  const s = (await json(await save(free.cookie, 0, v2()))).body.data;
+  for (const style of ['creator', 'professional']) {
+    const refused = await json(await save(free.cookie, s.rev, v2({ style })));
+    assert.equal(refused.status, 403, style);
+    assert.equal(refused.body.error.code, 'STUDIO_PRO_REQUIRED', style);
+  }
+  assert.deepEqual((await stored(free.profileId)).draft, v2());
+  for (const style of ['creator', 'professional']) {
+    // Saved on Pro, then Free: the publish is refused and nothing goes live.
+    const { cookie, handle, profileId } = await page();
+    const design = v2({ style, accent: null, mode: 'dark' });
+    const saved = (await json(await save(cookie, 0, design))).body.data;
+    await setPlan(profileId, 'free');
+    const refused = await json(await publish(cookie, saved.rev));
+    assert.equal(refused.status, 422, style);
+    assert.equal(refused.body.error.code, 'STUDIO_DESIGN_CHECK_FAILED', style);
+    assert.deepEqual(
+      refused.body.error.issues.map((i) => i.rule),
+      ['pro-only'],
+      style,
+    );
+    assert.equal((await stored(profileId)).published, null, style);
+    assert.equal((await publicPage(handle)).studio, undefined, style);
+  }
+});
+
+/** A live Creator page: Creator's own accent (TipMe purple, null), dark, a text and a quote. */
+async function liveCreator() {
+  const { cookie, handle, profileId } = await page();
+  const design = v2({
+    style: 'creator',
+    accent: null,
+    mode: 'dark',
+    cover: 'yours',
+    blocks: [
+      title('blk00001'),
+      { id: 'blk00002', kind: 'quote', text: 'Sang like home.' },
+      {
+        id: 'blk00003',
+        kind: 'text',
+        variant: 'paragraph',
+        text: 'Tips pay for studio hours.',
+      },
+    ],
+  });
+  const s = (await json(await save(cookie, 0, design))).body.data;
+  const done = await json(await publish(cookie, s.rev));
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  assert.deepEqual((await publicPage(handle)).studio.document, design);
+  return { handle, profileId, design };
+}
+
+test("a lapsed Creator page shows Classic with TipMe purple, the person's mode, and their text and quote blocks", async () => {
+  const { handle, profileId, design } = await liveCreator();
+  await setPlan(profileId, 'free');
+  const shown = (await publicPage(handle)).studio;
+  assert.deepEqual(shown.document, {
+    v: 2,
+    style: 'classic',
+    accent: null,
+    mode: 'dark',
+    cover: 'yours',
+    blocks: design.blocks,
+  });
+  assert.deepEqual(shown.palette, studioTokens('classic', null));
+  assert.equal(shown.palette.light.acc, CLASSIC_PURPLE.light.fill);
+  assert.equal(shown.palette.dark.acc, CLASSIC_PURPLE.dark.fill);
+  // Nothing is deleted: the design is kept as published.
+  assert.deepEqual((await stored(profileId)).published, design);
+});
+
+test('renewed Pro shows Creator again', async () => {
+  const { handle, profileId, design } = await liveCreator();
+  await setPlan(profileId, 'free');
+  assert.equal((await publicPage(handle)).studio.document.style, 'classic');
+  await setPlan(profileId, 'pro');
+  const back = (await publicPage(handle)).studio;
+  assert.deepEqual(back.document, design);
+  assert.deepEqual(back.palette, studioTokens('creator', null));
 });
 
 test('a plan change during publish cannot put a Pro style live', async () => {
@@ -1488,4 +1609,35 @@ test('when Pro lapses, a published photo accent goes back to the style’s own a
   assert.equal(classic.document.style, 'classic');
   assert.equal(classic.document.accent, null);
   assert.deepEqual(classic.palette, studioTokens('classic', null));
+});
+
+// Phone cover framing (addendum 28 Nov 2026, A4, A6): the Style tab's framing nudge reads how the
+// uploaded cover's phone crop was made. Owner-only; never on the public page.
+test('MyStudio.coverFraming is null without a photo cover, automatic for an unframed one, framed after a framed upload', async () => {
+  const { cookie, handle } = await page();
+  assert.equal((await studio(cookie)).coverFraming, null, 'no cover');
+  await call(cookie, 'PUT', '/v1/me/cover-design', { design: 'danfo' });
+  assert.equal((await studio(cookie)).coverFraming, null, 'a design');
+  const picture = await sharp({
+    create: { width: 1600, height: 1200, channels: 3, background: '#3a79c2' },
+  })
+    .jpeg()
+    .toBuffer();
+  const send = (query = '') =>
+    fetch(`${stack.api}/v1/me/cover${query}`, {
+      method: 'PUT',
+      headers: { ...browserHeaders(cookie), 'content-type': 'image/jpeg' },
+      body: picture,
+    });
+  assert.equal((await send()).status, 200);
+  assert.equal((await studio(cookie)).coverFraming, 'automatic');
+  assert.equal(
+    (await send('?frames=1&wide=0,0.3214,1,0.3571&tall=0.2,0,0.6,1')).status,
+    200,
+  );
+  assert.equal((await studio(cookie)).coverFraming, 'framed');
+  const shown = JSON.stringify(await publicPage(handle));
+  assert.doesNotMatch(shown, /coverFraming|phone_?framed/i);
+  await call(cookie, 'DELETE', '/v1/me/cover');
+  assert.equal((await studio(cookie)).coverFraming, null, 'removed');
 });

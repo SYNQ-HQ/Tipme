@@ -95,6 +95,40 @@ export function reencodeTo(width: number, height: number) {
   };
 }
 
+/**
+ * Decodes an upload once, upright, with every safeguard `reencodeTo` has (25 MP, failOn 'error',
+ * 5 s, JPEG/PNG/WebP only), to raw pixels a caller cuts several crops from (a framed cover). The
+ * pixels carry no metadata. Anything that is not a decodable JPEG/PNG/WebP is INVALID_IMAGE.
+ */
+export async function decodeUpload(input: Buffer): Promise<{
+  pixels: Buffer;
+  width: number;
+  height: number;
+  channels: 1 | 2 | 3 | 4;
+}> {
+  try {
+    const image = sharp(input, {
+      limitInputPixels: MAX_INPUT_PIXELS,
+      failOn: 'error',
+    }).timeout({ seconds: 5 });
+    const { format } = await image.metadata();
+    if (format !== 'jpeg' && format !== 'png' && format !== 'webp')
+      throw new Error('unsupported format');
+    const { data, info } = await image
+      .rotate() // upright, as reencodeTo, so the regions mean what the person saw
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    return {
+      pixels: data,
+      width: info.width,
+      height: info.height,
+      channels: info.channels,
+    };
+  } catch {
+    throw new CodedHttpException(400, 'INVALID_IMAGE');
+  }
+}
+
 /** The version in a served image's address (`<uuid>/<n>.webp`), or null if it isn't one. */
 export function imageVersion(profileId: string, file: string): number | null {
   const version = /^(\d{1,9})\.webp$/.exec(file)?.[1];

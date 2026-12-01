@@ -20,6 +20,7 @@ import { Button, EmptySlip, Skeleton, Slip } from '@tipme/ui';
 import { useRecipient } from '@/components/account/recipient-context';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { LoadFailed } from '@/components/dashboard/load-failed';
+import { useLiveEvents } from '@/components/live/live-provider';
 import { apiFetch } from '@/lib/session-client';
 import { BlocksTab, type BlocksTarget } from './blocks-tab';
 import { fixTarget } from './blocks-model';
@@ -32,12 +33,14 @@ import {
   hasChangesToDiscard,
   lapseBanner,
   publishLabel,
+  SAVE_WORDS,
   saveWords,
   staleBannerWords,
   type PublishFailure,
 } from './studio-editor-model';
 import { StudioPreview, type PreviewDevice } from './studio-preview';
-import { StyleTab } from './style-tab';
+import { StyleTab, type Starter } from './style-tab';
+import { starterOffered } from './starter-layout';
 import { accentHeading, styleSummary } from './style-tab-model';
 import { useStudioDraft } from './use-studio-draft';
 import { undoButtonName } from './undo-stack';
@@ -148,10 +151,14 @@ const lagosToday = () =>
     new Date(),
   );
 
+/** A cover framed in Settings (another tab, or before coming back) refreshes the nudge. */
+const PROFILE_CHANGED = ['profile.changed'] as const;
+
 function StudioEditor({ initial }: { initial: MyStudio }) {
   const id = useId();
   const { profile } = useRecipient();
   const studio = useStudioDraft(initial);
+  useLiveEvents(PROFILE_CHANGED, studio.refreshCoverFraming);
   const wide = useMedia('(min-width: 1024px)');
   const [tab, setTab] = useState<Tab>('style');
   const [device, setDevice] = useState<PreviewDevice>('phone');
@@ -159,6 +166,8 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
   // The last cover type the person chose, outside the document: browsing styles that lack it
   // (Signboard, Sprint) shows Your cover, and the next style that offers it gets it back.
   const [coverChoice, setCoverChoice] = useState(initial.draft.cover);
+  /** "No thanks" on the starter offer: React state, so it lasts until the editor opens again. */
+  const [starterDismissed, setStarterDismissed] = useState(false);
   const refs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   // The publish gate (§12.1): the dialog, a publish on its way, and the last try's failure.
   const publishRef = useRef<HTMLButtonElement>(null);
@@ -323,6 +332,16 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
     open(TABS[to]!.key);
   };
 
+  // "Start with this layout" (addendum §7.6): Creator or Professional, no blocks, Pro, editable.
+  const starter: Starter | null =
+    !readOnly && !starterDismissed && starterOffered(draft, plan)
+      ? {
+          style: draft.style,
+          onStart: studio.startLayout,
+          onDismiss: () => setStarterDismissed(true),
+        }
+      : null;
+
   const style = STUDIO_STYLES[draft.style];
   // On Free, a Pro style (a preview, or one a lapsed draft holds) carries a PRO tag above the
   // preview (§12.4): visitors don't see it. A polite live region, always in the page, so the tag
@@ -369,6 +388,12 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
           <p className="pst-bar__status" role="status">
             {saveWords(studio.save, published, studio.previewing)}
           </p>
+          {/* As wide as the longest status line, so the bar's rows never change with it. */}
+          <span className="pst-bar__sizer" aria-hidden="true">
+            {SAVE_WORDS.map((words) => (
+              <span key={words}>{words}</span>
+            ))}
+          </span>
         </div>
         <div className="pst-bar__actions">
           {studio.save === 'failed' && !readOnly && (
@@ -591,6 +616,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
                     cardsId={cardsId}
                     coverChoice={coverChoice}
                     onCoverChoice={setCoverChoice}
+                    coverFraming={studio.coverFraming}
                     {...(wide
                       ? {}
                       : {
@@ -603,6 +629,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
                     onChange={studio.change}
                     onBlocks={() => open('blocks')}
                     readOnly={readOnly}
+                    starter={starter}
                   />
                 ) : t.key === 'blocks' ? (
                   <BlocksTab
@@ -614,6 +641,8 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
                     upload={studio.upload}
                     links={studio.context.profile.links}
                     target={target}
+                    starter={starter}
+                    hints={studio.starterHints}
                   />
                 ) : (
                   <CheckPanel

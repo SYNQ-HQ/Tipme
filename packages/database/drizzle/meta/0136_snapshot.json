@@ -1,6 +1,6 @@
 {
-  "id": "d610701f-f39c-4a6b-897a-9c2e62adb513",
-  "prevId": "2a44f2ef-10c7-41be-80a5-e51e34c00806",
+  "id": "2a44f2ef-10c7-41be-80a5-e51e34c00806",
+  "prevId": "dc890f7e-21bc-4147-b380-0b694c655ae3",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -6641,6 +6641,15 @@
           "columnsTo": ["id", "organisation_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "giving_slugs_category_org": {
+          "name": "giving_slugs_category_org",
+          "tableFrom": "giving_slugs",
+          "tableTo": "giving_categories",
+          "columnsFrom": ["category_id", "organisation_id"],
+          "columnsTo": ["id", "organisation_id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -12291,7 +12300,7 @@
         },
         "profile_cover_renditions_width": {
           "name": "profile_cover_renditions_width",
-          "value": "(shape = 'wide' AND width IN (640, 1080, 1600)) OR (shape = 'tall' AND width IN (480, 720))"
+          "value": "(shape = 'wide' AND width IN (640, 1080, 1600)) OR (shape = 'tall' AND width IN (480, 720, 960))"
         }
       },
       "isRLSEnabled": false
@@ -12323,6 +12332,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "phone_framed": {
+          "name": "phone_framed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",

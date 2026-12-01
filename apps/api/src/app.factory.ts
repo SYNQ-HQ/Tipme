@@ -1,4 +1,5 @@
 import type { Server } from 'node:http';
+import { LIVE_BACKGROUND_HEADER } from '@tipme/contracts';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -98,6 +99,7 @@ export async function createApp(
       methods: credentialed
         ? ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
         : ['GET', 'POST', 'OPTIONS'],
+      // LIVE_BACKGROUND_HEADER: a staff read a live stream started (OpsGuard: not activity).
       allowedHeaders: preview
         ? // Preview: every call is credentialed, so allow both kinds' headers.
           [
@@ -106,9 +108,15 @@ export async function createApp(
             'idempotency-key',
             'authorization',
             'x-tipme-device',
+            LIVE_BACKGROUND_HEADER,
           ]
         : credentialed
-          ? ['content-type', 'x-tipme-csrf', 'idempotency-key']
+          ? [
+              'content-type',
+              'x-tipme-csrf',
+              'idempotency-key',
+              LIVE_BACKGROUND_HEADER,
+            ]
           : // x-tipme-device: a giver's per-tab id, for gift starts' limit (Task 18).
             [
               'content-type',

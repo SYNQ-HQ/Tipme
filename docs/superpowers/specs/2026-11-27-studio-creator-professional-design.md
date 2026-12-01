@@ -10,7 +10,7 @@
 - The canvas "Studio Page Styles", https://claude.ai/artifact/CFaqbtC1zkoyvVqNVhFz4q. It stays the visual authority. The Creator and Professional boards go **into that canvas** (no new artifact). Until they exist, the mockup is the reference, minus the three changes in section 2 item 8. Once the boards exist, a board wins over this document on any look, as §0 of the styles spec says, except where section 11 names the disagreement.
 - The built code on `dev`: `packages/contracts/src/studio-styles.ts`, `studio-document.ts`, `studio-check.ts`, `social-links.ts`, `covers.ts`; `apps/web/src/components/studio-styles/` (renderer, sheets, fonts); `apps/web/src/components/appreciation-form.tsx` (the tip form and its `skin`); `apps/web/src/app/dashboard/studio/` (the editor).
 
-**Not an approval.** This is a product and design decision only. It is not legal, data-protection, regulatory or payment-partner approval. D-07 stays OPEN (`docs/00-DECISIONS.md`). Nothing here changes a fee, a minimum, a checkout amount, a ledger posting or a payout. The `page_studio` switch stays off in production. It waits on the #283 tall-crop read and a `perf:lab` re-run (`docs/runbooks/settings-and-switches.md`, `PAGE_STUDIO_ENABLED`). This work does not change that, and section 9.3 adds the two new fixtures to the re-run.
+**Not an approval.** This is a product and design decision only. It is not legal, data-protection, regulatory or payment-partner approval. D-07 stays OPEN (`docs/00-DECISIONS.md`). Nothing here changes a fee, a minimum, a checkout amount, a ledger posting or a payout. The `page_studio` switch stays off in production. It waits on the #283 tall-crop read and a `perf:lab` re-run (`docs/runbooks/settings-and-switches.md`, `PAGE_STUDIO_ENABLED`). This work does not change that, and section 9.3 adds the two new fixtures to the re-run. The addendum of 28 Nov (phone cover framing, at the end) builds the tall-crop read in PR B; the perf re-run on merged dev stays open.
 
 **How decisions are marked** (as in the styles spec):
 
@@ -444,3 +444,134 @@ Each item below is the builder's call:
 ## 13. Open questions for the owner
 
 None. The (my call) items can be changed through the coordinator. Switching to Creator keeps the person's light or dark mode (owner decided, 27 Nov; §6.2).
+
+---
+
+## Addendum (28 Nov 2026): phone cover framing
+
+**Owner decided (28 Nov 2026): "add it in PR B".** Coordinator's ruling S-R6 is treated as decided. Everything below that is not S-R6 itself is marked (my call).
+
+### A1. What happens today (read from the code on `feat/studio-creator-professional`)
+
+- **The browser crops before it sends anything.** The picker (`apps/web/src/components/image-picker/image-picker.tsx`) has one position-and-zoom frame at 2240:600. `renderCrop` draws that crop, at most 2240 px wide. `cover-settings.tsx` shrinks it (`shrinkPhoto`, `COVER_SHRINK_MAX` 2560) and sends it as the raw body of `PUT /v1/me/cover`. The rest of the photo never leaves the phone.
+- **The server stores a band and cuts the tall copy from that band.** `toCover` re-encodes to 2240×600 WebP at quality 80, with no metadata. `coverRenditionsOf` then cuts the wide copies (640, 1080, 1600) and the tall crop `tallCropRegion(2240, 600)`, which is 480×600 at x=880. `tallCropWidths` keeps only 480, because 720 would be an upscale. Rows go into `profile_cover_renditions` (`shape` `wide` or `tall`; the check allows tall widths 480 and 720). They are served at `/v1/covers/<page>/<n>-tall-480.webp` (`renditionFile`, `coverTallPath`).
+- **The web never reads the tall crop.** `parts.tsx` `coverPhoto` builds one `<img>` from the band and its wide renditions, with `sizes` "drawn at the band's own shape". On a phone Stage draws the band 564 × 3.73 ≈ 2106 CSS px wide, so the browser fetches the full 2240 file. `ResolvedCover.tall` is listed but unused. The parked `test.fixme('lab LCP sample: Stage and Horizon on a real photo cover')` and the runbook row `PAGE_STUDIO_ENABLED` both wait on this read.
+- **Why the phone hero is blurry.** The band is 600 px tall and is drawn 564 CSS px tall: 1692 device px on a 3× phone, about 2.8× upscaled. And its middle slice is whatever sits at x=880, not what the person chose.
+
+### A2. The decision (S-R6)
+
+**One upload, two framings.** The cover picker's position-and-zoom step gains a second frame, **"On phones" (4:5)**, over the same picture. At upload the server cuts both crops from the **original** at the person's chosen regions:
+
+- the wide cover at 2240×600, unchanged;
+- the tall crop at 960×1200 and at each of `COVER_TALL_WIDTHS` the region allows.
+
+Existing covers keep their automatic middle crop, because their originals were never kept. The upload keeps the same safeguards (`image-upload.ts`), the same rate limit (`avatars`) and the same re-encoding slots (`withSlot`), and adds no public route. The tall copy follows the cover's lifecycle. The web serves the tall copy wherever the cover box is 4:5 or taller.
+
+### A3. Upload contract (my calls)
+
+- **Route:** the same route, `PUT /v1/me/cover`, with the same raw body and content types.
+  - A framed upload sends the **whole picture**, upright and shrunk in the browser to at most **3200 px** on its longest side (`COVER_FRAMED_MAX`; JPEG 0.88; if it is over 5 MB, it is sent again at 2560).
+  - The two regions go in the query, as fractions of that picture: `?frames=1&wide=x,y,w,h&tall=x,y,w,h`, each number at most 4 decimals, commas left as they are.
+  - **Reason:** fractions survive the browser's shrink. A query needs no multipart parser, and readUpload stays the only reader of the body.
+- **Validation** (contracts `coverFramesFromQuery`, then the API on the decoded upright size):
+  - Either all three parameters are present, or none.
+  - Every number is finite, x and y are 0 or more, and x + w and y + h are at most 1.0001.
+  - In pixels, the wide region is 2240:600 within 1% and the tall region is 4:5 within 1%.
+  - Anything else gets **400 `VALIDATION_FAILED`**, and nothing is stored.
+- **Cuts:** one decode (`limitInputPixels` 25 MP, `failOn: 'error'`, 5 s timeout, `.rotate()`), inside **one** slot.
+  - Wide: extract, resize 2240×600 with `fill`, q80. Its wide copies are made as today.
+  - Tall: extract, then 480 always, and 720 and 960 only when the region is at least that wide (never upscaled past 480). Quality is 75, as today's renditions.
+- **Without `frames`** (an older web), the upload is stored exactly as today: the band, plus the automatic 480 crop.
+- **If the tall cut fails** (a timeout under load), the wide cover is still saved, with the automatic crop. `phone_framed` stays false and the API logs `cover.framing_failed` with the page id only. **Reason:** the same rule as renditions: a speed-up is never a reason to refuse a good photo.
+- **Response:** `MyProfile` as today, plus `meta: { framed: true }` when the framings were used. **Overlap guard:** `MyProfile` says the web may deploy first. If a framed upload comes back 200 without `meta.framed` (an older API, which centre-crops the whole picture), the web at once re-uploads the browser-cut band exactly as today. So the wide cover is never mis-framed.
+
+### A4. What's stored, and the migration
+
+- `COVER_TALL_WIDTHS` becomes `[480, 720, 960]`, and `COVER_TALL_SIZE` is `{ width: 960, height: 1200 }`. The width lists still never overlap.
+- The tall copies are ordinary `profile_cover_renditions` rows, `shape = 'tall'`, under the cover's version, in Postgres or R2 wherever the cover is (`renditionKeyOf`).
+- **Migration (one, additive):**
+  - `profile_covers.phone_framed boolean NOT NULL DEFAULT false`.
+  - The width check is replaced, so tall allows `480, 720, 960`.
+  - It is safe during a blue/green overlap: an older API writes `false` (correct, since it makes the automatic crop), filters 960 out in `resolveCover` and never serves it (`renditionFile`).
+  - No backfill: existing rows stay `false` with their 480 crop. `coversWithoutRenditions` and the backfill are unchanged.
+- **Who reads it:** `MyStudio.coverFraming: 'framed' | 'automatic' | null`, which is null unless the page has an uploaded cover. It is owner-only and not on public data. **(my call:** a stored flag, not "960 exists", because a small original can't make 960 and would nag for ever.)
+- **Lifecycle:** every path that removes a cover already deletes its renditions first (`deleteCoverRenditions`: `setCover`, `removeCover`, staff removal in `page-moderation.ts`, account deletion in `profiles.ts`). The planned account reset lists `profile_covers` and `profile_cover_renditions` with their objects. `phone_framed` lives on the cover row, so it goes with it. A test pins each path.
+
+### A5. Serving the tall copy
+
+- **The four photo-led styles** (`STYLE_COVER`: Stage, Horizon, Creator, Professional) render the uploaded cover as `<picture>` when `cover.tall` is non-empty.
+- **The `<source>`** has `type="image/webp"`, `media="(max-width: Wpx)"` and `sizes="Spx"`, with the tall crops in its `srcset`.
+  - W = ⌊0.8 × phone box⌋ and S = ⌈0.8 × phone box⌉. That is 451 and 452 for Stage, Creator and Professional (box 564), and 572 and 573 for Horizon (box 716).
+  - The box's height is fixed in px, so its aspect depends on the width alone. A width query is that box's 4:5-or-taller test. **(my call;** the parked test's comment suggested a viewport `max-aspect-ratio`, which measures the window, not the box.)
+- **The `<img>`** inside stays exactly today's (class `studio-cover__photo`, eager, `fetchpriority="high"`, band `srcset` and `sizes`). So the LCP element and every other width are unchanged.
+- **Unchanged:** no `<picture>` for a cover without tall crops, for the lab's one-file stand-in, or for the other seven styles. Their markup and snapshots don't change.
+- **At narrower phones**, the 4:5 crop fills the height and trims its sides. At 390 that is about 6.8% each side on Stage and 15.9% on Horizon, the same trim today's CSS applies.
+- **Sharpness:** a 3× phone needs 1356 px across Stage's box. The 960 copy is upscaled about 1.4×; today's band is upscaled about 2.8×.
+
+### A6. The picker's second frame and the Studio nudge
+
+- **Picker (covers only, `phoneFrame` prop from `cover-settings.tsx`):**
+  - Under "Position your cover", a two-option radio group, **"Wide"** and **"On phones"**. Each option has its own view (`CropView`), and the frame's `aria-label` reads "Cover position, wide" or "Cover position on phones".
+  - Drag, pinch, arrow keys and the zoom control act on the selected frame.
+  - Below them are two "looks" figures, **"Wide"** and **"On phones"**, both always shown, so both results are visible without switching.
+  - The phone view **follows** the wide view's centre (zoom 1) until the person moves it, and is independent after that. So Save without visiting "On phones" still sends a sensible framing.
+  - One new line shows under the group while "On phones" is selected: "Phones show this frame on Stage, Horizon, Creator and Professional."
+  - There is still one Save. "Nothing changes on your page until you save." is kept.
+- **Nudge:** the Style tab's Cover section, when the draft's style is one of the four, `draft.cover === 'yours'` and `coverFraming === 'automatic'`.
+  - It shows one line, **"Add a phone framing for a sharper cover"**, as a link to `COVER_SETTING` (`/dashboard/settings#cover`, where "Change cover" opens the picker).
+  - While it shows, it replaces the "Change your cover in Settings." line, so the section has one link to one place.
+  - It is not a design-check notice: it doesn't block publish, it is not listed in the Check tab, and `DESIGN_CHECK_VERSION` stays 3.
+  - It is free for everyone, because covers are free.
+- **The four design tests:**
+  - **Contrast:**
+    - The radio labels and the new hint are 4.5:1 on the dashboard surface, in light and dark.
+    - The selected option is marked by more than colour (a 3:1 indicator plus weight, and `aria-checked`).
+    - The frame edge shows at 3:1 on any photo: today's 2 px white edge plus a 1 px ink outer line over the 62% dim.
+    - The nudge is a 4.5:1, underlined link with today's focus ring.
+  - **Visibility:**
+    - Both framings are always on screen as looks. The selected frame is named in the title row and in its accessible name.
+    - At 320×568 and at 390×844, the 4:5 frame (height `min(52vh, 400px)`), the zoom control and Save fit without horizontal scroll, and every control is at least 44×44.
+    - The nudge shows only under the conditions above, and never when the cover is already framed or is not a photo.
+  - **Smoothness:**
+    - Switching frames moves nothing below the stage. The stage keeps the phone frame's height in both modes, and Wide shows the dimmed picture around its window: CLS 0 within the step.
+    - The frame swap fades in 150 ms, and is instant under reduced motion. The picture is the same blob URL and never reloads.
+    - Dragging keeps today's pointer path.
+  - **Fluidity:**
+    - One pick, one Save, one upload.
+    - Tab order: group, frame, zoom, Save, Cancel. The arrow keys move within the group. Escape cancels. Focus returns to "Change cover" after saving.
+    - "Try again" resends the same picture **and** frames.
+    - After a framed save, `profile.changed` refreshes the Studio, and the nudge is gone without a reload.
+
+### A7. Privacy and safety
+
+- **No new personal data.** The frames are geometry, used once and never stored. The only new stored value is the presentation flag `phone_framed`.
+- **The whole picture** now reaches the server instead of the band. It is held in memory for the request, re-encoded and dropped (as before, EXIF location and camera details are removed). The original is never stored.
+- The upload limits are unchanged: 5 MB, 25 MP, JPEG/PNG/WebP only, signature check before decoding, the slots and the `avatars` rate limit.
+- The log line carries the page id only.
+- Nothing here is legal, data-protection or regulatory approval. D-07 stays open.
+- Nothing changes money.
+
+### A8. Tests (the plan's Task 7b holds the exact assertions)
+
+- Contracts: the widths, the frames parser and `resolveCover` with 960.
+- API unit: framed cuts from the original, with pixel equality against the region; no metadata; the small-original rule; the unframed path unchanged; bad frames refused.
+- Integration:
+  - the route end to end, with `meta.framed` and `phone_framed`;
+  - the 960 crop served under the cover's rules;
+  - every removal path takes the tall rows and objects;
+  - the rate limit and slots shared.
+- Web unit: the query string, the follow rule, the nudge rule, and `<picture>` markup per style (with today's `<img>` byte-identical elsewhere).
+- E2E:
+  - picker: both frames, both looks, keyboard, 320 and 390, axe;
+  - the nudge, and the overlap guard;
+  - the public page fetching the tall crop at 390 and the band at 1440;
+  - the fixme'd real-photo LCP sample turned back into `test` and passing under 2000 ms.
+
+### A9. The `page_studio` switch-on precondition (#283)
+
+The runbook row (`docs/runbooks/settings-and-switches.md`, `PAGE_STUDIO_ENABLED`) has two preconditions:
+
+1. **"The web reads #283's tall cover crops … through `<picture>` with a media/aspect query, using them only where the cover box is 4:5 or taller, so Stage and Horizon photo covers meet the 2000 ms lab LCP."** A5 builds that read, and Task 7b's re-enabled real-photo LCP test is its proof. So this task **satisfies this precondition** once that test passes in PR B.
+2. **"Then, on merged dev, re-run `pnpm perf:lab` for `/@tobi` and every `/@style*` fixture."** This still has to happen after PR B merges.
+
+This addendum doesn't turn the switch on and doesn't edit the runbook row. The PR body records the evidence for precondition 1. The row is updated only with the perf re-run result.
