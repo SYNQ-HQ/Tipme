@@ -365,4 +365,23 @@ test.describe('fix round 1', () => {
     ).toBeVisible();
     await expect(page.getByRole('table')).toHaveCount(0);
   });
+
+  // Final review B I2: the main Giving page agrees with the money pages. An `?org=` that isn't
+  // this login's is the generic not-found, never the first organisation under the other's address.
+  test('the Giving page itself: an organisation that isn’t yours is not found, never your first one', async ({
+    page,
+  }, testInfo) => {
+    const who = await signUpRecipient(page, testInfo, { live: false });
+    const { userId } = await accountOf(who.email);
+    await seedOrganisation({ owner: userId, name: 'Grace Assembly' });
+    const other = await seedOrganisation({ name: 'Hope Chapel' });
+    await page.goto(`/dashboard/giving?org=${other.organisationId}`);
+    await expect(
+      page.getByRole('heading', { name: 'We can’t find that page.' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Grace Assembly' }),
+    ).toHaveCount(0);
+    await expect(page.getByTestId('giving-status')).toHaveCount(0);
+  });
 });

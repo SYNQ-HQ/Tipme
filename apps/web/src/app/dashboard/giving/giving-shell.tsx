@@ -9,6 +9,7 @@ import NotFound from '@/app/not-found';
 import { BusinessLogoTile } from '@/components/business/business-logo-tile';
 import { clearJoinLink, takeJoinCode } from '@/lib/business/join-link';
 import { usePrivateLogo } from '@/lib/business/logo';
+import { chooseOrganisation } from '@/lib/giving/dashboard-period';
 import {
   acceptGivingInvitation,
   announceGivingRolesChanged,
@@ -183,17 +184,25 @@ export function GivingShell() {
     detail: GivingOrganisationDetail | null;
   } | null>(null);
 
+  // An `?org=` that isn't this login's: the generic not-found, as the money pages show.
+  const [foreign, setForeign] = useState(false);
+
   const readRoles = (prefer?: string) =>
     void loadGivingRoles().then((found) => {
       setRoles(found);
-      const asked =
-        prefer ?? new URLSearchParams(window.location.search).get('org');
-      const organisations = found?.organisations ?? [];
-      setChosen(
-        organisations.find((entry) => entry.id === asked)?.id ??
-          organisations[0]?.id ??
-          null,
-      );
+      const ids = (found?.organisations ?? []).map((entry) => entry.id);
+      // Just joined: the organisation joined, else the first one.
+      if (prefer !== undefined) {
+        setForeign(false);
+        setChosen(ids.includes(prefer) ? prefer : (ids[0] ?? null));
+        return;
+      }
+      // Otherwise the address decides (chooseOrganisation): `?org=` when it is this login's, the
+      // first one when it names none, and never another organisation's page in its place.
+      const asked = new URLSearchParams(window.location.search).get('org');
+      const id = chooseOrganisation(asked, ids);
+      setForeign(asked !== null && id === null);
+      setChosen(id);
     });
   useEffect(() => readRoles(), []);
 
@@ -230,7 +239,7 @@ export function GivingShell() {
         <Skeleton label={COPY.loading} />
       </div>
     );
-  if (roles === null) return <NotFound />;
+  if (roles === null || foreign) return <NotFound />;
   const organisations = roles.organisations;
   const entry = organisations.find((o) => o.id === chosen);
   const name = detail?.name ?? entry?.name ?? COPY.navLabel;
