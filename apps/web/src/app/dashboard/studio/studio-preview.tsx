@@ -13,12 +13,14 @@ import { apiUrl } from '@/lib/session-client';
 import {
   PREVIEW_READY,
   PREVIEW_SHOW,
+  PREVIEW_SHOWN,
   goMessage,
   isPreviewMessage,
   marksMessage,
   type PreviewMessage,
   type PreviewPayload,
   type PreviewSpot,
+  type SpotFound,
 } from '../../studio-preview/preview-message';
 
 export type PreviewDevice = 'phone' | 'desktop';
@@ -48,6 +50,7 @@ export function StudioPreview({
   frame,
   spots = [],
   go = null,
+  onShown,
 }: {
   draft: StudioDocument;
   images: StudioImage[];
@@ -56,6 +59,8 @@ export function StudioPreview({
   frame: 'small' | 'phone' | 'desktop';
   spots?: PreviewSpot[];
   go?: { spot: PreviewSpot; round: number } | null;
+  /** The frame's answer to "Show me": shown, shown by its block, or not on the page. */
+  onShown?(spot: PreviewSpot, found: SpotFound): void;
 }) {
   const paymentMode = usePaymentMode();
   const iframe = useRef<HTMLIFrameElement>(null);
@@ -127,9 +132,12 @@ export function StudioPreview({
   // "Show me": only a press made while this frame is on screen (a frame drawn later, on another
   // tab, doesn't replay the last one).
   const shownRound = useRef(go?.round ?? 0);
+  // A press the frame hasn't answered: sent again when a frame still loading says it's ready.
+  const unanswered = useRef<PreviewSpot | null>(null);
   useEffect(() => {
     if (!go || go.round === shownRound.current) return;
     shownRound.current = go.round;
+    unanswered.current = go.spot;
     const reduce = window.matchMedia(
       '(prefers-reduced-motion: reduce)',
     ).matches;
@@ -142,6 +150,10 @@ export function StudioPreview({
       window.location.origin,
     );
   }, [go]);
+  const answer = useRef(onShown);
+  useEffect(() => {
+    answer.current = onShown;
+  });
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const target = iframe.current?.contentWindow;
@@ -149,10 +161,15 @@ export function StudioPreview({
         !target ||
         event.source !== target ||
         event.origin !== window.location.origin ||
-        !isPreviewMessage(event.data) ||
-        event.data.type !== PREVIEW_READY
+        !isPreviewMessage(event.data)
       )
         return;
+      if (event.data.type === PREVIEW_SHOWN) {
+        unanswered.current = null;
+        answer.current?.(event.data.spot, event.data.found);
+        return;
+      }
+      if (event.data.type !== PREVIEW_READY) return;
       target.postMessage(
         {
           type: PREVIEW_SHOW,
@@ -161,6 +178,11 @@ export function StudioPreview({
         window.location.origin,
       );
       target.postMessage(latestMarks.current, window.location.origin);
+      if (unanswered.current)
+        target.postMessage(
+          goMessage(unanswered.current),
+          window.location.origin,
+        );
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);

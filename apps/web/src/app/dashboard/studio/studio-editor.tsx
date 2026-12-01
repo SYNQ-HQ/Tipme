@@ -27,7 +27,10 @@ import { BlocksTab, type BlocksTarget } from './blocks-tab';
 import { fixTarget } from './blocks-model';
 import { CheckPanel } from './check-panel';
 import { numberFindings } from './check-spots';
-import type { PreviewSpot } from '../../studio-preview/preview-message';
+import type {
+  PreviewSpot,
+  SpotFound,
+} from '../../studio-preview/preview-message';
 import { ProPill, RadioGroup } from './segmented';
 import { PublishDialog } from './publish-dialog';
 import {
@@ -228,6 +231,21 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
   );
   const showSpot = (spot: PreviewSpot) =>
     setGo((last) => ({ spot, round: (last?.round ?? 0) + 1 }));
+  // The preview's answer, for the Check tab's status line.
+  const [shown, setShown] = useState<{
+    n: number;
+    found: SpotFound;
+    round: number;
+  } | null>(null);
+  const onShown = useCallback(
+    (spot: PreviewSpot, found: SpotFound) =>
+      setShown((last) => ({
+        n: spot.n,
+        found,
+        round: (last?.round ?? 0) + 1,
+      })),
+    [],
+  );
   // Not while another tab's newer draft is unseen: a discard would throw that away too.
   const canDiscard = !studio.stale && hasChangesToDiscard(draft, published);
 
@@ -383,6 +401,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
         frame={frame}
         spots={spots}
         go={go}
+        onShown={onShown}
       />
     </div>
   );
@@ -668,6 +687,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
                     onFix={studio.fix}
                     onInput={input}
                     onShow={showSpot}
+                    shown={shown}
                     readOnly={readOnly}
                     {...(wide
                       ? {}

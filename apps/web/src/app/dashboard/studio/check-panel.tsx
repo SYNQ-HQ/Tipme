@@ -8,9 +8,12 @@ import type {
   StudioIssue,
 } from '@tipme/contracts';
 import { Button } from '@tipme/ui';
-import type { PreviewSpot } from '../../studio-preview/preview-message';
+import type {
+  PreviewSpot,
+  SpotFound,
+} from '../../studio-preview/preview-message';
 import { Thumb } from './block-forms';
-import { numberFindings, type NumberedFinding } from './check-spots';
+import { numberFindings, showWords, type NumberedFinding } from './check-spots';
 import {
   fixesInput,
   fixesLinks,
@@ -38,6 +41,7 @@ export function CheckPanel({
   onFix,
   onInput,
   onShow,
+  shown,
   readOnly,
   preview,
 }: {
@@ -50,11 +54,25 @@ export function CheckPanel({
   onInput(issue: StudioIssue, fixId: string): void;
   /** "Show me": the preview scrolls to the spot. */
   onShow(spot: PreviewSpot): void;
+  /** The preview's answer to the last "Show me" (a new `round` each answer). */
+  shown?: { n: number; found: SpotFound; round: number } | null;
   readOnly: boolean;
   preview?: ReactNode;
 }) {
   const summary = useRef<HTMLParagraphElement>(null);
-  const [fixed, setFixed] = useState('');
+  // The status line: the last fix done, or the preview's answer to the last "Show me", whichever
+  // came last. A spot the page doesn't draw yet is said on screen too.
+  const [said, setSaid] = useState(() => ({
+    text: shown ? showWords(shown.n, shown.found) : '',
+    notYet: shown?.found === 'none',
+    round: shown?.round ?? 0,
+  }));
+  if (shown && shown.round !== said.round)
+    setSaid({
+      text: showWords(shown.n, shown.found),
+      notYet: shown.found === 'none',
+      round: shown.round,
+    });
   const count = check.issues.length;
   const passing = passingWords(check);
   const numbered = numberFindings(check, draft);
@@ -80,7 +98,11 @@ export function CheckPanel({
     );
   const apply = (issue: StudioIssue, fixId: string, label: string) => {
     onFix(issue, fixId);
-    setFixed(`Done: ${label.toLowerCase()}.`);
+    setSaid((last) => ({
+      ...last,
+      text: `Done: ${label.toLowerCase()}.`,
+      notYet: false,
+    }));
     // The issue and its buttons are gone: the next thing to read is the count.
     summary.current?.focus();
   };
@@ -103,8 +125,11 @@ export function CheckPanel({
           ? 'Every check passes'
           : `${count} to fix before publishing`}
       </p>
-      <p className="sr-only" role="status">
-        {fixed}
+      <p
+        className={said.notYet ? 'pst-note pst-spot-status' : 'sr-only'}
+        role="status"
+      >
+        {said.text}
       </p>
       {numbered.spots.length > 0 && preview}
       {count > 0 && (

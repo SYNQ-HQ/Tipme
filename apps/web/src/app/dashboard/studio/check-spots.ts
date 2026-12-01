@@ -71,3 +71,14 @@ export function numberFindings(
   const notices = check.notices.map((x) => number(noticeSpot(x)));
   return { issues, notices, spots };
 }
+
+/**
+ * What the panel says after "Show me" (its status line): the spot shown, or that the page doesn't
+ * draw it yet (a photo whose file the preview hasn't got, say). A gallery photo the preview
+ * doesn't draw is shown by its block, which still counts as shown.
+ */
+export function showWords(n: number, found: 'spot' | 'block' | 'none'): string {
+  return found === 'none'
+    ? `Spot ${n} isn’t on your page yet, so the preview can’t show it.`
+    : `Spot ${n} shown on the preview.`;
+}
