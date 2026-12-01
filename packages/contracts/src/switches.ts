@@ -228,8 +228,9 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     // Plan Task 20 removed `notBuilt` (Task 1's mark): the Giving flow is built on pretend money, so
     // staff can turn it on with a second person. It is off everywhere, and production stays off (owner,
     // 23 Nov 2026) until O1 is answered in writing. Still open before any launch: O1 in writing, O2,
-    // the load test, and a two-person switch-on. The Giving fee line and fee waivers are not built yet
-    // (plan Task 19). The e2e stack seeds it on (playwright.config.ts).
+    // the load test, and a two-person switch-on. The fee line and Giving fee waivers are built (plan
+    // Task 19); the line shows only once O2 gives the giver a fee. The e2e stack seeds it on
+    // (playwright.config.ts).
   },
 };
 
