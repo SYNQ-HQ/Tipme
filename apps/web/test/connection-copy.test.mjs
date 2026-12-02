@@ -88,6 +88,8 @@ test('the connection copy is used only on the tip form, receipt, sign-in and wel
     .sort();
   assert.deepEqual(users, [
     'app/dashboard/welcome/welcome-view.tsx',
+    // TipMe Giving (Task 12): the giver's receipt keeps the same two receipt lines as a tip's.
+    'app/gift/[giftId]/gift-status-view.tsx',
     'app/tip/[tipId]/status-view.tsx',
     'components/account/email-code-form.tsx',
     'components/appreciation-form.tsx',

@@ -257,35 +257,31 @@ test('lab LCP sample: Studio pages', async ({ browser }) => {
   }
 });
 
-// Stage and Horizon draw the cover photo as their likely LCP. The lab's "uploaded" cover
-// (?yours=upload) is a generated 2240 × 600 WebP like the API's, with the API's 640, 1080 and 1600
-// renditions in srcset (PR #279). Parked (ruling X): measured 18 Nov 2026, Stage 3300–3424 ms on a
-// phone (about 3.3 s) with img.studio-cover__photo as the LCP, against §4.3's 2000 ms. Its 488 px
-// tall crop draws the 3.73:1 band 1822 CSS px wide, so the honest `sizes` selects the full file and
-// no band rendition helps. Horizon 1016–1060 ms, but its LCP is p.studio-bio: Chromium leaves the
-// full-viewport photo out. The 2000 ms budget stays as it is.
-//
-// Follow-up that unparks this (and the `page_studio` switch-on prerequisite in
-// docs/runbooks/settings-and-switches.md): #283 (on dev) stores 4:5 tall crops of each uploaded
-// cover, listed on the public cover data as `tall` (contracts `ResolvedCover.tall`,
-// `COVER_TALL_WIDTHS` 480 and 720, served at `coverTallPath`: `<n>-tall-<width>.webp`). The web
-// doesn't read them yet. Stage and Horizon must draw the photo cover through `<picture>`: a
-// `<source>` with a media/aspect query (`(max-aspect-ratio: 4/5)`) whose srcset is the tall crops,
-// used only where the cover box is 4:5 or taller (box aspect ≤ 4:5), and today's band `<img>` with
-// its renditions everywhere else. Then turn this back into `test`, and re-run `pnpm perf:lab` for
-// /@tobi and every /@style* fixture on merged dev.
-test.fixme('lab LCP sample: Stage and Horizon on a real photo cover', async ({
+// The photo-led styles (Stage, Horizon, Creator, Professional) draw the cover photo as their likely
+// LCP. The lab's "uploaded" cover (?yours=upload) is a generated 2240 × 600 WebP like the API's,
+// with the API's 640, 1080 and 1600 renditions in srcset (PR #279) and a framed upload's tall crops
+// at 480, 720 and 960 (Task 7b). Parked from 18 Nov 2026 (ruling X): Stage measured 3300–3424 ms on
+// a phone, because its 488 px box draws the 3.73:1 band 1822 CSS px wide and the honest `sizes`
+// selects the full file. Unparked by phone cover framing (addendum 28 Nov 2026, A5): the cover is a
+// <picture> whose <source> serves the tall crops where the box is 4:5 or taller (a width query:
+// the box's height is fixed), and today's band <img> everywhere else. This is the evidence for
+// `page_studio` switch precondition 1 (docs/runbooks/settings-and-switches.md); precondition 2,
+// the `pnpm perf:lab` re-run for /@tobi and every /@style* fixture on merged dev, is still open.
+test('lab LCP sample: Stage and Horizon on a real photo cover', async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
-  const urls = ['stage', 'horizon'].map(
+  test.setTimeout(360_000);
+  const urls = ['stage', 'horizon', 'creator', 'professional'].map(
     (style) => `/dev/studio-lab?style=${style}&yours=upload`,
   );
   await styleSamples(browser, WEB_ORIGIN, urls, 'LCP_PHOTO');
-  // The photo is what the visitor waits for: it must be the element measured.
-  for (const url of urls)
+  // The photo is what the visitor waits for: it must be the element measured, and on a phone it
+  // is the tall crop. Horizon's photo fills the whole phone screen, and Chromium leaves a
+  // full-viewport image out of LCP (measured 18 Nov and again 30 Nov: p.studio-bio), so there
+  // the budget above is the check.
+  for (const url of urls.filter((u) => !u.includes('style=horizon')))
     for (const element of elements[`${WEB_ORIGIN}${url}`] ?? [])
       expect(element, `${url} LCP element`).toMatch(
-        /^img\.studio-cover__photo /,
+        /^img\.studio-cover__photo \S+-tall-\d+\.webp$/,
       );
 });

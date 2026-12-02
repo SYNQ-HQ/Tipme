@@ -1,0 +1,869 @@
+/* TipMe Giving, Task 9 (spec §6.1): a giver's pages. Phone first: one sequence, who then the step.
+   From 60rem the organisation and the instrument sit side by side, the instrument the larger.
+   TipMe's design system, not a new theme: the organisation's look (giving-look.tsx) arrives as
+   `--studio-*` tokens and is mapped onto the site's own, so the shared keys, fields and buttons
+   take it. With Classic every value below is the site's own. */
+
+/* The page around the sheet and the site's header take the page's neutrals, which chromeCss writes
+   on <html> (as frame.css does for a styled tip page, ruling P). Only the page's own <main>: the
+   dashboard's look preview (Task 10) wears the same tokens inside a div and leaves the page alone. */
+html:has(
+  main.giving-public[data-look]:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+) {
+  background: var(--studio-bg);
+}
+
+html:has(
+  main.giving-public[data-mode='dark']:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+) {
+  color-scheme: dark;
+}
+
+html:has(
+    main.giving-public[data-look]:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  )
+  .site-header {
+  --canvas: var(--studio-bg);
+  --surface-raised: var(--studio-card);
+  --surface-recessed: var(--studio-el2);
+  --text-primary: var(--studio-fg);
+  --text-secondary: var(--studio-fg2);
+  --edge-hairline: var(--studio-line);
+  color: var(--studio-fg);
+}
+
+html:has(
+    main.giving-public[data-look]:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  )
+  .site-header
+  .brand__mark {
+  --logo-ink: var(--studio-fg);
+}
+
+.giving-public[data-look] {
+  --canvas: var(--studio-bg);
+  --surface-raised: var(--studio-card);
+  --surface-recessed: var(--studio-el2);
+  --text-primary: var(--studio-fg);
+  --text-secondary: var(--studio-fg2);
+  --text-tertiary: var(--studio-fg3, var(--studio-fg2));
+  --edge-hairline: var(--studio-hair, var(--studio-line));
+  --border-material: var(--studio-border, var(--studio-line));
+  --brand-primary: var(--studio-acc);
+  --surface-signature: var(--studio-acc);
+  --brand-ink: var(--studio-accText);
+  --surface-base: var(--studio-base, var(--studio-card));
+  --giving-on-accent: var(--studio-accLabel);
+  --giving-accent-soft: color-mix(
+    in srgb,
+    var(--studio-acc) 12%,
+    var(--studio-card)
+  );
+  /* The headings' weight: a display face's own (giving-look-css.ts sets it for a Studio style). */
+  --giving-display-weight: 400;
+
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  background: var(--canvas);
+  color: var(--text-primary);
+  padding-bottom: var(--space-8);
+}
+
+/* A dark style (Stage): the site's light-only materials step aside. The edge highlights and
+   shadows go (as Classic's dark tokens turn them off), errors and the badge take the page's ink,
+   and the logo tile inverts, so every word keeps its contrast on the dark page. */
+.giving-public[data-mode='dark'] {
+  --edge-light: transparent;
+  --surface-subtle: var(--studio-el2);
+  --border-control: var(--studio-control, var(--studio-fg2));
+  --state-success: var(--studio-fg);
+  --state-danger: var(--studio-fg);
+  --key-face-dark: var(--studio-fg);
+  --shadow-raised-1: 0 0 0 transparent;
+  --shadow-raised-signature: 0 0 0 transparent;
+  --shadow-recessed: 0 0 0 transparent;
+  --shadow-instrument: 0 0 0 transparent;
+  --shadow-raised-continue: 0 0 0 transparent;
+  --shadow-raised-continue-pressed: 0 0 0 transparent;
+  color-scheme: dark;
+}
+
+.giving-public[data-mode='dark'] .giving-header__logo {
+  color: var(--studio-bg);
+}
+
+.giving-public__sheet {
+  display: grid;
+  flex: 1 0 auto;
+  grid-template-rows: auto auto 1fr;
+  gap: var(--space-5);
+  width: 100%;
+  max-width: 36rem;
+  margin-inline: auto;
+  /* The site header's own gutter (tm-container on a phone), so the logo and the page line up. */
+  padding: var(--space-2) 1.25rem 0;
+  box-sizing: border-box;
+}
+
+/* ---- Who: cover, logo, name, Verified, branch ---- */
+
+.giving-header {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.giving-header__cover {
+  overflow: hidden;
+  aspect-ratio: 3 / 1;
+  border-radius: var(--radius-card);
+  background: var(--surface-recessed);
+  box-shadow: inset 0 0 0 1px var(--edge-hairline);
+}
+
+.giving-header__cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.giving-header__who {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  min-width: 0;
+}
+
+.giving-header__logo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: var(--radius-field);
+  background: var(--key-face-dark);
+  color: var(--surface-base);
+  font: var(--giving-display-weight) 1.625rem/1 var(--font-editorial);
+  box-shadow: var(--shadow-raised-1);
+}
+
+.giving-header__logo--image {
+  overflow: hidden;
+  background: var(--surface-base);
+  box-shadow: inset 0 0 0 1px var(--edge-hairline);
+}
+
+.giving-header__logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.giving-header__names {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.giving-header__name {
+  margin: 0;
+  font: var(--giving-display-weight) clamp(1.75rem, 7vw, 2.25rem) / 1.05
+    var(--font-editorial);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.giving-header__where {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.giving-header__verified {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  margin: 0;
+  color: var(--state-success);
+  font-size: var(--text-xs);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+/* ---- The instrument: one step at a time ---- */
+
+.give-panel {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-5) var(--space-4) var(--space-6);
+  border: 1px solid var(--edge-hairline);
+  border-radius: var(--radius-card);
+  background:
+    linear-gradient(var(--edge-light), transparent 2px), var(--surface-raised);
+  box-shadow: var(--shadow-instrument);
+  container-type: inline-size;
+}
+
+.give-panel__top:empty {
+  display: none;
+}
+
+.give-panel__title {
+  margin: 0;
+  font: var(--giving-display-weight) clamp(1.5rem, 6vw, 1.875rem) / 1.12
+    var(--font-editorial);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.give-panel__title:focus {
+  outline: none;
+}
+
+.give-panel__title:focus-visible {
+  outline: 3px solid var(--brand-primary);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.give-panel__lead {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.give-back {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-height: 44px;
+  margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-2))
+    calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-secondary);
+  font: 700 var(--text-sm) / 1 var(--font-interface);
+  cursor: pointer;
+}
+
+.give-back:hover {
+  color: var(--text-primary);
+}
+
+.give-back:focus-visible,
+.give-branch:focus-visible,
+.give-category:focus-visible,
+.give-not-sure:focus-visible {
+  outline: 3px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+.give-step {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.give-continue {
+  width: 100%;
+}
+
+/* ---- Branch picker ---- */
+
+.give-branches {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.give-branch {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 4rem;
+  padding: var(--space-3) var(--space-4);
+  box-sizing: border-box;
+  border: 1px solid var(--border-material);
+  border-radius: var(--radius-field);
+  background:
+    linear-gradient(var(--edge-light), transparent 2px), var(--surface-raised);
+  box-shadow: var(--shadow-raised-1);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.give-branch:hover {
+  border-color: var(--border-control);
+}
+
+.give-branch__words {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.give-branch__name {
+  font: var(--giving-display-weight) 1.25rem/1.15 var(--font-editorial);
+  overflow-wrap: anywhere;
+}
+
+.give-branch__city {
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.give-branch__chevron {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.give-not-sure {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand-ink);
+  font: 700 var(--text-sm) / 1.3 var(--font-interface);
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* ---- Category cards (spec §6.1 step 2: a grid with icons) ---- */
+
+.give-categories {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@container (min-width: 30rem) {
+  .give-categories {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.give-categories > li {
+  display: flex;
+}
+
+.give-category {
+  display: grid;
+  flex: 1;
+  align-content: space-between;
+  justify-items: start;
+  gap: var(--space-4);
+  min-height: 7rem;
+  padding: var(--space-3);
+  border: 1px solid var(--border-material);
+  border-radius: var(--radius-field);
+  background:
+    linear-gradient(var(--edge-light), transparent 2px), var(--surface-raised);
+  box-shadow: var(--shadow-raised-1);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform var(--duration-tactile) var(--ease-physical),
+    box-shadow var(--duration-tactile) var(--ease-physical);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .give-category:hover {
+    transform: translateY(-1px);
+    border-color: var(--border-control);
+  }
+}
+
+.give-category:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 1px rgb(20 18 16 / 12%);
+}
+
+/* The one chosen before (after Back): a purple edge, never a fill. */
+.give-category[aria-current='true'] {
+  border-color: var(--brand-primary);
+  box-shadow:
+    inset 0 0 0 1px var(--brand-primary),
+    var(--shadow-raised-1);
+}
+
+/* Forced colours repaint every edge alike and drop the inset shadow, so the chosen one takes the
+   system's selection colour and a heavier edge (final review B M7). */
+@media (forced-colors: active) {
+  .give-category[aria-current='true'] {
+    border: 3px solid Highlight;
+  }
+}
+
+.give-category__icon,
+.give-chosen__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-control);
+  background: var(--giving-accent-soft);
+  color: var(--brand-ink);
+}
+
+.give-category__name {
+  font: var(--giving-display-weight) 1.125rem/1.15 var(--font-editorial);
+  overflow-wrap: anywhere;
+}
+
+/* ---- Amount ---- */
+
+.give-chosen {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-self: start;
+  margin: 0;
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
+  border-radius: var(--radius-field);
+  background: var(--surface-recessed);
+  font-weight: 700;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.give-chosen__icon {
+  width: 2rem;
+  height: 2rem;
+}
+
+.give-chosen__icon .give-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.give-amounts {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Keys per row come from the form (tip-amounts.ts keyLayout), as on the tip form. */
+.give-amounts .amount-fit {
+  container-type: inline-size;
+}
+
+.give-amounts .amount-options {
+  --keys: var(--keys-small);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+}
+
+@container (min-width: 18rem) {
+  .give-amounts .amount-options {
+    --keys: var(--keys-medium);
+  }
+}
+
+@container (min-width: 21.25rem) {
+  .give-amounts .amount-options {
+    --keys: var(--keys-large);
+  }
+}
+
+.give-amounts .tm-amount-choice {
+  flex: 1 1 calc((100% - (var(--keys) - 1) * 0.375rem) / var(--keys));
+}
+
+.give-amounts .tm-amount-choice span {
+  position: relative;
+  min-height: 56px;
+  padding-inline: 0.125rem;
+  border-color: transparent;
+  border-radius: 0.75rem;
+  background: linear-gradient(var(--surface-subtle), var(--surface-recessed));
+  box-shadow:
+    inset 0 1px 0 var(--edge-light),
+    0 1px 1px rgb(20 18 16 / 7%);
+  font-size: var(--text-base);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.give-amounts .tm-amount-choice input:checked + span {
+  color: var(--giving-on-accent);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 26%),
+    inset 0 -1px 0 rgb(40 8 96 / 40%),
+    0 1px 2px rgb(58 17 131 / 30%);
+  transform: translateY(1px);
+}
+
+/* The dot sits in the key's corner, so choosing never moves the amount. */
+.give-amounts .tm-amount-choice input:checked + span::after {
+  position: absolute;
+  top: 0.3125rem;
+  right: 0.3125rem;
+  margin: 0;
+}
+
+.give-panel .tm-field-error {
+  margin: var(--space-2) 0 0;
+}
+
+/* ---- Details ---- */
+
+.give-share label {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+/* ---- Summary ---- */
+
+.give-summary {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.give-summary__to {
+  margin: 0;
+  font: var(--giving-display-weight) 1.25rem/1.3 var(--font-editorial);
+  overflow-wrap: anywhere;
+}
+
+.give-summary__lines {
+  display: grid;
+  margin: 0;
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-field);
+  background: var(--surface-recessed);
+  box-shadow: var(--shadow-recessed);
+}
+
+.give-summary__lines > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: baseline;
+  justify-content: space-between;
+  padding: var(--space-3) 0;
+}
+
+.give-summary__lines > div + div {
+  border-top: 1px solid var(--edge-hairline);
+}
+
+.give-summary__lines dt {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.give-summary__lines dd {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: 700;
+}
+
+.give-summary__total dt {
+  color: var(--text-primary);
+}
+
+.give-summary__total dd {
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.give-summary__give {
+  width: 100%;
+  min-height: 56px;
+  border-radius: var(--radius-field);
+  color: var(--giving-on-accent);
+  font-size: var(--text-base);
+}
+
+.give-summary__note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+/* ---- Foot ---- */
+
+.giving-public__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-self: end;
+  gap: var(--space-2) var(--space-4);
+  font-size: var(--text-sm);
+}
+
+.giving-public__foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text-secondary);
+  text-underline-offset: 3px;
+}
+
+/* ---- Wide: the organisation beside the instrument, with controlled asymmetry ---- */
+
+@media (min-width: 60rem) {
+  .giving-public__sheet {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    grid-template-rows: 1fr auto;
+    column-gap: clamp(3rem, 6vw, 6rem);
+    row-gap: var(--space-8);
+    /* The site header's container, so the organisation lines up under the TipMe logo. */
+    width: min(var(--container), calc(100% - 5rem));
+    max-width: none;
+    padding: var(--space-12) 0 0;
+  }
+
+  .giving-header {
+    position: sticky;
+    top: var(--space-8);
+    align-self: start;
+    gap: var(--space-6);
+  }
+
+  .giving-header__who {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-5);
+  }
+
+  .giving-header__logo {
+    width: 5rem;
+    height: 5rem;
+    border-radius: var(--radius-card);
+    font-size: 2.25rem;
+  }
+
+  .giving-header__name {
+    font-size: clamp(2.5rem, 4vw, 3.5rem);
+  }
+
+  .giving-header__where {
+    font-size: var(--text-base);
+  }
+
+  .give-panel {
+    align-self: start;
+    padding: var(--space-8);
+  }
+
+  .giving-public__foot {
+    grid-column: 1 / -1;
+  }
+}
+
+/* TipMe Giving, Task 12 (spec §6.1 "Receipts"): the giver's receipt at /gift/<id>. TipMe's own look,
+   not the organisation's: one centred card, as a tip's receipt, and the header is the logo alone
+   (globals.css). Phone first; the card never grows past a comfortable reading width. */
+.gift-receipt {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-8) 0 var(--space-16);
+}
+
+.gift-receipt__card,
+.gift-receipt__plain {
+  width: 100%;
+  max-width: 32rem;
+  box-sizing: border-box;
+  margin: 0 auto;
+  display: grid;
+  gap: var(--space-5);
+  padding: clamp(1.5rem, 5vw, 2.5rem);
+  border-color: var(--edge-hairline);
+  border-radius: 1.5rem;
+  box-shadow: var(--shadow-instrument);
+  text-align: center;
+}
+
+.gift-receipt__who {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  margin: 0;
+  color: var(--text-secondary);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.gift-receipt__logo {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  overflow: hidden;
+  border-radius: 0.625rem;
+  background: var(--surface-recessed);
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.gift-receipt__logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gift-receipt__live {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.gift-receipt__card h1,
+.gift-receipt__plain h1 {
+  margin: 0;
+  font: 400 clamp(1.75rem, 4.5vw, 2.25rem) / 1.12 var(--font-editorial);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.gift-receipt__card p,
+.gift-receipt__plain p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+/* "Go to TipMe", the one way on from a receipt that can't be shown: a 44px target. */
+.gift-receipt__plain > a {
+  display: inline-flex;
+  align-items: center;
+  justify-self: center;
+  min-height: 44px;
+}
+
+.gift-receipt__tick {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: var(--brand-primary);
+  color: #fff;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+/* Forced colours take the purple disc away: the tick keeps its round edge. */
+@media (forced-colors: active) {
+  .gift-receipt__tick {
+    border: 2px solid CanvasText;
+  }
+}
+
+.gift-receipt__card .gift-receipt__amount {
+  color: var(--text-primary);
+  font: 400 2.5rem / 1 var(--font-editorial);
+  font-variant-numeric: var(--numeric-variant);
+}
+
+.gift-receipt__details {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-field);
+  background: var(--surface-recessed);
+  box-shadow: var(--shadow-recessed);
+  text-align: left;
+}
+
+.gift-receipt__details h2 {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: 700;
+}
+
+.gift-receipt__details dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.gift-receipt__details dt {
+  color: var(--text-secondary);
+}
+
+.gift-receipt__details dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.gift-receipt__reference {
+  font-variant-numeric: tabular-nums;
+}
+
+.gift-receipt__card .gift-receipt__paid-via {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.gift-receipt__actions {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+}
+
+.gift-receipt__actions .tm-button {
+  min-width: min(100%, 16rem);
+}
+
+.gift-receipt__card .gift-receipt__keep {
+  font-size: var(--text-sm);
+}
+
+.gift-receipt__noscript {
+  margin: 0 0 var(--space-4);
+}

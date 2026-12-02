@@ -48,7 +48,21 @@ export class ProfileRevalidator {
     });
   }
 
-  private send(target: string | { business: string }): Promise<boolean> {
+  /**
+   * TipMe Giving (Task 8, ruling G-R17): an organisation's public `/give/<slug>/...` pages, after
+   * anything a giver sees changed (profile, images, categories, branches, verification). The same
+   * best-effort call, with one retry; the web route takes the `giving` body field (Task 9).
+   */
+  revalidateGiving(slug: string): void {
+    if (!slug) return;
+    void this.send({ giving: slug }).then((ok) => {
+      if (!ok) setTimeout(() => void this.send({ giving: slug }), 1000).unref();
+    });
+  }
+
+  private send(
+    target: string | { business: string } | { giving: string },
+  ): Promise<boolean> {
     return fetch(this.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

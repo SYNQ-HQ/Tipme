@@ -50,8 +50,12 @@ export interface StudioFix {
 export interface StudioIssue {
   rule: StudioRuleId;
   severity: 'error';
-  /** The block (the document has no rows, so `row` is empty), and for a crowded column its index. */
-  at: { row: string; block?: string; cell?: number };
+  /**
+   * The block (the document has no rows, so `row` is empty), and for a crowded column its index.
+   * `image` is the gallery photo the issue is about (its image id), so the editor can show that
+   * photo and mark it on the preview. A page-wide issue (`row` 'style' or 'accent') names no block.
+   */
+  at: { row: string; block?: string; cell?: number; image?: string };
   message: string;
   detail?: string;
   fixes: StudioFix[];
@@ -61,6 +65,8 @@ export interface StudioIssue {
 export interface StudioNotice {
   rule: StudioRuleId;
   message: string;
+  /** The part of the page it is about, when it is one (the editor marks it on the preview). */
+  spot?: 'cover' | 'name';
 }
 
 export interface StudioCheckResult {
@@ -174,6 +180,9 @@ interface Desktop {
   bleed?: true;
 }
 
+/** Creator's photo strip: 156 px tiles at every width, Stage's numbers (ruling P3). */
+const CREATOR_STRIP_TILE = 156;
+
 // Classic's widths follow the screen (classicSlot, below).
 const DESKTOP: Record<Exclude<StudioStyleId, 'classic'>, Desktop> = {
   // Content 920, a 2-column grid with a 40 px gap; photos 3-up squares in the 440 column, gap 8.
@@ -196,6 +205,11 @@ const DESKTOP: Record<Exclude<StudioStyleId, 'classic'>, Desktop> = {
   // Content 1040: 440 px, gap 80, the right column (520), where every block sits (builder's
   // call); photos 3-up, gap 16.
   horizon: { text: 520, media: 520, list: 520, tile: 163 },
+  // Creator plan ruling P3 (addendum §7.1): content 1040, a 420 px column, gap 80, the main column
+  // (540) for every block; a gallery photo is a 156 px strip tile at every width.
+  creator: { text: 540, media: 540, list: 540, tile: CREATOR_STRIP_TILE },
+  // Ruling P3 (§7.2): below the card, blocks in one 640 column; photos 3-up, gap 8.
+  professional: { text: 640, media: 640, list: 640, tile: 208 },
 };
 
 /**
@@ -276,11 +290,13 @@ export function studioSlotWidth(
   if (kind !== 'gallery') return column;
   // One gallery photo on a phone or tablet: Clear's and Stage's strips of fixed tiles (§9.2,
   // §9.4), Journal 3-up (gap 6), Horizon and Signboard 3-up (gap 8), Tiles 2-up (gap 12, an odd
-  // last photo spanning both: the column), Linen 3fr/2fr (gap 8, the larger).
+  // last photo spanning both: the column), Linen 3fr/2fr (gap 8, the larger). Creator's strip of
+  // fixed tiles and Professional 3-up (gap 8), ruling P3.
   if (style === 'clear') return CLEAR_STRIP_TILE;
   if (style === 'stage') return STAGE_STRIP_TILE;
+  if (style === 'creator') return CREATOR_STRIP_TILE;
   if (style === 'journal') return Math.round((column - 12) / 3);
-  if (style === 'horizon' || style === 'signboard')
+  if (style === 'horizon' || style === 'signboard' || style === 'professional')
     return Math.round((column - 16) / 3);
   if (style === 'tiles') return column;
   return Math.round(((column - 8) * 3) / 5);
@@ -308,7 +324,8 @@ const number = (n: number) =>
  * Kept in step with each style's CSS (apps/web/src/components/studio-styles/<style>.css; apps/web
  * test studio-style-page holds them): Clear's phone section title is 20/26 (§9.2), Journal's
  * 22/29 (§9.3), Stage's 22/28 (§9.4), Signboard's 15/22 caps (§9.5), Sprint's 20/26 (§9.6),
- * Tiles' 15/20 (its text tile title, §9.7), Linen's 24/30 (§9.8), Horizon's 18/24 (§9.9).
+ * Tiles' 15/20 (its text tile title, §9.7), Linen's 24/30 (§9.8), Horizon's 18/24 (§9.9),
+ * Creator's 20/26 and Professional's 18/24 (addendum §7.1, §7.2; ruling P3).
  */
 export const STUDIO_HEADING_PX: Record<StudioStyleId, number> = {
   // classic.css .studio-title: 2rem at every width (apps/web test studio-classic holds it).
@@ -321,6 +338,8 @@ export const STUDIO_HEADING_PX: Record<StudioStyleId, number> = {
   tiles: 15,
   linen: 24,
   horizon: 18,
+  creator: 20,
+  professional: 18,
 };
 
 function copy(doc: StudioDocument): StudioDocument {
@@ -497,7 +516,8 @@ function sameIssue(
   return a.at.row === b.at.row && a.at.block === b.at.block;
 }
 
-function isEmpty(b: StudioBlock): boolean {
+/** A block that would show nothing (the `empty-block` rule; the editor's preview keeps its place). */
+export function isEmptyStudioBlock(b: StudioBlock): boolean {
   switch (b.kind) {
     case 'gallery':
       return b.images.length === 0;
@@ -599,7 +619,11 @@ function rawIssues(doc: StudioDocument, ctx: StudioCheckContext): Raw[] {
     if (!blurry) continue;
     out.push({
       rule: 'photo-resolution',
-      at: { row: '', block: b.id },
+      at: {
+        row: '',
+        block: b.id,
+        ...(b.kind === 'gallery' ? { image: blurry.imageId } : {}),
+      },
       message: 'A photo will look blurry',
       detail: `${b.kind === 'gallery' ? `Gallery photo ${blurry.n + 1}: ` : ''}${number(usable(ctx, blurry.imageId, blurry.shape))} pixels wide, shown at up to ${number(blurry.need)}.`,
       fixes: ['replace-photo'],
@@ -608,15 +632,23 @@ function rawIssues(doc: StudioDocument, ctx: StudioCheckContext): Raw[] {
 
   // photo-alt: every photo is described or marked decorative.
   for (const b of doc.blocks) {
+    // A gallery's first photo with no description is the one the editor shows.
+    const undescribed =
+      b.kind === 'gallery'
+        ? b.images.find((i) => !i.decorative && i.alt === '')
+        : undefined;
     const missing =
       b.kind === 'photo'
         ? !b.decorative && b.alt === ''
-        : b.kind === 'gallery' &&
-          b.images.some((i) => !i.decorative && i.alt === '');
+        : undescribed !== undefined;
     if (missing)
       out.push({
         rule: 'photo-alt',
-        at: { row: '', block: b.id },
+        at: {
+          row: '',
+          block: b.id,
+          ...(undescribed ? { image: undescribed.imageId } : {}),
+        },
         message: 'A photo has no description',
         detail:
           'Describe it for people who can’t see it, or mark it as decorative.',
@@ -626,7 +658,7 @@ function rawIssues(doc: StudioDocument, ctx: StudioCheckContext): Raw[] {
 
   // empty-block
   for (const b of doc.blocks)
-    if (isEmpty(b))
+    if (isEmptyStudioBlock(b))
       out.push({
         rule: 'empty-block',
         at: { row: '', block: b.id },
@@ -711,6 +743,7 @@ function notices(doc: StudioDocument, ctx: StudioCheckContext): StudioNotice[] {
     out.push({
       rule: 'cover-photo',
       message: `${style.name} looks best with a cover photo. Add one in Settings.`,
+      spot: 'cover',
     });
 
   if (style.displayFont) {
@@ -719,6 +752,7 @@ function notices(doc: StudioDocument, ctx: StudioCheckContext): StudioNotice[] {
       out.push({
         rule: 'name-fallback',
         message: `Your name has a letter ${face.name} can't draw, so it's set in Inter.`,
+        spot: 'name',
       });
   }
 

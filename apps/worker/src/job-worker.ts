@@ -7,7 +7,9 @@ import {
   WITHDRAWAL_FREEZE_OPENED_EVENT,
   WITHDRAWALS_SWITCH_EVENT,
   liveChannel,
+  proChanged,
   traceCarrierSchema,
+  type LiveMessage,
 } from '@tipme/contracts';
 import {
   createErrorReporter,
@@ -64,6 +66,7 @@ import {
   registerRealSeriousActions,
   businessLiveAudience,
   featureOn,
+  givingSlugOf,
   onFeatureSwitchReadError,
   seedFeatureSwitches,
   withdrawalSignalDue,
@@ -92,7 +95,14 @@ import {
 import {
   handlePaymentReserve,
   warnIfNoAlertRoute,
+  webhookAlert,
 } from './handlers/payment-reserve.js';
+import {
+  ensureFeeWaiversSchedule,
+  FEE_WAIVERS_JOB,
+  FEE_WAIVERS_LOCK_TTL_MS,
+  handleFeeWaivers,
+} from './handlers/fee-waivers.js';
 import { handlePlatformRefusal } from './handlers/platform-refusal.js';
 import {
   ensureSplitCheckSchedule,
@@ -120,21 +130,28 @@ import { mailHealthAlerter } from './handlers/mail-failover.js';
 import { startOutboxRelay } from './outbox-relay-loop.js';
 import { createWorkerLivePublisher } from './live-publisher.js';
 import {
+  announcementSignals,
+  expiredTipSignals,
   jobSignalsFor,
+  reconcileIssueSignals,
   requestGate,
+  signalProvidersAfter,
   whenRequestMoved,
   PAYOUT_SETUP_JOB_NAME,
   WEEKLY_REPORTS_JOB_NAME,
   businessTipSignals,
 } from './live-signals.js';
 import { handleWithdrawalsSwitchChanged } from './handlers/withdrawals-switch.js';
+import { handleGivingWeekly } from './handlers/giving-weekly.js';
+import { handleGivingRetention } from './handlers/giving-retention.js';
+import { handleGivingGifts } from './handlers/giving-gifts.js';
 import { handleUsernameTakeBacks } from './handlers/username-take-backs.js';
 import {
   ANNOUNCEMENTS_TICK_MS,
   handleAnnouncements,
 } from './handlers/announcements.js';
 import { handleProExpire, handleProReminders } from './handlers/pro.js';
-import { workerRevalidator } from './revalidate.js';
+import { workerGivingRevalidator, workerRevalidator } from './revalidate.js';
 import { databaseFailureFields, jobFailure } from './job-retry.js';
 import { runUnlessRunning } from './run-lock.js';
 import { shareTransferKinds } from './share-transfer-kinds.js';
@@ -339,6 +356,25 @@ export interface ProCollectionPaid {
   profileId: string | null;
   handleLower: string | null;
   planChanged: boolean;
+  /** Set for a Giving organisation's purchase (Giving Pro, card only). */
+  organisationId?: string | null;
+}
+
+/** A purchase a read-back moved out of the open states, whatever the outcome (`pro.changed`). */
+export interface ProPurchaseSettled {
+  profileId: string | null;
+}
+
+/**
+ * One `pro.changed` per settled purchase, to the buyer's page (addendum §3.7). A business's
+ * purchase (Business Pro) has no page, so no Settings slip follows it (ruling L-R15).
+ */
+export function proSettledSignals(
+  settled: readonly ProPurchaseSettled[],
+): LiveMessage[] {
+  return settled.flatMap((s) =>
+    s.profileId === null ? [] : [proChanged(s.profileId)],
+  );
 }
 
 /**
@@ -352,18 +388,31 @@ export async function readBackProCollections<A>(
   readBack: (
     providerName: string,
     provider: A,
-  ) => Promise<{ checked: number; failed: number; paid: ProCollectionPaid[] }>,
-): Promise<{ checked: number; failed: number; paid: ProCollectionPaid[] }> {
+  ) => Promise<{
+    checked: number;
+    failed: number;
+    paid: ProCollectionPaid[];
+    // Required: an adapter that stopped returning it would stop pro.changed with no type error.
+    settled: ProPurchaseSettled[];
+  }>,
+): Promise<{
+  checked: number;
+  failed: number;
+  paid: ProCollectionPaid[];
+  settled: ProPurchaseSettled[];
+}> {
   const totals = {
     checked: 0,
     failed: 0,
     paid: [] as ProCollectionPaid[],
+    settled: [] as ProPurchaseSettled[],
   };
   for (const [providerName, provider] of providers) {
     const result = await readBack(providerName, provider);
     totals.checked += result.checked;
     totals.failed += result.failed;
     totals.paid.push(...result.paid);
+    totals.settled.push(...result.settled);
   }
   return totals;
 }
@@ -554,6 +603,9 @@ export async function startJobWorker(
   const takeBackRevalidate = workerRevalidator(config, {
     log: (entry) => logger.warn(entry),
   });
+  const givingRevalidate = workerGivingRevalidator(config, {
+    log: (entry) => logger.warn(entry),
+  });
   const reporter = createErrorReporter({
     dsn: config.SENTRY_DSN,
     service: 'worker',
@@ -598,9 +650,29 @@ export async function startJobWorker(
   const providerForExpiry = (name: string | null) =>
     name ? providerFor(name) : defaultProvider;
   const parkedProviders = parkedPayoutProviders(paymentProviders);
-  /** A page whose plan changed: refresh it and tell open screens. */
-  const announce = (pages: readonly ProCollectionPaid[]) => {
+  /**
+   * After a read-back's commits: each settled purchase's open Settings re-read it (`pro.changed`,
+   * addendum §3.7), and a page whose plan changed is refreshed and told (`profile.changed`).
+   */
+  const announce = (
+    pages: readonly ProCollectionPaid[],
+    settled: readonly ProPurchaseSettled[],
+  ) => {
+    const buyers = proSettledSignals(settled);
+    if (buyers.length > 0) void publishLive(buyers);
     for (const page of pages.filter((p) => p.planChanged)) {
+      // Giving Pro started again (Task 14): a renewal restored what the lapse archived, so the
+      // organisation's cached giving page is told. No live signal for one (ruling G-R26).
+      if (page.organisationId) {
+        const organisationId = page.organisationId;
+        if (givingRevalidate)
+          void givingSlugOf(database.db, organisationId)
+            .then((slug) => (slug ? givingRevalidate(slug) : undefined))
+            .catch(() =>
+              logger.warn({ event: 'giving.revalidate_lookup_failed' }),
+            );
+        continue;
+      }
       // A business's month (Business Pro) changes no page; its signals come with Phase B.
       if (page.profileId === null) continue;
       void publishLive([
@@ -650,7 +722,7 @@ export async function startJobWorker(
         now,
       });
       totals.failed += refunds.failed;
-      announce(result.paid);
+      announce(result.paid, result.settled);
     }
     // Pro paid from the balance (plan Task 8): read back at every adapter, never re-sent.
     const collected = await readBackProCollections(
@@ -667,7 +739,7 @@ export async function startJobWorker(
     totals.checked += collected.checked;
     totals.paid += collected.paid.length;
     totals.failed += collected.failed;
-    announce(collected.paid);
+    announce(collected.paid, collected.settled);
     return totals;
   };
   const schedule = ensureSchedule({
@@ -789,6 +861,8 @@ export async function startJobWorker(
   // flagged once a day.
   const splitCheckProviders = workerPayoutProviderSet(paymentProviders);
   const splitCheckSchedule = ensureSplitCheckSchedule({ queue, logger });
+  // Fee waivers (W13, W14): account notices, the staff day-before issue and the pause alert.
+  const feeWaiversSchedule = ensureFeeWaiversSchedule({ queue, logger });
   const collectTransfersSchedule = ensureSchedule({
     queue,
     id: COLLECT_TRANSFERS_JOB,
@@ -875,6 +949,15 @@ export async function startJobWorker(
             // Paid Pro (ADR-0015): open purchases on TipMe's own account, read back from the same
             // provider that made them. A page whose plan changed is revalidated and signalled.
             const pro = await reconcileProEverywhere(now);
+            // TipMe Giving (Task 18): open pretend gifts, read back (no schedule of its own).
+            const gifts = await handleGivingGifts({
+              db: database.db,
+              mock: mockProvider,
+              sealing,
+              now,
+              minAgeMs: config.RECONCILE_MIN_AGE_MS,
+              givingOn: await featureOn(database.db, 'giving'),
+            });
             // Option B: business shares between partner accounts, each leg once and read back.
             // Shares move with the `business` and `business_shares` switches (admin); a chargeback's
             // fee return always moves (owner, 14 Nov 2026: TipMe always bears its fee), and so does
@@ -905,9 +988,18 @@ export async function startJobWorker(
               provider: providerForExpiry,
               now,
             });
+            // Each cancelled tip's open receipt re-reads (after the commit; not awaited).
+            void publishLive(expiredTipSignals(expiry.expiredTipIds));
             // Then the admin inbox: open issues for what still needs a person, close cleared ones.
             const detected = await runIssueDetectors(database.db, now);
             const cleared = await autoResolveIssues(database.db, now);
+            // Staff with issues.view re-read their inbox; not awaited, a lost signal waits for a refresh.
+            void publishLive(
+              reconcileIssueSignals({
+                opened: detected.opened,
+                resolved: cleared.resolved,
+              }),
+            );
             logger.info({
               event: 'reconcile.completed',
               issues_opened: detected.opened,
@@ -929,6 +1021,10 @@ export async function startJobWorker(
               pro_checked: pro.checked,
               pro_paid: pro.paid,
               pro_errors: pro.failed,
+              gifts_checked: gifts.checked,
+              gifts_successful: gifts.successful,
+              gifts_failed: gifts.failed,
+              gifts_errors: gifts.errors,
               shares_checked: shares.checked,
               shares_errors: shares.failed,
             });
@@ -958,6 +1054,14 @@ export async function startJobWorker(
             void publishLive(
               jobSignalsFor(WEEKLY_REPORTS_JOB, 'reported', { profileIds }),
             );
+            // TipMe Giving (Task 15): Giving Pro organisations' weekly summaries, on this same run.
+            await handleGivingWeekly({
+              db: database.db,
+              sealing,
+              now: () => new Date(),
+              givingOn: await featureOn(database.db, 'giving'),
+              log: (entry) => logger.info({ ...entry, ...fields }),
+            });
             processed.add(1, { outcome: 'reported' });
             return 'reported';
           }
@@ -1011,6 +1115,7 @@ export async function startJobWorker(
               log: (entry) => logger.info({ ...entry, ...fields }),
             });
             processed.add(1, { outcome });
+            void publishLive(announcementSignals(outcome));
             return outcome;
           }
           if (job.name === PRO_EXPIRE_JOB) {
@@ -1019,7 +1124,9 @@ export async function startJobWorker(
               sealing,
               now: () => new Date(),
               revalidate: takeBackRevalidate,
+              revalidateGiving: givingRevalidate,
               publishLive,
+              givingOn: await featureOn(database.db, 'giving'),
               log: (entry) => logger.info({ ...entry, ...fields }),
             });
             processed.add(1, { outcome });
@@ -1050,6 +1157,7 @@ export async function startJobWorker(
               db: database.db,
               sealing,
               autoRenewOn: await featureOn(database.db, 'pro_auto_renew'),
+              givingOn: await featureOn(database.db, 'giving'),
               now: () => new Date(),
               log: (entry) => logger.info({ ...entry, ...fields }),
             });
@@ -1077,6 +1185,13 @@ export async function startJobWorker(
             // Page reports are kept 180 days (PR-013), purged on the same daily run.
             const reportsPurged = await purgeProfileReports(database.db, {
               now,
+            });
+            // Unshared receipt emails past 180 days (Giving §8). No switch read: expired personal
+            // data goes even while `giving` is off.
+            await handleGivingRetention({
+              db: database.db,
+              now: () => now,
+              log: (entry) => logger.info(entry),
             });
             logger.info({
               event: 'analytics.daily.completed',
@@ -1198,6 +1313,38 @@ export async function startJobWorker(
             });
             processed.add(1, { outcome: 'split_check' });
             return 'checked';
+          }
+          if (job.name === FEE_WAIVERS_JOB) {
+            const result = await runUnlessRunning(
+              markers,
+              {
+                key: `${config.QUEUE_PREFIX}:lock:${FEE_WAIVERS_JOB}`,
+                ttlMs: FEE_WAIVERS_LOCK_TTL_MS,
+              },
+              () =>
+                handleFeeWaivers({
+                  db: database.db,
+                  activeProvider: config.PAYMENT_PROVIDER,
+                  alert: webhookAlert({
+                    url: config.ALERT_WEBHOOK_URL,
+                    log: (entry) => logger.warn({ ...entry, ...fields }),
+                    unroutedEvent: 'fee_waivers.alert_unrouted',
+                  }),
+                  log: (entry) => logger.warn({ ...entry, ...fields }),
+                }),
+            );
+            if (!result.ran) {
+              logger.info({ event: 'fee_waivers.skipped_running', ...fields });
+              processed.add(1, { outcome: 'fee_waivers_skipped' });
+              return 'skipped';
+            }
+            logger.info({
+              event: 'fee_waivers.ran',
+              ...result.value,
+              ...fields,
+            });
+            processed.add(1, { outcome: 'fee_waivers' });
+            return result.value.paused;
           }
           if (job.name === COLLECT_RECON_JOB) {
             if (!collectRecon) return 'skipped';
@@ -1460,12 +1607,15 @@ export async function startJobWorker(
       prefix: config.QUEUE_PREFIX,
     }),
     settings: healthSettings,
-    onChange: mailHealthAlerter({
-      url: config.ALERT_WEBHOOK_URL,
-      labels: MAIL_PROVIDER_LABELS,
-      group: failoverGroup,
-      log: (entry) => logger.warn(entry),
-    }),
+    onChange: signalProvidersAfter(
+      mailHealthAlerter({
+        url: config.ALERT_WEBHOOK_URL,
+        labels: MAIL_PROVIDER_LABELS,
+        group: failoverGroup,
+        log: (entry) => logger.warn(entry),
+      }),
+      publishLive,
+    ),
     log: (entry) => logger.warn(entry),
   });
   // Whether staff fixed the provider in ops, read at most every 5 seconds like the active one.
@@ -1554,6 +1704,7 @@ export async function startJobWorker(
         await reserveSchedule.stop();
       await collectTransfersSchedule.stop();
       await splitCheckSchedule.stop();
+      await feeWaiversSchedule.stop();
       await collectReconSchedule?.stop();
       await rehearsalSchedule?.stop();
       await approvalsSchedule.stop();

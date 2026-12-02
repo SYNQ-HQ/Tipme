@@ -13,11 +13,16 @@ import { RecipientIdentity } from '@/components/profile/recipient-card';
 import { ReportPage } from '@/components/report-page';
 import { renderStyled } from '@/components/studio-styles/style-page';
 import {
+  PREVIEW_GO,
+  PREVIEW_MARKS,
   PREVIEW_READY,
   PREVIEW_SHOW,
   isPreviewMessage,
+  shownMessage,
   type PreviewPayload,
+  type PreviewSpot,
 } from './preview-message';
+import { SpotMarks } from './spot-marks';
 
 /** The Lagos date, as the server reads a draft's events. */
 const lagosToday = () =>
@@ -35,13 +40,25 @@ const lagosToday = () =>
  */
 export function PreviewFrame() {
   const [payload, setPayload] = useState<PreviewPayload | null>(null);
+  // The design check's spots and the last "Show me" (design 2026-12-01-studio-check-spots).
+  const [marks, setMarks] = useState<{
+    spots: PreviewSpot[];
+    scale: number;
+  }>({ spots: [], scale: 1 });
+  const [go, setGo] = useState<{ spot: PreviewSpot; round: number } | null>(
+    null,
+  );
   useEffect(() => {
     const origin = window.location.origin;
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== origin || event.source !== window.parent) return;
-      if (!isPreviewMessage(event.data) || event.data.type !== PREVIEW_SHOW)
-        return;
-      setPayload(event.data.payload);
+      if (!isPreviewMessage(event.data)) return;
+      const data = event.data;
+      if (data.type === PREVIEW_SHOW) setPayload(data.payload);
+      else if (data.type === PREVIEW_MARKS)
+        setMarks({ spots: data.spots, scale: data.scale });
+      else if (data.type === PREVIEW_GO)
+        setGo((last) => ({ spot: data.spot, round: (last?.round ?? 0) + 1 }));
     };
     window.addEventListener('message', onMessage);
     // Opened on its own (no editor around it), it posts to itself and shows nothing.
@@ -63,6 +80,8 @@ export function PreviewFrame() {
       coverColour: null,
     });
   const styled = renderStyled({
+    // Blocks and gallery photos tagged for the marks, and empty blocks kept in place.
+    spots: true,
     studio: {
       document,
       images,
@@ -103,6 +122,19 @@ export function PreviewFrame() {
           {styled}
         </main>
       )}
+      <SpotMarks
+        spots={marks.spots}
+        scale={marks.scale}
+        go={go}
+        version={payload}
+        // The editor's panel says what happened (and the editor stops re-sending the press).
+        onShown={(spot, found) =>
+          window.parent.postMessage(
+            shownMessage(spot, found),
+            window.location.origin,
+          )
+        }
+      />
     </div>
   );
 }

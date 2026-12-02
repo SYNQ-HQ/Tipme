@@ -108,3 +108,20 @@ test('a refused publish carries the server’s design check issues', async () =>
   assert.equal(result.code, 'STUDIO_DESIGN_CHECK_FAILED');
   assert.deepEqual(result.issues, issues);
 });
+
+// A framed cover upload's answer says the frames were used (addendum 28 Nov 2026, A3): the web
+// reads `meta.framed` to know whether to send the band again.
+test('an answer keeps its meta; one without has none', async () => {
+  answers([200, { data: { n: 1 }, meta: { framed: true } }]);
+  assert.deepEqual(await apiFetch('/v1/me/cover', { method: 'PUT' }), {
+    ok: true,
+    status: 200,
+    data: { n: 1 },
+    meta: { framed: true },
+  });
+  answers([200, { data: { n: 1 }, meta: 'framed' }]);
+  assert.equal(
+    'meta' in (await apiFetch('/v1/me/cover', { method: 'PUT' })),
+    false,
+  );
+});

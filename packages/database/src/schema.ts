@@ -1,5 +1,9 @@
 import {
   BUSINESS_NOTE_TAGS,
+  GIVING_AUDIT_ACTIONS,
+  GIVING_ICONS,
+  GIVING_ORG_TYPES,
+  GIVING_ROLES,
   BUSINESS_NOTIFICATION_KINDS,
   ISSUE_KINDS,
   ISSUE_OUTCOMES,
@@ -16,6 +20,9 @@ import {
   ATTEMPT_STATUSES,
   COLLECT_TRANSFER_STATUSES,
   DISPUTE_STATUSES,
+  FEE_WAIVER_FEES,
+  FEE_WAIVER_KINDS,
+  FEE_WAIVER_PAYERS,
   PAYOUT_STATUSES,
   SHARE_OPTIONS_BPS,
   TIP_STATUSES,
@@ -29,6 +36,7 @@ import {
   char,
   check,
   customType,
+  foreignKey,
   date,
   doublePrecision,
   index,
@@ -880,7 +888,8 @@ export const notifications = pgTable(
       'notifications_kind',
       // You collect (ADR-0016, proposed): a reminder to add bank details, the details verified, and
       // a dispute holding part of the balance.
-      sql`kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_verified', 'collect_name_recheck', 'dispute_hold', ${sql.raw(BUSINESS_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))})`,
+      // Fee waivers (spec 2026-11-23, W13): TipMe started or stopped paying an account's fees.
+      sql`kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_verified', 'collect_name_recheck', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', ${sql.raw(BUSINESS_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))})`,
     ),
     // One notification per invitation, however often B3's write is retried.
     uniqueIndex('notifications_invitation_once')
@@ -1210,10 +1219,13 @@ export const tipQuotes = pgTable(
     // You collect (ADR-0016, proposed): the recipient's collection mode when this quote was made.
     // Every later step reads this, never the profile's current mode. Every quote before is `direct`.
     collectionMode: text('collection_mode').notNull().default('direct'),
+    // Fee waivers (W7): the rule under which TipMe covered this quote's fee, fixed when quoted and
+    // never re-read. Null for every other quote, a fee-free credit's included.
+    feeWaiverId: uuid('fee_waiver_id').references(() => feeWaivers.id),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     createdAt: createdAt(),
   },
-  () => [
+  (table) => [
     currencyCheck('tip_quotes'),
     check(
       'tip_quotes_collection_mode',
@@ -1228,6 +1240,10 @@ export const tipQuotes = pgTable(
       sql`tip_minor > 0 AND platform_fee_minor >= 0 AND provider_fee_minor >= 0 AND recipient_net_minor > 0`,
     ),
     check('tip_quotes_payer_total', sql`payer_total_minor = tip_minor`),
+    // The pages a waiver covered, for its ended notice (R22): waived quotes only.
+    index('tip_quotes_fee_waiver')
+      .on(table.feeWaiverId, table.profileId)
+      .where(sql`fee_waiver_id IS NOT NULL`),
     check(
       'tip_quotes_net',
       sql`recipient_net_minor = tip_minor - platform_fee_minor - provider_fee_minor`,
@@ -1452,14 +1468,28 @@ export const payouts = pgTable(
     // group, numbered from 1 in drain order. Both NULL for a request one provider paid alone.
     withdrawalGroupId: uuid('withdrawal_group_id'),
     groupPart: smallint('group_part'),
+    // Fee waivers (W8): the rule that made TipMe pay this request's fee, on every part, and the fee
+    // the account would otherwise have paid, only on the part that carries it (else 0).
+    feeWaiverId: uuid('fee_waiver_id').references(() => feeWaivers.id),
+    waivedFeeMinor: bigint('waived_fee_minor', { mode: 'bigint' })
+      .notNull()
+      .default(sql`0`),
     createdAt: createdAt(),
   },
   (table) => [
     currencyCheck('payouts'),
     check(
+      'payouts_waived_fee',
+      sql`waived_fee_minor >= 0 AND (waived_fee_minor = 0 OR fee_waiver_id IS NOT NULL)`,
+    ),
+    check(
       'payouts_group_part',
       sql`(withdrawal_group_id IS NULL) = (group_part IS NULL)`,
     ),
+    // The accounts a waiver covered, for its ended notice (R22): waived payouts only.
+    index('payouts_fee_waiver')
+      .on(table.feeWaiverId)
+      .where(sql`fee_waiver_id IS NOT NULL`),
     // A request's parts, found from any one of them (P13).
     index('payouts_withdrawal_group')
       .on(table.withdrawalGroupId)
@@ -2266,6 +2296,12 @@ export const profileCovers = pgTable(
     version: integer('version').notNull(),
     bytes: bytea('bytes'),
     objectKey: text('object_key'),
+    /**
+     * Whether this cover's tall crops were cut from the original at the region the person framed
+     * "On phones" (addendum 28 Nov 2026, A4), rather than the automatic middle of the band. Read
+     * by the Studio's framing nudge (`MyStudio.coverFraming`); a presentation fact only.
+     */
+    phoneFramed: boolean('phone_framed').notNull().default(false),
     createdAt: createdAt(),
   },
   () => [
@@ -2283,8 +2319,8 @@ export const profileCovers = pgTable(
  * always where the cover itself is. `version` is the cover's: a row for another version is never
  * served. A cover uploaded before these existed has none, so the read model reports none.
  *
- * `shape` is `wide` for those copies, or `tall` for the 4:5 crop the phone hero of Stage and
- * Horizon shows (`COVER_TALL_WIDTHS`, 480 and 720). The two width lists never overlap, and the
+ * `shape` is `wide` for those copies, or `tall` for the 4:5 crop the phone hero of the photo-led
+ * styles shows (`COVER_TALL_WIDTHS`, 480, 720 and 960). The two width lists never overlap, and the
  * check holds each shape to its own: an API from before `shape` reads and writes by width alone
  * (its rows default to `wide`), so during a blue/green overlap it never mistakes a crop for a copy.
  */
@@ -2309,7 +2345,7 @@ export const profileCoverRenditions = pgTable(
     ),
     check(
       'profile_cover_renditions_width',
-      sql`(shape = 'wide' AND width IN (640, 1080, 1600)) OR (shape = 'tall' AND width IN (480, 720))`,
+      sql`(shape = 'wide' AND width IN (640, 1080, 1600)) OR (shape = 'tall' AND width IN (480, 720, 960))`,
     ),
   ],
 );
@@ -2664,7 +2700,8 @@ const quotedList = (values: readonly string[]) =>
 /** A business account: verified by TipMe staff before its codes go live. */
 /** Business Pro (plan Task A1): a business's plan, and which Pro a price is for. */
 export const BUSINESS_PLANS = ['free', 'pro'] as const;
-export const PRO_PRICE_PLANS = ['personal', 'business'] as const;
+// TipMe Giving (Task 13): Giving Pro's own price, a staff setting with no default (O3).
+export const PRO_PRICE_PLANS = ['personal', 'business', 'giving'] as const;
 
 export const businesses = pgTable(
   'businesses',
@@ -3434,14 +3471,18 @@ export const proPrices = pgTable(
     setBy: uuid('set_by').references(() => users.id),
     approvedBy: uuid('approved_by').references(() => users.id),
     reason: text('reason').notNull(),
-    // Which Pro this price is for: a person's page or a business (Business Pro, plan Task A1).
+    // Which Pro this price is for: a person's page, a business (Business Pro, plan Task A1) or a
+    // Giving organisation (TipMe Giving, Task 13).
     plan: text('plan').notNull().default('personal'),
     createdAt: createdAt(),
   },
   (table) => [
     index('pro_prices_effective_from').on(table.effectiveFrom),
     index('pro_prices_plan_effective_from').on(table.plan, table.effectiveFrom),
-    check('pro_prices_plan', sql`${table.plan} IN ('personal', 'business')`),
+    check(
+      'pro_prices_plan',
+      sql`${table.plan} IN ('personal', 'business', 'giving')`,
+    ),
     check('pro_prices_amount_positive', sql`${table.amountMinor} > 0`),
     check('pro_prices_currency_ngn', sql`${table.currency} = 'NGN'`),
     check('pro_prices_reason', sql`char_length(${table.reason}) > 0`),
@@ -3483,6 +3524,166 @@ export const planFeeRates = pgTable(
   ],
 );
 
+const sqlList = (values: readonly string[]) =>
+  sql.raw(values.map((v) => `'${v}'`).join(', '));
+
+/**
+ * Fee waivers (spec 2026-11-23 §4): who pays the tip fee or the withdrawal fee, for a whole kind of
+ * account or for one account, from `starts_at` until an optional `ends_at`. Append-only, like
+ * `plan_fee_rates`: a key (scope, kind, account, fee) changes by a newer row, and its rule at a
+ * moment is the latest row that has started, or none if that row has ended (W2, `currentRuleOfKey`).
+ * An account rule names a page for `individual` and a business for `business`; `giving` is
+ * kind-wide only until Giving has organisations (W1).
+ */
+export const feeWaivers = pgTable(
+  'fee_waivers',
+  {
+    id: uuid('id').primaryKey(),
+    scope: text('scope').notNull(),
+    kind: text('kind').notNull(),
+    profileId: uuid('profile_id').references(() => profiles.id),
+    businessId: uuid('business_id').references(() => businesses.id),
+    fee: text('fee').notNull(),
+    payer: text('payer').notNull(),
+    startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+    endsAt: timestamp('ends_at', { withTimezone: true }),
+    reason: text('reason').notNull(),
+    setBy: uuid('set_by').references(() => users.id),
+    approvedBy: uuid('approved_by').references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check('fee_waivers_scope', sql`${table.scope} IN ('kind', 'account')`),
+    check(
+      'fee_waivers_kind',
+      sql`${table.kind} IN (${sqlList(FEE_WAIVER_KINDS)})`,
+    ),
+    check(
+      'fee_waivers_fee',
+      sql`${table.fee} IN (${sqlList(FEE_WAIVER_FEES)})`,
+    ),
+    check(
+      'fee_waivers_payer',
+      sql`${table.payer} IN (${sqlList(FEE_WAIVER_PAYERS)})`,
+    ),
+    check(
+      'fee_waivers_account',
+      sql`(${table.scope} = 'kind' AND ${table.profileId} IS NULL AND ${table.businessId} IS NULL)
+        OR (${table.scope} = 'account' AND ${table.kind} = 'individual' AND ${table.profileId} IS NOT NULL AND ${table.businessId} IS NULL)
+        OR (${table.scope} = 'account' AND ${table.kind} = 'business' AND ${table.businessId} IS NOT NULL AND ${table.profileId} IS NULL)`,
+    ),
+    check(
+      'fee_waivers_inherit',
+      sql`${table.payer} <> 'inherit' OR ${table.scope} = 'account'`,
+    ),
+    check(
+      'fee_waivers_business_tip',
+      sql`NOT (${table.kind} = 'business' AND ${table.fee} = 'tip')`,
+    ),
+    check(
+      'fee_waivers_window',
+      sql`${table.endsAt} IS NULL OR ${table.endsAt} > ${table.startsAt}`,
+    ),
+    check('fee_waivers_reason', sql`char_length(${table.reason}) > 0`),
+    index('fee_waivers_kind_key')
+      .on(table.kind, table.fee, table.startsAt.desc())
+      .where(sql`scope = 'kind'`),
+    index('fee_waivers_profile_key')
+      .on(table.profileId, table.fee, table.startsAt.desc())
+      .where(sql`profile_id IS NOT NULL`),
+    index('fee_waivers_business_key')
+      .on(table.businessId, table.fee, table.startsAt.desc())
+      .where(sql`business_id IS NOT NULL`),
+  ],
+);
+
+/**
+ * The account notices a fee waiver has had (W13), each once: `started` when TipMe began paying,
+ * `ended` when it stopped. The staff day-before notice is an issue with its own dedupe key (R6).
+ */
+export const feeWaiverNotices = pgTable(
+  'fee_waiver_notices',
+  {
+    ruleId: uuid('rule_id')
+      .notNull()
+      .references(() => feeWaivers.id),
+    kind: text('kind').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.ruleId, table.kind] }),
+    check(
+      'fee_waiver_notices_kind',
+      sql`${table.kind} IN ('started', 'ended')`,
+    ),
+  ],
+);
+
+/**
+ * A kind-wide waiver's ended notice, per account that used its cover (ruling R22: at least one tip or
+ * withdrawal waived under it), each once. `fee_waiver_notices (rule_id, 'ended')` on the kind rule
+ * then records that every such account has been seen to.
+ */
+export const feeWaiverAccountNotices = pgTable(
+  'fee_waiver_account_notices',
+  {
+    id: uuid('id').primaryKey(),
+    ruleId: uuid('rule_id')
+      .notNull()
+      .references(() => feeWaivers.id),
+    profileId: uuid('profile_id').references(() => profiles.id),
+    businessId: uuid('business_id').references(() => businesses.id),
+    kind: text('kind').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex('fee_waiver_account_notices_profile')
+      .on(table.ruleId, table.kind, table.profileId)
+      .where(sql`profile_id IS NOT NULL`),
+    uniqueIndex('fee_waiver_account_notices_business')
+      .on(table.ruleId, table.kind, table.businessId)
+      .where(sql`business_id IS NOT NULL`),
+    check('fee_waiver_account_notices_kind', sql`${table.kind} IN ('ended')`),
+    check(
+      'fee_waiver_account_notices_account',
+      sql`(profile_id IS NULL) <> (business_id IS NULL)`,
+    ),
+  ],
+);
+
+/**
+ * What a card payment costs TipMe (owner, 26 Nov 2026), append-only like `plan_fee_rates`: the
+ * card fee rate in basis points, the fixed 3D Secure cost and a safety margin, both in kobo. Card is
+ * offered on a tip only when TipMe's share covers them. The cost in force is the latest row whose
+ * `effective_from` has passed; with no row the coded defaults apply (DEFAULT_CARD_COST). No seed.
+ */
+export const cardCostSettings = pgTable(
+  'card_cost_settings',
+  {
+    id: uuid('id').primaryKey(),
+    rateBps: integer('rate_bps').notNull(),
+    fixedMinor: minor('fixed_minor').notNull(),
+    marginMinor: minor('margin_minor').notNull(),
+    effectiveFrom: timestamp('effective_from', {
+      withTimezone: true,
+    }).notNull(),
+    setBy: uuid('set_by').references(() => users.id),
+    approvedBy: uuid('approved_by').references(() => users.id),
+    reason: text('reason').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('card_cost_settings_effective_from').on(table.effectiveFrom),
+    check(
+      'card_cost_settings_rate_bps',
+      sql`${table.rateBps} BETWEEN 0 AND 10000`,
+    ),
+    check('card_cost_settings_fixed_minor', sql`${table.fixedMinor} >= 0`),
+    check('card_cost_settings_margin_minor', sql`${table.marginMinor} >= 0`),
+    check('card_cost_settings_reason', sql`char_length(${table.reason}) > 0`),
+  ],
+);
+
 export const PRO_PERIOD_STATUSES = [
   'SCHEDULED',
   'ACTIVE',
@@ -3505,9 +3706,13 @@ export const proPeriods = pgTable(
   'pro_periods',
   {
     id: uuid('id').primaryKey(),
-    // A page's month or a business's month (Business Pro): exactly one (`pro_periods_owner`).
+    // A page's month, a business's month (Business Pro) or a Giving organisation's (Giving Pro,
+    // Task 13): exactly one (`pro_periods_owner`).
     profileId: uuid('profile_id').references(() => profiles.id),
     businessId: uuid('business_id').references(() => businesses.id),
+    organisationId: uuid('organisation_id').references(
+      () => givingOrganisations.id,
+    ),
     // Null only for periods made in tests; every paid month has its purchase.
     purchaseId: uuid('purchase_id').unique(),
     startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
@@ -3528,9 +3733,16 @@ export const proPeriods = pgTable(
     uniqueIndex('pro_periods_business_one_scheduled')
       .on(table.businessId)
       .where(sql`${table.status} = 'SCHEDULED'`),
+    unique('pro_periods_organisation_start').on(
+      table.organisationId,
+      table.startsAt,
+    ),
+    uniqueIndex('pro_periods_organisation_one_scheduled')
+      .on(table.organisationId)
+      .where(sql`${table.status} = 'SCHEDULED'`),
     check(
       'pro_periods_owner',
-      sql`(${table.profileId} IS NULL) <> (${table.businessId} IS NULL)`,
+      sql`num_nonnulls(${table.profileId}, ${table.businessId}, ${table.organisationId}) = 1`,
     ),
     index('pro_periods_due').on(table.status, table.endsAt),
     check(
@@ -3560,10 +3772,15 @@ export const proPurchases = pgTable(
   'pro_purchases',
   {
     id: uuid('id').primaryKey(),
-    // A page's purchase or a business's (Business Pro): exactly one (`pro_purchases_owner`).
+    // A page's purchase, a business's (Business Pro) or a Giving organisation's (Giving Pro,
+    // Task 13): exactly one (`pro_purchases_owner`).
     profileId: uuid('profile_id').references(() => profiles.id),
     businessId: uuid('business_id').references(() => businesses.id),
-    // A business purchase: the owner who paid (receipts go to them). Null for a page's own.
+    organisationId: uuid('organisation_id').references(
+      () => givingOrganisations.id,
+    ),
+    // A business's or organisation's purchase: the owner who paid (receipts go to them). Null for
+    // a page's own.
     boughtBy: uuid('bought_by').references(() => users.id),
     method: text('method').notNull(),
     priceId: uuid('price_id')
@@ -3613,13 +3830,20 @@ export const proPurchases = pgTable(
     uniqueIndex('pro_purchases_business_one_open')
       .on(table.businessId)
       .where(sql`${table.status} IN ('PENDING', 'COLLECTING', 'UNKNOWN')`),
+    unique('pro_purchases_organisation_idempotency').on(
+      table.organisationId,
+      table.idempotencyKey,
+    ),
+    uniqueIndex('pro_purchases_organisation_one_open')
+      .on(table.organisationId)
+      .where(sql`${table.status} IN ('PENDING', 'COLLECTING', 'UNKNOWN')`),
     check(
       'pro_purchases_owner',
-      sql`(${table.profileId} IS NULL) <> (${table.businessId} IS NULL)`,
+      sql`num_nonnulls(${table.profileId}, ${table.businessId}, ${table.organisationId}) = 1`,
     ),
     check(
       'pro_purchases_bought_by',
-      sql`(${table.businessId} IS NULL) = (${table.boughtBy} IS NULL)`,
+      sql`(${table.businessId} IS NULL AND ${table.organisationId} IS NULL) = (${table.boughtBy} IS NULL)`,
     ),
     uniqueIndex('pro_purchases_provider_reference')
       .on(table.provider, table.providerReference)
@@ -4622,5 +4846,579 @@ export const providerSplitChecks = pgTable(
       table.businessId,
       table.checkedAt.desc(),
     ),
+  ],
+);
+
+// ---- TipMe Giving (phase 1; spec 2026-11-23-tipme-giving-design.md) ----
+
+/** Organisation slugs are the Business charset, 3-40; branch and category slugs are 1-30 (G-R4, provisional). */
+const GIVING_ORG_SLUG_RE = `'^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$'`;
+const GIVING_SLUG_RE = BUSINESS_SLUG_RE(30);
+export const GIVING_VERIFICATION_ROW_STATES = [
+  'draft',
+  'submitted',
+  'more_needed',
+  'approved',
+] as const;
+
+/** A church, mosque or charity that receives gifts. Verified by TipMe staff before its page goes live. */
+export const givingOrganisations = pgTable(
+  'giving_organisations',
+  {
+    id: uuid('id').primaryKey(),
+    // Locked once verified: printed codes are never reprinted.
+    slug: text('slug').notNull().unique(),
+    name: text('name').notNull(),
+    type: text('type').notNull(),
+    description: text('description'),
+    contactName: text('contact_name').notNull(),
+    contactEmail: text('contact_email').notNull(),
+    contactPhone: text('contact_phone'),
+    country: text('country').notNull().default('NG'),
+    status: text('status').notNull().default('pending'),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    verifiedBy: uuid('verified_by').references(() => users.id),
+    suspendedAt: timestamp('suspended_at', { withTimezone: true }),
+    suspendedReason: text('suspended_reason'),
+    logoPath: text('logo_path'),
+    logoVersion: integer('logo_version').notNull().default(0),
+    coverPath: text('cover_path'),
+    coverVersion: integer('cover_version').notNull().default(0),
+    // Giving Pro (Task 13): a cache of the paid months, like `businesses.plan`. Only
+    // recomputeOrganisationPlan writes it; `pro_lapsed_at` is set when Pro ends, cleared when it starts.
+    plan: text('plan').notNull().default('free'),
+    proLapsedAt: timestamp('pro_lapsed_at', { withTimezone: true }),
+    branchesOn: boolean('branches_on').notNull().default(false),
+    askName: boolean('ask_name').notNull().default(false),
+    otherAsksPurpose: boolean('other_asks_purpose').notNull().default(false),
+    quickPicksMinor: bigint('quick_picks_minor', { mode: 'bigint' })
+      .array()
+      .notNull(),
+    studioStyle: text('studio_style').notNull().default('classic'),
+    studioAccent: text('studio_accent'),
+    weeklySummary: boolean('weekly_summary').notNull().default(false),
+    // When Pro lapses, the categories (and the admin) the organisation chose to keep.
+    lapseKeepCategoryIds: uuid('lapse_keep_category_ids').array(),
+    lapseKeepAdminId: uuid('lapse_keep_admin_id'),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'giving_organisations_slug',
+      sql`slug ~ ${sql.raw(GIVING_ORG_SLUG_RE)}`,
+    ),
+    check('giving_organisations_name', sql`char_length(name) BETWEEN 1 AND 80`),
+    check(
+      'giving_organisations_type',
+      sql`type IN (${quotedList(GIVING_ORG_TYPES)})`,
+    ),
+    check(
+      'giving_organisations_description',
+      sql`description IS NULL OR char_length(description) <= 500`,
+    ),
+    check(
+      'giving_organisations_contact',
+      sql`char_length(contact_name) BETWEEN 1 AND 80 AND char_length(contact_email) BETWEEN 3 AND 254 AND (contact_phone IS NULL OR char_length(contact_phone) <= 32)`,
+    ),
+    check('giving_organisations_country', sql`country = 'NG'`),
+    check(
+      'giving_organisations_status',
+      sql`status IN ('pending', 'verified', 'suspended')`,
+    ),
+    check(
+      'giving_organisations_suspended',
+      sql`(status = 'suspended') = (suspended_at IS NOT NULL) AND (suspended_at IS NULL OR suspended_reason IS NOT NULL)`,
+    ),
+    // A suspended organisation was verified first.
+    check(
+      'giving_organisations_verified',
+      sql`status = 'pending' OR verified_at IS NOT NULL`,
+    ),
+    check('giving_organisations_plan', sql`plan IN ('free', 'pro')`),
+    check(
+      'giving_organisations_quick_picks',
+      sql`cardinality(quick_picks_minor) = 3`,
+    ),
+    index('giving_organisations_created_by').on(table.createdBy),
+    index('giving_organisations_status_created').on(
+      table.status,
+      table.createdAt,
+    ),
+  ],
+);
+
+/** An organisation's logo or cover: one of each, in Postgres or in R2 (exactly one place), like `business_logos`. */
+export const givingImages = pgTable(
+  'giving_images',
+  {
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => givingOrganisations.id),
+    kind: text('kind').notNull(),
+    version: integer('version').notNull(),
+    bytes: bytea('bytes'),
+    objectKey: text('object_key'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.organisationId, table.kind] }),
+    check('giving_images_kind', sql`kind IN ('logo', 'cover')`),
+    check(
+      'giving_images_one_place',
+      sql`(bytes IS NULL) <> (object_key IS NULL)`,
+    ),
+  ],
+);
+
+export const givingBranches = pgTable(
+  'giving_branches',
+  {
+    id: uuid('id').primaryKey(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => givingOrganisations.id),
+    slug: text('slug').notNull(),
+    name: text('name').notNull(),
+    city: text('city').notNull(),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check('giving_branches_slug', sql`slug ~ ${sql.raw(GIVING_SLUG_RE)}`),
+    check('giving_branches_name', sql`char_length(name) BETWEEN 1 AND 60`),
+    check('giving_branches_city', sql`char_length(city) BETWEEN 1 AND 60`),
+    unique('giving_branches_slug_unique').on(table.organisationId, table.slug),
+    unique('giving_branches_id_organisation').on(
+      table.id,
+      table.organisationId,
+    ),
+    index('giving_branches_organisation').on(table.organisationId),
+  ],
+);
+
+export const givingCategories = pgTable(
+  'giving_categories',
+  {
+    id: uuid('id').primaryKey(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => givingOrganisations.id),
+    // Null for an organisation-wide category; set for a branch-only one.
+    branchId: uuid('branch_id'),
+    slug: text('slug').notNull(),
+    name: text('name').notNull(),
+    icon: text('icon').notNull(),
+    position: integer('position').notNull(),
+    hidden: boolean('hidden').notNull().default(false),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    // Archived by a Pro lapse (not by an admin), so a renewal can bring it back.
+    lapseArchivedAt: timestamp('lapse_archived_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check('giving_categories_slug', sql`slug ~ ${sql.raw(GIVING_SLUG_RE)}`),
+    check('giving_categories_name', sql`char_length(name) BETWEEN 1 AND 40`),
+    check('giving_categories_icon', sql`icon IN (${quotedList(GIVING_ICONS)})`),
+    unique('giving_categories_slug_unique').on(
+      table.organisationId,
+      table.slug,
+    ),
+    unique('giving_categories_id_organisation').on(
+      table.id,
+      table.organisationId,
+    ),
+    foreignKey({
+      name: 'giving_categories_branch_org',
+      columns: [table.branchId, table.organisationId],
+      foreignColumns: [givingBranches.id, givingBranches.organisationId],
+    }),
+    index('giving_categories_organisation').on(
+      table.organisationId,
+      table.position,
+    ),
+  ],
+);
+
+/**
+ * One slug namespace per organisation (spec §6.1): a branch or a category owns a slug, never both,
+ * so `/give/<org>/<slug>` is never ambiguous. The operations write a row here with each one.
+ */
+export const givingSlugs = pgTable(
+  'giving_slugs',
+  {
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => givingOrganisations.id),
+    slug: text('slug').notNull(),
+    branchId: uuid('branch_id'),
+    categoryId: uuid('category_id'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.organisationId, table.slug] }),
+    check('giving_slugs_slug', sql`slug ~ ${sql.raw(GIVING_SLUG_RE)}`),
+    foreignKey({
+      name: 'giving_slugs_branch_org',
+      columns: [table.branchId, table.organisationId],
+      foreignColumns: [givingBranches.id, givingBranches.organisationId],
+    }),
+    // No foreign key to the category (migration 0137): once an organisation is verified, deleting a
+    // category keeps its slug taken, so printed codes never point elsewhere (ruling G-R31).
+    check(
+      'giving_slugs_one_target',
+      sql`(branch_id IS NULL) <> (category_id IS NULL)`,
+    ),
+    uniqueIndex('giving_slugs_branch')
+      .on(table.branchId)
+      .where(sql`branch_id IS NOT NULL`),
+    uniqueIndex('giving_slugs_category')
+      .on(table.categoryId)
+      .where(sql`category_id IS NOT NULL`),
+  ],
+);
+
+export const givingAdmins = pgTable(
+  'giving_admins',
+  {
+    id: uuid('id').primaryKey(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => givingOrganisations.id),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    role: text('role').notNull(),
+    branchId: uuid('branch_id'),
+    addedBy: uuid('added_by').references(() => users.id),
+    createdAt: createdAt(),
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+    // Set by a Pro lapse for an admin beyond the free limit; a renewal clears it.
+    lapseSuspendedAt: timestamp('lapse_suspended_at', { withTimezone: true }),
+  },
+  (table) => [
+    check('giving_admins_role', sql`role IN (${quotedList(GIVING_ROLES)})`),
+    foreignKey({
+      name: 'giving_admins_branch_org',
+      columns: [table.branchId, table.organisationId],
+      foreignColumns: [givingBranches.id, givingBranches.organisationId],
+    }),
+    check(
+      'giving_admins_branch',
+      sql`(role = 'branch_admin') = (branch_id IS NOT NULL)`,
+    ),
+    uniqueIndex('giving_admins_open')
+      .on(table.organisationId, table.userId)
+      .where(sql`removed_at IS NULL`),
+    uniqueIndex('giving_admins_one_owner')
+      .on(table.organisationId)
+      .where(sql`role = 'owner' AND removed_at IS NULL`),
+    index('giving_admins_user')
+      .on(table.userId)
+      .where(sql`removed_at IS NULL`),
+  ],
+);
+
+export const givingInvitations = pgTable(
+  'giving_invitations',
+  {
+    id: uuid('id').primaryKey(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => givingOrganisations.id),
+    role: text('role').notNull(),
+    branchId: uuid('branch_id'),
+    target: text('target').notNull(),
+    emailLower: text('email_lower'),
+    codeSha256: text('code_sha256').notNull().unique(),
+    invitedBy: uuid('invited_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+    acceptedBy: uuid('accepted_by').references(() => users.id),
+    declinedAt: timestamp('declined_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      name: 'giving_invitations_branch_org',
+      columns: [table.branchId, table.organisationId],
+      foreignColumns: [givingBranches.id, givingBranches.organisationId],
+    }),
+    // The owner is never invited: ownership is the founder's.
+    check(
+      'giving_invitations_role',
+      sql`role <> 'owner' AND role IN (${quotedList(GIVING_ROLES)}) AND (role = 'branch_admin') = (branch_id IS NOT NULL)`,
+    ),
+    check(
+      'giving_invitations_target',
+      sql`target IN ('email', 'link') AND (target = 'email') = (email_lower IS NOT NULL)`,
+    ),
+    check(
+      'giving_invitations_outcome',
+      sql`(accepted_at IS NOT NULL)::int + (declined_at IS NOT NULL)::int + (revoked_at IS NOT NULL)::int <= 1 AND (accepted_at IS NULL) = (accepted_by IS NULL)`,
+    ),
+    index('giving_invitations_organisation').on(
+      table.organisationId,
+      table.createdAt,
+    ),
+    index('giving_invitations_email')
+      .on(table.emailLower)
+      .where(sql`email_lower IS NOT NULL`),
+  ],
+);
+
+/** An organisation's verification submission (spec §6.2); a new one opens only after the last was approved. */
+export const givingVerifications = pgTable(
+  'giving_verifications',
+  {
+    id: uuid('id').primaryKey(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => givingOrganisations.id),
+    state: text('state').notNull(),
+    registeredName: text('registered_name'),
+    registrationNumber: text('registration_number'),
+    contactPerson: text('contact_person'),
+    authorityNote: text('authority_note'),
+    submittedBy: uuid('submitted_by').references(() => users.id),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }),
+    decidedBy: uuid('decided_by').references(() => users.id),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    staffNote: text('staff_note'),
+  },
+  (table) => [
+    check(
+      'giving_verifications_state',
+      sql`state IN (${quotedList(GIVING_VERIFICATION_ROW_STATES)})`,
+    ),
+    check(
+      'giving_verifications_authority_note',
+      sql`authority_note IS NULL OR char_length(authority_note) <= 500`,
+    ),
+    check(
+      'giving_verifications_staff_note',
+      sql`staff_note IS NULL OR char_length(staff_note) <= 500`,
+    ),
+    uniqueIndex('giving_verifications_open')
+      .on(table.organisationId)
+      .where(sql`state <> 'approved'`),
+    index('giving_verifications_state_submitted').on(
+      table.state,
+      table.submittedAt,
+    ),
+  ],
+);
+
+/** A document attached to a verification: kept in Postgres or R2 (exactly one place), PDF or image, up to 5 MB. */
+export const givingDocuments = pgTable(
+  'giving_documents',
+  {
+    id: uuid('id').primaryKey(),
+    verificationId: uuid('verification_id')
+      .notNull()
+      .references(() => givingVerifications.id),
+    kind: text('kind').notNull(),
+    contentType: text('content_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    bytes: bytea('bytes'),
+    objectKey: text('object_key'),
+    uploadedBy: uuid('uploaded_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'giving_documents_kind',
+      sql`kind IN ('registration_certificate', 'proof_of_authority', 'other')`,
+    ),
+    check(
+      'giving_documents_content_type',
+      sql`content_type IN ('application/pdf', 'image/png', 'image/jpeg')`,
+    ),
+    check('giving_documents_size', sql`size_bytes BETWEEN 1 AND 5242880`),
+    check(
+      'giving_documents_one_place',
+      sql`(bytes IS NULL) <> (object_key IS NULL)`,
+    ),
+    index('giving_documents_verification').on(table.verificationId),
+  ],
+);
+
+export const givingGifts = pgTable(
+  'giving_gifts',
+  {
+    id: uuid('id').primaryKey(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => givingOrganisations.id),
+    branchId: uuid('branch_id'),
+    categoryId: uuid('category_id').notNull(),
+    reference: text('reference').notNull().unique(),
+    amountMinor: minor('amount_minor').notNull(),
+    currency: currency(),
+    status: text('status').notNull().default('pending'),
+    failure: text('failure'),
+    method: text('method'),
+    source: text('source').notNull(),
+    giverName: text('giver_name'),
+    note: text('note'),
+    purposeNote: text('purpose_note'),
+    receiptEmailSealed: text('receipt_email_sealed'),
+    receiptEmailHint: text('receipt_email_hint'),
+    /**
+     * The receipt link (`/gift/<id>#t=<token>`), sealed with the mail key, kept only until the receipt
+     * email is queued or the gift fails (Task 18): the worker, which holds no status-token secret,
+     * can then queue a receipt for a gift its reconciliation confirms. Set only with an email.
+     */
+    receiptLinkSealed: text('receipt_link_sealed'),
+    shareContact: boolean('share_contact').notNull().default(false),
+    provider: text('provider').notNull(),
+    providerReference: text('provider_reference').unique(),
+    /** The provider's hosted checkout for this gift (Task 18): a retry with the same key reopens it. */
+    checkoutUrl: text('checkout_url'),
+    idempotencyKey: text('idempotency_key').notNull().unique(),
+    /**
+     * Fee waivers (Task 19, W1): the Giving rule under which TipMe pays this gift's fee, fixed when the
+     * gift is made and never re-read (a repeat start keeps it). Null for every other gift.
+     */
+    feeWaiverId: uuid('fee_waiver_id').references(() => feeWaivers.id),
+    createdAt: createdAt(),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+  },
+  (table) => [
+    check('giving_gifts_amount', sql`amount_minor > 0`),
+    foreignKey({
+      name: 'giving_gifts_branch_org',
+      columns: [table.branchId, table.organisationId],
+      foreignColumns: [givingBranches.id, givingBranches.organisationId],
+    }),
+    foreignKey({
+      name: 'giving_gifts_category_org',
+      columns: [table.categoryId, table.organisationId],
+      foreignColumns: [givingCategories.id, givingCategories.organisationId],
+    }),
+    check(
+      'giving_gifts_successful_verified',
+      sql`status <> 'successful' OR verified_at IS NOT NULL`,
+    ),
+    check(
+      'giving_gifts_failure_when_failed',
+      sql`failure IS NULL OR status = 'failed'`,
+    ),
+    check('giving_gifts_currency', sql`currency = 'NGN'`),
+    check(
+      'giving_gifts_status',
+      sql`status IN ('pending', 'successful', 'failed', 'refunded')`,
+    ),
+    check(
+      'giving_gifts_failure',
+      sql`failure IS NULL OR failure IN ('not_paid', 'declined', 'amount_mismatch')`,
+    ),
+    check(
+      'giving_gifts_method',
+      sql`method IS NULL OR method IN ('card', 'bank_transfer')`,
+    ),
+    check('giving_gifts_source', sql`source IN ('qr', 'link')`),
+    check(
+      'giving_gifts_words',
+      sql`(giver_name IS NULL OR char_length(giver_name) <= 60) AND (note IS NULL OR char_length(note) <= 140) AND (purpose_note IS NULL OR char_length(purpose_note) <= 80)`,
+    ),
+    index('giving_gifts_organisation_created').on(
+      table.organisationId,
+      table.createdAt.desc(),
+    ),
+    index('giving_gifts_branch_created').on(
+      table.organisationId,
+      table.branchId,
+      table.createdAt.desc(),
+    ),
+    index('giving_gifts_status_created').on(table.status, table.createdAt),
+  ],
+);
+
+/**
+ * What the payment provider said about a gift (Task 18, plan G11): stored once per provider event, so
+ * a repeat delivery changes nothing, and kept apart from `provider_events` so tip event code is
+ * untouched. An event only ever triggers a read-back; it never decides a gift. `gift_id` is null for
+ * a reference no gift holds.
+ */
+export const givingGiftEvents = pgTable(
+  'giving_gift_events',
+  {
+    id: uuid('id').primaryKey(),
+    provider: text('provider').notNull(),
+    providerEventId: text('provider_event_id').notNull(),
+    giftId: uuid('gift_id').references(() => givingGifts.id),
+    eventType: text('event_type').notNull(),
+    payload: jsonb('payload').notNull(),
+    receivedAt: timestamp('received_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique('giving_gift_events_provider_event').on(
+      table.provider,
+      table.providerEventId,
+    ),
+    index('giving_gift_events_gift').on(table.giftId),
+  ],
+);
+
+/** Who changed what on an organisation. Null actor = TipMe staff or the system. */
+export const givingAuditEvents = pgTable(
+  'giving_audit_events',
+  {
+    id: uuid('id').primaryKey(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => givingOrganisations.id),
+    actorUserId: uuid('actor_user_id').references(() => users.id),
+    action: text('action').notNull(),
+    subjectId: text('subject_id'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'giving_audit_events_action',
+      sql`action IN (${quotedList(GIVING_AUDIT_ACTIONS)})`,
+    ),
+    index('giving_audit_events_organisation_created').on(
+      table.organisationId,
+      table.createdAt.desc(),
+    ),
+  ],
+);
+
+/**
+ * Giving's ops settings, append-only like `plan_fee_rates`: the row in force is the latest whose
+ * `effective_from` has passed; with no row the coded defaults apply (`givingSettingsInForce`, T5).
+ */
+export const givingSettings = pgTable(
+  'giving_settings',
+  {
+    id: uuid('id').primaryKey(),
+    graceDays: integer('grace_days').notNull(),
+    maxGiftMinor: minor('max_gift_minor'),
+    requiredDocuments: text('required_documents').array().notNull(),
+    effectiveFrom: timestamp('effective_from', {
+      withTimezone: true,
+    }).notNull(),
+    setBy: uuid('set_by').references(() => users.id),
+    reason: text('reason').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check('giving_settings_grace_days', sql`grace_days BETWEEN 1 AND 60`),
+    check(
+      'giving_settings_max_gift',
+      sql`max_gift_minor IS NULL OR max_gift_minor > 0`,
+    ),
+    check('giving_settings_reason', sql`char_length(reason) > 0`),
+    index('giving_settings_effective_from').on(table.effectiveFrom),
   ],
 );

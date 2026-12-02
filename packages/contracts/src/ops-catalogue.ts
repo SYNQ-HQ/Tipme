@@ -32,6 +32,7 @@ export const OPS_PERMISSIONS = [
   'announcements.send',
   'collect.view',
   'collect.manage',
+  'giving.manage',
 ] as const;
 export type OpsPermission = (typeof OPS_PERMISSIONS)[number];
 
@@ -55,6 +56,14 @@ export const OPS_CATALOGUE: Record<OpsPermission, OpsCatalogueEntry> = {
   // Sensitive: verifying makes a business's codes live; suspending stops its pages at once.
   'businesses.manage': {
     description: 'Verify, suspend and restore businesses, with a reason',
+    group: 'people',
+    sensitive: true,
+  },
+  // TipMe Giving (plan 2026-11-26, Task 5): verifying lets an organisation take gifts; suspending
+  // stops its page at once. Sensitive, as `businesses.manage` is.
+  'giving.manage': {
+    description:
+      'Verify, suspend and restore Giving organisations, with a reason',
     group: 'people',
     sensitive: true,
   },
@@ -300,11 +309,43 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     reason:
       'TipMe’s fee per plan and its history: rates, reasons and staff ids, nobody’s private details.',
   },
+  // Fee waivers (spec 2026-11-23 §6): "Who pays the fees" and one account's settings.
+  'OpsFeeWaiversController.state': {
+    verb: 'GET',
+    permission: 'fees.manage',
+    reason:
+      'Who pays the fees: rules, handles, business names, reasons, staff ids and cost totals, nobody’s private details; changes nothing.',
+  },
+  'OpsFeeWaiversController.profile': {
+    verb: 'GET',
+    permission: 'fees.manage',
+    reason:
+      'One page’s fee waiver settings and this month’s waived cost: no contact, card or bank details; changes nothing.',
+  },
+  'OpsFeeWaiversController.business': {
+    verb: 'GET',
+    permission: 'fees.manage',
+    reason:
+      'One business’s withdrawal fee setting and this month’s waived cost: no contact, card or bank details; changes nothing.',
+  },
+  'OpsCardCostsController.state': {
+    verb: 'GET',
+    permission: 'fees.manage',
+    reason:
+      'What a card payment costs TipMe and its history: rates, amounts, reasons and staff ids, nobody’s private details.',
+  },
   'OpsCollectSettingsController.state': {
     verb: 'GET',
     permission: 'fees.manage',
     reason:
       'The You collect limits and their history: amounts, days, reasons and staff ids, nobody’s private details.',
+  },
+  // TipMe Giving (Task 16): the grace days and the largest gift, read on every visit.
+  'OpsGivingController.settings': {
+    verb: 'GET',
+    permission: 'fees.manage',
+    reason:
+      'The Giving grace days and largest gift and their history: days, amounts, reasons and staff ids, nobody’s private details.',
   },
   'OpsSwitchesController.list': {
     verb: 'GET',
@@ -317,6 +358,13 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     permission: 'pro.price',
     reason:
       'The Business Pro price and its history: amounts, reasons and staff ids, nobody’s private details.',
+  },
+  // TipMe Giving (Task 13; entry added in Task 16, the gating test found it missing).
+  'OpsGivingProPriceController.state': {
+    verb: 'GET',
+    permission: 'pro.price',
+    reason:
+      'The Giving Pro price and its history: amounts, reasons and staff ids, nobody’s private details.',
   },
   'OpsPagesController.pro': {
     verb: 'GET',
@@ -386,6 +434,12 @@ export const OPS_ANY_STAFF_ROUTES: Record<
   string,
   { verb: 'GET' | 'POST'; freshCode: boolean; reason: string }
 > = {
+  'OpsLiveController.ops': {
+    verb: 'GET',
+    freshCode: false,
+    reason:
+      'The staff live stream: signal types only, and only those the grant’s permissions allow (live-router targets).',
+  },
   'OpsPagesController.page': {
     verb: 'GET',
     freshCode: false,
@@ -447,6 +501,8 @@ export const SERIOUS_ACTIONS = [
   'tip.refund',
   // Owner, 18 Nov 2026: TipMe's share per plan (Free, Pro), for new quotes only.
   'plan_fees.change',
+  // Owner, 26 Nov 2026: what a card payment costs TipMe (rate, 3D Secure, margin), for card offers.
+  'card_costs.change',
   // You collect (plan Task 12, spec §9, R11): its settings, and staff's pause of every collect transfer.
   'collect_settings.change',
   'collect_transfers.pause',
@@ -464,6 +520,12 @@ export const SERIOUS_ACTIONS = [
   'collect_dispute.evidence',
   'collect_same_bank.clear',
   'tip_refund.record_paid',
+  // TipMe Giving (plan 2026-11-26, Task 5): verifying lets an organisation take gifts.
+  'giving.verify',
+  // TipMe Giving (Task 13): Giving Pro's own monthly price (no default, O3).
+  'giving_pro_price.change',
+  // Fee waivers (spec 2026-11-23 §6): who pays the tip or withdrawal fee, by kind or per account.
+  'fee_waiver.set',
 ] as const;
 export type SeriousAction = (typeof SERIOUS_ACTIONS)[number];
 
@@ -491,6 +553,7 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   'announcement.send': 'Send an announcement by email',
   'tip.refund': 'Refund a tip (TipMe keeps its fee)',
   'plan_fees.change': 'Change TipMe’s fee per plan',
+  'card_costs.change': 'Change the card cost TipMe checks before offering card',
   'collect_settings.change': 'Change the You collect limits',
   'collect_transfers.pause': 'Pause every You collect transfer',
   'collect_transfers.resume': 'Resume You collect transfers',
@@ -507,6 +570,9 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   'collect_same_bank.clear': 'Clear a shared bank account hold',
   'tip_refund.record_paid':
     'Record a refund the payment partner paid that TipMe didn’t book',
+  'giving.verify': 'Verify a Giving organisation',
+  'giving_pro_price.change': 'Change the Giving Pro price',
+  'fee_waiver.set': 'Set who pays a fee',
 };
 
 /** The permission each action needs, and so who can be the second person (spec 6.9). */
@@ -534,6 +600,7 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     'announcement.send': 'announcements.send',
     'tip.refund': 'payments.repair',
     'plan_fees.change': 'fees.manage',
+    'card_costs.change': 'fees.manage',
     'collect_settings.change': 'fees.manage',
     'collect_transfers.pause': 'payments.repair',
     'collect_transfers.resume': 'payments.repair',
@@ -546,4 +613,7 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     'collect_dispute.evidence': 'collect.manage',
     'collect_same_bank.clear': 'collect.manage',
     'tip_refund.record_paid': 'collect.manage',
+    'giving.verify': 'giving.manage',
+    'giving_pro_price.change': 'pro.price',
+    'fee_waiver.set': 'fees.manage',
   };

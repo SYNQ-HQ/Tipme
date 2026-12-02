@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { formatDemoAmount, formatNaira } from '@/lib/demo-amount';
 
 /**
@@ -9,14 +10,33 @@ export function Money({
   minor,
   code = false,
   className,
+  breakAtGroups = false,
 }: {
   minor: string | number | bigint;
   code?: boolean;
   className?: string;
+  /**
+   * Where the amount must wrap (a Studio Tip at 200% zoom), it may break only after a thousands
+   * separator, never inside a digit group: a `<wbr>` follows each comma. The text, and so the
+   * accessible name, is unchanged.
+   */
+  breakAtGroups?: boolean;
 }) {
+  const text = code ? formatDemoAmount(Number(minor)) : formatNaira(minor);
   return (
     <span className={className ? `money ${className}` : 'money'}>
-      {code ? formatDemoAmount(Number(minor)) : formatNaira(minor)}
+      {breakAtGroups
+        ? text.split(',').map((part, i, all) => (
+            <Fragment key={i}>
+              {part}
+              {i < all.length - 1 && (
+                <>
+                  ,<wbr />
+                </>
+              )}
+            </Fragment>
+          ))
+        : text}
     </span>
   );
 }

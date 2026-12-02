@@ -64,6 +64,11 @@ const nextConfig: NextConfig = {
   // workspace packages come along.
   output: 'standalone',
   outputFileTracingRoot: join(__dirname, '../..'),
+  // The careers roles are Markdown files read from disk at run time (src/lib/careers/roles.ts),
+  // which tracing cannot see; every route takes them, since the sitemap and metadata read them too.
+  outputFileTracingIncludes: {
+    '/**': ['./content/careers/*.md'],
+  },
   // Off only in the self-hosted image, whose edge compresses (src/lib/edge-compression.ts).
   compress: nextCompresses(process.env),
   env: { TIPME_BUILD_VERSION: version },

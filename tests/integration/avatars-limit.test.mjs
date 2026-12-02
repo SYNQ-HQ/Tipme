@@ -83,6 +83,30 @@ test('cover uploads count against the same limit as photos', async () => {
   assert.equal(response.status, 429);
 });
 
+// A framed cover upload (addendum 28 Nov 2026, A3) is the same route: the same allowance.
+test('a framed cover upload counts against the same limit too', async () => {
+  const { cookie } = await signIn(stack.api, '+2348031280013');
+  await fetch(`${stack.api}/v1/me/page`, {
+    method: 'POST',
+    headers: browserHeaders(cookie),
+    body: JSON.stringify({ handle: 'framed_limit' }),
+  });
+  const body = await sharp({
+    create: { width: 1600, height: 1200, channels: 3, background: '#7A32F9' },
+  })
+    .jpeg()
+    .toBuffer();
+  const response = await fetch(
+    `${stack.api}/v1/me/cover?frames=1&wide=0,0.3214,1,0.3571&tall=0.2,0,0.6,1`,
+    {
+      method: 'PUT',
+      headers: { ...browserHeaders(cookie), 'content-type': 'image/jpeg' },
+      body,
+    },
+  );
+  assert.equal(response.status, 429);
+});
+
 test('design choices have their own limit, separate from uploads', async () => {
   const { cookie } = await signIn(stack.api, '+2348031280012');
   await fetch(`${stack.api}/v1/me/page`, {

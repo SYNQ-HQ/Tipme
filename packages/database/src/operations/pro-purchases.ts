@@ -10,6 +10,7 @@ import { and, asc, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   businesses,
+  givingOrganisations,
   proPeriods,
   proPurchases,
   profiles,
@@ -26,6 +27,7 @@ import {
   type ProPaidBy,
   recomputePlan,
   startBusinessPaidPeriod,
+  startOrganisationPaidPeriod,
   startPaidPeriod,
 } from './pro-periods.js';
 import { recordSavedCardIn, renewalFailedIn } from './pro-auto-renew.js';
@@ -149,6 +151,10 @@ export async function move(
   row.status = to;
 }
 
+/** PENDING, COLLECTING or UNKNOWN: the partner's answer is still awaited. */
+export const isOpenPurchase = (status: string): boolean =>
+  status === 'PENDING' || status === 'COLLECTING' || status === 'UNKNOWN';
+
 export async function lockPurchase(
   tx: Tx,
   purchaseId: string,
@@ -162,19 +168,33 @@ export async function lockPurchase(
   return row;
 }
 
+/** Whose Pro a purchase buys: a page's, a business's, or a Giving organisation's (Task 13). */
+export type ProSubject = MoneyOwner | { organisationId: string };
+
+const purchaseColumns = (subject: ProSubject) =>
+  'organisationId' in subject
+    ? {
+        profileId: null,
+        businessId: null,
+        organisationId: subject.organisationId,
+      }
+    : ownerColumns(subject);
+
 /**
  * Opens a purchase at the server's price, under the subject's lock (the page's, or for Business Pro
- * the business's): refused when the client's expected amount differs (PRO_PRICE_CHANGED), a month
- * is already queued (PRO_ALREADY_RENEWED) or another purchase is open (PRO_PURCHASE_OPEN). A
- * business must be verified (BUSINESS_NOT_VERIFIED, ruling R11), is priced from the business plan
- * and names the owner who pays (`boughtBy`). The same Idempotency-Key returns the same purchase.
- * Claims the purchase's one partner create call (`start_claimed_at`) in the same transaction.
+ * the business's, or for Giving Pro the organisation's): refused when the client's expected amount
+ * differs (PRO_PRICE_CHANGED), a month is already queued (PRO_ALREADY_RENEWED) or another purchase
+ * is open (PRO_PURCHASE_OPEN). A business must be verified (BUSINESS_NOT_VERIFIED, ruling R11), is
+ * priced from the business plan and names the owner who pays (`boughtBy`); an organisation the
+ * same (GIVING_NOT_VERIFIED, the giving plan, and GIVING_PRO_NOT_FOR_SALE while it has no price,
+ * O3). The same Idempotency-Key returns the same purchase. Claims the purchase's one partner create
+ * call (`start_claimed_at`) in the same transaction.
  */
 export function requestProPurchase(
   db: Database,
   input: {
-    subject: MoneyOwner;
-    /** The owner paying for a business (required for one, never for a page). */
+    subject: ProSubject;
+    /** The owner paying for a business or organisation (required for one, never for a page). */
     boughtBy?: string;
     method: ProPurchaseMethod;
     expectedAmountMinor: bigint;
@@ -195,26 +215,54 @@ export function requestProPurchase(
 ): Promise<{ purchase: PurchaseRow; replayed: boolean }> {
   const { subject } = input;
   const isBusiness = 'businessId' in subject;
+  const isOrganisation = 'organisationId' in subject;
   if (!/^[\w.:-]{8,200}$/.test(input.idempotencyKey))
     return Promise.reject(new OperationError('INVALID_INPUT'));
-  if (isBusiness !== (input.boughtBy !== undefined))
+  if (
+    isBusiness || isOrganisation
+      ? input.boughtBy === undefined
+      : input.boughtBy !== undefined
+  )
     return Promise.reject(new OperationError('INVALID_INPUT'));
   const fingerprint = createHash('sha256')
     .update(
       JSON.stringify([
         // A page's fingerprint is unchanged from before Business Pro.
-        isBusiness ? `business:${subject.businessId}` : subject.profileId,
+        isOrganisation
+          ? `organisation:${subject.organisationId}`
+          : isBusiness
+            ? `business:${subject.businessId}`
+            : subject.profileId,
         input.method,
         String(input.expectedAmountMinor),
       ]),
     )
     .digest('hex');
-  const ofSubject = isBusiness
-    ? eq(proPurchases.businessId, subject.businessId)
-    : eq(proPurchases.profileId, subject.profileId);
+  const ofSubject = isOrganisation
+    ? eq(proPurchases.organisationId, subject.organisationId)
+    : isBusiness
+      ? eq(proPurchases.businessId, subject.businessId)
+      : eq(proPurchases.profileId, subject.profileId);
+  const periodsOf = isOrganisation
+    ? eq(proPeriods.organisationId, subject.organisationId)
+    : isBusiness
+      ? eq(proPeriods.businessId, subject.businessId)
+      : eq(proPeriods.profileId, subject.profileId);
   return guarded(() =>
     db.transaction(async (tx) => {
-      if (isBusiness) {
+      if (isOrganisation) {
+        const [organisation] = await tx
+          .select({ status: givingOrganisations.status })
+          .from(givingOrganisations)
+          .where(eq(givingOrganisations.id, subject.organisationId))
+          .for('update');
+        if (!organisation)
+          throw new OperationError('GIVING_ORGANISATION_NOT_FOUND');
+        // Ruling G-R39 (as Business Pro's R11): only a verified organisation can buy Giving Pro;
+        // an unverified one can't take gifts, so Pro first has no use and invites chargebacks.
+        if (organisation.status !== 'verified')
+          throw new OperationError('GIVING_NOT_VERIFIED');
+      } else if (isBusiness) {
         const [business] = await tx
           .select({ id: businesses.id, status: businesses.status })
           .from(businesses)
@@ -245,22 +293,19 @@ export function requestProPurchase(
       const price = await currentProPrice(
         tx,
         input.now,
-        isBusiness ? 'business' : 'personal',
+        isOrganisation ? 'giving' : isBusiness ? 'business' : 'personal',
       );
-      if (!price) throw new OperationError('PRO_PRICE_NOT_SET');
+      // TODO(O3): Giving Pro's price is a staff setting with no default; until set it isn't sold.
+      if (!price)
+        throw new OperationError(
+          isOrganisation ? 'GIVING_PRO_NOT_FOR_SALE' : 'PRO_PRICE_NOT_SET',
+        );
       if (price.amountMinor !== input.expectedAmountMinor)
         throw new OperationError('PRO_PRICE_CHANGED');
       const [queued] = await tx
         .select({ id: proPeriods.id })
         .from(proPeriods)
-        .where(
-          and(
-            isBusiness
-              ? eq(proPeriods.businessId, subject.businessId)
-              : eq(proPeriods.profileId, subject.profileId),
-            eq(proPeriods.status, 'SCHEDULED'),
-          ),
-        );
+        .where(and(periodsOf, eq(proPeriods.status, 'SCHEDULED')));
       if (queued) throw new OperationError('PRO_ALREADY_RENEWED');
       const [open] = await tx
         .select({ id: proPurchases.id })
@@ -279,7 +324,7 @@ export function requestProPurchase(
         .insert(proPurchases)
         .values({
           id,
-          ...ownerColumns(subject),
+          ...purchaseColumns(subject),
           boughtBy: input.boughtBy ?? null,
           method: input.method,
           priceId: price.id,
@@ -404,6 +449,28 @@ export async function buyProByCheckout(
     ...(input.saveCard ? { extra: { saveCard: true } } : {}),
   });
   if (replayed) return { ...view(purchase), replayed: true };
+  return {
+    ...(await openProCheckout(db, purchase, input)),
+    replayed: false,
+  };
+}
+
+/**
+ * The checkout half of buying by card, for a purchase just opened (a page's here; Giving Pro's in
+ * giving-plan.ts): asks the partner once, records what it made, and maps its refusals.
+ */
+export async function openProCheckout(
+  db: Database,
+  purchase: PurchaseRow,
+  input: {
+    provider: ProCheckoutProvider;
+    providerName: string;
+    successUrl: string;
+    cancelUrl: string;
+    saveCard?: { customerReference: string };
+    now: Date;
+  },
+): Promise<ProPurchaseView> {
   const create = input.provider.initializePlatformCheckout;
   if (!create) {
     await markStart(db, purchase.id, 'FAILED', input.providerName, input.now);
@@ -433,7 +500,7 @@ export async function buyProByCheckout(
       .select()
       .from(proPurchases)
       .where(eq(proPurchases.id, purchase.id));
-    return { ...view(row!), replayed: false };
+    return view(row!);
   }
   const row = await attachCheckout(db, {
     purchaseId: purchase.id,
@@ -441,7 +508,7 @@ export async function buyProByCheckout(
     created,
     now: input.now,
   });
-  return { ...view(row), replayed: false };
+  return view(row);
 }
 
 /** One purchase for its owner, or null. */
@@ -603,15 +670,24 @@ export async function confirmProCheckout(
 ): Promise<{
   outcome: ProConfirmOutcome;
   planChanged: boolean;
-  /** The page whose purchase it was, or null for a business's (then `businessId`). */
+  /** The page whose purchase it was, or null for a business's or an organisation's. */
   profileId: string | null;
   businessId: string | null;
+  /** A Giving organisation's purchase (Giving Pro, Task 13); then the other two are null. */
+  organisationId: string | null;
   handleLower: string | null;
+  /**
+   * True only when this call moved the purchase out of PENDING, COLLECTING or UNKNOWN (to PAID,
+   * FAILED, EXPIRED or REVIEW): `pro.changed` goes once per settle (addendum §3.7). False for
+   * `already`, `pending`, and a late credit on a purchase that had already closed.
+   */
+  settled: boolean;
 }> {
   const { verified, now } = input;
   return guarded(() =>
     db.transaction(async (tx) => {
       const row = await lockPurchase(tx, input.purchaseId);
+      const wasOpen = isOpenPurchase(row.status);
       const done = (
         outcome: ProConfirmOutcome,
         planChanged = false,
@@ -621,7 +697,10 @@ export async function confirmProCheckout(
         planChanged,
         profileId: row.profileId,
         businessId: row.businessId,
+        organisationId: row.organisationId,
         handleLower,
+        // `move` updates row.status, so this reads where the purchase ended up.
+        settled: wasOpen && !isOpenPurchase(row.status),
       });
       const cause = input.providerEventRowId ? 'provider_event' : 'system';
       const event = input.providerEventRowId
@@ -702,17 +781,24 @@ export async function confirmProCheckout(
         now,
       };
       try {
-        // A business's month (Business Pro) takes the business lock, never a page's.
-        const businessId = row.businessId;
+        // A business's month (Business Pro) takes the business lock, an organisation's (Giving
+        // Pro) the organisation's, never a page's.
+        const { businessId, organisationId } = row;
         period = await tx.transaction((savepoint) =>
-          businessId !== null
-            ? startBusinessPaidPeriod(savepoint, { ...start, businessId }).then(
-                (started) => ({ ...started, handleLower: null }),
-              )
-            : startPaidPeriod(savepoint, {
+          organisationId !== null
+            ? startOrganisationPaidPeriod(savepoint, {
                 ...start,
-                profileId: personOf(row.profileId),
-              }),
+                organisationId,
+              }).then((started) => ({ ...started, handleLower: null }))
+            : businessId !== null
+              ? startBusinessPaidPeriod(savepoint, {
+                  ...start,
+                  businessId,
+                }).then((started) => ({ ...started, handleLower: null }))
+              : startPaidPeriod(savepoint, {
+                  ...start,
+                  profileId: personOf(row.profileId),
+                }),
         );
       } catch (error) {
         // A month already queued meanwhile (a late payment after another purchase): the money is
@@ -783,6 +869,28 @@ export async function confirmProCheckout(
           dedupeKey: `pro_receipt.${row.id}`,
           now,
         });
+      // Giving Pro's receipt goes to the owner who paid (`bought_by`), in Giving's words.
+      if (row.organisationId !== null && row.boughtBy !== null) {
+        const [organisation] = await tx
+          .select({ name: givingOrganisations.name })
+          .from(givingOrganisations)
+          .where(eq(givingOrganisations.id, row.organisationId));
+        await mailOwner(tx, input.sealing, {
+          userId: row.boughtBy,
+          type: 'giving_pro_receipt',
+          data: {
+            organisationName: organisation?.name ?? 'your organisation',
+            organisationId: row.organisationId,
+            amountMinor: String(row.amountMinor),
+            paidBy,
+            startDate: lagosDateWords(period.startsAt),
+            endDate: lagosDateWords(period.endsAt),
+            purchaseRef: row.id.replaceAll('-', '').slice(-8),
+          },
+          dedupeKey: `giving_pro_receipt.${row.id}`,
+          now,
+        });
+      }
       return done('paid', period.planChanged, period.handleLower);
     }),
   );
@@ -812,9 +920,12 @@ export async function reconcileProPurchases(
   paid: {
     profileId: string | null;
     businessId: string | null;
+    organisationId: string | null;
     handleLower: string | null;
     planChanged: boolean;
   }[];
+  /** Each purchase this run moved out of the open states, whatever the outcome (`pro.changed`). */
+  settled: { profileId: string | null }[];
   checked: number;
   failed: number;
 }> {
@@ -842,9 +953,11 @@ export async function reconcileProPurchases(
   const paid: {
     profileId: string | null;
     businessId: string | null;
+    organisationId: string | null;
     handleLower: string | null;
     planChanged: boolean;
   }[] = [];
+  const settled: { profileId: string | null }[] = [];
   let failed = 0;
   for (const row of rows) {
     try {
@@ -855,14 +968,17 @@ export async function reconcileProPurchases(
         row.method === 'card' &&
         input.provider.initializePlatformCheckout
       ) {
+        // A Giving organisation's purchase returns to its own plan section, on the same site.
+        const back = (url: string | undefined) =>
+          row.organisationId === null
+            ? (url ?? 'https://usetipme.xyz/dashboard/settings#plan')
+            : `${new URL(url ?? 'https://usetipme.xyz').origin}/dashboard/giving?org=${row.organisationId}#plan`;
         const created = await input.provider.initializePlatformCheckout({
           purchaseId: row.id,
           amountMinor: row.amountMinor,
           currency: 'NGN',
-          successUrl:
-            input.successUrl ?? 'https://usetipme.xyz/dashboard/settings#plan',
-          cancelUrl:
-            input.cancelUrl ?? 'https://usetipme.xyz/dashboard/settings#plan',
+          successUrl: back(input.successUrl),
+          cancelUrl: back(input.cancelUrl),
           idempotencyKey: proIdempotencyKey(row.id),
         });
         await attachCheckout(db, {
@@ -885,15 +1001,17 @@ export async function reconcileProPurchases(
         paid.push({
           profileId: result.profileId,
           businessId: result.businessId,
+          organisationId: result.organisationId,
           handleLower: result.handleLower,
           planChanged: result.planChanged,
         });
+      if (result.settled) settled.push({ profileId: result.profileId });
     } catch {
       // One purchase's trouble never stops the others; it is asked again next run.
       failed += 1;
     }
   }
-  return { paid, checked: rows.length, failed };
+  return { paid, settled, checked: rows.length, failed };
 }
 
 /** A Pro month ended early by a paid refund or a lost dispute (ADR-0015): Pro ends at once. */

@@ -5,6 +5,13 @@
 /** Covers show up to 2240 px wide, so they keep more than a profile photo's 1024 px. */
 export const COVER_SHRINK_MAX = 2560;
 
+/**
+ * A framed cover upload sends the whole picture (addendum 28 Nov 2026, A3), so both the 2240 band
+ * and the 960×1200 phone crop are cut from it: at most this on its longest side. If that is over
+ * the 5 MB limit, it is sent at `COVER_SHRINK_MAX` instead.
+ */
+export const COVER_FRAMED_MAX = 3200;
+
 /** The size that fits within `max` on the longest side, never larger than the original. */
 export function fitWithin(
   width: number,
@@ -22,7 +29,11 @@ export function fitWithin(
  * A JPEG at most `max` px on its longest side. If the browser cannot decode the file, the file
  * is sent as it is and the server decides (it refuses anything that is not a real photo).
  */
-export async function shrinkPhoto(file: Blob, max = 1024): Promise<Blob> {
+export async function shrinkPhoto(
+  file: Blob,
+  max = 1024,
+  quality = 0.85,
+): Promise<Blob> {
   try {
     const bitmap = await createImageBitmap(file);
     const { width, height } = fitWithin(bitmap.width, bitmap.height, max);
@@ -34,7 +45,7 @@ export async function shrinkPhoto(file: Blob, max = 1024): Promise<Blob> {
     context.drawImage(bitmap, 0, 0, width, height);
     bitmap.close();
     const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, 'image/jpeg', 0.85),
+      canvas.toBlob(resolve, 'image/jpeg', quality),
     );
     return blob ?? file;
   } catch {

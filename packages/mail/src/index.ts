@@ -20,6 +20,7 @@ export {
   type AnnouncementData,
 } from './templates/types/announcement.js';
 export { MAIL_TYPES, renderMail } from './templates/registry.js';
+export { GIVING_ROLE_WORDS } from './templates/types/giving.js';
 export {
   MAIL_SENDERS,
   senderAddress,

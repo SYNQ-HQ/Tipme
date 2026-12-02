@@ -1,12 +1,17 @@
 import type { ReactNode } from 'react';
+import Link from 'next/link';
 import {
   RENDITION_WIDTHS,
   SOCIAL_PLATFORMS,
+  STUDIO_STYLES,
   STUDIO_IMAGE_ASPECT,
   COVER_SIZE,
   coverRenditionPath,
+  coverTallPath,
   embedUrl,
+  isEmptyStudioBlock,
   linkHandle,
+  linkRowWords,
   parseVideoLink,
   studioSlotWidth,
   type PublicProfile,
@@ -18,10 +23,12 @@ import {
 } from '@tipme/contracts';
 import { ProBadge } from '@tipme/ui';
 import { AvatarImage } from '@/components/avatar';
+import { Wordmark } from '@/components/brand';
 import { LinkBadge } from '@/components/profile/link-badge';
 import { Money } from '@/components/money';
 import { API_ORIGIN } from '@/lib/avatar-source';
 import { needsInter } from './style-fonts';
+import { POWERED_BY } from './style-words';
 import { VideoEmbed } from './video-embed';
 
 /**
@@ -53,16 +60,21 @@ export type CoverSize = { width: number; height: number };
 const NAV_HEIGHT = 76;
 
 /**
- * The styles that set the identity over a full-bleed cover photo (§9.4, §9.9), and how tall that
- * photo is drawn on a phone and from 1024 px: stage.css, horizon.css `--tall` plus the header strip
- * it runs up under (frame.css; a unit test holds them equal). They need a photo (`needsPhoto`): any
- * other cover draws their gradient treatment.
+ * The styles drawn over or under a full-bleed cover photo (Stage and Horizon set the identity over
+ * it, §9.4, §9.9; Creator's avatar sits on its faded foot, addendum §7.1), and how tall that photo
+ * is drawn on a phone and from 1024 px: stage.css, horizon.css, creator.css `--tall` plus the
+ * header strip it runs up under (frame.css; a unit test holds them equal). They need a photo
+ * (`needsPhoto`): any other cover draws their gradient treatment.
  */
 export const STYLE_COVER: Partial<
   Record<StudioStyleId, { tall: number; desktopTall: number }>
 > = {
   stage: { tall: 488 + NAV_HEIGHT, desktopTall: 640 + NAV_HEIGHT },
   horizon: { tall: 640 + NAV_HEIGHT, desktopTall: 836 + NAV_HEIGHT },
+  // Stage's box (addendum §9.3), so the #283 tall-crop read serves it too.
+  creator: { tall: 488 + NAV_HEIGHT, desktopTall: 640 + NAV_HEIGHT },
+  // Professional (addendum §7.2): Stage's phone box, 440 from 1024 px, the card rising over its foot.
+  professional: { tall: 488 + NAV_HEIGHT, desktopTall: 440 + NAV_HEIGHT },
 };
 
 /**
@@ -93,11 +105,19 @@ function coverSizes(
   return '100vw';
 }
 
+/**
+ * The phone source of a photo-led style's cover (addendum 28 Nov 2026, A5): its tall crops, used
+ * only while the cover box is 4:5 or taller. The box is `STYLE_COVER[style].tall` high below
+ * 1024 px, so its shape depends on the width alone: 4:5 or taller up to ⌊0.8 × box⌋, where the crop
+ * is drawn ⌈0.8 × box⌉ wide (it fills the height and trims its sides on a narrower phone).
+ */
+type TallSource = { media: string; sizes: string; srcSet: string };
+
 function coverPhoto(
   cover: PublicProfile['cover'],
   style: StudioStyleId,
   size?: CoverSize,
-): { src: string; srcSet?: string; sizes?: string } | null {
+): { src: string; srcSet?: string; sizes?: string; tall?: TallSource } | null {
   if (cover?.kind !== 'photo') return null;
   // An uploaded cover (the API's, or the lab's stand-in): one 2240 × 600 file, and its renditions
   // when the API lists them; without them, the one file, as before.
@@ -107,6 +127,8 @@ function coverPhoto(
     const widths = cover.widths ?? [];
     if (widths.length === 0) return { src: at(cover.path) };
     const narrow = widths.filter((w) => w <= 1080).at(-1) ?? widths[0]!;
+    const box = STYLE_COVER[style]?.tall;
+    const tall = cover.tall ?? [];
     return {
       src: at(coverRenditionPath(cover.path, narrow)),
       srcSet: [
@@ -115,6 +137,17 @@ function coverPhoto(
       ].join(', '),
       // Drawn at the band's own shape: a tall crop shows it far wider than the screen.
       sizes: coverSizes(style, COVER_SIZE.width / COVER_SIZE.height),
+      ...(box && tall.length
+        ? {
+            tall: {
+              media: `(max-width: ${Math.floor(box * 0.8)}px)`,
+              sizes: `${Math.ceil(box * 0.8)}px`,
+              srcSet: tall
+                .map((w) => `${at(coverTallPath(cover.path, w))} ${w}w`)
+                .join(', '),
+            },
+          }
+        : {}),
     };
   }
   if (!LAB_COVER.test(cover.path)) return null;
@@ -132,13 +165,18 @@ function coverPhoto(
   };
 }
 
-/** The cover photo: the likely LCP, so eager and high priority; cropped by the style's CSS. */
+/**
+ * The cover photo: the likely LCP, so eager and high priority; cropped by the style's CSS. With
+ * tall crops (a photo-led style), a <picture> whose <source> serves them where the box is 4:5 or
+ * taller; the <img> inside is the same element as without, so it stays the LCP everywhere else.
+ * The <picture> is inline and unpositioned: the <img> still fills the cover box (frame.css).
+ */
 function CoverPhoto({
   photo,
 }: {
   photo: NonNullable<ReturnType<typeof coverPhoto>>;
 }) {
-  return (
+  const img = (
     // eslint-disable-next-line @next/next/no-img-element -- the cover's own file, already sized
     <img
       className="studio-cover__photo"
@@ -150,12 +188,25 @@ function CoverPhoto({
       decoding="async"
     />
   );
+  if (!photo.tall) return img;
+  return (
+    <picture>
+      <source
+        type="image/webp"
+        media={photo.tall.media}
+        sizes={photo.tall.sizes}
+        srcSet={photo.tall.srcSet}
+      />
+      {img}
+    </picture>
+  );
 }
 
 /**
  * The cover slot. "Your cover" is the one set in Settings: a photo in the style's photo treatment,
- * anything else as today's cover art. Gradient and plain are drawn by the style's CSS from its
- * tokens.
+ * anything else as today's cover art, or, in a style that needs a photo (Creator, whose 488 px box
+ * would stretch art made for a wide band), its gradient treatment (addendum §7.1). Gradient and
+ * plain are drawn by the style's CSS from its tokens.
  */
 export function StyleCover({
   doc,
@@ -173,6 +224,10 @@ export function StyleCover({
       <div className="studio-cover" data-cover={doc.cover} aria-hidden="true" />
     );
   const photo = coverPhoto(cover, doc.style, coverSize);
+  if (!photo && STUDIO_STYLES[doc.style].needsPhoto)
+    return (
+      <div className="studio-cover" data-cover="gradient" aria-hidden="true" />
+    );
   if (!photo)
     return (
       <div className="studio-cover" data-cover="art">
@@ -298,6 +353,15 @@ export function StyleIdentity({
   // Journal shows this avatar on a desktop only (its phone avatar sits in the top row), so it is
   // not fetched eagerly there; it is never Journal's largest paint (the name is).
   const journal = style === 'journal';
+  // Creator's avatar is 112 on a phone, 144 on a desktop (addendum §7.1); Professional's 96 and 120
+  // (§7.2).
+  const sizes = journal
+    ? '72px'
+    : style === 'creator'
+      ? '(max-width: 1023px) 112px, 144px'
+      : style === 'professional'
+        ? '(max-width: 1023px) 96px, 120px'
+        : '(max-width: 1023px) 104px, 128px';
   return (
     <header className="studio-identity" aria-labelledby="studio-name">
       <AvatarImage
@@ -306,7 +370,7 @@ export function StyleIdentity({
         name={profile.displayName}
         width={256}
         height={256}
-        sizes={journal ? '72px' : '(max-width: 1023px) 104px, 128px'}
+        sizes={sizes}
         priority={!journal}
       />
       {!banded && <StyleName styleId={style} name={profile.displayName} />}
@@ -538,6 +602,99 @@ export function StyleLinks({ links }: { links: readonly SocialLink[] }) {
   );
 }
 
+/** "{Site}: {handle}, opens in a new tab", or "{Site}, opens in a new tab" (addendum §7.4). */
+const iconName = (link: SocialLink) => {
+  const handle = linkHandle(link);
+  const site = SOCIAL_PLATFORMS[link.platform].label;
+  return `${handle ? `${site}: ${handle}` : site}, opens in a new tab`;
+};
+
+/**
+ * Creator's and Professional's icon row (addendum §5.4, §7.4): the follow sites, each a 44 px
+ * circle holding the site's badge, in the saved order. Nothing at all without any.
+ */
+export function StyleIconRow({ links }: { links: readonly SocialLink[] }) {
+  if (!links.length) return null;
+  return (
+    <ul className="studio-icons">
+      {links.map((link) => (
+        <li key={link.url}>
+          <a className="studio-icon" href={link.url} {...external}>
+            <LinkBadge platform={link.platform} small />
+            {/* Named in words, not by the badge's letters (which stay out of the tree). */}
+            <span className="sr-only">{iconName(link)}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Creator's and Professional's link rows (addendum §5.4, §7.1): the featured link first, then the
+ * other row sites, each with its badge, its row words (ruling S-R3), the handle as sub and a
+ * chevron. No visible title; the nav keeps §8's name for screen readers. Nothing without any.
+ */
+export function StyleLinkRows({ links }: { links: readonly SocialLink[] }) {
+  if (!links.length) return null;
+  return (
+    <nav className="studio-rows" aria-label="Find me elsewhere">
+      <ul className="studio-links__list">
+        {links.map((link) => {
+          const handle = linkHandle(link);
+          return (
+            <li key={link.url}>
+              <a className="studio-link" href={link.url} {...external}>
+                <LinkBadge platform={link.platform} small />
+                <span className="studio-link__words">
+                  <span className="studio-link__title">
+                    {linkRowWords(link.platform)}
+                  </span>
+                  {handle && (
+                    <span className="studio-link__sub" data-truncate="">
+                      {handle}
+                    </span>
+                  )}
+                </span>
+                <svg
+                  className="studio-link__chevron"
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M9.5 6.5L15 12l-5.5 5.5" />
+                </svg>
+                <span className="sr-only">{NEW_TAB}</span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+/**
+ * "Powered by tipme" on Creator and Professional (owner, 27 Nov 2026; addendum §6.6): one link home,
+ * named "Powered by TipMe", with no tracking parameter (analytics waits on D-07).
+ */
+export function PoweredBy() {
+  return (
+    // No prefetch: the home page is never fetched just because the line scrolled into view.
+    <Link
+      className="studio-powered"
+      href="/"
+      prefetch={false}
+      aria-label={POWERED_BY.name}
+    >
+      {POWERED_BY.words}{' '}
+      <Wordmark className="studio-powered__mark" label={null} />
+    </Link>
+  );
+}
+
 /**
  * `sizes` from the design check's own slot widths (studioSlotWidth), so the photo check and the
  * renditions a browser picks agree: the style's desktop slot, the tablet column, the phone column.
@@ -656,15 +813,33 @@ const SITE = {
   audiomack: 'Audiomack',
 } as const;
 
+/** What an empty block is called in the preview's placeholder. */
+const EMPTY_WORDS: Record<StudioBlock['kind'], string> = {
+  text: 'Empty text',
+  photo: 'Empty photo',
+  gallery: 'Empty gallery',
+  video: 'Empty video',
+  services: 'Empty services',
+  events: 'Empty events',
+  quote: 'Empty quote',
+  supporters: 'Empty supporter wall',
+};
+
 function Block({
   block: b,
   style,
   images,
+  spots = false,
 }: {
   block: StudioBlock;
   style: StudioStyleId;
   images: Images;
+  spots?: boolean;
 }) {
+  // The preview keeps an empty block's place (design 2026-12-01-studio-check-spots), so the check's
+  // "is empty" has a spot to mark; the public page draws nothing (publishing refuses it anyway).
+  if (spots && isEmptyStudioBlock(b))
+    return <div className="studio-spot-empty">{EMPTY_WORDS[b.kind]}</div>;
   switch (b.kind) {
     case 'text':
       if (!b.text) return null;
@@ -718,7 +893,10 @@ function Block({
           aria-label="Photos"
         >
           {shown.map((image, i) => (
-            <li key={`${image.imageId}-${i}`}>
+            <li
+              key={`${image.imageId}-${i}`}
+              {...(spots ? { 'data-spot-image': image.imageId } : {})}
+            >
               <Photo
                 images={images}
                 imageId={image.imageId}
@@ -822,6 +1000,7 @@ export function StyleBlocks({
   lead = false,
   part = 'all',
   beside = false,
+  spots = false,
 }: {
   doc: StudioDocument;
   images: Images;
@@ -832,6 +1011,9 @@ export function StyleBlocks({
    * heading keeps other blocks under it; otherwise that photo's whole section; and with no photo,
    * the first section whole, its heading over its words. A heading is never left alone. */
   beside?: boolean;
+  /** The editor's preview only: tag blocks and gallery photos for the design check's markers,
+   * and keep an empty block's place. The public page never sets it. */
+  spots?: boolean;
 }) {
   // Sprint's photos run edge to edge (§9.6, ruling AC): a photo or gallery never shares a section
   // with text, so it can leave the column.
@@ -846,7 +1028,7 @@ export function StyleBlocks({
   }[] = [];
   for (const block of doc.blocks) {
     // A plain function (no hooks): called here so an empty block leaves no empty cell.
-    const shown = Block({ block, style: doc.style, images });
+    const shown = Block({ block, style: doc.style, images, spots });
     if (!shown) continue;
     const heading = block.kind === 'text' && block.variant === 'heading';
     const media = block.kind === 'photo' || block.kind === 'gallery';
@@ -908,6 +1090,7 @@ export function StyleBlocks({
               className="studio-block"
               data-kind={block.kind}
               {...(block.id === besideBlock ? { 'data-beside': '' } : {})}
+              {...(spots ? { 'data-spot-block': block.id } : {})}
             >
               {cell}
             </div>

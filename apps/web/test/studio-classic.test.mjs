@@ -39,9 +39,13 @@ const STUBS = {
   './style-sheets': './stub-sheets.mjs',
   './parts': './parts.mjs',
   './style-fonts': './style-fonts.mjs',
+  './style-words': './style-words.mjs',
   './style-tokens': './style-tokens.mjs',
   './classic-tokens': './classic-tokens.mjs',
   './classic': './classic.mjs',
+  // parts.tsx draws Creator's "Powered by" with the wordmark and Next's link.
+  '@/components/brand': './stub-brand.mjs',
+  'next/link': './stub-link.mjs',
 };
 function build(name, file) {
   assert.ok(existsSync(file), `${file.pathname} exists`);
@@ -59,6 +63,16 @@ function build(name, file) {
   writeFileSync(new URL(name, out), js);
 }
 const stub = (name, code) => writeFileSync(new URL(name, out), code);
+stub(
+  'stub-brand.mjs',
+  `import { createElement } from 'react';
+export const Wordmark = (p) => createElement('span', { className: 'wordmark', 'aria-hidden': true });`,
+);
+stub(
+  'stub-link.mjs',
+  `import { createElement } from 'react';
+export default ({ prefetch, ...p }) => createElement('a', p);`,
+);
 stub(
   'stub-avatar.mjs',
   `import { createElement } from 'react';
@@ -95,6 +109,7 @@ export const StyleSheet = (p) => createElement('i', { 'data-sheet': p.styleId })
 );
 build('style-tokens.mjs', new URL('style-tokens.ts', dir));
 build('style-fonts.mjs', new URL('style-fonts.ts', dir));
+build('style-words.mjs', new URL('style-words.ts', dir));
 build('parts.mjs', new URL('parts.tsx', dir));
 build('standard-profile.mjs', new URL('../profile/standard-profile.tsx', dir));
 build('classic-tokens.mjs', new URL('classic-tokens.ts', dir));
@@ -746,4 +761,17 @@ test('dark Classic turns off the featured link’s and the remember box’s shad
     );
     assert.equal(dark[token], '0 0 0 transparent', token);
   }
+});
+
+// The design check's spots (design 2026-12-01-studio-check-spots): only the editor's preview tags
+// Classic's blocks; the public page's markup is unchanged.
+test('Classic tags its blocks for the check only in the preview', () => {
+  const html = page();
+  assert.doesNotMatch(html, /data-spot|studio-spot-empty/);
+  const preview = renderToStaticMarkup(
+    createElement(ClassicStudio, { ...props(doc()), spots: true }),
+  );
+  assert.match(preview, /data-spot-block="head0001"/);
+  assert.match(preview, new RegExp(`<li data-spot-image="${IMG}"`));
+  assert.equal(preview.replace(/ data-spot-(block|image)="[^"]*"/g, ''), html);
 });

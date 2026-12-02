@@ -134,13 +134,23 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
   collect_own_money_wait: 'money',
   provider_split_short: 'money',
   provider_unconnected_money: 'money',
+  giving_waiting: 'info',
+  fee_waiver_ending: 'info',
+  fee_waivers_paused: 'money',
 };
 
 /** Plain words for the inbox. Ids and the public handle only: never names, messages or numbers. */
-function summaryOf(kind: IssueKind, handle: string | null): string {
+function summaryOf(
+  kind: IssueKind,
+  handle: string | null,
+  subject: IssueSubject = {},
+): string {
   const page = handle ? `@${handle}` : 'a recipient';
   switch (kind) {
     case 'payment_mismatch':
+      // TipMe Giving (Task 18): a gift's read-back, not a tip's.
+      if (subject.giftId)
+        return 'The provider reported a different amount or currency for a gift to a Giving organisation. Nothing was booked; the gift is marked failed.';
       return `The provider reported a different amount or currency for a tip to ${page}. Nothing was booked.`;
     case 'payment_conflict':
       return `The provider says a payment succeeded for a tip to ${page} that had already ended. Money may have been taken.`;
@@ -200,6 +210,8 @@ function summaryOf(kind: IssueKind, handle: string | null): string {
       return `A username take-back for ${page} is more than an hour past its deadline and hasn't completed. The worker retries every minute.`;
     case 'business_waiting':
       return 'A business is waiting to be verified. Check its name, address and contact before its codes go live.';
+    case 'giving_waiting':
+      return 'An organisation is waiting to be verified. Check its documents and contact before its giving page goes live.';
     case 'business_note_reported':
       return 'A note a supporter wrote about someone at a business was reported. Read it only through Reveal.';
     case 'share_report':
@@ -254,6 +266,10 @@ function summaryOf(kind: IssueKind, handle: string | null): string {
       return `The daily split check found that the payment providers hold less for ${handle ? page : 'a recipient or a business'} than TipMe's ledger owes them, by more than ₦100. Withdrawals stay capped by the ledger, so nothing is overpaid: find where the difference went (a refund or dispute after a withdrawal, for example) and cover it at that provider.`;
     case 'provider_unconnected_money':
       return 'A payment provider that is no longer connected still holds money owed to recipients or businesses, so they can’t withdraw it. Connect it again as withdraw-only to let it drain, or settle it with the provider. Nothing is sent through another provider.';
+    case 'fee_waiver_ending':
+      return 'A fee waiver ends within a day.';
+    case 'fee_waivers_paused':
+      return "Fee waivers paused: TipMe's balance is low.";
     case 'support_request':
       return `A support request from ${page}. Reveal it to read their words and how to reach them.`;
   }
@@ -346,8 +362,8 @@ export async function openIssue(
       severity: SEVERITY[input.kind],
       subject,
       summary: input.note
-        ? `${summaryOf(input.kind, handle)} ${input.note}`
-        : summaryOf(input.kind, handle),
+        ? `${summaryOf(input.kind, handle, subject)} ${input.note}`
+        : summaryOf(input.kind, handle, subject),
       openedAt: input.now,
       rehearsal,
       priority: input.priority === true,

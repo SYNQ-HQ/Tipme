@@ -29,13 +29,17 @@ export const FEATURE_SWITCHES = [
   'campaign_pages',
   // Staff "Refund tip", PR #221 (feat/tip-refund): moves money, so a money switch.
   'tip_refunds',
-  // Owner, 18 Nov 2026 ("the admin should be able to set business fees too"): whether TipMe pays a
-  // business's payout fee. Off keeps today's rule (the business pays it from the amount).
-  'business_payout_fee_absorbed',
+  // `business_payout_fee_absorbed` (owner, 18 Nov 2026) was retired for fee waivers (spec 2026-11-23
+  // §5): the business kind rule for the withdrawal fee, carried over from its value (migration 0131).
+  // Its stored row stays and is ignored; its old variable seeds nothing.
   // You collect (ADR-0016, PROPOSED; owner's design, 19 Nov 2026): TipMe takes a new recipient's tips
   // on its own account and transfers them on. Built (plan Task 16) and off everywhere: production
   // stays off until the owner turns it on.
   'you_collect',
+  // TipMe Giving (spec 2026-11-23; plan 2026-11-26-tipme-giving-phase1, Task 1): collections for
+  // churches and organisations. Built (plan Task 20) and off everywhere; never on in production in
+  // this plan.
+  'giving',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -202,14 +206,6 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     default: false,
     env: onOff('TIP_REFUNDS'),
   },
-  business_payout_fee_absorbed: {
-    label: 'TipMe pays business payout fees',
-    description:
-      'TipMe pays our payment partner’s transfer fee on a business’s withdrawals from the payment reserve, so the business receives the whole amount. Off, the business pays it from the amount, as today. A withdrawal keeps the rule it was asked under.',
-    money: true,
-    default: false,
-    env: onOff('BUSINESS_PAYOUT_FEE_ABSORBED'),
-  },
   you_collect: {
     label: 'You collect for new recipients',
     description:
@@ -221,6 +217,20 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     // it on with a second person. It stays off by default, and turning it on is the owner's decision
     // once ADR-0016 is accepted and the payment partner has confirmed P1 in writing; D-04, D-06 and
     // D-07 stay open (docs/runbooks/live-activation.md).
+  },
+  giving: {
+    label: 'TipMe Giving',
+    description:
+      'Organisations can register and receive gifts through a QR code or link, on pretend money until the money flow is decided. Off, every Giving page answers as if it did not exist.',
+    money: true,
+    default: false,
+    env: onOff('GIVING'),
+    // Plan Task 20 removed `notBuilt` (Task 1's mark): the Giving flow is built on pretend money, so
+    // staff can turn it on with a second person. It is off everywhere, and production stays off (owner,
+    // 23 Nov 2026) until O1 is answered in writing. Still open before any launch: O1 in writing, O2,
+    // the load test, and a two-person switch-on. The fee line and Giving fee waivers are built (plan
+    // Task 19); the line shows only once O2 gives the giver a fee. The e2e stack seeds it on
+    // (playwright.config.ts).
   },
 };
 

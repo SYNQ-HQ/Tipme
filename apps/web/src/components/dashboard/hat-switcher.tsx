@@ -9,9 +9,15 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import type { MyAccount, MyBusinessRoles } from '@tipme/contracts';
+import type {
+  MyAccount,
+  MyBusinessRoles,
+  MyGivingRoles,
+} from '@tipme/contracts';
+import { GIVING_COPY } from '@tipme/contracts/copy';
 import { HatMark } from '@/components/dashboard/hat-mark';
 import { API_ORIGIN, businessLogoSource, hasAvatar } from '@/lib/avatar-source';
+import { givingImageSource } from '@/lib/giving/image-source';
 import { currentHat, hatHref, hatLabel, hatsOf, type Hat } from '@/lib/hats';
 
 // Business sign-up, Task D6: the account menu. The top-right button says which hat is worn and its
@@ -38,6 +44,7 @@ function lastHat(): string | null {
 function hatDetail(hat: Hat): string {
   if (hat.kind === 'page') return 'Your page';
   if (hat.kind === 'work') return `Staff · ${hat.locationName}`;
+  if (hat.kind === 'giving') return GIVING_COPY.setup.hatDetail(hat.role);
   const role = hat.kind === 'owner' ? 'Owner' : 'Manager';
   if (hat.status === 'pending') return `${role} · Waiting for TipMe`;
   if (hat.status === 'suspended') return `${role} · Paused by TipMe`;
@@ -51,12 +58,15 @@ function hatDetail(hat: Hat): string {
 export function HatSwitcher({
   account,
   roles,
+  giving = null,
   personName,
   personAvatarPath,
   onSignOut,
 }: {
   account: MyAccount;
   roles: MyBusinessRoles | null;
+  /** TipMe Giving (Task 10): null while the switch is off, so nothing of it shows. */
+  giving?: MyGivingRoles | null;
   /** The page's own name, for a login with only its page (the button reads their name). */
   personName: string | null;
   /** The page's photo (the same read as the page card); the initial shows when there is none. */
@@ -75,7 +85,7 @@ export function HatSwitcher({
     });
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const hats = hatsOf(account, roles);
+  const hats = hatsOf(account, roles, giving);
 
   // The address's query, read in the browser (the dashboard draws only there, once signed in).
   const search = typeof window === 'undefined' ? '' : window.location.search;
@@ -99,9 +109,11 @@ export function HatSwitcher({
   const photoOf = (hat: Hat | null) =>
     hat?.kind === 'page' ? personPhoto : null;
   const logoOf = (hat: Hat | null) =>
-    hat && hat.kind !== 'page'
-      ? businessLogoSource(hat.logoPath, API_ORIGIN)
-      : null;
+    hat?.kind === 'giving'
+      ? givingImageSource(hat.logoPath, API_ORIGIN)
+      : hat && hat.kind !== 'page'
+        ? businessLogoSource(hat.logoPath, API_ORIGIN)
+        : null;
 
   const items = () =>
     Array.from(
@@ -154,7 +166,7 @@ export function HatSwitcher({
       hat.status === 'pending';
     return (
       <Link
-        key={`${hat.kind}-${'businessId' in hat ? hat.businessId : 'memberId' in hat ? hat.memberId : hat.handle}`}
+        key={`${hat.kind}-${'businessId' in hat ? hat.businessId : 'memberId' in hat ? hat.memberId : 'organisationId' in hat ? hat.organisationId : hat.handle}`}
         href={href}
         role="menuitem"
         tabIndex={-1}
@@ -265,6 +277,10 @@ export function HatSwitcher({
             'Businesses you manage',
             hats.filter((hat) => hat.kind === 'manager'),
           )}
+          {group(
+            GIVING_COPY.setup.hatGroup,
+            hats.filter((hat) => hat.kind === 'giving'),
+          )}
           {page.length === 0 && you}
           {group(
             'Where I work',
@@ -280,6 +296,17 @@ export function HatSwitcher({
             >
               Add a business <span aria-hidden="true">+</span>
             </Link>
+            {giving && (
+              <Link
+                href="/dashboard/giving/register"
+                role="menuitem"
+                tabIndex={-1}
+                className="hat-menu__plain"
+                onClick={() => setOpen(false)}
+              >
+                {GIVING_COPY.setup.hatAdd} <span aria-hidden="true">+</span>
+              </Link>
+            )}
             <Link
               href="/dashboard/settings"
               role="menuitem"

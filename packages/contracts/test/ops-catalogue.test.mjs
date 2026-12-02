@@ -8,6 +8,7 @@ import {
   SERIOUS_ACTIONS,
   SERIOUS_ACTION_PERMISSIONS,
   SERIOUS_ACTION_WORDS,
+  apiErrorCodes,
 } from '../dist/index.js';
 
 const opsDir = new URL('../../../apps/api/src/ops/', import.meta.url);
@@ -59,8 +60,22 @@ test('usernames.manage is a sensitive people permission', () => {
   });
 });
 
-test('the serious actions are the agreed thirty-four', () => {
-  assert.equal(new Set(SERIOUS_ACTIONS).size, 34);
+test('the serious actions are the agreed thirty-eight', () => {
+  assert.equal(new Set(SERIOUS_ACTIONS).size, 38);
+  // Fee waivers (spec 2026-11-23 §6) added `fee_waiver.set`; profit guards added `card_costs.change`.
+  // TipMe Giving (Task 13): Giving Pro's price is changed as Business Pro's is.
+  assert.equal(
+    SERIOUS_ACTION_PERMISSIONS['giving_pro_price.change'],
+    'pro.price',
+  );
+  // TipMe Giving (Task 5): verifying an organisation needs giving.manage, a sensitive people permission.
+  assert.equal(SERIOUS_ACTION_PERMISSIONS['giving.verify'], 'giving.manage');
+  assert.deepEqual(OPS_CATALOGUE['giving.manage'], {
+    description:
+      'Verify, suspend and restore Giving organisations, with a reason',
+    group: 'people',
+    sensitive: true,
+  });
   // You collect staff screens (plan Task 15): every money action there needs collect.manage.
   for (const name of [
     'collect_transfer.retry',
@@ -169,8 +184,8 @@ test('changelog.edit is not sensitive; changelog.publish is, and names its serio
     sensitive: true,
   });
   // 24 before; switches.manage (#216) and announcements.send (#213); collect.view and
-  // collect.manage (You collect, Task 15).
-  assert.equal(OPS_PERMISSIONS.length, 28);
+  // collect.manage (You collect, Task 15); giving.manage (TipMe Giving, Task 5).
+  assert.equal(OPS_PERMISSIONS.length, 29);
   assert.ok(SERIOUS_ACTIONS.includes('changelog.publish'));
   assert.equal(
     SERIOUS_ACTION_PERMISSIONS['changelog.publish'],
@@ -201,4 +216,14 @@ test('announcements.send is sensitive; announcement.send maps to it', () => {
     'announcements.send',
   );
   assert.match(SERIOUS_ACTION_WORDS['announcement.send'], /announcement/i);
+});
+
+// Fee waivers (spec 2026-11-23 §6): who pays a fee is a money change, with a second person; a
+// kind-wide TipMe-pays rule needs its estimated cost confirmed.
+test('fee_waiver.set is a serious action on fees.manage, with its confirm error', () => {
+  assert.ok(SERIOUS_ACTIONS.includes('fee_waiver.set'));
+  assert.equal(SERIOUS_ACTION_PERMISSIONS['fee_waiver.set'], 'fees.manage');
+  assert.equal(SERIOUS_ACTION_WORDS['fee_waiver.set'], 'Set who pays a fee');
+  assert.equal(OPS_CATALOGUE['fees.manage'].sensitive, true);
+  assert.ok(apiErrorCodes.includes('FEE_WAIVER_CONFIRM_REQUIRED'));
 });

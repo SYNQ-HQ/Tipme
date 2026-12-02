@@ -1,0 +1,3 @@
+ALTER TABLE "profile_cover_renditions" DROP CONSTRAINT "profile_cover_renditions_width";--> statement-breakpoint
+ALTER TABLE "profile_covers" ADD COLUMN "phone_framed" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "profile_cover_renditions" ADD CONSTRAINT "profile_cover_renditions_width" CHECK ((shape = 'wide' AND width IN (640, 1080, 1600)) OR (shape = 'tall' AND width IN (480, 720, 960)));

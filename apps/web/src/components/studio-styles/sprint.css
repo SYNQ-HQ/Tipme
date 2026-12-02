@@ -285,7 +285,7 @@
   border: 0;
   border-radius: 999px;
   background: var(--studio-acc);
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px var(--tip-edge, var(--studio-tipEdge));
   color: var(--studio-accLabel);
   font: 600 17px/22px var(--studio-ui);
   font-variant-numeric: tabular-nums lining-nums;
@@ -294,22 +294,31 @@
   transform: none;
   transition:
     transform 200ms var(--ease),
-    opacity 200ms var(--ease);
+    background-color 200ms var(--ease);
+}
+
+/* Task 5b (rulings S-R2, S-R4): every Tip carries a 1 px edge, an inset ring so nothing moves, in
+   tipEdge (3.25 on bg and card) or, on the phone bar, tipBarEdge (3.25 on the bar). Each is the
+   fill itself wherever the fill already holds, so only Amber light shows a ring of its own. Hover
+   changes the fill alone (tipHover: the old 88% opacity as the fill mixed into bg), never a
+   filter or opacity, so the edge and the label hold. */
+.studio[data-style='sprint'] .tip-bar__button {
+  --tip-edge: var(--studio-tipBarEdge);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .studio[data-style='sprint']
     :is(.studio-tip .composer-submit, .tip-bar__button):hover {
-    background: var(--studio-acc);
-    box-shadow: none;
-    opacity: 0.88;
+    background: var(--studio-tipHover);
+    box-shadow: inset 0 0 0 1px var(--tip-edge, var(--studio-tipEdge));
+    opacity: 1;
     transform: none;
   }
 }
 
 .studio[data-style='sprint']
   :is(.studio-tip .composer-submit, .tip-bar__button):active {
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px var(--tip-edge, var(--studio-tipEdge));
   transform: scale(0.98);
 }
 
@@ -806,7 +815,7 @@
   }
 }
 
-/* Reduced motion (§4.5): no scale or slide; colours and opacity may still fade. */
+/* Reduced motion (§4.5): no scale or slide; colours may still fade. */
 @media (prefers-reduced-motion: reduce) {
   .studio[data-style='sprint']
     :is(
@@ -824,7 +833,7 @@
 
   .studio[data-style='sprint']
     :is(.studio-tip .composer-submit, .tip-bar__button) {
-    transition: opacity 200ms var(--ease);
+    transition: background-color 200ms var(--ease);
   }
 
   .studio[data-style='sprint'] .studio-tip .tm-amount-choice > span {

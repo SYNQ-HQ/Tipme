@@ -2,8 +2,10 @@
 // account-menu switcher. Pure: unit tests load it.
 import type {
   BusinessStatus,
+  GivingRole,
   MyAccount,
   MyBusinessRoles,
+  MyGivingRoles,
 } from '@tipme/contracts';
 
 export type Hat =
@@ -25,15 +27,26 @@ export type Hat =
       locationName: string;
       /** The business's public logo address; null shows the initial. */
       logoPath: string | null;
+    }
+  | {
+      /** TipMe Giving (Task 10): an organisation this login helps run. */
+      kind: 'giving';
+      organisationId: string;
+      name: string;
+      role: GivingRole;
+      /** The public logo address while verified (`/v1/giving-images/...`); null shows the initial. */
+      logoPath: string | null;
     };
 
 /**
- * YOU (the page), then BUSINESSES YOU OWN, then the ones you manage, then WHERE I WORK. Each only
- * when the login has it; with businesses off (`roles` null) only the page.
+ * YOU (the page), then BUSINESSES YOU OWN, then the ones you manage, then ORGANISATIONS (TipMe
+ * Giving), then WHERE I WORK. Each only when the login has it; with businesses off (`roles` null)
+ * or Giving off (`giving` null) theirs simply don't show.
  */
 export function hatsOf(
   account: MyAccount,
   roles: MyBusinessRoles | null,
+  giving: MyGivingRoles | null = null,
 ): Hat[] {
   const hats: Hat[] = [];
   if (account.handle) hats.push({ kind: 'page', handle: account.handle });
@@ -51,6 +64,14 @@ export function hatsOf(
         logoPath: entry.logoPath ?? null,
       });
     }
+  for (const organisation of giving?.organisations ?? [])
+    hats.push({
+      kind: 'giving',
+      organisationId: organisation.id,
+      name: organisation.name,
+      role: organisation.role,
+      logoPath: organisation.logoPath ?? null,
+    });
   for (const work of roles?.works ?? [])
     hats.push({
       kind: 'work',
@@ -65,6 +86,8 @@ export function hatsOf(
 export function hatHref(hat: Hat): string {
   if (hat.kind === 'page') return '/dashboard';
   if (hat.kind === 'work') return '/dashboard/work';
+  if (hat.kind === 'giving')
+    return `/dashboard/giving?org=${encodeURIComponent(hat.organisationId)}`;
   return `/dashboard/business?business=${encodeURIComponent(hat.businessId)}`;
 }
 
@@ -95,10 +118,22 @@ export function currentHat(
   }
   if (under('/dashboard/work'))
     return hats.find((hat) => hat.kind === 'work') ?? null;
+  if (under('/dashboard/giving') && !under('/dashboard/giving/register')) {
+    const asked = new URLSearchParams(search).get('org');
+    const organisations = hats.filter((hat) => hat.kind === 'giving');
+    return (
+      organisations.find((hat) => hat.organisationId === asked) ??
+      organisations[0] ??
+      null
+    );
+  }
   if (
-    ['/dashboard/settings', '/dashboard/help', '/dashboard/whats-new'].some(
-      under,
-    )
+    [
+      '/dashboard/settings',
+      '/dashboard/help',
+      '/dashboard/whats-new',
+      '/dashboard/giving/register',
+    ].some(under)
   )
     return null;
   return hats.find((hat) => hat.kind === 'page') ?? null;

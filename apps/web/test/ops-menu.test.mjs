@@ -275,7 +275,7 @@ test('Fees sits in Work after Prices, only with fees.manage', () => {
     opsMenuGroups(['pro.price', 'fees.manage'])
       .find((group) => group.label === 'Work')
       ?.links.map((link) => link.label),
-    ['Pages', 'Prices', 'Fees'],
+    ['Pages', 'Prices', 'Fees', 'Fee waivers'],
   );
 });
 
@@ -315,4 +315,58 @@ test('Split accounts sits in Work, for issues.view only', () => {
     .find((group) => group.label === 'Work')
     .links.map((link) => link.label);
   assert.deepEqual(work, ['Issues', 'You collect', 'Split accounts']);
+});
+
+test('Giving Pro price shows for pro.price only while the giving feature is on', () => {
+  const links = (permissions, features) =>
+    opsMenu(permissions, features).map((link) => link.href);
+  assert.ok(!links(['pro.price']).includes('/ops/giving/pro-price'));
+  assert.ok(
+    links(['pro.price'], { giving: true }).includes('/ops/giving/pro-price'),
+  );
+  assert.ok(
+    !links(['search.view'], { giving: true }).includes('/ops/giving/pro-price'),
+  );
+});
+
+// TipMe Giving, Task 16: one "Giving" entry (overview, verifications, gifts, settings as tabs) for
+// search.view, while the giving feature is on; its pages sit under it.
+test('Giving shows for search.view only while the giving feature is on', () => {
+  const links = (permissions, features) =>
+    opsMenu(permissions, features).map((link) => link.href);
+  assert.ok(!links(['search.view']).includes('/ops/giving'));
+  assert.ok(links(['search.view'], { giving: true }).includes('/ops/giving'));
+  assert.ok(!links(['fees.manage'], { giving: true }).includes('/ops/giving'));
+  const menu = opsMenu(['search.view', 'pro.price'], { giving: true });
+  assert.equal(
+    opsMenuCurrent(menu, '/ops/giving/settings')?.href,
+    '/ops/giving',
+  );
+  assert.equal(
+    opsMenuCurrent(menu, '/ops/giving/organisations/x')?.href,
+    '/ops/giving',
+  );
+  assert.equal(
+    opsMenuCurrent(menu, '/ops/giving/pro-price')?.href,
+    '/ops/giving/pro-price',
+  );
+});
+
+test('Fee waivers sits right after Fees, for fees.manage only', () => {
+  const menu = hrefs(['fees.manage']);
+  assert.equal(
+    menu[menu.indexOf('/ops/plan-fees') + 1],
+    '/ops/plan-fees/waivers',
+  );
+  assert.equal(
+    opsMenu(['fees.manage']).find((l) => l.href === '/ops/plan-fees/waivers')
+      ?.label,
+    'Fee waivers',
+  );
+  assert.ok(!hrefs(['search.view']).includes('/ops/plan-fees/waivers'));
+  // The waivers list is its own entry, not "Fees".
+  assert.equal(
+    opsMenuCurrent(opsMenu(['fees.manage']), '/ops/plan-fees/waivers')?.label,
+    'Fee waivers',
+  );
 });

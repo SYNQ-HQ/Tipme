@@ -3,12 +3,12 @@ import { opsReasonSchema } from './ops.js';
 
 /**
  * TipMe's share of each tip per plan (owner, 18 Nov 2026): an admin setting, Free 5% and Pro 3% to
- * start, payment and withdrawal fees included. Rates are whole basis points sent as strings of
+ * start, payment processing included. Rates are whole basis points sent as strings of
  * digits; the server is the only source of them.
  */
 
-/** Bounds for each rate, in basis points (owner, 18 Nov 2026: 1.5% to 10%). */
-export const PLAN_FEE_MIN_BPS = 150;
+/** Bounds for each newly set rate, in basis points: 2% to 10% (profit guards, 26 Nov 2026; was 1.5%). */
+export const PLAN_FEE_MIN_BPS = 200;
 export const PLAN_FEE_MAX_BPS = 1000;
 /** A move of more than this, on either plan, needs an explicit confirm (`confirmLargeChange`). */
 export const PLAN_FEE_LARGE_CHANGE_BPS = 200;
@@ -43,8 +43,8 @@ export interface OpsPlanFeesRow {
 /**
  * `GET /v1/ops/plan-fees`: the rates in force (from the setting, or the coded defaults when none is
  * stored), their history, and a change waiting for a second person, if any. Business tips use the
- * staff member's own plan rate; the business payout fee is the `business_payout_fee_absorbed`
- * switch, shown here for reading.
+ * staff member's own plan rate; who pays a business's withdrawal fee is a fee waiver rule (spec
+ * 2026-11-23 §5), which replaced the `business_payout_fee_absorbed` switch.
  */
 export interface OpsPlanFees {
   current: {
@@ -56,7 +56,6 @@ export interface OpsPlanFees {
   history: OpsPlanFeesRow[];
   limits: { minBps: number; maxBps: number };
   waitingRequestId: string | null;
-  business: { payoutFeeAbsorbed: boolean };
 }
 
 /**

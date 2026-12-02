@@ -1,3 +1,5 @@
+import { openRoles } from './careers/careers.ts';
+
 // robots.txt and sitemap.xml (PR-011). Pure so they can be tested without Next.
 //
 // Indexing stays off until launch: every copy today is a non-transactional preview, and preview
@@ -9,6 +11,7 @@ export const PRIVATE_PATHS = [
   '/dev',
   '/mock-checkout',
   '/tip/',
+  '/gift/',
   '/preview-login',
   '/preview-states',
   '/design-system',
@@ -19,11 +22,13 @@ export const PRIVATE_PATHS = [
   '/verify-email',
 ];
 
-const MARKETING_PATHS = ['/', '/for-creators', '/pro'];
+const MARKETING_PATHS = ['/', '/for-creators', '/pro', '/careers'];
 
 export interface SeoInput {
   indexing: boolean;
   origin: string;
+  /** The moment the sitemap is read at; decides which roles are still open. */
+  now?: Date;
 }
 
 export function robotsFor({ indexing, origin }: SeoInput) {
@@ -34,9 +39,13 @@ export function robotsFor({ indexing, origin }: SeoInput) {
   };
 }
 
-export function sitemapFor({ indexing, origin }: SeoInput) {
+export function sitemapFor({ indexing, origin, now = new Date() }: SeoInput) {
   if (!indexing) return [];
-  return MARKETING_PATHS.map((path) => ({
+  const paths = [
+    ...MARKETING_PATHS,
+    ...openRoles(now).map((role) => `/careers/${role.slug}`),
+  ];
+  return paths.map((path) => ({
     url: path === '/' ? `${origin}/` : `${origin}${path}`,
     changeFrequency: 'monthly' as const,
   }));

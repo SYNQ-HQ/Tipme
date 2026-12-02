@@ -116,3 +116,31 @@ export function outputSize(crop: Size, max: number): Size {
     height: Math.max(1, Math.round(crop.height * scale)),
   };
 }
+
+/** The cover's "On phones" frame (addendum 28 Nov 2026, A6): 4:5, as the photo-led styles' box. */
+export const PHONE_ASPECT = 4 / 5;
+
+/**
+ * The phone frame's view while it follows the wide one (until the person moves it): the same
+ * centre, at zoom 1, moved only as far as keeps the 4:5 crop inside the picture. So a Save that
+ * never visits "On phones" still sends a sensible framing.
+ */
+export function followView(wide: CropView, image: Size): CropView {
+  return clampView(image, PHONE_ASPECT, { x: wide.x, y: wide.y, zoom: 1 });
+}
+
+/** A frame's crop as fractions (0–1) of the picture, as the cover upload's query sends it. */
+export function frameRect(
+  image: Size,
+  aspect: number,
+  view: CropView,
+): { x: number; y: number; w: number; h: number } {
+  if (image.width <= 0 || image.height <= 0) return { x: 0, y: 0, w: 0, h: 0 };
+  const rect = cropRect(image, aspect, view);
+  return {
+    x: rect.x / image.width,
+    y: rect.y / image.height,
+    w: rect.width / image.width,
+    h: rect.height / image.height,
+  };
+}

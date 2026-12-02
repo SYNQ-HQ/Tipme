@@ -1,0 +1,2 @@
+ALTER TABLE "giving_gifts" ADD COLUMN "fee_waiver_id" uuid;--> statement-breakpoint
+ALTER TABLE "giving_gifts" ADD CONSTRAINT "giving_gifts_fee_waiver_id_fee_waivers_id_fk" FOREIGN KEY ("fee_waiver_id") REFERENCES "public"."fee_waivers"("id") ON DELETE no action ON UPDATE no action;

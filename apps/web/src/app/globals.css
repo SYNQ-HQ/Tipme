@@ -583,6 +583,24 @@ body:has(
   background: var(--canvas);
 }
 
+/* Careers is listed in the footer of marketing pages only (their <main> carries .marketing-page).
+   A tip page, receipt or business page that shows this footer keeps exactly the links it had. */
+.footer-careers {
+  display: none;
+}
+
+body:has(
+    .marketing-page:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+  )
+  .footer-careers {
+  display: list-item;
+}
+
 .footer-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
@@ -7022,6 +7040,70 @@ body:has(
       [style*='display: none'] *,
       [style*='display:none'] *
     )
+  )
+  > .site-footer {
+  display: none;
+}
+
+/* TipMe Giving (Task 9): every giving page's header is the TipMe logo alone, as on a tip page
+   (owner, 19 Nov 2026): no menu, Sign in or Get tipped, and the site's footer steps aside. */
+body:has(
+    main.giving-public:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  )
+  .site-nav,
+body:has(
+    main.giving-public:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  )
+  .menu-toggle,
+body:has(
+    main.giving-public:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  )
+  > .site-footer {
+  display: none;
+}
+
+/* TipMe Giving (Task 12): the giver's receipt is a giving page too, so its header is the logo alone.
+   Only the giver's page (`main.gift-receipt`): the dashboard's receipt card keeps the site's header. */
+body:has(
+    main.gift-receipt:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  )
+  .site-nav,
+body:has(
+    main.gift-receipt:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  )
+  .menu-toggle,
+body:has(
+    main.gift-receipt:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
   )
   > .site-footer {
   display: none;

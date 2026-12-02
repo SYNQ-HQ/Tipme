@@ -9,7 +9,9 @@ import { studioLabOpen } from '../../lab-gate';
  * generated SVG covers are too flat to be a candidate). It is generated, not a photograph: soft
  * stage lights with grain, drawn from a seeded random source and encoded with sharp at quality 70
  * (132 KB). No person or third-party picture. Like the API's, it has renditions at 640, 1080
- * and 1600 wide (`1-640.webp`…), made the way the API makes them (sharp, WebP quality 75).
+ * and 1600 wide (`1-640.webp`…), made the way the API makes them (sharp, WebP quality 75), and a
+ * framed upload's tall crops at 480, 720 and 960 (`1-tall-480.webp`…), cut by the API's own
+ * `framedCoverOf` from the API tests' generated photo, photo-like.mjs (Task 7b).
  */
 export async function GET(
   _: Request,
@@ -17,7 +19,9 @@ export async function GET(
 ) {
   if (!studioLabOpen()) notFound();
   const { file } = await params;
-  const m = /^1(-640|-1080|-1600)?\.webp$/.exec(file);
+  const m = /^1(-640|-1080|-1600|-tall-480|-tall-720|-tall-960)?\.webp$/.exec(
+    file,
+  );
   if (!m) notFound();
   const bytes = await readFile(
     join(

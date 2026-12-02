@@ -13,8 +13,9 @@
 }
 
 {$STAGING_API_HOST} {
-	# A compressed event stream is held back until a buffer fills; the stream paths stay plain.
-	@compressible not path /v1/me/events /v1/ops/events
+	# A compressed event stream is held back until a buffer fills; the stream paths stay plain
+	# (a receipt's is one path per tip: `*` there matches one segment).
+	@compressible not path /v1/me/events /v1/ops/events /v1/tips/*/events
 	encode @compressible zstd gzip
 	header {
 		Strict-Transport-Security "max-age=31536000"
@@ -32,8 +33,9 @@
 # Caddy's active health checks do not cover dynamic upstreams, and a copy that is not ready
 # (starting, draining) must get no traffic. Adding a copy means adding a line here.
 {$PRODUCTION_API_HOST} {
-	# A compressed event stream is held back until a buffer fills; the stream paths stay plain.
-	@compressible not path /v1/me/events /v1/ops/events
+	# A compressed event stream is held back until a buffer fills; the stream paths stay plain
+	# (a receipt's is one path per tip: `*` there matches one segment).
+	@compressible not path /v1/me/events /v1/ops/events /v1/tips/*/events
 	encode @compressible zstd gzip
 	header {
 		Strict-Transport-Security "max-age=31536000"
@@ -137,4 +139,11 @@
 # The bare domain: a permanent redirect to the www host (308 keeps the method, as Vercel's did).
 {$PRODUCTION_APEX_HOST} {
 	redir https://{$PRODUCTION_WEB_HOST}{uri} 308
+}
+
+# www on staging: the same permanent redirect, to the staging host. Its name is built from
+# STAGING_WEB_HOST, so no new edge.env key (and no edge recreate) is needed. Its DNS record must
+# exist before this file reaches the edge, or the certificate request fails and backs off.
+www.{$STAGING_WEB_HOST} {
+	redir https://{$STAGING_WEB_HOST}{uri} 308
 }

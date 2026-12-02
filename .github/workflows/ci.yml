@@ -159,7 +159,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 15: with TipMe Giving's suites a shard's tests take about 9 minutes, past the old 10 with setup.
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -223,7 +224,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 20: TipMe Giving's specs (~120 tests) moved the shard boundaries; the shard holding the serial
+    # ops-staff file (19 tests) ran 211 tests and was cut off at 15 minutes with 186 done.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:

@@ -16,12 +16,12 @@ export interface ProPriceRow {
   setBy: string | null;
   approvedBy: string | null;
   reason: string;
-  /** Which Pro the price is for (Business Pro, plan Task A3). */
+  /** Which Pro the price is for (Business Pro, plan Task A3; Giving Pro, Task 13). */
   plan: ProPricePlan;
   createdAt: Date;
 }
 
-/** A person's page Pro, or Business Pro. */
+/** A person's page Pro, Business Pro, or Giving Pro (an organisation's). */
 export type ProPricePlan = (typeof PRO_PRICE_PLANS)[number];
 
 const asRow = (row: typeof proPrices.$inferSelect): ProPriceRow => ({
@@ -33,7 +33,7 @@ const asRow = (row: typeof proPrices.$inferSelect): ProPriceRow => ({
 
 /**
  * The latest price for `plan` whose `effective_from` has passed; null only if none was ever set.
- * Personal and business prices move separately.
+ * Each plan's price moves separately. Giving Pro has no launch row: null until staff set it (O3).
  */
 export async function currentProPrice(
   db: Database | Tx,
@@ -80,6 +80,12 @@ export function checkedProPrice(amountMinor: unknown): bigint {
   return amount;
 }
 
+const PRICE_CHANGED: Record<ProPricePlan, string> = {
+  personal: 'pro.price_changed',
+  business: 'business_pro.price_changed',
+  giving: 'giving_pro.price_changed',
+};
+
 /**
  * Sets a new price from now, for new months only (purchases keep their own). Runs inside the
  * serious action, so `approvedBy` is the second person, or null when they acted alone.
@@ -92,7 +98,7 @@ export async function setProPrice(
     approvedBy: string | null;
     reason: string;
     now: Date;
-    /** Business Pro's price (plan Task A3); personal when left out. */
+    /** Business Pro's or Giving Pro's price; personal when left out. */
     plan?: ProPricePlan;
   },
 ): Promise<{ id: string; amountMinor: bigint; previousMinor: bigint | null }> {
@@ -116,8 +122,7 @@ export async function setProPrice(
   });
   await recordAudit(tx, {
     staffUserId: input.staffUserId,
-    action:
-      plan === 'business' ? 'business_pro.price_changed' : 'pro.price_changed',
+    action: PRICE_CHANGED[plan],
     permission: 'pro.price',
     subjectType: 'pro_price',
     subjectId: id,
@@ -138,7 +143,10 @@ export async function setProPrice(
 /** A price change still waiting for a second person, so the screen says so. */
 export async function waitingProPriceRequest(
   db: Database | Tx,
-  action: 'pro_price.change' | 'business_pro_price.change' = 'pro_price.change',
+  action:
+    | 'pro_price.change'
+    | 'business_pro_price.change'
+    | 'giving_pro_price.change' = 'pro_price.change',
 ): Promise<string | null> {
   const [row] = await db
     .select({ id: approvalRequests.id })

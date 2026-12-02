@@ -10,7 +10,13 @@ const API_ORIGIN =
 export const apiUrl = (path: string) => `${API_ORIGIN}${path}`;
 
 export type SessionResult<T> =
-  | { ok: true; status: number; data: T }
+  | {
+      ok: true;
+      status: number;
+      data: T;
+      /** The answer's `meta`, when it has one (a framed cover upload: `{ framed: true }`). */
+      meta?: Record<string, unknown>;
+    }
   | {
       ok: false;
       status: number;
@@ -22,6 +28,8 @@ export type SessionResult<T> =
       message?: string;
       /** STUDIO_DESIGN_CHECK_FAILED: the server's design check issues. */
       issues?: StudioIssue[];
+      /** FEE_WAIVER_CONFIRM_REQUIRED: the live monthly cost estimate to show and confirm. */
+      costEstimateMinor?: string;
     };
 
 interface ApiFetchInit {
@@ -129,16 +137,25 @@ async function sendWith<T>(
     return { ok: true, status: 204, data: undefined as T };
   const body = (await response.json().catch(() => null)) as {
     data?: T;
+    meta?: unknown;
     error?: {
       code?: string;
       fields?: string[];
       reason?: string;
       message?: string;
       issues?: StudioIssue[];
+      costEstimateMinor?: string;
     };
   } | null;
   if (response.ok && body && 'data' in body)
-    return { ok: true, status: response.status, data: body.data as T };
+    return {
+      ok: true,
+      status: response.status,
+      data: body.data as T,
+      ...(body.meta && typeof body.meta === 'object'
+        ? { meta: body.meta as Record<string, unknown> }
+        : {}),
+    };
   return {
     ok: false,
     status: response.status,
@@ -148,6 +165,9 @@ async function sendWith<T>(
     ...(body?.error?.message ? { message: body.error.message } : {}),
     ...(Array.isArray(body?.error?.issues)
       ? { issues: body.error.issues }
+      : {}),
+    ...(typeof body?.error?.costEstimateMinor === 'string'
+      ? { costEstimateMinor: body.error.costEstimateMinor }
       : {}),
   };
 }

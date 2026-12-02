@@ -65,6 +65,21 @@
   font: 500 12px / 16px var(--font-interface);
 }
 
+/* Every status line stacked in one cell, unseen and no height: the name block takes the width of
+   the longest, so whether the actions fit beside it never depends on which line shows. */
+.pst-bar__sizer {
+  display: grid;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font: 500 12px / 16px var(--font-interface);
+}
+
+.pst-bar__sizer > span {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
 .pst-bar__actions {
   display: flex;
   flex-wrap: wrap;
@@ -855,6 +870,9 @@
   height: 200px;
   zoom: 0.8667;
   -webkit-font-smoothing: antialiased;
+  /* A miniature is a picture of the style's own colours: forced colours leave it as drawn (as they
+   * do an image), so its tiny name never becomes system text on a half-repainted ground. */
+  forced-color-adjust: none;
 }
 
 .pst-mini > *,
@@ -906,7 +924,9 @@
 /* The canvas's cover stand-ins: warm night, cool night, dusk, linen, sunset. */
 .pst-mini[data-mini='classic'] .pst-mini__cover,
 .pst-mini[data-mini='clear'] .pst-mini__cover,
-.pst-mini[data-mini='stage'] .pst-mini__cover {
+.pst-mini[data-mini='stage'] .pst-mini__cover,
+.pst-mini[data-mini='creator'] .pst-mini__cover,
+.pst-mini[data-mini='professional'] .pst-mini__cover {
   background:
     radial-gradient(
       36% 60% at 70% 30%,
@@ -1683,6 +1703,170 @@
   background: #f4f4f4;
 }
 
+/* Creator: its dark neutrals (bg #0E0B16, card #1A1626, el2 #262033), r14 on the card. */
+.pst-mini[data-mini='creator'] {
+  background: #0e0b16;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__cover {
+  position: relative;
+  height: 76px;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 45%, #0e0b16);
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__pad {
+  position: relative;
+  padding: 0 8px;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__avatar {
+  width: 30px;
+  height: 30px;
+  margin-top: -15px;
+  box-shadow: 0 0 0 2px #0e0b16;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__name {
+  margin-top: 4px;
+  color: #f5f3fa;
+  font:
+    800 11px / 13px var(--font-inter),
+    sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__bar {
+  background: #aba5ba;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__icons,
+.pst-mini[data-mini='professional'] .pst-mini__icons {
+  display: flex !important;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__icons span,
+.pst-mini[data-mini='professional'] .pst-mini__icons span {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__icons span {
+  background: #262033;
+  box-shadow: inset 0 0 0 1px #3a3350;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__deep {
+  display: grid !important;
+  align-content: center;
+  justify-items: center;
+  gap: 3px;
+  height: 26px;
+  margin-top: 7px;
+  border-radius: 8px;
+  background: var(--m-deep, var(--m-acc));
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__line {
+  width: 46px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--m-deep-label, var(--m-acc-label));
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__line + .pst-mini__line {
+  width: 62px;
+  height: 2px;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__row {
+  height: 13px;
+  margin-top: 4px;
+  border-radius: 5px;
+  background: #1a1626;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__deep + .pst-mini__row {
+  margin-top: 6px;
+}
+
+/* Professional: the light neutrals (bg #F2EFEA, the rising card #FAF8F4, rows #FFFFFF). */
+.pst-mini[data-mini='professional'] {
+  background: #f2efea;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__cover {
+  height: 64px;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__rise {
+  position: relative;
+  margin: -16px 6px 0;
+  padding: 0 7px 8px;
+  border-radius: 10px;
+  background: #faf8f4;
+  box-shadow: 0 4px 10px -6px rgb(22 21 26 / 30%);
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__avatar {
+  width: 26px;
+  height: 26px;
+  margin: -13px auto 0;
+  box-shadow: 0 0 0 2px #faf8f4;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__name {
+  margin-top: 4px;
+  color: #16151a;
+  font:
+    700 10px / 12px var(--font-inter),
+    sans-serif;
+  text-align: center;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__bar {
+  margin-right: auto;
+  margin-left: auto;
+  background: #5e5b63;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__icons {
+  justify-content: center;
+  margin-top: 5px;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__icons span {
+  border: 1px solid #e4dfd6;
+  background: #ffffff;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__row {
+  height: 12px;
+  margin-top: 4px;
+  border: 1px solid #e4dfd6;
+  border-radius: 5px;
+  background: #ffffff;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__icons + .pst-mini__row {
+  margin-top: 7px;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__pill {
+  height: 13px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: var(--m-acc);
+}
+
 /* ---------------------------------------------------------------------------------------------
  * Design check */
 .pst-check {
@@ -1737,6 +1921,83 @@
   box-shadow: inset 0 0 0 1px var(--border-subtle);
   font-size: 13px;
   line-height: 1.45;
+}
+
+/*
+ * A finding with a spot (design 2026-12-01-studio-check-spots): its number, and the photo it is
+ * about, beside the words; the preview marks the spot with the same number, black on a white
+ * edge. "Show me" sits with the fixes (a notice's under its words).
+ */
+.pst-issue[data-spot],
+.pst-fixed .pst-notice-spot {
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 12px;
+}
+
+.pst-issue[data-spot] > *,
+.pst-notice-spot > * {
+  grid-column: 2;
+}
+
+.pst-fixed .pst-notice-spot {
+  display: grid;
+  row-gap: 4px;
+}
+
+.pst-issue[data-spot] > .pst-issue__spot,
+.pst-notice-spot > .pst-issue__spot {
+  grid-row: 1 / span 3;
+  grid-column: 1;
+}
+
+.pst-issue__spot {
+  position: relative;
+  align-self: start;
+  min-width: 28px;
+  padding: 6px 0 0 6px;
+}
+
+.pst-issue__spot .pst-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+}
+
+.pst-spot-n {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #000;
+  color: #fff;
+  box-shadow: 0 0 0 2px #fff;
+  font: 800 13px / 24px var(--font-interface);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* With no photo, the number alone stands in the column. */
+.pst-issue__spot:not(:has(.pst-thumb)) .pst-spot-n {
+  position: static;
+}
+
+.pst-issue__spot:not(:has(.pst-thumb)) {
+  padding: 0;
+}
+
+.pst-notice-spot .pst-show-me {
+  justify-self: start;
+  margin-left: -1.25rem;
+}
+
+@media (forced-colors: active) {
+  .pst-spot-n {
+    border: 1px solid CanvasText;
+  }
 }
 
 .pst-passing li {
@@ -1938,6 +2199,41 @@
   font: 600 14px / 20px var(--font-interface);
 }
 
+/*
+ * "Start with this layout" (starter-card.tsx; addendum §7.6): under the style cards and in the
+ * Blocks tab's empty state. A real border (not a shadow), so forced colours keep its edge. No
+ * motion of its own; the buttons are the shared 48 px ones.
+ */
+.pst-starter {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--surface-base);
+}
+
+.pst-starter__line {
+  margin: 0;
+  color: var(--text-primary);
+  font: 500 14px / 20px var(--font-interface);
+  overflow-wrap: anywhere;
+}
+
+.pst-starter__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.pst-starter__actions .tm-button {
+  max-width: 100%;
+  white-space: normal;
+}
+
 /* The block forms (block-forms.tsx). */
 .pst-input {
   display: grid;
@@ -1960,6 +2256,13 @@
   background: var(--surface-base);
   color: inherit;
   font: inherit;
+}
+
+/* A starter heading's hint: the secondary text colour, which reads at 4.5:1 on the field. */
+.pst-input input::placeholder,
+.pst-input textarea::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
 }
 
 .pst-count,

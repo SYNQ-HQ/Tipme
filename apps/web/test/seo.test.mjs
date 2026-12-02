@@ -7,6 +7,7 @@ import {
   robotsFor,
   sitemapFor,
 } from '../src/lib/seo.ts';
+import { openRoles } from '../src/lib/careers/careers.ts';
 
 const origin = 'https://www.usetipme.xyz';
 
@@ -28,6 +29,7 @@ test('once indexing is on, marketing pages are listed and private areas are alwa
     '/dev',
     '/mock-checkout',
     '/tip/',
+    '/gift/',
     '/preview-login',
     '/api/',
     '/sign-in',
@@ -37,11 +39,17 @@ test('once indexing is on, marketing pages are listed and private areas are alwa
   ])
     assert.ok(rule.disallow.includes(path), path);
   assert.deepEqual(rule.disallow, PRIVATE_PATHS);
-  const urls = sitemapFor({ indexing: true, origin }).map((entry) => entry.url);
+  const now = new Date('2026-12-02T00:00:00Z');
+  const urls = sitemapFor({ indexing: true, origin, now }).map(
+    (entry) => entry.url,
+  );
+  // The open roles come from the owner's files (content/careers), so they are read, not listed.
   assert.deepEqual(urls, [
     `${origin}/`,
     `${origin}/for-creators`,
     `${origin}/pro`,
+    `${origin}/careers`,
+    ...openRoles(now).map((r) => `${origin}/careers/${r.slug}`),
   ]);
   for (const url of urls)
     assert.equal(

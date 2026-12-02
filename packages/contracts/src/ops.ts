@@ -24,7 +24,13 @@ export interface OpsEnrolment {
 export type OpsMe =
   | { state: 'needs_enrolment'; canDecline: boolean }
   | { state: 'needs_code' }
-  | { state: 'granted'; role: string; permissions: string[] };
+  | {
+      state: 'granted';
+      role: string;
+      permissions: string[];
+      /** True when this API serves `GET /v1/ops/events`; the ops shell opens the stream only then. */
+      liveUpdates?: boolean;
+    };
 
 /** One line of who changed what among staff (spec 6.4): fixed names, never the written reason. */
 export interface OpsStaffActivity {
@@ -290,6 +296,12 @@ export const ISSUE_KINDS = [
   // less than the ledger owes them, and money at a provider that is no longer connected.
   'provider_split_short',
   'provider_unconnected_money',
+  // TipMe Giving: an organisation's verification waits for staff (spec §6.2).
+  'giving_waiting',
+  // Fee waivers (spec 2026-11-23 §5, §6; W13, W14): a TipMe-pays rule ends within a day, and tip
+  // waivers are paused while TipMe's own partner balance reads low.
+  'fee_waiver_ending',
+  'fee_waivers_paused',
 ] as const;
 export type OpsIssueKind = (typeof ISSUE_KINDS)[number];
 /**
@@ -330,6 +342,10 @@ export interface OpsIssueSubject {
   providerEventRowId?: string;
   /** TipMe for businesses: the business (business_waiting) or the noted tip's business. */
   businessId?: string;
+  /** TipMe Giving: the organisation waiting to be verified (giving_waiting), or a gift's. */
+  organisationId?: string;
+  /** TipMe Giving (Task 18): the gift a `payment_mismatch` is about. */
+  giftId?: string;
   /**
    * Business release 2 (R2-A): the partner's refund or dispute a `payment_reversed` issue is about
    * (`refund.<id>` / `dispute.<id>`). Only an issue with one can be reversed from TipMe.
@@ -880,9 +896,23 @@ export interface OpsPagePricing {
   feeBps: number;
 }
 
-/** Staff set one page's TipMe fee in basis points (600 = 6%), or clear it with null (ADR-0014). Capped at the plan's rate when quoted. */
+/** The lowest page rate staff may set other than 0 (profit guards, 26 Nov 2026): 2%, like the plan rates. */
+export const PAGE_FEE_MIN_BPS = 200;
+
+/**
+ * Staff set one page's TipMe fee in basis points (600 = 6%), or clear it with null (ADR-0014). Capped
+ * at the plan's rate when quoted. A rate is null, 0 (fee-free, a deliberate grant) or 200 and up.
+ */
 export const opsPageFeeSchema = opsReasonSchema
-  .extend({ feeBps: z.number().int().min(0).max(10000).nullable() })
+  .extend({
+    feeBps: z
+      .number()
+      .int()
+      .min(0)
+      .max(10000)
+      .refine((value) => value === 0 || value >= PAGE_FEE_MIN_BPS)
+      .nullable(),
+  })
   .strict();
 export type OpsPageFeeRequest = z.infer<typeof opsPageFeeSchema>;
 

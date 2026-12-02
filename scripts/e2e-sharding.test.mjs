@@ -55,7 +55,7 @@ test('CI gives @alone its own job in the matrix, not behind a shard', () => {
     )?.[1] ?? '';
   assert.match(job('e2e'), /shard: \[1, 2, 3, 4, 5, 6, alone, studio\]/);
   // The Page Studio render property (~4 minutes, @studio-lab) has a shard of its own, so it never
-  // lands in one of the six numbered shards' 15 minutes.
+  // lands in one of the six numbered shards' 20 minutes.
   assert.match(
     job('e2e'),
     /--shard=\$\{\{ matrix\.shard \}\}\/6 --grep-invert @studio-lab/,

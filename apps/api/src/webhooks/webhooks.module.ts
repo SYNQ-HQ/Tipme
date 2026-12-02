@@ -5,10 +5,12 @@ import { BachsWebhookController } from './bachs-webhook.controller.js';
 import { CheckoutModule } from '../checkout/checkout.module.js';
 import { ProfilesModule } from '../profiles/profiles.module.js';
 import { MailModule } from '../mail/mail.module.js';
+import { giftCollectionProvider } from '../giving/gift-collection.provider.js';
 
 @Module({
   imports: [CheckoutModule, MailModule, ProfilesModule],
   controllers: [MockWebhookController, BachsWebhookController],
-  providers: [WebhookService],
+  // The gift collection is stateless, so its own instance here (Giving's module has another).
+  providers: [WebhookService, giftCollectionProvider],
 })
 export class WebhooksModule {}

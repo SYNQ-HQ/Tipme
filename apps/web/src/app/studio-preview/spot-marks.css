@@ -1,0 +1,88 @@
+/*
+ * The design check's spots on the editor's preview (design 2026-12-01-studio-check-spots). Only
+ * the /studio-preview document loads this sheet; the public page never does.
+ *
+ * Each spot: three 2 px rings just outside it, black, white, black, and a black number with a white
+ * edge. Next to a light spot the inner black ring stands out; on a light page the outer one; on
+ * dark spots and dark pages the white ring between the two blacks. (Two rings, white inside and
+ * black outside, vanished where a light photo met a dark page: the white merged with the photo
+ * and the black with the page. Fix pass 1, I-1, measured it in Classic dark.) `--spot-k` is 1 ÷
+ * the frame's scale: the rings are 2 + 2 + 2 px and the badge 24 px on screen at any preview
+ * size. Forced colours leave the marks alone (Canvas would hide a ring).
+ */
+.spot-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  /* Over the page's blocks (z-index ≤ 1), under its sticky Tip and name bars (20, 21): a spot the
+     bar covers is covered with it. */
+  z-index: 10;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  forced-color-adjust: none;
+}
+
+.spot-mark {
+  position: absolute;
+  box-sizing: content-box;
+  /* The rings lie outside the spot: the box is the spot's, grown by them. */
+  margin: calc(-6px * var(--spot-k));
+  padding: calc(4px * var(--spot-k));
+  /* Outer black, then the white and the inner black painted inside the border. */
+  border: calc(2px * var(--spot-k)) solid #000;
+  border-radius: calc(6px * var(--spot-k));
+  box-shadow:
+    inset 0 0 0 calc(2px * var(--spot-k)) #fff,
+    inset 0 0 0 calc(4px * var(--spot-k)) #000;
+}
+
+/* Placed by the script: over the mark's top left corner, kept on the page, apart from other
+   marks' numbers, and over every mark's rings (a photo's ring can run through its gallery's corner). */
+.spot-mark__badges {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  gap: calc(6px * var(--spot-k));
+}
+
+.spot-badge {
+  box-sizing: border-box;
+  min-width: calc(24px * var(--spot-k));
+  height: calc(24px * var(--spot-k));
+  padding: 0 calc(7px * var(--spot-k));
+  border-radius: 999px;
+  background: #000;
+  color: #fff;
+  box-shadow: 0 0 0 calc(2px * var(--spot-k)) #fff;
+  font:
+    800 calc(14px * var(--spot-k)) / calc(24px * var(--spot-k)) system-ui,
+    sans-serif;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* "Show me": the mark pulses twice. Nothing moves with reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .spot-mark[data-go] {
+    animation: spot-pulse 600ms ease-out 2;
+  }
+}
+
+@keyframes spot-pulse {
+  50% {
+    transform: scale(1.03);
+  }
+}
+
+/* An empty block's place in the preview (the public page draws nothing for it). */
+.studio-spot-empty {
+  display: grid;
+  min-height: 72px;
+  place-items: center;
+  border: 2px dashed currentColor;
+  border-radius: 12px;
+  font:
+    600 14px / 1.3 system-ui,
+    sans-serif;
+}

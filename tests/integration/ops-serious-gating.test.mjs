@@ -549,6 +549,22 @@ const wired = {
   'pro_price.change': async () => priceFixture('personal'),
   // Business Pro (plan Task A5): its own price, changed the same way.
   'business_pro_price.change': async () => priceFixture('business'),
+  // TipMe Giving (Task 13): Giving Pro's price, which has no launch row (O3): the first one is set.
+  'giving_pro_price.change': async () => {
+    const latest = async () =>
+      (
+        await q(
+          `SELECT amount_minor::text AS amount FROM pro_prices WHERE plan = 'giving'
+            ORDER BY effective_from DESC, created_at DESC LIMIT 1`,
+        )
+      )[0]?.amount ?? null;
+    const before = await latest();
+    const next = before === null ? '700000' : String(BigInt(before) + 10000n);
+    return {
+      payload: { amountMinor: next },
+      happened: async () => (await latest()) === next,
+    };
+  },
   // TipMe's fee per plan (owner, 18 Nov 2026): one basis point below the rates in force.
   'plan_fees.change': async () => {
     const latest = async () => {
@@ -564,6 +580,49 @@ const wired = {
       payload: { freeBps: String(next[0]), proBps: String(next[1]) },
       happened: async () =>
         JSON.stringify(await latest()) === JSON.stringify(next),
+    };
+  },
+  // Fee waivers (spec 2026-11-23 §6): flip who pays the page's withdrawal fee, each time.
+  'fee_waiver.set': async () => {
+    const id = await profileId();
+    const latest = async () => {
+      const [row] = await q(
+        `SELECT payer FROM fee_waivers
+          WHERE scope = 'account' AND profile_id = $1 AND fee = 'withdrawal'
+          ORDER BY starts_at DESC, created_at DESC LIMIT 1`,
+        [id],
+      );
+      return row?.payer ?? null;
+    };
+    const next = (await latest()) === 'tipme' ? 'account' : 'tipme';
+    return {
+      payload: {
+        scope: 'account',
+        kind: 'individual',
+        profileId: id,
+        fee: 'withdrawal',
+        payer: next,
+      },
+      happened: async () => (await latest()) === next,
+    };
+  },
+  // The card cost (owner, 26 Nov 2026): one kobo more margin than the cost in force.
+  'card_costs.change': async () => {
+    const latest = async () => {
+      const [row] = await q(
+        `SELECT margin_minor FROM card_cost_settings
+          ORDER BY effective_from DESC, created_at DESC LIMIT 1`,
+      );
+      return row ? BigInt(row.margin_minor) : 1500n;
+    };
+    const next = (await latest()) + 1n;
+    return {
+      payload: {
+        rateBps: 200,
+        fixedMinor: '4500',
+        marginMinor: String(next),
+      },
+      happened: async () => (await latest()) === next,
     };
   },
   // You collect (plan Task 12): one day more on the holding cap than the settings in force.
@@ -1030,6 +1089,41 @@ const wired = {
         )[0].status === 'verified',
     };
   },
+  // TipMe Giving (Task 5): a submitted verification, its owner a non-staff account.
+  'giving.verify': async () => {
+    const [ada] = ops.DEMO_PROFILES;
+    await q(
+      `UPDATE users SET email = 'ada@example.com', email_verified_at = now() WHERE id = $1`,
+      [ada.userId],
+    );
+    const org = await ops.registerOrganisation(database.db, ada.userId, {
+      name: 'Grace Assembly',
+      slug: `grace-${randomUUID().slice(0, 8)}`,
+      type: 'church',
+      contactName: 'Test Contact',
+      contactEmail: 'contact@example.com',
+    });
+    await ops.saveVerification(database.db, ada.userId, org.id, {
+      registeredName: 'Example Giving Trust Ltd',
+      contactPerson: 'Test Contact',
+    });
+    for (const kind of ['registration_certificate', 'proof_of_authority'])
+      await ops.addVerificationDocument(database.db, ada.userId, org.id, {
+        kind,
+        contentType: 'application/pdf',
+        bytes: Buffer.from('%PDF-1.4 test'),
+      });
+    await ops.submitVerification(database.db, ada.userId, org.id);
+    return {
+      payload: { organisationId: org.id },
+      happened: async () =>
+        (
+          await q(`SELECT status FROM giving_organisations WHERE id = $1`, [
+            org.id,
+          ])
+        )[0].status === 'verified',
+    };
+  },
   'business.owner_remove': async () => {
     const { businessId } = await seedBusiness(database);
     const second = await seedManager(database, {
@@ -1334,14 +1428,14 @@ test('I4: a page owner on staff cannot approve their own fee, by id or by mailbo
     `SELECT email FROM users WHERE id = $1`,
     [pageOwner],
   );
-  const payload = { profileId: await profileId(), feeBps: 111 };
+  const payload = { profileId: await profileId(), feeBps: 311 };
   // Nobody else: the page owner doesn't count, so it runs alone.
   assert.equal((await ask(requester, 'fee.change', payload)).state, 'ran');
   const other = await person({ recovery: ownerEmail ?? 'none@example.com' });
   const third = await person();
   const pending = await ask(requester, 'fee.change', {
     profileId: payload.profileId,
-    feeBps: 222,
+    feeBps: 322,
   });
   await assert.rejects(approve(pending.requestId, pageOwner), {
     code: 'APPROVAL_SUBJECT',
@@ -1351,7 +1445,7 @@ test('I4: a page owner on staff cannot approve their own fee, by id or by mailbo
       code: 'APPROVAL_SUBJECT',
     });
   assert.equal((await approve(pending.requestId, third)).status, 'approved');
-  assert.equal(await feeOf(), 222);
+  assert.equal(await feeOf(), 322);
 });
 
 test("the page's owner can't approve a take-back of their own page", async () => {
@@ -1414,6 +1508,45 @@ test('I6: an older fee request cannot overwrite a fee that has moved', async () 
   const third = await person();
   assert.equal((await approve(old.requestId, third)).status, 'stale');
   assert.equal(await feeOf(), 400);
+});
+
+test('a fee request below the 2% floor is refused when asked, and one edited down to 100 bps is never approved', async () => {
+  const requester = await person();
+  const second = await person();
+  const id = await profileId();
+  const before = await feeOf();
+  // Asked now: the dry run refuses it.
+  await assert.rejects(
+    ask(requester, 'fee.change', { profileId: id, feeBps: 100 }),
+    {
+      code: 'INVALID_INPUT',
+    },
+  );
+  const staleWhy = async (requestId) => {
+    const [stale] = await q(
+      `SELECT reason FROM audit_events WHERE action = 'serious_action.stale' AND subject_id = $1`,
+      [requestId],
+    );
+    return stale?.reason ?? '';
+  };
+  // A pending request whose stored payload is then set to 100 bps, as one stored before the floor.
+  // Approval re-checks the facts before it compares the words the approver read, so the floor stops
+  // it first: stale, the raw INVALID_INPUT in the log, and nothing changes.
+  const asked = await ask(requester, 'fee.change', {
+    profileId: id,
+    feeBps: 300,
+  });
+  assert.equal(asked.state, 'pending');
+  await q(
+    `UPDATE approval_requests SET payload = jsonb_set(payload, '{feeBps}', '100') WHERE id = $1`,
+    [asked.requestId],
+  );
+  assert.deepEqual(await approve(asked.requestId, second), {
+    status: 'stale',
+    why: 'facts_changed',
+  });
+  assert.match(await staleWhy(asked.requestId), /"detail":"INVALID_INPUT"/);
+  assert.equal(await feeOf(), before);
 });
 
 test('N2: an identical request from someone who cannot count does not run again after a lone action', async () => {
@@ -1544,7 +1677,7 @@ test('the worker: pending mail obeys the real rules, and alone reaches the webho
   const able = await person();
   const asked = await ask(requester, 'fee.change', {
     profileId: await profileId(),
-    feeBps: 123,
+    feeBps: 323,
   });
   const logger = { info() {}, warn() {} };
   const posted = [];

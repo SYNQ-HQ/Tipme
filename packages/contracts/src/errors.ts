@@ -22,6 +22,7 @@ export const apiErrorCodes = [
   'INSUFFICIENT_BALANCE',
   'WITHDRAWAL_TOO_SMALL',
   'WITHDRAWAL_BELOW_FEE',
+  'WITHDRAWAL_FEE_CHANGED',
   'WITHDRAWAL_UNAVAILABLE',
   'WITHDRAWALS_PAUSED',
   'WITHDRAWALS_SWITCHED_OFF',
@@ -110,6 +111,8 @@ export const apiErrorCodes = [
   'ANNOUNCEMENT_NO_RECIPIENTS',
   'ANNOUNCEMENT_EMAIL_NOT_SET_UP',
   'PLAN_FEES_CONFIRM_REQUIRED',
+  // Fee waivers (W11): a kind-wide TipMe-pays rule needs its estimated monthly cost confirmed.
+  'FEE_WAIVER_CONFIRM_REQUIRED',
   'PRO_PRICE_NOT_SET',
   'PRO_PRICE_CHANGED',
   'PRO_PURCHASE_OPEN',
@@ -202,6 +205,42 @@ export const apiErrorCodes = [
   'STUDIO_PRO_REQUIRED',
   'IMAGE_TOO_SMALL',
   'STUDIO_IMAGE_LIMIT',
+  // TipMe Giving (plan 2026-11-26, Task 3). Not an admin reads as GIVING_ORGANISATION_NOT_FOUND.
+  'GIVING_ORGANISATION_NOT_FOUND',
+  'GIVING_SLUG_TAKEN',
+  'GIVING_SLUG_RESERVED',
+  'GIVING_SLUG_LOCKED',
+  'GIVING_NAME_LOCKED',
+  'GIVING_TYPE_LOCKED',
+  'GIVING_QUICK_PICK_TOO_SMALL',
+  // Task 4: admins and invitations (rulings G-R3, G-R16).
+  'GIVING_ADMIN_LIMIT',
+  'GIVING_PRO_REQUIRED',
+  'GIVING_OWNER_REQUIRED',
+  'GIVING_ORGANISATION_SUSPENDED',
+  // Task 5: verification and staff review (G-R16).
+  'GIVING_DOCUMENTS_MISSING',
+  'GIVING_DOCUMENT_LIMIT',
+  'GIVING_DOCUMENT_NOT_FOUND',
+  'GIVING_VERIFICATION_CLOSED',
+  'GIVING_NOT_WAITING',
+  'GIVING_NOT_VERIFIED',
+  // Task 6: categories (G-R16).
+  'GIVING_CATEGORY_LIMIT',
+  'GIVING_CATEGORY_HAS_GIFTS',
+  'GIVING_CATEGORY_NOT_FOUND',
+  // Task 7: branches (G-R16).
+  'GIVING_BRANCH_NOT_FOUND',
+  // Task 13: Giving Pro has no price yet, so it isn't for sale (O3, G-R16).
+  'GIVING_PRO_NOT_FOR_SALE',
+  // Task 18: starting a gift (G-R16). Not taking gifts: unverified or suspended (409); the amount
+  // outside the platform minimum or the staff maximum (400); no real money flow chosen yet (503, O1).
+  'GIVING_NOT_TAKING_GIFTS',
+  'GIVING_AMOUNT_TOO_SMALL',
+  'GIVING_AMOUNT_TOO_LARGE',
+  'GIVING_COLLECTION_NOT_CHOSEN',
+  // Task 19: the total the giver saw is not what the gift costs now (a fee waiver changed; 409).
+  'GIVING_TOTAL_CHANGED',
   'INTERNAL_ERROR',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];
@@ -217,6 +256,17 @@ export interface ApiErrorResponse {
     reason?: string;
     /** STUDIO_DESIGN_CHECK_FAILED: the server's design check of the person's own draft. */
     issues?: StudioIssue[];
+    /**
+     * FEE_WAIVER_CONFIRM_REQUIRED from `POST /v1/ops/fee-waivers`: the live estimate of the monthly
+     * cost (minor units, digits), for the screen to show and confirm. `reason` is `confirm_cost`
+     * when no figure was confirmed, `estimate_moved` when the one sent is no longer the live one.
+     */
+    costEstimateMinor?: string;
+    /**
+     * GIVING_TOTAL_CHANGED from `POST /v1/gifts`: what the gift costs the giver now (minor units,
+     * digits), for the summary to show before the giver gives again (Task 19).
+     */
+    giverTotalMinor?: string;
   };
 }
 

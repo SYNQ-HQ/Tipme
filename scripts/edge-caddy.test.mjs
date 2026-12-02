@@ -29,16 +29,18 @@ const CADDY = `${NET}-caddy`;
 const STAGING_HOST = 'staging.edge.test';
 const PRODUCTION_HOST = 'production.edge.test';
 // The websites (self-hosted since 26 Nov 2026). The production web host is given with :80 rather
-// than http://, because the apex redirect names it after https:// (as edge.env does: a bare host).
+// than http://, because the redirects name it after https:// (as edge.env does: a bare host).
+// The staging web host takes :80 too, since www.<staging host> is built from it.
 // Caddy serves a site on the HTTP port without certificates, so no test switch is needed.
 const STAGING_WEB_HOST = 'staging-web.edge.test';
+const WWW_STAGING_HOST = `www.${STAGING_WEB_HOST}`;
 const WEB_HOST = 'www.edge.test';
 const APEX_HOST = 'apex.edge.test';
 const EDGE_ENV = [
   'ACME_EMAIL=ops@edge.test',
   `STAGING_API_HOST=http://${STAGING_HOST}`,
   `PRODUCTION_API_HOST=http://${PRODUCTION_HOST}`,
-  `STAGING_WEB_HOST=http://${STAGING_WEB_HOST}`,
+  `STAGING_WEB_HOST=${STAGING_WEB_HOST}:80`,
   `PRODUCTION_WEB_HOST=${WEB_HOST}:80`,
   `PRODUCTION_APEX_HOST=http://${APEX_HOST}`,
 ];
@@ -64,7 +66,7 @@ http.createServer((req, res) => {
   // The live stream: event-stream headers, a heartbeat every 500 ms, and it never ends. No
   // Cache-Control: no-transform here (the real API sends it, and Caddy honours it), so this tests
   // the Caddyfile's own path matcher.
-  if (req.url === '/v1/me/events') {
+  if (req.url === '/v1/me/events' || /^\\/v1\\/tips\\/[^/]+\\/(events|status)$/.test(req.url)) {
     res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
     // A first frame past the encoder's 512-byte minimum: without the matcher it would be compressed.
     res.write(': ' + 'p'.repeat(600) + '\\n\\n');
@@ -358,6 +360,22 @@ test(
     const { status, headers } = await get(APEX_HOST, '/@ada?from=qr&x=1');
     assert.equal(status, 308);
     assert.equal(headers.location, `https://${WEB_HOST}:80/@ada?from=qr&x=1`);
+  },
+);
+
+test(
+  'www.<staging host> redirects permanently to the staging host, path and query kept',
+  { skip },
+  async () => {
+    const { status, headers } = await get(
+      WWW_STAGING_HOST,
+      '/@ada?from=qr&x=1',
+    );
+    assert.equal(status, 308);
+    assert.equal(
+      headers.location,
+      `https://${STAGING_WEB_HOST}:80/@ada?from=qr&x=1`,
+    );
   },
 );
 
@@ -694,6 +712,37 @@ for (const host of [STAGING_HOST, PRODUCTION_HOST]) {
         chunks[1].ms - chunks[0].ms < 1000,
         `the heartbeat came ${chunks[1].ms - chunks[0].ms} ms after the first chunk`,
       );
+    },
+  );
+
+  test(
+    `a receipt's stream is not compressed and streams (${host})`,
+    { skip },
+    async () => {
+      const path = '/v1/tips/0b5e0d43-4b1f-4b8e-9d3f-4c8f3f3c6a11/events';
+      const { status, headers, chunks } = await firstChunks(
+        host,
+        path,
+        { 'Accept-Encoding': 'gzip, zstd' },
+        2,
+      );
+      assert.equal(status, 200);
+      assert.equal(headers['content-encoding'], undefined);
+      assert.match(chunks[0].text, /^: p+/);
+      assert.match(chunks[1].text, /^: hb/);
+      assert.ok(chunks[0].ms < 2000, `first chunk after ${chunks[0].ms} ms`);
+      assert.ok(
+        chunks[1].ms - chunks[0].ms < 1000,
+        `the heartbeat came ${chunks[1].ms - chunks[0].ms} ms after the first chunk`,
+      );
+      // The matcher is one path segment wide: the same stand-in stream under the tip's other
+      // route is compressed, so the exemption is no wider than the events path.
+      const other = await firstChunk(
+        host,
+        '/v1/tips/0b5e0d43-4b1f-4b8e-9d3f-4c8f3f3c6a11/status',
+        { 'Accept-Encoding': 'gzip, zstd' },
+      );
+      assert.match(other.headers['content-encoding'] ?? '', /^(zstd|gzip)$/);
     },
   );
 

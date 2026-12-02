@@ -1903,12 +1903,14 @@ body > .coming-soon-page {
 /* business:B1 end */
 /* business:B2 start */
 /* Admin Businesses: the status badge. The words carry the meaning; the ink only echoes it. */
-.ops-business-status--verified {
+.ops-business-status--verified,
+.ops-giving-status--verified {
   background: var(--brand-primary);
   color: var(--surface-base);
 }
 
-.ops-business-status--suspended {
+.ops-business-status--suspended,
+.ops-giving-status--suspended {
   background: var(--surface-base);
   color: var(--text-primary);
   box-shadow: inset 0 0 0 1px currentColor;
@@ -3347,7 +3349,8 @@ a.ops-people__card:hover {
 }
 
 /* You collect (Task 15): its screens as a row of tabs, wrapping on a phone. */
-.ops-collect-tabs ul {
+.ops-collect-tabs ul,
+.ops-giving-tabs ul {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -3356,7 +3359,8 @@ a.ops-people__card:hover {
   list-style: none;
 }
 
-.ops-collect-tabs a {
+.ops-collect-tabs a,
+.ops-giving-tabs a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -3367,10 +3371,19 @@ a.ops-people__card:hover {
   text-decoration: none;
 }
 
-.ops-collect-tabs a[aria-current='page'] {
+.ops-collect-tabs a[aria-current='page'],
+.ops-giving-tabs a[aria-current='page'] {
   border-color: var(--brand-primary);
   color: var(--brand-primary);
   font-weight: 600;
+}
+
+/* Forced colours paint every tab's edge alike: the current one takes the selection colour and a
+   heavier edge. */
+@media (forced-colors: active) {
+  .ops-giving-tabs a[aria-current='page'] {
+    border: 2px solid Highlight;
+  }
 }
 
 /* You collect reserve (Task 15 follow-up): a level that needs a person reads as such, not purple. */
@@ -3443,4 +3456,10 @@ a.ops-people__card:hover {
 .ops-retire-facts dd {
   margin: 0;
   font-weight: 600;
+}
+
+/* Fee waivers (final review I4): a grid cell's change set to start later, on its own line. */
+.ops-cell-next {
+  display: block;
+  margin-top: 0.25rem;
 }

@@ -13,9 +13,14 @@ import { apiUrl } from '@/lib/session-client';
 import {
   PREVIEW_READY,
   PREVIEW_SHOW,
+  PREVIEW_SHOWN,
+  goMessage,
   isPreviewMessage,
+  marksMessage,
   type PreviewMessage,
   type PreviewPayload,
+  type PreviewSpot,
+  type SpotFound,
 } from '../../studio-preview/preview-message';
 
 export type PreviewDevice = 'phone' | 'desktop';
@@ -32,6 +37,10 @@ export const PREVIEW_PAGE: Record<PreviewDevice, { w: number; h: number }> = {
  * follows the preview's width and only that style's sheet and fonts load. `frame` is the canvas's
  * size: 'small' is the phone tab's 174 × 290 phone (r22, padding 6), 'phone' the desktop's
  * 312 × 520 (r40, padding 10), 'desktop' a 1280 px page scaled to the room it has.
+ *
+ * The design check's spots are marked on the page with their numbers, and "Show me" (`go`, a new
+ * `round` each press) brings the frame into view and the spot into the frame's (design
+ * 2026-12-01-studio-check-spots).
  */
 export function StudioPreview({
   draft,
@@ -39,12 +48,19 @@ export function StudioPreview({
   profile,
   photoAccent,
   frame,
+  spots = [],
+  go = null,
+  onShown,
 }: {
   draft: StudioDocument;
   images: StudioImage[];
   profile: MyProfile;
   photoAccent: PhotoAccentValues | PhotoAccentFailed | null;
   frame: 'small' | 'phone' | 'desktop';
+  spots?: PreviewSpot[];
+  go?: { spot: PreviewSpot; round: number } | null;
+  /** The frame's answer to "Show me": shown, shown by its block, or not on the page. */
+  onShown?(spot: PreviewSpot, found: SpotFound): void;
 }) {
   const paymentMode = usePaymentMode();
   const iframe = useRef<HTMLIFrameElement>(null);
@@ -102,6 +118,42 @@ export function StudioPreview({
       window.location.origin,
     );
   }, [payload]);
+  // The spots, posted when they or the frame's scale change (the check re-runs on every edit).
+  const spotsKey = JSON.stringify(spots);
+  const marks = useMemo(
+    () => marksMessage(JSON.parse(spotsKey) as PreviewSpot[], scale || 1),
+    [spotsKey, scale],
+  );
+  const latestMarks = useRef(marks);
+  useEffect(() => {
+    latestMarks.current = marks;
+    iframe.current?.contentWindow?.postMessage(marks, window.location.origin);
+  }, [marks]);
+  // "Show me": only a press made while this frame is on screen (a frame drawn later, on another
+  // tab, doesn't replay the last one).
+  const shownRound = useRef(go?.round ?? 0);
+  // A press the frame hasn't answered: sent again when a frame still loading says it's ready.
+  const unanswered = useRef<PreviewSpot | null>(null);
+  useEffect(() => {
+    if (!go || go.round === shownRound.current) return;
+    shownRound.current = go.round;
+    unanswered.current = go.spot;
+    const reduce = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+    room.current?.scrollIntoView({
+      block: 'nearest',
+      behavior: reduce ? 'instant' : 'smooth',
+    });
+    iframe.current?.contentWindow?.postMessage(
+      goMessage(go.spot),
+      window.location.origin,
+    );
+  }, [go]);
+  const answer = useRef(onShown);
+  useEffect(() => {
+    answer.current = onShown;
+  });
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const target = iframe.current?.contentWindow;
@@ -109,10 +161,15 @@ export function StudioPreview({
         !target ||
         event.source !== target ||
         event.origin !== window.location.origin ||
-        !isPreviewMessage(event.data) ||
-        event.data.type !== PREVIEW_READY
+        !isPreviewMessage(event.data)
       )
         return;
+      if (event.data.type === PREVIEW_SHOWN) {
+        unanswered.current = null;
+        answer.current?.(event.data.spot, event.data.found);
+        return;
+      }
+      if (event.data.type !== PREVIEW_READY) return;
       target.postMessage(
         {
           type: PREVIEW_SHOW,
@@ -120,6 +177,12 @@ export function StudioPreview({
         } satisfies PreviewMessage,
         window.location.origin,
       );
+      target.postMessage(latestMarks.current, window.location.origin);
+      if (unanswered.current)
+        target.postMessage(
+          goMessage(unanswered.current),
+          window.location.origin,
+        );
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);

@@ -7,6 +7,9 @@ import { test } from 'node:test';
 const src = new URL('../src/', import.meta.url).pathname;
 const formPath = join(src, 'components/appreciation-form.tsx');
 const form = readFileSync(formPath, 'utf8');
+// TipMe Giving (Task 18): a gift's checkout opens only from the give form.
+const giveFormPath = join(src, 'components/giving/give-form.tsx');
+const giveForm = readFileSync(giveFormPath, 'utf8');
 
 function sources(dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -37,9 +40,18 @@ test('nothing in the web app opens a checkout another way', () => {
     assert.doesNotMatch(text, /<form[^>]*\saction=(?!"\/[\w-]+")/, name);
     // Pro plan purchases have their own checkout (Settings > Plan, lib/pro-buy.ts); a tip's
     // checkout link is read only by the tip form.
-    if (/checkoutUrl/.test(text) && file !== formPath)
+    if (/checkoutUrl/.test(text) && file !== formPath && file !== giveFormPath)
       assert.match(name, /(^|\/)(pro-[\w-]+\.ts|sections\/plan\.tsx)$/, name);
   }
+});
+
+test('the give form has one way to pay: location.assign(result.data.checkoutUrl) once the start is ok', () => {
+  assert.equal((giveForm.match(/location\.assign\(/g) ?? []).length, 1);
+  const refused = giveForm.indexOf('if (!result.ok) {');
+  const pay = giveForm.indexOf('location.assign(result.data.checkoutUrl)');
+  assert.ok(refused > 0 && pay > refused, 'the redirect follows the refusal');
+  assert.match(giveForm.slice(refused, pay), /return false;\s*\}/);
+  assert.equal((giveForm.match(/checkoutUrl/g) ?? []).length, 1);
 });
 
 test('the form refuses an amount the quote does not match', () => {
