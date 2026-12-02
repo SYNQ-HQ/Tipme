@@ -13,7 +13,7 @@ applySubject: "BRM Application – "
 
 TipMe is hiring a Business Relationship Manager (BRM) to bring the right people and organisations onto the platform and keep them growing with us.
 
-TipMe is a giving and appreciation platform built for Africa: one page, unlimited possibilities. We are building the future of how people say thank you, support what they believe in and get recognised for it.
+TipMe is a giving and appreciation platform: one page, unlimited possibilities. We are building the future of how people say thank you, support what they believe in and get recognised for it.
 
 As our BRM, you are the face of TipMe to the people and businesses who use it. You will find them, win them, onboard them and build lasting relationships that turn into active, loyal users and real revenue. You will also carry what you hear in the field back to our product and leadership team.
 
@@ -48,12 +48,12 @@ You are a persuasive, organised relationship builder who is comfortable with tar
 - Existing network among creators, church and community leaders, SMEs or NGOs
 - Experience at a startup, or in a role where you built the process yourself
 - Familiarity with tipping, crowdfunding, donations or social commerce
-- Basic understanding of mobile payments and the African fintech landscape
+- Basic understanding of mobile payments and the fintech landscape
 - A portfolio of campaigns, partnerships or deals you have led
 
 ## What success looks like
 
-In your first 90 days, you are expected to be fully ramped, closing partners and reporting with confidence.
+In your first 30 days, you are expected to be fully ramped, closing partners and reporting with confidence.
 
 | When | What we expect |
 | --- | --- |
@@ -68,7 +68,7 @@ KPIs for your role will be agreed with you in your first week.
 - A competitive package: ₦70,000 – ₦100,000 plus commission / performance bonus
 - Real ownership and visibility in an early-stage company, with direct access to the founders
 - Room to grow into senior partnerships and growth roles as TipMe scales
-- A mission you can be proud of: making giving and appreciation easier across Africa
+- A mission you can be proud of: making giving and appreciation easier
 - Benefits: Flexible work, data/transport allowance, equipment
 
 ## How to apply
