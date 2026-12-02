@@ -99,6 +99,22 @@
   padding-left: 1.25rem;
 }
 
+/* The owner's bullet points (1 Dec 2026): the site-wide reset drops list markers, so the role page
+   puts them back, bullets and numbers. The markers take the item's colour (text-secondary, 4.5:1
+   or more on the paper), and the system's text colour in forced colours. Role page only. */
+.role-column ul {
+  list-style: disc;
+}
+
+.role-column ol {
+  list-style: decimal;
+}
+
+/* Paragraphs one after another (the role's introduction) get a gap between them. */
+.role-column p + p {
+  margin-top: var(--space-3);
+}
+
 .role-column li + li {
   margin-top: var(--space-2);
 }

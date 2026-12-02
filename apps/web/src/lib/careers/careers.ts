@@ -1,4 +1,4 @@
-import { CAREER_ROLES, type CareerRole } from './roles.ts';
+import { careerRoles, type CareerRole } from './roles.ts';
 
 /** 2026-12-07 → "Monday, 7 December 2026" (the owner's comma). Read as UTC so the machine's zone never moves the day. */
 export function longDate(iso: string): string {
@@ -25,14 +25,14 @@ export function isOpen(role: CareerRole, now: Date): boolean {
 
 export function openRoles(
   now: Date,
-  roles: readonly CareerRole[] = CAREER_ROLES,
+  roles: readonly CareerRole[] = careerRoles(),
 ): CareerRole[] {
   return roles.filter((role) => isOpen(role, now));
 }
 
 export function roleBySlug(
   slug: string,
-  roles: readonly CareerRole[] = CAREER_ROLES,
+  roles: readonly CareerRole[] = careerRoles(),
 ): CareerRole | undefined {
   return roles.find((role) => role.slug === slug);
 }
@@ -51,7 +51,8 @@ export function jobPostingJsonLd(role: CareerRole, origin: string) {
     '@context': 'https://schema.org',
     '@type': 'JobPosting',
     title: role.title,
-    description: role.summary.join('\n\n'),
+    // The role's whole text, without its Markdown.
+    description: role.description,
     datePosted: role.datePosted,
     // The end of the closing day in Lagos (UTC+1, no DST): the moment the page itself closes.
     ...(role.closesOn

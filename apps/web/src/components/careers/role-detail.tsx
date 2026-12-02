@@ -1,21 +1,10 @@
 import Link from 'next/link';
 import { ActionLink, Surface } from '@tipme/ui';
+import { Markdown, MarkdownInline } from '@/components/careers/markdown';
 import { longDate, mailtoHref } from '@/lib/careers/careers';
-import type { CareerList, CareerRole } from '@/lib/careers/roles';
+import type { CareerRole, CareerSection } from '@/lib/careers/roles';
 
-function Bullets({ list, id }: { list: CareerList; id: string }) {
-  return (
-    <section aria-labelledby={id}>
-      <h2 id={id}>{list.heading}</h2>
-      {list.intro ? <p>{list.intro}</p> : null}
-      <ul>
-        {list.items.map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-      </ul>
-    </section>
-  );
-}
+const CLOSED = 'Applications for this role have closed.';
 
 function ApplyAction({ role }: { role: CareerRole }) {
   return (
@@ -31,8 +20,33 @@ function ApplyAction({ role }: { role: CareerRole }) {
 }
 
 /**
- * One role, in the owner's words. `open` is false once its closing date has passed: the words stay
- * but the way to apply goes. Applications are plain email, so nothing about a candidate is stored.
+ * The "How to apply" section's text with the Apply button after its numbered steps (or at its end
+ * when it has none), as the page has always shown it; once the role closes, only a line saying so.
+ */
+function ApplySection({
+  section,
+  role,
+  open,
+}: {
+  section: CareerSection;
+  role: CareerRole;
+  open: boolean;
+}) {
+  if (!open) return <p>{CLOSED}</p>;
+  const steps = section.blocks.findIndex((b) => b.type === 'list' && b.ordered);
+  const split = steps === -1 ? section.blocks.length : steps + 1;
+  return (
+    <>
+      <Markdown blocks={section.blocks.slice(0, split)} />
+      <ApplyAction role={role} />
+      <Markdown blocks={section.blocks.slice(split)} />
+    </>
+  );
+}
+
+/**
+ * One role, in the owner's words from its Markdown file (content/careers). `open` is false once its
+ * closing date has passed: the words stay but the way to apply goes. Applications are plain email, so nothing about a candidate is stored.
  */
 export function RoleDetail({
   role,
@@ -67,60 +81,30 @@ export function RoleDetail({
         {open ? (
           <ApplyAction role={role} />
         ) : (
-          <p className="role-closed">Applications for this role have closed.</p>
+          <p className="role-closed">{CLOSED}</p>
         )}
       </header>
       <section aria-labelledby="role-about">
         <h2 id="role-about">About TipMe and the role</h2>
-        {role.summary.map((paragraph) => (
-          <p key={paragraph}>{paragraph}</p>
-        ))}
+        <Markdown blocks={role.summary} />
       </section>
-      <Bullets list={role.doing} id="role-doing" />
-      <Bullets list={role.who} id="role-who" />
-      <Bullets list={role.nice} id="role-nice" />
-      <section aria-labelledby="role-success">
-        <h2 id="role-success">{role.success.heading}</h2>
-        <p>{role.success.intro}</p>
-        <table className="role-table">
-          <thead>
-            <tr>
-              <th scope="col">When</th>
-              <th scope="col">What we expect</th>
-            </tr>
-          </thead>
-          <tbody>
-            {role.success.rows.map((row) => (
-              <tr key={row.when}>
-                <th scope="row">{row.when}</th>
-                <td>{row.expect}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {role.success.note ? <p>{role.success.note}</p> : null}
-      </section>
-      <Bullets list={role.offer} id="role-offer" />
-      <section aria-labelledby="role-apply">
-        <h2 id="role-apply">{role.apply.heading}</h2>
-        {open ? (
-          <>
-            <p>{role.apply.intro}</p>
-            <ol>
-              {role.apply.steps.map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ol>
-            <ApplyAction role={role} />
-          </>
-        ) : (
-          <p>Applications for this role have closed.</p>
-        )}
-        <p>
-          {role.apply.learnMore} <Link href="/">www.usetipme.xyz</Link>.
-        </p>
-        <p className="role-sign">{role.apply.closing}</p>
-      </section>
+      {role.sections.map((section, i) => (
+        <section key={section.id} aria-labelledby={section.id}>
+          <h2 id={section.id}>
+            <MarkdownInline nodes={section.title} />
+          </h2>
+          {section.apply ? (
+            <ApplySection section={section} role={role} open={open} />
+          ) : (
+            <Markdown blocks={section.blocks} />
+          )}
+          {role.signOff && i === role.sections.length - 1 ? (
+            <p className="role-sign">
+              <MarkdownInline nodes={role.signOff} />
+            </p>
+          ) : null}
+        </section>
+      ))}
     </Surface>
   );
 }

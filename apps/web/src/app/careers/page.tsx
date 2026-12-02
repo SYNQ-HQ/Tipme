@@ -1,6 +1,6 @@
 import { Container } from '@tipme/ui';
 import { CareersList } from '@/components/careers/careers-list';
-import { CAREER_ROLES } from '@/lib/careers/roles';
+import { careerRoles } from '@/lib/careers/roles';
 import { openSlugsNow } from '@/lib/careers/open-now';
 import { marketingMetadata } from '@/lib/metadata';
 
@@ -12,7 +12,7 @@ export const metadata = marketingMetadata(
 
 export default async function Careers() {
   const open = await openSlugsNow();
-  const roles = CAREER_ROLES.filter((role) => open.includes(role.slug));
+  const roles = careerRoles().filter((role) => open.includes(role.slug));
   return (
     <main id="main" tabIndex={-1} className="careers-page marketing-page">
       <Container>

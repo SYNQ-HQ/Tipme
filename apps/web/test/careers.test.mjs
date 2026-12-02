@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   isOpen,
@@ -11,35 +10,55 @@ import {
   roleDescription,
   roleBySlug,
 } from '../src/lib/careers/careers.ts';
-import { CAREER_ROLES } from '../src/lib/careers/roles.ts';
+import { careerRoles } from '../src/lib/careers/roles.ts';
+import { parseRoleFile } from '../src/lib/careers/role-file.ts';
 import { sitemapFor } from '../src/lib/seo.ts';
+import {
+  CareersList,
+  RoleDetail,
+  createElement,
+  renderToStaticMarkup,
+} from './careers-render.mjs';
 
-const role = roleBySlug('business-relationship-manager');
+const CAREER_ROLES = careerRoles();
+
+// The BRM role as it was moved (a frozen copy): the live file is the owner's to change (ruling
+// CM-2), so only generic checks read it.
+const role = parseRoleFile(
+  'business-relationship-manager.md',
+  readFileSync(
+    new URL(
+      'fixtures/careers/business-relationship-manager.md',
+      import.meta.url,
+    ),
+    'utf8',
+  ),
+).role;
 const withClose = (closesOn) => ({ ...role, closesOn });
 
-/** Every string in a value, however deep. */
-function strings(value, found = []) {
-  if (typeof value === 'string') found.push(value);
-  else if (Array.isArray(value)) for (const v of value) strings(v, found);
-  else if (value && typeof value === 'object')
-    for (const v of Object.values(value)) strings(v, found);
-  return found;
-}
+const page = (r, open = true) =>
+  renderToStaticMarkup(createElement(RoleDetail, { role: r, open }));
+const section = (html, id) =>
+  html.match(
+    new RegExp(`<section aria-labelledby="${id}">([\\s\\S]*?)</section>`),
+  )[1];
 
-test('no published string holds a bracketed placeholder', () => {
-  for (const text of strings(CAREER_ROLES))
-    assert.doesNotMatch(text, /[[\]]/, `placeholder left in: ${text}`);
-});
-
-test('the guard catches a placeholder if one is added', () => {
-  const bad = { ...role, offer: { ...role.offer, items: ['[salary range]'] } };
-  assert.ok(strings(bad).some((t) => /[[\]]/.test(t)));
+test('no published role shows a bracketed placeholder', () => {
+  for (const r of CAREER_ROLES) {
+    assert.doesNotMatch(page(r), /[[\]]/, r.slug);
+    assert.doesNotMatch(r.description, /[[\]]/, r.slug);
+  }
 });
 
 test('slugs are unique and URL-safe', () => {
   const slugs = CAREER_ROLES.map((r) => r.slug);
   assert.equal(new Set(slugs).size, slugs.length);
   for (const slug of slugs) assert.match(slug, /^[a-z0-9]+(-[a-z0-9]+)*$/);
+});
+
+test('each role is found by its web address, and an unknown one is not', () => {
+  for (const r of CAREER_ROLES) assert.equal(roleBySlug(r.slug), r);
+  assert.equal(roleBySlug('no-such-role'), undefined);
 });
 
 test('the title is the owner’s, with (BRM)', () => {
@@ -69,11 +88,11 @@ test('a closed role is not described as open to applications', () => {
 
 test('the owner words with the briefed edits only', () => {
   assert.equal(role.employmentType, 'Contract, renewable every 3 months');
-  assert.match(role.who.items[0], /^One to two years/);
   assert.equal(role.applyEmail, 'hr@usetipme.xyz');
-  for (const text of strings(role))
-    assert.doesNotMatch(text, /HR@|Dec 1, 2026|@Someone/);
-  assert.match(role.success.intro, /^In your first 90 days/);
+  const words = page(role);
+  assert.match(words, /<li>One to two years/);
+  assert.doesNotMatch(words, /HR@|Dec 1, 2026|@Someone/);
+  assert.match(words, /<p>In your first 90 days/);
 });
 
 test('a role with no closing date stays open; one closes after its last day, in Lagos', () => {
@@ -110,6 +129,15 @@ test('the job posting says only what the content says', () => {
   assert.equal(posting.hiringOrganization.name, 'TipMe');
   assert.ok(!('baseSalary' in posting));
   assert.ok(!('validThrough' in posting));
+  // The description is the role's text, without its formatting.
+  assert.equal(posting.description, role.description);
+  assert.match(
+    posting.description,
+    /^TipMe is hiring a Business Relationship Manager/,
+  );
+  assert.match(posting.description, /\nFind and win\. Identify and approach/);
+  assert.doesNotMatch(posting.description, /\*\*|\]\(|\|/);
+  assert.match(posting.description, /\n\nTogether, we build bigger\.$/);
   assert.equal(posting.hiringOrganization.url, 'https://www.usetipme.xyz/');
   // The end of the closing day in Lagos (UTC+1), the same moment the page closes.
   const closing = jobPostingJsonLd(withClose('2026-12-20'), 'https://x.test');
@@ -120,81 +148,25 @@ test('the job posting says only what the content says', () => {
   );
 });
 
-test('the sitemap lists the careers page and each open role', () => {
+test('the sitemap lists the careers page and each open role, and no closed one', () => {
+  const now = new Date();
   const urls = sitemapFor({
     indexing: true,
     origin: 'https://www.usetipme.xyz',
-    now: new Date('2026-12-02T00:00:00Z'),
+    now,
   }).map((entry) => entry.url);
   assert.ok(urls.includes('https://www.usetipme.xyz/careers'));
-  assert.ok(
-    urls.includes(
-      'https://www.usetipme.xyz/careers/business-relationship-manager',
-    ),
-  );
+  for (const r of CAREER_ROLES)
+    assert.equal(
+      urls.includes(`https://www.usetipme.xyz/careers/${r.slug}`),
+      isOpen(r, now),
+      r.slug,
+    );
 });
-
-// The components are TSX with the `@/` alias: transpiled into a cache folder (as cover-component
-// does), then rendered to the HTML a visitor's first response holds. `next/link` is a plain <a>.
-const require = createRequire(import.meta.url);
-const ts = require('typescript');
-const src = new URL('../src/', import.meta.url);
-const out = new URL('../node_modules/.cache/careers-test/', import.meta.url);
-mkdirSync(out, { recursive: true });
-writeFileSync(
-  new URL('next-link.mjs', out),
-  "import { createElement } from 'react';\nexport default function Link({ href, ...rest }) { return createElement('a', { href, ...rest }); }\n",
-);
-function build(name, from) {
-  let js = ts.transpileModule(readFileSync(new URL(from, src), 'utf8'), {
-    compilerOptions: {
-      jsx: ts.JsxEmit.ReactJSX,
-      module: ts.ModuleKind.ES2022,
-      target: ts.ScriptTarget.ES2022,
-    },
-  }).outputText;
-  js = js
-    .replaceAll("'@/lib/careers/careers'", "'./careers.mjs'")
-    .replaceAll("'next/link'", "'./next-link.mjs'");
-  writeFileSync(new URL(name, out), js);
-}
-writeFileSync(
-  new URL('careers.mjs', out),
-  ts.transpileModule(
-    readFileSync(new URL('lib/careers/careers.ts', src), 'utf8').replace(
-      "'./roles.ts'",
-      "'./roles.mjs'",
-    ),
-    {
-      compilerOptions: {
-        module: ts.ModuleKind.ES2022,
-        target: ts.ScriptTarget.ES2022,
-      },
-    },
-  ).outputText,
-);
-writeFileSync(
-  new URL('roles.mjs', out),
-  ts.transpileModule(
-    readFileSync(new URL('lib/careers/roles.ts', src), 'utf8'),
-    {
-      compilerOptions: {
-        module: ts.ModuleKind.ES2022,
-        target: ts.ScriptTarget.ES2022,
-      },
-    },
-  ).outputText,
-);
-build('careers-list.mjs', 'components/careers/careers-list.tsx');
-build('role-detail.mjs', 'components/careers/role-detail.tsx');
-const { CareersList } = await import(new URL('careers-list.mjs', out));
-const { RoleDetail } = await import(new URL('role-detail.mjs', out));
-const { renderToStaticMarkup } = require('react-dom/server');
-const { createElement } = require('react');
 
 test('the careers list shows the role as a card that opens its page', () => {
   const html = renderToStaticMarkup(
-    createElement(CareersList, { roles: CAREER_ROLES }),
+    createElement(CareersList, { roles: [role] }),
   );
   assert.match(html, /Business Relationship Manager/);
   assert.match(html, /Growth and Partnerships/);
@@ -210,21 +182,22 @@ test('with no open role the list says so', () => {
 });
 
 test('the role page renders every section, the mailto and the visible address', () => {
-  const html = renderToStaticMarkup(
-    createElement(RoleDetail, { role, open: true }),
-  );
-  for (const heading of [
-    'About TipMe and the role',
-    'What you will do',
-    'Who you are',
-    'Nice to have',
-    'What success looks like',
-    'What we offer',
-    'How to apply',
-  ])
-    assert.match(html, new RegExp(`<h2[^>]*>${heading}</h2>`), heading);
-  for (const row of role.success.rows) assert.ok(html.includes(row.when));
+  const html = page(role);
+  for (const [heading, id] of [
+    ['About TipMe and the role', 'role-about'],
+    ['What you will do', 'role-what-you-will-do'],
+    ['Who you are', 'role-who-you-are'],
+    ['Nice to have', 'role-nice-to-have'],
+    ['What success looks like', 'role-what-success-looks-like'],
+    ['What we offer', 'role-what-we-offer'],
+    ['How to apply', 'role-how-to-apply'],
+  ]) {
+    assert.match(html, new RegExp(`<h2 id="${id}">${heading}</h2>`), heading);
+    assert.match(html, new RegExp(`<section aria-labelledby="${id}">`), id);
+  }
   assert.match(html, /<th scope="col">When<\/th>/);
+  assert.match(html, /<th scope="row">First 7 days<\/th>/);
+  assert.match(html, /<table class="role-table">/);
   assert.match(
     html,
     /href="mailto:hr@usetipme\.xyz\?subject=BRM%20Application%20%E2%80%93%20"/,
@@ -232,41 +205,55 @@ test('the role page renders every section, the mailto and the visible address', 
   assert.match(html, />Apply by email</);
   assert.match(html, /<span class="role-email">hr@usetipme\.xyz<\/span>/);
   assert.match(html, /<a href="\/">www\.usetipme\.xyz<\/a>/);
-  assert.match(html, /Together, we build bigger\./);
+  assert.match(html, /<p class="role-sign">Together, we build bigger\.<\/p>/);
   assert.doesNotMatch(html, /\[|Applications close/);
+  // The Apply button sits after the numbered steps, as before.
+  assert.match(
+    section(html, 'role-how-to-apply'),
+    /<\/ol><div class="role-apply">.*Apply by email.*<\/div><p>Learn more about us at/,
+  );
 });
 
 test('a closed role keeps its words but loses the way to apply', () => {
-  const html = renderToStaticMarkup(
-    createElement(RoleDetail, { role, open: false }),
+  const html = page(role, false);
+  assert.match(
+    html,
+    /<p class="role-closed">Applications for this role have closed\.<\/p>/,
   );
-  assert.match(html, /Applications for this role have closed/);
   assert.doesNotMatch(html, /mailto:|Apply by email|hr@usetipme/);
   assert.doesNotMatch(html, /Email your resume|Send your resume/);
   assert.doesNotMatch(html, /<ol/);
-  assert.match(html, /Together, we build bigger\./);
+  // The How to apply section keeps its heading, says it has closed, and keeps the sign-off.
+  assert.match(
+    section(html, 'role-how-to-apply'),
+    /^<h2 id="role-how-to-apply">How to apply<\/h2><p>Applications for this role have closed\.<\/p><p class="role-sign">Together, we build bigger\.<\/p>$/,
+  );
+  // The rest of the role is still there.
+  assert.match(html, /<strong>Find and win\.<\/strong>/);
+  assert.match(html, /<table class="role-table">/);
 });
 
 // The owner's 1 Dec update: pay, benefits and the KPI line are settled; the apply intro asks for
 // the resume only. Location requirement and closing date are still unset, so still left out.
 test('the 1 Dec update: pay, benefits, the KPI line and the apply intro', () => {
+  const html = page(role);
+  const offer = section(html, 'role-what-we-offer');
+  const items = [...offer.matchAll(/<li>([^<]*)<\/li>/g)].map((m) => m[1]);
   assert.equal(
-    role.offer.items[0],
+    items[0],
     'A competitive package: ₦70,000 – ₦100,000 plus commission / performance bonus',
   );
   assert.equal(
-    role.offer.items.at(-1),
+    items.at(-1),
     'Benefits: Flexible work, data/transport allowance, equipment',
   );
-  assert.equal(role.offer.items.length, 5);
-  assert.equal(
-    role.success.note,
-    'KPIs for your role will be agreed with you in your first week.',
+  assert.equal(items.length, 5);
+  assert.match(
+    html,
+    /<\/table><p>KPIs for your role will be agreed with you in your first week\.<\/p>/,
   );
-  assert.match(role.apply.intro, /^Email your resume to hr@usetipme\.xyz\. /);
-  const html = renderToStaticMarkup(
-    createElement(RoleDetail, { role, open: true }),
+  assert.match(
+    section(html, 'role-how-to-apply'),
+    /<p>Email your resume to hr@usetipme\.xyz\. /,
   );
-  assert.match(html, /<\/table><p>KPIs for your role will be agreed/);
-  assert.match(html, /₦70,000 – ₦100,000/);
 });
