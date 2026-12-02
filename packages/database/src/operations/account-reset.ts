@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
-import { guarded } from './errors.js';
+import { guarded, OperationError, type OperationErrorCode } from './errors.js';
+import { refuseWhileMoneyIsTheirs } from './page-erase.js';
 
 // Account reset (spec 2026-11-27): staff start it, the person confirms it, and the page starts again.
 
@@ -70,4 +71,71 @@ export function paymentSetupSummary(
 ): ResetPaymentSetup {
   for (const isUsed of used.values()) if (isUsed) return 'keep';
   return 'clear';
+}
+
+/**
+ * How long after a bank-change code is spent the change counts as still under way (plan R10): a
+ * bank change makes a handful of partner calls, each capped at 10 s.
+ */
+export const BANK_CHANGE_WINDOW_MS = 30 * 60 * 1000;
+
+/**
+ * What stops a reset (spec §5.3): deletion's money guard, then anything still moving through the
+ * person's payment setup, in the table's order. Throws the first code that applies. `email` is the
+ * person's normalised address (bank-change codes are stored lowercased, as it is).
+ *
+ * The start and the confirm run it after the profile's row lock (§5.6), which conflicts with a new
+ * intent's `FOR KEY SHARE`. Rows that are final (a `gap`, `done` or `cancelled` share transfer, a
+ * released hold) or another page's never block, and a negative balance (a debt) doesn't either.
+ */
+export async function refuseWhileResetBlocked(
+  tx: Tx,
+  input: { profileId: string; email: string; now: Date },
+): Promise<void> {
+  const { profileId, email, now } = input;
+  await refuseWhileMoneyIsTheirs(tx, profileId);
+  const bankChangeSince = new Date(now.getTime() - BANK_CHANGE_WINDOW_MS);
+  const result = await tx.execute<{ code: OperationErrorCode | null }>(sql`
+    SELECT CASE
+      WHEN EXISTS (SELECT 1 FROM payment_attempts a JOIN payment_intents i ON i.id = a.intent_id
+                    WHERE i.profile_id = ${profileId}
+                      AND a.status IN ('CREATED', 'STARTING', 'INITIATED', 'PENDING', 'UNKNOWN'))
+        THEN 'PAYMENT_IN_PROGRESS'
+      WHEN EXISTS (SELECT 1 FROM payouts p
+                    WHERE p.profile_id = ${profileId} AND p.status IN ('REQUESTED', 'PROCESSING'))
+        THEN 'PAYOUT_IN_PROGRESS'
+      -- gap, done and cancelled are final; review may still hold money on the account.
+      WHEN EXISTS (SELECT 1 FROM share_transfers s
+                    WHERE s.profile_id = ${profileId}
+                      AND s.status IN ('waiting', 'out_sent', 'out_paid', 'in_sent', 'review'))
+        THEN 'SHARE_IN_PROGRESS'
+      WHEN EXISTS (SELECT 1 FROM pro_purchases u
+                    WHERE u.profile_id = ${profileId}
+                      AND u.status IN ('PENDING', 'COLLECTING', 'UNKNOWN', 'REVIEW'))
+        THEN 'PRO_PAYMENT_IN_PROGRESS'
+      WHEN EXISTS (SELECT 1 FROM collect_transfers c
+                    WHERE c.profile_id = ${profileId} AND c.status IN ('sent', 'unknown', 'review'))
+        THEN 'HAS_BALANCE'
+      WHEN EXISTS (SELECT 1 FROM tip_refunds r JOIN tips t ON t.id = r.tip_id
+                    WHERE t.profile_id = ${profileId}
+                      AND r.status IN ('REQUESTED', 'PROCESSING', 'UNKNOWN'))
+        THEN 'HAS_BALANCE'
+      WHEN EXISTS (SELECT 1 FROM withdrawal_holds h
+                    WHERE h.profile_id = ${profileId} AND h.released_at IS NULL)
+        THEN 'WITHDRAWAL_HOLD'
+      -- It may exist at the partner with no reference here yet.
+      WHEN EXISTS (SELECT 1 FROM payment_accounts pa
+                    WHERE pa.profile_id = ${profileId} AND pa.status IN ('CREATING', 'UNKNOWN'))
+        THEN 'PAYMENT_SETUP_IN_PROGRESS'
+      -- A spent code buys one bank change; until a bank is saved after it, the change is under way.
+      WHEN EXISTS (SELECT 1 FROM email_codes e
+                    WHERE e.email = ${email} AND e.purpose = 'payout_destination'
+                      AND e.consumed_at > ${bankChangeSince.toISOString()}::timestamptz
+                      AND NOT EXISTS (SELECT 1 FROM payout_destinations d
+                                       WHERE d.profile_id = ${profileId}
+                                         AND d.created_at >= e.consumed_at))
+        THEN 'BANK_CHANGE_IN_PROGRESS'
+    END AS code`);
+  const code = result.rows[0]?.code;
+  if (code) throw new OperationError(code);
 }
