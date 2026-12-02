@@ -40,3 +40,5 @@ docs/design/redesign/boards
 # The careers roles: the owner edits them on GitHub, and a spacing rule must never fail that edit
 # (apps/web/test/careers-roles.test.mjs checks what matters).
 apps/web/content/careers
+# The BRM file as it was moved, kept byte for byte (careers-roles.test.mjs).
+apps/web/test/fixtures/careers

@@ -11,6 +11,7 @@ import {
   roleBySlug,
 } from '../src/lib/careers/careers.ts';
 import { careerRoles } from '../src/lib/careers/roles.ts';
+import { parseRoleFile } from '../src/lib/careers/role-file.ts';
 import { sitemapFor } from '../src/lib/seo.ts';
 import {
   CareersList,
@@ -21,7 +22,18 @@ import {
 
 const CAREER_ROLES = careerRoles();
 
-const role = roleBySlug('business-relationship-manager');
+// The BRM role as it was moved (a frozen copy): the live file is the owner's to change (ruling
+// CM-2), so only generic checks read it.
+const role = parseRoleFile(
+  'business-relationship-manager.md',
+  readFileSync(
+    new URL(
+      'fixtures/careers/business-relationship-manager.md',
+      import.meta.url,
+    ),
+    'utf8',
+  ),
+).role;
 const withClose = (closesOn) => ({ ...role, closesOn });
 
 const page = (r, open = true) =>
@@ -42,6 +54,11 @@ test('slugs are unique and URL-safe', () => {
   const slugs = CAREER_ROLES.map((r) => r.slug);
   assert.equal(new Set(slugs).size, slugs.length);
   for (const slug of slugs) assert.match(slug, /^[a-z0-9]+(-[a-z0-9]+)*$/);
+});
+
+test('each role is found by its web address, and an unknown one is not', () => {
+  for (const r of CAREER_ROLES) assert.equal(roleBySlug(r.slug), r);
+  assert.equal(roleBySlug('no-such-role'), undefined);
 });
 
 test('the title is the owner’s, with (BRM)', () => {
@@ -131,23 +148,25 @@ test('the job posting says only what the content says', () => {
   );
 });
 
-test('the sitemap lists the careers page and each open role', () => {
+test('the sitemap lists the careers page and each open role, and no closed one', () => {
+  const now = new Date();
   const urls = sitemapFor({
     indexing: true,
     origin: 'https://www.usetipme.xyz',
-    now: new Date('2026-12-02T00:00:00Z'),
+    now,
   }).map((entry) => entry.url);
   assert.ok(urls.includes('https://www.usetipme.xyz/careers'));
-  assert.ok(
-    urls.includes(
-      'https://www.usetipme.xyz/careers/business-relationship-manager',
-    ),
-  );
+  for (const r of CAREER_ROLES)
+    assert.equal(
+      urls.includes(`https://www.usetipme.xyz/careers/${r.slug}`),
+      isOpen(r, now),
+      r.slug,
+    );
 });
 
 test('the careers list shows the role as a card that opens its page', () => {
   const html = renderToStaticMarkup(
-    createElement(CareersList, { roles: CAREER_ROLES }),
+    createElement(CareersList, { roles: [role] }),
   );
   assert.match(html, /Business Relationship Manager/);
   assert.match(html, /Growth and Partnerships/);

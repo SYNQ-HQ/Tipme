@@ -14,8 +14,18 @@ import {
 // The roles are Markdown files the owner edits on GitHub (apps/web/content/careers). These checks
 // run in CI, so a mistake in an edit fails the pull request with a message naming the file and line.
 const CONTENT = new URL('../content/careers/', import.meta.url);
+// Ruling CM-2: no test depends on the live files' wording, state or list. The owner edits those on
+// GitHub; tests over the live folder are generic. The move from roles.ts is proved on a frozen
+// copy of the file as it was moved (fixtures/careers), against dev's words (careers-brm-dev.json).
 const BRM = 'business-relationship-manager.md';
-const brmText = readFileSync(new URL(BRM, CONTENT), 'utf8');
+const brmText = readFileSync(
+  new URL(`fixtures/careers/${BRM}`, import.meta.url),
+  'utf8',
+);
+const liveFiles = () =>
+  readdirSync(CONTENT)
+    .filter((name) => /\.md$/i.test(name) && name.toLowerCase() !== 'readme.md')
+    .sort();
 
 const GOOD = `---
 title: Tester
@@ -219,6 +229,77 @@ test('a table row must have as many cells as its header', () => {
   ]);
 });
 
+// Common slips (review I-3): each would otherwise go live as literal text, so each fails the
+// pull request with the line to fix.
+const HEADING_SLIP =
+  'a heading starts with ## (or ###) and a space, like "## What we offer". To begin ordinary text with #, write \\#.';
+test('a heading slip is refused: no space, one #, four #, or nothing after', () => {
+  for (const slip of [
+    '##What we offer',
+    '#',
+    '# What we offer',
+    '#### Small',
+    '##',
+  ])
+    assert.deepEqual(
+      problems(
+        GOOD.replace('About the role.\n', `About the role.\n\n${slip}\n`),
+      ),
+      [`tester.md line 16: ${HEADING_SLIP}`],
+      slip,
+    );
+  // A real heading, and an escaped # in text, are fine.
+  assert.deepEqual(
+    problems(
+      GOOD.replace('About the role.\n', 'About the role.\n\n\\#1 in Uyo.\n'),
+    ),
+    [],
+  );
+});
+
+test('a table without its row of dashes, or with the wrong number of dashes, is refused', () => {
+  assert.deepEqual(
+    problems(GOOD.replace('- Test things', '| When | What |\n| Now | This |')),
+    [
+      'tester.md line 18: this looks like a table, but a table needs its header row, then a row of dashes like | --- | --- |, with no blank line between its rows.',
+    ],
+  );
+  assert.deepEqual(
+    problems(
+      GOOD.replace('- Test things', '| When | What |\n| --- |\n| Now | This |'),
+    ),
+    ['tester.md line 19: the row of dashes has 1 cell but the header has 2.'],
+  );
+  // A table row left after a blank line is not part of the table above it.
+  assert.deepEqual(
+    problems(
+      GOOD.replace(
+        '- Test things',
+        '| When | What |\n| --- | --- |\n| Now | This |\n\n| Later | That |',
+      ),
+    ),
+    [
+      'tester.md line 22: this looks like a table, but a table needs its header row, then a row of dashes like | --- | --- |, with no blank line between its rows.',
+    ],
+  );
+});
+
+test('a list inside a list (an indented bullet or number) is refused', () => {
+  for (const nested of ['  - Inner', '    * Inner', '   1. Inner'])
+    assert.deepEqual(
+      problems(GOOD.replace('- Test things', `- Test things\n${nested}`)),
+      [
+        'tester.md line 19: lists inside lists are not supported. Start this line at the left edge.',
+      ],
+      nested,
+    );
+  // A wrapped item line (indented text) is fine.
+  assert.deepEqual(
+    problems(GOOD.replace('- Test things', '- Test things\n  and more things')),
+    [],
+  );
+});
+
 test('the loader reads every .md in a folder but the README, and stops on a problem', () => {
   const dir = mkdtempSync(join(tmpdir(), 'careers-'));
   writeFileSync(join(dir, 'tester.md'), GOOD);
@@ -234,14 +315,26 @@ test('the loader reads every .md in a folder but the README, and stops on a prob
   );
 });
 
-test('the site reads the roles from content/careers', () => {
+test('the site reads every role file in content/careers, and each renders open and closed', () => {
   assert.deepEqual(
-    careerRoles().map((r) => r.slug),
-    ['business-relationship-manager'],
+    careerRoles()
+      .map((r) => `${r.slug}.md`)
+      .sort(),
+    liveFiles(),
   );
+  for (const role of careerRoles())
+    for (const open of [true, false]) {
+      const html = renderToStaticMarkup(
+        createElement(RoleDetail, { role, open }),
+      );
+      assert.match(html, new RegExp(`<h1>`), role.slug);
+      assert.match(html, /id="role-how-to-apply"/, role.slug);
+      assert.equal(/Apply by email/.test(html), open, role.slug);
+    }
 });
 
-// Every word on dev before the move (#365, saved in fixtures/careers-brm-dev.json), bold aside.
+// Every word on dev before the move (#365, saved in fixtures/careers-brm-dev.json), bold aside,
+// checked on the file as it was moved (fixtures/careers), not on the live file the owner edits.
 const dev = JSON.parse(
   readFileSync(
     new URL('fixtures/careers-brm-dev.json', import.meta.url),
@@ -256,7 +349,7 @@ const decode = (s) =>
     .replaceAll('&amp;', '&');
 const text = (html) => decode(html.replace(/<[^>]+>/g, ''));
 
-test('the BRM file keeps every fact and word of the role as it was on dev', () => {
+test('the BRM file as moved keeps every fact and word of the role as it was on dev', () => {
   for (const key of [
     'slug',
     'title',
@@ -310,7 +403,7 @@ test('the BRM file keeps every fact and word of the role as it was on dev', () =
   ]);
 });
 
-test('the BRM "What you will do" items open with a bold label', () => {
+test('the BRM file as moved opens its "What you will do" items with a bold label', () => {
   const html = renderToStaticMarkup(
     createElement(RoleDetail, { role: brm, open: true }),
   );
@@ -326,21 +419,8 @@ test('the BRM "What you will do" items open with a bold label', () => {
   );
 });
 
-// The self-hosted image runs Next's standalone output, which holds only traced files: the role
-// files are read from disk at run time (a role page refreshes its open/closed state), so the
-// config must include them for every route. The e2e build proves the page renders from them.
-test('the standalone build carries the role files', () => {
-  const config = readFileSync(
-    new URL('../next.config.ts', import.meta.url),
-    'utf8',
-  );
-  const includes = config.match(/outputFileTracingIncludes:\s*\{([^}]*)\}/);
-  assert.ok(includes, 'next.config.ts sets outputFileTracingIncludes');
-  assert.match(
-    includes[1],
-    /'\/\*\*':\s*\[\s*'\.\/content\/careers\/\*\.md'\s*\]/,
-  );
-});
+// That the standalone build carries the role files is checked on the build itself:
+// careers-standalone.test.mjs.
 
 test('prettier leaves the owner’s files as written (a GitHub edit never fails on spacing)', () => {
   const ignore = readFileSync(

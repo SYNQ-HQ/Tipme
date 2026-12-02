@@ -1,16 +1,65 @@
 import { expect, test, type Page } from '@playwright/test';
+import {
+  isOpen,
+  longDate,
+  mailtoHref,
+} from '../../apps/web/src/lib/careers/careers.ts';
+import type { Block, Inline } from '../../apps/web/src/lib/careers/markdown.ts';
+import { plainText } from '../../apps/web/src/lib/careers/markdown.ts';
+import { careerRoles } from '../../apps/web/src/lib/careers/roles.ts';
 import { expectAccessible } from './helpers';
 
 // The careers pages (owner request, 1 Dec 2026): /careers lists open roles, /careers/<role> is one
 // role with an "Apply by email" link. No form and nothing stored about a candidate. Each role is a
 // Markdown file the owner edits on GitHub (apps/web/content/careers), read by this production build.
-const SLUG = 'business-relationship-manager';
-const ROLE = `/careers/${SLUG}`;
-const PAGES = ['/careers', ROLE];
+//
+// Ruling CM-2: the owner may reword, close, add or remove roles, and CI must stay green. So this
+// spec reads the same files with the site's own loader and checks that the page shows what they
+// say; it never holds a role's words itself. It relies only on what the README requires: the
+// details at the top and a "How to apply" section.
+const ROLES = careerRoles();
+const NOW = new Date();
+const OPEN = ROLES.filter((r) => isOpen(r, NOW));
+// The role to look at: an open one if there is one, else any.
+const role = OPEN[0] ?? ROLES[0];
+// The server's clock can't move in a production build, so a test-copy page shows a role's own
+// file on a chosen day with a chosen closing date (app/dev/careers-closed).
+const onADay = (slug: string, query: string) =>
+  `/dev/careers-closed/${slug}?${query}`;
+const nextDay = (iso: string) =>
+  new Date(Date.parse(`${iso}T00:00:00Z`) + 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+// The role page, open: the real page while the role is open, else its file on the day it was posted.
+const VIEW = role
+  ? isOpen(role, NOW)
+    ? `/careers/${role.slug}`
+    : onADay(role.slug, `today=${role.datePosted}`)
+  : '/careers';
+const PAGES = ['/careers', VIEW];
+// Pages with a button (View role or Apply by email): the list has one only while a role is open.
+const BUTTON_PAGES = OPEN.length ? PAGES : [VIEW];
 // 720 is 1440 at 200% zoom.
 const WIDTHS = [320, 390, 430, 720, 1440];
 
-test('home footer → Careers → the role → Apply opens an email to hr@ with the subject', async ({
+/** Every bold run's words in some blocks, in order. */
+function bold(blocks: Block[]): string[] {
+  const found: string[] = [];
+  const walk = (nodes: Inline[]) => {
+    for (const n of nodes)
+      if (n.type === 'strong') found.push(plainText(n.children));
+      else if (n.type === 'em' || n.type === 'link') walk(n.children);
+  };
+  for (const b of blocks)
+    if (b.type === 'list') b.items.forEach(walk);
+    else if (b.type === 'table') {
+      b.head.forEach(walk);
+      b.rows.forEach((r) => r.cells.forEach(walk));
+    } else walk(b.text);
+  return found;
+}
+
+test('home footer → Careers → each open role → Apply opens an email with the subject', async ({
   page,
 }) => {
   await page.goto('/');
@@ -20,96 +69,100 @@ test('home footer → Careers → the role → Apply opens an email to hr@ with 
   await expect(
     page.getByRole('heading', { level: 1, name: 'Work with us at TipMe' }),
   ).toBeVisible();
-  const list = page.getByRole('list', { name: 'Open roles' });
-  const card = list.getByRole('listitem').filter({
-    hasText: 'Business Relationship Manager',
-  });
-  await expect(card).toContainText('Growth and Partnerships');
-  await expect(card).toContainText('Uyo, Nigeria / Remote');
-  await expect(card).toContainText('Contract, renewable every 3 months');
-  await expect(card).toContainText('Interviews begin Monday, 7 December 2026');
-  await card.getByRole('link', { name: /View role/ }).click();
-  await expect(page).toHaveURL(new RegExp(`${ROLE}$`));
-  await expect(
-    page.getByRole('heading', {
-      level: 1,
-      name: 'Business Relationship Manager (BRM)',
-    }),
-  ).toBeVisible();
-  await expect(page.locator('.role-meta')).toContainText(
-    'Interviews beginMonday, 7 December 2026',
-  );
-  for (const heading of [
-    'About TipMe and the role',
-    'What you will do',
-    'Who you are',
-    'Nice to have',
-    'What success looks like',
-    'What we offer',
-    'How to apply',
-  ])
+  if (!OPEN.length) {
     await expect(
-      page.getByRole('heading', { level: 2, name: heading }),
+      page.getByText('There are no open roles right now'),
     ).toBeVisible();
-  // Nothing unsettled is shown: no brackets, no closing date.
-  await expect(page.locator('main')).not.toContainText(/[[\]]/);
-  await expect(page.locator('main')).not.toContainText('Applications close');
-  const apply = page.getByRole('link', { name: 'Apply by email' }).first();
-  await expect(apply).toHaveAttribute(
-    'href',
-    'mailto:hr@usetipme.xyz?subject=BRM%20Application%20%E2%80%93%20',
-  );
-  // The address is text too, for a phone with no mail app.
-  await expect(page.locator('.role-email').first()).toHaveText(
-    'hr@usetipme.xyz',
-  );
-  await expect(
-    page.getByRole('link', { name: 'www.usetipme.xyz' }),
-  ).toHaveAttribute('href', '/');
+    return;
+  }
+  const list = page.getByRole('list', { name: 'Open roles' });
+  await expect(list.getByRole('listitem')).toHaveCount(OPEN.length);
+  for (const r of OPEN) {
+    await page.goto('/careers');
+    const card = list.getByRole('listitem').filter({
+      has: page.getByRole('heading', { name: r.title, exact: true }),
+    });
+    await expect(card).toContainText(r.team);
+    await expect(card).toContainText(r.location);
+    await expect(card).toContainText(r.employmentType);
+    await expect(card).toContainText(
+      `Interviews begin ${longDate(r.interviewsBegin)}`,
+    );
+    await card.getByRole('link', { name: /View role/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/careers/${r.slug}$`));
+    await expect(
+      page.getByRole('heading', { level: 1, name: r.title, exact: true }),
+    ).toBeVisible();
+    const meta = page.locator('.role-meta');
+    for (const value of [
+      r.team,
+      r.reportsTo,
+      r.employmentType,
+      r.location,
+      longDate(r.interviewsBegin),
+    ])
+      await expect(meta).toContainText(value);
+    for (const heading of [
+      'About TipMe and the role',
+      ...r.sections.map((s) => s.heading),
+    ])
+      await expect(
+        page.getByRole('heading', { level: 2, name: heading, exact: true }),
+      ).toBeVisible();
+    // Nothing unsettled is shown: the checks refuse brackets in the files.
+    await expect(page.locator('main')).not.toContainText(/[[\]]/);
+    const apply = page.getByRole('link', { name: 'Apply by email' }).first();
+    await expect(apply).toHaveAttribute('href', mailtoHref(r));
+    // The address is text too, for a phone with no mail app.
+    await expect(page.locator('.role-email').first()).toHaveText(r.applyEmail);
+  }
 });
 
-test('the role page shows the Markdown file: bold labels, the table and the KPI line', async ({
+test('the role page shows its Markdown file: bold, lists, tables, the button and the sign-off', async ({
   page,
 }) => {
-  await page.goto(ROLE);
-  const doing = page.getByRole('region', { name: 'What you will do' });
-  const labels = doing.getByRole('listitem').locator('strong');
-  await expect(labels).toHaveText([
-    'Find and win.',
-    'Onboard.',
-    'Build relationships.',
-    'Drive activation and growth.',
-    'Retain.',
-    'Report and forecast.',
-    'Represent the market.',
-    'Show up for TipMe.',
-  ]);
-  await expect(doing.getByRole('listitem').first()).toHaveText(
-    'Find and win. Identify and approach creators, businesses, communities, churches, NGOs and institutions that fit TipMe, and pitch the platform with confidence.',
-  );
-  const success = page.getByRole('region', { name: 'What success looks like' });
-  const table = success.getByRole('table');
-  await expect(table.getByRole('columnheader')).toHaveText([
-    'When',
-    'What we expect',
-  ]);
-  await expect(table.getByRole('rowheader')).toHaveText([
-    'First 7 days',
-    'By day 15',
-    'By day 30',
-  ]);
-  await expect(success.locator('table + p')).toHaveText(
-    'KPIs for your role will be agreed with you in your first week.',
-  );
-  // The numbered steps, then the button, then the sign-off.
-  const apply = page.getByRole('region', { name: 'How to apply' });
-  await expect(apply.locator('ol > li')).toHaveCount(4);
-  await expect(apply.locator('ol + .role-apply a.tm-button')).toHaveText(
+  test.skip(!role, 'There are no role files in apps/web/content/careers.');
+  await page.goto(VIEW);
+  const regions = [
+    { name: 'About TipMe and the role', blocks: role!.summary },
+    ...role!.sections.map((s) => ({ name: s.heading, blocks: s.blocks })),
+  ];
+  for (const { name, blocks } of regions) {
+    const region = page.getByRole('region', { name, exact: true });
+    await expect(region.locator('strong')).toHaveText(bold(blocks));
+    const lists = blocks.filter((b) => b.type === 'list');
+    await expect(region.locator('ul')).toHaveCount(
+      lists.filter((b) => !b.ordered).length,
+    );
+    await expect(region.locator('ol')).toHaveCount(
+      lists.filter((b) => b.ordered).length,
+    );
+    const tables = blocks.flatMap((b) => (b.type === 'table' ? [b] : []));
+    await expect(region.getByRole('table')).toHaveCount(tables.length);
+    for (const [i, t] of tables.entries()) {
+      const table = region.getByRole('table').nth(i);
+      await expect(table.getByRole('columnheader')).toHaveText(
+        t.head.map((c) => plainText(c)),
+      );
+      await expect(table.getByRole('rowheader')).toHaveText(
+        t.rows.map((r) => plainText(r.cells[0] ?? [])),
+      );
+    }
+  }
+  const apply = page.getByRole('region', { name: 'How to apply', exact: true });
+  await expect(apply.locator('.role-apply a.tm-button')).toHaveText(
     'Apply by email',
   );
-  await expect(apply.locator('.role-sign')).toHaveText(
-    'Together, we build bigger.',
-  );
+  if (
+    role!.sections
+      .find((s) => s.apply)!
+      .blocks.some((b) => b.type === 'list' && b.ordered)
+  )
+    await expect(apply.locator('ol + .role-apply')).toHaveCount(1);
+  if (role!.signOff)
+    await expect(page.locator('.role-sign')).toHaveText(
+      plainText(role!.signOff),
+    );
 });
 
 // The owner asked for bullet points (1 Dec 2026): the site-wide reset drops list markers, so the
@@ -117,7 +170,7 @@ test('the role page shows the Markdown file: bold labels, the table and the KPI 
 test('the role page shows bullets, numbers and a gap between paragraphs', async ({
   page,
 }) => {
-  await page.goto(ROLE);
+  test.skip(!role, 'There are no role files in apps/web/content/careers.');
   const marker = (el: Element) => {
     const li = getComputedStyle(el);
     const m = getComputedStyle(el, '::marker');
@@ -131,85 +184,100 @@ test('the role page shows bullets, numbers and a gap between paragraphs', async 
     }
     return { type: li.listStyleType, colour: m.color, ground };
   };
-  const bullet = await page
-    .getByRole('region', { name: 'What you will do' })
-    .locator('ul > li')
-    .first()
-    .evaluate(marker);
-  expect(bullet.type).toBe('disc');
-  expect(
-    ratio(parse(bullet.colour), parse(bullet.ground)),
-  ).toBeGreaterThanOrEqual(4.5);
-  const step = await page
-    .getByRole('region', { name: 'How to apply' })
-    .locator('ol > li')
-    .first()
-    .evaluate(marker);
-  expect(step.type).toBe('decimal');
-  expect(ratio(parse(step.colour), parse(step.ground))).toBeGreaterThanOrEqual(
-    4.5,
-  );
-  const about = page
-    .getByRole('region', { name: 'About TipMe and the role' })
-    .locator('p');
-  const gap = await about
-    .nth(1)
-    .evaluate((el) => parseFloat(getComputedStyle(el).marginTop));
-  expect(gap).toBeGreaterThan(0);
-  // Only the role page: the careers list keeps its plain cards.
-  await page.goto('/careers');
-  expect(
-    await page
-      .getByRole('list', { name: 'Open roles' })
-      .evaluate((el) => getComputedStyle(el).listStyleType),
-  ).toBe('none');
+  const check = async (forced: boolean) => {
+    for (const [selector, type] of [
+      ['.role-column ul > li', 'disc'],
+      ['.role-column ol > li', 'decimal'],
+    ] as const) {
+      const items = page.locator(selector);
+      for (let i = 0; i < (await items.count()); i++) {
+        const m = await items.nth(i).evaluate(marker);
+        expect(m.type, `${selector} ${i}`).toBe(type);
+        if (forced) expect(parse(m.colour)[3]).toBeGreaterThan(0);
+        else
+          expect(
+            ratio(parse(m.colour), parse(m.ground)),
+          ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  };
+  await page.goto(VIEW);
+  await check(false);
+  const following = page.locator('.role-column p + p');
+  for (let i = 0; i < (await following.count()); i++)
+    expect(
+      await following
+        .nth(i)
+        .evaluate((el) => parseFloat(getComputedStyle(el).marginTop)),
+    ).toBeGreaterThan(0);
   // Forced colours: the markers are still drawn, in a real colour.
   await page.emulateMedia({ forcedColors: 'active' });
-  await page.goto(ROLE);
-  const forced = await page
-    .getByRole('region', { name: 'What you will do' })
-    .locator('ul > li')
-    .first()
-    .evaluate(marker);
-  expect(forced.type).toBe('disc');
-  expect(parse(forced.colour)[3]).toBeGreaterThan(0);
+  await page.goto(VIEW);
+  await check(true);
 });
 
-// The server's clock can't move in a production build, so a test-copy page shows the role's own
-// Markdown file on a chosen day with a chosen closing date (app/dev/careers-closed).
-const ON_A_DAY = `/dev/careers-closed/${SLUG}`;
+test('the role page CSS gives lists markers, on the role page only', async ({
+  page,
+}) => {
+  // Whatever the files hold, the rules are there: a list in .role-column gets markers; the
+  // careers list keeps its plain cards.
+  await page.goto('/careers');
+  const types = await page.evaluate(() => {
+    const column = document.createElement('div');
+    column.className = 'role-column';
+    column.innerHTML = '<ul><li>a</li></ul><ol><li>b</li></ol><p>c</p><p>d</p>';
+    document.querySelector('main')!.append(column);
+    const [ul, ol] = [...column.querySelectorAll('li')];
+    const p = column.querySelectorAll('p')[1]!;
+    const result = {
+      ul: getComputedStyle(ul!).listStyleType,
+      ol: getComputedStyle(ol!).listStyleType,
+      gap: parseFloat(getComputedStyle(p).marginTop),
+      list: getComputedStyle(
+        document.querySelector('.careers-list, .careers-empty')!,
+      ).listStyleType,
+    };
+    column.remove();
+    return result;
+  });
+  expect(types.ul).toBe('disc');
+  expect(types.ol).toBe('decimal');
+  expect(types.gap).toBeGreaterThan(0);
+  if (OPEN.length) expect(types.list).toBe('none');
+});
 
 test('a closed role (the day after its closing date) hides How to apply and the button', async ({
   page,
 }) => {
-  await page.goto(`${ON_A_DAY}?closesOn=2026-12-20&today=2026-12-21`);
+  test.skip(!role, 'There are no role files in apps/web/content/careers.');
+  const r = role!;
+  const day = r.datePosted;
+  await page.goto(onADay(r.slug, `closesOn=${day}&today=${nextDay(day)}`));
   await expect(
-    page.getByRole('heading', {
-      level: 1,
-      name: 'Business Relationship Manager (BRM)',
-    }),
+    page.getByRole('heading', { level: 1, name: r.title, exact: true }),
   ).toBeVisible();
   await expect(page.locator('.role-closed')).toHaveText(
     'Applications for this role have closed.',
   );
-  const apply = page.getByRole('region', { name: 'How to apply' });
+  const apply = page.getByRole('region', { name: 'How to apply', exact: true });
+  // Only its heading, the closed line and (if the file has one) the sign-off are left.
+  await expect(apply.locator(':scope > *')).toHaveCount(r.signOff ? 3 : 2);
   await expect(apply.locator('p').first()).toHaveText(
     'Applications for this role have closed.',
   );
-  await expect(apply.locator('ol')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Apply by email' })).toHaveCount(
     0,
   );
-  await expect(page.locator('main')).not.toContainText(
-    /hr@usetipme|Email your resume|Send your resume/,
-  );
+  await expect(page.locator(`a[href="${mailtoHref(r)}"]`)).toHaveCount(0);
+  await expect(page.locator('.role-email')).toHaveCount(0);
   // The rest of the role stays.
-  await expect(
-    page.getByRole('region', { name: 'What you will do' }).locator('strong'),
-  ).toHaveCount(8);
+  for (const s of r.sections)
+    await expect(
+      page.getByRole('heading', { level: 2, name: s.heading, exact: true }),
+    ).toBeVisible();
 
   // On its last day it is still open.
-  await page.goto(`${ON_A_DAY}?closesOn=2026-12-20&today=2026-12-20`);
+  await page.goto(onADay(r.slug, `closesOn=${day}&today=${day}`));
   await expect(page.locator('.role-closed')).toHaveCount(0);
   await expect(
     page.getByRole('link', { name: 'Apply by email' }).first(),
@@ -227,7 +295,7 @@ test('an unknown role is the not-found page', async ({ page }) => {
   );
 });
 
-test('the pages say what they are: titles, canonical links, and a JobPosting on the role only', async ({
+test('the pages say what they are: titles, canonical links, and a JobPosting on an open role only', async ({
   page,
 }) => {
   await page.goto('/careers');
@@ -244,19 +312,30 @@ test('the pages say what they are: titles, canonical links, and a JobPosting on 
     0,
   );
 
-  await page.goto(ROLE);
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-    'href',
-    new RegExp(`${ROLE}$`),
-  );
-  const scripts = page.locator('script[type="application/ld+json"]');
-  await expect(scripts).toHaveCount(1);
-  const posting = JSON.parse((await scripts.textContent()) ?? '');
-  expect(posting['@type']).toBe('JobPosting');
-  expect(posting.employmentType).toBe('CONTRACTOR');
-  expect(posting.datePosted).toBe('2026-12-01');
-  expect(posting.baseSalary).toBeUndefined();
-  expect(posting.validThrough).toBeUndefined();
+  for (const r of ROLES) {
+    const path = `/careers/${r.slug}`;
+    await page.goto(path);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      new RegExp(`${path}$`),
+    );
+    const scripts = page.locator('script[type="application/ld+json"]');
+    if (!isOpen(r, NOW)) {
+      await expect(scripts).toHaveCount(0);
+      continue;
+    }
+    await expect(scripts).toHaveCount(1);
+    const posting = JSON.parse((await scripts.textContent()) ?? '');
+    expect(posting['@type']).toBe('JobPosting');
+    expect(posting.title).toBe(r.title);
+    expect(posting.employmentType).toBe('CONTRACTOR');
+    expect(posting.datePosted).toBe(r.datePosted);
+    expect(posting.description).toBe(r.description);
+    expect(posting.baseSalary).toBeUndefined();
+    expect(posting.validThrough).toBe(
+      r.closesOn ? `${r.closesOn}T23:59:59+01:00` : undefined,
+    );
+  }
 });
 
 test('the site footer links to Careers on marketing pages only', async ({
@@ -373,7 +452,7 @@ async function textColours(page: Page) {
   });
 }
 
-for (const path of PAGES)
+for (const path of BUTTON_PAGES)
   test(`${path}: text is at least 4.5:1 (3:1 large) and the Apply or View button stands out 3:1`, async ({
     page,
   }) => {
@@ -408,7 +487,7 @@ for (const path of PAGES)
     );
   });
 
-for (const path of PAGES)
+for (const path of BUTTON_PAGES)
   test(`${path}: forced colours keep the button visible with an edge`, async ({
     page,
   }) => {

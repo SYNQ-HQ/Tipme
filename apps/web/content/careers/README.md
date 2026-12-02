@@ -78,6 +78,17 @@ A table is written with `|` between the columns, a header row, then a row of das
 
 Every row must have as many columns as the header. The first column is shown in bold, as the row's label.
 
+## Common mistakes the checks catch
+
+The checks on your pull request stop these, with the line to fix:
+
+- **A heading without its space**: `##What we offer` → write `## What we offer`. Use two `#` (or three for a smaller heading). One `#` or four are not headings. To begin ordinary text with `#`, write `\#`.
+- **A table without its row of dashes**: under the header row there must be a row like `| --- | --- |`, with the same number of cells as the header, and no blank line between the table's rows.
+- **A table row with too many or too few cells**: every row needs as many `|` cells as the header.
+- **A list inside a list**: an indented `- ` or `1. ` line. Lists inside lists are not supported; start the line at the left edge.
+- **Square brackets around unfinished words**, like `[salary]`.
+- **A date written another way**: use `2026-12-07`.
+
 ## What the page does by itself
 
 You do not write these; the page makes them from the details at the top:

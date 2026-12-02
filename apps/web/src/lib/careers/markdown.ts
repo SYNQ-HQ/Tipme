@@ -22,6 +22,8 @@ export type Block =
   | {
       type: 'table';
       head: Inline[][];
+      /** How many cells the row of dashes under the header has. */
+      dividerCells: number;
       rows: { cells: Inline[][]; line: number }[];
       line: number;
     };
@@ -131,7 +133,20 @@ export function parseInline(text: string, inLink = false): Inline[] {
   return out;
 }
 
-const HEADING = /^(#{2,3}) +(.*?)\s*#*\s*$/;
+// One pass over the line: `##` or `###`, spaces, then the rest (review M-1: a lazy pattern with
+// optional trailing runs backtracked over long runs of spaces).
+const HEADING = /^(#{2,3}) +(.*)$/;
+
+/** A heading's words, without a closing run of # (as in "## Offer ##"); "C#" keeps its #. */
+function headingText(rest: string): string {
+  const text = rest.trimEnd();
+  let end = text.length;
+  while (end > 0 && text[end - 1] === '#') end--;
+  if (end === text.length) return text;
+  return end === 0 || /\s/.test(text[end - 1]!)
+    ? text.slice(0, end).trimEnd()
+    : text;
+}
 const BULLET = /^[-*] +(.*)$/;
 const NUMBERED = /^\d+\. +(.*)$/;
 const DIVIDER = /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
@@ -161,7 +176,8 @@ function joinLines(lines: string[]): string {
   return lines
     .map((line, i) => {
       const last = i === lines.length - 1;
-      if (!last && / {2,}$/.test(line)) return line.replace(/ +$/, '') + '\n';
+      // endsWith, not a pattern: a pattern over a long run of spaces backtracks (review M-1).
+      if (!last && line.endsWith('  ')) return line.trimEnd() + '\n';
       if (!last && /\\$/.test(line)) return line.slice(0, -1) + '\n';
       return line.trim() + (last ? '' : ' ');
     })
@@ -190,7 +206,7 @@ export function parseMarkdown(source: string, firstLine = 1): Block[] {
       blocks.push({
         type: 'heading',
         level: heading[1]!.length as 2 | 3,
-        text: parseInline(heading[2]!),
+        text: parseInline(headingText(heading[2]!)),
         line: at,
       });
       i++;
@@ -198,6 +214,7 @@ export function parseMarkdown(source: string, firstLine = 1): Block[] {
     }
     if (line.startsWith('|') && DIVIDER.test(lines[i + 1]?.trim() ?? '')) {
       const head = cells(line).map((c) => parseInline(c));
+      const dividerCells = cells(lines[i + 1]!).length;
       const rows: { cells: Inline[][]; line: number }[] = [];
       i += 2;
       while (i < lines.length && lines[i]!.trim().startsWith('|')) {
@@ -207,7 +224,7 @@ export function parseMarkdown(source: string, firstLine = 1): Block[] {
         });
         i++;
       }
-      blocks.push({ type: 'table', head, rows, line: at });
+      blocks.push({ type: 'table', head, dividerCells, rows, line: at });
       continue;
     }
     const kind = (l: string) =>

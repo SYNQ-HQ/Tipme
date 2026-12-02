@@ -193,13 +193,43 @@ export function parseRoleFile(
   for (let i = end + 1; i < lines.length; i++)
     problems.push(...bracketProblems(at(i + 1), lines[i]!));
   const blocks = parseMarkdown(lines.slice(end + 1).join('\n'), end + 2);
+  // The lines that really are part of a table, to tell a broken table from a working one.
+  const tableLines = new Set<number>();
   for (const block of blocks)
-    if (block.type === 'table')
-      for (const row of block.rows)
+    if (block.type === 'table') {
+      tableLines.add(block.line).add(block.line + 1);
+      if (block.dividerCells !== block.head.length)
+        problems.push(
+          `${at(block.line + 1)}: the row of dashes has ${block.dividerCells} ${block.dividerCells === 1 ? 'cell' : 'cells'} but the header has ${block.head.length}.`,
+        );
+      for (const row of block.rows) {
+        tableLines.add(row.line);
         if (row.cells.length !== block.head.length)
           problems.push(
             `${at(row.line)}: this table row has ${row.cells.length} cells but the header has ${block.head.length}.`,
           );
+      }
+    }
+  // Common slips that would otherwise go live as literal text (review I-3).
+  let inBrokenTable = false;
+  for (let i = end + 1; i < lines.length; i++) {
+    const raw = lines[i]!;
+    const line = raw.trim();
+    if (line.startsWith('#') && !/^#{2,3} +\S/.test(line))
+      problems.push(
+        `${at(i + 1)}: a heading starts with ## (or ###) and a space, like "## What we offer". To begin ordinary text with #, write \\#.`,
+      );
+    const orphan = line.startsWith('|') && !tableLines.has(i + 1);
+    if (orphan && !inBrokenTable)
+      problems.push(
+        `${at(i + 1)}: this looks like a table, but a table needs its header row, then a row of dashes like | --- | --- |, with no blank line between its rows.`,
+      );
+    inBrokenTable = orphan;
+    if (/^\s+([-*]|\d+\.)\s/.test(raw))
+      problems.push(
+        `${at(i + 1)}: lists inside lists are not supported. Start this line at the left edge.`,
+      );
+  }
 
   const first = blocks.findIndex((b) => b.type === 'heading' && b.level === 2);
   const summary = first === -1 ? blocks : blocks.slice(0, first);
