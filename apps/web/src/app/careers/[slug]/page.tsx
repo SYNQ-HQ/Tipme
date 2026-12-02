@@ -7,14 +7,14 @@ import {
   roleDescription,
 } from '@/lib/careers/careers';
 import { openSlugsNow } from '@/lib/careers/open-now';
-import { CAREER_ROLES } from '@/lib/careers/roles';
+import { careerRoles } from '@/lib/careers/roles';
 import { marketingMetadata, siteOrigin } from '@/lib/metadata';
 import { serializeJsonLd } from '@/lib/structured-data';
 
 type Props = { params: Promise<{ slug: string }> };
 
 export function generateStaticParams() {
-  return CAREER_ROLES.map((role) => ({ slug: role.slug }));
+  return careerRoles().map((role) => ({ slug: role.slug }));
 }
 
 export async function generateMetadata({ params }: Props) {

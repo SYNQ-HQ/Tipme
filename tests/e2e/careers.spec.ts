@@ -2,7 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible } from './helpers';
 
 // The careers pages (owner request, 1 Dec 2026): /careers lists open roles, /careers/<role> is one
-// role with an "Apply by email" link. No form and nothing stored about a candidate.
+// role with an "Apply by email" link. No form and nothing stored about a candidate. Each role is a
+// Markdown file the owner edits on GitHub (apps/web/content/careers), read by this production build.
 const SLUG = 'business-relationship-manager';
 const ROLE = `/careers/${SLUG}`;
 const PAGES = ['/careers', ROLE];
@@ -65,6 +66,91 @@ test('home footer → Careers → the role → Apply opens an email to hr@ with 
   await expect(
     page.getByRole('link', { name: 'www.usetipme.xyz' }),
   ).toHaveAttribute('href', '/');
+});
+
+test('the role page shows the Markdown file: bold labels, the table and the KPI line', async ({
+  page,
+}) => {
+  await page.goto(ROLE);
+  const doing = page.getByRole('region', { name: 'What you will do' });
+  const labels = doing.getByRole('listitem').locator('strong');
+  await expect(labels).toHaveText([
+    'Find and win.',
+    'Onboard.',
+    'Build relationships.',
+    'Drive activation and growth.',
+    'Retain.',
+    'Report and forecast.',
+    'Represent the market.',
+    'Show up for TipMe.',
+  ]);
+  await expect(doing.getByRole('listitem').first()).toHaveText(
+    'Find and win. Identify and approach creators, businesses, communities, churches, NGOs and institutions that fit TipMe, and pitch the platform with confidence.',
+  );
+  const success = page.getByRole('region', { name: 'What success looks like' });
+  const table = success.getByRole('table');
+  await expect(table.getByRole('columnheader')).toHaveText([
+    'When',
+    'What we expect',
+  ]);
+  await expect(table.getByRole('rowheader')).toHaveText([
+    'First 7 days',
+    'By day 15',
+    'By day 30',
+  ]);
+  await expect(success.locator('table + p')).toHaveText(
+    'KPIs for your role will be agreed with you in your first week.',
+  );
+  // The numbered steps, then the button, then the sign-off.
+  const apply = page.getByRole('region', { name: 'How to apply' });
+  await expect(apply.locator('ol > li')).toHaveCount(4);
+  await expect(apply.locator('ol + .role-apply a.tm-button')).toHaveText(
+    'Apply by email',
+  );
+  await expect(apply.locator('.role-sign')).toHaveText(
+    'Together, we build bigger.',
+  );
+});
+
+// The server's clock can't move in a production build, so a test-copy page shows the role's own
+// Markdown file on a chosen day with a chosen closing date (app/dev/careers-closed).
+const ON_A_DAY = `/dev/careers-closed/${SLUG}`;
+
+test('a closed role (the day after its closing date) hides How to apply and the button', async ({
+  page,
+}) => {
+  await page.goto(`${ON_A_DAY}?closesOn=2026-12-20&today=2026-12-21`);
+  await expect(
+    page.getByRole('heading', {
+      level: 1,
+      name: 'Business Relationship Manager (BRM)',
+    }),
+  ).toBeVisible();
+  await expect(page.locator('.role-closed')).toHaveText(
+    'Applications for this role have closed.',
+  );
+  const apply = page.getByRole('region', { name: 'How to apply' });
+  await expect(apply.locator('p').first()).toHaveText(
+    'Applications for this role have closed.',
+  );
+  await expect(apply.locator('ol')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Apply by email' })).toHaveCount(
+    0,
+  );
+  await expect(page.locator('main')).not.toContainText(
+    /hr@usetipme|Email your resume|Send your resume/,
+  );
+  // The rest of the role stays.
+  await expect(
+    page.getByRole('region', { name: 'What you will do' }).locator('strong'),
+  ).toHaveCount(8);
+
+  // On its last day it is still open.
+  await page.goto(`${ON_A_DAY}?closesOn=2026-12-20&today=2026-12-20`);
+  await expect(page.locator('.role-closed')).toHaveCount(0);
+  await expect(
+    page.getByRole('link', { name: 'Apply by email' }).first(),
+  ).toBeVisible();
 });
 
 test('an unknown role is the not-found page', async ({ page }) => {
