@@ -9,7 +9,7 @@ export type ResetPaymentSetup = 'clear' | 'keep';
 
 /**
  * Each current person account of the page (`payment_accounts.profile_id`), by id: true when it has
- * received money (spec §4.1). Each signal is a fact recorded against the account's reference, never
+ * received money (spec §4.1, plus ruling T3-I1's unmatched provider events). Each signal is a fact recorded against the account's reference, never
  * inferred; an account without a reference (a FAILED creation) has received nothing. Each account is
  * judged on its own, so one used provider doesn't keep another's never-used account. A business's
  * accounts (`business_id`) are never the person's.
@@ -47,6 +47,15 @@ export function paymentSetupUsed(
                --    row of the page at this provider counts.
                OR EXISTS (SELECT 1 FROM share_transfers s
                            WHERE s.profile_id = a.profile_id AND s.provider = a.provider)
+               -- 7. A provider event about it that matched nothing of TipMe's (ruling T3-I1): the
+               --    webhook stores only the normalised event, naming the account in its accountReference
+               --    or only in a scoped providerReference. Account events move no money.
+               OR EXISTS (SELECT 1 FROM unmatched_provider_events e
+                           WHERE e.provider = a.provider
+                             AND e.payload->>'kind' IS DISTINCT FROM 'account'
+                             AND (e.payload->>'accountReference' = a.provider_account_reference
+                                  OR starts_with(e.payload->>'providerReference',
+                                                 a.provider_account_reference || ':')))
              ) AS used
         FROM payment_accounts a
        WHERE a.profile_id = ${profileId}

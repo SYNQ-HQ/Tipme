@@ -6,6 +6,7 @@ import {
   createQuote,
   paymentSetupSummary,
   paymentSetupUsed,
+  recordUnmatchedEvent,
 } from '../../dist/index.js';
 import { seedBusiness } from './business-fixtures.mjs';
 import { ADA, useDatabase } from './helpers.mjs';
@@ -112,6 +113,18 @@ async function collectTransfer(pool, { status, sentAt = null, paidAt = null }) {
   );
 }
 
+/** A provider event no tip, payout or account matched, stored as the webhook stores it. */
+async function unmatchedEvent(db, payload, provider = 'bachs') {
+  const stored = await recordUnmatchedEvent(db, {
+    provider,
+    providerEventId: `evt_${randomUUID()}`,
+    eventType: payload.eventType,
+    payload: { eventId: 'evt', ...payload },
+    reason: payload.kind === 'account' ? 'unknown_account' : 'unknown_attempt',
+  });
+  assert.equal(stored, 'stored');
+}
+
 const used = async (database) => paymentSetupUsed(database.db, ADA);
 
 test('paymentSetupUsed', async (t) => {
@@ -194,6 +207,31 @@ test('paymentSetupUsed', async (t) => {
           ),
         ),
     },
+    {
+      name: 'a payment event on it that matched no tip',
+      seed: ({ db }) =>
+        unmatchedEvent(db, {
+          kind: 'payment',
+          eventType: 'collection.succeeded',
+          accountReference: 'acct_ada',
+          providerReference: 'acct_ada:chk_9',
+          operationReference: null,
+          status: 'pending',
+          amountMinor: 200000n,
+          currency: 'NGN',
+        }),
+    },
+    {
+      name: 'an unmatched event naming it only through its charge',
+      seed: ({ db }) =>
+        unmatchedEvent(db, {
+          kind: 'reversal',
+          eventType: 'refund.created',
+          accountReference: null,
+          providerReference: 'acct_ada:chk_9',
+          operationReference: null,
+        }),
+    },
   ];
   for (const signal of signals)
     await t.test(`${signal.name}: used`, async (t) => {
@@ -212,6 +250,51 @@ test('paymentSetupUsed', async (t) => {
     await attempt(database, 'acct_ada:chk_3', 'EXPIRED');
     assert.deepEqual([...(await used(database))], [[id, false]]);
   });
+
+  await t.test(
+    "an unmatched event for another account or provider doesn't count",
+    async (t) => {
+      const database = await fresh(t);
+      const id = await account(database.pool);
+      const payment = {
+        kind: 'payment',
+        eventType: 'collection.succeeded',
+        operationReference: null,
+        status: 'pending',
+      };
+      // Same prefix without the colon: a different account.
+      await unmatchedEvent(database.db, {
+        ...payment,
+        accountReference: 'acct_adam',
+        providerReference: 'acct_adam:chk_9',
+      });
+      // This account's reference, at another provider.
+      await unmatchedEvent(
+        database.db,
+        {
+          ...payment,
+          accountReference: 'acct_ada',
+          providerReference: 'acct_ada:chk_9',
+        },
+        'mock_alt',
+      );
+      assert.deepEqual([...(await used(database))], [[id, false]]);
+    },
+  );
+
+  await t.test(
+    'an unmatched account event moves no money and does not count',
+    async (t) => {
+      const database = await fresh(t);
+      const id = await account(database.pool);
+      await unmatchedEvent(database.db, {
+        kind: 'account',
+        eventType: 'account.updated',
+        accountReference: 'acct_ada',
+      });
+      assert.deepEqual([...(await used(database))], [[id, false]]);
+    },
+  );
 
   await t.test(
     "a collect transfer that never left doesn't count",
