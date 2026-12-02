@@ -112,6 +112,69 @@ test('the role page shows the Markdown file: bold labels, the table and the KPI 
   );
 });
 
+// The owner asked for bullet points (1 Dec 2026): the site-wide reset drops list markers, so the
+// role page puts them back (bullets, numbers) and spaces its paragraphs, on the role page only.
+test('the role page shows bullets, numbers and a gap between paragraphs', async ({
+  page,
+}) => {
+  await page.goto(ROLE);
+  const marker = (el: Element) => {
+    const li = getComputedStyle(el);
+    const m = getComputedStyle(el, '::marker');
+    let ground = 'rgb(255, 254, 250)';
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const bg = getComputedStyle(p).backgroundColor;
+      if (/^rgb\(/.test(bg)) {
+        ground = bg;
+        break;
+      }
+    }
+    return { type: li.listStyleType, colour: m.color, ground };
+  };
+  const bullet = await page
+    .getByRole('region', { name: 'What you will do' })
+    .locator('ul > li')
+    .first()
+    .evaluate(marker);
+  expect(bullet.type).toBe('disc');
+  expect(
+    ratio(parse(bullet.colour), parse(bullet.ground)),
+  ).toBeGreaterThanOrEqual(4.5);
+  const step = await page
+    .getByRole('region', { name: 'How to apply' })
+    .locator('ol > li')
+    .first()
+    .evaluate(marker);
+  expect(step.type).toBe('decimal');
+  expect(ratio(parse(step.colour), parse(step.ground))).toBeGreaterThanOrEqual(
+    4.5,
+  );
+  const about = page
+    .getByRole('region', { name: 'About TipMe and the role' })
+    .locator('p');
+  const gap = await about
+    .nth(1)
+    .evaluate((el) => parseFloat(getComputedStyle(el).marginTop));
+  expect(gap).toBeGreaterThan(0);
+  // Only the role page: the careers list keeps its plain cards.
+  await page.goto('/careers');
+  expect(
+    await page
+      .getByRole('list', { name: 'Open roles' })
+      .evaluate((el) => getComputedStyle(el).listStyleType),
+  ).toBe('none');
+  // Forced colours: the markers are still drawn, in a real colour.
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.goto(ROLE);
+  const forced = await page
+    .getByRole('region', { name: 'What you will do' })
+    .locator('ul > li')
+    .first()
+    .evaluate(marker);
+  expect(forced.type).toBe('disc');
+  expect(parse(forced.colour)[3]).toBeGreaterThan(0);
+});
+
 // The server's clock can't move in a production build, so a test-copy page shows the role's own
 // Markdown file on a chosen day with a chosen closing date (app/dev/careers-closed).
 const ON_A_DAY = `/dev/careers-closed/${SLUG}`;
