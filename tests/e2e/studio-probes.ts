@@ -582,12 +582,56 @@ async function throttled<T>(page: Page, run: () => Promise<T>): Promise<T> {
   }
 }
 
+/** The middle value of `values` (the mean of the middle two for an even count). */
+export function median(values: readonly number[]): number {
+  if (values.length === 0) throw new Error('median: no values');
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2
+    ? sorted[mid]!
+    : (sorted[mid - 1]! + sorted[mid]!) / 2;
+}
+
+/**
+ * `act`'s latency `samples` times (ruling T4-e: one throttled sample is noisy), with `reset`
+ * returning the page to the state `act` started from before every sample after the first, so
+ * each sample measures the same interaction. Without `reset`, `act` repeats on the same page
+ * (fit only for an action that leaves the page as it found it).
+ */
+export async function interactionSamples(
+  page: Page,
+  act: () => Promise<void>,
+  {
+    samples = 3,
+    reset,
+  }: { samples?: number; reset?: () => Promise<void> } = {},
+): Promise<number[]> {
+  const out: number[] = [];
+  for (let i = 0; i < samples; i += 1) {
+    if (i > 0 && reset) await reset();
+    out.push(await oneInteraction(page, act));
+  }
+  return out;
+}
+
+/**
+ * The interaction latency INP counts for `act`, the median of 3 samples (ruling T4-e; see
+ * `interactionSamples` for `reset`). The budget it is held to doesn't change.
+ */
+export async function interactionLatency(
+  page: Page,
+  act: () => Promise<void>,
+  opts: { samples?: number; reset?: () => Promise<void> } = {},
+): Promise<number> {
+  return median(await interactionSamples(page, act, opts));
+}
+
 /**
  * The slowest interaction `act` makes, in ms, as INP counts it: the longest Event Timing entry
  * with an interaction id, under 4x CPU throttling. 0 when every entry was under the API's 16 ms
  * floor. Throws if `act` made no interaction at all, so a missed click can't pass as fast.
  */
-export async function interactionLatency(
+async function oneInteraction(
   page: Page,
   act: () => Promise<void>,
 ): Promise<number> {
@@ -913,7 +957,8 @@ async function stillPage(page: Page) {
  *   with nothing run off or clipped; and the C/P 195 px Tip check (ruling P-12: the Tip may wrap
  *   there, nothing may clip).
  * - smoothness, CPU throttled 4x: CLS under 0.1 on load and through the interactions, and none
- *   inside the Tip; INP under 200 ms for an amount chip, the Tip and each of `opts.actions`; only
+ *   inside the Tip; INP under 200 ms for an amount chip, the Tip and each of `opts.actions` (the
+ *   median of 3 samples, each on a fresh load, ruling T4-e); only
  *   transform and opacity animate; with reduced motion the final screen is the same.
  * - fluidity: nothing runs past the screen at 320, 360, 390, 430, 768, 1024, 1280 and 1440 (or
  *   `opts.widths`).
@@ -1022,12 +1067,34 @@ export async function designTests(
         (act, i) => [`action ${i + 1}`, act] as [string, typeof act],
       ),
     ];
-    for (const [name, act] of presses) {
-      const ms = await interactionLatency(page, () => act(page));
+    // Each press is sampled 3 times, each on a fresh load (the Tip's start is held, so a pressed
+    // Tip stays busy): the median is held to the budget (ruling T4-e). The layout shift is read
+    // on every load before it goes, the worst kept.
+    const shift = { cls: 0, tip: 0 };
+    const noteShift = async () => {
+      const read = await readShift(page);
+      shift.cls = Math.max(shift.cls, read.cls);
+      shift.tip = Math.max(shift.tip, read.tip);
+    };
+    const fresh = async () => {
+      await noteShift();
+      await throttled(page, async () => {
+        await openPage(page, url);
+        await stillPage(page);
+      });
+    };
+    for (const [i, [name, act]] of presses.entries()) {
+      if (i > 0) await fresh();
+      const samples = await interactionSamples(page, () => act(page), {
+        reset: fresh,
+      });
+      const ms = median(samples);
       if (ms >= 200)
-        smoothness.push(`${name} took ${Math.round(ms)} ms (INP budget 200)`);
+        smoothness.push(
+          `${name} took ${Math.round(ms)} ms (median of ${samples.map(Math.round).join(', ')}; INP budget 200)`,
+        );
     }
-    const shift = await readShift(page);
+    await noteShift();
     if (shift.cls >= 0.1)
       smoothness.push(`CLS ${shift.cls.toFixed(3)} (budget 0.1)`);
     if (shift.tip > 0)

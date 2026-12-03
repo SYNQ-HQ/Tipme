@@ -10,6 +10,9 @@ import {
   contrastProblems,
   designTests,
   geometryProblems,
+  interactionLatency,
+  interactionSamples,
+  median,
   studioModules,
 } from './studio-probes';
 
@@ -99,6 +102,22 @@ test('designTests flags a deliberately broken page', async ({ page }) => {
       ].join('');
       document.head.append(sheet);
     });
+    // Smoothness: pressing the Tip runs a 400 ms busy-wait, on every load, so each of the median's
+    // three samples is slow (ruling T4-e).
+    document.addEventListener(
+      'click',
+      (event) => {
+        if (
+          (event.target as Element | null)?.closest?.(
+            '.studio-tip .composer-submit',
+          )
+        ) {
+          const end = performance.now() + 400;
+          while (performance.now() < end);
+        }
+      },
+      true,
+    );
   });
   const result = await designTests(page, url);
   const all = JSON.stringify(result, null, 1);
@@ -138,6 +157,60 @@ test('designTests flags a deliberately broken page', async ({ page }) => {
     result.smoothness.some((p) => /^animates width \(/.test(p)),
     all,
   ).toBe(true);
+  // The slow Tip is flagged by its median, at least the 400 ms it blocks.
+  const slow = result.smoothness
+    .map((p) =>
+      /^the Tip took (\d+) ms \(median of [\d, ]+; INP budget 200\)$/.exec(p),
+    )
+    .find(Boolean);
+  expect(slow, all).toBeTruthy();
+  expect(Number(slow![1]), all).toBeGreaterThanOrEqual(400);
+});
+
+// Ruling T4-e: one throttled sample is noisy, so the probe holds the median of three to the
+// budget. Shown on a bare page whose button blocks for a set time on each press.
+test('interactionLatency reports the median of three samples', async ({
+  page,
+}) => {
+  expect(median([5, 1, 3])).toBe(3);
+  expect(median([400, 0, 410])).toBe(400);
+  expect(median([4, 1, 3, 2])).toBe(2.5);
+  expect(() => median([])).toThrow();
+  const press = async (blocks: number[]) => {
+    await page.setContent('<button id="b">Press</button>');
+    await page.evaluate((blocks) => {
+      let n = 0;
+      document.getElementById('b')!.addEventListener('click', () => {
+        const end = performance.now() + (blocks[n++] ?? 0);
+        while (performance.now() < end);
+      });
+    }, blocks);
+    let resets = 0;
+    const samples = await interactionSamples(
+      page,
+      () => page.locator('#b').click(),
+      {
+        reset: async () => {
+          resets += 1;
+        },
+      },
+    );
+    expect(samples).toHaveLength(3);
+    expect(resets).toBe(2);
+    return {
+      samples,
+      latency: await interactionLatency(page, () => page.locator('#b').click()),
+    };
+  };
+  // One slow sample among three: the median is a fast one.
+  const once = await press([400, 0, 0]);
+  expect(once.samples[0]).toBeGreaterThanOrEqual(400);
+  expect(median(once.samples)).toBeLessThan(200);
+  // Two slow: the median is slow.
+  const twice = await press([400, 0, 400]);
+  expect(median(twice.samples)).toBeGreaterThanOrEqual(400);
+  // interactionLatency is that median (its three presses here run past the schedule: fast).
+  expect(once.latency).toBeLessThan(200);
 });
 
 // Ruling T3-I1: text over a gradient is read against each colour stop, the worst deciding, so
