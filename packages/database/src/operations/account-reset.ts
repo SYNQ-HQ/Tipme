@@ -1,16 +1,32 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { createHash, randomBytes } from 'node:crypto';
+import {
+  ACCOUNT_RESET_REFUSALS,
+  type AccountResetRefusal,
+  type OpsAccountResetCard,
+} from '@tipme/contracts';
+import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
+  accountResets,
+  emailRecoveries,
   issueNotes,
   issues,
   paymentAccountArchive,
   paymentAccounts,
   payoutDestinations,
+  phoneRecoveries,
+  profiles,
+  users,
 } from '../schema.js';
+import { mailOwner } from './account-mail.js';
+import { recordAudit } from './audit.js';
+import { maskEmail, normaliseEmail } from './email-address.js';
 import { guarded, OperationError, type OperationErrorCode } from './errors.js';
 import { newId } from './ids.js';
 import { markResolved } from './issues.js';
+import type { MailSealing } from './mail-queue.js';
 import { refuseWhileMoneyIsTheirs } from './page-erase.js';
+import { checkedReason, withAuditChange } from './staff.js';
 
 // Account reset (spec 2026-11-27): staff start it, the person confirms it, and the page starts again.
 
@@ -275,5 +291,337 @@ export function isArchivedAccountReference(
       )
       .limit(1);
     return row !== undefined;
+  });
+}
+
+/** How long a reset link works (spec §5.2): the same as the email-verification link. */
+export const ACCOUNT_RESET_TTL_MS = 24 * 60 * 60 * 1000;
+
+const PERMISSION = 'accounts.reset';
+const REPLACED_REASON = 'Replaced by a new reset link';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const sha256 = (value: string) =>
+  createHash('sha256').update(value).digest('hex');
+
+const openRecovery = (table: typeof emailRecoveries | typeof phoneRecoveries) =>
+  and(isNull(table.cancelledAt), isNull(table.completedAt));
+
+/**
+ * §5.6 steps 1–2 for a page: the owner's open recovery rows (phone, then email, as `deleteAccount`
+ * takes them), then the profile row, both `FOR UPDATE`. The owner is read unlocked first, to know
+ * whose recoveries to lock, and again under the lock: a page that is gone or changed hands is
+ * `PROFILE_NOT_FOUND`. No staff-admin lock: no staff row is touched.
+ */
+async function lockResetSubject(
+  tx: Tx,
+  profileId: string,
+): Promise<{ userId: string }> {
+  const [seen] = await tx
+    .select({ userId: profiles.userId })
+    .from(profiles)
+    .where(eq(profiles.id, profileId));
+  const userId = seen?.userId;
+  if (!userId) throw new OperationError('PROFILE_NOT_FOUND');
+  await tx
+    .select({ id: phoneRecoveries.id })
+    .from(phoneRecoveries)
+    .where(
+      and(eq(phoneRecoveries.userId, userId), openRecovery(phoneRecoveries)),
+    )
+    .for('update');
+  await tx
+    .select({ id: emailRecoveries.id })
+    .from(emailRecoveries)
+    .where(
+      and(eq(emailRecoveries.userId, userId), openRecovery(emailRecoveries)),
+    )
+    .for('update');
+  const [locked] = await tx
+    .select({ userId: profiles.userId })
+    .from(profiles)
+    .where(eq(profiles.id, profileId))
+    .for('update');
+  if (locked?.userId !== userId) throw new OperationError('PROFILE_NOT_FOUND');
+  return { userId };
+}
+
+/**
+ * Whether the page may be reset now: §5.1 step 2 in order, then the guard (§5.3). Shared by the start
+ * and the confirm, which call it holding the locks of `lockResetSubject`. Throws the first code that
+ * applies; otherwise answers the normalised address a link goes to and the page's handle.
+ */
+async function refuseReset(
+  tx: Tx,
+  input: { profileId: string; userId: string; staffUserId: string; now: Date },
+): Promise<{ email: string; handle: string }> {
+  const { profileId, userId } = input;
+  const [page] = await tx
+    .select({
+      handle: profiles.handle,
+      pageState: profiles.pageState,
+      status: profiles.status,
+      rehearsalRunId: profiles.rehearsalRunId,
+      email: users.email,
+      emailVerifiedAt: users.emailVerifiedAt,
+      deletedAt: users.deletedAt,
+    })
+    .from(profiles)
+    .innerJoin(users, eq(users.id, profiles.userId))
+    .where(and(eq(profiles.id, profileId), eq(profiles.userId, userId)));
+  if (!page || page.pageState === 'deleted' || page.deletedAt)
+    throw new OperationError('PROFILE_NOT_FOUND');
+  if (page.rehearsalRunId) throw new OperationError('INVALID_INPUT');
+  if (page.status === 'suspended') throw new OperationError('PAGE_SUSPENDED');
+  const email =
+    page.email && page.emailVerifiedAt ? normaliseEmail(page.email) : null;
+  if (!email) throw new OperationError('EMAIL_VERIFICATION_REQUIRED');
+  if (input.staffUserId === userId)
+    throw new OperationError('CANNOT_RESET_SELF');
+  const [phone] = await tx
+    .select({ id: phoneRecoveries.id })
+    .from(phoneRecoveries)
+    .where(
+      and(eq(phoneRecoveries.userId, userId), openRecovery(phoneRecoveries)),
+    )
+    .limit(1);
+  const [mailbox] = await tx
+    .select({ id: emailRecoveries.id })
+    .from(emailRecoveries)
+    .where(
+      and(eq(emailRecoveries.userId, userId), openRecovery(emailRecoveries)),
+    )
+    .limit(1);
+  if (phone || mailbox) throw new OperationError('RECOVERY_OPEN');
+  await refuseWhileResetBlocked(tx, { profileId, email, now: input.now });
+  return { email, handle: page.handle };
+}
+
+/** Neither confirmed nor cancelled: the rows `account_resets_open` allows one of per page. */
+const unfinished = and(
+  isNull(accountResets.confirmedAt),
+  isNull(accountResets.cancelledAt),
+);
+
+/** Staff cancel one reset row the caller has locked. Audited as `account_reset.cancelled`. */
+async function cancelReset(
+  tx: Tx,
+  input: {
+    resetId: string;
+    profileId: string;
+    staffUserId: string;
+    reason: string;
+    now: Date;
+  },
+): Promise<void> {
+  await tx
+    .update(accountResets)
+    .set({
+      cancelledAt: input.now,
+      cancelledBy: input.staffUserId,
+      cancelReason: input.reason,
+    })
+    .where(and(eq(accountResets.id, input.resetId), unfinished));
+  await recordAudit(tx, {
+    staffUserId: input.staffUserId,
+    action: 'account_reset.cancelled',
+    permission: PERMISSION,
+    subjectType: 'profile',
+    subjectId: input.profileId,
+    reason: withAuditChange(input.reason, { resetId: input.resetId }),
+    now: input.now,
+  });
+}
+
+/**
+ * Staff start a reset (spec §5.1): one transaction, locks in §5.6's order. A page's unfinished reset
+ * (even a lapsed one) is cancelled as replaced; the new link's token goes only into the sealed
+ * confirm email, and only its sha256 is stored. Audited as `account_reset.requested`, never with the
+ * token.
+ */
+export function startAccountReset(
+  db: Database,
+  input: {
+    profileId: string;
+    staffUserId: string;
+    reason: string;
+    sealing: MailSealing;
+    now?: Date;
+  },
+): Promise<{
+  resetId: string;
+  expiresAt: Date;
+  maskedEmail: string;
+  paymentSetup: ResetPaymentSetup;
+}> {
+  const now = input.now ?? new Date();
+  return guarded(async () => {
+    const reason = checkedReason(input.reason);
+    if (!UUID.test(input.profileId))
+      throw new OperationError('PROFILE_NOT_FOUND');
+    const { profileId, staffUserId } = input;
+    return db.transaction(async (tx) => {
+      const { userId } = await lockResetSubject(tx, profileId);
+      const { email, handle } = await refuseReset(tx, {
+        profileId,
+        userId,
+        staffUserId,
+        now,
+      });
+      const replaced = await tx
+        .select({ id: accountResets.id })
+        .from(accountResets)
+        .where(and(eq(accountResets.profileId, profileId), unfinished))
+        .for('update');
+      for (const old of replaced)
+        await cancelReset(tx, {
+          resetId: old.id,
+          profileId,
+          staffUserId,
+          reason: REPLACED_REASON,
+          now,
+        });
+
+      const paymentSetup = paymentSetupSummary(
+        await paymentSetupUsed(tx, profileId),
+      );
+      const token = randomBytes(32).toString('base64url');
+      const resetId = newId();
+      const expiresAt = new Date(now.getTime() + ACCOUNT_RESET_TTL_MS);
+      await tx.insert(accountResets).values({
+        id: resetId,
+        profileId,
+        userId,
+        requestedBy: staffUserId,
+        reason,
+        email,
+        tokenSha256: sha256(token),
+        createdAt: now,
+        expiresAt,
+      });
+      await mailOwner(tx, input.sealing, {
+        userId,
+        type: 'account_reset_confirm',
+        data: { token, handle, paymentSetup },
+        dedupeKey: `account_reset_confirm.${resetId}`,
+        now,
+        expiresAt,
+      });
+      await recordAudit(tx, {
+        staffUserId,
+        action: 'account_reset.requested',
+        permission: PERMISSION,
+        subjectType: 'profile',
+        subjectId: profileId,
+        reason: withAuditChange(reason, {
+          resetId,
+          expiresAt: expiresAt.toISOString(),
+          paymentSetup,
+        }),
+        now,
+      });
+      return {
+        resetId,
+        expiresAt,
+        maskedEmail: maskEmail(email),
+        paymentSetup,
+      };
+    });
+  });
+}
+
+/**
+ * Staff cancel an open reset (spec §5.8), with their reason. Locks in §5.6's order: the reset is
+ * found unlocked to learn its page, then locked last. `INVALID_INPUT` unless it is open: unconfirmed,
+ * uncancelled and unexpired.
+ */
+export function cancelAccountReset(
+  db: Database,
+  input: { resetId: string; staffUserId: string; reason: string; now?: Date },
+): Promise<void> {
+  const now = input.now ?? new Date();
+  return guarded(async () => {
+    const reason = checkedReason(input.reason);
+    if (!UUID.test(input.resetId)) throw new OperationError('INVALID_INPUT');
+    await db.transaction(async (tx) => {
+      const [seen] = await tx
+        .select({ profileId: accountResets.profileId })
+        .from(accountResets)
+        .where(eq(accountResets.id, input.resetId));
+      if (!seen) throw new OperationError('INVALID_INPUT');
+      await lockResetSubject(tx, seen.profileId);
+      const [reset] = await tx
+        .select({ id: accountResets.id })
+        .from(accountResets)
+        .where(
+          and(
+            eq(accountResets.id, input.resetId),
+            unfinished,
+            gt(accountResets.expiresAt, now),
+          ),
+        )
+        .for('update');
+      if (!reset) throw new OperationError('INVALID_INPUT');
+      await cancelReset(tx, {
+        resetId: reset.id,
+        profileId: seen.profileId,
+        staffUserId: input.staffUserId,
+        reason,
+        now,
+      });
+    });
+  });
+}
+
+const isRefusal = (code: string | null): code is AccountResetRefusal =>
+  (ACCOUNT_RESET_REFUSALS as readonly string[]).includes(code ?? '');
+
+/**
+ * The ops Pages screen's Reset card (spec §5.8): what a reset would do with the payment setup now,
+ * and the page's open (unexpired) reset, if any, with who sent it masked as the approvals list
+ * shows staff.
+ */
+export function openAccountResetFor(
+  db: Database,
+  profileId: string,
+  now: Date = new Date(),
+): Promise<OpsAccountResetCard> {
+  return guarded(async () => {
+    if (!UUID.test(profileId)) throw new OperationError('PROFILE_NOT_FOUND');
+    const paymentSetup = paymentSetupSummary(
+      await paymentSetupUsed(db, profileId),
+    );
+    const [row] = await db
+      .select({
+        id: accountResets.id,
+        email: accountResets.email,
+        createdAt: accountResets.createdAt,
+        expiresAt: accountResets.expiresAt,
+        lastRefusal: accountResets.lastRefusal,
+        requesterEmail: users.email,
+      })
+      .from(accountResets)
+      .leftJoin(users, eq(users.id, accountResets.requestedBy))
+      .where(
+        and(
+          eq(accountResets.profileId, profileId),
+          unfinished,
+          gt(accountResets.expiresAt, now),
+        ),
+      );
+    return {
+      paymentSetup,
+      open: row
+        ? {
+            resetId: row.id,
+            maskedEmail: maskEmail(row.email),
+            requestedBy: row.requesterEmail
+              ? maskEmail(row.requesterEmail)
+              : 'A staff member',
+            createdAt: row.createdAt.toISOString(),
+            expiresAt: row.expiresAt.toISOString(),
+            lastRefusal: isRefusal(row.lastRefusal) ? row.lastRefusal : null,
+          }
+        : null,
+    };
   });
 }
