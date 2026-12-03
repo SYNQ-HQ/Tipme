@@ -45,6 +45,7 @@ const STUBS = {
   './video-embed': './stub-video.mjs',
   './style-sheets': './stub-sheets.mjs',
   './parts': './parts.mjs',
+  './row-glyphs': './row-glyphs.mjs',
   './style-fonts': './style-fonts.mjs',
   './style-words': './style-words.mjs',
   './style-tokens': './style-tokens.mjs',
@@ -122,6 +123,7 @@ stub('stub-standard-profile.mjs', 'export const StandardProfile = () => null;');
 build('style-tokens.mjs', 'style-tokens.ts');
 build('style-fonts.mjs', 'style-fonts.ts');
 build('style-words.mjs', 'style-words.ts');
+build('row-glyphs.mjs', 'row-glyphs.tsx');
 build('parts.mjs', 'parts.tsx');
 build('style-page.mjs', 'style-page.tsx');
 const { StudioStylePage } = await import(new URL('style-page.mjs', out));
@@ -3471,4 +3473,286 @@ test('only the preview tags blocks and gallery photos for the check, and draws a
       style,
     );
   }
+});
+
+// ---------------------------------------------------------------------------------------------
+// Page templates: labelled rows and row glyphs (templates spec §8.2, §8.3; plan Task 5, ruling
+// T8). A labelled row's title is the label's words, its badge slot the label's glyph in the badge
+// disc (or the site's badge), and it is named "{label}, {Site}{: handle}, opens in a new tab". An
+// unlabelled row is the C/P row, byte for byte.
+const { StyleLinkRows } = await import(new URL('parts.mjs', out));
+const { RowGlyph, ROW_GLYPH_IDS } = await import(
+  new URL('row-glyphs.mjs', out)
+);
+const { linkKey } = await import('@tipme/contracts');
+const BOOK = { platform: 'website', url: 'https://kemisings.com/book' };
+const INSTA = {
+  platform: 'instagram',
+  url: 'https://www.instagram.com/kemisings',
+};
+const YOUTUBE = {
+  platform: 'youtube',
+  url: 'https://www.youtube.com/@kemisings',
+};
+const labelled = (entries) =>
+  new Map(entries.map(([l, label]) => [linkKey(l.url), label]));
+/** Each row's <li>, in order. */
+const rowItems = (html) =>
+  [...html.matchAll(/<li>.*?<\/li>/g)].map((m) => m[0]);
+
+test('a labelled row shows its label and glyph, and is named "{label}, {Site}{: handle}, opens in a new tab"', () => {
+  const html = renderToStaticMarkup(
+    createElement(StyleLinkRows, {
+      links: [BOOK, INSTA],
+      labels: labelled([
+        [BOOK, 'book-a-call'],
+        [INSTA, 'follow-instagram'],
+      ]),
+    }),
+  );
+  const [book, insta] = rowItems(html);
+  assert.match(book, /<span class="studio-link__title">Book a call<\/span>/);
+  // A website's handle is its address (linkHandle), so it is named as its row shows it.
+  assert.match(
+    book,
+    /<a class="studio-link" data-label="book-a-call" aria-label="Book a call, Website: kemisings\.com, opens in a new tab"/,
+  );
+  // The glyph in the badge disc, in place of the site's badge.
+  assert.match(
+    book,
+    /<span class="link-badge" data-glyph="calendar" aria-hidden="true"><svg viewBox="0 0 24 24">/,
+  );
+  assert.equal(book.match(/class="link-badge"/g)?.length, 1);
+  // No glyph for this label: the site's badge.
+  assert.match(
+    insta,
+    /<span class="studio-link__title">Follow on Instagram<\/span>/,
+  );
+  assert.match(
+    insta,
+    /aria-label="Follow on Instagram, Instagram: @kemisings, opens in a new tab"/,
+  );
+  assert.doesNotMatch(insta, /data-glyph/);
+  assert.match(insta, /<span aria-hidden="true" class="link-badge"><\/span>/);
+  assert.match(insta, /class="studio-link__sub" data-truncate="">@kemisings</);
+  // The name is given whole, so the row carries no second "(opens in a new tab)".
+  assert.doesNotMatch(html, /\(opens in a new tab\)/);
+  // Every glyph a label names is drawn, in a disc marked for the forced-colours probe.
+  for (const [label, glyph] of [
+    ['read-newsletter', 'pen'],
+    ['my-portfolio', 'grid'],
+    ['shop-all', 'bag'],
+    ['track-order', 'truck'],
+    ['contact-support', 'headset'],
+    ['say-hello', 'chat'],
+    ['my-photos', 'image'],
+    ['travel-diaries', 'plane'],
+    ['join-community', 'people'],
+  ]) {
+    const site = label === 'join-community' ? 'whatsapp' : 'website';
+    const l = {
+      platform: site,
+      url:
+        site === 'website'
+          ? `https://kemisings.com/${label}`
+          : 'https://whatsapp.com/channel/0029VaKemiSings',
+    };
+    const one = renderToStaticMarkup(
+      createElement(StyleLinkRows, {
+        links: [l],
+        labels: labelled([[l, label]]),
+      }),
+    );
+    assert.match(one, new RegExp(`data-glyph="${glyph}"`), label);
+  }
+});
+
+test("an unlabelled row's markup is unchanged", () => {
+  // The C/P row as built (Creator plan Task 3), pinned as text.
+  const CP_ROW =
+    '<li><a class="studio-link" href="https://www.youtube.com/@kemisings" rel="noopener noreferrer nofollow ugc" target="_blank"><span aria-hidden="true" class="link-badge"></span><span class="studio-link__words"><span class="studio-link__title">Watch me on YouTube</span><span class="studio-link__sub" data-truncate="">@kemisings</span></span><svg class="studio-link__chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M9.5 6.5L15 12l-5.5 5.5"></path></svg><span class="sr-only"> (opens in a new tab)</span></a></li>';
+  const plain = renderToStaticMarkup(
+    createElement(StyleLinkRows, { links: [YOUTUBE] }),
+  );
+  assert.equal(
+    plain,
+    `<nav class="studio-rows" aria-label="Find me elsewhere"><ul class="studio-links__list">${CP_ROW}</ul></nav>`,
+  );
+  // With labels for other links, or none at all, the unlabelled row is the same text.
+  for (const labels of [
+    new Map(),
+    labelled([
+      [BOOK, 'book-a-call'],
+      [INSTA, 'follow-instagram'],
+    ]),
+  ]) {
+    const items = rowItems(
+      renderToStaticMarkup(
+        createElement(StyleLinkRows, {
+          links: [BOOK, YOUTUBE, INSTA],
+          labels,
+        }),
+      ),
+    );
+    assert.equal(items[1], CP_ROW);
+  }
+  // A label for a link that isn't shown changes nothing.
+  assert.equal(
+    renderToStaticMarkup(
+      createElement(StyleLinkRows, {
+        links: [YOUTUBE],
+        labels: labelled([[BOOK, 'book-a-call']]),
+      }),
+    ),
+    plain,
+  );
+});
+
+test("rows never carry the accent fill or the Tip's classes", () => {
+  const html = renderToStaticMarkup(
+    createElement(StyleLinkRows, {
+      links: [BOOK, INSTA, YOUTUBE],
+      labels: labelled([
+        [BOOK, 'book-a-call'],
+        [INSTA, 'follow-instagram'],
+      ]),
+    }),
+  );
+  assert.doesNotMatch(
+    html,
+    /composer-|tip-skin|studio-tip|tm-button|data-skin|--studio-acc|style=/,
+  );
+  // Each row is a plain link out with a chevron, as an unlabelled row.
+  assert.equal(html.match(/<a class="studio-link"/g)?.length, 3);
+  assert.equal(html.match(/class="studio-link__chevron"/g)?.length, 3);
+  assert.equal(html.match(/target="_blank"/g)?.length, 3);
+  // In both sheets, nothing a row or a glyph disc draws takes the accent.
+  for (const style of ['creator', 'professional']) {
+    const flat = sheet(style)
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\s+/g, ' ');
+    for (const [, selector, body] of flat.matchAll(/([^{}]+)\{([^{}]*)\}/g))
+      if (/studio-link|data-glyph/.test(selector))
+        assert.doesNotMatch(body, /--studio-acc/, `${style}: ${selector}`);
+  }
+});
+
+test('the eleven glyphs total at most 2 KB of markup', () => {
+  assert.deepEqual(ROW_GLYPH_IDS, [
+    'calendar',
+    'bag',
+    'chat',
+    'pen',
+    'grid',
+    'image',
+    'plane',
+    'people',
+    'truck',
+    'headset',
+    'menu',
+  ]);
+  const all = renderToStaticMarkup(
+    createElement(
+      'div',
+      null,
+      ROW_GLYPH_IDS.map((glyph) =>
+        createElement(RowGlyph, { key: glyph, glyph }),
+      ),
+    ),
+  ).slice('<div>'.length, -'</div>'.length);
+  assert.equal(all.match(/<svg /g)?.length, 11);
+  assert.ok(
+    Buffer.byteLength(all) <= 2048,
+    `${Buffer.byteLength(all)} bytes of glyph markup (budget 2048)`,
+  );
+});
+
+test('no glyph is named or focusable', () => {
+  for (const glyph of ROW_GLYPH_IDS) {
+    const svg = renderToStaticMarkup(createElement(RowGlyph, { glyph }));
+    assert.match(svg, /^<svg viewBox="0 0 24 24">/, glyph);
+    // No name of its own, no words, nothing to focus.
+    assert.doesNotMatch(
+      svg,
+      /<title|<desc|aria-label|aria-labelledby|role=|tabindex|focusable="true"|<a /,
+      glyph,
+    );
+    assert.equal(svg.replace(/<[^>]*>/g, ''), '', `${glyph} has no text`);
+  }
+  // On the page each sits in the badge disc, which is out of the accessibility tree.
+  const html = renderToStaticMarkup(
+    createElement(StyleLinkRows, {
+      links: [BOOK],
+      labels: labelled([[BOOK, 'book-a-call']]),
+    }),
+  );
+  assert.match(
+    html,
+    /<span class="link-badge" data-glyph="calendar" aria-hidden="true"><svg[^>]*>.*?<\/svg><\/span>/,
+  );
+});
+
+test('a labelled Instagram renders once, as a row, and the featured link stays first', () => {
+  const links = [
+    { platform: 'tiktok', url: 'https://www.tiktok.com/@kemisings' },
+    INSTA,
+    YOUTUBE,
+    { ...BOOK, featured: true },
+  ];
+  const html = renderToStaticMarkup(
+    createElement(StudioStylePage, {
+      studio: {
+        document: doc({ style: 'creator', mode: 'dark' }),
+        images: {},
+        palette: studioTokens('creator', null),
+        checkVersion: DESIGN_CHECK_VERSION,
+      },
+      profile: {
+        handle: 'studiolab',
+        displayName: 'Kemi Adeyinka',
+        links,
+        plan: 'pro',
+      },
+      rowLabels: labelled([
+        [INSTA, 'follow-instagram'],
+        [BOOK, 'book-a-call'],
+      ]),
+      tipBlock: createElement('form', { id: 'the-tip' }, 'TIP'),
+      footer: createElement('footer', { id: 'the-foot' }, 'FOOT'),
+      coverArt: createElement('div', { id: 'the-art' }),
+    }),
+  );
+  assert.deepEqual(hrefs(inside(html, /<ul class="studio-icons"/)), [
+    'https://www.tiktok.com/@kemisings',
+  ]);
+  assert.deepEqual(hrefs(inside(html, /<nav class="studio-rows"/)), [
+    BOOK.url,
+    INSTA.url,
+    YOUTUBE.url,
+  ]);
+  assert.equal(html.split(`href="${INSTA.url}"`).length - 1, 1);
+  // Without the view's rows (no template, or another style), Instagram is an icon again.
+  const plain = renderToStaticMarkup(
+    createElement(StudioStylePage, {
+      studio: {
+        document: doc({ style: 'creator', mode: 'dark' }),
+        images: {},
+        palette: studioTokens('creator', null),
+        checkVersion: DESIGN_CHECK_VERSION,
+      },
+      profile: {
+        handle: 'studiolab',
+        displayName: 'Kemi Adeyinka',
+        links,
+        plan: 'pro',
+      },
+      tipBlock: createElement('form', { id: 'the-tip' }, 'TIP'),
+      footer: createElement('footer', { id: 'the-foot' }, 'FOOT'),
+      coverArt: createElement('div', { id: 'the-art' }),
+    }),
+  );
+  assert.deepEqual(hrefs(inside(plain, /<ul class="studio-icons"/)), [
+    'https://www.tiktok.com/@kemisings',
+    INSTA.url,
+  ]);
 });

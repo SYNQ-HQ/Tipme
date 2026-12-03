@@ -840,6 +840,43 @@ const forcedEdgeProblems = (page: Page) =>
     return out;
   }, FORCED_EDGES);
 
+/**
+ * A labelled row (`[data-label]`) whose label has a glyph (contracts `LINK_LABELS`) shows that
+ * glyph's disc, drawn (templates spec §8.3; Task 3 review, carried to Task 5): a page that should
+ * show glyph discs and has none fails here, so the forced-colours edge check can't pass on a page
+ * that lost its discs.
+ */
+export async function glyphDiscProblems(page: Page): Promise<string[]> {
+  const { contracts } = await studioModules();
+  const glyphOf: Record<string, string> = Object.fromEntries(
+    Object.entries(
+      contracts.LINK_LABELS as Record<string, { glyph?: string }>,
+    ).flatMap(([label, { glyph }]) => (glyph ? [[label, glyph]] : [])),
+  );
+  return page.evaluate((glyphOf) => {
+    const out: string[] = [];
+    const rows = [
+      ...document.querySelectorAll<HTMLElement>('.studio-link[data-label]'),
+    ].filter((row) => row.getBoundingClientRect().width > 0);
+    const want = rows.filter((row) => glyphOf[row.dataset.label!]);
+    const discs = [...document.querySelectorAll('[data-glyph]')].filter(
+      (el) => el.getBoundingClientRect().width > 0,
+    );
+    if (want.length > 0 && discs.length === 0)
+      out.push(
+        `no glyph disc on the page (${want.length} labelled rows want one)`,
+      );
+    for (const row of want) {
+      const glyph = glyphOf[row.dataset.label!]!;
+      const disc = row.querySelector(`[data-glyph="${glyph}"]`);
+      const svg = disc?.querySelector('svg')?.getBoundingClientRect();
+      if (!disc || !svg || svg.width < 1 || svg.height < 1)
+        out.push(`the ${row.dataset.label} row shows no ${glyph} glyph`);
+    }
+    return out;
+  }, glyphOf);
+}
+
 /** Total layout shift (excluding shifts after input, as CLS) and shift inside the Tip (all). */
 const SHIFT_PROBE = () => {
   const w = window as unknown as { tmShift?: { cls: number; tip: number } };
@@ -952,8 +989,8 @@ async function stillPage(page: Page) {
  * The owner's four design tests on the page at `url` (spec §13; plan Task 3). Each list is empty
  * when its test passes; otherwise it names what failed and where.
  * - contrast: `contrastProblems` with the system set to light, then dark.
- * - visibility: `geometryProblems` and 44 px targets at 320, 390 and 430; under forced colours the
- *   Tip, rows, chips and glyph discs keep an edge; 200% zoom (640 × 400 at device scale 2) reflows
+ * - visibility: `geometryProblems`, 44 px targets and `glyphDiscProblems` at 320, 390 and 430; under
+ *   forced colours the Tip, rows, chips and glyph discs keep an edge, and the discs still show; 200% zoom (640 × 400 at device scale 2) reflows
  *   with nothing run off or clipped; and the C/P 195 px Tip check (ruling P-12: the Tip may wrap
  *   there, nothing may clip).
  * - smoothness, CPU throttled 4x: CLS under 0.1 on load and through the interactions, and none
@@ -1010,12 +1047,16 @@ export async function designTests(
     visibility.push(
       ...at(`${width}`, await geometryProblems(page, scope)),
       ...at(`${width}`, await smallTargets(page)),
+      ...at(`${width}`, await glyphDiscProblems(page)),
     );
   }
   // Forced colours.
   await page.emulateMedia({ forcedColors: 'active' });
   await openPage(page, url);
-  visibility.push(...at('forced colours', await forcedEdgeProblems(page)));
+  visibility.push(
+    ...at('forced colours', await forcedEdgeProblems(page)),
+    ...at('forced colours', await glyphDiscProblems(page)),
+  );
   await reset();
   // 200% zoom: a 1280 screen at 640 CSS px, device scale 2; and the C/P 195 px page.
   await page.setViewportSize({ width: 640, height: 400 });

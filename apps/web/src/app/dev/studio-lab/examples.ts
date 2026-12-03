@@ -13,6 +13,7 @@ import {
   linkKey,
   migrateStudioV1,
   resolveStudioV1,
+  type LinkLabelId,
   type SocialLink,
   type StudioDocument,
   type StudioStyleId,
@@ -438,3 +439,15 @@ export const LAB_TEMPLATE_EXAMPLES = Object.fromEntries(
 /** Its links: each suggested row on a real link (the last featured), then X with no label. */
 export const labTemplateLinks = (id: StudioTemplateId): SocialLink[] =>
   TEMPLATE_PAGES[id].links;
+
+/** The template's page with these rows labelled in place of its suggested ones (`&rows=`). */
+export const labTemplateRows = (
+  id: StudioTemplateId,
+  rows: readonly LinkLabelId[],
+) =>
+  templatePage(
+    { STUDIO_TEMPLATES, LINK_LABELS, TEMPLATE_COPY, linkKey },
+    id,
+    [CUT1, CUT2, CUT3],
+    rows,
+  );

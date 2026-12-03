@@ -71,8 +71,10 @@ export function PreviewFrame() {
   const { profile, images, photoAccent, paymentMode } = payload;
   const document = resolveStudio(payload.document, lagosToday());
   const style = document.style;
-  // A template's Tip wording, only while the draft shows the template's style (§8.1).
-  const tipWords = tipWordsFor(templateViewFor({ document }, profile));
+  // A template's Tip wording and row labels, only while the draft shows the template's style
+  // (§8.1, §8.2): one view for both, so they can't disagree (ruling P-11).
+  const view = templateViewFor({ document }, profile);
+  const tipWords = tipWordsFor(view);
   const firstName = profile.displayName.split(/\s+/)[0] ?? profile.displayName;
   const cover =
     profile.cover ??
@@ -83,6 +85,7 @@ export function PreviewFrame() {
       coverColour: null,
     });
   const styled = renderStyled({
+    ...(view ? { rowLabels: view.rows } : {}),
     // Blocks and gallery photos tagged for the marks, and empty blocks kept in place.
     spots: true,
     studio: {

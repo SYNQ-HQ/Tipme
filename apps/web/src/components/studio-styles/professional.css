@@ -265,6 +265,18 @@
   stroke-linejoin: round;
 }
 
+/* A template row's glyph (templates spec §8.3): 16 px in the badge disc, a 2-unit round stroke in
+   the disc's fg (currentColor). */
+.studio[data-style='professional'] .studio-link [data-glyph] svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* The shared fields and buttons move only by transform here (owner, 28 Nov). */
 .studio[data-style='professional'] :is(.tm-input, .tm-button) {
   transition: transform 180ms var(--ease);
@@ -892,7 +904,8 @@
   }
 }
 
-/* Forced colours drop fills and shadows: the selected chip keeps a mark beyond its weight. */
+/* Forced colours drop fills and shadows: the selected chip keeps a mark beyond its weight, and a
+   row's glyph disc a 1 px CanvasText edge (templates spec §8.3). */
 @media (forced-colors: active) {
   .studio[data-style='professional']
     .studio-tip
@@ -901,6 +914,10 @@
     + span {
     outline: 3px solid Highlight;
     outline-offset: -4px;
+  }
+
+  .studio[data-style='professional'] .link-badge[data-glyph] {
+    border-color: CanvasText;
   }
 }
 

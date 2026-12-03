@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { STUDIO_TEMPLATE_IDS } from '../../packages/contracts/src/studio-templates';
 import {
+  CHANGED_URL,
   TEMPLATE_HANDLES,
   TEMPLATE_IDS,
   startStack,
@@ -10,6 +11,7 @@ import {
   contrastProblems,
   designTests,
   geometryProblems,
+  glyphDiscProblems,
   interactionLatency,
   interactionSamples,
   median,
@@ -578,6 +580,280 @@ test('below 215 px only a templated Creator Tip drops its chevron', async ({
     };
   });
   expect(fit).toEqual({ inside: true, overflow: 0 });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Labelled rows and row glyphs (spec §8.2, §8.3, §14.2; plan Task 5, ruling T8). A labelled link
+// is a row whatever its site, shows its label's words and glyph, and is named "{label}, {Site}{:
+// handle}, opens in a new tab". A changed or hidden link keeps no label.
+
+const INSTAGRAM = 'https://www.instagram.com/kemisings';
+type Contracts = Awaited<ReturnType<typeof studioModules>>['contracts'];
+
+test('a labelled Instagram renders once, as a row', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const once = async (where: string, name: string) => {
+    await expect(page.locator(`a[href="${INSTAGRAM}"]`), where).toHaveCount(1);
+    await expect(
+      page.locator(`.studio-icons a[href="${INSTAGRAM}"]`),
+      where,
+    ).toHaveCount(0);
+    const row = page.locator(`.studio-rows a[href="${INSTAGRAM}"]`);
+    await expect(row, where).toHaveCount(1);
+    await expect(row, where).toHaveAccessibleName(name);
+    return row;
+  };
+  // Musician's "Follow on Instagram", not featured (Spotify is): a row, after the featured one.
+  const lifted = LAB('musician', '&rows=follow-instagram,listen-spotify');
+  await openLab(page, lifted);
+  await once(
+    'musician',
+    'Follow on Instagram, Instagram: @kemisings, opens in a new tab',
+  );
+  await expect(
+    page.locator('.studio-rows .studio-link').first(),
+  ).toHaveAttribute('href', 'https://open.spotify.com/artist/kemisings');
+  // On another style the template's labels don't show, and Instagram is an icon again.
+  await openLab(page, `${lifted}&style=professional`);
+  await expect(
+    page.locator(`.studio-icons a[href="${INSTAGRAM}"]`),
+  ).toHaveCount(1);
+  await expect(page.locator('.studio-link[data-label]')).toHaveCount(0);
+  // Personal's published page: "My photos" on Instagram, with the image glyph in its disc.
+  let stack: Stack | undefined;
+  try {
+    stack = await startStack('test');
+    await page.goto(`${stack.origin}/@tplpersonal`);
+    const row = await once(
+      'personal',
+      'My photos, Instagram: @kemisings, opens in a new tab',
+    );
+    await expect(row.locator('.studio-link__title')).toHaveText('My photos');
+    await expect(row.locator('[data-glyph="image"] svg')).toBeVisible();
+  } finally {
+    await stack?.stop();
+  }
+});
+
+test("a changed URL shows the site's standard words, and a hidden link leaves no row", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { contracts } = await studioModules();
+  let stack: Stack | undefined;
+  try {
+    stack = await startStack('test');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${stack.origin}/@tplchanged`);
+    await page.locator('.studio[data-style="professional"]').waitFor();
+    // The OnlyFans link (featured, hidden by the adult switch) leaves no row and no gap: the rows
+    // start with the changed link, in the saved order.
+    await expect(page.locator('a[href*="onlyfans"]')).toHaveCount(0);
+    const rows = page.locator('.studio-rows .studio-link');
+    expect(
+      await rows.evaluateAll((els) => els.map((el) => el.getAttribute('href'))),
+    ).toEqual([
+      CHANGED_URL,
+      'https://kemisings.com/view-services',
+      'https://www.linkedin.com/in/kemisings',
+    ]);
+    // The changed link: the site's standard words and badge, no label, no glyph.
+    const changed = rows.first();
+    await expect(changed).not.toHaveAttribute('data-label');
+    await expect(changed.locator('.studio-link__title')).toHaveText(
+      contracts.linkRowWords('website'),
+    );
+    await expect(changed.locator('[data-glyph]')).toHaveCount(0);
+    await expect(changed).toHaveAccessibleName(
+      /^Visit my website\s+kemisings\.com\s+\(opens in a new tab\)$/,
+    );
+    await expect(page.getByText('Book a call')).toHaveCount(0);
+    // The links whose address didn't change keep their labels.
+    await expect(rows.nth(1)).toHaveAttribute('data-label', 'view-services');
+    await expect(rows.nth(2)).toHaveAttribute('data-label', 'connect-linkedin');
+    expect(await geometryProblems(page)).toEqual([]);
+  } finally {
+    await stack?.stop();
+  }
+});
+
+/**
+ * A template's labels split into lab pages of at most 7 rows (Pro's 8 links, less the X the page
+ * adds), each label on a site no other row of its page has (a website is one page per label), as
+ * template-pages.ts assigns them: labels with the fewest sites first, each the first free site.
+ */
+function rowPages(contracts: Contracts, labels: readonly string[]): string[][] {
+  const sites = (label: string) =>
+    (contracts.LINK_LABELS as Record<string, { sites: readonly string[] }>)[
+      label
+    ]!.sites;
+  const pages: { rows: string[]; taken: Set<string> }[] = [];
+  for (const label of [...labels].sort(
+    (a, b) => sites(a).length - sites(b).length,
+  )) {
+    const fits = (p: (typeof pages)[number]) =>
+      p.rows.length < 7 &&
+      (sites(label).some((s) => !p.taken.has(s)) ||
+        sites(label)[0] === 'website');
+    let home = pages.find(fits);
+    if (!home) pages.push((home = { rows: [], taken: new Set() }));
+    home.rows.push(label);
+    home.taken.add(
+      sites(label).find((s) => !home!.taken.has(s)) ?? sites(label)[0]!,
+    );
+  }
+  return pages.map((p) => p.rows);
+}
+
+test('at 320 in both styles the longest label of each template is one line', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const { contracts } = await studioModules();
+  await page.setViewportSize({ width: 320, height: 800 });
+  const styles = new Set<string>();
+  for (const id of TEMPLATE_IDS) {
+    const t = contracts.STUDIO_TEMPLATES[id];
+    styles.add(t.style);
+    // Every label of the template on its own style's rows (labels show only there, §7.4).
+    const titles: {
+      label: string;
+      width: number;
+      height: number;
+      lineHeight: number;
+    }[] = [];
+    for (const rows of rowPages(contracts, t.linkLabels)) {
+      await openLab(page, LAB(id, `&rows=${rows.join(',')}`));
+      const shown = await page
+        .locator('.studio-link[data-label]')
+        .evaluateAll((links) =>
+          links.map((link) => {
+            const title = link.querySelector('.studio-link__title')!;
+            const words = document.createRange();
+            words.selectNodeContents(title);
+            return {
+              label: (link as HTMLElement).dataset.label!,
+              width: words.getBoundingClientRect().width,
+              height: title.getBoundingClientRect().height,
+              lineHeight: parseFloat(getComputedStyle(title).lineHeight),
+            };
+          }),
+        );
+      expect(shown.map((r) => r.label).sort(), `${id}: ${rows}`).toEqual(
+        [...rows].sort(),
+      );
+      titles.push(...shown);
+    }
+    expect(titles.map((r) => r.label).sort(), id).toEqual(
+      [...t.linkLabels].sort(),
+    );
+    const longest = titles.reduce((a, b) => (b.width > a.width ? b : a));
+    const words = (label: string) =>
+      (contracts.TEMPLATE_COPY.link as Record<string, string>)[label];
+    expect(
+      longest.height,
+      `${id} (${t.style}): its longest label, "${words(longest.label)}" (${longest.width.toFixed(1)} px), on one line`,
+    ).toBe(longest.lineHeight);
+    for (const r of titles)
+      expect(r.height, `${id}: "${words(r.label)}" on one line`).toBe(
+        r.lineHeight,
+      );
+  }
+  expect([...styles].sort()).toEqual(['creator', 'professional']);
+});
+
+test('every template page labels its suggested rows; glyph discs keep a CanvasText border in forced colours', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const { contracts } = await studioModules();
+  let stack: Stack | undefined;
+  try {
+    stack = await startStack('test');
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const id of TEMPLATE_IDS) {
+      const t = contracts.STUDIO_TEMPLATES[id];
+      const glyphs = t.suggestedRows.flatMap((label) => {
+        const glyph = contracts.LINK_LABELS[label].glyph;
+        return glyph ? [glyph] : [];
+      });
+      for (const forcedColors of ['none', 'active'] as const) {
+        const where = `${id}, forced colours ${forcedColors}`;
+        await page.emulateMedia({ forcedColors });
+        await page.goto(`${stack.origin}/@tpl${id}`);
+        await page.locator('.studio[data-style]').waitFor();
+        expect(
+          (
+            await page
+              .locator('.studio-rows .studio-link[data-label]')
+              .evaluateAll((els) =>
+                els.map((el) => (el as HTMLElement).dataset.label!),
+              )
+          ).sort(),
+          where,
+        ).toEqual([...t.suggestedRows].sort());
+        const discs = await page.locator('[data-glyph]').evaluateAll((els) => {
+          const probe = document.createElement('span');
+          probe.style.color = 'CanvasText';
+          document.body.append(probe);
+          const canvasText = getComputedStyle(probe).color;
+          probe.remove();
+          return els.map((el) => {
+            const cs = getComputedStyle(el);
+            const svg = el.querySelector('svg')!;
+            const box = svg.getBoundingClientRect();
+            return {
+              glyph: el.getAttribute('data-glyph'),
+              hidden: el.getAttribute('aria-hidden'),
+              size: [Math.round(box.width), Math.round(box.height)],
+              stroke: getComputedStyle(svg).stroke,
+              colour: cs.color,
+              edge: `${cs.borderTopStyle} ${cs.borderTopWidth} ${cs.borderTopColor}`,
+              canvasText,
+            };
+          });
+        });
+        expect(discs.map((d) => d.glyph).sort(), where).toEqual(
+          [...glyphs].sort(),
+        );
+        for (const d of discs) {
+          expect(d.hidden, where).toBe('true');
+          expect(d.size, where).toEqual([16, 16]);
+          // The glyph is drawn in the disc's own colour.
+          expect(d.stroke, where).toBe(d.colour);
+          if (forcedColors === 'active')
+            expect(d.edge, where).toBe(`solid 1px ${d.canvasText}`);
+        }
+        expect(await glyphDiscProblems(page), where).toEqual([]);
+      }
+    }
+  } finally {
+    await stack?.stop();
+  }
+});
+
+test('glyphDiscProblems flags a labelled row that lost its glyph', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openLab(page, LAB('consultant'));
+  expect(await glyphDiscProblems(page)).toEqual([]);
+  // One disc empty, then every disc gone.
+  await page.evaluate(() =>
+    document.querySelector('[data-glyph="calendar"] svg')!.remove(),
+  );
+  expect(await glyphDiscProblems(page)).toEqual([
+    'the book-a-call row shows no calendar glyph',
+  ]);
+  await page.evaluate(() =>
+    document.querySelectorAll('[data-glyph]').forEach((el) => el.remove()),
+  );
+  expect(await glyphDiscProblems(page)).toEqual([
+    'no glyph disc on the page (2 labelled rows want one)',
+    'the book-a-call row shows no calendar glyph',
+    'the view-services row shows no grid glyph',
+  ]);
 });
 
 for (const id of TEMPLATE_IDS)

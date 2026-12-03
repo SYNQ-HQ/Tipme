@@ -1,19 +1,23 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import {
+  LINK_LABELS,
   RENDITION_WIDTHS,
   SOCIAL_PLATFORMS,
   STUDIO_STYLES,
   STUDIO_IMAGE_ASPECT,
   COVER_SIZE,
+  TEMPLATE_COPY,
   coverRenditionPath,
   coverTallPath,
   embedUrl,
   isEmptyStudioBlock,
   linkHandle,
+  linkKey,
   linkRowWords,
   parseVideoLink,
   studioSlotWidth,
+  type LinkLabelId,
   type PublicProfile,
   type PublicStudio,
   type SocialLink,
@@ -27,6 +31,7 @@ import { Wordmark } from '@/components/brand';
 import { LinkBadge } from '@/components/profile/link-badge';
 import { Money } from '@/components/money';
 import { API_ORIGIN } from '@/lib/avatar-source';
+import { RowGlyph } from './row-glyphs';
 import { needsInter } from './style-fonts';
 import { POWERED_BY } from './style-words';
 import { VideoEmbed } from './video-embed';
@@ -631,25 +636,67 @@ export function StyleIconRow({ links }: { links: readonly SocialLink[] }) {
 }
 
 /**
+ * A labelled row's badge slot (templates spec §8.3): the label's glyph in the badge disc (C/P's
+ * 32 px circle, fg on el2), marked `data-glyph` for the forced-colours edge; the site's badge when
+ * the label has no glyph.
+ */
+function LabelBadge({ link, label }: { link: SocialLink; label: LinkLabelId }) {
+  const glyph = LINK_LABELS[label].glyph;
+  if (!glyph) return <LinkBadge platform={link.platform} small />;
+  return (
+    <span className="link-badge" data-glyph={glyph} aria-hidden="true">
+      <RowGlyph glyph={glyph} />
+    </span>
+  );
+}
+
+/**
  * Creator's and Professional's link rows (addendum §5.4, §7.1): the featured link first, then the
  * other row sites, each with its badge, its row words (ruling S-R3), the handle as sub and a
  * chevron. No visible title; the nav keeps §8's name for screen readers. Nothing without any.
+ *
+ * A page template's labelled row (templates spec §8.2, plan ruling T8; `labels` keyed by
+ * `linkKey(url)`, from the page's one template view) shows the label's words and its glyph, and is
+ * named "{label}, {Site}{: handle}, opens in a new tab", so the words never hide where it goes. An
+ * unlabelled row is the C/P row, unchanged.
  */
-export function StyleLinkRows({ links }: { links: readonly SocialLink[] }) {
+export function StyleLinkRows({
+  links,
+  labels,
+}: {
+  links: readonly SocialLink[];
+  labels?: ReadonlyMap<string, LinkLabelId>;
+}) {
   if (!links.length) return null;
   return (
     <nav className="studio-rows" aria-label="Find me elsewhere">
       <ul className="studio-links__list">
         {links.map((link) => {
           const handle = linkHandle(link);
+          const label = labels?.get(linkKey(link.url));
+          const words = label
+            ? TEMPLATE_COPY.link[label]
+            : linkRowWords(link.platform);
           return (
             <li key={link.url}>
-              <a className="studio-link" href={link.url} {...external}>
-                <LinkBadge platform={link.platform} small />
+              <a
+                className="studio-link"
+                {...(label
+                  ? {
+                      'data-label': label,
+                      'aria-label': `${words}, ${iconName(link)}`,
+                    }
+                  : {})}
+                href={link.url}
+                {...external}
+              >
+                {label ? (
+                  <LabelBadge link={link} label={label} />
+                ) : (
+                  <LinkBadge platform={link.platform} small />
+                )}
                 <span className="studio-link__words">
-                  <span className="studio-link__title">
-                    {linkRowWords(link.platform)}
-                  </span>
+                  <span className="studio-link__title">{words}</span>
                   {handle && (
                     <span className="studio-link__sub" data-truncate="">
                       {handle}
@@ -666,7 +713,8 @@ export function StyleLinkRows({ links }: { links: readonly SocialLink[] }) {
                 >
                   <path d="M9.5 6.5L15 12l-5.5 5.5" />
                 </svg>
-                <span className="sr-only">{NEW_TAB}</span>
+                {/* A labelled row's name is given whole, the new tab included. */}
+                {!label && <span className="sr-only">{NEW_TAB}</span>}
               </a>
             </li>
           );

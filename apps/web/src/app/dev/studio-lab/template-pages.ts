@@ -41,15 +41,14 @@ const SITE_URL: Partial<Record<SocialLink['platform'], string>> = {
 };
 
 /**
- * A template page's links: each suggested row as a real link on a site its label fits (labels
- * with the fewest sites choose first, each taking a site no other row has, where it can), the
- * last row featured, then X, an icon site, with no label.
+ * A template page's links: each row's label on a real link on a site the label fits (labels with
+ * the fewest sites choose first, each taking a site no other row has, where it can), the last row
+ * featured, then X, an icon site, with no label.
  */
 function templateLinks(
   c: TemplateCatalogue,
-  id: StudioTemplateId,
+  suggested: readonly LinkLabelId[],
 ): SocialLink[] {
-  const suggested = c.STUDIO_TEMPLATES[id].suggestedRows;
   const taken = new Set<SocialLink['platform']>();
   const siteOf = new Map<LinkLabelId, SocialLink['platform']>();
   for (const label of [...suggested].sort(
@@ -154,16 +153,17 @@ function filled(
 
 /**
  * A template's test page: its style, accent and mode, "Your cover", its starter blocks filled
- * (`photos` for a gallery), and its links with every suggested row labelled. The Tip wording is
- * the template's default.
+ * (`photos` for a gallery), and its links with every row labelled: the template's suggested rows,
+ * or `rows` (labels from its list, the lab's `&rows=`). The Tip wording is the template's default.
  */
 export function templatePage(
   c: TemplateCatalogue,
   id: StudioTemplateId,
   photos: readonly [string, string, string],
+  rows: readonly LinkLabelId[] = c.STUDIO_TEMPLATES[id].suggestedRows,
 ): { document: StudioDocument; links: SocialLink[] } {
   const t = c.STUDIO_TEMPLATES[id];
-  const links = templateLinks(c, id);
+  const links = templateLinks(c, rows);
   return {
     document: {
       v: 2,
@@ -173,7 +173,7 @@ export function templatePage(
       cover: 'yours',
       blocks: t.starter.map((part, i) => filled(c, part, i + 1, photos)),
       template: id,
-      linkLabels: t.suggestedRows.map((label, i) => ({
+      linkLabels: rows.map((label, i) => ({
         link: c.linkKey(links[i]!.url),
         label,
       })),

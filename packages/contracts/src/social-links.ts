@@ -596,9 +596,13 @@ export function visibleLinks(
 
 /**
  * Creator and Professional only: follow sites in the icon row, the rest as rows; the featured link
- * is always the first row. Saved order is kept in each group.
+ * is always the first row. Saved order is kept in each group. `asRow` marks links that are rows
+ * whatever their site (templates spec §8.2: a labelled link is a row).
  */
-export function splitLinksByPlace(links: readonly SocialLink[]): {
+export function splitLinksByPlace(
+  links: readonly SocialLink[],
+  asRow?: (link: SocialLink) => boolean,
+): {
   icons: SocialLink[];
   rows: SocialLink[];
 } {
@@ -607,7 +611,10 @@ export function splitLinksByPlace(links: readonly SocialLink[]): {
   const rows: SocialLink[] = featured ? [featured] : [];
   for (const link of links) {
     if (link === featured) continue;
-    (spec(link.platform).place === 'icon' ? icons : rows).push(link);
+    (spec(link.platform).place === 'icon' && !asRow?.(link)
+      ? icons
+      : rows
+    ).push(link);
   }
   return { icons, rows };
 }
