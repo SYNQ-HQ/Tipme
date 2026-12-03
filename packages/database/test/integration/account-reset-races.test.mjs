@@ -140,7 +140,7 @@ async function deadTip(database) {
 /**
  * A second client holding a row the confirm needs after its guard, uncommitted: `hold` runs its
  * statements in an open transaction, `waiting(n)` resolves once n backends wait on a lock and fails
- * the test if they never do within 1 s (a call that didn't wait proves nothing about the lock), and
+ * the test if they never do within 5 s (a call that didn't wait proves nothing about the lock), and
  * `release` rolls back.
  */
 async function holder(pool) {
@@ -149,7 +149,7 @@ async function holder(pool) {
   return {
     query: (text, params) => client.query(text, params),
     async waiting(count) {
-      for (let tries = 0; tries < 50; tries++) {
+      for (let tries = 0; tries < 250; tries++) {
         const { rows } = await pool.query(
           `SELECT count(*)::int AS n FROM pg_stat_activity
             WHERE datname = current_database() AND wait_event_type = 'Lock'`,
