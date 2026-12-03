@@ -48,8 +48,8 @@ export class PublicProfileController {
 
   /**
    * A live page's public details. Not live, deleted and unknown pages are all 404, except a page
-   * reset and not set up again (404 PAGE_NOT_SET_UP). An old handle of a live page (PR-011), or of
-   * such a reset page, answers 308 with the current one, so the web can redirect to it.
+   * reset and not set up again (404 PAGE_NOT_SET_UP, for its old handles too). An old handle of a
+   * live page (PR-011) answers 308 with the current one, so the web can redirect to it.
    */
   @Get('profiles/:handle')
   @Header('Cache-Control', 'no-store')
@@ -75,24 +75,18 @@ export class PublicProfileController {
           ),
         },
       };
-    const movedTo =
-      (await handleAliasTarget(this.database.db, handle)) ??
-      (await this.awaitingSetup(handle));
-    if (!movedTo) throw new NotFoundException();
+    const movedTo = await handleAliasTarget(this.database.db, handle);
+    if (!movedTo) {
+      // A page reset and not live again (spec 2026-11-27 §7.3): "isn't set up yet" by its current
+      // handle and by every old one alike. Owner decision 3 Dec 2026 (overrides §7.3): an old
+      // handle no longer moves to the current one until the page goes live again, so an old link
+      // or QR code never learns the new username first (and no browser caches a 308 to it).
+      if (await pageAwaitingSetup(this.database.db, handle))
+        throw new CodedHttpException(404, 'PAGE_NOT_SET_UP');
+      throw new NotFoundException();
+    }
     response.status(308).setHeader('Location', `/v1/profiles/${movedTo}`);
     return { data: { movedTo } };
-  }
-
-  /**
-   * A page reset and not live again (spec 2026-11-27 §7.3): its current handle answers
-   * PAGE_NOT_SET_UP, so the web shows "isn't set up yet"; an old handle answers with the current
-   * one to move to, as a live page's does, so printed QR codes still land there. Null otherwise.
-   */
-  private async awaitingSetup(raw: string): Promise<string | null> {
-    const page = await pageAwaitingSetup(this.database.db, raw);
-    if (!page) return null;
-    if (page.handle !== normaliseHandle(raw)) return page.handle;
-    throw new CodedHttpException(404, 'PAGE_NOT_SET_UP');
   }
 
   /**

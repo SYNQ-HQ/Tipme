@@ -1004,7 +1004,8 @@ export function handleAliasTarget(
  * A page that was reset and isn't live again (spec §7.3, plan R13): active, not live, and its latest
  * confirmed reset hasn't seen it go live since. Matched by its handle or one of its old ones, and
  * answers the current handle (lower case, as `handleAliasTarget` does). Null for anything else, so
- * a never-reset page that isn't live stays as unknown as before.
+ * a never-reset page that isn't live stays as unknown as before. The public page never sends the
+ * current handle to an old one's visitor (owner decision 3 Dec 2026).
  */
 export function pageAwaitingSetup(
   db: Database,
