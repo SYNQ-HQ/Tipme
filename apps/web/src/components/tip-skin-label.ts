@@ -1,11 +1,7 @@
 import type { StudioStyleId } from '@tipme/contracts';
-// Client code takes a template's words from the import-free subpath, never the barrel (plan
-// rulings T1, T2; test/contracts-client-imports.test.mjs).
-import {
-  TEMPLATE_COPY,
-  tipPillFits,
-  type TipLabelId,
-} from '@tipme/contracts/template-copy';
+// The public tip form ships the pill arithmetic only: no word table, no barrel (ruling T4-c;
+// test/contracts-client-imports.test.mjs). The server passes the chosen wording as `TipWords`.
+import { pillFits, type TipWords } from '@tipme/contracts/tip-pill';
 // The extension lets `node --test` import this file directly (test/tip-skin-label.test.mjs).
 import { formatNaira } from '../lib/demo-amount.ts';
 
@@ -27,25 +23,25 @@ export const PROFESSIONAL_WORDS = ['Send a', 'tip'] as const;
  * (ruling S-R5, WCAG 2.5.3 label in name, which supersedes §6.5's "Support my work, tip ₦2,000").
  * The sticky bar keeps "Tip ₦…" in every style.
  *
- * A page template's wording (templates spec §8.1; `tipLabel`, only while the page shows the
- * template's style) changes Creator's line 1, named as it shows (ruling P-16, departing from
- * §8.1's "{line}, tip ₦2,000"), and Professional's pill: `text` is "label · amount" when it fits
- * the 320 px pill (`tipPillFits`, arithmetic, so the server and the client agree and nothing
- * reads layout), else the label alone, named "{label}, {amount}" so the amount is always spoken
- * (plan ruling T8). Without one, the C/P words exactly.
+ * A page template's wording (templates spec §8.1; `words`, resolved by the server with
+ * `tipWords` only while the page shows the template's style) changes Creator's line 1, named as it
+ * shows (ruling P-16, departing from §8.1's "{line}, tip ₦2,000"), and Professional's pill: `text`
+ * is "label · amount" when it fits the 320 px pill (`pillFits`, arithmetic, so the server and the
+ * client agree and nothing reads layout), else the label alone, named "{label}, {amount}" so the
+ * amount is always spoken (plan ruling T8). Without one, the C/P words exactly.
  */
 export function skinTipLabel(
   skin: TipSkin,
   amountMinor: string | number | bigint | null,
-  tipLabel?: TipLabelId,
+  words?: TipWords,
 ): { name: string; lines?: readonly [string, string]; text?: string } | null {
   const formatted = amountMinor === null ? null : formatNaira(amountMinor);
   const amount = formatted === null ? [] : [formatted];
-  if (skin === 'professional' && tipLabel) {
-    const { line, withAmount } = TEMPLATE_COPY.tip[tipLabel];
+  if (skin === 'professional' && words) {
+    const { line, before, after, frame } = words;
     if (formatted === null) return { name: line, text: line };
-    if (tipPillFits(tipLabel, formatted)) {
-      const text = withAmount(formatted);
+    if (pillFits(frame, formatted)) {
+      const text = `${before}${formatted}${after}`;
       return { name: text, text };
     }
     return { name: `${line}, ${formatted}`, text: line };
@@ -55,8 +51,8 @@ export function skinTipLabel(
       name: [PROFESSIONAL_WORDS[0], ...amount, PROFESSIONAL_WORDS[1]].join(' '),
     };
   if (skin !== 'creator') return null;
-  const lines = tipLabel
-    ? ([TEMPLATE_COPY.tip[tipLabel].line, CREATOR_LINES[1]] as const)
+  const lines = words
+    ? ([words.line, CREATOR_LINES[1]] as const)
     : CREATOR_LINES;
   return { name: [...lines, ...amount].join(' '), lines };
 }

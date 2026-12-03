@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { TEMPLATE_COPY } from '@tipme/contracts/template-copy';
+import { TEMPLATE_COPY, tipWords } from '@tipme/contracts';
 import {
   aroundAmount,
   skinTipLabel,
@@ -66,14 +66,20 @@ test('every other skin keeps "Tip ₦…"', () => {
 // replaces line 1 on Creator and the pill's words on Professional. Creator keeps ruling S-R5: the
 // name is the visible words and the amount (ruling P-16, departing from §8.1's "{line}, tip ₦…").
 test('Creator with a template reads its line over "Give, tip or appreciate"', () => {
-  assert.deepEqual(skinTipLabel('creator', '200000', 'tip-the-artist'), {
-    name: 'Tip the artist Give, tip or appreciate ₦2,000',
-    lines: ['Tip the artist', 'Give, tip or appreciate'],
-  });
-  assert.deepEqual(skinTipLabel('creator', null, 'fuel-my-next-video'), {
-    name: 'Fuel my next video Give, tip or appreciate',
-    lines: ['Fuel my next video', 'Give, tip or appreciate'],
-  });
+  assert.deepEqual(
+    skinTipLabel('creator', '200000', tipWords('tip-the-artist')),
+    {
+      name: 'Tip the artist Give, tip or appreciate ₦2,000',
+      lines: ['Tip the artist', 'Give, tip or appreciate'],
+    },
+  );
+  assert.deepEqual(
+    skinTipLabel('creator', null, tipWords('fuel-my-next-video')),
+    {
+      name: 'Fuel my next video Give, tip or appreciate',
+      lines: ['Fuel my next video', 'Give, tip or appreciate'],
+    },
+  );
 });
 
 // §8.1 and ruling T8: "label · amount" only when it fits the 320 px pill, else the label alone,
@@ -82,43 +88,64 @@ test('Creator with a template reads its line over "Give, tip or appreciate"', ()
 // "Tip the artist · ₦100,000" (§8.1, measured on a fallback font) is 198.4 px, over the pill, so
 // ₦2,000 stands in for it.
 test('Professional shows the amount only when it fits', () => {
-  assert.deepEqual(skinTipLabel('professional', '200000', 'tip-the-artist'), {
-    name: 'Tip the artist · ₦2,000',
-    text: 'Tip the artist · ₦2,000',
-  });
-  assert.deepEqual(skinTipLabel('professional', '10000000', 'tip-the-artist'), {
-    name: 'Tip the artist, ₦100,000',
-    text: 'Tip the artist',
-  });
-  assert.deepEqual(skinTipLabel('professional', '200000', 'say-thank-you'), {
-    name: 'Say thank you · ₦2,000',
-    text: 'Say thank you · ₦2,000',
-  });
-  assert.deepEqual(skinTipLabel('professional', '2000000', 'say-thank-you'), {
-    name: 'Say thank you, ₦20,000',
-    text: 'Say thank you',
-  });
-  assert.deepEqual(skinTipLabel('professional', '200000', 'support-my-work'), {
-    name: 'Support my work, ₦2,000',
-    text: 'Support my work',
-  });
-  assert.deepEqual(skinTipLabel('professional', '100000000', 'send-a-tip'), {
-    name: 'Send a ₦1,000,000 tip',
-    text: 'Send a ₦1,000,000 tip',
-  });
+  assert.deepEqual(
+    skinTipLabel('professional', '200000', tipWords('tip-the-artist')),
+    {
+      name: 'Tip the artist · ₦2,000',
+      text: 'Tip the artist · ₦2,000',
+    },
+  );
+  assert.deepEqual(
+    skinTipLabel('professional', '10000000', tipWords('tip-the-artist')),
+    {
+      name: 'Tip the artist, ₦100,000',
+      text: 'Tip the artist',
+    },
+  );
+  assert.deepEqual(
+    skinTipLabel('professional', '200000', tipWords('say-thank-you')),
+    {
+      name: 'Say thank you · ₦2,000',
+      text: 'Say thank you · ₦2,000',
+    },
+  );
+  assert.deepEqual(
+    skinTipLabel('professional', '2000000', tipWords('say-thank-you')),
+    {
+      name: 'Say thank you, ₦20,000',
+      text: 'Say thank you',
+    },
+  );
+  assert.deepEqual(
+    skinTipLabel('professional', '200000', tipWords('support-my-work')),
+    {
+      name: 'Support my work, ₦2,000',
+      text: 'Support my work',
+    },
+  );
+  assert.deepEqual(
+    skinTipLabel('professional', '100000000', tipWords('send-a-tip')),
+    {
+      name: 'Send a ₦1,000,000 tip',
+      text: 'Send a ₦1,000,000 tip',
+    },
+  );
   // No valid amount: the label alone.
-  assert.deepEqual(skinTipLabel('professional', null, 'support-our-brand'), {
-    name: 'Support our brand',
-    text: 'Support our brand',
-  });
-  assert.deepEqual(skinTipLabel('professional', null, 'send-a-tip'), {
+  assert.deepEqual(
+    skinTipLabel('professional', null, tipWords('support-our-brand')),
+    {
+      name: 'Support our brand',
+      text: 'Support our brand',
+    },
+  );
+  assert.deepEqual(skinTipLabel('professional', null, tipWords('send-a-tip')), {
     name: 'Send a tip',
     text: 'Send a tip',
   });
   // The largest amount the form takes fits no label.
   for (const [id, { line }] of Object.entries(TEMPLATE_COPY.tip))
     assert.deepEqual(
-      skinTipLabel('professional', '999999999999', id),
+      skinTipLabel('professional', '999999999999', tipWords(id)),
       { name: `${line}, ₦9,999,999,999.99`, text: line },
       id,
     );
@@ -145,7 +172,11 @@ test('no tip label keeps the C/P words exactly', () => {
       );
   // A template's wording never reaches a skin without template words.
   for (const skin of ['clear', 'linen', 'horizon'])
-    assert.equal(skinTipLabel(skin, '200000', 'tip-the-artist'), null, skin);
+    assert.equal(
+      skinTipLabel(skin, '200000', tipWords('tip-the-artist')),
+      null,
+      skin,
+    );
 });
 
 // Ruling P-13: the template pill keeps C/P's DOM, its words either side of the amount element.

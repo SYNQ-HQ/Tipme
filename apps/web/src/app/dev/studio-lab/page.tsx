@@ -35,7 +35,7 @@ import {
   labTemplateLinks,
 } from './examples';
 import { studioLabOpen } from './lab-gate';
-import { templateViewFor } from '@/lib/public-studio';
+import { templateViewFor, tipWordsFor } from '@/lib/public-studio';
 
 // A harness that renders whatever document the test sends: always rendered on request.
 export const instant = false;
@@ -231,7 +231,7 @@ function StyleLab({ one }: { one: (k: string) => string | undefined }) {
       : { width: 2400, height: 1600 };
   const firstName = name.split(/\s+/)[0] ?? name;
   // A template's Tip wording, only while the page shows the template's style (§8.1).
-  const tipLabel = templateViewFor({ document }, profile)?.tipLabel;
+  const tipWords = tipWordsFor(templateViewFor({ document }, profile));
   const images = Object.fromEntries(
     LAB_IMAGES.map((id) => [
       id,
@@ -290,7 +290,7 @@ function StyleLab({ one }: { one: (k: string) => string | undefined }) {
         handle={handle}
         // Classic has no skin: its tip form is today's.
         {...(style === 'classic' ? {} : { skin: style })}
-        {...(tipLabel ? { tipLabel } : {})}
+        {...(tipWords ? { tipWords } : {})}
       />
     ),
     footer: (

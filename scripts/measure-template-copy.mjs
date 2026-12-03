@@ -1,5 +1,5 @@
 // Measures every template word in the real Studio Inter and prints (or, with --check, verifies)
-// the constants in packages/contracts/src/template-copy.ts, plus the length caps of
+// the constants in packages/contracts/src/template-copy.ts and tip-pill.ts, plus the length caps of
 // docs/superpowers/specs/2026-11-28-page-templates-design.md §7.3 (link label <= 152 px at 15 px
 // 600, tip line <= 168 px at Creator's 17 px 650; 22 and 20 characters).
 //
@@ -13,9 +13,15 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const copy = await import(
-  new URL('../packages/contracts/dist/template-copy.js', import.meta.url)
-);
+// The words and their widths, and the pill's glyph widths (tip-pill.js, ruling T4-c).
+const copy = {
+  ...(await import(
+    new URL('../packages/contracts/dist/template-copy.js', import.meta.url)
+  )),
+  ...(await import(
+    new URL('../packages/contracts/dist/tip-pill.js', import.meta.url)
+  )),
+};
 const check = process.argv.includes('--check');
 const TOLERANCE = 0.5;
 

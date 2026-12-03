@@ -469,6 +469,44 @@ test("labels show only on the template's style", async ({ page }) => {
   await expect(tip).toHaveAccessibleName('Support our brand, ₦2,000');
 });
 
+// Ruling T4-a: "Appreciate" (89 px) can't fit the 68 px Creator's Tip leaves for words on a 195
+// px page, so below 215 px a Tip carrying a template's words drops its decorative chevron. A
+// Creator page without a template looks as it did at every width.
+test('below 215 px only a templated Creator Tip drops its chevron', async ({
+  page,
+}) => {
+  const chevron = async (url: string, width: number) => {
+    await page.setViewportSize({ width, height: 600 });
+    await openLab(page, url);
+    const tip = page.locator(IN_PAGE_TIP);
+    return {
+      marked: await tip.getAttribute('data-tip-label'),
+      shown: await tip.locator('.tip-skin__chevron').isVisible(),
+      problems: await geometryProblems(page),
+    };
+  };
+  for (const width of [195, 214, 215, 320, 390]) {
+    const plain = await chevron('/dev/studio-lab?style=creator', width);
+    expect(plain.marked, `${width}`).toBeNull();
+    expect(plain.shown, `untemplated at ${width}`).toBe(true);
+    const templated = await chevron(LAB('personal'), width);
+    expect(templated.marked, `${width}`).toBe('');
+    expect(templated.shown, `templated at ${width}`).toBe(width >= 215);
+    expect(templated.problems, `templated at ${width}`).toEqual([]);
+  }
+  // The word that needs the room, whole on one line at 195.
+  await page.setViewportSize({ width: 195, height: 600 });
+  await openLab(page, LAB('personal'));
+  const fit = await page.locator(IN_PAGE_TIP).evaluate((button) => {
+    const box = button.getBoundingClientRect();
+    return {
+      inside: box.right <= document.documentElement.clientWidth + 0.5,
+      overflow: button.scrollWidth - button.clientWidth,
+    };
+  });
+  expect(fit).toEqual({ inside: true, overflow: 0 });
+});
+
 for (const id of TEMPLATE_IDS)
   test(`designTests are empty on /@tpl${id}`, async ({ page }) => {
     test.setTimeout(300_000);

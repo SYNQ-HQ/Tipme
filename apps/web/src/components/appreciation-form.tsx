@@ -32,7 +32,7 @@ import type { PaymentMode } from '@/lib/payment-mode';
 import { TippingOpensSoon } from './tipping-opens-soon';
 import { Arrow } from './brand';
 import { TipAction } from './tip-action';
-import type { TipLabelId } from '@tipme/contracts/template-copy';
+import type { TipWords } from '@tipme/contracts/tip-pill';
 import {
   PROFESSIONAL_WORDS,
   aroundAmount,
@@ -106,7 +106,7 @@ export function AppreciationForm({
   recognition = false,
   business,
   skin,
-  tipLabel,
+  tipWords,
 }: {
   /** This copy's payment mode, read by the page on the server. */
   paymentMode: PaymentMode;
@@ -151,10 +151,11 @@ export function AppreciationForm({
    */
   skin?: TipSkin;
   /**
-   * A page template's Tip wording (templates spec §8.1), passed by the server only while the page
-   * shows the template's style: Creator's line 1, or Professional's pill. None: the skin's words.
+   * A page template's Tip wording (templates spec §8.1), resolved by the server (`tipWords`) only
+   * while the page shows the template's style: Creator's line 1, or Professional's pill. The form
+   * ships no word table (ruling T4-c). None: the skin's words.
    */
-  tipLabel?: TipLabelId;
+  tipWords?: TipWords;
 }) {
   const id = useId();
   const copy = paymentModeCopy(paymentMode);
@@ -239,7 +240,7 @@ export function AppreciationForm({
   // A skin's fixed Tip words (Creator's two lines, Professional's "Send a … tip"), with the amount
   // in its name (§6.5), or a template's wording. Recomputed from the amount as it changes: pure
   // arithmetic, no layout read (templates spec §8.1).
-  const skinLabel = skin ? skinTipLabel(skin, amount, tipLabel) : null;
+  const skinLabel = skin ? skinTipLabel(skin, amount, tipWords) : null;
   // A template's pill: its words either side of the amount, or (null) the label alone.
   const pillAround =
     skinLabel?.text === undefined ? null : aroundAmount(skinLabel.text, amount);
@@ -992,6 +993,9 @@ export function AppreciationForm({
             type="submit"
             disabled={busy}
             aria-busy={busy}
+            // A Tip carrying a template's wording: Creator drops its decorative chevron on a very
+            // narrow page so a long first word fits (ruling T4-a, creator.css).
+            {...(skinLabel && tipWords ? { 'data-tip-label': '' } : {})}
             // A template pill showing its label alone still speaks the amount (plan ruling T8):
             // "Support our brand, ₦2,000", the visible words first (label in name).
             {...(!submitting &&

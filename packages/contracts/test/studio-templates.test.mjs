@@ -21,6 +21,8 @@ import {
   studioTokens,
   templateView,
   tipPillFits,
+  tipWords,
+  pillFits,
   visibleLinks,
 } from '../dist/index.js';
 
@@ -442,6 +444,42 @@ test("the pill rule holds at the real Studio Inter widths (departs from §8.1's 
   // Real, measured widths (Task 3 re-checks them in Chromium to 0.5 px).
   assert.ok(Math.abs(TIP_LABEL_WIDTH['tip-the-artist'] - 102.14) < 0.01);
   assert.ok(Math.abs(TIP_LABEL_WIDTH['appreciate-my-work'] - 162.2) < 0.01);
+});
+
+// Ruling T4-c: the server hands the tip form one label's words, split around the amount, and the
+// px they take beside it, so the public page ships no word table.
+test('tipWords gives a label its line, the words around the amount and their width', () => {
+  assert.deepEqual(tipWords('send-a-tip'), {
+    line: 'Send a tip',
+    before: 'Send a ',
+    after: ' tip',
+    frame: SEND_A_TIP_FRAME_WIDTH,
+  });
+  assert.deepEqual(tipWords('tip-the-artist'), {
+    line: 'Tip the artist',
+    before: 'Tip the artist · ',
+    after: '',
+    frame: TIP_LABEL_WIDTH['tip-the-artist'] + TIP_SEPARATOR_WIDTH,
+  });
+  for (const label of Object.keys(TIP_LABEL_WIDTH)) {
+    const w = tipWords(label);
+    assert.equal(
+      `${w.before}₦2,000${w.after}`,
+      TEMPLATE_COPY.tip[label].withAmount('₦2,000'),
+      label,
+    );
+    for (const amount of [
+      '₦2,000',
+      '₦20,000',
+      '₦1,000,000',
+      '₦9,999,999,999.99',
+    ])
+      assert.equal(
+        pillFits(w.frame, amount),
+        tipPillFits(label, amount),
+        label,
+      );
+  }
 });
 
 test("every template's style, accent and mode is proven", () => {
