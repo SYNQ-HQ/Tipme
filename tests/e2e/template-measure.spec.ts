@@ -12,6 +12,15 @@ const LINK_CAP = 152;
 const LINE_CAP = 168;
 const TOLERANCE = 0.5;
 
+// Measure the font's own advances, not hinted ones. Linux headless Chromium defaults to FULL font
+// hinting, which snaps every glyph advance to a whole pixel and widens these labels by 2-6% (CI saw
+// "Listen on Audiomack" at 156.16 px, not 149.3). Desktop Chrome on Linux follows the system setting
+// instead (Ubuntu and Fedora ship slight hinting, which measures within 0.3 px of a Mac), and a
+// screen at 2x turns hinting off. Only a 1x Linux screen set to full hinting sees the wider text;
+// there a label over the cap wraps to two lines and the row grows, nothing is cut off (templates
+// spec §7.3). The flag is ignored off Linux.
+test.use({ launchOptions: { args: ['--font-render-hinting=none'] } });
+
 /** The lab page in a style, with Studio Inter loaded from its own file. */
 async function open(page: Page, style: 'creator' | 'professional') {
   await page.setViewportSize({ width: 1440, height: 900 });

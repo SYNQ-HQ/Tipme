@@ -28,7 +28,9 @@ const TOLERANCE = 0.5;
 const font = readFileSync(
   `${root}apps/web/public/fonts/studio/inter-400-800.woff2`,
 ).toString('base64');
-const browser = await chromium.launch();
+// Unhinted advances, as tests/e2e/template-measure.spec.ts measures: on Linux, headless Chromium's
+// default full hinting rounds every glyph to a whole pixel (2-6% wider). Ignored off Linux.
+const browser = await chromium.launch({ args: ['--font-render-hinting=none'] });
 const page = await browser.newPage();
 await page.setContent(
   `<style>@font-face{font-family:SI;src:url(data:font/woff2;base64,${font});font-weight:400 800}
