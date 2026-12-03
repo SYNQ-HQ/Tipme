@@ -2,9 +2,9 @@
  * Page Studio undo (styles spec §12.2; plan Task 15, PR 5b): the stack and the words for each step.
  * Plain TypeScript with no `@/` imports, so its unit test runs in Node (test/studio-undo.test.mjs).
  *
- * A step is each change to style, accent, mode, cover, block order, adding or removing a block, or
- * one field of a block per pause (the 800 ms save debounce). The stack lives in memory for the
- * session: cleared on reload and on discard, at most 50 steps (builder's call on the cap).
+ * A step is each change to the template, its wording, style, accent, mode, cover, block order,
+ * adding or removing a block, or one field of a block per pause (the 800 ms save debounce). The
+ * stack lives in memory for the session: cleared on reload and on discard, at most 50 steps (builder's call on the cap).
  */
 import {
   STUDIO_STYLES,
@@ -133,12 +133,23 @@ function firstDifference(a: unknown, b: unknown, path = ''): string | null {
 /**
  * The step a change makes: its words, and for a block field edit the field it coalesces on. Null
  * when nothing changed. A change touching several parts (a style switch that moves the cover) is
- * named for the first of style, accent, mode, cover, blocks.
+ * named for the first of template, Tip wording, link words, style, accent, mode, cover, blocks
+ * (templates plan ruling T11: applying a template also moves the style, and is named for the
+ * template). An absent template field and a null one are the same.
  */
 export function describeChange(
   prev: StudioDocument,
   next: StudioDocument,
 ): { label: string; field?: string } | null {
+  if ((prev.template ?? null) !== (next.template ?? null))
+    return { label: next.template ? 'template applied' : 'template removed' };
+  if ((prev.tipLabel ?? null) !== (next.tipLabel ?? null))
+    return { label: 'tip wording changed' };
+  if (
+    JSON.stringify(prev.linkLabels ?? []) !==
+    JSON.stringify(next.linkLabels ?? [])
+  )
+    return { label: 'link words changed' };
   if (prev.style !== next.style)
     return { label: `style changed to ${STUDIO_STYLES[next.style].name}` };
   if (prev.accent !== next.accent)

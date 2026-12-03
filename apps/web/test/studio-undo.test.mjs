@@ -10,6 +10,12 @@ import {
   proRefusedNotice,
   undoButtonName,
 } from '../src/app/dashboard/studio/undo-stack.ts';
+import {
+  applyTemplate,
+  clearTemplate,
+  withLinkLabel,
+  withTipLabel,
+} from '../src/app/dashboard/studio/template-model.ts';
 
 // Page Studio undo (styles spec §12.2; plan Task 15, PR 5b): a step is each change to style,
 // accent, mode, cover, block order, adding or removing a block, or one field of a block per pause
@@ -280,6 +286,45 @@ for (const c of cases)
     for (const d of drain(stack))
       assert.equal(studioDraftRefusal(d, held, 'free'), null);
   });
+
+// Templates (templates design §9.1, §9.3; plan ruling T11): each template step is named for the
+// template, before the style, accent, mode and cover it also moves.
+test('describeChange names template steps first', () => {
+  const said = (prev, next) =>
+    undoButtonName(describeChange(prev, next)?.label ?? null);
+  const musician = applyTemplate(base, 'musician').doc;
+  assert.equal(said(base, musician), 'Undo: template applied');
+  // Another template is applied too, even when it moves nothing else.
+  const creator = applyTemplate(musician, 'creator').doc;
+  assert.equal(creator.style, musician.style);
+  assert.equal(said(musician, creator), 'Undo: template applied');
+  assert.equal(
+    said(musician, clearTemplate(musician)),
+    'Undo: template removed',
+  );
+  // An explicit null template is no template.
+  assert.equal(describeChange(doc({}), doc({ template: null })), null);
+  const tip = withTipLabel(musician, 'show-some-love');
+  assert.equal(said(musician, tip), 'Undo: tip wording changed');
+  const words = withLinkLabel(
+    musician,
+    'https://open.spotify.com/artist/4kemi',
+    'listen-spotify',
+  );
+  assert.equal(said(musician, words), 'Undo: link words changed');
+  assert.equal(
+    said(
+      words,
+      withLinkLabel(words, 'https://open.spotify.com/artist/4kemi', null),
+    ),
+    'Undo: link words changed',
+  );
+  // A style switch with the template kept is still a style change.
+  assert.equal(
+    said(musician, { ...musician, style: 'clear' }),
+    'Undo: style changed to Clear',
+  );
+});
 
 test('a refused undo cleans every step left, and drops steps that no longer change anything', () => {
   const held = { draft: doc({ blocks: [H] }), published: null };

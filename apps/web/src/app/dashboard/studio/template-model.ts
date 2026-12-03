@@ -1,0 +1,255 @@
+/**
+ * Page templates in the editor (templates design 2026-11-28 §9, §10.1; plan Task 7): applying,
+ * changing and removing a template, choosing its wording, and what the Link rows section lists.
+ * Plain TypeScript with no `@/` imports, so its unit test runs in Node
+ * (test/studio-templates-model.test.mjs).
+ *
+ * Owner decision 4: nothing here moves, deletes or rewrites the person's photo, cover photo, name,
+ * bio, links or blocks. A template changes the look (style, accent, mode, cover type) and the three
+ * template fields, and every word is an id from the template's lists, never typed text.
+ */
+import {
+  LINK_LABELS,
+  SOCIAL_PLATFORMS,
+  STUDIO_TEMPLATES,
+  TEMPLATE_COPY,
+  detectPlatform,
+  labelOptions,
+  linkKey,
+  withoutTemplateFields,
+  type LinkLabelId,
+  type SocialLink,
+  type SocialPlatform,
+  type StudioDocument,
+  type StudioLinkLabel,
+  type StudioTemplate,
+  type StudioTemplateId,
+  type TipLabelId,
+} from '@tipme/contracts';
+
+/** The editor's own template words (ruling P-17: here, as `STARTER_TITLE` is in starter-layout). */
+export const TEMPLATE_UI = {
+  heading: 'Start from a template',
+  none: 'No template',
+  keeps: 'Your photo, bio, links and blocks stay as they are.',
+  tipHeading: 'Tip button wording',
+  rowsHeading: 'Link rows',
+  ownWords: "The site's own words",
+  addLink: 'Add link',
+  applied: (name: string) => `${name} applied. Undo`,
+  dropped: (n: number) =>
+    n === 1
+      ? "1 link label goes back to the site's own words."
+      : `${n} link labels go back to the site's own words.`,
+  hidden: (name: string, style: string) =>
+    `Your ${name} wording shows when you use ${style}.`,
+  selectName: (site: string) => `Words for your ${site} link`,
+  use: (label: string) => `Use '${label}'`,
+  addYourLink: (label: string) => `${label}: add your link`,
+  changed: (site: string) =>
+    `Your link to ${site} changed. Choose its label again.`,
+  starter: (name: string) => `Add the ${name} blocks`,
+  confirmTitle: (name: string) => `Use the ${name} template?`,
+  confirmYes: 'Use template',
+  confirmNo: 'Not now',
+} as const;
+
+const siteName = (platform: SocialPlatform) => SOCIAL_PLATFORMS[platform].label;
+
+/** The document with these row labels; an empty list leaves the field out (absent, not []). */
+function withLabels(
+  doc: StudioDocument,
+  labels: StudioLinkLabel[],
+): StudioDocument {
+  const out = { ...doc };
+  if (labels.length) out.linkLabels = labels;
+  else delete out.linkLabels;
+  return out;
+}
+
+const templateOf = (doc: StudioDocument): StudioTemplate | null =>
+  doc.template ? (STUDIO_TEMPLATES[doc.template] ?? null) : null;
+
+/**
+ * §9.1, §9.3: one step. Sets the template's style, accent and mode, Your cover, the template and
+ * the default wording (null). Row labels the new template doesn't offer are dropped and counted;
+ * no new label is stored (§9.2). Blocks are untouched.
+ */
+export function applyTemplate(
+  doc: StudioDocument,
+  id: StudioTemplateId,
+): { doc: StudioDocument; dropped: number } {
+  const template = STUDIO_TEMPLATES[id];
+  const before = doc.linkLabels ?? [];
+  const kept = before.filter((entry) =>
+    template.linkLabels.includes(entry.label),
+  );
+  return {
+    doc: withLabels(
+      {
+        ...doc,
+        style: template.style,
+        accent: template.accent,
+        mode: template.mode,
+        cover: 'yours',
+        template: id,
+        tipLabel: null,
+      },
+      kept,
+    ),
+    dropped: before.length - kept.length,
+  };
+}
+
+/** §9.3 "No template": the three fields go; the style, accent, mode and cover stay. */
+export const clearTemplate = (doc: StudioDocument): StudioDocument =>
+  withoutTemplateFields(doc);
+
+/** The Tip wording; the template's first (its default) is stored as null. */
+export function withTipLabel(
+  doc: StudioDocument,
+  label: TipLabelId,
+): StudioDocument {
+  const first = templateOf(doc)?.tipLabels[0];
+  return { ...doc, tipLabel: label === first ? null : label };
+}
+
+/** A link's row words, keyed by `linkKey(url)`; null goes back to the site's own words. */
+export function withLinkLabel(
+  doc: StudioDocument,
+  url: string,
+  label: LinkLabelId | null,
+): StudioDocument {
+  const link = linkKey(url);
+  const labels = (doc.linkLabels ?? []).filter((entry) => entry.link !== link);
+  return withLabels(doc, label ? [...labels, { link, label }] : labels);
+}
+
+export interface LinkRowChoice {
+  url: string;
+  platform: SocialPlatform;
+  /** The select's accessible name: "Words for your Spotify link". */
+  selectName: string;
+  /** "The site's own words" (null), then the template's labels that fit the site (ruling P-8). */
+  options: { value: LinkLabelId | null; text: string }[];
+  chosen: LinkLabelId | null;
+  /** The one-tap "Use '…'" (§9.2), only while the row has no label. */
+  suggestion: LinkLabelId | null;
+}
+
+/** The featured link first, then the rest in saved order: the order the page's rows follow. */
+const inPageOrder = (links: readonly SocialLink[]) => {
+  const featured = links.filter((link) => link.featured);
+  return [...featured, ...links.filter((link) => !link.featured)];
+};
+
+/**
+ * §10.1 "Link rows": each link a template label fits, in page order, with its select. A link no
+ * label fits (an adult site, say) has no row. Suggestions (builder's call): each unlabelled row
+ * gets one label no other link has chosen or been offered, preferring a label made for that site
+ * alone ("Listen on Spotify" over "Stream my new song"), so one label is never offered twice.
+ */
+export function linkRowChoices(
+  doc: StudioDocument,
+  links: readonly SocialLink[],
+): LinkRowChoice[] {
+  const template = doc.template;
+  if (!templateOf(doc) || !template) return [];
+  const stored = new Map(
+    (doc.linkLabels ?? []).map((entry) => [entry.link, entry.label]),
+  );
+  const taken = new Set<LinkLabelId>();
+  const rows: LinkRowChoice[] = [];
+  for (const link of inPageOrder(links)) {
+    const fits = labelOptions(template, link.platform);
+    if (!fits.length) continue;
+    const label = stored.get(linkKey(link.url));
+    const chosen = label && fits.includes(label) ? label : null;
+    if (chosen) taken.add(chosen);
+    rows.push({
+      url: link.url,
+      platform: link.platform,
+      selectName: TEMPLATE_UI.selectName(siteName(link.platform)),
+      options: [
+        { value: null, text: TEMPLATE_UI.ownWords },
+        ...fits.map((id) => ({ value: id, text: TEMPLATE_COPY.link[id] })),
+      ],
+      chosen,
+      suggestion: null,
+    });
+  }
+  for (const row of rows) {
+    if (row.chosen) continue;
+    const free = labelOptions(template, row.platform).filter(
+      (id) => !taken.has(id),
+    );
+    const own = free.find((id) => LINK_LABELS[id].sites.length === 1);
+    row.suggestion = own ?? free[0] ?? null;
+    if (row.suggestion) taken.add(row.suggestion);
+  }
+  return rows;
+}
+
+/**
+ * §9.2 "Suggested rows": the template's suggested labels no link holds yet, in order, each shown
+ * as "{label}: add your link". A label is held once a link has chosen it or is offered it as its
+ * one-tap suggestion. Never stored, never on the public page.
+ */
+export function suggestedEmptyRows(
+  doc: StudioDocument,
+  links: readonly SocialLink[],
+): LinkLabelId[] {
+  const template = templateOf(doc);
+  if (!template) return [];
+  const held = new Set(
+    linkRowChoices(doc, links).flatMap((row) =>
+      row.chosen ? [row.chosen] : row.suggestion ? [row.suggestion] : [],
+    ),
+  );
+  return template.suggestedRows.filter((id) => !held.has(id));
+}
+
+/** Stored labels whose link key matches no link (ruling T9). */
+function staleEntries(doc: StudioDocument, links: readonly SocialLink[]) {
+  const keys = new Set(links.map((link) => linkKey(link.url)));
+  return (doc.linkLabels ?? []).filter((entry) => !keys.has(entry.link));
+}
+
+/**
+ * Ruling T9 (§8.2): a stale label whose site still has a link with no label means the link
+ * changed, so the editor says "Your link to {Site} changed. Choose its label again."; a removed
+ * link's label goes silently.
+ */
+export function staleLabelNotices(
+  doc: StudioDocument,
+  links: readonly SocialLink[],
+): string[] {
+  const labelled = new Set((doc.linkLabels ?? []).map((entry) => entry.link));
+  const unlabelledSites = new Set(
+    links
+      .filter((link) => !labelled.has(linkKey(link.url)))
+      .map((link) => link.platform),
+  );
+  return staleEntries(doc, links).flatMap((entry) => {
+    const site = detectPlatform(entry.link);
+    return site && unlabelledSites.has(site)
+      ? [TEMPLATE_UI.changed(siteName(site))]
+      : [];
+  });
+}
+
+/**
+ * Ruling T9: the draft without stale labels, for the next Pro save. The same object when nothing
+ * is stale, so it makes no save and no undo step.
+ */
+export function withoutStaleLabels(
+  doc: StudioDocument,
+  links: readonly SocialLink[],
+): StudioDocument {
+  const stale = staleEntries(doc, links);
+  if (!stale.length) return doc;
+  return withLabels(
+    doc,
+    (doc.linkLabels ?? []).filter((entry) => !stale.includes(entry)),
+  );
+}
