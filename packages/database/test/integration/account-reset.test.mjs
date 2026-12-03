@@ -459,3 +459,123 @@ test('the token is never stored or logged in the clear', async (t) => {
   ].join('\n');
   for (const token of tokens) assert.ok(!stored.includes(token));
 });
+
+// Races (review I-1): the profile row lock serialises everything that writes a page's resets. A
+// second client holds Ada's profile row while both calls start, so both queue on the same lock,
+// then lets go. Each race runs ROUNDS times.
+
+const ROUNDS = 10;
+
+/** Holds Ada's profile row until `release`; `waiting(n)` resolves once n backends wait on a lock. */
+async function holdProfile(pool) {
+  const client = await pool.connect();
+  await client.query('BEGIN');
+  await client.query('SELECT id FROM profiles WHERE id = $1 FOR UPDATE', [ADA]);
+  return {
+    async waiting(count) {
+      // Without the lock under test a call may never wait here, so this gives up after 1 s.
+      for (let tries = 0; tries < 50; tries++) {
+        const { rows } = await pool.query(
+          `SELECT count(*)::int AS n FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        );
+        if (rows[0].n >= count) return;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    },
+    async release() {
+      await client.query('COMMIT');
+      client.release();
+    },
+  };
+}
+
+/** Every cancelled reset has exactly one cancel audit, and exactly one reset is open. */
+async function consistent(pool) {
+  const rows = await resetsOf(pool);
+  assert.equal(rows.filter((row) => !row.cancelled_at).length, 1);
+  const cancels = (await audits(pool, 'account_reset.cancelled')).map(
+    (audit) => auditChange(audit.reason).resetId,
+  );
+  assert.deepEqual(
+    [...cancels].sort(),
+    rows
+      .filter((row) => row.cancelled_at)
+      .map((row) => row.id)
+      .sort(),
+  );
+  return rows;
+}
+
+test('two starts at once: one link stays open, the other is replaced', async (t) => {
+  const { database, start } = await setup(t);
+  for (let round = 0; round < ROUNDS; round++) {
+    const hold = await holdProfile(database.pool);
+    const racing = Promise.allSettled([start(), start()]);
+    await hold.waiting(2);
+    await hold.release();
+    const results = await racing;
+    for (const result of results)
+      assert.equal(
+        result.status,
+        'fulfilled',
+        String(result.reason?.code ?? result.reason),
+      );
+    const rows = await consistent(database.pool);
+    assert.equal(rows.length, 2 * (round + 1));
+    for (const row of rows.filter((row) => row.cancelled_at))
+      assert.equal(row.cancel_reason, 'Replaced by a new reset link');
+  }
+  assert.equal(
+    (await audits(database.pool, 'account_reset.requested')).length,
+    2 * ROUNDS,
+  );
+});
+
+test('a start racing a cancel: one wins, nothing is cancelled twice', async (t) => {
+  const { database, staffId, start } = await setup(t);
+  const reason = 'Started on the wrong page by mistake';
+  for (let round = 0; round < ROUNDS; round++) {
+    // Alternate rounds queue the start first, then the cancel first, behind the held profile row.
+    const startFirst = round % 2 === 0;
+    const old = await start();
+    const hold = await holdProfile(database.pool);
+    const cancel = () =>
+      cancelAccountReset(database.db, {
+        resetId: old.resetId,
+        staffUserId: staffId,
+        reason,
+      });
+    const first = startFirst ? start() : cancel();
+    first.catch(() => {});
+    await hold.waiting(1);
+    const second = startFirst ? cancel() : start();
+    second.catch(() => {});
+    await hold.waiting(2);
+    await hold.release();
+    const [started, cancelled] = await Promise.allSettled(
+      startFirst ? [first, second] : [second, first],
+    );
+    assert.equal(
+      started.status,
+      'fulfilled',
+      String(started.reason?.code ?? started.reason),
+    );
+    const rows = await consistent(database.pool);
+    const oldRow = rows.find((row) => row.id === old.resetId);
+    if (startFirst) {
+      // The start replaced it; the cancel then found it no longer open.
+      assert.equal(cancelled.status, 'rejected');
+      assert.equal(cancelled.reason.code, 'INVALID_INPUT');
+      assert.equal(oldRow.cancel_reason, 'Replaced by a new reset link');
+    } else {
+      // The cancel went first; the start found nothing open to replace.
+      assert.equal(
+        cancelled.status,
+        'fulfilled',
+        String(cancelled.reason?.code ?? cancelled.reason),
+      );
+      assert.equal(oldRow.cancel_reason, reason);
+    }
+  }
+});
