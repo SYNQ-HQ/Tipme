@@ -257,6 +257,45 @@ test('with several providers only the unused account goes', async (t) => {
   ]);
 });
 
+test('a bank shared with a kept account at the same provider stays active', async (t) => {
+  const database = await fresh(t);
+  const resetId = await openReset(database.pool);
+  // payout_destinations has no environment: one active bank per page and provider serves both.
+  const liveId = await account(database.pool, {
+    environment: 'live',
+    status: 'ACTIVE',
+    reference: 'acct_ada_live',
+  });
+  const sandboxId = await account(database.pool, {
+    reference: 'acct_ada_sandbox',
+  });
+  const bankId = await destination(database.pool, 'bachs');
+  await payout(database.pool, 'acct_ada_live');
+  const bankBefore = await rowJson(
+    database.pool,
+    'payout_destinations',
+    bankId,
+  );
+
+  const result = await archive(database, resetId);
+
+  assert.deepEqual(result, {
+    archivedAccountIds: [sandboxId],
+    replacedDestinationIds: [],
+  });
+  assert.equal(
+    await rowJson(database.pool, 'payout_destinations', bankId),
+    bankBefore,
+  );
+  const left = (
+    await database.pool.query(
+      `SELECT id FROM payment_accounts WHERE profile_id = $1`,
+      [ADA],
+    )
+  ).rows.map((row) => row.id);
+  assert.deepEqual(left, [liveId]);
+});
+
 test('the next setup gets a new id', async (t) => {
   const database = await fresh(t);
   const resetId = await openReset(database.pool);

@@ -158,9 +158,10 @@ const ARCHIVED_SETUP_NOTE =
  * profile lock, with `used` read after it): each row is locked, copied to the archive and deleted, so
  * the unique key frees up and the next setup gets a new id and fresh partner keys. The page's active
  * bank at that provider is replaced, not deleted (bank-sharing checks still see its hash and name
- * digest), and the account's open setup issue is closed by the system. Step 4 (the partner-quote
- * cache) is the caller's, after commit. Nothing references `payment_accounts.id`, and a used account
- * is never touched.
+ * digest), once no account at that provider remains, so a kept account's bank is never touched. The
+ * account's open setup issue is closed by the system. Step 4 (the partner-quote cache) is the
+ * caller's, after commit. Nothing references `payment_accounts.id`, and a used account is never
+ * touched.
  */
 export async function archiveUnusedPaymentSetup(
   tx: Tx,
@@ -203,6 +204,9 @@ export async function archiveUnusedPaymentSetup(
     await tx.delete(paymentAccounts).where(eq(paymentAccounts.id, account.id));
     archivedAccountIds.push(account.id);
 
+    // A bank has no environment: one active bank per page and provider. While another account at
+    // this provider remains (a kept one, or one archived later in this loop) the bank stays its
+    // own (ruling T5-I1); the last account to leave the provider takes the bank with it.
     const replaced = await tx
       .update(payoutDestinations)
       .set({ replacedAt: now })
@@ -211,6 +215,9 @@ export async function archiveUnusedPaymentSetup(
           eq(payoutDestinations.profileId, profileId),
           eq(payoutDestinations.provider, account.provider),
           isNull(payoutDestinations.replacedAt),
+          sql`NOT EXISTS (SELECT 1 FROM payment_accounts a
+                           WHERE a.profile_id = ${profileId}
+                             AND a.provider = ${account.provider})`,
         ),
       )
       .returning({ id: payoutDestinations.id });
