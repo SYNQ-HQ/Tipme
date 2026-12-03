@@ -134,6 +134,8 @@ export const LINKS_OF: Record<LinkCase, SocialLink[]> = {
  */
 export const TEMPLATE_IDS = STUDIO_TEMPLATE_IDS;
 export const TEMPLATE_HANDLES = TEMPLATE_IDS.map((id) => `tpl${id}` as const);
+/** /@tplchanged's "Book a call" link after its address changed (its label keeps the old one). */
+export const CHANGED_URL = 'https://kemisings.com/calls';
 
 /** The Settings cover kinds "Your cover" draws (§13, §14.8), for /@cover<style><kind>. */
 export const COVER_KINDS = [
@@ -316,6 +318,33 @@ export async function studioFixtures() {
     contracts.studioDocumentSchema.parse(document);
     return studioPage(`tpl${id}`, document, { links });
   });
+  // Review Focus 2 (templates spec §8.2): /@tplchanged is Consultant's page after its owner edited
+  // the "Book a call" link's address (the stored label keeps the old one) and featured an OnlyFans
+  // link while the adult-links switch is off. Its links are as the API sends them: the stored list
+  // through `visibleLinks` with adult sites hidden, so the OnlyFans link isn't sent at all.
+  const changed = (() => {
+    const { document, links } = templatePage(contracts, 'consultant', [
+      labImage(1),
+      labImage(2),
+      labImage(3),
+    ]);
+    const stored: SocialLink[] = [
+      {
+        platform: 'onlyfans',
+        url: 'https://onlyfans.com/kemisings',
+        featured: true,
+      },
+      ...links.map(({ platform, url }) => ({
+        platform,
+        url: url === 'https://kemisings.com/book-a-call' ? CHANGED_URL : url,
+      })),
+    ];
+    contracts.socialLinksSchema.parse(stored);
+    contracts.studioDocumentSchema.parse(document);
+    return studioPage('tplchanged', document, {
+      links: contracts.visibleLinks(stored, 'pro', { adult: false }),
+    });
+  })();
   const settingsCovers = {
     photo: { kind: 'photo', path: LAB_COVER },
     upload: {
@@ -338,6 +367,7 @@ export async function studioFixtures() {
   const pages = [
     ...Object.entries(docs).map(([handle, doc]) => studioPage(handle, doc)),
     ...templatePages,
+    changed,
     // A page with nothing on it but the person and the tip form, in each style: the shortest page
     // there is, for the footer-grounded spec (the footer rests at the bottom of the screen).
     ...STYLE_IDS.map((style) =>

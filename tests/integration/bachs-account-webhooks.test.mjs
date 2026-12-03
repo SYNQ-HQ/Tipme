@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHmac, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { DependencyUnavailableError } from '../../apps/api/dist/http/api-exception.filter.js';
 import { PaymentAccountsController } from '../../apps/api/dist/profiles/payment-accounts.controller.js';
@@ -6,8 +7,11 @@ import { BachsWebhookController } from '../../apps/api/dist/webhooks/bachs-webho
 import { AccountSetupInFlightError } from '../../apps/api/dist/webhooks/retryable.js';
 import { WebhookService } from '../../apps/api/dist/webhooks/webhook.service.js';
 import {
+  archiveUnusedPaymentSetup,
   beginPaymentAccountCreation,
+  DEMO_PROFILES,
   mailSealing,
+  paymentSetupUsed,
   runIssueDetectors,
   seedDemoProfiles,
   updatePaymentAccountStatus,
@@ -400,4 +404,121 @@ test('an unmatched payment event still raises a staff issue', async (t) => {
     { provider_event_id: 'evt_pay_unknown', reason: 'unknown_attempt' },
   ]);
   assert.equal(await unmatchedIssues(database), 1);
+});
+
+// Account reset (plan 2026-11-27, Task 6, spec §4.3): a never-used account is archived. The
+// partner may still send updates for it; they are ignored, and none parks as an unknown account.
+
+const ARCHIVE_SECRET = 'archive-secret-0123456789';
+
+/** Ada's never-used account `acct_old`, archived by a reset, as the confirm would do it. */
+async function archivedAccount(t) {
+  const database = await setupInFlight(t);
+  await updatePaymentAccountStatus(database.db, {
+    profileId: ADA,
+    provider: 'bachs',
+    environment: 'sandbox',
+    providerAccountReference: 'acct_old',
+    status: 'ONBOARDING',
+    chargesEnabled: false,
+    payoutsEnabled: false,
+    feeCollector: 'platform',
+    requirementsDue: [],
+  });
+  const resetId = randomUUID();
+  await database.pool.query(
+    `INSERT INTO account_resets (id, profile_id, user_id, requested_by, reason, email, token_sha256,
+            created_at, expires_at)
+     VALUES ($1, $2, $3, $4, 'Asked by email to start again', 'ada@example.com', $5,
+             now(), now() + interval '1 day')`,
+    [
+      resetId,
+      ADA,
+      DEMO_PROFILES[0].userId,
+      DEMO_PROFILES[1].userId,
+      randomUUID(),
+    ],
+  );
+  await database.db.transaction(async (tx) =>
+    archiveUnusedPaymentSetup(tx, {
+      profileId: ADA,
+      resetId,
+      now: new Date(),
+      used: await paymentSetupUsed(tx, ADA),
+    }),
+  );
+  assert.equal(
+    (
+      await database.pool.query(
+        `SELECT count(*)::int AS n FROM payment_account_archive`,
+      )
+    ).rows[0].n,
+    1,
+  );
+  return database;
+}
+
+test('an account event for an archived account is ignored and writes nothing', async (t) => {
+  const database = await archivedAccount(t);
+  const adapter = createBachsProvider({
+    apiKey: 'sk_sandbox_test',
+    environment: 'sandbox',
+    webhookSecrets: [ARCHIVE_SECRET],
+    fetchImpl: async () => {
+      throw new Error('no request expected');
+    },
+  });
+  const logs = [];
+  const logger = {
+    info: (entry) => logs.push(entry),
+    warn: (entry) => logs.push(entry),
+  };
+  const controller = new BachsWebhookController(
+    adapter,
+    logger,
+    new WebhookService(
+      { db: database.db },
+      mailSealing(Buffer.alloc(32, 7)),
+      logger,
+    ),
+  );
+  const rawBody = Buffer.from(
+    JSON.stringify({
+      id: 'evt_archived_1',
+      type: 'account.updated',
+      account: 'acct_old',
+      data: {},
+    }),
+  );
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = createHmac('sha256', ARCHIVE_SECRET)
+    .update(Buffer.concat([Buffer.from(`${timestamp}.`), rawBody]))
+    .digest('hex');
+
+  const answer = await controller.receive({
+    rawBody,
+    headers: { 'x-bachs-signature-v2': `t=${timestamp},v1=${signature}` },
+  });
+
+  assert.deepEqual(answer, { data: { outcome: 'ignored' } });
+  assert.deepEqual(await unmatchedRows(database), []);
+  assert.equal(
+    (
+      await database.pool.query(
+        `SELECT count(*)::int AS n FROM payment_accounts`,
+      )
+    ).rows[0].n,
+    0,
+  );
+  await runIssueDetectors(database.db, new Date());
+  assert.deepEqual(
+    (await database.pool.query(`SELECT kind FROM issues`)).rows,
+    [],
+  );
+  const archivedLogs = logs.filter(
+    (entry) => entry.event === 'payment_account.archived_event',
+  );
+  assert.deepEqual(archivedLogs, [{ event: 'payment_account.archived_event' }]);
+  // The old reference is not written to any log line.
+  assert.ok(!JSON.stringify(logs).includes('acct_old'));
 });

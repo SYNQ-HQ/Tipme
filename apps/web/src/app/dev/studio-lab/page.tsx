@@ -7,6 +7,7 @@ import {
   STUDIO_ACCENT_IDS,
   STUDIO_COVER_TYPES,
   STUDIO_STYLE_IDS,
+  STUDIO_TEMPLATES,
   STUDIO_TEMPLATE_IDS,
   TEMPLATE_COPY,
   checkDesign,
@@ -15,6 +16,7 @@ import {
   studioTokens,
   visibleLinks,
   DESIGN_CHECK_VERSION,
+  type LinkLabelId,
   type PublicProfile,
   type SocialLink,
   type StudioDocument,
@@ -33,6 +35,7 @@ import {
   LAB_TEMPLATE_EXAMPLES,
   labStyleExample,
   labTemplateLinks,
+  labTemplateRows,
 } from './examples';
 import { studioLabOpen } from './lab-gate';
 import { templateViewFor, tipWordsFor } from '@/lib/public-studio';
@@ -80,7 +83,8 @@ const today = () =>
  *   ?example=styles-min|styles-max|long-names|hostile (&style=<id>, Clear by default)
  *   ?template=<id> (LAB_TEMPLATE_EXAMPLES: the template's style, accent and mode, its starter blocks
  *   filled, and its links, labelled; &style=, &mode= and &accent= still apply, &links= doesn't;
- *   &tip=<tip label id> sets its Tip wording)
+ *   &tip=<tip label id> sets its Tip wording; &rows=<label id>,… (at most 7, from the template's
+ *   list) labels those rows in place of its suggested ones)
  */
 export default async function StudioLabPage({ searchParams }: Props) {
   // Rendered per request: the lab reads today's Lagos date (to keep today's events), which
@@ -132,6 +136,26 @@ function StyleLab({ one }: { one: (k: string) => string | undefined }) {
       ? undefined
       : pick(templateParam, STUDIO_TEMPLATE_IDS);
   if (templateParam !== undefined && !template) notFound();
+  // `&rows=`: the template's page with these rows labelled (templates spec §14.2's one-line check).
+  const rowsParam = one('rows');
+  // A label named twice is labelled once, so the page's `linkLabels` stays well-formed.
+  const rows =
+    rowsParam && ([...new Set(rowsParam.split(','))] as LinkLabelId[]);
+  if (
+    rows &&
+    (!template ||
+      rows.length > 7 ||
+      !rows.every((r) => STUDIO_TEMPLATES[template].linkLabels.includes(r)))
+  )
+    notFound();
+  const templated = template
+    ? rows
+      ? labTemplateRows(template, rows)
+      : {
+          document: LAB_TEMPLATE_EXAMPLES[template],
+          links: labTemplateLinks(template),
+        }
+    : undefined;
   const style = pick(
     one('style') ??
       (template ? LAB_TEMPLATE_EXAMPLES[template].style : 'clear'),
@@ -141,7 +165,7 @@ function StyleLab({ one }: { one: (k: string) => string | undefined }) {
   const example = one('example');
   const docParam = one('doc');
   let document: StudioDocument | null;
-  if (template) document = LAB_TEMPLATE_EXAMPLES[template];
+  if (templated) document = templated.document;
   else if (docParam) document = resolveStudio(decodeDoc(docParam), today());
   else if (example) document = labStyleExample(example, style);
   else document = LAB_STYLE_EXAMPLES[style] ?? null;
@@ -162,8 +186,8 @@ function StyleLab({ one }: { one: (k: string) => string | undefined }) {
   const handle = 'studiolab';
   const plan = 'pro' as const;
   const links = visibleLinks(
-    template
-      ? labTemplateLinks(template)
+    templated
+      ? templated.links
       : LINKS.slice(
           0,
           Math.max(0, Math.min(8, Number(one('links') ?? 5) || 0)),
@@ -230,8 +254,10 @@ function StyleLab({ one }: { one: (k: string) => string | undefined }) {
       ? { width: 640, height: 360 }
       : { width: 2400, height: 1600 };
   const firstName = name.split(/\s+/)[0] ?? name;
-  // A template's Tip wording, only while the page shows the template's style (§8.1).
-  const tipWords = tipWordsFor(templateViewFor({ document }, profile));
+  // A template's Tip wording and row labels, only while the page shows the template's style
+  // (§8.1, §8.2): one view for both, so they can't disagree (ruling P-11).
+  const view = templateViewFor({ document }, profile);
+  const tipWords = tipWordsFor(view);
   const images = Object.fromEntries(
     LAB_IMAGES.map((id) => [
       id,
@@ -258,6 +284,7 @@ function StyleLab({ one }: { one: (k: string) => string | undefined }) {
     hasAvatar: false,
   });
   const styled = renderStyled({
+    ...(view ? { rowLabels: view.rows } : {}),
     studio: {
       document,
       images,

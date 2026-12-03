@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { STUDIO_STYLES, TEMPLATE_COPY } from '@tipme/contracts';
+import { STUDIO_STYLES, TEMPLATE_COPY, tipWords } from '@tipme/contracts';
 import { skinTipLabel } from '../src/components/tip-skin-label.ts';
 import { POWERED_BY } from '../src/components/studio-styles/style-words.ts';
 import {
@@ -148,6 +148,71 @@ test('every TEMPLATE_COPY and TEMPLATE_UI string names no payment provider and c
       words,
       /\b(verified|licensed|regulated|approved|certified)\b/i,
       words,
+    );
+  }
+});
+
+// Page templates (spec 2026-11-28-page-templates §7.3; plan Task 6, ruling P-4): every word a
+// template shows, read from contracts' TEMPLATE_COPY, and every Tip name and text the two skins
+// make from a template's wording, with and without an amount, fitting the pill or not. The C/P list
+// above and its pin stay as they are.
+const templateCopy = () => {
+  const words = [];
+  for (const group of ['name', 'describe', 'link', 'hint'])
+    for (const [id, text] of Object.entries(TEMPLATE_COPY[group]))
+      words.push([`${group} ${id}`, text]);
+  for (const id of Object.keys(TEMPLATE_COPY.tip)) {
+    const tip = tipWords(id);
+    words.push([`tip ${id}`, TEMPLATE_COPY.tip[id].line]);
+    // The pill's "label · amount" words, whether or not a given amount fits.
+    words.push([
+      `tip ${id} withAmount`,
+      TEMPLATE_COPY.tip[id].withAmount('₦2,000'),
+    ]);
+    // No amount; ₦2,000 (fits most pills); ₦200,000,000 (fits none).
+    for (const amount of [null, '200000', '20000000000']) {
+      const creator = skinTipLabel('creator', amount, tip);
+      const professional = skinTipLabel('professional', amount, tip);
+      words.push([`creator ${id} ${amount}`, creator.name]);
+      words.push(...creator.lines.map((l) => [`creator ${id} line`, l]));
+      words.push([`professional ${id} ${amount}`, professional.name]);
+      words.push([`professional ${id} ${amount} text`, professional.text]);
+    }
+  }
+  return words;
+};
+
+test('the template copy names no payment provider and claims no approval', () => {
+  const words = templateCopy();
+  // Every string of every group is read.
+  const groups = ['name', 'describe', 'link', 'hint', 'tip'];
+  const expected = groups.reduce(
+    (n, g) => n + Object.keys(TEMPLATE_COPY[g]).length,
+    0,
+  );
+  assert.equal(
+    words.filter(([where]) => /^(name|describe|link|hint|tip) \S+$/.test(where))
+      .length,
+    expected,
+  );
+  // The words the page shows include the template's own, with and without the amount.
+  const shown = new Set(words.map(([, text]) => text));
+  for (const text of [
+    'Tip the artist · ₦2,000',
+    'Tip the artist, ₦200,000,000',
+    'Send a ₦2,000 tip',
+    'Fuel my next video Give, tip or appreciate ₦2,000',
+    'Book a call',
+    'e.g. Moments I love',
+  ])
+    assert.ok(shown.has(text), text);
+  for (const [where, text] of words) {
+    assert.equal(typeof text, 'string', where);
+    assert.doesNotMatch(text, /bachs/i, where);
+    assert.doesNotMatch(
+      text,
+      /\b(verified|licensed|regulated|approved|certified)\b/i,
+      where,
     );
   }
 });

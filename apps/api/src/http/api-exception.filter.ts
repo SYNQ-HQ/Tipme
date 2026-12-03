@@ -367,6 +367,21 @@ const messages: Record<ApiErrorCode, string> = {
     'The provider may have accepted the request. Do not retry; contact support.',
   COUNTRY_NOT_SUPPORTED:
     'Payment accounts can’t be set up in that country. Choose one from the list.',
+  // Account reset (plan 2026-11-27): staff meet these when starting a reset (the ops card shows its
+  // own words, Task 15); the person's confirm answers 200 with a state instead (R5).
+  PAYMENT_IN_PROGRESS: 'A tip to them is still being paid.',
+  PAYOUT_IN_PROGRESS: 'A withdrawal is on its way.',
+  SHARE_IN_PROGRESS: 'A business share is still moving.',
+  PRO_PAYMENT_IN_PROGRESS: 'A Pro payment isn’t settled yet.',
+  WITHDRAWAL_HOLD: 'Their withdrawals are on hold.',
+  PAYMENT_SETUP_IN_PROGRESS:
+    'Their payment setup is stuck mid-way. Resolve it first (payment repair), then start the reset again.',
+  BANK_CHANGE_IN_PROGRESS: 'They’re changing their bank details right now.',
+  RECOVERY_OPEN: 'An account recovery is open.',
+  CANNOT_RESET_SELF: 'You can’t reset your own page.',
+  ACCOUNT_CHANGED:
+    'Your payment setup changed while you were saving. Please add your bank details again.',
+  PAGE_NOT_SET_UP: 'This page isn’t set up yet.',
   INTERNAL_ERROR: 'Something went wrong.',
 };
 
@@ -707,6 +722,21 @@ const operationErrors: Partial<
   CARD_NOT_FOUND: { status: 404, code: 'CARD_NOT_FOUND' },
   BALANCE_BELOW_ZERO: { status: 409, code: 'BALANCE_BELOW_ZERO' },
   TIP_NOT_REVERSIBLE: { status: 409, code: 'TIP_NOT_REVERSIBLE' },
+  // Account reset (plan 2026-11-27, Task 2; P-10: the codes it reuses keep their statuses).
+  PAYMENT_IN_PROGRESS: { status: 409, code: 'PAYMENT_IN_PROGRESS' },
+  PAYOUT_IN_PROGRESS: { status: 409, code: 'PAYOUT_IN_PROGRESS' },
+  SHARE_IN_PROGRESS: { status: 409, code: 'SHARE_IN_PROGRESS' },
+  PRO_PAYMENT_IN_PROGRESS: { status: 409, code: 'PRO_PAYMENT_IN_PROGRESS' },
+  WITHDRAWAL_HOLD: { status: 409, code: 'WITHDRAWAL_HOLD' },
+  PAYMENT_SETUP_IN_PROGRESS: {
+    status: 409,
+    code: 'PAYMENT_SETUP_IN_PROGRESS',
+  },
+  BANK_CHANGE_IN_PROGRESS: { status: 409, code: 'BANK_CHANGE_IN_PROGRESS' },
+  RECOVERY_OPEN: { status: 409, code: 'RECOVERY_OPEN' },
+  CANNOT_RESET_SELF: { status: 403, code: 'CANNOT_RESET_SELF' },
+  ACCOUNT_CHANGED: { status: 409, code: 'ACCOUNT_CHANGED' },
+  PAGE_NOT_SET_UP: { status: 404, code: 'PAGE_NOT_SET_UP' },
   NOTE_TEXT_REFUSED: {
     status: 400,
     code: 'VALIDATION_FAILED',

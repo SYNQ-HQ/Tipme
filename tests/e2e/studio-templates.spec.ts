@@ -1,15 +1,18 @@
 import { expect, test, type Page } from '@playwright/test';
 import { STUDIO_TEMPLATE_IDS } from '../../packages/contracts/src/studio-templates';
 import {
+  CHANGED_URL,
   TEMPLATE_HANDLES,
   TEMPLATE_IDS,
   startStack,
   type Stack,
 } from './profile-fixtures';
+import { expectAccessible } from './helpers';
 import {
   contrastProblems,
   designTests,
   geometryProblems,
+  glyphDiscProblems,
   interactionLatency,
   interactionSamples,
   median,
@@ -580,6 +583,296 @@ test('below 215 px only a templated Creator Tip drops its chevron', async ({
   expect(fit).toEqual({ inside: true, overflow: 0 });
 });
 
+// ---------------------------------------------------------------------------------------------
+// Labelled rows and row glyphs (spec §8.2, §8.3, §14.2; plan Task 5, ruling T8). A labelled link
+// is a row whatever its site, shows its label's words and glyph, and is named by the words it
+// shows, then ", {Site}, opens in a new tab" (ruling T6-a, WCAG 2.5.3). A changed or hidden link
+// keeps no label.
+
+const INSTAGRAM = 'https://www.instagram.com/kemisings';
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** A labelled row's name (ruling T6-a): its words, then ", {Site}, opens in a new tab". */
+const named = (words: string, site: string) =>
+  new RegExp(`^${escape(words)} ?, ${escape(site)}, opens in a new tab$`);
+type Contracts = Awaited<ReturnType<typeof studioModules>>['contracts'];
+
+test('a labelled Instagram renders once, as a row', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const once = async (where: string, name: RegExp) => {
+    await expect(page.locator(`a[href="${INSTAGRAM}"]`), where).toHaveCount(1);
+    await expect(
+      page.locator(`.studio-icons a[href="${INSTAGRAM}"]`),
+      where,
+    ).toHaveCount(0);
+    const row = page.locator(`.studio-rows a[href="${INSTAGRAM}"]`);
+    await expect(row, where).toHaveCount(1);
+    await expect(row, where).toHaveAccessibleName(name);
+    return row;
+  };
+  // Musician's "Follow on Instagram", not featured (Spotify is): a row, after the featured one.
+  const lifted = LAB('musician', '&rows=follow-instagram,listen-spotify');
+  await openLab(page, lifted);
+  await once('musician', named('Follow on Instagram @kemisings', 'Instagram'));
+  await expect(
+    page.locator('.studio-rows .studio-link').first(),
+  ).toHaveAttribute('href', 'https://open.spotify.com/artist/kemisings');
+  // On another style the template's labels don't show, and Instagram is an icon again.
+  await openLab(page, `${lifted}&style=professional`);
+  await expect(
+    page.locator(`.studio-icons a[href="${INSTAGRAM}"]`),
+  ).toHaveCount(1);
+  await expect(page.locator('.studio-link[data-label]')).toHaveCount(0);
+  // Personal's published page: "My photos" on Instagram, with the image glyph in its disc.
+  let stack: Stack | undefined;
+  try {
+    stack = await startStack('test');
+    await page.goto(`${stack.origin}/@tplpersonal`);
+    const row = await once(
+      'personal',
+      named('My photos @kemisings', 'Instagram'),
+    );
+    await expect(row.locator('.studio-link__title')).toHaveText('My photos');
+    await expect(row.locator('[data-glyph="image"] svg')).toBeVisible();
+  } finally {
+    await stack?.stop();
+  }
+});
+
+test("a changed URL shows the site's standard words, and a hidden link leaves no row", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { contracts } = await studioModules();
+  let stack: Stack | undefined;
+  try {
+    stack = await startStack('test');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${stack.origin}/@tplchanged`);
+    await page.locator('.studio[data-style="professional"]').waitFor();
+    // The OnlyFans link (featured, hidden by the adult switch) leaves no row and no gap: the rows
+    // start with the changed link, in the saved order.
+    await expect(page.locator('a[href*="onlyfans"]')).toHaveCount(0);
+    const rows = page.locator('.studio-rows .studio-link');
+    expect(
+      await rows.evaluateAll((els) => els.map((el) => el.getAttribute('href'))),
+    ).toEqual([
+      CHANGED_URL,
+      'https://kemisings.com/view-services',
+      'https://www.linkedin.com/in/kemisings',
+    ]);
+    // The changed link: the site's standard words and badge, no label, no glyph.
+    const changed = rows.first();
+    await expect(changed).not.toHaveAttribute('data-label');
+    await expect(changed.locator('.studio-link__title')).toHaveText(
+      contracts.linkRowWords('website'),
+    );
+    await expect(changed.locator('[data-glyph]')).toHaveCount(0);
+    await expect(changed).toHaveAccessibleName(
+      /^Visit my website\s+kemisings\.com\s+\(opens in a new tab\)$/,
+    );
+    await expect(page.getByText('Book a call')).toHaveCount(0);
+    // The links whose address didn't change keep their labels.
+    await expect(rows.nth(1)).toHaveAttribute('data-label', 'view-services');
+    await expect(rows.nth(2)).toHaveAttribute('data-label', 'connect-linkedin');
+    expect(await geometryProblems(page)).toEqual([]);
+  } finally {
+    await stack?.stop();
+  }
+});
+
+/**
+ * A template's labels split into lab pages of at most 7 rows (Pro's 8 links, less the X the page
+ * adds), each label on a site no other row of its page has (a website is one page per label), as
+ * template-pages.ts assigns them: labels with the fewest sites first, each the first free site.
+ */
+function rowPages(contracts: Contracts, labels: readonly string[]): string[][] {
+  const sites = (label: string) =>
+    (contracts.LINK_LABELS as Record<string, { sites: readonly string[] }>)[
+      label
+    ]!.sites;
+  const pages: { rows: string[]; taken: Set<string> }[] = [];
+  for (const label of [...labels].sort(
+    (a, b) => sites(a).length - sites(b).length,
+  )) {
+    const fits = (p: (typeof pages)[number]) =>
+      p.rows.length < 7 &&
+      (sites(label).some((s) => !p.taken.has(s)) ||
+        sites(label)[0] === 'website');
+    let home = pages.find(fits);
+    if (!home) pages.push((home = { rows: [], taken: new Set() }));
+    home.rows.push(label);
+    home.taken.add(
+      sites(label).find((s) => !home!.taken.has(s)) ?? sites(label)[0]!,
+    );
+  }
+  return pages.map((p) => p.rows);
+}
+
+test('at 320 in both styles the longest label of each template is one line', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const { contracts } = await studioModules();
+  await page.setViewportSize({ width: 320, height: 800 });
+  const styles = new Set<string>();
+  for (const id of TEMPLATE_IDS) {
+    const t = contracts.STUDIO_TEMPLATES[id];
+    styles.add(t.style);
+    // Every label of the template on its own style's rows (labels show only there, §7.4).
+    const titles: {
+      label: string;
+      width: number;
+      height: number;
+      lineHeight: number;
+    }[] = [];
+    for (const rows of rowPages(contracts, t.linkLabels)) {
+      await openLab(page, LAB(id, `&rows=${rows.join(',')}`));
+      const shown = await page
+        .locator('.studio-link[data-label]')
+        .evaluateAll((links) =>
+          links.map((link) => {
+            const title = link.querySelector('.studio-link__title')!;
+            const words = document.createRange();
+            words.selectNodeContents(title);
+            return {
+              label: (link as HTMLElement).dataset.label!,
+              width: words.getBoundingClientRect().width,
+              height: title.getBoundingClientRect().height,
+              lineHeight: parseFloat(getComputedStyle(title).lineHeight),
+            };
+          }),
+        );
+      expect(shown.map((r) => r.label).sort(), `${id}: ${rows}`).toEqual(
+        [...rows].sort(),
+      );
+      titles.push(...shown);
+    }
+    expect(titles.map((r) => r.label).sort(), id).toEqual(
+      [...t.linkLabels].sort(),
+    );
+    const longest = titles.reduce((a, b) => (b.width > a.width ? b : a));
+    const words = (label: string) =>
+      (contracts.TEMPLATE_COPY.link as Record<string, string>)[label];
+    expect(
+      longest.height,
+      `${id} (${t.style}): its longest label, "${words(longest.label)}" (${longest.width.toFixed(1)} px), on one line`,
+    ).toBe(longest.lineHeight);
+    for (const r of titles)
+      expect(r.height, `${id}: "${words(r.label)}" on one line`).toBe(
+        r.lineHeight,
+      );
+  }
+  expect([...styles].sort()).toEqual(['creator', 'professional']);
+});
+
+test('every template page labels its suggested rows; glyph discs keep a CanvasText border in forced colours', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const { contracts } = await studioModules();
+  let stack: Stack | undefined;
+  try {
+    stack = await startStack('test');
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const id of TEMPLATE_IDS) {
+      const t = contracts.STUDIO_TEMPLATES[id];
+      const glyphs = t.suggestedRows.flatMap((label) => {
+        const glyph = contracts.LINK_LABELS[label].glyph;
+        return glyph ? [glyph] : [];
+      });
+      for (const forcedColors of ['none', 'active'] as const) {
+        const where = `${id}, forced colours ${forcedColors}`;
+        await page.emulateMedia({ forcedColors });
+        await page.goto(`${stack.origin}/@tpl${id}`);
+        await page.locator('.studio[data-style]').waitFor();
+        expect(
+          (
+            await page
+              .locator('.studio-rows .studio-link[data-label]')
+              .evaluateAll((els) =>
+                els.map((el) => (el as HTMLElement).dataset.label!),
+              )
+          ).sort(),
+          where,
+        ).toEqual([...t.suggestedRows].sort());
+        const discs = await page.locator('[data-glyph]').evaluateAll((els) => {
+          const probe = document.createElement('span');
+          probe.style.color = 'CanvasText';
+          document.body.append(probe);
+          const canvasText = getComputedStyle(probe).color;
+          probe.remove();
+          return els.map((el) => {
+            const cs = getComputedStyle(el);
+            const svg = el.querySelector('svg')!;
+            const box = svg.getBoundingClientRect();
+            return {
+              glyph: el.getAttribute('data-glyph'),
+              hidden: el.getAttribute('aria-hidden'),
+              size: [Math.round(box.width), Math.round(box.height)],
+              stroke: getComputedStyle(svg).stroke,
+              colour: cs.color,
+              edge: `${cs.borderTopStyle} ${cs.borderTopWidth} ${cs.borderTopColor}`,
+              canvasText,
+            };
+          });
+        });
+        expect(discs.map((d) => d.glyph).sort(), where).toEqual(
+          [...glyphs].sort(),
+        );
+        for (const d of discs) {
+          expect(d.hidden, where).toBe('true');
+          expect(d.size, where).toEqual([16, 16]);
+          // The glyph is drawn in the disc's own colour.
+          expect(d.stroke, where).toBe(d.colour);
+          if (forcedColors === 'active')
+            expect(d.edge, where).toBe(`solid 1px ${d.canvasText}`);
+        }
+        expect(await glyphDiscProblems(page), where).toEqual([]);
+      }
+    }
+  } finally {
+    await stack?.stop();
+  }
+});
+
+test("the lab's &rows= labels a label named twice once", async ({ page }) => {
+  await openLab(
+    page,
+    LAB('consultant', '&rows=book-a-call,book-a-call,view-services'),
+  );
+  expect(
+    await page
+      .locator('.studio-rows .studio-link[data-label]')
+      .evaluateAll((els) =>
+        els.map((el) => (el as HTMLElement).dataset.label!),
+      ),
+  ).toEqual(['view-services', 'book-a-call']);
+});
+
+test('glyphDiscProblems flags a labelled row that lost its glyph', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openLab(page, LAB('consultant'));
+  expect(await glyphDiscProblems(page)).toEqual([]);
+  // One disc empty, then every disc gone.
+  await page.evaluate(() =>
+    document.querySelector('[data-glyph="calendar"] svg')!.remove(),
+  );
+  expect(await glyphDiscProblems(page)).toEqual([
+    'the book-a-call row shows no calendar glyph',
+  ]);
+  await page.evaluate(() =>
+    document.querySelectorAll('[data-glyph]').forEach((el) => el.remove()),
+  );
+  expect(await glyphDiscProblems(page)).toEqual([
+    'no glyph disc on the page (2 labelled rows want one)',
+    'the book-a-call row shows no calendar glyph',
+    'the view-services row shows no grid glyph',
+  ]);
+});
+
 for (const id of TEMPLATE_IDS)
   test(`designTests are empty on /@tpl${id}`, async ({ page }) => {
     test.setTimeout(300_000);
@@ -597,3 +890,143 @@ for (const id of TEMPLATE_IDS)
       await stack?.stop();
     }
   });
+
+// Ruling T6-a (WCAG 2.5.3): a labelled row has no aria-label. Its name is the words it shows, the
+// label then the handle (a website's address once), then ", {Site}, opens in a new tab"; the badge's
+// letters and the glyph stay out of it. The browser puts a space before the first comma (" , ") at
+// the hidden span's edge, which screen readers don't voice.
+test('every labelled row is named by its words, then its site and the new tab', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { contracts } = await studioModules();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const seen: string[] = [];
+  for (const id of TEMPLATE_IDS) {
+    await openLab(page, LAB(id));
+    const rows = page.locator('.studio-rows .studio-link[data-label]');
+    expect(await rows.count(), id).toBeGreaterThan(0);
+    for (const row of await rows.all()) {
+      await expect(row, id).not.toHaveAttribute('aria-label');
+      const label = (await row.getAttribute('data-label'))!;
+      const href = (await row.getAttribute('href'))!;
+      const site =
+        contracts.SOCIAL_PLATFORMS[contracts.detectPlatform(href)!].label;
+      const sub = await row.locator('.studio-link__sub').allInnerTexts();
+      const words = (contracts.TEMPLATE_COPY.link as Record<string, string>)[
+        label
+      ];
+      await expect(row, id).toHaveAccessibleName(
+        named([words, ...sub].join(' '), site),
+      );
+      seen.push(`${[words, ...sub].join(' ')}, ${site}, opens in a new tab`);
+    }
+  }
+  // The forms the ruling names: a handle, a website's address once, no handle.
+  expect(seen).toContain(
+    'Watch on YouTube @kemisings, YouTube, opens in a new tab',
+  );
+  expect(seen).toContain(
+    'Book a call kemisings.com, Website, opens in a new tab',
+  );
+  expect(seen).toContain(
+    'Contact support, WhatsApp channel, opens in a new tab',
+  );
+});
+
+// The render matrix (spec §13, §14.2; plan Task 6): each template's page, in light and in dark, at
+// 320, 390, 768, 1024 and 1440 px: axe finds nothing, nothing runs past the screen (measured on
+// clientWidth, AGENTS), and no text is clipped, overlapped or cut short (geometryProblems). The
+// lab's template page is the published page's render with a chosen mode (&mode=).
+const MATRIX_WIDTHS = [320, 390, 768, 1024, 1440] as const;
+
+for (const id of TEMPLATE_IDS)
+  test(`template ${id} renders cleanly at 320, 390, 768, 1024 and 1440, light and dark`, async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    for (const mode of ['light', 'dark'] as const) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await openLab(page, LAB(id, `&mode=${mode}`));
+      await expect(page.locator('.studio')).toHaveAttribute('data-mode', mode);
+      for (const width of MATRIX_WIDTHS) {
+        const where = `${id}, ${mode} at ${width}px`;
+        await page.setViewportSize({ width, height: 900 });
+        expect(await geometryProblems(page, '.studio'), where).toEqual([]);
+        expect(
+          await page.evaluate(
+            () =>
+              document.documentElement.scrollWidth <=
+              document.documentElement.clientWidth,
+          ),
+          `${where}: no horizontal overflow`,
+        ).toBe(true);
+        await expectAccessible(page);
+      }
+    }
+  });
+
+// The chrome every template keeps (spec §13; owner 19 Nov and 27 Nov): on each published /@tpl<id>
+// page the header is the TipMe logo alone (no menu button, no Sign in; the site footer below keeps
+// its links), nothing is marked verified,
+// and "Powered by tipme" is there, named "Powered by TipMe".
+test('no menu button, no Sign in, no verified mark, "Powered by tipme" present on every template', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  let stack: Stack | undefined;
+  try {
+    stack = await startStack('test');
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const id of TEMPLATE_IDS) {
+        const where = `/@tpl${id} at ${width}px`;
+        await page.goto(`${stack.origin}/@tpl${id}`);
+        await page.locator('.studio[data-style]').waitFor();
+        const header = page.locator('header.site-header');
+        await expect(header, where).toHaveCount(1);
+        await expect(header.getByRole('button'), where).toHaveCount(0);
+        await expect(
+          header.locator('.menu-toggle').first(),
+          where,
+        ).toBeHidden();
+        await expect(
+          page.getByRole('button', { name: /menu/i }),
+          where,
+        ).toHaveCount(0);
+        await expect(
+          header.getByRole('link', { name: /^sign in$/i }),
+          where,
+        ).toHaveCount(0);
+        await expect(
+          header.getByRole('button', { name: /^sign in$/i }),
+          where,
+        ).toHaveCount(0);
+        await expect(
+          header.getByRole('link', { name: 'TipMe home' }),
+          where,
+        ).toBeVisible();
+        // No verified mark: no such words, and no name, title or class that says so.
+        await expect(page.locator('body'), where).not.toContainText(
+          /verified/i,
+        );
+        expect(
+          await page
+            .locator(
+              '[aria-label*="verified" i], [title*="verified" i], [class*="verified" i], [data-verified]',
+            )
+            .count(),
+          where,
+        ).toBe(0);
+        const powered = page.locator('.studio-powered');
+        await expect(powered, where).toHaveCount(1);
+        await expect(powered, where).toHaveAccessibleName('Powered by TipMe');
+        await expect(powered, where).toHaveAttribute('href', '/');
+        await powered.scrollIntoViewIfNeeded();
+        await expect(powered, where).toBeVisible();
+      }
+    }
+  } finally {
+    await stack?.stop();
+  }
+});

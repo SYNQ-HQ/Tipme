@@ -1,4 +1,8 @@
 import { expect, test } from '@playwright/test';
+import {
+  STUDIO_TEMPLATES,
+  STUDIO_TEMPLATE_IDS,
+} from '../../packages/contracts/src/studio-templates';
 
 // Each new style's lab example at a phone and a wide desktop, light (spec 2026-11-17-page-studio-
 // styles §14.4). Linux CI is the authority for these images: the Linux baselines come only from a
@@ -128,3 +132,30 @@ for (const [width, mode] of [
       { animations: 'disabled', caret: 'hide', fullPage: true },
     );
   });
+
+// Page templates (spec 2026-11-28-page-templates §14.2; plan Task 6): each template's lab page, its
+// style with its accent, starter blocks, labelled rows and Tip wording, at a phone and a wide
+// desktop in the template's own mode. The Linux baselines come only from a CI run's artifacts.
+for (const id of STUDIO_TEMPLATE_IDS)
+  for (const width of [390, 1440] as const) {
+    const mode = STUDIO_TEMPLATES[id].mode;
+    test(`template ${id} at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/dev/studio-lab?template=${id}`);
+      await expect(page.locator('.studio[data-style]')).toHaveAttribute(
+        'data-mode',
+        mode,
+      );
+      await page.evaluate(() => document.fonts.ready);
+      await page
+        .locator('form[data-skin][data-bar]')
+        .waitFor({ state: 'attached' });
+      await page.waitForFunction(() =>
+        [...document.images].every((i) => i.loading === 'lazy' || i.complete),
+      );
+      await expect(page).toHaveScreenshot(
+        `studio-tpl-${id}-${width}-${mode}.png`,
+        { animations: 'disabled', caret: 'hide', fullPage: true },
+      );
+    });
+  }

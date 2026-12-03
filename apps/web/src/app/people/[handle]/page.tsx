@@ -129,10 +129,13 @@ export default async function ProfilePage({ params, searchParams }: Props) {
     const { renderStyled } =
       await import('@/components/studio-styles/style-page');
     const style = studio.document.style;
-    // A template's Tip wording, only while the page shows the template's style (§8.1).
-    const tipWords = tipWordsFor(templateViewFor(studio, profile));
+    // A template's Tip wording and row labels, only while the page shows the template's style
+    // (§8.1, §8.2): one view for both, so they can't disagree (ruling P-11).
+    const view = templateViewFor(studio, profile);
+    const tipWords = tipWordsFor(view);
     const tracker = <ProfileViewTracker handle={profile.handle} />;
     const styled = renderStyled({
+      ...(view ? { rowLabels: view.rows } : {}),
       studio,
       profile,
       coverArt: coverView,

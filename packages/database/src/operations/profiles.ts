@@ -54,8 +54,6 @@ import {
   handleHolds,
   handleReservations,
   handleTakeBacks,
-  profileAvatars,
-  profileCovers,
   emailRecoveries,
   mailPreferences,
   phoneRecoveries,
@@ -66,15 +64,11 @@ import {
   emailCodes,
   signInCodes,
   signInLockouts,
-  supporters,
-  campaigns,
-  monthlyRecaps,
   supportRequests,
   users,
 } from '../schema.js';
 import { recordAudit } from './audit.js';
 import { isOpenReleaseRun } from './release-runs.js';
-import { balanceIn, collectMoneyHeld } from './balance.js';
 import { endBusinessRolesForDeletion } from './business-members.js';
 import { guarded, OperationError, sqlStateOf } from './errors.js';
 import {
@@ -87,11 +81,8 @@ import {
 import { mailOwner } from './account-mail.js';
 import { legacySocials } from './legacy-socials.js';
 import { proStatusOf, setStaffPro } from './pro-periods.js';
-import {
-  coverWidthsOf,
-  deleteCoverRenditions,
-  removeObjects,
-} from './page-images.js';
+import { coverWidthsOf, removeObjects } from './page-images.js';
+import { erasePageContent, refuseWhileMoneyIsTheirs } from './page-erase.js';
 
 import type { MailSealing } from './mail-queue.js';
 import type { PhotoStore } from '../photo-store.js';
@@ -102,11 +93,7 @@ import {
   myTakeBack,
 } from './username-take-backs.js';
 import { publicCelebration } from './moments.js';
-import {
-  deleteStudioData,
-  publicStudioFor,
-  studioPageFacts,
-} from './studio.js';
+import { publicStudioFor, studioPageFacts } from './studio.js';
 import { readyForNewTips, type TipReadiness } from './payment-accounts.js';
 import { signUpCollectionMode } from './collection-mode.js';
 
@@ -1127,19 +1114,10 @@ export function deleteAccount(
         });
       }
       if (row && row.pageState !== 'deleted') {
-        const balance = await balanceIn(tx, row.id);
-        if (
-          !input.rehearsalCleanup &&
-          (balance.availableMinor > 0n ||
-            balance.confirmingMinor > 0n ||
-            // You collect: money TipMe still holds for them is theirs too.
-            balance.keptMinor > 0n ||
-            balance.onItsWayMinor > 0n ||
-            balance.refundHeldMinor > 0n ||
-            // Final review M1: or held for a dispute on their tips (a win gives it back to them).
-            (await collectMoneyHeld(tx, row.id)))
-        )
-          throw new OperationError('HAS_BALANCE');
+        if (!input.rehearsalCleanup) await refuseWhileMoneyIsTheirs(tx, row.id);
+        photoKeys.push(
+          ...(await erasePageContent(tx, { profileId: row.id, now })),
+        );
         await tx
           .update(profiles)
           .set({
@@ -1147,58 +1125,14 @@ export function deleteAccount(
             handle: 'deleted',
             handleLower: `deleted:${row.id}`,
             displayName: 'Deleted page',
-            role: null,
-            bio: null,
-            craft: null,
-            note: null,
-            avatarPath: null,
-            coverDesign: null,
-            coverColour: null,
-            coverAnimation: null,
-            coverMotion: null,
-            coverPath: null,
-            socials: {},
-            links: [],
             phonePublic: false,
             emailPublic: false,
-            thanksLine: null,
-            thanksStyle: null,
-            thanksSigned: false,
           })
           .where(eq(profiles.id, row.id));
-        // Opted-in supporters of this page go with it (their tip links cascade); the tips stay.
-        await tx.delete(supporters).where(eq(supporters.profileId, row.id));
-        // Pro insights: campaign names, recaps and support words are the person's own; the tips stay.
-        await tx.execute(
-          sql`DELETE FROM tip_campaigns WHERE campaign_id IN (SELECT id FROM campaigns WHERE profile_id = ${row.id})`,
-        );
-        await tx.delete(campaigns).where(eq(campaigns.profileId, row.id));
-        await tx
-          .delete(monthlyRecaps)
-          .where(eq(monthlyRecaps.profileId, row.id));
+        // Deletion only: support words go with the account (a reset keeps them, spec §3.1).
         await tx
           .delete(supportRequests)
           .where(eq(supportRequests.userId, input.userId));
-        // The photo is personal data too: its bytes go with the page (PR-013).
-        await tx
-          .delete(profileAvatars)
-          .where(eq(profileAvatars.profileId, row.id))
-          .returning({ objectKey: profileAvatars.objectKey })
-          .then((removed) => {
-            for (const r of removed)
-              if (r.objectKey) photoKeys.push(r.objectKey);
-          });
-        photoKeys.push(...(await deleteCoverRenditions(tx, row.id)));
-        await tx
-          .delete(profileCovers)
-          .where(eq(profileCovers.profileId, row.id))
-          .returning({ objectKey: profileCovers.objectKey })
-          .then((removed) => {
-            for (const r of removed)
-              if (r.objectKey) photoKeys.push(r.objectKey);
-          });
-        // Page Studio: the designs and their photos are the person's own too.
-        photoKeys.push(...(await deleteStudioData(tx, row.id)));
         await tx
           .insert(handleHolds)
           .values({

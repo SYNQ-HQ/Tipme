@@ -33,6 +33,7 @@ export const OPS_PERMISSIONS = [
   'collect.view',
   'collect.manage',
   'giving.manage',
+  'accounts.reset',
 ] as const;
 export type OpsPermission = (typeof OPS_PERMISSIONS)[number];
 
@@ -64,6 +65,14 @@ export const OPS_CATALOGUE: Record<OpsPermission, OpsCatalogueEntry> = {
   'giving.manage': {
     description:
       'Verify, suspend and restore Giving organisations, with a reason',
+    group: 'people',
+    sensitive: true,
+  },
+  // Account reset (spec 2026-11-27 §6.3): sensitive, as it clears a person's page once they confirm.
+  // Only Owner holds it by default (R2); the owner grants it to whoever else needs it.
+  'accounts.reset': {
+    description:
+      "Reset a person's page so they can start again, once they confirm by email",
     group: 'people',
     sensitive: true,
   },
@@ -424,6 +433,8 @@ export const OPS_PAGE_LOOKUP_PERMISSIONS: readonly OpsPermission[] = [
   'payouts.resolve',
   'recoveries.manage',
   'usernames.manage',
+  // The page card offers "Reset page" (account reset, Task 15).
+  'accounts.reset',
 ];
 
 /**

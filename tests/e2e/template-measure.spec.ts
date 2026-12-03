@@ -12,29 +12,6 @@ const LINK_CAP = 152;
 const LINE_CAP = 168;
 const TOLERANCE = 0.5;
 
-/**
- * Ruling T3-a: the owner's words over the 152 px cap, kept as written until the owner decides
- * (Task 1 measured them at about 164, 158 and 157 px). The test fails if one of these now fits or
- * another word goes over, so this list is always exactly the words over the cap.
- */
-const OWNER_PENDING = [
-  'Support me on Patreon',
-  'Listen on Apple Music',
-  'Listen on SoundCloud',
-];
-/**
- * C/P's own row words (social-links.ts `row` and `featured`, shown by `linkRowWords`) measured over
- * the cap when this test was written (3 Dec 2026: 161.3, 158.3, 156.0 and 155.8 px). They are not
- * template words and ruling T3-a doesn't cover them: held here, exactly as OWNER_PENDING, until
- * the coordinator rules.
- */
-const CP_ROW_WORDS_OVER = [
-  'My WhatsApp channel',
-  'Watch me on YouTube',
-  'Watch me live on Kick',
-  'Follow me on Threads',
-];
-
 /** The lab page in a style, with Studio Inter loaded from its own file. */
 async function open(page: Page, style: 'creator' | 'professional') {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -111,10 +88,8 @@ test('every link label and short row word is at most 152 px', async ({
   const over = words
     .map((w, i) => ({ w, px: r2(read.widths[i]!) }))
     .filter((m) => m.px > LINK_CAP);
-  expect(
-    over.map((m) => m.w).sort(),
-    `over ${LINK_CAP} px: ${JSON.stringify(over)}`,
-  ).toEqual([...OWNER_PENDING, ...CP_ROW_WORDS_OVER].sort());
+  // The owner's option A (3 Dec 2026) shortened the seven words that were over: none is now.
+  expect(over, `over ${LINK_CAP} px`).toEqual([]);
 });
 
 test("every tip line is at most 168 px in Creator line 1's computed font", async ({

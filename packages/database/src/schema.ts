@@ -861,6 +861,107 @@ export const paymentAccounts = pgTable(
   ],
 );
 
+/**
+ * A staff-started account reset (spec 2026-11-27 §5.2): staff send a link, the person confirms by
+ * email and the page starts over. States are derived as for handover links: open, expired (open
+ * past `expires_at`), confirmed, cancelled. Only the link's sha256 is stored.
+ */
+export const accountResets = pgTable(
+  'account_resets',
+  {
+    id: uuid('id').primaryKey(),
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => profiles.id),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    // The staff member who started it.
+    requestedBy: uuid('requested_by')
+      .notNull()
+      .references(() => users.id),
+    // Staff-only, never emailed.
+    reason: text('reason').notNull(),
+    // The normalised address the link went to.
+    email: text('email').notNull(),
+    tokenSha256: text('token_sha256').notNull().unique(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    // The reset ran.
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    // Null when the person or the system cancelled.
+    cancelledBy: uuid('cancelled_by').references(() => users.id),
+    cancelReason: text('cancel_reason'),
+    // The last confirm refusal code, for staff. A refused confirm doesn't use the link up.
+    lastRefusal: text('last_refusal'),
+    // The one free username change after a reset (§3.3).
+    freeRenameUsedAt: timestamp('free_rename_used_at', { withTimezone: true }),
+    // The page went live again after this reset (ruling R4): until then it "isn't set up yet".
+    liveAgainAt: timestamp('live_again_at', { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex('account_resets_open')
+      .on(table.profileId)
+      .where(sql`confirmed_at IS NULL AND cancelled_at IS NULL`),
+    check(
+      'account_resets_expiry',
+      sql`${table.expiresAt} > ${table.createdAt}`,
+    ),
+    check(
+      'account_resets_outcome',
+      sql`NOT (${table.confirmedAt} IS NOT NULL AND ${table.cancelledAt} IS NOT NULL)`,
+    ),
+    check(
+      'account_resets_cancel_reason',
+      sql`(${table.cancelledAt} IS NULL) = (${table.cancelReason} IS NULL)`,
+    ),
+    check(
+      'account_resets_free_rename',
+      sql`${table.freeRenameUsedAt} IS NULL OR ${table.confirmedAt} IS NOT NULL`,
+    ),
+    check(
+      'account_resets_live_again',
+      sql`${table.liveAgainAt} IS NULL OR ${table.confirmedAt} IS NOT NULL`,
+    ),
+  ],
+);
+
+/**
+ * A never-used payment account a reset moved out of `payment_accounts` (spec §4.3), so the unique
+ * key frees up, the next setup gets fresh partner keys, and the old reference stays on record and
+ * can't be bound to anyone again. `id` is the old `payment_accounts.id`; nothing references it.
+ */
+export const paymentAccountArchive = pgTable(
+  'payment_account_archive',
+  {
+    id: uuid('id').primaryKey(),
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => profiles.id),
+    provider: text('provider').notNull(),
+    environment: providerEnvironment('environment').notNull(),
+    // Null if it never got one.
+    providerAccountReference: text('provider_account_reference'),
+    // As it was when archived.
+    status: paymentAccountStatus('status').notNull(),
+    manualPayoutsAt: timestamp('manual_payouts_at', { withTimezone: true }),
+    // The account's own.
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    archivedAt: timestamp('archived_at', { withTimezone: true }).notNull(),
+    resetId: uuid('reset_id')
+      .notNull()
+      .references(() => accountResets.id),
+  },
+  (table) => [
+    unique('payment_account_archive_provider_environment_reference').on(
+      table.provider,
+      table.environment,
+      table.providerAccountReference,
+    ),
+  ],
+);
+
 /** In-app notifications for recipients (tip confirmed, weekly report, moment). */
 export const notifications = pgTable(
   'notifications',

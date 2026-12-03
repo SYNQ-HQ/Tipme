@@ -587,6 +587,25 @@
   stroke-linejoin: round;
 }
 
+/* A template row's glyph (templates spec §8.3): 16 px in the badge disc, a 2-unit round stroke in
+   the disc's fg (currentColor). */
+.studio[data-style='creator'] .studio-link [data-glyph] svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Forced colours drop the disc's fill: a 1 px CanvasText edge keeps it (§8.3). */
+@media (forced-colors: active) {
+  .studio[data-style='creator'] .link-badge[data-glyph] {
+    border-color: CanvasText;
+  }
+}
+
 /* Blocks (§7.3). Text: card r16, padding 20, 16/25, at most 62ch. */
 .studio[data-style='creator'] .studio-card {
   border-radius: 16px;
