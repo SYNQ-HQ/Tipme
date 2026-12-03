@@ -656,9 +656,11 @@ function LabelBadge({ link, label }: { link: SocialLink; label: LinkLabelId }) {
  * chevron. No visible title; the nav keeps §8's name for screen readers. Nothing without any.
  *
  * A page template's labelled row (templates spec §8.2, plan ruling T8; `labels` keyed by
- * `linkKey(url)`, from the page's one template view) shows the label's words and its glyph, and is
- * named "{label}, {Site}{: handle}, opens in a new tab", so the words never hide where it goes. An
- * unlabelled row is the C/P row, unchanged.
+ * `linkKey(url)`, from the page's one template view) shows the label's words and its glyph. Like a
+ * C/P row it is named by what it shows, the label then the handle, followed by a hidden ", {Site},
+ * opens in a new tab", so the words never hide where it goes (ruling T6-a: the visible words lead
+ * the name, WCAG 2.5.3; the badge's letters and the glyph stay out of it). An unlabelled row is
+ * the C/P row, unchanged.
  */
 export function StyleLinkRows({
   links,
@@ -681,12 +683,7 @@ export function StyleLinkRows({
             <li key={link.url}>
               <a
                 className="studio-link"
-                {...(label
-                  ? {
-                      'data-label': label,
-                      'aria-label': `${words}, ${iconName(link)}`,
-                    }
-                  : {})}
+                {...(label ? { 'data-label': label } : {})}
                 href={link.url}
                 {...external}
               >
@@ -713,8 +710,13 @@ export function StyleLinkRows({
                 >
                   <path d="M9.5 6.5L15 12l-5.5 5.5" />
                 </svg>
-                {/* A labelled row's name is given whole, the new tab included. */}
-                {!label && <span className="sr-only">{NEW_TAB}</span>}
+                {/* Last, as on a C/P row. The browser puts a space before the comma ("…@kemisings
+                    , Instagram"), as it does at any hidden span's edge; screen readers don't voice it. */}
+                <span className="sr-only">
+                  {label
+                    ? `, ${SOCIAL_PLATFORMS[link.platform].label}, opens in a new tab`
+                    : NEW_TAB}
+                </span>
               </a>
             </li>
           );

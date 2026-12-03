@@ -3478,8 +3478,10 @@ test('only the preview tags blocks and gallery photos for the check, and draws a
 // ---------------------------------------------------------------------------------------------
 // Page templates: labelled rows and row glyphs (templates spec §8.2, §8.3; plan Task 5, ruling
 // T8). A labelled row's title is the label's words, its badge slot the label's glyph in the badge
-// disc (or the site's badge), and it is named "{label}, {Site}{: handle}, opens in a new tab". An
-// unlabelled row is the C/P row, byte for byte.
+// disc (or the site's badge). Like a C/P row it carries no aria-label: it is named by the words it
+// shows, then a hidden ", {Site}, opens in a new tab" (ruling T6-a, WCAG 2.5.3; replaces T8's
+// "{label}, {Site}{: handle}, …", whose site sat between the label and the handle). An unlabelled
+// row is the C/P row, byte for byte.
 const { StyleLinkRows } = await import(new URL('parts.mjs', out));
 const { RowGlyph, ROW_GLYPH_IDS } = await import(
   new URL('row-glyphs.mjs', out)
@@ -3494,13 +3496,17 @@ const YOUTUBE = {
   platform: 'youtube',
   url: 'https://www.youtube.com/@kemisings',
 };
+const WHATSAPP_CHANNEL = {
+  platform: 'whatsapp',
+  url: 'https://whatsapp.com/channel/0029VaKemiSings',
+};
 const labelled = (entries) =>
   new Map(entries.map(([l, label]) => [linkKey(l.url), label]));
 /** Each row's <li>, in order. */
 const rowItems = (html) =>
   [...html.matchAll(/<li>.*?<\/li>/g)].map((m) => m[0]);
 
-test('a labelled row shows its label and glyph, and is named "{label}, {Site}{: handle}, opens in a new tab"', () => {
+test('a labelled row shows its label and glyph, and is named by its words, then ", {Site}, opens in a new tab"', () => {
   const html = renderToStaticMarkup(
     createElement(StyleLinkRows, {
       links: [BOOK, INSTA],
@@ -3512,10 +3518,20 @@ test('a labelled row shows its label and glyph, and is named "{label}, {Site}{: 
   );
   const [book, insta] = rowItems(html);
   assert.match(book, /<span class="studio-link__title">Book a call<\/span>/);
-  // A website's handle is its address (linkHandle), so it is named as its row shows it.
+  // No aria-label: the name is the words shown (a website's handle is its address, linkHandle,
+  // shown once), then the site and the new tab, hidden from sight, last, where a C/P row has its
+  // "(opens in a new tab)".
   assert.match(
     book,
-    /<a class="studio-link" data-label="book-a-call" aria-label="Book a call, Website: kemisings\.com, opens in a new tab"/,
+    /<a class="studio-link" data-label="book-a-call" href="https:\/\/kemisings\.com\/book"/,
+  );
+  assert.match(
+    book,
+    /class="studio-link__sub" data-truncate="">kemisings\.com<\/span>/,
+  );
+  assert.match(
+    book,
+    /<span class="sr-only">, Website, opens in a new tab<\/span><\/a>/,
   );
   // The glyph in the badge disc, in place of the site's badge.
   assert.match(
@@ -3530,13 +3546,25 @@ test('a labelled row shows its label and glyph, and is named "{label}, {Site}{: 
   );
   assert.match(
     insta,
-    /aria-label="Follow on Instagram, Instagram: @kemisings, opens in a new tab"/,
+    /<span class="sr-only">, Instagram, opens in a new tab<\/span><\/a>/,
   );
   assert.doesNotMatch(insta, /data-glyph/);
   assert.match(insta, /<span aria-hidden="true" class="link-badge"><\/span>/);
   assert.match(insta, /class="studio-link__sub" data-truncate="">@kemisings</);
-  // The name is given whole, so the row carries no second "(opens in a new tab)".
+  // Named from its content, as a C/P row: no aria-label, and no C/P "(opens in a new tab)".
+  assert.doesNotMatch(html, /<a [^>]*aria-label=/);
   assert.doesNotMatch(html, /\(opens in a new tab\)/);
+  // With no handle shown, the name is the label, then the site.
+  const channel = renderToStaticMarkup(
+    createElement(StyleLinkRows, {
+      links: [WHATSAPP_CHANNEL],
+      labels: labelled([[WHATSAPP_CHANNEL, 'contact-support']]),
+    }),
+  );
+  assert.match(
+    channel,
+    /<span class="studio-link__title">Contact support<\/span><\/span><svg[^]*<span class="sr-only">, WhatsApp channel, opens in a new tab<\/span><\/a>/,
+  );
   // Every glyph a label names is drawn, in a disc marked for the forced-colours probe.
   for (const [label, glyph] of [
     ['read-newsletter', 'pen'],
