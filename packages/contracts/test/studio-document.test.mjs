@@ -14,6 +14,7 @@ import {
   resolveStudioV1,
   studioDocumentSchema,
   studioImageIdsOf,
+  withoutTemplateFields,
 } from '../dist/index.js';
 import { runs, seed } from './support/pbt.mjs';
 import { TODAY, studioDocumentArb } from './support/studio-arbitrary.mjs';
@@ -476,7 +477,7 @@ const MUSICIAN = {
   tipLabel: 'support-my-music',
   linkLabels: [{ link: SPOTIFY, label: 'listen-spotify' }],
 };
-const without3 = ({ template, tipLabel, linkLabels, ...rest }) => rest;
+const without3 = withoutTemplateFields;
 
 test('the strict schema takes a template with its own labels', () => {
   assert.equal(ok(MUSICIAN), true);

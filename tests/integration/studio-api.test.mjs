@@ -975,6 +975,17 @@ test('a lapsed Pro draft with template fields still saves a text edit', async ()
   const r2 = await json(await save(cookie, r.body.data.rev, fewer));
   assert.equal(r2.status, 200, JSON.stringify(r2.body));
   assert.deepEqual((await stored(profileId)).draft, fewer);
+  // Back to the default wording, then no template at all: removals, so they save (ruling T2-M2).
+  const plain = { ...fewer, tipLabel: null };
+  const r3 = await json(await save(cookie, r2.body.data.rev, plain));
+  assert.equal(r3.status, 200, JSON.stringify(r3.body));
+  const { template, tipLabel, linkLabels, ...noTemplate } = plain;
+  assert.equal(template, 'musician');
+  assert.equal(tipLabel, null);
+  assert.equal(linkLabels.length, 1);
+  const r4 = await json(await save(cookie, r3.body.data.rev, noTemplate));
+  assert.equal(r4.status, 200, JSON.stringify(r4.body));
+  assert.deepEqual((await stored(profileId)).draft, noTemplate);
 });
 
 test('a lapsed template page is served as Classic and keeps the fields', async () => {

@@ -13,6 +13,7 @@ import {
   studioDraftSchema,
   studioKeepHeld,
   studioShown,
+  withoutTemplateFields,
 } from '../dist/index.js';
 import { runs, seed } from './support/pbt.mjs';
 import {
@@ -527,7 +528,7 @@ const music = (extra = {}) =>
     ],
     ...extra,
   });
-const bare = ({ template, tipLabel, linkLabels, ...rest }) => rest;
+const bare = withoutTemplateFields;
 const freeRefusal = (next, held) => studioDraftRefusal(next, held, 'free');
 
 test('Free may keep a held template and its labels unchanged', () => {
@@ -574,7 +575,6 @@ test('Free may not set, swap or change a template or tip label', () => {
       held,
     ],
     ['change the tip label', music({ tipLabel: 'show-some-love' }), held],
-    ['back to the default tip label', music({ tipLabel: null }), held],
     [
       'set a tip label',
       music({ tipLabel: 'show-some-love' }),
@@ -601,6 +601,47 @@ test('Free may not set, swap or change a template or tip label', () => {
       'pro',
     ),
     null,
+  );
+});
+
+// Ruling T2-M2 (fix round 1): removing is not adding. On Free, taking a held template off, or
+// putting the Tip wording back to the template's default, is a removal and saves.
+test('Free may remove a held template or put its Tip wording back to the default', () => {
+  const held = { draft: music(), published: music() };
+  for (const [why, next] of [
+    ['no template, keys gone', bare(music())],
+    ['no template, null', { ...bare(music()), template: null }],
+    ['the default Tip wording (null)', music({ tipLabel: null })],
+    ['the default Tip wording (absent)', music({ tipLabel: undefined })],
+    [
+      'the default Tip wording, fewer row labels',
+      music({ tipLabel: null, linkLabels: [music().linkLabels[1]] }),
+    ],
+  ]) {
+    const clean = JSON.parse(JSON.stringify(next));
+    assert.equal(freeRefusal(clean, held), null, why);
+    assert.equal(studioKeepHeld(clean, held, 'free'), clean, why);
+  }
+  // A held page with no draft row at all still saves without a template.
+  assert.equal(
+    freeRefusal(bare(music()), { draft: null, published: music() }),
+    null,
+  );
+  // Removing is not a back door: another template, or a non-default wording the held versions
+  // lack, is still refused.
+  assert.equal(
+    freeRefusal(
+      music({ template: 'creator', tipLabel: null, linkLabels: [] }),
+      held,
+    ),
+    'STUDIO_PRO_REQUIRED',
+  );
+  assert.equal(
+    freeRefusal(music({ tipLabel: 'show-some-love' }), {
+      draft: music({ tipLabel: null }),
+      published: null,
+    }),
+    'STUDIO_PRO_REQUIRED',
   );
 });
 
