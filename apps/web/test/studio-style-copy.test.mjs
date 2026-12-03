@@ -98,58 +98,60 @@ test('the starter copy is the decided words, names no payment provider and claim
   }
 });
 
-// The templates' words (templates design §7.3, §9, §10; plan Task 7, ruling P-4): every word in
-// TEMPLATE_COPY and every editor word in TEMPLATE_UI, with sample arguments for the sentences.
-// NEW_STYLE_COPY above stays as the C/P plan pinned it.
-test('every TEMPLATE_COPY and TEMPLATE_UI string names no payment provider and claims no approval', () => {
-  const copy = [
-    ...Object.values(TEMPLATE_COPY.name),
-    ...Object.values(TEMPLATE_COPY.describe),
-    ...Object.values(TEMPLATE_COPY.link),
-    ...Object.values(TEMPLATE_COPY.tip).flatMap((t) => [
-      t.line,
-      t.withAmount('₦2,000'),
-    ]),
-    ...Object.values(TEMPLATE_COPY.hint),
-  ];
+// The template editor's and setup's words (templates design §9, §10; plan Tasks 7 and 9; rulings
+// P-4 and T6-c): every TEMPLATE_UI string gets the guards NEW_STYLE_COPY gets (no provider name, no
+// approval claimed, and the provider-name scan reads the file that holds them). They sit in their
+// own test, not in NEW_STYLE_COPY, so the C/P list and its pin stay as they are (P-4). TEMPLATE_COPY
+// is read in full by the template copy test below.
+const templateUi = () => {
   const name = TEMPLATE_COPY.name.musician;
-  const ui = [
-    TEMPLATE_UI.heading,
-    TEMPLATE_UI.none,
-    TEMPLATE_UI.keeps,
-    TEMPLATE_UI.tipHeading,
-    TEMPLATE_UI.rowsHeading,
-    TEMPLATE_UI.ownWords,
-    TEMPLATE_UI.addLink,
-    TEMPLATE_UI.applied(name),
-    TEMPLATE_UI.appliedSaid(name),
-    TEMPLATE_UI.undo,
-    TEMPLATE_UI.dropped(1),
-    TEMPLATE_UI.dropped(2),
-    TEMPLATE_UI.hidden(name, 'Creator'),
-    TEMPLATE_UI.selectName('Spotify'),
-    TEMPLATE_UI.use(TEMPLATE_COPY.link['listen-spotify']),
-    TEMPLATE_UI.addYourLink(TEMPLATE_COPY.link['listen-spotify']),
-    TEMPLATE_UI.changed('Spotify'),
-    TEMPLATE_UI.starter(name),
-    TEMPLATE_UI.confirmTitle(name),
-    TEMPLATE_UI.confirmYes,
-    TEMPLATE_UI.confirmNo,
-    TEMPLATE_UI.setupHeading,
-    TEMPLATE_UI.skip,
-  ];
-  // Every entry of both is read: TEMPLATE_UI's 22 keys, and all five copy groups.
+  const label = TEMPLATE_COPY.link['listen-spotify'];
+  // Sample arguments for each sentence; a word with no arguments is read as it is.
+  const say = {
+    applied: [[name]],
+    appliedSaid: [[name]],
+    dropped: [[1], [2]],
+    hidden: [[name, 'Creator']],
+    selectName: [['Spotify']],
+    use: [[label]],
+    addYourLink: [[label]],
+    changed: [['Spotify']],
+    starter: [[name]],
+    confirmTitle: [[name]],
+  };
+  return Object.entries(TEMPLATE_UI).flatMap(([key, words]) =>
+    typeof words === 'function'
+      ? (say[key] ?? [[]]).map((args) => [`ui ${key}`, words(...args)])
+      : [[`ui ${key}`, words]],
+  );
+};
+
+test('every TEMPLATE_UI string names no payment provider and claims no approval', () => {
+  const words = templateUi();
+  // Every key is read, each sentence with its sample arguments (22 keys; `dropped` twice).
   assert.equal(Object.keys(TEMPLATE_UI).length, 22);
-  assert.equal(copy.length, 6 + 6 + 33 + 13 * 2 + 9);
-  for (const words of [...copy, ...ui]) {
-    assert.equal(typeof words, 'string');
-    assert.doesNotMatch(words, /bachs/i, words);
+  assert.deepEqual(
+    [...new Set(words.map(([where]) => where.slice(3)))],
+    Object.keys(TEMPLATE_UI),
+  );
+  assert.equal(words.length, 23);
+  for (const [where, text] of words) {
+    assert.equal(typeof text, 'string', where);
+    assert.ok(text.trim().length > 0, where);
+    assert.doesNotMatch(text, /bachs/i, where);
     assert.doesNotMatch(
-      words,
+      text,
       /\b(verified|licensed|regulated|approved|certified)\b/i,
-      words,
+      where,
     );
   }
+  // And the provider-name guard reads the file that holds them.
+  const webRoot = fileURLToPath(new URL('..', import.meta.url));
+  const holder = join(webRoot, 'src/app/dashboard/studio/template-model.ts');
+  assert.ok(
+    PROVIDER_GUARD_ROOTS.some((root) => holder.startsWith(`${root}/`)),
+    `${holder} is scanned`,
+  );
 });
 
 // Page templates (spec 2026-11-28-page-templates §7.3; plan Task 6, ruling P-4): every word a
