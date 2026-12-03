@@ -581,15 +581,21 @@ test('asRow lifts a labelled icon-site link into the rows in saved order; the fe
 });
 
 // Ruling S-R3 (owner, 28 Nov: nothing clipped at 320): a Creator or Professional row shows the
-// site's fixed featured words, except four whose words run past the row's one line; those use the
-// short forms of the templates design (2026-11-28-page-templates-design §7.2). The e2e fit test
-// measures every site's row words at 320.
-test("a row reads the site's featured words, or its short row form for four sites", () => {
+// site's fixed featured words, except those whose words run past the row's 152 px; those use the
+// short forms of the templates design (2026-11-28-page-templates-design §7.2) and the owner's
+// option A (3 Dec 2026). The e2e measurement test measures every site's row words.
+test("a row reads the site's featured words, or its short row form for ten sites", () => {
   const short = {
-    whatsapp: 'My WhatsApp channel',
+    whatsapp: 'My WhatsApp',
     twitch: 'Watch live on Twitch',
     instagram: 'Follow on Instagram',
     facebook: 'Follow on Facebook',
+    youtube: 'YouTube',
+    kick: 'Kick',
+    applemusic: 'Apple Music',
+    soundcloud: 'SoundCloud',
+    threads: 'Threads',
+    patreon: 'My Patreon',
   };
   for (const key of SOCIAL_PLATFORM_KEYS)
     assert.equal(

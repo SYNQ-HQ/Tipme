@@ -2451,7 +2451,7 @@ test('Creator splits links: follow sites in the icon row, the rest as rows, the 
   const nav = inside(html, /<nav class="studio-rows"/);
   for (const words of [
     'Follow on Instagram',
-    'Watch me on YouTube',
+    'YouTube',
     'Watch live on Twitch',
     'Visit my website',
     'Listen on Spotify',
@@ -3570,7 +3570,7 @@ test('a labelled row shows its label and glyph, and is named "{label}, {Site}{: 
 test("an unlabelled row's markup is unchanged", () => {
   // The C/P row as built (Creator plan Task 3), pinned as text.
   const CP_ROW =
-    '<li><a class="studio-link" href="https://www.youtube.com/@kemisings" rel="noopener noreferrer nofollow ugc" target="_blank"><span aria-hidden="true" class="link-badge"></span><span class="studio-link__words"><span class="studio-link__title">Watch me on YouTube</span><span class="studio-link__sub" data-truncate="">@kemisings</span></span><svg class="studio-link__chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M9.5 6.5L15 12l-5.5 5.5"></path></svg><span class="sr-only"> (opens in a new tab)</span></a></li>';
+    '<li><a class="studio-link" href="https://www.youtube.com/@kemisings" rel="noopener noreferrer nofollow ugc" target="_blank"><span aria-hidden="true" class="link-badge"></span><span class="studio-link__words"><span class="studio-link__title">YouTube</span><span class="studio-link__sub" data-truncate="">@kemisings</span></span><svg class="studio-link__chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M9.5 6.5L15 12l-5.5 5.5"></path></svg><span class="sr-only"> (opens in a new tab)</span></a></li>';
   const plain = renderToStaticMarkup(
     createElement(StyleLinkRows, { links: [YOUTUBE] }),
   );

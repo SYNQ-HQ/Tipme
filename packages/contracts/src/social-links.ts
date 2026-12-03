@@ -33,7 +33,8 @@ interface PlatformSpec {
   featured: string;
   /**
    * A Creator or Professional row's words where `featured` runs past the row's one line at 320 px
-   * (ruling S-R3; the short forms of the templates design 2026-11-28 §7.2). Fixed per site.
+   * (ruling S-R3; the short forms of the templates design 2026-11-28 §7.2, and the owner's option
+   * A of 3 Dec 2026: every row word at most 152 px). Fixed per site.
    */
   row?: string;
 }
@@ -90,6 +91,7 @@ export const SOCIAL_PLATFORMS = {
     redirect: /^\/redirect(?:\/|$)/,
     handle: /^\/@([A-Za-z0-9._-]{1,60})(?:\/|$)/,
     featured: 'Watch me on YouTube',
+    row: 'YouTube',
   },
   x: {
     label: 'X',
@@ -118,7 +120,7 @@ export const SOCIAL_PLATFORMS = {
     // A channel only: a phone number has its own switch on the page.
     path: /^\/channel\/[A-Za-z0-9]{6,}\/?$/,
     featured: 'Join my WhatsApp channel',
-    row: 'My WhatsApp channel',
+    row: 'My WhatsApp',
   },
   twitch: {
     label: 'Twitch',
@@ -138,6 +140,7 @@ export const SOCIAL_PLATFORMS = {
     hosts: ['kick.com', 'www.kick.com'],
     handle: at('([A-Za-z0-9_-]{1,25})'),
     featured: 'Watch me live on Kick',
+    row: 'Kick',
   },
   audiomack: {
     label: 'Audiomack',
@@ -171,6 +174,7 @@ export const SOCIAL_PLATFORMS = {
     place: 'row',
     hosts: ['music.apple.com'],
     featured: 'Listen on Apple Music',
+    row: 'Apple Music',
   },
   soundcloud: {
     label: 'SoundCloud',
@@ -180,6 +184,7 @@ export const SOCIAL_PLATFORMS = {
     hosts: ['soundcloud.com', 'www.soundcloud.com', 'm.soundcloud.com'],
     handle: at('([a-z0-9_-]{1,60})'),
     featured: 'Listen on SoundCloud',
+    row: 'SoundCloud',
   },
   // ---- Pro ----
   website: {
@@ -221,6 +226,7 @@ export const SOCIAL_PLATFORMS = {
     hosts: ['threads.com', 'www.threads.com', 'threads.net', 'www.threads.net'],
     handle: /^\/@([A-Za-z0-9._]{1,30})\/?$/,
     featured: 'Follow me on Threads',
+    row: 'Threads',
   },
   patreon: {
     label: 'Patreon',
@@ -231,6 +237,7 @@ export const SOCIAL_PLATFORMS = {
     hosts: ['patreon.com', 'www.patreon.com'],
     handle: /^\/(?:c\/)?([A-Za-z0-9_-]{1,64})\/?$/,
     featured: 'Support me on Patreon',
+    row: 'My Patreon',
   },
   selar: {
     label: 'Selar',

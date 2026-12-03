@@ -351,10 +351,10 @@ test('the words are the spec table, word for word', () => {
   );
   assert.equal(TEMPLATE_COPY.link['book-a-call'], 'Book a call');
   assert.equal(TEMPLATE_COPY.link['track-order'], 'Track your order');
-  assert.equal(
-    TEMPLATE_COPY.link['listen-applemusic'],
-    'Listen on Apple Music',
-  );
+  // The owner's option A (3 Dec 2026): the three labels over 152 px, shortened.
+  assert.equal(TEMPLATE_COPY.link['listen-applemusic'], 'Apple Music');
+  assert.equal(TEMPLATE_COPY.link['listen-soundcloud'], 'SoundCloud');
+  assert.equal(TEMPLATE_COPY.link['support-patreon'], 'My Patreon');
   assert.equal(TEMPLATE_COPY.link['contact-support'], 'Contact support');
   assert.equal(
     TEMPLATE_COPY.tip['fuel-my-next-video'].line,
