@@ -33,6 +33,7 @@ The menu only offers what someone can use. The server checks every call whatever
 | `usernames.manage`   | people   | yes       | Reserve and release usernames, and ask to take one back from a page                                                                       |
 | `businesses.manage`  | people   | yes       | Verify, suspend and restore businesses, with a reason (TipMe for businesses, behind `BUSINESS_ENABLED`)                                   |
 | `giving.manage`      | people   | yes       | Verify, suspend and restore Giving organisations, with a reason (TipMe Giving, behind the `giving` switch)                                |
+| `accounts.reset`     | people   | yes       | Reset a person's page so they can start again, once they confirm by email (Owner holds it; the owner grants it to others)                 |
 | `changelog.edit`     | content  | no        | Edit changelog entries and ask for one to be shown to users                                                                               |
 | `changelog.publish`  | content  | yes       | Approve what users read in What’s new                                                                                                     |
 | `pro.price`          | money    | yes       | Change the Pro price for new months, with a reason                                                                                        |

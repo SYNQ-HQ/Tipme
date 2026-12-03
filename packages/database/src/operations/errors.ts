@@ -228,7 +228,21 @@ export type OperationErrorCode =
   | 'CAMPAIGN_PRO_REQUIRED'
   | 'CAMPAIGN_STOPPED'
   | 'CAMPAIGN_HEADLINE_NAME'
-  | 'SUPPORT_TOO_MANY_OPEN';
+  | 'SUPPORT_TOO_MANY_OPEN'
+  // Account reset (plan 2026-11-27, Task 2). The guard's refusals (§5.3), staff resetting their own
+  // page, a bank save that met a confirmed reset, and a reset page not set up again yet (R13). It
+  // also reuses HAS_BALANCE, PAGE_SUSPENDED, EMAIL_VERIFICATION_REQUIRED and PROFILE_NOT_FOUND.
+  | 'PAYMENT_IN_PROGRESS'
+  | 'PAYOUT_IN_PROGRESS'
+  | 'SHARE_IN_PROGRESS'
+  | 'PRO_PAYMENT_IN_PROGRESS'
+  | 'WITHDRAWAL_HOLD'
+  | 'PAYMENT_SETUP_IN_PROGRESS'
+  | 'BANK_CHANGE_IN_PROGRESS'
+  | 'RECOVERY_OPEN'
+  | 'CANNOT_RESET_SELF'
+  | 'ACCOUNT_CHANGED'
+  | 'PAGE_NOT_SET_UP';
 
 /**
  * Expected business outcomes callers map to responses; never carries request values. `detail` is

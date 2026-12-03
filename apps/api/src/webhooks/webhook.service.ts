@@ -29,6 +29,7 @@ import {
   ensurePayoutSetup,
   featureOn,
   findPaymentAccountByReference,
+  isArchivedAccountReference,
   paymentAccountSetupInFlight,
   updatePaymentAccountStatus,
   findBachsAttemptByReference,
@@ -721,7 +722,21 @@ export class WebhookService {
       environment,
       providerAccountReference: event.accountReference,
     });
-    if (!known) return this.unknownBachsAccount(event, environment);
+    if (!known) {
+      // A never-used account a reset archived (spec 2026-11-27 §4.3): the partner may still send
+      // updates for it. They change nothing and are not parked; the log leaves the reference out.
+      if (
+        await isArchivedAccountReference(db, {
+          provider: 'bachs',
+          environment,
+          reference: event.accountReference,
+        })
+      ) {
+        this.logger?.warn({ event: 'payment_account.archived_event' });
+        return 'ignored';
+      }
+      return this.unknownBachsAccount(event, environment);
+    }
     if (!accounts.getRecipientAccount) return this.unmatchedBachs(event);
     // A business's receive-only account: re-read when its owner opens the Money section.
     if (known.profileId === null) return 'ignored';

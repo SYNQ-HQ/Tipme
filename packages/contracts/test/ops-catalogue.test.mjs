@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   OPS_CATALOGUE,
+  OPS_PAGE_LOOKUP_PERMISSIONS,
   OPS_PERMISSIONS,
   OPS_PERMISSION_GROUPS,
   SERIOUS_ACTIONS,
@@ -48,6 +49,41 @@ test('every catalogue entry has a description and group; money and private ones 
   ]) {
     assert.equal(OPS_CATALOGUE[name].sensitive, true, name);
   }
+});
+
+// Account reset (plan 2026-11-27, Task 2; spec §6.3): staff start it from the person's page card, so
+// holding it alone is enough to find a page.
+test('accounts.reset is a sensitive people permission with a page card', () => {
+  assert.deepEqual(OPS_CATALOGUE['accounts.reset'], {
+    description:
+      "Reset a person's page so they can start again, once they confirm by email",
+    group: 'people',
+    sensitive: true,
+  });
+  assert.ok(OPS_PAGE_LOOKUP_PERMISSIONS.includes('accounts.reset'));
+});
+
+// The reset's refusals (Task 2): new codes join the API's list; the reused ones were there already.
+test('the account reset codes are API codes', () => {
+  for (const code of [
+    'PAYMENT_IN_PROGRESS',
+    'PAYOUT_IN_PROGRESS',
+    'SHARE_IN_PROGRESS',
+    'PRO_PAYMENT_IN_PROGRESS',
+    'WITHDRAWAL_HOLD',
+    'PAYMENT_SETUP_IN_PROGRESS',
+    'BANK_CHANGE_IN_PROGRESS',
+    'RECOVERY_OPEN',
+    'CANNOT_RESET_SELF',
+    'ACCOUNT_CHANGED',
+    'PAGE_NOT_SET_UP',
+    'HAS_BALANCE',
+    'PAGE_SUSPENDED',
+    'EMAIL_VERIFICATION_REQUIRED',
+    'PROFILE_NOT_FOUND',
+    'FORBIDDEN',
+  ])
+    assert.ok(apiErrorCodes.includes(code), code);
 });
 
 // Reserving and releasing usernames is staff work on people (username reservation spec, section 4).
@@ -184,8 +220,9 @@ test('changelog.edit is not sensitive; changelog.publish is, and names its serio
     sensitive: true,
   });
   // 24 before; switches.manage (#216) and announcements.send (#213); collect.view and
-  // collect.manage (You collect, Task 15); giving.manage (TipMe Giving, Task 5).
-  assert.equal(OPS_PERMISSIONS.length, 29);
+  // collect.manage (You collect, Task 15); giving.manage (TipMe Giving, Task 5); accounts.reset
+  // (account reset, Task 2).
+  assert.equal(OPS_PERMISSIONS.length, 30);
   assert.ok(SERIOUS_ACTIONS.includes('changelog.publish'));
   assert.equal(
     SERIOUS_ACTION_PERMISSIONS['changelog.publish'],
