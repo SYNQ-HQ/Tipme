@@ -1,5 +1,5 @@
 'use client';
-import { useId, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import {
   STUDIO_STYLES,
   type PhotoAccentFailed,
@@ -22,7 +22,14 @@ import './cards.css';
  *
  * `value` is the template the page shows, null for "No template"; undefined checks nothing (a
  * template hidden on another style: tapping it applies it again).
+ *
+ * `onChange`'s `via` says how the card was chosen (ruling T8-I3, WCAG 3.2.2): 'arrow' when an arrow
+ * key moved the check, as a native radio does (focus stays in the group); 'press' for a pointer
+ * tap, Space or Enter (the section then moves focus to its status line).
  */
+export type TemplateChoiceVia = 'arrow' | 'press';
+const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+
 export function TemplateCards({
   doc,
   plan,
@@ -41,13 +48,16 @@ export function TemplateCards({
   photoAccent: PhotoAccentValues | PhotoAccentFailed | null;
   labelledBy: string;
   value: StudioTemplateId | null | undefined;
-  onChange(id: StudioTemplateId | null): void;
+  onChange(id: StudioTemplateId | null, via: TemplateChoiceVia): void;
   readOnly?: boolean;
   withNone?: boolean;
 }) {
   const id = useId();
   const group = `${id}-template`;
   const style = STUDIO_STYLES[doc.style];
+  // An arrow key moves the check on keydown and the browser fires `change` on the next card; the
+  // key's own keydown marks that change as an arrow's. Any other key or a pointer clears the mark.
+  const arrowed = useRef(false);
   const card = (
     key: string,
     template: StudioTemplateId | null,
@@ -72,8 +82,21 @@ export function TemplateCards({
           aria-labelledby={`${id}-${key}-name`}
           aria-describedby={description ? `${id}-${key}-line` : undefined}
           aria-disabled={readOnly || undefined}
+          onKeyDown={(event) => {
+            arrowed.current = ARROWS.has(event.key);
+            // A native radio ignores Enter; here it chooses the card, as Space does.
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              if (!readOnly && !checked) onChange(template, 'press');
+            }
+          }}
+          onPointerDown={() => {
+            arrowed.current = false;
+          }}
           onChange={() => {
-            if (!readOnly) onChange(template);
+            const via = arrowed.current ? 'arrow' : 'press';
+            arrowed.current = false;
+            if (!readOnly) onChange(template, via);
           }}
         />
         <span className="pst-tcard__art">

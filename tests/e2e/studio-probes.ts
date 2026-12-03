@@ -1,5 +1,5 @@
 import { deflateRawSync } from 'node:zlib';
-import type { Frame, Page } from '@playwright/test';
+import { test, type Frame, type Page } from '@playwright/test';
 
 /**
  * The ES modules the Studio specs use, loaded at run time (Playwright loads specs as CommonJS, so
@@ -364,7 +364,7 @@ export async function contrastProblems(
   // nor does one driven by scrolling (the header over the cover), which ends only on a scroll.
   // In the editor's preview frame (inert, scaled, often off screen) the browser may hold an
   // animation where it is, so there the wait is capped at 3 s.
-  await page.evaluate(
+  const capped = await page.evaluate(
     (cap) =>
       Promise.race([
         Promise.all(
@@ -376,11 +376,19 @@ export async function contrastProblems(
                 a.effect?.getComputedTiming().iterations !== Infinity,
             )
             .map((a) => a.finished.catch(() => null)),
-        ),
-        ...(cap ? [new Promise((done) => setTimeout(done, cap))] : []),
+        ).then(() => false),
+        ...(cap
+          ? [new Promise<boolean>((done) => setTimeout(() => done(true), cap))]
+          : []),
       ]),
     'setViewportSize' in page ? 0 : 3000,
   );
+  // Named in the gate's output when it fires (review T8-M6): contrast is then read mid-animation.
+  if (capped) {
+    const line = `contrast in ${page.url()}: animations still running after the 3 s cap; read as they stood`;
+    console.log(line);
+    test.info().annotations.push({ type: 'frame wait cap', description: line });
+  }
   return page.evaluate((scope) => {
     type Rgba = [number, number, number, number];
     const parse = (c: string): Rgba | null => {
@@ -858,27 +866,35 @@ const forcedEdgeProblems = (page: Page, edges: EdgePart[] = FORCED_EDGES) =>
 
 /** Total layout shift (excluding shifts after input, as CLS) and shift inside the Tip (all). */
 /**
- * `scope` (a surface's, ruling P-15): only shifts that move something inside it count toward CLS,
- * so the editor's own load (the dashboard shell and the site's footer) is not charged to the part
- * under test.
+ * `scope` (a surface's, ruling P-15; T8-I2): a shift counts toward CLS when any of its sources is
+ * inside the scope or contains it (a moving parent carries the surface with it). Shifts elsewhere
+ * on the page (the site's footer) are not charged to the part under test, but `page` keeps the
+ * whole page's figure so the gate can print it.
  */
 const SHIFT_PROBE = (scope: string | null) => {
-  const w = window as unknown as { tmShift?: { cls: number; tip: number } };
+  const w = window as unknown as {
+    tmShift?: { cls: number; page: number; tip: number };
+  };
   if (w.tmShift) return;
-  const shift = { cls: 0, tip: 0 };
+  const shift = { cls: 0, page: 0, tip: 0 };
   w.tmShift = shift;
   const inside = (s: { node?: Node | null }, selector: string) =>
     s.node?.parentElement?.closest(selector) ||
     (s.node instanceof Element && s.node.closest(selector));
+  const holds = (s: { node?: Node | null }, selector: string) => {
+    const el = document.querySelector(selector);
+    return !!el && !!s.node && s.node !== el && s.node.contains(el);
+  };
   new PerformanceObserver((list) => {
     for (const e of list.getEntries() as (PerformanceEntry & {
       value: number;
       hadRecentInput: boolean;
       sources?: { node?: Node | null }[];
     })[]) {
+      if (!e.hadRecentInput) shift.page += e.value;
       if (
         !e.hadRecentInput &&
-        (!scope || e.sources?.some((s) => inside(s, scope)))
+        (!scope || e.sources?.some((s) => inside(s, scope) || holds(s, scope)))
       )
         shift.cls += e.value;
       if (
@@ -895,7 +911,11 @@ const SHIFT_PROBE = (scope: string | null) => {
 const readShift = (page: Page) =>
   page.evaluate(
     () =>
-      (window as unknown as { tmShift: { cls: number; tip: number } }).tmShift,
+      (
+        window as unknown as {
+          tmShift: { cls: number; page: number; tip: number };
+        }
+      ).tmShift,
   );
 
 /**
@@ -1157,10 +1177,11 @@ export async function designTests(
     // Each press is sampled 3 times, each on a fresh load (the Tip's start is held, so a pressed
     // Tip stays busy): the median is held to the budget (ruling T4-e). The layout shift is read
     // on every load before it goes, the worst kept.
-    const shift = { cls: 0, tip: 0 };
+    const shift = { cls: 0, page: 0, tip: 0 };
     const noteShift = async () => {
       const read = await readShift(page);
       shift.cls = Math.max(shift.cls, read.cls);
+      shift.page = Math.max(shift.page, read.page);
       shift.tip = Math.max(shift.tip, read.tip);
     };
     const fresh = async () => {
@@ -1182,9 +1203,18 @@ export async function designTests(
         );
     }
     await noteShift();
+    // A surface's gate holds its own CLS to the budget and prints the whole page's beside it.
+    const pageFigure = surface
+      ? `; page CLS ${shift.page.toFixed(3)} (whole page, at 390)`
+      : '';
+    if (surface) {
+      const line = `designTests ${surface.scope}: CLS ${shift.cls.toFixed(3)} in scope${pageFigure}`;
+      console.log(line);
+      test.info().annotations.push({ type: 'page CLS', description: line });
+    }
     if (shift.cls >= 0.1)
       smoothness.push(
-        `CLS ${shift.cls.toFixed(3)}${surface ? ` in ${surface.scope}` : ''} (budget 0.1)`,
+        `CLS ${shift.cls.toFixed(3)}${surface ? ` in ${surface.scope}${pageFigure}` : ''} (budget 0.1)`,
       );
     if (shift.tip > 0)
       smoothness.push(`the Tip shifts its layout (${shift.tip.toFixed(4)})`);

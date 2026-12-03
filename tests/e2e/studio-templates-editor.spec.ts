@@ -11,6 +11,7 @@ import { API_ORIGIN, WEB_ORIGIN } from './stack';
 import { designTests, interactionLatency } from './studio-probes';
 import { TEMPLATE_COPY } from '../../packages/contracts/src/template-copy';
 import { STUDIO_STYLES } from '../../packages/contracts/src/studio-styles';
+import { STUDIO_TEMPLATE_IDS } from '../../packages/contracts/src/studio-templates';
 import { linkKey } from '../../packages/contracts/src/social-links';
 
 // The Templates section of Page Studio's Style tab (templates design 2026-11-28 §9, §10.1, §13;
@@ -185,7 +186,7 @@ test('applying Musician changes style, accent and mode as one undo step, and lea
   });
 });
 
-test('focus moves to the status line "Musician applied. Undo"', async ({
+test('a tap moves focus to the status line "Musician applied. Undo"; its Undo puts focus back on the card it returns to', async ({
   page,
 }, testInfo) => {
   await proWith(page, testInfo);
@@ -194,10 +195,51 @@ test('focus moves to the status line "Musician applied. Undo"', async ({
   const line = section(page).locator('.pst-tpl__applied');
   await expect(line).toBeFocused();
   await expect(line).toHaveText(`${MUSICIAN} applied. Undo`);
-  // Its Undo takes the template back, and the line goes with it.
+  // Personal over Musician, then the line's Undo: Musician is checked again and has focus
+  // (review T8-I1: not the first card in the group).
+  await templateCard(page, PERSONAL).click();
+  await expect(line).toBeFocused();
+  await expect(line).toHaveText(`${PERSONAL} applied. Undo`);
   await line.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(line).toHaveCount(0);
-  await expect(templateCard(page, 'No template')).toBeChecked();
+  await expect(templateCard(page, MUSICIAN)).toBeChecked();
+  await expect(templateCard(page, MUSICIAN)).toBeFocused();
+});
+
+test('arrow keys apply the next card and keep focus in the group; Space and Enter move it to the status line', async ({
+  page,
+}, testInfo) => {
+  await proWith(page, testInfo);
+  await openEditor(page);
+  // Card order: No template, then STUDIO_TEMPLATE_IDS (ruling T8-I3; WCAG 3.2.2).
+  const names = [
+    'No template',
+    ...STUDIO_TEMPLATE_IDS.map((t) => TEMPLATE_COPY.name[t]),
+  ];
+  const nameAt = (i: number): string => names[i] ?? `card ${i}`;
+  const line = section(page).locator('.pst-tpl__applied');
+  const status = section(page).getByRole('status');
+  await templateCard(page, nameAt(0)).focus();
+  for (const i of [1, 2]) {
+    await page.keyboard.press('ArrowRight');
+    await expect(templateCard(page, nameAt(i))).toBeChecked();
+    await expect(templateCard(page, nameAt(i))).toBeFocused();
+    // The live region still says it.
+    await expect(status).toContainText(`${nameAt(i)} applied.`);
+  }
+  await expect(line).not.toBeFocused();
+  // Space on an unchecked card applies it and moves focus to the line.
+  await templateCard(page, nameAt(4)).focus();
+  await page.keyboard.press('Space');
+  await expect(templateCard(page, nameAt(4))).toBeChecked();
+  await expect(line).toBeFocused();
+  await expect(line).toHaveText(`${nameAt(4)} applied. Undo`);
+  // So does Enter.
+  await templateCard(page, nameAt(5)).focus();
+  await page.keyboard.press('Enter');
+  await expect(templateCard(page, nameAt(5))).toBeChecked();
+  await expect(line).toBeFocused();
+  await expect(line).toHaveText(`${nameAt(5)} applied. Undo`);
 });
 
 test('the starter offer shows only on an empty Pro draft, as "Add the Musician blocks"', async ({

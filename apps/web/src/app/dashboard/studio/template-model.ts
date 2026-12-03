@@ -32,6 +32,9 @@ import {
 } from '@tipme/contracts';
 
 /** The editor's own template words (ruling P-17: here, as `STARTER_TITLE` is in starter-layout). */
+const appliedSaid = (name: string) => `${name} applied.`;
+const UNDO_WORD = 'Undo';
+
 export const TEMPLATE_UI = {
   heading: 'Start from a template',
   none: 'No template',
@@ -40,7 +43,10 @@ export const TEMPLATE_UI = {
   rowsHeading: 'Link rows',
   ownWords: "The site's own words",
   addLink: 'Add link',
-  applied: (name: string) => `${name} applied. Undo`,
+  /** The status line's sentence and its button's word, kept apart so neither is cut from the other. */
+  appliedSaid,
+  undo: UNDO_WORD,
+  applied: (name: string): string => `${appliedSaid(name)} ${UNDO_WORD}`,
   dropped: (n: number) =>
     n === 1
       ? "1 link label goes back to the site's own words."

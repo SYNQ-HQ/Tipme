@@ -509,3 +509,34 @@ test('a Free person previews Musician, then picks Clear: one save, accepted, no 
   for (const field of ['template', 'tipLabel', 'linkLabels'])
     expect(stored, field).not.toHaveProperty(field);
 });
+
+test('a lapsed person with a Creator draft swaps Musician for Personal: a preview, no save (ruling P-3)', async ({
+  page,
+}, testInfo) => {
+  const who = await signUpRecipient(page, testInfo, { live: false });
+  await setPlan(who.handle, 'pro');
+  await saveDraft(page, {
+    style: 'creator',
+    accent: 'rose',
+    mode: 'dark',
+    template: 'musician',
+    tipLabel: null,
+  });
+  await setPlan(who.handle, 'free');
+  await openEditor(page);
+  await expect(templateCard(page, TEMPLATE_COPY.name.musician)).toBeChecked();
+  const seen = countRequests(page);
+  // Same style, another template: the trio the held draft doesn't hold would be taken back.
+  await templateCard(page, TEMPLATE_COPY.name.personal).click();
+  await expect(templateCard(page, TEMPLATE_COPY.name.personal)).toBeChecked();
+  await expect(status(page)).toHaveText(PREVIEWING);
+  await pastTheSavePause(page);
+  expect(seen.saves).toBe(0);
+  const stored = (await savedStudio(page)).draft;
+  expect([stored.style, stored.accent, stored.mode, stored.template]).toEqual([
+    'creator',
+    'rose',
+    'dark',
+    'musician',
+  ]);
+});

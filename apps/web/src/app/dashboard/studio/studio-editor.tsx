@@ -16,6 +16,7 @@ import {
   resolveStudio,
   visibleLinks,
   type MyStudio,
+  type SocialLink,
   type StudioIssue,
   type StudioStyleId,
 } from '@tipme/contracts';
@@ -165,11 +166,13 @@ const lagosToday = () =>
 
 /** A cover framed in Settings (another tab, or before coming back) refreshes the nudge. */
 const PROFILE_CHANGED = ['profile.changed'] as const;
+/** One empty list, so a profile without links doesn't hand the hook a new array each render. */
+const NO_LINKS: readonly SocialLink[] = [];
 
 function StudioEditor({ initial }: { initial: MyStudio }) {
   const id = useId();
   const { profile } = useRecipient();
-  const studio = useStudioDraft(initial, profile.links ?? []);
+  const studio = useStudioDraft(initial, profile.links ?? NO_LINKS);
   useLiveEvents(PROFILE_CHANGED, studio.refreshCoverFraming);
   const wide = useMedia('(min-width: 1024px)');
   const [tab, setTab] = useState<Tab>('style');
@@ -230,7 +233,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
   // The links the page shows, in saved order: the Templates section's rows (§10.1).
   const shownLinks = useMemo(
     () =>
-      visibleLinks(profile.links ?? [], plan, {
+      visibleLinks(profile.links ?? NO_LINKS, plan, {
         adult: profile.adultLinks !== false,
       }),
     [profile.links, profile.adultLinks, plan],

@@ -122,6 +122,8 @@ test('every TEMPLATE_COPY and TEMPLATE_UI string names no payment provider and c
     TEMPLATE_UI.ownWords,
     TEMPLATE_UI.addLink,
     TEMPLATE_UI.applied(name),
+    TEMPLATE_UI.appliedSaid(name),
+    TEMPLATE_UI.undo,
     TEMPLATE_UI.dropped(1),
     TEMPLATE_UI.dropped(2),
     TEMPLATE_UI.hidden(name, 'Creator'),
@@ -134,8 +136,8 @@ test('every TEMPLATE_COPY and TEMPLATE_UI string names no payment provider and c
     TEMPLATE_UI.confirmYes,
     TEMPLATE_UI.confirmNo,
   ];
-  // Every entry of both is read: TEMPLATE_UI's 18 keys, and all five copy groups.
-  assert.equal(Object.keys(TEMPLATE_UI).length, 18);
+  // Every entry of both is read: TEMPLATE_UI's 20 keys, and all five copy groups.
+  assert.equal(Object.keys(TEMPLATE_UI).length, 20);
   assert.equal(copy.length, 6 + 6 + 33 + 13 * 2 + 9);
   for (const words of [...copy, ...ui]) {
     assert.equal(typeof words, 'string');

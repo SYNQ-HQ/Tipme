@@ -10,7 +10,7 @@ import {
   type StudioDocument,
   type StudioTemplateId,
 } from '@tipme/contracts';
-import { TemplateCards } from './template-cards';
+import { TemplateCards, type TemplateChoiceVia } from './template-cards';
 import {
   TEMPLATE_UI,
   hiddenTemplateLine,
@@ -31,13 +31,6 @@ export const ADD_LINK = '/dashboard/settings#links';
 
 /** "Use 'Listen on Spotify'" (named apart: a call to `….use` reads as a React hook to the linter). */
 const suggestionWords = TEMPLATE_UI.use;
-
-/** "Musician applied. Undo" as its sentence and its button's word (TEMPLATE_UI holds the line). */
-function appliedWords(name: string) {
-  const line = TEMPLATE_UI.applied(name);
-  const cut = line.lastIndexOf(' ');
-  return { said: line.slice(0, cut), action: line.slice(cut + 1) };
-}
 
 /**
  * The Templates section (templates design §10.1; plan Task 8), at the top of the Style tab: the
@@ -93,24 +86,40 @@ export function TemplateSection({
   const empty = pickers ? suggestedEmptyRows(draft, links) : [];
   const appliedShown = applied !== null && shown?.id === applied;
 
+  // Set by a tap, Space or Enter; an arrow key leaves focus on the card it moved to (T8-I3).
+  const focusLine = useRef(false);
   const mounted = useRef(onMount);
   useEffect(() => {
     mounted.current?.();
   }, []);
 
-  // §13: after applying, focus moves to the status line, in the commit that draws it.
+  // §13: after a tap, Space or Enter applies a card, focus moves to the status line, in the commit
+  // that draws it. After an arrow key it stays on the card, and the status region still speaks.
   useLayoutEffect(() => {
-    if (appliedShown) statusRef.current?.focus({ preventScroll: true });
+    if (!appliedShown || !focusLine.current) return;
+    focusLine.current = false;
+    statusRef.current?.focus({ preventScroll: true });
   }, [appliedShown, applied]);
+
+  const choose = (
+    template: StudioTemplateId | null,
+    via: TemplateChoiceVia,
+  ) => {
+    focusLine.current = via === 'press' && template !== null;
+    onApply(template);
+  };
 
   const undo = () => {
     onUndo();
-    // The line goes with the step: focus goes back to the chosen card.
-    requestAnimationFrame(() =>
-      groupRef.current
-        ?.querySelector<HTMLInputElement>('input:checked, input')
-        ?.focus({ preventScroll: true }),
-    );
+    // The line goes with the step: focus goes back to the card now checked (a selector list would
+    // return "No template", the first input, whatever is checked), else the first card.
+    requestAnimationFrame(() => {
+      const group = groupRef.current;
+      const card =
+        group?.querySelector<HTMLInputElement>('input:checked') ??
+        group?.querySelector<HTMLInputElement>('input');
+      card?.focus({ preventScroll: true });
+    });
   };
 
   return (
@@ -127,14 +136,14 @@ export function TemplateSection({
           labelledBy={`${id}-head`}
           value={shown ? shown.id : draft.template ? undefined : null}
           readOnly={readOnly}
-          onChange={onApply}
+          onChange={choose}
         />
       </div>
       <p className="pst-note">{TEMPLATE_UI.keeps}</p>
       <div className="pst-tpl__status" role="status">
         {appliedShown && (
           <p ref={statusRef} tabIndex={-1} className="pst-tpl__applied">
-            {appliedWords(TEMPLATE_COPY.name[applied]).said}{' '}
+            {TEMPLATE_UI.appliedSaid(TEMPLATE_COPY.name[applied])}{' '}
             <button
               type="button"
               className="pst-tpl__undo"
@@ -143,7 +152,7 @@ export function TemplateSection({
                 if (!readOnly) undo();
               }}
             >
-              {appliedWords(TEMPLATE_COPY.name[applied]).action}
+              {TEMPLATE_UI.undo}
             </button>
           </p>
         )}

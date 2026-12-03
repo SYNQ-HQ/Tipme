@@ -295,6 +295,9 @@ test('TEMPLATE_UI holds the decided words', () => {
   assert.equal(TEMPLATE_UI.ownWords, "The site's own words");
   assert.equal(TEMPLATE_UI.addLink, 'Add link');
   assert.equal(TEMPLATE_UI.applied('Musician'), 'Musician applied. Undo');
+  // The status line draws its two parts apart (review T8-M1); together they are the line.
+  assert.equal(TEMPLATE_UI.appliedSaid('Musician'), 'Musician applied.');
+  assert.equal(TEMPLATE_UI.undo, 'Undo');
   assert.equal(
     TEMPLATE_UI.hidden('Musician', 'Creator'),
     'Your Musician wording shows when you use Creator.',
