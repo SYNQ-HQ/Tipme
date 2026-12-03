@@ -833,6 +833,20 @@ test('every template page labels its suggested rows; glyph discs keep a CanvasTe
   }
 });
 
+test("the lab's &rows= labels a label named twice once", async ({ page }) => {
+  await openLab(
+    page,
+    LAB('consultant', '&rows=book-a-call,book-a-call,view-services'),
+  );
+  expect(
+    await page
+      .locator('.studio-rows .studio-link[data-label]')
+      .evaluateAll((els) =>
+        els.map((el) => (el as HTMLElement).dataset.label!),
+      ),
+  ).toEqual(['view-services', 'book-a-call']);
+});
+
 test('glyphDiscProblems flags a labelled row that lost its glyph', async ({
   page,
 }) => {

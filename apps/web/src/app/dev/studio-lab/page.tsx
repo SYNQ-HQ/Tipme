@@ -138,7 +138,9 @@ function StyleLab({ one }: { one: (k: string) => string | undefined }) {
   if (templateParam !== undefined && !template) notFound();
   // `&rows=`: the template's page with these rows labelled (templates spec §14.2's one-line check).
   const rowsParam = one('rows');
-  const rows = rowsParam?.split(',') as LinkLabelId[] | undefined;
+  // A label named twice is labelled once, so the page's `linkLabels` stays well-formed.
+  const rows =
+    rowsParam && ([...new Set(rowsParam.split(','))] as LinkLabelId[]);
   if (
     rows &&
     (!template ||

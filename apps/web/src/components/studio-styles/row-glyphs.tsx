@@ -112,7 +112,14 @@ const GLYPH_SHAPES: Record<RowGlyphId, ReactNode> = {
 /** The glyph ids, in the spec's order (§8.3). */
 export const ROW_GLYPH_IDS = Object.keys(GLYPH_SHAPES) as RowGlyphId[];
 
-/** One glyph as inline SVG; drawn inside a labelled row's badge disc (parts.tsx). */
+/**
+ * One glyph as inline SVG, with only its viewBox. It relies on its context: it must sit inside a
+ * labelled row's badge disc (parts.tsx `LabelBadge`), which is `aria-hidden`, on a Creator or
+ * Professional page, whose sheets give it its 16 px size and its currentColor round stroke
+ * (`.studio-link [data-glyph] svg`). Anywhere else it draws at the SVG default size, filled black,
+ * and is exposed to assistive tech. Kept bare for the 2 KB budget (2,031 B of 2,048 for all
+ * eleven on 3 Dec).
+ */
 export function RowGlyph({ glyph }: { glyph: RowGlyphId }) {
   return <svg viewBox="0 0 24 24">{GLYPH_SHAPES[glyph]}</svg>;
 }

@@ -302,11 +302,11 @@
   margin: 0;
 }
 
-/* Narrow phones: below 360 px four chips in the card leave a label less room than "₦10,000", and
-   the board's 156 px of row words couldn't hold "Watch me on YouTube" (158) or "My WhatsApp
-   channel" (161) on one line (ruling S-R3, before the owner's shorter words of 3 Dec): the card's
-   sides are 16, and the row's gap and sides 8 and 10, giving the words 178, room for Linux's wider
-   setting (164 held on a Mac, not in CI). */
+/* Narrow phones: below 360 px four chips in the card leave a label less room than "₦10,000". Before
+   3 Dec the board's 156 px of row words also couldn't hold "Watch me on YouTube" (158) or "My
+   WhatsApp channel" (161) on one line (ruling S-R3), so the card's sides are 16 and the row's gap
+   and sides 8 and 10, giving the words 178. The owner's shorter words (option A, 3 Dec) fit 152
+   px, but the rule stays: the chips still need it, and the C/P look doesn't move. */
 @media (max-width: 359px) {
   .studio[data-style='professional'] .studio-page > .studio-card {
     padding-inline: 16px;
