@@ -1,6 +1,15 @@
-import { sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
+import {
+  issueNotes,
+  issues,
+  paymentAccountArchive,
+  paymentAccounts,
+  payoutDestinations,
+} from '../schema.js';
 import { guarded, OperationError, type OperationErrorCode } from './errors.js';
+import { newId } from './ids.js';
+import { markResolved } from './issues.js';
 import { refuseWhileMoneyIsTheirs } from './page-erase.js';
 
 // Account reset (spec 2026-11-27): staff start it, the person confirms it, and the page starts again.
@@ -138,4 +147,126 @@ export async function refuseWhileResetBlocked(
     END AS code`);
   const code = result.rows[0]?.code;
   if (code) throw new OperationError(code);
+}
+
+/** The note on a closed setup issue (plan R9): no new outcome word, so no new check value. */
+const ARCHIVED_SETUP_NOTE =
+  'Account reset: this account was never used and is archived.';
+
+/**
+ * Spec §4.3 steps 1–3 for every account `used` marks false, in the caller's transaction (after the
+ * profile lock, with `used` read after it): each row is locked, copied to the archive and deleted, so
+ * the unique key frees up and the next setup gets a new id and fresh partner keys. The page's active
+ * bank at that provider is replaced, not deleted (bank-sharing checks still see its hash and name
+ * digest), and the account's open setup issue is closed by the system. Step 4 (the partner-quote
+ * cache) is the caller's, after commit. Nothing references `payment_accounts.id`, and a used account
+ * is never touched.
+ */
+export async function archiveUnusedPaymentSetup(
+  tx: Tx,
+  input: {
+    profileId: string;
+    resetId: string;
+    now: Date;
+    used: Map<string, boolean>;
+  },
+): Promise<{ archivedAccountIds: string[]; replacedDestinationIds: string[] }> {
+  const { profileId, resetId, now } = input;
+  const archivedAccountIds: string[] = [];
+  const replacedDestinationIds: string[] = [];
+  for (const [accountId, used] of input.used) {
+    if (used) continue;
+    const [account] = await tx
+      .select()
+      .from(paymentAccounts)
+      .where(
+        and(
+          eq(paymentAccounts.id, accountId),
+          eq(paymentAccounts.profileId, profileId),
+        ),
+      )
+      .for('update');
+    // `used` was read under the same profile lock, so its rows are still there.
+    if (!account) throw new OperationError('INVALID_INPUT');
+    await tx.insert(paymentAccountArchive).values({
+      id: account.id,
+      profileId,
+      provider: account.provider,
+      environment: account.environment,
+      providerAccountReference: account.providerAccountReference,
+      status: account.status,
+      manualPayoutsAt: account.manualPayoutsAt,
+      createdAt: account.createdAt,
+      archivedAt: now,
+      resetId,
+    });
+    await tx.delete(paymentAccounts).where(eq(paymentAccounts.id, account.id));
+    archivedAccountIds.push(account.id);
+
+    const replaced = await tx
+      .update(payoutDestinations)
+      .set({ replacedAt: now })
+      .where(
+        and(
+          eq(payoutDestinations.profileId, profileId),
+          eq(payoutDestinations.provider, account.provider),
+          isNull(payoutDestinations.replacedAt),
+        ),
+      )
+      .returning({ id: payoutDestinations.id });
+    for (const row of replaced) replacedDestinationIds.push(row.id);
+
+    const [setupIssue] = await tx
+      .select({ id: issues.id })
+      .from(issues)
+      .where(
+        and(
+          eq(issues.dedupeKey, `payment_account_setup.${account.id}`),
+          eq(issues.status, 'open'),
+        ),
+      );
+    if (
+      setupIssue &&
+      (await markResolved(tx, {
+        issueId: setupIssue.id,
+        resolvedBy: 'system',
+        staffUserId: null,
+        reason: ARCHIVED_SETUP_NOTE,
+        now,
+      }))
+    )
+      await tx.insert(issueNotes).values({
+        id: newId(),
+        issueId: setupIssue.id,
+        staffUserId: null,
+        text: ARCHIVED_SETUP_NOTE,
+        createdAt: now,
+      });
+  }
+  return { archivedAccountIds, replacedDestinationIds };
+}
+
+/** Whether a reset archived this partner account (spec §4.3): it is never matched or bound again. */
+export function isArchivedAccountReference(
+  db: Database | Tx,
+  input: {
+    provider: string;
+    environment: 'sandbox' | 'live';
+    reference: string;
+  },
+): Promise<boolean> {
+  return guarded(async () => {
+    const [row] = await db
+      .select({ id: paymentAccountArchive.id })
+      .from(paymentAccountArchive)
+      .where(
+        and(
+          eq(paymentAccountArchive.provider, input.provider),
+          eq(paymentAccountArchive.environment, input.environment),
+          eq(paymentAccountArchive.providerAccountReference, input.reference),
+        ),
+      )
+      .limit(1);
+    return row !== undefined;
+  });
 }
