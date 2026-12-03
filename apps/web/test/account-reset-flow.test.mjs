@@ -4,8 +4,14 @@ import { ACCOUNT_RESET_REFUSALS } from '@tipme/contracts';
 import {
   RESET_LINK_KEY,
   RESET_RETURN_PATH,
+  RESET_COULD_NOT_DECLINE,
+  RESET_COULD_NOT_RESET,
+  RESET_TOO_MANY_TRIES,
   clearResetToken,
   resetViewOf,
+  screenAfterFailedConfirm,
+  screenAfterFailedDecline,
+  screenAfterPreview,
   takeResetToken,
   tokenFromHash,
 } from '../src/lib/account-reset-flow.ts';
@@ -439,4 +445,108 @@ test('the bank forms have words for ACCOUNT_CHANGED', () => {
     bankFormMessage('SOMETHING_ELSE'),
     'We couldn’t reach our payment partner. Please try again in a moment.',
   );
+});
+
+const OPEN = {
+  state: 'open',
+  handle: 'kemi',
+  expiresAt: '2026-12-04T09:00:00.000Z',
+  paymentSetup: 'clear',
+};
+const read = (preview) => ({ ok: true, preview });
+const failed = (status) => ({ ok: false, status });
+
+test('an open preview without a handle is the neutral invalid view, never a bare "@"', () => {
+  const noHandle = { ...OPEN };
+  delete noHandle.handle;
+  for (const answer of [noHandle, { ...OPEN, handle: '' }]) {
+    const view = resetViewOf(answer, true);
+    assert.equal(view.kind, 'invalid');
+    assert.ok(!texts(view).some((text) => /@(?![A-Za-z0-9_])/.test(text)));
+  }
+});
+
+test('the first read of the link: each answer to its screen', () => {
+  assert.deepEqual(screenAfterPreview(read(OPEN)), {
+    step: 'view',
+    view: resetViewOf(OPEN, true),
+  });
+  assert.equal(screenAfterPreview(failed(401)).view.kind, 'sign_in');
+  assert.equal(screenAfterPreview(failed(400)).view.kind, 'invalid');
+  assert.deepEqual(screenAfterPreview(failed(429)), {
+    step: 'unread',
+    limited: true,
+  });
+  for (const status of [0, 500, 503])
+    assert.deepEqual(screenAfterPreview(failed(status)), {
+      step: 'unread',
+      limited: false,
+    });
+});
+
+test('a failed confirm: signed out, a bad link, or read the link again', () => {
+  // Answered before it ran: no need to read the link again.
+  assert.equal(screenAfterFailedConfirm(401).view.kind, 'sign_in');
+  // A 400 is the link itself (M1): the invalid view, never "we couldn't tell".
+  const bad = screenAfterFailedConfirm(400);
+  assert.equal(bad.step, 'view');
+  assert.equal(bad.view.kind, 'invalid');
+  // Anything else: the outcome is unknown until the link is read again.
+  for (const status of [0, 429, 500, 503])
+    assert.equal(screenAfterFailedConfirm(status), 'reread');
+});
+
+test("a failed confirm, after reading the link again: claims nothing it can't prove", () => {
+  // Still open: nothing changed, so say so and offer the choice again.
+  assert.deepEqual(screenAfterFailedConfirm(500, read(OPEN)), {
+    step: 'view',
+    view: resetViewOf(OPEN, true),
+    error: RESET_COULD_NOT_RESET,
+  });
+  assert.equal(
+    screenAfterFailedConfirm(429, read(OPEN)).error,
+    RESET_TOO_MANY_TRIES,
+  );
+  // Open but refused now: the refusal, with no extra error on top.
+  const refused = screenAfterFailedConfirm(
+    0,
+    read({ ...OPEN, refusal: 'HAS_BALANCE' }),
+  );
+  assert.equal(refused.view.kind, 'refused');
+  assert.equal(refused.error, undefined);
+  // A used link reads as invalid, so the reset may have gone through: unknown.
+  assert.deepEqual(screenAfterFailedConfirm(0, read({ state: 'invalid' })), {
+    step: 'unknown',
+  });
+  // Expired or cancelled since: say so.
+  assert.equal(
+    screenAfterFailedConfirm(0, read({ state: 'expired' })).view.kind,
+    'expired',
+  );
+  assert.equal(
+    screenAfterFailedConfirm(0, read({ state: 'cancelled' })).view.kind,
+    'cancelled',
+  );
+  // The second read failing too: signed out, a bad link, or still no answer.
+  assert.equal(screenAfterFailedConfirm(0, failed(401)).view.kind, 'sign_in');
+  assert.equal(screenAfterFailedConfirm(0, failed(400)).view.kind, 'invalid');
+  for (const status of [0, 429, 500])
+    assert.deepEqual(screenAfterFailedConfirm(0, failed(status)), {
+      step: 'unknown',
+    });
+  for (const words of [RESET_COULD_NOT_RESET, RESET_TOO_MANY_TRIES])
+    plainWords(words);
+});
+
+test('a failed decline: signed out, a bad link, or an error beside the choice', () => {
+  assert.equal(screenAfterFailedDecline(401).screen.view.kind, 'sign_in');
+  assert.equal(screenAfterFailedDecline(400).screen.view.kind, 'invalid');
+  assert.deepEqual(screenAfterFailedDecline(429), {
+    error: RESET_TOO_MANY_TRIES,
+  });
+  for (const status of [0, 500])
+    assert.deepEqual(screenAfterFailedDecline(status), {
+      error: RESET_COULD_NOT_DECLINE,
+    });
+  plainWords(RESET_COULD_NOT_DECLINE);
 });

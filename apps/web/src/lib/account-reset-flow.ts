@@ -153,7 +153,9 @@ export function resetViewOf(
       if ('refusal' in answer && answer.refusal)
         return refusedView(answer.refusal);
       const preview = answer as AccountResetPreview;
-      const handle = preview.handle ?? '';
+      // The API always names the page on an open link; an answer without it is not one to act on.
+      if (!preview.handle) return INVALID;
+      const handle = preview.handle;
       return {
         kind: 'open',
         heading: 'Reset your page?',
@@ -201,4 +203,76 @@ export function resetViewOf(
     default:
       return INVALID;
   }
+}
+
+/** What the page shows: checking, a view (with an error beside the choice), or a link it couldn't read. */
+export type ResetScreen =
+  | { step: 'checking' }
+  | { step: 'view'; view: ResetView; error?: string }
+  /** The preview couldn't be read: too many tries, or no answer. */
+  | { step: 'unread'; limited: boolean }
+  /** A confirm whose outcome is unknown, and the link no longer answers "open". */
+  | { step: 'unknown' };
+
+/** A preview read: its answer, or the status it failed with (0 for no answer). */
+export type PreviewRead =
+  { ok: true; preview: AccountResetPreview } | { ok: false; status: number };
+
+export const RESET_TOO_MANY_TRIES =
+  'Too many tries. Please wait a while and try again.';
+export const RESET_COULD_NOT_RESET =
+  'We couldn’t reset your page. Please try again.';
+export const RESET_COULD_NOT_DECLINE = 'We couldn’t do that. Please try again.';
+
+const view = (shown: ResetView, error?: string): ResetScreen =>
+  error === undefined
+    ? { step: 'view', view: shown }
+    : { step: 'view', view: shown, error };
+const SIGN_IN = () => view(resetViewOf(null, false));
+const BAD_LINK = () => view(resetViewOf(null, true));
+
+/** The link read on load, after sign-in or on "Try again". */
+export function screenAfterPreview(read: PreviewRead): ResetScreen {
+  if (read.ok) return view(resetViewOf(read.preview, true));
+  if (read.status === 401) return SIGN_IN();
+  // The token's shape was refused: the same neutral answer as any link that doesn't work.
+  if (read.status === 400) return BAD_LINK();
+  return { step: 'unread', limited: read.status === 429 };
+}
+
+/**
+ * A confirm that didn't answer with a state. Signed out and a bad link are known at once; anything
+ * else needs the link read again (`'reread'`), and then claims nothing it can't prove: a link still
+ * open means nothing changed, but a used link reads as invalid, so the reset may have gone through.
+ */
+export function screenAfterFailedConfirm(
+  status: number,
+  reread?: PreviewRead,
+): ResetScreen | 'reread' {
+  if (status === 401) return SIGN_IN();
+  if (status === 400) return BAD_LINK();
+  if (!reread) return 'reread';
+  if (!reread.ok) {
+    if (reread.status === 401) return SIGN_IN();
+    if (reread.status === 400) return BAD_LINK();
+    return { step: 'unknown' };
+  }
+  if (reread.preview.state === 'invalid') return { step: 'unknown' };
+  const shown = resetViewOf(reread.preview, true);
+  if (shown.kind !== 'open') return view(shown);
+  return view(
+    shown,
+    status === 429 ? RESET_TOO_MANY_TRIES : RESET_COULD_NOT_RESET,
+  );
+}
+
+/** A decline that didn't answer with a state: a new screen, or an error beside the choice. */
+export function screenAfterFailedDecline(
+  status: number,
+): { screen: ResetScreen } | { error: string } {
+  if (status === 401) return { screen: SIGN_IN() };
+  if (status === 400) return { screen: BAD_LINK() };
+  return {
+    error: status === 429 ? RESET_TOO_MANY_TRIES : RESET_COULD_NOT_DECLINE,
+  };
 }

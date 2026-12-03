@@ -10,20 +10,18 @@ import { Button, Skeleton, Slip, StandingWarning } from '@tipme/ui';
 import { AuthStage } from '@/components/account/auth-stage';
 import { EmailCodeForm } from '@/components/account/email-code-form';
 import {
+  RESET_TOO_MANY_TRIES,
   clearResetToken,
   resetViewOf,
+  screenAfterFailedConfirm,
+  screenAfterFailedDecline,
+  screenAfterPreview,
   takeResetToken,
+  type PreviewRead,
+  type ResetScreen,
   type ResetView,
 } from '@/lib/account-reset-flow';
 import { apiFetch } from '@/lib/session-client';
-
-type Screen =
-  | { step: 'checking' }
-  | { step: 'view'; view: ResetView }
-  /** The preview couldn't be read: too many tries, or no answer. */
-  | { step: 'unread'; limited: boolean }
-  /** A confirm whose outcome is unknown, and the link no longer answers "open". */
-  | { step: 'unknown' };
 
 /** States where the link can't be used again: the tab forgets the token. */
 const FINAL = new Set<ResetView['kind']>([
@@ -36,51 +34,41 @@ const FINAL = new Set<ResetView['kind']>([
 
 const TITLE = 'Reset your page?';
 
+/** Reads the link as it is now. Changes nothing on the server. */
+async function readPreview(token: string): Promise<PreviewRead> {
+  const preview = await apiFetch<AccountResetPreview>(
+    '/v1/me/account-reset/preview',
+    { method: 'POST', body: { token } },
+  );
+  return preview.ok
+    ? { ok: true, preview: preview.data }
+    : { ok: false, status: preview.status };
+}
+
 /**
  * The person's reset link (spec 2026-11-27 §5.4, §7.2). The token comes from the fragment only, is
  * taken out of the address bar at once, and goes to the API only in a POST body. Signed out, they
- * sign in right here, so the link survives sign-in, and the preview is read again.
+ * sign in right here, so the link survives sign-in, and the preview is read again. What each answer
+ * shows is decided in `account-reset-flow.ts`, where it is unit-tested.
  */
 export function ResetFlow() {
   const [token, setToken] = useState<string | null>(null);
-  const [screen, setScreen] = useState<Screen>({ step: 'checking' });
+  const [screen, setScreen] = useState<ResetScreen>({ step: 'checking' });
   const [busy, setBusy] = useState<'confirm' | 'decline' | null>(null);
-  const [error, setError] = useState('');
   const first = useRef(true);
 
-  const show = useCallback((view: ResetView) => {
-    if (FINAL.has(view.kind)) clearResetToken();
-    setScreen({ step: 'view', view });
+  const show = useCallback((next: ResetScreen) => {
+    if (next.step === 'view' && FINAL.has(next.view.kind)) clearResetToken();
+    setScreen(next);
   }, []);
 
-  /** Reads the link as it is now. Changes nothing on the server. */
   const look = useCallback(
-    async (
-      resetToken: string | null,
-    ): Promise<AccountResetPreview | 'signed_out' | 'unread' | null> => {
-      setError('');
-      if (!resetToken) {
-        show(resetViewOf(null, true));
-        return null;
-      }
-      const preview = await apiFetch<AccountResetPreview>(
-        '/v1/me/account-reset/preview',
-        { method: 'POST', body: { token: resetToken } },
+    async (resetToken: string | null) => {
+      show(
+        resetToken
+          ? screenAfterPreview(await readPreview(resetToken))
+          : { step: 'view', view: resetViewOf(null, true) },
       );
-      if (preview.ok) {
-        show(resetViewOf(preview.data, true));
-        return preview.data;
-      }
-      if (preview.status === 401) {
-        show(resetViewOf(null, false));
-        return 'signed_out';
-      }
-      if (preview.status === 400) {
-        show(resetViewOf(null, true));
-        return null;
-      }
-      setScreen({ step: 'unread', limited: preview.status === 429 });
-      return 'unread';
     },
     [show],
   );
@@ -114,54 +102,42 @@ export function ResetFlow() {
   const confirm = async () => {
     if (!token || busy) return;
     setBusy('confirm');
-    setError('');
     const result = await apiFetch<AccountResetConfirmResult>(
       '/v1/me/account-reset/confirm',
       { method: 'POST', body: { token } },
     );
     if (result.ok) {
       setBusy(null);
-      show(resetViewOf(result.data, true));
+      show({ step: 'view', view: resetViewOf(result.data, true) });
       return;
     }
-    if (result.status === 401) {
-      setBusy(null);
-      show(resetViewOf(null, false));
-      return;
-    }
-    // Refused before it ran (rate limit) or no answer: read the link again to see where it stands.
-    const now = await look(token);
+    const known = screenAfterFailedConfirm(result.status);
+    const next =
+      known === 'reread'
+        ? screenAfterFailedConfirm(result.status, await readPreview(token))
+        : known;
     setBusy(null);
-    if (now === 'signed_out') return;
-    if (typeof now === 'object' && now?.state === 'open') {
-      setError(
-        result.status === 429
-          ? 'Too many tries. Please wait a while and try again.'
-          : 'We couldn’t reset your page. Please try again.',
-      );
-      return;
-    }
-    // A used link reads as invalid, so the reset may have gone through: claim nothing.
-    if (now === 'unread' || now === null || now.state === 'invalid')
-      setScreen({ step: 'unknown' });
+    // Only the second call ever answers 'reread'; this keeps the types honest.
+    if (next !== 'reread') show(next);
   };
 
   const decline = async () => {
     if (!token || busy) return;
     setBusy('decline');
-    setError('');
     const result = await apiFetch<AccountResetDeclineResult>(
       '/v1/me/account-reset/decline',
       { method: 'POST', body: { token } },
     );
     setBusy(null);
-    if (result.ok) show(resetViewOf(result.data, true));
-    else if (result.status === 401) show(resetViewOf(null, false));
+    if (result.ok) {
+      show({ step: 'view', view: resetViewOf(result.data, true) });
+      return;
+    }
+    const failed = screenAfterFailedDecline(result.status);
+    if ('screen' in failed) show(failed.screen);
     else
-      setError(
-        result.status === 429
-          ? 'Too many tries. Please wait a while and try again.'
-          : 'We couldn’t do that. Please try again.',
+      setScreen((current) =>
+        current.step === 'view' ? { ...current, error: failed.error } : current,
       );
   };
 
@@ -186,7 +162,7 @@ export function ResetFlow() {
         title={TITLE}
         lede={
           screen.limited
-            ? 'Too many tries. Please wait a while and try again.'
+            ? RESET_TOO_MANY_TRIES
             : 'We couldn’t check your link. Please try again.'
         }
       >
@@ -249,9 +225,9 @@ export function ResetFlow() {
             <StandingWarning title={view.alarm.title}>
               {view.alarm.text}
             </StandingWarning>
-            {error && (
+            {screen.error && (
               <Slip dense tone="error" title="Nothing changed">
-                {error}
+                {screen.error}
               </Slip>
             )}
             <div className="reset-choice__actions">
@@ -288,12 +264,7 @@ export function ResetFlow() {
           </div>
         </AuthStage>
       );
-    case 'refused':
-      return (
-        <AuthStage title={view.heading} lede={view.text}>
-          {toDashboard}
-        </AuthStage>
-      );
+    // Refused, expired, cancelled, declined and invalid: the words, and the way back.
     default:
       return (
         <AuthStage title={view.heading} lede={view.text}>
