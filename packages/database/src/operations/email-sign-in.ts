@@ -22,6 +22,7 @@ import {
   staff,
   users,
 } from '../schema.js';
+import { cancelResetsOnEmailChange } from './account-reset.js';
 import { recordAudit } from './audit.js';
 import {
   emailChangedAtFor,
@@ -436,6 +437,13 @@ export function changeEmail(
             : {}),
         })
         .where(eq(users.id, input.userId));
+      // A real change of address ends the open reset: its link went to the old one (spec §5.8).
+      await cancelResetsOnEmailChange(tx, {
+        userId: input.userId,
+        from: me?.email ?? null,
+        to: email,
+        now,
+      });
       if (me?.email && me.verifiedAt && me.email !== email)
         await enqueueMail(tx, sealing, {
           type: 'email_changed_notice',
@@ -556,6 +564,12 @@ export function setAccountEmail(
           emailChangedAt: emailChangedAtFor(email, now),
         })
         .where(eq(users.id, page.userId));
+      await cancelResetsOnEmailChange(tx, {
+        userId: page.userId,
+        from: before?.email ?? null,
+        to: email,
+        now,
+      });
       if (isStaff) await voidEnrolments(tx, page.userId, now);
       const tell =
         input.sealing && before?.email && before.verifiedAt

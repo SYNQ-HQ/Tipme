@@ -67,6 +67,10 @@ import {
   supportRequests,
   users,
 } from '../schema.js';
+import {
+  cancelResetsOnDeletion,
+  cancelResetsOnSuspension,
+} from './account-reset.js';
 import { recordAudit } from './audit.js';
 import { isOpenReleaseRun } from './release-runs.js';
 import { endBusinessRolesForDeletion } from './business-members.js';
@@ -1093,6 +1097,9 @@ export function deleteAccount(
         .from(profiles)
         .where(eq(profiles.userId, input.userId))
         .for('update');
+      // With the other pending links: an open account reset ends here, after the page lock and
+      // before anything else (spec §5.6, §5.8).
+      await cancelResetsOnDeletion(tx, { userId: input.userId, now });
       if (input.rehearsalCleanup && !row?.rehearsalRunId)
         throw new OperationError('INVALID_INPUT');
       // TipMe for businesses (M13): refused while the person is a verified business's only owner;
@@ -1280,6 +1287,13 @@ export function setPageSuspension(
         )
         .returning({ handle: profiles.handle });
       if (!row) throw new OperationError('PROFILE_NOT_FOUND');
+      // A paused page is under review: an open account reset would wipe it (spec §5.8). Holding the
+      // profile lock, so this waits for a confirm holding the reset row (§5.6).
+      if (input.suspend)
+        await cancelResetsOnSuspension(tx, {
+          profileId: input.profileId,
+          now: new Date(),
+        });
       await recordAudit(tx, {
         staffUserId: input.staffUserId,
         action: input.suspend ? 'page.suspended' : 'page.unsuspended',

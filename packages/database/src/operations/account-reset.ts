@@ -32,7 +32,13 @@ import { markResolved } from './issues.js';
 import type { MailSealing } from './mail-queue.js';
 import { erasePageContent, refuseWhileMoneyIsTheirs } from './page-erase.js';
 import { removeObjects } from './page-images.js';
-import { checkedReason, readStaffAccess, withAuditChange } from './staff.js';
+import {
+  checkedReason,
+  readStaffAccess,
+  readStaffAccessOf,
+  withAuditChange,
+} from './staff.js';
+import type { StaffAccessTrigger } from './username-handovers.js';
 
 // Account reset (spec 2026-11-27): staff start it, the person confirms it, and the page starts again.
 
@@ -576,6 +582,189 @@ export function cancelAccountReset(
       });
     });
   });
+}
+
+/** Why the system cancels an open reset (spec §5.8): each has its reason, in the row and the audit. */
+export type AccountResetCancelTrigger =
+  'staff_access' | 'email_changed' | 'account_deleted' | 'page_suspended';
+
+const SYSTEM_CANCEL_REASONS: Record<AccountResetCancelTrigger, string> = {
+  staff_access: 'Staff access changed',
+  email_changed: "The account's email changed",
+  account_deleted: 'The account was deleted',
+  page_suspended: 'The page was paused',
+};
+
+/** Open: neither confirmed nor cancelled, and not lapsed (a lapsed link can't be used anyway). */
+const openAt = (now: Date) => and(unfinished, gt(accountResets.expiresAt, now));
+
+/**
+ * Cancels one locked open reset by the system: `cancelled_by` null, audited as
+ * `account_reset.cancelled` with no staff member. The update repeats the open condition, so a reset
+ * confirmed meanwhile is left alone and not audited. Answers whether it cancelled.
+ */
+async function cancelBySystem(
+  tx: Tx,
+  reset: { id: string; profileId: string },
+  input: { reason: string; now: Date; change: Record<string, unknown> },
+): Promise<boolean> {
+  const [cancelled] = await tx
+    .update(accountResets)
+    .set({
+      cancelledAt: input.now,
+      cancelledBy: null,
+      cancelReason: input.reason,
+    })
+    .where(and(eq(accountResets.id, reset.id), unfinished))
+    .returning({ id: accountResets.id });
+  if (!cancelled) return false;
+  await recordAudit(tx, {
+    staffUserId: null,
+    action: 'account_reset.cancelled',
+    permission: PERMISSION,
+    subjectType: 'profile',
+    subjectId: reset.profileId,
+    reason: withAuditChange(input.reason, {
+      resetId: reset.id,
+      ...input.change,
+    }),
+    now: input.now,
+  });
+  return true;
+}
+
+/**
+ * Cancels the open reset(s) of a profile or user, by the system: cancelled_by null, audited
+ * account_reset.cancelled with no staff member and { trigger }. skipLocked for callers not holding
+ * the profile lock (R12): a row a confirm holds is skipped, and the confirm re-checks under its own
+ * locks. Callers holding the profile lock (deletion, suspension) wait for the row, in §5.6's order.
+ */
+export async function cancelOpenResets(
+  tx: Tx,
+  input: {
+    profileId?: string;
+    userId?: string;
+    reason: string;
+    trigger: AccountResetCancelTrigger;
+    skipLocked: boolean;
+    now: Date;
+  },
+): Promise<number> {
+  if (!input.profileId && !input.userId) return 0;
+  const open = await tx
+    .select({ id: accountResets.id, profileId: accountResets.profileId })
+    .from(accountResets)
+    .where(
+      and(
+        input.profileId
+          ? eq(accountResets.profileId, input.profileId)
+          : undefined,
+        input.userId ? eq(accountResets.userId, input.userId) : undefined,
+        openAt(input.now),
+      ),
+    )
+    .for('update', input.skipLocked ? { skipLocked: true } : undefined);
+  let cancelled = 0;
+  for (const reset of open)
+    if (
+      await cancelBySystem(tx, reset, {
+        reason: input.reason,
+        now: input.now,
+        change: { trigger: input.trigger },
+      })
+    )
+      cancelled += 1;
+  return cancelled;
+}
+
+/**
+ * The automatic cancels' callers, each with its reason (spec §5.8). Email changes don't hold the
+ * profile lock, so they skip a row a confirm holds (R12); deletion and suspension hold it, so they
+ * wait for the row.
+ */
+export const cancelResetsOnEmailChange = (
+  tx: Tx,
+  input: { userId: string; from: string | null; to: string; now: Date },
+): Promise<number> =>
+  // Only a real change: the same address in another case or spacing moves nothing.
+  normaliseEmail(input.from ?? '') === normaliseEmail(input.to)
+    ? Promise.resolve(0)
+    : cancelOpenResets(tx, {
+        userId: input.userId,
+        reason: SYSTEM_CANCEL_REASONS.email_changed,
+        trigger: 'email_changed',
+        skipLocked: true,
+        now: input.now,
+      });
+
+/** Deletion, right after it locks the profile. */
+export const cancelResetsOnDeletion = (
+  tx: Tx,
+  input: { userId: string; now: Date },
+): Promise<number> =>
+  cancelOpenResets(tx, {
+    userId: input.userId,
+    reason: SYSTEM_CANCEL_REASONS.account_deleted,
+    trigger: 'account_deleted',
+    skipLocked: false,
+    now: input.now,
+  });
+
+/** Pausing a page, holding its profile lock. */
+export const cancelResetsOnSuspension = (
+  tx: Tx,
+  input: { profileId: string; now: Date },
+): Promise<number> =>
+  cancelOpenResets(tx, {
+    profileId: input.profileId,
+    reason: SYSTEM_CANCEL_REASONS.page_suspended,
+    trigger: 'page_suspended',
+    skipLocked: false,
+    now: input.now,
+  });
+
+/**
+ * As endLinksOfStaffWithoutAccess: open resets whose requester no longer holds accounts.reset,
+ * after a staff change, in its transaction (spec §5.6). The staff change holds the staff-admin lock
+ * and must not wait on profile locks, so rows are locked with skipLocked and the update repeats the
+ * open condition. A skipped row is one a confirm holds; the confirm checks the requester's access
+ * under its own locks (R6), so it can't slip through.
+ */
+export async function endResetsOfStaffWithoutAccess(
+  tx: Tx,
+  input: { actorId: string; trigger: StaffAccessTrigger; now: Date },
+): Promise<number> {
+  const open = await tx
+    .select({
+      id: accountResets.id,
+      profileId: accountResets.profileId,
+      requestedBy: accountResets.requestedBy,
+    })
+    .from(accountResets)
+    .where(openAt(input.now))
+    .for('update', { skipLocked: true });
+  if (open.length === 0) return 0;
+  const access = await readStaffAccessOf(tx, [
+    ...new Set(open.map((reset) => reset.requestedBy)),
+  ]);
+  let ended = 0;
+  for (const reset of open) {
+    if (access.get(reset.requestedBy)?.permissions.has(PERMISSION)) continue;
+    if (
+      await cancelBySystem(tx, reset, {
+        reason: SYSTEM_CANCEL_REASONS.staff_access,
+        now: input.now,
+        change: {
+          trigger: 'staff_access',
+          staffChange: input.trigger,
+          requestedBy: reset.requestedBy,
+          triggeredBy: input.actorId,
+        },
+      })
+    )
+      ended += 1;
+  }
+  return ended;
 }
 
 const isRefusal = (code: string | null): code is AccountResetRefusal =>
