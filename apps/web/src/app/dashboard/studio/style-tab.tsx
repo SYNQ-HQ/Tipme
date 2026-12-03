@@ -12,7 +12,6 @@ import type {
 import { AccentSwatches } from './accent-swatches';
 import { ICONS, ProPill, Segmented } from './segmented';
 import { StarterCard, useDoublePressGuard } from './starter-card';
-import type { StarterStyle } from './starter-layout';
 import { StyleCards } from './style-cards';
 import {
   FRAMING_NUDGE,
@@ -30,9 +29,13 @@ import {
   withStyle,
 } from './style-tab-model';
 
-/** The starter offer's style and what its two buttons do (the editor holds "No thanks"). */
+/**
+ * The starter offer's words (`starterOffer`: the style's, or the shown template's "Add the
+ * Musician blocks" and its count) and what its two buttons do (the editor holds "No thanks").
+ */
 export interface Starter {
-  style: StarterStyle;
+  title: string;
+  count: number;
   onStart(): void;
   onDismiss(): void;
 }
@@ -64,6 +67,7 @@ export function StyleTab({
   onCoverChoice,
   coverFraming = null,
   starter,
+  templates,
 }: {
   draft: StudioDocument;
   plan: 'free' | 'pro';
@@ -87,6 +91,8 @@ export function StyleTab({
   coverFraming?: 'framed' | 'automatic' | null;
   /** "Start with this layout", when the editor offers it (addendum §7.6). */
   starter?: Starter | null;
+  /** The Templates section (templates design §10.1), at the top of the tab, under the preview. */
+  templates?: ReactNode;
 }) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -104,6 +110,7 @@ export function StyleTab({
   return (
     <div ref={root} className="pst-style" onClickCapture={guard.onClickCapture}>
       {preview}
+      {templates}
       <section className="pst-section" aria-labelledby={cardsId}>
         <div className="pst-section__head">
           <h2 id={cardsId}>Style</h2>
@@ -120,7 +127,8 @@ export function StyleTab({
         />
         {starter && (
           <StarterCard
-            style={starter.style}
+            title={starter.title}
+            count={starter.count}
             onStart={() => {
               guard.arm();
               backToCards();

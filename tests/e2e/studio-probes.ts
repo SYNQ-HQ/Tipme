@@ -1,5 +1,5 @@
 import { deflateRawSync } from 'node:zlib';
-import type { Page } from '@playwright/test';
+import type { Frame, Page } from '@playwright/test';
 
 /**
  * The ES modules the Studio specs use, loaded at run time (Playwright loads specs as CommonJS, so
@@ -351,26 +351,35 @@ export async function geometryProblems(
  * first opaque background behind it (inside `.studio-scrim`, the scrim over a white photo, its
  * worst case), at 4.5:1, or 3:1 for large text (≥24px, or ≥18.66px and bold). Over a gradient
  * (Creator's Tip), against each colour stop, the worst deciding; over a photo, not measured.
+ * `page` may be a frame (the editor's preview, ruling P-15): its layout is the page's to settle.
  */
 export async function contrastProblems(
-  page: Page,
+  page: Page | Frame,
   scope = '.studio',
 ): Promise<string[]> {
-  await settled(page);
+  if ('setViewportSize' in page) await settled(page);
+  else await settled(page.page());
   // A thumb sliding (220 ms) or fading would be measured mid-way: wait for every animation
   // that ends. An endless one (a pulse, a nudge) never finishes, so waiting on it would hang;
   // nor does one driven by scrolling (the header over the cover), which ends only on a scroll.
-  await page.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        .filter(
-          (a) =>
-            a.timeline instanceof DocumentTimeline &&
-            a.effect?.getComputedTiming().iterations !== Infinity,
-        )
-        .map((a) => a.finished.catch(() => null)),
-    ),
+  // In the editor's preview frame (inert, scaled, often off screen) the browser may hold an
+  // animation where it is, so there the wait is capped at 3 s.
+  await page.evaluate(
+    (cap) =>
+      Promise.race([
+        Promise.all(
+          document
+            .getAnimations()
+            .filter(
+              (a) =>
+                a.timeline instanceof DocumentTimeline &&
+                a.effect?.getComputedTiming().iterations !== Infinity,
+            )
+            .map((a) => a.finished.catch(() => null)),
+        ),
+        ...(cap ? [new Promise((done) => setTimeout(done, cap))] : []),
+      ]),
+    'setViewportSize' in page ? 0 : 3000,
   );
   return page.evaluate((scope) => {
     type Rgba = [number, number, number, number];
@@ -688,8 +697,11 @@ async function oneInteraction(
  * (reduced motion sets every transition to 0.01 ms). `translate`, `scale` and `rotate` are
  * transforms; `visibility` is a step, not motion (the sticky bar shows with it, as C/P's test allows).
  */
-export async function animatedProperties(page: Page): Promise<string[]> {
-  const scope = await rootOf(page);
+export async function animatedProperties(
+  page: Page,
+  root?: string,
+): Promise<string[]> {
+  const scope = root ?? (await rootOf(page));
   return page.evaluate((scope) => {
     const allowed = [
       'transform',
@@ -773,23 +785,25 @@ const overflowProblems = (page: Page, scope: string) =>
     return out;
   }, scope);
 
-/** Targets under 44 × 44: icons, rows, "Powered by tipme", the amount chips and the Tip. */
-const smallTargets = (page: Page) =>
-  page.evaluate(() =>
-    [
-      ...document.querySelectorAll(
-        '.studio-icon, .studio-link, .studio-powered, .studio-tip .tm-amount-choice > span, .studio-tip .composer-submit',
-      ),
-    ]
-      .map((el) => {
-        const r = el.getBoundingClientRect();
-        return { el, w: r.width, h: r.height };
-      })
-      .filter((r) => r.w > 0 && (r.w < 44 || r.h < 44))
-      .map(
-        (r) =>
-          `${r.el.classList[0] ?? r.el.tagName} is ${Math.round(r.w)}×${Math.round(r.h)}, under 44×44`,
-      ),
+/** A tip page's targets: icons, rows, "Powered by tipme", the amount chips and the Tip. */
+const STUDIO_TARGETS =
+  '.studio-icon, .studio-link, .studio-powered, .studio-tip .tm-amount-choice > span, .studio-tip .composer-submit';
+
+/** Targets under 44 × 44 among `selector`'s (a tip page's, by default). */
+const smallTargets = (page: Page, selector = STUDIO_TARGETS) =>
+  page.evaluate(
+    (selector) =>
+      [...document.querySelectorAll(selector)]
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          return { el, w: r.width, h: r.height };
+        })
+        .filter((r) => r.w > 0 && (r.w < 44 || r.h < 44))
+        .map(
+          (r) =>
+            `${r.el.classList[0] ?? r.el.tagName} is ${Math.round(r.w)}×${Math.round(r.h)}, under 44×44`,
+        ),
+    selector,
   );
 
 /**
@@ -797,13 +811,14 @@ const smallTargets = (page: Page) =>
  * ([data-glyph]) each keep a drawn edge: a border or outline at least 1 px wide, in a colour that
  * differs from the background it is drawn on.
  */
-const FORCED_EDGES: [string, string][] = [
+type EdgePart = [name: string, selector: string, required?: boolean];
+const FORCED_EDGES: EdgePart[] = [
   ['Tip', '.studio-tip .composer-submit'],
   ['row', '.studio-link'],
   ['chip', '.studio-tip .tm-amount-choice > span'],
   ['glyph disc', '[data-glyph]'],
 ];
-const forcedEdgeProblems = (page: Page) =>
+const forcedEdgeProblems = (page: Page, edges: EdgePart[] = FORCED_EDGES) =>
   page.evaluate((parts) => {
     const out: string[] = [];
     const probe = document.createElement('span');
@@ -812,12 +827,13 @@ const forcedEdgeProblems = (page: Page) =>
     const canvas = getComputedStyle(probe).backgroundColor;
     probe.remove();
     const clear = (c: string) => /^transparent$|^rgba\(.*,\s*0\)$/.test(c);
-    for (const [name, selector] of parts) {
+    for (const [name, selector, required] of parts) {
       const els = [...document.querySelectorAll(selector)].filter(
         (el) => el.getBoundingClientRect().width > 0,
       );
-      // The Tip and the chips are on every template page; rows and glyph discs may not be.
-      if (els.length === 0 && (name === 'Tip' || name === 'chip'))
+      // The Tip and the chips are on every template page; rows and glyph discs may not be. A
+      // surface's parts say whether they must be there.
+      if (els.length === 0 && (required ?? (name === 'Tip' || name === 'chip')))
         out.push(`no ${name} on the page`);
       for (const el of els) {
         const cs = getComputedStyle(el);
@@ -838,21 +854,33 @@ const forcedEdgeProblems = (page: Page) =>
       }
     }
     return out;
-  }, FORCED_EDGES);
+  }, edges);
 
 /** Total layout shift (excluding shifts after input, as CLS) and shift inside the Tip (all). */
-const SHIFT_PROBE = () => {
+/**
+ * `scope` (a surface's, ruling P-15): only shifts that move something inside it count toward CLS,
+ * so the editor's own load (the dashboard shell and the site's footer) is not charged to the part
+ * under test.
+ */
+const SHIFT_PROBE = (scope: string | null) => {
   const w = window as unknown as { tmShift?: { cls: number; tip: number } };
   if (w.tmShift) return;
   const shift = { cls: 0, tip: 0 };
   w.tmShift = shift;
+  const inside = (s: { node?: Node | null }, selector: string) =>
+    s.node?.parentElement?.closest(selector) ||
+    (s.node instanceof Element && s.node.closest(selector));
   new PerformanceObserver((list) => {
     for (const e of list.getEntries() as (PerformanceEntry & {
       value: number;
       hadRecentInput: boolean;
       sources?: { node?: Node | null }[];
     })[]) {
-      if (!e.hadRecentInput) shift.cls += e.value;
+      if (
+        !e.hadRecentInput &&
+        (!scope || e.sources?.some((s) => inside(s, scope)))
+      )
+        shift.cls += e.value;
       if (
         e.sources?.some(
           (s) =>
@@ -971,6 +999,19 @@ export async function designTests(
   opts: {
     widths?: number[];
     actions?: ((page: Page) => Promise<void>)[];
+    /**
+     * A page that isn't a tip page (the editor, setup; ruling P-15): the four tests run on `scope`
+     * (what the task changed) in place of the page's root, the chip and Tip presses and the 195
+     * Tip check are left out (there is no Tip), `targets` must be 44 × 44 and `forced` keep an
+     * edge under forced colours, contrast is read in the chrome and inside `frame` (the live
+     * preview's page), and CLS counts the shifts that move something inside `scope`.
+     */
+    surface?: {
+      scope: string;
+      targets: string;
+      forced: EdgePart[];
+      frame?: string;
+    };
   } = {},
 ): Promise<{
   contrast: string[];
@@ -984,7 +1025,17 @@ export async function designTests(
   const fluidity: string[] = [];
   const at = (where: string, problems: string[]) =>
     problems.map((p) => `${where}: ${p}`);
-  await page.addInitScript(SHIFT_PROBE);
+  const surface = opts.surface;
+  const open = surface
+    ? async (page: Page, url: string) => {
+        await page.goto(url);
+        await page.locator(surface.scope).first().waitFor();
+        await page.evaluate(() => document.fonts.ready);
+      }
+    : openPage;
+  const rootFor = async (page: Page) =>
+    surface ? surface.scope : rootOf(page);
+  await page.addInitScript(SHIFT_PROBE, surface?.scope ?? null);
   const reset = () =>
     page.emulateMedia({
       colorScheme: 'light',
@@ -996,26 +1047,55 @@ export async function designTests(
   await page.setViewportSize({ width: 390, height: 844 });
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme });
-    await openPage(page, url);
-    const scope = await rootOf(page);
+    await open(page, url);
+    const scope = await rootFor(page);
     contrast.push(...at(scheme, await contrastProblems(page, scope)));
+    if (surface?.frame) {
+      const frame = await (
+        await page.locator(surface.frame).first().elementHandle()
+      )?.contentFrame();
+      if (!frame) contrast.push(`${scheme}: no ${surface.frame} on the page`);
+      else {
+        await frame.locator('.studio, .profile-page').first().waitFor();
+        await frame.evaluate(() => document.fonts.ready);
+        contrast.push(
+          ...at(
+            `${scheme} preview`,
+            await contrastProblems(
+              frame,
+              (await frame.locator('.studio').count()) > 0
+                ? '.studio'
+                : '.profile-page',
+            ),
+          ),
+        );
+      }
+    }
   }
   await reset();
 
   // Visibility: geometry and targets at 320, 390 and 430.
-  await openPage(page, url);
-  const scope = await rootOf(page);
+  await open(page, url);
+  const scope = await rootFor(page);
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
     visibility.push(
       ...at(`${width}`, await geometryProblems(page, scope)),
-      ...at(`${width}`, await smallTargets(page)),
+      ...at(
+        `${width}`,
+        await smallTargets(page, surface?.targets ?? STUDIO_TARGETS),
+      ),
     );
   }
   // Forced colours.
   await page.emulateMedia({ forcedColors: 'active' });
-  await openPage(page, url);
-  visibility.push(...at('forced colours', await forcedEdgeProblems(page)));
+  await open(page, url);
+  visibility.push(
+    ...at(
+      'forced colours',
+      await forcedEdgeProblems(page, surface?.forced ?? FORCED_EDGES),
+    ),
+  );
   await reset();
   // 200% zoom: a 1280 screen at 640 CSS px, device scale 2; and the C/P 195 px page.
   await page.setViewportSize({ width: 640, height: 400 });
@@ -1027,7 +1107,7 @@ export async function designTests(
       deviceScaleFactor: 2,
       mobile: false,
     });
-    await openPage(page, url);
+    await open(page, url);
     visibility.push(
       ...at('200% zoom', await overflowProblems(page, scope)),
       ...at('200% zoom', await geometryProblems(page, scope)),
@@ -1036,22 +1116,25 @@ export async function designTests(
     await cdp.send('Emulation.clearDeviceMetricsOverride');
     await cdp.detach();
   }
-  await page.setViewportSize({ width: 195, height: 422 });
-  await openPage(page, url);
-  visibility.push(
-    ...at('195', await geometryProblems(page, scope)),
-    ...at('195', await tipClipProblems(page)),
-  );
+  // The C/P 195 px Tip check: a tip page's (ruling P-12).
+  if (!surface) {
+    await page.setViewportSize({ width: 195, height: 422 });
+    await openPage(page, url);
+    visibility.push(
+      ...at('195', await geometryProblems(page, scope)),
+      ...at('195', await tipClipProblems(page)),
+    );
+  }
 
   // Smoothness, with motion allowed and the CPU throttled.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.setViewportSize({ width: 390, height: 844 });
   await throttled(page, async () => {
-    await openPage(page, url);
+    await open(page, url);
     await stillPage(page);
   });
   smoothness.push(
-    ...(await animatedProperties(page)).map((p) => `animates ${p}`),
+    ...(await animatedProperties(page, scope)).map((p) => `animates ${p}`),
   );
   // Hold the tip's start: the Tip shows its busy state and no tip is made.
   const hold = () => undefined;
@@ -1061,8 +1144,12 @@ export async function designTests(
     const chip = page.locator('.studio-tip .tm-amount-choice').first();
     const tip = page.locator('.studio-tip .composer-submit').first();
     const presses: [string, (page: Page) => Promise<void>][] = [
-      ['an amount chip', () => chip.click()],
-      ['the Tip', () => tip.click()],
+      ...(surface
+        ? []
+        : ([
+            ['an amount chip', () => chip.click()],
+            ['the Tip', () => tip.click()],
+          ] as [string, (page: Page) => Promise<void>][])),
       ...(opts.actions ?? []).map(
         (act, i) => [`action ${i + 1}`, act] as [string, typeof act],
       ),
@@ -1079,7 +1166,7 @@ export async function designTests(
     const fresh = async () => {
       await noteShift();
       await throttled(page, async () => {
-        await openPage(page, url);
+        await open(page, url);
         await stillPage(page);
       });
     };
@@ -1096,7 +1183,9 @@ export async function designTests(
     }
     await noteShift();
     if (shift.cls >= 0.1)
-      smoothness.push(`CLS ${shift.cls.toFixed(3)} (budget 0.1)`);
+      smoothness.push(
+        `CLS ${shift.cls.toFixed(3)}${surface ? ` in ${surface.scope}` : ''} (budget 0.1)`,
+      );
     if (shift.tip > 0)
       smoothness.push(`the Tip shifts its layout (${shift.tip.toFixed(4)})`);
   } finally {
@@ -1107,7 +1196,7 @@ export async function designTests(
   const screens: string[][] = [];
   for (const motion of ['no-preference', 'reduce'] as const) {
     await page.emulateMedia({ reducedMotion: motion });
-    await openPage(page, url);
+    await open(page, url);
     await stillPage(page);
     screens.push(await restingScreen(page, scope));
   }
@@ -1120,7 +1209,7 @@ export async function designTests(
   await reset();
 
   // Fluidity.
-  await openPage(page, url);
+  await open(page, url);
   for (const width of opts.widths ?? [
     320, 360, 390, 430, 768, 1024, 1280, 1440,
   ]) {

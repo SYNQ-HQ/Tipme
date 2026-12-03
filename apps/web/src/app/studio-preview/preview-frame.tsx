@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import {
   DESIGN_CHECK_VERSION,
+  STUDIO_STYLE_IDS,
   resolveCover,
   resolveStudio,
   studioTokens,
@@ -12,6 +13,7 @@ import { ProfileCover } from '@/components/profile/cover';
 import { RecipientIdentity } from '@/components/profile/recipient-card';
 import { ReportPage } from '@/components/report-page';
 import { renderStyled } from '@/components/studio-styles/style-page';
+import { StyleSheet } from '@/components/studio-styles/style-sheets';
 import { templateViewFor, tipWordsFor } from '@/lib/public-studio';
 import {
   PREVIEW_GO,
@@ -126,6 +128,12 @@ export function PreviewFrame() {
           {styled}
         </main>
       )}
+      {/* Sheets the editor asked for ahead of use (templates §13): each renders nothing. */}
+      {STUDIO_STYLE_IDS.filter(
+        (id) => Array.isArray(payload.preload) && payload.preload.includes(id),
+      ).map((id) => (
+        <StyleSheet key={id} styleId={id} />
+      ))}
       <SpotMarks
         spots={marks.spots}
         scale={marks.scale}

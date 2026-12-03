@@ -7,12 +7,14 @@ import {
   studioDeep,
   type PhotoAccentFailed,
   type PhotoAccentValues,
+  type StudioAccentId,
   type StudioDocument,
   type StudioStyleId,
 } from '@tipme/contracts';
 import { needsInter } from '@/components/studio-styles/style-fonts';
 import { ICONS, ProPill, RadioGroup } from './segmented';
 import { styleCardLabel } from './style-tab-model';
+import './cards.css';
 
 /**
  * The style cards (§10.2; canvas "Choosing a style"): one per style in registry order, each a
@@ -55,32 +57,18 @@ export function StyleCards({
       render={(item, checked) => {
         const id = item.value;
         const style = STUDIO_STYLES[id];
-        const natural = style.naturalMode;
-        const acc = accentValues(id, doc.accent, natural, photoAccent);
-        // Creator's Tip is its own "deep" fill (the accent's light pair, Ink's dark one on dark).
-        const deep =
-          id === 'creator'
-            ? studioDeep(
-                accentValues(id, doc.accent, 'light', photoAccent),
-                accentValues(id, doc.accent, 'dark', photoAccent),
-                natural,
-              )
-            : null;
         return (
           <>
             <span className="pst-card__art">
               <Miniature
                 styleId={id}
                 name={name}
-                vars={{
-                  '--m-acc': acc.fill,
-                  '--m-acc-label': acc.label,
-                  '--m-acc-text': acc.text,
-                  ...(deep && {
-                    '--m-deep': deep.fill,
-                    '--m-deep-label': deep.label,
-                  }),
-                }}
+                vars={miniatureVars(
+                  id,
+                  doc.accent,
+                  style.naturalMode,
+                  photoAccent,
+                )}
               />
               {id === 'classic' ? (
                 <span className="pst-card__badge">
@@ -111,18 +99,50 @@ export function StyleCards({
 type Vars = CSSProperties & Record<`--${string}`, string>;
 
 /**
+ * A miniature's accent colours for `mode`: the fill, its label and text, and Creator's Tip "deep"
+ * fill (the accent's light pair, Ink's dark one on dark). The style cards draw each style in its
+ * natural mode; a template card in the template's own mode (templates design §10.1).
+ */
+export function miniatureVars(
+  styleId: StudioStyleId,
+  accent: StudioAccentId | null,
+  mode: 'light' | 'dark',
+  photoAccent: PhotoAccentValues | PhotoAccentFailed | null,
+): Vars {
+  const acc = accentValues(styleId, accent, mode, photoAccent);
+  const deep =
+    styleId === 'creator'
+      ? studioDeep(
+          accentValues(styleId, accent, 'light', photoAccent),
+          accentValues(styleId, accent, 'dark', photoAccent),
+          mode,
+        )
+      : null;
+  return {
+    '--m-acc': acc.fill,
+    '--m-acc-label': acc.label,
+    '--m-acc-text': acc.text,
+    ...(deep && { '--m-deep': deep.fill, '--m-deep-label': deep.label }),
+  };
+}
+
+/**
  * The canvas's schematic of each style, 120 × 200 drawn at 104 wide. Decorative (aria-hidden): the
  * card's visible name and its radio label say what it is, so its tiny parts are never read as text.
  * Every style has its own branch; a new id fails the type check instead of borrowing a drawing.
+ * `mode` draws Creator or Professional in its other mode (a template's, cards.css); left out, the
+ * style's natural one.
  */
-function Miniature({
+export function Miniature({
   styleId,
   name,
   vars,
+  mode,
 }: {
   styleId: StudioStyleId;
   name: string;
   vars: Vars;
+  mode?: 'light' | 'dark';
 }) {
   const shown = (
     <span
@@ -153,7 +173,13 @@ function Miniature({
     </span>
   );
   return (
-    <span className="pst-mini" data-mini={styleId} style={vars} aria-hidden>
+    <span
+      className="pst-mini"
+      data-mini={styleId}
+      data-mode={mode}
+      style={vars}
+      aria-hidden
+    >
       {styleId === 'classic' ? (
         <>
           <span className="pst-mini__top">

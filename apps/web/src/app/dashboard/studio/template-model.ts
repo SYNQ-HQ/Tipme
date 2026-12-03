@@ -11,7 +11,9 @@
 import {
   LINK_LABELS,
   SOCIAL_PLATFORMS,
+  STUDIO_STYLES,
   STUDIO_TEMPLATES,
+  STUDIO_TEMPLATE_IDS,
   TEMPLATE_COPY,
   detectPlatform,
   labelOptions,
@@ -22,6 +24,8 @@ import {
   type SocialPlatform,
   type StudioDocument,
   type StudioLinkLabel,
+  type StudioMode,
+  type StudioStyleId,
   type StudioTemplate,
   type StudioTemplateId,
   type TipLabelId,
@@ -55,6 +59,82 @@ export const TEMPLATE_UI = {
 } as const;
 
 const siteName = (platform: SocialPlatform) => SOCIAL_PLATFORMS[platform].label;
+
+/** The amount each Tip wording is previewed with (§10.1 "each previewed with an example amount"). */
+export const EXAMPLE_TIP_AMOUNT = '₦2,000';
+
+/** A template card (§10.1): the name, the one line, and the look its miniature is drawn in. */
+export interface TemplateCard {
+  id: StudioTemplateId;
+  name: string;
+  description: string;
+  style: StudioStyleId;
+  accent: StudioTemplate['accent'];
+  mode: Exclude<StudioMode, 'auto'>;
+}
+
+/** The six cards, in catalogue order ("No template" comes before them, drawn by the section). */
+export const templateCards = (): TemplateCard[] =>
+  STUDIO_TEMPLATE_IDS.map((id) => {
+    const template = STUDIO_TEMPLATES[id];
+    return {
+      id,
+      name: TEMPLATE_COPY.name[id],
+      description: TEMPLATE_COPY.describe[id],
+      style: template.style,
+      accent: template.accent,
+      // Every template sets light or dark (§9.1); `auto` would follow the visitor, not a preset.
+      mode:
+        template.mode === 'auto'
+          ? STUDIO_STYLES[template.style].naturalMode
+          : template.mode,
+    };
+  });
+
+/**
+ * The template the page shows: the draft's template while the draft is in that template's style
+ * (§7.4). On another style the fields stay stored and hidden, and so do the editor's pickers.
+ */
+export function shownTemplate(doc: StudioDocument): StudioTemplate | null {
+  const template = doc.template ? STUDIO_TEMPLATES[doc.template] : undefined;
+  return template && template.style === doc.style ? template : null;
+}
+
+/** §9.3: "Your Musician wording shows when you use Creator.", while the template is hidden. */
+export function hiddenTemplateLine(doc: StudioDocument): string | null {
+  const template = doc.template ? STUDIO_TEMPLATES[doc.template] : undefined;
+  if (!template || template.style === doc.style) return null;
+  return TEMPLATE_UI.hidden(
+    TEMPLATE_COPY.name[template.id],
+    STUDIO_STYLES[template.style].name,
+  );
+}
+
+/** Whether the document has none of the three template fields (absent and null alike). */
+export const hasNoTemplate = (doc: StudioDocument) =>
+  doc.template == null &&
+  doc.tipLabel == null &&
+  (doc.linkLabels ?? []).length === 0;
+
+/**
+ * The Tip wording choices (§10.1): each of the template's tip labels as the page's Tip says it
+ * with the example amount, and which is chosen (null stored = the first).
+ */
+export function tipChoices(
+  doc: StudioDocument,
+): { value: TipLabelId; text: string; chosen: boolean }[] {
+  const template = shownTemplate(doc);
+  if (!template) return [];
+  const chosen =
+    doc.tipLabel && template.tipLabels.includes(doc.tipLabel)
+      ? doc.tipLabel
+      : template.tipLabels[0];
+  return template.tipLabels.map((value) => ({
+    value,
+    text: TEMPLATE_COPY.tip[value].withAmount(EXAMPLE_TIP_AMOUNT),
+    chosen: value === chosen,
+  }));
+}
 
 /** The document with these row labels; an empty list leaves the field out (absent, not []). */
 function withLabels(

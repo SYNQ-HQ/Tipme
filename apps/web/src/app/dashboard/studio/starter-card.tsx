@@ -1,13 +1,7 @@
 'use client';
 import { useCallback, useId, useRef, type MouseEvent } from 'react';
 import { Button } from '@tipme/ui';
-import {
-  STARTER_DISMISS,
-  STARTER_TITLE,
-  starterLine,
-  starterSize,
-  type StarterStyle,
-} from './starter-layout';
+import { STARTER_DISMISS, starterLine } from './starter-layout';
 
 /** A second click this soon after the offer goes is the same double press, not a new one. */
 const DOUBLE_PRESS_MS = 600;
@@ -36,16 +30,19 @@ export function useDoublePressGuard() {
 
 /**
  * The "Start with this layout" offer (addendum §7.6): under the style cards in the Style tab, and
- * in the Blocks tab's empty state. The button's words are the card's own (ruling P5); the line,
- * which says how many blocks it adds and that nothing moves, describes it. The editor decides when
- * it shows (`starterOffered`, and not dismissed this session).
+ * in the Blocks tab's empty state. The button's words are the card's own (ruling P5): "Start with
+ * this layout", or "Add the Musician blocks" with a template on its style (templates design §9.2,
+ * `starterOffer`); the line, which says how many blocks it adds and that nothing moves, describes
+ * it. The editor decides when it shows (`starterOffered`, and not dismissed this session).
  */
 export function StarterCard({
-  style,
+  title,
+  count,
   onStart,
   onDismiss,
 }: {
-  style: StarterStyle;
+  title: string;
+  count: number;
   onStart(): void;
   onDismiss(): void;
 }) {
@@ -53,7 +50,7 @@ export function StarterCard({
   return (
     <div className="pst-starter">
       <p id={`${id}-line`} className="pst-starter__line">
-        {starterLine(starterSize(style))}
+        {starterLine(count)}
       </p>
       <div className="pst-starter__actions">
         <Button
@@ -61,7 +58,7 @@ export function StarterCard({
           aria-describedby={`${id}-line`}
           onClick={onStart}
         >
-          {STARTER_TITLE}
+          {title}
         </Button>
         <Button variant="quiet" onClick={onDismiss}>
           {STARTER_DISMISS}

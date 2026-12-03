@@ -7,6 +7,7 @@ import {
   STUDIO_FIX_LINKS,
   STUDIO_FIX_NEEDS_INPUT,
   STUDIO_STYLES,
+  STUDIO_TEMPLATES,
   STUDIO_WEIGHT,
   defaultStudioDocument,
   studioKeepHeld,
@@ -259,18 +260,54 @@ export function offersPhoneFrame(
   return answer !== null && studioEntry(answer) === 'edit';
 }
 
+/** Whether two documents hold the same template fields (absent and null alike). */
+const sameTemplateFields = (a: StudioDocument, b: StudioDocument) =>
+  (a.template ?? null) === (b.template ?? null) &&
+  (a.tipLabel ?? null) === (b.tipLabel ?? null) &&
+  JSON.stringify(a.linkLabels ?? []) === JSON.stringify(b.linkLabels ?? []);
+
+/** Whether the document shows its template: it is in that template's style (templates §7.4). */
+const showsTemplate = (doc: StudioDocument) =>
+  doc.template != null && STUDIO_TEMPLATES[doc.template]?.style === doc.style;
+
 /**
  * Whether this draft is a Free preview of a Pro style (§12.4): on Free, a Pro style that neither
- * the stored draft nor the published version holds. The server would refuse to save it (§11), so
- * the editor keeps it in memory and sends nothing. "Held" is the server's own definition
- * (contracts `studioKeepHeld`), so a lapsed draft that holds Stage saves its edits as usual.
+ * the stored draft nor the published version holds, or (templates ruling P-3) template fields no
+ * held version holds on a page that shows them (a lapsed Creator page trying another template).
+ * The server would refuse to save it (§11), so the editor keeps it in memory and sends nothing.
+ * "Held" is the server's own definition (contracts `studioKeepHeld`), so a lapsed draft that holds
+ * Stage saves its edits as usual.
  */
 export function previewsPro(
   doc: StudioDocument,
   held: { draft: StudioDocument | null; published: StudioDocument | null },
   plan: 'free' | 'pro',
 ): boolean {
-  return studioKeepHeld(doc, held, plan).style !== doc.style;
+  const kept = studioKeepHeld(doc, held, plan);
+  if (kept.style !== doc.style) return true;
+  return showsTemplate(doc) && !sameTemplateFields(kept, doc);
+}
+
+/**
+ * What a Free save keeps of the template fields (ruling P-3): when the preview ends on a page that
+ * doesn't show them (a free style after previewing Musician), the fields no held version holds go
+ * back to what is held, with no notice, so the save is one the server accepts. Everything else is
+ * left as it is (the server's refusal and its repair stay the usual path). The same object when
+ * nothing goes back.
+ */
+export function withHeldTemplate(
+  doc: StudioDocument,
+  held: { draft: StudioDocument | null; published: StudioDocument | null },
+  plan: 'free' | 'pro',
+): StudioDocument {
+  if (plan === 'pro') return doc;
+  const kept = studioKeepHeld(doc, held, plan);
+  if (sameTemplateFields(kept, doc)) return doc;
+  const out = withoutTemplateFields(doc);
+  if ('template' in kept) out.template = kept.template;
+  if ('tipLabel' in kept) out.tipLabel = kept.tipLabel;
+  if ('linkLabels' in kept) out.linkLabels = kept.linkLabels;
+  return out;
 }
 
 /**

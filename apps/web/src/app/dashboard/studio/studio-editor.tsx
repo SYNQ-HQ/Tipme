@@ -14,8 +14,10 @@ import {
   STUDIO_STYLES,
   accentValues,
   resolveStudio,
+  visibleLinks,
   type MyStudio,
   type StudioIssue,
+  type StudioStyleId,
 } from '@tipme/contracts';
 import { Button, EmptySlip, Skeleton, Slip } from '@tipme/ui';
 import { useRecipient } from '@/components/account/recipient-context';
@@ -46,7 +48,8 @@ import {
 } from './studio-editor-model';
 import { StudioPreview, type PreviewDevice } from './studio-preview';
 import { StyleTab, type Starter } from './style-tab';
-import { starterOffered } from './starter-layout';
+import { starterOffer, starterOffered } from './starter-layout';
+import { TemplateSection } from './template-section';
 import { accentHeading, styleSummary } from './style-tab-model';
 import { useStudioDraft } from './use-studio-draft';
 import { undoButtonName } from './undo-stack';
@@ -54,6 +57,9 @@ import { editorFontFaces } from './editor-fonts';
 import './studio-editor.css';
 
 const MY_PAGE = '/dashboard/settings#page';
+
+/** Every template is on one of these two styles (templates design §7.1). */
+const TEMPLATE_SHEETS: readonly StudioStyleId[] = ['creator', 'professional'];
 
 /** The tabs, in the canvas's order. */
 const TABS = [
@@ -163,7 +169,7 @@ const PROFILE_CHANGED = ['profile.changed'] as const;
 function StudioEditor({ initial }: { initial: MyStudio }) {
   const id = useId();
   const { profile } = useRecipient();
-  const studio = useStudioDraft(initial);
+  const studio = useStudioDraft(initial, profile.links ?? []);
   useLiveEvents(PROFILE_CHANGED, studio.refreshCoverFraming);
   const wide = useMedia('(min-width: 1024px)');
   const [tab, setTab] = useState<Tab>('style');
@@ -221,6 +227,23 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
         ? 'same'
         : true;
   const canUndo = studio.canUndo && !readOnly;
+  // The links the page shows, in saved order: the Templates section's rows (§10.1).
+  const shownLinks = useMemo(
+    () =>
+      visibleLinks(profile.links ?? [], plan, {
+        adult: profile.adultLinks !== false,
+      }),
+    [profile.links, profile.adultLinks, plan],
+  );
+  /**
+   * The Templates section mounted: the preview loads Creator's and Professional's sheets now, so
+   * applying a template draws the new style without waiting for its sheet (§13, INP 200 ms).
+   */
+  const [preload, setPreload] = useState<readonly StudioStyleId[]>([]);
+  const preloadTemplateSheets = useCallback(
+    () => setPreload(TEMPLATE_SHEETS),
+    [],
+  );
   // The design check's spots, marked on the preview; "Show me" asks the preview for one.
   const spots = useMemo(
     () => numberFindings(studio.check, draft).spots,
@@ -367,7 +390,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
   const starter: Starter | null =
     !readOnly && !starterDismissed && starterOffered(draft, plan)
       ? {
-          style: draft.style,
+          ...starterOffer(draft),
           onStart: studio.startLayout,
           onDismiss: () => setStarterDismissed(true),
         }
@@ -402,6 +425,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
         spots={spots}
         go={go}
         onShown={onShown}
+        preload={preload}
       />
     </div>
   );
@@ -664,6 +688,25 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
                     onBlocks={() => open('blocks')}
                     readOnly={readOnly}
                     starter={starter}
+                    templates={
+                      <TemplateSection
+                        draft={draft}
+                        plan={plan}
+                        previewing={studio.previewing}
+                        name={profile.displayName}
+                        photoAccent={photoAccent}
+                        links={shownLinks}
+                        readOnly={readOnly}
+                        applied={studio.templateApplied}
+                        notice={studio.templateNotice}
+                        onApply={studio.applyTemplate}
+                        onUpdate={studio.update}
+                        onUndo={() => {
+                          if (canUndo) studio.undo();
+                        }}
+                        onMount={preloadTemplateSheets}
+                      />
+                    }
                   />
                 ) : t.key === 'blocks' ? (
                   <BlocksTab

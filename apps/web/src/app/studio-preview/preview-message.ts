@@ -41,6 +41,12 @@ export interface PreviewPayload {
   images: PublicStudio['images'];
   photoAccent: PhotoAccentValues | PhotoAccentFailed | null;
   paymentMode: PaymentMode;
+  /**
+   * Style sheets to load before the draft uses them (templates design §13: the Templates section
+   * preloads Creator's and Professional's, so applying a template never waits on a sheet). The
+   * frame loads only ids it knows.
+   */
+  preload?: string[];
 }
 
 export type PreviewMessage =

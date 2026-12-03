@@ -6,6 +6,7 @@ import {
   STUDIO_STYLES,
   STUDIO_STYLE_IDS,
 } from '../../packages/contracts/src/studio-styles';
+import { TEMPLATE_COPY } from '../../packages/contracts/src/template-copy';
 
 // Page Studio, Free previews of Pro styles and the lapse banner (styles plan Task 16, PR 5c; spec
 // §12.4–12.5). On Free every Pro card can be chosen: the preview shows the real style under a PRO
@@ -440,3 +441,71 @@ for (const width of [320, 390, 1440])
     expect(await fitsViewport(page)).toBe(true);
     await expectAccessible(page);
   });
+
+// Templates (templates design §9.4, plan Task 8): Free can open any template as a preview. Nothing
+// is saved, and the Pro pickers (Tip wording, link words) and the starter offer stay hidden.
+const templateCard = (page: Page, name: string) =>
+  page
+    .getByRole('radiogroup', { name: 'Start from a template' })
+    .getByRole('radio', { name, exact: true });
+
+test('a Free person previews Musician: "Previewing a Pro style: not saved", no save, no tip or row pickers, no starter offer', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo, { live: false });
+  await page.request.put(`${API_ORIGIN}/v1/me/links`, {
+    headers,
+    data: {
+      links: [
+        {
+          platform: 'spotify',
+          url: 'https://open.spotify.com/artist/4Z8W4fKeB5YxbusRsdQVPb',
+        },
+      ],
+      show: true,
+    },
+  });
+  await openEditor(page);
+  const seen = countRequests(page);
+  await templateCard(page, TEMPLATE_COPY.name.musician).click();
+  await expect(templateCard(page, TEMPLATE_COPY.name.musician)).toBeChecked();
+  await expect(previewPage(page)).toHaveAttribute('data-style', 'creator');
+  await expect(status(page)).toHaveText(PREVIEWING);
+  await expect(
+    page.getByRole('radiogroup', { name: 'Tip button wording' }),
+  ).toHaveCount(0);
+  await expect(page.getByRole('combobox')).toHaveCount(0);
+  await expect(page.locator('.pst-starter')).toHaveCount(0);
+  await pastTheSavePause(page);
+  expect(seen.saves).toBe(0);
+  const stored = (await savedStudio(page)).draft;
+  expect([stored.style, stored.template]).toEqual(['classic', undefined]);
+});
+
+test('a Free person previews Musician, then picks Clear: one save, accepted, no template fields', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo, { live: false });
+  await openEditor(page);
+  const answers: number[] = [];
+  page.on('response', (response) => {
+    const request = response.request();
+    if (
+      request.method() === 'PUT' &&
+      request.url().endsWith('/v1/me/studio/draft')
+    )
+      answers.push(response.status());
+  });
+  await templateCard(page, TEMPLATE_COPY.name.musician).click();
+  await expect(status(page)).toHaveText(PREVIEWING);
+  await card(page, 'Clear').click();
+  await expect(card(page, 'Clear')).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(() => answers, { timeout: 15_000 }).toEqual([200]);
+  await pastTheSavePause(page);
+  expect(answers).toEqual([200]);
+  await expect(status(page)).not.toHaveText(PREVIEWING);
+  const stored = (await savedStudio(page)).draft;
+  expect(stored.style).toBe('clear');
+  for (const field of ['template', 'tipLabel', 'linkLabels'])
+    expect(stored, field).not.toHaveProperty(field);
+});
