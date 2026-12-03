@@ -12,6 +12,7 @@ import {
   openSecret,
   reconcileAttempts,
   setPageState,
+  setPayoutDestination,
   startAccountReset,
 } from '../../dist/index.js';
 import { ADA, useDatabase } from './helpers.mjs';
@@ -21,6 +22,10 @@ import { ADA, useDatabase } from './helpers.mjs';
 // the page's profile lock (attempt FOR UPDATE, then profile FOR SHARE; the confirm never locks
 // attempts), so it either runs first, and the confirm's guard sees the payment, or waits and sees
 // the account gone. A collect tip is on TipMe's own account and is unchanged.
+//
+// Task 13: a bank save names the account it added the bank on, and is refused (`ACCOUNT_CHANGED`)
+// once a confirm has archived that account. It re-checks under the same profile lock the confirm
+// holds, so a save that waited on the confirm sees the account gone.
 
 const ADA_USER = '00000000-0000-7000-8000-00000000a0a1';
 const sealing = mailSealing(Buffer.alloc(32, 7));
@@ -134,8 +139,9 @@ async function deadTip(database) {
 
 /**
  * A second client holding a row the confirm needs after its guard, uncommitted: `hold` runs its
- * statements in an open transaction, `waiting(n)` resolves once n backends wait on a lock (giving
- * up after 1 s, since without the lock under test a call may never wait) and `release` rolls back.
+ * statements in an open transaction, `waiting(n)` resolves once n backends wait on a lock and fails
+ * the test if they never do within 1 s (a call that didn't wait proves nothing about the lock), and
+ * `release` rolls back.
  */
 async function holder(pool) {
   const client = await pool.connect();
@@ -151,6 +157,7 @@ async function holder(pool) {
         if (rows[0].n >= count) return;
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
+      assert.fail(`expected ${count} lock waiter(s), never saw them`);
     },
     async release() {
       await client.query('ROLLBACK');
@@ -350,4 +357,133 @@ test('a collect tip after the confirm is credited as usual', async (t) => {
     { code: 'held_for_recipients', side: 'debit', amount: '950000' },
     { code: 'recipient_payable', side: 'credit', amount: '950000' },
   ]);
+});
+
+/** A bank save for Ada at Bachs, as the bank routes make it, on the account `accountReference`. */
+const saveBank = (db, accountReference, last4 = '1234') =>
+  setPayoutDestination(db, {
+    sealing,
+    profileId: ADA,
+    provider: 'bachs',
+    destinationRef: `dest_${accountReference}_${last4}`,
+    bankCode: '058',
+    bankName: 'Pretend Guaranty Bank',
+    last4,
+    status: 'usable',
+    accountReference,
+  });
+
+const currentBanks = async (pool) =>
+  (
+    await pool.query(
+      `SELECT destination_reference AS ref FROM payout_destinations
+        WHERE profile_id = $1 AND replaced_at IS NULL ORDER BY created_at`,
+      [ADA],
+    )
+  ).rows.map((row) => row.ref);
+
+test('a bank saved on an account a reset archived is refused', async (t) => {
+  const { database, begin, confirm } = await setup(t);
+  const { db, pool } = database;
+  await oldAccount(pool);
+  const { token } = await begin();
+  const confirmed = await confirm(token);
+  assert.equal(confirmed.state, 'done', confirmed.refusal);
+  assert.equal(confirmed.archived, true);
+
+  await assert.rejects(saveBank(db, 'acct_old'), { code: 'ACCOUNT_CHANGED' });
+  assert.deepEqual(await currentBanks(pool), []);
+  assert.equal(
+    (
+      await pool.query(
+        `SELECT count(*)::int AS n FROM payout_destinations WHERE profile_id = $1`,
+        [ADA],
+      )
+    ).rows[0].n,
+    0,
+  );
+
+  // The bank added again on the account set up after the reset is saved.
+  await pool.query(
+    `INSERT INTO payment_accounts (id, profile_id, provider, environment,
+            provider_account_reference, status, charges_enabled)
+     VALUES ($1, $2, 'bachs', 'sandbox', 'acct_new', 'ACTIVE', true)`,
+    [randomUUID(), ADA],
+  );
+  assert.deepEqual(await saveBank(db, 'acct_new'), {
+    replaced: false,
+    sharedBank: false,
+  });
+  assert.deepEqual(await currentBanks(pool), ['dest_acct_new_1234']);
+});
+
+test('a bank save waiting on the confirm sees the account archived', async (t) => {
+  const { database, begin, confirm } = await setup(t);
+  const { db, pool } = database;
+  const accountId = await oldAccount(pool);
+  const { resetId, token } = await begin();
+
+  // As the first race: H's archive row holds the confirm after its guard, with the profile locked.
+  const h = await holder(pool);
+  await h.query('SET LOCAL session_replication_role = replica');
+  await h.query(
+    `INSERT INTO payment_account_archive (id, profile_id, provider, environment,
+            provider_account_reference, status, created_at, archived_at, reset_id)
+     VALUES ($1, $2, 'bachs', 'sandbox', 'acct_held', 'ACTIVE', now(), now(), $3)`,
+    [accountId, ADA, resetId],
+  );
+  const confirming = confirm(token);
+  confirming.catch(() => {});
+  await h.waiting(1);
+
+  // The save read its account before the confirm and now waits on Ada's profile row.
+  const saving = saveBank(db, 'acct_old');
+  saving.catch(() => {});
+  await h.waiting(2);
+  await h.release();
+
+  const confirmed = await confirming;
+  assert.equal(confirmed.state, 'done', confirmed.refusal);
+  assert.equal(confirmed.archived, true);
+  await assert.rejects(saving, { code: 'ACCOUNT_CHANGED' });
+  assert.deepEqual(await currentBanks(pool), []);
+});
+
+test('a save on the current account, or with no account named, is unchanged', async (t) => {
+  const { database } = await setup(t);
+  const { db, pool } = database;
+  await oldAccount(pool);
+  assert.deepEqual(await saveBank(db, 'acct_old'), {
+    replaced: false,
+    sharedBank: false,
+  });
+  // A save naming no account (the pretend provider's) is not checked.
+  assert.deepEqual(
+    await setPayoutDestination(db, {
+      sealing,
+      profileId: ADA,
+      provider: 'mock',
+      destinationRef: 'dest_mock_1234',
+      bankCode: '058',
+      bankName: 'Pretend Guaranty Bank',
+      last4: '1234',
+      status: 'usable',
+    }),
+    { replaced: false, sharedBank: false },
+  );
+  // Another provider's account with the same reference doesn't count.
+  await assert.rejects(
+    setPayoutDestination(db, {
+      sealing,
+      profileId: ADA,
+      provider: 'mock',
+      destinationRef: 'dest_mock_5678',
+      bankCode: '058',
+      bankName: 'Pretend Guaranty Bank',
+      last4: '5678',
+      status: 'usable',
+      accountReference: 'acct_old',
+    }),
+    { code: 'ACCOUNT_CHANGED' },
+  );
 });

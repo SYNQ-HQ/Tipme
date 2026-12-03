@@ -161,6 +161,14 @@ type DestinationInput = {
    * of it passes the same id, and only the first that replaces a bank sends the security email.
    */
   changeId?: string;
+  /**
+   * Account reset (spec §4.6): the partner account the bank was added on. A person's save is
+   * refused (`ACCOUNT_CHANGED`) unless it is still one of theirs at `provider`, read under the
+   * profile lock a reset's confirm also takes: a confirm that archived it while the add was in
+   * flight wins, and the bank is added again on the new account. Left out by accountless (pretend)
+   * providers, and not checked on a business's save.
+   */
+  accountReference?: string;
   now?: Date;
 };
 
@@ -226,6 +234,23 @@ export function setPayoutDestination(
           .where(eq(profiles.id, input.profileId))
           .for('update');
         if (!profile) throw new OperationError('NO_PAGE');
+        if (input.accountReference !== undefined) {
+          const [account] = await tx
+            .select({ id: paymentAccounts.id })
+            .from(paymentAccounts)
+            .where(
+              and(
+                eq(paymentAccounts.profileId, input.profileId),
+                eq(paymentAccounts.provider, input.provider),
+                eq(
+                  paymentAccounts.providerAccountReference,
+                  input.accountReference,
+                ),
+              ),
+            )
+            .limit(1);
+          if (!account) throw new OperationError('ACCOUNT_CHANGED');
+        }
         // The name lock (Task 13): a collect recipient's bank goes only through the route that has
         // our payment partner check it against their locked name.
         if (profile.mode === 'collect' && input.accountHash === undefined)
