@@ -346,6 +346,21 @@ export function staleLabelNotices(
 }
 
 /**
+ * The Templates section's notice on opening (ruling T9): the changed links, said only where the
+ * person can choose a label again, which is where the pickers show: Pro, with the template on its
+ * own style (`template-section.tsx`). On Free the label stays stored and nothing asks for it
+ * (final review M-3).
+ */
+export function openingNotice(
+  doc: StudioDocument,
+  links: readonly SocialLink[],
+  plan: 'pro' | 'free',
+): string | null {
+  if (plan !== 'pro' || shownTemplate(doc) === null) return null;
+  return staleLabelNotices(doc, links).join(' ') || null;
+}
+
+/**
  * Ruling T9: the draft without stale labels, for the next Pro save. The same object when nothing
  * is stale, so it makes no save and no undo step.
  */

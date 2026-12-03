@@ -516,6 +516,35 @@ test('the changed-URL notice shows once on the next Studio open', async ({
   await expect(section(page)).not.toContainText(notice);
 });
 
+// Final review M-3: the notice asks for a choice only Pro can make (the pickers are Pro only).
+test('on Free the changed-URL notice does not show', async ({
+  page,
+}, testInfo) => {
+  const who = await proWith(
+    page,
+    testInfo,
+    {
+      ...MUSICIAN_DOC,
+      blocks: [],
+      linkLabels: [{ link: linkKey(SPOTIFY), label: 'listen-spotify' }],
+    },
+    [{ platform: 'spotify', url: SPOTIFY }],
+  );
+  await setLinks(page, [
+    {
+      platform: 'spotify',
+      url: 'https://open.spotify.com/artist/0abcdEFGH123',
+    },
+  ]);
+  await setPlan(who.handle, 'free');
+  await openEditor(page);
+  await expect(templateCard(page, MUSICIAN)).toBeChecked();
+  await expect(section(page)).not.toContainText(
+    'Your link to Spotify changed. Choose its label again.',
+  );
+  await expect(rowSelect(page, 'Spotify')).toHaveCount(0);
+});
+
 // Final review M-2: the save drops the stale label, but the step is named for what the person did.
 test('after a link changes, picking Blue is named "accent changed to Blue"', async ({
   page,

@@ -13,6 +13,7 @@ import {
   applyTemplate,
   clearTemplate,
   linkRowChoices,
+  openingNotice,
   staleLabelNotices,
   suggestedEmptyRows,
   tipChoices,
@@ -359,4 +360,27 @@ test('each Tip wording option reads as the page draws the Tip at ₦2,000', () =
     });
     assert.deepEqual(texts(id), drawn, id);
   }
+});
+
+// Final review M-3: the changed-link notice asks the person to choose a label again, so it shows
+// only where they can: on Pro, with the template on its own style (where the pickers show).
+test('the changed-link notice shows only when the label pickers do', () => {
+  const musician = withLinkLabel(
+    applyTemplate(doc(), 'musician').doc,
+    SPOTIFY.url,
+    'listen-spotify',
+  );
+  assert.equal(
+    openingNotice(musician, [SPOTIFY_NEW], 'pro'),
+    'Your link to Spotify changed. Choose its label again.',
+  );
+  // Free (a lapsed page): no picker, so nothing to ask.
+  assert.equal(openingNotice(musician, [SPOTIFY_NEW], 'free'), null);
+  // Pro, with the template hidden by a style switch: no picker there either.
+  assert.equal(
+    openingNotice({ ...musician, style: 'clear' }, [SPOTIFY_NEW], 'pro'),
+    null,
+  );
+  // Nothing changed: nothing to say.
+  assert.equal(openingNotice(musician, [SPOTIFY], 'pro'), null);
 });

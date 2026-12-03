@@ -25,7 +25,7 @@ import {
   applyTemplate as withTemplate,
   clearTemplate,
   hasNoTemplate,
-  staleLabelNotices,
+  openingNotice,
   undoBase,
   withoutStaleLabels,
 } from './template-model';
@@ -233,9 +233,10 @@ export function useStudioDraft(
   }, [links]);
   const [templateApplied, setTemplateApplied] =
     useState<StudioTemplateId | null>(null);
-  // Ruling T9: shown once, on opening; the next Pro save drops the stale labels.
-  const [templateNotice, setTemplateNotice] = useState<string | null>(
-    () => staleLabelNotices(initial.draft, links).join(' ') || null,
+  // Ruling T9: shown once, on opening, where the pickers show; the next Pro save drops the stale
+  // labels (final review M-3: never on Free, where nothing can be chosen again).
+  const [templateNotice, setTemplateNotice] = useState<string | null>(() =>
+    openingNotice(initial.draft, links, initial.plan),
   );
   /**
    * Set by an undo until a save that includes it is answered: a 403 STUDIO_PRO_REQUIRED for that
