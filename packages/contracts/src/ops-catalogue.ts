@@ -269,6 +269,13 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     reason:
       'Says whether withdrawals are on, for whoever can stop them; changes nothing.',
   },
+  // Account reset (spec 2026-11-27 §5.8): the ops Pages screen's Reset card.
+  'OpsAccountResetController.card': {
+    verb: 'GET',
+    permission: 'accounts.reset',
+    reason:
+      'Says whether a reset is pending so none is started blindly; shows a masked address only.',
+  },
   'OpsAccessController.activity': {
     verb: 'GET',
     permission: 'audit.view',

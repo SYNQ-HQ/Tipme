@@ -544,11 +544,18 @@ export function startAccountReset(
 /**
  * Staff cancel an open reset (spec §5.8), with their reason. Locks in §5.6's order: the reset is
  * found unlocked to learn its page, then locked last. `INVALID_INPUT` unless it is open: unconfirmed,
- * uncancelled and unexpired.
+ * uncancelled and unexpired. With `profileId` (the page the staff route names), a reset of any other
+ * page gets that same answer: a reset's page never changes, so the unlocked read is enough.
  */
 export function cancelAccountReset(
   db: Database,
-  input: { resetId: string; staffUserId: string; reason: string; now?: Date },
+  input: {
+    resetId: string;
+    profileId?: string;
+    staffUserId: string;
+    reason: string;
+    now?: Date;
+  },
 ): Promise<void> {
   const now = input.now ?? new Date();
   return guarded(async () => {
@@ -559,7 +566,11 @@ export function cancelAccountReset(
         .select({ profileId: accountResets.profileId })
         .from(accountResets)
         .where(eq(accountResets.id, input.resetId));
-      if (!seen) throw new OperationError('INVALID_INPUT');
+      if (
+        !seen ||
+        (input.profileId !== undefined && seen.profileId !== input.profileId)
+      )
+        throw new OperationError('INVALID_INPUT');
       await lockResetSubject(tx, seen.profileId);
       const [reset] = await tx
         .select({ id: accountResets.id })
@@ -994,6 +1005,8 @@ export function confirmAccountReset(
     photoKeys: string[];
     archived: boolean;
     paymentSetup?: ResetPaymentSetup;
+    /** The page reset, when done: the caller clears its partner-quote cache by it. */
+    profileId?: string;
   }
 > {
   const now = input.now ?? new Date();
@@ -1108,6 +1121,7 @@ export function confirmAccountReset(
         photoKeys,
         archived: archivedAccountIds.length > 0,
         paymentSetup,
+        profileId,
       };
     });
     // After the commit, as deletion does: the page's photos must not outlive it in the bucket.
