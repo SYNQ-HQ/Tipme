@@ -218,11 +218,13 @@ export const TIP_SEPARATOR_WIDTH = 14.05;
 export const SEND_A_TIP_FRAME_WIDTH = 84.78;
 
 /**
- * The pill's text width at 320 px, less 4 px for platform differences. Provisional (ruling P-10:
- * 256 pill - 2 x 20 padding - 18 heart - 8 gap = 190 content-box text, less the 1 px border on
- * each side and the 4 px margin); Task 4 re-reads it from the built professional.css.
+ * The pill's text width at 320 px, less 4 px for platform differences (ruling P-10, plan T12),
+ * read from the built professional.css in Chromium at a 320 px page:
+ *   264 pill - 2 x 20 padding - 2 x 1 border - 18 heart - 8 gap = 196 text, less 4 = 192.
+ * tests/e2e/studio-templates.spec.ts ("PILL_TEXT_MAX is the 320 px pill's text width less 4")
+ * re-reads it from the page; the spec's 190/186 came from the boards, before the pill was built.
  */
-export const PILL_TEXT_MAX = 184;
+export const PILL_TEXT_MAX = 192;
 
 /** The width of a formatted amount ("₦2,000"): the figures are tabular, so only the characters count. */
 export function amountWidth(formatted: string): number {

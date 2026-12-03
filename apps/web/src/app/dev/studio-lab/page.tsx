@@ -8,6 +8,7 @@ import {
   STUDIO_COVER_TYPES,
   STUDIO_STYLE_IDS,
   STUDIO_TEMPLATE_IDS,
+  TEMPLATE_COPY,
   checkDesign,
   resolveCover,
   resolveStudio,
@@ -18,6 +19,7 @@ import {
   type SocialLink,
   type StudioDocument,
   type StudioStyleId,
+  type TipLabelId,
 } from '@tipme/contracts';
 import { AppreciationForm } from '@/components/appreciation-form';
 import { ProfileCover } from '@/components/profile/cover';
@@ -33,6 +35,7 @@ import {
   labTemplateLinks,
 } from './examples';
 import { studioLabOpen } from './lab-gate';
+import { templateViewFor } from '@/lib/public-studio';
 
 // A harness that renders whatever document the test sends: always rendered on request.
 export const instant = false;
@@ -76,7 +79,8 @@ const today = () =>
  *   automatic one, an animation)
  *   ?example=styles-min|styles-max|long-names|hostile (&style=<id>, Clear by default)
  *   ?template=<id> (LAB_TEMPLATE_EXAMPLES: the template's style, accent and mode, its starter blocks
- *   filled, and its links, labelled; &style=, &mode= and &accent= still apply, &links= doesn't)
+ *   filled, and its links, labelled; &style=, &mode= and &accent= still apply, &links= doesn't;
+ *   &tip=<tip label id> sets its Tip wording)
  */
 export default async function StudioLabPage({ searchParams }: Props) {
   // Rendered per request: the lab reads today's Lagos date (to keep today's events), which
@@ -149,6 +153,9 @@ function StyleLab({ one }: { one: (k: string) => string | undefined }) {
   if (accent) document.accent = accent;
   const cover = pick(one('cover'), STUDIO_COVER_TYPES);
   if (cover) document.cover = cover;
+  // A template's Tip wording (?template= only); one outside the template's list is dropped below.
+  const tip = pick(one('tip'), Object.keys(TEMPLATE_COPY.tip) as TipLabelId[]);
+  if (template && tip) document.tipLabel = tip;
   // Run through the resolver again, so a cover the style doesn't offer becomes "Your cover".
   document = resolveStudio(document, today());
   const bio = one('bio') !== '0';
@@ -223,6 +230,8 @@ function StyleLab({ one }: { one: (k: string) => string | undefined }) {
       ? { width: 640, height: 360 }
       : { width: 2400, height: 1600 };
   const firstName = name.split(/\s+/)[0] ?? name;
+  // A template's Tip wording, only while the page shows the template's style (§8.1).
+  const tipLabel = templateViewFor({ document }, profile)?.tipLabel;
   const images = Object.fromEntries(
     LAB_IMAGES.map((id) => [
       id,
@@ -281,6 +290,7 @@ function StyleLab({ one }: { one: (k: string) => string | undefined }) {
         handle={handle}
         // Classic has no skin: its tip form is today's.
         {...(style === 'classic' ? {} : { skin: style })}
+        {...(tipLabel ? { tipLabel } : {})}
       />
     ),
     footer: (

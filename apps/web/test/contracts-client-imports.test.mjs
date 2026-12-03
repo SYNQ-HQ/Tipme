@@ -29,7 +29,12 @@ function barrelValues(source) {
 }
 
 /** Every client component the public tip page renders from the tip form down. */
-const PUBLIC_TIP_FORM = ['src/components/appreciation-form.tsx'];
+const PUBLIC_TIP_FORM = [
+  'src/components/appreciation-form.tsx',
+  // The skins' Tip words, with a template's wording from `@tipme/contracts/template-copy` (ruling
+  // P-18: templates plan rulings T1, T2).
+  'src/components/tip-skin-label.ts',
+];
 
 test('the public tip form imports no values from the contracts barrel', () => {
   for (const file of PUBLIC_TIP_FORM) {

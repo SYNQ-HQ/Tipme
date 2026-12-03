@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { permanentRedirect } from 'next/navigation';
 import { resolveCover, type PublicProfile } from '@tipme/contracts';
 import { AppreciationForm, type TipSkin } from '@/components/appreciation-form';
+import type { TipLabelId } from '@tipme/contracts/template-copy';
 import { PilotNotice } from '@/components/pilot-notice';
 import {
   PILOT_NOTICE_SUPPORT_EMAIL,
@@ -26,7 +27,7 @@ import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import { CampaignTop } from '@/components/profile/campaign-top';
 import { getPublicCampaignPage, loadPublicProfile } from '@/lib/profiles-api';
 import { API_ORIGIN as BROWSER_API_ORIGIN } from '@/lib/avatar-source';
-import { studioFor } from '@/lib/public-studio';
+import { studioFor, templateViewFor } from '@/lib/public-studio';
 import { studioLabOpen } from '@/app/dev/studio-lab/lab-gate';
 import ProfileUnavailable from './not-found';
 
@@ -128,6 +129,8 @@ export default async function ProfilePage({ params, searchParams }: Props) {
     const { renderStyled } =
       await import('@/components/studio-styles/style-page');
     const style = studio.document.style;
+    // A template's Tip wording, only while the page shows the template's style (§8.1).
+    const tipLabel = templateViewFor(studio, profile)?.tipLabel;
     const tracker = <ProfileViewTracker handle={profile.handle} />;
     const styled = renderStyled({
       studio,
@@ -153,6 +156,7 @@ export default async function ProfilePage({ params, searchParams }: Props) {
           pilotShown={pilotShown}
           // Classic's tip form is today's: no skin.
           {...(style === 'classic' ? {} : { skin: style })}
+          {...(tipLabel ? { tipLabel } : {})}
         />
       ),
       footer: (
@@ -223,6 +227,7 @@ function TipBlock({
   opensSoon,
   pilotShown,
   skin,
+  tipLabel,
 }: {
   profile: PublicProfile;
   firstName: string;
@@ -231,6 +236,8 @@ function TipBlock({
   pilotShown: boolean;
   /** A styled page's form skin (class names and tokens only, §13). */
   skin?: TipSkin;
+  /** A page template's Tip wording (templates spec §8.1). */
+  tipLabel?: TipLabelId;
 }) {
   return (
     <>
@@ -258,6 +265,7 @@ function TipBlock({
           recipient={firstName}
           handle={profile.handle}
           {...(skin ? { skin } : {})}
+          {...(tipLabel ? { tipLabel } : {})}
           recognition={profile.recognition === true}
           {...(profile.tipAmounts ? { tipAmounts: profile.tipAmounts } : {})}
           {...(profile.celebration ? { celebration: profile.celebration } : {})}

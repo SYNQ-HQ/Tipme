@@ -12,6 +12,7 @@ import { ProfileCover } from '@/components/profile/cover';
 import { RecipientIdentity } from '@/components/profile/recipient-card';
 import { ReportPage } from '@/components/report-page';
 import { renderStyled } from '@/components/studio-styles/style-page';
+import { templateViewFor } from '@/lib/public-studio';
 import {
   PREVIEW_GO,
   PREVIEW_MARKS,
@@ -70,6 +71,8 @@ export function PreviewFrame() {
   const { profile, images, photoAccent, paymentMode } = payload;
   const document = resolveStudio(payload.document, lagosToday());
   const style = document.style;
+  // A template's Tip wording, only while the draft shows the template's style (§8.1).
+  const tipLabel = templateViewFor({ document }, profile)?.tipLabel;
   const firstName = profile.displayName.split(/\s+/)[0] ?? profile.displayName;
   const cover =
     profile.cover ??
@@ -101,6 +104,7 @@ export function PreviewFrame() {
         {...(profile.tipAmounts ? { tipAmounts: profile.tipAmounts } : {})}
         // Classic's tip form is today's: no skin.
         {...(style === 'classic' ? {} : { skin: style })}
+        {...(tipLabel ? { tipLabel } : {})}
       />
     ),
     footer: (

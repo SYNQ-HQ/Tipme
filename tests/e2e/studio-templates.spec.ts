@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { STUDIO_TEMPLATE_IDS } from '../../packages/contracts/src/studio-templates';
 import {
   TEMPLATE_HANDLES,
@@ -6,7 +6,12 @@ import {
   startStack,
   type Stack,
 } from './profile-fixtures';
-import { contrastProblems, designTests, studioModules } from './studio-probes';
+import {
+  contrastProblems,
+  designTests,
+  geometryProblems,
+  studioModules,
+} from './studio-probes';
 
 // Page templates (spec 2026-11-28-page-templates §6.1, §13, §14.2; plan Task 3). Each phase-1
 // template has a published fixture page, /@tpl<id>, and a lab page, /dev/studio-lab?template=<id>.
@@ -151,3 +156,333 @@ test("contrast reads Creator's Tip over its gradient", async ({ page }) => {
   });
   expect(tip(await contrastProblems(page)).length).toBeGreaterThan(0);
 });
+
+// ---------------------------------------------------------------------------------------------
+// The Tip's template wording (spec §8.1, §14.2; plan Task 4; rulings P-10, P-12, P-13, P-16).
+// A template's wording shows only on its own style: Creator's line 1, Professional's pill, which
+// shows "label · amount" only while that fits the 320 px pill (arithmetic, so it never shifts or
+// wraps) and is otherwise the label alone, named with the amount. The phone bar keeps "Tip ₦…".
+
+const LAB = (template: string, more = '') =>
+  `/dev/studio-lab?template=${template}${more}`;
+const IN_PAGE_TIP = '.studio-tip .composer-action .composer-submit';
+
+const openLab = async (page: Page, url: string) => {
+  await page.goto(url);
+  await page.locator('form[data-skin]').waitFor();
+  await page.evaluate(() => document.fonts.ready);
+};
+
+/** Choose Custom and type `amount` into it, then leave the field. */
+const typeCustom = async (page: Page, amount: string) => {
+  await page
+    .locator('form[data-skin]')
+    .locator('label', { hasText: 'Custom' })
+    .click();
+  await page.getByLabel(/^Other amount/).fill(amount);
+  await page.getByLabel(/^Other amount/).blur();
+};
+
+/** The pill's box and its words' box, and whether anything in it runs out of it. */
+const pillParts = (page: Page) =>
+  page.locator(IN_PAGE_TIP).evaluate((button) => {
+    const words = button.querySelector('.tip-skin__words')!;
+    const box = button.getBoundingClientRect();
+    const w = words.getBoundingClientRect();
+    const lineHeight = parseFloat(getComputedStyle(words).lineHeight);
+    const clipped = [button, ...button.querySelectorAll('*')]
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        return (
+          r.width > 0 &&
+          (r.left < box.left - 0.5 ||
+            r.right > box.right + 0.5 ||
+            el.scrollWidth > el.clientWidth + 1)
+        );
+      })
+      .map((el) => el.getAttribute('class') ?? el.tagName);
+    return {
+      top: box.top,
+      height: box.height,
+      wordsHeight: w.height,
+      lineHeight,
+      clipped,
+    };
+  });
+
+// Ruling P-10 (plan T12): the pill rule's limit is the text width the built pill leaves at 320 px
+// (its width less the padding, the 1 px border each side, the heart and the gap), less 4.
+test("PILL_TEXT_MAX is the 320 px pill's text width less 4", async ({
+  page,
+}) => {
+  const { contracts } = await studioModules();
+  await page.setViewportSize({ width: 320, height: 800 });
+  await openLab(page, LAB('consultant'));
+  const parts = await page.locator(IN_PAGE_TIP).evaluate((button) => {
+    const cs = getComputedStyle(button);
+    const heart = button.querySelector('.tip-skin__heart')!;
+    return {
+      width: button.getBoundingClientRect().width,
+      padding: parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight),
+      border: parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth),
+      heart: heart.getBoundingClientRect().width,
+      gap: parseFloat(cs.columnGap),
+    };
+  });
+  const text =
+    parts.width - parts.padding - parts.border - parts.heart - parts.gap;
+  expect(contracts.PILL_TEXT_MAX, JSON.stringify(parts)).toBeCloseTo(
+    text - 4,
+    1,
+  );
+});
+
+test('Professional at 320 with the longest tip label and ₦9,999,999,999.99 in Custom shows the label only, unclipped, named with the amount', async ({
+  page,
+}) => {
+  const { contracts } = await studioModules();
+  // The longest wording a Professional template offers (consultant and creative).
+  const professional = contracts.STUDIO_TEMPLATE_IDS.filter(
+    (id) => contracts.STUDIO_TEMPLATES[id].style === 'professional',
+  ).flatMap((id) => contracts.STUDIO_TEMPLATES[id].tipLabels);
+  const longest = professional.reduce((a, b) =>
+    contracts.TIP_LABEL_WIDTH[b] > contracts.TIP_LABEL_WIDTH[a] ? b : a,
+  );
+  expect(longest).toBe('appreciate-my-work');
+  await page.setViewportSize({ width: 320, height: 800 });
+  for (const mode of ['light', 'dark'] as const) {
+    await openLab(page, LAB('creative', `&tip=${longest}&mode=${mode}`));
+    await typeCustom(page, '9,999,999,999.99');
+    const tip = page.locator(IN_PAGE_TIP);
+    await expect(tip, mode).toHaveText('Appreciate my work');
+    await expect(tip, mode).toHaveAccessibleName(
+      'Appreciate my work, ₦9,999,999,999.99',
+    );
+    const parts = await pillParts(page);
+    expect(parts.clipped, mode).toEqual([]);
+    expect(parts.wordsHeight, mode).toBeLessThanOrEqual(parts.lineHeight + 1);
+    expect(await geometryProblems(page), mode).toEqual([]);
+  }
+});
+
+// §8.1's "Tip the artist · ₦100,000" was measured on a fallback font; at Studio Inter it is
+// 198.4 px, over the pill, and "Tip the artist" is no Professional template's wording (ruling
+// R-T1a). The pill shows both where the real widths fit the measured pill (PILL_TEXT_MAX 192):
+// "Say thank you · ₦2,000" (188.8 px) and "Send a ₦1,000,000 tip" (182.2 px).
+test('with "Say thank you" and ₦2,000, or "Send a tip" and ₦1,000,000, it shows both', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const tip = page.locator(IN_PAGE_TIP);
+  for (const [template, label, both, amount, more, alone, bigger] of [
+    [
+      'seller',
+      'say-thank-you',
+      'Say thank you · ₦2,000',
+      '2,000',
+      '20,000',
+      'Say thank you',
+      '₦20,000',
+    ],
+    [
+      'consultant',
+      'send-a-tip',
+      'Send a ₦1,000,000 tip',
+      '1,000,000',
+      '10,000,000',
+      'Send a tip',
+      '₦10,000,000',
+    ],
+  ] as const) {
+    await openLab(page, LAB(template, `&tip=${label}`));
+    await typeCustom(page, amount);
+    await expect(tip, label).toHaveText(both);
+    await expect(tip, label).toHaveAccessibleName(both);
+    // The amount keeps C/P's own element (ruling P-13).
+    await expect(tip.locator('.tip-skin__amount'), label).toHaveText(
+      `₦${amount}`,
+    );
+    const parts = await pillParts(page);
+    expect(parts.clipped, label).toEqual([]);
+    expect(parts.wordsHeight, label).toBeLessThanOrEqual(parts.lineHeight + 1);
+    // One more figure and it is the label alone, still named with the amount.
+    await typeCustom(page, more);
+    await expect(tip, label).toHaveText(alone);
+    await expect(tip, label).toHaveAccessibleName(`${alone}, ${bigger}`);
+    await expect(tip.locator('.tip-skin__amount'), label).toHaveCount(0);
+  }
+});
+
+// Review Focus 3: the pill changes form at the arithmetic boundary and never its height.
+test("typing 1 to 12 digits into Custom never changes the pill's height or wraps it", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(() => {
+    const w = window as unknown as { tipShift: number };
+    w.tipShift = 0;
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries() as (PerformanceEntry & {
+        value: number;
+        hadRecentInput: boolean;
+        sources?: { node?: Node | null }[];
+      })[])
+        if (
+          !e.hadRecentInput &&
+          e.sources?.some((s) =>
+            (s.node instanceof Element
+              ? s.node
+              : s.node?.parentElement
+            )?.closest('.studio-tip .composer-submit'),
+          )
+        )
+          w.tipShift += e.value;
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+  const digits = '123456789012';
+  for (const [template, tip] of [
+    ['consultant', 'send-a-tip'],
+    ['creative', 'appreciate-my-work'],
+  ] as const)
+    for (const width of [320, 390, 1440]) {
+      const at = `${template} ${width}`;
+      await page.setViewportSize({ width, height: 900 });
+      await openLab(page, LAB(template, `&tip=${tip}`));
+      await page
+        .locator('form[data-skin]')
+        .locator('label', { hasText: 'Custom' })
+        .click();
+      const field = page.getByLabel(/^Other amount/);
+      const first = await pillParts(page);
+      const forms = new Set<string>();
+      for (let n = 1; n <= digits.length; n += 1) {
+        await field.press(digits[n - 1]!);
+        const parts = await pillParts(page);
+        const step = `${at}, ${digits.slice(0, n)}`;
+        expect(parts.height, step).toBe(first.height);
+        expect(parts.top, step).toBe(first.top);
+        expect(parts.wordsHeight, step).toBeLessThanOrEqual(
+          parts.lineHeight + 1,
+        );
+        expect(parts.clipped, step).toEqual([]);
+        forms.add(
+          (await page.locator(IN_PAGE_TIP).textContent())!
+            .trim()
+            .replace(/[\d,.]+/g, '#'),
+        );
+      }
+      // "Send a tip" flips at the boundary; the longest label never shows an amount.
+      expect([...forms].sort(), at).toEqual(
+        template === 'consultant'
+          ? ['Send a tip', 'Send a ₦# tip']
+          : ['Appreciate my work'],
+      );
+      expect(
+        await page.evaluate(
+          () => (window as unknown as { tipShift: number }).tipShift,
+        ),
+        at,
+      ).toBe(0);
+    }
+});
+
+// Each template's own wording, as its published page renders it on the server, and the phone's
+// bar keeping "Tip ₦…" under every one.
+test('the sticky bar keeps "Tip ₦…" on every template', async ({ page }) => {
+  test.setTimeout(120_000);
+  const names: Record<string, string> = {
+    personal: 'Appreciate me Give, tip or appreciate ₦2,000',
+    musician: 'Tip the artist Give, tip or appreciate ₦2,000',
+    creator: 'Support my work Give, tip or appreciate ₦2,000',
+    consultant: 'Send a ₦2,000 tip',
+    seller: 'Support our brand, ₦2,000',
+    creative: 'Support my art, ₦2,000',
+  };
+  expect(Object.keys(names)).toEqual([...TEMPLATE_IDS]);
+  let stack: Stack | undefined;
+  try {
+    stack = await startStack('test');
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const id of TEMPLATE_IDS) {
+      await page.goto(`${stack.origin}/@tpl${id}`);
+      await page.locator('form[data-skin]').waitFor();
+      await expect(page.locator(IN_PAGE_TIP), id).toHaveAccessibleName(
+        names[id]!,
+      );
+      await page.evaluate(() =>
+        scrollTo({
+          top: document.documentElement.scrollHeight,
+          behavior: 'instant',
+        }),
+      );
+      const bar = page.locator('form[data-skin] .tip-bar');
+      await expect(bar, id).toBeVisible();
+      await expect(bar.locator('.tip-bar__button'), id).toHaveText(
+        'Tip ₦2,000',
+      );
+    }
+  } finally {
+    await stack?.stop();
+  }
+});
+
+test('"Starting your tip…" replaces the template words while a tip starts', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/v1/tip-quotes', () => undefined);
+  await page.route('**/v1/tip-intents', () => undefined);
+  for (const [template, name] of [
+    ['musician', 'Tip the artist Give, tip or appreciate ₦2,000'],
+    ['seller', 'Support our brand, ₦2,000'],
+  ] as const) {
+    await openLab(page, LAB(template));
+    const tip = page.locator(IN_PAGE_TIP);
+    await page.locator('.studio-tip .tm-amount-choice').first().click();
+    await expect(tip, template).toHaveAccessibleName(name);
+    await tip.click();
+    await expect(tip, template).toHaveText('Starting your tip…');
+    await expect(tip, template).toHaveAccessibleName('Starting your tip…');
+    await expect(tip, template).toHaveAttribute('aria-busy', 'true');
+    expect(await geometryProblems(page), template).toEqual([]);
+  }
+});
+
+test("labels show only on the template's style", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const tip = page.locator(IN_PAGE_TIP);
+  await openLab(page, LAB('musician'));
+  await expect(tip).toHaveAccessibleName(
+    'Tip the artist Give, tip or appreciate ₦2,000',
+  );
+  // Another style: that style's own words, the template's kept but not shown.
+  await openLab(page, LAB('musician', '&style=clear'));
+  await expect(tip).toHaveAccessibleName('Tip ₦2,000');
+  await openLab(page, LAB('musician', '&style=professional'));
+  await expect(tip).toHaveAccessibleName('Send a ₦2,000 tip');
+  await openLab(page, LAB('seller', '&style=creator'));
+  await expect(tip).toHaveAccessibleName(
+    'Support my work Give, tip or appreciate ₦2,000',
+  );
+  // A wording outside the template's list is dropped: the template's first shows.
+  await openLab(page, LAB('seller', '&tip=tip-the-artist'));
+  await expect(tip).toHaveAccessibleName('Support our brand, ₦2,000');
+});
+
+for (const id of TEMPLATE_IDS)
+  test(`designTests are empty on /@tpl${id}`, async ({ page }) => {
+    test.setTimeout(300_000);
+    let stack: Stack | undefined;
+    try {
+      stack = await startStack('test');
+      const result = await designTests(page, `${stack.origin}/@tpl${id}`);
+      expect(result, JSON.stringify(result, null, 1)).toEqual({
+        contrast: [],
+        visibility: [],
+        smoothness: [],
+        fluidity: [],
+      });
+    } finally {
+      await stack?.stop();
+    }
+  });

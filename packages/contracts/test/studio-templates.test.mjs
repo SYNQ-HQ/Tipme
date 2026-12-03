@@ -401,10 +401,14 @@ test('no template word is banned, names the payment provider or claims approval'
 });
 
 test("the pill rule holds at the real Studio Inter widths (departs from §8.1's examples, which were measured on an unloaded font)", () => {
-  // Fits with the amount; flips to label-only; and the boundary either side (PILL_TEXT_MAX 184).
+  // Fits with the amount; flips to label-only; and the boundary either side (PILL_TEXT_MAX 192,
+  // measured from the built pill in Task 4: "Tip the artist · ₦20,000", 187.5 px, now fits).
   assert.equal(tipPillFits('tip-the-artist', '₦2,000'), true);
   assert.equal(tipPillFits('support-my-work', '₦2,000'), false);
-  assert.equal(tipPillFits('tip-the-artist', '₦20,000'), false);
+  assert.equal(tipPillFits('tip-the-artist', '₦20,000'), true);
+  assert.equal(tipPillFits('tip-the-artist', '₦200,000'), false);
+  assert.equal(tipPillFits('say-thank-you', '₦2,000'), true);
+  assert.equal(tipPillFits('say-thank-you', '₦20,000'), false);
   assert.equal(tipPillFits('send-a-tip', '₦1,000,000'), true);
   assert.equal(tipPillFits('send-a-tip', '₦10,000,000'), false);
   for (const label of Object.keys(TIP_LABEL_WIDTH))
@@ -422,8 +426,8 @@ test("the pill rule holds at the real Studio Inter widths (departs from §8.1's 
       amountWidth('₦9,999,999,999.99') - (12.78 + 12 * 10.83 + 4 * 4.4),
     ) < 0.01,
   );
-  // The boundary is the constant, not a literal.
-  assert.ok(PILL_TEXT_MAX >= 180 && PILL_TEXT_MAX <= 190);
+  // The boundary is the constant, pinned to the pill measured at 320 (ruling P-10).
+  assert.equal(PILL_TEXT_MAX, 192);
   assert.equal(
     tipPillFits('tip-the-artist', '₦20,000'),
     TIP_LABEL_WIDTH['tip-the-artist'] +
