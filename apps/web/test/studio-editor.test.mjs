@@ -730,6 +730,29 @@ test('the lapse banner names what visitors see', () => {
   );
 });
 
+// Pre-flight ruling P-2: template fields stay stored when a page leaves its template's style
+// (templates design §7.4), and a free style never shows them, so they are not a Pro extra.
+test('the lapse banner ignores template fields a free style does not show', () => {
+  const trio = {
+    template: 'musician',
+    tipLabel: 'support-my-music',
+    linkLabels: [
+      { link: 'https://open.spotify.com/artist/kemi', label: 'listen-spotify' },
+    ],
+  };
+  for (const style of ['journal', 'classic'])
+    assert.equal(lapseBanner('free', doc({ style, ...trio })), null, style);
+  // Anything else Pro still names what visitors see.
+  assert.equal(
+    lapseBanner('free', doc({ style: 'journal', accent: 'photo', ...trio })),
+    'Your Pro has ended. Your page shows Journal without Pro extras until Pro is back. Your design is kept.',
+  );
+  assert.equal(
+    lapseBanner('free', doc({ style: 'creator', ...trio })),
+    'Your Pro has ended. Your page shows Classic until Pro is back. Your design is kept.',
+  );
+});
+
 test('the dashboard entry: hidden while the switch is off; every page opens the editor', () => {
   assert.equal(studioEntry({ status: 404 }), null);
   assert.equal(studioEntry({ status: 500 }), null);

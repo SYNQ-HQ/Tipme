@@ -872,6 +872,155 @@ test('renewed Pro shows Creator again', async () => {
   assert.deepEqual(back.palette, studioTokens('creator', null));
 });
 
+// Page templates (templates design §7.4, §7.5, §14.4; plan ruling T4, pre-flight P-1 and P-20):
+// `template`, `tipLabel` and `linkLabels` save and publish through the same draft; on Free a
+// change to any of them is refused, and a lapsed page shows Classic without them while both
+// stored versions keep them.
+const MUSIC_FIELDS = {
+  template: 'musician',
+  tipLabel: 'support-my-music',
+  linkLabels: [
+    { link: 'https://open.spotify.com/artist/kemi', label: 'listen-spotify' },
+    { link: 'https://www.youtube.com/@kemi', label: 'watch-youtube' },
+  ],
+};
+const musicianPage = (extra = {}) =>
+  v2({
+    style: 'creator',
+    accent: 'rose',
+    mode: 'dark',
+    cover: 'yours',
+    ...MUSIC_FIELDS,
+    ...extra,
+  });
+
+/** A live Musician template page on Pro. */
+async function liveMusician() {
+  const { cookie, handle, profileId } = await page();
+  const design = musicianPage();
+  const s = await json(await save(cookie, 0, design));
+  assert.equal(s.status, 200, JSON.stringify(s.body));
+  assert.deepEqual(s.body.data.draft, design);
+  const done = await json(await publish(cookie, s.body.data.rev));
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  assert.deepEqual((await publicPage(handle)).studio.document, design);
+  return { cookie, handle, profileId, design, rev: done.body.data.rev };
+}
+
+test('a Free PUT that sets, swaps or changes any template field is 403 STUDIO_PRO_REQUIRED', async () => {
+  // Never had a template: setting one, even on a free style, is refused.
+  const free = await page({ pro: false });
+  const s = (await json(await save(free.cookie, 0, v2()))).body.data;
+  for (const next of [
+    v2({ template: 'musician' }),
+    v2(MUSIC_FIELDS),
+    musicianPage(),
+  ]) {
+    const refused = await json(await save(free.cookie, s.rev, next));
+    assert.equal(refused.status, 403, JSON.stringify(next));
+    assert.equal(refused.body.error.code, 'STUDIO_PRO_REQUIRED');
+  }
+  assert.deepEqual((await stored(free.profileId)).draft, v2());
+  // A lapsed template page: swapping, changing the wording or adding a row label is refused.
+  const { cookie, profileId, design, rev } = await liveMusician();
+  await setPlan(profileId, 'free');
+  for (const [why, next] of [
+    [
+      'swap',
+      { ...design, template: 'creator', tipLabel: null, linkLabels: [] },
+    ],
+    ['tip wording', { ...design, tipLabel: 'show-some-love' }],
+    [
+      'add a row label',
+      {
+        ...design,
+        linkLabels: [
+          ...design.linkLabels,
+          { link: 'https://audiomack.com/kemi', label: 'listen-audiomack' },
+        ],
+      },
+    ],
+    [
+      'change a row label',
+      {
+        ...design,
+        linkLabels: [
+          {
+            link: 'https://open.spotify.com/artist/kemi',
+            label: 'stream-new-song',
+          },
+        ],
+      },
+    ],
+  ]) {
+    const refused = await json(await save(cookie, rev, next));
+    assert.equal(refused.status, 403, why);
+    assert.equal(refused.body.error.code, 'STUDIO_PRO_REQUIRED', why);
+  }
+  assert.deepEqual((await stored(profileId)).draft, design);
+});
+
+test('a lapsed Pro draft with template fields still saves a text edit', async () => {
+  const { cookie, profileId, design, rev } = await liveMusician();
+  await setPlan(profileId, 'free');
+  const edited = {
+    ...design,
+    blocks: [title('blk00001', 'Tour dates in March'), design.blocks[1]],
+  };
+  const r = await json(await save(cookie, rev, edited));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.data.draft, edited);
+  // Dropping a row label is allowed too (a subset of what is held).
+  const fewer = { ...edited, linkLabels: [design.linkLabels[1]] };
+  const r2 = await json(await save(cookie, r.body.data.rev, fewer));
+  assert.equal(r2.status, 200, JSON.stringify(r2.body));
+  assert.deepEqual((await stored(profileId)).draft, fewer);
+  // Back to the default wording, then no template at all: removals, so they save (ruling T2-M2).
+  const plain = { ...fewer, tipLabel: null };
+  const r3 = await json(await save(cookie, r2.body.data.rev, plain));
+  assert.equal(r3.status, 200, JSON.stringify(r3.body));
+  const { template, tipLabel, linkLabels, ...noTemplate } = plain;
+  assert.equal(template, 'musician');
+  assert.equal(tipLabel, null);
+  assert.equal(linkLabels.length, 1);
+  const r4 = await json(await save(cookie, r3.body.data.rev, noTemplate));
+  assert.equal(r4.status, 200, JSON.stringify(r4.body));
+  assert.deepEqual((await stored(profileId)).draft, noTemplate);
+});
+
+test('a lapsed template page is served as Classic and keeps the fields', async () => {
+  const { cookie, handle, profileId, design } = await liveMusician();
+  await setPlan(profileId, 'free');
+  // Visitors see Classic with the person's accent, mode and text and quote blocks, and no
+  // template field (pre-flight ruling P-20).
+  const shown = (await publicPage(handle)).studio;
+  assert.deepEqual(shown.document, {
+    v: 2,
+    style: 'classic',
+    accent: 'rose',
+    mode: 'dark',
+    cover: 'yours',
+    blocks: design.blocks,
+  });
+  // Both stored versions keep them (§9.4: they return on renewal).
+  const mine = await studio(cookie);
+  assert.deepEqual(mine.draft, design);
+  assert.deepEqual(mine.published, design);
+  assert.deepEqual((await stored(profileId)).published, design);
+});
+
+test('renewed Pro serves the template document again', async () => {
+  const { handle, profileId, design } = await liveMusician();
+  await setPlan(profileId, 'free');
+  assert.equal((await publicPage(handle)).studio.document.style, 'classic');
+  await setPlan(profileId, 'pro');
+  const back = (await publicPage(handle)).studio;
+  assert.deepEqual(back.document, design);
+  assert.equal(back.document.template, 'musician');
+  assert.equal(back.document.tipLabel, 'support-my-music');
+  assert.deepEqual(back.document.linkLabels, MUSIC_FIELDS.linkLabels);
+});
+
 test('a plan change during publish cannot put a Pro style live', async () => {
   const { cookie, handle, profileId } = await page();
   const s = (await json(await save(cookie, 0, v2({ style: 'sprint' })))).body

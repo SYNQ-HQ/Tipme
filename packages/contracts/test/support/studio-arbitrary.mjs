@@ -9,8 +9,12 @@
 // a cover the style offers and up to 45 blocks of the eight v2 kinds, trimmed to the limits.
 import fc from 'fast-check';
 import {
+  LINK_LABELS,
+  STORED_LINK_LIMIT,
   STUDIO_ACCENT_IDS,
   STUDIO_LIMITS,
+  STUDIO_TEMPLATES,
+  STUDIO_TEMPLATE_IDS,
   STUDIO_STYLES,
   STUDIO_STYLE_IDS,
   cleanStudioText,
@@ -620,4 +624,67 @@ export function studioDocumentArb({ valid: wanted = true } = {}) {
   return fc
     .tuple(validV2, fc.integer({ min: 0, max: BREAKS_V2.length - 1 }))
     .map(([d, i]) => BREAKS_V2[i](d));
+}
+
+// The page-template fields (templates design §7.4): `template`, `tipLabel` and `linkLabels`, each
+// present or absent, valid or not (an unknown id, a label from another template's list, a broken
+// entry, a duplicate link, too many entries), so resolve and the schema meet every mix.
+const TEMPLATE_PICK = fc.constantFrom(...STUDIO_TEMPLATE_IDS, 'church', '', 7);
+const ALL_TIP_LABELS = [
+  ...new Set(STUDIO_TEMPLATE_IDS.flatMap((t) => STUDIO_TEMPLATES[t].tipLabels)),
+];
+const ALL_LINK_LABELS = Object.keys(LINK_LABELS);
+const LINK_KEYS = [
+  'https://open.spotify.com/artist/abc',
+  'https://youtube.com/@kemi',
+  'https://kemi.ng',
+  'https://instagram.com/kemi',
+];
+const linkLabelEntry = fc.oneof(
+  {
+    weight: 6,
+    arbitrary: fc.record({
+      link: fc.constantFrom(...LINK_KEYS),
+      label: fc.constantFrom(...ALL_LINK_LABELS),
+    }),
+  },
+  {
+    weight: 1,
+    arbitrary: fc.record({
+      link: fc.constantFrom(...LINK_KEYS),
+      label: fc.constantFrom('pay-now', 3),
+    }),
+  },
+  {
+    weight: 1,
+    arbitrary: fc.constantFrom(
+      null,
+      'x',
+      { link: 5, label: 'my-blog' },
+      { link: '', label: 'my-blog' },
+    ),
+  },
+);
+
+/** Random template fields (or none of them), spread onto a document. */
+export const templateFieldsArb = fc.record(
+  {
+    template: fc.oneof(TEMPLATE_PICK, fc.constant(null)),
+    tipLabel: fc.oneof(
+      fc.constantFrom(...ALL_TIP_LABELS, 'donate-now'),
+      fc.constant(null),
+    ),
+    linkLabels: fc.oneof(
+      fc.array(linkLabelEntry, { maxLength: STORED_LINK_LIMIT + 3 }),
+      fc.constant('not a list'),
+    ),
+  },
+  { requiredKeys: [] },
+);
+
+/** A v2 document (valid or broken in one rule) with random template fields. */
+export function studioDocumentWithTemplateArb({ valid = true } = {}) {
+  return fc
+    .tuple(studioDocumentArb({ valid }), templateFieldsArb)
+    .map(([d, fields]) => ({ ...d, ...fields }));
 }

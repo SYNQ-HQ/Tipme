@@ -11270,6 +11270,106 @@
                             }
                           ]
                         }
+                      },
+                      "template": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "personal",
+                              "musician",
+                              "creator",
+                              "consultant",
+                              "seller",
+                              "creative"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "tipLabel": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "appreciate-me",
+                              "support-my-work",
+                              "send-some-love",
+                              "say-thank-you",
+                              "tip-the-artist",
+                              "support-my-music",
+                              "show-some-love",
+                              "support-my-content",
+                              "fuel-my-next-video",
+                              "send-a-tip",
+                              "appreciate-my-work",
+                              "support-our-brand",
+                              "support-my-art"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "linkLabels": {
+                        "maxItems": 11,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "link": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "label": {
+                              "type": "string",
+                              "enum": [
+                                "listen-spotify",
+                                "listen-applemusic",
+                                "listen-audiomack",
+                                "listen-boomplay",
+                                "listen-soundcloud",
+                                "stream-new-song",
+                                "watch-youtube",
+                                "watch-videos",
+                                "watch-live",
+                                "follow-instagram",
+                                "follow-tiktok",
+                                "connect-linkedin",
+                                "join-community",
+                                "join-channel",
+                                "support-patreon",
+                                "read-newsletter",
+                                "read-articles",
+                                "my-blog",
+                                "my-portfolio",
+                                "my-photos",
+                                "travel-diaries",
+                                "behind-the-scenes",
+                                "book-a-call",
+                                "book-me",
+                                "book-a-session",
+                                "view-services",
+                                "get-in-touch",
+                                "say-hello",
+                                "shop-all",
+                                "visit-store",
+                                "shop-prints",
+                                "track-order",
+                                "contact-support"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "link",
+                            "label"
+                          ],
+                          "additionalProperties": false
+                        }
                       }
                     },
                     "required": [

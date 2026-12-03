@@ -7,13 +7,20 @@ import {
   STUDIO_STYLE_IDS,
   isClassicDefault,
   proItemsOf,
+  resolveStudio,
+  studioDocumentSchema,
   studioDraftRefusal,
   studioDraftSchema,
   studioKeepHeld,
   studioShown,
+  withoutTemplateFields,
 } from '../dist/index.js';
 import { runs, seed } from './support/pbt.mjs';
-import { studioDocumentArb } from './support/studio-arbitrary.mjs';
+import {
+  TODAY,
+  studioDocumentArb,
+  studioDocumentWithTemplateArb,
+} from './support/studio-arbitrary.mjs';
 import { KEMI } from './fixtures/studio-examples.mjs';
 
 // What a page shows for its plan, and what a Free save may hold (styles spec §11, §12.5; plan
@@ -495,6 +502,247 @@ test('what a Free save may keep is always accepted, and refusal means something 
           studioDraftRefusal(next, held, 'free') === null,
           kept === next,
         );
+      },
+    ),
+    { seed: seed(), numRuns: runs(300) },
+  );
+});
+
+// ---------------------------------------------------------------------------------------------
+// The template fields on Free (templates design §7.5, §14.4; plan ruling T4, pre-flight P-1):
+// `template`, `tipLabel` and `linkLabels` are kept or taken back together, as one unit.
+
+const SPOTIFY = 'https://open.spotify.com/artist/kemi';
+const YOUTUBE = 'https://youtube.com/@kemi';
+const music = (extra = {}) =>
+  doc({
+    style: 'creator',
+    accent: 'rose',
+    mode: 'dark',
+    blocks: [heading('blk00001'), quote('blk00002')],
+    template: 'musician',
+    tipLabel: 'support-my-music',
+    linkLabels: [
+      { link: SPOTIFY, label: 'listen-spotify' },
+      { link: YOUTUBE, label: 'watch-youtube' },
+    ],
+    ...extra,
+  });
+const bare = withoutTemplateFields;
+const freeRefusal = (next, held) => studioDraftRefusal(next, held, 'free');
+
+test('Free may keep a held template and its labels unchanged', () => {
+  const held = { draft: music(), published: null };
+  // A block edit only: the same trio as the stored draft.
+  const next = music({
+    blocks: [heading('blk00001', 'Edited'), quote('blk00002')],
+  });
+  assert.equal(freeRefusal(next, held), null);
+  assert.equal(studioKeepHeld(next, held, 'free'), next);
+  // Held by the published version only (the draft was discarded or moved on): kept too.
+  assert.equal(
+    freeRefusal(next, { draft: bare(music()), published: music() }),
+    null,
+  );
+  // A free style with the trio stored (switching style hides it, §7.4): kept.
+  const clear = music({ style: 'clear', accent: 'blue' });
+  assert.equal(freeRefusal(clear, { draft: clear, published: null }), null);
+  // No trio on either side: nothing to judge.
+  assert.equal(freeRefusal(doc(), { draft: doc(), published: null }), null);
+});
+
+test('Free may not set, swap or change a template or tip label', () => {
+  const held = { draft: music(), published: music() };
+  const none = { draft: bare(music()), published: null };
+  for (const [why, next, h] of [
+    [
+      'set a template',
+      music({ tipLabel: undefined, linkLabels: undefined }),
+      none,
+    ],
+    [
+      'set on a free style',
+      music({ style: 'clear', accent: 'blue' }),
+      { draft: doc(), published: null },
+    ],
+    [
+      'swap the template',
+      music({
+        template: 'creator',
+        tipLabel: 'support-my-work',
+        linkLabels: [],
+      }),
+      held,
+    ],
+    ['change the tip label', music({ tipLabel: 'show-some-love' }), held],
+    [
+      'set a tip label',
+      music({ tipLabel: 'show-some-love' }),
+      { draft: music({ tipLabel: null }), published: null },
+    ],
+  ]) {
+    const clean = JSON.parse(JSON.stringify(next));
+    assert.equal(freeRefusal(clean, h), 'STUDIO_PRO_REQUIRED', why);
+    // What may be kept is the stored draft's trio, whole.
+    const kept = studioKeepHeld(clean, h, 'free');
+    for (const key of ['template', 'tipLabel', 'linkLabels'])
+      assert.deepEqual(kept[key], h.draft[key], `${why}: ${key}`);
+    assert.equal(studioDocumentSchema.safeParse(kept).success, true, why);
+  }
+  // Pro changes anything.
+  assert.equal(
+    studioDraftRefusal(
+      music({
+        template: 'creator',
+        tipLabel: 'support-my-work',
+        linkLabels: [],
+      }),
+      held,
+      'pro',
+    ),
+    null,
+  );
+});
+
+// Ruling T2-M2 (fix round 1): removing is not adding. On Free, taking a held template off, or
+// putting the Tip wording back to the template's default, is a removal and saves.
+test('Free may remove a held template or put its Tip wording back to the default', () => {
+  const held = { draft: music(), published: music() };
+  for (const [why, next] of [
+    ['no template, keys gone', bare(music())],
+    ['no template, null', { ...bare(music()), template: null }],
+    ['the default Tip wording (null)', music({ tipLabel: null })],
+    ['the default Tip wording (absent)', music({ tipLabel: undefined })],
+    [
+      'the default Tip wording, fewer row labels',
+      music({ tipLabel: null, linkLabels: [music().linkLabels[1]] }),
+    ],
+  ]) {
+    const clean = JSON.parse(JSON.stringify(next));
+    assert.equal(freeRefusal(clean, held), null, why);
+    assert.equal(studioKeepHeld(clean, held, 'free'), clean, why);
+  }
+  // A held page with no draft row at all still saves without a template.
+  assert.equal(
+    freeRefusal(bare(music()), { draft: null, published: music() }),
+    null,
+  );
+  // Removing is not a back door: another template, or a non-default wording the held versions
+  // lack, is still refused.
+  assert.equal(
+    freeRefusal(
+      music({ template: 'creator', tipLabel: null, linkLabels: [] }),
+      held,
+    ),
+    'STUDIO_PRO_REQUIRED',
+  );
+  assert.equal(
+    freeRefusal(music({ tipLabel: 'show-some-love' }), {
+      draft: music({ tipLabel: null }),
+      published: null,
+    }),
+    'STUDIO_PRO_REQUIRED',
+  );
+});
+
+test('Free may drop link-label entries but not add one', () => {
+  const held = { draft: music(), published: null };
+  const [spotify, youtube] = music().linkLabels;
+  for (const linkLabels of [[spotify], [youtube], [], [youtube, spotify]])
+    assert.equal(
+      freeRefusal(music({ linkLabels }), held),
+      null,
+      JSON.stringify(linkLabels),
+    );
+  // Dropping the list itself: the same as an empty one.
+  assert.equal(freeRefusal(music({ linkLabels: undefined }), held), null);
+  for (const linkLabels of [
+    [spotify, youtube, { link: 'https://kemi.ng', label: 'book-me' }],
+    [{ link: SPOTIFY, label: 'stream-new-song' }],
+    [{ link: YOUTUBE, label: 'watch-videos' }, spotify],
+  ])
+    assert.equal(
+      freeRefusal(music({ linkLabels }), held),
+      'STUDIO_PRO_REQUIRED',
+      JSON.stringify(linkLabels),
+    );
+  // A subset of the published version's, while the draft holds another set: kept.
+  assert.equal(
+    freeRefusal(music({ linkLabels: [youtube] }), {
+      draft: music({ linkLabels: [spotify] }),
+      published: music(),
+    }),
+    null,
+  );
+  // The trio is one unit: the draft's template with the published version's entries is refused
+  // when the two versions differ in template (ruling P-1).
+  assert.equal(
+    freeRefusal(music({ linkLabels: [youtube] }), {
+      draft: music({ linkLabels: [] }),
+      published: music({ tipLabel: 'show-some-love' }),
+    }),
+    'STUDIO_PRO_REQUIRED',
+  );
+});
+
+test('a Free save that leaves a template preview carries no template field', () => {
+  // A Free person previews Musician (§9.4: nothing saved), then picks Clear. The editor's next
+  // document is Clear with the musician fields still on it; the stored draft has none.
+  const held = {
+    draft: doc({ blocks: [heading('blk00001')] }),
+    published: null,
+  };
+  const next = music({
+    style: 'clear',
+    accent: null,
+    mode: 'light',
+    blocks: [heading('blk00001')],
+  });
+  assert.equal(freeRefusal(next, held), 'STUDIO_PRO_REQUIRED');
+  const repaired = studioKeepHeld(next, held, 'free');
+  for (const key of ['template', 'tipLabel', 'linkLabels'])
+    assert.equal(key in repaired, false, key);
+  assert.deepEqual(repaired, bare(next));
+  // The editor's repaired save is accepted, and is a document the schema takes.
+  assert.equal(freeRefusal(repaired, held), null);
+  assert.equal(studioDocumentSchema.safeParse(repaired).success, true);
+});
+
+test('Pro saves anything the schema takes', () => {
+  const none = { draft: null, published: null };
+  for (const next of [
+    music(),
+    music({
+      template: 'creator',
+      tipLabel: 'fuel-my-next-video',
+      linkLabels: [],
+    }),
+    music({ style: 'clear', accent: 'blue' }),
+    bare(music()),
+  ]) {
+    assert.equal(studioDraftRefusal(next, none, 'pro'), null);
+    assert.equal(studioKeepHeld(next, none, 'pro'), next);
+  }
+});
+
+test('with template fields, what a Free save may keep is accepted, schema-valid, and next itself when nothing goes', () => {
+  const valid = studioDocumentWithTemplateArb().map((d) =>
+    resolveStudio(d, TODAY),
+  );
+  fc.assert(
+    fc.property(
+      valid,
+      valid,
+      fc.option(valid, { nil: null }),
+      (next, draft, published) => {
+        const held = { draft, published };
+        const kept = studioKeepHeld(next, held, 'free');
+        assert.equal(studioDraftRefusal(kept, held, 'free'), null);
+        assert.equal(
+          studioDraftRefusal(next, held, 'free') === null,
+          kept === next,
+        );
+        assert.equal(studioDocumentSchema.safeParse(kept).success, true);
       },
     ),
     { seed: seed(), numRuns: runs(300) },

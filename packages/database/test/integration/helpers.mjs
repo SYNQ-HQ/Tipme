@@ -54,14 +54,28 @@ export async function useDatabase(t, options = {}) {
  * exactly when the seed is. Not clock_timestamp(): a purchase's `now` is a JS Date, whole
  * milliseconds, so one made in the same millisecond as that insert read the row as not yet in force,
  * found the seed's ₦5,000 and threw PRO_PRICE_CHANGED (seen in CI, collect-payment's routing test).
+ *
+ * Returns when the price takes effect, for files that pin their clock after it (proClockAfter).
  */
 export async function atLaunchProPrice(database) {
-  await database.pool.query(
+  const { rows } = await database.pool.query(
     `INSERT INTO pro_prices (id, amount_minor, currency, effective_from, plan, reason, created_at)
      VALUES (gen_random_uuid(), 250000, 'NGN',
              (SELECT max(effective_from) FROM pro_prices WHERE plan = 'personal'),
-             'personal', 'Test fixture: the launch price', clock_timestamp())`,
+             'personal', 'Test fixture: the launch price', clock_timestamp())
+     RETURNING effective_from`,
   );
+  return rows[0].effective_from;
+}
+
+/**
+ * A pinned clock for a Pro test: a whole second, a minute after `effectiveFrom` (from
+ * atLaunchProPrice). Pin it after every reset, never once per file: each reset re-seeds the price
+ * from the database's clock, so a clock pinned when the file loaded fell before the price once the
+ * file had run a minute, and every purchase threw PRO_PRICE_NOT_SET (slow or long runs).
+ */
+export function proClockAfter(effectiveFrom) {
+  return new Date(Math.ceil(effectiveFrom.getTime() / 1000) * 1000 + 60_000);
 }
 
 /**
