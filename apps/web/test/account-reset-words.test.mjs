@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ACCOUNT_RESET_REFUSALS } from '@tipme/contracts';
+import { readFileSync } from 'node:fs';
 import {
   CANCEL_FAILED_WORDS,
+  cancelFailedTitle,
+  lastRefusalWords,
+  resetReadFailure,
   OPS_RESET_REFUSAL_WORDS,
   PERSON_RESET_REFUSAL_WORDS,
   RESET_CLEARS,
@@ -177,4 +181,69 @@ test('an unknown answer never shows its code', () => {
     { status: 0, code: 'NETWORK_ERROR' },
   ])
     plainWords(startRefusalWords(answer), answer.code);
+});
+
+test('a cancel failure says "Not cancelled" only when the server definitely refused (T15-m M1)', () => {
+  for (const code of ['VALIDATION_FAILED', 'FORBIDDEN', 'FRESH_CODE_REQUIRED'])
+    assert.equal(
+      cancelFailedTitle({ status: code === 'FORBIDDEN' ? 403 : 400, code }),
+      'Not cancelled',
+    );
+  for (const answer of [
+    { status: 0, code: 'NETWORK_ERROR' },
+    { status: 500, code: 'INTERNAL_ERROR' },
+    { status: 504, code: 'GATEWAY_TIMEOUT' },
+  ]) {
+    const title = cancelFailedTitle(answer);
+    assert.notEqual(title, 'Not cancelled', answer.code);
+    assert.doesNotMatch(title, /not cancelled|cancelled|done/i, answer.code);
+    plainWords(title, answer.code);
+  }
+});
+
+test('a last refusal the web has no words for still reads as plain words (T15-m M6)', () => {
+  assert.equal(
+    lastRefusalWords('HAS_BALANCE'),
+    'They still have money with us',
+  );
+  const unknown = lastRefusalWords('SOMETHING_NEW_LATER');
+  assert.ok(unknown.length > 0);
+  plainWords(unknown, 'unknown last refusal');
+});
+
+test('start answers from the shared ops words use the straight apostrophe too (T15-m M3)', () => {
+  for (const answer of [
+    { status: 403, code: 'FORBIDDEN' },
+    { status: 429, code: 'RATE_LIMITED' },
+    { status: 500, code: 'INTERNAL_ERROR' },
+    { status: 0, code: 'NETWORK_ERROR' },
+  ])
+    assert.ok(!startRefusalWords(answer).includes('\u2019'), answer.code);
+});
+
+test('a card that did not load says why with the straight apostrophe (T15-m M3)', () => {
+  for (const answer of [
+    { status: 403, code: 'FORBIDDEN' },
+    { status: 401, code: 'FRESH_CODE_REQUIRED' },
+    { status: 0, code: 'NETWORK_ERROR' },
+    { status: 500, code: 'INTERNAL_ERROR' },
+  ]) {
+    const failure = resetReadFailure(answer);
+    assert.ok(failure.words.length > 0, answer.code);
+    assert.ok(!failure.words.includes('\u2019'), answer.code);
+  }
+  assert.equal(
+    resetReadFailure({ status: 403, code: 'FORBIDDEN' }).kind,
+    'forbidden',
+  );
+});
+
+test("the card uses the brief's straight apostrophe throughout (T15-m M3)", () => {
+  for (const file of [
+    'src/components/ops/account-reset-card.tsx',
+    'src/lib/account-reset-words.ts',
+  ]) {
+    const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+    assert.ok(!source.includes('\u2019'), `curly apostrophe in ${file}`);
+  }
 });

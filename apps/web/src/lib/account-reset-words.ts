@@ -3,8 +3,16 @@ import type {
   OpsAccountResetCancelRequest,
   OpsAccountResetCard,
 } from '@tipme/contracts';
-import { refusalWords } from './ops-answers.ts';
+import {
+  outcomeIsUnknown,
+  readFailure,
+  refusalWords,
+  type ReadFailure,
+} from './ops-answers.ts';
 import { when } from './ops-when.ts';
+
+/** The brief's words use the straight apostrophe; shared ops words use the curly one. One style here. */
+const straight = (text: string) => text.replace(/\u2019/g, "'");
 
 /*
  * Account reset words (spec 2026-11-27 §5.8, §7). Refusals always show as words, never codes. The
@@ -111,6 +119,25 @@ export function cancelRequest(
 export const CANCEL_FAILED_WORDS =
   "That link is no longer open, or the cancel didn't go through. The card now shows where the reset stands.";
 
+/**
+ * The cancel failure's title. "Not cancelled" only when the server definitely refused: with no
+ * answer, a timeout or a 5xx the cancel may have gone through, so the title claims nothing.
+ */
+export function cancelFailedTitle(answer: {
+  status: number;
+  code: string;
+}): string {
+  return outcomeIsUnknown(answer) ? 'Check where it stands' : 'Not cancelled';
+}
+
+/** The refusal a confirm recorded, in words; a code this screen doesn't know yet stays plain. */
+export function lastRefusalWords(code: string): string {
+  return (
+    OPS_RESET_REFUSAL_WORDS[code as AccountResetRefusal] ??
+    "Their last try was refused for a reason this screen can't show yet"
+  );
+}
+
 const STAFF_REFUSALS = new Set<string>(
   Object.keys(OPS_RESET_REFUSAL_WORDS).filter(
     // FORBIDDEN on a start is the staff member's own role, answered neutrally below; the sentence
@@ -132,5 +159,18 @@ export function startRefusalWords(answer: {
   if (answer.code === 'VALIDATION_FAILED')
     return OPS_RESET_REFUSAL_WORDS.INVALID_INPUT;
   // The fallback never shows a server message: it could carry a code.
-  return refusalWords({ status: answer.status, code: answer.code });
+  return straight(refusalWords({ status: answer.status, code: answer.code }));
+}
+
+/** Why the card didn't load, as the other admin screens say it, in this card's apostrophe. */
+export function resetReadFailure(answer: {
+  status: number;
+  code: string;
+}): ReadFailure {
+  // Never the server's message: it could carry a code.
+  const failure = readFailure(
+    { status: answer.status, code: answer.code },
+    'resetting pages',
+  );
+  return { ...failure, words: straight(failure.words) };
 }

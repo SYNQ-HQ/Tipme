@@ -9,15 +9,17 @@ import { ReadFailureNotice } from '@/components/ops/read-failure-notice';
 import { ReasonAction } from '@/components/ops/reason-action';
 import {
   CANCEL_FAILED_WORDS,
-  OPS_RESET_REFUSAL_WORDS,
   RESET_CLEARS,
   RESET_KEEPS,
+  cancelFailedTitle,
   cancelRequest,
+  lastRefusalWords,
   pendingLine,
   resetPaymentLine,
+  resetReadFailure,
   startRefusalWords,
 } from '@/lib/account-reset-words';
-import { readFailure, type ReadFailure } from '@/lib/ops-answers';
+import type { ReadFailure } from '@/lib/ops-answers';
 import { opsFetch } from '@/lib/ops-staff-api';
 
 /**
@@ -32,14 +34,15 @@ export function AccountResetCard({ profileId }: { profileId: string }) {
   const [said, setSaid] = useState<{ title: string; text: string } | null>(
     null,
   );
-  const [cancelFailed, setCancelFailed] = useState(false);
+  // The title of the one cancel-failure message (T14-a), or null when there is none.
+  const [cancelFailed, setCancelFailed] = useState<string | null>(null);
 
   const read = useCallback(async () => {
     const result = await opsFetch<OpsAccountResetCard>(path);
     if (result.ok) {
       setCard(result.data);
       setFailure(null);
-    } else setFailure(readFailure(result, 'resetting pages'));
+    } else setFailure(resetReadFailure(result));
   }, [path]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- nothing is set before the await
@@ -48,7 +51,7 @@ export function AccountResetCard({ profileId }: { profileId: string }) {
 
   const start = async (reason: string) => {
     setSaid(null);
-    setCancelFailed(false);
+    setCancelFailed(null);
     const result = await opsFetch<OpsAccountResetStarted>(path, {
       method: 'POST',
       body: { reason },
@@ -67,7 +70,7 @@ export function AccountResetCard({ profileId }: { profileId: string }) {
     reason: string,
   ) => {
     setSaid(null);
-    setCancelFailed(false);
+    setCancelFailed(null);
     const request = cancelRequest(profileId, open, reason);
     const result = await opsFetch(request.path, {
       method: 'POST',
@@ -79,7 +82,7 @@ export function AccountResetCard({ profileId }: { profileId: string }) {
         text: 'The link no longer works. Their page is as it was.',
       });
     // Whatever went wrong, one message (ruling T14-a), and the card reads where it stands now.
-    else setCancelFailed(true);
+    else setCancelFailed(cancelFailedTitle(result));
     await read();
     return null;
   };
@@ -88,9 +91,15 @@ export function AccountResetCard({ profileId }: { profileId: string }) {
     return (
       <Card className="settings-section" data-testid="account-reset-card">
         <h2>Reset page</h2>
+        {/* A start or cancel that worked stays said, even if reading the card again failed. */}
+        {said && (
+          <Slip dense tone="done" title={said.title}>
+            {said.text}
+          </Slip>
+        )}
         <ReadFailureNotice
           failure={failure}
-          title="The reset card didn’t load"
+          title="The reset card didn't load"
           onRetry={() => void read()}
         />
       </Card>
@@ -132,7 +141,7 @@ export function AccountResetCard({ profileId }: { profileId: string }) {
         </Slip>
       )}
       {cancelFailed && (
-        <Slip dense tone="neutral" title="Not cancelled">
+        <Slip dense tone="neutral" title={cancelFailed}>
           {CANCEL_FAILED_WORDS}
         </Slip>
       )}
@@ -141,7 +150,7 @@ export function AccountResetCard({ profileId }: { profileId: string }) {
           <p data-testid="account-reset-pending">{pending}</p>
           {open.lastRefusal && (
             <Slip dense tone="neutral" title="Their last try was refused">
-              {OPS_RESET_REFUSAL_WORDS[open.lastRefusal]}
+              {lastRefusalWords(open.lastRefusal)}
             </Slip>
           )}
           <div className="ops-actions ops-reset-actions">
