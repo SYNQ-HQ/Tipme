@@ -516,6 +516,40 @@ test('the changed-URL notice shows once on the next Studio open', async ({
   await expect(section(page)).not.toContainText(notice);
 });
 
+// Final review M-2: the save drops the stale label, but the step is named for what the person did.
+test('after a link changes, picking Blue is named "accent changed to Blue"', async ({
+  page,
+}, testInfo) => {
+  await proWith(
+    page,
+    testInfo,
+    {
+      ...MUSICIAN_DOC,
+      blocks: [],
+      linkLabels: [{ link: linkKey(SPOTIFY), label: 'listen-spotify' }],
+    },
+    [{ platform: 'spotify', url: SPOTIFY }],
+  );
+  await setLinks(page, [
+    {
+      platform: 'spotify',
+      url: 'https://open.spotify.com/artist/0abcdEFGH123',
+    },
+  ]);
+  await openEditor(page);
+  await page
+    .getByRole('radiogroup', { name: 'Accent', exact: true })
+    .getByRole('radio', { name: 'Blue', exact: true })
+    .click();
+  await expect(undoButton(page)).toHaveAccessibleName(
+    'Undo: accent changed to Blue',
+  );
+  await savedWhere(page, (d) => d.accent === 'blue' && !('linkLabels' in d));
+  // Undo takes back the accent; the stale label stays gone.
+  await undoButton(page).click();
+  await savedWhere(page, (d) => d.accent === 'rose' && !('linkLabels' in d));
+});
+
 test('switching style hides the template and says where its wording shows; switching back restores the labels', async ({
   page,
 }, testInfo) => {

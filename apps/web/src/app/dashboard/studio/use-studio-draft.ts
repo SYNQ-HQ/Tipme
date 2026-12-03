@@ -26,6 +26,7 @@ import {
   clearTemplate,
   hasNoTemplate,
   staleLabelNotices,
+  undoBase,
   withoutStaleLabels,
 } from './template-model';
 import {
@@ -405,7 +406,11 @@ export function useStudioDraft(
       }
       latest.current = next;
       setDraft(next);
-      const described = describeChange(base.current, next);
+      // Described against, and undone to, the base without the labels this save drops (M-2).
+      const from = isPreview(next)
+        ? base.current
+        : undoBase(base.current, planNow.current, linksNow.current);
+      const described = describeChange(from, next);
       const step = described && label ? { label } : described;
       if (isPreview(next)) {
         // Kept in memory: no step, and nothing new to save (a save already waiting for the pause
@@ -418,7 +423,7 @@ export function useStudioDraft(
       markPreviewing(false);
       if (step)
         stack.current.push(
-          base.current,
+          from,
           step.label,
           'field' in step ? step.field : undefined,
         );

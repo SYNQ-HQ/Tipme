@@ -13,9 +13,12 @@ import {
 import {
   applyTemplate,
   clearTemplate,
+  undoBase,
   withLinkLabel,
   withTipLabel,
+  withoutStaleLabels,
 } from '../src/app/dashboard/studio/template-model.ts';
+import { linkKey } from '@tipme/contracts';
 
 // Page Studio undo (styles spec §12.2; plan Task 15, PR 5b): a step is each change to style,
 // accent, mode, cover, block order, adding or removing a block, or one field of a block per pause
@@ -382,4 +385,34 @@ test('the refused-save sentence names each Pro part it took out', () => {
   );
   // Nothing it can name (the server and the editor disagree about what is held): null.
   assert.equal(proRefusedNotice(sent, sent), null);
+});
+
+// Final review M-2: a Pro change drops labels whose link changed (ruling T9). That drop isn't the
+// person's change, so the step is named for what they did: picking Blue reads "accent changed to
+// Blue", not "link words changed".
+test('a dropped stale label does not take over the next undo name', () => {
+  const OLD = 'https://open.spotify.com/artist/4kemi';
+  const links = [
+    { platform: 'spotify', url: 'https://open.spotify.com/artist/9kemi' },
+  ];
+  const opened = {
+    ...base,
+    style: 'creator',
+    accent: 'rose',
+    mode: 'dark',
+    template: 'musician',
+    tipLabel: null,
+    linkLabels: [{ link: linkKey(OLD), label: 'listen-spotify' }],
+  };
+  // What the editor stores after the person picks Blue on Pro.
+  const next = withoutStaleLabels({ ...opened, accent: 'blue' }, links);
+  assert.equal(next.linkLabels, undefined);
+  const from = undoBase(opened, 'pro', links);
+  assert.deepEqual(describeChange(from, next), {
+    label: 'accent changed to Blue',
+  });
+  // Undo goes back to the page before Blue, which keeps no stale label to drop again.
+  assert.deepEqual(from, { ...next, accent: 'rose' });
+  // Free never drops labels (the pickers are Pro only), so its base is untouched.
+  assert.equal(undoBase(opened, 'free', links), opened);
 });

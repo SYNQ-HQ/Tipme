@@ -361,6 +361,20 @@ export function withoutStaleLabels(
   );
 }
 
+/**
+ * The draft a change is described against and undone to (final review M-2). On Pro the change's
+ * save drops labels whose link changed (ruling T9); that drop isn't the person's change, so it must
+ * not name the step ("link words changed" instead of "accent changed to Blue"). Free never drops
+ * them, so its base is as it was.
+ */
+export function undoBase(
+  base: StudioDocument,
+  plan: 'pro' | 'free',
+  links: readonly SocialLink[],
+): StudioDocument {
+  return plan === 'pro' ? withoutStaleLabels(base, links) : base;
+}
+
 /** Where setup's offer goes (§10.2): the editor, told which template was chosen. Nothing is stored. */
 export const templateHref = (id: StudioTemplateId) =>
   `/dashboard/studio?template=${id}`;
