@@ -1299,6 +1299,26 @@ test('collection mode after a reset', async (t) => {
     );
 });
 
+test('a direct page with no payment accounts goes to undecided', async (t) => {
+  const { database, begin, confirm } = await personSetup(t);
+  const { pool } = database;
+  assert.equal(await database.count('payment_accounts'), 0);
+  await pool.query(
+    `UPDATE profiles SET collection_mode = 'direct' WHERE id = $1`,
+    [ADA],
+  );
+  const { token } = await begin();
+  const result = await confirm(token);
+  assert.equal(result.state, 'done', result.refusal);
+  assert.equal(result.archived, false);
+  const [{ collection_mode }] = (
+    await pool.query(`SELECT collection_mode FROM profiles WHERE id = $1`, [
+      ADA,
+    ])
+  ).rows;
+  assert.equal(collection_mode, null);
+});
+
 test('the You collect legal name after a reset', async (t) => {
   await t.test(
     'verified, never-used account: the name stays locked and is checked again',
