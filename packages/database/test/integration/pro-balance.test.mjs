@@ -17,7 +17,12 @@ import {
   PayoutRejectedError,
   UncertainProviderOutcomeError,
 } from '../../../payments/dist/index.js';
-import { ADA, atLaunchProPrice, useDatabase } from './helpers.mjs';
+import {
+  ADA,
+  atLaunchProPrice,
+  proClockAfter,
+  useDatabase,
+} from './helpers.mjs';
 
 const { createMockProvider } = await import('../../../payments/dist/index.js');
 const { Redis } = createRequire(
@@ -28,14 +33,15 @@ const { Redis } = createRequire(
 // the person. The partner moves the money from their account to TipMe's own (`destination: self`)
 // before anything is booked. A pretend partner stands in: nothing here reaches the network.
 const sealing = mailSealing(Buffer.alloc(32, 9));
-const NOW = new Date(Math.ceil(Date.now() / 1000) * 1000 + 60_000);
+// A minute after the Pro price takes effect; set again after each reset (proClockAfter).
+let NOW = proClockAfter(new Date());
 const MIN = 60_000;
 const later = (ms) => new Date(NOW.getTime() + ms);
 
 async function setup(t, credit = 900000n) {
   const db = await useDatabase(t);
   await db.fresh();
-  await atLaunchProPrice(db);
+  NOW = proClockAfter(await atLaunchProPrice(db));
   await db.pool.query(
     `UPDATE users SET email = 'ada@example.com', email_verified_at = now()
        WHERE id = (SELECT user_id FROM profiles WHERE id = $1)`,
