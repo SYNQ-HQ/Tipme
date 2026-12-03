@@ -48,6 +48,31 @@ export interface OpsAccountResetCard {
   } | null;
 }
 
+/**
+ * What the person's link shows before they choose (spec §5.4). `invalid` is one neutral answer for an
+ * unknown or used link, another account's link, and a link whose address no longer matches theirs.
+ * Open means now is before `expiresAt`. `refusal` is why a confirm would be refused now.
+ */
+export interface AccountResetPreview {
+  state: 'open' | 'expired' | 'cancelled' | 'invalid';
+  handle?: string;
+  expiresAt?: string;
+  paymentSetup?: 'clear' | 'keep';
+  refusal?: AccountResetRefusal;
+}
+
+/** The person confirmed (spec §5.5). A refusal leaves the link open, to try again before it lapses. */
+export interface AccountResetConfirmResult {
+  state: 'done' | 'refused' | 'expired' | 'cancelled' | 'invalid';
+  handle?: string;
+  refusal?: AccountResetRefusal;
+}
+
+/** The person chose not to reset (spec §5.4). */
+export interface AccountResetDeclineResult {
+  state: 'declined' | 'expired' | 'cancelled' | 'invalid';
+}
+
 /** A reset link's token: 32 random bytes in base64url. Sent in a POST body, never a query string. */
 export const accountResetTokenSchema = z
   .object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })

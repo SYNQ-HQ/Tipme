@@ -1,11 +1,15 @@
 import { createHash, randomBytes } from 'node:crypto';
 import {
   ACCOUNT_RESET_REFUSALS,
+  type AccountResetConfirmResult,
+  type AccountResetDeclineResult,
+  type AccountResetPreview,
   type AccountResetRefusal,
   type OpsAccountResetCard,
 } from '@tipme/contracts';
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
+import type { PhotoStore } from '../photo-store.js';
 import {
   accountResets,
   emailRecoveries,
@@ -16,6 +20,7 @@ import {
   payoutDestinations,
   phoneRecoveries,
   profiles,
+  tipQuotes,
   users,
 } from '../schema.js';
 import { mailOwner } from './account-mail.js';
@@ -25,8 +30,9 @@ import { guarded, OperationError, type OperationErrorCode } from './errors.js';
 import { newId } from './ids.js';
 import { markResolved } from './issues.js';
 import type { MailSealing } from './mail-queue.js';
-import { refuseWhileMoneyIsTheirs } from './page-erase.js';
-import { checkedReason, withAuditChange } from './staff.js';
+import { erasePageContent, refuseWhileMoneyIsTheirs } from './page-erase.js';
+import { removeObjects } from './page-images.js';
+import { checkedReason, readStaffAccess, withAuditChange } from './staff.js';
 
 // Account reset (spec 2026-11-27): staff start it, the person confirms it, and the page starts again.
 
@@ -624,4 +630,336 @@ export function openAccountResetFor(
         : null,
     };
   });
+}
+
+const CONFIRMED_REASON = 'Confirmed by the account owner';
+const DECLINED_REASON = 'Declined by the account owner';
+
+/** A link the person may act on: open, theirs, and still going to their address. */
+interface OpenLink {
+  id: string;
+  profileId: string;
+  userId: string;
+  requestedBy: string;
+  expiresAt: Date;
+}
+
+type LinkCheck =
+  | { open: true; reset: OpenLink }
+  | { open: false; state: 'expired' | 'cancelled' | 'invalid' };
+
+/**
+ * Spec §5.5 steps 1–3 up to the refusals: the reset is found by its token's sha256 without a lock;
+ * then, with `lock`, the locks are taken in §5.6's order (the owner's recovery rows, the profile, then
+ * the reset row) and the reset read again under them. `invalid` is one neutral answer for an unknown
+ * token, another account's link, a used link, a page that changed hands and an address that no
+ * longer matches; past `expires_at` (open means now is before it) is `expired`. The address is read
+ * without a lock (plan R12): an email change racing this is ordered after it. Both sides are
+ * normalised, so case and spacing in the stored address don't matter.
+ */
+async function checkLink(
+  tx: Tx,
+  input: { token: string; userId: string; now: Date; lock: boolean },
+): Promise<LinkCheck> {
+  const invalid = { open: false, state: 'invalid' } as const;
+  if (typeof input.token !== 'string' || input.token.length === 0)
+    return invalid;
+  const [seen] = await tx
+    .select({
+      id: accountResets.id,
+      profileId: accountResets.profileId,
+      userId: accountResets.userId,
+    })
+    .from(accountResets)
+    .where(eq(accountResets.tokenSha256, sha256(input.token)));
+  if (!seen || seen.userId !== input.userId) return invalid;
+  if (input.lock) {
+    try {
+      const { userId } = await lockResetSubject(tx, seen.profileId);
+      if (userId !== seen.userId) return invalid;
+    } catch (error) {
+      if (error instanceof OperationError && error.code === 'PROFILE_NOT_FOUND')
+        return invalid;
+      throw error;
+    }
+  } else {
+    const [page] = await tx
+      .select({ userId: profiles.userId })
+      .from(profiles)
+      .where(eq(profiles.id, seen.profileId));
+    if (page?.userId !== seen.userId) return invalid;
+  }
+  const read = tx
+    .select()
+    .from(accountResets)
+    .where(eq(accountResets.id, seen.id));
+  const [reset] = input.lock ? await read.for('update') : await read;
+  if (!reset || reset.confirmedAt) return invalid;
+  if (reset.cancelledAt) return { open: false, state: 'cancelled' };
+  if (input.now.getTime() >= reset.expiresAt.getTime())
+    return { open: false, state: 'expired' };
+  const [owner] = await tx
+    .select({ email: users.email })
+    .from(users)
+    .where(eq(users.id, reset.userId));
+  const current = owner?.email ? normaliseEmail(owner.email) : null;
+  if (!current || current !== normaliseEmail(reset.email)) return invalid;
+  return {
+    open: true,
+    reset: {
+      id: reset.id,
+      profileId: reset.profileId,
+      userId: reset.userId,
+      requestedBy: reset.requestedBy,
+      expiresAt: reset.expiresAt,
+    },
+  };
+}
+
+/**
+ * Spec §5.5 step 3's refusals for an open link: the requester still holds `accounts.reset` (else
+ * `FORBIDDEN`, plan R6), then everything the start checks, the whole guard included. Reads only.
+ * Answers the refusal code, or the page's handle when nothing refuses.
+ */
+async function confirmRefusal(
+  tx: Tx,
+  reset: OpenLink,
+  now: Date,
+): Promise<{ refusal: AccountResetRefusal } | { handle: string }> {
+  const access = await readStaffAccess(tx, reset.requestedBy);
+  if (!access?.permissions.has(PERMISSION)) return { refusal: 'FORBIDDEN' };
+  try {
+    const { handle } = await refuseReset(tx, {
+      profileId: reset.profileId,
+      userId: reset.userId,
+      staffUserId: reset.requestedBy,
+      now,
+    });
+    return { handle };
+  } catch (error) {
+    if (error instanceof OperationError && isRefusal(error.code))
+      return { refusal: error.code };
+    throw error;
+  }
+}
+
+/**
+ * What the person's link shows (spec §5.4): its state and, while open, the page's handle, when it
+ * lapses, what happens to the payment setup and why a confirm would be refused now. A read-only
+ * transaction: it never writes `last_refusal` or anything else.
+ */
+export function previewAccountReset(
+  db: Database,
+  input: { token: string; userId: string; now?: Date },
+): Promise<AccountResetPreview> {
+  const now = input.now ?? new Date();
+  return guarded(() =>
+    db.transaction(
+      async (tx) => {
+        const link = await checkLink(tx, { ...input, now, lock: false });
+        if (!link.open) return { state: link.state };
+        const { reset } = link;
+        const [page] = await tx
+          .select({ handle: profiles.handle })
+          .from(profiles)
+          .where(eq(profiles.id, reset.profileId));
+        const checked = await confirmRefusal(tx, reset, now);
+        const paymentSetup = paymentSetupSummary(
+          await paymentSetupUsed(tx, reset.profileId),
+        );
+        return {
+          state: 'open',
+          handle: page?.handle ?? '',
+          expiresAt: reset.expiresAt.toISOString(),
+          paymentSetup,
+          ...('refusal' in checked ? { refusal: checked.refusal } : {}),
+        };
+      },
+      { accessMode: 'read only' },
+    ),
+  );
+}
+
+/**
+ * The person confirms (spec §5.5), in one transaction with the locks in §5.6's order. A refusal
+ * records `last_refusal` for staff, commits only that and leaves the link open (plan R5: answered,
+ * never thrown). Otherwise: whether each payment account was used is decided now, under the locks;
+ * the page content goes by the erase deletion uses, and the reset clears its own fields too (§3.2);
+ * never-used accounts are archived, with the collection mode and You collect columns per plan R7;
+ * the link is used up, the page's open quotes expire (R8), the done email is queued and the
+ * completion audited under the staff member who started it. After the commit the page's photos
+ * leave the store (R14). The partner-quote cache is the caller's to clear after the commit when
+ * `archived` (spec §4.3 step 4): this package doesn't hold it.
+ */
+export function confirmAccountReset(
+  db: Database,
+  input: {
+    token: string;
+    userId: string;
+    sealing: MailSealing;
+    photos?: PhotoStore;
+    now?: Date;
+  },
+): Promise<
+  AccountResetConfirmResult & {
+    photoKeys: string[];
+    archived: boolean;
+    paymentSetup?: ResetPaymentSetup;
+  }
+> {
+  const now = input.now ?? new Date();
+  return guarded(async () => {
+    const result = await db.transaction(async (tx) => {
+      const link = await checkLink(tx, { ...input, now, lock: true });
+      if (!link.open)
+        return { state: link.state, photoKeys: [], archived: false };
+      const { reset } = link;
+      const checked = await confirmRefusal(tx, reset, now);
+      if ('refusal' in checked) {
+        await tx
+          .update(accountResets)
+          .set({ lastRefusal: checked.refusal })
+          .where(and(eq(accountResets.id, reset.id), unfinished));
+        return {
+          state: 'refused' as const,
+          refusal: checked.refusal,
+          photoKeys: [],
+          archived: false,
+        };
+      }
+      const { handle } = checked;
+      const { profileId } = reset;
+
+      const used = await paymentSetupUsed(tx, profileId);
+      const paymentSetup = paymentSetupSummary(used);
+      const photoKeys = await erasePageContent(tx, { profileId, now });
+      // The reset's own fields (§3.2): the name is NOT NULL, so the handle holds its place.
+      await tx
+        .update(profiles)
+        .set({
+          displayName: handle,
+          tipPresetsMinor: null,
+          minTipMinor: null,
+          tipStartMinor: null,
+          bioPublic: true,
+          socialsPublic: true,
+          phonePublic: false,
+          emailPublic: false,
+          qrStyle: 'purple',
+          pageState: 'not_live',
+        })
+        .where(eq(profiles.id, profileId));
+
+      const { archivedAccountIds, replacedDestinationIds } = [
+        ...used.values(),
+      ].some((isUsed) => !isUsed)
+        ? await archiveUnusedPaymentSetup(tx, {
+            profileId,
+            resetId: reset.id,
+            now,
+            used,
+          })
+        : { archivedAccountIds: [], replacedDestinationIds: [] };
+      // R7: an archived account's partner doesn't hold the name; a verified one is checked again
+      // before anything more is transferred. Nobody leaves collect; otherwise, with no account
+      // kept, the mode is decided again as for a new sign-up.
+      const at = now.toISOString();
+      await tx
+        .update(profiles)
+        .set({
+          ...(archivedAccountIds.length > 0
+            ? {
+                collectPartnerNameDigest: null,
+                collectNameRecheckAt: sql`CASE WHEN ${profiles.collectVerifiedAt} IS NULL
+                  THEN ${profiles.collectNameRecheckAt} ELSE ${at}::timestamptz END`,
+              }
+            : {}),
+          collectionMode:
+            paymentSetup === 'clear'
+              ? sql`CASE WHEN ${profiles.collectionMode} = 'collect' THEN 'collect' END`
+              : sql`${profiles.collectionMode}`,
+        })
+        .where(eq(profiles.id, profileId));
+
+      await tx
+        .update(accountResets)
+        .set({ confirmedAt: now })
+        .where(and(eq(accountResets.id, reset.id), unfinished));
+      // R8: a quote taken before the reset can't start a payment after it.
+      await tx
+        .update(tipQuotes)
+        .set({ expiresAt: now })
+        .where(
+          and(eq(tipQuotes.profileId, profileId), gt(tipQuotes.expiresAt, now)),
+        );
+      await mailOwner(tx, input.sealing, {
+        userId: reset.userId,
+        type: 'account_reset_done',
+        data: { handle },
+        dedupeKey: `account_reset_done.${reset.id}`,
+        now,
+      });
+      await recordAudit(tx, {
+        staffUserId: reset.requestedBy,
+        action: 'account_reset.completed',
+        permission: PERMISSION,
+        subjectType: 'profile',
+        subjectId: profileId,
+        reason: withAuditChange(CONFIRMED_REASON, {
+          resetId: reset.id,
+          paymentSetup,
+          archivedAccountIds,
+          replacedDestinationIds,
+        }),
+        now,
+      });
+      return {
+        state: 'done' as const,
+        handle,
+        photoKeys,
+        archived: archivedAccountIds.length > 0,
+        paymentSetup,
+      };
+    });
+    // After the commit, as deletion does: the page's photos must not outlive it in the bucket.
+    await removeObjects(input.photos, result.photoKeys);
+    return result;
+  });
+}
+
+/**
+ * The person declines (spec §5.4): the open link is cancelled by nobody on staff, reason "Declined by
+ * the account owner", and audited as `account_reset.declined` with no staff member. Same checks and
+ * locks as the confirm, without the refusals: declining is always allowed.
+ */
+export function declineAccountReset(
+  db: Database,
+  input: { token: string; userId: string; now?: Date },
+): Promise<AccountResetDeclineResult> {
+  const now = input.now ?? new Date();
+  return guarded(() =>
+    db.transaction(async (tx) => {
+      const link = await checkLink(tx, { ...input, now, lock: true });
+      if (!link.open) return { state: link.state };
+      const { reset } = link;
+      await tx
+        .update(accountResets)
+        .set({
+          cancelledAt: now,
+          cancelledBy: null,
+          cancelReason: DECLINED_REASON,
+        })
+        .where(and(eq(accountResets.id, reset.id), unfinished));
+      await recordAudit(tx, {
+        staffUserId: null,
+        action: 'account_reset.declined',
+        permission: PERMISSION,
+        subjectType: 'profile',
+        subjectId: reset.profileId,
+        reason: withAuditChange(DECLINED_REASON, { resetId: reset.id }),
+        now,
+      });
+      return { state: 'declined' };
+    }),
+  );
 }
