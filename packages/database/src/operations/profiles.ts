@@ -70,6 +70,10 @@ import {
 import {
   cancelResetsOnDeletion,
   cancelResetsOnSuspension,
+  lockFreeRenameAfterReset,
+  markLiveAgainAfterReset,
+  myAfterReset,
+  useFreeRenameAfterReset,
 } from './account-reset.js';
 import { recordAudit } from './audit.js';
 import { isOpenReleaseRun } from './release-runs.js';
@@ -575,6 +579,7 @@ const toMine = async (
   }),
   usernameTakeBack: await myTakeBack(db, row.profile.id),
   usernameFreeChange: await myFreeChange(db, row.profile.id),
+  afterReset: await myAfterReset(db, row.profile.id),
 });
 
 export function getMyProfile(db: Database, userId: string): Promise<MyProfile> {
@@ -717,19 +722,26 @@ export function setPageState(
     // The first time a page goes live is remembered on the page itself (PR-013), so "first
     // published" stays true once ever, however long ago it was.
     const first = state === 'live' && row.profile.firstPublishedAt === null;
-    const updated = await db
-      .update(profiles)
-      .set({
-        pageState: state,
-        ...(first ? { firstPublishedAt: new Date() } : {}),
-      })
-      .where(
-        and(
-          eq(profiles.id, row.profile.id),
-          ...(first ? [isNull(profiles.firstPublishedAt)] : []),
-        ),
-      )
-      .returning({ id: profiles.id });
+    const now = new Date();
+    const updated = await db.transaction(async (tx) => {
+      const written = await tx
+        .update(profiles)
+        .set({
+          pageState: state,
+          ...(first ? { firstPublishedAt: now } : {}),
+        })
+        .where(
+          and(
+            eq(profiles.id, row.profile.id),
+            ...(first ? [isNull(profiles.firstPublishedAt)] : []),
+          ),
+        )
+        .returning({ id: profiles.id });
+      // Going live ends "after a reset" (plan R4): after the profile row, as the confirm locks.
+      if (state === 'live' && written.length > 0)
+        await markLiveAgainAfterReset(tx, row.profile.id, now);
+      return written;
+    });
     return {
       handle: row.profile.handle,
       profileId: row.profile.id,
@@ -748,6 +760,9 @@ export function setPageState(
  * While TipMe is taking the current handle back, any change (the take-back form or an ordinary one)
  * completes the take-back instead: any plan, not counted, and no alias for the taken name, whose
  * links stop working. An old handle under a take-back can't be switched back to.
+ *
+ * Free, uncounted changes otherwise: first the one after an assigned username, then the one after
+ * a reset (until the page goes live again).
  */
 export function renameHandle(
   db: Database,
@@ -806,8 +821,14 @@ export function renameHandle(
               .orderBy(desc(handleTakeBacks.doneAt))
               .limit(1)
               .for('update');
+        // After a reset (spec §3.3): one change, any plan, not counted, while the page hasn't
+        // gone live again. Only when neither take-back case applies, so theirs is used first.
+        const resetId =
+          takeBack || freeChange
+            ? null
+            : await lockFreeRenameAfterReset(tx, row.id);
         const { used, allowed } = handleChangesOf(row);
-        if (!takeBack && !freeChange) {
+        if (!takeBack && !freeChange && !resetId) {
           if (row.plan !== 'pro')
             throw new OperationError('HANDLE_CHANGE_PRO_REQUIRED');
           if (used >= allowed) throw new OperationError('HANDLE_CHANGE_LIMIT');
@@ -860,7 +881,7 @@ export function renameHandle(
           .set({
             handle: wanted,
             handleLower: wanted,
-            handleChangesUsed: freeChange ? used : used + 1,
+            handleChangesUsed: freeChange || resetId ? used : used + 1,
           })
           .where(eq(profiles.id, row.id));
         if (freeChange) {
@@ -884,6 +905,15 @@ export function renameHandle(
             now,
           });
         }
+        if (resetId)
+          await useFreeRenameAfterReset(tx, {
+            resetId,
+            profileId: row.id,
+            userId: input.userId,
+            from: row.handleLower,
+            to: wanted,
+            now,
+          });
         return { previous: row.handleLower, handle: wanted };
       });
     } catch (error) {

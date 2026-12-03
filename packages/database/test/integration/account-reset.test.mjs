@@ -10,6 +10,7 @@ import {
   createQuote,
   declineAccountReset,
   DEMO_PROFILES,
+  getMyProfile,
   mailSealing,
   markAttemptInitiated,
   maskEmail,
@@ -19,9 +20,11 @@ import {
   recordProviderEvent,
   recordUnmatchedEvent,
   releaseWaitingTransfers,
+  renameHandle,
   sendSupportRequest,
   setAvatar,
   setCover,
+  setPageState,
   startAccountReset,
 } from '../../dist/index.js';
 import { seedBusiness } from './business-fixtures.mjs';
@@ -1973,6 +1976,355 @@ test('a confirm racing a new payment setup: the profile lock puts one first', as
         });
         assert.deepEqual(archived, []);
         assert.deepEqual(accounts, [{ id: oldId, status: 'CREATING' }]);
+      }
+    });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Task 11: one free username change after a reset (spec §3.3, plan R4).
+
+/** `personSetup` with a confirmed reset, plus Ada's side of renames and going live. */
+async function afterResetSetup(t) {
+  const context = await personSetup(t);
+  const { database, begin, confirm } = context;
+  const { db, pool } = database;
+  const reset = async () => {
+    const { token, resetId } = await begin();
+    assert.equal((await confirm(token)).state, 'done');
+    return resetId;
+  };
+  const resetId = await reset();
+  const rename = (handle) =>
+    renameHandle(db, { userId: ADA_USER, handle, sealing });
+  const mine = () => getMyProfile(db, ADA_USER);
+  const goLive = () => setPageState(db, ADA_USER, 'live');
+  const goOffline = () => setPageState(db, ADA_USER, 'not_live');
+  const page = async () =>
+    (
+      await pool.query(
+        `SELECT handle_lower, handle_changes_used, plan FROM profiles WHERE id = $1`,
+        [ADA],
+      )
+    ).rows[0];
+  const resetRow = async (id = resetId) =>
+    (await pool.query(`SELECT * FROM account_resets WHERE id = $1`, [id]))
+      .rows[0];
+  const aliases = async () =>
+    (
+      await pool.query(
+        `SELECT handle_lower FROM handle_aliases WHERE profile_id = $1 ORDER BY created_at`,
+        [ADA],
+      )
+    ).rows.map((row) => row.handle_lower);
+  const freeChanges = () => audits(pool, 'username.free_change_used');
+  return {
+    ...context,
+    resetId,
+    reset,
+    rename,
+    mine,
+    goLive,
+    goOffline,
+    page,
+    resetRow,
+    aliases,
+    freeChanges,
+  };
+}
+
+test('after a reset, a Free page changes its username once for free', async (t) => {
+  const {
+    resetId,
+    rename,
+    mine,
+    goLive,
+    page,
+    resetRow,
+    aliases,
+    freeChanges,
+  } = await afterResetSetup(t);
+  const before = await mine();
+  assert.equal(before.plan, 'free');
+  assert.deepEqual(before.afterReset, { freeRename: true });
+
+  assert.deepEqual(await rename('ada_fresh'), {
+    previous: 'ada',
+    handle: 'ada_fresh',
+  });
+  assert.deepEqual(await page(), {
+    handle_lower: 'ada_fresh',
+    handle_changes_used: 0,
+    plan: 'free',
+  });
+  // The old name keeps leading to the page, as for any rename.
+  assert.deepEqual(await aliases(), ['ada']);
+  const row = await resetRow();
+  assert.ok(row.free_rename_used_at, 'the offer is used');
+  assert.equal(row.live_again_at, null);
+  const [audit, ...more] = await freeChanges();
+  assert.equal(more.length, 0);
+  assert.equal(audit.staff_user_id, ADA_USER);
+  assert.equal(audit.subject_type, 'profile');
+  assert.equal(audit.subject_id, ADA);
+  assert.deepEqual(auditChange(audit.reason), {
+    resetId,
+    from: 'ada',
+    to: 'ada_fresh',
+  });
+
+  const after = await mine();
+  assert.deepEqual(after.afterReset, { freeRename: false });
+  assert.deepEqual(after.handleChanges, {
+    used: 0,
+    allowed: before.handleChanges.allowed,
+  });
+  assert.deepEqual(after.previousHandles, ['ada']);
+
+  // A second change is an ordinary one: Pro only.
+  await rejects(rename('ada_again'), 'HANDLE_CHANGE_PRO_REQUIRED');
+  assert.equal((await page()).handle_lower, 'ada_fresh');
+  assert.equal((await freeChanges()).length, 1);
+
+  // Once the page is live again, it is no longer "after a reset".
+  await goLive();
+  assert.equal((await mine()).afterReset, null);
+  assert.ok((await resetRow()).live_again_at, 'live again is recorded');
+});
+
+test('going live ends the offer, even unused', async (t) => {
+  const { rename, mine, goLive, goOffline, page, resetRow, freeChanges } =
+    await afterResetSetup(t);
+  assert.deepEqual((await mine()).afterReset, { freeRename: true });
+  await goLive();
+  const { live_again_at: firstLive } = await resetRow();
+  assert.ok(firstLive);
+  await goOffline();
+  assert.equal((await mine()).afterReset, null);
+  await rejects(rename('ada_late'), 'HANDLE_CHANGE_PRO_REQUIRED');
+  assert.equal((await page()).handle_lower, 'ada');
+  assert.equal((await resetRow()).free_rename_used_at, null);
+  assert.equal((await freeChanges()).length, 0);
+  // Going live again later keeps the first time.
+  await goLive();
+  assert.equal((await resetRow()).live_again_at.getTime(), firstLive.getTime());
+});
+
+test('a take-back under way still wins; the offer stays unused', async (t) => {
+  const {
+    database,
+    staffId,
+    resetId,
+    rename,
+    mine,
+    page,
+    resetRow,
+    aliases,
+    freeChanges,
+  } = await afterResetSetup(t);
+  const { pool } = database;
+  const {
+    rows: [{ id: takeBackId }],
+  } = await pool.query(
+    `INSERT INTO handle_take_backs (id, profile_id, handle_lower, kind, category, notice_days,
+            reason, state, requested_by, approved_at, noticed_at, noticed_via, due_at)
+     VALUES (gen_random_uuid(), $1, 'ada', 'current', 'ordinary', 7, 'Brand protection',
+             'noticed', $2, now(), now(), 'banner', now() + interval '7 days')
+     RETURNING id`,
+    [ADA, staffId],
+  );
+  assert.deepEqual(await rename('ada_chosen'), {
+    previous: 'ada',
+    handle: 'ada_chosen',
+    takeBack: true,
+  });
+  const takeBack = (
+    await pool.query(`SELECT * FROM handle_take_backs WHERE id = $1`, [
+      takeBackId,
+    ])
+  ).rows[0];
+  assert.equal(takeBack.state, 'done');
+  assert.equal(takeBack.outcome, 'user_chose');
+  assert.equal((await page()).handle_changes_used, 0);
+  // The taken name is not an alias.
+  assert.deepEqual(await aliases(), []);
+  assert.equal((await resetRow()).free_rename_used_at, null);
+  assert.equal((await freeChanges()).length, 0);
+  assert.deepEqual((await mine()).afterReset, { freeRename: true });
+
+  // The reset's offer is still there for the next change.
+  await rename('ada_next');
+  assert.deepEqual(await page(), {
+    handle_lower: 'ada_next',
+    handle_changes_used: 0,
+    plan: 'free',
+  });
+  const [audit] = await freeChanges();
+  assert.deepEqual(auditChange(audit.reason), {
+    resetId,
+    from: 'ada_chosen',
+    to: 'ada_next',
+  });
+});
+
+test("an assigned username's free change is used before the reset's", async (t) => {
+  const {
+    database,
+    staffId,
+    resetId,
+    rename,
+    mine,
+    page,
+    resetRow,
+    freeChanges,
+  } = await afterResetSetup(t);
+  const { pool } = database;
+  await pool.query(
+    `UPDATE profiles SET handle = 'page_assigned', handle_lower = 'page_assigned' WHERE id = $1`,
+    [ADA],
+  );
+  const {
+    rows: [{ id: takeBackId }],
+  } = await pool.query(
+    `INSERT INTO handle_take_backs (id, profile_id, handle_lower, kind, category, notice_days,
+            reason, state, requested_by, approved_at, noticed_at, noticed_via, due_at, done_at,
+            outcome, new_handle, free_change_until)
+     VALUES (gen_random_uuid(), $1, 'ada', 'current', 'ordinary', 7, 'Brand protection', 'done',
+             $2, now() - interval '9 days', now() - interval '8 days', 'banner',
+             now() - interval '1 day', now() - interval '1 day', 'assigned', 'page_assigned',
+             now() + interval '29 days')
+     RETURNING id`,
+    [ADA, staffId],
+  );
+
+  await rename('ada_one');
+  const takeBack = (
+    await pool.query(
+      `SELECT free_change_used_at FROM handle_take_backs WHERE id = $1`,
+      [takeBackId],
+    )
+  ).rows[0];
+  assert.ok(takeBack.free_change_used_at, "the take-back's change is used");
+  assert.equal((await resetRow()).free_rename_used_at, null);
+  assert.deepEqual((await mine()).afterReset, { freeRename: true });
+  let changes = await freeChanges();
+  assert.equal(changes.length, 1);
+  assert.equal(auditChange(changes[0].reason).takeBackId, takeBackId);
+
+  await rename('ada_two');
+  assert.ok((await resetRow()).free_rename_used_at, "the reset's is used next");
+  changes = await freeChanges();
+  assert.equal(changes.length, 2);
+  assert.deepEqual(auditChange(changes[1].reason), {
+    resetId,
+    from: 'ada_one',
+    to: 'ada_two',
+  });
+  assert.equal((await page()).handle_changes_used, 0);
+
+  await rejects(rename('ada_three'), 'HANDLE_CHANGE_PRO_REQUIRED');
+});
+
+test('on Pro, the free change after a reset is not counted either', async (t) => {
+  const { database, rename, page, resetRow } = await afterResetSetup(t);
+  await database.pool.query(`UPDATE profiles SET plan = 'pro' WHERE id = $1`, [
+    ADA,
+  ]);
+  await rename('ada_pro');
+  assert.equal((await page()).handle_changes_used, 0);
+  assert.ok((await resetRow()).free_rename_used_at);
+  await rename('ada_pro_two');
+  assert.equal((await page()).handle_changes_used, 1, 'the next one counts');
+});
+
+test('a page that never had a reset has no after-reset offer', async (t) => {
+  const { database } = await setup(t);
+  const mine = await getMyProfile(database.db, ADA_USER);
+  assert.equal(mine.afterReset, null);
+  await rejects(
+    renameHandle(database.db, { userId: ADA_USER, handle: 'ada_x', sealing }),
+    'HANDLE_CHANGE_PRO_REQUIRED',
+  );
+  // Going live with no reset touches nothing.
+  await setPageState(database.db, ADA_USER, 'live');
+  assert.equal((await resetsOf(database.pool)).length, 0);
+});
+
+test('only the latest reset counts: a new reset offers a new change', async (t) => {
+  const {
+    reset,
+    resetId,
+    rename,
+    mine,
+    goLive,
+    goOffline,
+    resetRow,
+    freeChanges,
+  } = await afterResetSetup(t);
+  await goLive();
+  await goOffline();
+  assert.equal((await mine()).afterReset, null);
+  const secondId = await reset();
+  assert.deepEqual((await mine()).afterReset, { freeRename: true });
+  await rename('ada_second');
+  assert.equal((await resetRow(resetId)).free_rename_used_at, null);
+  assert.ok((await resetRow(secondId)).free_rename_used_at);
+  const [audit] = await freeChanges();
+  assert.equal(auditChange(audit.reason).resetId, secondId);
+  // Going live marks the latest reset only.
+  await goLive();
+  assert.equal((await mine()).afterReset, null);
+  assert.ok((await resetRow(secondId)).live_again_at);
+});
+
+test('two renames at once after a reset: only one is free', async (t) => {
+  const { database, rename, page, resetRow, freeChanges } =
+    await afterResetSetup(t);
+  const hold = await holdProfile(database.pool);
+  const racing = Promise.allSettled([rename('ada_left'), rename('ada_right')]);
+  await hold.waiting(2);
+  await hold.release();
+  const results = await racing;
+  const done = results.filter((result) => result.status === 'fulfilled');
+  const refused = results.filter((result) => result.status === 'rejected');
+  assert.equal(done.length, 1);
+  assert.equal(refused.length, 1);
+  assert.equal(refused[0].reason.code, 'HANDLE_CHANGE_PRO_REQUIRED');
+  assert.equal((await page()).handle_lower, done[0].value.handle);
+  assert.equal((await page()).handle_changes_used, 0);
+  assert.ok((await resetRow()).free_rename_used_at);
+  assert.equal((await freeChanges()).length, 1);
+});
+
+test('a rename racing going live: the profile lock puts one first', async (t) => {
+  for (const renameFirst of [true, false])
+    await t.test(renameFirst ? 'rename first' : 'live first', async (t) => {
+      const { database, rename, goLive, page, resetRow, freeChanges } =
+        await afterResetSetup(t);
+      const hold = await holdProfile(database.pool);
+      const first = renameFirst ? rename('ada_race') : goLive();
+      first.catch(() => {});
+      await hold.waiting(1);
+      const second = renameFirst ? goLive() : rename('ada_race');
+      second.catch(() => {});
+      await hold.waiting(2);
+      await hold.release();
+      const [renamed, live] = await Promise.allSettled(
+        renameFirst ? [first, second] : [second, first],
+      );
+      assert.equal(live.status, 'fulfilled');
+      const row = await resetRow();
+      assert.ok(row.live_again_at);
+      if (renameFirst) {
+        assert.equal(renamed.status, 'fulfilled');
+        assert.equal((await page()).handle_lower, 'ada_race');
+        assert.ok(row.free_rename_used_at);
+        assert.equal((await freeChanges()).length, 1);
+      } else {
+        assert.equal(renamed.status, 'rejected');
+        assert.equal(renamed.reason.code, 'HANDLE_CHANGE_PRO_REQUIRED');
+        assert.equal((await page()).handle_lower, 'ada');
+        assert.equal(row.free_rename_used_at, null);
+        assert.equal((await freeChanges()).length, 0);
       }
     });
 });

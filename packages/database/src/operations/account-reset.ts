@@ -7,7 +7,7 @@ import {
   type AccountResetRefusal,
   type OpsAccountResetCard,
 } from '@tipme/contracts';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import type { PhotoStore } from '../photo-store.js';
 import {
@@ -1151,4 +1151,99 @@ export function declineAccountReset(
       return { state: 'declined' };
     }),
   );
+}
+
+// ---------------------------------------------------------------------------------------------
+// After a reset (spec §3.3, plan R4): the page's latest confirmed reset, until the page first goes
+// live again, offers one free username change. Callers hold the profile lock before the reset row,
+// the order the confirm takes them in.
+
+/** The page's latest confirmed reset: the only one "after a reset" is about. */
+const latestConfirmedReset = (db: Database | Tx, profileId: string) =>
+  db
+    .select({
+      id: accountResets.id,
+      freeRenameUsedAt: accountResets.freeRenameUsedAt,
+      liveAgainAt: accountResets.liveAgainAt,
+    })
+    .from(accountResets)
+    .where(
+      and(
+        eq(accountResets.profileId, profileId),
+        isNotNull(accountResets.confirmedAt),
+      ),
+    )
+    .orderBy(desc(accountResets.confirmedAt), desc(accountResets.id))
+    .limit(1);
+
+/** While the page hasn't gone live since its latest reset: whether the free change is still unused. */
+export async function myAfterReset(
+  db: Database | Tx,
+  profileId: string,
+): Promise<{ freeRename: boolean } | null> {
+  const [reset] = await latestConfirmedReset(db, profileId);
+  if (!reset || reset.liveAgainAt) return null;
+  return { freeRename: reset.freeRenameUsedAt === null };
+}
+
+/**
+ * For `renameHandle`, under its profile lock: locks the latest confirmed reset and answers its id
+ * while its free change is on offer (unused, and the page not live since), else null.
+ */
+export async function lockFreeRenameAfterReset(
+  tx: Tx,
+  profileId: string,
+): Promise<string | null> {
+  const [reset] = await latestConfirmedReset(tx, profileId).for('update');
+  return reset && !reset.freeRenameUsedAt && !reset.liveAgainAt
+    ? reset.id
+    : null;
+}
+
+/** Marks a locked reset's free change used; audited as `username.free_change_used`. */
+export async function useFreeRenameAfterReset(
+  tx: Tx,
+  input: {
+    resetId: string;
+    profileId: string;
+    userId: string;
+    from: string;
+    to: string;
+    now: Date;
+  },
+): Promise<void> {
+  const { resetId, now } = input;
+  await tx
+    .update(accountResets)
+    .set({ freeRenameUsedAt: now })
+    .where(eq(accountResets.id, resetId));
+  await recordAudit(tx, {
+    staffUserId: input.userId,
+    action: 'username.free_change_used',
+    subjectType: 'profile',
+    subjectId: input.profileId,
+    reason: withAuditChange('The free change after a reset', {
+      resetId,
+      from: input.from,
+      to: input.to,
+    }),
+    now,
+  });
+}
+
+/**
+ * For `setPageState('live')`, after the profile is written: the first time the page goes live
+ * after its latest reset ends "after a reset". Later times keep the first.
+ */
+export async function markLiveAgainAfterReset(
+  tx: Tx,
+  profileId: string,
+  now: Date,
+): Promise<void> {
+  const [reset] = await latestConfirmedReset(tx, profileId).for('update');
+  if (!reset || reset.liveAgainAt) return;
+  await tx
+    .update(accountResets)
+    .set({ liveAgainAt: now })
+    .where(eq(accountResets.id, reset.id));
 }
