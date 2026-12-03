@@ -23,7 +23,7 @@ import {
   checkHandle,
   handleAliasTarget,
   normaliseHandle,
-  pageAwaitingSetup,
+  pageIsAwaitingSetup,
   publicCampaignPage,
   publicProfile,
   reportProfile,
@@ -81,7 +81,7 @@ export class PublicProfileController {
       // handle and by every old one alike. Owner decision 3 Dec 2026 (overrides §7.3): an old
       // handle no longer moves to the current one until the page goes live again, so an old link
       // or QR code never learns the new username first (and no browser caches a 308 to it).
-      if (await pageAwaitingSetup(this.database.db, handle))
+      if (await pageIsAwaitingSetup(this.database.db, handle))
         throw new CodedHttpException(404, 'PAGE_NOT_SET_UP');
       throw new NotFoundException();
     }
