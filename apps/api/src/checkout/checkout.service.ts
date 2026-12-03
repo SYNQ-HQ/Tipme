@@ -298,6 +298,8 @@ export class CheckoutService {
         providerReference: string;
         checkoutUrl?: string;
       }>;
+      // A direct start's account, re-checked by the claim under the page's profile lock.
+      let recipientAccountReference: string | undefined;
       if (collect) {
         // You collect: on TipMe's own account, so the recipient needs no partner account yet.
         const collectCheckout = bachs.initializeCollectCheckout?.bind(bachs);
@@ -323,6 +325,7 @@ export class CheckoutService {
         });
         if (!accountReference)
           throw new CodedHttpException(409, 'PAYMENT_ACCOUNT_REQUIRED');
+        recipientAccountReference = accountReference;
         begin = () =>
           bachs.initializePayment({
             attemptId: intent.attemptId,
@@ -342,7 +345,12 @@ export class CheckoutService {
       const claim = await claimAttemptStart(db, {
         attemptId: intent.attemptId,
         provider: 'bachs',
+        ...(recipientAccountReference ? { recipientAccountReference } : {}),
       });
+      // Account reset (Task 12): a reset archived the account after it was read. The attempt stays
+      // CREATED and nothing reached the provider; answered as if the account had never been read.
+      if (claim.outcome === 'account_changed')
+        throw new CodedHttpException(409, 'PAYMENT_ACCOUNT_REQUIRED');
       if (claim.outcome !== 'claimed') {
         const current = await findAttemptStart(db, intent.attemptId);
         if (current?.reference)
