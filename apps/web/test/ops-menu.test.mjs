@@ -370,3 +370,8 @@ test('Fee waivers sits right after Fees, for fees.manage only', () => {
     'Fee waivers',
   );
 });
+
+test('Pages shows to an accounts.reset-only holder', () => {
+  // The page's card offers "Reset page" (account reset, ruling T2-a).
+  assert.ok(hrefs(['accounts.reset']).includes('/ops/pages'));
+});

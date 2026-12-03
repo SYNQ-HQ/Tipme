@@ -3463,3 +3463,34 @@ a.ops-people__card:hover {
   display: block;
   margin-top: 0.25rem;
 }
+
+/* Account reset (spec 2026-11-27 §7.1): what a reset clears and keeps, side by side once there is
+   room, and an opened reason form taking the whole row under its two buttons. */
+.ops-reset-lists {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.ops-reset-lists h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.ops-reset-lists ul {
+  margin: 0;
+  padding-left: var(--space-5);
+  list-style: disc;
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+@media (min-width: 48rem) {
+  .ops-reset-lists {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.ops-reset-actions > .ops-reason {
+  flex-basis: 100%;
+}
