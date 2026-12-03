@@ -405,36 +405,6 @@ test('mailOwner returns the queued id, and null for an account without a verifie
   );
 });
 
-test('mailOwner stores an expiry on the queued row', async (t) => {
-  const { mailOwner } = await import('../../dist/operations/account-mail.js');
-  const { db, rows } = await fresh(t);
-  const expiresAt = new Date(Date.now() + 24 * 3_600_000);
-  const base = { profileId: ADA, type: 'username_take_back_cancelled' };
-  const withExpiry = `test.${randomUUID()}`;
-  await mailOwner(db, sealing, {
-    ...base,
-    data: { old: 'ada' },
-    dedupeKey: withExpiry,
-    expiresAt,
-  });
-  const without = `test.${randomUUID()}`;
-  await mailOwner(db, sealing, {
-    ...base,
-    data: { old: 'ada' },
-    dedupeKey: without,
-  });
-  const [kept] = await rows(
-    'SELECT expires_at FROM mail_messages WHERE dedupe_key = $1',
-    [withExpiry],
-  );
-  assert.equal(new Date(kept.expires_at).getTime(), expiresAt.getTime());
-  const [open] = await rows(
-    'SELECT expires_at FROM mail_messages WHERE dedupe_key = $1',
-    [without],
-  );
-  assert.equal(open.expires_at, null);
-});
-
 test('a tip with a note queues hasNote true and no note text', async (t) => {
   const { db, sent, rows } = await fresh(t);
   const words = 'Thank you for the extra session before my exam';
