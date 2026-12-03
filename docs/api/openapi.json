@@ -23209,7 +23209,7 @@
                   },
                   "permissions": {
                     "default": [],
-                    "maxItems": 29,
+                    "maxItems": 30,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -23242,7 +23242,8 @@
                         "announcements.send",
                         "collect.view",
                         "collect.manage",
-                        "giving.manage"
+                        "giving.manage",
+                        "accounts.reset"
                       ]
                     }
                   }
@@ -23326,7 +23327,7 @@
                     "maxLength": 300
                   },
                   "permissions": {
-                    "maxItems": 29,
+                    "maxItems": 30,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -23359,7 +23360,8 @@
                         "announcements.send",
                         "collect.view",
                         "collect.manage",
-                        "giving.manage"
+                        "giving.manage",
+                        "accounts.reset"
                       ]
                     }
                   }
@@ -23498,7 +23500,7 @@
                 "type": "object",
                 "properties": {
                   "permissions": {
-                    "maxItems": 29,
+                    "maxItems": 30,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -23531,7 +23533,8 @@
                         "announcements.send",
                         "collect.view",
                         "collect.manage",
-                        "giving.manage"
+                        "giving.manage",
+                        "accounts.reset"
                       ]
                     }
                   }
@@ -23650,7 +23653,7 @@
                     "maxLength": 500
                   },
                   "additions": {
-                    "maxItems": 29,
+                    "maxItems": 30,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -23683,12 +23686,13 @@
                         "announcements.send",
                         "collect.view",
                         "collect.manage",
-                        "giving.manage"
+                        "giving.manage",
+                        "accounts.reset"
                       ]
                     }
                   },
                   "removals": {
-                    "maxItems": 29,
+                    "maxItems": 30,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -23721,7 +23725,8 @@
                         "announcements.send",
                         "collect.view",
                         "collect.manage",
-                        "giving.manage"
+                        "giving.manage",
+                        "accounts.reset"
                       ]
                     }
                   }
@@ -26844,6 +26849,17 @@
                   "GIVING_AMOUNT_TOO_LARGE",
                   "GIVING_COLLECTION_NOT_CHOSEN",
                   "GIVING_TOTAL_CHANGED",
+                  "PAYMENT_IN_PROGRESS",
+                  "PAYOUT_IN_PROGRESS",
+                  "SHARE_IN_PROGRESS",
+                  "PRO_PAYMENT_IN_PROGRESS",
+                  "WITHDRAWAL_HOLD",
+                  "PAYMENT_SETUP_IN_PROGRESS",
+                  "BANK_CHANGE_IN_PROGRESS",
+                  "RECOVERY_OPEN",
+                  "CANNOT_RESET_SELF",
+                  "ACCOUNT_CHANGED",
+                  "PAGE_NOT_SET_UP",
                   "INTERNAL_ERROR"
                 ]
               },
