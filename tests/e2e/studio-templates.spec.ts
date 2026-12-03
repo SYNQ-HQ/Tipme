@@ -7,6 +7,7 @@ import {
   startStack,
   type Stack,
 } from './profile-fixtures';
+import { expectAccessible } from './helpers';
 import {
   contrastProblems,
   designTests,
@@ -584,16 +585,21 @@ test('below 215 px only a templated Creator Tip drops its chevron', async ({
 
 // ---------------------------------------------------------------------------------------------
 // Labelled rows and row glyphs (spec §8.2, §8.3, §14.2; plan Task 5, ruling T8). A labelled link
-// is a row whatever its site, shows its label's words and glyph, and is named "{label}, {Site}{:
-// handle}, opens in a new tab". A changed or hidden link keeps no label.
+// is a row whatever its site, shows its label's words and glyph, and is named by the words it
+// shows, then ", {Site}, opens in a new tab" (ruling T6-a, WCAG 2.5.3). A changed or hidden link
+// keeps no label.
 
 const INSTAGRAM = 'https://www.instagram.com/kemisings';
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** A labelled row's name (ruling T6-a): its words, then ", {Site}, opens in a new tab". */
+const named = (words: string, site: string) =>
+  new RegExp(`^${escape(words)} ?, ${escape(site)}, opens in a new tab$`);
 type Contracts = Awaited<ReturnType<typeof studioModules>>['contracts'];
 
 test('a labelled Instagram renders once, as a row', async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 390, height: 844 });
-  const once = async (where: string, name: string) => {
+  const once = async (where: string, name: RegExp) => {
     await expect(page.locator(`a[href="${INSTAGRAM}"]`), where).toHaveCount(1);
     await expect(
       page.locator(`.studio-icons a[href="${INSTAGRAM}"]`),
@@ -607,10 +613,7 @@ test('a labelled Instagram renders once, as a row', async ({ page }) => {
   // Musician's "Follow on Instagram", not featured (Spotify is): a row, after the featured one.
   const lifted = LAB('musician', '&rows=follow-instagram,listen-spotify');
   await openLab(page, lifted);
-  await once(
-    'musician',
-    'Follow on Instagram, Instagram: @kemisings, opens in a new tab',
-  );
+  await once('musician', named('Follow on Instagram @kemisings', 'Instagram'));
   await expect(
     page.locator('.studio-rows .studio-link').first(),
   ).toHaveAttribute('href', 'https://open.spotify.com/artist/kemisings');
@@ -627,7 +630,7 @@ test('a labelled Instagram renders once, as a row', async ({ page }) => {
     await page.goto(`${stack.origin}/@tplpersonal`);
     const row = await once(
       'personal',
-      'My photos, Instagram: @kemisings, opens in a new tab',
+      named('My photos @kemisings', 'Instagram'),
     );
     await expect(row.locator('.studio-link__title')).toHaveText('My photos');
     await expect(row.locator('[data-glyph="image"] svg')).toBeVisible();
@@ -887,3 +890,143 @@ for (const id of TEMPLATE_IDS)
       await stack?.stop();
     }
   });
+
+// Ruling T6-a (WCAG 2.5.3): a labelled row has no aria-label. Its name is the words it shows, the
+// label then the handle (a website's address once), then ", {Site}, opens in a new tab"; the badge's
+// letters and the glyph stay out of it. The browser puts a space before the first comma (" , ") at
+// the hidden span's edge, which screen readers don't voice.
+test('every labelled row is named by its words, then its site and the new tab', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { contracts } = await studioModules();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const seen: string[] = [];
+  for (const id of TEMPLATE_IDS) {
+    await openLab(page, LAB(id));
+    const rows = page.locator('.studio-rows .studio-link[data-label]');
+    expect(await rows.count(), id).toBeGreaterThan(0);
+    for (const row of await rows.all()) {
+      await expect(row, id).not.toHaveAttribute('aria-label');
+      const label = (await row.getAttribute('data-label'))!;
+      const href = (await row.getAttribute('href'))!;
+      const site =
+        contracts.SOCIAL_PLATFORMS[contracts.detectPlatform(href)!].label;
+      const sub = await row.locator('.studio-link__sub').allInnerTexts();
+      const words = (contracts.TEMPLATE_COPY.link as Record<string, string>)[
+        label
+      ];
+      await expect(row, id).toHaveAccessibleName(
+        named([words, ...sub].join(' '), site),
+      );
+      seen.push(`${[words, ...sub].join(' ')}, ${site}, opens in a new tab`);
+    }
+  }
+  // The forms the ruling names: a handle, a website's address once, no handle.
+  expect(seen).toContain(
+    'Watch on YouTube @kemisings, YouTube, opens in a new tab',
+  );
+  expect(seen).toContain(
+    'Book a call kemisings.com, Website, opens in a new tab',
+  );
+  expect(seen).toContain(
+    'Contact support, WhatsApp channel, opens in a new tab',
+  );
+});
+
+// The render matrix (spec §13, §14.2; plan Task 6): each template's page, in light and in dark, at
+// 320, 390, 768, 1024 and 1440 px: axe finds nothing, nothing runs past the screen (measured on
+// clientWidth, AGENTS), and no text is clipped, overlapped or cut short (geometryProblems). The
+// lab's template page is the published page's render with a chosen mode (&mode=).
+const MATRIX_WIDTHS = [320, 390, 768, 1024, 1440] as const;
+
+for (const id of TEMPLATE_IDS)
+  test(`template ${id} renders cleanly at 320, 390, 768, 1024 and 1440, light and dark`, async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    for (const mode of ['light', 'dark'] as const) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await openLab(page, LAB(id, `&mode=${mode}`));
+      await expect(page.locator('.studio')).toHaveAttribute('data-mode', mode);
+      for (const width of MATRIX_WIDTHS) {
+        const where = `${id}, ${mode} at ${width}px`;
+        await page.setViewportSize({ width, height: 900 });
+        expect(await geometryProblems(page, '.studio'), where).toEqual([]);
+        expect(
+          await page.evaluate(
+            () =>
+              document.documentElement.scrollWidth <=
+              document.documentElement.clientWidth,
+          ),
+          `${where}: no horizontal overflow`,
+        ).toBe(true);
+        await expectAccessible(page);
+      }
+    }
+  });
+
+// The chrome every template keeps (spec §13; owner 19 Nov and 27 Nov): on each published /@tpl<id>
+// page the header is the TipMe logo alone (no menu button, no Sign in; the site footer below keeps
+// its links), nothing is marked verified,
+// and "Powered by tipme" is there, named "Powered by TipMe".
+test('no menu button, no Sign in, no verified mark, "Powered by tipme" present on every template', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  let stack: Stack | undefined;
+  try {
+    stack = await startStack('test');
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const id of TEMPLATE_IDS) {
+        const where = `/@tpl${id} at ${width}px`;
+        await page.goto(`${stack.origin}/@tpl${id}`);
+        await page.locator('.studio[data-style]').waitFor();
+        const header = page.locator('header.site-header');
+        await expect(header, where).toHaveCount(1);
+        await expect(header.getByRole('button'), where).toHaveCount(0);
+        await expect(
+          header.locator('.menu-toggle').first(),
+          where,
+        ).toBeHidden();
+        await expect(
+          page.getByRole('button', { name: /menu/i }),
+          where,
+        ).toHaveCount(0);
+        await expect(
+          header.getByRole('link', { name: /^sign in$/i }),
+          where,
+        ).toHaveCount(0);
+        await expect(
+          header.getByRole('button', { name: /^sign in$/i }),
+          where,
+        ).toHaveCount(0);
+        await expect(
+          header.getByRole('link', { name: 'TipMe home' }),
+          where,
+        ).toBeVisible();
+        // No verified mark: no such words, and no name, title or class that says so.
+        await expect(page.locator('body'), where).not.toContainText(
+          /verified/i,
+        );
+        expect(
+          await page
+            .locator(
+              '[aria-label*="verified" i], [title*="verified" i], [class*="verified" i], [data-verified]',
+            )
+            .count(),
+          where,
+        ).toBe(0);
+        const powered = page.locator('.studio-powered');
+        await expect(powered, where).toHaveCount(1);
+        await expect(powered, where).toHaveAccessibleName('Powered by TipMe');
+        await expect(powered, where).toHaveAttribute('href', '/');
+        await powered.scrollIntoViewIfNeeded();
+        await expect(powered, where).toBeVisible();
+      }
+    }
+  } finally {
+    await stack?.stop();
+  }
+});
