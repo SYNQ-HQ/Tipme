@@ -170,12 +170,26 @@ async function expectOpen(page: Page, who: Person) {
     main.getByRole('heading', { name: 'Reset your page?' }),
   ).toBeVisible();
   await expect(choiceOf(page)).toBeVisible();
-  await expect(main.getByRole('region', { name: 'This keeps' })).toContainText(
-    `your username @${who.handle}`,
-  );
+  // Spec §8, word for word: the lede, the username line and the alarm.
   await expect(main).toContainText(
-    `Our support team started a reset of your page @${who.handle}, as you asked.`,
+    `Our support team started a reset of your page @${who.handle}, as you asked. Nothing changes until you confirm.`,
   );
+  await expect(
+    main
+      .getByRole('region', { name: 'This keeps' })
+      .getByRole('listitem')
+      .filter({ hasText: `your username @${who.handle}` }),
+  ).toHaveText(
+    `your username @${who.handle} (you can change it once for free while you set up)`,
+  );
+  await expect(
+    main.getByText("This can't be undone.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    main.getByText("Once you confirm, what's listed above is gone for good.", {
+      exact: true,
+    }),
+  ).toBeVisible();
 }
 
 // Desktop width, then 360px (the mobile project runs only the @mobile ones).
@@ -470,8 +484,13 @@ for (const suffix of ['', ' @mobile']) {
     // Staff see why on the card, read again; the link stays open.
     await staff.reload();
     const again = await resetCardOf(staff, who.handle);
-    await expect(again.getByText('Their last try was refused')).toBeVisible();
-    await expect(again).toContainText('A withdrawal is on its way');
+    const refused = again.getByRole('status').filter({
+      has: staff.getByText('Their last try was refused', { exact: true }),
+    });
+    await expect(refused).toBeVisible();
+    await expect(refused.locator('.tm-slip__body')).toHaveText(
+      'A withdrawal is on its way',
+    );
     await expect(again.getByTestId('account-reset-pending')).toBeVisible();
     await expectAccessible(staff);
     await staff.context().close();
