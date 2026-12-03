@@ -6,11 +6,14 @@ import {
   beginPaymentAccountCreation,
   DEMO_PROFILES,
   isArchivedAccountReference,
+  mailSealing,
   openIssue,
   paymentSetupUsed,
   previewCollectionMode,
+  recoverUnknownPaymentAccount,
+  updatePaymentAccountStatus,
 } from '../../dist/index.js';
-import { ADA, useDatabase } from './helpers.mjs';
+import { ADA, TOBI, useDatabase } from './helpers.mjs';
 
 // Account reset (plan 2026-11-27, Task 5): a never-used payment account leaves `payment_accounts`
 // for the archive (spec §4.3 steps 1–3); a used one stays exactly as it was.
@@ -383,4 +386,121 @@ test('isArchivedAccountReference', async (t) => {
   assert.equal(await archived({}), true);
   assert.equal(await archived({ environment: 'live' }), false);
   assert.equal(await archived({ reference: 'acct_unknown' }), false);
+});
+
+// Task 6 (spec §4.3): an archived reference is never bound to anyone again, this person included.
+
+/** The binding the onboarding request makes once the partner answers. */
+const bind = (database, profileId, reference) =>
+  updatePaymentAccountStatus(database.db, {
+    profileId,
+    provider: 'bachs',
+    environment: 'sandbox',
+    providerAccountReference: reference,
+    status: 'ONBOARDING',
+    chargesEnabled: false,
+    payoutsEnabled: false,
+    feeCollector: 'platform',
+    requirementsDue: [],
+    sealing: mailSealing(Buffer.alloc(32, 7)),
+    now: NOW,
+  });
+
+const invalidInput = (error) => error.code === 'INVALID_INPUT';
+
+test("an archived reference can't be bound again", async (t) => {
+  const database = await fresh(t);
+  const resetId = await openReset(database.pool);
+  await account(database.pool, { reference: 'acct_old' });
+  await archive(database, resetId);
+  const next = await beginPaymentAccountCreation(database.db, {
+    profileId: ADA,
+    provider: 'bachs',
+    environment: 'sandbox',
+    now: NOW,
+  });
+  assert.equal(next.account.status, 'CREATING');
+  const before = await rowJson(
+    database.pool,
+    'payment_accounts',
+    next.account.id,
+  );
+
+  await assert.rejects(bind(database, ADA, 'acct_old'), invalidInput);
+  assert.equal(
+    await rowJson(database.pool, 'payment_accounts', next.account.id),
+    before,
+  );
+
+  // Another page's setup can't take the old reference either.
+  await beginPaymentAccountCreation(database.db, {
+    profileId: TOBI,
+    provider: 'bachs',
+    environment: 'sandbox',
+    now: NOW,
+  });
+  await assert.rejects(bind(database, TOBI, 'acct_old'), invalidInput);
+  const tobi = (
+    await database.pool.query(
+      `SELECT status, provider_account_reference FROM payment_accounts WHERE profile_id = $1`,
+      [TOBI],
+    )
+  ).rows;
+  assert.deepEqual(tobi, [
+    { status: 'CREATING', provider_account_reference: null },
+  ]);
+});
+
+test("recovery can't link an archived reference", async (t) => {
+  const database = await fresh(t);
+  const resetId = await openReset(database.pool);
+  await account(database.pool, { reference: 'acct_old' });
+  await archive(database, resetId);
+  // Recovery is only for a verified inbox; hers is, so only the archive can refuse.
+  await database.pool.query(
+    `UPDATE users SET email_verified_at = $1 WHERE id = $2`,
+    [NOW, DEMO_PROFILES[0].userId],
+  );
+  const unknownId = await account(database.pool, {
+    reference: null,
+    status: 'UNKNOWN',
+    manualPayoutsAt: null,
+  });
+  const { id: issueId } = await openIssue(database.db, {
+    dedupeKey: `payment_account_unresolved.${unknownId}`,
+    kind: 'payment_account_unresolved',
+    subject: { profileId: ADA },
+    now: NOW,
+  });
+  const before = await rowJson(database.pool, 'payment_accounts', unknownId);
+
+  await assert.rejects(
+    recoverUnknownPaymentAccount(database.db, {
+      issueId,
+      profileId: ADA,
+      environment: 'sandbox',
+      providerAccountReference: 'acct_old',
+      status: 'ONBOARDING',
+      chargesEnabled: false,
+      feeCollector: 'platform',
+      requirementsDue: [],
+      dashboardVerified: true,
+      staffUserId: '00000000-0000-7000-8000-00000000a0a1',
+      reason: 'Dashboard identity and fee settings confirmed',
+      now: NOW,
+    }),
+    invalidInput,
+  );
+  assert.equal(
+    (
+      await database.pool.query(`SELECT status FROM issues WHERE id = $1`, [
+        issueId,
+      ])
+    ).rows[0].status,
+    'open',
+  );
+  assert.equal(
+    await rowJson(database.pool, 'payment_accounts', unknownId),
+    before,
+  );
 });
