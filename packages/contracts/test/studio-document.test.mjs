@@ -2,19 +2,27 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fc from 'fast-check';
 import {
+  STORED_LINK_LIMIT,
   STUDIO_LIMITS,
   STUDIO_PRO_BLOCKS,
   STUDIO_STYLES,
   STUDIO_STYLE_IDS,
   defaultStudioDocument,
   isClassicDefault,
+  migrateStudioV1,
   resolveStudio,
+  resolveStudioV1,
   studioDocumentSchema,
   studioImageIdsOf,
+  withoutTemplateFields,
 } from '../dist/index.js';
 import { runs, seed } from './support/pbt.mjs';
 import { TODAY, studioDocumentArb } from './support/studio-arbitrary.mjs';
-import { studioDocumentV1Arb } from './support/studio-arbitrary.mjs';
+import {
+  studioDocumentV1Arb,
+  studioDocumentWithTemplateArb,
+} from './support/studio-arbitrary.mjs';
+import { IFY, KEMI, SULE } from './fixtures/studio-examples.mjs';
 
 const VALID = {
   v: 2,
@@ -453,4 +461,206 @@ test('the Pro blocks and the images a document uses', () => {
     [IMG, '11111111-1111-4111-8111-111111111111'].sort(),
   );
   assert.equal(studioImageIdsOf(defaultStudioDocument()).size, 0);
+});
+
+// ---------------------------------------------------------------------------------------------
+// The page-template fields (templates design §7.4): optional, absent = today's page.
+
+const SPOTIFY = 'https://open.spotify.com/artist/kemi';
+const YOUTUBE = 'https://youtube.com/@kemi';
+const MUSICIAN = {
+  ...VALID,
+  style: 'creator',
+  accent: 'rose',
+  mode: 'dark',
+  template: 'musician',
+  tipLabel: 'support-my-music',
+  linkLabels: [{ link: SPOTIFY, label: 'listen-spotify' }],
+};
+const without3 = withoutTemplateFields;
+
+test('the strict schema takes a template with its own labels', () => {
+  assert.equal(ok(MUSICIAN), true);
+  // Each field on its own terms: the default wording (null), no entries, no template at all.
+  assert.equal(ok({ ...MUSICIAN, tipLabel: null }), true);
+  assert.equal(ok(without3({ ...MUSICIAN })), true);
+  assert.equal(ok({ ...without3(MUSICIAN), template: 'musician' }), true);
+  assert.equal(ok({ ...without3(MUSICIAN), template: null }), true);
+  assert.equal(ok({ ...MUSICIAN, linkLabels: [] }), true);
+  // The template's own style is not required: switching style keeps the fields (§7.4).
+  assert.equal(ok({ ...MUSICIAN, style: 'clear', accent: 'blue' }), true);
+  const full = Array.from({ length: STORED_LINK_LIMIT }, (_, i) => ({
+    link: `https://kemi${i}.ng`,
+    label: 'book-me',
+  }));
+  assert.equal(ok({ ...MUSICIAN, linkLabels: full }), true);
+});
+
+test('the strict schema refuses unknown templates, out-of-list labels, labels without a template, duplicate links and too many entries', () => {
+  const entry = { link: SPOTIFY, label: 'listen-spotify' };
+  for (const [why, d] of [
+    ['unknown template', { ...MUSICIAN, template: 'church' }],
+    ['tip label off the list', { ...MUSICIAN, tipLabel: 'support-my-art' }],
+    ['unknown tip label', { ...MUSICIAN, tipLabel: 'donate-now' }],
+    [
+      'link label off the list',
+      { ...MUSICIAN, linkLabels: [{ link: SPOTIFY, label: 'book-a-call' }] },
+    ],
+    [
+      'unknown link label',
+      { ...MUSICIAN, linkLabels: [{ link: SPOTIFY, label: 'pay-now' }] },
+    ],
+    [
+      'tip label without a template',
+      { ...without3(MUSICIAN), tipLabel: 'support-my-music' },
+    ],
+    [
+      'tip label with a null template',
+      { ...MUSICIAN, template: null, linkLabels: undefined },
+    ],
+    [
+      'link labels without a template',
+      { ...without3(MUSICIAN), linkLabels: [entry] },
+    ],
+    ['the same link twice', { ...MUSICIAN, linkLabels: [entry, entry] }],
+    [
+      'the same link twice, other labels',
+      {
+        ...MUSICIAN,
+        linkLabels: [entry, { link: SPOTIFY, label: 'stream-new-song' }],
+      },
+    ],
+    [
+      'too many entries',
+      {
+        ...MUSICIAN,
+        linkLabels: Array.from({ length: STORED_LINK_LIMIT + 1 }, (_, i) => ({
+          link: `https://kemi${i}.ng`,
+          label: 'book-me',
+        })),
+      },
+    ],
+    [
+      'an extra key on an entry',
+      { ...MUSICIAN, linkLabels: [{ ...entry, text: 'Listen' }] },
+    ],
+    ['an empty link', { ...MUSICIAN, linkLabels: [{ ...entry, link: '' }] }],
+  ])
+    assert.equal(ok(JSON.parse(JSON.stringify(d))), false, why);
+});
+
+test('resolve drops an unknown template with both other fields, and out-of-list labels', () => {
+  const church = resolveStudio({ ...MUSICIAN, template: 'church' }, TODAY);
+  assert.deepEqual(church, resolveStudio(without3(MUSICIAN), TODAY));
+  for (const key of ['template', 'tipLabel', 'linkLabels'])
+    assert.equal(key in church, false, key);
+  // Labels without a template go too.
+  const orphan = resolveStudio(
+    {
+      ...without3(MUSICIAN),
+      tipLabel: 'support-my-music',
+      linkLabels: [{ link: SPOTIFY, label: 'listen-spotify' }],
+    },
+    TODAY,
+  );
+  assert.equal('tipLabel' in orphan, false);
+  assert.equal('linkLabels' in orphan, false);
+  // A foreign label is dropped, a valid one kept; a foreign tip label goes, the template stays.
+  const mixed = resolveStudio(
+    {
+      ...MUSICIAN,
+      tipLabel: 'support-my-art',
+      linkLabels: [
+        { link: YOUTUBE, label: 'book-a-call' },
+        { link: SPOTIFY, label: 'listen-spotify' },
+        { link: SPOTIFY, label: 'stream-new-song' },
+        { link: 'https://kemi.ng', label: 'pay-now' },
+        'x',
+        { link: 4, label: 'book-me' },
+      ],
+    },
+    TODAY,
+  );
+  assert.equal(mixed.template, 'musician');
+  assert.equal('tipLabel' in mixed, false);
+  assert.deepEqual(mixed.linkLabels, [
+    { link: SPOTIFY, label: 'listen-spotify' },
+  ]);
+  // Past the limit, the later entries go.
+  const many = resolveStudio(
+    {
+      ...MUSICIAN,
+      linkLabels: Array.from({ length: STORED_LINK_LIMIT + 2 }, (_, i) => ({
+        link: `https://kemi${i}.ng`,
+        label: 'book-me',
+      })),
+    },
+    TODAY,
+  );
+  assert.equal(many.linkLabels.length, STORED_LINK_LIMIT);
+  assert.equal(many.linkLabels[0].link, 'https://kemi0.ng');
+  // A valid template document comes back as it is.
+  assert.deepEqual(resolveStudio(MUSICIAN, TODAY), MUSICIAN);
+});
+
+test('a document with none of the three fields is byte-identical through resolve', () => {
+  const keys = ['v', 'style', 'accent', 'mode', 'cover', 'blocks'];
+  const same = (name, d) => {
+    const once = resolveStudio(d, TODAY);
+    assert.equal(
+      JSON.stringify(resolveStudio(once, TODAY)),
+      JSON.stringify(once),
+      name,
+    );
+    assert.deepEqual(Object.keys(once), keys, name);
+  };
+  same('valid', VALID);
+  same('default', defaultStudioDocument());
+  assert.equal(
+    JSON.stringify(resolveStudio(VALID, TODAY)),
+    JSON.stringify(VALID),
+  );
+  // The example pages (Kemi, Sule, Ify), as the lab and migration read them.
+  for (const [name, v1] of Object.entries({ KEMI, SULE, IFY })) {
+    const v2 = migrateStudioV1(resolveStudioV1(v1, TODAY));
+    assert.equal(
+      JSON.stringify(resolveStudio(v2, TODAY)),
+      JSON.stringify(resolveStudio(structuredClone(v2), TODAY)),
+      name,
+    );
+    same(name, v2);
+    same(`${name} as v1`, v1);
+  }
+  fc.assert(
+    fc.property(studioDocumentArb({ valid: true }), (d) => {
+      const once = resolveStudio(d, TODAY);
+      assert.deepEqual(Object.keys(once), keys);
+      assert.equal(
+        JSON.stringify(resolveStudio(once, TODAY)),
+        JSON.stringify(once),
+      );
+    }),
+    { numRuns: runs(300), seed: seed() },
+  );
+});
+
+test('resolve is idempotent and its output passes the strict schema', () => {
+  const check = (raw) => {
+    const once = resolveStudio(raw, TODAY);
+    const parsed = studioDocumentSchema.safeParse(once);
+    assert.equal(
+      parsed.success,
+      true,
+      JSON.stringify(parsed.error?.issues?.[0]),
+    );
+    assert.deepEqual(resolveStudio(once, TODAY), once);
+    // Absent stays absent: resolve never adds a field the input did not have.
+    for (const key of ['template', 'tipLabel', 'linkLabels'])
+      if (!(key in raw)) assert.equal(key in once, false, key);
+  };
+  for (const valid of [true, false])
+    fc.assert(fc.property(studioDocumentWithTemplateArb({ valid }), check), {
+      numRuns: runs(300),
+      seed: seed(),
+    });
 });

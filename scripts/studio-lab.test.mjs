@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import {
   STUDIO_LIMITS,
   STUDIO_STYLE_IDS,
+  resolveStudio,
   studioDocumentSchema,
 } from '../packages/contracts/dist/index.js';
 import {
@@ -54,4 +55,25 @@ test('styles-max reaches every page limit a v2 document has', () => {
       .reduce((sum, b) => sum + b.items.length, 0);
   assert.equal(items('events'), STUDIO_LIMITS.events);
   assert.equal(items('services'), STUDIO_LIMITS.services);
+});
+
+// Templates design §7.4 / plan "No visible change elsewhere": the template fields are optional, so
+// a document without them reads back byte for byte, with no new key.
+test('every lab example document is byte-identical through resolve', () => {
+  const docs = STUDIO_STYLE_IDS.flatMap((style) => [
+    [style, LAB_STYLE_EXAMPLES[style]],
+    ...['styles-min', 'styles-max', 'long-names', 'hostile'].map((name) => [
+      `${style} ${name}`,
+      labStyleExample(name, style),
+    ]),
+  ]);
+  for (const [name, doc] of docs) {
+    const once = resolveStudio(doc, '2000-01-01');
+    assert.equal(JSON.stringify(once), JSON.stringify(doc), name);
+    assert.deepEqual(
+      Object.keys(once),
+      ['v', 'style', 'accent', 'mode', 'cover', 'blocks'],
+      name,
+    );
+  }
 });

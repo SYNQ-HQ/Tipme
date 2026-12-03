@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import * as barrel from '@tipme/contracts';
 import * as copy from '@tipme/contracts/copy';
+import * as tc from '@tipme/contracts/template-copy';
 
 // The public tip page must not ship the contracts barrel (its zod schemas): a value import of it
 // from the tip form added ~130 kB to every public page (PR #316, studio first-load weight check).
@@ -75,6 +76,16 @@ test('@tipme/contracts/copy imports nothing, and the barrel re-exports the same 
     copy.COLLECT_HELD_NOTE.refundHeld('₦3,000'),
     '₦3,000 is held while a refund is settled.',
   );
+});
+
+test('@tipme/contracts/template-copy imports nothing, and the barrel re-exports the same words', () => {
+  const built = readFileSync(
+    join(repoRoot, 'packages/contracts/dist/template-copy.js'),
+    'utf8',
+  );
+  assert.doesNotMatch(built, /^\s*(import|export\s.*\sfrom)\s/m);
+  assert.equal(barrel.TEMPLATE_COPY, tc.TEMPLATE_COPY);
+  assert.equal(barrel.tipPillFits, tc.tipPillFits);
 });
 
 test('the guard sees value imports and lets type-only ones through', () => {
