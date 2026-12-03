@@ -52,7 +52,6 @@ const YOUTUBE = {
   platform: 'youtube',
   url: 'https://youtube.com/@kemisings',
 };
-const WEBSITE = { platform: 'website', url: 'https://kemi.ng/book' };
 const label = (link, id) => ({ link: linkKey(link.url), label: id });
 const valid = (d) => {
   const parsed = studioDocumentSchema.safeParse(d);

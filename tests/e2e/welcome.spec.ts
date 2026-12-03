@@ -526,16 +526,22 @@ test('a save dropped twice says to tap Continue', async ({
 });
 
 // "What best describes you?" on the done screen (templates design 2026-11-28 §10.2; plan Task 9).
-// The six template cards and Skip, shown only where Page Studio opens (ruling P-6; the
+// The six template cards, each a link into Page Studio (review ruling T9-I1: a choice that leaves
+// the page is a link, never a radio), and Skip, shown only where Page Studio opens (ruling P-6; the
 // `page_studio` switch is on in the e2e stack, and its 404 is played here for "off"). Choosing one
 // goes to the editor with `?template=<id>` and stores nothing; the three steps and their "Step n of
 // 3" stay as they are. Every word comes from TEMPLATE_COPY, so the tests follow the owner's wording.
 
 const NAMES = STUDIO_TEMPLATE_IDS.map((id) => TEMPLATE_COPY.name[id]);
+/** A card's link name: its title, then its one line. */
+const cardName = (id: (typeof STUDIO_TEMPLATE_IDS)[number]) =>
+  `${TEMPLATE_COPY.name[id]} ${TEMPLATE_COPY.describe[id]}`;
 const offer = (page: import('@playwright/test').Page) =>
-  page.getByRole('radiogroup', { name: 'What best describes you?' });
-const templateCard = (page: import('@playwright/test').Page, name: string) =>
-  offer(page).getByRole('radio', { name, exact: true });
+  page.getByRole('list', { name: 'What best describes you?' });
+const templateCard = (
+  page: import('@playwright/test').Page,
+  id: (typeof STUDIO_TEMPLATE_IDS)[number],
+) => offer(page).getByRole('link', { name: cardName(id), exact: true });
 
 /** From the hello step, through the three steps by their skips, to the done screen. */
 async function reachDone(
@@ -578,21 +584,24 @@ test('the done screen offers six templates and Skip, and "Step n of 3" is unchan
   await reachDone(page, steps);
   expect(steps).toEqual(['Step 1 of 3', 'Step 2 of 3', 'Step 3 of 3']);
 
-  // Six cards in catalogue order, each a native radio named by its card name; no "No template".
+  // Six cards in catalogue order, each a link named by its title and line, to its Studio address.
+  // No radios, nothing checked, and no "No template".
   await expect(offer(page)).toBeVisible();
-  await expect(offer(page).getByRole('radio')).toHaveCount(6);
+  await expect(offer(page).getByRole('listitem')).toHaveCount(6);
+  await expect(offer(page).getByRole('link')).toHaveCount(6);
   expect(
     await offer(page)
       .locator('.pst-tcard__name')
       .evaluateAll((els) => els.map((el) => el.textContent)),
   ).toEqual(NAMES);
-  await expect(
-    offer(page).getByRole('radio', { name: 'No template' }),
-  ).toHaveCount(0);
   for (const id of STUDIO_TEMPLATE_IDS)
-    await expect(
-      templateCard(page, TEMPLATE_COPY.name[id]),
-    ).toHaveAccessibleDescription(TEMPLATE_COPY.describe[id]);
+    await expect(templateCard(page, id)).toHaveAttribute(
+      'href',
+      `/dashboard/studio?template=${id}`,
+    );
+  await expect(page.getByRole('main').getByRole('radio')).toHaveCount(0);
+  await expect(page.getByRole('radiogroup')).toHaveCount(0);
+  await expect(offer(page).getByText('No template')).toHaveCount(0);
   // A new page is on Free: each template comes with Pro, said on its card.
   await expect(offer(page).locator('.pst-pro')).toHaveCount(6);
   // The done screen's own parts are still there, in their place.
@@ -628,7 +637,7 @@ test('choosing one goes to /dashboard/studio?template=<id> and stores nothing', 
   page.on('framenavigated', (frame) => {
     if (frame === page.mainFrame()) navigated.push(frame.url());
   });
-  await templateCard(page, TEMPLATE_COPY.name.musician).click();
+  await templateCard(page, 'musician').click();
   await page.waitForURL(/\/dashboard\/studio/);
   expect(
     navigated.some((url) =>
@@ -657,18 +666,18 @@ test('choosing one goes to /dashboard/studio?template=<id> and stores nothing', 
   expect(Object.keys(profile.data)).not.toContain('template');
 });
 
-test('arrow keys move between the cards without leaving; Enter opens the one with focus', async ({
+test('Tab moves card to card, nothing is checked, and Enter opens the card with focus', async ({
   page,
 }, testInfo) => {
   await claimNewPage(page, testInfo);
   await reachDone(page);
-  const first = templateCard(page, NAMES[0]!);
-  await first.focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(templateCard(page, NAMES[1]!)).toBeFocused();
-  await page.keyboard.press('ArrowRight');
-  await expect(templateCard(page, NAMES[2]!)).toBeFocused();
-  // An arrow is not a choice to leave (WCAG 3.2.2): still on the done screen.
+  const [first, second, third] = STUDIO_TEMPLATE_IDS;
+  await templateCard(page, first!).focus();
+  await page.keyboard.press('Tab');
+  await expect(templateCard(page, second!)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(templateCard(page, third!)).toBeFocused();
+  // Moving focus chooses nothing: still on the done screen.
   await expect(page).toHaveURL(/\/dashboard\/welcome$/);
   await expect(offer(page)).toBeVisible();
   const navigated: string[] = [];
@@ -678,7 +687,7 @@ test('arrow keys move between the cards without leaving; Enter opens the one wit
   await page.keyboard.press('Enter');
   await page.waitForURL(/\/dashboard\/studio/);
   expect(navigated[0]).toMatch(
-    new RegExp(`/dashboard/studio\\?template=${STUDIO_TEMPLATE_IDS[2]}$`),
+    new RegExp(`/dashboard/studio\\?template=${third}$`),
   );
 });
 
@@ -733,7 +742,7 @@ test("designTests pass on the done screen's template offer", async ({
   const result = await designTests(page, '/dashboard/welcome', {
     surface: {
       scope: '.welcome-templates',
-      targets: '.welcome-templates .pst-tcard__input, .welcome-templates__skip',
+      targets: '.welcome-templates .pst-tcard__link, .welcome-templates__skip',
       forced: [['template card', '.welcome-templates .pst-tcard__art', true]],
       reach: async (p) => {
         await p.goto('/dashboard/welcome');

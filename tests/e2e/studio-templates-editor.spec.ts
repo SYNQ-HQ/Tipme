@@ -921,6 +921,29 @@ test('"Use template" applies as one undo step', async ({ page }, testInfo) => {
   });
 });
 
+test('the template the page already shows opens the editor as it is, with no question', async ({
+  page,
+}, testInfo) => {
+  // Review T9-M2: re-applying the shown template would only reset its wording, so nothing is asked.
+  await proWith(page, testInfo, {
+    ...MUSICIAN_DOC,
+    tipLabel: 'support-my-music',
+    blocks: [PARAGRAPH],
+  });
+  const before = await savedStudio(page);
+  const saves = draftSaves(page);
+  await openFromSetup(page, 'musician');
+  await expect(templateCard(page, MUSICIAN)).toBeChecked();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/dashboard\/studio$/);
+  await expect(undoButton(page)).toHaveAccessibleName('Undo');
+  await page.waitForTimeout(1500);
+  expect(saves).toEqual([]);
+  expect(JSON.stringify((await savedStudio(page)).draft)).toBe(
+    JSON.stringify(before.draft),
+  );
+});
+
 test('an unknown template id opens the editor unchanged, and a reload after applying asks nothing', async ({
   page,
 }, testInfo) => {

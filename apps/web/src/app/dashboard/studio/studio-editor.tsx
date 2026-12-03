@@ -55,6 +55,7 @@ import { starterOffer, starterOffered } from './starter-layout';
 import { TemplateSection } from './template-section';
 import {
   TEMPLATE_UI,
+  shownTemplate,
   templateEntry,
   templateFromQuery,
 } from './template-model';
@@ -255,6 +256,12 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
     const query = new URLSearchParams(window.location.search);
     if (!query.has('template')) return;
     const chosen = templateFromQuery(query.get('template'));
+    // The template the page already shows: re-applying it would only reset its wording and look,
+    // so the editor opens as it is, with no question (review T9-M2).
+    if (chosen && shownTemplate(initial.draft)?.id === chosen) {
+      dropTemplateQuery();
+      return;
+    }
     if (
       chosen &&
       templateEntry(initial.draft, initial.published) === 'confirm'

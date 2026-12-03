@@ -1588,9 +1588,11 @@
   text-align: center;
 }
 
+/* 8 px all round: the focus ring (2 px at 5 px off the miniature) stays inside the strip, which
+ * clips what passes its edges. */
 .welcome-templates .pst-tcards {
   margin-right: 0;
-  padding: 6px 4px;
+  padding: 8px;
 }
 
 .welcome-templates__skip {

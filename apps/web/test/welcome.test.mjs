@@ -8,7 +8,6 @@ import {
   templateFromQuery,
   templateHref,
 } from '../src/app/dashboard/studio/template-model.ts';
-import { studioEntry } from '../src/app/dashboard/studio/studio-editor-model.ts';
 
 // Setup's done screen, "What best describes you?" (templates design 2026-11-28 §10.2; plan Task 9).
 // The offer links into Page Studio with `?template=<id>` and stores nothing itself; the editor
@@ -80,17 +79,13 @@ test('templateEntry is apply only for a Classic-default draft with nothing publi
   );
 });
 
-test('the done screen offers the six templates, and only where Page Studio opens', () => {
-  const cards = templateCards();
+// The offer's cards are the catalogue's six, in order; whether the offer shows at all (P-6, the
+// Studio answer) is proved in the browser (welcome.spec.ts, "with Page Studio off…").
+test('the offer lists the six catalogue templates, in order', () => {
   assert.deepEqual(
-    cards.map((card) => card.id),
+    templateCards().map((card) => card.id),
     [...STUDIO_TEMPLATE_IDS],
   );
-  assert.equal(cards.length, 6);
-  // P-6: the same answer that opens the editor; off (404), failed or not yet asked offers nothing.
-  assert.equal(studioEntry({ status: 200, access: 'edit' }), 'edit');
-  assert.equal(studioEntry({ status: 404 }), null);
-  assert.equal(studioEntry({ status: 500 }), null);
 });
 
 test('the setup offer says the decided words', () => {

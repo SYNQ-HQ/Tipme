@@ -1,6 +1,5 @@
 'use client';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import {
   useCallback,
   useEffect,
@@ -10,12 +9,7 @@ import {
   useState,
 } from 'react';
 import type { FormEvent } from 'react';
-import type {
-  MyProfile,
-  MyStudio,
-  ProfilePatch,
-  StudioDocument,
-} from '@tipme/contracts';
+import type { MyProfile, MyStudio, ProfilePatch } from '@tipme/contracts';
 import {
   ActionLink,
   Button,
@@ -35,8 +29,8 @@ import { CONNECTION_COPY } from '@/lib/connection-copy';
 import { useSiteHost } from '@/lib/site-host';
 import { Money } from '@/components/money';
 import { studioEntry } from '../studio/studio-editor-model';
-import { TemplateCards } from '../studio/template-cards';
-import { TEMPLATE_UI, templateHref } from '../studio/template-model';
+import { TemplateLinkCards } from '../studio/template-link-cards';
+import { TEMPLATE_UI } from '../studio/template-model';
 
 type Step = 'hello' | 'about' | 'bio' | 'live' | 'done';
 const setupSteps = ['about', 'bio', 'live'] as const;
@@ -96,14 +90,8 @@ function PagePreview({
  * screen only where Page Studio opens, from the same answer that opens it (`GET /v1/me/studio`,
  * 404 while the `page_studio` switch is off). Null otherwise, and the done screen is as it was.
  */
-function useTemplateOffer(): {
-  doc: StudioDocument;
-  plan: 'free' | 'pro';
-} | null {
-  const [offer, setOffer] = useState<{
-    doc: StudioDocument;
-    plan: 'free' | 'pro';
-  } | null>(null);
+function useTemplateOffer(): { plan: 'free' | 'pro' } | null {
+  const [offer, setOffer] = useState<{ plan: 'free' | 'pro' } | null>(null);
   useEffect(() => {
     let current = true;
     void apiFetch<MyStudio>('/v1/me/studio').then((result) => {
@@ -113,7 +101,7 @@ function useTemplateOffer(): {
         studioEntry({ status: result.status, access: result.data.access }) ===
           'edit'
       )
-        setOffer({ doc: result.data.draft, plan: result.data.plan });
+        setOffer({ plan: result.data.plan });
     });
     return () => {
       current = false;
@@ -141,7 +129,6 @@ export function WelcomeView() {
   const [copied, setCopied] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
-  const router = useRouter();
   const offer = useTemplateOffer();
   const [skipped, setSkipped] = useState(false);
   const dashboardLink = useRef<HTMLAnchorElement>(null);
@@ -392,21 +379,12 @@ export function WelcomeView() {
             <h2 id={`${id}-templates`} className="welcome-templates__title">
               {TEMPLATE_UI.setupHeading}
             </h2>
-            {/* Nothing is checked here: a tap, Space or Enter opens the editor with the card's
-                template (and stores nothing); an arrow key only moves between cards, as leaving
-                on an arrow would change the page under a keyboard (ruling T8-I3, WCAG 3.2.2). */}
-            <TemplateCards
-              doc={offer.doc}
+            {/* Links into Page Studio (review T9-I1): choosing one leaves the page and stores
+                nothing; Tab moves card to card, Enter follows the link. */}
+            <TemplateLinkCards
               plan={offer.plan}
               name={profile.displayName}
-              photoAccent={null}
               labelledBy={`${id}-templates`}
-              value={undefined}
-              withNone={false}
-              onChange={(template, via) => {
-                if (template && via === 'press')
-                  router.push(templateHref(template));
-              }}
             />
             {/* The setup's own quiet way past ("I’ll do this later"): nothing on it animates but
                 transform and opacity (the owner's smoothness test). */}
