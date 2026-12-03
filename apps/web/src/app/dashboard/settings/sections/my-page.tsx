@@ -32,6 +32,7 @@ import { PagePreview } from './page-preview';
 import { YourLinks, linksDraftFrom } from './your-links';
 import { SettingsChapter } from './section';
 import { Money } from '@/components/money';
+import { freeUsernameChangeOffered } from '@/lib/reset-setup';
 
 // My page (ScreenSettings): whether the page is live, its photo, handle, amounts and words.
 
@@ -245,9 +246,10 @@ export function HandleChange() {
     profile.usernameTakeBack?.kind === 'current'
       ? profile.usernameTakeBack
       : null;
-  // After TipMe gave the page a username: one free change, any plan (owner answer 4).
-  const freeChange = takeBack ? null : (profile.usernameFreeChange ?? null);
-  const special = takeBack !== null || freeChange !== null;
+  // One free change, any plan: after TipMe gave the page a username (owner answer 4), or after a
+  // reset until it is used or the page goes live (spec 2026-11-27 §3.3).
+  const freeChange = freeUsernameChangeOffered(profile);
+  const special = takeBack !== null || freeChange;
   const [handle, setHandle] = useState(profile.handle);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [error, setError] = useState('');
