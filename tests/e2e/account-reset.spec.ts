@@ -263,6 +263,12 @@ for (const suffix of ['', ' @mobile']) {
   }, testInfo) => {
     const who = await person(page, testInfo);
     const reference = await neverUsedPartnerAccount(who);
+    // A username they had before (an alias of the page), as a renamed page keeps.
+    const oldHandle = `old_${who.handle.slice('e2e_'.length)}`;
+    await sql(
+      'INSERT INTO handle_aliases (handle_lower, profile_id) VALUES ($1, $2)',
+      [oldHandle, who.profileId],
+    );
     const { staff, owner, card, token } = await staffSendsLink(
       browser,
       testInfo,
@@ -355,6 +361,25 @@ for (const suffix of ['', ' @mobile']) {
     ).toHaveAttribute('content', /noindex/);
     await expectAccessible(visitor);
 
+    // Their old username reads the same under its own name, and stays put: nothing on the page,
+    // its address or its metadata gives the current username away (owner decision 3 Dec 2026).
+    await expect(async () => {
+      await visitor.goto(`/@${oldHandle}`);
+      await expect(
+        visitor.getByRole('heading', {
+          name: `@${oldHandle} isn't set up yet`,
+        }),
+      ).toBeVisible({ timeout: 3_000 });
+    }).toPass({ timeout: 45_000 });
+    expect(new URL(visitor.url()).pathname).toBe(`/@${oldHandle}`);
+    await expect(visitor).toHaveTitle(new RegExp(`@${oldHandle} isn't set up`));
+    expect((await visitor.content()).toLowerCase()).not.toContain(
+      who.handle.toLowerCase(),
+    );
+    await expect(
+      visitor.locator('meta[name="robots"]').first(),
+    ).toHaveAttribute('content', /noindex/);
+
     // Going live again: the public page shows the profile, not "isn't set up yet".
     await page.goto('/dashboard/settings');
     await page.getByRole('button', { name: 'Make my page live' }).click();
@@ -370,6 +395,15 @@ for (const suffix of ['', ' @mobile']) {
     await expect(
       visitor.getByRole('heading', { name: `@${who.handle} isn't set up yet` }),
     ).toHaveCount(0);
+    // Live again, the old username leads to the current one, as a renamed page's does. Going live
+    // refreshes only the current handle's cached page, so the old one's may wait out the web
+    // cache's half-minute backstop; and a streamed redirect can finish after goto resolves.
+    await expect(async () => {
+      await visitor.goto(`/@${oldHandle}`);
+      await expect(visitor).toHaveURL(new RegExp(`/@${who.handle}$`), {
+        timeout: 2_000,
+      });
+    }).toPass({ timeout: 60_000 });
     await visitor.context().close();
   });
 

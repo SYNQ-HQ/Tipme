@@ -18,7 +18,7 @@ import {
 // Account reset routes (spec 2026-11-27 §5, plan Task 14). Staff start, read and cancel a reset from
 // the ops Pages screen (accounts.reset; the POSTs take a fresh code). The person previews, confirms
 // or declines it from the emailed link, signed in, with the token in the body only. A reset page
-// that isn't live again answers "not set up yet", and its old usernames lead there.
+// that isn't live again answers "not set up yet", and so do its old usernames, naming nothing.
 startTelemetry({
   serviceName: 'tipme-integration',
   sampleRatio: 1,
@@ -514,8 +514,15 @@ test('a reset page answers "not set up yet" until it is live again', async () =>
   assert.equal((await errorOf(offline)).code, 'NOT_FOUND');
 });
 
-test('an old handle of a reset page moves to the current one, which is not set up yet', async () => {
+// Owner decision 3 Dec 2026 (overrides spec §7.3): until the page goes live again, an old handle
+// answers exactly as the current one does, and never names the new handle anywhere.
+test('an old handle of a reset page is not set up yet either, and never names the new one', async () => {
   const someone = await person('api_reset_old');
+  // A username from before the reset, already an alias of the page.
+  await q(
+    `INSERT INTO handle_aliases (handle_lower, profile_id) VALUES ('api_reset_older', $1)`,
+    [someone.profileId],
+  );
   const { token } = await started(someone);
   assert.equal((await confirm(token, someone.cookie)).status, 200);
   // The free username change after a reset: the old name becomes an alias of the page.
@@ -523,13 +530,38 @@ test('an old handle of a reset page moves to the current one, which is not set u
     handle: 'api_reset_new',
   });
   assert.equal(renamed.status, 200);
-  const moved = await call('GET', '/v1/profiles/api_reset_old');
-  assert.equal(moved.status, 308);
-  assert.equal(moved.headers.get('location'), '/v1/profiles/api_reset_new');
-  assert.deepEqual(await json(moved), { movedTo: 'api_reset_new' });
   const current = await call('GET', '/v1/profiles/api_reset_new');
   assert.equal(current.status, 404);
-  assert.equal((await errorOf(current)).code, 'PAGE_NOT_SET_UP');
+  const currentError = await errorOf(current);
+  assert.equal(currentError.code, 'PAGE_NOT_SET_UP');
+  for (const old of ['api_reset_older', 'api_reset_old', 'API_Reset_Old']) {
+    const quiet = await call('GET', `/v1/profiles/${old}`);
+    assert.equal(quiet.status, 404, old);
+    assert.equal(quiet.headers.get('location'), null, old);
+    const text = await quiet.text();
+    assert.ok(!/api_reset_new/i.test(text), `${old}: ${text}`);
+    const error = JSON.parse(text).error;
+    assert.equal(error.code, 'PAGE_NOT_SET_UP', old);
+    assert.equal(error.message, currentError.message, old);
+  }
+
+  // Once it is live again, every old handle moves to the current one, as a live page's does.
+  const live = await call('PUT', '/v1/me/page/state', someone.cookie, {
+    state: 'live',
+  });
+  assert.equal(live.status, 200);
+  for (const old of ['api_reset_older', 'api_reset_old']) {
+    const moved = await call('GET', `/v1/profiles/${old}`);
+    assert.equal(moved.status, 308, old);
+    assert.equal(moved.headers.get('location'), '/v1/profiles/api_reset_new');
+    assert.deepEqual(await json(moved), { movedTo: 'api_reset_new' });
+  }
+  // Taken offline after that, its old handles are plainly not found, as any not-live page's are.
+  await call('PUT', '/v1/me/page/state', someone.cookie, { state: 'not_live' });
+  const offline = await call('GET', '/v1/profiles/api_reset_old');
+  assert.equal(offline.status, 404);
+  assert.equal(offline.headers.get('location'), null);
+  assert.equal((await errorOf(offline)).code, 'NOT_FOUND');
 });
 
 test('a never-reset page that is not live, and an unknown one, are both plainly not found', async () => {
