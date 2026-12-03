@@ -16,6 +16,7 @@ import {
   STUDIO_TEMPLATE_IDS,
   TEMPLATE_COPY,
   detectPlatform,
+  isClassicDefault,
   labelOptions,
   linkKey,
   withoutTemplateFields,
@@ -62,6 +63,9 @@ export const TEMPLATE_UI = {
   confirmTitle: (name: string) => `Use the ${name} template?`,
   confirmYes: 'Use template',
   confirmNo: 'Not now',
+  /** Setup's done screen (§10.2): the offer's heading, and the way past it. */
+  setupHeading: 'What best describes you?',
+  skip: 'Skip',
 } as const;
 
 const siteName = (platform: SocialPlatform) => SOCIAL_PLATFORMS[platform].label;
@@ -338,4 +342,34 @@ export function withoutStaleLabels(
     doc,
     (doc.linkLabels ?? []).filter((entry) => !stale.includes(entry)),
   );
+}
+
+/** Where setup's offer goes (§10.2): the editor, told which template was chosen. Nothing is stored. */
+export const templateHref = (id: StudioTemplateId) =>
+  `/dashboard/studio?template=${id}`;
+
+/**
+ * The editor's `?template=` (§10.2): a phase-1 catalogue id, else null. A business or giving id
+ * (`church`, `restaurant`), a name, or anything else opens the editor as usual (Review Focus 4).
+ */
+export function templateFromQuery(
+  value: string | null,
+): StudioTemplateId | null {
+  return (STUDIO_TEMPLATE_IDS as readonly string[]).includes(value ?? '')
+    ? (value as StudioTemplateId)
+    : null;
+}
+
+/**
+ * Ruling T10 (§10.2 "no silent change"): a template from setup applies straight away only on a new
+ * empty page: the default Classic draft, with no template fields and nothing published. Any other
+ * page asks first ("Use the Musician template?"), and nothing changes until the person says yes.
+ */
+export function templateEntry(
+  draft: StudioDocument,
+  published: StudioDocument | null,
+): 'apply' | 'confirm' {
+  return published === null && isClassicDefault(draft) && hasNoTemplate(draft)
+    ? 'apply'
+    : 'confirm';
 }

@@ -135,9 +135,11 @@ test('every TEMPLATE_COPY and TEMPLATE_UI string names no payment provider and c
     TEMPLATE_UI.confirmTitle(name),
     TEMPLATE_UI.confirmYes,
     TEMPLATE_UI.confirmNo,
+    TEMPLATE_UI.setupHeading,
+    TEMPLATE_UI.skip,
   ];
-  // Every entry of both is read: TEMPLATE_UI's 20 keys, and all five copy groups.
-  assert.equal(Object.keys(TEMPLATE_UI).length, 20);
+  // Every entry of both is read: TEMPLATE_UI's 22 keys, and all five copy groups.
+  assert.equal(Object.keys(TEMPLATE_UI).length, 22);
   assert.equal(copy.length, 6 + 6 + 33 + 13 * 2 + 9);
   for (const words of [...copy, ...ui]) {
     assert.equal(typeof words, 'string');

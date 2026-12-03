@@ -9,6 +9,10 @@ import {
   signInWithEmail,
 } from './helpers';
 import { CONNECTION_COPY } from '../../apps/web/src/lib/connection-copy';
+import { API_ORIGIN } from './stack';
+import { designTests } from './studio-probes';
+import { TEMPLATE_COPY } from '../../packages/contracts/src/template-copy';
+import { STUDIO_TEMPLATE_IDS } from '../../packages/contracts/src/studio-templates';
 
 async function claimNewPage(
   page: import('@playwright/test').Page,
@@ -519,4 +523,228 @@ test('a save dropped twice says to tap Continue', async ({
   await expect(
     page.getByRole('alert').filter({ hasText: CONNECTION_COPY.welcomeDropped }),
   ).toBeVisible();
+});
+
+// "What best describes you?" on the done screen (templates design 2026-11-28 §10.2; plan Task 9).
+// The six template cards and Skip, shown only where Page Studio opens (ruling P-6; the
+// `page_studio` switch is on in the e2e stack, and its 404 is played here for "off"). Choosing one
+// goes to the editor with `?template=<id>` and stores nothing; the three steps and their "Step n of
+// 3" stay as they are. Every word comes from TEMPLATE_COPY, so the tests follow the owner's wording.
+
+const NAMES = STUDIO_TEMPLATE_IDS.map((id) => TEMPLATE_COPY.name[id]);
+const offer = (page: import('@playwright/test').Page) =>
+  page.getByRole('radiogroup', { name: 'What best describes you?' });
+const templateCard = (page: import('@playwright/test').Page, name: string) =>
+  offer(page).getByRole('radio', { name, exact: true });
+
+/** From the hello step, through the three steps by their skips, to the done screen. */
+async function reachDone(
+  page: import('@playwright/test').Page,
+  steps: string[] = [],
+) {
+  await page.getByRole('button', { name: 'Let’s set up your page' }).click();
+  const eyebrow = page.locator('.welcome-eyebrow');
+  steps.push((await eyebrow.textContent()) ?? '');
+  await page.getByRole('button', { name: 'Skip for now' }).click();
+  await expect(eyebrow).toHaveText('Step 2 of 3');
+  steps.push((await eyebrow.textContent()) ?? '');
+  await page.getByRole('button', { name: 'Skip for now' }).click();
+  await expect(eyebrow).toHaveText('Step 3 of 3');
+  steps.push((await eyebrow.textContent()) ?? '');
+  await page.getByRole('button', { name: 'Not yet' }).click();
+  await expect(
+    page.getByRole('heading', { name: /^You’re set up/ }),
+  ).toBeVisible();
+}
+
+/** Every write to the person's own data from here on (a GET reads; the live stream is a GET). */
+function writesFrom(page: import('@playwright/test').Page) {
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (
+      request.method() !== 'GET' &&
+      request.url().startsWith(`${API_ORIGIN}/v1/me`)
+    )
+      writes.push(`${request.method()} ${new URL(request.url()).pathname}`);
+  });
+  return writes;
+}
+
+test('the done screen offers six templates and Skip, and "Step n of 3" is unchanged', async ({
+  page,
+}, testInfo) => {
+  await claimNewPage(page, testInfo);
+  const steps: string[] = [];
+  await reachDone(page, steps);
+  expect(steps).toEqual(['Step 1 of 3', 'Step 2 of 3', 'Step 3 of 3']);
+
+  // Six cards in catalogue order, each a native radio named by its card name; no "No template".
+  await expect(offer(page)).toBeVisible();
+  await expect(offer(page).getByRole('radio')).toHaveCount(6);
+  expect(
+    await offer(page)
+      .locator('.pst-tcard__name')
+      .evaluateAll((els) => els.map((el) => el.textContent)),
+  ).toEqual(NAMES);
+  await expect(
+    offer(page).getByRole('radio', { name: 'No template' }),
+  ).toHaveCount(0);
+  for (const id of STUDIO_TEMPLATE_IDS)
+    await expect(
+      templateCard(page, TEMPLATE_COPY.name[id]),
+    ).toHaveAccessibleDescription(TEMPLATE_COPY.describe[id]);
+  // A new page is on Free: each template comes with Pro, said on its card.
+  await expect(offer(page).locator('.pst-pro')).toHaveCount(6);
+  // The done screen's own parts are still there, in their place.
+  const main = page.getByRole('main');
+  await expect(
+    main.getByRole('link', { name: 'Go to my dashboard' }),
+  ).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Copy link' })).toBeVisible();
+
+  // Skip: the offer goes, and focus moves on to the dashboard link.
+  await main.getByRole('button', { name: 'Skip', exact: true }).click();
+  await expect(offer(page)).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: 'What best describes you?' }),
+  ).toHaveCount(0);
+  await expect(
+    main.getByRole('link', { name: 'Go to my dashboard' }),
+  ).toBeFocused();
+  await expect(page).toHaveURL(/\/dashboard\/welcome$/);
+});
+
+test('choosing one goes to /dashboard/studio?template=<id> and stores nothing', async ({
+  page,
+}, testInfo) => {
+  const { handle } = await claimNewPage(page, testInfo);
+  await reachDone(page);
+  const before = await (
+    await page.request.get(`${API_ORIGIN}/v1/me/studio`)
+  ).json();
+  const writes = writesFrom(page);
+  // The editor drops `?template=` once it has read it; catch the address it was opened with.
+  const navigated: string[] = [];
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame()) navigated.push(frame.url());
+  });
+  await templateCard(page, TEMPLATE_COPY.name.musician).click();
+  await page.waitForURL(/\/dashboard\/studio/);
+  expect(
+    navigated.some((url) =>
+      url.endsWith('/dashboard/studio?template=musician'),
+    ),
+  ).toBe(true);
+  // A new page on Free: the editor previews it (§9.4), and nothing is saved.
+  await expect(
+    page.getByRole('heading', { name: 'Page Studio', level: 1 }),
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('.pst-bar__status')).toHaveText(
+    'Previewing a Pro style: not saved',
+  );
+  await expect(page).toHaveURL(/\/dashboard\/studio$/);
+  const after = await (
+    await page.request.get(`${API_ORIGIN}/v1/me/studio`)
+  ).json();
+  expect(after.data.draft).toEqual(before.data.draft);
+  expect(after.data.rev).toBe(before.data.rev);
+  expect(writes).toEqual([]);
+  // No new profile field either: the handle's profile reads as it did.
+  const profile = await (
+    await page.request.get(`${API_ORIGIN}/v1/me/profile`)
+  ).json();
+  expect(profile.data.handle).toBe(handle);
+  expect(Object.keys(profile.data)).not.toContain('template');
+});
+
+test('arrow keys move between the cards without leaving; Enter opens the one with focus', async ({
+  page,
+}, testInfo) => {
+  await claimNewPage(page, testInfo);
+  await reachDone(page);
+  const first = templateCard(page, NAMES[0]!);
+  await first.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(templateCard(page, NAMES[1]!)).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(templateCard(page, NAMES[2]!)).toBeFocused();
+  // An arrow is not a choice to leave (WCAG 3.2.2): still on the done screen.
+  await expect(page).toHaveURL(/\/dashboard\/welcome$/);
+  await expect(offer(page)).toBeVisible();
+  const navigated: string[] = [];
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame()) navigated.push(frame.url());
+  });
+  await page.keyboard.press('Enter');
+  await page.waitForURL(/\/dashboard\/studio/);
+  expect(navigated[0]).toMatch(
+    new RegExp(`/dashboard/studio\\?template=${STUDIO_TEMPLATE_IDS[2]}$`),
+  );
+});
+
+test('with Page Studio off the done screen is as it was: no offer, no Skip', async ({
+  page,
+}, testInfo) => {
+  // The switch off: the Studio API's own 404.
+  await page.route(`${API_ORIGIN}/v1/me/studio`, (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { code: 'NOT_FOUND' } }),
+    }),
+  );
+  await claimNewPage(page, testInfo);
+  await reachDone(page);
+  const main = page.getByRole('main');
+  await expect(
+    main.getByRole('link', { name: 'Go to my dashboard' }),
+  ).toBeVisible();
+  await expect(offer(page)).toHaveCount(0);
+  await expect(
+    main.getByRole('button', { name: 'Skip', exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: 'What best describes you?' }),
+  ).toHaveCount(0);
+});
+
+test('the done screen with the offer passes axe at 390 and 1440', async ({
+  page,
+}, testInfo) => {
+  await claimNewPage(page, testInfo);
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/dashboard/welcome');
+    await reachDone(page);
+    await expect(offer(page)).toBeVisible();
+    await expectAccessible(page);
+    await page.screenshot({
+      path: testInfo.outputPath(`welcome-done-templates-${width}.png`),
+      fullPage: true,
+    });
+  }
+});
+
+test("designTests pass on the done screen's template offer", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(400_000);
+  await claimNewPage(page, testInfo);
+  const result = await designTests(page, '/dashboard/welcome', {
+    surface: {
+      scope: '.welcome-templates',
+      targets: '.welcome-templates .pst-tcard__input, .welcome-templates__skip',
+      forced: [['template card', '.welcome-templates .pst-tcard__art', true]],
+      reach: async (p) => {
+        await p.goto('/dashboard/welcome');
+        await reachDone(p);
+      },
+    },
+  });
+  expect(result).toEqual({
+    contrast: [],
+    visibility: [],
+    smoothness: [],
+    fluidity: [],
+  });
 });

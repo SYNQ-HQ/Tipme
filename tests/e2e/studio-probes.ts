@@ -1031,6 +1031,11 @@ export async function designTests(
       targets: string;
       forced: EdgePart[];
       frame?: string;
+      /**
+       * How to arrive at the surface, where a URL alone doesn't (setup's done screen sits after
+       * three steps in one page's state): it replaces `page.goto(url)` on every load.
+       */
+      reach?: (page: Page) => Promise<void>;
     };
   } = {},
 ): Promise<{
@@ -1048,7 +1053,8 @@ export async function designTests(
   const surface = opts.surface;
   const open = surface
     ? async (page: Page, url: string) => {
-        await page.goto(url);
+        if (surface.reach) await surface.reach(page);
+        else await page.goto(url);
         await page.locator(surface.scope).first().waitFor();
         await page.evaluate(() => document.fonts.ready);
       }

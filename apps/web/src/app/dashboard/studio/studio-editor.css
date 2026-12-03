@@ -778,27 +778,6 @@
     0 10px 24px -10px rgb(77 22 168 / 45%);
 }
 
-.pst-card__badge {
-  position: absolute;
-  left: 8px;
-  bottom: 8px;
-}
-
-.pst-card__check {
-  display: flex;
-  position: absolute;
-  top: 7px;
-  right: 7px;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 999px;
-  background: var(--brand-primary);
-  box-shadow: 0 0 0 2px #ffffff;
-  color: #ffffff;
-}
-
 .pst-card__name {
   display: block;
   margin-top: 8px;

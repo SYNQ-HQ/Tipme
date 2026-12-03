@@ -795,3 +795,166 @@ test('designTests pass on the Style tab with the Templates section open', async 
     fluidity: [],
   });
 });
+
+// From setup (templates design §10.2; plan Task 9, ruling T10): `?template=<id>` applies straight
+// away only on a new empty page (Pro to the draft, Free as a preview). Any other page asks first,
+// and nothing changes until the person says yes. Either way the editor drops `?template=`, so a
+// reload neither applies nor asks again. An id outside the catalogue opens the editor as usual.
+
+const confirmDialog = (page: Page) =>
+  page.getByRole('dialog', { name: `Use the ${MUSICIAN} template?` });
+
+/** Every draft save (PUT) the editor sends from here on. */
+function draftSaves(page: Page) {
+  const saves: string[] = [];
+  page.on('request', (request) => {
+    if (
+      request.method() === 'PUT' &&
+      request.url().startsWith(`${API_ORIGIN}/v1/me/studio/draft`)
+    )
+      saves.push(request.url());
+  });
+  return saves;
+}
+
+async function openFromSetup(page: Page, id: string) {
+  await page.goto(`/dashboard/studio?template=${encodeURIComponent(id)}`);
+  await expect(
+    page.getByRole('heading', { name: 'Page Studio', level: 1 }),
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(templates(page)).toBeVisible();
+}
+
+test('on a new empty page the template applies straight away (Pro) or previews (Free)', async ({
+  page,
+  browser,
+}, testInfo) => {
+  await proWith(page, testInfo);
+  await openFromSetup(page, 'musician');
+  await expect(templateCard(page, MUSICIAN)).toBeChecked();
+  await expect(confirmDialog(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/dashboard\/studio$/);
+  await expect(undoButton(page)).toHaveAccessibleName('Undo: template applied');
+  await savedWhere(page, (d) => d.template === 'musician');
+  expect((await savedStudio(page)).draft).toMatchObject({
+    ...MUSICIAN_DOC,
+    blocks: [],
+  });
+
+  // A new person on Free, on a new empty page: a preview (§9.4), and nothing is saved.
+  const free = await (await browser.newContext()).newPage();
+  await signUpRecipient(free, testInfo, { live: false });
+  const before = await savedStudio(free);
+  const saves = draftSaves(free);
+  await openFromSetup(free, 'musician');
+  await expect(templateCard(free, MUSICIAN)).toBeChecked();
+  await expect(free.locator('.pst-bar__status')).toHaveText(
+    'Previewing a Pro style: not saved',
+  );
+  await expect(free).toHaveURL(/\/dashboard\/studio$/);
+  await expect(confirmDialog(free)).toHaveCount(0);
+  await free.waitForTimeout(1500);
+  expect(saves).toEqual([]);
+  expect(JSON.stringify((await savedStudio(free)).draft)).toBe(
+    JSON.stringify(before.draft),
+  );
+  await free.context().close();
+});
+
+test('on a page with content the confirm shows, and "Not now" leaves the draft byte-identical', async ({
+  page,
+}, testInfo) => {
+  await proWith(page, testInfo, { style: 'clear', blocks: [PARAGRAPH] });
+  const before = await savedStudio(page);
+  const saves = draftSaves(page);
+  await openFromSetup(page, 'musician');
+  const dialog = confirmDialog(page);
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(
+    'Your photo, bio, links and blocks stay as they are.',
+  );
+  // The safe answer has focus, so a stray Enter changes nothing.
+  await expect(dialog.getByRole('button', { name: 'Not now' })).toBeFocused();
+  await expect(
+    dialog.getByRole('button', { name: 'Use template' }),
+  ).toBeVisible();
+  // Nothing changes while it asks.
+  await expect(templateCard(page, 'No template')).toBeChecked();
+
+  await dialog.getByRole('button', { name: 'Not now' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\/dashboard\/studio$/);
+  await expect(templateCard(page, 'No template')).toBeChecked();
+  await expect(undoButton(page)).toHaveAccessibleName('Undo');
+  // Long enough for a save to have gone, were one coming (the editor saves after a short pause).
+  await page.waitForTimeout(1500);
+  expect(saves).toEqual([]);
+  const after = await savedStudio(page);
+  expect(JSON.stringify(after.draft)).toBe(JSON.stringify(before.draft));
+  expect(after.rev).toBe(before.rev);
+});
+
+test('"Use template" applies as one undo step', async ({ page }, testInfo) => {
+  await proWith(page, testInfo, { style: 'clear', blocks: [PARAGRAPH] });
+  await openFromSetup(page, 'musician');
+  await confirmDialog(page)
+    .getByRole('button', { name: 'Use template' })
+    .click();
+  await expect(confirmDialog(page)).toHaveCount(0);
+  await expect(templateCard(page, MUSICIAN)).toBeChecked();
+  await expect(page).toHaveURL(/\/dashboard\/studio$/);
+  await expect(undoButton(page)).toHaveAccessibleName('Undo: template applied');
+  await savedWhere(page, (d) => d.template === 'musician');
+  expect((await savedStudio(page)).draft).toMatchObject({
+    ...MUSICIAN_DOC,
+    blocks: [PARAGRAPH],
+  });
+  // One step: one undo takes the whole template back.
+  await undoButton(page).click();
+  await expect(undoButton(page)).toHaveAccessibleName('Undo');
+  await savedWhere(page, (d) => d.style === 'clear' && !('template' in d));
+  expect((await savedStudio(page)).draft).toMatchObject({
+    style: 'clear',
+    accent: null,
+    mode: 'light',
+    blocks: [PARAGRAPH],
+  });
+});
+
+test('an unknown template id opens the editor unchanged, and a reload after applying asks nothing', async ({
+  page,
+}, testInfo) => {
+  await proWith(page, testInfo);
+  const before = await savedStudio(page);
+  const saves = draftSaves(page);
+  // Business and giving ids (§12), a name, and nothing at all: the editor as usual, no error.
+  for (const id of ['church', 'restaurant', 'Musician', '']) {
+    await openFromSetup(page, id);
+    await expect(confirmDialog(page)).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(templateCard(page, 'No template')).toBeChecked();
+    await expect(undoButton(page)).toHaveAccessibleName('Undo');
+  }
+  await page.waitForTimeout(1500);
+  expect(saves).toEqual([]);
+  expect(JSON.stringify((await savedStudio(page)).draft)).toBe(
+    JSON.stringify(before.draft),
+  );
+
+  // Applied from setup on this new empty page, then reloaded: nothing applies or asks again.
+  await openFromSetup(page, 'personal');
+  await expect(templateCard(page, PERSONAL)).toBeChecked();
+  await savedWhere(page, (d) => d.template === 'personal');
+  await expect(page).toHaveURL(/\/dashboard\/studio$/);
+  const applied = await savedStudio(page);
+  await page.reload();
+  await expect(
+    page.getByRole('heading', { name: 'Page Studio', level: 1 }),
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(templateCard(page, PERSONAL)).toBeChecked();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(undoButton(page)).toHaveAccessibleName('Undo');
+  await page.waitForTimeout(1500);
+  const reread = await savedStudio(page);
+  expect(reread.rev).toBe(applied.rev);
+});
