@@ -11,6 +11,7 @@ import {
   defaultStudioDocument,
   studioKeepHeld,
   studioShown,
+  withoutTemplateFields,
   type StudioCheckResult,
   type StudioDocument,
   type StudioFix,
@@ -275,17 +276,18 @@ export function previewsPro(
 /**
  * The editor's banner when Pro has ended (§12.5), or null: on Free, when the published version uses
  * anything Pro. It names what visitors see (contracts `studioShown`): Classic in place of a Pro
- * style, or the free style without its Pro extras. Grace counts as Pro, so no banner then.
+ * style, or the free style without its Pro extras. Grace counts as Pro, so no banner then. Template
+ * fields alone don't count: a free style never shows them.
  */
 export function lapseBanner(
   plan: 'free' | 'pro',
   published: StudioDocument | null,
 ): string | null {
   if (plan === 'pro' || !published) return null;
-  if (
-    studioKeepHeld(published, { draft: null, published: null }, 'free') ===
-    published
-  )
+  // Template fields stay stored off their template's style and show only on it (a Pro style), so
+  // on their own they are no Pro extra (pre-flight ruling P-2).
+  const look = withoutTemplateFields(published);
+  if (studioKeepHeld(look, { draft: null, published: null }, 'free') === look)
     return null;
   // A Pro style at every default shows the standard page, which is Classic.
   const shown = studioShown(published, 'free')?.style ?? 'classic';

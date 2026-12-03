@@ -4,7 +4,12 @@
  * template-copy.ts. Every look a template can produce is a style x curated accent x mode the
  * Creator/Professional exhaustive contrast test already proves, so templates add no contrast pair.
  */
-import type { SocialPlatform } from './social-links.js';
+import {
+  linkKey,
+  type SocialLink,
+  type SocialPlatform,
+} from './social-links.js';
+import type { StudioDocument } from './studio-document.js';
 import type { StudioMode } from './studio-colour.js';
 import type { StudioCuratedAccentId } from './studio-styles.js';
 import type {
@@ -300,4 +305,77 @@ export function labelOptions(
   return STUDIO_TEMPLATES[template].linkLabels.filter((id) =>
     LINK_LABELS[id].sites.includes(platform),
   );
+}
+
+/** What a template changes on the page that shows it (plan ruling T3). */
+export interface TemplateView {
+  template: StudioTemplateId;
+  /** The stored wording, or the template's first. */
+  tipLabel: TipLabelId;
+  /** `linkKey(url)` → label, for the links shown that the label fits; the rest keep their words. */
+  rows: ReadonlyMap<string, LinkLabelId>;
+}
+
+/**
+ * The template's words for this render (§7.4, ruling T3), on the document the page shows (after
+ * `studioShown`) and the links it renders (`visibleLinks`): null unless the document has a
+ * template and shows that template's style. A row label applies only while a shown link has its
+ * key and is on one of the label's sites; a removed, hidden or changed link keeps its own words.
+ */
+export function templateView(
+  doc: StudioDocument,
+  links: readonly SocialLink[],
+): TemplateView | null {
+  const id = doc.template;
+  if (!id || !STUDIO_TEMPLATE_IDS.includes(id)) return null;
+  const template = STUDIO_TEMPLATES[id];
+  if (doc.style !== template.style) return null;
+  const sites = new Map(links.map((l) => [linkKey(l.url), l.platform]));
+  const rows = new Map<string, LinkLabelId>();
+  for (const { link, label } of doc.linkLabels ?? []) {
+    const key = linkKey(link);
+    const site = sites.get(key);
+    if (
+      site !== undefined &&
+      !rows.has(key) &&
+      template.linkLabels.includes(label) &&
+      LINK_LABELS[label].sites.includes(site)
+    )
+      rows.set(key, label);
+  }
+  const tipLabel =
+    doc.tipLabel && template.tipLabels.includes(doc.tipLabel)
+      ? doc.tipLabel
+      : template.tipLabels[0]!;
+  return { template: id, tipLabel, rows };
+}
+
+/**
+ * §9.2: hints are never stored, so the editor derives them. When the blocks start with the
+ * template's starter sequence (same kinds in the same order, and the same variant for text), each
+ * starter heading still empty gets its template hint, by block id. Anything else: none, and the
+ * editor's generic hints apply.
+ */
+export function starterHints(
+  doc: StudioDocument,
+): Record<string, TemplateHintId> {
+  const id = doc.template;
+  if (!id || !STUDIO_TEMPLATE_IDS.includes(id)) return {};
+  const { starter } = STUDIO_TEMPLATES[id];
+  if (doc.blocks.length < starter.length) return {};
+  const matches = starter.every((part, i) => {
+    const block = doc.blocks[i]!;
+    return (
+      block.kind === part.kind &&
+      (block.kind !== 'text' || block.variant === part.variant)
+    );
+  });
+  if (!matches) return {};
+  const hints: Record<string, TemplateHintId> = {};
+  starter.forEach((part, i) => {
+    const block = doc.blocks[i]!;
+    if (part.hint && block.kind === 'text' && block.text === '')
+      hints[block.id] = part.hint;
+  });
+  return hints;
 }

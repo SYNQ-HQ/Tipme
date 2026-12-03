@@ -16,9 +16,12 @@ import {
   amountWidth,
   contrastRatio,
   labelOptions,
+  starterHints,
   studioContrastPairs,
   studioTokens,
+  templateView,
   tipPillFits,
+  visibleLinks,
 } from '../dist/index.js';
 
 const T = STUDIO_TEMPLATES;
@@ -460,5 +463,174 @@ test("every template's style, accent and mode is proven", () => {
         contrastRatio(p.fg, p.bg) >= p.min,
         `${id}: ${p.name} ${contrastRatio(p.fg, p.bg).toFixed(2)} < ${p.min}`,
       );
+  }
+});
+
+// ---------------------------------------------------------------------------------------------
+// templateView (plan ruling T3) and the starter-hint matcher (§9.2)
+
+const page = (extra = {}) => ({
+  v: 2,
+  style: 'creator',
+  accent: 'rose',
+  mode: 'dark',
+  cover: 'yours',
+  blocks: [],
+  template: 'musician',
+  ...extra,
+});
+const SPOTIFY = {
+  platform: 'spotify',
+  url: 'https://open.spotify.com/artist/kemi',
+};
+const YOUTUBE = { platform: 'youtube', url: 'https://www.youtube.com/@kemi' };
+
+test("templateView is null off the template's style", () => {
+  assert.equal(
+    templateView(page({ style: 'clear', accent: 'blue' }), []),
+    null,
+  );
+  assert.equal(templateView(page({ style: 'professional' }), []), null);
+  assert.equal(templateView(page({ template: undefined }), []), null);
+  assert.equal(templateView(page({ template: null }), []), null);
+  const view = templateView(page(), []);
+  assert.equal(view.template, 'musician');
+  assert.equal(view.rows.size, 0);
+  // Professional templates on Professional.
+  assert.equal(
+    templateView(page({ style: 'professional', template: 'consultant' }), [])
+      .template,
+    'consultant',
+  );
+});
+
+test("templateView defaults the tip label to the template's first", () => {
+  assert.equal(templateView(page(), []).tipLabel, 'tip-the-artist');
+  assert.equal(
+    templateView(page({ tipLabel: null }), []).tipLabel,
+    'tip-the-artist',
+  );
+  assert.equal(
+    templateView(page({ tipLabel: 'show-some-love' }), []).tipLabel,
+    'show-some-love',
+  );
+});
+
+test('templateView ignores labels whose link is missing, hidden or on another site', () => {
+  const ONLYFANS = { platform: 'onlyfans', url: 'https://onlyfans.com/kemi' };
+  const stored = [SPOTIFY, YOUTUBE, ONLYFANS];
+  // OnlyFans with adult links off: visibleLinks hides it, so the page never renders it.
+  const links = visibleLinks(stored, 'pro', { adult: false });
+  assert.equal(links.length, 2);
+  const view = templateView(
+    page({
+      linkLabels: [
+        // The link was removed in Settings.
+        { link: 'https://audiomack.com/kemi', label: 'listen-audiomack' },
+        // A Spotify label keyed to a YouTube link.
+        { link: 'https://www.youtube.com/@kemi', label: 'listen-spotify' },
+        // Hidden by visibleLinks.
+        { link: 'https://onlyfans.com/kemi', label: 'watch-live' },
+        // Stored with a trailing slash; the link has none: the same link by linkKey.
+        {
+          link: 'https://open.spotify.com/artist/kemi/',
+          label: 'listen-spotify',
+        },
+      ],
+    }),
+    links,
+  );
+  assert.deepEqual(
+    [...view.rows],
+    [['https://open.spotify.com/artist/kemi', 'listen-spotify']],
+  );
+  // A link with a trailing slash matches a stored key without one.
+  const slashed = templateView(
+    page({
+      linkLabels: [
+        { link: 'https://www.youtube.com/@kemi', label: 'watch-youtube' },
+      ],
+    }),
+    [{ ...YOUTUBE, url: 'https://www.youtube.com/@kemi/' }],
+  );
+  assert.deepEqual(
+    [...slashed.rows],
+    [['https://www.youtube.com/@kemi', 'watch-youtube']],
+  );
+  // A label off the template's list never shows, even on a site it fits.
+  assert.equal(
+    templateView(
+      page({
+        linkLabels: [
+          { link: 'https://www.youtube.com/@kemi', label: 'shop-all' },
+        ],
+      }),
+      [YOUTUBE],
+    ).rows.size,
+    0,
+  );
+});
+
+const block = (id, kind, extra = {}) => ({ id, kind, ...extra });
+const MUSIC_STARTER = [
+  block('s1', 'text', { variant: 'heading', text: '' }),
+  block('s2', 'gallery', { images: [] }),
+  block('s3', 'text', { variant: 'heading', text: '' }),
+  block('s4', 'events', { items: [] }),
+  block('s5', 'quote', { text: '' }),
+];
+
+test('the starter-hint matcher gives template hints only to an exact starter sequence', () => {
+  const hints = (blocks, extra) => starterHints(page({ blocks, ...extra }));
+  assert.deepEqual(hints(MUSIC_STARTER), {
+    s1: 'my-music',
+    s3: 'upcoming-shows',
+  });
+  // Extra blocks after the sequence keep the hints.
+  assert.deepEqual(
+    hints([
+      ...MUSIC_STARTER,
+      block('s6', 'text', { variant: 'paragraph', text: '' }),
+    ]),
+    { s1: 'my-music', s3: 'upcoming-shows' },
+  );
+  // A heading the person has filled in shows its words, not a hint (§9.2: still-empty blocks).
+  assert.deepEqual(
+    hints([{ ...MUSIC_STARTER[0], text: 'Songs' }, ...MUSIC_STARTER.slice(1)]),
+    { s3: 'upcoming-shows' },
+  );
+  // Reordered, a block inserted before, a heading turned paragraph, or cut short: none.
+  const [a, b, c, d, e] = MUSIC_STARTER;
+  assert.deepEqual(hints([b, a, c, d, e]), {});
+  assert.deepEqual(
+    hints([block('s0', 'quote', { text: '' }), ...MUSIC_STARTER]),
+    {},
+  );
+  assert.deepEqual(hints([{ ...a, variant: 'paragraph' }, b, c, d, e]), {});
+  assert.deepEqual(hints([a, b, c, d]), {});
+  assert.deepEqual(hints([]), {});
+  // No template, an unknown one, or another template's sequence: none.
+  assert.deepEqual(hints(MUSIC_STARTER, { template: undefined }), {});
+  assert.deepEqual(hints(MUSIC_STARTER, { template: 'church' }), {});
+  assert.deepEqual(hints(MUSIC_STARTER, { template: 'personal' }), {});
+  // Every template's own starter gets each of its hints.
+  for (const id of STUDIO_TEMPLATE_IDS) {
+    const blocks = T[id].starter.map((s, i) =>
+      s.kind === 'text'
+        ? block(`b${i}`, 'text', { variant: s.variant, text: '' })
+        : block(
+            `b${i}`,
+            s.kind,
+            s.kind === 'gallery'
+              ? { images: [] }
+              : s.kind === 'quote'
+                ? { text: '' }
+                : { items: [] },
+          ),
+    );
+    const want = Object.fromEntries(
+      T[id].starter.flatMap((s, i) => (s.hint ? [[`b${i}`, s.hint]] : [])),
+    );
+    assert.deepEqual(starterHints(page({ template: id, blocks })), want, id);
   }
 });
