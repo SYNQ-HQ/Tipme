@@ -129,6 +129,7 @@ test("every tip line is at most 168 px in Creator line 1's computed font", async
     lines,
   );
   expect(read.font).toBe('650 17px "Studio Inter"');
+  expect(read.letterSpacing).toBe('-0.17px');
   const over = lines
     .map((line, i) => ({ line, px: r2(read.widths[i]!) }))
     .filter((m) => m.px > LINE_CAP);

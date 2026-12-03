@@ -53,6 +53,8 @@ const STUBS = {
   '@/components/profile/standard-profile': './stub-standard-profile.mjs',
   '@/components/brand': './stub-brand.mjs',
   'next/link': './stub-link.mjs',
+  // The lab's template pages, which examples.ts imports.
+  './template-pages.ts': './template-pages.mjs',
 };
 function build(name, from) {
   const file = new URL(from, src);
@@ -2665,6 +2667,7 @@ test("Creator's Tip and the sticky bar's pill draw their 1 px edges in deepEdge 
 // The nine older styles render exactly as before Creator (addendum §9.6): their lab examples, with
 // a mixed set of links and a featured one, pinned before Creator's renderer landed.
 const LAB = await (async () => {
+  build('template-pages.mjs', '../../app/dev/studio-lab/template-pages.ts');
   build('examples.mjs', '../../app/dev/studio-lab/examples.ts');
   return import(new URL('examples.mjs', out));
 })();

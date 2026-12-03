@@ -13,7 +13,6 @@ import {
   linkKey,
   migrateStudioV1,
   resolveStudioV1,
-  type LinkLabelId,
   type SocialLink,
   type StudioDocument,
   type StudioStyleId,
@@ -22,6 +21,7 @@ import {
   type StudioRowV1,
   type StudioTemplateId,
 } from '@tipme/contracts';
+import { templatePage } from './template-pages.ts';
 
 /** The lab's image ids, the same as the contracts test pool. */
 export const LAB_IMAGES = Array.from(
@@ -416,155 +416,25 @@ export function labStyleExample(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Page templates (spec 2026-11-28-page-templates §6.1; plan Task 3): `?template=<id>`.
+// Page templates (spec 2026-11-28-page-templates §6.1; plan Task 3): `?template=<id>`, built by
+// template-pages.ts, which the e2e fixtures' /@tpl<id> pages share.
 
-/** A real link on each site a template label may sit on; a website is one page per label. */
-const SITE_URL: Partial<Record<SocialLink['platform'], string>> = {
-  spotify: 'https://open.spotify.com/artist/kemisings',
-  applemusic: 'https://music.apple.com/ng/artist/kemi-sings/1234567890',
-  audiomack: 'https://audiomack.com/kemisings',
-  boomplay: 'https://www.boomplay.com/artists/1234567',
-  soundcloud: 'https://soundcloud.com/kemisings',
-  youtube: 'https://www.youtube.com/@kemisings',
-  tiktok: 'https://www.tiktok.com/@kemisings',
-  instagram: 'https://www.instagram.com/kemisings',
-  facebook: 'https://facebook.com/kemisings',
-  twitch: 'https://www.twitch.tv/kemisings',
-  kick: 'https://kick.com/kemisings',
-  linkedin: 'https://www.linkedin.com/in/kemisings',
-  whatsapp: 'https://whatsapp.com/channel/0029VaKemiSings',
-  telegram: 'https://t.me/kemisings',
-  patreon: 'https://www.patreon.com/kemisings',
-  substack: 'https://kemisings.substack.com',
-  selar: 'https://selar.com/kemisings',
-};
+const TEMPLATE_PAGES = Object.fromEntries(
+  STUDIO_TEMPLATE_IDS.map((tid) => [
+    tid,
+    templatePage(
+      { STUDIO_TEMPLATES, LINK_LABELS, TEMPLATE_COPY, linkKey },
+      tid,
+      [CUT1, CUT2, CUT3],
+    ),
+  ]),
+) as Record<StudioTemplateId, ReturnType<typeof templatePage>>;
 
-/**
- * A template page's links: each suggested row as a real link on a site its label fits (labels
- * with the fewest sites choose first, each taking a site no other row has, where it can), the
- * last row featured, then X, an icon site, with no label.
- */
-export function labTemplateLinks(id: StudioTemplateId): SocialLink[] {
-  const suggested = STUDIO_TEMPLATES[id].suggestedRows;
-  const taken = new Set<SocialLink['platform']>();
-  const siteOf = new Map<LinkLabelId, SocialLink['platform']>();
-  for (const label of [...suggested].sort(
-    (a, b) => LINK_LABELS[a].sites.length - LINK_LABELS[b].sites.length,
-  )) {
-    const sites = LINK_LABELS[label].sites;
-    const site = sites.find((s) => !taken.has(s)) ?? sites[0]!;
-    taken.add(site);
-    siteOf.set(label, site);
-  }
-  return [
-    ...suggested.map((label, i): SocialLink => {
-      const platform = siteOf.get(label)!;
-      const url =
-        platform === 'website'
-          ? `https://kemisings.com/${label}`
-          : SITE_URL[platform];
-      if (!url) throw new Error(`no lab link for ${platform}`);
-      return {
-        platform,
-        url,
-        ...(i === suggested.length - 1 ? { featured: true } : {}),
-      };
-    }),
-    { platform: 'x', url: 'https://x.com/kemisings' },
-  ];
-}
-
-type Block = StudioDocument['blocks'][number];
-
-/** A starter block filled with test words, the lab's photos, two services or two shows. */
-function filled(
-  part: (typeof STUDIO_TEMPLATES)[StudioTemplateId]['starter'][number],
-  n: number,
-): Block {
-  const blockId = id(`tpl${part.kind.slice(0, 2)}`, n);
-  switch (part.kind) {
-    case 'text':
-      return {
-        id: blockId,
-        kind: 'text',
-        variant: part.variant ?? 'paragraph',
-        text:
-          part.variant === 'heading'
-            ? part.hint
-              ? TEMPLATE_COPY.hint[part.hint].replace(/^e\.g\. /, '')
-              : 'Studio diary'
-            : 'Eight songs, a four-piece band and a small room in Yaba. Tips pay for studio hours and the session players.',
-      };
-    case 'gallery':
-      return {
-        id: blockId,
-        kind: 'gallery',
-        images: [CUT1, CUT2, CUT3].map((imageId, i) => ({
-          imageId,
-          alt: [
-            'Rehearsal, warm stage light',
-            'Vocal booth under blue light',
-            'Morning session by the window',
-          ][i]!,
-        })),
-      };
-    case 'quote':
-      return {
-        id: blockId,
-        kind: 'quote',
-        text: 'The best night of live music I’ve had in Lagos this year.',
-      };
-    case 'services':
-      return {
-        id: blockId,
-        kind: 'services',
-        items: [
-          {
-            name: 'One-hour session',
-            detail: 'Online or in Lagos',
-            priceMinor: '2500000',
-          },
-          { name: 'Half-day workshop', priceMinor: '7500000', from: true },
-        ],
-      };
-    case 'events':
-      return {
-        id: blockId,
-        kind: 'events',
-        items: [
-          {
-            date: '2030-03-14',
-            time: '19:00',
-            title: 'Live at Freedom Park',
-            place: 'Lagos Island',
-          },
-          { date: '2030-04-02', title: 'Acoustic night', place: 'Yaba' },
-        ],
-      };
-  }
-}
-
-/**
- * One example per template: its style, accent and mode, "Your cover", its starter blocks filled,
- * and its suggested rows labelled on `labTemplateLinks`. The Tip wording is the template's default.
- */
+/** One example per template (template-pages.ts `templatePage`). */
 export const LAB_TEMPLATE_EXAMPLES = Object.fromEntries(
-  STUDIO_TEMPLATE_IDS.map((tid) => {
-    const t = STUDIO_TEMPLATES[tid];
-    const links = labTemplateLinks(tid);
-    const doc: StudioDocument = {
-      v: 2,
-      style: t.style,
-      accent: t.accent,
-      mode: t.mode,
-      cover: 'yours',
-      blocks: t.starter.map((part, i) => filled(part, i + 1)),
-      template: tid,
-      linkLabels: t.suggestedRows.map((label, i) => ({
-        link: linkKey(links[i]!.url),
-        label,
-      })),
-    };
-    return [tid, doc];
-  }),
+  STUDIO_TEMPLATE_IDS.map((tid) => [tid, TEMPLATE_PAGES[tid].document]),
 ) as Record<StudioTemplateId, StudioDocument>;
+
+/** Its links: each suggested row on a real link (the last featured), then X with no label. */
+export const labTemplateLinks = (id: StudioTemplateId): SocialLink[] =>
+  TEMPLATE_PAGES[id].links;

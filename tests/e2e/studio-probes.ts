@@ -349,7 +349,8 @@ export async function geometryProblems(
 /**
  * Text that fails WCAG contrast on a Studio page: each text node's computed colour against the
  * first opaque background behind it (inside `.studio-scrim`, the scrim over a white photo, its
- * worst case), at 4.5:1, or 3:1 for large text (≥24px, or ≥18.66px and bold).
+ * worst case), at 4.5:1, or 3:1 for large text (≥24px, or ≥18.66px and bold). Over a gradient
+ * (Creator's Tip), against each colour stop, the worst deciding; over a photo, not measured.
  */
 export async function contrastProblems(
   page: Page,
@@ -402,9 +403,32 @@ export async function contrastProblems(
       const [x, y] = [lum(a), lum(b)];
       return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
     };
-    const background = (el: Element): Rgba | null => {
+    /**
+     * The colour stops of a `background-image` that is one opaque gradient (Creator's Tip), or
+     * null for anything else drawn as an image: a photo, a colour space this parser doesn't read,
+     * or a translucent layer such as the Pro badge's gloss, whose effect depends on where the text
+     * sits in it, so its stops are not colours the text is read on. Not measurable here.
+     */
+    const gradientStops = (image: string): Rgba[] | null => {
+      if (/url\(|image-set|lab\(|lch\(|hwb\(|color\(/.test(image)) return null;
+      // One layer only: a comma outside brackets starts another.
+      let depth = 0;
+      for (const ch of image) {
+        if (ch === '(') depth++;
+        else if (ch === ')') depth--;
+        else if (ch === ',' && depth === 0) return null;
+      }
+      if (!/gradient\(/.test(image)) return null;
+      const stops = (image.match(/rgba?\([^)]*\)/g) ?? []).map(parse);
+      return stops.length > 0 && stops.every((c) => c !== null && c[3] >= 0.999)
+        ? (stops as Rgba[])
+        : null;
+    };
+    // Each layer behind the text is one colour, or a gradient's stops (any one of which the text
+    // may sit on): the result is every colour the text may be read on.
+    const background = (el: Element): Rgba[] | null => {
       const scrim = el.closest('.studio-scrim');
-      const layers: Rgba[] = [];
+      const layers: Rgba[][] = [];
       let base: Rgba = [255, 255, 255, 1];
       for (let at: Element | null = el; at; at = at.parentElement) {
         // The scrim's worst case is black at 62% over a white photo. A tag or card inside the
@@ -463,22 +487,29 @@ export async function contrastProblems(
               cy >= top - 1 &&
               cy <= top + ph + 1
             ) {
-              layers.push(fill);
+              layers.push([fill]);
               break;
             }
           }
         }
         const cs = getComputedStyle(at);
-        if (cs.backgroundImage !== 'none') return null; // an image: not measurable here
+        if (cs.backgroundImage !== 'none') {
+          const stops = gradientStops(cs.backgroundImage);
+          if (!stops) return null;
+          // Opaque: it hides the element's own colour and everything under it.
+          layers.push(stops);
+          break;
+        }
         const bg = parse(cs.backgroundColor);
         if (bg && bg[3] > 0) {
-          layers.push(bg);
+          layers.push([bg]);
           if (bg[3] >= 0.999) break;
         }
       }
-      let colour = base;
-      for (const layer of layers.reverse()) colour = over(layer, colour);
-      return colour;
+      let colours: Rgba[] = [base];
+      for (const layer of layers.reverse())
+        colours = colours.flatMap((under) => layer.map((c) => over(c, under)));
+      return colours;
     };
     const out: string[] = [];
     const studio = document.querySelector(scope);
@@ -505,13 +536,16 @@ export async function contrastProblems(
       )
         continue;
       const fg = parse(cs.color);
-      const bg = background(el);
-      if (!fg || !bg) continue;
+      const bgs = background(el);
+      if (!fg || !bgs) continue;
       const size = parseFloat(cs.fontSize);
       const large =
         size >= 24 || (size >= 18.66 && Number(cs.fontWeight) >= 700);
       const need = large ? 3 : 4.5;
-      const got = ratio(over(fg, bg), bg);
+      // On a gradient the worst stop decides.
+      const [got, bg] = bgs
+        .map((b) => [ratio(over(fg, b), b), b] as const)
+        .reduce((worst, next) => (next[0] < worst[0] ? next : worst));
       if (got < need - 0.01)
         out.push(
           `“${text.slice(0, 30)}” ${got.toFixed(2)} < ${need} (${cs.color} on ${bg.slice(0, 3).join(',')})`,
