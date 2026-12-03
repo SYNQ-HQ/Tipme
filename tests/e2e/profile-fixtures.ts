@@ -6,6 +6,11 @@ import type { PublicProfile } from '../../packages/contracts/src/profiles';
 import type { SocialLink } from '../../packages/contracts/src/social-links';
 import type { StudioDocument } from '../../packages/contracts/src/studio-document';
 import { STUDIO_STYLE_IDS } from '../../packages/contracts/src/studio-styles';
+import { STUDIO_TEMPLATE_IDS } from '../../packages/contracts/src/studio-templates';
+import type {
+  LinkLabelId,
+  StudioTemplateId,
+} from '../../packages/contracts/src/template-copy';
 import { API_ORIGIN, E2E_REVALIDATE_SECRET } from './stack';
 
 // The e2e API runs one payment mode, and a web instance keeps its mode for a minute. So the page's
@@ -124,6 +129,90 @@ export const LINKS_OF: Record<LinkCase, SocialLink[]> = {
     at('linkedin', 'https://www.linkedin.com/in/kemisings'),
     at('spotify', 'https://open.spotify.com/artist/kemisings'),
   ],
+};
+
+/**
+ * Every page template (templates spec §6.1), in the catalogue's order, so a template added there is
+ * tested here with no list to edit. One published page each: /@tpl<id>.
+ */
+export const TEMPLATE_IDS = STUDIO_TEMPLATE_IDS;
+export const TEMPLATE_HANDLES = TEMPLATE_IDS.map((id) => `tpl${id}` as const);
+
+/**
+ * A real link on each site a template label may sit on; a website is one page per label. The
+ * lab's template pages (examples.ts `labTemplateLinks`) choose the same way; this file can't load
+ * that module (an untranspiled .ts module outside the test tree), so the pages are built here too.
+ */
+const SITE_URL: Partial<Record<SocialLink['platform'], string>> = {
+  spotify: 'https://open.spotify.com/artist/kemisings',
+  applemusic: 'https://music.apple.com/ng/artist/kemi-sings/1234567890',
+  audiomack: 'https://audiomack.com/kemisings',
+  boomplay: 'https://www.boomplay.com/artists/1234567',
+  soundcloud: 'https://soundcloud.com/kemisings',
+  youtube: 'https://www.youtube.com/@kemisings',
+  tiktok: 'https://www.tiktok.com/@kemisings',
+  instagram: 'https://www.instagram.com/kemisings',
+  facebook: 'https://facebook.com/kemisings',
+  twitch: 'https://www.twitch.tv/kemisings',
+  kick: 'https://kick.com/kemisings',
+  linkedin: 'https://www.linkedin.com/in/kemisings',
+  whatsapp: 'https://whatsapp.com/channel/0029VaKemiSings',
+  telegram: 'https://t.me/kemisings',
+  patreon: 'https://www.patreon.com/kemisings',
+  substack: 'https://kemisings.substack.com',
+  selar: 'https://selar.com/kemisings',
+};
+
+/**
+ * A template page's links (plan Task 3): each suggested row as a real link on a site its label
+ * fits (a site no other row has taken, where the label allows one), the last of them featured,
+ * then X, an icon site, with no label. Returns the links and the labels stored for them.
+ */
+function templateLinks(
+  suggested: readonly LinkLabelId[],
+  sitesOf: (label: LinkLabelId) => readonly SocialLink['platform'][],
+  key: (url: string) => string,
+) {
+  const taken = new Set<string>();
+  // The labels with the fewest sites choose first, so a label with one site always gets it.
+  const order = [...suggested].sort(
+    (a, b) => sitesOf(a).length - sitesOf(b).length,
+  );
+  const siteOf = new Map<LinkLabelId, SocialLink['platform']>();
+  for (const label of order) {
+    const sites = sitesOf(label);
+    const site = sites.find((s) => !taken.has(s)) ?? sites[0]!;
+    taken.add(site);
+    siteOf.set(label, site);
+  }
+  const links: SocialLink[] = suggested.map((label, i) => {
+    const platform = siteOf.get(label)!;
+    const url =
+      platform === 'website'
+        ? `https://kemisings.com/${label}`
+        : SITE_URL[platform];
+    if (!url) throw new Error(`no fixture link for ${platform}`);
+    return {
+      platform,
+      url,
+      ...(i === suggested.length - 1 ? { featured: true } : {}),
+    };
+  });
+  links.push({ platform: 'x', url: 'https://x.com/kemisings' });
+  const labels = suggested.map((label, i) => ({
+    link: key(links[i]!.url),
+    label,
+  }));
+  if (new Set(labels.map((l) => l.link)).size !== labels.length)
+    throw new Error(`two suggested rows share a link: ${suggested.join(', ')}`);
+  return { links, labels };
+}
+
+/** Test words for a template's starter blocks (its hints, without "e.g."), and the lab's photos. */
+const STARTER_TEXT = {
+  paragraph:
+    'Eight songs, a four-piece band and a small room in Yaba. Tips pay for studio hours and the session players.',
+  quote: 'The best night of live music I’ve had in Lagos this year.',
 };
 
 /** The Settings cover kinds "Your cover" draws (§13, §14.8), for /@cover<style><kind>. */
@@ -291,6 +380,99 @@ export async function studioFixtures() {
       ...extra,
     });
   for (const style of STYLE_IDS) docs[`style${style}`] = styleDocument(style);
+  // One page per template (plan Task 3): its style, accent and mode, its starter blocks filled
+  // with test words and the lab's photos, its suggested rows as real links with their labels.
+  const templatePages = TEMPLATE_IDS.map((id) => {
+    const t = contracts.STUDIO_TEMPLATES[id as StudioTemplateId];
+    const { links, labels } = templateLinks(
+      t.suggestedRows,
+      (label) => contracts.LINK_LABELS[label].sites,
+      contracts.linkKey,
+    );
+    for (const link of links)
+      if (contracts.detectPlatform(link.url) !== link.platform)
+        throw new Error(`${link.url} is not a ${link.platform} link`);
+    let n = 0;
+    const blockId = (kind: string) => `tpl${kind.slice(0, 4)}${++n}`;
+    const blocks = t.starter.map((part): StudioDocument['blocks'][number] => {
+      switch (part.kind) {
+        case 'text':
+          return {
+            id: blockId(part.variant ?? 'text'),
+            kind: 'text',
+            variant: part.variant ?? 'paragraph',
+            text:
+              part.variant === 'heading'
+                ? part.hint
+                  ? contracts.TEMPLATE_COPY.hint[part.hint].replace(
+                      /^e\.g\. /,
+                      '',
+                    )
+                  : 'Studio diary'
+                : STARTER_TEXT.paragraph,
+          };
+        case 'gallery':
+          return {
+            id: blockId('gall'),
+            kind: 'gallery',
+            images: [1, 2, 3].map((k, i) => ({
+              imageId: labImage(k),
+              alt: [
+                'Rehearsal, warm stage light',
+                'Vocal booth under blue light',
+                'Morning session by the window',
+              ][i]!,
+            })),
+          };
+        case 'quote':
+          return {
+            id: blockId('quot'),
+            kind: 'quote',
+            text: STARTER_TEXT.quote,
+          };
+        case 'services':
+          return {
+            id: blockId('serv'),
+            kind: 'services',
+            items: [
+              {
+                name: 'One-hour session',
+                detail: 'Online or in Lagos',
+                priceMinor: '2500000',
+              },
+              { name: 'Half-day workshop', priceMinor: '7500000', from: true },
+            ],
+          };
+        case 'events':
+          return {
+            id: blockId('even'),
+            kind: 'events',
+            items: [
+              {
+                date: '2030-03-14',
+                time: '19:00',
+                title: 'Live at Freedom Park',
+                place: 'Lagos Island',
+              },
+              { date: '2030-04-02', title: 'Acoustic night', place: 'Yaba' },
+            ],
+          };
+      }
+    });
+    const document: StudioDocument = {
+      v: 2,
+      style: t.style,
+      accent: t.accent,
+      mode: t.mode,
+      cover: 'yours',
+      blocks,
+      template: id,
+      linkLabels: labels,
+    };
+    // A document the API would have accepted.
+    contracts.studioDocumentSchema.parse(document);
+    return studioPage(`tpl${id}`, document, { links });
+  });
   const settingsCovers = {
     photo: { kind: 'photo', path: LAB_COVER },
     upload: {
@@ -312,6 +494,7 @@ export async function studioFixtures() {
   >;
   const pages = [
     ...Object.entries(docs).map(([handle, doc]) => studioPage(handle, doc)),
+    ...templatePages,
     // A page with nothing on it but the person and the tip form, in each style: the shortest page
     // there is, for the footer-grounded spec (the footer rests at the bottom of the screen).
     ...STYLE_IDS.map((style) =>

@@ -7,6 +7,7 @@ import {
   STUDIO_ACCENT_IDS,
   STUDIO_COVER_TYPES,
   STUDIO_STYLE_IDS,
+  STUDIO_TEMPLATE_IDS,
   checkDesign,
   resolveCover,
   resolveStudio,
@@ -27,7 +28,9 @@ import {
   LAB_IMAGES,
   LAB_LONG_NAMES,
   LAB_STYLE_EXAMPLES,
+  LAB_TEMPLATE_EXAMPLES,
   labStyleExample,
+  labTemplateLinks,
 } from './examples';
 import { studioLabOpen } from './lab-gate';
 
@@ -72,6 +75,8 @@ const today = () =>
  *   same with only the automatic crop's 480, the same file without renditions, a design, the
  *   automatic one, an animation)
  *   ?example=styles-min|styles-max|long-names|hostile (&style=<id>, Clear by default)
+ *   ?template=<id> (LAB_TEMPLATE_EXAMPLES: the template's style, accent and mode, its starter blocks
+ *   filled, and its links, labelled; &style=, &mode= and &accent= still apply, &links= doesn't)
  */
 export default async function StudioLabPage({ searchParams }: Props) {
   // Rendered per request: the lab reads today's Lagos date (to keep today's events), which
@@ -80,7 +85,13 @@ export default async function StudioLabPage({ searchParams }: Props) {
   if (!studioLabOpen()) notFound();
   const q = await searchParams;
   const one = (k: string) => (typeof q[k] === 'string' ? q[k] : undefined);
-  if (one('style') === undefined && !one('example') && !one('doc')) notFound();
+  if (
+    one('style') === undefined &&
+    !one('example') &&
+    !one('doc') &&
+    !one('template')
+  )
+    notFound();
   return <StyleLab one={one} />;
 }
 
@@ -111,12 +122,23 @@ function decodeDoc(doc: string): unknown {
  * profile has a generated cover photo and no avatar (initials), so no person's picture is used.
  */
 function StyleLab({ one }: { one: (k: string) => string | undefined }) {
-  const style = pick(one('style') ?? 'clear', STUDIO_STYLE_IDS);
+  const templateParam = one('template');
+  const template =
+    templateParam === undefined
+      ? undefined
+      : pick(templateParam, STUDIO_TEMPLATE_IDS);
+  if (templateParam !== undefined && !template) notFound();
+  const style = pick(
+    one('style') ??
+      (template ? LAB_TEMPLATE_EXAMPLES[template].style : 'clear'),
+    STUDIO_STYLE_IDS,
+  );
   if (!style) notFound();
   const example = one('example');
   const docParam = one('doc');
   let document: StudioDocument | null;
-  if (docParam) document = resolveStudio(decodeDoc(docParam), today());
+  if (template) document = LAB_TEMPLATE_EXAMPLES[template];
+  else if (docParam) document = resolveStudio(decodeDoc(docParam), today());
   else if (example) document = labStyleExample(example, style);
   else document = LAB_STYLE_EXAMPLES[style] ?? null;
   if (!document) notFound();
@@ -133,7 +155,12 @@ function StyleLab({ one }: { one: (k: string) => string | undefined }) {
   const handle = 'studiolab';
   const plan = 'pro' as const;
   const links = visibleLinks(
-    LINKS.slice(0, Math.max(0, Math.min(8, Number(one('links') ?? 5) || 0))),
+    template
+      ? labTemplateLinks(template)
+      : LINKS.slice(
+          0,
+          Math.max(0, Math.min(8, Number(one('links') ?? 5) || 0)),
+        ),
     plan,
   );
   const name =

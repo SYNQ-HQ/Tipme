@@ -520,3 +520,512 @@ export async function contrastProblems(
     return out;
   }, scope);
 }
+
+// ---------------------------------------------------------------------------------------------
+// The owner's four design tests (28 Nov 2026; templates spec §13, plan Task 3): contrast,
+// visibility, smoothness and fluidity, each defined so a test can fail it.
+
+/** A Studio page's root: `.studio`, or Classic's `.profile-page`. */
+const rootOf = async (page: Page) =>
+  (await page.locator('.studio').count()) > 0 ? '.studio' : '.profile-page';
+
+/** Open `url` and wait for the page's root and its fonts. */
+async function openPage(page: Page, url: string) {
+  await page.goto(url);
+  await page.locator('.studio, .profile-page').first().waitFor();
+  await page.evaluate(() => document.fonts.ready);
+}
+
+/** CPU throttling (4x, a mid-range phone) for what `run` does, as tests/e2e-perf/lcp.spec.ts. */
+async function throttled<T>(page: Page, run: () => Promise<T>): Promise<T> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  try {
+    return await run();
+  } finally {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    await cdp.detach();
+  }
+}
+
+/**
+ * The slowest interaction `act` makes, in ms, as INP counts it: the longest Event Timing entry
+ * with an interaction id, under 4x CPU throttling. 0 when every entry was under the API's 16 ms
+ * floor. Throws if `act` made no interaction at all, so a missed click can't pass as fast.
+ */
+export async function interactionLatency(
+  page: Page,
+  act: () => Promise<void>,
+): Promise<number> {
+  type Probe = { durations: number[]; observer?: PerformanceObserver };
+  const counts = () =>
+    page.evaluate(() =>
+      ['pointerdown', 'pointerup', 'click', 'keydown', 'keyup'].reduce(
+        (sum, type) => sum + (performance.eventCounts.get(type) ?? 0),
+        0,
+      ),
+    );
+  await page.evaluate(() => {
+    const w = window as unknown as { tmInp?: Probe };
+    w.tmInp?.observer?.disconnect();
+    const probe: Probe = { durations: [] };
+    probe.observer = new PerformanceObserver((list) => {
+      for (const e of list.getEntries() as (PerformanceEntry & {
+        interactionId?: number;
+      })[])
+        if (e.interactionId) probe.durations.push(e.duration);
+    });
+    probe.observer.observe({
+      type: 'event',
+      durationThreshold: 16,
+      buffered: false,
+    } as PerformanceObserverInit);
+    w.tmInp = probe;
+  });
+  const before = await counts();
+  await throttled(page, async () => {
+    await act();
+    // Entries are delivered after the next paint: wait for two frames and a beat.
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => setTimeout(done, 250)),
+          ),
+        ),
+    );
+  });
+  if ((await counts()) === before)
+    throw new Error('interactionLatency: the action made no interaction');
+  return page.evaluate(() => {
+    const probe = (window as unknown as { tmInp: Probe }).tmInp;
+    probe.observer?.disconnect();
+    return Math.max(0, ...probe.durations);
+  });
+}
+
+/**
+ * Every property the page animates or transitions that is not a transform or opacity (spec §13:
+ * "only transform and opacity animate"), as "<property> (<where>)". Read where motion is allowed
+ * (reduced motion sets every transition to 0.01 ms). `translate`, `scale` and `rotate` are
+ * transforms; `visibility` is a step, not motion (the sticky bar shows with it, as C/P's test allows).
+ */
+export async function animatedProperties(page: Page): Promise<string[]> {
+  const scope = await rootOf(page);
+  return page.evaluate((scope) => {
+    const allowed = [
+      'transform',
+      'translate',
+      'scale',
+      'rotate',
+      'opacity',
+      'visibility',
+    ];
+    const root = document.querySelector(scope);
+    if (!root) return [`no ${scope} on the page`];
+    const out = new Set<string>();
+    const where = (el: Element) =>
+      `${el.tagName.toLowerCase()}${el.classList[0] ? `.${el.classList[0]}` : ''}`;
+    for (const el of [root, ...root.querySelectorAll('*')]) {
+      const cs = getComputedStyle(el);
+      const durations = cs.transitionDuration.split(',');
+      cs.transitionProperty.split(',').forEach((p, i) => {
+        const d = durations[i % durations.length]!;
+        const property = p.trim();
+        if (
+          property !== 'none' &&
+          parseFloat(d) >= 0.001 &&
+          !allowed.includes(property)
+        )
+          out.add(`${property} (${where(el)})`);
+      });
+    }
+    for (const a of document.getAnimations()) {
+      const effect = a.effect as KeyframeEffect | null;
+      const target = effect?.target;
+      if (!target || !(target === root || root.contains(target))) continue;
+      for (const k of effect.getKeyframes())
+        for (const p of Object.keys(k))
+          if (
+            !['offset', 'easing', 'composite', 'computedOffset'].includes(p) &&
+            !allowed.includes(p)
+          )
+            out.add(
+              `${p} (${a instanceof CSSAnimation ? a.animationName : where(target)})`,
+            );
+    }
+    return [...out];
+  }, scope);
+}
+
+/** Content that runs past the screen's edge: the page scrolls sideways, or an element in the root
+ * reaches past the viewport where nothing inside the root clips it (only `main`'s safety clip
+ * would hide it: lost content). A strip that scrolls by design ([data-strip]) holds its own. */
+const overflowProblems = (page: Page, scope: string) =>
+  page.evaluate((scope) => {
+    const out: string[] = [];
+    const doc = document.documentElement;
+    if (doc.scrollWidth > doc.clientWidth)
+      out.push(
+        `page scrolls sideways (${doc.scrollWidth} > ${doc.clientWidth})`,
+      );
+    const root = document.querySelector(scope);
+    if (!root) return [`no ${scope} on the page`];
+    const edge = doc.clientWidth;
+    for (const el of [root, ...root.querySelectorAll('*')]) {
+      if (el.closest('[data-strip]') && !el.matches('[data-strip]')) continue;
+      const box = el.getBoundingClientRect();
+      if (box.width <= 1 || box.height <= 1) continue;
+      let left = box.left;
+      let right = box.right;
+      for (let at = el.parentElement; at; at = at.parentElement) {
+        const cs = getComputedStyle(at);
+        if (cs.overflowX !== 'visible') {
+          const clip = at.getBoundingClientRect();
+          left = Math.max(left, clip.left);
+          right = Math.min(right, clip.right);
+        }
+        if (at === root) break;
+      }
+      if (right > edge + 1 || left < -1)
+        out.push(
+          `${el.tagName.toLowerCase()}${el.classList[0] ? `.${el.classList[0]}` : ''} runs past the screen (${Math.round(left)} to ${Math.round(right)} of ${edge})`,
+        );
+    }
+    return out;
+  }, scope);
+
+/** Targets under 44 × 44: icons, rows, "Powered by tipme", the amount chips and the Tip. */
+const smallTargets = (page: Page) =>
+  page.evaluate(() =>
+    [
+      ...document.querySelectorAll(
+        '.studio-icon, .studio-link, .studio-powered, .studio-tip .tm-amount-choice > span, .studio-tip .composer-submit',
+      ),
+    ]
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        return { el, w: r.width, h: r.height };
+      })
+      .filter((r) => r.w > 0 && (r.w < 44 || r.h < 44))
+      .map(
+        (r) =>
+          `${r.el.classList[0] ?? r.el.tagName} is ${Math.round(r.w)}×${Math.round(r.h)}, under 44×44`,
+      ),
+  );
+
+/**
+ * Under forced colours, the Tip, the rows, the amount chips and the row glyph discs
+ * ([data-glyph]) each keep a drawn edge: a border or outline at least 1 px wide, in a colour that
+ * differs from the background it is drawn on.
+ */
+const FORCED_EDGES: [string, string][] = [
+  ['Tip', '.studio-tip .composer-submit'],
+  ['row', '.studio-link'],
+  ['chip', '.studio-tip .tm-amount-choice > span'],
+  ['glyph disc', '[data-glyph]'],
+];
+const forcedEdgeProblems = (page: Page) =>
+  page.evaluate((parts) => {
+    const out: string[] = [];
+    const probe = document.createElement('span');
+    probe.style.backgroundColor = 'Canvas';
+    document.body.append(probe);
+    const canvas = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    const clear = (c: string) => /^transparent$|^rgba\(.*,\s*0\)$/.test(c);
+    for (const [name, selector] of parts) {
+      const els = [...document.querySelectorAll(selector)].filter(
+        (el) => el.getBoundingClientRect().width > 0,
+      );
+      // The Tip and the chips are on every template page; rows and glyph discs may not be.
+      if (els.length === 0 && (name === 'Tip' || name === 'chip'))
+        out.push(`no ${name} on the page`);
+      for (const el of els) {
+        const cs = getComputedStyle(el);
+        const behind = clear(cs.backgroundColor) ? canvas : cs.backgroundColor;
+        const drawn = (style: string, width: string, colour: string) =>
+          style !== 'none' &&
+          style !== 'hidden' &&
+          parseFloat(width) >= 1 &&
+          !clear(colour) &&
+          colour !== behind;
+        if (
+          !drawn(cs.borderTopStyle, cs.borderTopWidth, cs.borderTopColor) &&
+          !drawn(cs.outlineStyle, cs.outlineWidth, cs.outlineColor)
+        )
+          out.push(
+            `a ${name} (${el.className}) has no edge under forced colours`,
+          );
+      }
+    }
+    return out;
+  }, FORCED_EDGES);
+
+/** Total layout shift (excluding shifts after input, as CLS) and shift inside the Tip (all). */
+const SHIFT_PROBE = () => {
+  const w = window as unknown as { tmShift?: { cls: number; tip: number } };
+  if (w.tmShift) return;
+  const shift = { cls: 0, tip: 0 };
+  w.tmShift = shift;
+  new PerformanceObserver((list) => {
+    for (const e of list.getEntries() as (PerformanceEntry & {
+      value: number;
+      hadRecentInput: boolean;
+      sources?: { node?: Node | null }[];
+    })[]) {
+      if (!e.hadRecentInput) shift.cls += e.value;
+      if (
+        e.sources?.some(
+          (s) =>
+            s.node?.parentElement?.closest('.studio-tip') ||
+            (s.node instanceof Element && s.node.closest('.studio-tip')),
+        )
+      )
+        shift.tip += e.value;
+    }
+  }).observe({ type: 'layout-shift', buffered: true });
+};
+const readShift = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as unknown as { tmShift: { cls: number; tip: number } }).tmShift,
+  );
+
+/**
+ * The C/P 195 px Tip check (a 390 phone at 200% zoom; ruling P-12): the Tip may wrap there, but
+ * nothing in it runs outside the button or off the screen, and the page doesn't scroll sideways.
+ */
+const tipClipProblems = (page: Page) =>
+  page.evaluate(() => {
+    const out: string[] = [];
+    const doc = document.documentElement;
+    if (doc.scrollWidth > doc.clientWidth)
+      out.push(
+        `page scrolls sideways (${doc.scrollWidth} > ${doc.clientWidth})`,
+      );
+    const button = document.querySelector('.studio-tip .composer-submit');
+    if (!button) return [...out, 'no Tip on the page'];
+    const box = button.getBoundingClientRect();
+    for (const el of [button, ...button.querySelectorAll('*')]) {
+      const r = el.getBoundingClientRect();
+      if (
+        r.width > 0 &&
+        (r.left < box.left - 0.5 ||
+          r.right > box.right + 0.5 ||
+          r.right > doc.clientWidth + 0.5 ||
+          el.scrollWidth > el.clientWidth + 1)
+      )
+        out.push(
+          `the Tip's ${el.getAttribute('class') ?? el.tagName} is clipped or runs off`,
+        );
+    }
+    return out;
+  });
+
+/**
+ * What the page comes to rest on, part by part: each element drawn in the root (visible, not
+ * faded out) with its box (rounded to the half pixel) and the opacity it shows at. Compared rather than screenshots,
+ * which differ in antialiasing alone when a finished animation leaves text on its own layer.
+ */
+const restingScreen = (page: Page, scope: string) =>
+  page.evaluate((scope) => {
+    const root = document.querySelector(scope);
+    if (!root) return [`no ${scope} on the page`];
+    const half = (n: number) => Math.round(n * 2) / 2;
+    const out: string[] = [];
+    for (const el of [root, ...root.querySelectorAll('*')]) {
+      const r = el.getBoundingClientRect();
+      if (r.width <= 1 || r.height <= 1) continue;
+      let opacity = 1;
+      for (let at: Element | null = el; at; at = at.parentElement)
+        opacity *= Number(getComputedStyle(at).opacity);
+      // Not drawn (the sticky bar waits hidden, wherever it is parked): not on the screen.
+      if (opacity < 0.01 || getComputedStyle(el).visibility !== 'visible')
+        continue;
+      out.push(
+        `${el.tagName.toLowerCase()}${el.classList[0] ? `.${el.classList[0]}` : ''} ${half(r.left)},${half(r.top)} ${half(r.width)}×${half(r.height)} ${opacity.toFixed(2)}`,
+      );
+    }
+    return out;
+  }, scope);
+
+/** Wait for every finite animation to end and the layout to settle. */
+async function stillPage(page: Page) {
+  await page.waitForFunction(() =>
+    [...document.images].every((i) => i.loading === 'lazy' || i.complete),
+  );
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter(
+          (a) =>
+            a.timeline instanceof DocumentTimeline &&
+            a.effect?.getComputedTiming().iterations !== Infinity,
+        )
+        .map((a) => a.finished.catch(() => null)),
+    ),
+  );
+  await settled(page);
+}
+
+/**
+ * The owner's four design tests on the page at `url` (spec §13; plan Task 3). Each list is empty
+ * when its test passes; otherwise it names what failed and where.
+ * - contrast: `contrastProblems` with the system set to light, then dark.
+ * - visibility: `geometryProblems` and 44 px targets at 320, 390 and 430; under forced colours the
+ *   Tip, rows, chips and glyph discs keep an edge; 200% zoom (640 × 400 at device scale 2) reflows
+ *   with nothing run off or clipped; and the C/P 195 px Tip check (ruling P-12: the Tip may wrap
+ *   there, nothing may clip).
+ * - smoothness, CPU throttled 4x: CLS under 0.1 on load and through the interactions, and none
+ *   inside the Tip; INP under 200 ms for an amount chip, the Tip and each of `opts.actions`; only
+ *   transform and opacity animate; with reduced motion the final screen is the same.
+ * - fluidity: nothing runs past the screen at 320, 360, 390, 430, 768, 1024, 1280 and 1440 (or
+ *   `opts.widths`).
+ * Starting a tip is held (its requests never answered), so no tip is made. Leaves the page at
+ * 1440 wide with the media settings reset.
+ */
+export async function designTests(
+  page: Page,
+  url: string,
+  opts: {
+    widths?: number[];
+    actions?: ((page: Page) => Promise<void>)[];
+  } = {},
+): Promise<{
+  contrast: string[];
+  visibility: string[];
+  smoothness: string[];
+  fluidity: string[];
+}> {
+  const contrast: string[] = [];
+  const visibility: string[] = [];
+  const smoothness: string[] = [];
+  const fluidity: string[] = [];
+  const at = (where: string, problems: string[]) =>
+    problems.map((p) => `${where}: ${p}`);
+  await page.addInitScript(SHIFT_PROBE);
+  const reset = () =>
+    page.emulateMedia({
+      colorScheme: 'light',
+      forcedColors: 'none',
+      reducedMotion: 'reduce',
+    });
+
+  // Contrast, with the system light and dark (an `auto` page follows it).
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await openPage(page, url);
+    const scope = await rootOf(page);
+    contrast.push(...at(scheme, await contrastProblems(page, scope)));
+  }
+  await reset();
+
+  // Visibility: geometry and targets at 320, 390 and 430.
+  await openPage(page, url);
+  const scope = await rootOf(page);
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    visibility.push(
+      ...at(`${width}`, await geometryProblems(page, scope)),
+      ...at(`${width}`, await smallTargets(page)),
+    );
+  }
+  // Forced colours.
+  await page.emulateMedia({ forcedColors: 'active' });
+  await openPage(page, url);
+  visibility.push(...at('forced colours', await forcedEdgeProblems(page)));
+  await reset();
+  // 200% zoom: a 1280 screen at 640 CSS px, device scale 2; and the C/P 195 px page.
+  await page.setViewportSize({ width: 640, height: 400 });
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 640,
+      height: 400,
+      deviceScaleFactor: 2,
+      mobile: false,
+    });
+    await openPage(page, url);
+    visibility.push(
+      ...at('200% zoom', await overflowProblems(page, scope)),
+      ...at('200% zoom', await geometryProblems(page, scope)),
+    );
+  } finally {
+    await cdp.send('Emulation.clearDeviceMetricsOverride');
+    await cdp.detach();
+  }
+  await page.setViewportSize({ width: 195, height: 422 });
+  await openPage(page, url);
+  visibility.push(
+    ...at('195', await geometryProblems(page, scope)),
+    ...at('195', await tipClipProblems(page)),
+  );
+
+  // Smoothness, with motion allowed and the CPU throttled.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await throttled(page, async () => {
+    await openPage(page, url);
+    await stillPage(page);
+  });
+  smoothness.push(
+    ...(await animatedProperties(page)).map((p) => `animates ${p}`),
+  );
+  // Hold the tip's start: the Tip shows its busy state and no tip is made.
+  const hold = () => undefined;
+  await page.route('**/v1/tip-quotes', hold);
+  await page.route('**/v1/tip-intents', hold);
+  try {
+    const chip = page.locator('.studio-tip .tm-amount-choice').first();
+    const tip = page.locator('.studio-tip .composer-submit').first();
+    const presses: [string, (page: Page) => Promise<void>][] = [
+      ['an amount chip', () => chip.click()],
+      ['the Tip', () => tip.click()],
+      ...(opts.actions ?? []).map(
+        (act, i) => [`action ${i + 1}`, act] as [string, typeof act],
+      ),
+    ];
+    for (const [name, act] of presses) {
+      const ms = await interactionLatency(page, () => act(page));
+      if (ms >= 200)
+        smoothness.push(`${name} took ${Math.round(ms)} ms (INP budget 200)`);
+    }
+    const shift = await readShift(page);
+    if (shift.cls >= 0.1)
+      smoothness.push(`CLS ${shift.cls.toFixed(3)} (budget 0.1)`);
+    if (shift.tip > 0)
+      smoothness.push(`the Tip shifts its layout (${shift.tip.toFixed(4)})`);
+  } finally {
+    await page.unroute('**/v1/tip-quotes', hold);
+    await page.unroute('**/v1/tip-intents', hold);
+  }
+  // Reduced motion: the screen each motion setting comes to rest on is the same.
+  const screens: string[][] = [];
+  for (const motion of ['no-preference', 'reduce'] as const) {
+    await page.emulateMedia({ reducedMotion: motion });
+    await openPage(page, url);
+    await stillPage(page);
+    screens.push(await restingScreen(page, scope));
+  }
+  const [moving, still] = screens as [string[], string[]];
+  const first = moving.findIndex((part, i) => part !== still[i]);
+  if (first >= 0 || moving.length !== still.length)
+    smoothness.push(
+      `with reduced motion the final screen differs: ${moving[first] ?? 'nothing'} becomes ${still[first < 0 ? moving.length : first] ?? 'nothing'}`,
+    );
+  await reset();
+
+  // Fluidity.
+  await openPage(page, url);
+  for (const width of opts.widths ?? [
+    320, 360, 390, 430, 768, 1024, 1280, 1440,
+  ]) {
+    await page.setViewportSize({ width, height: 900 });
+    await settled(page);
+    fluidity.push(...at(`${width}`, await overflowProblems(page, scope)));
+  }
+  return { contrast, visibility, smoothness, fluidity };
+}
