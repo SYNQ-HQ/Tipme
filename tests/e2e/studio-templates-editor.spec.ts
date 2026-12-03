@@ -417,12 +417,68 @@ test('the Tip wording is a native radio group, each previewed with ₦2,000', as
   await expect(group.locator('input[type="radio"]')).toHaveCount(
     await group.getByRole('radio').count(),
   );
-  const wording = TEMPLATE_COPY.tip['support-my-music'].withAmount('₦2,000');
+  // Creator's Tip shows the chosen line; line 2 and the amount sit under it (final review I-1).
+  const wording = TEMPLATE_COPY.tip['support-my-music'].line;
   await group.getByRole('radio', { name: wording }).check();
   await expect(undoButton(page)).toHaveAccessibleName(
     'Undo: tip wording changed',
   );
   await savedWhere(page, (d) => d.tipLabel === 'support-my-music');
+});
+
+// Final review I-1 (ruling T4-d): each wording option reads exactly as the preview's Tip draws it
+// at ₦2,000. Creator: the chosen line. Professional: "label · amount" where it fits the pill, else
+// the label alone.
+test('each Tip wording option reads as the page draws the Tip', async ({
+  page,
+}, testInfo) => {
+  await proWith(page, testInfo, { blocks: [] });
+  await openEditor(page);
+  const tip = previewPage(page).locator(
+    '.studio-tip .composer-action .composer-submit',
+  );
+  const drawn = (skin: string) =>
+    (skin === 'creator'
+      ? tip.locator('.tip-skin__line').first()
+      : tip.locator('.tip-skin__words')
+    ).evaluate((el) =>
+      (el as HTMLElement).innerText.replace(/\s+/g, ' ').trim(),
+    );
+  const seen: Record<string, string[]> = {};
+  for (const id of ['musician', 'seller', 'creative', 'consultant'] as const) {
+    const skin = id === 'musician' ? 'creator' : 'professional';
+    await templateCard(page, TEMPLATE_COPY.name[id]).click();
+    await expect(templateCard(page, TEMPLATE_COPY.name[id])).toBeChecked();
+    const options = tipGroup(page).locator('label');
+    const count = await options.count();
+    expect(count, id).toBeGreaterThan(1);
+    seen[id] = [];
+    for (let i = 0; i < count; i++) {
+      const option = options.nth(i);
+      const text = (await option.innerText()).trim();
+      await option.getByRole('radio').check();
+      await expect(option.getByRole('radio')).toBeChecked();
+      await expect.poll(() => drawn(skin), `${id}: ${text}`).toBe(text);
+      seen[id].push(text);
+    }
+  }
+  // The ones the review found misstated: the default wordings and the label-only pills.
+  expect(seen.musician![0]).toBe(TEMPLATE_COPY.tip['tip-the-artist'].line);
+  expect(seen.seller).toEqual([
+    'Support our brand',
+    'Send a ₦2,000 tip',
+    'Say thank you · ₦2,000',
+  ]);
+  expect(seen.creative).toEqual([
+    'Support my art',
+    'Send a ₦2,000 tip',
+    'Appreciate my work',
+  ]);
+  expect(seen.consultant).toEqual([
+    'Send a ₦2,000 tip',
+    'Say thank you · ₦2,000',
+    'Appreciate my work',
+  ]);
 });
 
 test('the changed-URL notice shows once on the next Studio open', async ({
@@ -494,7 +550,7 @@ test('switching style hides the template and says where its wording shows; switc
   await expect(rowSelect(page, 'Spotify')).toHaveValue('listen-spotify');
   await expect(
     tipGroup(page).getByRole('radio', {
-      name: TEMPLATE_COPY.tip['support-my-music'].withAmount('₦2,000'),
+      name: TEMPLATE_COPY.tip['support-my-music'].line,
     }),
   ).toBeChecked();
 });

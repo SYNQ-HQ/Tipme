@@ -5,7 +5,9 @@ import {
   STUDIO_TEMPLATE_IDS,
   linkKey,
   studioDocumentSchema,
+  tipWords,
 } from '@tipme/contracts';
+import { skinTipLabel } from '../src/components/tip-skin-label.ts';
 import {
   TEMPLATE_UI,
   applyTemplate,
@@ -13,6 +15,7 @@ import {
   linkRowChoices,
   staleLabelNotices,
   suggestedEmptyRows,
+  tipChoices,
   withLinkLabel,
   withTipLabel,
   withoutStaleLabels,
@@ -316,4 +319,44 @@ test('TEMPLATE_UI holds the decided words', () => {
   );
   assert.equal(TEMPLATE_UI.confirmYes, 'Use template');
   assert.equal(TEMPLATE_UI.confirmNo, 'Not now');
+});
+
+// Final review I-1 (ruling T4-d): each Tip wording option reads as the page's Tip draws it at the
+// example ₦2,000. Creator shows the chosen line (line 2 and the amount sit under it); Professional
+// shows "label · amount" only when it fits the pill, else the label alone.
+test('each Tip wording option reads as the page draws the Tip at ₦2,000', () => {
+  const texts = (id) =>
+    tipChoices(doc({ style: STUDIO_TEMPLATES[id].style, template: id })).map(
+      (choice) => choice.text,
+    );
+  assert.deepEqual(texts('musician'), [
+    'Tip the artist',
+    'Support my music',
+    'Support my work',
+    'Show some love',
+  ]);
+  assert.deepEqual(texts('seller'), [
+    'Support our brand',
+    'Send a ₦2,000 tip',
+    'Say thank you · ₦2,000',
+  ]);
+  assert.deepEqual(texts('creative'), [
+    'Support my art',
+    'Send a ₦2,000 tip',
+    'Appreciate my work',
+  ]);
+  assert.deepEqual(texts('consultant'), [
+    'Send a ₦2,000 tip',
+    'Say thank you · ₦2,000',
+    'Appreciate my work',
+  ]);
+  // Every template's options are the skin's own words, the ones the public form draws.
+  for (const id of STUDIO_TEMPLATE_IDS) {
+    const { style, tipLabels } = STUDIO_TEMPLATES[id];
+    const drawn = tipLabels.map((value) => {
+      const skin = skinTipLabel(style, 200000, tipWords(value));
+      return skin.lines ? skin.lines[0] : skin.text;
+    });
+    assert.deepEqual(texts(id), drawn, id);
+  }
 });

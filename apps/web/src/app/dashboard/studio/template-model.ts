@@ -30,7 +30,10 @@ import {
   type StudioTemplate,
   type StudioTemplateId,
   type TipLabelId,
+  tipWords,
 } from '@tipme/contracts';
+// The public Tip's own words, so the picker shows what the page draws (final review I-1).
+import { skinTipLabel } from '../../../components/tip-skin-label.ts';
 
 /** The editor's own template words (ruling P-17: here, as `STARTER_TITLE` is in starter-layout). */
 const appliedSaid = (name: string) => `${name} applied.`;
@@ -70,8 +73,11 @@ export const TEMPLATE_UI = {
 
 const siteName = (platform: SocialPlatform) => SOCIAL_PLATFORMS[platform].label;
 
-/** The amount each Tip wording is previewed with (§10.1 "each previewed with an example amount"). */
-export const EXAMPLE_TIP_AMOUNT = '₦2,000';
+/**
+ * The amount each Tip wording is previewed with (§10.1 "each previewed with an example amount"):
+ * ₦2,000 in kobo, the amount the page's Tip starts on.
+ */
+export const EXAMPLE_TIP_MINOR = 200_000;
 
 /** A template card (§10.1): the name, the one line, and the look its miniature is drawn in. */
 export interface TemplateCard {
@@ -127,8 +133,11 @@ export const hasNoTemplate = (doc: StudioDocument) =>
   (doc.linkLabels ?? []).length === 0;
 
 /**
- * The Tip wording choices (§10.1): each of the template's tip labels as the page's Tip says it
- * with the example amount, and which is chosen (null stored = the first).
+ * The Tip wording choices (§10.1): each of the template's tip labels as the page's Tip draws it at
+ * the example amount, and which is chosen (null stored = the first). The words come from the skin
+ * itself (`skinTipLabel`), so the picker can't disagree with the page (final review I-1): Creator's
+ * chosen line (line 2 and the amount sit under it), Professional's "label · amount" when it fits
+ * the pill, else the label alone (ruling T4-d).
  */
 export function tipChoices(
   doc: StudioDocument,
@@ -141,9 +150,17 @@ export function tipChoices(
       : template.tipLabels[0];
   return template.tipLabels.map((value) => ({
     value,
-    text: TEMPLATE_COPY.tip[value].withAmount(EXAMPLE_TIP_AMOUNT),
+    text: tipChoiceText(template.style, value),
     chosen: value === chosen,
   }));
+}
+
+function tipChoiceText(
+  style: StudioTemplate['style'],
+  value: TipLabelId,
+): string {
+  const drawn = skinTipLabel(style, EXAMPLE_TIP_MINOR, tipWords(value));
+  return drawn?.lines?.[0] ?? drawn?.text ?? TEMPLATE_COPY.tip[value].line;
 }
 
 /** The document with these row labels; an empty list leaves the field out (absent, not []). */
