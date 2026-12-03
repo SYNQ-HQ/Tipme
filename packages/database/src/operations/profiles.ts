@@ -1001,18 +1001,18 @@ export function handleAliasTarget(
 }
 
 /**
- * A page that was reset and isn't live again (spec §7.3, plan R13): active, not live, and its latest
- * confirmed reset hasn't seen it go live since. Matched by its handle or one of its old ones, and
- * answers the current handle (lower case, as `handleAliasTarget` does). Null for anything else, so
- * a never-reset page that isn't live stays as unknown as before. The public page never sends the
- * current handle to an old one's visitor (owner decision 3 Dec 2026).
+ * Whether `raw` names a page that was reset and isn't live again (spec §7.3, plan R13): active, not
+ * live, and its latest confirmed reset hasn't seen it go live since. Matched by its handle or one of
+ * its old ones. False for anything else, so a never-reset page that isn't live stays as unknown as
+ * before. A yes or no only: until the page goes live again an old handle must never learn the
+ * current one (owner decision 3 Dec 2026), so this answers nothing that could carry it.
  */
-export function pageAwaitingSetup(
+export function pageIsAwaitingSetup(
   db: Database,
   raw: string,
-): Promise<{ handle: string } | null> {
+): Promise<boolean> {
   const handle = normaliseHandle(raw);
-  if (!handle) return Promise.resolve(null);
+  if (!handle) return Promise.resolve(false);
   return guarded(async () => {
     // True while the latest confirmed reset hasn't seen the page go live; null with no reset.
     const awaitingSetup = db
@@ -1027,7 +1027,7 @@ export function pageAwaitingSetup(
       .orderBy(desc(accountResets.confirmedAt), desc(accountResets.id))
       .limit(1);
     const [row] = await db
-      .select({ handle: profiles.handleLower })
+      .select({ found: sql<number>`1` })
       .from(profiles)
       .where(
         and(
@@ -1041,7 +1041,7 @@ export function pageAwaitingSetup(
         ),
       )
       .limit(1);
-    return row ?? null;
+    return row !== undefined;
   });
 }
 

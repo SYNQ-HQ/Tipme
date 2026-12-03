@@ -564,6 +564,45 @@ test('an old handle of a reset page is not set up yet either, and never names th
   assert.equal((await errorOf(offline)).code, 'NOT_FOUND');
 });
 
+test('an old handle of a suspended or deleted reset page, and an unknown one, are plainly not found', async () => {
+  /** A reset page renamed with its free change: the old handle is an alias, the new one current. */
+  async function resetAndRenamed(handle, renamedTo) {
+    const someone = await person(handle);
+    const { token } = await started(someone);
+    assert.equal((await confirm(token, someone.cookie)).status, 200);
+    const renamed = await call('PUT', '/v1/me/handle', someone.cookie, {
+      handle: renamedTo,
+    });
+    assert.equal(renamed.status, 200);
+    return someone;
+  }
+  const suspended = await resetAndRenamed('api_reset_susp', 'api_reset_susp2');
+  await q(`UPDATE profiles SET status = 'suspended' WHERE id = $1`, [
+    suspended.profileId,
+  ]);
+  const deleted = await resetAndRenamed('api_reset_gone', 'api_reset_gone2');
+  assert.equal(
+    (
+      await call('DELETE', '/v1/me/account', deleted.cookie, {
+        confirm: 'DELETE',
+      })
+    ).status,
+    204,
+  );
+  for (const [old, current] of [
+    ['api_reset_susp', 'api_reset_susp2'],
+    ['api_reset_gone', 'api_reset_gone2'],
+    ['api_reset_unknown', 'api_reset_susp2'],
+  ]) {
+    const response = await call('GET', `/v1/profiles/${old}`);
+    assert.equal(response.status, 404, old);
+    assert.equal(response.headers.get('location'), null, old);
+    const text = await response.text();
+    assert.ok(!text.toLowerCase().includes(current), `${old}: ${text}`);
+    assert.equal(JSON.parse(text).error.code, 'NOT_FOUND', old);
+  }
+});
+
 test('a never-reset page that is not live, and an unknown one, are both plainly not found', async () => {
   const someone = await person('api_reset_never');
   await q(`UPDATE profiles SET page_state = 'not_live' WHERE id = $1`, [
