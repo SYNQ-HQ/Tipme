@@ -13,6 +13,7 @@ import {
   WEB,
   browserHeaders,
   opsSignIn,
+  phoneCodeFrom,
   startStack,
   totpClock,
   uniquePrefix,
@@ -1244,9 +1245,7 @@ test('a phone recovery due for active staff is cancelled, not completed', async 
     phone: newPhone,
   });
   assert.equal(result.status, 202);
-  const code = /\b(\d{6})\b/.exec(
-    (await (await fetch(`${stack.api}/v1/dev/inbox`)).json()).data[0].body,
-  )[1];
+  const code = await phoneCodeFrom(stack.api, newPhone);
   const verified = await call('POST', '/v1/auth/verify', undefined, {
     phone: newPhone,
     code,
@@ -2207,9 +2206,7 @@ test('grant-owner compares the mailbox on the phone form too', async () => {
     (await call('POST', '/v1/auth/code', undefined, { phone: number })).status,
     202,
   );
-  const code = /\b(\d{6})\b/.exec(
-    (await (await fetch(`${stack.api}/v1/dev/inbox`)).json()).data[0].body,
-  )[1];
+  const code = await phoneCodeFrom(stack.api, number);
   const verified = await call('POST', '/v1/auth/verify', undefined, {
     phone: number,
     code,
@@ -2478,9 +2475,7 @@ async function phoneCode(cookie, number) {
     (await call('POST', '/v1/me/phone/code', cookie, { phone: number })).status,
     202,
   );
-  return /\b(\d{6})\b/.exec(
-    (await (await fetch(`${stack.api}/v1/dev/inbox`)).json()).data[0].body,
-  )[1];
+  return phoneCodeFrom(stack.api, number);
 }
 
 test('a phone change for someone with no page changes nothing and answers 404', async () => {

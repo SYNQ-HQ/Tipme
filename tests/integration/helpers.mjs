@@ -150,6 +150,22 @@ export const browserHeaders = (cookie, extra = {}) => ({
   ...extra,
 });
 
+/**
+ * The code in the newest WhatsApp or SMS message to `phone` in the pretend inbox. Phone codes are
+ * written in the same transaction as the 202, so no wait is needed. The newest entry overall may be
+ * someone else's: the mail worker delivers queued email into this inbox every 500 ms, whenever its
+ * tick lands, so an invitation queued just before the code request can arrive after it.
+ */
+export async function phoneCodeFrom(api, phone) {
+  const { data } = await (await fetch(`${api}/v1/dev/inbox`)).json();
+  // The hint the API writes: phoneHint() in packages/database/src/operations/phone.ts.
+  const hint = `•••${phone.slice(-4)}`;
+  const message = data.find(
+    (entry) => entry.channel !== 'email' && entry.to === hint,
+  );
+  return /\b(\d{6})\b/.exec(message?.body ?? '')?.[1];
+}
+
 /** Signs in through the API (code read from the pretend inbox) and returns the session cookie. */
 export async function signIn(api, phone) {
   const send = await fetch(`${api}/v1/auth/code`, {
@@ -159,10 +175,7 @@ export async function signIn(api, phone) {
   });
   if (send.status !== 202)
     throw new Error(`code request failed: ${send.status}`);
-  const inbox = await (await fetch(`${api}/v1/dev/inbox`)).json();
-  // Mail lands in this inbox too, whenever the worker delivers it: the newest entry may not be ours.
-  const message = inbox.data.find((entry) => entry.channel !== 'email');
-  const code = /\b(\d{6})\b/.exec(message?.body ?? '')?.[1];
+  const code = await phoneCodeFrom(api, phone);
   const verify = await fetch(`${api}/v1/auth/verify`, {
     method: 'POST',
     headers: browserHeaders(),
