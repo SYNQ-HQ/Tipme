@@ -1682,10 +1682,16 @@ test('M5: saving a bank already used by another recipient holds their waiting sh
 test('the status says the new-account delay while it applies, from the settings in force (owner, 23 Nov 2026)', async () => {
   await collect(TOBI);
   const controller = controllerFor(partner().provider);
-  const delay = async () =>
-    (await controller.status({ userId: TOBI.userId })).data.newAccountDelay;
+  const read = async () =>
+    (await controller.status({ userId: TOBI.userId })).data;
   // No tips yet: the allowance has room, so a tip arrives at once. No fixed end date (spec §4.6).
-  assert.deepEqual(await delay(), { hours: 0 });
+  const status = await read();
+  assert.deepEqual(status.newAccountDelay, { hours: 0 });
+  assert.equal('until' in status.newAccountDelay, false);
+  // The allowance in force and what is left of it, and the daily limit in advance (spec §4.6).
+  assert.equal(status.allowanceMinor, '5000000');
+  assert.equal(status.allowanceLeftMinor, '5000000');
+  assert.equal(status.dailyLimitMinor, '20000000');
 });
 
 // Per-provider balances, Task 8 (spec §6): a You collect recipient's bank is registered at every

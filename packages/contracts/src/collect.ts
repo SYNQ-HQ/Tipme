@@ -40,6 +40,8 @@ export interface CollectStatus {
    * once per clean day. There is no fixed end date. Null when it doesn't apply (zero delay hours).
    */
   newAccountDelay: { hours: number } | null;
+  /** The no-wait allowance in force (the setting), in minor units (decimal string). */
+  allowanceMinor: string;
   /** What is left of the no-wait allowance, in minor units (decimal string); "0" when used up. */
   allowanceLeftMinor: string;
 }

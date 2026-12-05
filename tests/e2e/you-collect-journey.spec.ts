@@ -237,6 +237,9 @@ test('a new recipient takes a tip before verifying and withdraws after adding ba
         /^New accounts can withdraw up to ₦50,000 the first time\.$/,
       ),
     ).toBeVisible();
+    await expect(
+      main.getByText('You can withdraw up to ₦200,000 a day.', { exact: true }),
+    ).toBeVisible();
     await page.getByLabel('Amount (NGN)').fill('1900');
     // The whole balance: the reload after it reads ₦0, and the slip must still say it (review I1).
     const reloaded = page.waitForResponse(

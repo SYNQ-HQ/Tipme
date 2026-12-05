@@ -2409,7 +2409,7 @@ async function requestFor(
             : 'INSUFFICIENT_BALANCE',
         );
       // You collect (Task 12, spec §8): a collect recipient's first withdrawal is capped, and their
-      // Lagos day limited while the account is young, on the request's total. Under the profile
+      // Lagos day limited until ID checks exist, on the request's total. Under the profile
       // lock, so two at once can't both use the same room. A direct recipient and a business have
       // no such limits.
       if (!('businessId' in owner) && collecting)

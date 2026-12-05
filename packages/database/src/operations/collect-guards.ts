@@ -53,6 +53,8 @@ export interface CollectStatusResult {
   firstWithdrawalCapMinor: bigint | null;
   /** Their limit per Lagos day, for every collect account until ID checks exist (spec §4.4); else null. */
   dailyLimitMinor: bigint | null;
+  /** The no-wait allowance in force (the setting); 0 for a direct recipient. */
+  allowanceMinor: bigint;
   /**
    * What is left of the no-wait allowance (spec §4.1): the allowance setting less what supporters
    * tipped on the page's shares so far, never below 0. 0 for a direct recipient.
@@ -171,6 +173,7 @@ export async function collectStatus(
         ? settings.firstWithdrawalCapMinor
         : null,
     dailyLimitMinor: collecting ? settings.newDailyLimitMinor : null,
+    allowanceMinor: collecting ? settings.allowanceMinor : 0n,
     allowanceLeftMinor,
     newAccountDelay:
       !collecting || settings.delayHours <= 0

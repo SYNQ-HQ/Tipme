@@ -182,6 +182,7 @@ export class CollectBankController {
         newAccountDelay: status.newAccountDelay
           ? { hours: status.newAccountDelay.hours }
           : null,
+        allowanceMinor: status.allowanceMinor.toString(),
         allowanceLeftMinor: status.allowanceLeftMinor.toString(),
         bank: await collectBankView(this.database.db, {
           profileId,

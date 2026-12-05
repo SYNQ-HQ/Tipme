@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { COLLECT_COPY } from '@tipme/contracts/copy';
+import { COLLECT_COPY, COLLECT_WITHDRAW_WORDS } from '@tipme/contracts/copy';
 
 // You collect (spec §10, plan Task 14): every recipient and supporter string comes from one
 // constant, word for word as the spec writes it. The spec's table is read here, so a change to
@@ -105,4 +105,20 @@ test('the strings that take a value put it where the spec does', () => {
     COLLECT_COPY.firstWithdrawalCap('₦20,000'),
     'New accounts can withdraw up to ₦20,000 the first time.',
   );
+});
+
+test('the Withdraw wait line and daily line are the spec’s words (spec §4.6)', () => {
+  assert.equal(
+    COLLECT_WITHDRAW_WORDS.waitLine('₦50,000', '12 hours'),
+    'Your first ₦50,000 in tips arrives straight away. After that, tips arrive 12 hours after they’re received while your account is new.',
+  );
+  assert.equal(
+    COLLECT_WITHDRAW_WORDS.dailyLimit('₦200,000'),
+    'You can withdraw up to ₦200,000 a day.',
+  );
+  for (const text of [
+    COLLECT_WITHDRAW_WORDS.waitLine('₦1', '1 hour'),
+    COLLECT_WITHDRAW_WORDS.dailyLimit('₦1'),
+  ])
+    assert.doesNotMatch(text, /bachs|verified identity|KYC|wallet|insured/i);
 });

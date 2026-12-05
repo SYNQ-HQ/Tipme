@@ -72,8 +72,14 @@ export const COLLECT_HELD_NOTE = {
 export const COLLECT_WITHDRAW_WORDS = {
   thenWithdraw: 'You can withdraw it once it arrives.',
   bank: (bank: string) => `Withdrawals go to ${bank}`,
-  newAccountDelay: (hours: string) =>
-    `New accounts’ tips arrive ${hours} after they’re received.`,
+  /**
+   * Said only while a tip would wait (spec §4.6, proposed words): the allowance is the setting in
+   * force and the hours what a tip arriving now would get, both already formatted.
+   */
+  waitLine: (allowance: string, hours: string) =>
+    `Your first ${allowance} in tips arrives straight away. After that, tips arrive ${hours} after they’re received while your account is new.`,
+  /** The daily limit, in advance, for every collect account (spec §4.6). */
+  dailyLimit: (amount: string) => `You can withdraw up to ${amount} a day.`,
 } as const;
 
 /**
