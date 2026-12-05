@@ -1677,6 +1677,62 @@ test('M5: saving a bank already used by another recipient holds their waiting sh
     ).length,
     1,
   );
+  // Spec 2026-12-05 §4.5: a You collect page is held as before, with no withdrawal hold.
+  assert.deepEqual(
+    await q(`SELECT 1 FROM withdrawal_holds WHERE profile_id IN ($1, $2)`, [
+      ADA.id,
+      TOBI.id,
+    ]),
+    [],
+  );
+});
+
+// Spec 2026-12-05 §4.5, D10: the newer account is held, whichever page saved the bank second. Tobi
+// (newer, on You collect, with a share waiting) has the account first; Ada (older) adds it second.
+test('D10: an older page saving a bank second holds the newer collect page, whose waiting shares go to review', async () => {
+  await q(`UPDATE profiles SET created_at = $2 WHERE id = $1`, [
+    ADA.id,
+    ago(90 * DAY),
+  ]);
+  await collect(TOBI);
+  const waiting = await paidTip(TOBI, ago(HOUR));
+  const { provider } = partner();
+  await addBank(controllerFor(provider), TOBI);
+  const [tobiBank] = await destinations(TOBI);
+  assert.equal(
+    (await shares(TOBI)).find((s) => s.id === waiting.rowId).review_reason,
+    null,
+  );
+  const saved = await ops.setPayoutDestination(database.db, {
+    sealing,
+    profileId: ADA.id,
+    provider: 'bachs',
+    destinationRef: 'dest_ada_shared',
+    bankCode: '058',
+    bankName: 'Pretend Guaranty Bank',
+    last4: tobiBank.account_last4,
+    status: 'usable',
+    accountHash: tobiBank.account_hash,
+  });
+  assert.equal(saved.sharedBank, true);
+  const share = (await shares(TOBI)).find((s) => s.id === waiting.rowId);
+  assert.equal(share.status, 'review');
+  assert.equal(share.review_reason, 'same_bank');
+  const issues = await q(
+    `SELECT subject FROM issues WHERE kind = 'collect_same_bank' AND status = 'open'`,
+  );
+  assert.deepEqual(
+    issues.map(({ subject }) => [subject.profileId, subject.otherProfileId]),
+    [[TOBI.id, ADA.id]],
+  );
+  // Ada, the older account, is not held; a collect page gets no withdrawal hold.
+  assert.deepEqual(
+    await q(`SELECT 1 FROM withdrawal_holds WHERE profile_id IN ($1, $2)`, [
+      ADA.id,
+      TOBI.id,
+    ]),
+    [],
+  );
 });
 
 test('the status says the new-account delay while it applies, from the settings in force (owner, 23 Nov 2026)', async () => {

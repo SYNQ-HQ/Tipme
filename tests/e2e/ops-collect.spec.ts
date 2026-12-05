@@ -127,9 +127,22 @@ test('staff see held money, a transfer in review, a dispute with its deadline, a
             {
               profileId,
               handle,
+              kind: 'collect',
+              withdrawalsHeld: false,
               openIssues: 1,
               heldTransfers: 1,
               heldMinor: '950000',
+              since: now,
+            },
+            // Spec 2026-12-05 §4.5: a direct page is held too, by its withdrawals.
+            {
+              profileId: randomUUID(),
+              handle: 'morningbrew',
+              kind: 'direct',
+              withdrawalsHeld: true,
+              openIssues: 1,
+              heldTransfers: 0,
+              heldMinor: '0',
               since: now,
             },
           ],
@@ -263,8 +276,22 @@ test('staff see held money, a transfer in review, a dispute with its deadline, a
   await expect(item).toContainText(`tipme-collect-${tipId}`);
   await expect(item).toContainText('bank ending 1234');
   await expect(
-    main.getByRole('list', { name: 'Shared bank account holds' }),
-  ).toContainText(`@${handle}`);
+    main.getByRole('heading', { name: 'Bank account shared by two pages' }),
+  ).toBeVisible();
+  const sameBank = main.getByRole('list', {
+    name: 'Shared bank account holds',
+  });
+  const collectRow = sameBank
+    .getByTestId('same-bank')
+    .filter({ hasText: `@${handle}` });
+  await expect(collectRow).toContainText('You collect');
+  await expect(collectRow).toContainText('1 transfer held');
+  const directRow = sameBank
+    .getByTestId('same-bank')
+    .filter({ hasText: '@morningbrew' });
+  await expect(directRow).toContainText('Direct');
+  await expect(directRow).toContainText('Withdrawals held');
+  await expect(directRow).not.toContainText('transfer');
   await expectAccessible(page);
   await shot(page, 'collect-transfers');
   await item.getByRole('button', { name: 'Retry…' }).click();

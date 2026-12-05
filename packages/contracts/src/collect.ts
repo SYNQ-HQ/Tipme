@@ -283,10 +283,17 @@ export interface OpsCollectTransfer {
   updatedAt: string;
 }
 
-/** A recipient whose transfers a shared bank account holds (`collect_same_bank`). */
+/**
+ * A page a shared bank account holds (`collect_same_bank`): the newer of the pages that use it (spec
+ * 2026-12-05 §4.5). A direct page's withdrawals are held; a You collect page's transfers wait.
+ */
 export interface OpsCollectSameBank {
   profileId: string;
   handle: string | null;
+  /** The page's collection mode now: direct, or on You collect. */
+  kind: 'direct' | 'collect';
+  /** Whether a `same_bank` withdrawal hold is in force for the page. */
+  withdrawalsHeld: boolean;
   openIssues: number;
   heldTransfers: number;
   heldMinor: string;

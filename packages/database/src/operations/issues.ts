@@ -251,7 +251,7 @@ function summaryOf(
     case 'collect_recon_mismatch':
       return `The partner's record of You collect transfers or disputes doesn't match TipMe's${handle ? ` for ${page}` : ''}. Check the partner dashboard; nothing was changed.`;
     case 'collect_same_bank':
-      return `${page} added a bank account another recipient already uses. Their transfers wait in review until staff check it.`;
+      return `${page} uses a bank account another page also uses, and is the newer account. It is held until staff check it and clear it from You collect → Transfers.`;
     case 'dispute_opened':
       return `A supporter disputed a tip to ${page} that TipMe collected. Its amount is held from their balance while it is open. Add evidence before the deadline.`;
     case 'dispute_deadline':
@@ -1083,6 +1083,11 @@ export function resolveIssue(
         .from(issues)
         .where(eq(issues.id, input.issueId));
       if (!current) throw new OperationError('ISSUE_NOT_FOUND');
+      // Spec 2026-12-05 §4.5: a shared bank account is cleared only by the two-person action
+      // (`collect_same_bank.clear`), which also lifts its hold. Closed here by one person, its
+      // severity releases nothing, and a direct page's `same_bank` hold would be left with no way out.
+      if (current.status === 'open' && current.kind === 'collect_same_bank')
+        throw new OperationError('INVALID_INPUT', 'use_same_bank_clear');
       // Releasing a freeze sends the next withdrawal to the current bank, which may be the thief's.
       const takeover = current.kind === 'account_takeover_reported';
       if (

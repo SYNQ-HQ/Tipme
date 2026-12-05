@@ -12,7 +12,13 @@ import {
 } from '@tipme/contracts';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
-import { collectTransfers, disputes, issues, profiles } from '../schema.js';
+import {
+  collectTransfers,
+  disputes,
+  issues,
+  profiles,
+  withdrawalHolds,
+} from '../schema.js';
 import { recordAudit } from './audit.js';
 import { collectStatus } from './collect-guards.js';
 import { releaseHeldShare } from './collect-transfers.js';
@@ -181,7 +187,10 @@ export function collectTransfersForStaff(
   });
 }
 
-/** Recipients whose transfers a shared bank account holds: an open issue, or rows still in review. */
+/**
+ * Pages a shared bank account holds (spec 2026-12-05 §4.5): an open issue, rows still in review, or a
+ * `same_bank` withdrawal hold in force. Direct pages and You collect pages alike, each said.
+ */
 export function collectSameBankHolds(
   db: Database,
 ): Promise<OpsCollectSameBank[]> {
@@ -189,12 +198,16 @@ export function collectSameBankHolds(
     const result = await db.execute<{
       profile_id: string;
       handle: string | null;
+      mode: string;
+      withdrawals_held: boolean;
       open_issues: number;
       held: number;
       held_minor: string;
       since: Date | null;
     }>(sql`
-      SELECT p.id AS profile_id, p.handle,
+      SELECT p.id AS profile_id, p.handle, p.collection_mode AS mode,
+             EXISTS (SELECT 1 FROM withdrawal_holds h WHERE h.profile_id = p.id
+                       AND h.reason = 'same_bank' AND h.released_at IS NULL) AS withdrawals_held,
              (SELECT count(*)::int FROM issues s WHERE s.kind = 'collect_same_bank' AND s.status = 'open'
                 AND s.subject->>'profileId' = p.id::text) AS open_issues,
              (SELECT count(*)::int FROM collect_transfers c WHERE c.profile_id = p.id
@@ -208,11 +221,15 @@ export function collectSameBankHolds(
                        AND s.subject->>'profileId' = p.id::text)
           OR EXISTS (SELECT 1 FROM collect_transfers c WHERE c.profile_id = p.id
                        AND c.status = 'review' AND c.review_reason = 'same_bank')
+          OR EXISTS (SELECT 1 FROM withdrawal_holds h WHERE h.profile_id = p.id
+                       AND h.reason = 'same_bank' AND h.released_at IS NULL)
        ORDER BY p.handle
        LIMIT ${LIST_LIMIT}`);
     return result.rows.map((r) => ({
       profileId: r.profile_id,
       handle: r.handle,
+      kind: r.mode === 'collect' ? ('collect' as const) : ('direct' as const),
+      withdrawalsHeld: r.withdrawals_held,
       openIssues: r.open_issues,
       heldTransfers: r.held,
       heldMinor: r.held_minor,
@@ -468,10 +485,12 @@ export async function sameBankStamp(
 }
 
 /**
- * Task 13 M3: staff checked a bank account shared by two recipients and clear the hold. Every open
- * `collect_same_bank` issue for this recipient is resolved and their transfers held for it go back
- * to the queue (`ready` with their account, `waiting` without), once. Only now, if they are verified,
- * are they told their tips are on their way (the notice verification held back).
+ * Task 13 M3: staff checked a bank account shared by two pages and clear the hold. Every open
+ * `collect_same_bank` issue for this page is resolved and its transfers held for it go back to the
+ * queue (`ready` with their account, `waiting` without), once. A direct page's `same_bank` withdrawal
+ * holds are released too (spec 2026-12-05 §4.5), and only those: a freeze or any other hold stays.
+ * Only now, if they are verified, are they told their tips are on their way (the notice verification
+ * held back).
  */
 export async function clearSameBankHold(
   tx: Tx,
@@ -482,7 +501,7 @@ export async function clearSameBankHold(
     sealing?: MailSealing | undefined;
     now: Date;
   },
-): Promise<{ released: number; resolved: number }> {
+): Promise<{ released: number; resolved: number; holdsReleased: number }> {
   if (!UUID.test(input.profileId))
     throw new OperationError('COLLECT_ACTION_REFUSED', 'no_profile');
   const [profile] = await tx
@@ -496,7 +515,19 @@ export async function clearSameBankHold(
   if (!profile)
     throw new OperationError('COLLECT_ACTION_REFUSED', 'no_profile');
   const stamp = await sameBankStamp(tx, input.profileId);
-  if (stamp.issues.length === 0 && stamp.held.length === 0)
+  const sameBankHold = and(
+    eq(withdrawalHolds.profileId, input.profileId),
+    eq(withdrawalHolds.reason, 'same_bank'),
+    isNull(withdrawalHolds.releasedAt),
+  );
+  // A hold is placed only with its open issue, but one left after its issue closed some other way
+  // (a release check closing rehearsal issues) is still cleared here rather than stranded.
+  const [anyHold] = await tx
+    .select({ id: withdrawalHolds.id })
+    .from(withdrawalHolds)
+    .where(sameBankHold)
+    .limit(1);
+  if (stamp.issues.length === 0 && stamp.held.length === 0 && !anyHold)
     throw new OperationError('COLLECT_ACTION_REFUSED', 'nothing_held');
   let resolved = 0;
   for (const issueId of stamp.issues)
@@ -527,6 +558,16 @@ export async function clearSameBankHold(
       ),
     )
     .returning({ id: collectTransfers.id });
+  // Only the `same_bank` holds: the database's clock, as releaseHoldsIfClear sets it, since the
+  // payout start job compares it with a request's time and a staff Resume.
+  const holds = await tx
+    .update(withdrawalHolds)
+    .set({
+      releasedAt: sql`clock_timestamp()`,
+      releasedBy: input.staffUserId,
+    })
+    .where(sameBankHold)
+    .returning({ id: withdrawalHolds.id });
   await recordAudit(tx, {
     staffUserId: input.staffUserId,
     action: 'collect_same_bank.cleared',
@@ -536,6 +577,16 @@ export async function clearSameBankHold(
     reason: input.reason,
     now: input.now,
   });
+  if (holds.length > 0)
+    await recordAudit(tx, {
+      staffUserId: input.staffUserId,
+      action: 'withdrawals.released',
+      permission: 'collect.manage',
+      subjectType: 'profile',
+      subjectId: input.profileId,
+      reason: 'Staff cleared the shared bank account hold.',
+      now: input.now,
+    });
   if (
     profile.verifiedAt &&
     profile.recheckAt === null &&
@@ -546,7 +597,7 @@ export async function clearSameBankHold(
       sealing: input.sealing,
       now: input.now,
     });
-  return { released: released.length, resolved };
+  return { released: released.length, resolved, holdsReleased: holds.length };
 }
 
 /** What a dispute evidence request is pinned on. */

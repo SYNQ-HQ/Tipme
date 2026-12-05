@@ -24,6 +24,7 @@ import type { CollectionMode } from './collection-mode.js';
 import { guarded, OperationError } from './errors.js';
 import { openIssue } from './issues.js';
 import type { MailSealing } from './mail-queue.js';
+import { holdWithdrawals } from './payouts.js';
 import {
   getPayoutDestination,
   refreshPendingDestination,
@@ -232,12 +233,17 @@ export function collectAccountReference(
 const SAME_BANK_PREFIX = 'collect_same_bank.';
 
 /**
- * P13 and Review Focus 2: a bank account (by its keyed hash) already used by another recipient. The
- * recipient adding it now is the second: one `collect_same_bank` issue for them and this account,
- * and their shares not yet sent wait in `review` (`same_bank`). While that issue is open nothing more
- * is released to them (`canReceive`), so a tip that arrives later waits too. A share that may have
- * been sent is left alone (P26): its read-back settles it. An issue staff have already closed for
- * this pair is their decision and is not reopened. Returns whether the account is shared.
+ * P13 and Review Focus 2, widened to direct pages (spec 2026-12-05 §4.5, D8, D10): a bank account (by
+ * its keyed hash) that another page has used. Each pair of pages is judged on its own, and the NEWER
+ * account of the two (by `profiles.created_at`, whichever saved second; a tie holds the page saving
+ * now) is held: one `collect_same_bank` issue for it and this account. A held You collect page has its
+ * shares not yet sent wait in `review` (`same_bank`), and while the issue is open nothing more is
+ * released to it (`canReceive`), so a tip that arrives later waits too; a share that may have been
+ * sent is left alone (P26), its read-back settles it. A held direct page gets a `same_bank` withdrawal
+ * hold. Only the two-person staff clear (`clearSameBankHold`) ends either. An issue staff have already
+ * closed for this page and account is their decision and is not reopened, except for a page that
+ * started using the account after that issue opened: staff never saw that pair. Returns whether the
+ * account is shared.
  */
 export function flagSharedBank(
   db: Database,
@@ -248,39 +254,148 @@ export function flagSharedBank(
 
 /**
  * `flagSharedBank` in the caller's transaction. Final review M5: `setPayoutDestination` runs it in
- * the transaction that saves a collect recipient's bank, so the bank is never usable while their
- * waiting shares can still be released to it.
+ * the transaction that saves a page's bank (under that page's lock), so the bank is never usable
+ * while waiting shares can still be released to it; the caller saves its row in that transaction,
+ * after this, so the account lock below covers it. The other page's row is never locked here: its
+ * shares are moved row by row, and its withdrawals are held as every hold is (`holdWithdrawals`, which
+ * a request and the payout start job both check).
  */
 export async function flagSharedBankIn(
   tx: Tx,
   input: { profileId: string; accountHash: string; now: Date },
 ): Promise<boolean> {
-  const others = await tx.execute<{ profile_id: string }>(sql`
-    SELECT DISTINCT d.profile_id FROM payout_destinations d
-     WHERE d.account_hash = ${input.accountHash}
-       AND d.profile_id IS NOT NULL AND d.profile_id <> ${input.profileId}
-     ORDER BY d.profile_id`);
+  // Two pages saving one account at once each hold only their own page's lock, and neither would see
+  // the other's row before it commits: both would pass unheld. One lock per account makes the second
+  // save wait for the first to commit, and then see its row. Released with the transaction.
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtext(${`tipme.same_bank:${input.accountHash}`}::text))`,
+  );
+  // A business's bank is never hashed, and a business row (no profile) never matches. Replaced rows
+  // still do. The ages are compared in the database, to the microsecond.
+  const others = await tx.execute<{
+    profile_id: string;
+    other_newer: boolean;
+    other_mode: string;
+    saving_mode: string;
+  }>(sql`
+    SELECT o.id AS profile_id, (o.created_at > s.created_at) AS other_newer,
+           o.collection_mode AS other_mode, s.collection_mode AS saving_mode
+      FROM profiles s
+      JOIN profiles o ON o.id IN (
+             SELECT d.profile_id FROM payout_destinations d
+              WHERE d.account_hash = ${input.accountHash}
+                AND d.profile_id IS NOT NULL AND d.profile_id <> ${input.profileId})
+     WHERE s.id = ${input.profileId}
+     ORDER BY o.id`);
   if (others.rows.length === 0) return false;
-  const dedupeKey = `${SAME_BANK_PREFIX}${input.profileId}.${input.accountHash.slice(0, 24)}`;
-  const ids = others.rows.map((row) => row.profile_id);
-  const issue = await openIssue(tx, {
-    dedupeKey,
-    kind: 'collect_same_bank',
-    subject: { profileId: input.profileId },
-    note: `The bank account it added is also on ${ids.length === 1 ? 'page' : 'pages'} ${ids.join(', ')}. Its You collect transfers wait until staff clear this.`,
-    now: input.now,
-  });
+  // Each pair's held page, and the pages it is held for.
+  const held = new Map<string, { mode: string; otherIds: string[] }>();
+  for (const row of others.rows) {
+    const pair = row.other_newer
+      ? {
+          heldId: row.profile_id,
+          mode: row.other_mode,
+          otherId: input.profileId,
+        }
+      : {
+          heldId: input.profileId,
+          mode: row.saving_mode,
+          otherId: row.profile_id,
+        };
+    const entry = held.get(pair.heldId) ?? { mode: pair.mode, otherIds: [] };
+    entry.otherIds.push(pair.otherId);
+    held.set(pair.heldId, entry);
+  }
+  // In a fixed order, so two saves at once take the rows they touch in the same order.
+  for (const [heldId, entry] of [...held].sort(([a], [b]) =>
+    a.localeCompare(b),
+  ))
+    await holdForSharedBank(tx, {
+      heldId,
+      collect: entry.mode === 'collect',
+      otherIds: entry.otherIds,
+      accountHash: input.accountHash,
+      now: input.now,
+    });
+  return true;
+}
+
+const sameBankNote = (otherIds: string[], collect: boolean, later: boolean) =>
+  `It is the newer account, and the bank account it uses is also on ${otherIds.length === 1 ? 'page' : 'pages'} ${otherIds.join(', ')}${later ? ', added after staff last cleared this page' : ''}. ${
+    collect
+      ? 'Its You collect transfers wait until staff clear this.'
+      : 'Its withdrawals are held until staff clear this.'
+  }`;
+
+/** One held page: its issue for this account (or a later pair's), then what holds it. */
+async function holdForSharedBank(
+  tx: Tx,
+  input: {
+    heldId: string;
+    collect: boolean;
+    otherIds: string[];
+    accountHash: string;
+    now: Date;
+  },
+): Promise<void> {
+  const key = `${SAME_BANK_PREFIX}${input.heldId}.${input.accountHash.slice(0, 24)}`;
+  const open = new Set<string>();
+  for (const otherId of input.otherIds) {
+    const issue = await openIssue(tx, {
+      dedupeKey: key,
+      kind: 'collect_same_bank',
+      subject: { profileId: input.heldId, otherProfileId: otherId },
+      note: sameBankNote(input.otherIds, input.collect, false),
+      now: input.now,
+    });
+    if (await issueOpen(tx, issue.id)) {
+      open.add(issue.id);
+      continue;
+    }
+    // Closed by staff: their decision covers the pages using the account when it opened. A page
+    // that started using it later (now, if this is its first save) is a pair they never saw, and
+    // gets its own issue, opened once.
+    const later = await tx.execute<{ later: boolean }>(sql`
+      SELECT COALESCE(
+               (SELECT min(d.created_at) FROM payout_destinations d
+                 WHERE d.profile_id = ${otherId} AND d.account_hash = ${input.accountHash}),
+               ${input.now.toISOString()}::timestamptz)
+             > i.opened_at AS later
+        FROM issues i WHERE i.id = ${issue.id}`);
+    if (!later.rows[0]?.later) continue;
+    const pairIssue = await openIssue(tx, {
+      dedupeKey: `${key}.${otherId}`,
+      kind: 'collect_same_bank',
+      subject: { profileId: input.heldId, otherProfileId: otherId },
+      note: sameBankNote([otherId], input.collect, true),
+      now: input.now,
+    });
+    if (await issueOpen(tx, pairIssue.id)) open.add(pairIssue.id);
+  }
+  if (open.size === 0) return;
+  if (input.collect) {
+    await tx.execute(sql`
+      UPDATE collect_transfers
+         SET status = 'review', review_reason = 'same_bank', updated_at = ${input.now.toISOString()}::timestamptz
+       WHERE profile_id = ${input.heldId} AND kind = 'share' AND sent_at IS NULL
+         AND status IN ('waiting', 'ready')`);
+    return;
+  }
+  // A direct page: its withdrawals wait, once per issue (`holdWithdrawals` dedupes by issue).
+  for (const issueId of [...open].sort())
+    await holdWithdrawals(tx, {
+      profileId: input.heldId,
+      reason: 'same_bank',
+      issueId,
+    });
+}
+
+async function issueOpen(tx: Tx, issueId: string): Promise<boolean> {
   const [state] = await tx
     .select({ status: issues.status })
     .from(issues)
-    .where(eq(issues.id, issue.id));
-  if (state?.status !== 'open') return true;
-  await tx.execute(sql`
-    UPDATE collect_transfers
-       SET status = 'review', review_reason = 'same_bank', updated_at = ${input.now.toISOString()}::timestamptz
-     WHERE profile_id = ${input.profileId} AND kind = 'share' AND sent_at IS NULL
-       AND status IN ('waiting', 'ready')`);
-  return true;
+    .where(eq(issues.id, issueId));
+  return state?.status === 'open';
 }
 
 /**

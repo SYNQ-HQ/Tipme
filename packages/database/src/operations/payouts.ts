@@ -311,7 +311,13 @@ export async function holdWithdrawals(
   tx: Tx,
   input: {
     profileId: string;
-    reason: 'reversal' | 'in_debt' | 'unexpected_payout' | 'account_takeover';
+    reason:
+      | 'reversal'
+      | 'in_debt'
+      | 'unexpected_payout'
+      | 'account_takeover'
+      // Spec 2026-12-05 §4.5: a direct page that is the newer of two using one bank account.
+      | 'same_bank';
     issueId: string;
   },
 ): Promise<void> {
@@ -1700,7 +1706,9 @@ async function activeHold(
     .limit(1);
   if (!hold) return null;
   // Whoever holds the account may be the one who took it: a freeze never says what it is about.
-  if (hold.reason === 'account_takeover') return 'review';
+  // Nor does a shared bank account (spec 2026-12-05 §4.5): the page sees today's paused words.
+  if (hold.reason === 'account_takeover' || hold.reason === 'same_bank')
+    return 'review';
   return hold.reason as 'reversal' | 'in_debt' | 'unexpected_payout';
 }
 

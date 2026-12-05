@@ -86,6 +86,14 @@ export const COLLECT_WITHDRAW_WORDS = {
 } as const;
 
 /**
+ * Ops → You collect → Transfers (spec 2026-12-05 §4.5): the list of pages a shared bank account
+ * holds, direct pages and You collect pages alike. Staff words; the owner may change them.
+ */
+export const COLLECT_SAME_BANK_WORDS = {
+  listLabel: 'Bank account shared by two pages',
+} as const;
+
+/**
  * The in-app notice after support changes a recipient's verified name (Task 15 fix round 1, I3):
  * their tips wait until our payment partner checks the new name with their bank details again.
  */

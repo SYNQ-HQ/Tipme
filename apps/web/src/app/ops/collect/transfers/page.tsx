@@ -6,12 +6,14 @@ import {
   type OpsCollectSameBank,
   type OpsCollectTransfer,
 } from '@tipme/contracts';
+import { COLLECT_SAME_BANK_WORDS } from '@tipme/contracts/copy';
 import { Badge, Card, EmptyWell, Skeleton } from '@tipme/ui';
 import { CollectAct } from '@/components/ops/collect-act';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { Money } from '@/components/money';
 import {
   REVIEW_REASON_WORDS,
+  SAME_BANK_KIND_WORDS,
   TRANSFER_KIND_WORDS,
   TRANSFER_STATUS_WORDS,
 } from '@/lib/collect-ops-words';
@@ -21,8 +23,8 @@ import { opsFetch } from '@/lib/ops-staff-api';
 /**
  * The collect transfer queue by state (spec §9), with its actions: send a transfer never sent to
  * review (one person, it only stops money); retry one in review, or record one paid once the
- * partner's read-back by its group shows it paid (each a second person). Then the recipients a
- * shared bank account holds, to clear once checked.
+ * partner's read-back by its group shows it paid (each a second person). Then the pages a shared
+ * bank account holds (direct and You collect, spec 2026-12-05 §4.5), to clear once checked.
  */
 export default function CollectTransfersPage() {
   return (
@@ -125,14 +127,15 @@ function Transfers() {
         </ul>
       )}
       <Card className="settings-section">
-        <h2>Shared bank accounts</h2>
+        <h2>{COLLECT_SAME_BANK_WORDS.listLabel}</h2>
         <p className="tm-hint">
-          A recipient who added a bank account another recipient already uses:
-          their transfers wait until staff check it and clear the hold.
+          The newer of two pages that use one bank account is held until staff
+          check it and clear the hold: a direct page’s withdrawals, or a You
+          collect page’s transfers.
         </p>
         {sameBank?.length === 0 && (
           <EmptyWell title="None held" headingLevel={3}>
-            <p>No recipient is held for a shared bank account.</p>
+            <p>No page is held for a shared bank account.</p>
           </EmptyWell>
         )}
         {sameBank && sameBank.length > 0 && (
@@ -143,11 +146,20 @@ function Transfers() {
                 className="ops-row"
                 data-testid="same-bank"
               >
-                <strong>{row.handle ? `@${row.handle}` : 'No page'}</strong>
-                <span>
-                  {row.heldTransfers} transfer
-                  {row.heldTransfers === 1 ? '' : 's'} held (
-                  <Money minor={row.heldMinor} />) · {row.openIssues} open issue
+                <span className="ops-row__head">
+                  <Badge>{SAME_BANK_KIND_WORDS[row.kind]}</Badge>
+                  <strong>{row.handle ? `@${row.handle}` : 'No page'}</strong>
+                </span>
+                <span className="tm-hint">
+                  {row.withdrawalsHeld ? 'Withdrawals held · ' : ''}
+                  {row.kind === 'collect' || row.heldTransfers > 0 ? (
+                    <>
+                      {row.heldTransfers} transfer
+                      {row.heldTransfers === 1 ? '' : 's'} held (
+                      <Money minor={row.heldMinor} />) ·{' '}
+                    </>
+                  ) : null}
+                  {row.openIssues} open issue
                   {row.openIssues === 1 ? '' : 's'}
                   {row.since ? ` · since ${when(row.since)}` : ''}
                 </span>
@@ -157,8 +169,16 @@ function Transfers() {
                     open="Clear the hold…"
                     field="What you checked about the shared account"
                     submit="Ask to clear"
-                    done="The hold is cleared: its transfers are back in the queue, and the recipient is told."
-                    meanwhile="Their transfers stay held."
+                    done={
+                      row.kind === 'collect'
+                        ? 'The hold is cleared: its transfers are back in the queue, and the recipient is told.'
+                        : 'The hold is cleared: its withdrawals are no longer held for the shared account.'
+                    }
+                    meanwhile={
+                      row.kind === 'collect'
+                        ? 'Their transfers stay held.'
+                        : 'Their withdrawals stay held.'
+                    }
                     onDone={load}
                   />
                 )}
