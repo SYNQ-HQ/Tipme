@@ -335,6 +335,73 @@ for (const width of [390, 820, 1440])
       expect(rgba(past.glass.background).rgb).toBe(past.bg);
     });
 
+// Auto (5 Dec 2026): the page can't know the visitor's scheme, CSS can. A light visitor gets the
+// blended header; a dark one gets exactly today's dark header (the same page in Dark is the
+// reference). No script.
+test.describe('an Auto Creator gradient page', () => {
+  const AUTO = '/dev/studio-lab?style=creator&cover=gradient&mode=auto';
+  const DARK = '/dev/studio-lab?style=creator&cover=gradient&mode=dark';
+
+  test.describe('to a light visitor', () => {
+    test.use({ colorScheme: 'light' });
+    test('blends the header into the gradient', async ({ page }) => {
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(AUTO);
+        await page.locator('.studio[data-header="blend"]').waitFor();
+        const top = await state(page);
+        expect(top.background, `${width}`).toBe('rgba(0, 0, 0, 0)');
+        expect(top.glass.opacity, `${width}`).toBe('0');
+        expect(top.color, `${width}`).toBe(top.fg);
+        expect(top.wordmark, `${width}`).toBe('rgb(122, 50, 249)');
+        expect(top.heroTop, `${width}`).toBeLessThanOrEqual(0);
+        expect((await settled(page)).scrim, `${width}`).toBe('none');
+        await page.evaluate((y) => window.scrollTo(0, y), top.heroBottom + 40);
+        await expect
+          .poll(async () => (await state(page)).glass.opacity)
+          .toBe('1');
+      }
+    });
+  });
+
+  test.describe('to a dark visitor', () => {
+    test.use({ colorScheme: 'dark' });
+    test('shows today’s dark header, as the page in Dark does', async ({
+      page,
+    }) => {
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(DARK);
+        await page.locator('.studio[data-style]').waitFor();
+        const today = await state(page);
+        const todayAt = await settled(page);
+        await page.goto(AUTO);
+        await page.locator('.studio[data-header="blend"]').waitFor();
+        const auto = await state(page);
+        const autoAt = await settled(page);
+        await expect(page.locator('.site-header'), `${width}`).toHaveCSS(
+          'position',
+          'relative',
+        );
+        expect(auto.background, `${width}`).toBe(auto.bg);
+        expect(auto.glass.display, `${width}`).toBe('none');
+        for (const key of [
+          'bg',
+          'background',
+          'color',
+          'wordmark',
+          'heroTop',
+          'headerBottom',
+        ] as const)
+          expect(auto[key], `${width} ${key}`).toBe(today[key]);
+        expect(autoAt.nameTop, `${width}`).toBe(todayAt.nameTop);
+        expect(autoAt.shift, `${width}`).toBeLessThan(0.01);
+        await expectAccessible(page);
+      }
+    });
+  });
+});
+
 test('pages that start on bg, Classic and pages without a style keep today’s header', async ({
   page,
 }) => {
@@ -343,11 +410,10 @@ test('pages that start on bg, Classic and pages without a style keep today’s h
     'style=journal&mode=light',
     'style=linen&mode=light',
     'style=tiles&mode=light',
-    // Dark mode and auto keep today's header over a gradient (only light mode blends).
+    // Dark mode keeps today's header over a gradient (Auto: below).
     'style=clear&mode=dark&cover=gradient',
     'style=horizon&mode=dark&cover=gradient',
     'style=creator&mode=dark&cover=gradient',
-    'style=professional&mode=auto&cover=gradient',
     // Professional's cover art is today's art, in any colours: its header stays solid.
     'style=professional&mode=light&yours=design',
   ]) {

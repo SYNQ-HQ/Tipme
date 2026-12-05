@@ -85,8 +85,9 @@ const HEADER_OVER: Partial<Record<StudioStyleId, readonly CoverKind[]>> = {
  * running up behind it, no scrim, and turns to the same glass as 'over' past the hero (frame.css).
  * Creator's gradient (its art is the gradient too: it needs a photo), Professional's and Clear's
  * gradient tints, and Horizon's name on card. Professional's art is today's cover art, in any
- * colours, so its header stays solid. Light mode only: dark mode keeps today's header, and auto
- * can't know the visitor's mode on the server, so it does too.
+ * colours, so its header stays solid. Light and auto: dark mode keeps today's header, and on auto
+ * frame.css gives a dark visitor today's header back inside `prefers-color-scheme: dark` (the
+ * server can't know the visitor's scheme; CSS can).
  */
 const HEADER_BLEND: Partial<Record<StudioStyleId, readonly CoverKind[]>> = {
   creator: ['art', 'gradient'],
@@ -107,7 +108,7 @@ export function studioHeader(
   mode: StudioMode,
 ): 'over' | 'band' | 'blend' | undefined {
   if (HEADER_OVER[style]?.includes(kind)) return 'over';
-  if (mode === 'light' && HEADER_BLEND[style]?.includes(kind)) return 'blend';
+  if (mode !== 'dark' && HEADER_BLEND[style]?.includes(kind)) return 'blend';
   return style === 'signboard' ? 'band' : undefined;
 }
 

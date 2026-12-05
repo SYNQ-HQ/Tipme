@@ -936,4 +936,12 @@
     box-sizing: content-box;
     padding-top: var(--nav-height);
   }
+
+  /* Auto: a dark visitor keeps today's header (frame.css), so the hero keeps its place too. */
+  @media (prefers-color-scheme: dark) {
+    .studio[data-style='professional'][data-header='blend'][data-mode='auto']
+      .studio-cover[data-cover='gradient'] {
+      padding-top: 0;
+    }
+  }
 }

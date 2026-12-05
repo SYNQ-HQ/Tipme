@@ -857,6 +857,15 @@
   .studio[data-style='clear'][data-header] .studio-cover__fade {
     height: calc((100% - var(--nav-height)) * 0.6);
   }
+
+  /* Auto over the tint: a dark visitor keeps today's header (frame.css), so the cover keeps its
+     place too. */
+  @media (prefers-color-scheme: dark) {
+    .studio[data-style='clear'][data-header='blend'][data-mode='auto']
+      .studio-cover {
+      padding-top: 0;
+    }
+  }
 }
 
 /* A single column at every width, so the foot rests at the bottom of a short page (frame.css). */

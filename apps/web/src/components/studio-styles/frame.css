@@ -906,6 +906,54 @@ html:has(
     }
   }
 
+  /* Auto over a pale hero: the page is marked `blend` (the server can't know the visitor's scheme),
+     and a dark visitor gets today's header back, exactly as the page in Dark draws it: solid in
+     the page's bg, in its words, no glass. Each style drops its hero's lift the same way. */
+  @media (prefers-color-scheme: dark) {
+    html:has(
+        .studio[data-style][data-header='blend'][data-mode='auto']:not(
+            [style*='display: none'],
+            [style*='display:none'],
+            [style*='display: none'] *,
+            [style*='display:none'] *
+          )
+      )
+      .site-header {
+      position: relative;
+      top: auto;
+      margin-bottom: 0;
+      background: var(--canvas);
+      color: var(--studio-fg);
+      animation: none;
+    }
+
+    html:has(
+        .studio[data-style][data-header='blend'][data-mode='auto']:not(
+            [style*='display: none'],
+            [style*='display:none'],
+            [style*='display: none'] *,
+            [style*='display:none'] *
+          )
+      )
+      .site-header::after {
+      display: none;
+    }
+
+    html:has(
+        .studio[data-style][data-header='blend'][data-mode='auto']:not(
+            [style*='display: none'],
+            [style*='display:none'],
+            [style*='display: none'] *,
+            [style*='display:none'] *
+          )
+      )
+      .site-header
+      .nav-shell
+      > .brand:focus-visible {
+      outline-color: var(--brand-primary);
+    }
+  }
+
   /* Reduced motion: the header switches once the hero has gone, with no fade between. */
   @media (prefers-reduced-motion: reduce) {
     html:has(

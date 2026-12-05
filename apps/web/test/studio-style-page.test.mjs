@@ -1981,7 +1981,7 @@ test('the header sits over the cover only where the page starts with a full-blee
     ['horizon', 'gradient', {}, 'blend'],
     ['horizon', 'plain', {}, 'blend'],
     ['horizon', 'gradient', {}, undefined, 'dark'],
-    ['horizon', 'gradient', {}, undefined, 'auto'],
+    ['horizon', 'gradient', {}, 'blend', 'auto'], // light visitors only (frame.css)
     ['sprint', 'yours', {}, 'over'],
     ['sprint', 'yours', art, 'over'],
     ['sprint', 'plain', {}, undefined],
@@ -1993,20 +1993,20 @@ test('the header sits over the cover only where the page starts with a full-blee
     // A pale tint at the top: the header blends into it in light (owner, 5 Dec 2026).
     ['clear', 'gradient', {}, 'blend'],
     ['clear', 'gradient', {}, undefined, 'dark'],
-    ['clear', 'gradient', {}, undefined, 'auto'],
+    ['clear', 'gradient', {}, 'blend', 'auto'], // light visitors only (frame.css)
     ['clear', 'plain', {}, undefined],
     // Creator's and Professional's light gradients are pale: the header blends (owner, 5 Dec 2026).
     ['creator', 'yours', {}, 'over'],
     ['creator', 'yours', art, 'blend'], // no photo: Creator's gradient
     ['creator', 'gradient', {}, 'blend'],
     ['creator', 'gradient', {}, undefined, 'dark'],
-    ['creator', 'gradient', {}, undefined, 'auto'],
+    ['creator', 'gradient', {}, 'blend', 'auto'], // light visitors only (frame.css)
     ['creator', 'plain', {}, undefined],
     ['professional', 'yours', {}, 'over'],
     ['professional', 'yours', art, undefined], // today's cover art in a band: any colours
     ['professional', 'gradient', {}, 'blend'],
     ['professional', 'gradient', {}, undefined, 'dark'],
-    ['professional', 'gradient', {}, undefined, 'auto'],
+    ['professional', 'gradient', {}, 'blend', 'auto'], // light visitors only (frame.css)
     ['professional', 'plain', {}, undefined],
     // Their pages start on bg: Journal's top rule, Linen's framed cover, Tiles' identity.
     ['journal', 'yours', {}, undefined],
@@ -2354,6 +2354,75 @@ test("a blended header is the page's own ink over the hero, with no scrim, and t
     rule(`${BLEND} .studio-page > :is(.studio-cover, .studio-hero)`),
     /view-timeline: --studio-hero block; view-timeline-inset: var\(--nav-height\) 0;/,
   );
+});
+
+// Auto (owner's ruling via the controller, 5 Dec 2026): the page is marked `blend`, and a dark
+// visitor gets today's header back inside `prefers-color-scheme: dark`, with no script.
+const AUTO_BLEND =
+  "html:has(.studio[data-style][data-header='blend'][data-mode='auto'])";
+/** The body of the first `@media (prefers-color-scheme: dark)` block in `flat` CSS. */
+const darkBlock = (flat) => {
+  const at = flat.indexOf('@media (prefers-color-scheme: dark) {');
+  assert.ok(at >= 0, 'a prefers-color-scheme: dark block');
+  let depth = 0;
+  for (let i = flat.indexOf('{', at); i < flat.length; i += 1) {
+    if (flat[i] === '{') depth += 1;
+    else if (flat[i] === '}' && (depth -= 1) === 0)
+      return flat.slice(at, i + 1);
+  }
+  throw new Error('unclosed @media');
+};
+
+test("on Auto a dark visitor gets today's header back: solid, no glass, no lift", () => {
+  const dark = darkBlock(flatFrame());
+  const rule = (sel) => {
+    const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const m = new RegExp(`(?:^|[{}]) ?${esc} \\{([^}]*)\\}`).exec(dark);
+    assert.ok(m, sel);
+    return m[1];
+  };
+  const head = rule(`${AUTO_BLEND} .site-header`);
+  for (const decl of [
+    'position: relative;',
+    'margin-bottom: 0;',
+    'background: var(--canvas);',
+    'color: var(--studio-fg);',
+    'animation: none;',
+  ])
+    assert.ok(head.includes(decl), `${decl} in ${head}`);
+  assert.match(rule(`${AUTO_BLEND} .site-header::after`), /display: none;/);
+  assert.match(
+    rule(`${AUTO_BLEND} .site-header .nav-shell > .brand:focus-visible`),
+    /outline-color: var\(--brand-primary\);/,
+  );
+  // Each lifted hero drops its lift for a dark visitor.
+  for (const [style, selector] of [
+    [
+      'creator',
+      ".studio[data-style='creator'][data-header='blend'][data-mode='auto'] .studio-cover[data-cover='gradient']",
+    ],
+    [
+      'professional',
+      ".studio[data-style='professional'][data-header='blend'][data-mode='auto'] .studio-cover[data-cover='gradient']",
+    ],
+    [
+      'clear',
+      ".studio[data-style='clear'][data-header='blend'][data-mode='auto'] .studio-cover",
+    ],
+    [
+      'horizon',
+      ".studio[data-style='horizon'][data-header='blend'][data-mode='auto'] .studio-hero:not([data-cover='photo'])",
+    ],
+  ]) {
+    const flat = supportsBlock(sheet(style))
+      .inside.replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\s+/g, ' ');
+    const block = darkBlock(flat);
+    const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const m = new RegExp(`(?:^|[{}]) ?${esc} \\{([^}]*)\\}`).exec(block);
+    assert.ok(m, `${style}: ${selector}`);
+    assert.match(m[1], /padding-top: 0;/, style);
+  }
 });
 
 test('a blended header has the hero under it: each pale hero runs up under the header', () => {
@@ -2722,14 +2791,15 @@ test("Creator's cover box is Stage's", () => {
   );
 });
 
-test('Creator lays the header over a photo cover, and blends it into its light gradient', () => {
+test('Creator lays the header over a photo cover, and blends it into its light or auto gradient', () => {
   for (const mode of ['light', 'dark', 'auto'])
     assert.equal(studioHeader('creator', 'photo', mode), 'over', mode);
   // No photo (art) draws Creator's gradient too.
   for (const kind of ['art', 'gradient']) {
-    assert.equal(studioHeader('creator', kind, 'light'), 'blend', kind);
-    for (const mode of ['dark', 'auto'])
-      assert.equal(studioHeader('creator', kind, mode), undefined, kind);
+    // Auto blends for a light visitor only: frame.css gives a dark one today's header.
+    for (const mode of ['light', 'auto'])
+      assert.equal(studioHeader('creator', kind, mode), 'blend', kind);
+    assert.equal(studioHeader('creator', kind, 'dark'), undefined, kind);
   }
   for (const mode of ['light', 'dark', 'auto'])
     assert.equal(studioHeader('creator', 'plain', mode), undefined, mode);
@@ -3136,12 +3206,12 @@ test("Professional's cover box: 564 on a phone, 516 from 1024 px", () => {
   );
 });
 
-test('Professional lays the header over a photo cover, and blends it into its light gradient', () => {
+test('Professional lays the header over a photo cover, and blends it into its light or auto gradient', () => {
   for (const mode of ['light', 'dark', 'auto'])
     assert.equal(studioHeader('professional', 'photo', mode), 'over', mode);
-  assert.equal(studioHeader('professional', 'gradient', 'light'), 'blend');
-  for (const mode of ['dark', 'auto'])
-    assert.equal(studioHeader('professional', 'gradient', mode), undefined);
+  for (const mode of ['light', 'auto'])
+    assert.equal(studioHeader('professional', 'gradient', mode), 'blend');
+  assert.equal(studioHeader('professional', 'gradient', 'dark'), undefined);
   // Its art is today's cover art in a band, in any colours: the header stays solid above it.
   for (const kind of ['art', 'plain'])
     for (const mode of ['light', 'dark', 'auto'])
