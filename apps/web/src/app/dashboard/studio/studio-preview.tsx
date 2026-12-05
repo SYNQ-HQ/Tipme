@@ -7,6 +7,7 @@ import type {
   PublicProfile,
   StudioDocument,
   StudioImage,
+  StudioStyleId,
 } from '@tipme/contracts';
 import { usePaymentMode } from '@/components/payment-mode-context';
 import { apiUrl } from '@/lib/session-client';
@@ -24,6 +25,8 @@ import {
 } from '../../studio-preview/preview-message';
 
 export type PreviewDevice = 'phone' | 'desktop';
+
+const NO_SHEETS: readonly StudioStyleId[] = [];
 
 /** The page sizes the preview draws (CSS px), before it is scaled into its frame. */
 export const PREVIEW_PAGE: Record<PreviewDevice, { w: number; h: number }> = {
@@ -51,6 +54,7 @@ export function StudioPreview({
   spots = [],
   go = null,
   onShown,
+  preload = NO_SHEETS,
 }: {
   draft: StudioDocument;
   images: StudioImage[];
@@ -61,6 +65,8 @@ export function StudioPreview({
   go?: { spot: PreviewSpot; round: number } | null;
   /** The frame's answer to "Show me": shown, shown by its block, or not on the page. */
   onShown?(spot: PreviewSpot, found: SpotFound): void;
+  /** Style sheets the frame loads ahead of use (the Templates section's two, templates §13). */
+  preload?: readonly StudioStyleId[];
 }) {
   const paymentMode = usePaymentMode();
   const iframe = useRef<HTMLIFrameElement>(null);
@@ -105,8 +111,9 @@ export function StudioPreview({
       ),
       photoAccent,
       paymentMode,
+      ...(preload.length ? { preload: [...preload] } : {}),
     };
-  }, [draft, images, profile, photoAccent, paymentMode]);
+  }, [draft, images, profile, photoAccent, paymentMode, preload]);
 
   // The frame says when it is ready; every change after that is posted as it happens.
   const latest = useRef(payload);

@@ -7,17 +7,25 @@
  * runs in Node (test/studio-starter.test.mjs).
  *
  * Every kind here is one `newBlock` makes empty, the strict write schema accepts empty, and
- * `empty-block` lists until it is filled: text, gallery, quote and services. No video (its link
- * can't be empty) and no photo (it needs an image), so the starter adds no photo and no video.
+ * `empty-block` lists until it is filled: text, gallery, quote, services and (a template's) events.
+ * No video (its link can't be empty) and no photo (it needs an image), so the starter adds neither.
+ * A template on its own style offers its own starter instead (templates design §9.2).
  */
-import type { StudioDocument } from '@tipme/contracts';
+import {
+  STUDIO_TEMPLATES,
+  TEMPLATE_COPY,
+  starterHints as templateStarterHints,
+  type StudioDocument,
+  type StudioTemplate,
+} from '@tipme/contracts';
 import { newBlock } from './blocks-model.ts';
+import { TEMPLATE_UI } from './template-model.ts';
 
 export type StarterStyle = 'creator' | 'professional';
 
 type Part =
-  | { kind: 'heading'; hint: string }
-  | { kind: 'paragraph' | 'gallery' | 'quote' | 'services' };
+  | { kind: 'heading'; hint?: string }
+  | { kind: 'paragraph' | 'gallery' | 'quote' | 'services' | 'events' };
 
 /** Each style's starter, in order (§7.6). */
 const STARTERS: Record<StarterStyle, readonly Part[]> = {
@@ -51,11 +59,74 @@ export const starterSize = (style: StarterStyle) => STARTERS[style].length;
 /** Every hint, Creator's then Professional's (for the copy test). */
 export const starterHintList = (): string[] =>
   (['creator', 'professional'] as const).flatMap((style) =>
-    STARTERS[style].flatMap((p) => (p.kind === 'heading' ? [p.hint] : [])),
+    STARTERS[style].flatMap((p) =>
+      p.kind === 'heading' && p.hint ? [p.hint] : [],
+    ),
   );
 
 const isStarterStyle = (style: string): style is StarterStyle =>
   style === 'creator' || style === 'professional';
+
+/**
+ * The template whose starter the page gets (templates design §9.2; plan Task 7): the page's
+ * template while the page is in that template's style, else none (the style's own starter).
+ */
+function shownTemplate(doc: StudioDocument): StudioTemplate | null {
+  const template = doc.template ? STUDIO_TEMPLATES[doc.template] : undefined;
+  return template && template.style === doc.style ? template : null;
+}
+
+/** A template's starter as parts, its hint ids as the words the editor shows (ruling P-7). */
+const templateParts = (template: StudioTemplate): Part[] =>
+  template.starter.map((part): Part => {
+    if (part.kind === 'text' && part.variant === 'heading')
+      return {
+        kind: 'heading',
+        ...(part.hint ? { hint: TEMPLATE_COPY.hint[part.hint] } : {}),
+      };
+    if (part.kind === 'text') return { kind: 'paragraph' };
+    return { kind: part.kind };
+  });
+
+const partsFor = (doc: StudioDocument & { style: StarterStyle }) => {
+  const template = shownTemplate(doc);
+  return template ? templateParts(template) : STARTERS[doc.style];
+};
+
+/**
+ * The offer's title and block count: "Add the Musician blocks" with a template on its own style,
+ * else "Start with this layout" and the style's starter (ruling P-7).
+ */
+export function starterOffer(doc: StudioDocument): {
+  title: string;
+  count: number;
+} {
+  const template = shownTemplate(doc);
+  if (template)
+    return {
+      title: TEMPLATE_UI.starter(TEMPLATE_COPY.name[template.id]),
+      count: template.starter.length,
+    };
+  return {
+    title: STARTER_TITLE,
+    count: isStarterStyle(doc.style) ? starterSize(doc.style) : 0,
+  };
+}
+
+/**
+ * §9.2 "Hints after a reload": hints are never stored, so the editor derives the template's hints
+ * from the blocks (contracts `starterHints`), as the words it shows, keyed by block id.
+ */
+export function derivedStarterHints(
+  doc: StudioDocument,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(templateStarterHints(doc)).map(([id, hint]) => [
+      id,
+      TEMPLATE_COPY.hint[hint],
+    ]),
+  );
+}
 
 /** The offer shows only on Creator or Professional, with no blocks yet, on Pro (§7.6). */
 export function starterOffered(
@@ -66,8 +137,8 @@ export function starterOffered(
 }
 
 /**
- * The draft with the style's starter blocks appended, and the hints keyed by the new headings'
- * ids; null unless the offer shows, so a second press (which sees the first one's blocks) adds
+ * The draft with the starter blocks appended (the shown template's, else the style's), and the
+ * hints keyed by the new headings' ids; null unless the offer shows, so a second press (which sees the first one's blocks) adds
  * nothing. `newId` is told every id taken so far, the page's and the starter's.
  */
 export function withStarter(
@@ -78,12 +149,12 @@ export function withStarter(
   if (!starterOffered(doc, plan)) return null;
   const taken = new Set(doc.blocks.map((b) => b.id));
   const hints: Record<string, string> = {};
-  const blocks = STARTERS[doc.style].map((part) => {
+  const blocks = partsFor(doc).map((part) => {
     const id = newId(taken);
     taken.add(id);
     switch (part.kind) {
       case 'heading':
-        hints[id] = part.hint;
+        if (part.hint) hints[id] = part.hint;
         return {
           id,
           kind: 'text' as const,

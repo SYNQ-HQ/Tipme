@@ -1,0 +1,1270 @@
+/*
+ * The style and template cards' shared drawings (ruling P-5): the PRO pill and every style's
+ * miniature. Imported by style-cards.tsx and template-cards.tsx, so any route that shows the cards
+ * (Page Studio, and the welcome flow's template picker) loads it with them.
+ */
+
+/* The black PRO pill with its gold sparkle (and Classic's DEFAULT). */
+.pst-pro {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #141210;
+  color: #ffffff;
+  font: 750 10px / 1 var(--font-interface);
+  letter-spacing: 0.04em;
+}
+
+.pst-pro[data-large] {
+  height: 20px;
+  padding: 0 7px;
+  font-size: 11px;
+}
+
+/* The PRO pill's place on a card's drawing, and the chosen card's check (style and template cards). */
+.pst-card__badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+}
+
+.pst-card__check {
+  display: flex;
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--brand-primary);
+  box-shadow: 0 0 0 2px #ffffff;
+  color: #ffffff;
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * The cards' miniatures (canvas "Choosing a style"): 120 × 200, drawn at 104 wide. Decorative.
+ * Each card sets --m-acc (the accent's fill), --m-acc-label and --m-acc-text for its natural mode.
+ */
+.pst-mini {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  width: 120px;
+  height: 200px;
+  zoom: 0.8667;
+  -webkit-font-smoothing: antialiased;
+  /* A miniature is a picture of the style's own colours: forced colours leave it as drawn (as they
+   * do an image), so its tiny name never becomes system text on a half-repainted ground. */
+  forced-color-adjust: none;
+}
+
+.pst-mini > *,
+.pst-mini span {
+  display: block;
+  box-sizing: border-box;
+}
+
+.pst-mini__name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: clip;
+}
+
+.pst-mini__name[data-inter] {
+  font-family: var(--font-inter), sans-serif !important;
+  font-weight: 700 !important;
+}
+
+.pst-mini__bar {
+  height: 3px;
+  margin-top: 3px;
+  border-radius: 2px;
+  opacity: 0.5;
+}
+
+.pst-mini__avatar {
+  flex: none;
+  overflow: hidden;
+  border-radius: 999px;
+  background: radial-gradient(
+    90% 90% at 34% 24%,
+    #f8cb94 0%,
+    #d9794b 42%,
+    #6e2a2a 100%
+  );
+}
+
+.pst-mini__chips {
+  display: grid !important;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+}
+
+.pst-mini__button {
+  background: var(--m-acc);
+}
+
+/* The canvas's cover stand-ins: warm night, cool night, dusk, linen, sunset. */
+.pst-mini[data-mini='classic'] .pst-mini__cover,
+.pst-mini[data-mini='clear'] .pst-mini__cover,
+.pst-mini[data-mini='stage'] .pst-mini__cover,
+.pst-mini[data-mini='creator'] .pst-mini__cover,
+.pst-mini[data-mini='professional'] .pst-mini__cover {
+  background:
+    radial-gradient(
+      36% 60% at 70% 30%,
+      rgb(255 198 130 / 95%) 0%,
+      rgb(240 130 70 / 55%) 34%,
+      rgb(240 130 70 / 0%) 70%
+    ),
+    radial-gradient(
+      34% 55% at 22% 78%,
+      rgb(200 52 46 / 85%) 0%,
+      rgb(200 52 46 / 0%) 70%
+    ),
+    radial-gradient(
+      40% 40% at 50% -6%,
+      rgb(130 170 255 / 45%) 0%,
+      rgb(130 170 255 / 0%) 70%
+    ),
+    linear-gradient(165deg, #2b1d47 0%, #170f25 58%, #0c0912 100%);
+}
+
+/* Classic */
+.pst-mini[data-mini='classic'] {
+  background: #f3f2ee;
+}
+
+.pst-mini[data-mini='classic'] .pst-mini__top {
+  display: flex;
+  gap: 1px;
+  align-items: center;
+  height: 12px;
+  padding: 0 7px;
+}
+
+.pst-mini[data-mini='classic'] .pst-mini__top span {
+  height: 4px;
+  border-radius: 2px;
+}
+
+.pst-mini[data-mini='classic'] .pst-mini__top span:first-child {
+  width: 16px;
+  background: #000000;
+}
+
+.pst-mini[data-mini='classic'] .pst-mini__top span:last-child {
+  width: 9px;
+  background: var(--m-acc);
+}
+
+.pst-mini[data-mini='classic'] .pst-mini__cover {
+  height: 42px;
+}
+
+.pst-mini[data-mini='classic'] .pst-mini__id {
+  position: relative;
+  margin-top: -13px;
+  padding: 0 7px;
+}
+
+.pst-mini[data-mini='classic'] .pst-mini__avatar {
+  width: 28px;
+  height: 28px;
+  box-shadow: 0 0 0 2px #f3f2ee;
+}
+
+.pst-mini[data-mini='classic'] .pst-mini__name {
+  margin-top: 4px;
+  color: #000000;
+  font:
+    400 12px / 13px var(--font-dm-serif),
+    Georgia,
+    serif;
+  letter-spacing: -0.01em;
+}
+
+.pst-mini[data-mini='classic'] .pst-mini__bar {
+  margin-top: 4px;
+  background: #5d5a54;
+  opacity: 0.45;
+}
+
+.pst-mini[data-mini='classic'] .pst-mini__links {
+  display: flex;
+  gap: 3px;
+  margin-top: 5px;
+}
+
+.pst-mini[data-mini='classic'] .pst-mini__links span {
+  width: 20px;
+  height: 7px;
+  border-radius: 2px;
+  background: #eeede8;
+  box-shadow: inset 0 0 0 0.5px rgb(20 18 16 / 25%);
+}
+
+.pst-mini[data-mini='classic'] .pst-mini__card {
+  margin: 7px 6px 0;
+  padding: 6px;
+  border-radius: 8px;
+  background: #fffefa;
+  box-shadow:
+    0 0 0 0.5px rgb(20 18 16 / 12%),
+    0 8px 14px -8px rgb(20 18 16 / 35%);
+}
+
+.pst-mini[data-mini='classic'] .pst-mini__title {
+  width: 34px;
+  height: 5px;
+  border-radius: 2px;
+  background: #000000;
+}
+
+.pst-mini[data-mini='classic'] .pst-mini__chips {
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 5px;
+}
+
+.pst-mini[data-mini='classic'] .pst-mini__chips span {
+  height: 12px;
+  border-radius: 3px;
+  background: #fffefa;
+  box-shadow: inset 0 0 0 0.5px rgb(20 18 16 / 30%);
+}
+
+.pst-mini[data-mini='classic'] .pst-mini__chips span:first-child {
+  background: var(--m-acc);
+  box-shadow: none;
+}
+
+.pst-mini[data-mini='classic'] .pst-mini__chips span[data-on] {
+  background: #fffefa;
+  box-shadow: inset 0 0 0 0.5px rgb(20 18 16 / 30%);
+}
+
+.pst-mini[data-mini='classic'] .pst-mini__field {
+  height: 10px;
+  margin-top: 4px;
+  border-radius: 3px;
+  background: #eeede8;
+}
+
+.pst-mini[data-mini='classic'] .pst-mini__button {
+  height: 12px;
+  margin-top: 4px;
+  border-radius: 3px;
+  background: #000000;
+}
+
+/* Clear */
+.pst-mini[data-mini='clear'] {
+  background: #f5f5f7;
+}
+
+.pst-mini[data-mini='clear'] .pst-mini__cover {
+  position: relative;
+  height: 52px;
+}
+
+.pst-mini[data-mini='clear'] .pst-mini__cover::after,
+.pst-mini[data-mini='stage'] .pst-mini__cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 30%, #f5f5f7);
+}
+
+.pst-mini[data-mini='clear'] .pst-mini__id {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  align-items: center;
+  margin-top: -14px;
+}
+
+.pst-mini[data-mini='clear'] .pst-mini__avatar {
+  width: 26px;
+  height: 26px;
+  box-shadow: 0 0 0 2px #f5f5f7;
+}
+
+.pst-mini[data-mini='clear'] .pst-mini__name {
+  max-width: 108px;
+  margin-top: 4px;
+  color: #1d1d1f;
+  font:
+    700 10px / 12px var(--font-inter),
+    sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.pst-mini[data-mini='clear'] .pst-mini__bar {
+  background: #6e6e73;
+}
+
+.pst-mini[data-mini='clear'] .pst-mini__track {
+  display: flex;
+  height: 11px;
+  margin: 7px 10px 0;
+  padding: 2px;
+  border-radius: 9px;
+  background: #e8e8ed;
+}
+
+.pst-mini[data-mini='clear'] .pst-mini__track span {
+  width: 25%;
+  margin-left: 25%;
+  border-radius: 9px;
+  background: #ffffff;
+}
+
+.pst-mini[data-mini='clear'] .pst-mini__button {
+  height: 13px;
+  margin: 5px 10px 0;
+  border-radius: 9px;
+}
+
+.pst-mini[data-mini='clear'] .pst-mini__card {
+  height: 46px;
+  margin: 8px 10px 0;
+  border-radius: 5px;
+  background: #ffffff;
+}
+
+/* Journal */
+.pst-mini[data-mini='journal'] {
+  background: #ffffff;
+}
+
+.pst-mini[data-mini='journal'] .pst-mini__pad {
+  padding: 14px 10px 0;
+}
+
+.pst-mini[data-mini='journal'] .pst-mini__mast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #1c1b1a;
+}
+
+.pst-mini[data-mini='journal'] .pst-mini__mast .pst-mini__bar {
+  width: 40px;
+  height: 2px;
+  margin: 0;
+  background: #686460;
+}
+
+.pst-mini[data-mini='journal'] .pst-mini__avatar {
+  width: 12px;
+  height: 12px;
+}
+
+.pst-mini[data-mini='journal'] .pst-mini__name {
+  margin-top: 7px;
+  color: #1c1b1a;
+  font:
+    600 15px / 16px 'Studio Card Source Serif 4',
+    Georgia,
+    serif;
+  letter-spacing: -0.02em;
+}
+
+.pst-mini[data-mini='journal'] .pst-mini__pad > .pst-mini__bar {
+  background: #1c1b1a;
+}
+
+.pst-mini[data-mini='journal'] .pst-mini__pad > .pst-mini__bar:nth-of-type(1) {
+  margin-top: 6px;
+}
+
+.pst-mini[data-mini='journal'] .pst-mini__chips {
+  margin-top: 8px;
+}
+
+.pst-mini[data-mini='journal'] .pst-mini__chips span {
+  height: 10px;
+  border: 1px solid #e4e1dc;
+  border-radius: 2px;
+}
+
+.pst-mini[data-mini='journal'] .pst-mini__chips span[data-on] {
+  border-color: var(--m-acc);
+}
+
+.pst-mini[data-mini='journal'] .pst-mini__button {
+  height: 13px;
+  margin-top: 4px;
+  border-radius: 2px;
+}
+
+.pst-mini[data-mini='journal'] .pst-mini__quote {
+  margin-top: 9px;
+  overflow: hidden;
+  color: #1c1b1a;
+  font:
+    italic 400 9px / 11px 'Studio Card Source Serif 4',
+    Georgia,
+    serif;
+  white-space: nowrap;
+}
+
+.pst-mini[data-mini='journal'] .pst-mini__rule {
+  width: 100px;
+  height: 1px;
+  margin-top: 8px;
+  background: #e4e1dc;
+}
+
+/* Stage */
+.pst-mini[data-mini='stage'] {
+  background: #0f0f12;
+}
+
+.pst-mini[data-mini='stage'] .pst-mini__cover {
+  position: relative;
+  height: 112px;
+}
+
+.pst-mini[data-mini='stage'] .pst-mini__cover::after {
+  background: linear-gradient(transparent 30%, #0f0f12);
+}
+
+.pst-mini[data-mini='stage'] .pst-mini__name {
+  position: absolute;
+  z-index: 1;
+  right: 8px;
+  bottom: 6px;
+  left: 8px;
+  color: #ffffff;
+  font:
+    800 15px / 14px var(--font-inter),
+    sans-serif;
+  letter-spacing: -0.04em;
+  white-space: normal;
+}
+
+.pst-mini[data-mini='stage'] .pst-mini__pad {
+  padding: 6px 8px 0;
+}
+
+.pst-mini[data-mini='stage'] .pst-mini__chips span {
+  height: 11px;
+  border-radius: 9px;
+  background: #1a1a1f;
+}
+
+.pst-mini[data-mini='stage'] .pst-mini__chips span[data-on] {
+  box-shadow: inset 0 0 0 1px var(--m-acc-text);
+}
+
+.pst-mini[data-mini='stage'] .pst-mini__button {
+  height: 13px;
+  margin-top: 4px;
+  border-radius: 9px;
+}
+
+.pst-mini[data-mini='stage'] .pst-mini__card {
+  height: 16px;
+  margin-top: 3px;
+  border-radius: 4px;
+  background: #1a1a1f;
+}
+
+.pst-mini[data-mini='stage'] .pst-mini__button + .pst-mini__card {
+  margin-top: 7px;
+}
+
+/* Signboard */
+.pst-mini[data-mini='signboard'] {
+  background: #faf8f3;
+}
+
+.pst-mini[data-mini='signboard'] .pst-mini__band {
+  padding: 22px 8px 18px;
+  border-bottom: 1.5px solid #17150f;
+  background: var(--m-acc);
+}
+
+.pst-mini[data-mini='signboard'] .pst-mini__name {
+  color: var(--m-acc-label);
+  font:
+    700 10px / 12px 'Studio Card Unbounded',
+    sans-serif;
+}
+
+.pst-mini[data-mini='signboard'] .pst-mini__pad {
+  margin-top: -10px;
+  padding: 0 8px;
+}
+
+.pst-mini[data-mini='signboard'] .pst-mini__avatar {
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid #17150f;
+  border-radius: 5px;
+}
+
+.pst-mini[data-mini='signboard'] .pst-mini__bar {
+  background: #17150f;
+}
+
+.pst-mini[data-mini='signboard'] .pst-mini__chips {
+  margin-top: 7px;
+}
+
+.pst-mini[data-mini='signboard'] .pst-mini__chips span {
+  height: 11px;
+  border: 1.5px solid #17150f;
+  border-radius: 3px;
+  background: #ffffff;
+}
+
+.pst-mini[data-mini='signboard'] .pst-mini__chips span[data-on] {
+  background: #17150f;
+}
+
+.pst-mini[data-mini='signboard'] .pst-mini__button {
+  height: 13px;
+  margin-top: 5px;
+  border: 1.5px solid #17150f;
+  border-radius: 3px;
+  box-shadow: 2px 2px 0 #17150f;
+}
+
+.pst-mini[data-mini='signboard'] .pst-mini__card {
+  height: 13px;
+  margin-top: 3px;
+  border: 1.5px solid #17150f;
+  border-radius: 3px;
+}
+
+.pst-mini[data-mini='signboard'] .pst-mini__button + .pst-mini__card {
+  margin-top: 8px;
+}
+
+/* Sprint */
+.pst-mini[data-mini='sprint'] {
+  background: #ffffff;
+}
+
+.pst-mini[data-mini='sprint'] .pst-mini__cover {
+  height: 84px;
+  background:
+    radial-gradient(
+      80% 60% at 68% 28%,
+      #b8d4ff 0%,
+      #4e74d6 36%,
+      #1e2a6b 70%,
+      rgb(13 18 48 / 0%) 100%
+    ),
+    linear-gradient(190deg, #1b2559 0%, #0b1029 100%);
+}
+
+.pst-mini[data-mini='sprint'] .pst-mini__pad {
+  padding: 0 8px;
+}
+
+.pst-mini[data-mini='sprint'] .pst-mini__name {
+  margin-top: 6px;
+  color: #111111;
+  font:
+    400 19px / 24px 'Studio Card Anton',
+    Impact,
+    sans-serif;
+  text-transform: uppercase;
+}
+
+.pst-mini[data-mini='sprint'] .pst-mini__chips {
+  margin-top: 5px;
+}
+
+.pst-mini[data-mini='sprint'] .pst-mini__chips span {
+  height: 11px;
+  border: 1px solid #e2e2e2;
+  border-radius: 9px;
+}
+
+.pst-mini[data-mini='sprint'] .pst-mini__chips span[data-on] {
+  border-color: var(--m-acc);
+  background: var(--m-acc);
+}
+
+.pst-mini[data-mini='sprint'] .pst-mini__button {
+  height: 13px;
+  margin-top: 4px;
+  border-radius: 9px;
+}
+
+.pst-mini[data-mini='sprint'] .pst-mini__row {
+  margin-top: 5px;
+  padding-top: 4px;
+  border-top: 1px solid #e2e2e2;
+}
+
+.pst-mini[data-mini='sprint'] .pst-mini__row .pst-mini__bar {
+  margin: 0;
+  background: #111111;
+}
+
+/* Tiles */
+.pst-mini[data-mini='tiles'] {
+  background: #eeeef1;
+}
+
+.pst-mini[data-mini='tiles'] .pst-mini__pad {
+  padding: 14px 8px 0;
+}
+
+.pst-mini[data-mini='tiles'] .pst-mini__head {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.pst-mini[data-mini='tiles'] .pst-mini__avatar {
+  width: 20px;
+  height: 20px;
+}
+
+.pst-mini[data-mini='tiles'] .pst-mini__name {
+  min-width: 0;
+  color: #1d1d1f;
+  font:
+    700 9px / 10px var(--font-inter),
+    sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.pst-mini[data-mini='tiles'] .pst-mini__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-top: 7px;
+}
+
+.pst-mini[data-mini='tiles'] .pst-mini__tip {
+  display: flex;
+  grid-column: span 2;
+  flex-direction: column;
+  gap: 3px;
+  justify-content: flex-end;
+  height: 38px;
+  padding: 5px;
+  border-radius: 8px;
+  background: var(--m-acc);
+}
+
+.pst-mini[data-mini='tiles'] .pst-mini__chips {
+  gap: 2px;
+}
+
+.pst-mini[data-mini='tiles'] .pst-mini__chips span {
+  height: 7px;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--m-acc-label) 53%, transparent);
+}
+
+.pst-mini[data-mini='tiles'] .pst-mini__chips span[data-on] {
+  background: var(--m-acc-label);
+}
+
+.pst-mini[data-mini='tiles'] .pst-mini__button {
+  height: 9px;
+  border-radius: 9px;
+  background: var(--m-acc-label);
+}
+
+.pst-mini[data-mini='tiles'] .pst-mini__tile {
+  height: 34px;
+  padding: 5px;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.pst-mini[data-mini='tiles'] .pst-mini__tile span {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--m-acc-text);
+  border-radius: 9px;
+}
+
+.pst-mini[data-mini='tiles'] .pst-mini__photo {
+  grid-column: span 2;
+  height: 34px;
+  border-radius: 8px;
+  background:
+    radial-gradient(
+      70% 55% at 32% 26%,
+      #ffd69a 0%,
+      #e8743b 38%,
+      rgb(122 36 51 / 90%) 72%,
+      rgb(43 15 30 / 0%) 100%
+    ),
+    linear-gradient(170deg, #5a1f2c 0%, #2b0f1e 100%);
+}
+
+/* Linen */
+.pst-mini[data-mini='linen'] {
+  background: #f6f1e8;
+}
+
+.pst-mini[data-mini='linen'] .pst-mini__frame {
+  margin: 6px 6px 0;
+  padding: 2px;
+  border: 1px solid #e3d9c8;
+  border-radius: 7px;
+  background: #fffdf8;
+}
+
+.pst-mini[data-mini='linen'] .pst-mini__cover {
+  height: 52px;
+  border-radius: 5px;
+  background:
+    radial-gradient(
+      50% 70% at 78% 18%,
+      rgb(255 236 200 / 90%) 0%,
+      rgb(255 236 200 / 0%) 70%
+    ),
+    radial-gradient(
+      60% 60% at 10% 100%,
+      rgb(120 70 40 / 45%) 0%,
+      rgb(120 70 40 / 0%) 70%
+    ),
+    linear-gradient(160deg, #e9cfae 0%, #d3a57e 45%, #9e6a4a 100%);
+}
+
+.pst-mini[data-mini='linen'] .pst-mini__pad {
+  padding: 0 9px;
+}
+
+.pst-mini[data-mini='linen'] .pst-mini__name {
+  margin-top: 7px;
+  color: #2b2520;
+  font:
+    400 14px / 15px 'Studio Card Linen Serif',
+    Georgia,
+    serif;
+}
+
+.pst-mini[data-mini='linen'] .pst-mini__bar {
+  background: #2b2520;
+}
+
+.pst-mini[data-mini='linen'] .pst-mini__card {
+  margin-top: 6px;
+  padding: 5px;
+  border: 1px solid #e3d9c8;
+  border-radius: 7px;
+  background: #fffdf8;
+}
+
+.pst-mini[data-mini='linen'] .pst-mini__chips {
+  gap: 2px;
+}
+
+.pst-mini[data-mini='linen'] .pst-mini__chips span {
+  height: 9px;
+  border: 1px solid #e3d9c8;
+  border-radius: 3px;
+}
+
+.pst-mini[data-mini='linen'] .pst-mini__chips span[data-on] {
+  border-color: var(--m-acc);
+}
+
+.pst-mini[data-mini='linen'] .pst-mini__button {
+  height: 11px;
+  margin-top: 3px;
+  border-radius: 4px;
+}
+
+.pst-mini[data-mini='linen'] .pst-mini__pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  margin-top: 5px;
+}
+
+.pst-mini[data-mini='linen'] .pst-mini__pair span {
+  height: 12px;
+  border: 1px solid #e3d9c8;
+  border-radius: 4px;
+  background: #fffdf8;
+}
+
+/* Horizon */
+.pst-mini[data-mini='horizon'] {
+  background: #ffffff;
+}
+
+.pst-mini[data-mini='horizon'] .pst-mini__cover {
+  position: relative;
+  height: 142px;
+  background:
+    radial-gradient(
+      30% 14% at 56% 58%,
+      rgb(255 214 150) 0%,
+      rgb(255 150 90 / 75%) 30%,
+      rgb(255 120 80 / 0%) 75%
+    ),
+    radial-gradient(
+      70% 30% at 50% 60%,
+      rgb(236 110 90 / 65%) 0%,
+      rgb(236 110 90 / 0%) 70%
+    ),
+    linear-gradient(
+      180deg,
+      #1a2348 0%,
+      #3b3770 26%,
+      #8c5b86 46%,
+      #e3906f 57.5%,
+      #5a3c55 59%,
+      #4a3452 68%,
+      #34284a 84%,
+      #261f3a 100%
+    );
+}
+
+.pst-mini[data-mini='horizon'] .pst-mini__cover::before {
+  content: '';
+  position: absolute;
+  inset: 40% 0 0;
+  background: linear-gradient(transparent, rgb(0 0 0 / 66%));
+}
+
+.pst-mini[data-mini='horizon'] .pst-mini__over {
+  position: absolute;
+  right: 8px;
+  bottom: 7px;
+  left: 8px;
+  text-align: center;
+}
+
+.pst-mini[data-mini='horizon'] .pst-mini__name {
+  color: #ffffff;
+  font:
+    500 10px / 12px var(--font-inter),
+    sans-serif;
+}
+
+.pst-mini[data-mini='horizon'] .pst-mini__over .pst-mini__button {
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 1px;
+}
+
+.pst-mini[data-mini='horizon'] .pst-mini__glass {
+  height: 10px;
+  margin-top: 3px;
+  border-radius: 1px;
+  background: rgb(40 40 44 / 60%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 20%);
+}
+
+.pst-mini[data-mini='horizon'] .pst-mini__pad {
+  padding: 6px 8px 0;
+}
+
+.pst-mini[data-mini='horizon'] .pst-mini__chips span {
+  height: 10px;
+  border: 1px solid #e2e2e2;
+  border-radius: 1px;
+}
+
+.pst-mini[data-mini='horizon'] .pst-mini__chips span[data-on] {
+  border: 0;
+  box-shadow: inset 0 0 0 1.5px var(--m-acc-text);
+}
+
+.pst-mini[data-mini='horizon'] .pst-mini__card {
+  height: 12px;
+  margin-top: 4px;
+  border-radius: 9px;
+  background: #f4f4f4;
+}
+
+/* Creator: its dark neutrals (bg #0E0B16, card #1A1626, el2 #262033), r14 on the card. */
+.pst-mini[data-mini='creator'] {
+  background: #0e0b16;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__cover {
+  position: relative;
+  height: 76px;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 45%, #0e0b16);
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__pad {
+  position: relative;
+  padding: 0 8px;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__avatar {
+  width: 30px;
+  height: 30px;
+  margin-top: -15px;
+  box-shadow: 0 0 0 2px #0e0b16;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__name {
+  margin-top: 4px;
+  color: #f5f3fa;
+  font:
+    800 11px / 13px var(--font-inter),
+    sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__bar {
+  background: #aba5ba;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__icons,
+.pst-mini[data-mini='professional'] .pst-mini__icons {
+  display: flex !important;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__icons span,
+.pst-mini[data-mini='professional'] .pst-mini__icons span {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__icons span {
+  background: #262033;
+  box-shadow: inset 0 0 0 1px #3a3350;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__deep {
+  display: grid !important;
+  align-content: center;
+  justify-items: center;
+  gap: 3px;
+  height: 26px;
+  margin-top: 7px;
+  border-radius: 8px;
+  background: var(--m-deep, var(--m-acc));
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__line {
+  width: 46px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--m-deep-label, var(--m-acc-label));
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__line + .pst-mini__line {
+  width: 62px;
+  height: 2px;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__row {
+  height: 13px;
+  margin-top: 4px;
+  border-radius: 5px;
+  background: #1a1626;
+}
+
+.pst-mini[data-mini='creator'] .pst-mini__deep + .pst-mini__row {
+  margin-top: 6px;
+}
+
+/* Professional: the light neutrals (bg #F2EFEA, the rising card #FAF8F4, rows #FFFFFF). */
+.pst-mini[data-mini='professional'] {
+  background: #f2efea;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__cover {
+  height: 64px;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__rise {
+  position: relative;
+  margin: -16px 6px 0;
+  padding: 0 7px 8px;
+  border-radius: 10px;
+  background: #faf8f4;
+  box-shadow: 0 4px 10px -6px rgb(22 21 26 / 30%);
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__avatar {
+  width: 26px;
+  height: 26px;
+  margin: -13px auto 0;
+  box-shadow: 0 0 0 2px #faf8f4;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__name {
+  margin-top: 4px;
+  color: #16151a;
+  font:
+    700 10px / 12px var(--font-inter),
+    sans-serif;
+  text-align: center;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__bar {
+  margin-right: auto;
+  margin-left: auto;
+  background: #5e5b63;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__icons {
+  justify-content: center;
+  margin-top: 5px;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__icons span {
+  border: 1px solid #e4dfd6;
+  background: #ffffff;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__row {
+  height: 12px;
+  margin-top: 4px;
+  border: 1px solid #e4dfd6;
+  border-radius: 5px;
+  background: #ffffff;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__icons + .pst-mini__row {
+  margin-top: 7px;
+}
+
+.pst-mini[data-mini='professional'] .pst-mini__pill {
+  height: 13px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: var(--m-acc);
+}
+
+/* A template's own mode where it differs from the style's natural one (templates design §9.1):
+ * Creator in light ("Personal and lifestyle") and Professional in dark, from the registry's
+ * neutrals (contracts studio-styles.ts). */
+.pst-mini[data-mini='creator'][data-mode='light'] {
+  background: #f7f5fc;
+}
+
+.pst-mini[data-mini='creator'][data-mode='light'] .pst-mini__cover::after {
+  background: linear-gradient(transparent 45%, #f7f5fc);
+}
+
+.pst-mini[data-mini='creator'][data-mode='light'] .pst-mini__avatar {
+  box-shadow: 0 0 0 2px #f7f5fc;
+}
+
+.pst-mini[data-mini='creator'][data-mode='light'] .pst-mini__name {
+  color: #17131f;
+}
+
+.pst-mini[data-mini='creator'][data-mode='light'] .pst-mini__bar {
+  background: #5f5970;
+}
+
+.pst-mini[data-mini='creator'][data-mode='light'] .pst-mini__icons span {
+  background: #eeeaf6;
+  box-shadow: inset 0 0 0 1px #e2ddec;
+}
+
+.pst-mini[data-mini='creator'][data-mode='light'] .pst-mini__row {
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px #e2ddec;
+}
+
+.pst-mini[data-mini='professional'][data-mode='dark'] {
+  background: #0f0f11;
+}
+
+.pst-mini[data-mini='professional'][data-mode='dark'] .pst-mini__rise {
+  background: #18181b;
+}
+
+.pst-mini[data-mini='professional'][data-mode='dark'] .pst-mini__avatar {
+  box-shadow: 0 0 0 2px #18181b;
+}
+
+.pst-mini[data-mini='professional'][data-mode='dark'] .pst-mini__name {
+  color: #f4f4f6;
+}
+
+.pst-mini[data-mini='professional'][data-mode='dark'] .pst-mini__bar {
+  background: #a6a6ae;
+}
+
+.pst-mini[data-mini='professional'][data-mode='dark']
+  :is(.pst-mini__icons span, .pst-mini__row) {
+  border-color: #2e2e33;
+  background: #202024;
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Template cards (templates design §10.1): a scrolling row with snap on a phone (104 wide, gap
+ * 12), three to a row on a desktop. Each is a native radio over its whole card, so the card is
+ * the target. One height for all: the row stretches them (phone), one row size (desktop). The
+ * selection doesn't move or animate (§13: reduced motion has nothing to stop). */
+.pst-tcards {
+  display: flex;
+  gap: 12px;
+  margin-right: -16px;
+  padding: 6px 16px 6px 4px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.pst-tcard {
+  display: flex;
+  position: relative;
+  flex: none;
+  flex-direction: column;
+  width: 104px;
+  scroll-snap-align: start;
+  cursor: pointer;
+}
+
+/* The radio covers the card: a press anywhere on it is a press on the radio. */
+.pst-tcard__input {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* Setup's cards are links (review T9-I1): the list carries no bullets, and the link is the card,
+ * the whole of it a target, with the Studio cards' focus ring drawn on the miniature. */
+.pst-tcards--links {
+  margin-block: 0;
+  list-style: none;
+}
+
+.pst-tcard__link {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  color: inherit;
+  text-decoration: none;
+}
+
+.pst-tcard__link:focus-visible {
+  outline: none;
+}
+
+.pst-tcard__link:focus-visible .pst-tcard__art {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 5px;
+}
+
+.pst-tcard__input[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+
+.pst-tcard__art {
+  display: block;
+  position: relative;
+  align-self: flex-start;
+  overflow: hidden;
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 1px rgb(20 18 16 / 10%),
+    0 4px 12px -6px rgb(20 18 16 / 18%);
+}
+
+.pst-tcard[data-checked] .pst-tcard__art {
+  box-shadow:
+    0 0 0 2px var(--canvas),
+    0 0 0 4px var(--brand-primary),
+    0 10px 24px -10px rgb(77 22 168 / 45%);
+}
+
+.pst-tcard:has(.pst-tcard__input:focus-visible) .pst-tcard__art {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 5px;
+}
+
+.pst-tcard__name {
+  display: block;
+  margin-top: 8px;
+  font: 600 13px / 18px var(--font-interface);
+  overflow-wrap: break-word;
+}
+
+.pst-tcard[data-checked] .pst-tcard__name {
+  font-weight: 750;
+}
+
+.pst-tcard__line {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font: 500 12px / 16px var(--font-interface);
+  overflow-wrap: break-word;
+}
+
+@media (min-width: 1024px) {
+  .pst-tcards {
+    display: grid;
+    grid-auto-rows: 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px 14px;
+    margin-right: 0;
+    padding: 4px;
+    overflow: visible;
+  }
+
+  .pst-tcard {
+    width: auto;
+  }
+
+  .pst-tcard .pst-mini {
+    zoom: 0.9333;
+  }
+
+  .pst-tcard[data-checked] .pst-tcard__art {
+    box-shadow:
+      0 0 0 2px var(--surface-base),
+      0 0 0 4px var(--brand-primary),
+      0 10px 24px -10px rgb(77 22 168 / 45%);
+  }
+}
+
+/* Forced colours: the selected card keeps a 2 px Highlight outline and the check, the rest a 1 px
+ * CanvasText edge, so the choice never rests on colour or shadow alone. */
+@media (forced-colors: active) {
+  .pst-tcard__art {
+    outline: 1px solid CanvasText;
+  }
+
+  .pst-tcard[data-checked] .pst-tcard__art {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .pst-tcard:has(.pst-tcard__input:focus-visible) .pst-tcard__art {
+    outline-color: Highlight;
+  }
+
+  .pst-tcard__link:focus-visible .pst-tcard__art {
+    outline: 2px solid Highlight;
+  }
+}

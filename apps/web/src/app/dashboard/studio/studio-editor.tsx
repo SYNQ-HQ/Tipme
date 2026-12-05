@@ -12,10 +12,15 @@ import {
 } from 'react';
 import {
   STUDIO_STYLES,
+  TEMPLATE_COPY,
   accentValues,
   resolveStudio,
+  visibleLinks,
   type MyStudio,
+  type SocialLink,
   type StudioIssue,
+  type StudioStyleId,
+  type StudioTemplateId,
 } from '@tipme/contracts';
 import { Button, EmptySlip, Skeleton, Slip } from '@tipme/ui';
 import { useRecipient } from '@/components/account/recipient-context';
@@ -46,7 +51,14 @@ import {
 } from './studio-editor-model';
 import { StudioPreview, type PreviewDevice } from './studio-preview';
 import { StyleTab, type Starter } from './style-tab';
-import { starterOffered } from './starter-layout';
+import { starterOffer, starterOffered } from './starter-layout';
+import { TemplateSection } from './template-section';
+import {
+  TEMPLATE_UI,
+  shownTemplate,
+  templateEntry,
+  templateFromQuery,
+} from './template-model';
 import { accentHeading, styleSummary } from './style-tab-model';
 import { useStudioDraft } from './use-studio-draft';
 import { undoButtonName } from './undo-stack';
@@ -54,6 +66,9 @@ import { editorFontFaces } from './editor-fonts';
 import './studio-editor.css';
 
 const MY_PAGE = '/dashboard/settings#page';
+
+/** Every template is on one of these two styles (templates design §7.1). */
+const TEMPLATE_SHEETS: readonly StudioStyleId[] = ['creator', 'professional'];
 
 /** The tabs, in the canvas's order. */
 const TABS = [
@@ -159,11 +174,28 @@ const lagosToday = () =>
 
 /** A cover framed in Settings (another tab, or before coming back) refreshes the nudge. */
 const PROFILE_CHANGED = ['profile.changed'] as const;
+/**
+ * Drops setup's `?template=` from the address once it has been answered (ruling T10), so a reload
+ * neither applies the template again nor asks again.
+ */
+function dropTemplateQuery() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('template')) return;
+  url.searchParams.delete('template');
+  window.history.replaceState(
+    null,
+    '',
+    `${url.pathname}${url.search}${url.hash}`,
+  );
+}
+
+/** One empty list, so a profile without links doesn't hand the hook a new array each render. */
+const NO_LINKS: readonly SocialLink[] = [];
 
 function StudioEditor({ initial }: { initial: MyStudio }) {
   const id = useId();
   const { profile } = useRecipient();
-  const studio = useStudioDraft(initial);
+  const studio = useStudioDraft(initial, profile.links ?? NO_LINKS);
   useLiveEvents(PROFILE_CHANGED, studio.refreshCoverFraming);
   const wide = useMedia('(min-width: 1024px)');
   const [tab, setTab] = useState<Tab>('style');
@@ -209,6 +241,48 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
     busy: boolean;
     failed: boolean;
   } | null>(null);
+  /**
+   * Setup's "What best describes you?" (templates design §10.2, ruling T10): `?template=<id>`
+   * applies at once on a new empty page (Pro to the draft, Free as a preview); any other page is
+   * asked first, and nothing changes until the person says yes. An id outside the catalogue opens
+   * the editor as usual. Read once, when the editor opens.
+   */
+  const [setupAsk, setSetupAsk] = useState<StudioTemplateId | null>(null);
+  const setupRead = useRef(false);
+  const applyTemplate = studio.applyTemplate;
+  useEffect(() => {
+    if (setupRead.current) return;
+    setupRead.current = true;
+    const query = new URLSearchParams(window.location.search);
+    if (!query.has('template')) return;
+    const chosen = templateFromQuery(query.get('template'));
+    // The template the page already shows: re-applying it would only reset its wording and look,
+    // so the editor opens as it is, with no question (review T9-M2).
+    if (chosen && shownTemplate(initial.draft)?.id === chosen) {
+      dropTemplateQuery();
+      return;
+    }
+    if (
+      chosen &&
+      templateEntry(initial.draft, initial.published) === 'confirm'
+    ) {
+      // The question stays until it is answered; the address is cleared with the answer.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSetupAsk(chosen);
+      return;
+    }
+    if (chosen) applyTemplate(chosen);
+    dropTemplateQuery();
+  }, [initial, applyTemplate]);
+  // Closing ("Not now") is stable: the dialog's leaving timer restarts whenever its onCancel changes.
+  const closeSetup = useCallback(() => {
+    setSetupAsk(null);
+    dropTemplateQuery();
+  }, []);
+  const acceptSetup = () => {
+    if (setupAsk) applyTemplate(setupAsk);
+    closeSetup();
+  };
   const cardsId = `${id}-cards`;
   const readOnly = studio.stale || studio.proRequired;
   const count = studio.check.issues.length;
@@ -221,6 +295,23 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
         ? 'same'
         : true;
   const canUndo = studio.canUndo && !readOnly;
+  // The links the page shows, in saved order: the Templates section's rows (§10.1).
+  const shownLinks = useMemo(
+    () =>
+      visibleLinks(profile.links ?? NO_LINKS, plan, {
+        adult: profile.adultLinks !== false,
+      }),
+    [profile.links, profile.adultLinks, plan],
+  );
+  /**
+   * The Templates section mounted: the preview loads Creator's and Professional's sheets now, so
+   * applying a template draws the new style without waiting for its sheet (§13, INP 200 ms).
+   */
+  const [preload, setPreload] = useState<readonly StudioStyleId[]>([]);
+  const preloadTemplateSheets = useCallback(
+    () => setPreload(TEMPLATE_SHEETS),
+    [],
+  );
   // The design check's spots, marked on the preview; "Show me" asks the preview for one.
   const spots = useMemo(
     () => numberFindings(studio.check, draft).spots,
@@ -367,7 +458,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
   const starter: Starter | null =
     !readOnly && !starterDismissed && starterOffered(draft, plan)
       ? {
-          style: draft.style,
+          ...starterOffer(draft),
           onStart: studio.startLayout,
           onDismiss: () => setStarterDismissed(true),
         }
@@ -402,6 +493,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
         spots={spots}
         go={go}
         onShown={onShown}
+        preload={preload}
       />
     </div>
   );
@@ -526,6 +618,17 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
               Your changes weren’t discarded. Try again in a moment.
             </p>
           )}
+        </ConfirmDialog>
+      )}
+      {setupAsk && (
+        <ConfirmDialog
+          title={TEMPLATE_UI.confirmTitle(TEMPLATE_COPY.name[setupAsk])}
+          confirm={TEMPLATE_UI.confirmYes}
+          cancel={TEMPLATE_UI.confirmNo}
+          onConfirm={acceptSetup}
+          onCancel={closeSetup}
+        >
+          <p>{TEMPLATE_UI.keeps}</p>
         </ConfirmDialog>
       )}
       {/* R4: an undo the server refused on Free. Always rendered, so the sentence is announced. */}
@@ -664,6 +767,25 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
                     onBlocks={() => open('blocks')}
                     readOnly={readOnly}
                     starter={starter}
+                    templates={
+                      <TemplateSection
+                        draft={draft}
+                        plan={plan}
+                        previewing={studio.previewing}
+                        name={profile.displayName}
+                        photoAccent={photoAccent}
+                        links={shownLinks}
+                        readOnly={readOnly}
+                        applied={studio.templateApplied}
+                        notice={studio.templateNotice}
+                        onApply={studio.applyTemplate}
+                        onUpdate={studio.update}
+                        onUndo={() => {
+                          if (canUndo) studio.undo();
+                        }}
+                        onMount={preloadTemplateSheets}
+                      />
+                    }
                   />
                 ) : t.key === 'blocks' ? (
                   <BlocksTab

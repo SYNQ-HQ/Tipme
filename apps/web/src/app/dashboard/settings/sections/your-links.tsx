@@ -301,7 +301,8 @@ export function YourLinks({
   };
 
   return (
-    <Card className="settings-section">
+    // #links: Page Studio's "Add link" comes here (templates design §10.1).
+    <Card id="links" className="settings-section">
       <h3>Your links</h3>
       <p className="tm-hint">
         Where else supporters can find you. Each link shows the username we read

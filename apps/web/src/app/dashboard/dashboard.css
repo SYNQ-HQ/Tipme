@@ -1572,6 +1572,38 @@
   font-weight: 700;
 }
 
+/* "What best describes you?" (templates design §10.2): the template cards (studio/cards.css) under
+ * the share card, then Skip. The strip scrolls inside the column on a phone; three to a row from
+ * 1024 px, as in Page Studio. */
+.welcome-templates {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-8);
+  text-align: left;
+}
+
+.welcome-templates__title {
+  margin: 0;
+  font: 700 1.25rem / 1.3 var(--font-interface);
+  text-align: center;
+}
+
+/* 8 px all round: the focus ring (2 px at 5 px off the miniature) stays inside the strip, which
+ * clips what passes its edges. */
+.welcome-templates .pst-tcards {
+  margin-right: 0;
+  padding: 8px;
+}
+
+.welcome-templates__skip {
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* The page going live is server-confirmed: a short settle, then still. */
 .welcome-moment {
   display: grid;
