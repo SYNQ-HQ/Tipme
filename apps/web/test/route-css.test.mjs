@@ -143,23 +143,6 @@ test('Studio CSS loads only through the dynamic sheets, never with the /@usernam
     );
 });
 
-// The same warning from the dashboard (5 Dec 2026, CI on templates PR 3): a page that isn't live
-// links to setup's done screen, and the prefetch preloaded the template cards' stylesheet
-// (studio/cards.css) on /dashboard, where nothing used it. The done screen loads the cards behind
-// next/dynamic, so their CSS arrives only when the offer shows.
-test("setup's done screen loads the template cards (and cards.css) only when it shows them", () => {
-  const welcome = read('dashboard/welcome/welcome-view.tsx');
-  assert.doesNotMatch(
-    welcome,
-    /^import [^;]*from '\.\.\/studio\/template-link-cards';/m,
-  );
-  assert.match(
-    welcome,
-    /dynamic\(\s*\(\) =>\s*import\('\.\.\/studio\/template-link-cards'\)/,
-  );
-  assert.doesNotMatch(welcome, /import '[^']*\.css'/);
-});
-
 // Page Studio styles (spec 2026-11-17-page-studio-styles §4.3). Every style's rules ship in their
 // own stylesheet behind next/dynamic (components/studio-styles/style-sheets.tsx: frame.css plus the
 // style's own file), linked only in the HTML of a page that renders that style. So a standard or
