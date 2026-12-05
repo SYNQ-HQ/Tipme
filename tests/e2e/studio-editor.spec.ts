@@ -384,6 +384,56 @@ test('the Cover control shows Your cover and Plain only for Signboard and Sprint
   ]);
 });
 
+// The owner (5 Dec 2026) couldn't find where the cover photo is set: the Cover section is far down
+// the Style tab. A link to the setting now heads the tab, above "Start from a template", on Free
+// and Pro; the Cover section keeps its own.
+test('the Style tab opens with "Change your cover photo in Settings", above the templates, on Free and Pro', async ({
+  page,
+}, testInfo) => {
+  const who = await signUpRecipient(page, testInfo, { live: false });
+  for (const plan of ['free', 'pro'] as const) {
+    await setPlan(who.handle, plan);
+    await openEditor(page);
+    const link = page.getByRole('link', {
+      name: 'Change your cover photo in Settings',
+      exact: true,
+    });
+    await expect(link, plan).toBeVisible();
+    await expect(link, plan).toHaveAttribute(
+      'href',
+      '/dashboard/settings#cover',
+    );
+    // Before the templates (when shown) and the style cards, in reading order.
+    const before = (other: string) =>
+      link.evaluate((el, name) => {
+        const group = [
+          ...document.querySelectorAll('[role="radiogroup"]'),
+        ].find((g) => {
+          const by = g.getAttribute('aria-labelledby');
+          const label = by
+            ? document.getElementById(by)?.textContent
+            : g.getAttribute('aria-label');
+          return label?.trim() === name;
+        });
+        if (!group) return null;
+        return Boolean(
+          el.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING,
+        );
+      }, other);
+    expect(await before('Style'), `${plan}: above Style`).toBe(true);
+    expect(
+      await before('Start from a template'),
+      `${plan}: above templates`,
+    ).not.toBe(false);
+    // The Cover section keeps its own link.
+    await expect(
+      page.getByRole('link', { name: 'Change your cover in Settings.' }),
+      plan,
+    ).toBeVisible();
+    await expectAccessible(page);
+  }
+});
+
 test('Stage on a non-photo cover shows "Stage looks best with a cover photo. Add one in Settings."', async ({
   page,
 }, testInfo) => {

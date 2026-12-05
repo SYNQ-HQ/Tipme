@@ -110,6 +110,12 @@ export function StyleTab({
   return (
     <div ref={root} className="pst-style" onClickCapture={guard.onClickCapture}>
       {preview}
+      {/* The way to the cover photo, at the top of the tab (owner, 5 Dec 2026): the Cover section
+          is far down, below the templates. Shown on Free and Pro, read-only too: it changes nothing
+          here. */}
+      <p className="pst-note">
+        <Link href={COVER_SETTING}>Change your cover photo in Settings</Link>
+      </p>
       {templates}
       <section className="pst-section" aria-labelledby={cardsId}>
         <div className="pst-section__head">
