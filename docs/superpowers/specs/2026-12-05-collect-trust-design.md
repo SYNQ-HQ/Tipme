@@ -34,19 +34,19 @@ The owner also wants the same-bank check, which catches one person running sever
 
 ## 2. The owner's decisions
 
-| #   | Decision                                                                                                                                                                                                                                                        | When          |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| D1  | A new You collect account's **first ₦50,000 of tips, counted per recipient**, has no new-recipient wait. The wait applies only to tips above that. Admin setting, default ₦50,000. A per-tip threshold was rejected because splitting tips would get around it. | 3 Dec         |
-| D2  | The wait on each new tip **halves for every clean day with tips**: 24 h, 12 h, 6 h, 3 h, 1 h, then none.                                                                                                                                                        | 24 Nov, 3 Dec |
-| D3  | A clean day is a day on which the account **received tips** and had **no dispute or chargeback, refund, upheld report, staff hold or same-bank flag**. A bad event sends the account back to day 1.                                                             | 24 Nov        |
-| D4  | **Only reports staff act on count.** An anonymous report on its own never resets anyone.                                                                                                                                                                        | 5 Dec         |
-| D5  | Halving applies to **new tips only**. A tip's wait is fixed when it arrives, as today, and tips already waiting keep their time.                                                                                                                                | 5 Dec         |
-| D6  | The daily withdrawal limit is **₦200,000 for every You collect account, with no end date, until KYC exists**. No doubling. Admin-settable.                                                                                                                      | 3 Dec, 5 Dec  |
-| D7  | The **₦50,000 first-withdrawal cap stays**.                                                                                                                                                                                                                     | 24 Nov        |
-| D8  | **The same-bank check covers direct pages too.** A match **holds the newcomer's withdrawals until staff clear it**, in the same Ops screen as You collect's same-bank flags.                                                                                    | 3 Dec, 5 Dec  |
-| D9  | Tiered KYC (Tier 0 ₦50k, BVN ₦200k, NIN + address ₦500k+ a day) is **its own spec, later**, after an ID-check vendor is chosen. Out of scope here.                                                                                                              | 3 Dec         |
-| D10 | On a same-bank match, **the newer account is held** (by `profiles.created_at`), whichever page saved the bank second. An established creator can't be frozen by a new page copying their bank details.                                                          | 5 Dec         |
-| D11 | A dispute or chargeback resets clean days **when it is opened**, whatever its outcome. The cost to an honest creator is only that new tips wait again.                                                                                                          | 5 Dec         |
+| #   | Decision                                                                                                                                                                                                                                                        | When            |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| D1  | A new You collect account's **first ₦50,000 of tips, counted per recipient**, has no new-recipient wait. The wait applies only to tips above that. Admin setting, default ₦50,000. A per-tip threshold was rejected because splitting tips would get around it. | 3 Dec           |
+| D2  | The wait on each new tip **halves for every clean day with tips**: 24 h, 12 h, 6 h, 3 h, 1 h, then none.                                                                                                                                                        | 24 Nov, 3 Dec   |
+| D3  | A clean day is a day on which the account **received tips** and had **no dispute or chargeback, refund, upheld report, staff hold or same-bank flag**. A bad event sends the account back to day 1.                                                             | 24 Nov          |
+| D4  | **Only reports staff act on count.** An anonymous report on its own never resets anyone.                                                                                                                                                                        | 5 Dec           |
+| D5  | Halving applies to **new tips only**. A tip's wait is fixed when it arrives, as today, and tips already waiting keep their time.                                                                                                                                | 5 Dec           |
+| D6  | The daily withdrawal limit is **₦200,000 for every You collect account, with no end date, until KYC exists**. No doubling. Admin-settable.                                                                                                                      | 3 Dec, 5 Dec    |
+| D7  | The **₦50,000 first-withdrawal cap stays**.                                                                                                                                                                                                                     | 24 Nov          |
+| D8  | **The same-bank check covers direct pages too.** A match **holds the newcomer's withdrawals until staff clear it**, in the same Ops screen as You collect's same-bank flags.                                                                                    | 3 Dec, 5 Dec    |
+| D9  | Tiered KYC (Tier 0 ₦50k, BVN ₦200k, NIN + address ₦500k+ a day) is **its own spec, later**, after an ID-check vendor is chosen. Out of scope here.                                                                                                              | 3 Dec           |
+| D10 | On a same-bank match, **the page saving now is held**: whichever page just added the shared bank account, direct and You collect alike. Revised by the owner on 5 Dec; it replaces "the newer account is held". See §4.5 for the reason and the known gap.      | 5 Dec (revised) |
+| D11 | A dispute or chargeback resets clean days **when it is opened**, whatever its outcome. The cost to an honest creator is only that new tips wait again.                                                                                                          | 5 Dec           |
 
 ## 3. Approaches considered
 
@@ -58,7 +58,7 @@ The owner also wants the same-bank check, which catches one person running sever
 
 ### 4.1 The allowance (D1)
 
-- **The total.** It is the sum of what supporters paid: `tips.amount_minor` for every tip that has a `kind = 'share'` row for this recipient, in **every status**. So "your first ₦50,000 in tips" is literally true, and the stricter reading wins: the recipient's share, after fees, is smaller. Shares later cancelled or refunded still count, so a refund can't refill the allowance. (My call, after the builder check.)
+- **The total.** It is the sum of what supporters paid: `tips.gross_minor` (the tip amount the supporter chose) for every tip that has a `kind = 'share'` row for this recipient, in **every status**. So "your first ₦50,000 in tips" is literally true, and the stricter reading wins: the recipient's share, after fees, is smaller. Shares later cancelled or refunded still count, so a refund can't refill the allowance. (My call, after the builder check.)
 - **Where it is computed.** In `scheduleCollectTransfer`, under a `SELECT … FROM profiles WHERE id = $1 FOR UPDATE` taken after the tip lock. That serialises two tips to one recipient settling at the same moment.
 - **The tip that crosses the line waits in full.** If the total before this tip is below the allowance and the total after it is above, the tip's share gets the clean-days wait (4.2) on its whole amount. Shares stay one row per tip, so the unique index `collect_transfers_one_share` and the `tipme-collect-<tipId>` key are unchanged.
 - **Inside the allowance**, `release_after = settledAt`, and the transfer goes at once, as for an established account.
@@ -122,7 +122,10 @@ Each is read per recipient, with the time it happened:
 
 - **Hashing on save.** `PUT /v1/me/payout-destination` (`payout-destination.controller.ts:254-266`) computes `bankAccountHash(bankCode, accountNumber)` (`collect-verification.ts:124-132`) from the number it already has, and passes `accountHash` to `setPayoutDestination`. That runs `flagSharedBankIn`, as for collect.
   - Business bank saves stay unhashed, as today.
-- **Who is held (D10): the newer account**, by `profiles.created_at`, whichever page saved second. If the page saving now is the older one, the other (newer) page is flagged and held instead. This applies to every match, direct and You collect alike (my call, for one rule). The flag and the issue name the held page; the issue's subject also names the other page for staff.
+- **Who is held (D10, owner, 5 Dec, revised): the page saving now**, whichever page just added the shared bank account. This applies to every match, direct and You collect alike. The other pages are untouched: no hold, no issue, their shares are not moved and their clean days are not reset. The flag and the issue name the held page; the issue's subject also names the other page, and the issue names every page it shares the account with, for staff.
+  - **Why it replaced "the newer account is held".** With that rule, any older page, even a dormant one, could save a creator's published bank account and freeze the newer creator's withdrawals, since a direct bank save checks no name. Holding the saver means someone copying another's bank account only holds their own page. A new page copying an established creator is still the one held.
+  - **A page re-saving an account it already had** before the other pages added it is not held for them (for example, a re-add after a name change). Each page's first use of the account counts, including replaced bank rows.
+  - **Known remaining gap.** If someone saves a creator's bank account before the creator ever does, the creator is the page held when they save it, until staff clear it.
 - **When the held page is direct** (not on You collect):
   - It opens `collect_same_bank` for the newcomer, as today.
   - It places a **withdrawal hold** with a new reason, `same_bank`, linked to that issue (`holdWithdrawals` needs an open issue).
@@ -222,7 +225,7 @@ Removing `delayForDays` and `newDailyLimitDays` from the request schema is a con
 - A direct save with a matching bank holds withdrawals: the request is refused, and a payout already requested is held at start.
 - Staff clearing releases it.
 - A collect match behaves as today.
-- The newer account is held when the older page saves second (D10).
+- The page saving now is held even when it is the older one; the other page is untouched, and an older page saving a newer page's bank account does not freeze the newer page's withdrawals (D10, revised).
 - The generic issue close is refused for `collect_same_bank`.
 - A business save is never hashed.
 
