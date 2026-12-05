@@ -143,6 +143,21 @@ test('Studio CSS loads only through the dynamic sheets, never with the /@usernam
     );
 });
 
+// The same warning from the dashboard (5 Dec 2026, CI on templates PR 3): a page that isn't live
+// shows "Finish setting up", a link to setup's done screen, whose template offer links the
+// template cards' stylesheet (studio/cards.css). Prefetching that link preloaded it on /dashboard,
+// where nothing used it. The link isn't prefetched.
+test('"Finish setting up" is not prefetched, so setup\'s stylesheets never preload on /dashboard', () => {
+  const card = readFileSync(
+    new URL('../src/components/dashboard/page-card.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.match(
+    card,
+    /<Link\s+className="page-card__finish"\s+href="\/dashboard\/welcome"\s+prefetch=\{false\}\s*>/,
+  );
+});
+
 // Page Studio styles (spec 2026-11-17-page-studio-styles §4.3). Every style's rules ship in their
 // own stylesheet behind next/dynamic (components/studio-styles/style-sheets.tsx: frame.css plus the
 // style's own file), linked only in the HTML of a page that renders that style. So a standard or

@@ -81,9 +81,14 @@ export function PageCard({ profile }: { profile: MyProfile }) {
           <Link href={PLAN_HREF}>Manage</Link>
         </p>
       )}
-      {/* A gentle way back into setup while the page is offline; never a nag. */}
+      {/* A gentle way back into setup while the page is offline; never a nag. Not prefetched: the
+          done screen's template offer would preload its stylesheet here unused (route-css test). */}
       {!live && !profile.suspended && (
-        <Link className="page-card__finish" href="/dashboard/welcome">
+        <Link
+          className="page-card__finish"
+          href="/dashboard/welcome"
+          prefetch={false}
+        >
           Finish setting up
         </Link>
       )}
