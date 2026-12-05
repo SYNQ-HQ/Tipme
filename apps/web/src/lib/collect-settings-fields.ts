@@ -40,7 +40,7 @@ export const COLLECT_SETTING_FIELDS: CollectSettingField[] = [
   {
     name: 'newDailyLimitMinor',
     label: 'New-account daily limit (₦)',
-    hint: 'New-account daily limit (₦), per Lagos day, until ID checks exist',
+    hint: 'Per Lagos day, until ID checks exist.',
     money: true,
   },
   {

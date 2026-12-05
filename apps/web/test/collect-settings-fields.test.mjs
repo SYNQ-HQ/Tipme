@@ -20,6 +20,6 @@ test('the ops settings screen lists the allowance and drops the two retired day 
 test('the daily-limit field says it applies until ID checks exist', () => {
   assert.equal(
     field('newDailyLimitMinor')?.hint,
-    'New-account daily limit (₦), per Lagos day, until ID checks exist',
+    'Per Lagos day, until ID checks exist.',
   );
 });

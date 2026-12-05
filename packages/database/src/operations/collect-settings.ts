@@ -271,7 +271,7 @@ const SETTING_NAMES: Record<(typeof SETTING_KEYS)[number], string> = {
   delayHours: 'the new-recipient delay',
   firstWithdrawalCapMinor: 'the first withdrawal cap',
   newDailyLimitMinor: 'the new-account daily limit',
-  allowanceMinor: 'Allowance with no wait',
+  allowanceMinor: 'the allowance with no wait',
   reserveWarningMinor: 'the reserve warning',
   reserveCriticalMinor: 'the reserve critical level',
 };

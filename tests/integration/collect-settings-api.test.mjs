@@ -225,7 +225,7 @@ test('the allowance with no wait: both ends allowed through the serious action, 
       { ...(await inForce()), allowanceMinor: 5_000_000n },
       { ...(await inForce()), allowanceMinor: 0n },
     ),
-    /Allowance with no wait from ₦50,000 to ₦0/,
+    /Change the allowance with no wait from ₦50,000 to ₦0/,
   );
   // The retired fields are carried, never asked for: the new rows keep what was in force.
   const [carried] = await q(
