@@ -12,12 +12,6 @@ const EXCEPTIONS = {
   // which never sees visitor input. Owner approved a skip until 1 Dec 2026 (17 Nov 2026), then
   // extended it to 1 Jan 2027 (1 Dec 2026): still no patched release.
   'GHSA-fc5q-39xc-vjpf': { until: '2027-01-01' },
-  // cross-spawn command injection when spawning batch files, on Windows only (published 1 Dec 2026).
-  // Reached only through ESLint (@tipme/config > typescript-eslint > eslint > cross-spawn), which
-  // runs on Linux in CI and never sees visitor input. The fixed releases (7.1.0 to 8.0.0) all came
-  // out within 10 hours on 28-29 Nov 2026 after two quiet years, so they get time to settle before
-  // we pin one. Owner approved a skip until 15 Dec 2026 (1 Dec 2026).
-  'GHSA-ghv9-86vm-4v8m': { until: '2026-12-15' },
 };
 
 function ignoredGhsas(yaml) {
