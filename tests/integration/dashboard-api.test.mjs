@@ -161,12 +161,18 @@ test('a withdrawal needs a key, respects the balance and is confirmed by reconci
   );
   assert.equal(queued[0].n, 1);
   const { rows: payoutRows } = await database.pool.query(
-    'SELECT provider, provider_reference FROM payouts WHERE id = $1',
+    'SELECT provider, provider_reference, amount_minor FROM payouts WHERE id = $1',
     [payoutId],
   );
-  assert.deepEqual(payoutRows, [
-    { provider: 'mock', provider_reference: null },
-  ]);
+  assert.equal(payoutRows[0].provider, 'mock');
+  // This file's own worker may already have started it; if so, under the same key as below.
+  assert.ok(
+    [null, `mock_out_payout.${payoutId}`].includes(
+      payoutRows[0].provider_reference,
+    ),
+  );
+  // The payout is stored after the person's ₦50 fee: ₦2,000 asked, ₦1,950 sent.
+  assert.equal(BigInt(payoutRows[0].amount_minor), 195000n);
   const after = (await (await get('/v1/me/dashboard', cookie)).json()).data
     .availableMinor;
   assert.equal(BigInt(after), BigInt(before) - 200000n);
@@ -183,12 +189,13 @@ test('a withdrawal needs a key, respects the balance and is confirmed by reconci
   const { Redis } = await import('./helpers.mjs');
   const redis = new Redis(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379');
   try {
-    // Started by hand here, as the worker's payouts.start handler does (live-payments Task 6).
+    // Started by hand here, as the worker's payouts.start handler does (live-payments Task 6), with
+    // the payout's own amount: when the worker gets there first this is a replay, not a conflict.
     const provider = createMockProvider({ redis, prefix: stack.prefix });
     const { providerReference } = await provider.initiatePayout({
       payoutId,
       idempotencyKey: `payout.${payoutId}`,
-      amountMinor: 200000n,
+      amountMinor: BigInt(payoutRows[0].amount_minor),
       currency: 'NGN',
     });
     await markPayoutInitiated(database.db, {
