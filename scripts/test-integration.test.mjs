@@ -15,10 +15,15 @@ test('integration files run in parallel, optionally one shard of them', () => {
   assert.ok(
     nodeTestArgs({ concurrency: 2, shard: '2/3' }).includes('--test-shard=2/3'),
   );
+  // Any number of shards: CI runs four (3 Dec 2026).
+  for (const shard of ['1/4', '4/4', '12/12'])
+    assert.ok(
+      nodeTestArgs({ concurrency: 2, shard }).includes(`--test-shard=${shard}`),
+    );
 });
 
 test('a malformed shard or concurrency is refused rather than running everything', () => {
-  for (const shard of ['3', '0/3', '4/3', 'a/b'])
+  for (const shard of ['3', '0/3', '4/3', '5/4', 'a/b'])
     assert.throws(() => nodeTestArgs({ concurrency: 2, shard }), /shard/);
   for (const concurrency of [0, -1, 1.5, Number.NaN])
     assert.throws(() => nodeTestArgs({ concurrency }), /concurrency/);
