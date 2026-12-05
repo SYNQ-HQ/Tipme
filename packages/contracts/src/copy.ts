@@ -78,6 +78,9 @@ export const COLLECT_WITHDRAW_WORDS = {
    */
   waitLine: (allowance: string, hours: string) =>
     `Your first ${allowance} in tips arrives straight away. After that, tips arrive ${hours} after they’re received while your account is new.`,
+  /** The wait line when the allowance in force is 0: no first sentence (ruling R6). */
+  waitLineNoAllowance: (hours: string) =>
+    `Tips arrive ${hours} after they’re received while your account is new.`,
   /** The daily limit, in advance, for every collect account (spec §4.6). */
   dailyLimit: (amount: string) => `You can withdraw up to ${amount} a day.`,
 } as const;

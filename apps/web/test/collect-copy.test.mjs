@@ -113,6 +113,10 @@ test('the Withdraw wait line and daily line are the spec’s words (spec §4.6)'
     'Your first ₦50,000 in tips arrives straight away. After that, tips arrive 12 hours after they’re received while your account is new.',
   );
   assert.equal(
+    COLLECT_WITHDRAW_WORDS.waitLineNoAllowance('12 hours'),
+    'Tips arrive 12 hours after they’re received while your account is new.',
+  );
+  assert.equal(
     COLLECT_WITHDRAW_WORDS.dailyLimit('₦200,000'),
     'You can withdraw up to ₦200,000 a day.',
   );

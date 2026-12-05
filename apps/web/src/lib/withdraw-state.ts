@@ -332,9 +332,13 @@ export function collectDelayLine(
     collect.onItsWayMinor === '0'
   )
     return null;
+  const hours = hoursWord(collect.newAccountDelay.hours);
+  // No allowance (the setting is 0): nothing arrives straight away, so say only the wait (R6).
+  if (BigInt(collect.allowanceMinor) === BigInt(0))
+    return COLLECT_WITHDRAW_WORDS.waitLineNoAllowance(hours);
   return COLLECT_WITHDRAW_WORDS.waitLine(
     formatNaira(collect.allowanceMinor),
-    hoursWord(collect.newAccountDelay.hours),
+    hours,
   );
 }
 

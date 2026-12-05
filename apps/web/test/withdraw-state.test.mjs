@@ -672,6 +672,19 @@ test('collect: the delay line is built from the settings, and left out when none
   ]);
 });
 
+test('collect: with no allowance (0) the wait line drops its first sentence (ruling R6)', () => {
+  const zero = collect({ allowanceMinor: '0', newAccountDelay: { hours: 12 } });
+  assert.equal(
+    collectDelayLine(zero),
+    'Tips arrive 12 hours after they’re received while your account is new.',
+  );
+  assert.equal(
+    collectDelayLine({ ...zero, newAccountDelay: { hours: 1 } }),
+    'Tips arrive 1 hour after they’re received while your account is new.',
+  );
+  assert.equal(collectDelayLine({ ...zero, onItsWayMinor: '0' }), null);
+});
+
 test('collect: the daily limit is said in advance for every collect account, and never for a direct page', () => {
   assert.deepEqual(collectView({ onItsWayMinor: '0' }).lines, [
     'You have nothing to withdraw yet.',
