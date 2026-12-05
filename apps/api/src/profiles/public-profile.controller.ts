@@ -23,6 +23,7 @@ import {
   checkHandle,
   handleAliasTarget,
   normaliseHandle,
+  pageIsAwaitingSetup,
   publicCampaignPage,
   publicProfile,
   reportProfile,
@@ -30,6 +31,7 @@ import {
 } from '@tipme/database';
 import { liveCheckoutOpenFor } from '@tipme/payments';
 import { tipReadiness } from '../checkout/collection-mode.js';
+import { CodedHttpException } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
@@ -45,8 +47,9 @@ export class PublicProfileController {
   ) {}
 
   /**
-   * A live page's public details. Not live, deleted and unknown pages are all 404. An old handle
-   * of a live page (PR-011) answers 308 with the current one, so the web can redirect to it.
+   * A live page's public details. Not live, deleted and unknown pages are all 404, except a page
+   * reset and not set up again (404 PAGE_NOT_SET_UP, for its old handles too). An old handle of a
+   * live page (PR-011) answers 308 with the current one, so the web can redirect to it.
    */
   @Get('profiles/:handle')
   @Header('Cache-Control', 'no-store')
@@ -73,7 +76,15 @@ export class PublicProfileController {
         },
       };
     const movedTo = await handleAliasTarget(this.database.db, handle);
-    if (!movedTo) throw new NotFoundException();
+    if (!movedTo) {
+      // A page reset and not live again (spec 2026-11-27 §7.3): "isn't set up yet" by its current
+      // handle and by every old one alike. Owner decision 3 Dec 2026 (overrides §7.3): an old
+      // handle no longer moves to the current one until the page goes live again, so an old link
+      // or QR code never learns the new username first (and no browser caches a 308 to it).
+      if (await pageIsAwaitingSetup(this.database.db, handle))
+        throw new CodedHttpException(404, 'PAGE_NOT_SET_UP');
+      throw new NotFoundException();
+    }
     response.status(308).setHeader('Location', `/v1/profiles/${movedTo}`);
     return { data: { movedTo } };
   }
