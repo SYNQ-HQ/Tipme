@@ -32,7 +32,7 @@ It is a **staff tool**: support starts it, from the ops Pages screen. There is n
 ### 3.1 Kept (owner decided unless marked)
 
 - The login: the `users` row as it is (phone, email, recovery email, `email_verified_at`).
-- The `@username`: `profiles.handle`, `handle_lower`, and every `handle_aliases` row (they keep redirecting to this page, so printed QR codes still land here). `handle_changes_used` / `_extra` are kept, as they never reset today.
+- The `@username`: `profiles.handle`, `handle_lower`, and every `handle_aliases` row. Until the page goes live again, an old handle answers "isn't set up yet" like the current one and never redirects to it (§7.3); after that it redirects as today. **Owner decision, 3 Dec 2026: old handles stay quiet until the page goes live again.** `handle_changes_used` / `_extra` are kept, as they never reset today.
 - Pro: `plan`, `staff_pro`, `pro_periods`, `pro_purchases`, Business Pro. Pro carries over.
 - Business roles: memberships, manager seats, ownership, shifts, table cards. The business's own `payment_accounts` / `payout_destinations` rows (with `business_id`) are not touched.
 - Staff access: `staff`, overrides, enrolment, TOTP.
@@ -65,7 +65,7 @@ While not set up, the public page shows "@handle isn't set up yet" (§7.3). **(o
 
 ### 3.3 One free username change (owner decided)
 
-A reset includes **one free username change during setup**, on any plan, Free included. It doesn't count against the rename limit (`handle_changes_used` is not increased). The old name keeps redirecting to the page as an alias, exactly as renames do today. Only deletion holds names for 90 days; the earlier draft's "held 90 days" wording was wrong.
+A reset includes **one free username change during setup**, on any plan, Free included. It doesn't count against the rename limit (`handle_changes_used` is not increased). The old name becomes an alias of the page. Until the page goes live again it answers "isn't set up yet" and does not redirect, so it never reveals the new name; once the page is live it redirects, exactly as renames do today (§7.3). **Owner decision, 3 Dec 2026: old handles stay quiet until the page goes live again.** Only deletion holds names for 90 days; the earlier draft's "held 90 days" wording was wrong.
 
 Mechanism (modelled on the take-back's `free_change_used_at`):
 
@@ -284,7 +284,7 @@ The email's button opens `/account/reset#r=<token>` on the web app.
 After commit (as the delete route does):
 
 - `removeObjects(photos, photoKeys)`;
-- `revalidator.revalidate(handle)` (aliases redirect to the handle, so they need nothing);
+- `revalidator.revalidate(handle)`. Aliases are not revalidated: a cached old-handle answer either says "isn't set up yet" (names nothing) or points at a handle that was already public. After the page goes live again an alias may keep showing "isn't set up yet" until the web cache's 30-second backstop runs out (follow-up: revalidate aliases when `live_again_at` is first set);
 - live signals to `{ user }`: `profile.changed`, `payments.changed` and `account.changed`, so the person's other tabs re-read. No `sessions.changed`, because sessions are kept;
 - the partner-quote cache invalidation when an account was archived.
 
@@ -373,6 +373,7 @@ For holders of `accounts.reset`, the page's ops view gets a **Reset page** card.
 ### 7.3 "Isn't set up yet" (owner decided)
 
 - **Public page:** today a `not_live` page answers like an unknown one ("We can't find @handle"). A page that was reset and isn't live again shows "@handle isn't set up yet" instead, with no name, photo or tip form, and `noindex`. The handle was public and printed QR codes lead here, so this reveals nothing new. Once the page goes live, it shows as normal.
+- **Old handles:** until the page goes live again, every old handle (from before the reset, or left by the free rename) answers exactly like the current one: 404 `PAGE_NOT_SET_UP`, shown as "@<the handle in the address> isn't set up yet". No redirect, no `Location`, and the new handle appears nowhere in the answer or the page, so an old link or QR code never reveals the new username (a 308 would also be cached by browsers for good). Once the page has gone live again, old handles redirect to the current one as today. **Owner decision, 3 Dec 2026: old handles stay quiet until the page goes live again.**
 - **Dashboard:** after a reset, the dashboard shows the setup steps from the start, as for a new account, headed "Your page isn't set up yet". The steps are name, the free username change (§3.3), photo, amounts, and payment setup: shown as done when it was kept, from the start when it was cleared. The builder reads the dashboard's existing setup logic and makes a reset page read as new.
 
 ## 8. Emails (`packages/mail/src/templates/types/account-reset.ts`, registered in `registry.ts`)

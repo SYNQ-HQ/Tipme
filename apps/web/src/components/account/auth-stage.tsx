@@ -9,7 +9,8 @@ export function AuthStage({
   children,
 }: {
   title: string;
-  lede: ReactNode;
+  /** Optional: a screen whose title says it all has none. */
+  lede?: ReactNode;
   /** Short, true reassurances shown beside the form. */
   promises?: readonly string[];
   children: ReactNode;
@@ -19,7 +20,7 @@ export function AuthStage({
       <Container className="auth-stage">
         <div className="auth-intro">
           <h1 className="auth-title">{title}</h1>
-          <p className="auth-lede">{lede}</p>
+          {lede && <p className="auth-lede">{lede}</p>}
           {promises && (
             <ul className="auth-promises">
               {promises.map((promise) => (

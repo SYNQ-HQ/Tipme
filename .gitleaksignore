@@ -10,3 +10,5 @@ da348d4d61d0931d518d5dce2db33717b82bd1fa:packages/payments/test/bachs-disputes.t
 # test, and the made-up receipt status token (base64 of filler words) in the Giving mail test.
 2bac324b7eae6c3c1042746b73c8ff73991622d9:apps/web/test/give-api.test.mjs:generic-api-key:49
 4caf2f9972bbddb03319cc59850e29e03dd5377b:packages/mail/test/giving-mail.test.mjs:generic-api-key:178
+# False positive on feat/account-reset: the made-up 43-character reset link token (the alphabet in order) in the reset page's unit test.
+17bb2bbd72958612f5f91c8fdfc33c863be9632e:apps/web/test/account-reset-flow.test.mjs:generic-api-key:22

@@ -49,6 +49,7 @@ import {
 } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
+  accountResets,
   emailTokens,
   handleAliases,
   handleHolds,
@@ -996,6 +997,51 @@ export function handleAliasTarget(
         ),
       );
     return row?.handle ?? null;
+  });
+}
+
+/**
+ * Whether `raw` names a page that was reset and isn't live again (spec §7.3, plan R13): active, not
+ * live, and its latest confirmed reset hasn't seen it go live since. Matched by its handle or one of
+ * its old ones. False for anything else, so a never-reset page that isn't live stays as unknown as
+ * before. A yes or no only: until the page goes live again an old handle must never learn the
+ * current one (owner decision 3 Dec 2026), so this answers nothing that could carry it.
+ */
+export function pageIsAwaitingSetup(
+  db: Database,
+  raw: string,
+): Promise<boolean> {
+  const handle = normaliseHandle(raw);
+  if (!handle) return Promise.resolve(false);
+  return guarded(async () => {
+    // True while the latest confirmed reset hasn't seen the page go live; null with no reset.
+    const awaitingSetup = db
+      .select({ awaiting: sql`${accountResets.liveAgainAt} IS NULL` })
+      .from(accountResets)
+      .where(
+        and(
+          eq(accountResets.profileId, profiles.id),
+          sql`${accountResets.confirmedAt} IS NOT NULL`,
+        ),
+      )
+      .orderBy(desc(accountResets.confirmedAt), desc(accountResets.id))
+      .limit(1);
+    const [row] = await db
+      .select({ found: sql<number>`1` })
+      .from(profiles)
+      .where(
+        and(
+          eq(profiles.status, 'active'),
+          eq(profiles.pageState, 'not_live'),
+          sql`(${profiles.handleLower} = ${handle} OR EXISTS (
+            SELECT 1 FROM ${handleAliases}
+             WHERE ${handleAliases.profileId} = ${profiles.id}
+               AND ${handleAliases.handleLower} = ${handle}))`,
+          sql`(${awaitingSetup}) IS TRUE`,
+        ),
+      )
+      .limit(1);
+    return row !== undefined;
   });
 }
 

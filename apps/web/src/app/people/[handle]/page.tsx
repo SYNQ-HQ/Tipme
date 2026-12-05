@@ -3,6 +3,7 @@ import { permanentRedirect } from 'next/navigation';
 import { resolveCover, type PublicProfile } from '@tipme/contracts';
 import { AppreciationForm, type TipSkin } from '@/components/appreciation-form';
 import type { TipWords } from '@tipme/contracts/tip-pill';
+import { PageNotSetUp } from '@/components/page-not-set-up';
 import { PilotNotice } from '@/components/pilot-notice';
 import {
   PILOT_NOTICE_SUPPORT_EMAIL,
@@ -53,6 +54,12 @@ export async function generateMetadata({ params }: Props) {
       title: 'Page unavailable',
       robots: { index: false, follow: false },
     };
+  // Reset by staff and not set up again (spec 2026-11-27 §7.3): never indexed.
+  if ('notSetUp' in profile)
+    return {
+      title: `@${handle.toLowerCase()} isn't set up yet`,
+      robots: { index: false, follow: false },
+    };
   const base = previewMetadata(
     `${profile.displayName} on TipMe`,
     `${profile.role ?? 'A TipMe recipient'}.${copy.profileMetaSuffix}`,
@@ -83,6 +90,9 @@ export default async function ProfilePage({ params, searchParams }: Props) {
   // An old handle of a renamed page: 308 to the current one (printed QR codes keep working).
   if ('movedTo' in profile)
     permanentRedirect(movedProfilePath(profile.movedTo, await searchParams));
+  // Reset by staff and not set up again: the handle only, as printed QR codes still lead here.
+  if ('notSetUp' in profile)
+    return <PageNotSetUp handle={handle.toLowerCase()} />;
   const firstName = profile.displayName.split(/\s+/)[0] ?? profile.displayName;
   const mode = await getPaymentMode();
   const copy = paymentModeCopy(mode);
