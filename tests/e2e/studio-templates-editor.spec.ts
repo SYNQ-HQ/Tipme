@@ -778,7 +778,9 @@ const tagOnlyDocumentHasRules = (page: Page) =>
             const anchor = compounds[0] ?? '';
             if (
               compounds.length < 2 ||
-              !/^(?:html|body|:root|:is\(\s*(?:html|body|:root))/.test(anchor) ||
+              !/^(?:html|body|:root|:is\(\s*(?:html|body|:root))/.test(
+                anchor,
+              ) ||
               !anchor.includes(':has(')
             )
               continue;
