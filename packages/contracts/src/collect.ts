@@ -36,12 +36,12 @@ export interface CollectStatus {
   firstWithdrawalCapMinor: string | null;
   dailyLimitMinor: string | null;
   /**
-   * The new-account delay (spec §8), while it applies: each tip waits `hours` after it is received
-   * before it moves on to them, until `until` (the end of the profile's first `delay_for_days`).
-   * Both from the settings in force. Null when it doesn't apply (owner, 23 Nov 2026: Withdraw says
-   * "New accounts’ tips arrive {hours} after they’re received").
+   * The wait a tip arriving now would get (spec §4.2): 0 inside the allowance, else the delay halved
+   * once per clean day. There is no fixed end date. Null when it doesn't apply (zero delay hours).
    */
-  newAccountDelay: { hours: number; until: string } | null;
+  newAccountDelay: { hours: number } | null;
+  /** What is left of the no-wait allowance, in minor units (decimal string); "0" when used up. */
+  allowanceLeftMinor: string;
 }
 
 /** The settings as staff read and send them (spec §9). */

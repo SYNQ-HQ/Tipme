@@ -1684,17 +1684,8 @@ test('the status says the new-account delay while it applies, from the settings 
   const controller = controllerFor(partner().provider);
   const delay = async () =>
     (await controller.status({ userId: TOBI.userId })).data.newAccountDelay;
-  // Signed up 60 days ago (beforeEach): past the window.
-  assert.equal(await delay(), null);
-  const created = ago(2 * DAY);
-  await q(`UPDATE profiles SET created_at = $1 WHERE id = $2`, [
-    created,
-    TOBI.id,
-  ]);
-  assert.deepEqual(await delay(), {
-    hours: 24,
-    until: new Date(created.getTime() + 7 * DAY).toISOString(),
-  });
+  // No tips yet: the allowance has room, so a tip arrives at once. No fixed end date (spec §4.6).
+  assert.deepEqual(await delay(), { hours: 0 });
 });
 
 // Per-provider balances, Task 8 (spec §6): a You collect recipient's bank is registered at every

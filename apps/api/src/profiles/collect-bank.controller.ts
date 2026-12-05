@@ -180,11 +180,9 @@ export class CollectBankController {
           status.firstWithdrawalCapMinor?.toString() ?? null,
         dailyLimitMinor: status.dailyLimitMinor?.toString() ?? null,
         newAccountDelay: status.newAccountDelay
-          ? {
-              hours: status.newAccountDelay.hours,
-              until: status.newAccountDelay.until.toISOString(),
-            }
+          ? { hours: status.newAccountDelay.hours }
           : null,
+        allowanceLeftMinor: status.allowanceLeftMinor.toString(),
         bank: await collectBankView(this.database.db, {
           profileId,
           provider: this.provider.name,

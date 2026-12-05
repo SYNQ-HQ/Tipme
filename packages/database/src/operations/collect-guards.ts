@@ -5,6 +5,7 @@ import type { Database, Tx } from '../client.js';
 import { notifications, profiles, tipQuotes } from '../schema.js';
 import { disputeReviewSql, heldParts, refundHeldSql } from './balance.js';
 import { collectSettingsInForce } from './collect-settings.js';
+import { collectAllowanceUsedMinor, tipWaitHours } from './collect-trust.js';
 import type { CollectionMode } from './collection-mode.js';
 import { guarded, OperationError } from './errors.js';
 import { enqueueMail, type MailSealing } from './mail-queue.js';
@@ -14,8 +15,8 @@ import { enqueueMail, type MailSealing } from './mail-queue.js';
  * for a recipient who hasn't added bank details is capped: once `cap_minor` is held, or `cap_days`
  * have passed since the first waiting tip, whichever first, their page takes no new tips until they
  * are verified (Task 13 sets `collect_verified_at`). They are reminded on the reminder days. A
- * collect recipient's first withdrawal is capped, and while their account is young each Lagos day's
- * withdrawals are limited. Every number is the admin setting in force, read when used. A direct
+ * collect recipient's first withdrawal is capped, and each Lagos day's withdrawals are
+ * limited until ID checks exist. Every number is the admin setting in force, read when used. A direct
  * recipient is never touched by any of it.
  */
 
@@ -50,15 +51,19 @@ export interface CollectStatusResult {
   pauseOn: Date | null;
   /** The most their next withdrawal may be, while it is their first since verification. */
   firstWithdrawalCapMinor: bigint | null;
-  /** Their limit per Lagos day for the first days after verification (or until it); else null. */
+  /** Their limit per Lagos day, for every collect account until ID checks exist (spec §4.4); else null. */
   dailyLimitMinor: bigint | null;
   /**
-   * The new-account delay (spec §8; owner, 23 Nov 2026: Withdraw says it): while the profile is
-   * younger than `delay_for_days`, each collect tip's share waits `delay_hours` after it settles
-   * (scheduleCollectTransfer). `until` is when the window ends. Null when it doesn't apply: past the
-   * window, zero hours, or not on You collect.
+   * What is left of the no-wait allowance (spec §4.1): the allowance setting less what supporters
+   * tipped on the page's shares so far, never below 0. 0 for a direct recipient.
    */
-  newAccountDelay: { hours: number; until: Date } | null;
+  allowanceLeftMinor: bigint;
+  /**
+   * The wait a tip arriving now would get (spec §4.2, ruling R1): 0 while the allowance has room,
+   * else the delay halved once per clean day. Null when it doesn't apply: zero delay hours, or not
+   * on You collect.
+   */
+  newAccountDelay: { hours: number } | null;
 }
 
 interface Facts {
@@ -70,8 +75,6 @@ interface Facts {
   firstWaitingAt: Date | null;
   /** Withdrawals asked for and not failed, since verification (all of them before it). */
   withdrawals: number;
-  /** When the profile was made: the new-account delay's window runs from it. */
-  createdAt: Date;
 }
 
 const msOf = (text: string | null) => (text ? new Date(Number(text)) : null);
@@ -85,10 +88,8 @@ async function factsOf(db: Database | Tx, profileId: string): Promise<Facts> {
     dispute_review: string;
     first_ms: string | null;
     withdrawals: number;
-    created_ms: string;
   }>(sql`
     SELECT ${profiles.collectionMode} AS mode,
-           (extract(epoch FROM profiles.created_at) * 1000)::bigint::text AS created_ms,
            (extract(epoch FROM profiles.collect_verified_at) * 1000)::bigint::text AS verified_ms,
            (SELECT COALESCE(SUM(CASE WHEN e.side = 'debit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
               FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
@@ -114,15 +115,13 @@ async function factsOf(db: Database | Tx, profileId: string): Promise<Facts> {
     disputeReviewMinor: BigInt(row.dispute_review),
     firstWaitingAt: msOf(row.first_ms),
     withdrawals: row.withdrawals,
-    createdAt: new Date(Number(row.created_ms)),
   };
 }
 
 /**
  * A recipient's You collect state now, from the settings in force. Never writes. The withdrawal
- * guards run from verification (ruling P32): the first withdrawal after it is capped, and the daily
- * limit holds for `new_daily_limit_days` after it (and before it), so a recipient who signs up early
- * and verifies late still gets the whole guard.
+ * first withdrawal after verification is capped (ruling P32), and the daily limit holds for every
+ * collect account until ID checks exist (spec §4.4), verified or not.
  */
 export async function collectStatus(
   db: Database | Tx,
@@ -147,10 +146,12 @@ export async function collectStatus(
       : pauseOn && now.getTime() >= pauseOn.getTime()
         ? 'days'
         : null;
-  const young =
-    facts.verifiedAt === null ||
-    now.getTime() - facts.verifiedAt.getTime() <
-      settings.newDailyLimitDays * DAY_MS;
+  const allowanceLeftMinor = collecting
+    ? maxZero(
+        settings.allowanceMinor -
+          (await collectAllowanceUsedMinor(db, profileId)),
+      )
+    : 0n;
   return {
     mode: facts.mode,
     verified,
@@ -169,28 +170,21 @@ export async function collectStatus(
       collecting && facts.withdrawals === 0
         ? settings.firstWithdrawalCapMinor
         : null,
-    dailyLimitMinor: collecting && young ? settings.newDailyLimitMinor : null,
-    newAccountDelay: newAccountDelay(
-      collecting,
-      facts.createdAt,
-      settings,
-      now,
-    ),
+    dailyLimitMinor: collecting ? settings.newDailyLimitMinor : null,
+    allowanceLeftMinor,
+    newAccountDelay:
+      !collecting || settings.delayHours <= 0
+        ? null
+        : {
+            hours:
+              allowanceLeftMinor > 0n
+                ? 0
+                : await tipWaitHours(db, profileId, now, settings),
+          },
   };
 }
 
-/** The window scheduleCollectTransfer applies, from the same settings and the same sign-up time. */
-function newAccountDelay(
-  collecting: boolean,
-  createdAt: Date,
-  settings: { delayHours: number; delayForDays: number },
-  now: Date,
-): CollectStatusResult['newAccountDelay'] {
-  const until = new Date(createdAt.getTime() + settings.delayForDays * DAY_MS);
-  if (!collecting || settings.delayHours <= 0) return null;
-  if (now.getTime() >= until.getTime()) return null;
-  return { hours: settings.delayHours, until };
-}
+const maxZero = (value: bigint) => (value > 0n ? value : 0n);
 
 /**
  * A collect tip to this profile that isn't final yet (ruling P34), as a SQL condition on `tips`

@@ -668,10 +668,8 @@ test("collect settings fall back to the spec's defaults with no row", async () =
     capDays: 30,
     reminderDays: [7, 21, 28],
     delayHours: 24,
-    delayForDays: 7,
     firstWithdrawalCapMinor: 5_000_000n,
     newDailyLimitMinor: 20_000_000n,
-    newDailyLimitDays: 30,
     reserveWarningMinor: 50_000_000n,
     reserveCriticalMinor: 25_000_000n,
     allowanceMinor: 5_000_000n,
@@ -685,6 +683,8 @@ test("collect settings fall back to the spec's defaults with no row", async () =
   assert.equal('newDailyLimitDays' in payload, false);
   const none = await ops.collectSettingsInForce(database.db);
   assert.equal(none.source, 'default');
+  // The retired day columns are not settings, but a new row still carries them.
+  assert.deepEqual(none.retired, { delayForDays: 7, newDailyLimitDays: 30 });
   for (const [key, value] of Object.entries(expected))
     assert.deepEqual(none[key], value, key);
   // A stored row in force wins; one dated later doesn't apply yet.

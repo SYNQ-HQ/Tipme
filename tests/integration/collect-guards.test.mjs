@@ -939,22 +939,40 @@ test('the daily limit for new accounts counts the Lagos day', async () => {
   assert.equal((await withdraw(TOBI, 10_000_000n, next)).status, 'REQUESTED');
 });
 
-test('the daily limit ends 30 days after verification', async () => {
+test('the daily limit still applies 60 days after verification', async () => {
   for (let i = 0; i < 4; i += 1) await directTip(TOBI, 10_000_000n);
   await collect(TOBI);
-  // P32: the window runs from verification, not sign-up.
-  await verify(TOBI, new Date(NOW.getTime() - 30 * DAY - MIN));
+  // P32 no longer ends the limit: it holds until ID checks exist.
+  await verify(TOBI, new Date(NOW.getTime() - 60 * DAY));
   await payoutRoute(TOBI);
   await withdraw(TOBI, 5_000_000n, new Date(NOW.getTime() - 2 * DAY));
   assert.equal(
     (await ops.collectStatus(database.db, TOBI.id, NOW)).dailyLimitMinor,
-    null,
+    20_000_000n,
   );
   assert.equal((await withdraw(TOBI, 15_000_000n)).status, 'REQUESTED');
-  assert.equal((await withdraw(TOBI, 10_000_000n)).status, 'REQUESTED');
+  assert.equal(
+    await refusal(() => withdraw(TOBI, 10_000_000n)),
+    'WITHDRAWAL_DAILY_LIMIT',
+  );
 });
 
-test('an account that signed up 40 days ago and verifies today still has the first cap and the daily limit', async () => {
+test('the fee counts toward the daily limit', async () => {
+  for (let i = 0; i < 4; i += 1) await directTip(TOBI, 10_000_000n);
+  await collect(TOBI);
+  await verify(TOBI, new Date(NOW.getTime() - 60 * DAY));
+  await payoutRoute(TOBI);
+  await withdraw(TOBI, 5_000_000n, new Date(NOW.getTime() - 2 * DAY));
+  // ₦199,950 and the ₦50 fee make ₦200,000 in all: allowed, and nothing more fits today,
+  // not even the smallest withdrawal the product allows (₦1 is below its minimum).
+  assert.equal((await withdraw(TOBI, 19_995_000n)).status, 'REQUESTED');
+  assert.equal(
+    await refusal(() => withdraw(TOBI, 100_000n)),
+    'WITHDRAWAL_DAILY_LIMIT',
+  );
+});
+
+test('the first withdrawal cap still applies: an account that signed up 40 days ago and verifies today has the first cap and the daily limit', async () => {
   for (let i = 0; i < 4; i += 1) await directTip(TOBI, 10_000_000n);
   await q(`UPDATE profiles SET created_at = $2 WHERE id = $1`, [
     TOBI.id,
@@ -1027,52 +1045,47 @@ test('money on its way is shown and never withdrawable', async () => {
   );
 });
 
-test('the new-account delay is said from the settings in force, only while it applies', async () => {
-  // Signed up 2 days ago: inside the 7-day window at the defaults (24 hours each).
-  const created = new Date(NOW.getTime() - 2 * DAY);
-  await q(`UPDATE profiles SET created_at = $1 WHERE id = $2`, [
-    created,
-    TOBI.id,
-  ]);
+test('the status says the wait a tip arriving now would get, and the allowance left', async () => {
   await collect(TOBI);
+  await verify(TOBI, new Date(NOW.getTime() - 10 * DAY));
+  // No tips yet: the whole ₦50,000 allowance is left, so a tip arrives at once (ruling R1).
   let status = await ops.collectStatus(database.db, TOBI.id, NOW);
-  assert.deepEqual(status.newAccountDelay, {
-    hours: 24,
-    until: new Date(created.getTime() + 7 * DAY),
-  });
-  // A stored setting wins: 12 hours, for 3 days.
+  assert.equal(status.allowanceLeftMinor, 5_000_000n);
+  assert.deepEqual(status.newAccountDelay, { hours: 0 });
+  assert.equal(status.dailyLimitMinor, 20_000_000n);
+  // ₦10,000 of it used (what the supporter tipped counts): ₦40,000 left, still no wait.
+  await collectTip(TOBI, new Date(NOW.getTime() - 3 * DAY));
+  status = await ops.collectStatus(database.db, TOBI.id, NOW);
+  assert.equal(status.allowanceLeftMinor, 4_000_000n);
+  assert.deepEqual(status.newAccountDelay, { hours: 0 });
+  // Used up on a second clean day: the wait is the delay halved once per clean day (24 -> 6).
+  await collectTip(TOBI, new Date(NOW.getTime() - 2 * DAY), 4_000_000n);
+  status = await ops.collectStatus(database.db, TOBI.id, NOW);
+  assert.equal(status.allowanceLeftMinor, 0n);
+  assert.deepEqual(status.newAccountDelay, { hours: 6 });
+  // A direct recipient has none of it.
+  const direct = await ops.collectStatus(database.db, ADA.id, NOW);
+  assert.equal(direct.newAccountDelay, null);
+  assert.equal(direct.allowanceLeftMinor, 0n);
+});
+
+test('the wait is the full delay with no clean day, and follows the settings in force', async () => {
+  await collect(TOBI);
+  // A stored setting: 12 hours, no allowance.
   await q(
     `INSERT INTO collect_settings (id, cap_minor, cap_days, reminder_days, delay_hours, delay_for_days,
        first_withdrawal_cap_minor, new_daily_limit_minor, new_daily_limit_days,
-       reserve_warning_minor, reserve_critical_minor, effective_from, reason)
-     VALUES (gen_random_uuid(), 5000000, 30, '{7,21,28}', 12, 3, 5000000, 20000000, 30,
-       50000000, 25000000, $1, 'Set in a test')`,
+       reserve_warning_minor, reserve_critical_minor, allowance_minor, effective_from, reason)
+     VALUES (gen_random_uuid(), 5000000, 30, '{7,21,28}', 12, 7, 5000000, 20000000, 30,
+       50000000, 25000000, 0, $1, 'Set in a test')`,
     [new Date(NOW.getTime() - DAY)],
   );
-  status = await ops.collectStatus(database.db, TOBI.id, NOW);
-  assert.deepEqual(status.newAccountDelay, {
-    hours: 12,
-    until: new Date(created.getTime() + 3 * DAY),
-  });
-  // Past the window: no delay.
-  status = await ops.collectStatus(
-    database.db,
-    TOBI.id,
-    new Date(created.getTime() + 3 * DAY),
-  );
-  assert.equal(status.newAccountDelay, null);
-  // A direct recipient never has one.
-  assert.equal(
-    (await ops.collectStatus(database.db, ADA.id, NOW)).newAccountDelay,
-    null,
-  );
+  const status = await ops.collectStatus(database.db, TOBI.id, NOW);
+  assert.equal(status.allowanceLeftMinor, 0n);
+  assert.deepEqual(status.newAccountDelay, { hours: 12 });
 });
 
 test('no new-account delay when the setting is zero hours', async () => {
-  await q(`UPDATE profiles SET created_at = $1 WHERE id = $2`, [
-    new Date(NOW.getTime() - DAY),
-    TOBI.id,
-  ]);
   await collect(TOBI);
   await q(
     `INSERT INTO collect_settings (id, cap_minor, cap_days, reminder_days, delay_hours, delay_for_days,

@@ -25,14 +25,10 @@ export interface CollectSettings {
   reminderDays: number[];
   /** The new-recipient delay: a share is sent this many hours after the tip settles... */
   delayHours: number;
-  /** ...for this many days after the recipient signs up. */
-  delayForDays: number;
   /** The most a new account can withdraw the first time (kobo). */
   firstWithdrawalCapMinor: bigint;
-  /** The most a new account can withdraw in a Lagos day (kobo)... */
+  /** The most a collect account can withdraw in a Lagos day (kobo), until ID checks exist. */
   newDailyLimitMinor: bigint;
-  /** ...for this many days after it signs up (spec §8 "for the first 30 days"; plan Task 12). */
-  newDailyLimitDays: number;
   /** TipMe's own money above what it holds for recipients: alert levels (kobo). */
   reserveWarningMinor: bigint;
   reserveCriticalMinor: bigint;
@@ -48,17 +44,31 @@ export const COLLECT_DEFAULTS: Readonly<CollectSettings> = Object.freeze({
   capDays: 30,
   reminderDays: Object.freeze([7, 21, 28]) as number[],
   delayHours: 24,
-  delayForDays: 7,
   firstWithdrawalCapMinor: 5_000_000n,
   newDailyLimitMinor: 20_000_000n,
-  newDailyLimitDays: 30,
   reserveWarningMinor: 50_000_000n,
   reserveCriticalMinor: 25_000_000n,
   allowanceMinor: 5_000_000n,
   paused: false,
 });
 
+/**
+ * The two retired day columns (`delay_for_days`, `new_daily_limit_days`): nothing reads them, but
+ * the table keeps them NOT NULL and append-only, so a new row carries the value in force.
+ */
+export interface RetiredSettings {
+  delayForDays: number;
+  newDailyLimitDays: number;
+}
+
+const RETIRED_DEFAULTS: Readonly<RetiredSettings> = Object.freeze({
+  delayForDays: 7,
+  newDailyLimitDays: 30,
+});
+
 export interface CollectSettingsInForce extends CollectSettings {
+  /** The retired columns of the row in force (their defaults while none is stored), only to copy. */
+  retired: RetiredSettings;
   /** `setting` when a stored row is in force, `default` for the coded defaults. */
   source: 'setting' | 'default';
   /** The stored row in force, if any. */
@@ -86,6 +96,7 @@ export async function collectSettingsInForce(
     return {
       ...COLLECT_DEFAULTS,
       reminderDays: [...COLLECT_DEFAULTS.reminderDays],
+      retired: { ...RETIRED_DEFAULTS },
       source: 'default',
       rowId: null,
     };
@@ -94,14 +105,16 @@ export async function collectSettingsInForce(
     capDays: row.capDays,
     reminderDays: [...row.reminderDays],
     delayHours: row.delayHours,
-    delayForDays: row.delayForDays,
     firstWithdrawalCapMinor: row.firstWithdrawalCapMinor,
     newDailyLimitMinor: row.newDailyLimitMinor,
-    newDailyLimitDays: row.newDailyLimitDays,
     reserveWarningMinor: row.reserveWarningMinor,
     reserveCriticalMinor: row.reserveCriticalMinor,
     allowanceMinor: row.allowanceMinor,
     paused: row.paused,
+    retired: {
+      delayForDays: row.delayForDays,
+      newDailyLimitDays: row.newDailyLimitDays,
+    },
     source: 'setting',
     rowId: row.id,
   };
@@ -115,14 +128,7 @@ export const COLLECT_TRANSFERS_RESUME_ACTION = 'collect_transfers.resume';
  * The settings a change sets: everything but staff's pause, which has its own actions, and the two
  * retired day fields, whose columns stay (a new row carries the value in force) but which no one sets.
  */
-export type CollectSettingValues = Omit<
-  CollectSettings,
-  'paused' | 'delayForDays' | 'newDailyLimitDays'
->;
-type RetiredSettings = Pick<
-  CollectSettings,
-  'delayForDays' | 'newDailyLimitDays'
->;
+export type CollectSettingValues = Omit<CollectSettings, 'paused'>;
 
 const SETTING_KEYS = [
   'capMinor',
@@ -236,10 +242,8 @@ const valuesOf = (settings: CollectSettings): CollectSettingValues =>
     SETTING_KEYS.map((key) => [key, settings[key]]),
   ) as unknown as CollectSettingValues;
 
-const retiredOf = (settings: CollectSettings): RetiredSettings => ({
-  delayForDays: settings.delayForDays,
-  newDailyLimitDays: settings.newDailyLimitDays,
-});
+const retiredOf = (settings: CollectSettingsInForce): RetiredSettings =>
+  settings.retired;
 
 const naira = (minor: bigint) =>
   `₦${new Intl.NumberFormat('en').format(minor / 100n)}${
