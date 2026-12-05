@@ -10,6 +10,7 @@ import {
 import { and, eq, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
+  issueNotes,
   issues,
   notifications,
   paymentAccounts,
@@ -22,6 +23,7 @@ import { idFromKey } from './collect-guards.js';
 import { releaseWaitingTransfers } from './collect-transfers.js';
 import type { CollectionMode } from './collection-mode.js';
 import { guarded, OperationError } from './errors.js';
+import { newId } from './ids.js';
 import { openIssue } from './issues.js';
 import type { MailSealing } from './mail-queue.js';
 import { holdWithdrawals } from './payouts.js';
@@ -350,6 +352,14 @@ async function holdForSharedBank(
     });
     if (await issueOpen(tx, issue.id)) {
       open.add(issue.id);
+      // Fix round 1 (M1): a page that joins while the issue is open is named on it too, so staff
+      // see every page sharing the account with the held one, not only the first.
+      if (!issue.opened)
+        await nameCounterpart(tx, {
+          issueId: issue.id,
+          otherId,
+          now: input.now,
+        });
       continue;
     }
     // Closed by staff: their decision covers the pages using the account when it opened. A page
@@ -388,6 +398,26 @@ async function holdForSharedBank(
       reason: 'same_bank',
       issueId,
     });
+}
+
+/** Adds a note naming `otherId` to the issue, once: unless its summary or a note names it already. */
+async function nameCounterpart(
+  tx: Tx,
+  input: { issueId: string; otherId: string; now: Date },
+): Promise<void> {
+  const named = await tx.execute<{ named: boolean }>(sql`
+    SELECT EXISTS (SELECT 1 FROM issues i WHERE i.id = ${input.issueId}
+                     AND strpos(i.summary, ${input.otherId}) > 0)
+        OR EXISTS (SELECT 1 FROM issue_notes n WHERE n.issue_id = ${input.issueId}
+                     AND strpos(n.text, ${input.otherId}) > 0) AS named`);
+  if (named.rows[0]?.named) return;
+  await tx.insert(issueNotes).values({
+    id: newId(),
+    issueId: input.issueId,
+    staffUserId: null,
+    text: `The bank account is also on page ${input.otherId}, which added it while this issue was open.`,
+    createdAt: input.now,
+  });
 }
 
 async function issueOpen(tx: Tx, issueId: string): Promise<boolean> {

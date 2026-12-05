@@ -33,3 +33,23 @@ test('the issue list names the kind with the same words', () => {
   assert.match(client, /collect_same_bank: COLLECT_SAME_BANK_WORDS\.listLabel/);
   assert.ok(!client.includes('Bank account shared by two recipients'));
 });
+
+test('a refused generic close of a shared-bank issue says where to clear it', async () => {
+  const { refusalWords, SAME_BANK_CLEAR_POINTER } =
+    await import('../src/lib/ops-answers.ts');
+  assert.equal(
+    SAME_BANK_CLEAR_POINTER,
+    'Clear this from You collect → Transfers. It needs a second person.',
+  );
+  assert.equal(
+    refusalWords({ status: 409, code: 'ISSUE_SAME_BANK_CLEAR' }),
+    SAME_BANK_CLEAR_POINTER,
+  );
+});
+
+test('the issue screen offers no generic close for a shared-bank issue, and links to Transfers', () => {
+  const page = source('app/ops/issues/[issueId]/page.tsx');
+  assert.match(page, /issue\.kind !== 'collect_same_bank'/);
+  assert.match(page, /href="\/ops\/collect\/transfers"/);
+  assert.match(page, /SAME_BANK_CLEAR_POINTER/);
+});

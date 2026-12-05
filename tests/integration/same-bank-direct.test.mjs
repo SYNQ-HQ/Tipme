@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
+import { ApiExceptionFilter } from '../../apps/api/dist/http/api-exception.filter.js';
 import { PayoutDestinationController } from '../../apps/api/dist/profiles/payout-destination.controller.js';
 import * as ops from '../../packages/database/dist/index.js';
 import {
@@ -238,6 +239,16 @@ const sameBankIssues = () =>
   );
 const issuesOf = async (profile) =>
   (await sameBankIssues()).filter((i) => i.subject.profileId === profile.id);
+/** What staff read on an issue: its summary and its notes. */
+const issueText = async (issueId) => {
+  const [issue] = await q(`SELECT summary FROM issues WHERE id = $1`, [
+    issueId,
+  ]);
+  const notes = await q(`SELECT text FROM issue_notes WHERE issue_id = $1`, [
+    issueId,
+  ]);
+  return [issue.summary, ...notes.map((n) => n.text)].join('\n');
+};
 const activeHolds = (profile, reason) =>
   q(
     `SELECT id, reason, issue_id FROM withdrawal_holds
@@ -491,12 +502,20 @@ test('three pages, one bank', async () => {
     ],
   );
   assert.ok(issues.every((i) => i.status === 'open'));
+  // Staff see every page sharing the account with Cara on her one open issue: Tobi in its summary,
+  // Ada (who joined while it was open) in a note added to it.
+  const caraIssue = issues.find((i) => i.subject.profileId === CARA.id);
+  const seen = await issueText(caraIssue.id);
+  assert.ok(seen.includes(TOBI.id), 'names Tobi');
+  assert.ok(seen.includes(ADA.id), 'names Ada');
   assert.equal((await activeHolds(CARA, 'same_bank')).length, 1);
   assert.equal((await activeHolds(TOBI, 'same_bank')).length, 1);
   assert.deepEqual(await activeHolds(ADA), []);
-  // Saving again changes nothing: no page is held twice for the same pair.
+  // Saving again changes nothing: no page is held twice for the same pair, and no note repeats.
+  const notesBefore = (await q(`SELECT id FROM issue_notes`)).length;
   await saveDirect(controller, ADA);
   await saveDirect(controller, CARA);
+  assert.equal((await q(`SELECT id FROM issue_notes`)).length, notesBefore);
   assert.equal((await sameBankIssues()).length, 2);
   assert.equal((await activeHolds(CARA)).length, 1);
   assert.equal((await activeHolds(TOBI)).length, 1);
@@ -541,6 +560,30 @@ test('generic resolve is refused for collect_same_bank', async () => {
     }),
     { code: 'INVALID_INPUT', detail: 'use_same_bank_clear' },
   );
+  // Over HTTP it is its own answer, so the Ops screen can say where to clear it.
+  const filter = new ApiExceptionFilter({ error() {}, warn() {}, info() {} });
+  let sent;
+  const response = {
+    locals: {},
+    getHeader: () => undefined,
+    setHeader() {},
+    status(code) {
+      sent = { status: code };
+      return this;
+    },
+    json(body) {
+      sent.body = body;
+    },
+  };
+  filter.catch(new ops.OperationError('INVALID_INPUT', 'use_same_bank_clear'), {
+    switchToHttp: () => ({
+      getResponse: () => response,
+      getRequest: () => ({ route: { path: '/v1/ops/issues/:id/resolve' } }),
+    }),
+  });
+  assert.equal(sent.status, 409);
+  assert.equal(sent.body.error.code, 'ISSUE_SAME_BANK_CLEAR');
+  assert.match(sent.body.error.message, /You collect → Transfers/);
   assert.equal((await sameBankIssues())[0].status, 'open');
   assert.equal((await activeHolds(TOBI, 'same_bank')).length, 1);
 });

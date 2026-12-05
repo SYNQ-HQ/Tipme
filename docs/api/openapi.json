@@ -27073,6 +27073,7 @@
                   "CODE_ALREADY_USED",
                   "STAFF_ADMIN_BUSY",
                   "ISSUE_OWN_ALERT",
+                  "ISSUE_SAME_BANK_CLEAR",
                   "APPROVAL_OWN_REQUEST",
                   "APPROVAL_NOT_YOURS",
                   "APPROVAL_SUBJECT",
