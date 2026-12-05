@@ -36,6 +36,8 @@ export interface CollectSettings {
   /** TipMe's own money above what it holds for recipients: alert levels (kobo). */
   reserveWarningMinor: bigint;
   reserveCriticalMinor: bigint;
+  /** The first tips a page receives that arrive with no wait (kobo; 0 turns it off). */
+  allowanceMinor: bigint;
   /** Staff paused every collect transfer (ruling R11). */
   paused: boolean;
 }
@@ -52,6 +54,7 @@ export const COLLECT_DEFAULTS: Readonly<CollectSettings> = Object.freeze({
   newDailyLimitDays: 30,
   reserveWarningMinor: 50_000_000n,
   reserveCriticalMinor: 25_000_000n,
+  allowanceMinor: 5_000_000n,
   paused: false,
 });
 
@@ -97,6 +100,7 @@ export async function collectSettingsInForce(
     newDailyLimitDays: row.newDailyLimitDays,
     reserveWarningMinor: row.reserveWarningMinor,
     reserveCriticalMinor: row.reserveCriticalMinor,
+    allowanceMinor: row.allowanceMinor,
     paused: row.paused,
     source: 'setting',
     rowId: row.id,
@@ -107,18 +111,27 @@ export const COLLECT_SETTINGS_CHANGE_ACTION = 'collect_settings.change';
 export const COLLECT_TRANSFERS_PAUSE_ACTION = 'collect_transfers.pause';
 export const COLLECT_TRANSFERS_RESUME_ACTION = 'collect_transfers.resume';
 
-/** The settings a change sets: everything but staff's pause, which has its own actions. */
-export type CollectSettingValues = Omit<CollectSettings, 'paused'>;
+/**
+ * The settings a change sets: everything but staff's pause, which has its own actions, and the two
+ * retired day fields, whose columns stay (a new row carries the value in force) but which no one sets.
+ */
+export type CollectSettingValues = Omit<
+  CollectSettings,
+  'paused' | 'delayForDays' | 'newDailyLimitDays'
+>;
+type RetiredSettings = Pick<
+  CollectSettings,
+  'delayForDays' | 'newDailyLimitDays'
+>;
 
 const SETTING_KEYS = [
   'capMinor',
   'capDays',
   'reminderDays',
   'delayHours',
-  'delayForDays',
   'firstWithdrawalCapMinor',
   'newDailyLimitMinor',
-  'newDailyLimitDays',
+  'allowanceMinor',
   'reserveWarningMinor',
   'reserveCriticalMinor',
 ] as const satisfies readonly (keyof CollectSettingValues)[];
@@ -138,10 +151,9 @@ export function collectSettingsPayload(
     capDays: values.capDays,
     reminderDays: [...values.reminderDays],
     delayHours: values.delayHours,
-    delayForDays: values.delayForDays,
     firstWithdrawalCapMinor: String(values.firstWithdrawalCapMinor),
     newDailyLimitMinor: String(values.newDailyLimitMinor),
-    newDailyLimitDays: values.newDailyLimitDays,
+    allowanceMinor: String(values.allowanceMinor),
     reserveWarningMinor: String(values.reserveWarningMinor),
     reserveCriticalMinor: String(values.reserveCriticalMinor),
   };
@@ -171,6 +183,7 @@ export function checkedCollectSettings(payload: unknown): CollectSettingValues {
   const capMinor = amount(p.capMinor);
   const firstWithdrawalCapMinor = amount(p.firstWithdrawalCapMinor);
   const newDailyLimitMinor = amount(p.newDailyLimitMinor);
+  const allowanceMinor = amount(p.allowanceMinor);
   const reserveWarningMinor = amount(p.reserveWarningMinor);
   const reserveCriticalMinor = amount(p.reserveCriticalMinor);
   const minimum = withdrawalMinimumMinor();
@@ -180,8 +193,8 @@ export function checkedCollectSettings(payload: unknown): CollectSettingValues {
     capMinor > 50_000_000n ||
     !between(p.capDays, 7, 90) ||
     !between(p.delayHours, 0, 72) ||
-    !between(p.delayForDays, 0, 30) ||
-    !between(p.newDailyLimitDays, 0, 365) ||
+    allowanceMinor === null ||
+    allowanceMinor > 50_000_000n ||
     firstWithdrawalCapMinor === null ||
     firstWithdrawalCapMinor < minimum ||
     newDailyLimitMinor === null ||
@@ -206,10 +219,9 @@ export function checkedCollectSettings(payload: unknown): CollectSettingValues {
     capDays,
     reminderDays,
     delayHours: p.delayHours as number,
-    delayForDays: p.delayForDays as number,
     firstWithdrawalCapMinor,
     newDailyLimitMinor,
-    newDailyLimitDays: p.newDailyLimitDays as number,
+    allowanceMinor,
     reserveWarningMinor,
     reserveCriticalMinor,
   };
@@ -224,6 +236,11 @@ const valuesOf = (settings: CollectSettings): CollectSettingValues =>
     SETTING_KEYS.map((key) => [key, settings[key]]),
   ) as unknown as CollectSettingValues;
 
+const retiredOf = (settings: CollectSettings): RetiredSettings => ({
+  delayForDays: settings.delayForDays,
+  newDailyLimitDays: settings.newDailyLimitDays,
+});
+
 const naira = (minor: bigint) =>
   `₦${new Intl.NumberFormat('en').format(minor / 100n)}${
     minor % 100n === 0n ? '' : `.${String(minor % 100n).padStart(2, '0')}`
@@ -237,10 +254,9 @@ const SETTING_WORDS: Record<
   capDays: (s) => `${s.capDays} days`,
   reminderDays: (s) => `days ${s.reminderDays.join(', ')}`,
   delayHours: (s) => `${s.delayHours} h`,
-  delayForDays: (s) => `${s.delayForDays} days`,
   firstWithdrawalCapMinor: (s) => naira(s.firstWithdrawalCapMinor),
   newDailyLimitMinor: (s) => naira(s.newDailyLimitMinor),
-  newDailyLimitDays: (s) => `${s.newDailyLimitDays} days`,
+  allowanceMinor: (s) => naira(s.allowanceMinor),
   reserveWarningMinor: (s) => naira(s.reserveWarningMinor),
   reserveCriticalMinor: (s) => naira(s.reserveCriticalMinor),
 };
@@ -249,10 +265,9 @@ const SETTING_NAMES: Record<(typeof SETTING_KEYS)[number], string> = {
   capDays: 'the holding cap’s days',
   reminderDays: 'the reminders',
   delayHours: 'the new-recipient delay',
-  delayForDays: 'the new-recipient delay’s days',
   firstWithdrawalCapMinor: 'the first withdrawal cap',
   newDailyLimitMinor: 'the new-account daily limit',
-  newDailyLimitDays: 'the new-account daily limit’s days',
+  allowanceMinor: 'Allowance with no wait',
   reserveWarningMinor: 'the reserve warning',
   reserveCriticalMinor: 'the reserve critical level',
 };
@@ -275,6 +290,8 @@ async function storeSettings(
   tx: Tx,
   input: {
     values: CollectSettingValues;
+    /** The two retired day fields: each new row carries what was in force, nobody sets them. */
+    retired: RetiredSettings;
     paused: boolean;
     staffUserId: string;
     approvedBy: string | null;
@@ -286,6 +303,7 @@ async function storeSettings(
   await tx.insert(collectSettings).values({
     id,
     ...input.values,
+    ...input.retired,
     reminderDays: [...input.values.reminderDays],
     paused: input.paused,
     effectiveFrom: input.now,
@@ -319,6 +337,7 @@ export async function setCollectSettings(
   const id = await storeSettings(tx, {
     ...input,
     values,
+    retired: retiredOf(previous),
     paused: previous.paused,
   });
   await recordAudit(tx, {
@@ -358,6 +377,7 @@ export async function setCollectTransfersPaused(
   const id = await storeSettings(tx, {
     ...input,
     values: valuesOf(previous),
+    retired: retiredOf(previous),
   });
   await recordAudit(tx, {
     staffUserId: input.staffUserId,

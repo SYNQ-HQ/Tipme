@@ -1717,7 +1717,7 @@ export const withdrawalHolds = pgTable(
   (table) => [
     check(
       'withdrawal_holds_reason',
-      sql`reason IN ('reversal', 'in_debt', 'unexpected_payout', 'account_takeover')`,
+      sql`reason IN ('reversal', 'in_debt', 'unexpected_payout', 'account_takeover', 'same_bank')`,
     ),
     check(
       'withdrawal_holds_release',
@@ -2294,6 +2294,10 @@ export const issues = pgTable(
       sql`(status = 'open') = (resolved_at IS NULL AND resolved_by IS NULL)`,
     ),
     index('issues_status_opened').on(table.status, table.openedAt),
+    // The same-bank list and its per-page lookup (collect trust): only that kind's rows.
+    index('issues_same_bank_profile')
+      .on(sql`(${table.subject}->>'profileId')`, table.openedAt)
+      .where(sql`kind = 'collect_same_bank'`),
   ],
 );
 
@@ -4756,6 +4760,11 @@ export const collectSettings = pgTable(
     newDailyLimitDays: integer('new_daily_limit_days').notNull(),
     reserveWarningMinor: minor('reserve_warning_minor').notNull(),
     reserveCriticalMinor: minor('reserve_critical_minor').notNull(),
+    // The first tips a page receives that arrive with no wait (collect trust); the DEFAULT fills the
+    // rows written before it existed, as the table is append-only.
+    allowanceMinor: minor('allowance_minor')
+      .notNull()
+      .default(sql`5000000`),
     paused: boolean('paused').notNull().default(false),
     effectiveFrom: timestamp('effective_from', {
       withTimezone: true,
@@ -4795,6 +4804,10 @@ export const collectSettings = pgTable(
     check(
       'collect_settings_reserve',
       sql`reserve_critical_minor >= 0 AND reserve_critical_minor < reserve_warning_minor`,
+    ),
+    check(
+      'collect_settings_allowance',
+      sql`allowance_minor BETWEEN 0 AND 50000000`,
     ),
     check('collect_settings_reason', sql`char_length(reason) > 0`),
   ],

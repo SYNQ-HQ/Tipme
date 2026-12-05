@@ -51,13 +51,13 @@ export interface OpsCollectSettingsValues {
   capDays: number;
   /** Days after the first waiting tip on which the recipient is reminded, ascending. */
   reminderDays: number[];
-  /** The new-recipient delay: hours each share waits, for this many days after sign-up. */
+  /** The first wait: hours a tip waits (halved per clean day) once the allowance is used up. */
   delayHours: number;
-  delayForDays: number;
   firstWithdrawalCapMinor: string;
-  /** A new account's limit per Lagos day, for this many days after sign-up. */
+  /** A new account's limit per Lagos day, until ID checks exist. */
   newDailyLimitMinor: string;
-  newDailyLimitDays: number;
+  /** The first tips a page receives that arrive with no wait; 0 turns it off. */
+  allowanceMinor: string;
   /** TipMe's own money above what it holds for recipients: alert levels, critical below warning. */
   reserveWarningMinor: string;
   reserveCriticalMinor: string;
@@ -104,10 +104,9 @@ export const opsCollectSettingsChangeSchema = opsReasonSchema
     capDays: days,
     reminderDays: z.array(days).min(1).max(10),
     delayHours: days,
-    delayForDays: days,
     firstWithdrawalCapMinor: minor,
     newDailyLimitMinor: minor,
-    newDailyLimitDays: days,
+    allowanceMinor: minor,
     reserveWarningMinor: minor,
     reserveCriticalMinor: minor,
   })
