@@ -8,6 +8,7 @@ import {
   confirmAccountReset,
   latestBadEventAt,
   mailSealing,
+  openIssue,
   openSecret,
   startAccountReset,
   tipWaitHours,
@@ -213,18 +214,42 @@ test('a dispute resets clean days', async (t) => {
 });
 
 test('a chargeback or partner refund resets clean days', async (t) => {
-  await resetsAtDayTwo(t, async ({ pool, tips, eventAt }) => {
-    await issueAt(pool, {
-      kind: 'payment_reversed',
-      subject: { attemptId: tips[1].attemptId, refundState: 'pending' },
-      openedAt: eventAt,
-    });
+  await resetsAtDayTwo(t, async ({ database, pool, tips, eventAt }) => {
+    // Through the real openIssue, with only the attempt (as payouts.ts opens it): it fills the
+    // subject's profileId, which is what the bad-event query reads.
+    const { id } = await database.db.transaction((tx) =>
+      openIssue(tx, {
+        dedupeKey: `test.reversed.${randomUUID()}`,
+        kind: 'payment_reversed',
+        subject: { attemptId: tips[1].attemptId, refundState: 'pending' },
+        now: eventAt,
+      }),
+    );
+    const {
+      rows: [issue],
+    } = await pool.query(`SELECT subject FROM issues WHERE id = $1`, [id]);
+    assert.equal(issue.subject.profileId, ADA);
+    assert.equal(issue.subject.tipId, tips[1].tipId);
     // One on someone else's tip, later, changes nothing for Ada.
     const tobi = await tipAt(pool, at(1, 12), { profileId: TOBI });
+    await database.db.transaction((tx) =>
+      openIssue(tx, {
+        dedupeKey: `test.reversed.${randomUUID()}`,
+        kind: 'payment_reversed',
+        subject: { attemptId: tobi.attemptId },
+        now: at(4, 12),
+      }),
+    );
+  });
+});
+
+test('a refund over what was received (no attempt) resets clean days too', async (t) => {
+  await resetsAtDayTwo(t, async ({ tips, pool, eventAt }) => {
+    // reversals.ts's refund_over_net shape: tipId and profileId, no attemptId.
     await issueAt(pool, {
       kind: 'payment_reversed',
-      subject: { attemptId: tobi.attemptId },
-      openedAt: at(4, 12),
+      subject: { tipId: tips[1].tipId, profileId: ADA },
+      openedAt: eventAt,
     });
   });
 });
@@ -360,6 +385,36 @@ test('a bad event late in a tip day spoils that day', async (t) => {
   assert.equal(await wait(at(5, 1)), 12);
   // An event after `before` is not read.
   assert.equal(await badAt(at(3, 23, 49)), null);
+});
+
+test('a tip at exactly Lagos midnight counts for the day it starts', async (t) => {
+  const { pool, clean } = await setup(t);
+  // 00:00:00.000 Lagos on days 1 and 2, nothing else.
+  await tipAt(pool, at(1));
+  await tipAt(pool, at(2));
+  // At 00:00:00.000 on day 2 (today's start): only day 1 counts, the tip at today's start does not.
+  assert.equal(await clean(at(2)), 1);
+  // A millisecond before day 2 starts, day 1 is still today: nothing counts.
+  assert.equal(await clean(new Date(at(2).getTime() - 1)), 0);
+  assert.equal(await clean(at(3)), 2);
+});
+
+test('a bad event in the last millisecond of a day spoils that day, not the next', async (t) => {
+  const { pool, clean, badAt } = await setup(t);
+  await tipsOn(pool, [0, 1, 2, 3]);
+  // 23:59:59.9995 Lagos on day 1 (Postgres keeps microseconds; a JS Date can't say it): it must
+  // not round up into day 2. Read back to the millisecond, it is 23:59:59.999.
+  await raw(pool, (q) =>
+    q(
+      `INSERT INTO audit_events (id, action, subject_type, subject_id, reason, created_at)
+       VALUES ($1, 'page.suspended', 'profile', $2, 'Test fixture',
+               $3::timestamptz - interval '500 microseconds')`,
+      [randomUUID(), ADA, at(2)],
+    ),
+  );
+  assert.deepEqual(await badAt(at(4, 1)), new Date(at(2).getTime() - 1));
+  // Days 2 and 3 count.
+  assert.equal(await clean(at(4, 1)), 2);
 });
 
 test('an anonymous report alone does not reset', async (t) => {

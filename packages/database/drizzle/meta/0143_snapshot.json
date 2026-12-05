@@ -1,5 +1,5 @@
 {
-  "id": "1fe107cc-c359-4537-bb8a-372ff3d4173b",
+  "id": "2898b959-5ebb-4632-a54a-989e01dece45",
   "prevId": "5e4536b6-96da-46ef-9dcc-644cdfb2caab",
   "version": "7",
   "dialect": "postgresql",
@@ -8565,9 +8565,15 @@
           "method": "btree",
           "with": {}
         },
-        "issues_reversed_opened": {
-          "name": "issues_reversed_opened",
+        "issues_reversed_profile": {
+          "name": "issues_reversed_profile",
           "columns": [
+            {
+              "expression": "(\"subject\"->>'profileId')",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            },
             {
               "expression": "opened_at",
               "isExpression": false,

@@ -1,3 +1,3 @@
 CREATE INDEX "audit_events_trust" ON "audit_events" USING btree ("subject_id","created_at") WHERE action IN ('page.suspended', 'collect_transfer.held');--> statement-breakpoint
-CREATE INDEX "issues_reversed_opened" ON "issues" USING btree ("opened_at") WHERE kind = 'payment_reversed';--> statement-breakpoint
+CREATE INDEX "issues_reversed_profile" ON "issues" USING btree (("subject"->>'profileId'),"opened_at") WHERE kind = 'payment_reversed';--> statement-breakpoint
 CREATE INDEX "tips_profile_completed" ON "tips" USING btree ("profile_id","completed_at") WHERE status = 'SUCCEEDED';

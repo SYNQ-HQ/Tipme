@@ -34,7 +34,7 @@ const msOf = (text: string | null) => (text ? new Date(Number(text)) : null);
  * When the recipient's latest bad event (spec §4.3) happened, at or before `before`; null if none.
  * Large tables are read through an index: disputes and staff refunds (small tables, with
  * `disputes_tip` and `tip_refunds_one_per_tip`) by the recipient's tips (`tips_profile_created`);
- * partner refunds and chargebacks from that kind's issues (`issues_reversed_opened`); page
+ * partner refunds and chargebacks by profile (`issues_reversed_profile`); page
  * suspensions and staff holds on transfers by subject (`audit_events_trust`); account takeover
  * freezes by profile (`withdrawal_holds`, a small table); same-bank flags by profile
  * (`issues_same_bank_profile`).
@@ -47,17 +47,14 @@ export async function latestBadEventAt(
 ): Promise<Date | null> {
   const at = sql`${before.toISOString()}::timestamptz`;
   const result = await tx.execute<{ at_ms: string | null }>(sql`
-    SELECT (extract(epoch FROM GREATEST(
+    SELECT floor(extract(epoch FROM GREATEST(
       -- A dispute on their tip, when it opened, whatever its outcome (D11).
       (SELECT max(d.created_at) FROM tips t JOIN disputes d ON d.tip_id = t.id
         WHERE t.profile_id = ${profileId} AND d.created_at <= ${at}),
-      -- A chargeback or partner refund: the issue it raised, by its payment attempt's tip. Read
-      -- from the issues (few) rather than the recipient's tips (many); every attemptId is a uuid.
-      (SELECT max(i.opened_at)
-         FROM issues i
-         JOIN payment_attempts a ON a.id = (i.subject->>'attemptId')::uuid
-         JOIN tips t ON t.intent_id = a.intent_id
-        WHERE i.kind = 'payment_reversed' AND t.profile_id = ${profileId}
+      -- A chargeback or partner refund: the issue it raised. openIssue fills subject.profileId from
+      -- the attempt's tip (completeSubject), and refund_over_net sets it, so both shapes match.
+      (SELECT max(i.opened_at) FROM issues i
+        WHERE i.kind = 'payment_reversed' AND (i.subject->>'profileId') = ${profileId}
           AND i.opened_at <= ${at}),
       -- A staff refund, unless it failed.
       (SELECT max(r.created_at) FROM tips t JOIN tip_refunds r ON r.tip_id = t.id
@@ -98,7 +95,7 @@ export async function cleanTipDays(
 ): Promise<number> {
   if (cap <= 0) return 0;
   const created = await tx.execute<{ created_ms: string }>(sql`
-    SELECT (extract(epoch FROM created_at) * 1000)::bigint::text AS created_ms
+    SELECT floor(extract(epoch FROM created_at) * 1000)::bigint::text AS created_ms
       FROM profiles WHERE id = ${profileId}`);
   const createdAt = msOf(created.rows[0]?.created_ms ?? null);
   if (!createdAt) throw new OperationError('PROFILE_NOT_FOUND');

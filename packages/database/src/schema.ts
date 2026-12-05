@@ -2310,9 +2310,9 @@ export const issues = pgTable(
     index('issues_same_bank_profile')
       .on(sql`(${table.subject}->>'profileId')`, table.openedAt)
       .where(sql`kind = 'collect_same_bank'`),
-    // Partner refunds and chargebacks (collect trust §4.3): only that kind's rows, by when opened.
-    index('issues_reversed_opened')
-      .on(table.openedAt)
+    // Partner refunds and chargebacks per page (collect trust §4.3): only that kind's rows.
+    index('issues_reversed_profile')
+      .on(sql`(${table.subject}->>'profileId')`, table.openedAt)
       .where(sql`kind = 'payment_reversed'`),
   ],
 );
