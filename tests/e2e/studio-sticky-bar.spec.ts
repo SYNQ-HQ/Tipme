@@ -115,7 +115,9 @@ test('the bar never covers the last block @mobile', async ({ page }) => {
 test('no sticky bar at 1024 and wider', async ({ page }) => {
   for (const width of [1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(LAB);
+    // The fullest example page, so the in-page Tip is well out of view at the bottom. The plain lab
+    // page ends about a screen below the Tip now that a tip page has no site footer (5 Dec 2026).
+    await page.goto(`${LAB}&example=styles-max`);
     await page.locator('.studio[data-style]').waitFor();
     await page.evaluate(() =>
       scrollTo({
