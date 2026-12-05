@@ -240,16 +240,18 @@ test('lab LCP sample: Studio styles', async ({ browser }) => {
   }
 });
 
+// Each page template's published fixture (/@tpl<id>, templates spec §13) joins the board's pages:
+// every sample < 2000 ms.
 test('lab LCP sample: Studio pages', async ({ browser }) => {
-  test.setTimeout(240_000);
-  const { STUDIO_HANDLES, startStack } =
+  test.setTimeout(360_000);
+  const { STUDIO_HANDLES, TEMPLATE_HANDLES, startStack } =
     await import('../e2e/profile-fixtures');
   const stack = await startStack('test');
   try {
     await styleSamples(
       browser,
       stack.origin,
-      STUDIO_HANDLES.map((handle) => `/@${handle}`),
+      [...STUDIO_HANDLES, ...TEMPLATE_HANDLES].map((handle) => `/@${handle}`),
       'LCP_STUDIO',
     );
   } finally {

@@ -50,4 +50,5 @@ export * from './studio-styles.js';
 export * from './studio-photo-accent.js';
 export * from './giving.js';
 export * from './template-copy.js';
+export * from './tip-pill.js';
 export * from './studio-templates.js';

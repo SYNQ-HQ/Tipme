@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const SHARDS = 6;
+const SHARDS = 12;
 
 /** Playwright's own --list, one "[project] › file › title" per test. */
 function listed(args, env = {}) {
@@ -31,9 +31,9 @@ test('CI shards split the suite: each test once, and none far from a fair share'
   assert.deepEqual([...together].sort(), [...whole].sort());
   for (const shard of shards)
     assert.ok(
-      // Serial files stay together, so a share is near even, not exact. With six shards a share is
-      // about 64 tests and one serial file (ops-staff, 19 tests) moves a whole block, so the margin
-      // is 20%: about 13 tests, still tighter than the 19 that 15% allowed with three shards.
+      // Serial files stay together, so a share is near even, not exact. With twelve shards a share
+      // is about 110 tests (102 to 116 on 3 Dec 2026), so the 20% margin (about 22) still holds a
+      // serial file's whole block (ops-staff, 19 tests).
       Math.abs(shard.length - whole.length / SHARDS) <=
         (whole.length / SHARDS) * 0.2,
       `${shard.length} of ${whole.length}`,
@@ -53,13 +53,19 @@ test('CI gives @alone its own job in the matrix, not behind a shard', () => {
     new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [a-z-]+:\\n)`).exec(
       ci,
     )?.[1] ?? '';
-  assert.match(job('e2e'), /shard: \[1, 2, 3, 4, 5, 6, alone, studio\]/);
-  // The Page Studio render property (~4 minutes, @studio-lab) has a shard of its own, so it never
-  // lands in one of the six numbered shards' 20 minutes.
+  // Twelve numbered shards (owner, 3 Dec 2026): GitHub's 2-core runners give Playwright 1 worker,
+  // not 2, and six shards ran past their 20 minutes.
   assert.match(
     job('e2e'),
-    /--shard=\$\{\{ matrix\.shard \}\}\/6 --grep-invert @studio-lab/,
+    /shard: \[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, alone, studio\]/,
   );
+  // The Page Studio render property (~4 minutes, @studio-lab) has a shard of its own, so it never
+  // lands in one of the twelve numbered shards' 20 minutes.
+  assert.match(
+    job('e2e'),
+    /--shard=\$\{\{ matrix\.shard \}\}\/12 --grep-invert @studio-lab/,
+  );
+  assert.match(job('e2e'), /timeout-minutes: 20\n/);
   assert.match(
     job('e2e'),
     /matrix\.shard != 'alone' && matrix\.shard != 'studio'/,
@@ -68,8 +74,14 @@ test('CI gives @alone its own job in the matrix, not behind a shard', () => {
     job('e2e'),
     /test:e2e tests\/e2e\/studio-styles-random\.spec\.ts --grep @studio-lab/,
   );
-  // scripts/test-integration.mjs only takes numbered shards.
-  assert.match(job('integration'), /shard: \[1, 2, 3\]/);
+  // scripts/test-integration.mjs only takes numbered shards; four of them, as 2-core runners took
+  // three past their 15 minutes.
+  assert.match(job('integration'), /shard: \[1, 2, 3, 4\]/);
+  assert.match(
+    job('integration'),
+    /TEST_SHARD: \$\{\{ matrix\.shard \}\}\/4\n/,
+  );
+  assert.match(job('integration'), /timeout-minutes: 15\n/);
   assert.match(ci, /fail-fast: false/);
   assert.match(ci, /test:e2e --alone/);
 });

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { permanentRedirect } from 'next/navigation';
 import { resolveCover, type PublicProfile } from '@tipme/contracts';
 import { AppreciationForm, type TipSkin } from '@/components/appreciation-form';
+import type { TipWords } from '@tipme/contracts/tip-pill';
 import { PageNotSetUp } from '@/components/page-not-set-up';
 import { PilotNotice } from '@/components/pilot-notice';
 import {
@@ -27,7 +28,7 @@ import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import { CampaignTop } from '@/components/profile/campaign-top';
 import { getPublicCampaignPage, loadPublicProfile } from '@/lib/profiles-api';
 import { API_ORIGIN as BROWSER_API_ORIGIN } from '@/lib/avatar-source';
-import { studioFor } from '@/lib/public-studio';
+import { studioFor, templateViewFor, tipWordsFor } from '@/lib/public-studio';
 import { studioLabOpen } from '@/app/dev/studio-lab/lab-gate';
 import ProfileUnavailable from './not-found';
 
@@ -138,8 +139,13 @@ export default async function ProfilePage({ params, searchParams }: Props) {
     const { renderStyled } =
       await import('@/components/studio-styles/style-page');
     const style = studio.document.style;
+    // A template's Tip wording and row labels, only while the page shows the template's style
+    // (§8.1, §8.2): one view for both, so they can't disagree (ruling P-11).
+    const view = templateViewFor(studio, profile);
+    const tipWords = tipWordsFor(view);
     const tracker = <ProfileViewTracker handle={profile.handle} />;
     const styled = renderStyled({
+      ...(view ? { rowLabels: view.rows } : {}),
       studio,
       profile,
       coverArt: coverView,
@@ -163,6 +169,7 @@ export default async function ProfilePage({ params, searchParams }: Props) {
           pilotShown={pilotShown}
           // Classic's tip form is today's: no skin.
           {...(style === 'classic' ? {} : { skin: style })}
+          {...(tipWords ? { tipWords } : {})}
         />
       ),
       footer: (
@@ -233,6 +240,7 @@ function TipBlock({
   opensSoon,
   pilotShown,
   skin,
+  tipWords,
 }: {
   profile: PublicProfile;
   firstName: string;
@@ -241,6 +249,8 @@ function TipBlock({
   pilotShown: boolean;
   /** A styled page's form skin (class names and tokens only, §13). */
   skin?: TipSkin;
+  /** A page template's Tip wording (templates spec §8.1), resolved here on the server. */
+  tipWords?: TipWords;
 }) {
   return (
     <>
@@ -268,6 +278,7 @@ function TipBlock({
           recipient={firstName}
           handle={profile.handle}
           {...(skin ? { skin } : {})}
+          {...(tipWords ? { tipWords } : {})}
           recognition={profile.recognition === true}
           {...(profile.tipAmounts ? { tipAmounts: profile.tipAmounts } : {})}
           {...(profile.celebration ? { celebration: profile.celebration } : {})}

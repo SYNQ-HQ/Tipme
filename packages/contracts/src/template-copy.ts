@@ -1,8 +1,8 @@
 /*
- * Every word a page template shows, in one client-safe file with no imports (templates design
- * 2026-11-28 §7.3, plan rulings T1 and P-17). Exported on its own as `@tipme/contracts/template-copy`
- * so the public tip form can read a label without shipping the contracts barrel (its zod schemas);
- * the barrel re-exports it too. apps/web/test/contracts-client-imports.test.mjs keeps both true.
+ * Every word a page template shows, in one file with no imports (templates design 2026-11-28
+ * §7.3, plan rulings T1 and P-17). Exported on its own as `@tipme/contracts/template-copy`; the
+ * barrel re-exports it too. The public tip form never imports it (ruling T4-c: the server passes
+ * the chosen wording); apps/web/test/contracts-client-imports.test.mjs keeps both true.
  * A future translation has this one file to translate. The editor's own UI words are not here.
  */
 
@@ -118,10 +118,10 @@ export const TEMPLATE_COPY: {
   },
   link: {
     'listen-spotify': 'Listen on Spotify',
-    'listen-applemusic': 'Listen on Apple Music',
+    'listen-applemusic': 'Apple Music',
     'listen-audiomack': 'Listen on Audiomack',
     'listen-boomplay': 'Listen on Boomplay',
-    'listen-soundcloud': 'Listen on SoundCloud',
+    'listen-soundcloud': 'SoundCloud',
     'stream-new-song': 'Stream my new song',
     'watch-youtube': 'Watch on YouTube',
     'watch-videos': 'Watch my videos',
@@ -131,7 +131,7 @@ export const TEMPLATE_COPY: {
     'connect-linkedin': 'Connect on LinkedIn',
     'join-community': 'Join my community',
     'join-channel': 'Join our channel',
-    'support-patreon': 'Support me on Patreon',
+    'support-patreon': 'My Patreon',
     'read-newsletter': 'Read my newsletter',
     'read-articles': 'Read my articles',
     'my-blog': 'My blog',
@@ -181,8 +181,9 @@ export const TEMPLATE_COPY: {
 };
 
 /*
- * The pill rule (§8.1): the Professional pill shows "label · amount" only when that fits on one
- * line, by arithmetic, so the server and the client agree and the page reads no layout.
+ * The pill rule's word widths (§8.1). The arithmetic and the amount's glyphs are in tip-pill.ts,
+ * the one part the public tip form ships (ruling T4-c); the server reads these to give the form
+ * a label's words and the room they take (`tipWords` in studio-templates.ts).
  *
  * Every number below is MEASURED, never estimated: Studio Inter (apps/web/public/fonts/studio/
  * inter-400-800.woff2) loaded by @font-face, 600 17px, tabular-nums lining-nums and the pill's
@@ -210,38 +211,7 @@ export const TIP_LABEL_WIDTH: Record<TipLabelId, number> = {
   'support-my-art': 120.72,
 };
 
-/** One glyph each of the amount: the naira sign, a tabular digit, a comma or a point. */
-export const AMOUNT_GLYPH = { naira: 12.78, digit: 10.83, mark: 4.4 } as const;
 /** The " · " between a label and its amount. */
 export const TIP_SEPARATOR_WIDTH = 14.05;
 /** "Send a " plus " tip": the words around the amount in "Send a ₦2,000 tip". */
 export const SEND_A_TIP_FRAME_WIDTH = 84.78;
-
-/**
- * The pill's text width at 320 px, less 4 px for platform differences. Provisional (ruling P-10:
- * 256 pill - 2 x 20 padding - 18 heart - 8 gap = 190 content-box text, less the 1 px border on
- * each side and the 4 px margin); Task 4 re-reads it from the built professional.css.
- */
-export const PILL_TEXT_MAX = 184;
-
-/** The width of a formatted amount ("₦2,000"): the figures are tabular, so only the characters count. */
-export function amountWidth(formatted: string): number {
-  let width = 0;
-  for (const ch of formatted)
-    width +=
-      ch === '₦'
-        ? AMOUNT_GLYPH.naira
-        : ch === ',' || ch === '.'
-          ? AMOUNT_GLYPH.mark
-          : AMOUNT_GLYPH.digit;
-  return width;
-}
-
-/** §8.1: whether "label · amount" (or "Send a ₦… tip") fits Professional's pill on one line. */
-export function tipPillFits(label: TipLabelId, formatted: string): boolean {
-  const frame =
-    label === 'send-a-tip'
-      ? SEND_A_TIP_FRAME_WIDTH
-      : TIP_LABEL_WIDTH[label] + TIP_SEPARATOR_WIDTH;
-  return frame + amountWidth(formatted) <= PILL_TEXT_MAX;
-}

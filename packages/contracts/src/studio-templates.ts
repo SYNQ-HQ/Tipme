@@ -12,13 +12,18 @@ import {
 import type { StudioDocument } from './studio-document.js';
 import type { StudioMode } from './studio-colour.js';
 import type { StudioCuratedAccentId } from './studio-styles.js';
-import type {
-  LinkLabelId,
-  RowGlyphId,
-  StudioTemplateId,
-  TemplateHintId,
-  TipLabelId,
+import {
+  SEND_A_TIP_FRAME_WIDTH,
+  TEMPLATE_COPY,
+  TIP_LABEL_WIDTH,
+  TIP_SEPARATOR_WIDTH,
+  type LinkLabelId,
+  type RowGlyphId,
+  type StudioTemplateId,
+  type TemplateHintId,
+  type TipLabelId,
 } from './template-copy.js';
+import { pillFits, type TipWords } from './tip-pill.js';
 
 export interface StudioTemplate {
   id: StudioTemplateId;
@@ -378,4 +383,29 @@ export function starterHints(
       hints[block.id] = part.hint;
   });
   return hints;
+}
+
+/**
+ * A tip label's words as the public tip form needs them (§8.1, ruling T4-c): the server resolves
+ * them, so the form ships no word table. `withAmount` is split around the amount; `frame` is the
+ * measured width beside it ("Send a " + " tip", or the label and " · ").
+ */
+export function tipWords(label: TipLabelId): TipWords {
+  const { line, withAmount } = TEMPLATE_COPY.tip[label];
+  const mark = '\u0000';
+  const [before = '', after = ''] = withAmount(mark).split(mark);
+  return {
+    line,
+    before,
+    after,
+    frame:
+      label === 'send-a-tip'
+        ? SEND_A_TIP_FRAME_WIDTH
+        : TIP_LABEL_WIDTH[label] + TIP_SEPARATOR_WIDTH,
+  };
+}
+
+/** §8.1: whether "label · amount" (or "Send a ₦… tip") fits Professional's pill on one line. */
+export function tipPillFits(label: TipLabelId, formatted: string): boolean {
+  return pillFits(tipWords(label).frame, formatted);
 }
