@@ -251,7 +251,7 @@ function summaryOf(
     case 'collect_recon_mismatch':
       return `The partner's record of You collect transfers or disputes doesn't match TipMe's${handle ? ` for ${page}` : ''}. Check the partner dashboard; nothing was changed.`;
     case 'collect_same_bank':
-      return `${page} uses a bank account another page also uses, and is the newer account. It is held until staff check it and clear it from You collect → Transfers.`;
+      return `${page} added a bank account another page also uses. It is held until staff check it and clear it from You collect → Transfers.`;
     case 'dispute_opened':
       return `A supporter disputed a tip to ${page} that TipMe collected. Its amount is held from their balance while it is open. Add evidence before the deadline.`;
     case 'dispute_deadline':

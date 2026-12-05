@@ -284,8 +284,8 @@ export interface OpsCollectTransfer {
 }
 
 /**
- * A page a shared bank account holds (`collect_same_bank`): the newer of the pages that use it (spec
- * 2026-12-05 §4.5). A direct page's withdrawals are held; a You collect page's transfers wait.
+ * A page a shared bank account holds (`collect_same_bank`): the page that saved an account another
+ * page already used (spec 2026-12-05 §4.5, D10). A direct page's withdrawals are held; a You collect page's transfers wait.
  */
 export interface OpsCollectSameBank {
   profileId: string;

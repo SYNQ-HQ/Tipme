@@ -337,7 +337,7 @@ export interface OpsIssueSubject {
   profileId?: string;
   /**
    * You collect trust limits (spec 2026-12-05 §4.5): a `collect_same_bank` issue names the page it
-   * holds in `profileId` (the newer account) and the page it shares the bank account with here.
+   * holds in `profileId` (the page that saved the account second) and the page it shares the bank account with here.
    */
   otherProfileId?: string;
   userId?: string;

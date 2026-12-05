@@ -1687,22 +1687,23 @@ test('M5: saving a bank already used by another recipient holds their waiting sh
   );
 });
 
-// Spec 2026-12-05 §4.5, D10: the newer account is held, whichever page saved the bank second. Tobi
-// (newer, on You collect, with a share waiting) has the account first; Ada (older) adds it second.
-test('D10: an older page saving a bank second holds the newer collect page, whose waiting shares go to review', async () => {
+// Spec 2026-12-05 §4.5, D10 (owner, 5 Dec, revised): the page saving the bank now is held, even
+// when it is the older one. Tobi (newer, on You collect, with a share waiting) has the account first;
+// Ada (older) adds it second. Ada is held; Tobi is untouched: no issue, no hold, the share keeps
+// waiting, and her clean days are not reset (no bad event).
+async function olderSavesTobisBank({ adaCollect }) {
   await q(`UPDATE profiles SET created_at = $2 WHERE id = $1`, [
     ADA.id,
     ago(90 * DAY),
   ]);
   await collect(TOBI);
+  if (adaCollect) await collect(ADA);
   const waiting = await paidTip(TOBI, ago(HOUR));
   const { provider } = partner();
   await addBank(controllerFor(provider), TOBI);
   const [tobiBank] = await destinations(TOBI);
-  assert.equal(
-    (await shares(TOBI)).find((s) => s.id === waiting.rowId).review_reason,
-    null,
-  );
+  const before = (await shares(TOBI)).find((s) => s.id === waiting.rowId);
+  assert.equal(before.review_reason, null);
   const saved = await ops.setPayoutDestination(database.db, {
     sealing,
     profileId: ADA.id,
@@ -1713,25 +1714,50 @@ test('D10: an older page saving a bank second holds the newer collect page, whos
     last4: tobiBank.account_last4,
     status: 'usable',
     accountHash: tobiBank.account_hash,
+    ...(adaCollect ? { nameDigest: ops.legalNameDigest(ADA_NAME) } : {}),
   });
   assert.equal(saved.sharedBank, true);
-  const share = (await shares(TOBI)).find((s) => s.id === waiting.rowId);
-  assert.equal(share.status, 'review');
-  assert.equal(share.review_reason, 'same_bank');
   const issues = await q(
     `SELECT subject FROM issues WHERE kind = 'collect_same_bank' AND status = 'open'`,
   );
   assert.deepEqual(
     issues.map(({ subject }) => [subject.profileId, subject.otherProfileId]),
-    [[TOBI.id, ADA.id]],
+    [[ADA.id, TOBI.id]],
   );
-  // Ada, the older account, is not held; a collect page gets no withdrawal hold.
+  // Tobi, whose bank it was first, is untouched.
+  const after = (await shares(TOBI)).find((s) => s.id === waiting.rowId);
+  assert.equal(after.status, before.status);
+  assert.equal(after.review_reason, null);
+  assert.equal(await ops.sameBankHoldOpen(database.db, TOBI.id), false);
+  assert.equal(
+    await ops.latestBadEventAt(database.db, TOBI.id, new Date()),
+    null,
+  );
   assert.deepEqual(
-    await q(`SELECT 1 FROM withdrawal_holds WHERE profile_id IN ($1, $2)`, [
-      ADA.id,
-      TOBI.id,
-    ]),
+    await q(`SELECT 1 FROM withdrawal_holds WHERE profile_id = $1`, [TOBI.id]),
     [],
+  );
+}
+
+test('D10: an older collect page saving a bank second is the one held; the newer page is untouched', async () => {
+  await olderSavesTobisBank({ adaCollect: true });
+  // A held You collect page is held as before: an open issue, no withdrawal hold.
+  assert.equal(await ops.sameBankHoldOpen(database.db, ADA.id), true);
+  assert.deepEqual(
+    await q(`SELECT 1 FROM withdrawal_holds WHERE profile_id = $1`, [ADA.id]),
+    [],
+  );
+});
+
+test('D10: an older direct page saving a bank second is the one held; the newer page is untouched', async () => {
+  await olderSavesTobisBank({ adaCollect: false });
+  // A held direct page has its withdrawals held.
+  assert.deepEqual(
+    await q(
+      `SELECT reason FROM withdrawal_holds WHERE profile_id = $1 AND released_at IS NULL`,
+      [ADA.id],
+    ),
+    [{ reason: 'same_bank' }],
   );
 });
 

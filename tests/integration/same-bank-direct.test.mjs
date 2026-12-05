@@ -12,9 +12,9 @@ import { seedBusiness } from '../../packages/database/test/integration/business-
 
 /*
  * You collect trust limits, Task 6 (spec 2026-12-05 §4.5, D8, D10): the same-bank check covers direct
- * pages. A direct page's bank save is hashed from the number it sends; a match holds the NEWER of the
- * two accounts (by `profiles.created_at`, whichever page saved second; a tie holds the page saving).
- * A held direct page gets a `same_bank` withdrawal hold, a held You collect page has its shares moved
+ * pages. A direct page's bank save is hashed from the number it sends; a match holds the page SAVING
+ * NOW (D10, owner, 5 Dec, revised), whatever the pages' ages: the page that had the account first is
+ * untouched, so copying someone's bank holds only the copier. A held direct page gets a `same_bank` withdrawal hold, a held You collect page has its shares moved
  * to review as before. Only the two-person staff clear releases it; the one-person issue close is
  * refused for `collect_same_bank`. Business banks are never hashed. No partner is called: a stand-in
  * answers.
@@ -283,7 +283,7 @@ test('direct save with a matching bank holds withdrawals', async () => {
   const logs = [];
   const controller = controllerFor(provider, logs);
   await paidDirectTip(TOBI);
-  // Ada, the older page, has this account already; Tobi, newer, adds it second.
+  // Ada has this account already; Tobi adds it second and is the page held.
   await saveDirect(controller, ADA);
   assert.deepEqual(await sameBankIssues(), []);
   await saveDirect(controller, TOBI);
@@ -414,10 +414,21 @@ test('clear leaves other holds', async () => {
   });
 });
 
-test('the newer account is held when the older page saves second (direct)', async () => {
+/** The page that had the account first: no issue, no hold, and no bad event (clean days not reset). */
+async function untouched(profile) {
+  assert.deepEqual(await issuesOf(profile), []);
+  assert.deepEqual(await activeHolds(profile), []);
+  assert.equal(await ops.sameBankHoldOpen(database.db, profile.id), false);
+  assert.equal(
+    await ops.latestBadEventAt(database.db, profile.id, new Date()),
+    null,
+  );
+}
+
+test('the saving page is held even when it is older (direct saver)', async () => {
   const provider = fakeBachs();
   const controller = controllerFor(provider);
-  // Tobi (newer) has the account first; Ada (older) adds it second. Tobi is held, not Ada.
+  // Tobi (newer) has the account first; Ada (older) adds it second. Ada is held, not Tobi.
   await saveDirect(controller, TOBI);
   await saveDirect(controller, ADA);
   const issues = await sameBankIssues();
@@ -427,45 +438,45 @@ test('the newer account is held when the older page saves second (direct)', asyn
       held: issues[0].subject.profileId,
       other: issues[0].subject.otherProfileId,
     },
-    { held: TOBI.id, other: ADA.id },
+    { held: ADA.id, other: TOBI.id },
   );
-  assert.equal((await activeHolds(TOBI, 'same_bank')).length, 1);
-  assert.deepEqual(await activeHolds(ADA), []);
-  assert.deepEqual(await issuesOf(ADA), []);
+  assert.equal((await activeHolds(ADA, 'same_bank')).length, 1);
+  await untouched(TOBI);
 });
 
-test('the newer account is held when the older page saves second (collect)', async () => {
+test('the saving page is held even when it is older (collect saver)', async () => {
   const provider = fakeBachs();
-  // Tobi (newer) is on You collect and has the account first; Ada (older, direct) adds it second.
-  await saveCollect(TOBI);
-  await saveDirect(controllerFor(provider), ADA);
-  const [issue] = await sameBankIssues();
-  assert.equal(issue.subject.profileId, TOBI.id);
-  assert.equal(issue.subject.otherProfileId, ADA.id);
-  // A collect page is held as before: its transfers wait (an open issue), no withdrawal hold.
-  assert.deepEqual(await activeHolds(TOBI), []);
-  assert.equal(await ops.sameBankHoldOpen(database.db, TOBI.id), true);
-  assert.deepEqual(await activeHolds(ADA), []);
-  assert.deepEqual(await issuesOf(ADA), []);
-});
-
-test('an older collect page saving second holds the newer direct page', async () => {
-  const provider = fakeBachs();
+  // Tobi (newer, direct) has the account first; Ada (older, You collect) adds it second.
   await saveDirect(controllerFor(provider), TOBI);
   await saveCollect(ADA);
-  assert.equal((await issuesOf(TOBI)).length, 1);
-  assert.equal((await activeHolds(TOBI, 'same_bank')).length, 1);
-  assert.deepEqual(await issuesOf(ADA), []);
-  assert.equal(await ops.sameBankHoldOpen(database.db, ADA.id), false);
+  const [issue] = await sameBankIssues();
+  assert.equal(issue.subject.profileId, ADA.id);
+  assert.equal(issue.subject.otherProfileId, TOBI.id);
+  // A collect page is held as before: its transfers wait (an open issue), no withdrawal hold.
+  assert.equal(await ops.sameBankHoldOpen(database.db, ADA.id), true);
+  assert.deepEqual(await activeHolds(ADA), []);
+  await untouched(TOBI);
 });
 
-test('a collect match behaves as today', async () => {
-  // Same age: the page saving now is the one held, as before D10.
-  await q(`UPDATE profiles SET created_at = $1 WHERE id IN ($2, $3)`, [
-    new Date(Date.now() - 60 * DAY),
-    ADA.id,
-    TOBI.id,
-  ]);
+test("an older page saving a newer page's bank does not freeze the newer page's withdrawals", async () => {
+  const provider = fakeBachs();
+  const controller = controllerFor(provider);
+  await paidDirectTip(TOBI);
+  await saveDirect(controller, TOBI);
+  // Ada, older and with no name check on a direct save, copies Tobi's account.
+  await saveDirect(controller, ADA);
+  assert.equal((await quoteOf(TOBI, provider)).state, 'ready');
+  const { payoutId } = await withdraw(TOBI, provider);
+  assert.ok(payoutId);
+  assert.deepEqual(await activeHolds(TOBI), []);
+  // Only the copier waits.
+  assert.deepEqual(await quoteOf(ADA, provider), {
+    state: 'paused',
+    reason: 'review',
+  });
+});
+
+test('a collect match holds the page saving now, as before', async () => {
   await saveCollect(TOBI);
   const saved = await saveCollect(ADA);
   assert.equal(saved.sharedBank, true);
@@ -475,14 +486,14 @@ test('a collect match behaves as today', async () => {
   assert.equal(issues[0].subject.otherProfileId, TOBI.id);
   assert.equal(await ops.sameBankHoldOpen(database.db, ADA.id), true);
   assert.deepEqual(await activeHolds(ADA), []);
-  assert.deepEqual(await activeHolds(TOBI), []);
+  await untouched(TOBI);
 });
 
 test('three pages, one bank', async () => {
   const provider = fakeBachs();
   const controller = controllerFor(provider);
-  // Tobi first; then Cara (newest) is held for Tobi; then Ada (oldest) adds it: each pair is judged
-  // on its own, Tobi is held for Ada, and Cara (newer than Ada too) is not held a second time.
+  // Tobi first; then Cara is held for Tobi; then Ada (oldest) adds it and is held for both. Tobi,
+  // whose account it was first, is never held.
   await saveDirect(controller, TOBI);
   await saveDirect(controller, CARA);
   assert.deepEqual(
@@ -494,34 +505,48 @@ test('three pages, one bank', async () => {
   );
   await saveDirect(controller, ADA);
   const issues = await sameBankIssues();
-  assert.deepEqual(
-    issues.map((i) => [i.subject.profileId, i.subject.otherProfileId]),
-    [
-      [CARA.id, TOBI.id],
-      [TOBI.id, ADA.id],
-    ],
-  );
+  assert.equal(issues.length, 2);
   assert.ok(issues.every((i) => i.status === 'open'));
-  // Staff see every page sharing the account with Cara on her one open issue: Tobi in its summary,
-  // Ada (who joined while it was open) in a note added to it.
-  const caraIssue = issues.find((i) => i.subject.profileId === CARA.id);
-  const seen = await issueText(caraIssue.id);
+  assert.deepEqual(
+    issues.map((i) => i.subject.profileId),
+    [CARA.id, ADA.id],
+  );
+  // Staff see every page sharing the account with Ada on her one issue: both Tobi and Cara.
+  const adaIssue = issues.find((i) => i.subject.profileId === ADA.id);
+  const seen = await issueText(adaIssue.id);
   assert.ok(seen.includes(TOBI.id), 'names Tobi');
-  assert.ok(seen.includes(ADA.id), 'names Ada');
+  assert.ok(seen.includes(CARA.id), 'names Cara');
   assert.equal((await activeHolds(CARA, 'same_bank')).length, 1);
-  assert.equal((await activeHolds(TOBI, 'same_bank')).length, 1);
-  assert.deepEqual(await activeHolds(ADA), []);
-  // Saving again changes nothing: no page is held twice for the same pair, and no note repeats.
+  assert.equal((await activeHolds(ADA, 'same_bank')).length, 1);
+  await untouched(TOBI);
+  // Saving again changes nothing: no page is held twice for the same pair, no note repeats, and a
+  // page is never held for a page that added the account after it did (Tobi for anyone, Cara for
+  // Ada): that page is the one held.
   const notesBefore = (await q(`SELECT id FROM issue_notes`)).length;
   await saveDirect(controller, ADA);
   await saveDirect(controller, CARA);
+  await saveDirect(controller, TOBI);
   assert.equal((await q(`SELECT id FROM issue_notes`)).length, notesBefore);
   assert.equal((await sameBankIssues()).length, 2);
   assert.equal((await activeHolds(CARA)).length, 1);
-  assert.equal((await activeHolds(TOBI)).length, 1);
+  assert.equal((await activeHolds(ADA)).length, 1);
+  await untouched(TOBI);
 });
 
-test('a page staff cleared is held again only for a page that adds the account later', async () => {
+test('the page that had the account first is not held when it saves it again', async () => {
+  const provider = fakeBachs();
+  const controller = controllerFor(provider);
+  await paidDirectTip(TOBI);
+  await saveDirect(controller, TOBI);
+  await saveDirect(controller, ADA);
+  // Tobi re-saves the account he had first (a re-add after a name change does this too).
+  await saveDirect(controller, TOBI);
+  await untouched(TOBI);
+  assert.equal((await quoteOf(TOBI, provider)).state, 'ready');
+  assert.equal((await activeHolds(ADA, 'same_bank')).length, 1);
+});
+
+test('a page staff cleared is not held again when a later page copies the account', async () => {
   const provider = fakeBachs();
   const controller = controllerFor(provider);
   await saveDirect(controller, TOBI);
@@ -531,19 +556,22 @@ test('a page staff cleared is held again only for a page that adds the account l
   // Cara saving again with only Tobi: staff already decided that pair.
   await saveDirect(controller, CARA);
   assert.deepEqual(await activeHolds(CARA), []);
-  // Ada (older than both) adds the account after the clear: a pair staff never saw.
+  // Ada adds the account after the clear: Ada is the page saving, so Ada is held, not Cara.
   await saveDirect(controller, ADA);
-  const cara = await issuesOf(CARA);
   assert.deepEqual(
-    cara.map((i) => [i.status, i.subject.otherProfileId]),
-    [
-      ['resolved', TOBI.id],
-      ['open', ADA.id],
-    ],
+    (await issuesOf(CARA)).map((i) => [i.status, i.subject.otherProfileId]),
+    [['resolved', TOBI.id]],
   );
-  assert.equal((await activeHolds(CARA, 'same_bank')).length, 1);
-  assert.equal((await activeHolds(TOBI, 'same_bank')).length, 1);
-  assert.deepEqual(await activeHolds(ADA), []);
+  assert.deepEqual(await activeHolds(CARA), []);
+  assert.equal((await activeHolds(ADA, 'same_bank')).length, 1);
+  // Cara saving it again is not held for Ada: Cara had the account before Ada added it.
+  await saveDirect(controller, CARA);
+  assert.deepEqual(
+    (await issuesOf(CARA)).map((i) => [i.status, i.subject.otherProfileId]),
+    [['resolved', TOBI.id]],
+  );
+  assert.deepEqual(await activeHolds(CARA), []);
+  await untouched(TOBI);
 });
 
 test('generic resolve is refused for collect_same_bank', async () => {
@@ -628,26 +656,26 @@ test('the same-bank list shows direct and You collect pages, each said', async (
   assert.equal(row(CARA).kind, 'direct');
   assert.equal(row(CARA).withdrawalsHeld, true);
   assert.equal(row(CARA).openIssues, 1);
-  // Ada (older, collect) adds it too: Tobi (newer than Ada) is held as a You collect page, and
-  // Cara is not held a second time.
+  // Ada (collect) adds it too: Ada, the page saving, is held as a You collect page; Tobi is not.
   await saveCollect(ADA);
   const again = await ops.collectSameBankHolds(database.db);
   assert.deepEqual(
     again.map((r) => [r.profileId, r.kind]).sort(),
     [
       [CARA.id, 'direct'],
-      [TOBI.id, 'collect'],
+      [ADA.id, 'collect'],
     ].sort(),
   );
   assert.equal(
-    again.find((r) => r.profileId === TOBI.id).withdrawalsHeld,
+    again.find((r) => r.profileId === ADA.id).withdrawalsHeld,
     false,
   );
 });
 
-test('two pages saving the same account at once: the newer is still held', async () => {
+test('two pages saving the same account at once: exactly one, the second to save, is held', async () => {
   // Each save runs under its own page's lock only, so without a lock on the account each could miss
-  // the other's uncommitted row and neither be held.
+  // the other's uncommitted row and neither be held. With it, the second save waits for the first
+  // and is the page saving with the account already on another: it alone is held.
   const direct = (profile, round) =>
     ops.setPayoutDestination(database.db, {
       sealing,
@@ -667,9 +695,11 @@ test('two pages saving the same account at once: the newer is still held', async
       `SELECT subject FROM issues WHERE kind = 'collect_same_bank' AND dedupe_key LIKE $1`,
       [`%.${hash.slice(0, 24)}`],
     );
+    assert.equal(held.length, 1, `round ${round}`);
+    const [{ subject }] = held;
     assert.deepEqual(
-      held.map(({ subject }) => subject.profileId),
-      [TOBI.id],
+      [subject.profileId, subject.otherProfileId].sort(),
+      [ADA.id, TOBI.id].sort(),
       `round ${round}`,
     );
   }

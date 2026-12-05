@@ -236,16 +236,18 @@ const SAME_BANK_PREFIX = 'collect_same_bank.';
 
 /**
  * P13 and Review Focus 2, widened to direct pages (spec 2026-12-05 §4.5, D8, D10): a bank account (by
- * its keyed hash) that another page has used. Each pair of pages is judged on its own, and the NEWER
- * account of the two (by `profiles.created_at`, whichever saved second; a tie holds the page saving
- * now) is held: one `collect_same_bank` issue for it and this account. A held You collect page has its
- * shares not yet sent wait in `review` (`same_bank`), and while the issue is open nothing more is
- * released to it (`canReceive`), so a tip that arrives later waits too; a share that may have been
- * sent is left alone (P26), its read-back settles it. A held direct page gets a `same_bank` withdrawal
- * hold. Only the two-person staff clear (`clearSameBankHold`) ends either. An issue staff have already
- * closed for this page and account is their decision and is not reopened, except for a page that
- * started using the account after that issue opened: staff never saw that pair. Returns whether the
- * account is shared.
+ * its keyed hash) that another page has used. The page SAVING NOW is held, for every match and
+ * whatever the pages' ages (D10, owner, 5 Dec, revised): a page that copies another's bank holds only
+ * itself, so no page can freeze another by saving its account. The other pages are untouched, and a
+ * page re-saving an account it had before the others added it is not held for them. The saving page
+ * gets one `collect_same_bank` issue for this account, naming every page it shares it with. A held
+ * You collect page has its shares not yet sent wait in `review` (`same_bank`), and while the issue is
+ * open nothing more is released to it (`canReceive`), so a tip that arrives later waits too; a share
+ * that may have been sent is left alone (P26), its read-back settles it. A held direct page gets a
+ * `same_bank` withdrawal hold. Only the two-person staff clear (`clearSameBankHold`) ends either. An
+ * issue staff have already closed for this page and account is their decision and is not reopened,
+ * except for a page that started using the account after that issue opened: staff never saw that
+ * pair. Returns whether the account is shared.
  */
 export function flagSharedBank(
   db: Database,
@@ -258,9 +260,8 @@ export function flagSharedBank(
  * `flagSharedBank` in the caller's transaction. Final review M5: `setPayoutDestination` runs it in
  * the transaction that saves a page's bank (under that page's lock), so the bank is never usable
  * while waiting shares can still be released to it; the caller saves its row in that transaction,
- * after this, so the account lock below covers it. The other page's row is never locked here: its
- * shares are moved row by row, and its withdrawals are held as every hold is (`holdWithdrawals`, which
- * a request and the payout start job both check).
+ * after this, so the account lock below covers it. Only the saving page is held, so no other page's
+ * row, shares or withdrawals are touched here.
  */
 export async function flagSharedBankIn(
   tx: Tx,
@@ -273,57 +274,44 @@ export async function flagSharedBankIn(
     sql`SELECT pg_advisory_xact_lock(hashtext(${`tipme.same_bank:${input.accountHash}`}::text))`,
   );
   // A business's bank is never hashed, and a business row (no profile) never matches. Replaced rows
-  // still do. The ages are compared in the database, to the microsecond.
+  // still do. Each page's first use of the account (replaced rows count) is compared in the
+  // database, to the microsecond: a page re-saving an account it had before another page added it is
+  // not held for that page (that page was the one adding it, and was held then). A page with no row
+  // for the account yet is always the later one: its `now` was read before the lock above, so it
+  // can be earlier than a row another save committed while this one waited.
   const others = await tx.execute<{
     profile_id: string;
-    other_newer: boolean;
-    other_mode: string;
-    saving_mode: string;
+    saver_first: boolean;
   }>(sql`
-    SELECT o.id AS profile_id, (o.created_at > s.created_at) AS other_newer,
-           o.collection_mode AS other_mode, s.collection_mode AS saving_mode
-      FROM profiles s
-      JOIN profiles o ON o.id IN (
-             SELECT d.profile_id FROM payout_destinations d
-              WHERE d.account_hash = ${input.accountHash}
-                AND d.profile_id IS NOT NULL AND d.profile_id <> ${input.profileId})
-     WHERE s.id = ${input.profileId}
-     ORDER BY o.id`);
+    WITH firsts AS (
+      SELECT d.profile_id, min(d.created_at) AS first_at FROM payout_destinations d
+       WHERE d.account_hash = ${input.accountHash} AND d.profile_id IS NOT NULL
+       GROUP BY d.profile_id)
+    SELECT o.profile_id,
+           COALESCE((SELECT f.first_at FROM firsts f WHERE f.profile_id = ${input.profileId}),
+                    'infinity'::timestamptz) < o.first_at AS saver_first
+      FROM firsts o
+     WHERE o.profile_id <> ${input.profileId}
+     ORDER BY o.profile_id`);
   if (others.rows.length === 0) return false;
-  // Each pair's held page, and the pages it is held for.
-  const held = new Map<string, { mode: string; otherIds: string[] }>();
-  for (const row of others.rows) {
-    const pair = row.other_newer
-      ? {
-          heldId: row.profile_id,
-          mode: row.other_mode,
-          otherId: input.profileId,
-        }
-      : {
-          heldId: input.profileId,
-          mode: row.saving_mode,
-          otherId: row.profile_id,
-        };
-    const entry = held.get(pair.heldId) ?? { mode: pair.mode, otherIds: [] };
-    entry.otherIds.push(pair.otherId);
-    held.set(pair.heldId, entry);
-  }
-  // In a fixed order, so two saves at once take the rows they touch in the same order.
-  for (const [heldId, entry] of [...held].sort(([a], [b]) =>
-    a.localeCompare(b),
-  ))
-    await holdForSharedBank(tx, {
-      heldId,
-      collect: entry.mode === 'collect',
-      otherIds: entry.otherIds,
-      accountHash: input.accountHash,
-      now: input.now,
-    });
+  const otherIds = others.rows
+    .filter((row) => !row.saver_first)
+    .map((row) => row.profile_id);
+  if (otherIds.length === 0) return true;
+  const saving = await tx.execute<{ collection_mode: string | null }>(sql`
+    SELECT collection_mode FROM profiles WHERE id = ${input.profileId}`);
+  await holdForSharedBank(tx, {
+    heldId: input.profileId,
+    collect: saving.rows[0]?.collection_mode === 'collect',
+    otherIds,
+    accountHash: input.accountHash,
+    now: input.now,
+  });
   return true;
 }
 
 const sameBankNote = (otherIds: string[], collect: boolean, later: boolean) =>
-  `It is the newer account, and the bank account it uses is also on ${otherIds.length === 1 ? 'page' : 'pages'} ${otherIds.join(', ')}${later ? ', added after staff last cleared this page' : ''}. ${
+  `It added a bank account that is also on ${otherIds.length === 1 ? 'page' : 'pages'} ${otherIds.join(', ')}${later ? ', added after staff last cleared this page' : ''}. ${
     collect
       ? 'Its You collect transfers wait until staff clear this.'
       : 'Its withdrawals are held until staff clear this.'

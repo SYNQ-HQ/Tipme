@@ -316,7 +316,7 @@ export async function holdWithdrawals(
       | 'in_debt'
       | 'unexpected_payout'
       | 'account_takeover'
-      // Spec 2026-12-05 §4.5: a direct page that is the newer of two using one bank account.
+      // Spec 2026-12-05 §4.5: a direct page that saved a bank account another page already uses.
       | 'same_bank';
     issueId: string;
   },

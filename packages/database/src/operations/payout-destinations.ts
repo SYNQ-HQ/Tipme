@@ -192,8 +192,8 @@ export function setPayoutDestination(
 ): Promise<{
   replaced: boolean;
   /**
-   * The account is another page's too (P13; spec 2026-12-05 §4.5): the newer page of each pair is
-   * now held, which may be this one or the other.
+   * The account is another page's too (P13; spec 2026-12-05 §4.5, D10): this page, the one saving
+   * it, is now held. The other pages are untouched.
    */
   sharedBank: boolean;
 }> {
@@ -302,7 +302,7 @@ export function setPayoutDestination(
           ),
         )
         .for('update');
-      // Final review M5: a bank shared with another page holds the newer of each pair in this
+      // Final review M5: a bank shared with another page holds this page, the one saving it, in this
       // transaction (a collect page's waiting shares, a direct page's withdrawals), before the bank
       // is saved as usable, so no release between the two can send anything first. Undone with
       // everything else if the save is refused.

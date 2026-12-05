@@ -129,9 +129,9 @@ function Transfers() {
       <Card className="settings-section">
         <h2>{COLLECT_SAME_BANK_WORDS.listLabel}</h2>
         <p className="tm-hint">
-          The newer of two pages that use one bank account is held until staff
-          check it and clear the hold: a direct page’s withdrawals, or a You
-          collect page’s transfers.
+          A page that saves a bank account another page already uses is held
+          until staff check it and clear the hold: a direct page’s withdrawals,
+          or a You collect page’s transfers.
         </p>
         {sameBank?.length === 0 && (
           <EmptyWell title="None held" headingLevel={3}>

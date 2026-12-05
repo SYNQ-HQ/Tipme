@@ -271,7 +271,7 @@ export class PayoutDestinationController {
           changeId,
           // A reset that archived this account meanwhile refuses the save (spec §4.6).
           accountReference,
-          // The newer of two pages using this account is held (spec 2026-12-05 §4.5, D10).
+          // A page saving an account another page uses is the one held (spec 2026-12-05 §4.5, D10).
           accountHash,
         });
       },
