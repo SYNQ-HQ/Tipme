@@ -21,7 +21,9 @@ import type { ReactNode } from 'react';
 import { preload } from 'react-dom';
 import {
   isClassicDefault,
+  linkKey,
   splitLinksByPlace,
+  type LinkLabelId,
   type PublicProfile,
   type PublicStudio,
   type StudioStyleId,
@@ -102,6 +104,7 @@ export function StudioStylePage({
   footer,
   coverArt,
   coverSize,
+  rowLabels,
   spots = false,
 }: {
   studio: PublicStudio;
@@ -111,6 +114,11 @@ export function StudioStylePage({
   coverArt: ReactNode;
   /** The cover photo's own size, when known, so no rendition wider than it is offered. */
   coverSize?: CoverSize;
+  /**
+   * A page template's row labels, `linkKey(url)` → label: the `rows` of the page's one template
+   * view (`templateViewFor`, ruling P-11), never worked out here, so the Tip and the rows agree.
+   */
+  rowLabels?: ReadonlyMap<string, LinkLabelId>;
   /** The editor's preview only: blocks tagged for the design check's markers (StyleBlocks). */
   spots?: boolean;
 }) {
@@ -175,7 +183,17 @@ export function StudioStylePage({
   const links = <StyleLinks links={profile.links ?? []} />;
   // Creator and Professional (addendum §5.4): follow sites as icons under the identity, the rest as
   // rows (after the Tip on Creator, above it in Professional's card), the featured link the first.
-  const placed = splitLinksByPlace(profile.links ?? []);
+  // A template's labelled link is a row whatever its site (templates spec §8.2).
+  const placed = splitLinksByPlace(
+    profile.links ?? [],
+    (link) => rowLabels?.has(linkKey(link.url)) ?? false,
+  );
+  const rows = (
+    <StyleLinkRows
+      links={placed.rows}
+      {...(rowLabels ? { labels: rowLabels } : {})}
+    />
+  );
   const header = studioHeader(style, coverKind(doc, profile.cover));
   return (
     <div
@@ -257,7 +275,7 @@ export function StudioStylePage({
                 <StyleIconRow links={placed.icons} />
               </div>
               <div className="studio-card__main">
-                <StyleLinkRows links={placed.rows} />
+                {rows}
                 {tip}
                 <PoweredBy />
               </div>
@@ -294,7 +312,7 @@ export function StudioStylePage({
           </div>
         ) : (
           <div className="studio-grid">
-            {creator ? <StyleLinkRows links={placed.rows} /> : links}
+            {creator ? rows : links}
             <StyleBlocks
               doc={doc}
               images={images}

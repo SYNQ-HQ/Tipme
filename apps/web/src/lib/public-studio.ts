@@ -2,8 +2,13 @@ import {
   studioImageIdsOf,
   studioShown,
   studioTokens,
+  templateView,
+  tipWords,
   type PublicProfile,
   type PublicStudio,
+  type StudioDocument,
+  type TemplateView,
+  type TipWords,
 } from '@tipme/contracts';
 
 /** A Studio photo as the API serves it: /v1/studio-images/<page>/<image>/<version>. */
@@ -54,4 +59,25 @@ export function studioFor(
         : studioTokens(shown.style, shown.accent),
     images,
   };
+}
+
+/**
+ * A page template's words for this render (templates spec §7.4, plan ruling T3), worked out once
+ * per page by each of its three renderers, the public page, the editor's preview and the lab
+ * (ruling P-11), so the Tip and the rows can't disagree. `document` is the one the page shows
+ * (after `studioShown`) and the links are the ones it renders. Null: the skin's own words.
+ */
+export function templateViewFor(
+  studio: { document: StudioDocument },
+  profile: Pick<PublicProfile, 'links'>,
+): TemplateView | null {
+  return templateView(studio.document, profile.links ?? []);
+}
+
+/**
+ * The Tip wording of a template view, as the tip form takes it (§8.1, ruling T4-c): the words
+ * of the one chosen label, resolved here on the server so no word table ships to the page.
+ */
+export function tipWordsFor(view: TemplateView | null): TipWords | undefined {
+  return view ? tipWords(view.tipLabel) : undefined;
 }

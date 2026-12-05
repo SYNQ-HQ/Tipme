@@ -508,16 +508,94 @@ test('with adult links hidden, a featured adult site leaves no row behind', () =
   );
 });
 
+// Templates spec §8.2: a link with a template label is a row even on an icon site (the drawn
+// Musician board's "Follow on Instagram"). `asRow` says which links are labelled.
+test('asRow lifts a labelled icon-site link into the rows in saved order; the featured link stays first; each link once', () => {
+  const lifted = splitLinksByPlace(
+    [
+      link('tiktok', 'https://tiktok.com/@a'),
+      link('youtube', 'https://youtube.com/@a'),
+      link('instagram', 'https://instagram.com/a'),
+      link('x', 'https://x.com/a'),
+      link('website', 'https://a.example', true),
+    ],
+    (l) => l.platform === 'instagram',
+  );
+  assert.deepEqual(
+    lifted.rows.map((l) => l.platform),
+    ['website', 'youtube', 'instagram'],
+  );
+  assert.deepEqual(
+    lifted.icons.map((l) => l.platform),
+    ['tiktok', 'x'],
+  );
+
+  const item = fc.constantFrom(...SOCIAL_PLATFORM_KEYS);
+  fc.assert(
+    fc.property(
+      fc.uniqueArray(item, { maxLength: 8 }),
+      fc.nat(8),
+      fc.boolean(),
+      fc.array(fc.boolean(), { minLength: 8, maxLength: 8 }),
+      (platforms, pick, hasFeatured, labelled) => {
+        const links = platforms.map((platform, i) =>
+          link(
+            platform,
+            `https://example.test/${platform}`,
+            hasFeatured && i === pick % Math.max(platforms.length, 1),
+          ),
+        );
+        const asRow = (l) => labelled[links.indexOf(l)] === true;
+        const { icons, rows } = splitLinksByPlace(links, asRow);
+        const urls = [...icons, ...rows].map((l) => l.url);
+        assert.equal(new Set(urls).size, urls.length);
+        assert.deepEqual([...urls].sort(), links.map((l) => l.url).sort());
+        const order = (group) =>
+          group.map((l) => links.findIndex((x) => x.url === l.url));
+        const featuredFirst = rows[0]?.featured ? 1 : 0;
+        const ascending = (xs) => xs.every((x, i) => i === 0 || xs[i - 1] < x);
+        assert.ok(ascending(order(icons)));
+        assert.ok(ascending(order(rows.slice(featuredFirst))));
+        if (links.some((l) => l.featured)) assert.ok(rows[0].featured);
+        // A labelled link is never an icon; an unlabelled one is where its site puts it.
+        for (const l of icons) assert.ok(!asRow(l), l.platform);
+        for (const l of links)
+          if (!l.featured && !asRow(l))
+            assert.equal(
+              icons.includes(l),
+              SOCIAL_PLATFORMS[l.platform].place === 'icon',
+              l.platform,
+            );
+      },
+    ),
+  );
+  // Without `asRow`, or with one that lifts nothing, the split is the C/P one.
+  const plain = [
+    link('tiktok', 'https://tiktok.com/@a'),
+    link('youtube', 'https://youtube.com/@a', true),
+  ];
+  assert.deepEqual(
+    splitLinksByPlace(plain, () => false),
+    splitLinksByPlace(plain),
+  );
+});
+
 // Ruling S-R3 (owner, 28 Nov: nothing clipped at 320): a Creator or Professional row shows the
-// site's fixed featured words, except four whose words run past the row's one line; those use the
-// short forms of the templates design (2026-11-28-page-templates-design §7.2). The e2e fit test
-// measures every site's row words at 320.
-test("a row reads the site's featured words, or its short row form for four sites", () => {
+// site's fixed featured words, except those whose words run past the row's 152 px; those use the
+// short forms of the templates design (2026-11-28-page-templates-design §7.2) and the owner's
+// option A (3 Dec 2026). The e2e measurement test measures every site's row words.
+test("a row reads the site's featured words, or its short row form for ten sites", () => {
   const short = {
-    whatsapp: 'My WhatsApp channel',
+    whatsapp: 'My WhatsApp',
     twitch: 'Watch live on Twitch',
     instagram: 'Follow on Instagram',
     facebook: 'Follow on Facebook',
+    youtube: 'YouTube',
+    kick: 'Kick',
+    applemusic: 'Apple Music',
+    soundcloud: 'SoundCloud',
+    threads: 'Threads',
+    patreon: 'My Patreon',
   };
   for (const key of SOCIAL_PLATFORM_KEYS)
     assert.equal(

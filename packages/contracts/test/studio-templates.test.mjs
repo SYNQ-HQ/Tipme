@@ -21,6 +21,8 @@ import {
   studioTokens,
   templateView,
   tipPillFits,
+  tipWords,
+  pillFits,
   visibleLinks,
 } from '../dist/index.js';
 
@@ -349,10 +351,10 @@ test('the words are the spec table, word for word', () => {
   );
   assert.equal(TEMPLATE_COPY.link['book-a-call'], 'Book a call');
   assert.equal(TEMPLATE_COPY.link['track-order'], 'Track your order');
-  assert.equal(
-    TEMPLATE_COPY.link['listen-applemusic'],
-    'Listen on Apple Music',
-  );
+  // The owner's option A (3 Dec 2026): the three labels over 152 px, shortened.
+  assert.equal(TEMPLATE_COPY.link['listen-applemusic'], 'Apple Music');
+  assert.equal(TEMPLATE_COPY.link['listen-soundcloud'], 'SoundCloud');
+  assert.equal(TEMPLATE_COPY.link['support-patreon'], 'My Patreon');
   assert.equal(TEMPLATE_COPY.link['contact-support'], 'Contact support');
   assert.equal(
     TEMPLATE_COPY.tip['fuel-my-next-video'].line,
@@ -401,10 +403,14 @@ test('no template word is banned, names the payment provider or claims approval'
 });
 
 test("the pill rule holds at the real Studio Inter widths (departs from §8.1's examples, which were measured on an unloaded font)", () => {
-  // Fits with the amount; flips to label-only; and the boundary either side (PILL_TEXT_MAX 184).
+  // Fits with the amount; flips to label-only; and the boundary either side (PILL_TEXT_MAX 192,
+  // measured from the built pill in Task 4: "Tip the artist · ₦20,000", 187.5 px, now fits).
   assert.equal(tipPillFits('tip-the-artist', '₦2,000'), true);
   assert.equal(tipPillFits('support-my-work', '₦2,000'), false);
-  assert.equal(tipPillFits('tip-the-artist', '₦20,000'), false);
+  assert.equal(tipPillFits('tip-the-artist', '₦20,000'), true);
+  assert.equal(tipPillFits('tip-the-artist', '₦200,000'), false);
+  assert.equal(tipPillFits('say-thank-you', '₦2,000'), true);
+  assert.equal(tipPillFits('say-thank-you', '₦20,000'), false);
   assert.equal(tipPillFits('send-a-tip', '₦1,000,000'), true);
   assert.equal(tipPillFits('send-a-tip', '₦10,000,000'), false);
   for (const label of Object.keys(TIP_LABEL_WIDTH))
@@ -422,8 +428,8 @@ test("the pill rule holds at the real Studio Inter widths (departs from §8.1's 
       amountWidth('₦9,999,999,999.99') - (12.78 + 12 * 10.83 + 4 * 4.4),
     ) < 0.01,
   );
-  // The boundary is the constant, not a literal.
-  assert.ok(PILL_TEXT_MAX >= 180 && PILL_TEXT_MAX <= 190);
+  // The boundary is the constant, pinned to the pill measured at 320 (ruling P-10).
+  assert.equal(PILL_TEXT_MAX, 192);
   assert.equal(
     tipPillFits('tip-the-artist', '₦20,000'),
     TIP_LABEL_WIDTH['tip-the-artist'] +
@@ -438,6 +444,42 @@ test("the pill rule holds at the real Studio Inter widths (departs from §8.1's 
   // Real, measured widths (Task 3 re-checks them in Chromium to 0.5 px).
   assert.ok(Math.abs(TIP_LABEL_WIDTH['tip-the-artist'] - 102.14) < 0.01);
   assert.ok(Math.abs(TIP_LABEL_WIDTH['appreciate-my-work'] - 162.2) < 0.01);
+});
+
+// Ruling T4-c: the server hands the tip form one label's words, split around the amount, and the
+// px they take beside it, so the public page ships no word table.
+test('tipWords gives a label its line, the words around the amount and their width', () => {
+  assert.deepEqual(tipWords('send-a-tip'), {
+    line: 'Send a tip',
+    before: 'Send a ',
+    after: ' tip',
+    frame: SEND_A_TIP_FRAME_WIDTH,
+  });
+  assert.deepEqual(tipWords('tip-the-artist'), {
+    line: 'Tip the artist',
+    before: 'Tip the artist · ',
+    after: '',
+    frame: TIP_LABEL_WIDTH['tip-the-artist'] + TIP_SEPARATOR_WIDTH,
+  });
+  for (const label of Object.keys(TIP_LABEL_WIDTH)) {
+    const w = tipWords(label);
+    assert.equal(
+      `${w.before}₦2,000${w.after}`,
+      TEMPLATE_COPY.tip[label].withAmount('₦2,000'),
+      label,
+    );
+    for (const amount of [
+      '₦2,000',
+      '₦20,000',
+      '₦1,000,000',
+      '₦9,999,999,999.99',
+    ])
+      assert.equal(
+        pillFits(w.frame, amount),
+        tipPillFits(label, amount),
+        label,
+      );
+  }
 });
 
 test("every template's style, accent and mode is proven", () => {

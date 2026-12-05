@@ -5,15 +5,24 @@
  * The style examples are v2. Sample people and generated images only.
  */
 import {
+  LINK_LABELS,
   STUDIO_LIMITS as L,
+  STUDIO_TEMPLATES,
+  STUDIO_TEMPLATE_IDS,
+  TEMPLATE_COPY,
+  linkKey,
   migrateStudioV1,
   resolveStudioV1,
+  type LinkLabelId,
+  type SocialLink,
   type StudioDocument,
   type StudioStyleId,
   type StudioBlockV1,
   type StudioDocumentV1,
   type StudioRowV1,
+  type StudioTemplateId,
 } from '@tipme/contracts';
+import { templatePage } from './template-pages.ts';
 
 /** The lab's image ids, the same as the contracts test pool. */
 export const LAB_IMAGES = Array.from(
@@ -406,3 +415,39 @@ export function labStyleExample(
       return null;
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Page templates (spec 2026-11-28-page-templates §6.1; plan Task 3): `?template=<id>`, built by
+// template-pages.ts, which the e2e fixtures' /@tpl<id> pages share.
+
+const TEMPLATE_PAGES = Object.fromEntries(
+  STUDIO_TEMPLATE_IDS.map((tid) => [
+    tid,
+    templatePage(
+      { STUDIO_TEMPLATES, LINK_LABELS, TEMPLATE_COPY, linkKey },
+      tid,
+      [CUT1, CUT2, CUT3],
+    ),
+  ]),
+) as Record<StudioTemplateId, ReturnType<typeof templatePage>>;
+
+/** One example per template (template-pages.ts `templatePage`). */
+export const LAB_TEMPLATE_EXAMPLES = Object.fromEntries(
+  STUDIO_TEMPLATE_IDS.map((tid) => [tid, TEMPLATE_PAGES[tid].document]),
+) as Record<StudioTemplateId, StudioDocument>;
+
+/** Its links: each suggested row on a real link (the last featured), then X with no label. */
+export const labTemplateLinks = (id: StudioTemplateId): SocialLink[] =>
+  TEMPLATE_PAGES[id].links;
+
+/** The template's page with these rows labelled in place of its suggested ones (`&rows=`). */
+export const labTemplateRows = (
+  id: StudioTemplateId,
+  rows: readonly LinkLabelId[],
+) =>
+  templatePage(
+    { STUDIO_TEMPLATES, LINK_LABELS, TEMPLATE_COPY, linkKey },
+    id,
+    [CUT1, CUT2, CUT3],
+    rows,
+  );

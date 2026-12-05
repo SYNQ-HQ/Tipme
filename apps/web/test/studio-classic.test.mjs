@@ -38,6 +38,7 @@ const STUBS = {
   './video-embed': './stub-video.mjs',
   './style-sheets': './stub-sheets.mjs',
   './parts': './parts.mjs',
+  './row-glyphs': './row-glyphs.mjs',
   './style-fonts': './style-fonts.mjs',
   './style-words': './style-words.mjs',
   './style-tokens': './style-tokens.mjs',
@@ -110,6 +111,7 @@ export const StyleSheet = (p) => createElement('i', { 'data-sheet': p.styleId })
 build('style-tokens.mjs', new URL('style-tokens.ts', dir));
 build('style-fonts.mjs', new URL('style-fonts.ts', dir));
 build('style-words.mjs', new URL('style-words.ts', dir));
+build('row-glyphs.mjs', new URL('row-glyphs.tsx', dir));
 build('parts.mjs', new URL('parts.tsx', dir));
 build('standard-profile.mjs', new URL('../profile/standard-profile.tsx', dir));
 build('classic-tokens.mjs', new URL('classic-tokens.ts', dir));
