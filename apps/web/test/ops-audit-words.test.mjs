@@ -415,6 +415,102 @@ const CASES = [
     '#42 revision 2 for everyone; shown again; asked by staff …00a1b2',
   ],
   ['changelog.withdrawn', '42', { number: 42, revision: 2 }, '#42 revision 2'],
+  [
+    'username.free_change_used',
+    'p',
+    { resetId: A, from: 'old', to: 'new' },
+    'Free change @old → @new (after an account reset)',
+  ],
+  [
+    'account_reset.requested',
+    'p',
+    {
+      resetId: A,
+      expiresAt: '2026-12-04T10:00:00.000Z',
+      paymentSetup: 'clear',
+    },
+    'Link valid until 4 December 2026; payment setup that was never used will be cleared',
+  ],
+  [
+    'account_reset.requested',
+    'p',
+    {
+      resetId: A,
+      expiresAt: '2026-12-04T10:00:00.000Z',
+      paymentSetup: 'keep',
+    },
+    'Link valid until 4 December 2026; payment setup will be kept, as it has received money',
+  ],
+  [
+    'account_reset.cancelled',
+    'p',
+    { resetId: A },
+    'Cancelled before the account owner answered',
+  ],
+  [
+    'account_reset.cancelled',
+    'p',
+    { resetId: A, trigger: 'email_changed' },
+    'Ended automatically: the account’s email changed',
+  ],
+  [
+    'account_reset.cancelled',
+    'p',
+    { resetId: A, trigger: 'account_deleted' },
+    'Ended automatically: the account was deleted',
+  ],
+  [
+    'account_reset.cancelled',
+    'p',
+    { resetId: A, trigger: 'page_suspended' },
+    'Ended automatically: the page was paused',
+  ],
+  [
+    'account_reset.cancelled',
+    'p',
+    {
+      resetId: A,
+      trigger: 'staff_access',
+      staffChange: 'staff.role_changed',
+      requestedBy: A,
+      triggeredBy: B,
+    },
+    'Ended automatically: staff …00a1b2, who asked, lost access after a role move by staff …00c3d4',
+  ],
+  [
+    'account_reset.cancelled',
+    'p',
+    { resetId: A, trigger: 'something_new' },
+    'Ended automatically: something new',
+  ],
+  [
+    'account_reset.declined',
+    'p',
+    { resetId: A },
+    'They declined, so the page was left as it is',
+  ],
+  [
+    'account_reset.completed',
+    'p',
+    {
+      resetId: A,
+      paymentSetup: 'clear',
+      archivedAccountIds: [A, B],
+      replacedDestinationIds: [A],
+    },
+    'The page started again; payment setup that was never used was cleared; 2 payment accounts archived; 1 saved bank replaced',
+  ],
+  [
+    'account_reset.completed',
+    'p',
+    {
+      resetId: A,
+      paymentSetup: 'keep',
+      archivedAccountIds: [],
+      replacedDestinationIds: [],
+    },
+    'The page started again; payment setup was kept, as it has received money',
+  ],
 ];
 
 const SUMMARY = 'Refund ₦5,000 on Pro payment …9f3e21';

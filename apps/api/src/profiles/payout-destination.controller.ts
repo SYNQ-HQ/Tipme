@@ -250,7 +250,7 @@ export class PayoutDestinationController {
       callActive: (step, call) => this.calling(step, call),
       onActiveUnread: (error) => this.logFailure('read', error),
       log: (entry) => this.logger.warn(entry),
-      save: async (provider, added, status, changeId) => {
+      save: async (provider, added, status, changeId, accountReference) => {
         await setPayoutDestination(this.database.db, {
           sealing: this.sealing,
           profileId,
@@ -261,6 +261,8 @@ export class PayoutDestinationController {
           last4: body.accountNumber.slice(-4),
           status,
           changeId,
+          // A reset that archived this account meanwhile refuses the save (spec §4.6).
+          accountReference,
         });
       },
     });

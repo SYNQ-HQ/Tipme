@@ -8,6 +8,7 @@ import {
   sessions,
   users,
 } from '../schema.js';
+import { cancelResetsOnEmailChange } from './account-reset.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { emailChangedAtFor, normaliseEmail } from './email-address.js';
@@ -97,6 +98,35 @@ async function useToken(
   return row;
 }
 
+/**
+ * Writes a confirmed address onto the account, whose row the caller has locked. A real change of
+ * address ends the account's open reset (spec §5.8): its link went to the old one.
+ */
+async function writeConfirmedEmail(
+  tx: Tx,
+  row: { userId: string; email: string },
+  now: Date,
+): Promise<void> {
+  const [before] = await tx
+    .select({ email: users.email })
+    .from(users)
+    .where(eq(users.id, row.userId));
+  await tx
+    .update(users)
+    .set({
+      email: row.email,
+      emailVerifiedAt: now,
+      emailChangedAt: emailChangedAtFor(row.email, now),
+    })
+    .where(eq(users.id, row.userId));
+  await cancelResetsOnEmailChange(tx, {
+    userId: row.userId,
+    from: before?.email ?? null,
+    to: row.email,
+    now,
+  });
+}
+
 export function confirmEmail(
   db: Database,
   input: { token: string; now?: Date },
@@ -109,14 +139,7 @@ export function confirmEmail(
       // Refused like changeEmail, and the link is used up either way.
       if (await lockedActiveStaff(tx, row.userId))
         return 'staff_account' as const;
-      await tx
-        .update(users)
-        .set({
-          email: row.email,
-          emailVerifiedAt: now,
-          emailChangedAt: emailChangedAtFor(row.email, now),
-        })
-        .where(eq(users.id, row.userId));
+      await writeConfirmedEmail(tx, row, now);
       return 'confirmed' as const;
     }),
   );
@@ -400,14 +423,7 @@ export function confirmEmailForUser(
       if (!row) return { status: 'invalid' as const, handle: null };
       if (await lockedActiveStaff(tx, row.userId))
         return { status: 'staff_account' as const, handle: null };
-      await tx
-        .update(users)
-        .set({
-          email: row.email,
-          emailVerifiedAt: now,
-          emailChangedAt: emailChangedAtFor(row.email, now),
-        })
-        .where(eq(users.id, row.userId));
+      await writeConfirmedEmail(tx, row, now);
       const [page] = await tx
         .select({ handle: profiles.handleLower })
         .from(profiles)
