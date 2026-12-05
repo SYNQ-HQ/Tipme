@@ -402,6 +402,50 @@ test.describe('an Auto Creator gradient page', () => {
   });
 });
 
+// Auto to a dark visitor, every other pale hero (Creator above): today's dark header, and the hero
+// not lifted under it, exactly as the same page in Dark.
+test.describe('Auto pages to a dark visitor', () => {
+  test.use({ colorScheme: 'dark' });
+  for (const query of [
+    'style=professional&cover=gradient',
+    'style=clear&cover=gradient',
+    'style=horizon&cover=gradient',
+    'style=horizon&cover=plain',
+  ])
+    test(`${query}: today’s dark header, the hero where Dark has it`, async ({
+      page,
+    }) => {
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(`/dev/studio-lab?${query}&mode=dark`);
+        await page.locator('.studio[data-style]').waitFor();
+        const today = await state(page);
+        const todayAt = await settled(page);
+        await page.goto(`/dev/studio-lab?${query}&mode=auto`);
+        await page.locator('.studio[data-header="blend"]').waitFor();
+        const auto = await state(page);
+        const autoAt = await settled(page);
+        await expect(page.locator('.site-header'), `${width}`).toHaveCSS(
+          'position',
+          'relative',
+        );
+        expect(auto.glass.display, `${width}`).toBe('none');
+        // Not lifted: the hero starts below the header, where Dark has it.
+        expect(auto.heroTop, `${width}`).toBe(auto.headerBottom);
+        for (const key of [
+          'bg',
+          'background',
+          'color',
+          'wordmark',
+          'heroTop',
+          'headerBottom',
+        ] as const)
+          expect(auto[key], `${width} ${key}`).toBe(today[key]);
+        expect(autoAt.nameTop, `${width}`).toBe(todayAt.nameTop);
+      }
+    });
+});
+
 test('pages that start on bg, Classic and pages without a style keep today’s header', async ({
   page,
 }) => {

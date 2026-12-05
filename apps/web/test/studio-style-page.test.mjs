@@ -2575,13 +2575,18 @@ const MIXED = [
   { platform: 'linkedin', url: 'https://www.linkedin.com/in/kemisings' },
   { platform: 'spotify', url: 'https://open.spotify.com/artist/kemi' },
 ];
-const creator = ({ cover = 'yours', profile = {}, blocks } = {}) =>
+const creator = ({
+  cover = 'yours',
+  mode = 'dark',
+  profile = {},
+  blocks,
+} = {}) =>
   renderToStaticMarkup(
     createElement(StudioStylePage, {
       studio: {
         document: doc({
           style: 'creator',
-          mode: 'dark',
+          mode,
           cover,
           ...(blocks ? { blocks } : {}),
         }),
@@ -2804,7 +2809,15 @@ test('Creator lays the header over a photo cover, and blends it into its light o
   for (const mode of ['light', 'dark', 'auto'])
     assert.equal(studioHeader('creator', 'plain', mode), undefined, mode);
   assert.equal(headerOf(creator()), 'over');
-  assert.equal(headerOf(creator({ cover: 'gradient' })), undefined);
+  assert.equal(
+    headerOf(creator({ cover: 'gradient', mode: 'dark' })),
+    undefined,
+  );
+  assert.equal(
+    headerOf(creator({ cover: 'gradient', mode: 'light' })),
+    'blend',
+  );
+  assert.equal(headerOf(creator({ cover: 'gradient', mode: 'auto' })), 'blend');
 });
 
 test('Creator never sets text on the photo', () => {

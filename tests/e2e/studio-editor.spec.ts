@@ -421,10 +421,11 @@ test('the Style tab opens with "Change your cover photo in Settings", above the 
         );
       }, other);
     expect(await before('Style'), `${plan}: above Style`).toBe(true);
-    expect(
-      await before('Start from a template'),
-      `${plan}: above templates`,
-    ).not.toBe(false);
+    // Pro always shows the templates; on Free, wherever they show, the link is above them.
+    const aboveTemplates = await before('Start from a template');
+    if (plan === 'pro')
+      expect(aboveTemplates, `${plan}: above templates`).toBe(true);
+    else expect(aboveTemplates, `${plan}: above templates`).not.toBe(false);
     // The Cover section keeps its own link.
     await expect(
       page.getByRole('link', { name: 'Change your cover in Settings.' }),
