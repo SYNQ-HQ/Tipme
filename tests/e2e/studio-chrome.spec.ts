@@ -1,11 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible } from './helpers';
+import { expectAccessible, signUpRecipient } from './helpers';
+import { sql } from './ops-helpers';
 
-// The site's header and footer on a styled page (owner, 17 Nov 2026, ruling P): they take the
-// page's own neutrals, so nothing sits on the site's paper as a separate band. The header runs
-// into the page on its `bg`, the footer card is `card`, words are `fg`/`fg2`; on a tip page the
-// header is the logo alone (owner, 19 Nov 2026). A page without a style keeps today's header and
-// footer.
+// The site's header on a styled page (owner, 17 Nov 2026, ruling P): it takes the page's own
+// neutrals, so nothing sits on the site's paper as a separate band. The header runs into the page
+// on its `bg`, words are `fg`/`fg2`; on a tip page the header is the logo alone (owner, 19 Nov
+// 2026). The site's footer steps aside on every tip page, styled ones too (owner, 5 Dec 2026): the
+// page's own foot row (Report this page, Privacy, Terms) ends it. A page without a style keeps
+// today's header and footer, and so does the Studio editor.
 
 const colours = (page: Page) =>
   page.evaluate(() => {
@@ -29,8 +31,6 @@ const colours = (page: Page) =>
       fg: resolve('--studio-fg'),
       header: css('.site-header', 'background-color'),
       html: css('html', 'background-color'),
-      footer: css('.site-footer', 'background-color'),
-      footerCard: css('.footer-card', 'background-color'),
       // The logo's ink (globals.css .wordmark::before).
       wordmark: getComputedStyle(
         document.querySelector('.site-header .brand__mark')!,
@@ -41,7 +41,7 @@ const colours = (page: Page) =>
 
 for (const width of [390, 1440])
   for (const mode of ['light', 'dark'] as const)
-    test(`the header and footer blend into a styled page at ${width}, ${mode}`, async ({
+    test(`the header blends into a styled page, with no site footer, at ${width}, ${mode}`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
@@ -54,8 +54,6 @@ for (const width of [390, 1440])
       const c = await colours(page);
       expect(c.header).toBe(c.bg);
       expect(c.html).toBe(c.bg);
-      expect(c.footer).toBe(c.bg);
-      expect(c.footerCard).toBe(c.card);
       // The wordmark's "tip" is the page's text colour, so it reads in dark too.
       expect(c.wordmark).toBe(c.fg);
       // On a tip page (the lab stands in for one) the header is the logo alone (owner, 19 Nov
@@ -63,8 +61,69 @@ for (const width of [390, 1440])
       const header = page.locator('.site-header');
       await expect(header.getByRole('link')).toHaveCount(1);
       await expect(header.getByRole('button')).toHaveCount(0);
+      await expectOwnFootOnly(page);
       await expectAccessible(page);
     });
+
+/** A tip page's foot: its own row (Report this page, Privacy, Terms), and no site footer. */
+async function expectOwnFootOnly(page: Page) {
+  await expect(page.locator('body > .site-footer')).toBeHidden();
+  const foot = page.locator('footer.profile-foot');
+  await expect(foot).toBeVisible();
+  await expect(
+    foot.getByRole('button', { name: 'Report this page' }),
+  ).toBeVisible();
+  await expect(foot.getByRole('link', { name: 'Privacy' })).toHaveAttribute(
+    'href',
+    '/legal/privacy',
+  );
+  await expect(foot.getByRole('link', { name: 'Terms' })).toHaveAttribute(
+    'href',
+    '/legal/terms',
+  );
+}
+
+// The owner (5 Dec 2026): no site footer on any tip page. Every style, both modes and the
+// covers that change the header (photo: over; gradient: blend; plain: none).
+for (const style of [
+  'clear',
+  'journal',
+  'stage',
+  'signboard',
+  'sprint',
+  'tiles',
+  'linen',
+  'horizon',
+  'creator',
+  'professional',
+] as const)
+  test(`a ${style} tip page shows no site footer but keeps its own foot row`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const q of ['mode=light', 'mode=dark&cover=gradient', 'cover=plain']) {
+      await page.goto(`/dev/studio-lab?style=${style}&${q}`);
+      await page.locator('.studio[data-style]').waitFor();
+      await expectOwnFootOnly(page);
+    }
+  });
+
+test('the Studio editor keeps the site footer', async ({ page }, testInfo) => {
+  const who = await signUpRecipient(page, testInfo, { live: false });
+  await sql(
+    `UPDATE profiles SET staff_pro = true, plan = 'pro' WHERE handle_lower = $1`,
+    [who.handle],
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/dashboard/studio');
+  await expect(
+    page.getByRole('heading', { name: 'Page Studio', level: 1 }),
+  ).toBeVisible({ timeout: 20_000 });
+  // The preview draws the person's styled page in its own document, which hides its own chrome.
+  const preview = page.frameLocator('iframe[title="Preview of your page"]');
+  await preview.locator('.studio[data-style], .profile-page').first().waitFor();
+  await expect(page.locator('body > .site-footer')).toBeVisible();
+});
 
 test('a page without a style keeps the site header and footer exactly', async ({
   page,

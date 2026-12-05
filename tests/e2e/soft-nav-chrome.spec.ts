@@ -138,12 +138,8 @@ test.describe('on the full stack', () => {
 
     await page.goto(lab);
     await expectOverCover(page, 'the lab');
-    // The site's footer under a styled page: "Try the demo" (test copies only).
-    await page
-      .locator('.site-footer')
-      .getByRole('link', { name: 'Try the demo' })
-      .click();
-    await page.waitForURL((url) => url.pathname === '/@ada');
+    // A styled tip page has no site footer (owner, 5 Dec 2026), so no "Try the demo" link.
+    await push(page, '/@ada');
     await expectKeptHidden(page, 'lab → /@ada');
     await expectStandardTipHeader(page, 'lab → /@ada');
   });

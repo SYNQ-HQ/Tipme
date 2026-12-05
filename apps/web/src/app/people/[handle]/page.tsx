@@ -182,9 +182,9 @@ export default async function ProfilePage({ params, searchParams }: Props) {
       ),
     });
     // Classic renders today's page, whose root is its own <main>. A new style sits in a plain
-    // <main>: not `.profile-page`, so the site's header and footer show, blended into the page
-    // (frame.css, chromeCss), and the standard page's Tip-bar padding stays off it (the frame
-    // keeps its own room for its bar).
+    // <main>: not `.profile-page`, so the site's header shows, blended into the page (frame.css,
+    // chromeCss; the site's footer steps aside there, as on every tip page), and the standard
+    // page's Tip-bar padding stays off it (the frame keeps its own room for its bar).
     if (style === 'classic') return styled;
     return (
       <main id="main" tabIndex={-1} className="studio-main">
