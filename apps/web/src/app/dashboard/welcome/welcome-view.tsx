@@ -1,4 +1,5 @@
 'use client';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
   useCallback,
@@ -29,8 +30,16 @@ import { CONNECTION_COPY } from '@/lib/connection-copy';
 import { useSiteHost } from '@/lib/site-host';
 import { Money } from '@/components/money';
 import { studioEntry } from '../studio/studio-editor-model';
-import { TemplateLinkCards } from '../studio/template-link-cards';
 import { TEMPLATE_UI } from '../studio/template-model';
+
+/**
+ * The six template cards, loaded only when the offer shows (route-css.test.mjs). Imported directly,
+ * their stylesheet (studio/cards.css) became this route's, and a page that isn't live yet links
+ * here from /dashboard, so the prefetch preloaded it there unused (Chrome's unused-preload warning).
+ */
+const TemplateLinkCards = dynamic(() =>
+  import('../studio/template-link-cards').then((m) => m.TemplateLinkCards),
+);
 
 type Step = 'hello' | 'about' | 'bio' | 'live' | 'done';
 const setupSteps = ['about', 'bio', 'live'] as const;
