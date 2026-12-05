@@ -57,6 +57,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 
 | Permission | Routes it unlocks |
 | --- | --- |
+| `accounts.reset` | GET `/v1/ops/pages/{profileId}/reset`<br>POST `/v1/ops/pages/{profileId}/reset`<br>POST `/v1/ops/pages/{profileId}/reset/cancel` |
 | `analytics.view` | GET `/v1/ops/market`<br>GET `/v1/ops/market/series`<br>GET `/v1/ops/metrics/health`<br>GET `/v1/ops/metrics/visibility` |
 | `announcements.send` | GET `/v1/ops/announcements`<br>POST `/v1/ops/announcements`<br>GET `/v1/ops/announcements/{id}`<br>PUT `/v1/ops/announcements/{id}`<br>POST `/v1/ops/announcements/{id}/cancel`<br>POST `/v1/ops/announcements/{id}/send`<br>POST `/v1/ops/announcements/{id}/test`<br>POST `/v1/ops/announcements/preview` |
 | `audit.view` | GET `/v1/ops/audit`<br>GET `/v1/ops/staff-activity` |
@@ -188,6 +189,9 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/auth/sign-out` | yes | – | – |
 | DELETE | `/v1/me/account` | yes | – | – |
 | GET | `/v1/me/account` | n/a (read) | – | – |
+| POST | `/v1/me/account-reset/confirm` | yes | `auth_verify` | – |
+| POST | `/v1/me/account-reset/decline` | yes | `auth_verify` | – |
+| POST | `/v1/me/account-reset/preview` | yes | `auth_verify` | – |
 | GET | `/v1/me/activity` | n/a (read) | – | – |
 | DELETE | `/v1/me/avatar` | yes | – | – |
 | PUT | `/v1/me/avatar` | yes | `avatars` | – |
@@ -503,6 +507,9 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/ops/pages/{profileId}/plan` | `pages.plan` | yes | – | – |
 | GET | `/v1/ops/pages/{profileId}/pricing` | `fees.manage` | n/a (read) | – | – |
 | GET | `/v1/ops/pages/{profileId}/pro` | `pages.plan` | n/a (read) | – | – |
+| GET | `/v1/ops/pages/{profileId}/reset` | `accounts.reset` | n/a (read) | `ops_read` | – |
+| POST | `/v1/ops/pages/{profileId}/reset` | `accounts.reset` | yes | `ops_request` | – |
+| POST | `/v1/ops/pages/{profileId}/reset/cancel` | `accounts.reset` | yes | `ops_request` | – |
 | GET | `/v1/ops/pages/{profileId}/studio-images/{imageId}` | `pages.suspend` | n/a (read) | – | – |
 | POST | `/v1/ops/pages/{profileId}/studio-images/{imageId}/remove` | `pages.suspend` | yes | – | – |
 | POST | `/v1/ops/pages/{profileId}/suspend` | `pages.suspend` | yes | – | – |

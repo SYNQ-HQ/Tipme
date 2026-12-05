@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { opsReasonSchema } from './ops.js';
 
 /**
  * Account reset (spec 2026-11-27): staff start it from ops (permission `accounts.reset`), the person
@@ -77,3 +78,14 @@ export interface AccountResetDeclineResult {
 export const accountResetTokenSchema = z
   .object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
   .strict();
+
+/**
+ * Staff cancelling a reset: the reset they saw on the card, so a newer link someone else sent
+ * meanwhile is never cancelled by mistake, and the staff reason.
+ */
+export const opsAccountResetCancelSchema = opsReasonSchema
+  .extend({ resetId: z.uuid() })
+  .strict();
+export type OpsAccountResetCancelRequest = z.infer<
+  typeof opsAccountResetCancelSchema
+>;

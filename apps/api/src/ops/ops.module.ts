@@ -37,6 +37,7 @@ import { OpsSplitAccountsController } from './split-accounts.controller.js';
 import { OpsBusinessProPriceController } from './business-pro-price.controller.js';
 import { OpsGivingProPriceController } from './giving-pro-price.controller.js';
 import { OpsAnnouncementsController } from './announcements.controller.js';
+import { OpsAccountResetController } from './account-reset.controller.js';
 import { MailModule } from '../mail/mail.module.js';
 import { CheckoutModule } from '../checkout/checkout.module.js';
 import { ProfilesModule } from '../profiles/profiles.module.js';
@@ -77,6 +78,7 @@ import { seriousServicesProvider } from './serious-services.js';
     OpsCollectController,
     OpsBusinessProPriceController,
     OpsAnnouncementsController,
+    OpsAccountResetController,
     OpsProPaymentsController,
     OpsTipRefundsController,
     OpsSwitchesController,

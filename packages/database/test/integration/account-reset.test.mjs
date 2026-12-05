@@ -1456,6 +1456,8 @@ test('after the confirm: one done email and the audit row', async (t) => {
       photoKeys: undefined,
       archived: true,
       paymentSetup: 'clear',
+      // The route clears the partner-quote cache by it (Task 14).
+      profileId: ADA,
     },
   );
 
