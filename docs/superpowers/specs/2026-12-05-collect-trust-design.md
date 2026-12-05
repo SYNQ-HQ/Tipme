@@ -7,10 +7,12 @@
 ## 1. Why
 
 You collect protects TipMe against stolen-card tips. Today's guards are flat, and strict for honest people:
+
 - Every tip in a new account's first 7 days waits 24 hours, even a ₦500 tip.
 - The daily limit then ends 30 days after verification, whatever the account has done.
 
 The owner wants three things:
+
 - **Small sums move at once.** "Making someone wait 24 hours to cash out a small tip is poor UX."
 - **The wait shrinks as an account proves itself.**
 - **The daily limit stays sealed until there is real KYC.** "1M is still tooo much. Let's seal at 200k till kyc."
@@ -18,31 +20,33 @@ The owner wants three things:
 The owner also wants the same-bank check, which catches one person running several pages, to cover direct pages too.
 
 **What success looks like:**
+
 - A new creator's first ₦50,000 of tips is withdrawable as soon as it settles.
 - An account that keeps receiving tips with no trouble reaches no wait in about a week of tip days.
 - Withdrawals never exceed ₦200,000 a day for any You collect account until KYC exists.
 - Two pages sharing one bank account always reach staff before money can leave the second.
 
 **Anti-goals:**
+
 - Anything that lets a stranger slow down someone else's money.
 - Anything that lets one person get past the limits by splitting tips.
 - Any wording that suggests TipMe or a regulator has verified the person's identity. D-04, D-06 and D-11 stay open, and nothing here is KYC.
 
 ## 2. The owner's decisions
 
-| # | Decision | When |
-|---|---|---|
-| D1 | A new You collect account's **first ₦50,000 of tips, counted per recipient**, has no new-recipient wait. The wait applies only to tips above that. Admin setting, default ₦50,000. A per-tip threshold was rejected because splitting tips would get around it. | 3 Dec |
-| D2 | The wait on each new tip **halves for every clean day with tips**: 24 h, 12 h, 6 h, 3 h, 1 h, then none. | 24 Nov, 3 Dec |
-| D3 | A clean day is a day on which the account **received tips** and had **no dispute or chargeback, refund, upheld report, staff hold or same-bank flag**. A bad event sends the account back to day 1. | 24 Nov |
-| D4 | **Only reports staff act on count.** An anonymous report on its own never resets anyone. | 5 Dec |
-| D5 | Halving applies to **new tips only**. A tip's wait is fixed when it arrives, as today, and tips already waiting keep their time. | 5 Dec |
-| D6 | The daily withdrawal limit is **₦200,000 for every You collect account, with no end date, until KYC exists**. No doubling. Admin-settable. | 3 Dec, 5 Dec |
-| D7 | The **₦50,000 first-withdrawal cap stays**. | 24 Nov |
-| D8 | **The same-bank check covers direct pages too.** A match **holds the newcomer's withdrawals until staff clear it**, in the same Ops screen as You collect's same-bank flags. | 3 Dec, 5 Dec |
-| D9 | Tiered KYC (Tier 0 ₦50k, BVN ₦200k, NIN + address ₦500k+ a day) is **its own spec, later**, after an ID-check vendor is chosen. Out of scope here. | 3 Dec |
-| D10 | On a same-bank match, **the newer account is held** (by `profiles.created_at`), whichever page saved the bank second. An established creator can't be frozen by a new page copying their bank details. | 5 Dec |
-| D11 | A dispute or chargeback resets clean days **when it is opened**, whatever its outcome. The cost to an honest creator is only that new tips wait again. | 5 Dec |
+| #   | Decision                                                                                                                                                                                                                                                        | When          |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| D1  | A new You collect account's **first ₦50,000 of tips, counted per recipient**, has no new-recipient wait. The wait applies only to tips above that. Admin setting, default ₦50,000. A per-tip threshold was rejected because splitting tips would get around it. | 3 Dec         |
+| D2  | The wait on each new tip **halves for every clean day with tips**: 24 h, 12 h, 6 h, 3 h, 1 h, then none.                                                                                                                                                        | 24 Nov, 3 Dec |
+| D3  | A clean day is a day on which the account **received tips** and had **no dispute or chargeback, refund, upheld report, staff hold or same-bank flag**. A bad event sends the account back to day 1.                                                             | 24 Nov        |
+| D4  | **Only reports staff act on count.** An anonymous report on its own never resets anyone.                                                                                                                                                                        | 5 Dec         |
+| D5  | Halving applies to **new tips only**. A tip's wait is fixed when it arrives, as today, and tips already waiting keep their time.                                                                                                                                | 5 Dec         |
+| D6  | The daily withdrawal limit is **₦200,000 for every You collect account, with no end date, until KYC exists**. No doubling. Admin-settable.                                                                                                                      | 3 Dec, 5 Dec  |
+| D7  | The **₦50,000 first-withdrawal cap stays**.                                                                                                                                                                                                                     | 24 Nov        |
+| D8  | **The same-bank check covers direct pages too.** A match **holds the newcomer's withdrawals until staff clear it**, in the same Ops screen as You collect's same-bank flags.                                                                                    | 3 Dec, 5 Dec  |
+| D9  | Tiered KYC (Tier 0 ₦50k, BVN ₦200k, NIN + address ₦500k+ a day) is **its own spec, later**, after an ID-check vendor is chosen. Out of scope here.                                                                                                              | 3 Dec         |
+| D10 | On a same-bank match, **the newer account is held** (by `profiles.created_at`), whichever page saved the bank second. An established creator can't be frozen by a new page copying their bank details.                                                          | 5 Dec         |
+| D11 | A dispute or chargeback resets clean days **when it is opened**, whatever its outcome. The cost to an honest creator is only that new tips wait again.                                                                                                          | 5 Dec         |
 
 ## 3. Approaches considered
 
@@ -53,6 +57,7 @@ The owner also wants the same-bank check, which catches one person running sever
 ## 4. Design
 
 ### 4.1 The allowance (D1)
+
 - **The total.** It is the sum of what supporters paid: `tips.amount_minor` for every tip that has a `kind = 'share'` row for this recipient, in **every status**. So "your first ₦50,000 in tips" is literally true, and the stricter reading wins: the recipient's share, after fees, is smaller. Shares later cancelled or refunded still count, so a refund can't refill the allowance. (My call, after the builder check.)
 - **Where it is computed.** In `scheduleCollectTransfer`, under a `SELECT … FROM profiles WHERE id = $1 FOR UPDATE` taken after the tip lock. That serialises two tips to one recipient settling at the same moment.
 - **The tip that crosses the line waits in full.** If the total before this tip is below the allowance and the total after it is above, the tip's share gets the clean-days wait (4.2) on its whole amount. Shares stay one row per tip, so the unique index `collect_transfers_one_share` and the `tipme-collect-<tipId>` key are unchanged.
@@ -64,6 +69,7 @@ The owner also wants the same-bank check, which catches one person running sever
   - The serious action is the same as for the other settings: `collect_settings.change`, `fees.manage`, a second person.
 
 ### 4.2 Clean days (D2, D3, D5)
+
 - **The wait for a new tip** is `delayHours` halved once per clean day, rounded down to whole hours. A result below 1 hour becomes 0.
   - With the default 24 h, that gives 24, 12, 6, 3, 1, then 0.
   - **Pure halving, my call.** If staff raise the setting, it keeps halving: 72 h gives 72, 36, 18, 9, 4, 2, 1, then 0, which is seven clean days.
@@ -77,6 +83,7 @@ The owner also wants the same-bank check, which catches one person running sever
   - **The end of the day of its latest bad event.** Days on or before that day never count.
 
   The count can stop once the wait reaches 0: at most 7 clean days at the 72 h maximum, 5 at the default.
+
 - **Fixed at arrival (D5).** `release_after` is computed once, when the tip settles. A later clean day doesn't shorten a tip that is already waiting, and a later bad event doesn't lengthen one. Bad events already have their own holds: disputes block the share through `canReceive`, and same-bank moves shares to review.
 - **The `delayForDays` window is retired.** "First 7 days after sign-up" is replaced by clean days.
   - The ops field is removed.
@@ -84,16 +91,17 @@ The owner also wants the same-bank check, which catches one person running sever
   - **My call:** an account that signed up long ago but has had few tip days still waits. Waiting depends on how many tip days are clean, not on the calendar.
 
 ### 4.3 Bad events (D3, D4)
+
 Each is read per recipient, with the time it happened:
 
-| Bad event | Where it is read | Its time |
-|---|---|---|
-| A dispute on a collect tip (D11: when opened) | `disputes` JOIN `tips` (`tips.profile_id`) | `disputes.created_at` |
-| A chargeback or partner refund on a direct tip | the `payment_reversed` issue (`subject.attemptId` → `payment_attempts` → tip → profile). The ledger reversal is written only later, when staff act (`payouts.ts:550-558, 661-695`), so it is not the signal | `issues.opened_at` |
-| A staff refund | `tip_refunds` JOIN `tips`, any status except `FAILED` | `tip_refunds.created_at` |
-| **An upheld report (D4)** | Staff suspend the page (`setPageSuspension`, audit `page.suspended`) or freeze its withdrawals (`withdrawal_holds` reason `account_takeover`) | the audit event's time / `withdrawal_holds.created_at` |
-| A staff hold on a transfer | `collect_transfers` moved to `review/staff` (`holdTransferForReview`, audit `collect_transfer.held`) | the audit event's time |
-| A same-bank flag | `issues` `kind = 'collect_same_bank'`, `subject->>'profileId'` | `issues.opened_at` |
+| Bad event                                      | Where it is read                                                                                                                                                                                            | Its time                                               |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| A dispute on a collect tip (D11: when opened)  | `disputes` JOIN `tips` (`tips.profile_id`)                                                                                                                                                                  | `disputes.created_at`                                  |
+| A chargeback or partner refund on a direct tip | the `payment_reversed` issue (`subject.attemptId` → `payment_attempts` → tip → profile). The ledger reversal is written only later, when staff act (`payouts.ts:550-558, 661-695`), so it is not the signal | `issues.opened_at`                                     |
+| A staff refund                                 | `tip_refunds` JOIN `tips`, any status except `FAILED`                                                                                                                                                       | `tip_refunds.created_at`                               |
+| **An upheld report (D4)**                      | Staff suspend the page (`setPageSuspension`, audit `page.suspended`) or freeze its withdrawals (`withdrawal_holds` reason `account_takeover`)                                                               | the audit event's time / `withdrawal_holds.created_at` |
+| A staff hold on a transfer                     | `collect_transfers` moved to `review/staff` (`holdTransferForReview`, audit `collect_transfer.held`)                                                                                                        | the audit event's time                                 |
+| A same-bank flag                               | `issues` `kind = 'collect_same_bank'`, `subject->>'profileId'`                                                                                                                                              | `issues.opened_at`                                     |
 
 - **Reports.** An anonymous report (`profile_reports`) is **not** a bad event. It counts only through what staff do about it.
 - **My call: any page suspension counts, whatever its reason.** Staff chose to act, so it counts. A suspension later lifted still counts for its day.
@@ -102,6 +110,7 @@ Each is read per recipient, with the time it happened:
 - **Index.** `issues` has no index on `subject`. The query filters by `kind` and `opened_at`, and the plan decides whether to add a partial index on `(kind, (subject->>'profileId'))`.
 
 ### 4.4 The daily limit sealed until KYC (D6, D7)
+
 - **The limit applies to every You collect account**, verified or not, while no KYC exists. `collectStatus`'s "young" check no longer applies the limit only for `newDailyLimitDays` after verification.
 - **The `newDailyLimitDays` setting is retired**, the same way as `delayForDays`: the ops field is removed and the column stays. The KYC spec (D9) will bring its own tiers.
 - **Unchanged:** the amount setting (`newDailyLimitMinor`, ₦200,000), the Lagos day, and the fee counting toward the limit (`collect-guards.ts:311`). **My call:** the fee keeps counting, so the limit means "₦200,000 leaves your balance".
@@ -110,6 +119,7 @@ Each is read per recipient, with the time it happened:
 - **Ops hint.** The settings field reads "New-account daily limit (₦), per Lagos day, until ID checks exist". The wrong "after sign-up" hint and contract comment go.
 
 ### 4.5 Same-bank on direct pages (D8)
+
 - **Hashing on save.** `PUT /v1/me/payout-destination` (`payout-destination.controller.ts:254-266`) computes `bankAccountHash(bankCode, accountNumber)` (`collect-verification.ts:124-132`) from the number it already has, and passes `accountHash` to `setPayoutDestination`. That runs `flagSharedBankIn`, as for collect.
   - Business bank saves stay unhashed, as today.
 - **Who is held (D10): the newer account**, by `profiles.created_at`, whichever page saved second. If the page saving now is the older one, the other (newer) page is flagged and held instead. This applies to every match, direct and You collect alike (my call, for one rule). The flag and the issue name the held page; the issue's subject also names the other page for staff.
@@ -129,7 +139,9 @@ Each is read per recipient, with the time it happened:
 - **Risk, noted, not fixed here.** The hash key is derived from the mail sealing key, so rotating that key stops new hashes matching old ones. That belongs to the key-rotation runbook.
 
 ### 4.6 What people see
+
 These are my proposed words, for the owner to change.
+
 - **Withdraw screen** (`withdraw-view.tsx`, `withdraw-state.ts`), for You collect:
   - **Inside the allowance:** no wait line.
   - **When a tip is waiting:** "Your first ₦50,000 in tips arrives straight away. After that, tips arrive {hours} after they're received while your account is new." The amount is the setting in force.
@@ -144,20 +156,23 @@ These are my proposed words, for the owner to change.
 - **No word says "verified identity" or "KYC done".**
 
 ### 4.7 Settings after this change
-| Setting | Default | Bounds | Change |
-|---|---|---|---|
-| Holding cap, amount / days | ₦50,000 / 30 | as today | none |
-| Reminder days | 7, 21, 28 | as today | none |
-| **First wait (`delayHours`)** | 24 h | 0–72 | now halves per clean day |
-| ~~Delay applies for (days)~~ | — | — | retired (column kept) |
-| **Allowance with no wait (`allowanceMinor`)** | ₦50,000 | ₦0–₦500,000 | **new** |
-| First withdrawal cap | ₦50,000 | ≥ minimum withdrawal | none |
-| Daily limit | ₦200,000 | ≥ minimum withdrawal | now applies until KYC |
-| ~~Daily limit applies for (days)~~ | — | — | retired (column kept) |
-| Reserve warning / critical | ₦500,000 / ₦250,000 | as today | none |
+
+| Setting                                       | Default             | Bounds               | Change                   |
+| --------------------------------------------- | ------------------- | -------------------- | ------------------------ |
+| Holding cap, amount / days                    | ₦50,000 / 30        | as today             | none                     |
+| Reminder days                                 | 7, 21, 28           | as today             | none                     |
+| **First wait (`delayHours`)**                 | 24 h                | 0–72                 | now halves per clean day |
+| ~~Delay applies for (days)~~                  | —                   | —                    | retired (column kept)    |
+| **Allowance with no wait (`allowanceMinor`)** | ₦50,000             | ₦0–₦500,000          | **new**                  |
+| First withdrawal cap                          | ₦50,000             | ≥ minimum withdrawal | none                     |
+| Daily limit                                   | ₦200,000            | ≥ minimum withdrawal | now applies until KYC    |
+| ~~Daily limit applies for (days)~~            | —                   | —                    | retired (column kept)    |
+| Reserve warning / critical                    | ₦500,000 / ₦250,000 | as today             | none                     |
 
 ## 5. Data and migration
+
 **Migration `0142_collect_trust`:**
+
 - `collect_settings.allowance_minor`: bigint, NOT NULL, DEFAULT 5000000, CHECK 0–50,000,000. The table is append-only, so the DEFAULT fills old rows without an UPDATE.
 - `withdrawal_holds_reason` CHECK widened with `same_bank`.
 - Optionally, the `issues` partial index of 4.3.
@@ -165,6 +180,7 @@ These are my proposed words, for the owner to change.
 No backfill. No new table.
 
 **Code that must learn the new setting** (each new setting needs all of these):
+
 - `SETTING_KEYS`
 - `collectSettingsPayload`
 - `checkedCollectSettings`
@@ -176,7 +192,9 @@ No backfill. No new table.
 Removing `delayForDays` and `newDailyLimitDays` from the request schema is a contract change. The plan decides between accepting and ignoring them, or dropping them, and checks the ops screen and tests either way.
 
 ## 6. Tests the plan must include
+
 **Allowance:**
+
 - Under the allowance: no wait.
 - The crossing tip waits in full.
 - After the line: the wait applies.
@@ -184,6 +202,7 @@ Removing `delayForDays` and `newDailyLimitDays` from the request schema is a con
 - Two tips settling at once can't both slip under the line (barrier test, as in `account-reset-races`).
 
 **Clean days:**
+
 - The sequence 24, 12, 6, 3, 1, 0 over five clean tip days.
 - A day with no tips doesn't count.
 - Today doesn't count.
@@ -193,11 +212,13 @@ Removing `delayForDays` and `newDailyLimitDays` from the request schema is a con
 - A tip already waiting keeps its time when a clean day passes.
 
 **Daily limit:**
+
 - Still ₦200,000 sixty days after verification.
 - The fee counts.
 - The first cap still applies.
 
 **Same-bank on direct pages:**
+
 - A direct save with a matching bank holds withdrawals: the request is refused, and a payout already requested is held at start.
 - Staff clearing releases it.
 - A collect match behaves as today.
@@ -206,6 +227,7 @@ Removing `delayForDays` and `newDailyLimitDays` from the request schema is a con
 - A business save is never hashed.
 
 **Copy and settings:**
+
 - The Withdraw lines.
 - The new setting's bounds and approver words.
 - The retired fields are gone from the ops screen.
@@ -213,6 +235,7 @@ Removing `delayForDays` and `newDailyLimitDays` from the request schema is a con
 **Tests that pin today's rules and must change:** listed in the facts doc (§F). Among them are `collect-schema.test.mjs` (`COLLECT_DEFAULTS` deep-equal), the raw positional `collect_settings` INSERTs in `collect-guards`/`collect-transfers` tests, and `collect-guards.test.mjs:942` and `:957`.
 
 ## 7. Docs to update
+
 - `docs/superpowers/specs/2026-11-19-you-collect-design.md` §8–9 (a note pointing here)
 - ADR-0016:68
 - `docs/runbooks/payment-stuck-unknown.md:55` (`release_after` now follows clean days)
@@ -224,6 +247,7 @@ Removing `delayForDays` and `newDailyLimitDays` from the request schema is a con
 No `00-DECISIONS.md` edit: that file is the owner's.
 
 ## 8. Out of scope
+
 - Tiered KYC (D9).
 - Hashing business bank saves.
 - Backfilling direct destinations.
@@ -232,6 +256,7 @@ No `00-DECISIONS.md` edit: that file is the owner's.
 - Rotating the bank-hash key.
 
 ## 9. Left to the builder
+
 - Whether the clean-day count is one SQL query or several. It must be bounded and indexed.
 - The exact advisory lock versus the profile row lock, keeping the tip → profile order.
 - Whether retired request fields are accepted and ignored, or dropped (4.7 / 5).

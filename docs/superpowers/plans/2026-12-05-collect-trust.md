@@ -42,6 +42,7 @@
 ### Task 1: Migration 0142 and the `allowanceMinor` setting; retire two fields
 
 **Files:**
+
 - Create: `packages/database/drizzle/0142_collect_trust.sql` (+ `_journal.json` entry, snapshot as the repo does for migrations)
 - Modify: `packages/database/src/schema.ts` (`collect_settings` ~4745-4800; `withdrawal_holds_reason` CHECK ~1718-1721; `issues` index)
 - Modify: `packages/database/src/operations/collect-settings.ts` (`CollectSettings` type :19-41, `COLLECT_DEFAULTS` :44-56, `collectSettingsInForce` :69-104, `SETTING_KEYS` :113-124, `collectSettingsPayload` :133-148, `checkedCollectSettings` :167-216, `SETTING_NAMES`/`SETTING_WORDS` :232-258)
@@ -50,6 +51,7 @@
 - Test: `tests/integration/collect-schema.test.mjs`, `tests/integration/collect-settings-api.test.mjs`, raw positional INSERTs in `tests/integration/collect-guards.test.mjs` (~:222) and `tests/integration/collect-transfers.test.mjs` (~:795), `packages/contracts/test/` (schema), `apps/web/test/` (ops screen fields, if a test lists them)
 
 **Interfaces:**
+
 - Produces: `CollectSettings.allowanceMinor: bigint` (default `5000000n`); `COLLECT_DEFAULTS.allowanceMinor`; `withdrawal_holds.reason` accepts `'same_bank'`; partial index `issues_same_bank_profile` on `issues ((subject->>'profileId'), opened_at) WHERE kind = 'collect_same_bank'`.
 - Ruling for the builder (spec §9): **drop** `delayForDays` and `newDailyLimitDays` from `opsCollectSettingsChangeSchema` (it is `.strict()`; the ops screen is the only client and ships in the same deploy). `setCollectSettings` writes the in-force values of both retired columns into the new row. The GET payload stops returning them.
 
@@ -66,10 +68,12 @@
 ### Task 2: `collect-trust.ts` — clean days and the wait
 
 **Files:**
+
 - Create: `packages/database/src/operations/collect-trust.ts`
 - Test: `packages/database/test/integration/collect-trust.test.mjs` (new), unit `packages/database/test/collect-trust-wait.test.mjs` (new, pure)
 
 **Interfaces:**
+
 - Produces:
   - `waitHoursFor(delayHours: number, cleanDays: number): number` — pure: `Math.floor(delayHours / 2 ** cleanDays)`, `< 1` → `0`.
   - `cleanDaysNeeded(delayHours: number): number` — smallest n with `waitHoursFor(delayHours, n) === 0` (24 → 5, 72 → 7, 0 → 0).
@@ -95,10 +99,12 @@
 ### Task 3: `scheduleCollectTransfer` uses the allowance and clean days
 
 **Files:**
+
 - Modify: `packages/database/src/operations/collect-transfers.ts:65-111`
 - Test: `tests/integration/collect-transfers.test.mjs` (update ~:289), new `packages/database/test/integration/collect-allowance-races.test.mjs` (pattern: `packages/database/test/integration/account-reset-races.test.mjs`)
 
 **Interfaces:**
+
 - Consumes: `tipWaitHours` (Task 2); `CollectSettings.allowanceMinor` (Task 1).
 - Produces: `collectAllowanceUsedMinor(tx, profileId: string): Promise<bigint>` exported from `collect-trust.ts` — `SUM(tips.amount_minor)` over tips that have a `collect_transfers` row with `kind = 'share'` for this profile, every status.
 - Rule inside `scheduleCollectTransfer`, after the existing tip lock: `SELECT 1 FROM profiles WHERE id = $1 FOR UPDATE`; `hours = await tipWaitHours(...)`; if `hours > 0` and `usedBefore + thisTip.amount_minor <= allowanceMinor` then `hours = 0` (the crossing tip — `usedBefore < allowance < usedBefore + amount` — waits in full); `release_after = settledAt + hours`. `usedBefore` is read before this tip's share row is inserted. `delayForDays` is no longer read. Share rows, `collect_transfers_one_share` and `tipme-collect-<tipId>` unchanged.
@@ -112,10 +118,12 @@
 ### Task 4: The daily limit holds until KYC
 
 **Files:**
+
 - Modify: `packages/database/src/operations/collect-guards.ts` (`collectStatus` :127-180, young check :150-153, delay fields :73-74, :182-193)
 - Test: `tests/integration/collect-guards.test.mjs` (:868, :915, :942, :957, :1030, :1071)
 
 **Interfaces:**
+
 - Consumes: `tipWaitHours`, `collectAllowanceUsedMinor` (Tasks 2–3).
 - Produces: `collectStatus(...)` returns `dailyLimitMinor` always for a collect recipient; its delay part becomes `{ hours: number }` = the wait a tip arriving now would get (0 inside the allowance), plus `allowanceLeftMinor: bigint` = `max(0, allowanceMinor − used)`. `until` removed.
 
@@ -128,10 +136,12 @@
 ### Task 5: Status API and the Withdraw screen words
 
 **Files:**
+
 - Modify: `apps/api/src/profiles/collect-bank.controller.ts:179-186`, `packages/contracts/src/collect.ts:25-45`, `packages/contracts/src/copy.ts` (`COLLECT_WITHDRAW_WORDS` :72-77), `apps/web/src/lib/withdraw-state.ts:323-327`, `apps/web/src/app/dashboard/withdraw/withdraw-view.tsx:641-653`, `docs/api/openapi.json`
 - Test: `tests/integration/collect-bank-api.test.mjs` (~:1682), `apps/web/test/withdraw-state.test.mjs` (:648-721), `apps/web/test/collect-copy.test.mjs`, `tests/integration/you-collect-journey.test.mjs`, `tests/e2e/you-collect-journey.spec.ts` (~:237)
 
 **Interfaces:**
+
 - Consumes: `collectStatus` output (Task 4).
 - Produces: status body `{ firstWithdrawalCapMinor, dailyLimitMinor (always, collect), allowanceLeftMinor, newAccountDelay: { hours } }` (amounts as the contract's existing string/number convention).
 
@@ -145,10 +155,12 @@
 ### Task 6: Same-bank on direct pages; the newer account is held
 
 **Files:**
+
 - Modify: `apps/api/src/profiles/payout-destination.controller.ts:254-266` (pass `accountHash: bankAccountHash(bankCode, accountNumber)`), `packages/database/src/operations/collect-verification.ts` (`flagSharedBankIn` :254-284), `packages/database/src/operations/payouts.ts` (`holdWithdrawals` type :310-314, `activeHold` :1691-1705), `packages/database/src/operations/collect-ops.ts` (`clearSameBankHold` :476-545), `packages/database/src/operations/issues.ts` (`resolveIssue` :1060-1125), same-bank list query behind `GET /v1/ops/collect/same-bank`, `apps/web/src/app/ops/collect/transfers/page.tsx:54, 144-156`, `apps/web/src/lib/ops-client.ts:119`
 - Test: `tests/integration/collect-bank-api.test.mjs` (:688, :1117, :1646), new `tests/integration/same-bank-direct.test.mjs`, web test for the list label
 
 **Interfaces:**
+
 - Consumes: `withdrawal_holds.reason 'same_bank'` (Task 1).
 - Produces: `flagSharedBankIn(tx, savingProfileId, hash)` — for each other profile with the hash (replaced rows included, business rows excluded), held = the one with the later `profiles.created_at` (tie → the saving profile). For the held profile: open/dedupe `collect_same_bank` with subject `{ profileId: held, otherProfileId: other }`; if held is on You collect → move unsent shares to `review/same_bank` (today); else → `holdWithdrawals(tx, held, 'same_bank', issueId)`. A pair whose issue staff already closed is not reopened (today). `clearSameBankHold` additionally releases active `same_bank` holds for the profile (only that reason). `resolveIssue` on `kind = 'collect_same_bank'` throws `INVALID_INPUT` (detail `use_same_bank_clear`). List rows carry `kind: 'direct' | 'collect'`.
 
@@ -162,6 +174,7 @@
 ### Task 7: Docs and the full gate
 
 **Files:**
+
 - Modify: `docs/superpowers/specs/2026-11-19-you-collect-design.md` §8–9 (a note pointing to the new spec), `docs/adr/ADR-0016-you-collect-for-new-recipients.md:68`, `docs/runbooks/payment-stuck-unknown.md:55`, `docs/runbooks/settings-and-switches.md:57, 92`, `docs/runbooks/admin-roles.md:90, 98`, `docs/security/threat-model.md` (You collect section: allowance, clean days, direct same-bank hold, hash-key rotation risk), `docs/api/openapi.json` (final check)
 
 - [ ] **Step 1: Update the docs.** State rules, not approvals.
