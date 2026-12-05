@@ -189,7 +189,15 @@ legend {
    `:not([style*='display: none'], [style*='display:none'], …)` to its marker: hidden, with or
    without the space, the element or anything inside it. Otherwise the page left behind would keep
    its header, logo, colours and tokens on the next one (test/shown-page.test.mjs checks every
-   stylesheet). */
+   stylesheet).
+
+   The element such a rule styles names a class, id or attribute of its own (`a[href]`, never
+   `a`, `span` or a bare `:focus-visible`). With the guard, Chrome re-checks the rule on any inline
+   style, focus or node change anywhere in the page, then restyles every element the rule could
+   style: named by a tag alone, that is every link or span in the page (Page Studio's "apply
+   template" spent most of its INP there); by nothing, the whole page. Written plainly: Chrome
+   reads no attribute inside `:where()` (tests/e2e/studio-templates-editor.spec.ts checks the
+   editor's page). */
 
 /* Header: quiet, on the same canvas as the page (Concept A); one purple action. */
 .site-header {
@@ -694,7 +702,7 @@ body:has(
     gap: var(--space-4);
   }
 
-  .footer-legal a {
+  .footer-legal a[href] {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -4104,7 +4112,7 @@ html:has(
 
   /* On the purple a purple ring would vanish: white, wherever the ring falls on the purple. */
   .nav-shell > :is(.brand, .menu-toggle):focus-visible,
-  .site-footer :focus-visible,
+  .site-footer a[href]:focus-visible,
   .tip-thanks__own:focus-visible {
     outline-color: var(--surface-base);
   }
@@ -4113,16 +4121,10 @@ html:has(
     color: var(--surface-base);
   }
 
-  /* Loading: the placeholder bars as light on the purple, not grey wells. */
-  .tip-status-page .tm-skeleton > span:not(.sr-only) {
-    background: rgb(255 255 255 / 16%);
-    box-shadow: none;
-  }
-
   /* Wide screens: the menu's words in the header itself. On a phone they live in the open menu,
      which is its own canvas page and is left alone. */
   @media (min-width: 801px) {
-    .site-nav > a:not(.tm-button),
+    .site-nav > a[href]:not(.tm-button),
     .who__button {
       color: var(--surface-base);
     }
@@ -4142,7 +4144,7 @@ html:has(
       color: var(--brand-primary);
     }
 
-    .site-nav > a:focus-visible,
+    .site-nav > a[href]:focus-visible,
     .who__button:focus-visible {
       outline-color: var(--surface-base);
     }
@@ -4171,10 +4173,10 @@ html:has(
     --logo-accent: var(--surface-base);
   }
 
-  .footer-brand p,
+  .footer-brand__line,
   .footer-heading,
-  .footer-nav a,
-  .footer-nav a:hover,
+  .footer-nav a[href],
+  .footer-nav a[href]:hover,
   .footer-bottom {
     color: var(--surface-base);
   }
@@ -4189,6 +4191,13 @@ html:has(
       background: var(--brand-ink);
     }
   }
+}
+
+/* Loading, on the receipt's purple: the placeholder bars as light on the purple, not grey wells.
+   Inside the page itself, so it needs no read of the document (and its bars name no class). */
+.tip-status-page .tm-skeleton > span:not(.sr-only) {
+  background: rgb(255 255 255 / 16%);
+  box-shadow: none;
 }
 
 .tip-thanks.tm-surface {

@@ -41,7 +41,9 @@ export function Footer() {
         <div className="footer-card">
           <div className="footer-brand">
             <Brand />
-            <p>For the people who make a difference.</p>
+            <p className="footer-brand__line">
+              For the people who make a difference.
+            </p>
           </div>
           <nav aria-label="Footer navigation" className="footer-nav">
             {groups.map((group) => (

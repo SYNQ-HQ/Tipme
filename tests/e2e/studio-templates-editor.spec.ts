@@ -703,6 +703,109 @@ test('"apply template" meets 200 ms INP on the throttled profile with both sheet
   expect(ms).toBeLessThan(200);
 });
 
+/**
+ * Rules on the editor's page that read the document with `html:has(…)` / `body:has(…)` and style
+ * an element named only by its tag or a pseudo-class (`.footer-nav a`, `.site-footer
+ * :focus-visible`). Chrome re-checks those `:has()` on every inline style, focus or node change
+ * anywhere in the page, and then restyles every element such a rule could name: every link, span
+ * or the whole page, not just the footer's. That restyle was most of "apply template"'s INP. A
+ * class, id or attribute on the styled element (`a:where([href])`) keeps it to that element.
+ */
+const tagOnlyDocumentHasRules = (page: Page) =>
+  page.evaluate(() => {
+    const out: string[] = [];
+    /** `t` split where `at` says, outside brackets and parentheses. */
+    const split = (t: string, at: RegExp) => {
+      const parts: string[] = [];
+      let depth = 0;
+      let cur = '';
+      for (const c of t) {
+        if (c === '(' || c === '[') depth += 1;
+        if (c === ')' || c === ']') depth -= 1;
+        if (depth === 0 && at.test(c)) {
+          if (cur.trim()) parts.push(cur.trim());
+          cur = '';
+        } else cur += c;
+      }
+      return cur.trim() ? [...parts, cur.trim()] : parts;
+    };
+    /** `t` with every bracket's inside dropped: `a:not(.b)[x]` → `a:not()[]`. */
+    const shallow = (t: string) => {
+      let r = '';
+      let depth = 0;
+      for (const c of t) {
+        if (c === ')' || c === ']') depth -= 1;
+        if (depth === 0) r += c;
+        if (c === '(' || c === '[') depth += 1;
+      }
+      return r;
+    };
+    /**
+     * A class, id or attribute of its own, or in each of an :is()'s choices (Chrome reads those;
+     * it reads nothing inside :where(), so `a:where([href])` is named by its tag alone).
+     */
+    const named = (compound: string): boolean =>
+      /[.#[]/.test(shallow(compound)) ||
+      [...compound.matchAll(/:is\(/g)].some((m) => {
+        const from = m.index + m[0].length;
+        let depth = 1;
+        let end = from;
+        while (end < compound.length && depth > 0) {
+          if (compound[end] === '(') depth += 1;
+          if (compound[end] === ')') depth -= 1;
+          end += 1;
+        }
+        return split(compound.slice(from, end - 1), /,/).every(named);
+      });
+    const walk = (list: CSSRuleList) => {
+      for (const rule of [...list]) {
+        // Only rules in force on this screen (a print sheet's aren't).
+        if (
+          rule instanceof CSSMediaRule &&
+          !matchMedia(rule.conditionText).matches
+        )
+          continue;
+        if (
+          rule instanceof CSSSupportsRule &&
+          !CSS.supports(rule.conditionText)
+        )
+          continue;
+        if (rule instanceof CSSStyleRule)
+          for (const selector of split(rule.selectorText, /,/)) {
+            const compounds = split(selector, /[\s>+~]/);
+            // The document read with :has() (html, body, :root, or :is() of one), then the
+            // element styled.
+            const anchor = compounds[0] ?? '';
+            if (
+              compounds.length < 2 ||
+              !/^(?:html|body|:root|:is\(\s*(?:html|body|:root))/.test(anchor) ||
+              !anchor.includes(':has(')
+            )
+              continue;
+            if (!named(compounds.at(-1)!))
+              out.push(selector.replace(/\s+/g, ' '));
+          }
+        if ('cssRules' in rule) walk((rule as CSSGroupingRule).cssRules);
+      }
+    };
+    for (const sheet of [...document.styleSheets]) {
+      try {
+        walk(sheet.cssRules);
+      } catch {
+        // Another origin's sheet: none of ours.
+      }
+    }
+    return out;
+  });
+
+test('no document :has() rule on the editor styles an element by its tag or a pseudo-class alone', async ({
+  page,
+}, testInfo) => {
+  await proWith(page, testInfo, { style: 'clear', blocks: [PARAGRAPH] });
+  await openEditor(page);
+  expect(await tagOnlyDocumentHasRules(page)).toEqual([]);
+});
+
 test('cards at 320: names and descriptions at their caps fit and all cards share one height', async ({
   page,
 }, testInfo) => {
