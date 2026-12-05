@@ -1463,6 +1463,11 @@ export const tips = pgTable(
       sql`purpose IS NULL OR purpose IN ('thank_you', 'great_service', 'helped_me', 'celebration', 'gift', 'other')`,
     ),
     index('tips_profile_created').on(table.profileId, table.createdAt),
+    // You collect trust limits (spec 2026-12-05 §4.2): a recipient's settled tips by when they
+    // completed, so counting their clean Lagos days reads one row per day (collect-trust.ts).
+    index('tips_profile_completed')
+      .on(table.profileId, table.completedAt)
+      .where(sql`status = 'SUCCEEDED'`),
   ],
 );
 
@@ -2245,7 +2250,14 @@ export const auditEvents = pgTable(
     traceId: text('trace_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   },
-  (table) => [uniqueIndex('audit_events_seq').on(table.seq)],
+  (table) => [
+    uniqueIndex('audit_events_seq').on(table.seq),
+    // You collect trust limits (spec 2026-12-05 §4.3): the two staff actions that are a
+    // recipient's bad events, by their subject (collect-trust.ts). Only those rows.
+    index('audit_events_trust')
+      .on(table.subjectId, table.createdAt)
+      .where(sql`action IN ('page.suspended', 'collect_transfer.held')`),
+  ],
 );
 
 // ---- Issues inbox (PR-009) ----
@@ -2298,6 +2310,10 @@ export const issues = pgTable(
     index('issues_same_bank_profile')
       .on(sql`(${table.subject}->>'profileId')`, table.openedAt)
       .where(sql`kind = 'collect_same_bank'`),
+    // Partner refunds and chargebacks (collect trust §4.3): only that kind's rows, by when opened.
+    index('issues_reversed_opened')
+      .on(table.openedAt)
+      .where(sql`kind = 'payment_reversed'`),
   ],
 );
 
