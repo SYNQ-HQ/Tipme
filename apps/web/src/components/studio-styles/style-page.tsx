@@ -26,6 +26,7 @@ import {
   type LinkLabelId,
   type PublicProfile,
   type PublicStudio,
+  type StudioMode,
   type StudioStyleId,
 } from '@tipme/contracts';
 import { StandardProfile } from '@/components/profile/standard-profile';
@@ -78,6 +79,24 @@ const HEADER_OVER: Partial<Record<StudioStyleId, readonly CoverKind[]>> = {
 };
 
 /**
+ * The header blended into a pale hero (owner, 5 Dec 2026): in light mode these heroes are too pale
+ * for white words on a scrim, but a tip page's header is the TipMe logo alone (19 Nov 2026), drawn
+ * in the page's own dark ink. So the header is transparent at the top with the hero's colour
+ * running up behind it, no scrim, and turns to the same glass as 'over' past the hero (frame.css).
+ * Creator's gradient (its art is the gradient too: it needs a photo), Professional's and Clear's
+ * gradient tints, and Horizon's name on card. Professional's art is today's cover art, in any
+ * colours, so its header stays solid. Light and auto: dark mode keeps today's header, and on auto
+ * frame.css gives a dark visitor today's header back inside `prefers-color-scheme: dark` (the
+ * server can't know the visitor's scheme; CSS can).
+ */
+const HEADER_BLEND: Partial<Record<StudioStyleId, readonly CoverKind[]>> = {
+  creator: ['art', 'gradient'],
+  professional: ['gradient'],
+  clear: ['gradient'],
+  horizon: ['art', 'gradient', 'plain'],
+};
+
+/**
  * The styles that set the identity over a full-bleed cover photo (§9.4, §9.9). Not `needsPhoto`:
  * Creator needs a photo too, but never sets text on it (Creator plan ruling P4, addendum §7.1).
  */
@@ -86,8 +105,10 @@ const OVER_PHOTO: readonly StudioStyleId[] = ['stage', 'horizon'];
 export function studioHeader(
   style: StudioStyleId,
   kind: CoverKind,
-): 'over' | 'band' | undefined {
+  mode: StudioMode,
+): 'over' | 'band' | 'blend' | undefined {
   if (HEADER_OVER[style]?.includes(kind)) return 'over';
+  if (mode !== 'dark' && HEADER_BLEND[style]?.includes(kind)) return 'blend';
   return style === 'signboard' ? 'band' : undefined;
 }
 
@@ -194,7 +215,7 @@ export function StudioStylePage({
       {...(rowLabels ? { labels: rowLabels } : {})}
     />
   );
-  const header = studioHeader(style, coverKind(doc, profile.cover));
+  const header = studioHeader(style, coverKind(doc, profile.cover), doc.mode);
   return (
     <div
       className="studio"

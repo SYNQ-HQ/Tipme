@@ -15,11 +15,11 @@
 }
 
 /* The footer is always grounded to the bottom (owner, 23 Nov 2026). The page's own height was a whole
-   screen (`min-height: 100vh`), so the site's footer sat a screen down and the tip page's own foot
-   row (Report this page, Privacy, Terms, ...) floated part-way up with the page's colour empty
-   below it. Now the page fills what the header and the site's footer leave (globals.css, `body >
-   main`) and its foot rests at the bottom of that: on a short page that is the bottom of the
-   screen, on a tall page the foot simply follows the content. */
+   screen (`min-height: 100vh`), so the tip page's own foot row (Report this page, Privacy, Terms,
+   ...) floated part-way up with the page's colour empty below it. Now the page fills what the
+   header leaves (globals.css, `body > main`; the site's footer steps aside on a tip page, below)
+   and its foot rests at the bottom of that: on a short page that is the bottom of the screen, on a
+   tall page the foot simply follows the content. */
 html:has(
     .studio[data-style]:not(
         [style*='display: none'],
@@ -497,10 +497,10 @@ html:has(
   animation: none !important;
 }
 
-/* The site's own header and footer on a styled page (owner, 17 Nov 2026, ruling P): the page's
-   neutrals, written on <html> by the page (style-tokens.ts chromeCss), take the place of the
-   site's paper tokens inside them, so they run into the page with no band or seam. On a tip page
-   the header is the logo alone (owner, 19 Nov 2026; globals.css). */
+/* The site's own header on a styled page (owner, 17 Nov 2026, ruling P): the page's neutrals,
+   written on <html> by the page (style-tokens.ts chromeCss), take the place of the site's paper
+   tokens inside it, so it runs into the page with no band or seam. On a tip page the header is the
+   logo alone (owner, 19 Nov 2026; globals.css) and the site's footer steps aside (below). */
 html:has(
   .studio[data-style]:not(
       [style*='display: none'],
@@ -531,7 +531,7 @@ html:has(
         [style*='display:none'] *
       )
   )
-  :is(.site-header, .site-footer) {
+  .site-header {
   --canvas: var(--studio-bg);
   --surface-raised: var(--studio-card);
   --surface-recessed: var(--studio-el2);
@@ -547,10 +547,14 @@ html:has(
 /* Someone's tip page (/@username, every style; the owner, 19 Nov 2026): the header is the TipMe
    logo alone, as on the standard page and Classic (globals.css, .profile-page), so nothing competes
    with the Tip button. The menu, Sign in, Get tipped, the account's links and the phone's menu
-   button step aside, out of sight and out of the keyboard's and screen readers' way; the site's
-   footer stays. The Studio lab stands in for these pages in the tests (test copies only). Every
-   rule here reads only the page on screen (the guard on `.studio`: globals.css, "Only the page on
-   screen"). */
+   button step aside, out of sight and out of the keyboard's and screen readers' way. The site's
+   footer steps aside too, as on Classic (the owner, 5 Dec 2026): the page's own foot row (Report
+   this page, Privacy, Terms, and "Powered by tipme" on Creator and Professional) ends it. The
+   editor's preview is its own document and hides its own chrome (studio-preview/page.tsx); the
+   editor around it never holds `.studio`, so it keeps the site's footer. The Studio lab stands in
+   for these pages in the tests (test copies only). Every rule here reads only the page on screen
+   (the guard on `.studio`: globals.css, "Only the page on screen"), and names its subject
+   (`> body > .site-footer`), so a re-check restyles that one element. */
 html:has(
     .studio[data-style]:not(
         [style*='display: none'],
@@ -571,19 +575,9 @@ html:has(
         [style*='display:none'] *
       )
   )
-  .site-header
-  .brand__mark,
-html:has(
-    .studio[data-style]:not(
-        [style*='display: none'],
-        [style*='display:none'],
-        [style*='display: none'] *,
-        [style*='display:none'] *
-      )
-  )
-  .site-footer
-  .brand__mark {
-  --logo-ink: var(--studio-fg);
+  > body
+  > .site-footer {
+  display: none;
 }
 
 html:has(
@@ -594,9 +588,9 @@ html:has(
         [style*='display:none'] *
       )
   )
-  .site-footer
-  .footer-card {
-  box-shadow: none;
+  .site-header
+  .brand__mark {
+  --logo-ink: var(--studio-fg);
 }
 
 /* The site header over the cover (owner, 18 Nov 2026: "this header should be transparent or
@@ -609,7 +603,11 @@ html:has(
    hero's view timeline: colour and opacity only, no script. Browsers without scroll timelines skip
    all of it and keep today's solid header; browsers without backdrop-filter get a solid bg. On a tip
    page the header is the TipMe logo alone (owner, 19 Nov 2026; globals.css), so the logo is all
-   this styles. The ink is a registered colour, so it blends over that step instead of flipping. */
+   this styles. The ink is a registered colour, so it blends over that step instead of flipping.
+   A pale hero in light mode (`data-header='blend'`, owner, 5 Dec 2026: Creator's and
+   Professional's gradients, Clear's tint, Horizon's name on card) takes the same header with no
+   scrim: the logo in the page's own ink and purple "me", 3:1 or more on every accent's top colour
+   (the unit test), and the same glass past the hero. */
 @property --studio-head-ink {
   syntax: '<color>';
   inherits: true;
@@ -648,6 +646,22 @@ html:has(
         )
     )
     .studio-band {
+    view-timeline: --studio-hero block;
+    view-timeline-inset: var(--nav-height) 0;
+  }
+
+  /* A blended header leaves with the page's first block: the cover, or Horizon's hero (its own
+     cover is hidden there). */
+  html:has(
+      .studio[data-style][data-header='blend']:not(
+          [style*='display: none'],
+          [style*='display:none'],
+          [style*='display: none'] *,
+          [style*='display:none'] *
+        )
+    )
+    .studio-page
+    > :is(.studio-cover, .studio-hero) {
     view-timeline: --studio-hero block;
     view-timeline-inset: var(--nav-height) 0;
   }
@@ -695,6 +709,20 @@ html:has(
     )
     .site-header {
     --studio-head-over: var(--studio-accLabel);
+  }
+
+  /* Over a pale hero: the page's own ink and TipMe's purple "me" from the top, as on the glass. */
+  html:has(
+      .studio[data-style][data-header='blend']:not(
+          [style*='display: none'],
+          [style*='display:none'],
+          [style*='display: none'] *,
+          [style*='display:none'] *
+        )
+    )
+    .site-header {
+    --studio-head-over: var(--studio-fg);
+    --studio-head-me: #7a32f9;
   }
 
   /* The scrim: about 60% black at the top edge, 58% down to 72 px (the words' foot, links wrapped
@@ -875,6 +903,54 @@ html:has(
     88%,
     100% {
       opacity: 1;
+    }
+  }
+
+  /* Auto over a pale hero: the page is marked `blend` (the server can't know the visitor's scheme),
+     and a dark visitor gets today's header back, exactly as the page in Dark draws it: solid in
+     the page's bg, in its words, no glass. Each style drops its hero's lift the same way. */
+  @media (prefers-color-scheme: dark) {
+    html:has(
+        .studio[data-style][data-header='blend'][data-mode='auto']:not(
+            [style*='display: none'],
+            [style*='display:none'],
+            [style*='display: none'] *,
+            [style*='display:none'] *
+          )
+      )
+      .site-header {
+      position: relative;
+      top: auto;
+      margin-bottom: 0;
+      background: var(--canvas);
+      color: var(--studio-fg);
+      animation: none;
+    }
+
+    html:has(
+        .studio[data-style][data-header='blend'][data-mode='auto']:not(
+            [style*='display: none'],
+            [style*='display:none'],
+            [style*='display: none'] *,
+            [style*='display:none'] *
+          )
+      )
+      .site-header::after {
+      display: none;
+    }
+
+    html:has(
+        .studio[data-style][data-header='blend'][data-mode='auto']:not(
+            [style*='display: none'],
+            [style*='display:none'],
+            [style*='display: none'] *,
+            [style*='display:none'] *
+          )
+      )
+      .site-header
+      .nav-shell
+      > .brand:focus-visible {
+      outline-color: var(--brand-primary);
     }
   }
 
