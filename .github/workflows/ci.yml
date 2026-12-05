@@ -154,18 +154,19 @@ jobs:
           git /repo --config /repo/.gitleaks.toml --redact --no-banner --log-opts=--all
 
   # Test files run in parallel, each in its own copy of a migrated template database
-  # (scripts/test-integration.mjs), split across three machines.
+  # (scripts/test-integration.mjs), split across four machines.
   integration:
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
     # 15: with TipMe Giving's suites a shard's tests take about 9 minutes, past the old 10 with setup.
+    # Four shards, not three, since 3 Dec 2026: GitHub moved this private repo to 2-core runners
+    # (from 4-core), and three shards ran past these 15 minutes.
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        # them, and record-tested-tree needs it to pass like the rest.
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     env:
       NEXT_TELEMETRY_DISABLED: '1'
       TURBO_TELEMETRY_DISABLED: '1'
@@ -188,7 +189,7 @@ jobs:
           restore-keys: turbo-${{ github.job }}-
       - run: pnpm test:integration
         env:
-          TEST_SHARD: ${{ matrix.shard }}/3
+          TEST_SHARD: ${{ matrix.shard }}/4
           TEST_CONCURRENCY: '3'
 
   load:
@@ -226,14 +227,18 @@ jobs:
     runs-on: ubuntu-latest
     # 20: TipMe Giving's specs (~120 tests) moved the shard boundaries; the shard holding the serial
     # ops-staff file (19 tests) ran 211 tests and was cut off at 15 minutes with 186 done.
+    # Twelve numbered shards, not six (owner, 3 Dec 2026): GitHub moved this private repo from
+    # 4-core to 2-core runners, so Playwright runs 1 worker, not 2 (dev run 47044382368 had 2,
+    # run 47087891878 had 1, same runner image), and six shards of ~220 tests ran past 20 minutes.
+    # Twelve shards hold about 110 tests each.
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         # `alone` is the @alone tests: its own job and database, so a failure in a shard can't skip
         # them, and record-tested-tree needs it to pass like the rest. `studio` is the Page Studio
-        # render property (@studio-lab, about 4 minutes), kept out of the six numbered shards.
-        shard: [1, 2, 3, 4, 5, 6, alone, studio]
+        # render property (@studio-lab, about 4 minutes), kept out of the twelve numbered shards.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, alone, studio]
     env:
       NEXT_TELEMETRY_DISABLED: '1'
       TURBO_TELEMETRY_DISABLED: '1'
@@ -245,7 +250,7 @@ jobs:
       # stylesheet without newer rules (PR #117, run 41991783296: unstyled bank sheet, header not
       # sticky). Every e2e build compiles the web app from scratch.
       - if: matrix.shard != 'alone' && matrix.shard != 'studio'
-        run: pnpm test:e2e --shard=${{ matrix.shard }}/6 --grep-invert @studio-lab
+        run: pnpm test:e2e --shard=${{ matrix.shard }}/12 --grep-invert @studio-lab
       - if: matrix.shard == 'studio'
         run: pnpm test:e2e tests/e2e/studio-styles-random.spec.ts --grep @studio-lab
       - if: matrix.shard == 'alone'
@@ -266,8 +271,9 @@ jobs:
   # so a test that passes only sometimes (timers, shared data, a slow runner) fails here instead
   # of in a later pull request. All their tests run, @alone ones included (scripts/run-e2e.mjs).
   # Passes at once when no spec file changed. The files are split over the fewest shards that
-  # keep each under its time limit (scripts/ci-burn-in.mjs: one per 8 files, at most 6), and
-  # `e2e-burn-in` gives the one result: a merge train changing 41 files ran out of time in one job.
+  # keep each under its time limit (scripts/ci-burn-in.mjs: one per 2 files, at most 12, since
+  # 2-core runners run Playwright with 1 worker), and `e2e-burn-in` gives the one result: a merge
+  # train changing 41 files ran out of time in one job.
   e2e-burn-in-plan:
     needs: changes
     if: >-

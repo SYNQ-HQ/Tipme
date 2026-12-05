@@ -46,6 +46,10 @@ import {
 } from './types/giving.js';
 import { emailVerificationLink } from './types/email-verification-link.js';
 import { payoutDestinationChanged } from './types/payout-destination-changed.js';
+import {
+  accountResetConfirm,
+  accountResetDone,
+} from './types/account-reset.js';
 import { phoneChangeWarning } from './types/phone-change-warning.js';
 import { providerTest } from './types/provider-test.js';
 import { recoveryLink } from './types/recovery-link.js';
@@ -108,6 +112,8 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     staffApprovalPending,
     staffLastApproverRemoved,
     phoneChangeWarning,
+    accountResetConfirm,
+    accountResetDone,
     providerTest,
     signInCode,
     emailChangeCode,

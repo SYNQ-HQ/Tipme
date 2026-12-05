@@ -9,6 +9,7 @@ import {
   Redis,
   WEB,
   browserHeaders,
+  phoneCodeFrom,
   signIn,
   startStack,
 } from './helpers.mjs';
@@ -55,8 +56,8 @@ test('signing in sets an HttpOnly session cookie and never echoes the number or 
   assert.doesNotMatch(JSON.stringify(body), /8031110001/);
   const logs = JSON.stringify(stack.logs);
   assert.doesNotMatch(logs, /8031110001/);
-  const inbox = await (await fetch(`${stack.api}/v1/dev/inbox`)).json();
-  const code = /\b(\d{6})\b/.exec(inbox.data[0].body)[1];
+  const code = await phoneCodeFrom(stack.api, phone);
+  assert.match(code, /^\d{6}$/);
   assert.equal(logs.includes(code), false);
   const sessions = await fetch(`${stack.api}/v1/me/sessions`, {
     headers: { cookie },

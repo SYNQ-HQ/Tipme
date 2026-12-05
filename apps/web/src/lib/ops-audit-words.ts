@@ -202,7 +202,9 @@ const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
 
   'username.released': (c) => `Was held for take-back ${short(c.takeBackId)}`,
   'username.free_change_used': (c) =>
-    `Free change @${text(c.from)} → @${text(c.to)} (take-back ${short(c.takeBackId)})`,
+    `Free change @${text(c.from)} → @${text(c.to)} (${
+      c.resetId ? 'after an account reset' : `take-back ${short(c.takeBackId)}`
+    })`,
   'username.take_back_started': (c) =>
     parts(
       `Take-back ${short(c.takeBackId)} of a ${words(text(c.kind))} name`,
@@ -250,6 +252,42 @@ const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
     ),
   'username.take_back_noticed': (c) =>
     `Take-back ${short(c.takeBackId)}: notice seen by ${words(text(c.via))}`,
+
+  'account_reset.requested': (c) =>
+    parts(
+      `Link valid until ${lagosDay(c.expiresAt)}`,
+      c.paymentSetup === 'keep'
+        ? 'payment setup will be kept, as it has received money'
+        : 'payment setup that was never used will be cleared',
+    ),
+  'account_reset.cancelled': (c) => {
+    if (typeof c.trigger !== 'string')
+      return 'Cancelled before the account owner answered';
+    const why: Record<string, string> = {
+      email_changed: 'the account’s email changed',
+      account_deleted: 'the account was deleted',
+      page_suspended: 'the page was paused',
+      staff_access: `${staff(c.requestedBy)}, who asked, lost access after ${
+        TRIGGER_WORDS[text(c.staffChange)] ?? words(text(c.staffChange))
+      } by ${staff(c.triggeredBy)}`,
+    };
+    return `Ended automatically: ${why[c.trigger] ?? words(c.trigger)}`;
+  },
+  'account_reset.declined': () =>
+    'They declined, so the page was left as it is',
+  'account_reset.completed': (c) => {
+    const archived = list(c.archivedAccountIds).length;
+    const banks = list(c.replacedDestinationIds).length;
+    return parts(
+      'The page started again',
+      c.paymentSetup === 'keep'
+        ? 'payment setup was kept, as it has received money'
+        : 'payment setup that was never used was cleared',
+      archived > 0 &&
+        `${archived} payment ${archived === 1 ? 'account' : 'accounts'} archived`,
+      banks > 0 && `${banks} saved ${banks === 1 ? 'bank' : 'banks'} replaced`,
+    );
+  },
 
   'announcement.created': (c) =>
     `Revision ${text(c.revision)}, for ${words(text(c.audience))}`,

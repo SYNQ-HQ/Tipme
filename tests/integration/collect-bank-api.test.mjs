@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
+import { ApiExceptionFilter } from '../../apps/api/dist/http/api-exception.filter.js';
 import { CollectBankController } from '../../apps/api/dist/profiles/collect-bank.controller.js';
 import { PayoutDestinationController } from '../../apps/api/dist/profiles/payout-destination.controller.js';
 import { WebhookService } from '../../apps/api/dist/webhooks/webhook.service.js';
@@ -1804,4 +1805,253 @@ test('a C1b refusal at another provider leaves only that part needing action (Yo
     ).length,
     0,
   );
+});
+
+// Account reset (plan 2026-11-27, Task 13; spec §4.6): a bank save that spans a reset's confirm.
+// The guard refuses a confirm for 30 minutes after a bank code is spent; a save slower than that
+// is caught by the save itself, which names the account it added the bank on and is refused once
+// that account was archived. The provider add waits on a gate while the confirm runs.
+
+/** What the API's error filter answers for `error`: its status and code. */
+function answered(error) {
+  let sent;
+  const response = {
+    locals: {},
+    getHeader: () => undefined,
+    setHeader() {},
+    status(code) {
+      sent = { status: code };
+      return this;
+    },
+    json(body) {
+      sent.code = body.error.code;
+    },
+  };
+  const host = {
+    switchToHttp: () => ({
+      getResponse: () => response,
+      getRequest: () => ({ route: { path: '/v1/test' } }),
+    }),
+  };
+  new ApiExceptionFilter({ error() {}, warn() {}, info() {} }).catch(
+    error,
+    host,
+  );
+  return sent;
+}
+
+/** A reset of `profile` started by a staff member who may reset pages; answers the link's token. */
+async function startReset(profile) {
+  const staffId = randomUUID();
+  await q(
+    `INSERT INTO users (id, phone_e164, email, email_verified_at)
+     VALUES ($1, '+2348000000777', 'ops.lead@example.com', now())`,
+    [staffId],
+  );
+  await q(
+    `INSERT INTO roles (id, name) VALUES ('resetter', 'resetter') ON CONFLICT DO NOTHING`,
+  );
+  await q(
+    `INSERT INTO role_permissions (role_id, permission) VALUES ('resetter', 'accounts.reset')
+     ON CONFLICT DO NOTHING`,
+  );
+  await q(
+    `INSERT INTO staff (user_id, role_id, granted_at, enrolled_at)
+     VALUES ($1, 'resetter', now(), now())`,
+    [staffId],
+  );
+  const { resetId } = await ops.startAccountReset(database.db, {
+    profileId: profile.id,
+    staffUserId: staffId,
+    reason: 'They asked by email to start their page again',
+    sealing,
+  });
+  const [mail] = await q(
+    `SELECT data_sealed FROM mail_messages WHERE dedupe_key = $1`,
+    [`account_reset_confirm.${resetId}`],
+  );
+  return JSON.parse(ops.openSecret(sealing.key, mail.data_sealed)).token;
+}
+
+/** Holds the provider's bank add until `open()`; `reached` resolves once a call is waiting. */
+function gate(provider) {
+  let open;
+  let reach;
+  const opened = new Promise((resolve) => (open = resolve));
+  const reached = new Promise((resolve) => (reach = resolve));
+  const add = provider.addPayoutDestination;
+  provider.addPayoutDestination = async function (...args) {
+    reach();
+    await opened;
+    return add.apply(this, args);
+  };
+  return { reached, open };
+}
+
+/** The confirm, `afterCode` after the person's bank code was spent. */
+async function confirmAfterCode(profile, token, afterCode) {
+  const [code] = await q(
+    `SELECT consumed_at FROM email_codes WHERE purpose = 'payout_destination'
+      AND consumed_at IS NOT NULL ORDER BY consumed_at DESC LIMIT 1`,
+  );
+  assert.ok(code, 'the bank code was spent before the provider add');
+  return ops.confirmAccountReset(database.db, {
+    token,
+    userId: profile.userId,
+    sealing,
+    now: new Date(code.consumed_at.getTime() + afterCode),
+  });
+}
+
+const securityMails = async () =>
+  (
+    await q(
+      `SELECT count(*)::int AS n FROM mail_messages
+        WHERE dedupe_key LIKE 'payout_destination_changed.%'`,
+    )
+  )[0].n;
+
+/** Ada on direct, with an unused Bachs account and the bank she added on it a day ago. */
+async function directAda() {
+  await q(`UPDATE profiles SET collection_mode = 'direct' WHERE id = $1`, [
+    ADA.id,
+  ]);
+  await q(
+    `INSERT INTO payment_accounts (id, profile_id, provider, environment, provider_account_reference,
+       status, charges_enabled, payouts_enabled, manual_payouts_at)
+     VALUES ($1, $2, 'bachs', 'sandbox', 'acct_ada_old', 'ACTIVE', true, true, now())`,
+    [randomUUID(), ADA.id],
+  );
+  await q(
+    `INSERT INTO payout_destinations (id, profile_id, provider, destination_reference, bank_code,
+       bank_name, account_last4, status, created_at)
+     VALUES ($1, $2, 'bachs', 'dest_ada_first', '101', 'Pretend Providus Bank', '0001', 'usable', $3)`,
+    [randomUUID(), ADA.id, ago(DAY)],
+  );
+}
+
+function bankForm(provider) {
+  return new PayoutDestinationController(
+    config,
+    { db: database.db },
+    provider,
+    { info() {}, warn() {}, error() {} },
+    sealing,
+    partnerCache,
+  );
+}
+
+const changeAdaBank = async (controller) =>
+  controller.update(
+    { userId: ADA.userId },
+    {
+      bankCode: '058',
+      accountNumber: accountNumber(2),
+      accountName: 'ADA OKAFOR',
+      emailCode: await freshCode(ADA),
+    },
+  );
+
+const outcome = (work) =>
+  work.then(
+    (value) => ({ value }),
+    (error) => ({ error: answered(error) }),
+  );
+
+test('a bank change slower than the window is refused once the confirm archived its account', async () => {
+  await directAda();
+  const token = await startReset(ADA);
+  const { provider } = partner();
+  const held = gate(provider);
+  const saving = outcome(changeAdaBank(bankForm(provider)));
+  await held.reached;
+
+  const confirmed = await confirmAfterCode(ADA, token, 31 * MIN);
+  assert.equal(confirmed.state, 'done', confirmed.refusal);
+  assert.equal(confirmed.archived, true);
+  held.open();
+
+  assert.deepEqual(await saving, {
+    error: { status: 409, code: 'ACCOUNT_CHANGED' },
+  });
+  // Only the old bank, which the archive replaced; nothing new, and no security email.
+  assert.deepEqual(
+    (await destinations(ADA)).map((row) => [
+      row.account_last4,
+      row.replaced_at !== null,
+    ]),
+    [['0001', true]],
+  );
+  assert.equal(await securityMails(), 0);
+});
+
+test('a confirm inside the window is refused instead', async () => {
+  await directAda();
+  const token = await startReset(ADA);
+  const { provider } = partner();
+  const held = gate(provider);
+  const saving = outcome(changeAdaBank(bankForm(provider)));
+  await held.reached;
+
+  assert.deepEqual(await confirmAfterCode(ADA, token, MIN), {
+    state: 'refused',
+    refusal: 'BANK_CHANGE_IN_PROGRESS',
+    photoKeys: [],
+    archived: false,
+  });
+  held.open();
+
+  const saved = await saving;
+  assert.equal(saved.error, undefined);
+  assert.deepEqual(saved.value, {
+    data: {
+      status: 'usable',
+      bankName: 'Pretend Guaranty Bank',
+      last4: accountNumber(2).slice(-4),
+    },
+  });
+  assert.deepEqual(
+    (await destinations(ADA)).map((row) => [
+      row.account_last4,
+      row.replaced_at !== null,
+    ]),
+    [
+      ['0001', true],
+      [accountNumber(2).slice(-4), false],
+    ],
+  );
+  assert.equal(await securityMails(), 1);
+});
+
+test('a You collect bank add slower than the window is refused once the confirm archived its account', async () => {
+  await collect(TOBI);
+  const token = await startReset(TOBI);
+  const { provider } = partner();
+  const held = gate(provider);
+  const controller = controllerFor(provider);
+  // The add creates Tobi's partner account (unused), then waits in the bank add.
+  const adding = outcome(addBank(controller, TOBI));
+  await held.reached;
+  assert.equal(
+    (
+      await q(
+        `SELECT provider_account_reference AS ref FROM payment_accounts WHERE profile_id = $1`,
+        [TOBI.id],
+      )
+    )[0].ref,
+    'acct_person_1',
+  );
+
+  const confirmed = await confirmAfterCode(TOBI, token, 31 * MIN);
+  assert.equal(confirmed.state, 'done', confirmed.refusal);
+  assert.equal(confirmed.archived, true);
+  held.open();
+
+  assert.deepEqual(await adding, {
+    error: { status: 409, code: 'ACCOUNT_CHANGED' },
+  });
+  assert.deepEqual(await destinations(TOBI), []);
+  assert.equal(await securityMails(), 0);
+  // The name was never recorded against a bank that wasn't saved.
+  assert.equal((await profileRow(TOBI)).collect_legal_name, null);
 });

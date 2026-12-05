@@ -784,6 +784,9 @@ const PREVIOUS_SAMPLES = {
   giving_pro_receipt: MAIL_TYPES.giving_pro_receipt.sample,
   // TipMe Giving (Task 15): a new type.
   giving_weekly_summary: MAIL_TYPES.giving_weekly_summary.sample,
+  // Account reset (Task 7): new types, so their first samples.
+  account_reset_confirm: MAIL_TYPES.account_reset_confirm.sample,
+  account_reset_done: MAIL_TYPES.account_reset_done.sample,
 };
 
 const settingsCtx = {
@@ -803,7 +806,12 @@ test('last release’s samples still render', () => {
       assert.doesNotMatch(part, /undefined|null|NaN|\[object/, id);
     }
     // No label left without its value, and no empty panel.
-    assert.doesNotMatch(out.text, /^[A-Z][a-z ]+:\s*$/m, `${id} empty row`);
+    // (A heading that introduces a bulleted list is not an empty row.)
+    assert.doesNotMatch(
+      out.text,
+      /^[A-Z][a-z ]+:[ \t]*$(?!\n\n- )/m,
+      `${id} empty row`,
+    );
     assert.doesNotMatch(
       out.html,
       /class="tm-well"[^>]*>\s*<\/td>/,

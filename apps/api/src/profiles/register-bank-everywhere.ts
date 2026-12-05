@@ -74,12 +74,17 @@ export async function registerBankEverywhere<
    */
   accountRefFor(provider: P): Promise<string | null>;
   bank: BankToRegister;
-  /** Saves one provider's destination; `changeId` goes to `setPayoutDestination` as is. */
+  /**
+   * Saves one provider's destination; `changeId` goes to `setPayoutDestination` as is.
+   * `accountReference` is the partner account the bank was added on, or undefined at an accountless
+   * provider (the owner's id stands in there, and names no account).
+   */
   save(
     provider: P,
     added: AddedDestination,
     status: PayoutDestinationStatus,
     changeId: string,
+    accountReference: string | undefined,
   ): Promise<void>;
   /** Staff log lines for the providers after the active one. */
   log(entry: Record<string, unknown>): void;
@@ -157,7 +162,13 @@ export async function registerBankEverywhere<
       status = input.unreadStatus?.(added) ?? 'pending_review';
     }
     step.now = 'save';
-    await input.save(provider, added, status, changeId);
+    await input.save(
+      provider,
+      added,
+      status,
+      changeId,
+      accountless(provider) ? undefined : reference,
+    );
   };
 
   await register(active, true, { now: 'account' });

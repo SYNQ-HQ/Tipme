@@ -10,6 +10,7 @@ export * from './payment-accounts.js';
 export * from './payment-countries.js';
 export * from './auth.js';
 export * from './account.js';
+export * from './account-reset.js';
 export * from './covers.js';
 export * from './profiles.js';
 export * from './social-links.js';

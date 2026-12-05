@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  FILES_PER_SHARD,
   MAX_SHARDS,
   RELEASE_SKIP_NOTE,
   shardCount,
@@ -16,28 +17,31 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const specs = (n) =>
   Array.from({ length: n }, (_, i) => `tests/e2e/s${i}.spec.ts`);
 
-test('the fewest shards: none for no spec, one up to 4, one more per 4, at most the e2e six', () => {
-  assert.equal(MAX_SHARDS, 6);
+test('the fewest shards: none for no spec, one up to 2, one more per 2, at most the e2e twelve', () => {
+  // Halved from 4 and doubled from 6 on 3 Dec 2026: 2-core runners run Playwright with 1 worker,
+  // and PR #374's one shard of 4 files ran out of its 40 minutes.
+  assert.equal(FILES_PER_SHARD, 2);
+  assert.equal(MAX_SHARDS, 12);
   const expected = {
     0: 0,
     1: 1,
-    4: 1,
-    5: 2,
-    7: 2,
-    8: 2,
-    9: 3,
-    20: 5,
-    21: 6,
-    24: 6,
-    25: 6,
-    200: 6,
+    2: 1,
+    3: 2,
+    4: 2,
+    5: 3,
+    9: 5,
+    22: 11,
+    23: 12,
+    24: 12,
+    25: 12,
+    200: 12,
   };
   for (const [n, count] of Object.entries(expected))
     assert.equal(shardCount(Number(n)), count, `${n} specs`);
 });
 
 test('every changed spec runs in exactly one shard, and shares differ by at most one file', () => {
-  for (const n of [1, 7, 8, 9, 41, 100]) {
+  for (const n of [1, 2, 3, 7, 8, 9, 23, 41, 100]) {
     const files = specs(n);
     const count = shardCount(n);
     const shares = Array.from({ length: count }, (_, i) =>
@@ -58,7 +62,7 @@ test('the CLI plans the matrix and lists one shard’s files, one per line', () 
   const SPECS = `${specs(9).join(' ')} `;
   const env = { ...process.env, SPECS, GITHUB_OUTPUT: out };
   execFileSync('node', [join(root, 'scripts/ci-burn-in.mjs'), 'plan'], { env });
-  assert.equal(readFileSync(out, 'utf8'), 'count=3\nshards=[1,2,3]\n');
+  assert.equal(readFileSync(out, 'utf8'), 'count=5\nshards=[1,2,3,4,5]\n');
 
   const listed = execFileSync(
     'node',
@@ -151,7 +155,7 @@ test('a release PR into main plans 0 shards with a clear summary; a PR into dev 
   assert.ok(main.summary.includes(RELEASE_SKIP_NOTE));
   for (const base of ['dev', 'feat/x', '']) {
     const other = run(base);
-    assert.equal(other.out, 'count=3\nshards=[1,2,3]\n', `base ${base}`);
+    assert.equal(other.out, 'count=5\nshards=[1,2,3,4,5]\n', `base ${base}`);
     assert.ok(!other.summary.includes(RELEASE_SKIP_NOTE));
   }
 });

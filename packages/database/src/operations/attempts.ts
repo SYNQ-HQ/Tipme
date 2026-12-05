@@ -39,7 +39,9 @@ export type AttemptStartClaim =
       provider: string | null;
       reference: string | null;
     }
-  | { outcome: 'not_found' };
+  | { outcome: 'not_found' }
+  /** A direct start's account is no longer the page's ready account (a reset archived it). */
+  | { outcome: 'account_changed' };
 
 /**
  * You collect (fix round 4): no checkout may open for a CREATED collect attempt once its quote has
@@ -78,14 +80,54 @@ async function refuseExpiredCollectStart(
 }
 
 /**
+ * Account reset (plan 2026-11-27, Task 12): whether the account a direct start read before its claim
+ * is still the page's current, ACTIVE and chargeable account at this provider. Called under the
+ * attempt's row lock, then takes the page's profile row FOR SHARE (attempt before profile; a reset's
+ * confirm locks the profile and never an attempt, so there is no cycle) and reads after it. A
+ * confirm running at once either finishes first, and this sees its archive, or waits and its guard
+ * sees the attempt STARTING. A quote with no page can't have a direct account: never ready.
+ */
+async function recipientAccountStillReady(
+  tx: Tx,
+  input: { attemptId: string; provider: string; reference: string },
+): Promise<boolean> {
+  const [quote] = await tx
+    .select({ profileId: tipQuotes.profileId })
+    .from(paymentAttempts)
+    .innerJoin(paymentIntents, eq(paymentIntents.id, paymentAttempts.intentId))
+    .innerJoin(tipQuotes, eq(tipQuotes.id, paymentIntents.quoteId))
+    .where(eq(paymentAttempts.id, input.attemptId));
+  if (!quote?.profileId) return false;
+  await tx.execute(
+    sql`SELECT 1 FROM profiles WHERE profiles.id = ${quote.profileId} FOR SHARE`,
+  );
+  const [account] = await tx
+    .select({ id: paymentAccounts.id })
+    .from(paymentAccounts)
+    .where(
+      and(
+        eq(paymentAccounts.profileId, quote.profileId),
+        eq(paymentAccounts.provider, input.provider),
+        eq(paymentAccounts.providerAccountReference, input.reference),
+        eq(paymentAccounts.status, 'ACTIVE'),
+        eq(paymentAccounts.chargesEnabled, true),
+      ),
+    );
+  return Boolean(account);
+}
+
+/**
  * Claims an attempt before a provider create call. The row lock makes concurrent/replayed requests
- * converge on one winner; STARTING is never claimable a second time.
+ * converge on one winner; STARTING is never claimable a second time. A direct start passes the
+ * recipient account it read (`recipientAccountReference`); if that account is no longer ready the
+ * attempt stays CREATED and the answer is `account_changed`. A collect start passes none.
  */
 export function claimAttemptStart(
   db: Database,
   input: {
     attemptId: string;
     provider: string;
+    recipientAccountReference?: string;
     now?: Date;
     traceId?: string | null;
   },
@@ -112,6 +154,15 @@ export function claimAttemptStart(
         };
       }
       await refuseExpiredCollectStart(tx, input.attemptId, input.now);
+      if (
+        input.recipientAccountReference !== undefined &&
+        !(await recipientAccountStillReady(tx, {
+          attemptId: input.attemptId,
+          provider: input.provider,
+          reference: input.recipientAccountReference,
+        }))
+      )
+        return { outcome: 'account_changed' as const };
 
       await tx
         .update(paymentAttempts)

@@ -150,6 +150,12 @@ export interface MyProfile {
     assignedHandle: string;
     old: string;
   } | null;
+  /**
+   * Set while the page hasn't gone live since staff reset it: `freeRename` while its one free
+   * username change (any plan, not counted) is unused. Null otherwise. Optional: the web deploys
+   * first.
+   */
+  afterReset?: { freeRename: boolean } | null;
 }
 
 /** The public page: each detail is present only when the recipient made it public. */
