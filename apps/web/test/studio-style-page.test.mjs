@@ -127,6 +127,7 @@ build('row-glyphs.mjs', 'row-glyphs.tsx');
 build('parts.mjs', 'parts.tsx');
 build('style-page.mjs', 'style-page.tsx');
 const { StudioStylePage } = await import(new URL('style-page.mjs', out));
+const STYLE_TOKENS = await import(new URL('style-tokens.mjs', out));
 
 const IMG = '00000001-0000-4000-8000-000000000000';
 const LINKS = [
@@ -1968,14 +1969,19 @@ const headerOf = (html) =>
 
 test('the header sits over the cover only where the page starts with a full-bleed cover', () => {
   const art = { cover: null };
+  // [style, cover, profile, header, mode]: light unless a mode is given.
   const want = [
     ['stage', 'yours', {}, 'over'],
     ['stage', 'yours', art, 'over'], // no photo: Stage's deep gradient, dark at the top
     ['stage', 'gradient', {}, 'over'],
     ['stage', 'plain', {}, undefined],
     ['horizon', 'yours', {}, 'over'],
-    ['horizon', 'gradient', {}, undefined], // the name on card, no cover
-    ['horizon', 'plain', {}, undefined],
+    // The name on card at the top: in light the header blends into it (owner, 5 Dec 2026).
+    ['horizon', 'yours', art, 'blend'],
+    ['horizon', 'gradient', {}, 'blend'],
+    ['horizon', 'plain', {}, 'blend'],
+    ['horizon', 'gradient', {}, undefined, 'dark'],
+    ['horizon', 'gradient', {}, undefined, 'auto'],
     ['sprint', 'yours', {}, 'over'],
     ['sprint', 'yours', art, 'over'],
     ['sprint', 'plain', {}, undefined],
@@ -1984,18 +1990,34 @@ test('the header sits over the cover only where the page starts with a full-blee
     ['signboard', 'plain', {}, 'band'], // the band is the cover
     ['clear', 'yours', {}, 'over'],
     ['clear', 'yours', art, 'over'],
-    ['clear', 'gradient', {}, undefined], // a pale tint beside bg: the bg header already blends
+    // A pale tint at the top: the header blends into it in light (owner, 5 Dec 2026).
+    ['clear', 'gradient', {}, 'blend'],
+    ['clear', 'gradient', {}, undefined, 'dark'],
+    ['clear', 'gradient', {}, undefined, 'auto'],
     ['clear', 'plain', {}, undefined],
+    // Creator's and Professional's light gradients are pale: the header blends (owner, 5 Dec 2026).
+    ['creator', 'yours', {}, 'over'],
+    ['creator', 'yours', art, 'blend'], // no photo: Creator's gradient
+    ['creator', 'gradient', {}, 'blend'],
+    ['creator', 'gradient', {}, undefined, 'dark'],
+    ['creator', 'gradient', {}, undefined, 'auto'],
+    ['creator', 'plain', {}, undefined],
+    ['professional', 'yours', {}, 'over'],
+    ['professional', 'yours', art, undefined], // today's cover art in a band: any colours
+    ['professional', 'gradient', {}, 'blend'],
+    ['professional', 'gradient', {}, undefined, 'dark'],
+    ['professional', 'gradient', {}, undefined, 'auto'],
+    ['professional', 'plain', {}, undefined],
     // Their pages start on bg: Journal's top rule, Linen's framed cover, Tiles' identity.
     ['journal', 'yours', {}, undefined],
     ['linen', 'yours', {}, undefined],
     ['tiles', 'yours', {}, undefined],
   ];
-  for (const [style, cover, profile, mode] of want)
+  for (const [style, cover, profile, header, mode = 'light'] of want)
     assert.equal(
-      headerOf(over(style, { cover, profile })),
-      mode,
-      `${style} ${cover}${profile.cover === null ? ' (cover art)' : ''}`,
+      headerOf(over(style, { cover, profile, mode })),
+      header,
+      `${style} ${cover}${profile.cover === null ? ' (cover art)' : ''} ${mode}`,
     );
 });
 
@@ -2290,6 +2312,140 @@ test('past the hero the header is frosted glass, at the lowest bg opacity that k
   assert.doesNotMatch(flat, /\.site-header \{[^}]*backdrop-filter/);
 });
 
+// The header blends into a pale hero (owner, 5 Dec 2026). Creator's and Professional's light
+// gradients, Clear's light tint and Horizon's name-on-card hero are pale, so white words on a scrim
+// (`over`) would fail; but a tip page's header is the TipMe logo alone (19 Nov 2026) and the logo
+// has a dark ink. So in light mode the header is transparent at the top, the hero's colour runs up
+// behind it, the logo is in the page's ink (`fg`, purple "me"), with no scrim; past the hero it
+// turns to the same glass as `over`. Dark mode, auto and photo covers keep what they had.
+const BLEND = "html:has(.studio[data-style][data-header='blend'])";
+const flatFrame = () =>
+  supportsBlock(frameCss())
+    .inside.replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\s+/g, ' ');
+
+test("a blended header is the page's own ink over the hero, with no scrim, and the over-the-cover glass past it", () => {
+  const flat = flatFrame();
+  const rule = (sel) => {
+    const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const m = new RegExp(`(?:^|[{}]) ?${esc} \\{([^}]*)\\}`).exec(flat);
+    assert.ok(m, sel);
+    return m[1];
+  };
+  const head = rule(`${BLEND} .site-header`);
+  assert.match(head, /--studio-head-over: var\(--studio-fg\);/);
+  // The logo's "me" stays TipMe purple the whole way (it is purple on the glass too).
+  assert.match(head, /--studio-head-me: #7a32f9;/);
+  // No scrim: the dark shade is for words over a photo only.
+  assert.doesNotMatch(flat, /data-header='blend'\][^{]*\.site-header::before/);
+  assert.match(
+    rule(
+      "html:has(.studio[data-style][data-header='over']) .site-header::before",
+    ),
+    /linear-gradient/,
+  );
+  // The same sticky, transparent header and glass as `over` (the generic `[data-header]` rules).
+  assert.match(
+    rule('html:has(.studio[data-style][data-header]) .site-header'),
+    /position: sticky;[\s\S]*background: transparent;/,
+  );
+  // The hero the header leaves: the page's first block, the cover or Horizon's hero.
+  assert.match(
+    rule(`${BLEND} .studio-page > :is(.studio-cover, .studio-hero)`),
+    /view-timeline: --studio-hero block; view-timeline-inset: var\(--nav-height\) 0;/,
+  );
+});
+
+test('a blended header has the hero under it: each pale hero runs up under the header', () => {
+  const lifted = (style, selector) => {
+    const { inside } = supportsBlock(sheet(style));
+    const flat = inside.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
+    const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const m = new RegExp(`(?:^|[{},]) ?${esc}(?: ?,[^{]*)? \\{([^}]*)\\}`).exec(
+      flat,
+    );
+    assert.ok(m, `${style}: ${selector}`);
+    assert.match(m[1], /box-sizing: content-box;/, style);
+    assert.match(m[1], /padding-top: var\(--nav-height\);/, style);
+  };
+  lifted(
+    'creator',
+    ".studio[data-style='creator'][data-header='blend'] .studio-cover[data-cover='gradient']",
+  );
+  lifted(
+    'professional',
+    ".studio[data-style='professional'][data-header='blend'] .studio-cover[data-cover='gradient']",
+  );
+  // Clear lifts its cover under any header it has.
+  lifted('clear', ".studio[data-style='clear'][data-header] .studio-cover");
+  lifted(
+    'horizon',
+    ".studio[data-style='horizon'][data-header='blend'] .studio-hero:not([data-cover='photo'])",
+  );
+});
+
+test("the blended header's logo keeps 3:1 on the top of every pale hero, in every accent", () => {
+  const { modeTokens } = STYLE_TOKENS;
+  /** The colour a hero starts with at its top edge: its CSS's first stop, as the page resolves it. */
+  const topToken = (style, selector) => {
+    const d = declarations(sheet(style), selector);
+    const g = /linear-gradient\(\s*180deg,\s*var\(--studio-([a-zA-Z]+)\)/.exec(
+      d,
+    );
+    if (g) return g[1];
+    const flat = /background: var\(--studio-([a-zA-Z]+)\);/.exec(d);
+    assert.ok(flat, `${style}: a top colour in ${d}`);
+    return flat[1];
+  };
+  const heroes = [
+    [
+      'creator',
+      ".studio[data-style='creator'] .studio-cover[data-cover='gradient']",
+    ],
+    [
+      'professional',
+      ".studio[data-style='professional'] .studio-cover[data-cover='gradient']",
+    ],
+    [
+      'clear',
+      ".studio[data-style='clear'] .studio-cover[data-cover='gradient']",
+    ],
+    [
+      'horizon',
+      ".studio[data-style='horizon'] .studio-hero:not([data-cover='photo'])",
+    ],
+  ];
+  const accents = [null, ...STUDIO_ACCENT_IDS.filter((a) => a !== 'photo')];
+  let checked = 0;
+  for (const [style, selector] of heroes) {
+    const token = topToken(style, selector);
+    const palettes = accents.map((a) => [String(a), studioTokens(style, a)]);
+    // "From your photo": accents picked round the hue circle, as the photo picker makes them.
+    for (let h = 0; h < 360; h += 15) {
+      const photo = pickPhotoAccent([oklchToHex({ l: 0.55, c: 0.14, h })]);
+      if (!('failed' in photo))
+        palettes.push([`photo ${h}`, studioTokens(style, 'photo', photo)]);
+    }
+    for (const [name, palette] of palettes) {
+      const t = modeTokens(style, palette, 'light');
+      const top = t[token];
+      assert.ok(top, `${style} ${name}: --studio-${token}`);
+      for (const [part, ink] of [
+        ['ink', t.fg],
+        ['me', '#7a32f9'],
+      ]) {
+        const ratio = contrastRatio(ink, top);
+        assert.ok(
+          ratio >= 3,
+          `${style} ${name} ${part} on ${top}: ${ratio.toFixed(2)}`,
+        );
+      }
+      checked += 1;
+    }
+  }
+  assert.ok(checked > 40, `${checked} palettes`);
+});
+
 test('a full-bleed cover photo is offered for the box it is drawn in, header strip included', () => {
   const img = (html) =>
     /<img class="studio-cover__photo"[^>]*sizes="([^"]+)"/.exec(html)?.[1];
@@ -2566,10 +2722,17 @@ test("Creator's cover box is Stage's", () => {
   );
 });
 
-test('Creator lays the header over a photo cover only', () => {
-  assert.equal(studioHeader('creator', 'photo'), 'over');
-  for (const kind of ['art', 'gradient', 'plain'])
-    assert.equal(studioHeader('creator', kind), undefined, kind);
+test('Creator lays the header over a photo cover, and blends it into its light gradient', () => {
+  for (const mode of ['light', 'dark', 'auto'])
+    assert.equal(studioHeader('creator', 'photo', mode), 'over', mode);
+  // No photo (art) draws Creator's gradient too.
+  for (const kind of ['art', 'gradient']) {
+    assert.equal(studioHeader('creator', kind, 'light'), 'blend', kind);
+    for (const mode of ['dark', 'auto'])
+      assert.equal(studioHeader('creator', kind, mode), undefined, kind);
+  }
+  for (const mode of ['light', 'dark', 'auto'])
+    assert.equal(studioHeader('creator', 'plain', mode), undefined, mode);
   assert.equal(headerOf(creator()), 'over');
   assert.equal(headerOf(creator({ cover: 'gradient' })), undefined);
 });
@@ -2973,12 +3136,22 @@ test("Professional's cover box: 564 on a phone, 516 from 1024 px", () => {
   );
 });
 
-test('Professional lays the header over a photo cover only', () => {
-  assert.equal(studioHeader('professional', 'photo'), 'over');
-  for (const kind of ['art', 'gradient', 'plain'])
-    assert.equal(studioHeader('professional', kind), undefined, kind);
+test('Professional lays the header over a photo cover, and blends it into its light gradient', () => {
+  for (const mode of ['light', 'dark', 'auto'])
+    assert.equal(studioHeader('professional', 'photo', mode), 'over', mode);
+  assert.equal(studioHeader('professional', 'gradient', 'light'), 'blend');
+  for (const mode of ['dark', 'auto'])
+    assert.equal(studioHeader('professional', 'gradient', mode), undefined);
+  // Its art is today's cover art in a band, in any colours: the header stays solid above it.
+  for (const kind of ['art', 'plain'])
+    for (const mode of ['light', 'dark', 'auto'])
+      assert.equal(studioHeader('professional', kind, mode), undefined, kind);
   assert.equal(headerOf(professional()), 'over');
-  assert.equal(headerOf(professional({ cover: 'gradient' })), undefined);
+  assert.equal(headerOf(professional({ cover: 'gradient' })), 'blend');
+  assert.equal(
+    headerOf(professional({ cover: 'gradient', mode: 'dark' })),
+    undefined,
+  );
   assert.equal(headerOf(professional({ cover: 'plain' })), undefined);
 });
 

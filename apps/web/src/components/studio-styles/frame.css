@@ -603,7 +603,11 @@ html:has(
    hero's view timeline: colour and opacity only, no script. Browsers without scroll timelines skip
    all of it and keep today's solid header; browsers without backdrop-filter get a solid bg. On a tip
    page the header is the TipMe logo alone (owner, 19 Nov 2026; globals.css), so the logo is all
-   this styles. The ink is a registered colour, so it blends over that step instead of flipping. */
+   this styles. The ink is a registered colour, so it blends over that step instead of flipping.
+   A pale hero in light mode (`data-header='blend'`, owner, 5 Dec 2026: Creator's and
+   Professional's gradients, Clear's tint, Horizon's name on card) takes the same header with no
+   scrim: the logo in the page's own ink and purple "me", 3:1 or more on every accent's top colour
+   (the unit test), and the same glass past the hero. */
 @property --studio-head-ink {
   syntax: '<color>';
   inherits: true;
@@ -642,6 +646,22 @@ html:has(
         )
     )
     .studio-band {
+    view-timeline: --studio-hero block;
+    view-timeline-inset: var(--nav-height) 0;
+  }
+
+  /* A blended header leaves with the page's first block: the cover, or Horizon's hero (its own
+     cover is hidden there). */
+  html:has(
+      .studio[data-style][data-header='blend']:not(
+          [style*='display: none'],
+          [style*='display:none'],
+          [style*='display: none'] *,
+          [style*='display:none'] *
+        )
+    )
+    .studio-page
+    > :is(.studio-cover, .studio-hero) {
     view-timeline: --studio-hero block;
     view-timeline-inset: var(--nav-height) 0;
   }
@@ -689,6 +709,20 @@ html:has(
     )
     .site-header {
     --studio-head-over: var(--studio-accLabel);
+  }
+
+  /* Over a pale hero: the page's own ink and TipMe's purple "me" from the top, as on the glass. */
+  html:has(
+      .studio[data-style][data-header='blend']:not(
+          [style*='display: none'],
+          [style*='display:none'],
+          [style*='display: none'] *,
+          [style*='display:none'] *
+        )
+    )
+    .site-header {
+    --studio-head-over: var(--studio-fg);
+    --studio-head-me: #7a32f9;
   }
 
   /* The scrim: about 60% black at the top edge, 58% down to 72 px (the words' foot, links wrapped

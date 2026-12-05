@@ -940,9 +940,16 @@
 }
 
 /* The header over the cover (frame.css): the hero runs up under the header, so the words stay
-   where they were and the photo fills the header's place too. */
+   where they were and the photo fills the header's place too. Blended into the name on card (light
+   mode), the card runs up under the header the same way. */
 @supports (animation-timeline: view()) and (timeline-scope: none) {
   .studio[data-style='horizon'][data-header] .studio-hero[data-cover='photo'] {
     min-height: calc(var(--tall) + var(--nav-height));
+  }
+
+  .studio[data-style='horizon'][data-header='blend']
+    .studio-hero:not([data-cover='photo']) {
+    box-sizing: content-box;
+    padding-top: var(--nav-height);
   }
 }

@@ -922,11 +922,17 @@
   }
 }
 
-/* The header over the cover (frame.css), over a photo only: the cover runs up under the header,
-   so the card and its words stay where they were. */
+/* The header over the cover (frame.css), over a photo, or blended into the light gradient: the
+   cover runs up under the header, so the card and its words stay where they were. */
 @supports (animation-timeline: view()) and (timeline-scope: none) {
   .studio[data-style='professional'][data-header]
     .studio-cover[data-cover='photo'] {
+    box-sizing: content-box;
+    padding-top: var(--nav-height);
+  }
+
+  .studio[data-style='professional'][data-header='blend']
+    .studio-cover[data-cover='gradient'] {
     box-sizing: content-box;
     padding-top: var(--nav-height);
   }

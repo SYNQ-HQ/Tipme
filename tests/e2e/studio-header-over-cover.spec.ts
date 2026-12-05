@@ -7,7 +7,8 @@ import { expectAccessible } from './helpers';
 // colour); once the hero has scrolled past it is solid in the page's bg again. CSS only: a
 // scroll-driven animation, which Chromium runs. Sprint's desktop keeps today's header (its photo is
 // the left half, beside the name). On a tip page (the lab stands in for one) the header is the
-// TipMe logo alone (owner, 19 Nov 2026; profile-header.spec.ts).
+// TipMe logo alone (owner, 19 Nov 2026; profile-header.spec.ts). A pale hero in light mode takes
+// the header blended, with no scrim (owner, 5 Dec 2026; below).
 
 type Case = { style: string; label: string; query: string; band?: boolean };
 const CASES: Case[] = [
@@ -253,6 +254,87 @@ test('with reduced motion the header switches once the hero is gone, with no fad
     .toEqual(['1', fg]);
 });
 
+// The header blended into a pale hero (owner, 5 Dec 2026): Creator's and Professional's light
+// gradients, Clear's light tint and Horizon's name on card. Transparent at the top with the hero's
+// colour behind it (no white band), the logo in the page's own ink with its purple "me", no scrim;
+// past the hero, the same frosted glass. The hero's words stay where today's solid header leaves
+// them (dark mode keeps today's header, so it is the reference), and nothing shifts.
+const BLENDS = [
+  { label: 'creator (gradient)', query: 'style=creator&cover=gradient' },
+  { label: 'creator (no photo)', query: 'style=creator&yours=design' },
+  {
+    label: 'professional (gradient)',
+    query: 'style=professional&cover=gradient',
+  },
+  { label: 'clear (gradient)', query: 'style=clear&cover=gradient' },
+  { label: 'horizon (gradient)', query: 'style=horizon&cover=gradient' },
+  { label: 'horizon (plain)', query: 'style=horizon&cover=plain' },
+];
+
+/** Where the page's name sits, and the layout shift since load. */
+const settled = (page: Page) =>
+  page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 50)));
+    let shift = 0;
+    for (const e of performance.getEntriesByType('layout-shift') as unknown as {
+      value: number;
+      hadRecentInput: boolean;
+    }[])
+      if (!e.hadRecentInput) shift += e.value;
+    const name = document.querySelector('.studio-name')!;
+    return {
+      nameTop: Math.round(name.getBoundingClientRect().top + scrollY),
+      shift,
+      scrim: getComputedStyle(
+        document.querySelector('.site-header')!,
+        '::before',
+      ).content,
+    };
+  });
+
+for (const width of [390, 820, 1440])
+  for (const { label, query } of BLENDS)
+    test(`the header blends into ${label} at ${width}, light, and turns to glass past it`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      // Today's solid header (dark mode keeps it): where the name sits under it.
+      await page.goto(`/dev/studio-lab?${query}&mode=dark`);
+      await page.locator('.studio[data-style]').waitFor();
+      expect(await page.locator('[data-header]').count(), 'dark').toBe(0);
+      const solid = await settled(page);
+
+      await page.goto(`/dev/studio-lab?${query}&mode=light`);
+      await page.locator('.studio[data-header="blend"]').waitFor();
+      const top = await state(page);
+      const at = await settled(page);
+      expect(top.background).toBe('rgba(0, 0, 0, 0)');
+      expect(top.glass.opacity).toBe('0');
+      // No scrim: the logo is in the page's own ink, with TipMe's purple "me".
+      expect(at.scrim).toBe('none');
+      expect(top.color).toBe(top.fg);
+      expect(top.wordmark).toBe('rgb(122, 50, 249)');
+      // The hero runs up under the header: no band of bg above it.
+      expect(top.heroTop).toBeLessThanOrEqual(0);
+      // The name stays where today's header leaves it, and nothing moved while the page loaded.
+      expect(at.nameTop).toBe(solid.nameTop);
+      expect(at.shift).toBeLessThan(0.01);
+      expect(top.keys).toBe(1);
+      await expectAccessible(page);
+
+      await page.evaluate((y) => window.scrollTo(0, y), top.heroBottom + 40);
+      await expect
+        .poll(async () => {
+          const s = await state(page);
+          return [s.background, s.color, s.wordmark, s.glass.opacity];
+        })
+        .toEqual(['rgba(0, 0, 0, 0)', top.fg, 'rgb(122, 50, 249)', '1']);
+      const past = await state(page);
+      expect(past.headerBottom).toBe(76);
+      expect(rgba(past.glass.background).rgb).toBe(past.bg);
+    });
+
 test('pages that start on bg, Classic and pages without a style keep today’s header', async ({
   page,
 }) => {
@@ -261,8 +343,13 @@ test('pages that start on bg, Classic and pages without a style keep today’s h
     'style=journal&mode=light',
     'style=linen&mode=light',
     'style=tiles&mode=light',
-    'style=clear&mode=light&cover=gradient',
-    'style=horizon&mode=light&cover=gradient',
+    // Dark mode and auto keep today's header over a gradient (only light mode blends).
+    'style=clear&mode=dark&cover=gradient',
+    'style=horizon&mode=dark&cover=gradient',
+    'style=creator&mode=dark&cover=gradient',
+    'style=professional&mode=auto&cover=gradient',
+    // Professional's cover art is today's art, in any colours: its header stays solid.
+    'style=professional&mode=light&yours=design',
   ]) {
     await page.goto(`/dev/studio-lab?${query}`);
     await page.locator('.studio[data-style]').waitFor();
