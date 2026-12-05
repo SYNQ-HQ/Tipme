@@ -30,6 +30,7 @@ import {
   outcomeOf,
   type ActionOutcomeState,
 } from '@/components/ops/action-outcome';
+import { AccountResetCard } from '@/components/ops/account-reset-card';
 import { PageImages } from '@/components/ops/page-images';
 import { PagePricing, ValueWithReason } from '@/components/ops/page-pricing';
 import { ProPayments } from '@/components/ops/pro-payments';
@@ -595,6 +596,12 @@ export default function OpsPagesPage() {
       {page && can(access, 'fees.manage') && (
         <PagePricing
           key={`pricing-${page.profileId}`}
+          profileId={page.profileId}
+        />
+      )}
+      {page && can(access, 'accounts.reset') && (
+        <AccountResetCard
+          key={`reset-${page.profileId}`}
           profileId={page.profileId}
         />
       )}

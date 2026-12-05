@@ -1,6 +1,7 @@
 import { cacheLife, cacheTag } from 'next/cache';
 import type { PublicCampaignPage, PublicProfile } from '@tipme/contracts';
 import { previewServerKey } from '@tipme/domain';
+import { readProfileAnswer, type NotSetUp } from './public-profile-answer.ts';
 import { serverApiOrigin } from './server-api-origin.ts';
 
 /** The API as reached from the web server (may differ from the browser's address). */
@@ -17,11 +18,12 @@ export const profileTag = (handle: string) => `profile:${handle.toLowerCase()}`;
 /**
  * A live page's public details, cached until the API reports a change (`/api/revalidate`).
  * "Not available" is cached like any answer; a failure to reach the API is thrown, never cached.
- * An old handle (PR-011) comes back as `{ movedTo }`, the page's current handle.
+ * An old handle (PR-011) comes back as `{ movedTo }`, the page's current handle, and a page staff
+ * reset that isn't set up again as `{ notSetUp: true }` (spec 2026-11-27 §7.3).
  */
 export async function getPublicProfile(
   handle: string,
-): Promise<PublicProfile | { movedTo: string } | null> {
+): Promise<PublicProfile | { movedTo: string } | NotSetUp | null> {
   'use cache';
   // Changes expire the tag at once; this is only the backstop if that signal is ever lost
   // (web briefly down, several web instances): no stale page outlives about half a minute.
@@ -41,16 +43,7 @@ export async function getPublicProfile(
         : {}),
     },
   );
-  if (response.status === 404) return null;
-  if (response.status === 308) {
-    const { data } = (await response.json()) as { data: { movedTo: string } };
-    return /^[a-z0-9_]{3,30}$/.test(data.movedTo)
-      ? { movedTo: data.movedTo }
-      : null;
-  }
-  if (!response.ok)
-    throw new Error(`profile lookup failed: ${response.status}`);
-  return ((await response.json()) as { data: PublicProfile }).data;
+  return readProfileAnswer(response);
 }
 
 /**

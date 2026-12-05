@@ -35,13 +35,7 @@ export function age(iso: string, now: number): string {
   return `${Math.round(hours / 24)} days ago`;
 }
 
-const dateTime = new Intl.DateTimeFormat('en-GB', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'Africa/Lagos',
-});
-/** Lagos time, as staff read it. */
-export const when = (iso: string) => dateTime.format(new Date(iso));
+export { when } from './ops-when.ts';
 
 /** A staff member as the money screens name them: the end of their id ("staff …a1b2c3"). */
 export const staffWord = (id: string | null) =>
