@@ -690,7 +690,7 @@ test('a collect tip with a business share holds the share for the business and s
   );
 });
 
-test("a new recipient's transfer waits 24 hours; after 7 days it is released at settlement", async () => {
+test("a recipient's first ₦50,000 of tips is released at settlement; past it the transfer waits 24 hours, however long ago they signed up", async () => {
   // A minute after now (whole seconds), so it follows the quotes created below and stays inside
   // their life: a fixed date fails once the wall clock passes it.
   const settledAt = new Date(Math.floor(Date.now() / 1000) * 1000 + 60_000);
@@ -705,31 +705,17 @@ test("a new recipient's transfer waits 24 hours; after 7 days it is released at 
     assert.equal(result.applied, 1);
     return (await transfersOf(tip.tipId))[0].release_after;
   };
-  // Signed up a day before the tip settled: the default delay (24 hours, first 7 days).
-  await q(`UPDATE profiles SET created_at = $1 WHERE id = $2`, [
-    new Date(settledAt.getTime() - DAY),
-    TOBI.id,
-  ]);
-  assert.deepEqual(
-    await confirm(await collectTip()),
-    new Date(settledAt.getTime() + 24 * HOUR),
+  // Signed up a year before, verified (so the holding cap takes every tip), with no tip day yet:
+  // the trust limits (spec 2026-12-05 §4.2) count clean tip days, not days since sign-up.
+  await q(
+    `UPDATE profiles SET created_at = $1, collection_mode = 'collect', collect_verified_at = $1
+      WHERE id = $2`,
+    [new Date(settledAt.getTime() - 365 * DAY), TOBI.id],
   );
-  // Signed up eight days before: released when the tip settles.
-  await q(`UPDATE profiles SET created_at = $1 WHERE id = $2`, [
-    new Date(settledAt.getTime() - 8 * DAY),
-    TOBI.id,
-  ]);
-  assert.deepEqual(await confirm(await collectTip()), settledAt);
-  // The boundary: exactly 7 days old is no longer new; a millisecond younger still is.
-  await q(`UPDATE profiles SET created_at = $1 WHERE id = $2`, [
-    new Date(settledAt.getTime() - 7 * DAY),
-    TOBI.id,
-  ]);
-  assert.deepEqual(await confirm(await collectTip()), settledAt);
-  await q(`UPDATE profiles SET created_at = $1 WHERE id = $2`, [
-    new Date(settledAt.getTime() - 7 * DAY + 1),
-    TOBI.id,
-  ]);
+  // Five ₦10,000 tips are ₦50,000, all inside the allowance.
+  for (let i = 0; i < 5; i += 1)
+    assert.deepEqual(await confirm(await collectTip()), settledAt);
+  // The sixth is past it: the default 24 hours.
   assert.deepEqual(
     await confirm(await collectTip()),
     new Date(settledAt.getTime() + 24 * HOUR),

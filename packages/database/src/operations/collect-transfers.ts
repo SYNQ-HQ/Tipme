@@ -35,6 +35,7 @@ import {
 import { creditDisputeHolds } from './dispute-hold.js';
 import { unsettledDisputeSql } from './dispute-state.js';
 import { collectSettingsInForce } from './collect-settings.js';
+import { collectAllowanceUsedMinor, tipWaitHours } from './collect-trust.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { markResolved, openIssue } from './issues.js';
@@ -54,10 +55,15 @@ export const collectKey = (tipId: string) => `tipme-collect-${tipId}`;
 
 /**
  * Called with the collect payment's posting, in its transaction: the tip's one `share` row, waiting
- * for the recipient's verified account (filled when it moves to `ready`, P8). Its `release_after` is
- * the new-recipient delay (§8): `settledAt + delay_hours` while the profile is younger than
- * `delay_for_days` at `settledAt`, otherwise `settledAt`. Once per tip (the key and the one-share
- * index), so a repeat delivery inserts nothing.
+ * for the recipient's verified account (filled when it moves to `ready`, P8). Once per tip (the key
+ * and the one-share index), so a repeat delivery inserts nothing.
+ *
+ * Its `release_after` is fixed here, once (trust limits spec 2026-12-05 §4.1, §4.2, D5):
+ * `settledAt + tipWaitHours(settledAt)` (`delayHours` halved per clean tip day), except that while
+ * the tips the recipient has had so far plus this one stay within `allowanceMinor`, it is
+ * `settledAt`. The tip that crosses the line waits in full. The total is read under the recipient's
+ * profile row lock, taken after the tip lock the caller holds (tip → profile, as reverseTip), so two
+ * tips settling at once are counted one after the other.
  *
  * `environment` is the partner environment the tip was paid in (TipMe's copies run one environment
  * each, but the row says which). The pretend provider's tips are `sandbox`.
@@ -78,17 +84,23 @@ export async function scheduleCollectTransfer(
   const { environment } = i;
   if (i.amountMinor <= 0n) return;
   const settings = await collectSettingsInForce(tx, i.settledAt);
-  const [profile] = await tx
-    .select({ createdAt: profiles.createdAt })
-    .from(profiles)
-    .where(eq(profiles.id, i.profileId));
-  if (!profile) throw new Error('a collect transfer needs its recipient');
-  const newUntil =
-    profile.createdAt.getTime() + settings.delayForDays * 24 * 3_600_000;
-  const releaseAfter =
-    i.settledAt.getTime() < newUntil
-      ? new Date(i.settledAt.getTime() + settings.delayHours * 3_600_000)
-      : i.settledAt;
+  const locked = await tx.execute(
+    sql`SELECT 1 FROM profiles WHERE id = ${i.profileId} FOR UPDATE`,
+  );
+  if (locked.rows.length === 0)
+    throw new Error('a collect transfer needs its recipient');
+  let hours = await tipWaitHours(tx, i.profileId, i.settledAt, settings);
+  if (hours > 0) {
+    // Read before this tip's share is inserted, so it counts only the tips before it.
+    const usedBefore = await collectAllowanceUsedMinor(tx, i.profileId);
+    const [tip] = await tx
+      .select({ grossMinor: tips.grossMinor })
+      .from(tips)
+      .where(eq(tips.id, i.tipId));
+    if (!tip) throw new Error('a collect transfer needs its tip');
+    if (usedBefore + tip.grossMinor <= settings.allowanceMinor) hours = 0;
+  }
+  const releaseAfter = new Date(i.settledAt.getTime() + hours * 3_600_000);
   await tx
     .insert(collectTransfers)
     .values({

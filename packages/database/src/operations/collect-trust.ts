@@ -140,3 +140,21 @@ export async function tipWaitHours(
     await cleanTipDays(tx, profileId, now, needed),
   );
 }
+
+/**
+ * How much of the no-wait allowance (spec §4.1) the recipient has used: what supporters tipped
+ * (`tips.gross_minor`) on every tip that has a `share` row for them, in every status, so a share
+ * later cancelled or refunded still counts and a refund can't refill it. Takes no lock: the caller
+ * (scheduleCollectTransfer) holds the profile row lock.
+ */
+export async function collectAllowanceUsedMinor(
+  tx: Database | Tx,
+  profileId: string,
+): Promise<bigint> {
+  const result = await tx.execute<{ used: string }>(sql`
+    SELECT COALESCE(SUM(t.gross_minor), 0)::text AS used
+      FROM collect_transfers c
+      JOIN tips t ON t.id = c.tip_id
+     WHERE c.profile_id = ${profileId} AND c.kind = 'share'`);
+  return BigInt(result.rows[0]?.used ?? '0');
+}
