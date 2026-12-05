@@ -5,7 +5,13 @@ import { startTelemetry } from '../../packages/observability/dist/index.js';
 import { InMemorySpanExporter } from '../../packages/observability/dist/testing.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import { seedDemoProfiles } from '../../packages/database/dist/index.js';
-import { WEB, browserHeaders, signIn, startStack } from './helpers.mjs';
+import {
+  WEB,
+  browserHeaders,
+  phoneCodeFrom,
+  signIn,
+  startStack,
+} from './helpers.mjs';
 
 startTelemetry({
   serviceName: 'tipme-integration',
@@ -163,7 +169,7 @@ test('email is verified by a link, then phone recovery works through it', async 
     ).status,
     202,
   );
-  const code = /\b(\d{6})\b/.exec((await inbox())[0].body)[1];
+  const code = await phoneCodeFrom(stack.api, '+2348039990011');
   const done = await call('POST', '/v1/auth/recover/complete', null, {
     token: recoveryToken,
     phone: '+2348039990011',
@@ -191,7 +197,7 @@ test('a phone change to a number someone else has is refused', async () => {
     ).status,
     202,
   );
-  const code = /\b(\d{6})\b/.exec((await inbox())[0].body)[1];
+  const code = await phoneCodeFrom(stack.api, '+2348000000002');
   const changed = await call('PUT', '/v1/me/phone', cookie, {
     phone: '+2348000000002',
     code,
