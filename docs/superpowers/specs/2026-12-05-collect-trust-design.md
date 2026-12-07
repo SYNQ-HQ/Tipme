@@ -116,7 +116,7 @@ Each is read per recipient, with the time it happened:
 - **Unchanged:** the amount setting (`newDailyLimitMinor`, ₦200,000), the Lagos day, and the fee counting toward the limit (`collect-guards.ts:311`). **My call:** the fee keeps counting, so the limit means "₦200,000 leaves your balance".
 - **The first-withdrawal cap (₦50,000) is unchanged.**
 - **The test "the daily limit ends 30 days after verification"** (`tests/integration/collect-guards.test.mjs:942`) is rewritten to say the limit still applies after 30 days.
-- **Ops hint.** The settings field reads "New-account daily limit (₦), per Lagos day, until ID checks exist". The wrong "after sign-up" hint and contract comment go.
+- **Ops hint.** The settings field's label is "New-account daily limit (₦)" and its hint reads "Per Lagos day, until ID checks exist." The wrong "after sign-up" hint and contract comment go.
 
 ### 4.5 Same-bank on direct pages (D8)
 
@@ -125,7 +125,9 @@ Each is read per recipient, with the time it happened:
 - **Who is held (D10, owner, 5 Dec, revised): the page saving now**, whichever page just added the shared bank account. This applies to every match, direct and You collect alike. The other pages are untouched: no hold, no issue, their shares are not moved and their clean days are not reset. The flag and the issue name the held page; the issue's subject also names the other page, and the issue names every page it shares the account with, for staff.
   - **Why it replaced "the newer account is held".** With that rule, any older page, even a dormant one, could save a creator's published bank account and freeze the newer creator's withdrawals, since a direct bank save checks no name. Holding the saver means someone copying another's bank account only holds their own page. A new page copying an established creator is still the one held.
   - **A page re-saving an account it already had** before the other pages added it is not held for them (for example, a re-add after a name change). Each page's first use of the account counts, including replaced bank rows.
-  - **Known remaining gap.** If someone saves a creator's bank account before the creator ever does, the creator is the page held when they save it, until staff clear it.
+  - **Pages saved before hashing.** A direct page whose bank was saved before this change has no hash on its row. When it sends the same account again (the same destination at the partner), that row gets the hash before the check, so its first use is when it was saved, and a page that copied the account meanwhile is the later one. The copier was not held when it saved (nothing matched then) and is held only at its own next save of the account.
+  - **First use is the order the saves happened in.** A save reads its time before it waits for the account's lock; a new hashed row is stamped no earlier than every row of that account already committed, so a save that waited is never counted as first.
+  - **Known remaining gaps.** If someone saves a creator's bank account before the creator ever does, the creator is the page held when they save it, until staff clear it. A page saved before hashing that adds its account again under a **new** destination (not the same one at the partner) before ever re-saving the old one is treated as a first save, and is held if another page has the account.
 - **When the held page is direct** (not on You collect):
   - It opens `collect_same_bank` for the newcomer, as today.
   - It places a **withdrawal hold** with a new reason, `same_bank`, linked to that issue (`holdWithdrawals` needs an open issue).
