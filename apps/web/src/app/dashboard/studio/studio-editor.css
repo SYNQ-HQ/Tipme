@@ -421,6 +421,33 @@
   text-underline-offset: 2px;
 }
 
+/* A button that reads as the link it replaced ("Change your cover photo", Style tab top). */
+.pst-note__action {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand-ink);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.pst-note__action[aria-disabled='true'] {
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+/* Under the cover picker: "Keep my live cover" and the framing nudge, quiet buttons in a row. */
+.pst-cover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+
 .pst-note--notice {
   padding: 10px 12px;
   border-radius: 12px;

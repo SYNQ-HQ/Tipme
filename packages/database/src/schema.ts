@@ -665,6 +665,9 @@ export const profiles = pgTable(
     coverMotion: text('cover_motion'),
     coverPath: text('cover_path'),
     coverVersion: integer('cover_version').notNull().default(0),
+    // When the live cover photo was last set or removed (spec 2026-12-07-studio-cover-upload:
+    // `MyStudio.liveCoverChangedAt`); removal deletes the profile_covers row, so it lives here.
+    coverChangedAt: timestamp('cover_changed_at', { withTimezone: true }),
     // When the page first went live (PR-013): `profile_published` is recorded once, ever.
     firstPublishedAt: timestamp('first_published_at', { withTimezone: true }),
     // Notification preferences (PR-013): what the recipient chose not to be told about.
@@ -2496,6 +2499,62 @@ export const pageStudios = pgTable('page_studios', {
    */
   photoAccent: jsonb('photo_accent'),
 });
+
+/**
+ * A cover chosen in Page Studio and not yet published (spec 2026-12-07-studio-cover-upload §4.1):
+ * one per page. `replace` holds the new band like `profile_covers` does (in Postgres or in R2,
+ * exactly one of the two) and its renditions in `studio_draft_cover_renditions`; Publish makes
+ * those the live cover. `remove` holds nothing: Publish removes the live cover. Never served
+ * publicly. `version` is taken from the page's `cover_version` counter, so a draft's files never
+ * share an address with any other cover of the page, live or draft.
+ */
+export const studioDraftCovers = pgTable(
+  'studio_draft_covers',
+  {
+    profileId: uuid('profile_id')
+      .primaryKey()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    action: text('action').notNull(),
+    version: integer('version'),
+    bytes: bytea('bytes'),
+    objectKey: text('object_key'),
+    phoneFramed: boolean('phone_framed').notNull().default(false),
+    createdAt: createdAt(),
+  },
+  () => [
+    check(
+      'studio_draft_covers_action',
+      sql`(action = 'replace' AND version IS NOT NULL AND (bytes IS NULL) <> (object_key IS NULL)) OR (action = 'remove' AND version IS NULL AND bytes IS NULL AND object_key IS NULL AND NOT phone_framed)`,
+    ),
+  ],
+);
+
+/** A draft cover's renditions: the sizes and shapes of `profile_cover_renditions`, kept the same way. */
+export const studioDraftCoverRenditions = pgTable(
+  'studio_draft_cover_renditions',
+  {
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => studioDraftCovers.profileId, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    shape: text('shape').notNull(),
+    width: integer('width').notNull(),
+    bytes: bytea('bytes'),
+    objectKey: text('object_key'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.profileId, table.shape, table.width] }),
+    check(
+      'studio_draft_cover_renditions_one_place',
+      sql`(bytes IS NULL) <> (object_key IS NULL)`,
+    ),
+    check(
+      'studio_draft_cover_renditions_width',
+      sql`(shape = 'wide' AND width IN (640, 1080, 1600)) OR (shape = 'tall' AND width IN (480, 720, 960))`,
+    ),
+  ],
+);
 
 /**
  * A Page Studio photo: the size of its re-encoded master and the focal point every crop keeps.

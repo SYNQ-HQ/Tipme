@@ -15,9 +15,9 @@ import {
 import {
   coverDesignChoiceSchema,
   coverFramesFromQuery,
+  studioCoverFileName,
   type ApiDataResponse,
   type CoverDesignChoice,
-  type CoverFrames,
   type MyProfile,
 } from '@tipme/contracts';
 import {
@@ -25,6 +25,8 @@ import {
   coverRenditionFor,
   featureOn,
   myCover,
+  myCoverBand,
+  myCoverRendition,
   removeCover,
   setCover,
   setCoverDesign,
@@ -33,6 +35,7 @@ import {
 import type { Request, Response } from 'express';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
+import { StudioEnabledGuard } from '../studio/studio-switch.js';
 import {
   CurrentUser,
   SessionGuard,
@@ -53,9 +56,9 @@ import {
   COVER_FRAMING,
   COVER_RENDITIONS,
   coverRenditionsOf,
+  cutCover,
   framedCoverOf,
   renditionFile,
-  toCover,
   type CoverRendition,
 } from './cover-renditions.js';
 import { CodedHttpException } from '../http/coded.exception.js';
@@ -108,6 +111,45 @@ export class CoverController {
   }
 
   /**
+   * The owner's own cover files, for the editor's preview (spec 2026-12-07-studio-cover-upload
+   * §4.4): `band`, `wide-<w>` or `tall-<w>` of the current version only, whatever the page's state
+   * (not live, paused), so a page that isn't live still shows its own phone framing. Never cached.
+   * Only the Studio preview reads it, so it is behind the `page_studio` switch like the other new
+   * routes (final review M-a): off, 404 as an unknown path, before the session check. The same
+   * file names as a Studio draft cover's (`studioCoverFileName`).
+   */
+  @Get('me/cover/:version/:file')
+  @UseGuards(StudioEnabledGuard, SessionGuard)
+  @Header('X-Content-Type-Options', 'nosniff')
+  async ownFile(
+    @CurrentUser() auth: AuthContext,
+    @Param('version') version: string,
+    @Param('file') file: string,
+    @Res() response: Response,
+  ): Promise<void> {
+    const name = studioCoverFileName(file);
+    if (!/^\d{1,9}$/.test(version) || !name)
+      throw new CodedHttpException(404, 'NOT_FOUND');
+    const store = this.photos ?? undefined;
+    sendPrivateImage(
+      response,
+      name.shape === 'band'
+        ? await myCoverBand(
+            this.database.db,
+            auth.userId,
+            { version: Number(version) },
+            store,
+          )
+        : await myCoverRendition(
+            this.database.db,
+            auth.userId,
+            { version: Number(version), shape: name.shape, width: name.width },
+            store,
+          ),
+    );
+  }
+
+  /**
    * The raw picture as the body. Without a query it is stored as before: the band the browser cut,
    * re-encoded, and the automatic tall crop. With `?frames=1&wide=…&tall=…` (addendum 28 Nov 2026,
    * A3) it is the whole picture, and both crops are cut from it at the person's regions; the answer
@@ -130,9 +172,10 @@ export class CoverController {
     if (!query.ok) throw new CodedHttpException(400, 'VALIDATION_FAILED');
     const upload = await readUpload(request);
     const { webp, renditions, framed, sizedFailed } = await withSlot(() =>
-      query.frames
-        ? this.framedCut(upload, query.frames)
-        : this.bandCut(upload),
+      cutCover(upload, query.frames, {
+        renditionsOf: this.renditionsOf,
+        framingOf: this.framingOf,
+      }),
     );
     const updated = await setCover(
       this.database.db,
@@ -159,45 +202,6 @@ export class CoverController {
     return framed
       ? { data: updated, meta: { framed: true } }
       : { data: updated };
-  }
-
-  /** Today's path: the band, re-encoded, and its copies with the automatic tall crop. */
-  private async bandCut(upload: Buffer) {
-    const full = await toCover(upload);
-    // The smaller copies are a speed-up, never a reason to refuse a good photo (a timeout under
-    // load, say): the cover is saved without them, and the backfill or the next upload fills in.
-    const sized = await this.renditionsOf(full).catch(() => null);
-    return {
-      webp: full,
-      renditions: sized ?? [],
-      framed: false,
-      sizedFailed: !sized,
-    };
-  }
-
-  /**
-   * Both crops from the whole picture, in the same slot. A bad shape or an undecodable picture is
-   * refused as any upload is. Any other failure (a timeout under load) is not a reason to refuse a
-   * good photo either: it is stored as an unframed upload is, with the automatic crop.
-   */
-  private async framedCut(upload: Buffer, frames: CoverFrames) {
-    let cut: Awaited<ReturnType<typeof framedCoverOf>>;
-    try {
-      cut = await this.framingOf(upload, frames);
-    } catch (error) {
-      if (error instanceof CodedHttpException) throw error;
-      return this.bandCut(upload);
-    }
-    const wide = await this.renditionsOf(cut.webp, { tall: false }).catch(
-      () => null,
-    );
-    return {
-      webp: cut.webp,
-      // Without the wide copies the tall crops still go in: the backfill adds only what is missing.
-      renditions: [...(wide ?? []), ...cut.tall],
-      framed: true,
-      sizedFailed: !wide,
-    };
   }
 
   @Delete('me/cover')

@@ -25,7 +25,9 @@ import {
 import { shrinkPhoto } from '@/lib/shrink-photo';
 import { useSiteHost } from '@/lib/site-host';
 import {
+  newCoverWaiting,
   offersPhoneFrame,
+  studioCoverWaiting,
   studioEntry,
 } from '../../studio/studio-editor-model';
 import { PagePreview } from './page-preview';
@@ -93,28 +95,48 @@ export function PageState() {
   );
 }
 
-/** The answer to `GET /v1/me/studio` (404 while the `page_studio` switch is off), or null until it comes. */
-type StudioAnswer = { status: number; access?: 'edit' } | null;
+/**
+ * The answer to `GET /v1/me/studio` (404 while the `page_studio` switch is off), or null until it
+ * comes. `draftCover`: Studio holds a new cover photo not yet published (a removal is not one).
+ */
+type StudioAnswer = {
+  status: number;
+  access?: 'edit';
+  draftCover?: boolean;
+} | null;
 
-/** Asked once for the whole My page: the Studio entry and the cover's phone frame both follow it. */
+/**
+ * Asked once for the whole My page: the Studio entry, the cover's phone frame and the cover card's
+ * note about a cover waiting in Studio all follow it.
+ */
 function useStudioAnswer(): StudioAnswer {
   const { profile } = useRecipient();
   const [answer, setAnswer] = useState<StudioAnswer>(null);
+  // The live cover's path or kind: a publish in Studio changes it, and the waiting cover is gone.
+  const liveCover =
+    profile.cover?.kind === 'photo'
+      ? profile.cover.path
+      : (profile.cover?.kind ?? null);
   useEffect(() => {
     let current = true;
     void apiFetch<MyStudio>('/v1/me/studio').then((result) => {
       if (current)
         setAnswer(
           result.ok
-            ? { status: result.status, access: result.data.access }
+            ? {
+                status: result.status,
+                access: result.data.access,
+                draftCover: newCoverWaiting(result.data),
+              }
             : { status: result.status },
         );
     });
     return () => {
       current = false;
     };
-    // Asked again when the plan changes (Pro bought, or ended, while this page is open).
-  }, [profile.plan]);
+    // Asked again when the plan changes (Pro bought, or ended, while this page is open), and when
+    // the live cover changes (a publish in Studio, an upload here).
+  }, [profile.plan, liveCover]);
   return answer;
 }
 
@@ -911,6 +933,7 @@ export function MyPageSection() {
         <CoverSettings
           onPreview={setCover}
           phoneFrame={offersPhoneFrame(studio)}
+          studioCoverWaiting={studioCoverWaiting(studio)}
         />
       </div>
       <PagePreview

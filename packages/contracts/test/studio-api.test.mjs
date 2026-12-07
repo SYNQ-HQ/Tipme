@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  STUDIO_COVER_FILES,
   STUDIO_IMAGE_SHAPES,
   apiErrorCodes,
+  studioCoverFileName,
   studioDraftSchema,
   studioFocusSchema,
   studioImageFileName,
@@ -88,4 +90,34 @@ test('photo files are named by shape and width, and nothing else', () => {
     'square-480.webp',
   ])
     assert.equal(studioImageFileName(bad), null, bad);
+});
+
+test("a draft cover has the band and the live cover's rendition sizes, and nothing else", () => {
+  assert.deepEqual(STUDIO_COVER_FILES, [
+    'band',
+    'wide-640',
+    'wide-1080',
+    'wide-1600',
+    'tall-480',
+    'tall-720',
+    'tall-960',
+  ]);
+  assert.deepEqual(studioCoverFileName('band'), { shape: 'band' });
+  assert.deepEqual(studioCoverFileName('tall-720'), {
+    shape: 'tall',
+    width: 720,
+  });
+  assert.deepEqual(studioCoverFileName('wide-1600'), {
+    shape: 'wide',
+    width: 1600,
+  });
+  for (const file of [
+    'master',
+    'wide-480',
+    'tall-640',
+    'band.webp',
+    '',
+    '../band',
+  ])
+    assert.equal(studioCoverFileName(file), null, file);
 });

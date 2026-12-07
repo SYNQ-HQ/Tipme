@@ -25,6 +25,8 @@ function build(name, from, rewrites = {}) {
   for (const [from, to] of Object.entries({
     '@/lib/avatar-source': './avatar-source.mjs',
     '@/lib/cover-view': './cover-view.mjs',
+    // The owner's own cover paths: plain TypeScript, loaded as it is.
+    './own-cover.ts': new URL('../src/lib/own-cover.ts', import.meta.url).href,
     './cover-image': './cover-image.mjs',
     'next/image': './next-image.mjs',
     ...rewrites,

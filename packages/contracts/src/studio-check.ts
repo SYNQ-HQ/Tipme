@@ -130,7 +130,7 @@ export interface StudioCheckContext {
   /** `name` is the display name; `links` the number of saved profile links. */
   profile: { name: string; bio: boolean; links: number };
   plan: 'free' | 'pro';
-  /** The cover set in Settings. */
+  /** The cover Publish would show: the draft cover chosen in Studio, else the live one. */
   coverKind: 'photo' | 'design' | 'automatic' | 'animated' | 'none';
   hasAvatar: boolean;
 }
@@ -742,7 +742,7 @@ function notices(doc: StudioDocument, ctx: StudioCheckContext): StudioNotice[] {
   if (style.needsPhoto && doc.cover === 'yours' && ctx.coverKind !== 'photo')
     out.push({
       rule: 'cover-photo',
-      message: `${style.name} looks best with a cover photo. Add one in Settings.`,
+      message: `${style.name} looks best with a cover photo. Add one under Cover.`,
       spot: 'cover',
     });
 

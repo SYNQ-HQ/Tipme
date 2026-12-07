@@ -20,11 +20,14 @@ import {
   PREVIEW_MARKS,
   PREVIEW_READY,
   PREVIEW_SHOW,
+  coverFileMessage,
   isPreviewMessage,
+  showsCoverChange,
   shownMessage,
   type PreviewPayload,
   type PreviewSpot,
 } from './preview-message';
+import { CoverChange } from './cover-change';
 import { SpotMarks } from './spot-marks';
 
 /** The Lagos date, as the server reads a draft's events. */
@@ -38,8 +41,10 @@ const lagosToday = () =>
  * (`renderStyled`, the dispatcher the public page uses) from the draft the editor posts here. It
  * is its own document in a frame, so each style's layout follows the preview's width (phone or
  * desktop), not the editor's, and only the chosen style's sheet and fonts load in it. It is a
- * picture: inert, with nothing to focus or press, and it takes messages only from its own
- * origin's parent window.
+ * picture: inert, with nothing to focus or press but one thing, and it takes messages only from
+ * its own origin's parent window. That one thing, when the editor asks for it (`changeCover`), is
+ * a file input over the cover box (spec 2026-12-07-studio-cover-upload §4.4): the photo chosen
+ * there goes to the editor, which opens its cover picker on it.
  */
 export function PreviewFrame() {
   const [payload, setPayload] = useState<PreviewPayload | null>(null);
@@ -150,6 +155,18 @@ export function PreviewFrame() {
           )
         }
       />
+      {showsCoverChange(payload) && (
+        <CoverChange
+          version={payload}
+          k={marks.scale > 0 ? Math.min(4, 1 / marks.scale) : 1}
+          onFile={(file) =>
+            window.parent.postMessage(
+              coverFileMessage(file),
+              window.location.origin,
+            )
+          }
+        />
+      )}
     </div>
   );
 }

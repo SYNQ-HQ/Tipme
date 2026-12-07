@@ -26,6 +26,7 @@ import {
   type StudioCheckContext,
   type StudioDocument,
   type StudioDocumentV1,
+  type StudioDraftCover,
   type StudioIssue,
 } from '@tipme/contracts';
 import {
@@ -55,7 +56,14 @@ import { recordAudit } from './audit.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import type { MailSealing } from './mail-queue.js';
-import { lockLivePage, myPageId, removeObjects } from './page-images.js';
+import {
+  draftCoverOf,
+  dropDraftCover,
+  lockLivePage,
+  myPageId,
+  publishDraftCover,
+  removeObjects,
+} from './page-images.js';
 
 // Page Studio storage (plan 2026-11-12-page-studio, Task 7; styles plan Task 10). A page keeps a
 // draft and a published version; saving never needs a passing design check, publishing always
@@ -184,6 +192,22 @@ interface PageFacts {
   avatar: { avatarVersion: number } | null;
   /** The cover set in Settings, as the v3 check reads it. */
   coverKind: StudioCheckContext['coverKind'];
+  /** What `coverKind` would be without the uploaded photo: what a removal publishes. */
+  coverKindWithoutPhoto: StudioCheckContext['coverKind'];
+}
+
+/**
+ * The page's facts with the cover Publish would show (spec 2026-12-07-studio-cover-upload §4.2):
+ * the draft cover's kind when there is one, else the live one. For the owner's editor and for
+ * publishing only: the public page reads the live facts.
+ */
+function withDraftCover(page: PageFacts, draft: StudioDraftCover): PageFacts {
+  if (!draft) return page;
+  return {
+    ...page,
+    coverKind:
+      draft.action === 'replace' ? 'photo' : page.coverKindWithoutPhoto,
+  };
 }
 
 async function pageFacts(db: Db, profileId: string): Promise<PageFacts> {
@@ -336,8 +360,21 @@ async function contextFor(
   };
 }
 
+/** When the live cover photo was last set or removed (`MyStudio.liveCoverChangedAt`). */
+async function liveCoverChangedAtOf(
+  db: Db,
+  profileId: string,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ at: profiles.coverChangedAt })
+    .from(profiles)
+    .where(eq(profiles.id, profileId));
+  return row?.at?.toISOString() ?? null;
+}
+
 async function myStudioOf(db: Db, profileId: string): Promise<MyStudio> {
-  const page = await pageFacts(db, profileId);
+  const draftCover = await draftCoverOf(db, profileId);
+  const page = withDraftCover(await pageFacts(db, profileId), draftCover);
   const [row] = await db
     .select()
     .from(pageStudios)
@@ -366,15 +403,23 @@ async function myStudioOf(db: Db, profileId: string): Promise<MyStudio> {
     access: 'edit',
     plan: page.plan === 'pro' ? 'pro' : 'free',
     photoAccent: photoAccentOf(row?.photoAccent ?? null, page.avatar),
-    coverFraming: await coverFramingOf(db, page),
+    coverFraming: await coverFramingOf(db, page, draftCover),
+    draftCover,
+    liveCoverChangedAt: await liveCoverChangedAtOf(db, profileId),
   };
 }
 
-/** How the uploaded cover's phone crop was made; null unless the page has one (A4). */
+/**
+ * How the phone crop of the cover Publish would show was made; null unless it is a photo (A4).
+ * A draft cover's own framing wins over the live one's.
+ */
 async function coverFramingOf(
   db: Db,
   page: PageFacts,
+  draft: StudioDraftCover,
 ): Promise<MyStudio['coverFraming']> {
+  if (draft?.action === 'replace')
+    return draft.phoneFramed ? 'framed' : 'automatic';
   if (page.coverKind !== 'photo') return null;
   const [cover] = await db
     .select({ phoneFramed: profileCovers.phoneFramed })
@@ -529,7 +574,11 @@ export function publishStudio(
   return guarded(async () => {
     const profileId = await myPageId(db, userId);
     const outcome = await db.transaction(async (tx) => {
-      const page = await lockPage(tx, profileId);
+      // The check sees the cover this publish will put live: a draft cover's, under the lock.
+      const page = withDraftCover(
+        await lockPage(tx, profileId),
+        await draftCoverOf(tx, profileId),
+      );
       const [row] = await tx
         .select()
         .from(pageStudios)
@@ -592,6 +641,8 @@ export function publishStudio(
       // The plan as read under the page lock, as for the check above.
       const keys =
         page.plan === 'pro' ? await dropUnused(tx, profileId, keep) : [];
+      // The draft cover goes live in this transaction: if the swap fails, nothing is published.
+      keys.push(...(await publishDraftCover(tx, profileId)));
       return { issues: [] as StudioIssue[], keys, handle: page.handle };
     });
     await removeObjects(store, outcome.keys);
@@ -637,13 +688,18 @@ export function discardStudioDraft(
             updatedAt: sql`now()`,
           })
           .where(eq(pageStudios.profileId, profileId));
-      return page.plan === 'pro'
-        ? dropUnused(
-            tx,
-            profileId,
-            studioImageIds(readStored(draft, lagosToday())),
-          )
-        : [];
+      // The draft cover is part of the draft (spec 2026-12-07-studio-cover-upload §4.3).
+      const coverKeys = await dropDraftCover(tx, profileId);
+      return [
+        ...coverKeys,
+        ...(page.plan === 'pro'
+          ? await dropUnused(
+              tx,
+              profileId,
+              studioImageIds(readStored(draft, lagosToday())),
+            )
+          : []),
+      ];
     });
     await removeObjects(store, keys);
     return myStudioOf(db, profileId);
@@ -1013,6 +1069,7 @@ export function studioPageFacts(row: {
     avatar:
       row.avatarPath !== null ? { avatarVersion: row.avatarVersion } : null,
     coverKind: coverKindOf(row),
+    coverKindWithoutPhoto: coverKindOf({ ...row, coverPath: null }),
   };
 }
 
@@ -1253,11 +1310,15 @@ export function staffRemoveStudioImage(
   });
 }
 
-/** Account deletion: the page's Studio rows and photos go with it. Returns object keys to remove. */
+/**
+ * Account deletion and reset: the page's Studio rows, photos and draft cover go with it. Returns
+ * object keys to remove.
+ */
 export async function deleteStudioData(
   tx: Tx,
   profileId: string,
 ): Promise<string[]> {
+  const coverKeys = await dropDraftCover(tx, profileId);
   await tx.delete(pageStudios).where(eq(pageStudios.profileId, profileId));
-  return dropUnused(tx, profileId, new Set());
+  return [...coverKeys, ...(await dropUnused(tx, profileId, new Set()))];
 }

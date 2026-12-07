@@ -6,6 +6,7 @@ import type {
   PhotoAccentValues,
   PublicProfile,
   StudioDocument,
+  StudioDraftCover,
   StudioImage,
   StudioStyleId,
 } from '@tipme/contracts';
@@ -15,6 +16,7 @@ import {
   PREVIEW_READY,
   PREVIEW_SHOW,
   PREVIEW_SHOWN,
+  coverFileFrom,
   goMessage,
   isPreviewMessage,
   marksMessage,
@@ -23,6 +25,7 @@ import {
   type PreviewSpot,
   type SpotFound,
 } from '../../studio-preview/preview-message';
+import { previewCover } from './preview-cover';
 
 export type PreviewDevice = 'phone' | 'desktop';
 
@@ -49,8 +52,10 @@ export function StudioPreview({
   draft,
   images,
   profile,
+  draftCover = null,
   photoAccent,
   frame,
+  onCoverFile,
   spots = [],
   go = null,
   onShown,
@@ -59,8 +64,15 @@ export function StudioPreview({
   draft: StudioDocument;
   images: StudioImage[];
   profile: MyProfile;
+  /** The Studio's draft cover: the preview draws the cover Publish would show (`previewCover`). */
+  draftCover?: StudioDraftCover;
   photoAccent: PhotoAccentValues | PhotoAccentFailed | null;
   frame: 'small' | 'phone' | 'desktop';
+  /**
+   * A photo chosen on the preview's cover (spec 2026-12-07-studio-cover-upload §4.4). Given, the
+   * frame puts a file input over its cover box; without it the preview is a picture only.
+   */
+  onCoverFile?(file: File): void;
   spots?: PreviewSpot[];
   go?: { spot: PreviewSpot; round: number } | null;
   /** The frame's answer to "Show me": shown, shown by its block, or not on the page. */
@@ -87,7 +99,9 @@ export function StudioPreview({
     return () => observer.disconnect();
   }, [frame, page.w]);
 
+  const changeCover = Boolean(onCoverFile);
   const payload = useMemo<PreviewPayload>(() => {
+    const cover = previewCover(draftCover, profile);
     const shown: PublicProfile = {
       handle: profile.handle,
       displayName: profile.displayName,
@@ -97,7 +111,7 @@ export function StudioPreview({
       ...(profile.avatarPath ? { avatarPath: profile.avatarPath } : {}),
       ...(profile.bioPublic && profile.bio ? { bio: profile.bio } : {}),
       ...(profile.links ? { links: profile.links } : {}),
-      ...(profile.cover ? { cover: profile.cover } : {}),
+      ...(cover ? { cover } : {}),
       ...(profile.tipAmounts ? { tipAmounts: profile.tipAmounts } : {}),
     };
     return {
@@ -112,8 +126,18 @@ export function StudioPreview({
       photoAccent,
       paymentMode,
       ...(preload.length ? { preload: [...preload] } : {}),
+      ...(changeCover ? { changeCover: true } : {}),
     };
-  }, [draft, images, profile, photoAccent, paymentMode, preload]);
+  }, [
+    draft,
+    images,
+    profile,
+    draftCover,
+    photoAccent,
+    paymentMode,
+    preload,
+    changeCover,
+  ]);
 
   // The frame says when it is ready; every change after that is posted as it happens.
   const latest = useRef(payload);
@@ -158,12 +182,20 @@ export function StudioPreview({
     );
   }, [go]);
   const answer = useRef(onShown);
+  const coverFile = useRef(onCoverFile);
   useEffect(() => {
     answer.current = onShown;
+    coverFile.current = onCoverFile;
   });
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const target = iframe.current?.contentWindow;
+      // A photo chosen on the preview's cover: only from this frame, on this origin, a File.
+      const file = coverFileFrom(event, target, window.location.origin);
+      if (file) {
+        coverFile.current?.(file);
+        return;
+      }
       if (
         !target ||
         event.source !== target ||
@@ -202,8 +234,10 @@ export function StudioPreview({
       data-frame={frame}
       style={{ ['--pst-scale' as string]: String(scale) }}
     >
-      {/* The frame is a picture of the page: hidden from screen readers, which read this instead. */}
-      <p className="sr-only">Preview of your page</p>
+      {/* The frame is a picture of the page: hidden from screen readers, which read this instead.
+          With the cover's file input in it, the frame is reachable (its page stays inert, so the
+          input is all a reader or the Tab key finds there). */}
+      {!changeCover && <p className="sr-only">Preview of your page</p>}
       <div
         className="pst-frame__screen"
         style={{
@@ -216,8 +250,7 @@ export function StudioPreview({
           className="pst-frame__page"
           src="/studio-preview"
           title="Preview of your page"
-          aria-hidden="true"
-          tabIndex={-1}
+          {...(changeCover ? {} : { 'aria-hidden': true, tabIndex: -1 })}
           width={page.w}
           height={page.h}
           style={{ transform: `scale(${scale})` }}

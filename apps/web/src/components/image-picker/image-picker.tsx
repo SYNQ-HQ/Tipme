@@ -3,6 +3,7 @@
 import {
   useEffect,
   useId,
+  useImperativeHandle,
   useRef,
   useState,
   useSyncExternalStore,
@@ -29,7 +30,12 @@ import {
   type CropView,
   type Size,
 } from '@/lib/image-crop';
-import { PHOTO_LIMIT_BYTES, photoErrors } from '@/lib/photo-errors';
+import {
+  PHOTO_LIMIT_BYTES,
+  photoErrors,
+  pickerFailure,
+  type PickerOutcome,
+} from '@/lib/photo-errors';
 
 // One picker for the page photo, a business logo and the cover (owner, 14 Nov 2026; board
 // "One photo picker"). A real button opens the file chooser; on a desktop a file can be dropped on
@@ -50,28 +56,32 @@ export const PHONE_FRAME_HINT =
   'Phones show this frame on Stage, Horizon, Creator and Professional.';
 
 /** The cover's two frames: the saved band, and the 4:5 crop phones show (A6). */
-type CoverShape = 'wide' | 'phone';
+export type CoverShape = 'wide' | 'phone';
+
+/**
+ * Opens the picker from elsewhere (Page Studio's framing nudge, the Check's "Show me", the
+ * preview's cover): scrolls its button into view, focuses it and opens the file chooser. With
+ * `'phone'` and both frames, the position step starts on the "On phones" frame. Does nothing
+ * while a picture is being positioned or saved. Call it from a press: browsers open a file
+ * chooser only for one.
+ */
+export type ImagePickerHandle = {
+  choose(shape?: CoverShape): void;
+  /**
+   * Takes a file chosen elsewhere (the editor preview's cover) exactly as if chosen here: the
+   * same checks, the position step on the wide frame, then `onSave`. Scrolls the picker into view.
+   * No-op while positioning or saving.
+   */
+  open(file: File): void;
+};
 const SHAPE_WORDS: Record<CoverShape, { label: string; frame: string }> = {
   wide: { label: 'Wide', frame: 'Cover position, wide' },
   phone: { label: 'On phones', frame: 'Cover position on phones' },
 };
 const SHAPES: readonly CoverShape[] = ['wide', 'phone'];
 
-/** What the caller's save came to; `retry` offers "Try again" with the same image and frame. */
-export type PickerOutcome =
-  { ok: true } | { ok: false; message: string; retry?: boolean };
-
-/** A failed API answer in plain words: the photo errors, or "try again" for anything else. */
-export function pickerFailure(code: string): PickerOutcome {
-  const known = photoErrors[code];
-  return known
-    ? { ok: false, message: known }
-    : {
-        ok: false,
-        message: 'We couldn’t save that. Please try again.',
-        retry: true,
-      };
-}
+// What a save came to, and a failed answer in plain words: shared with the cover upload (lib).
+export { pickerFailure, type PickerOutcome };
 
 const ACCEPT = 'image/jpeg,image/png,image/webp';
 
@@ -211,6 +221,8 @@ export function ImagePicker({
   frame: framed = true,
   phoneFrame = false,
   buttonRef,
+  handleRef,
+  onActiveChange,
 }: {
   kind: PickerKind;
   /** Whether there is a saved image now: the button then reads "Change …". */
@@ -244,6 +256,10 @@ export function ImagePicker({
    */
   phoneFrame?: boolean;
   buttonRef?: RefObject<HTMLButtonElement | null>;
+  /** See `ImagePickerHandle`. */
+  handleRef?: RefObject<ImagePickerHandle | null>;
+  /** Told when the picker starts or stops positioning or saving a picture. */
+  onActiveChange?(active: boolean): void;
 }) {
   const id = useId();
   const words = WORDS[kind];
@@ -258,6 +274,8 @@ export function ImagePicker({
   /** The phone frame's own view, once it has been moved; until then it follows (`followView`). */
   const [phoneView, setPhoneView] = useState<CropView | null>(null);
   const [shape, setShape] = useState<CoverShape>('wide');
+  /** The frame the next chosen picture opens on (`choose('phone')`); the wide one otherwise. */
+  const startShape = useRef<CoverShape>('wide');
   const twoFrames = kind === 'cover' && phoneFrame;
   const onPhone = twoFrames && shape === 'phone';
   const shownPhone = editing
@@ -284,6 +302,16 @@ export function ImagePicker({
   const pinch = useRef<{ distance: number; zoom: number } | null>(null);
   const busy = disabled || saving;
   const shownError = error || outsideError;
+  const active = editing !== null || saving;
+  const tellActive = useRef(onActiveChange);
+  useEffect(() => {
+    tellActive.current = onActiveChange;
+  });
+  useEffect(() => {
+    tellActive.current?.(active);
+  }, [active]);
+  // Gone (the tab changed) while active: nothing is positioning or saving here any more.
+  useEffect(() => () => tellActive.current?.(false), []);
 
   // Focus follows the step: into the frame when it opens, back to the button when it closes.
   useEffect(() => {
@@ -322,7 +350,8 @@ export function ImagePicker({
       picture.current = img;
       setWideView(initialView());
       setPhoneView(null);
-      setShape('wide');
+      setShape(twoFrames ? startShape.current : 'wide');
+      startShape.current = 'wide';
       refocus.current = 'frame';
       setEditing({
         url,
@@ -357,10 +386,36 @@ export function ImagePicker({
     }
   };
 
+  // The handle's `open` runs this render's `open`, whose save is the caller's latest `onSave`.
+  const openLatest = useRef(open);
+  useEffect(() => {
+    openLatest.current = open;
+  });
+
   const cancel = () => {
     refocus.current = 'button';
     setEditing(null);
   };
+
+  useImperativeHandle(
+    handleRef,
+    () => ({
+      choose(start = 'wide') {
+        if (busy || editing) return;
+        startShape.current = start;
+        button.current?.scrollIntoView({ block: 'center' });
+        button.current?.focus({ preventScroll: true });
+        input.current?.click();
+      },
+      open(file) {
+        if (busy || editing) return;
+        startShape.current = 'wide';
+        button.current?.scrollIntoView({ block: 'center' });
+        void openLatest.current(file);
+      },
+    }),
+    [busy, editing, button],
+  );
 
   const save = async () => {
     const img = picture.current;
@@ -482,6 +537,7 @@ export function ImagePicker({
       if (!canDrop(event)) return;
       event.preventDefault();
       const file = event.dataTransfer.files[0];
+      startShape.current = 'wide';
       if (file) void open(file);
     },
   };
@@ -783,7 +839,10 @@ export function ImagePicker({
               disabled={busy}
               aria-busy={saving || undefined}
               aria-describedby={describedBy}
-              onClick={() => input.current?.click()}
+              onClick={() => {
+                startShape.current = 'wide';
+                input.current?.click();
+              }}
             >
               {!hasImage && (
                 <svg

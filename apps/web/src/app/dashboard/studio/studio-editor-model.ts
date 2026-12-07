@@ -15,6 +15,7 @@ import {
   withoutTemplateFields,
   type StudioCheckResult,
   type StudioDocument,
+  type StudioDraftCover,
   type StudioFix,
   type StudioIssue,
   type StudioRuleId,
@@ -172,14 +173,17 @@ export function publishFailureWords(
 }
 
 /**
- * Whether "Discard changes" has anything to throw away (§12.3): the draft differs from the
- * published page, or, before any publish, from Classic with no blocks (what a discard leaves).
- * `published` as `saveWords` takes it.
+ * Whether "Discard changes" has anything to throw away (§12.3): a cover photo chosen in Studio
+ * (spec 2026-12-07-studio-cover-upload §4.3), or the draft differs from the published page, or,
+ * before any publish, from Classic with no blocks (what a discard leaves). `published` as
+ * `saveWords` takes it.
  */
 export function hasChangesToDiscard(
   draft: StudioDocument,
   published: boolean | 'same',
+  draftCover: StudioDraftCover = null,
 ): boolean {
+  if (draftCover) return true;
   if (published === 'same') return false;
   if (published) return true;
   return JSON.stringify(draft) !== JSON.stringify(defaultStudioDocument());
@@ -247,6 +251,17 @@ export function studioEntry(answer: {
   access?: 'edit';
 }): 'edit' | null {
   return answer.status === 200 && answer.access === 'edit' ? 'edit' : null;
+}
+
+/** The Settings cover card's note while Page Studio holds a cover photo not yet published. */
+export const STUDIO_COVER_WAITING =
+  'You have a new cover waiting in Page Studio. It goes live when you publish there.';
+
+/** Whether `GET /v1/me/studio` reported a draft cover (`draftCover` not null). */
+export function studioCoverWaiting(
+  answer: { status: number; access?: 'edit'; draftCover?: boolean } | null,
+): boolean {
+  return answer?.draftCover === true;
 }
 
 /**
@@ -333,4 +348,32 @@ export function lapseBanner(
       ? `${STUDIO_STYLES[shown].name} without Pro extras`
       : STUDIO_STYLES[shown].name;
   return `Your Pro has ended. Your page shows ${what} until Pro is back. Your design is kept.`;
+}
+
+/**
+ * Whether a Studio answer holds a new cover photo waiting for Publish: a draft 'replace' only. The
+ * Settings note says "a new cover", so a pending removal has none (final review M-c, ruling 7 Dec
+ * 2026: no removal words without the owner). `draftCover` absent from an older API: none.
+ */
+export const newCoverWaiting = (studio: {
+  draftCover?: { action?: string } | null;
+}): boolean => studio.draftCover?.action === 'replace';
+
+/**
+ * The bar's Publish and Discard (final review I2). While a cover write is on its way both are
+ * off (aria-disabled, focus kept) and a press does nothing: publishing or discarding then would
+ * race the write. Otherwise as before: issues leave Publish focusable and opening their list, and
+ * read-only it never opens (the banner says why).
+ */
+export function barHolds(state: {
+  issues: number;
+  readOnly: boolean;
+  canDiscard: boolean;
+  coverBusy: boolean;
+}): { publishOff: boolean; publishOpens: boolean; discardOff: boolean } {
+  return {
+    publishOff: state.issues > 0 || state.readOnly || state.coverBusy,
+    publishOpens: !state.readOnly && !state.coverBusy,
+    discardOff: !state.canDiscard || state.coverBusy,
+  };
 }

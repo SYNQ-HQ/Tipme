@@ -17,6 +17,8 @@ import {
   linkRowWords,
   parseVideoLink,
   studioSlotWidth,
+  type CoverRenditionWidth,
+  type CoverTallWidth,
   type LinkLabelId,
   type PublicProfile,
   type PublicStudio,
@@ -31,6 +33,7 @@ import { Wordmark } from '@/components/brand';
 import { LinkBadge } from '@/components/profile/link-badge';
 import { Money } from '@/components/money';
 import { API_ORIGIN } from '@/lib/avatar-source';
+import { isOwnCoverPath, ownCoverFile } from '@/lib/own-cover';
 import { RowGlyph } from './row-glyphs';
 import { needsInter } from './style-fonts';
 import { POWERED_BY } from './style-words';
@@ -126,18 +129,28 @@ function coverPhoto(
   if (cover?.kind !== 'photo') return null;
   // An uploaded cover (the API's, or the lab's stand-in): one 2240 × 600 file, and its renditions
   // when the API lists them; without them, the one file, as before.
-  const api = API_COVER.test(cover.path);
+  // The owner's own files (the editor preview's, spec 2026-12-07-studio-cover-upload §4.4): a
+  // Studio draft cover's band and renditions, or the live band alone from /v1/me/cover.
+  const own = isOwnCoverPath(cover.path);
+  const api = own || API_COVER.test(cover.path);
   if (api || LAB_UPLOAD.test(cover.path)) {
     const at = (path: string) => (api ? `${API_ORIGIN}${path}` : path);
-    const widths = cover.widths ?? [];
+    const wide = (w: CoverRenditionWidth) =>
+      own
+        ? ownCoverFile(cover.path, 'wide', w)
+        : coverRenditionPath(cover.path, w);
+    const tallFile = (w: CoverTallWidth) =>
+      own ? ownCoverFile(cover.path, 'tall', w) : coverTallPath(cover.path, w);
+    // An own live band has no renditions (`ownCoverFile` is null): the one file.
+    const widths = (cover.widths ?? []).filter((w) => wide(w) !== null);
     if (widths.length === 0) return { src: at(cover.path) };
     const narrow = widths.filter((w) => w <= 1080).at(-1) ?? widths[0]!;
     const box = STYLE_COVER[style]?.tall;
-    const tall = cover.tall ?? [];
+    const tall = (cover.tall ?? []).filter((w) => tallFile(w) !== null);
     return {
-      src: at(coverRenditionPath(cover.path, narrow)),
+      src: at(wide(narrow)!),
       srcSet: [
-        ...widths.map((w) => `${at(coverRenditionPath(cover.path, w))} ${w}w`),
+        ...widths.map((w) => `${at(wide(w)!)} ${w}w`),
         `${at(cover.path)} ${COVER_SIZE.width}w`,
       ].join(', '),
       // Drawn at the band's own shape: a tall crop shows it far wider than the screen.
@@ -147,9 +160,7 @@ function coverPhoto(
             tall: {
               media: `(max-width: ${Math.floor(box * 0.8)}px)`,
               sizes: `${Math.ceil(box * 0.8)}px`,
-              srcSet: tall
-                .map((w) => `${at(coverTallPath(cover.path, w))} ${w}w`)
-                .join(', '),
+              srcSet: tall.map((w) => `${at(tallFile(w)!)} ${w}w`).join(', '),
             },
           }
         : {}),

@@ -1,5 +1,5 @@
 import type { OpsPageImage } from '@tipme/contracts';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import type { Database } from '../client.js';
 import { newId } from './ids.js';
 import type { PhotoStore } from '../photo-store.js';
@@ -97,7 +97,9 @@ export function staffRemovePageImage(
       await tx
         .update(profiles)
         .set(
-          input.image === 'cover' ? { coverPath: null } : { avatarPath: null },
+          input.image === 'cover'
+            ? { coverPath: null, coverChangedAt: sql`clock_timestamp()` }
+            : { avatarPath: null },
         )
         .where(eq(profiles.id, input.profileId));
       await recordAudit(tx, {
