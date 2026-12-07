@@ -1,4 +1,8 @@
-import type { StudioDraftCover } from '@tipme/contracts';
+import {
+  COVER_RENDITION_WIDTHS,
+  COVER_TALL_WIDTHS,
+  type StudioDraftCover,
+} from '@tipme/contracts';
 import { and, asc, eq, isNotNull, ne, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { Database, Tx } from '../client.js';
@@ -314,7 +318,7 @@ export async function writeLiveCover(
     .update(profiles)
     .set({
       coverPath: coverPathOf(profileId, version),
-      coverChangedAt: sql`now()`,
+      coverChangedAt: sql`clock_timestamp()`,
     })
     .where(eq(profiles.id, profileId));
   return previous;
@@ -336,7 +340,7 @@ export async function clearLiveCover(
   if (rows.length)
     await tx
       .update(profiles)
-      .set({ coverPath: null, coverChangedAt: sql`now()` })
+      .set({ coverPath: null, coverChangedAt: sql`clock_timestamp()` })
       .where(eq(profiles.id, profileId));
   return {
     keys: [...rows.flatMap((r) => (r.objectKey ? [r.objectKey] : [])), ...keys],
@@ -377,11 +381,27 @@ export async function draftCoverOf(
   if (!row) return null;
   const createdAt = row.createdAt.toISOString();
   if (row.action === 'remove') return { action: 'remove', createdAt };
+  const stored = await db
+    .select({
+      shape: studioDraftCoverRenditions.shape,
+      width: studioDraftCoverRenditions.width,
+    })
+    .from(studioDraftCoverRenditions)
+    .where(
+      and(
+        eq(studioDraftCoverRenditions.profileId, profileId),
+        eq(studioDraftCoverRenditions.version, row.version!),
+      ),
+    );
+  const has = (shape: string, width: number) =>
+    stored.some((r) => r.shape === shape && r.width === width);
   return {
     action: 'replace',
     version: row.version!,
     phoneFramed: row.phoneFramed,
     createdAt,
+    widths: COVER_RENDITION_WIDTHS.filter((w) => has('wide', w)),
+    tallWidths: COVER_TALL_WIDTHS.filter((w) => has('tall', w)),
   };
 }
 

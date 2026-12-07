@@ -17,13 +17,16 @@ import {
   publishStudio,
   removeCover,
   setCover,
-  setStudioDraftCover,
+  setStudioDraftCover as setStudioDraftCoverOfPage,
   staffRemovePageImage,
   startAccountReset,
 } from '../../dist/index.js';
 import { ADA, useDatabase } from './helpers.mjs';
 
 const sealing = mailSealing(Buffer.alloc(32, 7));
+/** The upload's MyStudio; the page id it also returns is for the API's logs (checked below). */
+const setStudioDraftCover = async (...args) =>
+  (await setStudioDraftCoverOfPage(...args)).studio;
 
 // A cover chosen in Page Studio is a draft (spec 2026-12-07-studio-cover-upload §4.1, §4.3): the
 // live cover stays until Publish swaps it on, Discard throws it away, and nothing public can reach
@@ -606,7 +609,7 @@ test('a Settings upload while a draft exists keeps the draft and its files', asy
   assert.deepEqual(await publicCover(db, rows, store), webp('new band'));
 });
 
-// Task 3's "Your live cover changed in Settings after you chose this one" compares these two.
+// Task 3's "Your live cover changed after you chose this one" compares these two.
 test('the draft cover and the live cover say when they were chosen', async (t) => {
   const { db, rows, userId } = await fresh(t);
   const store = memoryStore();
@@ -630,15 +633,6 @@ test('the draft cover and the live cover say when they were chosen', async (t) =
   const set = (await getMyStudio(db, userId)).liveCoverChangedAt;
   assert.equal(typeof set, 'string');
   assert.equal(set, await changedAt());
-  assert.equal(
-    set,
-    (
-      await rows(
-        'SELECT created_at FROM profile_covers WHERE profile_id = $1',
-        [ADA],
-      )
-    )[0].created_at.toISOString(),
-  );
 
   await tick();
   const chosen = await setStudioDraftCover(db, userId, draft('new'), store);
@@ -689,4 +683,119 @@ test('the draft cover and the live cover say when they were chosen', async (t) =
   const result = await publishStudio(db, userId, { rev: marked.rev }, store);
   assert.equal(result.published, true, JSON.stringify(result.issues));
   assert.ok(result.studio.liveCoverChangedAt > before);
+});
+
+// Fix round 1: the editor asks only for the draft's files that exist (a cut that timed out under
+// load stores the band alone, or the tall crops without the wide copies).
+test('the draft cover lists the renditions it has', async (t) => {
+  const { db, userId } = await fresh(t);
+  const store = memoryStore();
+  const stored = await setStudioDraftCoverOfPage(
+    db,
+    userId,
+    draft('full'),
+    store,
+  );
+  assert.equal(stored.profileId, ADA);
+  assert.equal('profileId' in stored.studio, false);
+  const full = stored.studio;
+  assert.deepEqual(full.draftCover.widths, [640, 1080, 1600]);
+  assert.deepEqual(full.draftCover.tallWidths, [480, 720, 960]);
+
+  const bare = await setStudioDraftCover(
+    db,
+    userId,
+    { band: webp('bare band'), renditions: [], phoneFramed: false },
+    store,
+  );
+  assert.deepEqual(bare.draftCover.widths, []);
+  assert.deepEqual(bare.draftCover.tallWidths, []);
+  assert.deepEqual(
+    await myStudioDraftCoverFile(
+      db,
+      userId,
+      { version: bare.draftCover.version, file: 'band' },
+      store,
+    ),
+    { bytes: webp('bare band'), type: 'image/webp' },
+  );
+
+  const tallOnly = await setStudioDraftCover(
+    db,
+    userId,
+    {
+      band: webp('tall band'),
+      renditions: renditionsOf('t').filter((r) => r.shape === 'tall'),
+      phoneFramed: true,
+    },
+    store,
+  );
+  assert.deepEqual(tallOnly.draftCover.widths, []);
+  assert.deepEqual(tallOnly.draftCover.tallWidths, [480, 720, 960]);
+  assert.deepEqual(
+    (await getMyStudio(db, userId)).draftCover,
+    tallOnly.draftCover,
+  );
+});
+
+// Fix round 1: the times are taken when the write runs under the page's lock, not when its
+// transaction began, so a write that waited on the lock is never dated before the one it waited on.
+test('a cover write that waited on the page lock is dated after the lock was released', async (t) => {
+  const { db, pool, rows, userId } = await fresh(t);
+  const store = memoryStore();
+  /** Runs `write` while the page is locked, and returns the moment the lock was released. */
+  async function afterLock(write) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT 1 FROM profiles WHERE id = $1 FOR UPDATE', [
+        ADA,
+      ]);
+      const pending = write();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      const [{ at }] = (await client.query('SELECT clock_timestamp() AS at'))
+        .rows;
+      await client.query('COMMIT');
+      await pending;
+      return at.toISOString();
+    } finally {
+      client.release();
+    }
+  }
+  const changedAt = async () =>
+    (
+      await rows('SELECT cover_changed_at FROM profiles WHERE id = $1', [ADA])
+    )[0].cover_changed_at.toISOString();
+  const draftAt = async () =>
+    (
+      await rows(
+        'SELECT created_at FROM studio_draft_covers WHERE profile_id = $1',
+        [ADA],
+      )
+    )[0].created_at.toISOString();
+
+  let released = await afterLock(() =>
+    setCover(db, userId, webp('live'), store, renditionsOf('live')),
+  );
+  assert.ok((await changedAt()) >= released, 'Settings upload');
+  released = await afterLock(() =>
+    setStudioDraftCover(db, userId, draft('new'), store),
+  );
+  assert.ok((await draftAt()) >= released, 'Studio upload');
+  released = await afterLock(() => markStudioCoverRemoval(db, userId, store));
+  assert.ok((await draftAt()) >= released, 'Studio removal');
+  released = await afterLock(() => removeCover(db, userId, store));
+  assert.ok((await changedAt()) >= released, 'Settings removal');
+  await setCover(db, userId, webp('again'), store, renditionsOf('again'));
+  released = await afterLock(() =>
+    staffRemovePageImage(db, {
+      profileId: ADA,
+      staffUserId: '00000000-0000-7000-8000-000000007c11',
+      image: 'cover',
+      reason: 'test',
+      sealing,
+      store,
+    }),
+  );
+  assert.ok((await changedAt()) >= released, 'staff removal');
 });

@@ -3,7 +3,12 @@
  * named. The routes answer 404 while Page Studio is switched off.
  */
 import { z } from 'zod';
-import { COVER_RENDITION_WIDTHS, COVER_TALL_WIDTHS } from './covers.js';
+import {
+  COVER_RENDITION_WIDTHS,
+  COVER_TALL_WIDTHS,
+  type CoverRenditionWidth,
+  type CoverTallWidth,
+} from './covers.js';
 import type { StudioCheckContext, StudioCheckResult } from './studio-check.js';
 import {
   studioDocumentSchema,
@@ -79,13 +84,20 @@ export interface MyStudio {
   liveCoverChangedAt: string | null;
 }
 
-/** `MyStudio.draftCover`. `createdAt` (ISO) is when the person chose it. */
+/**
+ * `MyStudio.draftCover`. `createdAt` (ISO) is when the person chose it. A new photo lists the
+ * renditions it has, narrowest first, as the live cover does (`ResolvedCover`): `wide-<w>` for each
+ * of `widths` and `tall-<w>` for each of `tallWidths`. A cut that failed under load stores fewer,
+ * or none (the band alone), and the editor asks only for what is listed.
+ */
 export type StudioDraftCover =
   | {
       action: 'replace';
       version: number;
       phoneFramed: boolean;
       createdAt: string;
+      widths: CoverRenditionWidth[];
+      tallWidths: CoverTallWidth[];
     }
   | { action: 'remove'; createdAt: string }
   | null;

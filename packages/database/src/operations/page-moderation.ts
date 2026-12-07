@@ -98,7 +98,7 @@ export function staffRemovePageImage(
         .update(profiles)
         .set(
           input.image === 'cover'
-            ? { coverPath: null, coverChangedAt: sql`now()` }
+            ? { coverPath: null, coverChangedAt: sql`clock_timestamp()` }
             : { avatarPath: null },
         )
         .where(eq(profiles.id, input.profileId));

@@ -3,7 +3,7 @@ import {
   studioCoverFileName,
   type MyStudio,
 } from '@tipme/contracts';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import type { PhotoStore } from '../photo-store.js';
 import {
@@ -44,7 +44,8 @@ async function ensureStudioRow(tx: Tx, profileId: string) {
 /**
  * Makes an already re-encoded cover (the band and its renditions, as `setCover` takes them) the
  * page's draft cover: `replace`, at a new version, framed or not. The previous draft's files go
- * after the commit. The live cover is untouched.
+ * after the commit. The live cover is untouched. Also returns the page's id, for the caller's
+ * logs only: it is not part of `MyStudio` and never goes to the client.
  */
 export function setStudioDraftCover(
   db: Database,
@@ -55,7 +56,7 @@ export function setStudioDraftCover(
     phoneFramed: boolean;
   },
   store?: PhotoStore,
-): Promise<MyStudio> {
+): Promise<{ studio: MyStudio; profileId: string }> {
   return guarded(async () => {
     const profileId = await myPageId(db, userId);
     // Uploaded first: if this fails, nothing in the database changed.
@@ -81,6 +82,9 @@ export function setStudioDraftCover(
           bytes: files.cover.bytes,
           objectKey: files.cover.objectKey,
           phoneFramed: input.phoneFramed,
+          // The moment of the write under the lock, not the transaction's start: a Settings
+          // upload that waited on this one is dated after it (`MyStudio.liveCoverChangedAt`).
+          createdAt: sql`clock_timestamp()`,
         });
         if (files.renditions.length)
           await tx.insert(studioDraftCoverRenditions).values(
@@ -99,7 +103,7 @@ export function setStudioDraftCover(
       throw error;
     }
     await removeObjects(store, previous);
-    return getMyStudio(db, userId);
+    return { studio: await getMyStudio(db, userId), profileId };
   });
 }
 
@@ -123,9 +127,11 @@ export function markStudioCoverRemoval(
         .where(eq(profileCovers.profileId, profileId));
       if (live) {
         await ensureStudioRow(tx, profileId);
-        await tx
-          .insert(studioDraftCovers)
-          .values({ profileId, action: 'remove' });
+        await tx.insert(studioDraftCovers).values({
+          profileId,
+          action: 'remove',
+          createdAt: sql`clock_timestamp()`,
+        });
       }
       return dropped;
     });
