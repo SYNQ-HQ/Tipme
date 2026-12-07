@@ -850,6 +850,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
                       handleRef: coverPickerRef,
                       onBusy: setCoverPickerBusy,
                     }}
+                    onCoverPhoto={() => openCoverPicker()}
                     {...(wide
                       ? {}
                       : {

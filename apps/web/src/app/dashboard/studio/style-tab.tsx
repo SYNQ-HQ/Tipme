@@ -40,9 +40,6 @@ export interface Starter {
   onDismiss(): void;
 }
 
-/** Where the cover photo was set before Studio could upload it (owner's 5 Dec link, below). */
-const COVER_SETTING = '/dashboard/settings#cover';
-
 const MODES: readonly StudioMode[] = ['light', 'dark', 'auto'];
 
 /**
@@ -69,6 +66,7 @@ export function StyleTab({
   starter,
   templates,
   cover,
+  onCoverPhoto,
 }: {
   draft: StudioDocument;
   plan: 'free' | 'pro';
@@ -99,6 +97,12 @@ export function StyleTab({
    * draft and its writes. Without it the Cover section is the choice alone.
    */
   cover?: CoverPickerProps;
+  /**
+   * "Change your cover photo", at the top of the tab: the editor's way to the cover picker (the
+   * Check's "Show me" path), which selects Your cover, scrolls to the picker and opens its file
+   * chooser inside the same press. Without it there is no such button.
+   */
+  onCoverPhoto?(): void;
 }) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -116,12 +120,24 @@ export function StyleTab({
   return (
     <div ref={root} className="pst-style" onClickCapture={guard.onClickCapture}>
       {preview}
-      {/* The way to the cover photo, at the top of the tab (owner, 5 Dec 2026): the Cover section
-          is far down, below the templates. Shown on Free and Pro, read-only too: it changes nothing
-          here. */}
-      <p className="pst-note">
-        <Link href={COVER_SETTING}>Change your cover photo in Settings</Link>
-      </p>
+      {/* The way to the cover photo, at the top of the tab (owner, 5 Dec 2026: the Cover section is
+          far down, below the templates). It points inward now (final review I1, 7 Dec): the
+          picker here, not Settings. Free and Pro alike (photo covers are free); not read-only,
+          where the picker can't be reached; aria-disabled while a cover write is on its way. */}
+      {onCoverPhoto && !readOnly && (
+        <p className="pst-note">
+          <button
+            type="button"
+            className="pst-note__action"
+            aria-disabled={cover?.busy || undefined}
+            onClick={() => {
+              if (!cover?.busy) onCoverPhoto();
+            }}
+          >
+            Change your cover photo
+          </button>
+        </p>
+      )}
       {templates}
       <section className="pst-section" aria-labelledby={cardsId}>
         <div className="pst-section__head">

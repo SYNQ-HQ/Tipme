@@ -475,6 +475,7 @@ function render({
   framing = null,
   coverProps = cover(),
   check,
+  extra = {},
 } = {}) {
   return renderToStaticMarkup(
     createElement(StyleTab, {
@@ -492,6 +493,7 @@ function render({
       onCoverChoice() {},
       coverFraming: framing,
       cover: coverProps,
+      ...extra,
     }),
   );
 }
@@ -935,4 +937,57 @@ test('only the newest cover answer is taken: an older one arriving late is ignor
   wire.calls[3].resolve(studio({ draftCover: null }));
   await later;
   assert.deepEqual(adopted, [REPLACE, REMOVE, null]);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Final review I1 (ruling 7 Dec): the owner's 5 Dec link at the top of the Style tab stays, but
+// points inward: "Change your cover photo" opens the picker here, not Settings.
+
+const TOP = 'Change your cover photo';
+const withTop = (more = {}) => ({
+  templates: createElement('section', { 'data-templates': '' }),
+  onCoverPhoto() {},
+  readOnly: false,
+  ...more,
+});
+
+test('the Style tab opens with "Change your cover photo", a button above the templates and the styles, on Free and Pro', () => {
+  for (const plan of ['free', 'pro']) {
+    const html = render({ extra: withTop({ plan }) });
+    const at = html.indexOf(`>${TOP}</button>`);
+    assert.ok(at > 0, `${plan}: the button`);
+    assert.match(
+      html,
+      new RegExp(`<button type="button"[^>]*>${TOP}</button>`),
+      plan,
+    );
+    assert.ok(at < html.indexOf('data-templates'), `${plan}: above templates`);
+    assert.ok(at < html.indexOf('>Style</h2>'), `${plan}: above Style`);
+    assert.doesNotMatch(html, /dashboard\/settings/, plan);
+    assert.doesNotMatch(html, /in Settings/, plan);
+    assert.doesNotMatch(
+      html.slice(0, at),
+      /aria-disabled/,
+      `${plan}: on while no cover write`,
+    );
+  }
+});
+
+test('"Change your cover photo" is hidden read-only, and off while a cover write is on its way', () => {
+  assert.doesNotMatch(
+    render({ extra: withTop({ readOnly: true }) }),
+    new RegExp(TOP),
+  );
+  assert.match(
+    render({
+      coverProps: cover({ busy: true }),
+      extra: withTop(),
+    }),
+    new RegExp(`<button[^>]*aria-disabled="true"[^>]*>${TOP}</button>`),
+  );
+  // Without the editor's way to the picker, nothing (the tab alone can't open it).
+  assert.doesNotMatch(
+    render({ extra: withTop({ onCoverPhoto: undefined }) }),
+    new RegExp(TOP),
+  );
 });

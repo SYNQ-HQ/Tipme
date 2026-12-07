@@ -403,27 +403,28 @@ test('the Cover control shows Your cover and Plain only for Signboard and Sprint
 });
 
 // The owner (5 Dec 2026) couldn't find where the cover photo is set: the Cover section is far down
-// the Style tab. A link to the setting now heads the tab, above "Start from a template", on Free
-// and Pro.
-test('the Style tab opens with "Change your cover photo in Settings", above the templates, on Free and Pro', async ({
+// the Style tab. A way to it heads the tab, above "Start from a template", on Free and Pro. Since
+// the cover is uploaded in Studio (final review I1, 7 Dec), it points inward: it selects Your
+// cover and opens the picker's file chooser in the same press. No link to Settings remains.
+test('the Style tab opens with "Change your cover photo", above the templates, on Free and Pro, and it opens the cover picker', async ({
   page,
 }, testInfo) => {
   const who = await signUpRecipient(page, testInfo, { live: false });
   for (const plan of ['free', 'pro'] as const) {
     await setPlan(who.handle, plan);
     await openEditor(page);
-    const link = page.getByRole('link', {
-      name: 'Change your cover photo in Settings',
+    const panel = page.getByRole('tabpanel');
+    const control = panel.getByRole('button', {
+      name: 'Change your cover photo',
       exact: true,
     });
-    await expect(link, plan).toBeVisible();
-    await expect(link, plan).toHaveAttribute(
-      'href',
-      '/dashboard/settings#cover',
+    await expect(control, plan).toBeVisible();
+    await expect(panel.locator('a[href^="/dashboard/settings"]')).toHaveCount(
+      0,
     );
     // Before the templates (when shown) and the style cards, in reading order.
     const before = (other: string) =>
-      link.evaluate((el, name) => {
+      control.evaluate((el, name) => {
         const group = [
           ...document.querySelectorAll('[role="radiogroup"]'),
         ].find((g) => {
@@ -439,12 +440,29 @@ test('the Style tab opens with "Change your cover photo in Settings", above the 
         );
       }, other);
     expect(await before('Style'), `${plan}: above Style`).toBe(true);
-    // Pro always shows the templates; on Free, wherever they show, the link is above them.
+    // Pro always shows the templates; on Free, wherever they show, the control is above them.
     const aboveTemplates = await before('Start from a template');
     if (plan === 'pro')
       expect(aboveTemplates, `${plan}: above templates`).toBe(true);
     else expect(aboveTemplates, `${plan}: above templates`).not.toBe(false);
     await expectAccessible(page);
+
+    // On another cover, the press selects Your cover and opens the chooser at once.
+    await card(page, 'Clear').click();
+    await choice(page, 'Cover', 'Gradient').click();
+    await savedSoon(page, (d) => d.cover).toBe('gradient');
+    const chooser = page.waitForEvent('filechooser');
+    await control.click();
+    await chooser;
+    await expect(choice(page, 'Cover', 'Your cover'), plan).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await expect(
+      panel.getByRole('button', { name: 'Upload a cover' }),
+      plan,
+    ).toBeFocused();
+    await savedSoon(page, (d) => d.cover).toBe('yours');
   }
 });
 
