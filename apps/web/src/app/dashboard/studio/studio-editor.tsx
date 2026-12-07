@@ -16,6 +16,7 @@ import {
   accentValues,
   resolveStudio,
   visibleLinks,
+  type MyProfile,
   type MyStudio,
   type SocialLink,
   type StudioIssue,
@@ -208,7 +209,7 @@ const NO_LINKS: readonly SocialLink[] = [];
 
 function StudioEditor({ initial }: { initial: MyStudio }) {
   const id = useId();
-  const { profile } = useRecipient();
+  const { profile, setProfile } = useRecipient();
   const studio = useStudioDraft(initial, profile.links ?? NO_LINKS);
   useLiveEvents(PROFILE_CHANGED, studio.refreshCover);
   const wide = useMedia('(min-width: 1024px)');
@@ -430,8 +431,15 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
     const outcome = await studio.publish();
     // Published: the status line says so. Refused: the server's issues are now the check, and
     // the same dialog lists them. Failed: said in the dialog, which stays.
-    if (outcome === 'published') closeGate();
-    else
+    if (outcome === 'published') {
+      closeGate();
+      // The live cover may be the draft's now: the cover picker reads it from the profile, which
+      // otherwise waits for the live update (one that never arrives leaves "Remove photo" and
+      // "Keep my live cover" missing until a reload).
+      void apiFetch<MyProfile>('/v1/me/profile').then((read) => {
+        if (read.ok) setProfile(read.data);
+      });
+    } else
       setGate({
         busy: false,
         failure: 'failed' in outcome ? outcome.failed : null,

@@ -317,3 +317,24 @@ test('"Keep my live cover" drops the draft and leaves the live cover', async ({
     /studio-cover/,
   );
 });
+
+test('after Publish the picker knows the live photo without waiting for a live update', async ({
+  page,
+}, testInfo) => {
+  // No live updates: the editor itself must refresh what it knows of the live cover on Publish.
+  await page.route('**/v1/me/events', (route) =>
+    route.fulfill({ status: 204, body: '' }),
+  );
+  await stagePage(page, testInfo);
+  await openEditor(page);
+  await uploadInStudio(page, await picture());
+  await publishNow(page, 'New cover photo');
+  // A second photo is a draft over a live one: both buttons that need a live photo show.
+  await uploadInStudio(page, await picture(210));
+  await expect(
+    page.getByRole('button', { name: 'Keep my live cover' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Remove photo' }),
+  ).toBeVisible();
+});
