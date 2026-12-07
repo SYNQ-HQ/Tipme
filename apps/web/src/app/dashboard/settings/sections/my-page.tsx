@@ -25,7 +25,7 @@ import {
 import { shrinkPhoto } from '@/lib/shrink-photo';
 import { useSiteHost } from '@/lib/site-host';
 import {
-  hasDraftCover,
+  newCoverWaiting,
   offersPhoneFrame,
   studioCoverWaiting,
   studioEntry,
@@ -97,7 +97,7 @@ export function PageState() {
 
 /**
  * The answer to `GET /v1/me/studio` (404 while the `page_studio` switch is off), or null until it
- * comes. `draftCover`: Studio holds a cover photo not yet published.
+ * comes. `draftCover`: Studio holds a new cover photo not yet published (a removal is not one).
  */
 type StudioAnswer = {
   status: number;
@@ -126,7 +126,7 @@ function useStudioAnswer(): StudioAnswer {
             ? {
                 status: result.status,
                 access: result.data.access,
-                draftCover: hasDraftCover(result.data),
+                draftCover: newCoverWaiting(result.data),
               }
             : { status: result.status },
         );

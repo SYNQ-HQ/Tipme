@@ -25,7 +25,7 @@ import {
 import {
   STUDIO_COVER_WAITING,
   hasChangesToDiscard,
-  hasDraftCover,
+  newCoverWaiting,
   studioCoverWaiting,
 } from '../src/app/dashboard/studio/studio-editor-model.ts';
 import {
@@ -749,9 +749,11 @@ test('the cover picker’s writes run one at a time: a second waits for nothing,
   assert.equal(await run(async () => 'again', 'refused'), 'again');
 });
 
-test('Settings reads a draft cover as waiting only when one is there (an older API sends none)', () => {
-  assert.equal(hasDraftCover({ draftCover: REPLACE }), true);
-  assert.equal(hasDraftCover({ draftCover: REMOVE }), true);
-  assert.equal(hasDraftCover({ draftCover: null }), false);
-  assert.equal(hasDraftCover({}), false);
+// Final review M-c (ruling 7 Dec): the note's words say "a new cover", so a pending removal has
+// none (no removal copy without the owner).
+test('Settings reads a new cover as waiting only for a draft photo, never a pending removal (an older API sends none)', () => {
+  assert.equal(newCoverWaiting({ draftCover: REPLACE }), true);
+  assert.equal(newCoverWaiting({ draftCover: REMOVE }), false);
+  assert.equal(newCoverWaiting({ draftCover: null }), false);
+  assert.equal(newCoverWaiting({}), false);
 });

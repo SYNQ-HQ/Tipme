@@ -350,6 +350,11 @@ export function lapseBanner(
   return `Your Pro has ended. Your page shows ${what} until Pro is back. Your design is kept.`;
 }
 
-/** Whether a Studio answer holds a draft cover (`draftCover` absent from an older API: none). */
-export const hasDraftCover = (studio: { draftCover?: unknown }): boolean =>
-  studio.draftCover != null;
+/**
+ * Whether a Studio answer holds a new cover photo waiting for Publish: a draft 'replace' only. The
+ * Settings note says "a new cover", so a pending removal has none (final review M-c, ruling 7 Dec
+ * 2026: no removal words without the owner). `draftCover` absent from an older API: none.
+ */
+export const newCoverWaiting = (studio: {
+  draftCover?: { action?: string } | null;
+}): boolean => studio.draftCover?.action === 'replace';
