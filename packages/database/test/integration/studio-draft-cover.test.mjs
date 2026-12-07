@@ -467,7 +467,10 @@ test('a failed swap rolls publish back', async (t) => {
       FOR EACH ROW EXECUTE FUNCTION test_refuse_cover();
   `);
   try {
-    await assert.rejects(publishStudio(db, userId, { rev: studio.rev }, store));
+    await assert.rejects(
+      publishStudio(db, userId, { rev: studio.rev }, store),
+      /cover write refused/,
+    );
   } finally {
     await pool.query(`
       DROP TRIGGER test_refuse_cover ON profile_covers;
