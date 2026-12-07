@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
+import { Readable } from 'node:stream';
 import { after, before, test } from 'node:test';
 import { startTelemetry } from '../../packages/observability/dist/index.js';
 import { InMemorySpanExporter } from '../../packages/observability/dist/testing.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
+import { framedCoverOf } from '../../apps/api/dist/profiles/cover-renditions.js';
+import { StudioController } from '../../apps/api/dist/studio/studio.controller.js';
 import {
   WEB,
   browserHeaders,
@@ -137,6 +140,21 @@ const publicCoverBytes = async (handle) => {
   assert.equal(response.status, 200);
   return Buffer.from(await response.arrayBuffer());
 };
+/** The live cover's file of the same name as a draft file (`band`, `wide-640`, `tall-480`). */
+const liveFile = async (handle, file) => {
+  const { cover } = await publicPage(handle);
+  const [shape, width] = file.split('-');
+  const path =
+    file === 'band'
+      ? cover.path
+      : cover.path.replace(
+          /\.webp$/,
+          shape === 'tall' ? `-tall-${width}.webp` : `-${width}.webp`,
+        );
+  const response = await fetch(`${stack.api}${path}`);
+  assert.equal(response.status, 200, path);
+  return Buffer.from(await response.arrayBuffer());
+};
 const myStudio = async (cookie) =>
   (await json(await send(cookie, 'GET', '/v1/me/studio'))).body.data;
 
@@ -148,6 +166,8 @@ test('an upload in Studio is a draft only its owner sees; the live cover stays',
   const { status, body } = await json(
     await studioUpload(cookie, await picture(200)),
   );
+  assert.deepEqual(body.data.draftCover.widths, [640, 1080, 1600]);
+  assert.deepEqual(body.data.draftCover.tallWidths, [480]);
 
   assert.equal(status, 200, JSON.stringify(body));
   assert.deepEqual(body.meta, { framed: false });
@@ -172,7 +192,7 @@ test('an upload in Studio is a draft only its owner sees; the live cover stays',
     assert.equal(meta.format, 'webp');
     if (file === 'band')
       assert.deepEqual([meta.width, meta.height], [2240, 600]);
-    assert.notDeepEqual(bytes, live);
+    assert.notDeepEqual(bytes, await liveFile(handle, file), file);
   }
 });
 
@@ -458,4 +478,101 @@ test('the 21st cover upload in an hour, across Settings and Studio, is refused',
   const refused = await studio();
   assert.equal(refused.status, 429);
   assert.equal((await settingsUpload(cookie, small, limited.api)).status, 429);
+});
+
+// Fix round 1: a cut that fails under load stores what it has, the draft says which files exist,
+// and the fallback is logged as Settings logs it, with the page id only.
+async function userAndPage(handle) {
+  const { rows } = await database.pool.query(
+    'SELECT id, user_id FROM profiles WHERE handle_lower = $1',
+    [handle],
+  );
+  return { profileId: rows[0].id, userId: rows[0].user_id };
+}
+function controllerWith(warnings, { renditionsOf, framingOf } = {}) {
+  return new StudioController(
+    { db: database.db },
+    {},
+    { revalidate: () => assert.fail('a draft write never revalidates') },
+    null,
+    null,
+    async () => assert.fail('a draft write never announces a change'),
+    renditionsOf,
+    framingOf,
+    { warn: (entry) => warnings.push(entry), info() {}, error() {} },
+  );
+}
+const asRequest = (body, query = {}) =>
+  Object.assign(Readable.from([body]), {
+    headers: {
+      'content-type': 'image/jpeg',
+      'content-length': String(body.length),
+    },
+    query,
+  });
+const timedOut = async () => {
+  throw Object.assign(new Error('Processing timeout'), { code: 'ETIMEDOUT' });
+};
+const FRAMES = {
+  frames: '1',
+  wide: '0,0.3214,1,0.3571',
+  tall: '0.2,0,0.6,1',
+};
+
+test('a cut whose copies time out stores the band alone, says so, and warns', async () => {
+  const { cookie, handle } = await livePage();
+  const { profileId, userId } = await userAndPage(handle);
+  const warnings = [];
+  const { data, meta } = await controllerWith(warnings, {
+    renditionsOf: timedOut,
+  }).uploadCover({ userId }, asRequest(await picture()));
+  assert.deepEqual(meta, { framed: false });
+  assert.deepEqual(data.draftCover.widths, []);
+  assert.deepEqual(data.draftCover.tallWidths, []);
+  assert.deepEqual(warnings, [
+    { event: 'cover.renditions_failed', profileId, source: 'studio' },
+  ]);
+  const { version } = data.draftCover;
+  assert.equal((await draftFile(cookie, version, 'band')).status, 200);
+  assert.equal((await draftFile(cookie, version, 'wide-640')).status, 404);
+});
+
+test('a framed cut whose wide copies time out keeps the tall crops and warns', async () => {
+  const { handle } = await livePage();
+  const { profileId, userId } = await userAndPage(handle);
+  const warnings = [];
+  const { data, meta } = await controllerWith(warnings, {
+    renditionsOf: timedOut,
+  }).uploadCover({ userId }, asRequest(await picture(), FRAMES));
+  assert.deepEqual(meta, { framed: true });
+  assert.deepEqual(data.draftCover.widths, []);
+  assert.deepEqual(data.draftCover.tallWidths, [480, 720, 960]);
+  assert.deepEqual(warnings, [
+    { event: 'cover.renditions_failed', profileId, source: 'studio' },
+  ]);
+});
+
+test('a framed cut that times out falls back to the automatic crop and warns', async () => {
+  const { handle } = await livePage();
+  const { profileId, userId } = await userAndPage(handle);
+  const warnings = [];
+  const { data, meta } = await controllerWith(warnings, {
+    framingOf: (upload, frames) =>
+      framedCoverOf(upload, frames, () => ({
+        timeout: () => ({
+          extract: () => ({
+            resize: () => ({
+              webp: () => ({ toBuffer: timedOut }),
+            }),
+          }),
+        }),
+      })),
+  }).uploadCover({ userId }, asRequest(await picture(), FRAMES));
+  assert.deepEqual(meta, { framed: false });
+  assert.equal(data.draftCover.phoneFramed, false);
+  assert.deepEqual(data.draftCover.widths, [640, 1080, 1600]);
+  assert.deepEqual(data.draftCover.tallWidths, [480]);
+  assert.deepEqual(warnings, [
+    { event: 'cover.framing_failed', profileId, source: 'studio' },
+  ]);
 });

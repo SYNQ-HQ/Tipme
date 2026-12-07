@@ -76,6 +76,8 @@ import {
 } from '../profiles/cover-renditions.js';
 import { PHOTO_STORE } from '../profiles/photo-store.provider.js';
 import { ProfileRevalidator } from '../profiles/revalidate.js';
+import type { Logger } from '@tipme/observability';
+import { LOGGER } from '../tokens.js';
 import { StudioPhotoAccent } from './photo-accent.js';
 import { masterOf, renditionsOf } from './studio-crops.js';
 import { StudioEnabledGuard } from './studio-switch.js';
@@ -127,6 +129,9 @@ export class StudioController {
     @Optional()
     @Inject(COVER_FRAMING)
     private readonly framingOf: CoverCutSteps['framingOf'] = undefined,
+    @Optional()
+    @Inject(LOGGER)
+    private readonly logger: Pick<Logger, 'warn'> | null = null,
   ) {}
 
   private get store() {
@@ -314,18 +319,31 @@ export class StudioController {
     );
     if (!query.ok) throw new CodedHttpException(400, 'VALIDATION_FAILED');
     const upload = await readUpload(request);
-    const { webp, renditions, framed } = await withSlot(() =>
+    const { webp, renditions, framed, sizedFailed } = await withSlot(() =>
       cutCover(upload, query.frames, {
         renditionsOf: this.renditionsOf,
         framingOf: this.framingOf,
       }),
     );
-    const studio = await setStudioDraftCover(
+    const { studio, profileId } = await setStudioDraftCover(
       this.database.db,
       auth.userId,
       { band: webp, renditions, phoneFramed: framed },
       this.store,
     );
+    // As Settings logs it (cover.controller.ts): the page id only, no handle, name or error text.
+    if (query.frames && !framed)
+      this.logger?.warn({
+        event: 'cover.framing_failed',
+        profileId,
+        source: 'studio',
+      });
+    else if (sizedFailed)
+      this.logger?.warn({
+        event: 'cover.renditions_failed',
+        profileId,
+        source: 'studio',
+      });
     return { data: studio, meta: { framed } };
   }
 
