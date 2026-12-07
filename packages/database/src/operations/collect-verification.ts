@@ -294,6 +294,16 @@ export async function flagSharedBankIn(
      WHERE o.profile_id <> ${input.profileId}
      ORDER BY o.profile_id`);
   if (others.rows.length === 0) return false;
+  // The saver had the account first: not held for these pages. Staff hear of each one that never
+  // reached them over this account (owner, 7 Dec 2026), with nothing held.
+  for (const row of others.rows)
+    if (row.saver_first)
+      await noticeSharedBank(tx, {
+        laterId: row.profile_id,
+        saverId: input.profileId,
+        accountHash: input.accountHash,
+        now: input.now,
+      });
   const otherIds = others.rows
     .filter((row) => !row.saver_first)
     .map((row) => row.profile_id);
@@ -310,6 +320,36 @@ export async function flagSharedBankIn(
     now: input.now,
   });
   return true;
+}
+
+const SAME_BANK_NOTICE_PREFIX = 'same_bank_notice.';
+
+/**
+ * Owner, 7 Dec 2026 ("keep the re-save exception, add the staff notice"; spec 2026-12-05 §4.5,
+ * threat Y4): the saver re-saves an account it had before `laterId` added it, so it is not held for
+ * that page. If `laterId` was never held over this account (it copied a row saved before hashing,
+ * which nothing matched), the pair would never reach staff. It gets one `same_bank_notice`, once
+ * per pair and account, and never reopened once staff closed it (its dedupe key). It holds nothing:
+ * no withdrawal hold, no transfer moved to review, and it is not a bad event for trust. Runs under
+ * the account's advisory lock, in the saving transaction.
+ */
+async function noticeSharedBank(
+  tx: Tx,
+  input: { laterId: string; saverId: string; accountHash: string; now: Date },
+): Promise<void> {
+  const hash = input.accountHash.slice(0, 24);
+  // Any `collect_same_bank` issue, open or closed, for that page and account: it reached staff.
+  const [held] = await tx
+    .select({ id: issues.id })
+    .from(issues)
+    .where(eq(issues.dedupeKey, `${SAME_BANK_PREFIX}${input.laterId}.${hash}`));
+  if (held) return;
+  await openIssue(tx, {
+    dedupeKey: `${SAME_BANK_NOTICE_PREFIX}${input.laterId}.${hash}.${input.saverId}`,
+    kind: 'same_bank_notice',
+    subject: { profileId: input.laterId, otherProfileId: input.saverId },
+    now: input.now,
+  });
 }
 
 const sameBankNote = (otherIds: string[], collect: boolean) =>

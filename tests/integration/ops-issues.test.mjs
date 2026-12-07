@@ -596,3 +596,64 @@ test('resolving an issue reaches issues staff', async () => {
   assert.equal(response.status, 200);
   await stream.waitFor(/^data: \{"type":"ops\.issues\.changed"\}$/);
 });
+
+test('one staff member resolves a same-bank notice; a held same-bank issue still goes to Transfers', async () => {
+  // Two staff on hand: a serious action would wait for the second person. The notice holds
+  // nothing, so it is not one: it closes at once.
+  const owner = await opsSignIn(stack.api, database.db, '+2348039990041');
+  await opsSignIn(stack.api, database.db, '+2348039990042');
+  const ada = await profileIdOf('ada');
+  const tobi = await profileIdOf('tobi');
+  const notice = await openIssue(database.db, {
+    dedupeKey: `same_bank_notice.${ada}.${randomUUID().slice(0, 8)}.${tobi}`,
+    kind: 'same_bank_notice',
+    subject: { profileId: ada, otherProfileId: tobi },
+    now: new Date(),
+  });
+  const listed = await json(
+    await call('GET', '/v1/ops/issues?kind=same_bank_notice', owner.cookie),
+  );
+  assert.deepEqual(
+    listed.map((issue) => issue.id),
+    [notice.id],
+  );
+  assert.equal(listed[0].severity, 'account');
+  const shown = await json(
+    await call('GET', `/v1/ops/issues/${notice.id}`, owner.cookie),
+  );
+  // The issue page links the later page's Ops page from its evidence.
+  assert.equal(shown.page.profileId, ada);
+  const approvals = async () =>
+    (
+      await database.pool.query(
+        'SELECT count(*)::int AS n FROM approval_requests',
+      )
+    ).rows[0].n;
+  const waiting = await approvals();
+  const closed = await call(
+    'POST',
+    `/v1/ops/issues/${notice.id}/resolve`,
+    owner.cookie,
+    { reason: 'Checked both pages; the later one is a family member.' },
+  );
+  assert.equal(closed.status, 200);
+  assert.equal(await issueStatusOf(notice.id), 'resolved');
+  assert.equal(await approvals(), waiting);
+  assert.equal(await activeHolds(ada), 0);
+
+  const held = await openIssue(database.db, {
+    dedupeKey: `collect_same_bank.${tobi}.${randomUUID().slice(0, 8)}`,
+    kind: 'collect_same_bank',
+    subject: { profileId: tobi, otherProfileId: ada },
+    now: new Date(),
+  });
+  const refused = await call(
+    'POST',
+    `/v1/ops/issues/${held.id}/resolve`,
+    owner.cookie,
+    { reason: 'Trying the one-person close on a held page.' },
+  );
+  assert.equal(refused.status, 409);
+  assert.equal((await refused.json()).error.code, 'ISSUE_SAME_BANK_CLEAR');
+  assert.equal(await issueStatusOf(held.id), 'open');
+});

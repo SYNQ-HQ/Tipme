@@ -587,13 +587,167 @@ test('a page saved before hashing that re-saves its account is not held for a pa
     `UPDATE payout_destinations SET created_at = now() - interval '30 days' WHERE profile_id = $1`,
     [TOBI.id],
   );
-  // Ada copies it: nothing matches yet, so nobody is held (the known gap until Tobi re-saves).
+  // Ada copies it: nothing matches yet, so nobody is held (staff hear of it once Tobi re-saves).
   await saveDirect(controller, ADA);
   assert.deepEqual(await sameBankIssues(), []);
   // Tobi re-saves the same account: his existing row is his first use, so he is not held.
   await saveDirect(controller, TOBI);
   await untouched(TOBI);
   assert.equal((await quoteOf(TOBI, provider)).state, 'ready');
+});
+
+/*
+ * The staff notice (owner, 7 Dec 2026: "keep the re-save exception, add the staff notice"; spec
+ * §4.5, threat Y4). A page that copied an account saved before hashing was never held, and the page
+ * that had it first is not held when it re-saves. That pair now reaches staff as one
+ * `same_bank_notice`, which holds nothing.
+ */
+const noticeIssues = () =>
+  q(
+    `SELECT id, status, severity, subject, summary, dedupe_key FROM issues
+      WHERE kind = 'same_bank_notice' ORDER BY opened_at, id`,
+  );
+
+/** Tobi's bank was saved before hashing (no hash, a month old); then `copy` saves the same account. */
+async function legacyPair(
+  controller,
+  copy = () => saveDirect(controller, ADA),
+) {
+  await saveDirect(controller, TOBI);
+  await q(
+    `UPDATE payout_destinations SET account_hash = NULL WHERE profile_id = $1`,
+    [TOBI.id],
+  );
+  await q(
+    `UPDATE payout_destinations SET created_at = now() - interval '30 days' WHERE profile_id = $1`,
+    [TOBI.id],
+  );
+  await copy();
+  assert.deepEqual(await sameBankIssues(), []);
+  assert.deepEqual(await noticeIssues(), []);
+}
+
+test('a legacy pair reaches staff as one notice, and nobody is held', async () => {
+  const provider = fakeBachs();
+  const controller = controllerFor(provider);
+  await legacyPair(controller);
+  await saveDirect(controller, TOBI);
+  await untouched(TOBI);
+  assert.deepEqual(await activeHolds(ADA), []);
+  assert.deepEqual(await sameBankIssues(), []);
+  assert.deepEqual(await q(`SELECT id FROM withdrawal_holds`), []);
+  const notices = await noticeIssues();
+  assert.equal(notices.length, 1);
+  const [notice] = notices;
+  assert.equal(notice.status, 'open');
+  assert.equal(notice.severity, 'account');
+  assert.equal(notice.subject.profileId, ADA.id);
+  assert.equal(notice.subject.otherProfileId, TOBI.id);
+  assert.equal(
+    notice.summary,
+    `@${ADA.handle} saved the same bank account as @${TOBI.handle} before @${TOBI.handle}'s account was checked, so neither page is held. Check whether @${ADA.handle} should be.`,
+  );
+  // The key carries the account's hash, cut as the same-bank issues cut it; never the number.
+  const hash = ops.bankAccountHash(sealing, '058', SHARED);
+  assert.equal(
+    notice.dedupe_key,
+    `same_bank_notice.${ADA.id}.${hash.slice(0, 24)}.${TOBI.id}`,
+  );
+  assert.ok(!JSON.stringify(notice).includes(SHARED));
+});
+
+test('no notice when the later page was already held for the account', async () => {
+  const provider = fakeBachs();
+  const controller = controllerFor(provider);
+  await saveDirect(controller, TOBI);
+  await saveDirect(controller, ADA);
+  assert.equal((await issuesOf(ADA)).length, 1);
+  await saveDirect(controller, TOBI);
+  assert.deepEqual(await noticeIssues(), []);
+  // Still none once staff cleared Ada's issue: she reached staff already.
+  await clear(ADA);
+  await saveDirect(controller, TOBI);
+  assert.deepEqual(await noticeIssues(), []);
+});
+
+test('one notice per pair and account, never reopened once staff closed it', async () => {
+  const provider = fakeBachs();
+  const controller = controllerFor(provider);
+  await legacyPair(controller);
+  await saveDirect(controller, TOBI);
+  await saveDirect(controller, TOBI);
+  const [notice, ...more] = await noticeIssues();
+  assert.deepEqual(more, []);
+  // One staff member closes it: nothing is held, so it is not a serious action.
+  await ops.resolveIssue(database.db, {
+    issueId: notice.id,
+    staffUserId: STAFF,
+    reason: REASON,
+  });
+  await saveDirect(controller, TOBI);
+  assert.deepEqual(
+    (await noticeIssues()).map((i) => [i.id, i.status]),
+    [[notice.id, 'resolved']],
+  );
+  assert.deepEqual(await activeHolds(ADA), []);
+  await untouched(TOBI);
+});
+
+test('a You collect page in a legacy pair gets the notice, and no transfer waits for review', async () => {
+  const provider = fakeBachs();
+  const controller = controllerFor(provider);
+  await paidDirectTip(ADA);
+  const [{ id: tipId }] = await q(`SELECT id FROM tips WHERE profile_id = $1`, [
+    ADA.id,
+  ]);
+  await legacyPair(controller, async () => {
+    await saveCollect(ADA);
+    await q(
+      `INSERT INTO collect_transfers (id, kind, tip_id, profile_id, account_reference, provider,
+              environment, amount_minor, currency, status, idempotency_key)
+       VALUES (gen_random_uuid(), 'share', $1, $2, 'acct_ada', 'bachs', 'sandbox', 900000, 'NGN',
+               'waiting', $3)`,
+      [tipId, ADA.id, `tipme-collect-${tipId}`],
+    );
+  });
+  await saveDirect(controller, TOBI);
+  const notices = await noticeIssues();
+  assert.deepEqual(
+    notices.map((i) => [i.subject.profileId, i.subject.otherProfileId]),
+    [[ADA.id, TOBI.id]],
+  );
+  assert.deepEqual(
+    await q(
+      `SELECT status, review_reason FROM collect_transfers WHERE profile_id = $1`,
+      [ADA.id],
+    ),
+    [{ status: 'waiting', review_reason: null }],
+  );
+  assert.equal(await ops.sameBankHoldOpen(database.db, ADA.id), false);
+  assert.deepEqual(await activeHolds(ADA), []);
+});
+
+test('a notice is no bad event: the later page keeps its clean days', async () => {
+  const provider = fakeBachs();
+  const controller = controllerFor(provider);
+  await paidDirectTip(ADA);
+  await q(
+    `UPDATE tips SET completed_at = now() - interval '3 days' WHERE profile_id = $1`,
+    [ADA.id],
+  );
+  await legacyPair(controller);
+  const trust = async () => {
+    const now = new Date(Date.now() + DAY);
+    return database.db.transaction(async (tx) => ({
+      bad: await ops.latestBadEventAt(tx, ADA.id, now),
+      clean: await ops.cleanTipDays(tx, ADA.id, now, 10),
+    }));
+  };
+  const before = await trust();
+  await saveDirect(controller, TOBI);
+  assert.equal((await noticeIssues()).length, 1);
+  assert.deepEqual(await trust(), before);
+  assert.equal(before.bad, null);
 });
 
 test('a save that waited for the account lock is later than the row it waited for', async () => {
