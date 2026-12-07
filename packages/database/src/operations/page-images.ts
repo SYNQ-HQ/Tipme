@@ -1,3 +1,4 @@
+import type { StudioDraftCover } from '@tipme/contracts';
 import { and, asc, eq, isNotNull, ne, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { Database, Tx } from '../client.js';
@@ -8,6 +9,8 @@ import {
   profileCoverRenditions,
   profileCovers,
   profiles,
+  studioDraftCoverRenditions,
+  studioDraftCovers,
 } from '../schema.js';
 import { OperationError } from './errors.js';
 
@@ -349,4 +352,96 @@ export async function nextCoverVersion(
     .where(eq(profiles.id, profileId))
     .returning({ version: profiles.coverVersion });
   return next!.version;
+}
+
+// The Studio draft cover (spec 2026-12-07-studio-cover-upload §4.1, §4.3). Its operations are in
+// studio-cover.ts; what Studio's publish, discard and erase share with them is here.
+
+/** The page's draft cover, as `MyStudio.draftCover` gives it. */
+export async function draftCoverOf(
+  db: Database | Tx,
+  profileId: string,
+): Promise<StudioDraftCover> {
+  const [row] = await db
+    .select({
+      action: studioDraftCovers.action,
+      version: studioDraftCovers.version,
+      phoneFramed: studioDraftCovers.phoneFramed,
+    })
+    .from(studioDraftCovers)
+    .where(eq(studioDraftCovers.profileId, profileId));
+  if (!row) return null;
+  if (row.action === 'remove') return { action: 'remove' };
+  return {
+    action: 'replace',
+    version: row.version!,
+    phoneFramed: row.phoneFramed,
+  };
+}
+
+/**
+ * Deletes the page's draft cover in this transaction and returns its object keys, to remove after
+ * the commit. Renditions first: the cascade would take them too, but can't say which objects go.
+ */
+export async function dropDraftCover(
+  tx: Tx,
+  profileId: string,
+): Promise<string[]> {
+  const renditions = await tx
+    .delete(studioDraftCoverRenditions)
+    .where(eq(studioDraftCoverRenditions.profileId, profileId))
+    .returning({ objectKey: studioDraftCoverRenditions.objectKey });
+  const covers = await tx
+    .delete(studioDraftCovers)
+    .where(eq(studioDraftCovers.profileId, profileId))
+    .returning({ objectKey: studioDraftCovers.objectKey });
+  return [...covers, ...renditions].flatMap((r) =>
+    r.objectKey ? [r.objectKey] : [],
+  );
+}
+
+/**
+ * Publish's cover swap, in publish's transaction under the page's lock: a `replace` draft's files
+ * become the live cover as they are (no copy and no re-encode: the rows take over the draft's bytes
+ * or object keys, so no store call can fail half-way), a `remove` draft removes the live cover, and
+ * the draft rows go. Returns the replaced live cover's object keys, to remove only after the commit:
+ * if anything here throws, publish rolls back with the live cover and the draft as they were.
+ */
+export async function publishDraftCover(
+  tx: Tx,
+  profileId: string,
+): Promise<string[]> {
+  const [draft] = await tx
+    .select()
+    .from(studioDraftCovers)
+    .where(eq(studioDraftCovers.profileId, profileId))
+    .for('update');
+  if (!draft) return [];
+  let replaced: string[];
+  if (draft.action === 'replace') {
+    const renditions = await tx
+      .select()
+      .from(studioDraftCoverRenditions)
+      .where(
+        and(
+          eq(studioDraftCoverRenditions.profileId, profileId),
+          eq(studioDraftCoverRenditions.version, draft.version!),
+        ),
+      );
+    replaced = await writeLiveCover(tx, profileId, {
+      cover: { bytes: draft.bytes, objectKey: draft.objectKey },
+      renditions: renditions.map((r) => ({
+        shape: r.shape as CoverRenditionShape,
+        width: r.width,
+        bytes: r.bytes,
+        objectKey: r.objectKey,
+      })),
+      phoneFramed: draft.phoneFramed,
+    });
+  } else replaced = (await clearLiveCover(tx, profileId)).keys;
+  // The live cover holds the draft's objects now: the rows go, the objects stay.
+  await tx
+    .delete(studioDraftCovers)
+    .where(eq(studioDraftCovers.profileId, profileId));
+  return replaced;
 }

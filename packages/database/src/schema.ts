@@ -2498,6 +2498,62 @@ export const pageStudios = pgTable('page_studios', {
 });
 
 /**
+ * A cover chosen in Page Studio and not yet published (spec 2026-12-07-studio-cover-upload §4.1):
+ * one per page. `replace` holds the new band like `profile_covers` does (in Postgres or in R2,
+ * exactly one of the two) and its renditions in `studio_draft_cover_renditions`; Publish makes
+ * those the live cover. `remove` holds nothing: Publish removes the live cover. Never served
+ * publicly. `version` is taken from the page's `cover_version` counter, so a draft's files never
+ * share an address with any other cover of the page, live or draft.
+ */
+export const studioDraftCovers = pgTable(
+  'studio_draft_covers',
+  {
+    profileId: uuid('profile_id')
+      .primaryKey()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    action: text('action').notNull(),
+    version: integer('version'),
+    bytes: bytea('bytes'),
+    objectKey: text('object_key'),
+    phoneFramed: boolean('phone_framed').notNull().default(false),
+    createdAt: createdAt(),
+  },
+  () => [
+    check(
+      'studio_draft_covers_action',
+      sql`(action = 'replace' AND version IS NOT NULL AND (bytes IS NULL) <> (object_key IS NULL)) OR (action = 'remove' AND version IS NULL AND bytes IS NULL AND object_key IS NULL AND NOT phone_framed)`,
+    ),
+  ],
+);
+
+/** A draft cover's renditions: the sizes and shapes of `profile_cover_renditions`, kept the same way. */
+export const studioDraftCoverRenditions = pgTable(
+  'studio_draft_cover_renditions',
+  {
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => studioDraftCovers.profileId, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    shape: text('shape').notNull(),
+    width: integer('width').notNull(),
+    bytes: bytea('bytes'),
+    objectKey: text('object_key'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.profileId, table.shape, table.width] }),
+    check(
+      'studio_draft_cover_renditions_one_place',
+      sql`(bytes IS NULL) <> (object_key IS NULL)`,
+    ),
+    check(
+      'studio_draft_cover_renditions_width',
+      sql`(shape = 'wide' AND width IN (640, 1080, 1600)) OR (shape = 'tall' AND width IN (480, 720, 960))`,
+    ),
+  ],
+);
+
+/**
  * A Page Studio photo: the size of its re-encoded master and the focal point every crop keeps.
  * `version` changes whenever the crops do, so each version has its own never-reused address.
  */
