@@ -65,7 +65,7 @@
    - an upload racing a publish either lands in the published cover or stays as the next draft, never lost half-way
 4. **Settings vs Studio:**
    - a live upload in Settings while a draft exists must not destroy the draft's files
-   - publish applies the draft, and the editor shows the "changed in Settings" line
+   - publish applies the draft, and the editor shows the "live cover changed" line
 5. **Stale editor state:** after upload, remove, keep or discard, `coverKind`, `coverFraming`, the Check notice and the Publish/Discard state update without a reload.
 
 ---
@@ -182,7 +182,7 @@
   - the framing nudge targets the picker
   - publish summary items
   - the Check notice copy
-  - the "changed in Settings" line when the live cover version is newer than the draft's `created_at` (expose `liveCoverChangedAt` / draft `createdAt` in `MyStudio` if needed, and say so)
+  - the "live cover changed" line when `MyStudio.liveCoverChangedAt` is later than `draftCover.createdAt` (both exist since Task 2)
   - `coverKind` updated after an upload response
 - [ ] **Step 2:** Run. Expect FAIL.
 - [ ] **Step 3:** Implement. Overlap guard as Settings: if `meta.framed !== true` after a framed save, re-send the band.
