@@ -112,7 +112,7 @@ The existing revalidate and `profile.changed` after publish already cover the ne
 **Settings changes the live cover while a draft cover exists:**
 
 - Publish still applies the draft. _Claude's call_: the person chose it in the editor they are publishing from.
-- Studio says so under the cover picker: "Your live cover changed in Settings after you chose this one. Publishing uses the one here."
+- Studio says so under the cover picker: "Your live cover changed after you chose this one. Publishing uses the one here." It does not name Settings: a staff removal changes the live cover too (`MyStudio.liveCoverChangedAt` later than `draftCover.createdAt`).
 - The Settings cover card says: "You have a new cover waiting in Page Studio. It goes live when you publish there."
 
 ### 4.4 The editor

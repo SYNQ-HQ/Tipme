@@ -41,7 +41,7 @@
 - Status with a draft photo: `New cover · goes live when you publish.`
 - Status with a draft removal: `Your cover photo will be removed when you publish.`
 - Buttons: `Remove photo`, `Keep my live cover`
-- Settings changed after the draft: `Your live cover changed in Settings after you chose this one. Publishing uses the one here.`
+- Live cover changed after the draft (in Settings or by staff): `Your live cover changed after you chose this one. Publishing uses the one here.`
 - Settings cover card note: `You have a new cover waiting in Page Studio. It goes live when you publish there.`
 - Check notice: `${style.name} looks best with a cover photo. Add one under Cover.`
 - Publish dialog summary items: `New cover photo` / `Cover photo removed`
