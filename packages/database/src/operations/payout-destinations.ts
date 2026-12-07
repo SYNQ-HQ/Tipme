@@ -302,6 +302,21 @@ export function setPayoutDestination(
           ),
         )
         .for('update');
+      const sameAccount =
+        current?.destinationReference === input.destinationRef;
+      // The same account sent again by a page saved before bank saves were hashed: its existing row
+      // gets the hash first, so the check below counts that row as this page's first use of the
+      // account, and a page that copied it meanwhile is the later one (spec 2026-12-05 §4.5).
+      if (
+        sameAccount &&
+        current.status !== 'rejected' &&
+        current.accountHash === null &&
+        input.accountHash !== undefined
+      )
+        await tx
+          .update(payoutDestinations)
+          .set({ accountHash: input.accountHash })
+          .where(eq(payoutDestinations.id, current.id));
       // Final review M5: a bank shared with another page holds this page, the one saving it, in this
       // transaction (a collect page's waiting shares, a direct page's withdrawals), before the bank
       // is saved as usable, so no release between the two can send anything first. Undone with
@@ -314,9 +329,18 @@ export function setPayoutDestination(
               now,
             })
           : false;
+      // `now` was read before the account lock the check took (and still holds). A new hashed row
+      // is stamped no earlier than every row of the account committed meanwhile, so the order of
+      // first uses is the order the saves really happened in.
+      const createdAt =
+        input.accountHash === undefined
+          ? now
+          : sql`GREATEST(${now.toISOString()}::timestamptz,
+                (SELECT max(d.created_at) + interval '1 microsecond' FROM payout_destinations d
+                  WHERE d.account_hash = ${input.accountHash}))`;
       // The same account sent again: the provider's newest word on it, and nothing has changed.
       // Rejected is permanent (provider docs), so nothing raises a rejected row.
-      if (current?.destinationReference === input.destinationRef) {
+      if (sameAccount) {
         if (current.status !== 'rejected')
           await tx
             .update(payoutDestinations)
@@ -349,7 +373,7 @@ export function setPayoutDestination(
         status: input.status,
         accountHash: input.accountHash ?? null,
         nameDigest: input.nameDigest ?? null,
-        createdAt: now,
+        createdAt,
       });
       if (current) {
         const data = {

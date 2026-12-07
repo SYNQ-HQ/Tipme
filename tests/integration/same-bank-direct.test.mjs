@@ -574,6 +574,54 @@ test('a page staff cleared is not held again when a later page copies the accoun
   await untouched(TOBI);
 });
 
+test('a page saved before hashing that re-saves its account is not held for a page that copied it', async () => {
+  const provider = fakeBachs();
+  const controller = controllerFor(provider);
+  // Tobi's bank was saved before direct saves were hashed: his row has no hash.
+  await saveDirect(controller, TOBI);
+  await q(
+    `UPDATE payout_destinations SET account_hash = NULL WHERE profile_id = $1`,
+    [TOBI.id],
+  );
+  await q(
+    `UPDATE payout_destinations SET created_at = now() - interval '30 days' WHERE profile_id = $1`,
+    [TOBI.id],
+  );
+  // Ada copies it: nothing matches yet, so nobody is held (the known gap until Tobi re-saves).
+  await saveDirect(controller, ADA);
+  assert.deepEqual(await sameBankIssues(), []);
+  // Tobi re-saves the same account: his existing row is his first use, so he is not held.
+  await saveDirect(controller, TOBI);
+  await untouched(TOBI);
+  assert.equal((await quoteOf(TOBI, provider)).state, 'ready');
+});
+
+test('a save that waited for the account lock is later than the row it waited for', async () => {
+  // Each save reads its time before it waits for the account lock, so a waiter's own time can be
+  // earlier than the row committed while it waited. Its row must still count as the later use.
+  const save = (profile, now) =>
+    ops.setPayoutDestination(database.db, {
+      sealing,
+      profileId: profile.id,
+      provider: 'bachs',
+      destinationRef: `dest_${profile.handle}_shared`,
+      bankCode: '058',
+      bankName: 'Guaranty Trust Bank',
+      last4: SHARED.slice(-4),
+      status: 'usable',
+      accountHash: ops.bankAccountHash(sealing, '058', SHARED),
+      now,
+    });
+  const at = Date.now();
+  await save(ADA, new Date(at));
+  // Tobi's time was read a minute earlier, before he waited behind Ada: he is held.
+  await save(TOBI, new Date(at - 60_000));
+  assert.equal((await issuesOf(TOBI)).length, 1);
+  // Ada, who truly had it first, re-saves: she is not held.
+  await save(ADA, new Date(at + 60_000));
+  await untouched(ADA);
+});
+
 test('generic resolve is refused for collect_same_bank', async () => {
   const provider = fakeBachs();
   const controller = controllerFor(provider);
