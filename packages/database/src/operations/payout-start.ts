@@ -852,9 +852,11 @@ async function coverFee(
   accountRef: string,
   log?: PayoutStartLog,
 ): Promise<void> {
-  // A payout the user pays for (a business's, or a person's asked for between 12 and 18 Nov 2026)
-  // gets no top-up. Every other one is TipMe's to pay (owner, 18 Nov 2026, for a person's page): the
-  // fee moves from the platform payment reserve to the account before the payout.
+  // A payout the user pays for gets no top-up. That is every withdrawal by default: a person's since
+  // the owner's 25 Nov 2026 rule (it replaced 18 Nov's two free a day), a business's since 12 Nov
+  // 2026 (defaultFeePayer in payouts.ts). TipMe pays only when a fee waiver says so or an unused
+  // top-up already sits on the account; then the fee moves from the platform payment reserve to the
+  // account before the payout, or the unused top-up is claimed for it.
   if (payout.feePayer === 'user') return;
   const feeMinor = payout.feeMinor ?? 0n;
   if (payout.feeTransferReference || feeMinor <= 0n) return;

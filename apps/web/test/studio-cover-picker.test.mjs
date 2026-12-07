@@ -24,9 +24,10 @@ import {
 } from '../src/app/dashboard/studio/style-tab-model.ts';
 import {
   STUDIO_COVER_WAITING,
+  STUDIO_COVER_REMOVAL_WAITING,
   barHolds,
   hasChangesToDiscard,
-  newCoverWaiting,
+  studioCoverNote,
   studioCoverWaiting,
 } from '../src/app/dashboard/studio/studio-editor-model.ts';
 import {
@@ -191,21 +192,29 @@ test('a draft cover alone is a change to discard (and to publish)', () => {
   assert.equal(hasChangesToDiscard(classic, 'same', null), false);
 });
 
-test('Settings says a new cover is waiting in Page Studio only when Studio reports a draft cover', () => {
+test('Settings shows the note for what Page Studio holds: a new cover, a removal, or nothing', () => {
   assert.equal(
     STUDIO_COVER_WAITING,
     'You have a new cover waiting in Page Studio. It goes live when you publish there.',
   );
-  assert.equal(studioCoverWaiting(null), false);
-  assert.equal(studioCoverWaiting({ status: 404 }), false);
-  assert.equal(studioCoverWaiting({ status: 200, access: 'edit' }), false);
   assert.equal(
-    studioCoverWaiting({ status: 200, access: 'edit', draftCover: false }),
-    false,
+    STUDIO_COVER_REMOVAL_WAITING,
+    'Your cover photo will be removed when you publish in Page Studio.',
+  );
+  assert.equal(studioCoverWaiting(null), null);
+  assert.equal(studioCoverWaiting({ status: 404 }), null);
+  assert.equal(studioCoverWaiting({ status: 200, access: 'edit' }), null);
+  assert.equal(
+    studioCoverWaiting({ status: 200, access: 'edit', coverNote: null }),
+    null,
   );
   assert.equal(
-    studioCoverWaiting({ status: 200, access: 'edit', draftCover: true }),
-    true,
+    studioCoverWaiting({ status: 200, access: 'edit', coverNote: 'new' }),
+    STUDIO_COVER_WAITING,
+  );
+  assert.equal(
+    studioCoverWaiting({ status: 200, access: 'edit', coverNote: 'removal' }),
+    STUDIO_COVER_REMOVAL_WAITING,
   );
 });
 
@@ -777,13 +786,13 @@ test('the cover picker’s writes run one at a time: a second waits for nothing,
   assert.equal(await run(async () => 'again', 'refused'), 'again');
 });
 
-// Final review M-c (ruling 7 Dec): the note's words say "a new cover", so a pending removal has
-// none (no removal copy without the owner).
-test('Settings reads a new cover as waiting only for a draft photo, never a pending removal (an older API sends none)', () => {
-  assert.equal(newCoverWaiting({ draftCover: REPLACE }), true);
-  assert.equal(newCoverWaiting({ draftCover: REMOVE }), false);
-  assert.equal(newCoverWaiting({ draftCover: null }), false);
-  assert.equal(newCoverWaiting({}), false);
+// A draft photo is a new cover; a pending removal has its own note (owner, 7 Dec 2026: "fix the
+// rest"); an older API that sends no draftCover has none.
+test('Settings reads what Page Studio holds from its draft cover: new, removal, or none', () => {
+  assert.equal(studioCoverNote({ draftCover: REPLACE }), 'new');
+  assert.equal(studioCoverNote({ draftCover: REMOVE }), 'removal');
+  assert.equal(studioCoverNote({ draftCover: null }), null);
+  assert.equal(studioCoverNote({}), null);
 });
 
 // ---------------------------------------------------------------------------------------------

@@ -257,11 +257,24 @@ export function studioEntry(answer: {
 export const STUDIO_COVER_WAITING =
   'You have a new cover waiting in Page Studio. It goes live when you publish there.';
 
-/** Whether `GET /v1/me/studio` reported a draft cover (`draftCover` not null). */
+/** The Settings cover card's note while Page Studio holds a removal of the cover photo not yet published. */
+export const STUDIO_COVER_REMOVAL_WAITING =
+  'Your cover photo will be removed when you publish in Page Studio.';
+
+/** What Page Studio holds for the cover, as Settings reads it: a new photo, a removal, or nothing. */
+export type StudioCoverNote = 'new' | 'removal' | null;
+
+/** The Settings cover card's note for what `GET /v1/me/studio` reported, or null for none. */
 export function studioCoverWaiting(
-  answer: { status: number; access?: 'edit'; draftCover?: boolean } | null,
-): boolean {
-  return answer?.draftCover === true;
+  answer: {
+    status: number;
+    access?: 'edit';
+    coverNote?: StudioCoverNote;
+  } | null,
+): string | null {
+  if (answer?.coverNote === 'new') return STUDIO_COVER_WAITING;
+  if (answer?.coverNote === 'removal') return STUDIO_COVER_REMOVAL_WAITING;
+  return null;
 }
 
 /**
@@ -351,13 +364,17 @@ export function lapseBanner(
 }
 
 /**
- * Whether a Studio answer holds a new cover photo waiting for Publish: a draft 'replace' only. The
- * Settings note says "a new cover", so a pending removal has none (final review M-c, ruling 7 Dec
- * 2026: no removal words without the owner). `draftCover` absent from an older API: none.
+ * What a Studio answer holds for the cover, waiting for Publish: a draft 'replace' is a new photo,
+ * a draft 'remove' a removal. `draftCover` absent from an older API: nothing.
  */
-export const newCoverWaiting = (studio: {
+export const studioCoverNote = (studio: {
   draftCover?: { action?: string } | null;
-}): boolean => studio.draftCover?.action === 'replace';
+}): StudioCoverNote =>
+  studio.draftCover?.action === 'replace'
+    ? 'new'
+    : studio.draftCover?.action === 'remove'
+      ? 'removal'
+      : null;
 
 /**
  * The bar's Publish and Discard (final review I2). While a cover write is on its way both are
