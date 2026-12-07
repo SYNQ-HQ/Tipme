@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent,
 } from 'react';
 import {
@@ -91,17 +92,27 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
 
-/** The editor's desktop layout (studio-editor.css): the preview area beside a 560 px panel. */
+/**
+ * The editor's desktop layout (studio-editor.css): the preview area beside a 560 px panel. Read on
+ * the first render: the editor only renders in the browser, after its data loads. Starting at
+ * false and correcting in an effect drew a phone layout first on a desktop, and the side panel
+ * then jumped a column (most of the desktop load shift, owner 3 Dec 2026). The server answer is
+ * false, for any render that isn't in a browser.
+ */
 function useMedia(query: string): boolean {
-  const [matches, setMatches] = useState(false);
-  useEffect(() => {
-    const list = window.matchMedia(query);
-    const update = () => setMatches(list.matches);
-    update();
-    list.addEventListener('change', update);
-    return () => list.removeEventListener('change', update);
-  }, [query]);
-  return matches;
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      const list = window.matchMedia(query);
+      list.addEventListener('change', changed);
+      return () => list.removeEventListener('change', changed);
+    },
+    [query],
+  );
+  return useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia(query).matches,
+    () => false,
+  );
 }
 
 /**
@@ -128,7 +139,11 @@ export function StudioEditorRoute() {
     void read();
   }, [read]);
   if (answer.state === 'loading')
-    return <Skeleton label="Loading Page Studio" />;
+    return (
+      <div className="dashboard-loading">
+        <Skeleton label="Loading Page Studio" />
+      </div>
+    );
   if (answer.state === 'failed')
     return (
       <div className="pst-gate">
