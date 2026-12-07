@@ -3,6 +3,7 @@
  * named. The routes answer 404 while Page Studio is switched off.
  */
 import { z } from 'zod';
+import { COVER_RENDITION_WIDTHS, COVER_TALL_WIDTHS } from './covers.js';
 import type { StudioCheckContext, StudioCheckResult } from './studio-check.js';
 import {
   studioDocumentSchema,
@@ -59,8 +60,44 @@ export interface MyStudio {
    * How the uploaded cover's phone crop was made (addendum 28 Nov 2026, A4): `framed` when the
    * person framed it at upload, `automatic` for the middle crop cut from the band. Null unless
    * the page has an uploaded cover. The Style tab's framing nudge reads it; owner-only.
+   * Describes the cover Publish would show: the draft cover's when there is one (spec
+   * 2026-12-07-studio-cover-upload §4.2), as `context.coverKind` does.
    */
   coverFraming: 'framed' | 'automatic' | null;
+  /**
+   * The cover chosen in Studio and not yet published (spec 2026-12-07-studio-cover-upload §4.1):
+   * a new photo, whose files are at `/v1/me/studio-cover/<version>/<file>` (`STUDIO_COVER_FILES`),
+   * or the live photo's removal. Null when Publish leaves the live cover as it is. Owner-only,
+   * and a change to publish on its own.
+   */
+  draftCover: StudioDraftCover;
+}
+
+/** `MyStudio.draftCover`. */
+export type StudioDraftCover =
+  | { action: 'replace'; version: number; phoneFramed: boolean }
+  | { action: 'remove' }
+  | null;
+
+/**
+ * The files of a draft cover the owner's preview may ask for: the band, and the renditions at
+ * the live cover's sizes (`COVER_RENDITION_WIDTHS` wide, `COVER_TALL_WIDTHS` tall).
+ */
+export const STUDIO_COVER_FILES = [
+  'band',
+  ...COVER_RENDITION_WIDTHS.map((width) => `wide-${width}` as const),
+  ...COVER_TALL_WIDTHS.map((width) => `tall-${width}` as const),
+] as const;
+export type StudioCoverFile = (typeof STUDIO_COVER_FILES)[number];
+
+/** `tall-720` → its shape and width, `band` → the band; anything else → null. */
+export function studioCoverFileName(
+  file: string,
+): { shape: 'band' } | { shape: 'wide' | 'tall'; width: number } | null {
+  if (!(STUDIO_COVER_FILES as readonly string[]).includes(file)) return null;
+  if (file === 'band') return { shape: 'band' };
+  const [shape, width] = file.split('-');
+  return { shape: shape as 'wide' | 'tall', width: Number(width) };
 }
 
 /**
