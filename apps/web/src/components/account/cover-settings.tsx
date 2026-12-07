@@ -28,7 +28,6 @@ import {
 import { COVER_LIMITS, sendCover } from '@/lib/cover-upload';
 import { apiFetch } from '@/lib/session-client';
 import { usePrivatePhoto } from '@/lib/use-private-photo';
-import { STUDIO_COVER_WAITING } from '@/app/dashboard/studio/studio-editor-model';
 
 // Choosing a cover (design spec §6, motion §7.6). Looking at a choice changes nothing; selecting
 // one changes the preview at once, crossfading in 240ms (150ms for a colour). Nothing is saved
@@ -117,16 +116,17 @@ function designName(id: string | null) {
 export function CoverSettings({
   onPreview,
   phoneFrame = false,
-  studioCoverWaiting = false,
+  studioCoverWaiting = null,
 }: {
   onPreview?: (layer: Layer) => void;
   /** The "On phones" frame and the whole-picture upload: only while Page Studio is on (I1). */
   phoneFrame?: boolean;
   /**
-   * Page Studio holds a cover photo not yet published (spec 2026-12-07-studio-cover-upload §4.3):
-   * the card says so, since publishing there replaces the cover set here.
+   * The note for a cover change Page Studio holds, not yet published (spec
+   * 2026-12-07-studio-cover-upload §4.3): a new photo or a removal. The card shows it, since
+   * publishing there replaces the cover set here. Null: no note.
    */
-  studioCoverWaiting?: boolean;
+  studioCoverWaiting?: string | null;
 } = {}) {
   const id = useId();
   const { profile, setProfile } = useRecipient();
@@ -318,7 +318,7 @@ export function CoverSettings({
       </p>
       {studioCoverWaiting && (
         <p className="tm-hint" data-testid="cover-studio-note">
-          {STUDIO_COVER_WAITING}
+          {studioCoverWaiting}
         </p>
       )}
       <ImagePicker

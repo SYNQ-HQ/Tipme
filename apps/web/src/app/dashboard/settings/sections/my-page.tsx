@@ -25,10 +25,11 @@ import {
 import { shrinkPhoto } from '@/lib/shrink-photo';
 import { useSiteHost } from '@/lib/site-host';
 import {
-  newCoverWaiting,
   offersPhoneFrame,
+  studioCoverNote,
   studioCoverWaiting,
   studioEntry,
+  type StudioCoverNote,
 } from '../../studio/studio-editor-model';
 import { PagePreview } from './page-preview';
 import { YourLinks, linksDraftFrom } from './your-links';
@@ -97,12 +98,12 @@ export function PageState() {
 
 /**
  * The answer to `GET /v1/me/studio` (404 while the `page_studio` switch is off), or null until it
- * comes. `draftCover`: Studio holds a new cover photo not yet published (a removal is not one).
+ * comes. `coverNote`: what Studio holds for the cover, not yet published (a new photo or a removal).
  */
 type StudioAnswer = {
   status: number;
   access?: 'edit';
-  draftCover?: boolean;
+  coverNote?: StudioCoverNote;
 } | null;
 
 /**
@@ -126,7 +127,7 @@ function useStudioAnswer(): StudioAnswer {
             ? {
                 status: result.status,
                 access: result.data.access,
-                draftCover: newCoverWaiting(result.data),
+                coverNote: studioCoverNote(result.data),
               }
             : { status: result.status },
         );

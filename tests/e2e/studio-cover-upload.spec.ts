@@ -176,6 +176,8 @@ async function discardAll(page: Page) {
 
 const waiting =
   'You have a new cover waiting in Page Studio. It goes live when you publish there.';
+const removalWaiting =
+  'Your cover photo will be removed when you publish in Page Studio.';
 /**
  * Settings' cover note comes from GET /v1/me/studio, null until it answers: wait for that answer
  * (and the frames that apply it) before any "note is absent" check can mean anything.
@@ -284,7 +286,7 @@ test('upload in Studio stays a draft until Publish; Discard keeps the page; Remo
   expect(old.status()).not.toBe(200);
 });
 
-test('the Settings cover card says a cover is waiting while a draft exists, and not after Publish or Discard', async ({
+test('the Settings cover card says a cover is waiting while a draft exists, not after Publish or Discard, and names a pending removal', async ({
   page,
 }, testInfo) => {
   await stagePage(page, testInfo);
@@ -316,6 +318,16 @@ test('the Settings cover card says a cover is waiting while a draft exists, and 
     page.getByRole('heading', { name: 'Cover', level: 3, exact: true }),
   ).toBeVisible();
   await expect(note).toHaveCount(0);
+
+  // The photo is live now. Remove photo in Studio: Settings names the pending removal.
+  await openEditor(page);
+  await page.getByRole('tab', { name: /^Style/ }).click();
+  await page.getByRole('button', { name: 'Remove photo' }).click();
+  await expect(
+    page.getByText('Your cover photo will be removed when you publish.'),
+  ).toBeVisible({ timeout: 30_000 });
+  note = await settingsNote(page);
+  await expect(note).toHaveText(removalWaiting, { timeout: 20_000 });
 });
 
 test('"Keep my live cover" drops the draft and leaves the live cover', async ({
