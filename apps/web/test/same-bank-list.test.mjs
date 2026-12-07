@@ -53,3 +53,29 @@ test('the issue screen offers no generic close for a shared-bank issue, and link
   assert.match(page, /href="\/ops\/collect\/transfers"/);
   assert.match(page, /SAME_BANK_CLEAR_POINTER/);
 });
+
+// The staff notice (owner, 7 Dec 2026): a pair sharing a bank account that holds nothing. One person
+// closes it with the normal Resolve; only `collect_same_bank` is sent to Transfers.
+test('the notice kind has its own words in the issue list', () => {
+  assert.equal(
+    COLLECT_SAME_BANK_WORDS.noticeLabel,
+    'Bank account shared by two pages, nothing held',
+  );
+  const client = source('lib/ops-client.ts');
+  assert.match(
+    client,
+    /same_bank_notice: COLLECT_SAME_BANK_WORDS\.noticeLabel/,
+  );
+});
+
+test('the issue screen offers the normal Resolve for a notice', () => {
+  const page = source('app/ops/issues/[issueId]/page.tsx');
+  // The Resolve action is withheld from collect_same_bank alone, never from the notice.
+  assert.ok(!page.includes('same_bank_notice'));
+  const resolve = page.slice(
+    page.indexOf("can(access, 'issues.resolve')"),
+    page.indexOf('submit="Resolve issue"'),
+  );
+  assert.match(resolve, /issue\.kind !== 'collect_same_bank'/);
+  assert.doesNotMatch(resolve, /startsWith|includes\(issue\.kind\)/);
+});

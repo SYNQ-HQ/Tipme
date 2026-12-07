@@ -1009,6 +1009,13 @@
       "when": 1796482780928,
       "tag": "0143_collect_trust_days",
       "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1796641623531,
+      "tag": "0144_same_bank_notice",
+      "breakpoints": true
     }
   ]
 }

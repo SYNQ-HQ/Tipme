@@ -118,6 +118,7 @@ export const ISSUE_KIND_LABELS: Record<string, string> = {
   collect_auto_payout_on: 'Automatic payouts on for TipMe',
   collect_recon_mismatch: 'Held-money records don’t match',
   collect_same_bank: COLLECT_SAME_BANK_WORDS.listLabel,
+  same_bank_notice: COLLECT_SAME_BANK_WORDS.noticeLabel,
   dispute_opened: 'Dispute opened on a collected tip',
   dispute_deadline: 'Dispute deadline near',
   dispute_fee_unposted: 'Dispute fee not booked',

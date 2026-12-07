@@ -137,6 +137,7 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
   giving_waiting: 'info',
   fee_waiver_ending: 'info',
   fee_waivers_paused: 'money',
+  same_bank_notice: 'account',
 };
 
 /** Plain words for the inbox. Ids and the public handle only: never names, messages or numbers. */
@@ -144,6 +145,7 @@ function summaryOf(
   kind: IssueKind,
   handle: string | null,
   subject: IssueSubject = {},
+  otherHandle: string | null = null,
 ): string {
   const page = handle ? `@${handle}` : 'a recipient';
   switch (kind) {
@@ -252,6 +254,11 @@ function summaryOf(
       return `The partner's record of You collect transfers or disputes doesn't match TipMe's${handle ? ` for ${page}` : ''}. Check the partner dashboard; nothing was changed.`;
     case 'collect_same_bank':
       return `${page} added a bank account another page also uses. It is held until staff check it and clear it from You collect → Transfers.`;
+    case 'same_bank_notice': {
+      // The page that had the account first, named the same way (`subject.otherProfileId`).
+      const earlier = otherHandle ? `@${otherHandle}` : 'a recipient';
+      return `${page} saved the same bank account as ${earlier} before ${earlier}'s account was checked, so neither page is held. Check whether ${page} should be.`;
+    }
     case 'dispute_opened':
       return `A supporter disputed a tip to ${page} that TipMe collected. Its amount is held from their balance while it is open. Add evidence before the deadline.`;
     case 'dispute_deadline':
@@ -336,6 +343,20 @@ async function completeSubject(
   return { subject: filled, handle, rehearsal };
 }
 
+/** The handle of a same-bank notice's other page (spec 2026-12-05 §4.5), which its summary names. */
+async function otherHandleOf(
+  tx: Database | Tx,
+  kind: IssueKind,
+  subject: IssueSubject,
+): Promise<string | null> {
+  if (kind !== 'same_bank_notice' || !subject.otherProfileId) return null;
+  const [row] = await tx
+    .select({ handle: profiles.handle })
+    .from(profiles)
+    .where(eq(profiles.id, subject.otherProfileId));
+  return row?.handle ?? null;
+}
+
 export async function openIssue(
   tx: Database | Tx,
   input: {
@@ -353,6 +374,12 @@ export async function openIssue(
     tx,
     input.subject,
   );
+  const summary = summaryOf(
+    input.kind,
+    handle,
+    subject,
+    await otherHandleOf(tx, input.kind, subject),
+  );
   const inserted = await tx
     .insert(issues)
     .values({
@@ -361,9 +388,7 @@ export async function openIssue(
       kind: input.kind,
       severity: SEVERITY[input.kind],
       subject,
-      summary: input.note
-        ? `${summaryOf(input.kind, handle, subject)} ${input.note}`
-        : summaryOf(input.kind, handle, subject),
+      summary: input.note ? `${summary} ${input.note}` : summary,
       openedAt: input.now,
       rehearsal,
       priority: input.priority === true,

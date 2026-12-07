@@ -91,6 +91,8 @@ export const COLLECT_WITHDRAW_WORDS = {
  */
 export const COLLECT_SAME_BANK_WORDS = {
   listLabel: 'Bank account shared by two pages',
+  /** A `same_bank_notice` in the issues list: the pair reached staff, but nothing is held. */
+  noticeLabel: 'Bank account shared by two pages, nothing held',
 } as const;
 
 /**
