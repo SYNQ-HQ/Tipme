@@ -17,7 +17,6 @@ import {
   coverFramesFromQuery,
   type ApiDataResponse,
   type CoverDesignChoice,
-  type CoverFrames,
   type MyProfile,
 } from '@tipme/contracts';
 import {
@@ -53,9 +52,9 @@ import {
   COVER_FRAMING,
   COVER_RENDITIONS,
   coverRenditionsOf,
+  cutCover,
   framedCoverOf,
   renditionFile,
-  toCover,
   type CoverRendition,
 } from './cover-renditions.js';
 import { CodedHttpException } from '../http/coded.exception.js';
@@ -130,9 +129,10 @@ export class CoverController {
     if (!query.ok) throw new CodedHttpException(400, 'VALIDATION_FAILED');
     const upload = await readUpload(request);
     const { webp, renditions, framed, sizedFailed } = await withSlot(() =>
-      query.frames
-        ? this.framedCut(upload, query.frames)
-        : this.bandCut(upload),
+      cutCover(upload, query.frames, {
+        renditionsOf: this.renditionsOf,
+        framingOf: this.framingOf,
+      }),
     );
     const updated = await setCover(
       this.database.db,
@@ -159,45 +159,6 @@ export class CoverController {
     return framed
       ? { data: updated, meta: { framed: true } }
       : { data: updated };
-  }
-
-  /** Today's path: the band, re-encoded, and its copies with the automatic tall crop. */
-  private async bandCut(upload: Buffer) {
-    const full = await toCover(upload);
-    // The smaller copies are a speed-up, never a reason to refuse a good photo (a timeout under
-    // load, say): the cover is saved without them, and the backfill or the next upload fills in.
-    const sized = await this.renditionsOf(full).catch(() => null);
-    return {
-      webp: full,
-      renditions: sized ?? [],
-      framed: false,
-      sizedFailed: !sized,
-    };
-  }
-
-  /**
-   * Both crops from the whole picture, in the same slot. A bad shape or an undecodable picture is
-   * refused as any upload is. Any other failure (a timeout under load) is not a reason to refuse a
-   * good photo either: it is stored as an unframed upload is, with the automatic crop.
-   */
-  private async framedCut(upload: Buffer, frames: CoverFrames) {
-    let cut: Awaited<ReturnType<typeof framedCoverOf>>;
-    try {
-      cut = await this.framingOf(upload, frames);
-    } catch (error) {
-      if (error instanceof CodedHttpException) throw error;
-      return this.bandCut(upload);
-    }
-    const wide = await this.renditionsOf(cut.webp, { tall: false }).catch(
-      () => null,
-    );
-    return {
-      webp: cut.webp,
-      // Without the wide copies the tall crops still go in: the backfill adds only what is missing.
-      renditions: [...(wide ?? []), ...cut.tall],
-      framed: true,
-      sizedFailed: !wide,
-    };
   }
 
   @Delete('me/cover')
