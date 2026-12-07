@@ -19733,7 +19733,8 @@
                 "provider_unconnected_money",
                 "giving_waiting",
                 "fee_waiver_ending",
-                "fee_waivers_paused"
+                "fee_waivers_paused",
+                "same_bank_notice"
               ]
             }
           },
