@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull, ne } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, ne, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { Database, Tx } from '../client.js';
 import type { PhotoStore } from '../photo-store.js';
@@ -239,4 +239,114 @@ export async function moveRenditionsToStore(
     else await removeObjects(store, [objectKey]);
   }
   return moved;
+}
+
+export const coverPathOf = (profileId: string, version: number) =>
+  `/v1/covers/${profileId}/${version}.webp`;
+
+/** An image kept in Postgres or in the store: exactly one of the two, as every image table holds it. */
+export interface StoredImage {
+  bytes: Buffer | null;
+  objectKey: string | null;
+}
+
+/** A cover rendition as a table row holds it. */
+export interface StoredRendition extends StoredImage {
+  shape: CoverRenditionShape;
+  width: number;
+}
+
+/**
+ * Makes an already stored image the page's live cover, in this transaction: a new version from the
+ * page's counter, the cover row and its renditions replaced, `cover_path` pointing at the new
+ * version. Returns the replaced cover's object keys, to remove after the commit. The caller holds
+ * the page's lock (`lockLivePage`) and wrote any object first. `setCover` and Studio's publish
+ * (spec 2026-12-07-studio-cover-upload §4.3) both go through here.
+ */
+export async function writeLiveCover(
+  tx: Tx,
+  profileId: string,
+  input: {
+    cover: StoredImage;
+    renditions: StoredRendition[];
+    phoneFramed: boolean;
+  },
+): Promise<string[]> {
+  const [old] = await tx
+    .select({ objectKey: profileCovers.objectKey })
+    .from(profileCovers)
+    .where(eq(profileCovers.profileId, profileId))
+    .for('update');
+  const previous = [
+    ...(old?.objectKey ? [old.objectKey] : []),
+    ...(await deleteCoverRenditions(tx, profileId)),
+  ];
+  // The page's counter, never the cover row's: removing a cover deletes the row, and the next
+  // cover must still get a URL no cache has seen.
+  const version = await nextCoverVersion(tx, profileId);
+  const stored = {
+    bytes: input.cover.bytes,
+    objectKey: input.cover.objectKey,
+    phoneFramed: input.phoneFramed,
+  };
+  await tx
+    .insert(profileCovers)
+    .values({ profileId, version, ...stored })
+    .onConflictDoUpdate({
+      target: profileCovers.profileId,
+      set: { version, ...stored, createdAt: sql`now()` },
+    });
+  if (input.renditions.length)
+    await tx.insert(profileCoverRenditions).values(
+      input.renditions.map((r) => ({
+        profileId,
+        version,
+        shape: r.shape,
+        width: r.width,
+        bytes: r.bytes,
+        objectKey: r.objectKey,
+      })),
+    );
+  await tx
+    .update(profiles)
+    .set({ coverPath: coverPathOf(profileId, version) })
+    .where(eq(profiles.id, profileId));
+  return previous;
+}
+
+/**
+ * Removes the page's live cover in this transaction. `keys` are its objects, to remove after the
+ * commit; `changed` is false when there was no cover. The caller holds the page's lock.
+ */
+export async function clearLiveCover(
+  tx: Tx,
+  profileId: string,
+): Promise<{ keys: string[]; changed: boolean }> {
+  const keys = await deleteCoverRenditions(tx, profileId);
+  const rows = await tx
+    .delete(profileCovers)
+    .where(eq(profileCovers.profileId, profileId))
+    .returning({ objectKey: profileCovers.objectKey });
+  if (rows.length)
+    await tx
+      .update(profiles)
+      .set({ coverPath: null })
+      .where(eq(profiles.id, profileId));
+  return {
+    keys: [...rows.flatMap((r) => (r.objectKey ? [r.objectKey] : [])), ...keys],
+    changed: rows.length > 0,
+  };
+}
+
+/** The page's next cover version: `cover_version` only ever goes up. The caller holds the lock. */
+export async function nextCoverVersion(
+  tx: Tx,
+  profileId: string,
+): Promise<number> {
+  const [next] = await tx
+    .update(profiles)
+    .set({ coverVersion: sql`${profiles.coverVersion} + 1` })
+    .where(eq(profiles.id, profileId))
+    .returning({ version: profiles.coverVersion });
+  return next!.version;
 }

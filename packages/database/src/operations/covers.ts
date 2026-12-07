@@ -12,13 +12,16 @@ import type { PhotoStore } from '../photo-store.js';
 import { profileCoverRenditions, profileCovers, profiles } from '../schema.js';
 import { guarded, OperationError } from './errors.js';
 import {
-  deleteCoverRenditions,
+  clearLiveCover,
   lockLivePage,
   myPageId,
   newRenditionSalt,
   removeObjects,
   renditionKeyOf,
+  writeLiveCover,
   type CoverRenditionShape,
+  type StoredImage,
+  type StoredRendition,
 } from './page-images.js';
 
 export type { CoverRenditionShape } from './page-images.js';
@@ -28,8 +31,7 @@ import { getMyProfile } from './profiles.js';
 // always the server's own re-encoding, and an object is written before its row and removed after
 // its row is gone.
 
-export const coverPathOf = (profileId: string, version: number) =>
-  `/v1/covers/${profileId}/${version}.webp`;
+export { coverPathOf } from './page-images.js';
 
 /**
  * A smaller copy of a cover, or its tall crop, already re-encoded on the server (apps/api
@@ -57,6 +59,62 @@ const checkRenditions = (renditions: CoverRenditionBytes[]) => {
 };
 
 /**
+ * Writes a cover's band and renditions to the store, when there is one, before any row names them:
+ * the band at a new `covers/<page>/<random>.webp`, each rendition beside it. Returns them as rows
+ * hold them, and the keys written, to remove if the database change then fails. Removes what it
+ * wrote if a write fails. Without a store the bytes go to Postgres. Used by `setCover` and by the
+ * Studio draft cover (spec 2026-12-07-studio-cover-upload §4.1).
+ */
+export async function storeCoverFiles(
+  store: PhotoStore | undefined,
+  profileId: string,
+  band: Buffer,
+  renditions: CoverRenditionBytes[],
+): Promise<{
+  cover: StoredImage;
+  renditions: StoredRendition[];
+  written: string[];
+}> {
+  checkRenditions(renditions);
+  const objectKey = store ? `covers/${profileId}/${randomUUID()}.webp` : null;
+  const salt = newRenditionSalt();
+  const sized = renditions.map((r) => ({
+    ...r,
+    shape: shapeOf(r),
+    objectKey: objectKey
+      ? renditionKeyOf(objectKey, r.width, salt, shapeOf(r))
+      : null,
+  }));
+  const written: string[] = [];
+  try {
+    if (store && objectKey) {
+      await store.put(objectKey, band);
+      written.push(objectKey);
+      for (const r of sized) {
+        await store.put(r.objectKey!, r.webp);
+        written.push(r.objectKey!);
+      }
+    }
+  } catch (error) {
+    await removeObjects(store, written);
+    throw error;
+  }
+  return {
+    cover: objectKey
+      ? { bytes: null, objectKey }
+      : { bytes: band, objectKey: null },
+    renditions: sized.map((r) => ({
+      shape: r.shape,
+      width: r.width,
+      ...(r.objectKey
+        ? { bytes: null, objectKey: r.objectKey }
+        : { bytes: r.webp, objectKey: null }),
+    })),
+    written,
+  };
+}
+
+/**
  * Replaces the page's cover with already re-encoded WebP bytes; a new version, a new URL. Its
  * renditions are kept where the cover is, under the same version; the last cover's go with it.
  * `phoneFramed` records that its tall crops were framed by the person (addendum 28 Nov 2026, A4);
@@ -74,77 +132,19 @@ export function setCover(
     checkRenditions(renditions);
     const profileId = await myPageId(db, userId);
     // Uploaded first: if this fails, nothing in the database changed.
-    const objectKey = store ? `covers/${profileId}/${randomUUID()}.webp` : null;
-    const salt = newRenditionSalt();
-    const sized = renditions.map((r) => ({
-      ...r,
-      shape: shapeOf(r),
-      objectKey: objectKey
-        ? renditionKeyOf(objectKey, r.width, salt, shapeOf(r))
-        : null,
-    }));
-    const written: string[] = [];
+    const files = await storeCoverFiles(store, profileId, webp, renditions);
     let previous: string[] = [];
     try {
-      if (store && objectKey) {
-        await store.put(objectKey, webp);
-        written.push(objectKey);
-        for (const r of sized) {
-          await store.put(r.objectKey!, r.webp);
-          written.push(r.objectKey!);
-        }
-      }
       await db.transaction(async (tx) => {
         await lockLivePage(tx, profileId);
-        const [old] = await tx
-          .select({ objectKey: profileCovers.objectKey })
-          .from(profileCovers)
-          .where(eq(profileCovers.profileId, profileId))
-          .for('update');
-        previous = [
-          ...(old?.objectKey ? [old.objectKey] : []),
-          ...(await deleteCoverRenditions(tx, profileId)),
-        ];
-        // The page's counter, never the cover row's: removing a cover deletes the row, and the
-        // next cover must still get a URL no cache has seen.
-        const [next] = await tx
-          .update(profiles)
-          .set({ coverVersion: sql`${profiles.coverVersion} + 1` })
-          .where(eq(profiles.id, profileId))
-          .returning({ version: profiles.coverVersion });
-        const version = next!.version;
-        const stored = {
-          ...(objectKey
-            ? { bytes: null, objectKey }
-            : { bytes: webp, objectKey: null }),
+        previous = await writeLiveCover(tx, profileId, {
+          cover: files.cover,
+          renditions: files.renditions,
           phoneFramed: options.phoneFramed === true,
-        };
-        await tx
-          .insert(profileCovers)
-          .values({ profileId, version, ...stored })
-          .onConflictDoUpdate({
-            target: profileCovers.profileId,
-            set: { version, ...stored, createdAt: sql`now()` },
-          });
-        if (sized.length)
-          await tx.insert(profileCoverRenditions).values(
-            sized.map((r) => ({
-              profileId,
-              version,
-              shape: r.shape,
-              width: r.width,
-              ...(r.objectKey
-                ? { bytes: null, objectKey: r.objectKey }
-                : { bytes: r.webp, objectKey: null }),
-            })),
-          );
-        await tx
-          .update(profiles)
-          .set({ coverPath: coverPathOf(profileId, version) })
-          .where(eq(profiles.id, profileId));
+        });
       });
     } catch (error) {
-      await removeObjects(store, written);
+      await removeObjects(store, files.written);
       throw error;
     }
     await removeObjects(store, previous);
@@ -163,28 +163,14 @@ export function removeCover(
 ): Promise<{ profile: MyProfile; changed: boolean }> {
   return guarded(async () => {
     const profileId = await myPageId(db, userId);
-    const renditionKeys: string[] = [];
     const removed = await db.transaction(async (tx) => {
       await lockLivePage(tx, profileId);
-      renditionKeys.push(...(await deleteCoverRenditions(tx, profileId)));
-      const rows = await tx
-        .delete(profileCovers)
-        .where(eq(profileCovers.profileId, profileId))
-        .returning({ objectKey: profileCovers.objectKey });
-      if (rows.length)
-        await tx
-          .update(profiles)
-          .set({ coverPath: null })
-          .where(eq(profiles.id, profileId));
-      return rows;
+      return clearLiveCover(tx, profileId);
     });
-    await removeObjects(store, [
-      ...removed.flatMap((r) => (r.objectKey ? [r.objectKey] : [])),
-      ...renditionKeys,
-    ]);
+    await removeObjects(store, removed.keys);
     return {
       profile: await getMyProfile(db, userId),
-      changed: removed.length > 0,
+      changed: removed.changed,
     };
   });
 }
