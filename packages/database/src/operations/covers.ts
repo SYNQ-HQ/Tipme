@@ -334,6 +334,83 @@ export function coverRenditionFor(
   });
 }
 
+/** A stored cover file's bytes: in the row, or in the store. */
+async function storedBytes(
+  row: { bytes: Buffer | null; objectKey: string | null } | undefined,
+  store?: PhotoStore,
+): Promise<Buffer | null> {
+  if (!row) return null;
+  if (row.bytes) return row.bytes;
+  return row.objectKey && store ? store.get(row.objectKey) : null;
+}
+
+/**
+ * The owner's own cover band, for the editor's preview (spec 2026-12-07-studio-cover-upload §4.4):
+ * the row `coverFor` serves, at the current version only, but whatever the page's state (not
+ * live, paused). Null for another version or no cover.
+ */
+export function myCoverBand(
+  db: Database,
+  userId: string,
+  input: { version: number },
+  store?: PhotoStore,
+): Promise<Buffer | null> {
+  return guarded(async () => {
+    const profileId = await myPageId(db, userId);
+    const [row] = await db
+      .select({
+        bytes: profileCovers.bytes,
+        objectKey: profileCovers.objectKey,
+      })
+      .from(profileCovers)
+      .where(
+        and(
+          eq(profileCovers.profileId, profileId),
+          eq(profileCovers.version, input.version),
+        ),
+      );
+    return storedBytes(row, store);
+  });
+}
+
+/**
+ * The owner's own cover rendition or tall crop: `coverRenditionFor`'s query scoped to the owner's
+ * page, with no page-state condition. The current version only; null for a width never stored.
+ */
+export function myCoverRendition(
+  db: Database,
+  userId: string,
+  input: { version: number; shape: CoverRenditionShape; width: number },
+  store?: PhotoStore,
+): Promise<Buffer | null> {
+  return guarded(async () => {
+    if (!isRendition(input.shape, input.width)) return null;
+    const profileId = await myPageId(db, userId);
+    const [row] = await db
+      .select({
+        bytes: profileCoverRenditions.bytes,
+        objectKey: profileCoverRenditions.objectKey,
+      })
+      .from(profileCoverRenditions)
+      .innerJoin(
+        profileCovers,
+        and(
+          eq(profileCovers.profileId, profileCoverRenditions.profileId),
+          eq(profileCovers.version, profileCoverRenditions.version),
+        ),
+      )
+      .where(
+        and(
+          eq(profileCoverRenditions.profileId, profileId),
+          eq(profileCoverRenditions.version, input.version),
+          eq(profileCoverRenditions.shape, input.shape),
+          eq(profileCoverRenditions.width, input.width),
+        ),
+      );
+    return storedBytes(row, store);
+  });
+}
+
 // The backfill (apps/api/src/scripts/backfill-cover-renditions.ts): covers uploaded before
 // renditions existed get them, once, whatever the page's state (a paused page may come back).
 

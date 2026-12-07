@@ -245,6 +245,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/cover` | n/a (read) | – | – |
 | PUT | `/v1/me/cover` | yes | `avatars` | – |
 | PUT | `/v1/me/cover-design` | yes | `cover_designs` | – |
+| GET | `/v1/me/cover/{version}/{file}` | n/a (read) | – | – |
 | GET | `/v1/me/dashboard` | n/a (read) | – | – |
 | GET | `/v1/me/earnings` | n/a (read) | – | – |
 | GET | `/v1/me/earnings/period` | n/a (read) | – | – |

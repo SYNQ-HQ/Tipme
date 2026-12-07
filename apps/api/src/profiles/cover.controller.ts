@@ -15,6 +15,7 @@ import {
 import {
   coverDesignChoiceSchema,
   coverFramesFromQuery,
+  studioCoverFileName,
   type ApiDataResponse,
   type CoverDesignChoice,
   type MyProfile,
@@ -24,6 +25,8 @@ import {
   coverRenditionFor,
   featureOn,
   myCover,
+  myCoverBand,
+  myCoverRendition,
   removeCover,
   setCover,
   setCoverDesign,
@@ -103,6 +106,44 @@ export class CoverController {
     sendPrivateImage(
       response,
       await myCover(this.database.db, auth.userId, this.photos ?? undefined),
+    );
+  }
+
+  /**
+   * The owner's own cover files, for the editor's preview (spec 2026-12-07-studio-cover-upload
+   * §4.4): `band`, `wide-<w>` or `tall-<w>` of the current version only, whatever the page's state
+   * (not live, paused), so a page that isn't live still shows its own phone framing. Never cached;
+   * not a Page Studio route, so the switch doesn't change it. The same file names as a Studio
+   * draft cover's (`studioCoverFileName`).
+   */
+  @Get('me/cover/:version/:file')
+  @UseGuards(SessionGuard)
+  @Header('X-Content-Type-Options', 'nosniff')
+  async ownFile(
+    @CurrentUser() auth: AuthContext,
+    @Param('version') version: string,
+    @Param('file') file: string,
+    @Res() response: Response,
+  ): Promise<void> {
+    const name = studioCoverFileName(file);
+    if (!/^\d{1,9}$/.test(version) || !name)
+      throw new CodedHttpException(404, 'NOT_FOUND');
+    const store = this.photos ?? undefined;
+    sendPrivateImage(
+      response,
+      name.shape === 'band'
+        ? await myCoverBand(
+            this.database.db,
+            auth.userId,
+            { version: Number(version) },
+            store,
+          )
+        : await myCoverRendition(
+            this.database.db,
+            auth.userId,
+            { version: Number(version), shape: name.shape, width: name.width },
+            store,
+          ),
     );
   }
 
