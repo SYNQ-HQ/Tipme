@@ -312,7 +312,10 @@ export async function writeLiveCover(
     );
   await tx
     .update(profiles)
-    .set({ coverPath: coverPathOf(profileId, version) })
+    .set({
+      coverPath: coverPathOf(profileId, version),
+      coverChangedAt: sql`now()`,
+    })
     .where(eq(profiles.id, profileId));
   return previous;
 }
@@ -333,7 +336,7 @@ export async function clearLiveCover(
   if (rows.length)
     await tx
       .update(profiles)
-      .set({ coverPath: null })
+      .set({ coverPath: null, coverChangedAt: sql`now()` })
       .where(eq(profiles.id, profileId));
   return {
     keys: [...rows.flatMap((r) => (r.objectKey ? [r.objectKey] : [])), ...keys],
@@ -367,15 +370,18 @@ export async function draftCoverOf(
       action: studioDraftCovers.action,
       version: studioDraftCovers.version,
       phoneFramed: studioDraftCovers.phoneFramed,
+      createdAt: studioDraftCovers.createdAt,
     })
     .from(studioDraftCovers)
     .where(eq(studioDraftCovers.profileId, profileId));
   if (!row) return null;
-  if (row.action === 'remove') return { action: 'remove' };
+  const createdAt = row.createdAt.toISOString();
+  if (row.action === 'remove') return { action: 'remove', createdAt };
   return {
     action: 'replace',
     version: row.version!,
     phoneFramed: row.phoneFramed,
+    createdAt,
   };
 }
 

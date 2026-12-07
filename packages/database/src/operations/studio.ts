@@ -360,6 +360,18 @@ async function contextFor(
   };
 }
 
+/** When the live cover photo was last set or removed (`MyStudio.liveCoverChangedAt`). */
+async function liveCoverChangedAtOf(
+  db: Db,
+  profileId: string,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ at: profiles.coverChangedAt })
+    .from(profiles)
+    .where(eq(profiles.id, profileId));
+  return row?.at?.toISOString() ?? null;
+}
+
 async function myStudioOf(db: Db, profileId: string): Promise<MyStudio> {
   const draftCover = await draftCoverOf(db, profileId);
   const page = withDraftCover(await pageFacts(db, profileId), draftCover);
@@ -393,6 +405,7 @@ async function myStudioOf(db: Db, profileId: string): Promise<MyStudio> {
     photoAccent: photoAccentOf(row?.photoAccent ?? null, page.avatar),
     coverFraming: await coverFramingOf(db, page, draftCover),
     draftCover,
+    liveCoverChangedAt: await liveCoverChangedAtOf(db, profileId),
   };
 }
 

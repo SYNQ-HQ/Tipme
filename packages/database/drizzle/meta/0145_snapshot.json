@@ -13182,6 +13182,12 @@
           "notNull": true,
           "default": 0
         },
+        "cover_changed_at": {
+          "name": "cover_changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "first_published_at": {
           "name": "first_published_at",
           "type": "timestamp with time zone",

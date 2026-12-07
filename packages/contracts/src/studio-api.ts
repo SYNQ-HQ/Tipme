@@ -71,12 +71,23 @@ export interface MyStudio {
    * and a change to publish on its own.
    */
   draftCover: StudioDraftCover;
+  /**
+   * When the live cover photo was last set or removed (in Settings, by staff, or by a publish),
+   * ISO; null if the page never had one. Later than `draftCover.createdAt`: the live cover changed
+   * after the person chose the draft one, and the editor says so.
+   */
+  liveCoverChangedAt: string | null;
 }
 
-/** `MyStudio.draftCover`. */
+/** `MyStudio.draftCover`. `createdAt` (ISO) is when the person chose it. */
 export type StudioDraftCover =
-  | { action: 'replace'; version: number; phoneFramed: boolean }
-  | { action: 'remove' }
+  | {
+      action: 'replace';
+      version: number;
+      phoneFramed: boolean;
+      createdAt: string;
+    }
+  | { action: 'remove'; createdAt: string }
   | null;
 
 /**

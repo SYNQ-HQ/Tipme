@@ -15,8 +15,10 @@ import {
   myStudioDraftCoverFile,
   openSecret,
   publishStudio,
+  removeCover,
   setCover,
   setStudioDraftCover,
+  staffRemovePageImage,
   startAccountReset,
 } from '../../dist/index.js';
 import { ADA, useDatabase } from './helpers.mjs';
@@ -330,7 +332,7 @@ test('a removal is published as no cover', async (t) => {
 
   const marked = await markStudioCoverRemoval(db, userId, store);
 
-  assert.deepEqual(marked.draftCover, { action: 'remove' });
+  assert.equal(marked.draftCover.action, 'remove');
   // The draft photo it replaced is gone; the live one stays until Publish.
   assert.equal((await draftRows(rows)).renditions.length, 0);
   assert.equal(store.objects.size, 7);
@@ -414,7 +416,7 @@ test('coverKind and coverFraming follow the draft', async (t) => {
   assert.equal(forgotten.coverFraming, 'automatic');
 
   const removing = await markStudioCoverRemoval(db, userId, store);
-  assert.deepEqual(removing.draftCover, { action: 'remove' });
+  assert.equal(removing.draftCover.action, 'remove');
   assert.equal(removing.context.coverKind, none.context.coverKind);
   assert.equal(removing.coverFraming, null);
   assert.equal(
@@ -602,4 +604,89 @@ test('a Settings upload while a draft exists keeps the draft and its files', asy
   const result = await publishStudio(db, userId, { rev: after.rev }, store);
   assert.equal(result.published, true, JSON.stringify(result.issues));
   assert.deepEqual(await publicCover(db, rows, store), webp('new band'));
+});
+
+// Task 3's "Your live cover changed in Settings after you chose this one" compares these two.
+test('the draft cover and the live cover say when they were chosen', async (t) => {
+  const { db, rows, userId } = await fresh(t);
+  const store = memoryStore();
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+  const changedAt = async () =>
+    (
+      await rows('SELECT cover_changed_at FROM profiles WHERE id = $1', [ADA])
+    )[0].cover_changed_at?.toISOString() ?? null;
+  const draftCreatedAt = async () =>
+    (
+      await rows(
+        'SELECT created_at FROM studio_draft_covers WHERE profile_id = $1',
+        [ADA],
+      )
+    )[0].created_at.toISOString();
+
+  // Never had a photo: no time.
+  assert.equal((await getMyStudio(db, userId)).liveCoverChangedAt, null);
+
+  await setCover(db, userId, webp('live one'), store, renditionsOf('one'));
+  const set = (await getMyStudio(db, userId)).liveCoverChangedAt;
+  assert.equal(typeof set, 'string');
+  assert.equal(set, await changedAt());
+  assert.equal(
+    set,
+    (
+      await rows(
+        'SELECT created_at FROM profile_covers WHERE profile_id = $1',
+        [ADA],
+      )
+    )[0].created_at.toISOString(),
+  );
+
+  await tick();
+  const chosen = await setStudioDraftCover(db, userId, draft('new'), store);
+  assert.equal(chosen.draftCover.createdAt, await draftCreatedAt());
+  assert.ok(chosen.draftCover.createdAt > set);
+  // A Studio draft is not a change to the live cover.
+  assert.equal(chosen.liveCoverChangedAt, set);
+
+  // Settings uploads after the draft was chosen: later than the draft.
+  await tick();
+  await setCover(db, userId, webp('live two'), store, renditionsOf('two'));
+  const uploaded = await getMyStudio(db, userId);
+  assert.ok(uploaded.liveCoverChangedAt > chosen.draftCover.createdAt);
+  assert.deepEqual(uploaded.draftCover, chosen.draftCover);
+
+  // Settings removes it: the time moves on, it is not lost with the row.
+  await tick();
+  await removeCover(db, userId, store);
+  const removed = (await getMyStudio(db, userId)).liveCoverChangedAt;
+  assert.ok(removed > uploaded.liveCoverChangedAt, removed);
+  assert.equal(removed, await changedAt());
+
+  // Staff removing the photo changes the live cover too.
+  await setCover(db, userId, webp('live three'), store, renditionsOf('three'));
+  const three = (await getMyStudio(db, userId)).liveCoverChangedAt;
+  await tick();
+  await staffRemovePageImage(db, {
+    profileId: ADA,
+    staffUserId: '00000000-0000-7000-8000-000000007c11',
+    image: 'cover',
+    reason: 'test',
+    sealing,
+    store,
+  });
+  assert.ok((await getMyStudio(db, userId)).liveCoverChangedAt > three);
+
+  // A removal draft says when it was chosen too.
+  await setCover(db, userId, webp('live four'), store, renditionsOf('four'));
+  const marked = await markStudioCoverRemoval(db, userId, store);
+  assert.deepEqual(marked.draftCover, {
+    action: 'remove',
+    createdAt: await draftCreatedAt(),
+  });
+
+  // Publishing a draft changes the live cover: the time is the publish's.
+  const before = (await getMyStudio(db, userId)).liveCoverChangedAt;
+  await tick();
+  const result = await publishStudio(db, userId, { rev: marked.rev }, store);
+  assert.equal(result.published, true, JSON.stringify(result.issues));
+  assert.ok(result.studio.liveCoverChangedAt > before);
 });

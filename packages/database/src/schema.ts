@@ -665,6 +665,9 @@ export const profiles = pgTable(
     coverMotion: text('cover_motion'),
     coverPath: text('cover_path'),
     coverVersion: integer('cover_version').notNull().default(0),
+    // When the live cover photo was last set or removed (spec 2026-12-07-studio-cover-upload:
+    // `MyStudio.liveCoverChangedAt`); removal deletes the profile_covers row, so it lives here.
+    coverChangedAt: timestamp('cover_changed_at', { withTimezone: true }),
     // When the page first went live (PR-013): `profile_published` is recorded once, ever.
     firstPublishedAt: timestamp('first_published_at', { withTimezone: true }),
     // Notification preferences (PR-013): what the recipient chose not to be told about.
