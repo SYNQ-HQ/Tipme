@@ -341,7 +341,11 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | DELETE | `/v1/me/sessions/{id}` | yes | – | – |
 | POST | `/v1/me/sessions/sign-out-others` | yes | – | – |
 | GET | `/v1/me/studio` | n/a (read) | – | – |
+| GET | `/v1/me/studio-cover/{version}/{file}` | n/a (read) | – | – |
 | GET | `/v1/me/studio-images/{imageId}/{version}/{file}` | n/a (read) | – | – |
+| DELETE | `/v1/me/studio/cover` | yes | `studio_drafts` | – |
+| PUT | `/v1/me/studio/cover` | yes | `avatars` | – |
+| POST | `/v1/me/studio/cover/remove` | yes | `studio_drafts` | – |
 | DELETE | `/v1/me/studio/draft` | yes | `studio_drafts` | – |
 | PUT | `/v1/me/studio/draft` | yes | `studio_drafts` | – |
 | POST | `/v1/me/studio/images` | yes | `avatars` | – |
