@@ -6,7 +6,7 @@ import {
   type ResolvedCover,
   type StudioDraftCover,
 } from '@tipme/contracts';
-import { OWN_LIVE_COVER, draftCoverBand } from '../../../lib/own-cover.ts';
+import { draftCoverBand, liveCoverBand } from '../../../lib/own-cover.ts';
 
 /**
  * The cover the preview draws: the cover Publish would show.
@@ -14,15 +14,13 @@ import { OWN_LIVE_COVER, draftCoverBand } from '../../../lib/own-cover.ts';
  *   is never asked for).
  * - A draft removal: no photo; the cover the page would have without one (the chosen design or
  *   animation, else the automatic one), so each style draws its no-photo look.
- * - Otherwise the live cover. A photo comes from the public route only while the page is live and
- *   not paused (it answers 404 otherwise); then from the owner's own route, the band alone.
+ * - Otherwise the live cover. A photo comes from the owner's own route at its version, with its
+ *   renditions and tall crops, whatever the page's state: the public route answers 404 while the
+ *   page isn't live or is paused, and a page that isn't live must still show its phone framing.
  */
 export function previewCover(
   draftCover: StudioDraftCover,
-  profile: Pick<
-    MyProfile,
-    'handle' | 'plan' | 'cover' | 'coverChoice' | 'pageState' | 'suspended'
-  >,
+  profile: Pick<MyProfile, 'handle' | 'plan' | 'cover' | 'coverChoice'>,
 ): ResolvedCover | undefined {
   if (draftCover?.action === 'replace')
     return {
@@ -45,6 +43,15 @@ export function previewCover(
   }
   const cover = profile.cover;
   if (cover?.kind !== 'photo') return cover;
-  const servedPublicly = profile.pageState === 'live' && !profile.suspended;
-  return servedPublicly ? cover : { kind: 'photo', path: OWN_LIVE_COVER };
+  // The API's cover path carries its version: `/v1/covers/<page>/<version>.webp`.
+  const version = /^\/v1\/covers\/[0-9a-f-]+\/(\d+)\.webp$/.exec(
+    cover.path,
+  )?.[1];
+  if (!version) return cover;
+  return {
+    kind: 'photo',
+    path: liveCoverBand(Number(version)),
+    ...(cover.widths?.length ? { widths: cover.widths } : {}),
+    ...(cover.tall?.length ? { tall: cover.tall } : {}),
+  };
 }

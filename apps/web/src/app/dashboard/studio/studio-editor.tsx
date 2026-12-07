@@ -37,6 +37,7 @@ import { BlocksTab, type BlocksTarget } from './blocks-tab';
 import { fixTarget } from './blocks-model';
 import { CheckPanel } from './check-panel';
 import {
+  coverFromPreview as previewTakesCover,
   openCoverPicker as reachCoverPicker,
   takeCoverFile,
   type CoverPickerReach,
@@ -224,6 +225,8 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
    * at once (`flushSync`), inside the press that asked.
    */
   const coverPickerRef = useRef<ImagePickerHandle | null>(null);
+  /** The cover picker positioning or saving: the preview doesn't offer its file input meanwhile. */
+  const [coverPickerBusy, setCoverPickerBusy] = useState(false);
   /** "No thanks" on the starter offer: React state, so it lasts until the editor opens again. */
   const [starterDismissed, setStarterDismissed] = useState(false);
   const refs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
@@ -515,10 +518,14 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
   // is announced when it appears.
   const proStyle = plan !== 'pro' && style.plan === 'pro';
   const lapse = lapseBanner(plan, studio.published);
-  // The preview's cover input, only while the page around it can be used: not read-only, and not
+  // The preview's cover input, only while the picker could take its file: not read-only, not
   // behind one of the editor's modal dialogs (the page is inert then, so the frame goes back to
-  // being a picture, hidden from readers and the Tab order).
-  const coverFromPreview = !readOnly && !gate && !discardAsk && !setupAsk;
+  // being a picture, hidden from readers and the Tab order), not while the picker is busy.
+  const coverFromPreview = previewTakesCover({
+    readOnly,
+    dialogOpen: Boolean(gate || discardAsk || setupAsk),
+    pickerBusy: coverPickerBusy,
+  });
   const preview = (frame: 'small' | 'phone' | 'desktop') => (
     <div className="pst-preview">
       <p
@@ -817,6 +824,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
                       remove: studio.cover.remove,
                       keepLive: studio.cover.keepLive,
                       handleRef: coverPickerRef,
+                      onBusy: setCoverPickerBusy,
                     }}
                     {...(wide
                       ? {}

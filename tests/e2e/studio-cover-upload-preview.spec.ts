@@ -60,14 +60,22 @@ async function saveDraft(page: Page, draft: Record<string, unknown>) {
 async function proWithCover(
   page: Page,
   testInfo: Parameters<typeof signUpRecipient>[1],
-  { live, cover = 'yours' }: { live: boolean; cover?: string },
+  {
+    live,
+    cover = 'yours',
+    framed = false,
+  }: { live: boolean; cover?: string; framed?: boolean },
 ) {
   const who = await signUpRecipient(page, testInfo, { live });
   await sql(
     `UPDATE profiles SET staff_pro = true, plan = 'pro' WHERE handle_lower = $1`,
     [who.handle],
   );
-  const sent = await page.request.put(`${API_ORIGIN}/v1/me/cover`, {
+  // Framed: the "On phones" region is the picture's middle 0.6 (960×1200 of 1600×1200).
+  const query = framed
+    ? '?frames=1&wide=0,0.3214,1,0.3571&tall=0.2,0,0.6,1'
+    : '';
+  const sent = await page.request.put(`${API_ORIGIN}/v1/me/cover${query}`, {
     headers: { ...headers, 'content-type': 'image/jpeg' },
     data: await picture(),
   });
@@ -107,12 +115,25 @@ async function previewPhoto(page: Page) {
   return photo.evaluate((img: HTMLImageElement) => img.currentSrc);
 }
 
-test('a page that isn’t live: the preview draws the live cover from the owner’s own route', async ({
+test('a page that isn’t live: the phone preview draws the person’s own phone framing from their versioned files', async ({
   page,
 }, testInfo) => {
-  await proWithCover(page, testInfo, { live: false });
+  await proWithCover(page, testInfo, { live: false, framed: true });
+  const { cover } = (
+    await (await page.request.get(`${API_ORIGIN}/v1/me/profile`)).json()
+  ).data;
+  const version = /\/(\d+)\.webp$/.exec(cover.path)?.[1];
+  expect(version).toBeTruthy();
+  expect(cover.tall?.length).toBeGreaterThan(0);
   await openEditor(page);
-  expect(await previewPhoto(page)).toBe(`${API_ORIGIN}/v1/me/cover`);
+  // The phone preview (390 wide) of a photo-led style: the tall crops, from the owner's route.
+  const at = `${API_ORIGIN}/v1/me/cover/${version}`;
+  const source = preview(page).locator('picture source');
+  await expect(source).toHaveAttribute(
+    'srcset',
+    new RegExp(`^${at}/tall-\\d+ \\d+w`),
+  );
+  expect(await previewPhoto(page)).toMatch(new RegExp(`^${at}/tall-\\d+$`));
 });
 
 // Desktop, and a phone (@mobile, 360 wide: the preview is the Style tab's small one).
@@ -175,10 +196,14 @@ for (const tag of ['', ' @mobile'])
       name: 'Cover position, wide',
     });
     await expect(frame).toBeFocused();
+    // While the picker positions this photo, the preview offers no input (a file would be lost).
+    await expect(preview(page).getByLabel(CHANGE)).toHaveCount(0);
     await press(page.getByRole('button', { name: 'Save', exact: true }), touch);
     await expect(
       page.getByText('New cover · goes live when you publish.'),
     ).toBeVisible({ timeout: 30_000 });
+    // Saved: the input is back.
+    await expect(preview(page).getByLabel(CHANGE)).toHaveCount(1);
     const draft = (await savedStudio(page)).draftCover;
     expect(draft?.action).toBe('replace');
     // The preview draws the draft from the owner's own route; the public page is unchanged.
@@ -214,6 +239,14 @@ test('keyboard: the preview’s cover input is reachable by Tab and shows its fo
   });
   expect(ring.style).toBe('solid');
   expect(ring.width).toBeGreaterThan(0);
+  // One Tab stop: the next Tab leaves the frame.
+  await page.keyboard.press('Tab');
+  expect(await input.evaluate((el) => el === document.activeElement)).toBe(
+    false,
+  );
+  expect(
+    await page.evaluate(() => document.activeElement?.tagName ?? ''),
+  ).not.toBe('IFRAME');
 });
 
 test('"Show me" on the cover-photo notice opens the chooser within the press', async ({

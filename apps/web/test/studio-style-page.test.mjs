@@ -3547,10 +3547,9 @@ test('without tall crops, or in any other style, the cover is today’s <img> ex
   }
 });
 
-// The editor preview's cover (spec 2026-12-07-studio-cover-upload §4.4): a Studio draft cover is
-// drawn from the owner's own files, only the renditions it lists; the live band from /v1/me/cover
-// is one file.
-test('a draft cover draws its own private files, only those it lists; the private live band alone', () => {
+// The editor preview's cover (spec 2026-12-07-studio-cover-upload §4.4): the owner's own files, a
+// Studio draft cover's or the live cover's at its version, only the renditions listed.
+test('the owner’s own cover files, draft or live, only those listed, tall crops included', () => {
   const at = 'https://api.tipme.example/v1/me/studio-cover/7';
   const draft = over('stage', {
     profile: {
@@ -3575,13 +3574,34 @@ test('a draft cover draws its own private files, only those it lists; the privat
     new RegExp(`<source type="image/webp"[^>]*srcSet="${at}/tall-480 480w"/>`),
   );
   assert.doesNotMatch(draft, /wide-1600|tall-720|\/v1\/covers\//);
+  const liveAt = 'https://api.tipme.example/v1/me/cover/3';
   const live = over('stage', {
-    profile: { cover: { kind: 'photo', path: '/v1/me/cover' } },
+    profile: {
+      cover: {
+        kind: 'photo',
+        path: '/v1/me/cover/3/band',
+        widths: [640],
+        tall: [480, 720],
+      },
+    },
   });
   const liveImg =
     /<img class="studio-cover__photo"[^>]*>/.exec(live)?.[0] ?? '';
-  assert.match(liveImg, /src="https:\/\/api\.tipme\.example\/v1\/me\/cover"/);
-  assert.doesNotMatch(liveImg, /srcSet/i);
+  assert.match(
+    liveImg,
+    new RegExp(`srcSet="${liveAt}/wide-640 640w, ${liveAt}/band 2240w"`),
+  );
+  assert.match(
+    live,
+    new RegExp(
+      `<source type="image/webp"[^>]*srcSet="${liveAt}/tall-480 480w, ${liveAt}/tall-720 720w"/>`,
+    ),
+  );
+  // The unversioned route is no file the renderer draws.
+  const bare = over('stage', {
+    profile: { cover: { kind: 'photo', path: '/v1/me/cover' } },
+  });
+  assert.doesNotMatch(bare, /studio-cover__photo/);
   // Any other /v1/me path is no cover photo: the style's own no-photo look.
   const other = over('stage', {
     profile: { cover: { kind: 'photo', path: '/v1/me/avatar' } },

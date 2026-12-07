@@ -56,3 +56,14 @@ export function takeCoverFile(reach: CoverPickerReach, file: unknown): void {
   if (typeof File === 'undefined' || !(file instanceof File)) return;
   reachPicker(reach)?.open(file);
 }
+
+/**
+ * Whether the preview offers its cover file input: only while the picker could take the file.
+ * Not read-only, not behind one of the editor's modal dialogs (the page is inert then), and not
+ * while the picker is positioning or saving a photo (`open` would drop the file).
+ */
+export const coverFromPreview = (state: {
+  readOnly: boolean;
+  dialogOpen: boolean;
+  pickerBusy: boolean;
+}): boolean => !state.readOnly && !state.dialogOpen && !state.pickerBusy;

@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { resolveCover, resolveStudio } from '@tipme/contracts';
 import { previewCover } from '../src/app/dashboard/studio/preview-cover.ts';
 import {
+  coverFromPreview,
   openCoverPicker,
   takeCoverFile,
 } from '../src/app/dashboard/studio/cover-open.ts';
@@ -17,11 +18,7 @@ import {
   isPreviewMessage,
   showsCoverChange,
 } from '../src/app/studio-preview/preview-message.ts';
-import {
-  OWN_LIVE_COVER,
-  isOwnCoverPath,
-  ownCoverFile,
-} from '../src/lib/own-cover.ts';
+import { isOwnCoverPath, ownCoverFile } from '../src/lib/own-cover.ts';
 import { coverView } from '../src/lib/cover-view.ts';
 
 // The editor preview's cover (spec 2026-12-07-studio-cover-upload §4.4, Preview; plan Task 4):
@@ -110,18 +107,25 @@ test('a draft removal: no photo, the cover the page would show without one, live
   assert.notEqual(auto?.kind, 'photo');
 });
 
-test('no draft, a live photo: the public files on a live page, the owner’s private band otherwise', () => {
-  assert.deepEqual(previewCover(null, profile({ live: true })), livePhoto);
-  // Not live (or paused by TipMe): the public route answers 404, so the owner's own route.
+test('no draft, a live photo: the owner’s own versioned files, with its renditions, live or not', () => {
+  // The same files whatever the page's state: a page that isn't live still shows its own phone
+  // framing, and a new version is a new address.
   for (const p of [
+    profile({ live: true }),
     profile({ live: false }),
     profile({ live: true, suspended: true }),
   ])
     assert.deepEqual(previewCover(null, p), {
       kind: 'photo',
-      path: OWN_LIVE_COVER,
+      path: '/v1/me/cover/3/band',
+      widths: [640, 1080, 1600],
+      tall: [480, 720, 960],
     });
-  assert.equal(OWN_LIVE_COVER, '/v1/me/cover');
+  // A cover uploaded before renditions existed: the band alone.
+  assert.deepEqual(
+    previewCover(null, profile({ cover: { kind: 'photo', path: LIVE_PATH } })),
+    { kind: 'photo', path: '/v1/me/cover/3/band' },
+  );
 });
 
 test('no draft, no photo: the page’s own cover, live or not', () => {
@@ -137,14 +141,17 @@ test('no draft, no photo: the page’s own cover, live or not', () => {
   );
 });
 
-test('the owner’s own cover paths: a draft has its listed files, the live band has none', () => {
-  assert.ok(isOwnCoverPath('/v1/me/cover'));
+test('the owner’s own cover paths: a live or draft band, and its files by name', () => {
+  assert.ok(isOwnCoverPath('/v1/me/cover/3/band'));
   assert.ok(isOwnCoverPath('/v1/me/studio-cover/7/band'));
   for (const not of [
     '/v1/me/studio-cover/7/wide-640',
     '/v1/me/studio-cover/x/band',
     '/v1/me/studio-cover/7/band?x=1',
     '/v1/me/covers',
+    '/v1/me/cover',
+    '/v1/me/cover/3/wide-640',
+    '/v1/me/cover/x/band',
     '/v1/me/avatar',
     LIVE_PATH,
     'https://evil.example/v1/me/cover',
@@ -158,12 +165,20 @@ test('the owner’s own cover paths: a draft has its listed files, the live band
     ownCoverFile('/v1/me/studio-cover/7/band', 'tall', 480),
     '/v1/me/studio-cover/7/tall-480',
   );
+  assert.equal(
+    ownCoverFile('/v1/me/cover/3/band', 'wide', 1080),
+    '/v1/me/cover/3/wide-1080',
+  );
+  assert.equal(
+    ownCoverFile('/v1/me/cover/3/band', 'tall', 720),
+    '/v1/me/cover/3/tall-720',
+  );
   assert.equal(ownCoverFile('/v1/me/cover', 'wide', 1080), null);
   assert.equal(ownCoverFile(LIVE_PATH, 'wide', 1080), null);
 });
 
 test('Classic’s cover art draws the owner’s own cover files from the API, unoptimised', () => {
-  for (const path of ['/v1/me/cover', '/v1/me/studio-cover/7/band'])
+  for (const path of ['/v1/me/cover/3/band', '/v1/me/studio-cover/7/band'])
     assert.deepEqual(coverView({ kind: 'photo', path }, API), {
       kind: 'image',
       src: `${API}${path}`,
@@ -402,4 +417,38 @@ test('a file is ignored read-only, and anything that is not a File is ignored', 
     takeCoverFile(reach, bad);
     assert.deepEqual(log, [], String(bad));
   }
+});
+
+test('the preview offers its input only while the picker could take a file', () => {
+  const free = { readOnly: false, dialogOpen: false, pickerBusy: false };
+  assert.equal(coverFromPreview(free), true);
+  // Read-only, behind a dialog, or while the picker is positioning or saving a photo: a file
+  // chosen there would be dropped, so the input isn't offered at all.
+  assert.equal(coverFromPreview({ ...free, readOnly: true }), false);
+  assert.equal(coverFromPreview({ ...free, dialogOpen: true }), false);
+  assert.equal(coverFromPreview({ ...free, pickerBusy: true }), false);
+});
+
+test('the words over the cover: shown on focus, on hover only with a fine pointer, on one line', () => {
+  const css = readFileSync(
+    new URL('../src/app/studio-preview/cover-change.css', import.meta.url),
+    'utf8',
+  ).replace(/\/\*[\s\S]*?\*\//g, '');
+  const hoverMedia =
+    /@media \(hover: hover\) and \(pointer: fine\) \{([\s\S]*?)\n\}/.exec(css);
+  assert.ok(hoverMedia, 'a hover-capable media block');
+  assert.match(
+    hoverMedia[1],
+    /\.cover-change__input:hover \+ \.cover-change__words/,
+  );
+  // Outside that block, no hover reveal (a tap would leave it showing).
+  assert.doesNotMatch(css.replace(hoverMedia[0], ''), /:hover/);
+  assert.match(
+    css,
+    /\.cover-change__input:focus-visible \+ \.cover-change__words \{\s*opacity: 1;/,
+  );
+  assert.match(
+    /\.cover-change__words \{([^}]*)\}/.exec(css)?.[1] ?? '',
+    /white-space: nowrap;/,
+  );
 });

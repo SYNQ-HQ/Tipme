@@ -36,6 +36,8 @@ export interface CoverPickerProps {
   keepLive(): Promise<boolean>;
   /** Opens the picker from elsewhere (the editor's `coverPickerRef`). */
   handleRef?: RefObject<ImagePickerHandle | null>;
+  /** Told when the picker can't take a file (positioning, or any cover write on its way). */
+  onBusy?(busy: boolean): void;
 }
 
 /**
@@ -53,6 +55,7 @@ export function StudioCoverPicker({
   remove,
   keepLive,
   handleRef,
+  onBusy,
   nudge,
   readOnly,
 }: CoverPickerProps & {
@@ -67,6 +70,16 @@ export function StudioCoverPicker({
   /** Upload, Remove photo and Keep my live cover: one at a time, the buttons off meanwhile. */
   const [oneWrite] = useState(() => oneAtATime(setBusy));
   const [error, setError] = useState('');
+  /** The picker itself positioning or saving a picture. */
+  const [active, setActive] = useState(false);
+  const tellBusy = useRef(onBusy);
+  useEffect(() => {
+    tellBusy.current = onBusy;
+  });
+  useEffect(() => {
+    tellBusy.current?.(busy || active);
+  }, [busy, active]);
+  useEffect(() => () => tellBusy.current?.(false), []);
   /** After "Keep my live cover" its button is gone: focus goes back to the picker's. */
   const refocus = useRef(false);
   useEffect(() => {
@@ -142,6 +155,7 @@ export function StudioCoverPicker({
         disabled={busy || readOnly}
         buttonRef={button}
         handleRef={picker}
+        onActiveChange={setActive}
       />
       {(keepLiveShown(draftCover, liveHasPhoto) || nudge) && (
         <div className="pst-cover-actions">

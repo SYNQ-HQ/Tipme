@@ -222,6 +222,7 @@ export function ImagePicker({
   phoneFrame = false,
   buttonRef,
   handleRef,
+  onActiveChange,
 }: {
   kind: PickerKind;
   /** Whether there is a saved image now: the button then reads "Change …". */
@@ -257,6 +258,8 @@ export function ImagePicker({
   buttonRef?: RefObject<HTMLButtonElement | null>;
   /** See `ImagePickerHandle`. */
   handleRef?: RefObject<ImagePickerHandle | null>;
+  /** Told when the picker starts or stops positioning or saving a picture. */
+  onActiveChange?(active: boolean): void;
 }) {
   const id = useId();
   const words = WORDS[kind];
@@ -299,6 +302,16 @@ export function ImagePicker({
   const pinch = useRef<{ distance: number; zoom: number } | null>(null);
   const busy = disabled || saving;
   const shownError = error || outsideError;
+  const active = editing !== null || saving;
+  const tellActive = useRef(onActiveChange);
+  useEffect(() => {
+    tellActive.current = onActiveChange;
+  });
+  useEffect(() => {
+    tellActive.current?.(active);
+  }, [active]);
+  // Gone (the tab changed) while active: nothing is positioning or saving here any more.
+  useEffect(() => () => tellActive.current?.(false), []);
 
   // Focus follows the step: into the frame when it opens, back to the button when it closes.
   useEffect(() => {
