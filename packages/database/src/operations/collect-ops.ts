@@ -205,7 +205,7 @@ export function collectSameBankHolds(
       held_minor: string;
       since: Date | null;
     }>(sql`
-      SELECT p.id AS profile_id, p.handle, p.collection_mode AS mode,
+      SELECT p.id AS profile_id, p.handle, p.${sql.identifier(profiles.collectionMode.name)} AS mode,
              EXISTS (SELECT 1 FROM withdrawal_holds h WHERE h.profile_id = p.id
                        AND h.reason = 'same_bank' AND h.released_at IS NULL) AS withdrawals_held,
              (SELECT count(*)::int FROM issues s WHERE s.kind = 'collect_same_bank' AND s.status = 'open'

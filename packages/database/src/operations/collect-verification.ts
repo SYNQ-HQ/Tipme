@@ -298,11 +298,13 @@ export async function flagSharedBankIn(
     .filter((row) => !row.saver_first)
     .map((row) => row.profile_id);
   if (otherIds.length === 0) return true;
-  const saving = await tx.execute<{ collection_mode: string | null }>(sql`
-    SELECT collection_mode FROM profiles WHERE id = ${input.profileId}`);
+  const [saving] = await tx
+    .select({ mode: profiles.collectionMode })
+    .from(profiles)
+    .where(eq(profiles.id, input.profileId));
   await holdForSharedBank(tx, {
     heldId: input.profileId,
-    collect: saving.rows[0]?.collection_mode === 'collect',
+    collect: saving?.mode === 'collect',
     otherIds,
     accountHash: input.accountHash,
     now: input.now,
