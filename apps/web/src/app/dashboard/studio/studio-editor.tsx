@@ -23,6 +23,7 @@ import {
   type StudioTemplateId,
 } from '@tipme/contracts';
 import { Button, EmptySlip, Skeleton, Slip } from '@tipme/ui';
+import { flushSync } from 'react-dom';
 import { useRecipient } from '@/components/account/recipient-context';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import type {
@@ -35,6 +36,11 @@ import { apiFetch } from '@/lib/session-client';
 import { BlocksTab, type BlocksTarget } from './blocks-tab';
 import { fixTarget } from './blocks-model';
 import { CheckPanel } from './check-panel';
+import {
+  openCoverPicker as reachCoverPicker,
+  takeCoverFile,
+  type CoverPickerReach,
+} from './cover-open';
 import { numberFindings } from './check-spots';
 import type {
   PreviewSpot,
@@ -63,7 +69,7 @@ import {
   templateEntry,
   templateFromQuery,
 } from './template-model';
-import { accentHeading, styleSummary, withCover } from './style-tab-model';
+import { accentHeading, styleSummary } from './style-tab-model';
 import { useStudioDraft } from './use-studio-draft';
 import { undoButtonName } from './undo-stack';
 import { editorFontFaces } from './editor-fonts';
@@ -213,14 +219,11 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
   const [coverChoice, setCoverChoice] = useState(initial.draft.cover);
   /**
    * The Style tab's cover picker (spec 2026-12-07-studio-cover-upload §4.4): `openCoverPicker`
-   * opens it from anywhere (the Check's "Show me", the preview's cover). It exists only while the
-   * Style tab shows Your cover, so a request from elsewhere waits for the render that mounts it.
+   * opens it from anywhere (the Check's "Show me"), and `takeCoverFile` hands it a photo chosen on
+   * the preview's cover. It exists only while the Style tab shows Your cover: both render that
+   * at once (`flushSync`), inside the press that asked.
    */
   const coverPickerRef = useRef<ImagePickerHandle | null>(null);
-  const [coverAsk, setCoverAsk] = useState<{
-    shape: CoverShape;
-    round: number;
-  } | null>(null);
   /** "No thanks" on the starter offer: React state, so it lasts until the editor opens again. */
   const [starterDismissed, setStarterDismissed] = useState(false);
   const refs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
@@ -437,29 +440,26 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
     refs.current[key]?.focus();
   };
   /**
-   * Opens the cover picker's file chooser (`shape` 'phone': on the "On phones" frame): the Style
-   * tab, Your cover selected if it wasn't, the picker scrolled to. At once when the picker is on
-   * screen, so the press that asked still counts for the browser; otherwise in the commit that
-   * mounts it.
+   * The cover picker, reached from elsewhere: the Style tab, Your cover selected if it wasn't,
+   * rendered at once so the picker is there in the same task. A browser opens a file chooser only
+   * inside the press that asked (iPhone Safari counts nothing later).
    */
-  const openCoverPicker = (shape: CoverShape = 'wide') => {
-    if (readOnly) return;
-    if (tab === 'style' && draft.cover === 'yours' && coverPickerRef.current) {
-      coverPickerRef.current.choose(shape);
-      return;
-    }
-    setTab('style');
-    if (draft.cover !== 'yours') {
+  const coverReach: CoverPickerReach = {
+    readOnly,
+    draft,
+    flush: (update) => flushSync(update),
+    showStyle: () => setTab('style'),
+    chooseYours: (next) => {
       setCoverChoice('yours');
-      studio.change(withCover(draft, 'yours'));
-    }
-    setCoverAsk((last) => ({ shape, round: (last?.round ?? 0) + 1 }));
+      studio.change(next);
+    },
+    picker: () => coverPickerRef.current,
   };
-  useLayoutEffect(() => {
-    if (!coverAsk || !coverPickerRef.current) return;
-    coverPickerRef.current.choose(coverAsk.shape);
-    setCoverAsk(null);
-  }, [coverAsk, tab, draft.cover]);
+  /** Opens the cover picker's file chooser (`shape` 'phone': on the "On phones" frame). */
+  const openCoverPicker = (shape: CoverShape = 'wide') =>
+    reachCoverPicker(coverReach, shape);
+  /** A photo chosen on the preview's cover: the picker takes it (its checks, then framing). */
+  const onCoverFile = (file: File) => takeCoverFile(coverReach, file);
   // A fix that needs the person: the style cards ("Choose a free style"), or a block's form.
   const input = (issue: StudioIssue, fixId: string) => {
     if (fixId === 'choose-free-style') {
@@ -515,6 +515,10 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
   // is announced when it appears.
   const proStyle = plan !== 'pro' && style.plan === 'pro';
   const lapse = lapseBanner(plan, studio.published);
+  // The preview's cover input, only while the page around it can be used: not read-only, and not
+  // behind one of the editor's modal dialogs (the page is inert then, so the frame goes back to
+  // being a picture, hidden from readers and the Tab order).
+  const coverFromPreview = !readOnly && !gate && !discardAsk && !setupAsk;
   const preview = (frame: 'small' | 'phone' | 'desktop') => (
     <div className="pst-preview">
       <p
@@ -533,8 +537,10 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
         draft={draft}
         images={studio.images}
         profile={profile}
+        draftCover={studio.draftCover}
         photoAccent={photoAccent}
         frame={frame}
+        {...(coverFromPreview ? { onCoverFile } : {})}
         spots={spots}
         go={go}
         onShown={onShown}

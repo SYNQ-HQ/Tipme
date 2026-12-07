@@ -56,6 +56,8 @@ const STUBS = {
   'next/link': './stub-link.mjs',
   // The lab's template pages, which examples.ts imports.
   './template-pages.ts': './template-pages.mjs',
+  // The owner's own cover paths (the editor preview's): plain TypeScript, loaded as it is.
+  '@/lib/own-cover': new URL('../src/lib/own-cover.ts', import.meta.url).href,
 };
 function build(name, from) {
   const file = new URL(from, src);
@@ -3543,6 +3545,48 @@ test('without tall crops, or in any other style, the cover is today’s <img> ex
     assert.equal(withTall, PINNED_COVERS[style].withTall, `${style} with tall`);
     assert.doesNotMatch(withTall, /<picture|<source|-tall-/, style);
   }
+});
+
+// The editor preview's cover (spec 2026-12-07-studio-cover-upload §4.4): a Studio draft cover is
+// drawn from the owner's own files, only the renditions it lists; the live band from /v1/me/cover
+// is one file.
+test('a draft cover draws its own private files, only those it lists; the private live band alone', () => {
+  const at = 'https://api.tipme.example/v1/me/studio-cover/7';
+  const draft = over('stage', {
+    profile: {
+      cover: {
+        kind: 'photo',
+        path: '/v1/me/studio-cover/7/band',
+        widths: [640, 1080],
+        tall: [480],
+      },
+    },
+  });
+  const img = /<img class="studio-cover__photo"[^>]*>/.exec(draft)?.[0] ?? '';
+  assert.match(img, new RegExp(`src="${at}/wide-1080"`));
+  assert.match(
+    img,
+    new RegExp(
+      `srcSet="${at}/wide-640 640w, ${at}/wide-1080 1080w, ${at}/band 2240w"`,
+    ),
+  );
+  assert.match(
+    draft,
+    new RegExp(`<source type="image/webp"[^>]*srcSet="${at}/tall-480 480w"/>`),
+  );
+  assert.doesNotMatch(draft, /wide-1600|tall-720|\/v1\/covers\//);
+  const live = over('stage', {
+    profile: { cover: { kind: 'photo', path: '/v1/me/cover' } },
+  });
+  const liveImg =
+    /<img class="studio-cover__photo"[^>]*>/.exec(live)?.[0] ?? '';
+  assert.match(liveImg, /src="https:\/\/api\.tipme\.example\/v1\/me\/cover"/);
+  assert.doesNotMatch(liveImg, /srcSet/i);
+  // Any other /v1/me path is no cover photo: the style's own no-photo look.
+  const other = over('stage', {
+    profile: { cover: { kind: 'photo', path: '/v1/me/avatar' } },
+  });
+  assert.doesNotMatch(other, /studio-cover__photo/);
 });
 
 // Task 5b B.4: no Tip rule in any style's Studio CSS changes a filter or opacity on hover or press

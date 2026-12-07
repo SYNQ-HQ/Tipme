@@ -52,6 +52,8 @@ const choice = (page: Page, group: string, name: string) =>
     .getByRole('radiogroup', { name: group, exact: true })
     .getByRole('radio', { name, exact: true });
 /** The page inside the preview frame. */
+const previewFrame = (page: Page) =>
+  page.frameLocator('iframe[title="Preview of your page"]');
 const previewPage = (page: Page) =>
   page.frameLocator('iframe[title="Preview of your page"]').locator('.studio');
 /** The saved draft's fields, polled until the debounced save has landed. */
@@ -117,13 +119,18 @@ test('a Pro person picks Stage, Rose and Dark, and the preview shows it', async 
     page.locator('.pst-section__head').filter({ hasText: 'Accent' }),
   ).toContainText('Rose');
 
-  // The frame is a picture: hidden from screen readers, out of the Tab order, described in text.
+  // The frame is a picture of the page, named by its title. Its page is inert: the one thing a
+  // reader or the Tab key finds in it is the cover's file input (spec 2026-12-07-studio-cover-upload
+  // §4.4), so the frame is no longer hidden or out of the Tab order.
   const frame = page.locator('iframe[title="Preview of your page"]').first();
-  await expect(frame).toHaveAttribute('aria-hidden', 'true');
-  await expect(frame).toHaveAttribute('tabindex', '-1');
-  await expect(page.locator('.pst-frame .sr-only').first()).toHaveText(
-    'Preview of your page',
-  );
+  await expect(frame).not.toHaveAttribute('aria-hidden', 'true');
+  await expect(frame).not.toHaveAttribute('tabindex', '-1');
+  await expect(
+    previewFrame(page).locator('.studio-preview-doc'),
+  ).toHaveAttribute('inert', '');
+  await expect(
+    previewFrame(page).getByLabel('Change cover photo'),
+  ).toHaveAttribute('type', 'file');
   const shown = previewPage(page);
   await expect(shown).toHaveAttribute('data-style', 'stage');
   await expect(shown).toHaveAttribute('data-mode', 'dark');

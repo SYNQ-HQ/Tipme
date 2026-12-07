@@ -65,7 +65,15 @@ export type CoverShape = 'wide' | 'phone';
  * while a picture is being positioned or saved. Call it from a press: browsers open a file
  * chooser only for one.
  */
-export type ImagePickerHandle = { choose(shape?: CoverShape): void };
+export type ImagePickerHandle = {
+  choose(shape?: CoverShape): void;
+  /**
+   * Takes a file chosen elsewhere (the editor preview's cover) exactly as if chosen here: the
+   * same checks, the position step on the wide frame, then `onSave`. Scrolls the picker into view.
+   * No-op while positioning or saving.
+   */
+  open(file: File): void;
+};
 const SHAPE_WORDS: Record<CoverShape, { label: string; frame: string }> = {
   wide: { label: 'Wide', frame: 'Cover position, wide' },
   phone: { label: 'On phones', frame: 'Cover position on phones' },
@@ -365,6 +373,12 @@ export function ImagePicker({
     }
   };
 
+  // The handle's `open` runs this render's `open`, whose save is the caller's latest `onSave`.
+  const openLatest = useRef(open);
+  useEffect(() => {
+    openLatest.current = open;
+  });
+
   const cancel = () => {
     refocus.current = 'button';
     setEditing(null);
@@ -379,6 +393,12 @@ export function ImagePicker({
         button.current?.scrollIntoView({ block: 'center' });
         button.current?.focus({ preventScroll: true });
         input.current?.click();
+      },
+      open(file) {
+        if (busy || editing) return;
+        startShape.current = 'wide';
+        button.current?.scrollIntoView({ block: 'center' });
+        void openLatest.current(file);
       },
     }),
     [busy, editing, button],
