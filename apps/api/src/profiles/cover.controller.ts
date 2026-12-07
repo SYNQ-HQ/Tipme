@@ -35,6 +35,7 @@ import {
 import type { Request, Response } from 'express';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
+import { StudioEnabledGuard } from '../studio/studio-switch.js';
 import {
   CurrentUser,
   SessionGuard,
@@ -112,12 +113,13 @@ export class CoverController {
   /**
    * The owner's own cover files, for the editor's preview (spec 2026-12-07-studio-cover-upload
    * §4.4): `band`, `wide-<w>` or `tall-<w>` of the current version only, whatever the page's state
-   * (not live, paused), so a page that isn't live still shows its own phone framing. Never cached;
-   * not a Page Studio route, so the switch doesn't change it. The same file names as a Studio
-   * draft cover's (`studioCoverFileName`).
+   * (not live, paused), so a page that isn't live still shows its own phone framing. Never cached.
+   * Only the Studio preview reads it, so it is behind the `page_studio` switch like the other new
+   * routes (final review M-a): off, 404 as an unknown path, before the session check. The same
+   * file names as a Studio draft cover's (`studioCoverFileName`).
    */
   @Get('me/cover/:version/:file')
-  @UseGuards(SessionGuard)
+  @UseGuards(StudioEnabledGuard, SessionGuard)
   @Header('X-Content-Type-Options', 'nosniff')
   async ownFile(
     @CurrentUser() auth: AuthContext,

@@ -2248,12 +2248,13 @@ test('replacing, removing, staff removal and account deletion take every tall co
 // The owner's own cover files, versioned (spec 2026-12-07-studio-cover-upload §4.4, Task 4 fix
 // round 1): the editor preview draws the live cover's band, renditions and tall crops from
 // `/v1/me/cover/<version>/<file>` whatever the page's state, so a page that isn't live still shows
-// the person's own "On phones" framing. Only the owner, only the current version, never cached.
+// the person's own "On phones" framing. Only the owner, only the current version, never cached,
+// and only while Page Studio is switched on.
 const ownFile = (cookie, version, file) =>
   fetch(`${stack.api}/v1/me/cover/${version}/${file}`, {
     headers: cookie ? browserHeaders(cookie) : {},
   });
-test('the owner’s versioned cover files: band, renditions and tall crops, live or not, switch or not', async (t) => {
+test('the owner’s versioned cover files: band, renditions and tall crops, live or not, only with page_studio on', async (t) => {
   const cookie = await livePage('+2348031290210', 'cover_ownfiles');
   const first = (
     await (await framedUpload(cookie, await wholePicture())).json()
@@ -2296,11 +2297,23 @@ test('the owner’s versioned cover files: band, renditions and tall crops, live
   await database.pool.query(
     `UPDATE profiles SET status = 'active', suspended_reason = NULL WHERE handle_lower = 'cover_ownfiles'`,
   );
-  // Not a Page Studio route: the switch doesn't change it.
+  // Only the Studio preview reads it, so it is behind the `page_studio` switch like the other
+  // new routes (final review M-a): off, every file is 404 exactly as an unknown path, signed out
+  // too.
   await setSwitch(database.pool, 'page_studio', false);
   t.after(() => setSwitch(database.pool, 'page_studio', true));
-  await check('switch off');
+  for (const file of files) {
+    const response = await ownFile(cookie, v1, file);
+    assert.equal(response.status, 404, `switch off ${file}`);
+    assert.equal((await response.json()).error.code, 'NOT_FOUND');
+  }
+  assert.equal(
+    (await ownFile(null, v1, 'band')).status,
+    404,
+    'switch off, signed out',
+  );
   await setSwitch(database.pool, 'page_studio', true);
+  await check('switch on again');
 
   // A new version: the old one's files are not found, the new one's are.
   const second = (
