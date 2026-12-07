@@ -435,7 +435,8 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
       closeGate();
       // The live cover may be the draft's now: the cover picker reads it from the profile, which
       // otherwise waits for the live update (one that never arrives leaves "Remove photo" and
-      // "Keep my live cover" missing until a reload).
+      // "Keep my live cover" missing until a reload). A failed read changes nothing: the live
+      // update remains the fallback.
       void apiFetch<MyProfile>('/v1/me/profile').then((read) => {
         if (read.ok) setProfile(read.data);
       });

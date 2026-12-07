@@ -176,8 +176,24 @@ async function discardAll(page: Page) {
 
 const waiting =
   'You have a new cover waiting in Page Studio. It goes live when you publish there.';
+/**
+ * Settings' cover note comes from GET /v1/me/studio, null until it answers: wait for that answer
+ * (and the frames that apply it) before any "note is absent" check can mean anything.
+ */
 const settingsNote = async (page: Page) => {
+  const answered = page.waitForResponse(
+    (r) =>
+      r.url().split('?')[0] === `${API_ORIGIN}/v1/me/studio` &&
+      r.request().method() === 'GET',
+  );
   await page.goto('/dashboard/settings');
+  await answered;
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => done())),
+      ),
+  );
   return page.getByTestId('cover-studio-note');
 };
 
@@ -216,11 +232,12 @@ test('upload in Studio stays a draft until Publish; Discard keeps the page; Remo
 
   // The draft is private: only the owner's session can read its files.
   const stranger = await browser.newContext();
-  const refused = await stranger.request.get(
-    `${API_ORIGIN}/v1/me/studio-cover/${draft.version}/band`,
-  );
-  expect(refused.ok()).toBe(false);
+  const file = `${API_ORIGIN}/v1/me/studio-cover/${draft.version}/band`;
+  const refused = await stranger.request.get(file);
+  expect([401, 403, 404]).toContain(refused.status());
   await stranger.close();
+  // The same address is a real file for its owner.
+  expect((await page.request.get(file)).status()).toBe(200);
 
   // 3. Publish: the dialog names the photo, then the public page shows it.
   await publishNow(page, 'New cover photo');
@@ -248,11 +265,23 @@ test('upload in Studio stays a draft until Publish; Discard keeps the page; Remo
   ).toBeVisible({ timeout: 30_000 });
   expect((await savedStudio(page)).draftCover?.action).toBe('remove');
   expect(await publicPhoto(browser, who.handle)).toBe(live);
-  // The removal is Stage's own notice again once Publish would run: the gate lists it, so the
-  // person sets the cover to Gradient first, as the notice itself says is the other way out.
-  await coverSection(page).getByRole('radio', { name: 'Gradient' }).click();
+  // "Your cover" stays chosen: the cover-photo rule is only a notice, so Publish is not blocked,
+  // and a Gradient choice would hide the photo whatever the removal did.
+  await expect(
+    coverSection(page).getByRole('radio', { name: 'Your cover' }),
+  ).toHaveAttribute('aria-checked', 'true');
   await publishNow(page, 'Cover photo removed');
   await expectPublic(browser, who.handle, 'none');
+  // Independent of the cover choice: the live cover is gone and its old file no longer serves.
+  const mine = (
+    await (await page.request.get(`${API_ORIGIN}/v1/me/profile`)).json()
+  ).data;
+  expect(mine.coverChoice.hasPhoto).toBe(false);
+  expect((await savedStudio(page)).draftCover).toBeNull();
+  const old = await page.request.get(
+    live!.startsWith('http') ? live! : `${WEB_ORIGIN}${live}`,
+  );
+  expect(old.status()).not.toBe(200);
 });
 
 test('the Settings cover card says a cover is waiting while a draft exists, and not after Publish or Discard', async ({
