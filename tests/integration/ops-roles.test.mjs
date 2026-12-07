@@ -70,6 +70,12 @@ beforeEach(async () => {
   await database.pool.query(
     `UPDATE approval_requests SET status = 'cancelled' WHERE status = 'pending'`,
   );
+  // The owner enters a code once, in before(). Staff writes need a code from
+  // the last 5 minutes (FreshCode), and under the full suite's load this file
+  // can run longer than that, so the owner's later writes would get 403.
+  await database.pool.query(
+    `UPDATE ops_sessions SET last_totp_at = now() WHERE revoked_at IS NULL`,
+  );
 });
 
 const call = (method, path, cookie, body) =>
