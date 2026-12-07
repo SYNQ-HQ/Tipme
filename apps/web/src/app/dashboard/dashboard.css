@@ -1013,6 +1013,14 @@
   padding: var(--space-12) 0 var(--space-16);
 }
 
+/* While a page's first content loads, the main area holds the screen, so the site footer starts
+   below the fold. Under a short loading state it showed mid-screen and was then pushed off when
+   the page arrived: most of the Studio editor's load shift (CLS 0.41 on a phone, owner 3 Dec 2026). */
+.dashboard-page:has(.dashboard-loading) {
+  min-height: 100vh;
+  min-height: 100svh;
+}
+
 .auth-lede {
   color: var(--text-secondary);
 }

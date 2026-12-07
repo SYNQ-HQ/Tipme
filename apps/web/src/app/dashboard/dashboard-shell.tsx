@@ -479,7 +479,9 @@ export function DashboardShell({
                     manages: (roles?.manages.length ?? 1) > 0,
                   }) ? (
                   // On its way to the business: never draw a page that needs a page.
-                  <Skeleton label="Loading your dashboard" />
+                  <div className="dashboard-loading">
+                    <Skeleton label="Loading your dashboard" />
+                  </div>
                 ) : (
                   children
                 )}
@@ -498,7 +500,9 @@ export function DashboardShell({
               {dashboardLoadFailedBody(loadFailed)}
             </LoadFailed>
           ) : (
-            <Skeleton label="Loading your dashboard" />
+            <div className="dashboard-loading">
+              <Skeleton label="Loading your dashboard" />
+            </div>
           )}
         </Container>
       </LiveProvider>
