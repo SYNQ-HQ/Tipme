@@ -346,6 +346,14 @@ test("an owner sets the business's bank with a code sent to their own address", 
     cookie: ada.cookie,
   });
   assert.deepEqual(read.body.data.destination, put.body.data);
+  // Spec 2026-12-05 §4.5: a business's bank is never hashed (only pages take part in the same-bank
+  // check).
+  assert.deepEqual(
+    await q(
+      'SELECT account_hash FROM payout_destinations WHERE business_id IS NOT NULL',
+    ),
+    [{ account_hash: null }],
+  );
   // Ada's own page has no bank from this.
   assert.equal(
     (

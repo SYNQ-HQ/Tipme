@@ -1677,24 +1677,103 @@ test('M5: saving a bank already used by another recipient holds their waiting sh
     ).length,
     1,
   );
+  // Spec 2026-12-05 §4.5: a You collect page is held as before, with no withdrawal hold.
+  assert.deepEqual(
+    await q(`SELECT 1 FROM withdrawal_holds WHERE profile_id IN ($1, $2)`, [
+      ADA.id,
+      TOBI.id,
+    ]),
+    [],
+  );
+});
+
+// Spec 2026-12-05 §4.5, D10 (owner, 5 Dec, revised): the page saving the bank now is held, even
+// when it is the older one. Tobi (newer, on You collect, with a share waiting) has the account first;
+// Ada (older) adds it second. Ada is held; Tobi is untouched: no issue, no hold, the share keeps
+// waiting, and her clean days are not reset (no bad event).
+async function olderSavesTobisBank({ adaCollect }) {
+  await q(`UPDATE profiles SET created_at = $2 WHERE id = $1`, [
+    ADA.id,
+    ago(90 * DAY),
+  ]);
+  await collect(TOBI);
+  if (adaCollect) await collect(ADA);
+  const waiting = await paidTip(TOBI, ago(HOUR));
+  const { provider } = partner();
+  await addBank(controllerFor(provider), TOBI);
+  const [tobiBank] = await destinations(TOBI);
+  const before = (await shares(TOBI)).find((s) => s.id === waiting.rowId);
+  assert.equal(before.review_reason, null);
+  const saved = await ops.setPayoutDestination(database.db, {
+    sealing,
+    profileId: ADA.id,
+    provider: 'bachs',
+    destinationRef: 'dest_ada_shared',
+    bankCode: '058',
+    bankName: 'Pretend Guaranty Bank',
+    last4: tobiBank.account_last4,
+    status: 'usable',
+    accountHash: tobiBank.account_hash,
+    ...(adaCollect ? { nameDigest: ops.legalNameDigest(ADA_NAME) } : {}),
+  });
+  assert.equal(saved.sharedBank, true);
+  const issues = await q(
+    `SELECT subject FROM issues WHERE kind = 'collect_same_bank' AND status = 'open'`,
+  );
+  assert.deepEqual(
+    issues.map(({ subject }) => [subject.profileId, subject.otherProfileId]),
+    [[ADA.id, TOBI.id]],
+  );
+  // Tobi, whose bank it was first, is untouched.
+  const after = (await shares(TOBI)).find((s) => s.id === waiting.rowId);
+  assert.equal(after.status, before.status);
+  assert.equal(after.review_reason, null);
+  assert.equal(await ops.sameBankHoldOpen(database.db, TOBI.id), false);
+  assert.equal(
+    await ops.latestBadEventAt(database.db, TOBI.id, new Date()),
+    null,
+  );
+  assert.deepEqual(
+    await q(`SELECT 1 FROM withdrawal_holds WHERE profile_id = $1`, [TOBI.id]),
+    [],
+  );
+}
+
+test('D10: an older collect page saving a bank second is the one held; the newer page is untouched', async () => {
+  await olderSavesTobisBank({ adaCollect: true });
+  // A held You collect page is held as before: an open issue, no withdrawal hold.
+  assert.equal(await ops.sameBankHoldOpen(database.db, ADA.id), true);
+  assert.deepEqual(
+    await q(`SELECT 1 FROM withdrawal_holds WHERE profile_id = $1`, [ADA.id]),
+    [],
+  );
+});
+
+test('D10: an older direct page saving a bank second is the one held; the newer page is untouched', async () => {
+  await olderSavesTobisBank({ adaCollect: false });
+  // A held direct page has its withdrawals held.
+  assert.deepEqual(
+    await q(
+      `SELECT reason FROM withdrawal_holds WHERE profile_id = $1 AND released_at IS NULL`,
+      [ADA.id],
+    ),
+    [{ reason: 'same_bank' }],
+  );
 });
 
 test('the status says the new-account delay while it applies, from the settings in force (owner, 23 Nov 2026)', async () => {
   await collect(TOBI);
   const controller = controllerFor(partner().provider);
-  const delay = async () =>
-    (await controller.status({ userId: TOBI.userId })).data.newAccountDelay;
-  // Signed up 60 days ago (beforeEach): past the window.
-  assert.equal(await delay(), null);
-  const created = ago(2 * DAY);
-  await q(`UPDATE profiles SET created_at = $1 WHERE id = $2`, [
-    created,
-    TOBI.id,
-  ]);
-  assert.deepEqual(await delay(), {
-    hours: 24,
-    until: new Date(created.getTime() + 7 * DAY).toISOString(),
-  });
+  const read = async () =>
+    (await controller.status({ userId: TOBI.userId })).data;
+  // No tips yet: the allowance has room, so a tip arrives at once. No fixed end date (spec §4.6).
+  const status = await read();
+  assert.deepEqual(status.newAccountDelay, { hours: 0 });
+  assert.equal('until' in status.newAccountDelay, false);
+  // The allowance in force and what is left of it, and the daily limit in advance (spec §4.6).
+  assert.equal(status.allowanceMinor, '5000000');
+  assert.equal(status.allowanceLeftMinor, '5000000');
+  assert.equal(status.dailyLimitMinor, '20000000');
 });
 
 // Per-provider balances, Task 8 (spec §6): a You collect recipient's bank is registered at every

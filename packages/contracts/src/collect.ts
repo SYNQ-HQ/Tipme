@@ -36,12 +36,14 @@ export interface CollectStatus {
   firstWithdrawalCapMinor: string | null;
   dailyLimitMinor: string | null;
   /**
-   * The new-account delay (spec §8), while it applies: each tip waits `hours` after it is received
-   * before it moves on to them, until `until` (the end of the profile's first `delay_for_days`).
-   * Both from the settings in force. Null when it doesn't apply (owner, 23 Nov 2026: Withdraw says
-   * "New accounts’ tips arrive {hours} after they’re received").
+   * The wait a tip arriving now would get (spec §4.2): 0 inside the allowance, else the delay halved
+   * once per clean day. There is no fixed end date. Null when it doesn't apply (zero delay hours).
    */
-  newAccountDelay: { hours: number; until: string } | null;
+  newAccountDelay: { hours: number } | null;
+  /** The no-wait allowance in force (the setting), in minor units (decimal string). */
+  allowanceMinor: string;
+  /** What is left of the no-wait allowance, in minor units (decimal string); "0" when used up. */
+  allowanceLeftMinor: string;
 }
 
 /** The settings as staff read and send them (spec §9). */
@@ -51,13 +53,13 @@ export interface OpsCollectSettingsValues {
   capDays: number;
   /** Days after the first waiting tip on which the recipient is reminded, ascending. */
   reminderDays: number[];
-  /** The new-recipient delay: hours each share waits, for this many days after sign-up. */
+  /** The first wait: hours a tip waits (halved per clean day) once the allowance is used up. */
   delayHours: number;
-  delayForDays: number;
   firstWithdrawalCapMinor: string;
-  /** A new account's limit per Lagos day, for this many days after sign-up. */
+  /** A new account's limit per Lagos day, until ID checks exist. */
   newDailyLimitMinor: string;
-  newDailyLimitDays: number;
+  /** The first tips a page receives that arrive with no wait; 0 turns it off. */
+  allowanceMinor: string;
   /** TipMe's own money above what it holds for recipients: alert levels, critical below warning. */
   reserveWarningMinor: string;
   reserveCriticalMinor: string;
@@ -104,10 +106,9 @@ export const opsCollectSettingsChangeSchema = opsReasonSchema
     capDays: days,
     reminderDays: z.array(days).min(1).max(10),
     delayHours: days,
-    delayForDays: days,
     firstWithdrawalCapMinor: minor,
     newDailyLimitMinor: minor,
-    newDailyLimitDays: days,
+    allowanceMinor: minor,
     reserveWarningMinor: minor,
     reserveCriticalMinor: minor,
   })
@@ -282,10 +283,17 @@ export interface OpsCollectTransfer {
   updatedAt: string;
 }
 
-/** A recipient whose transfers a shared bank account holds (`collect_same_bank`). */
+/**
+ * A page a shared bank account holds (`collect_same_bank`): the page that saved an account another
+ * page already used (spec 2026-12-05 §4.5, D10). A direct page's withdrawals are held; a You collect page's transfers wait.
+ */
 export interface OpsCollectSameBank {
   profileId: string;
   handle: string | null;
+  /** The page's collection mode now: direct, or on You collect. */
+  kind: 'direct' | 'collect';
+  /** Whether a `same_bank` withdrawal hold is in force for the page. */
+  withdrawalsHeld: boolean;
   openIssues: number;
   heldTransfers: number;
   heldMinor: string;

@@ -93,6 +93,8 @@ export const apiErrorCodes = [
   'CODE_ALREADY_USED',
   'STAFF_ADMIN_BUSY',
   'ISSUE_OWN_ALERT',
+  // Spec 2026-12-05 §4.5: a shared bank account is cleared only by the two-person action.
+  'ISSUE_SAME_BANK_CLEAR',
   'APPROVAL_OWN_REQUEST',
   'APPROVAL_NOT_YOURS',
   'APPROVAL_SUBJECT',

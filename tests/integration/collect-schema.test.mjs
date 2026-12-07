@@ -108,8 +108,8 @@ const settingsRow = (values = {}) =>
   q(
     `INSERT INTO collect_settings (id, cap_minor, cap_days, reminder_days, delay_hours, delay_for_days,
        first_withdrawal_cap_minor, new_daily_limit_minor, new_daily_limit_days, reserve_warning_minor,
-       reserve_critical_minor, paused, effective_from, reason)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
+       reserve_critical_minor, paused, effective_from, reason, allowance_minor)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, COALESCE($15, 5000000)) RETURNING id`,
     [
       values.id ?? randomUUID(),
       values.capMinor ?? '5000000',
@@ -125,6 +125,7 @@ const settingsRow = (values = {}) =>
       values.paused ?? false,
       values.effectiveFrom ?? new Date(),
       values.reason ?? REASON,
+      values.allowanceMinor ?? null,
     ],
   ).then(([row]) => row.id);
 
@@ -327,6 +328,51 @@ test('collect schema refuses what the model forbids', async () => {
     /collect_settings_reminder_days/,
   );
   await refused(settingsRow({ delayHours: 73 }), /collect_settings_delay/);
+  // The allowance with no wait: ₦0 to ₦500,000 (Task 1, spec §4.7).
+  await refused(
+    settingsRow({ allowanceMinor: '50000001' }),
+    /collect_settings_allowance/,
+  );
+  await refused(
+    settingsRow({ allowanceMinor: '-1' }),
+    /collect_settings_allowance/,
+  );
+  await settingsRow({ allowanceMinor: '0' });
+  await settingsRow({ allowanceMinor: '50000000' });
+  // A row inserted the old way, without the column, reads the default.
+  const [old] = await q(
+    `INSERT INTO collect_settings (id, cap_minor, cap_days, reminder_days, delay_hours, delay_for_days,
+       first_withdrawal_cap_minor, new_daily_limit_minor, new_daily_limit_days, reserve_warning_minor,
+       reserve_critical_minor, effective_from, reason)
+     VALUES (gen_random_uuid(), 5000000, 30, '{7,21,28}', 24, 7, 5000000, 20000000, 30, 50000000,
+       25000000, now(), $1) RETURNING allowance_minor`,
+    [REASON],
+  );
+  assert.equal(String(old.allowance_minor), '5000000');
+
+  // A page's withdrawals can be held for a shared bank account (Task 1); an unknown reason still fails.
+  const issueId = randomUUID();
+  await q(
+    `INSERT INTO issues (id, kind, dedupe_key, severity, subject, summary, opened_at)
+     VALUES ($1, 'collect_same_bank', $2, 'account', $3, 'test', now())`,
+    [issueId, `test.${issueId}`, JSON.stringify({ profileId: ADA.id })],
+  );
+  await q(
+    `INSERT INTO withdrawal_holds (id, profile_id, reason, issue_id) VALUES ($1, $2, 'same_bank', $3)`,
+    [randomUUID(), ADA.id, issueId],
+  );
+  await refused(
+    q(
+      `INSERT INTO withdrawal_holds (id, profile_id, reason, issue_id) VALUES ($1, $2, 'other', $3)`,
+      [randomUUID(), ADA.id, issueId],
+    ),
+    /withdrawal_holds_reason/,
+  );
+  // The check for the same-bank list is served by its partial index.
+  const [index] = await q(
+    `SELECT indexdef FROM pg_indexes WHERE indexname = 'issues_same_bank_profile'`,
+  );
+  assert.match(index.indexdef, /collect_same_bank/);
   await refused(
     settingsRow({
       reserveWarningMinor: '25000000',
@@ -622,17 +668,23 @@ test("collect settings fall back to the spec's defaults with no row", async () =
     capDays: 30,
     reminderDays: [7, 21, 28],
     delayHours: 24,
-    delayForDays: 7,
     firstWithdrawalCapMinor: 5_000_000n,
     newDailyLimitMinor: 20_000_000n,
-    newDailyLimitDays: 30,
     reserveWarningMinor: 50_000_000n,
     reserveCriticalMinor: 25_000_000n,
+    allowanceMinor: 5_000_000n,
     paused: false,
   };
   assert.deepEqual({ ...ops.COLLECT_DEFAULTS }, expected);
+  // The retired day fields are not part of what staff read or change.
+  const payload = ops.collectSettingsPayload(ops.COLLECT_DEFAULTS);
+  assert.equal(payload.allowanceMinor, '5000000');
+  assert.equal('delayForDays' in payload, false);
+  assert.equal('newDailyLimitDays' in payload, false);
   const none = await ops.collectSettingsInForce(database.db);
   assert.equal(none.source, 'default');
+  // The retired day columns are not settings, but a new row still carries them.
+  assert.deepEqual(none.retired, { delayForDays: 7, newDailyLimitDays: 30 });
   for (const [key, value] of Object.entries(expected))
     assert.deepEqual(none[key], value, key);
   // A stored row in force wins; one dated later doesn't apply yet.

@@ -1463,6 +1463,11 @@ export const tips = pgTable(
       sql`purpose IS NULL OR purpose IN ('thank_you', 'great_service', 'helped_me', 'celebration', 'gift', 'other')`,
     ),
     index('tips_profile_created').on(table.profileId, table.createdAt),
+    // You collect trust limits (spec 2026-12-05 §4.2): a recipient's settled tips by when they
+    // completed, so counting their clean Lagos days reads one row per day (collect-trust.ts).
+    index('tips_profile_completed')
+      .on(table.profileId, table.completedAt)
+      .where(sql`status = 'SUCCEEDED'`),
   ],
 );
 
@@ -1717,7 +1722,7 @@ export const withdrawalHolds = pgTable(
   (table) => [
     check(
       'withdrawal_holds_reason',
-      sql`reason IN ('reversal', 'in_debt', 'unexpected_payout', 'account_takeover')`,
+      sql`reason IN ('reversal', 'in_debt', 'unexpected_payout', 'account_takeover', 'same_bank')`,
     ),
     check(
       'withdrawal_holds_release',
@@ -2245,7 +2250,14 @@ export const auditEvents = pgTable(
     traceId: text('trace_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   },
-  (table) => [uniqueIndex('audit_events_seq').on(table.seq)],
+  (table) => [
+    uniqueIndex('audit_events_seq').on(table.seq),
+    // You collect trust limits (spec 2026-12-05 §4.3): the two staff actions that are a
+    // recipient's bad events, by their subject (collect-trust.ts). Only those rows.
+    index('audit_events_trust')
+      .on(table.subjectId, table.createdAt)
+      .where(sql`action IN ('page.suspended', 'collect_transfer.held')`),
+  ],
 );
 
 // ---- Issues inbox (PR-009) ----
@@ -2294,6 +2306,14 @@ export const issues = pgTable(
       sql`(status = 'open') = (resolved_at IS NULL AND resolved_by IS NULL)`,
     ),
     index('issues_status_opened').on(table.status, table.openedAt),
+    // The same-bank list and its per-page lookup (collect trust): only that kind's rows.
+    index('issues_same_bank_profile')
+      .on(sql`(${table.subject}->>'profileId')`, table.openedAt)
+      .where(sql`kind = 'collect_same_bank'`),
+    // Partner refunds and chargebacks per page (collect trust §4.3): only that kind's rows.
+    index('issues_reversed_profile')
+      .on(sql`(${table.subject}->>'profileId')`, table.openedAt)
+      .where(sql`kind = 'payment_reversed'`),
   ],
 );
 
@@ -4756,6 +4776,11 @@ export const collectSettings = pgTable(
     newDailyLimitDays: integer('new_daily_limit_days').notNull(),
     reserveWarningMinor: minor('reserve_warning_minor').notNull(),
     reserveCriticalMinor: minor('reserve_critical_minor').notNull(),
+    // The first tips a page receives that arrive with no wait (collect trust); the DEFAULT fills the
+    // rows written before it existed, as the table is append-only.
+    allowanceMinor: minor('allowance_minor')
+      .notNull()
+      .default(sql`5000000`),
     paused: boolean('paused').notNull().default(false),
     effectiveFrom: timestamp('effective_from', {
       withTimezone: true,
@@ -4795,6 +4820,10 @@ export const collectSettings = pgTable(
     check(
       'collect_settings_reserve',
       sql`reserve_critical_minor >= 0 AND reserve_critical_minor < reserve_warning_minor`,
+    ),
+    check(
+      'collect_settings_allowance',
+      sql`allowance_minor BETWEEN 0 AND 50000000`,
     ),
     check('collect_settings_reason', sql`char_length(reason) > 0`),
   ],

@@ -143,7 +143,10 @@ const cardCost = (value: unknown): string => {
   return `${pct(rateBps)} + ${naira(fixedMinor)}, margin ${naira(marginMinor)}`;
 };
 
-/** You collect's settings (Task 12): only those that moved, as staff read them. */
+/**
+ * You collect's settings (Task 12): only those that moved, as staff read them. The two retired day
+ * fields stay so that records written before they were retired still read.
+ */
 const COLLECT_SETTING_WORDS: [string, string, (v: unknown) => string][] = [
   ['capMinor', 'holding cap', naira],
   ['capDays', 'holding days', (v) => `${text(v)} days`],
@@ -153,6 +156,7 @@ const COLLECT_SETTING_WORDS: [string, string, (v: unknown) => string][] = [
   ['firstWithdrawalCapMinor', 'first withdrawal cap', naira],
   ['newDailyLimitMinor', 'new-account daily limit', naira],
   ['newDailyLimitDays', 'daily limit for', (v) => `${text(v)} days`],
+  ['allowanceMinor', 'allowance with no wait', naira],
   ['reserveWarningMinor', 'reserve warning', naira],
   ['reserveCriticalMinor', 'reserve critical', naira],
 ];

@@ -156,7 +156,12 @@ export const STAFF_ACTIVITY_WORDS: Record<string, string> = {
   'username.assigned': 'Gave a reserved username to an account',
 };
 
+/** Spec 2026-12-05 §4.5: a shared bank account closes only through the two-person clear. */
+export const SAME_BANK_CLEAR_POINTER =
+  'Clear this from You collect → Transfers. It needs a second person.';
+
 const REFUSALS: Record<string, string> = {
+  ISSUE_SAME_BANK_CLEAR: SAME_BANK_CLEAR_POINTER,
   FRESH_CODE_REQUIRED:
     'This needs a fresh authenticator code. Nothing changed.',
   FORBIDDEN: 'Your role doesn’t allow this. Nothing changed.',

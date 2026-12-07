@@ -112,6 +112,27 @@ there is one (`feature_switch.set`), like every money switch.
 - Switching off does not refund or move anyone's held money, and no code moves a `collect` recipient back to
   `direct` (Ops → Users shows the mode, read-only).
 
+### You collect: trust limits (settings)
+
+These are the `collect_settings` rows staff change in Ops → You collect → Settings (serious action `collect_settings.change`, `fees.manage`, a second person). The table is append-only; a change writes a new row. Rules, not approvals: D-04, D-06, D-07 and D-11 stay open and nothing here is identity verification.
+
+| Setting                                                  | Default  | Bounds               | What it does                                                                                                                                                                            |
+| -------------------------------------------------------- | -------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| First wait (`delayHours`)                                | 24 h     | 0 to 72 h            | The wait for a tip above the allowance, halved once per clean Lagos tip day (24, 12, 6, 3, 1, then 0). Below 1 hour is 0. At 0 there is no wait                                         |
+| Allowance with no wait (`allowanceMinor`)                | ₦50,000  | ₦0 to ₦500,000       | The first tips of a recipient arrive with no wait. Counted by what supporters paid (`tips.gross_minor`), in every status, so a refund does not refill it. 0 turns the allowance off     |
+| First withdrawal cap                                     | ₦50,000  | at least the minimum | Unchanged                                                                                                                                                                               |
+| New-account daily limit                                  | ₦200,000 | at least the minimum | Per Lagos day, for every You collect account, until ID checks exist. The withdrawal fee counts toward it                                                                                |
+| Delay applies for (days), Daily limit applies for (days) | retired  | none                 | `delayForDays` and `newDailyLimitDays` are gone from the screen and from every rule. The columns stay (the table is append-only); new rows copy the value in force and nothing reads it |
+
+How the wait is worked out, when a tip settles:
+
+- The tip is inside the allowance when the recipient's earlier tips plus this one stay within `allowanceMinor`: no wait. The tip that crosses the line waits in full, the clean-days wait on its whole amount.
+- A clean day is a completed Lagos day with at least one settled tip to the recipient and none of these bad events: a dispute opened (whatever its outcome), a chargeback or partner refund, a staff refund, a page suspension, an account-takeover freeze of withdrawals, a staff hold on a transfer, a same-bank flag. Any of them sends the count back to day 1. Counting starts at the account's creation or the end of the day of the latest bad event, whichever is later. An anonymous report alone never resets it.
+- The wait is fixed at settle time. Tips already waiting keep their time.
+- **Deploying this change:** a collect settings change still waiting for a second approver at deploy time must be raised again, because its stored payload lacks `allowanceMinor`.
+
+**Same bank account on two pages.** A match is checked when a direct page or a You collect page saves its bank account (business bank saves are not checked). The page saving the account now is held, whatever the pages' ages (owner, 5 Dec); the page that had it first is untouched, and a page re-saving an account it had first is not held. A page saved before hashing that sends its same account again counts its old bank row as its first use. Known gaps: if someone saves a creator's account before the creator does, the creator is held when they save it, until staff clear it; and a page saved before hashing that adds its account under a new destination before re-saving the old one counts as a first save. The held page: a You collect page has its shares moved to review (`same_bank`); a direct page gets a `same_bank` withdrawal hold, shown to the recipient as the usual paused withdrawals. Both open a `collect_same_bank` issue ("Bank account shared by two pages"). Only the two-person action `collect_same_bank.clear` (Ops → You collect → Transfers, `collect.manage`) releases it; closing the issue by hand returns `409 ISSUE_SAME_BANK_CLEAR`. A new third page on an already-cleared account is held again. Direct pages saved before this change are not checked until their next bank save. When a page saved before hashing saves its account again, a page that copied it meanwhile was never held, and the re-saving page is not held either: staff get a `same_bank_notice` ("Bank account shared by two pages, nothing held") naming the later page, so they can check whether it should be held. Nothing is held by a notice and it does not appear on Transfers; one person closes it with the normal Resolve. Closed, it is not opened again for that pair and account.
+
 ### Giving: turning it on and off
 
 `giving` is a money switch (plan `2026-11-26-tipme-giving-phase1`). It is off by default, **staging only, never on in

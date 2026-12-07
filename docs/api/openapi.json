@@ -16456,11 +16456,6 @@
                     "minimum": 0,
                     "maximum": 365
                   },
-                  "delayForDays": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 365
-                  },
                   "firstWithdrawalCapMinor": {
                     "type": "string",
                     "pattern": "^(0|[1-9][0-9]{0,11})$"
@@ -16469,10 +16464,9 @@
                     "type": "string",
                     "pattern": "^(0|[1-9][0-9]{0,11})$"
                   },
-                  "newDailyLimitDays": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 365
+                  "allowanceMinor": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,11})$"
                   },
                   "reserveWarningMinor": {
                     "type": "string",
@@ -16489,10 +16483,9 @@
                   "capDays",
                   "reminderDays",
                   "delayHours",
-                  "delayForDays",
                   "firstWithdrawalCapMinor",
                   "newDailyLimitMinor",
-                  "newDailyLimitDays",
+                  "allowanceMinor",
                   "reserveWarningMinor",
                   "reserveCriticalMinor"
                 ],
@@ -19740,7 +19733,8 @@
                 "provider_unconnected_money",
                 "giving_waiting",
                 "fee_waiver_ending",
-                "fee_waivers_paused"
+                "fee_waivers_paused",
+                "same_bank_notice"
               ]
             }
           },
@@ -27080,6 +27074,7 @@
                   "CODE_ALREADY_USED",
                   "STAFF_ADMIN_BUSY",
                   "ISSUE_OWN_ALERT",
+                  "ISSUE_SAME_BANK_CLEAR",
                   "APPROVAL_OWN_REQUEST",
                   "APPROVAL_NOT_YOURS",
                   "APPROVAL_SUBJECT",

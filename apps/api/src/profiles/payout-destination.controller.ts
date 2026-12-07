@@ -25,6 +25,7 @@ import {
 } from '@tipme/contracts';
 import {
   bankAccountAt,
+  bankAccountHash,
   collectionModeOf,
   getBachsAccountRecoveryTarget,
   getPaymentAccountRecipient,
@@ -229,6 +230,13 @@ export class PayoutDestinationController {
       throw new CodedHttpException(409, 'BANK_CHANGE_HELD');
     if (checked !== 'ok') throw new CodedHttpException(400, 'CODE_INVALID');
 
+    // Spec 2026-12-05 §4.5: the same-bank check covers direct pages. The keyed hash comes from the
+    // number in this request, and is all of it that is kept beyond the last four digits.
+    const accountHash = bankAccountHash(
+      this.sealing,
+      body.bankCode,
+      body.accountNumber,
+    );
     // Spec §6: the active provider decides the answer, as before; every other provider holding
     // the person's money gets the same bank, and one that refuses leaves only its part to fix.
     const owner = { profileId };
@@ -263,6 +271,8 @@ export class PayoutDestinationController {
           changeId,
           // A reset that archived this account meanwhile refuses the save (spec §4.6).
           accountReference,
+          // A page saving an account another page uses is the one held (spec 2026-12-05 §4.5, D10).
+          accountHash,
         });
       },
     });

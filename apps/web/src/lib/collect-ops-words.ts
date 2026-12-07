@@ -26,6 +26,12 @@ export const REVIEW_REASON_WORDS: Record<string, string> = {
   refund: 'a refund',
 };
 
+/** Whether a page a shared bank account holds is direct or on You collect (spec 2026-12-05 §4.5). */
+export const SAME_BANK_KIND_WORDS: Record<'direct' | 'collect', string> = {
+  direct: 'Direct',
+  collect: 'You collect',
+};
+
 export const DISPUTE_STATUS_WORDS: Record<string, string> = {
   open: 'Open',
   responded: 'Answered',

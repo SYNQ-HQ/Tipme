@@ -145,6 +145,8 @@ const messages: Record<ApiErrorCode, string> = {
     'That code has just been used. Wait for the next one in your app.',
   STAFF_ADMIN_BUSY:
     'Another staff change is in progress and nothing was changed. Please try again in a moment.',
+  ISSUE_SAME_BANK_CLEAR:
+    'Clear this from You collect → Transfers. It needs a second person.',
   ISSUE_OWN_ALERT:
     'Someone else has to close this one, because it records your own action. With nobody else, it closes by itself after 30 days.',
   PAYOUT_CHANGED:
@@ -786,6 +788,13 @@ function classify(exception: unknown): {
   if (exception instanceof CodedHttpException)
     return { status: exception.getStatus(), code: exception.code };
   if (exception instanceof OperationError) {
+    // Spec 2026-12-05 §4.5: the one-person close refused for a shared bank account, said as its own
+    // answer so the Ops screen can point staff to the two-person clear.
+    if (
+      exception.code === 'INVALID_INPUT' &&
+      exception.detail === 'use_same_bank_clear'
+    )
+      return { status: 409, code: 'ISSUE_SAME_BANK_CLEAR' };
     const mapped = operationErrors[exception.code];
     if (mapped) return mapped;
     return { status: 500, code: 'INTERNAL_ERROR' };

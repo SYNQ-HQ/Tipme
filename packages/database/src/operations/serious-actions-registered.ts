@@ -1378,7 +1378,7 @@ const collectSameBankClear = acting<{ profileId: string }>({
   target: ({ profileId }) => profileId,
   current: (tx, { profileId }) => sameBankStamp(tx, profileId),
   describe: async (tx, { profileId }) =>
-    `Clear the shared bank account hold on @${await handleOf(tx, profileId)}: staff checked the account, its issues are resolved and its held transfers go back to the queue`,
+    `Clear the shared bank account hold on @${await handleOf(tx, profileId)}: staff checked the account, its issues are resolved, its held transfers go back to the queue and a hold on its withdrawals for the shared account is lifted (any other hold stays)`,
   act: (tx, { profileId }, context) =>
     clearSameBankHold(tx, {
       profileId,

@@ -36,7 +36,9 @@ const COPY = {
     'Your page has paused tips. Add your bank details to start taking tips again.',
   nothingNow: 'Nothing to withdraw right now',
   nothingYet: 'You have nothing to withdraw yet.',
-  delay: 'New accounts’ tips arrive 24 hours after they’re received.',
+  // A first tip is inside the no-wait allowance, so no wait line (spec §4.6); the daily limit is said.
+  waitLine: /^Your first ₦[\d,]+ in tips arrives straight away\./,
+  daily: 'You can withdraw up to ₦200,000 a day.',
 } as const;
 
 // A route stub still running when a test ends (its page or a visitor's context closing) must not
@@ -345,7 +347,7 @@ for (const [label, viewport] of VIEWPORTS) {
       expect(await fitsViewport(page)).toBe(true);
     });
 
-    test('verified with tips on their way: Withdraw says how much, where it can go and the new-account delay, with no Withdraw key', async ({
+    test('verified with tips on their way: Withdraw says how much, where it can go and the daily limit, with no Withdraw key', async ({
       page,
       browser,
     }, testInfo) => {
@@ -380,7 +382,8 @@ for (const [label, viewport] of VIEWPORTS) {
         'href',
         '/dashboard/settings#get-paid',
       );
-      await expect(main.getByText(COPY.delay)).toBeVisible();
+      await expect(main.getByText(COPY.waitLine)).toHaveCount(0);
+      await expect(main.getByText(COPY.daily)).toBeVisible();
       await expect(main).not.toContainText(/is on its way to|To .+ ••6789/);
       // Never ₦0 with a Withdraw key, and nothing that would only be refused.
       await expect(main.getByTestId('withdraw-available')).toHaveCount(0);

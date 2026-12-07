@@ -36,7 +36,11 @@ import {
   useOpsAccess,
   when,
 } from '@/lib/ops-client';
-import { outcomeIsUnknown, refusalWords } from '@/lib/ops-answers';
+import {
+  outcomeIsUnknown,
+  refusalWords,
+  SAME_BANK_CLEAR_POINTER,
+} from '@/lib/ops-answers';
 import { opsAct, opsFetch } from '@/lib/ops-staff-api';
 import { Money } from '@/components/money';
 
@@ -445,7 +449,9 @@ export default function IssuePage() {
             can(access, 'issues.resolve') &&
             issue.severity !== 'money' &&
             // A reported note is decided below (restore or remove), which also resolves this.
-            issue.kind !== 'business_note_reported' && (
+            issue.kind !== 'business_note_reported' &&
+            // A shared bank account is cleared from Transfers, by two people (below).
+            issue.kind !== 'collect_same_bank' && (
               <ReasonAction
                 open="Resolve…"
                 variant="primary"
@@ -460,6 +466,12 @@ export default function IssuePage() {
                 }
               />
             )}
+          {open && issue.kind === 'collect_same_bank' && (
+            <p className="tm-hint">
+              {SAME_BANK_CLEAR_POINTER}{' '}
+              <Link href="/ops/collect/transfers">Open Transfers</Link>
+            </p>
+          )}
           {recheckTarget && can(access, 'payments.recheck') && (
             <ReasonAction
               open="Re-check with the provider…"
