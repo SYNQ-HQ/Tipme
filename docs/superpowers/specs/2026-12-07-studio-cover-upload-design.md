@@ -1,6 +1,6 @@
 # Cover photo upload inside Page Studio — design
 
-Date: 7 Dec 2026 · Status: owner-approved direction ("Upload right inside Studio", "Draft until Publish"); details marked _Claude's call_ are open to correction.
+Date: 7 Dec 2026 · Status: built (Tasks 1–5 on `feat/studio-cover-upload`); owner-approved direction ("Upload right inside Studio", "Draft until Publish"); details marked _Claude's call_ are open to correction.
 
 ## 1. Why
 
