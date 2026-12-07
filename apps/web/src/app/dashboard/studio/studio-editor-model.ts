@@ -349,3 +349,7 @@ export function lapseBanner(
       : STUDIO_STYLES[shown].name;
   return `Your Pro has ended. Your page shows ${what} until Pro is back. Your design is kept.`;
 }
+
+/** Whether a Studio answer holds a draft cover (`draftCover` absent from an older API: none). */
+export const hasDraftCover = (studio: { draftCover?: unknown }): boolean =>
+  studio.draftCover != null;

@@ -310,16 +310,14 @@ export function coverHasPhoto(
 }
 
 /**
- * "Keep my live cover" forgets the draft cover. Shown with a draft, except a new photo while there
- * is no live one: there is nothing live to keep, and "Remove photo" does the same.
+ * "Keep my live cover" forgets the draft cover. Shown with a draft only while there is a live
+ * photo to keep: without one, "Remove photo" (a new photo) or Discard (a removal) does the same.
  */
 export function keepLiveShown(
   draftCover: StudioDraftCover,
   liveHasPhoto: boolean,
 ): boolean {
-  return (
-    draftCover !== null && (liveHasPhoto || draftCover.action === 'remove')
-  );
+  return draftCover !== null && liveHasPhoto;
 }
 
 /** The publish summary's cover item: "New cover photo", "Cover photo removed", or none. */

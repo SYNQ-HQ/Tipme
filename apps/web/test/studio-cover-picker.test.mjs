@@ -25,11 +25,13 @@ import {
 import {
   STUDIO_COVER_WAITING,
   hasChangesToDiscard,
+  hasDraftCover,
   studioCoverWaiting,
 } from '../src/app/dashboard/studio/studio-editor-model.ts';
 import {
   coverFacts,
   keepLiveCover,
+  oneAtATime,
   removeDraftCover,
   uploadStudioCover,
 } from '../src/app/dashboard/studio/studio-cover.ts';
@@ -43,13 +45,13 @@ const REPLACE = {
   action: 'replace',
   version: 3,
   phoneFramed: true,
-  createdAt: '2026-12-07T10:00:00.123456+00:00',
+  createdAt: '2026-12-07T10:00:00.123Z',
   widths: [640, 1080, 1600],
   tallWidths: [480, 720, 960],
 };
 const REMOVE = {
   action: 'remove',
-  createdAt: '2026-12-07T10:00:00.123456+00:00',
+  createdAt: '2026-12-07T10:00:00.123Z',
 };
 
 const doc = (extra = {}) =>
@@ -128,15 +130,12 @@ test('the live cover changed after the draft was chosen: the line says so after 
 });
 
 test('liveChangedAfter compares the live time with the draft’s, both ISO from the server', () => {
-  assert.equal(liveChangedAfter(null, '2026-12-07T11:00:00+00:00'), false);
+  assert.equal(liveChangedAfter(null, '2026-12-07T11:00:00.000Z'), false);
   assert.equal(liveChangedAfter(REPLACE, null), false);
-  assert.equal(liveChangedAfter(REPLACE, '2026-12-07T09:59:59.9+00:00'), false);
+  assert.equal(liveChangedAfter(REPLACE, '2026-12-07T10:00:00.122Z'), false);
   assert.equal(liveChangedAfter(REPLACE, REPLACE.createdAt), false);
-  assert.equal(
-    liveChangedAfter(REPLACE, '2026-12-07T10:00:00.123457+00:00'),
-    true,
-  );
-  assert.equal(liveChangedAfter(REMOVE, '2026-12-07T10:00:01+00:00'), true);
+  assert.equal(liveChangedAfter(REPLACE, '2026-12-07T10:00:00.124Z'), true);
+  assert.equal(liveChangedAfter(REMOVE, '2026-12-07T10:00:01.000Z'), true);
 });
 
 test('the picker has a photo for a draft photo, or the live photo without a draft', () => {
@@ -147,13 +146,14 @@ test('the picker has a photo for a draft photo, or the live photo without a draf
   assert.equal(coverHasPhoto(REMOVE, true), false);
 });
 
-test('"Keep my live cover" shows with a draft, unless the draft is a photo and there is no live one', () => {
+test('"Keep my live cover" shows with a draft only while there is a live photo to keep', () => {
   assert.equal(keepLiveShown(null, true), false);
   assert.equal(keepLiveShown(null, false), false);
   assert.equal(keepLiveShown(REPLACE, true), true);
   assert.equal(keepLiveShown(REPLACE, false), false);
   assert.equal(keepLiveShown(REMOVE, true), true);
-  assert.equal(keepLiveShown(REMOVE, false), true);
+  // Nothing live left to keep (a staff removal after the draft): Discard clears the draft.
+  assert.equal(keepLiveShown(REMOVE, false), false);
   assert.equal(COVER_WORDS.keepLive, 'Keep my live cover');
   assert.equal(COVER_WORDS.remove, 'Remove photo');
 });
@@ -364,7 +364,7 @@ test('coverKind follows the upload answer: the Check notice goes as soon as it r
   const after = studio({
     draftCover: REPLACE,
     coverFraming: 'framed',
-    liveCoverChangedAt: '2026-12-01T00:00:00+00:00',
+    liveCoverChangedAt: '2026-12-01T00:00:00.000Z',
     context: ctx({ coverKind: 'photo' }),
     check: checkDesign(page, ctx({ coverKind: 'photo' })),
   });
@@ -374,7 +374,7 @@ test('coverKind follows the upload answer: the Check notice goes as soon as it r
   assert.equal(facts.context.coverKind, 'photo');
   assert.equal(facts.coverFraming, 'framed');
   assert.deepEqual(facts.draftCover, REPLACE);
-  assert.equal(facts.liveCoverChangedAt, '2026-12-01T00:00:00+00:00');
+  assert.equal(facts.liveCoverChangedAt, '2026-12-01T00:00:00.000Z');
   assert.deepEqual(facts.server, {
     doc: JSON.stringify(page),
     check: after.check,
@@ -425,6 +425,7 @@ const point = {
   './segmented': './segmented.mjs',
   './cover-picker': './cover-picker.mjs',
   './style-tab-model': new URL('style-tab-model.ts', studioDir).href,
+  './studio-cover': new URL('studio-cover.ts', studioDir).href,
   '@/components/image-picker/image-picker': './image-picker.mjs',
   '@/lib/image-crop': new URL('lib/image-crop.ts', src).href,
   '@/lib/photo-errors': new URL('lib/photo-errors.ts', src).href,
@@ -591,12 +592,26 @@ test('a draft removal: its status line, "Upload a cover" and "Keep my live cover
   );
 });
 
+test('a draft removal whose live photo is gone: no "Keep my live cover" (nothing to keep)', () => {
+  const html = coverSection(
+    render({
+      coverProps: cover({
+        draftCover: REMOVE,
+        liveHasPhoto: false,
+        liveKey: null,
+      }),
+    }),
+  );
+  assert.doesNotMatch(html, /Keep my live cover/);
+  assert.ok(buttons(html).includes('Upload a cover'));
+});
+
 test('the live cover changed after the draft: the line shows under the picker', () => {
   const html = coverSection(
     render({
       coverProps: cover({
         draftCover: REPLACE,
-        liveCoverChangedAt: '2026-12-07T11:00:00+00:00',
+        liveCoverChangedAt: '2026-12-07T11:00:00.000Z',
       }),
     }),
   );
@@ -608,7 +623,7 @@ test('the live cover changed after the draft: the line shows under the picker', 
     render({
       coverProps: cover({
         draftCover: REPLACE,
-        liveCoverChangedAt: '2026-12-07T09:00:00+00:00',
+        liveCoverChangedAt: '2026-12-07T09:00:00.000Z',
       }),
     }),
   );
@@ -697,4 +712,46 @@ test('"Show me" on the cover-photo notice is named for the cover picker it opens
     notice(renderToStaticMarkup(createElement(CheckPanel, props))),
     /aria-label="Show me spot \d+ on the preview"/,
   );
+});
+
+// ---------------------------------------------------------------------------------------------
+// Task 3 review fixes (folded into Task 4)
+
+test('the cover picker’s writes run one at a time: a second waits for nothing, it is refused', async () => {
+  const busy = [];
+  const run = oneAtATime((b) => busy.push(b));
+  let finish;
+  const first = run(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    'refused',
+  );
+  assert.deepEqual(busy, [true]);
+  let secondRan = false;
+  const second = await run(async () => {
+    secondRan = true;
+    return 'kept';
+  }, 'refused');
+  assert.equal(second, 'refused');
+  assert.equal(secondRan, false);
+  finish('saved');
+  assert.equal(await first, 'saved');
+  assert.deepEqual(busy, [true, false]);
+  // Free again once the first answered; a write that throws frees it too.
+  assert.equal(await run(async () => 'kept', 'refused'), 'kept');
+  await assert.rejects(
+    run(async () => {
+      throw new Error('network');
+    }, 'refused'),
+  );
+  assert.equal(await run(async () => 'again', 'refused'), 'again');
+});
+
+test('Settings reads a draft cover as waiting only when one is there (an older API sends none)', () => {
+  assert.equal(hasDraftCover({ draftCover: REPLACE }), true);
+  assert.equal(hasDraftCover({ draftCover: REMOVE }), true);
+  assert.equal(hasDraftCover({ draftCover: null }), false);
+  assert.equal(hasDraftCover({}), false);
 });

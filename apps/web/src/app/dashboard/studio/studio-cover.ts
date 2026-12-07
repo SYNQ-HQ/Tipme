@@ -72,3 +72,23 @@ export async function keepLiveCover(): Promise<MyStudio | null> {
   });
   return result.ok ? result.data : null;
 }
+
+/**
+ * The cover picker's writes (upload, Remove photo, Keep my live cover), one at a time: while one
+ * is on its way, another is refused (`refused`), so two answers can't arrive out of order and
+ * leave the editor showing the older one. `setBusy` disables the buttons meanwhile.
+ */
+export function oneAtATime(setBusy: (busy: boolean) => void) {
+  let running = false;
+  return async <T>(write: () => Promise<T>, refused: T): Promise<T> => {
+    if (running) return refused;
+    running = true;
+    setBusy(true);
+    try {
+      return await write();
+    } finally {
+      running = false;
+      setBusy(false);
+    }
+  };
+}

@@ -25,6 +25,7 @@ import {
 import { shrinkPhoto } from '@/lib/shrink-photo';
 import { useSiteHost } from '@/lib/site-host';
 import {
+  hasDraftCover,
   offersPhoneFrame,
   studioCoverWaiting,
   studioEntry,
@@ -125,7 +126,7 @@ function useStudioAnswer(): StudioAnswer {
             ? {
                 status: result.status,
                 access: result.data.access,
-                draftCover: result.data.draftCover !== null,
+                draftCover: hasDraftCover(result.data),
               }
             : { status: result.status },
         );
