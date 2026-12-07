@@ -714,6 +714,30 @@ test('"Show me" on the cover-photo notice is named for the cover picker it opens
   );
 });
 
+// Final review M-e (ruling 7 Dec): read-only, the picker can't be reached (`openCoverPicker` does
+// nothing), so the cover-photo notice offers no "Show me" at all.
+test('read-only, the cover-photo notice has no "Show me"', () => {
+  const page = doc({ style: 'stage' });
+  const html = renderToStaticMarkup(
+    createElement(CheckPanel, {
+      id: 'chk',
+      check: checkDesign(page, ctx()),
+      draft: page,
+      images: [],
+      onFix() {},
+      onInput() {},
+      onShow() {},
+      onCoverPicker() {},
+      readOnly: true,
+    }),
+  );
+  const at = html.indexOf(
+    'Stage looks best with a cover photo. Add one under Cover.',
+  );
+  assert.ok(at > 0, 'the notice still shows');
+  assert.doesNotMatch(html.slice(at, html.indexOf('</li>', at)), /Show me/);
+});
+
 // ---------------------------------------------------------------------------------------------
 // Task 3 review fixes (folded into Task 4)
 

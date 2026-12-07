@@ -91,9 +91,23 @@ export function CheckPanel({
         </span>
       </span>
     );
-  const showMe = (found: NumberedFinding | null, coverPhoto = false) =>
-    found &&
-    (coverPhoto && onCoverPicker ? (
+  const showMe = (found: NumberedFinding | null, coverPhoto = false) => {
+    if (!found) return null;
+    if (!(coverPhoto && onCoverPicker))
+      return (
+        <Button
+          variant="quiet"
+          className="pst-show-me"
+          aria-label={`Show me spot ${found.n} on the preview`}
+          onClick={() => onShow(found.spot)}
+        >
+          Show me
+        </Button>
+      );
+    // Read-only, the cover picker can't be reached: no "Show me" for the cover photo (final
+    // review M-e).
+    if (readOnly) return null;
+    return (
       <Button
         variant="quiet"
         className="pst-show-me"
@@ -102,16 +116,8 @@ export function CheckPanel({
       >
         Show me
       </Button>
-    ) : (
-      <Button
-        variant="quiet"
-        className="pst-show-me"
-        aria-label={`Show me spot ${found.n} on the preview`}
-        onClick={() => onShow(found.spot)}
-      >
-        Show me
-      </Button>
-    ));
+    );
+  };
   const apply = (issue: StudioIssue, fixId: string, label: string) => {
     onFix(issue, fixId);
     setSaid((last) => ({
