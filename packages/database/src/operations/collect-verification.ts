@@ -245,9 +245,9 @@ const SAME_BANK_PREFIX = 'collect_same_bank.';
  * open nothing more is released to it (`canReceive`), so a tip that arrives later waits too; a share
  * that may have been sent is left alone (P26), its read-back settles it. A held direct page gets a
  * `same_bank` withdrawal hold. Only the two-person staff clear (`clearSameBankHold`) ends either. An
- * issue staff have already closed for this page and account is their decision and is not reopened,
- * except for a page that started using the account after that issue opened: staff never saw that
- * pair. Returns whether the account is shared.
+ * issue staff have already closed for this page and account is their decision and is not reopened:
+ * a page that adds the account later is the page saving then, and is held itself. Returns whether
+ * the account is shared.
  */
 export function flagSharedBank(
   db: Database,
@@ -310,14 +310,14 @@ export async function flagSharedBankIn(
   return true;
 }
 
-const sameBankNote = (otherIds: string[], collect: boolean, later: boolean) =>
-  `It added a bank account that is also on ${otherIds.length === 1 ? 'page' : 'pages'} ${otherIds.join(', ')}${later ? ', added after staff last cleared this page' : ''}. ${
+const sameBankNote = (otherIds: string[], collect: boolean) =>
+  `It added a bank account that is also on ${otherIds.length === 1 ? 'page' : 'pages'} ${otherIds.join(', ')}. ${
     collect
       ? 'Its You collect transfers wait until staff clear this.'
       : 'Its withdrawals are held until staff clear this.'
   }`;
 
-/** One held page: its issue for this account (or a later pair's), then what holds it. */
+/** One held page: its issue for this account, then what holds it. */
 async function holdForSharedBank(
   tx: Tx,
   input: {
@@ -335,7 +335,7 @@ async function holdForSharedBank(
       dedupeKey: key,
       kind: 'collect_same_bank',
       subject: { profileId: input.heldId, otherProfileId: otherId },
-      note: sameBankNote(input.otherIds, input.collect, false),
+      note: sameBankNote(input.otherIds, input.collect),
       now: input.now,
     });
     if (await issueOpen(tx, issue.id)) {
@@ -348,27 +348,9 @@ async function holdForSharedBank(
           otherId,
           now: input.now,
         });
-      continue;
     }
-    // Closed by staff: their decision covers the pages using the account when it opened. A page
-    // that started using it later (now, if this is its first save) is a pair they never saw, and
-    // gets its own issue, opened once.
-    const later = await tx.execute<{ later: boolean }>(sql`
-      SELECT COALESCE(
-               (SELECT min(d.created_at) FROM payout_destinations d
-                 WHERE d.profile_id = ${otherId} AND d.account_hash = ${input.accountHash}),
-               ${input.now.toISOString()}::timestamptz)
-             > i.opened_at AS later
-        FROM issues i WHERE i.id = ${issue.id}`);
-    if (!later.rows[0]?.later) continue;
-    const pairIssue = await openIssue(tx, {
-      dedupeKey: `${key}.${otherId}`,
-      kind: 'collect_same_bank',
-      subject: { profileId: input.heldId, otherProfileId: otherId },
-      note: sameBankNote([otherId], input.collect, true),
-      now: input.now,
-    });
-    if (await issueOpen(tx, pairIssue.id)) open.add(pairIssue.id);
+    // Closed by staff: their decision stands for this page and account. A page that adds the account
+    // later is the page saving then, and is held itself (`flagSharedBankIn`).
   }
   if (open.size === 0) return;
   if (input.collect) {
