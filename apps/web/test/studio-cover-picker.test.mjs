@@ -24,19 +24,21 @@ import {
 } from '../src/app/dashboard/studio/style-tab-model.ts';
 import {
   STUDIO_COVER_WAITING,
+  barHolds,
   hasChangesToDiscard,
   newCoverWaiting,
   studioCoverWaiting,
 } from '../src/app/dashboard/studio/studio-editor-model.ts';
 import {
   coverFacts,
+  coverWrites,
   keepLiveCover,
   oneAtATime,
   removeDraftCover,
   uploadStudioCover,
 } from '../src/app/dashboard/studio/studio-cover.ts';
 import { COVER_LIMITS } from '../src/lib/cover-upload.ts';
-import { photoErrors } from '../src/lib/photo-errors.ts';
+import { photoErrors, pickerFailure } from '../src/lib/photo-errors.ts';
 
 // The cover photo in Page Studio (spec 2026-12-07-studio-cover-upload §4.3–4.4, plan Task 3): the
 // Style tab's picker, its words, and what the editor takes from each cover answer.
@@ -780,4 +782,157 @@ test('Settings reads a new cover as waiting only for a draft photo, never a pend
   assert.equal(newCoverWaiting({ draftCover: REMOVE }), false);
   assert.equal(newCoverWaiting({ draftCover: null }), false);
   assert.equal(newCoverWaiting({}), false);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Final review I2: one cover write gate per editor, not per picker
+
+/** A send that waits until the test answers it. */
+function held() {
+  const calls = [];
+  const send = (name) => () =>
+    new Promise((resolve) => {
+      calls.push({ name, resolve });
+    });
+  return {
+    calls,
+    send: {
+      upload: send('upload'),
+      remove: send('remove'),
+      keepLive: send('keepLive'),
+      read: send('read'),
+    },
+  };
+}
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test('the cover gate is the editor’s: a picker unmounted mid-write and mounted again can’t start a second write', async () => {
+  const busy = [];
+  const adopted = [];
+  const wire = held();
+  // One per editor (useStudioDraft); every picker the Style tab mounts gets the same writes.
+  const writes = coverWrites({
+    adopt: (facts) => adopted.push(facts.draftCover),
+    setBusy: (b) => busy.push(b),
+    send: wire.send,
+  });
+  const first = writes.upload(picture(), framing());
+  assert.deepEqual(busy, [true]);
+  assert.equal(writes.busy(), true);
+  // The Style tab left and came back: a new picker, the same writes, still busy.
+  assert.equal(await writes.remove(), null, 'refused: nothing happened');
+  assert.equal(await writes.keepLive(), null, 'refused');
+  assert.deepEqual(await writes.upload(picture()), pickerFailure('BUSY'));
+  assert.deepEqual(
+    wire.calls.map((c) => c.name),
+    ['upload'],
+    'only the first write was sent',
+  );
+  wire.calls[0].resolve({ ok: true, studio: studio({ draftCover: REPLACE }) });
+  assert.deepEqual(await first, { ok: true });
+  assert.deepEqual(busy, [true, false]);
+  assert.equal(writes.busy(), false);
+  assert.deepEqual(adopted, [REPLACE]);
+  // Free again: the next write goes.
+  const next = writes.keepLive();
+  wire.calls[1].resolve(studio());
+  assert.equal(await next, true);
+  // A failed write frees the gate too.
+  const failed = writes.remove();
+  wire.calls[2].resolve(null);
+  assert.equal(await failed, false);
+  assert.equal(writes.busy(), false);
+});
+
+test('the remounted picker shows the editor’s cover write: its buttons are off while one is on its way', () => {
+  const html = coverSection(
+    render({
+      coverProps: cover({ draftCover: REPLACE, busy: true }),
+      framing: 'automatic',
+    }),
+  );
+  for (const name of [
+    'Change cover',
+    'Remove photo',
+    'Keep my live cover',
+    FRAMING_NUDGE,
+  ])
+    assert.match(
+      html,
+      new RegExp(`<button[^>]*disabled=""[^>]*>${name}</button>`),
+      name,
+    );
+  assert.doesNotMatch(
+    coverSection(render({ coverProps: cover({ draftCover: REPLACE }) })),
+    /<button[^>]*disabled=""[^>]*>Remove photo<\/button>/,
+  );
+});
+
+test('Publish and Discard are off while a cover write is on its way, and back when it settles', () => {
+  const idle = {
+    issues: 0,
+    readOnly: false,
+    canDiscard: true,
+    coverBusy: false,
+  };
+  assert.deepEqual(barHolds(idle), {
+    publishOff: false,
+    publishOpens: true,
+    discardOff: false,
+  });
+  assert.deepEqual(barHolds({ ...idle, coverBusy: true }), {
+    publishOff: true,
+    publishOpens: false,
+    discardOff: true,
+  });
+  // As before otherwise: issues leave Publish focusable and opening the list; read-only never opens.
+  assert.deepEqual(barHolds({ ...idle, issues: 2 }), {
+    publishOff: true,
+    publishOpens: true,
+    discardOff: false,
+  });
+  assert.deepEqual(barHolds({ ...idle, readOnly: true, canDiscard: false }), {
+    publishOff: true,
+    publishOpens: false,
+    discardOff: true,
+  });
+});
+
+test('only the newest cover answer is taken: an older one arriving late is ignored', async () => {
+  const adopted = [];
+  const wire = held();
+  const writes = coverWrites({
+    adopt: (facts) => adopted.push(facts.draftCover),
+    setBusy() {},
+    send: wire.send,
+  });
+  // A live update reads the Studio; before it answers, an upload starts and answers.
+  const refresh = writes.refresh();
+  const upload = writes.upload(picture(), framing());
+  assert.deepEqual(
+    wire.calls.map((c) => c.name),
+    ['read', 'upload'],
+  );
+  wire.calls[1].resolve({ ok: true, studio: studio({ draftCover: REPLACE }) });
+  await upload;
+  // The read's answer (no draft yet) arrives last: older, so it doesn't undo the new draft cover.
+  wire.calls[0].resolve(studio({ draftCover: null }));
+  await refresh;
+  await settle();
+  assert.deepEqual(adopted, [REPLACE]);
+  // A refresh while a write is on its way isn't sent: the write's own answer carries the facts.
+  const again = writes.remove();
+  await writes.refresh();
+  assert.deepEqual(
+    wire.calls.map((c) => c.name),
+    ['read', 'upload', 'remove'],
+  );
+  wire.calls[2].resolve(studio({ draftCover: REMOVE }));
+  assert.equal(await again, true);
+  assert.deepEqual(adopted, [REPLACE, REMOVE]);
+  // Idle, a refresh is taken.
+  const later = writes.refresh();
+  wire.calls[3].resolve(studio({ draftCover: null }));
+  await later;
+  assert.deepEqual(adopted, [REPLACE, REMOVE, null]);
 });

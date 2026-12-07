@@ -52,6 +52,7 @@ import { ProPill, RadioGroup } from './segmented';
 import { PublishDialog } from './publish-dialog';
 import {
   RELOAD_FAILED,
+  barHolds,
   checkBadge,
   hasChangesToDiscard,
   lapseBanner,
@@ -226,7 +227,10 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
    * at once (`flushSync`), inside the press that asked.
    */
   const coverPickerRef = useRef<ImagePickerHandle | null>(null);
-  /** The cover picker positioning or saving: the preview doesn't offer its file input meanwhile. */
+  /**
+   * The cover picker itself positioning or saving a picture. With a cover write on its way
+   * (`studio.coverBusy`, the editor's one gate) the preview doesn't offer its file input.
+   */
   const [coverPickerBusy, setCoverPickerBusy] = useState(false);
   /** "No thanks" on the starter offer: React state, so it lasts until the editor opens again. */
   const [starterDismissed, setStarterDismissed] = useState(false);
@@ -367,6 +371,13 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
   // photo chosen here is a change on its own (spec 2026-12-07-studio-cover-upload §4.3).
   const canDiscard =
     !studio.stale && hasChangesToDiscard(draft, published, studio.draftCover);
+  // While a cover write is on its way, Publish and Discard wait for it (final review I2).
+  const bar = barHolds({
+    issues: count,
+    readOnly,
+    canDiscard,
+    coverBusy: studio.coverBusy,
+  });
 
   /**
    * "Show the latest", from the banner or the dialog. If the latest can't be read, the banner
@@ -426,7 +437,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
     setGate(null);
   };
   const publish = async () => {
-    if (gate?.busy || readOnly) return;
+    if (gate?.busy || readOnly || studio.coverBusy) return;
     setGate({ busy: true, failure: null });
     const outcome = await studio.publish();
     // Published: the status line says so. Refused: the server's issues are now the check, and
@@ -533,7 +544,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
   const coverFromPreview = previewTakesCover({
     readOnly,
     dialogOpen: Boolean(gate || discardAsk || setupAsk),
-    pickerBusy: coverPickerBusy,
+    pickerBusy: studio.coverBusy || coverPickerBusy,
   });
   const preview = (frame: 'small' | 'phone' | 'desktop') => (
     <div className="pst-preview">
@@ -627,9 +638,10 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
             variant="quiet"
             className="pst-bar__discard"
             aria-haspopup="dialog"
-            aria-disabled={!canDiscard || undefined}
+            aria-disabled={bar.discardOff || undefined}
             onClick={() => {
-              if (canDiscard) setDiscardAsk({ busy: false, failed: false });
+              if (!bar.discardOff)
+                setDiscardAsk({ busy: false, failed: false });
             }}
           >
             Discard changes
@@ -639,12 +651,14 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
             ref={publishRef}
             type="button"
             className="pst-publish-button"
-            aria-disabled={count > 0 || readOnly || undefined}
+            aria-disabled={bar.publishOff || undefined}
             aria-haspopup="dialog"
             onClick={() => {
-              // Read-only (another tab saved, or a save needed Pro): the banner says why.
+              // Read-only (another tab saved, or a save needed Pro): the banner says why. A cover
+              // write on its way: nothing until it settles.
               if (readOnly) bannerRef.current?.focus();
-              else setGate({ busy: false, failure: null });
+              else if (bar.publishOpens)
+                setGate({ busy: false, failure: null });
             }}
           >
             {publishLabel(count)}
@@ -832,6 +846,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
                       upload: studio.cover.upload,
                       remove: studio.cover.remove,
                       keepLive: studio.cover.keepLive,
+                      busy: studio.coverBusy,
                       handleRef: coverPickerRef,
                       onBusy: setCoverPickerBusy,
                     }}

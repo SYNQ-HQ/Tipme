@@ -358,3 +358,22 @@ export function lapseBanner(
 export const newCoverWaiting = (studio: {
   draftCover?: { action?: string } | null;
 }): boolean => studio.draftCover?.action === 'replace';
+
+/**
+ * The bar's Publish and Discard (final review I2). While a cover write is on its way both are
+ * off (aria-disabled, focus kept) and a press does nothing: publishing or discarding then would
+ * race the write. Otherwise as before: issues leave Publish focusable and opening their list, and
+ * read-only it never opens (the banner says why).
+ */
+export function barHolds(state: {
+  issues: number;
+  readOnly: boolean;
+  canDiscard: boolean;
+  coverBusy: boolean;
+}): { publishOff: boolean; publishOpens: boolean; discardOff: boolean } {
+  return {
+    publishOff: state.issues > 0 || state.readOnly || state.coverBusy,
+    publishOpens: !state.readOnly && !state.coverBusy,
+    discardOff: !state.canDiscard || state.coverBusy,
+  };
+}

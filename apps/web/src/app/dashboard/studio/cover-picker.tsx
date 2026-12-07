@@ -9,9 +9,7 @@ import {
   type PickerOutcome,
 } from '@/components/image-picker/image-picker';
 import { COVER_LIMITS } from '@/lib/cover-upload';
-import { pickerFailure } from '@/lib/photo-errors';
 import { usePrivatePhoto } from '@/lib/use-private-photo';
-import { oneAtATime } from './studio-cover';
 import {
   COVER_WORDS,
   FRAMING_NUDGE,
@@ -29,14 +27,20 @@ export interface CoverPickerProps {
   /** The live photo's path, which carries its version: the tile reads it again when it changes. */
   liveKey: string | null;
   liveCoverChangedAt: string | null;
+  /** The editor's writes (`useStudioDraft`'s `cover`): refused while one is on its way. */
   upload(picture: Blob, framing?: PickerFraming): Promise<PickerOutcome>;
-  /** "Remove photo": false when the server didn't do it. */
-  remove(): Promise<boolean>;
-  /** "Keep my live cover": false when the server didn't do it. */
-  keepLive(): Promise<boolean>;
+  /** "Remove photo": false when the server didn't do it, null when refused (another write). */
+  remove(): Promise<boolean | null>;
+  /** "Keep my live cover": false when the server didn't do it, null when refused. */
+  keepLive(): Promise<boolean | null>;
+  /**
+   * A cover write on its way, from the editor's one gate (final review I2), not this picker's:
+   * it outlives the picker, so one mounted again mid-write still has its buttons off.
+   */
+  busy?: boolean;
   /** Opens the picker from elsewhere (the editor's `coverPickerRef`). */
   handleRef?: RefObject<ImagePickerHandle | null>;
-  /** Told when the picker can't take a file (positioning, or any cover write on its way). */
+  /** Told when the picker itself is positioning or saving a picture (it can't take a file). */
   onBusy?(busy: boolean): void;
 }
 
@@ -54,6 +58,7 @@ export function StudioCoverPicker({
   upload,
   remove,
   keepLive,
+  busy = false,
   handleRef,
   onBusy,
   nudge,
@@ -66,9 +71,6 @@ export function StudioCoverPicker({
   const ownHandle = useRef<ImagePickerHandle>(null);
   const picker = handleRef ?? ownHandle;
   const button = useRef<HTMLButtonElement>(null);
-  const [busy, setBusy] = useState(false);
-  /** Upload, Remove photo and Keep my live cover: one at a time, the buttons off meanwhile. */
-  const [oneWrite] = useState(() => oneAtATime(setBusy));
   const [error, setError] = useState('');
   /** The picker itself positioning or saving a picture. */
   const [active, setActive] = useState(false);
@@ -77,8 +79,8 @@ export function StudioCoverPicker({
     tellBusy.current = onBusy;
   });
   useEffect(() => {
-    tellBusy.current?.(busy || active);
-  }, [busy, active]);
+    tellBusy.current?.(active);
+  }, [active]);
   useEffect(() => () => tellBusy.current?.(false), []);
   /** After "Keep my live cover" its button is gone: focus goes back to the picker's. */
   const refocus = useRef(false);
@@ -104,10 +106,10 @@ export function StudioCoverPicker({
   );
   const src = photo.state === 'ready' ? photo.url : null;
 
-  const act = async (write: () => Promise<boolean>, failed: string) => {
+  const act = async (write: () => Promise<boolean | null>, failed: string) => {
     setError('');
     // Refused while another write is on its way: nothing happened, nothing to say.
-    const done = await oneWrite(write, null);
+    const done = await write();
     if (done === null) return;
     if (done) refocus.current = true;
     else setError(failed);
@@ -117,7 +119,7 @@ export function StudioCoverPicker({
     framing?: PickerFraming,
   ): Promise<PickerOutcome> => {
     setError('');
-    return oneWrite(() => upload(picture, framing), pickerFailure('BUSY'));
+    return upload(picture, framing);
   };
 
   return (

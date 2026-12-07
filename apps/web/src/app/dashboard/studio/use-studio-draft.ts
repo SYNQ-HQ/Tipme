@@ -17,13 +17,7 @@ import type { PickerFraming } from '@/components/image-picker/image-picker';
 import type { PickerOutcome } from '@/lib/photo-errors';
 import { apiFetch } from '@/lib/session-client';
 import { freshId } from './blocks-model';
-import {
-  coverFacts,
-  keepLiveCover,
-  removeDraftCover,
-  uploadStudioCover,
-  type CoverFacts,
-} from './studio-cover';
+import { coverFacts, coverWrites, type CoverFacts } from './studio-cover';
 import {
   STARTER_UNDO_LABEL,
   derivedStarterHints,
@@ -121,18 +115,22 @@ export interface StudioDraft {
    */
   refreshCover(): Promise<void>;
   /**
-   * The cover picker's writes (§4.4). Each answer's facts are taken at once, so `coverKind`, the
-   * framing nudge, the Check notice and Publish/Discard follow without a reload. Undo doesn't
-   * cover them: the photo has "Keep my live cover", and Discard clears it.
+   * The cover picker's writes (§4.4), one at a time for the whole editor (`coverWrites`, final
+   * review I2): a second is refused while one is on its way, wherever it comes from. Each
+   * answer's facts are taken at once, so `coverKind`, the framing nudge, the Check notice and
+   * Publish/Discard follow without a reload; an older answer arriving late is ignored. Undo
+   * doesn't cover them: the photo has "Keep my live cover", and Discard clears it.
    */
   cover: {
     /** `PUT /v1/me/studio/cover`, as Settings sends a cover; the picker shows the outcome. */
     upload(picture: Blob, framing?: PickerFraming): Promise<PickerOutcome>;
-    /** "Remove photo" (`POST /v1/me/studio/cover/remove`): false when it wasn't done. */
-    remove(): Promise<boolean>;
-    /** "Keep my live cover" (`DELETE /v1/me/studio/cover`): false when it wasn't done. */
-    keepLive(): Promise<boolean>;
+    /** "Remove photo" (`POST /v1/me/studio/cover/remove`): false when it wasn't done, null refused. */
+    remove(): Promise<boolean | null>;
+    /** "Keep my live cover" (`DELETE /v1/me/studio/cover`): false when it wasn't done, null refused. */
+    keepLive(): Promise<boolean | null>;
   };
+  /** A cover write on its way: Publish, Discard and the picker's buttons wait for it. */
+  coverBusy: boolean;
   /** The editor's own check on every change; the server's once a save has checked this draft. */
   check: StudioCheckResult;
   /** The page's Studio photos, including ones uploaded in this editor (the preview draws these). */
@@ -301,6 +299,15 @@ export function useStudioDraft(
     setImages(facts.images);
     setServer(facts.server);
   }, []);
+
+  /**
+   * The cover writes' one gate for this editor (final review I2): made once, so it outlives the
+   * Style tab's picker. `coverBusy` while a write is on its way.
+   */
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [coverWriter] = useState(() =>
+    coverWrites({ adopt: adoptFacts, setBusy: setCoverBusy }),
+  );
 
   const adopt = useCallback(
     (studio: MyStudio) => {
@@ -616,7 +623,8 @@ export function useStudioDraft(
   }, [markPreviewing, schedule, send]);
 
   const discard = useCallback(async () => {
-    if (discarding.current) return false;
+    // Not while a cover write is on its way: its answer would bring a draft cover back.
+    if (discarding.current || coverWriter.busy()) return false;
     discarding.current = true;
     clearTimeout(timer.current);
     try {
@@ -639,7 +647,7 @@ export function useStudioDraft(
     } finally {
       discarding.current = false;
     }
-  }, [restart, send]);
+  }, [coverWriter, restart, send]);
 
   // Leaving with an edit not yet saved: save it now (another dashboard page, or closing the tab,
   // when the browser also asks first).
@@ -661,6 +669,8 @@ export function useStudioDraft(
   }, [send]);
 
   const publish = useCallback(async (): Promise<PublishOutcome> => {
+    // Not while a cover write is on its way: Publish would race it (the editor's bar is off too).
+    if (coverWriter.busy()) return { failed: 'other' };
     clearTimeout(timer.current);
     const unsaved = () =>
       blocked.current || saved.current !== JSON.stringify(latest.current);
@@ -688,33 +698,18 @@ export function useStudioDraft(
       setStale(true);
     }
     return outcome;
-  }, [adopt, send]);
+  }, [adopt, coverWriter, send]);
 
-  const refreshCover = useCallback(async () => {
-    const result = await apiFetch<MyStudio>('/v1/me/studio');
-    if (result.ok) adoptFacts(coverFacts(result.data));
-  }, [adoptFacts]);
-
-  const cover = useMemo(
+  const { refresh: refreshCover, cover } = useMemo(
     () => ({
-      upload: async (picture: Blob, framing?: PickerFraming) => {
-        const sent = await uploadStudioCover(picture, framing);
-        if (!sent.ok) return sent.outcome;
-        adoptFacts(coverFacts(sent.studio));
-        return { ok: true } as const;
-      },
-      remove: async () => {
-        const studio = await removeDraftCover();
-        if (studio) adoptFacts(coverFacts(studio));
-        return studio !== null;
-      },
-      keepLive: async () => {
-        const studio = await keepLiveCover();
-        if (studio) adoptFacts(coverFacts(studio));
-        return studio !== null;
+      refresh: coverWriter.refresh,
+      cover: {
+        upload: coverWriter.upload,
+        remove: coverWriter.remove,
+        keepLive: coverWriter.keepLive,
       },
     }),
-    [adoptFacts],
+    [coverWriter],
   );
 
   const local = useMemo(() => checkDesign(draft, context), [draft, context]);
@@ -743,6 +738,7 @@ export function useStudioDraft(
     liveCoverChangedAt,
     refreshCover,
     cover,
+    coverBusy,
     check: withRefusal(draft, checkShown(draft, local, server), refused),
     images,
     upload,
