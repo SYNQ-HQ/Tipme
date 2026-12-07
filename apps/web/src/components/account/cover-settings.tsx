@@ -4,7 +4,6 @@ import {
   COVER_ANIMATIONS,
   COVER_COLOURS,
   COVER_DESIGNS,
-  coverFramesQuery,
   type CoverMotion,
   type MyProfile,
   type ResolvedCover,
@@ -23,17 +22,12 @@ import {
 } from '@/lib/cover-choice';
 import {
   ImagePicker,
-  pickerFailure,
   type PickerFraming,
   type PickerOutcome,
 } from '@/components/image-picker/image-picker';
-import { PHOTO_LIMIT_BYTES, photoErrors } from '@/lib/photo-errors';
-import { apiFetch, apiUrl } from '@/lib/session-client';
-import {
-  COVER_FRAMED_MAX,
-  COVER_SHRINK_MAX,
-  shrinkPhoto,
-} from '@/lib/shrink-photo';
+import { COVER_LIMITS, sendCover } from '@/lib/cover-upload';
+import { apiFetch } from '@/lib/session-client';
+import { usePrivatePhoto } from '@/lib/use-private-photo';
 
 // Choosing a cover (design spec §6, motion §7.6). Looking at a choice changes nothing; selecting
 // one changes the preview at once, crossfading in 240ms (150ms for a colour). Nothing is saved
@@ -111,41 +105,6 @@ function Preview({ next }: { next: Layer }) {
   );
 }
 
-/** The stored cover photo, read from the account's own route, which works while the page isn't live. */
-function useStoredPhoto(key: string | null) {
-  const [loaded, setLoaded] = useState<{
-    key: string;
-    url: string | null;
-  } | null>(null);
-  useEffect(() => {
-    if (!key) return;
-    let cancelled = false;
-    let url: string | null = null;
-    void (async () => {
-      try {
-        const response = await fetch(apiUrl('/v1/me/cover'), {
-          credentials: 'include',
-          cache: 'no-store',
-        });
-        if (!response.ok) throw new Error('no cover');
-        url = URL.createObjectURL(await response.blob());
-        if (cancelled) URL.revokeObjectURL(url);
-        else setLoaded({ key, url });
-      } catch {
-        if (!cancelled) setLoaded({ key, url: null });
-      }
-    })();
-    return () => {
-      cancelled = true;
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [key]);
-  if (!key || loaded?.key !== key) return { state: 'loading' as const };
-  return loaded.url
-    ? { state: 'ready' as const, url: loaded.url }
-    : { state: 'failed' as const };
-}
-
 function designName(id: string | null) {
   return COVER_DESIGNS.find((d) => d.id === id)?.name ?? '';
 }
@@ -209,7 +168,8 @@ export function CoverSettings({
       ? profile.cover.path
       : 'photo'
     : null;
-  const stored = useStoredPhoto(photoKey);
+  // The stored photo, from the account's own route, which works while the page isn't live.
+  const stored = usePrivatePhoto(photoKey, '/v1/me/cover');
   const storedUrl = stored.state === 'ready' ? stored.url : null;
 
   // What the page shows: the photo if there is one, otherwise the design being looked at.
@@ -273,21 +233,9 @@ export function CoverSettings({
   };
 
   /**
-   * The whole picture for a framed upload (addendum 28 Nov 2026, A3): upright, at most 3200 px
-   * (JPEG 0.88), or 2560 if that is over the limit. Null when even that is too large: the band
-   * alone is then sent, as before.
-   */
-  const wholePicture = async (original: Blob): Promise<Blob | null> => {
-    for (const max of [COVER_FRAMED_MAX, COVER_SHRINK_MAX]) {
-      const whole = await shrinkPhoto(original, max, 0.88);
-      if (whole.size <= PHOTO_LIMIT_BYTES) return whole;
-    }
-    return null;
-  };
-
-  /**
    * The positioned cover from the picker; nothing is sent before Save. With both frames, the
-   * whole picture goes with them, and the server cuts the band and the phone crop from it.
+   * whole picture goes with them, and the server cuts the band and the phone crop from it
+   * (`sendCover`: the shrink, the framed query and the overlap guard, shared with Page Studio).
    */
   const upload = async (
     picture: Blob,
@@ -297,27 +245,13 @@ export function CoverSettings({
     setError('');
     setDone('');
     setPhotoDone('');
-    // Shrunk here first, as photos are: a phone photo uploads in seconds. Covers keep more pixels.
-    const photo = await shrinkPhoto(picture, COVER_SHRINK_MAX);
-    if (photo.size > PHOTO_LIMIT_BYTES) {
-      setBusy(false);
-      return { ok: false, message: photoErrors['PAYLOAD_TOO_LARGE']! };
-    }
     // The real picture shows at once; if the upload fails it goes back to the cover it was.
-    setPending(URL.createObjectURL(photo));
-    const band = () =>
-      apiFetch<MyProfile>('/v1/me/cover', { method: 'PUT', file: photo });
-    const whole = framing ? await wholePicture(framing.original) : null;
-    let result = whole
-      ? await apiFetch<MyProfile>(
-          `/v1/me/cover?${coverFramesQuery(framing!.frames)}`,
-          { method: 'PUT', file: whole },
-        )
-      : await band();
-    // The overlap guard: an API from before framing stores the whole picture centre-cropped and
-    // answers without `meta.framed`. The band the person framed goes at once in its place.
-    if (whole && result.ok && result.meta?.['framed'] !== true)
-      result = await band();
+    const result = await sendCover<MyProfile>(
+      '/v1/me/cover',
+      picture,
+      framing,
+      (band) => setPending(URL.createObjectURL(band)),
+    );
     setBusy(false);
     if (result.ok) {
       setProfile(result.data);
@@ -325,7 +259,7 @@ export function CoverSettings({
       return { ok: true };
     }
     setPending(null);
-    return pickerFailure(result.code);
+    return result.outcome;
   };
 
   const removePhoto = async () => {
@@ -379,7 +313,7 @@ export function CoverSettings({
         kind="cover"
         hasImage={hasPhoto}
         tile={<Preview next={layer} />}
-        limits="JPEG, PNG or WebP, up to 5 MB. Wide photos work best. TipMe removes hidden details such as where it was taken."
+        limits={COVER_LIMITS}
         onSave={upload}
         phoneFrame={phoneFrame}
         status={photoDone}

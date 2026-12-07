@@ -29,7 +29,12 @@ import {
   type CropView,
   type Size,
 } from '@/lib/image-crop';
-import { PHOTO_LIMIT_BYTES, photoErrors } from '@/lib/photo-errors';
+import {
+  PHOTO_LIMIT_BYTES,
+  photoErrors,
+  pickerFailure,
+  type PickerOutcome,
+} from '@/lib/photo-errors';
 
 // One picker for the page photo, a business logo and the cover (owner, 14 Nov 2026; board
 // "One photo picker"). A real button opens the file chooser; on a desktop a file can be dropped on
@@ -57,21 +62,8 @@ const SHAPE_WORDS: Record<CoverShape, { label: string; frame: string }> = {
 };
 const SHAPES: readonly CoverShape[] = ['wide', 'phone'];
 
-/** What the caller's save came to; `retry` offers "Try again" with the same image and frame. */
-export type PickerOutcome =
-  { ok: true } | { ok: false; message: string; retry?: boolean };
-
-/** A failed API answer in plain words: the photo errors, or "try again" for anything else. */
-export function pickerFailure(code: string): PickerOutcome {
-  const known = photoErrors[code];
-  return known
-    ? { ok: false, message: known }
-    : {
-        ok: false,
-        message: 'We couldn’t save that. Please try again.',
-        retry: true,
-      };
-}
+// What a save came to, and a failed answer in plain words: shared with the cover upload (lib).
+export { pickerFailure, type PickerOutcome };
 
 const ACCEPT = 'image/jpeg,image/png,image/webp';
 
