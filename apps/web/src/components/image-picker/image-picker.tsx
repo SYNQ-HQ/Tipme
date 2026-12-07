@@ -3,6 +3,7 @@
 import {
   useEffect,
   useId,
+  useImperativeHandle,
   useRef,
   useState,
   useSyncExternalStore,
@@ -55,7 +56,16 @@ export const PHONE_FRAME_HINT =
   'Phones show this frame on Stage, Horizon, Creator and Professional.';
 
 /** The cover's two frames: the saved band, and the 4:5 crop phones show (A6). */
-type CoverShape = 'wide' | 'phone';
+export type CoverShape = 'wide' | 'phone';
+
+/**
+ * Opens the picker from elsewhere (Page Studio's framing nudge, the Check's "Show me", the
+ * preview's cover): scrolls its button into view, focuses it and opens the file chooser. With
+ * `'phone'` and both frames, the position step starts on the "On phones" frame. Does nothing
+ * while a picture is being positioned or saved. Call it from a press: browsers open a file
+ * chooser only for one.
+ */
+export type ImagePickerHandle = { choose(shape?: CoverShape): void };
 const SHAPE_WORDS: Record<CoverShape, { label: string; frame: string }> = {
   wide: { label: 'Wide', frame: 'Cover position, wide' },
   phone: { label: 'On phones', frame: 'Cover position on phones' },
@@ -203,6 +213,7 @@ export function ImagePicker({
   frame: framed = true,
   phoneFrame = false,
   buttonRef,
+  handleRef,
 }: {
   kind: PickerKind;
   /** Whether there is a saved image now: the button then reads "Change …". */
@@ -236,6 +247,8 @@ export function ImagePicker({
    */
   phoneFrame?: boolean;
   buttonRef?: RefObject<HTMLButtonElement | null>;
+  /** See `ImagePickerHandle`. */
+  handleRef?: RefObject<ImagePickerHandle | null>;
 }) {
   const id = useId();
   const words = WORDS[kind];
@@ -250,6 +263,8 @@ export function ImagePicker({
   /** The phone frame's own view, once it has been moved; until then it follows (`followView`). */
   const [phoneView, setPhoneView] = useState<CropView | null>(null);
   const [shape, setShape] = useState<CoverShape>('wide');
+  /** The frame the next chosen picture opens on (`choose('phone')`); the wide one otherwise. */
+  const startShape = useRef<CoverShape>('wide');
   const twoFrames = kind === 'cover' && phoneFrame;
   const onPhone = twoFrames && shape === 'phone';
   const shownPhone = editing
@@ -314,7 +329,8 @@ export function ImagePicker({
       picture.current = img;
       setWideView(initialView());
       setPhoneView(null);
-      setShape('wide');
+      setShape(twoFrames ? startShape.current : 'wide');
+      startShape.current = 'wide';
       refocus.current = 'frame';
       setEditing({
         url,
@@ -353,6 +369,20 @@ export function ImagePicker({
     refocus.current = 'button';
     setEditing(null);
   };
+
+  useImperativeHandle(
+    handleRef,
+    () => ({
+      choose(start = 'wide') {
+        if (busy || editing) return;
+        startShape.current = start;
+        button.current?.scrollIntoView({ block: 'center' });
+        button.current?.focus({ preventScroll: true });
+        input.current?.click();
+      },
+    }),
+    [busy, editing, button],
+  );
 
   const save = async () => {
     const img = picture.current;
@@ -474,6 +504,7 @@ export function ImagePicker({
       if (!canDrop(event)) return;
       event.preventDefault();
       const file = event.dataTransfer.files[0];
+      startShape.current = 'wide';
       if (file) void open(file);
     },
   };
@@ -775,7 +806,10 @@ export function ImagePicker({
               disabled={busy}
               aria-busy={saving || undefined}
               aria-describedby={describedBy}
-              onClick={() => input.current?.click()}
+              onClick={() => {
+                startShape.current = 'wide';
+                input.current?.click();
+              }}
             >
               {!hasImage && (
                 <svg

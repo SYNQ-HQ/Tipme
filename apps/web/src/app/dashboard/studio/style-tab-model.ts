@@ -18,6 +18,7 @@ import {
   type StudioCoverType,
   type StudioCuratedAccentId,
   type StudioDocument,
+  type StudioDraftCover,
   type StudioMode,
   type StudioStyleId,
 } from '@tipme/contracts';
@@ -198,14 +199,23 @@ export const MODE_LABEL: Record<StudioMode, string> = {
   auto: 'Auto',
 };
 
-/** "Clear · Blue · Auto · Your cover · 5 blocks" (§12.1, the publish summary). */
-export function styleSummary(doc: StudioDocument, blockCount: number): string {
+/**
+ * "Clear · Blue · Auto · Your cover · 5 blocks" (§12.1, the publish summary), then the cover photo
+ * chosen in Studio, when there is one: "· New cover photo" or "· Cover photo removed".
+ */
+export function styleSummary(
+  doc: StudioDocument,
+  blockCount: number,
+  draftCover: StudioDraftCover = null,
+): string {
+  const cover = coverPublishItem(draftCover);
   return [
     STUDIO_STYLES[doc.style].name,
     accentHeading(doc),
     MODE_LABEL[doc.mode],
     COVER_LABEL[doc.cover],
     `${blockCount} ${blockCount === 1 ? 'block' : 'blocks'}`,
+    ...(cover ? [cover] : []),
   ].join(' · ');
 }
 
@@ -237,4 +247,85 @@ export function coverNeedsFraming(
     doc.cover === 'yours' &&
     framing === 'automatic'
   );
+}
+
+/**
+ * The cover photo chosen in Studio (spec 2026-12-07-studio-cover-upload §4.3–4.4): its words.
+ * Errors and the limits line are Settings' own (`photoErrors`, `COVER_LIMITS`).
+ */
+export const COVER_WORDS = {
+  draftPhoto: 'New cover · goes live when you publish.',
+  draftRemoval: 'Your cover photo will be removed when you publish.',
+  remove: 'Remove photo',
+  keepLive: 'Keep my live cover',
+  liveChanged:
+    'Your live cover changed after you chose this one. Publishing uses the one here.',
+  removeFailed: 'We couldn’t remove that. Please try again.',
+  keepFailed: 'We couldn’t keep your live cover. Please try again.',
+} as const;
+
+/**
+ * Whether the live cover was set or removed (in Settings, by staff) after the draft cover was
+ * chosen. Both are ISO times from the database's clock in the same zone and precision, so the
+ * strings compare in time order.
+ */
+export function liveChangedAfter(
+  draftCover: StudioDraftCover,
+  liveCoverChangedAt: string | null,
+): boolean {
+  return Boolean(
+    draftCover &&
+    liveCoverChangedAt &&
+    liveCoverChangedAt > draftCover.createdAt,
+  );
+}
+
+/**
+ * The line under the cover picker: null with no draft cover (the picker shows what is live), else
+ * what Publish will do, then, when the live cover changed after this one was chosen, that it did.
+ * A removal whose live photo has gone since (a staff removal) has nothing left to remove.
+ */
+export function coverStatusLine(
+  draftCover: StudioDraftCover,
+  liveHasPhoto: boolean,
+  liveChangedAfterDraft: boolean,
+): string | null {
+  if (!draftCover) return null;
+  const said =
+    draftCover.action === 'replace'
+      ? COVER_WORDS.draftPhoto
+      : liveHasPhoto
+        ? COVER_WORDS.draftRemoval
+        : null;
+  const lines = [said, liveChangedAfterDraft ? COVER_WORDS.liveChanged : null];
+  return lines.filter(Boolean).join(' ') || null;
+}
+
+/** Whether the picker shows a photo (and "Remove photo"): the draft photo, else the live one. */
+export function coverHasPhoto(
+  draftCover: StudioDraftCover,
+  liveHasPhoto: boolean,
+): boolean {
+  return draftCover ? draftCover.action === 'replace' : liveHasPhoto;
+}
+
+/**
+ * "Keep my live cover" forgets the draft cover. Shown with a draft, except a new photo while there
+ * is no live one: there is nothing live to keep, and "Remove photo" does the same.
+ */
+export function keepLiveShown(
+  draftCover: StudioDraftCover,
+  liveHasPhoto: boolean,
+): boolean {
+  return (
+    draftCover !== null && (liveHasPhoto || draftCover.action === 'remove')
+  );
+}
+
+/** The publish summary's cover item: "New cover photo", "Cover photo removed", or none. */
+export function coverPublishItem(draftCover: StudioDraftCover): string | null {
+  if (!draftCover) return null;
+  return draftCover.action === 'replace'
+    ? 'New cover photo'
+    : 'Cover photo removed';
 }

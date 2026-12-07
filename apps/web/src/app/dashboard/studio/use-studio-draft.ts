@@ -13,8 +13,17 @@ import {
   type StudioIssue,
   type StudioTemplateId,
 } from '@tipme/contracts';
+import type { PickerFraming } from '@/components/image-picker/image-picker';
+import type { PickerOutcome } from '@/lib/photo-errors';
 import { apiFetch } from '@/lib/session-client';
 import { freshId } from './blocks-model';
+import {
+  coverFacts,
+  keepLiveCover,
+  removeDraftCover,
+  uploadStudioCover,
+  type CoverFacts,
+} from './studio-cover';
 import {
   STARTER_UNDO_LABEL,
   derivedStarterHints,
@@ -89,17 +98,41 @@ export interface StudioDraft {
    * Gone with the next change.
    */
   notice: string | null;
-  /** The server's facts: the plan, the cover set in Settings, whether there is a profile photo. */
+  /**
+   * The server's facts: the plan, the cover Publish would show (the draft cover, else the live
+   * one), whether there is a profile photo.
+   */
   context: MyStudio['context'];
   plan: MyStudio['plan'];
   photoAccent: MyStudio['photoAccent'];
-  /** How the uploaded cover's phone crop was made (the Style tab's framing nudge). */
+  /** How the cover Publish would show was framed for phones (the Style tab's framing nudge). */
   coverFraming: MyStudio['coverFraming'];
   /**
-   * Reads the server's facts again after the profile changed elsewhere (a cover framed in
-   * Settings): only `coverFraming` is taken, so nothing being edited here moves.
+   * The cover photo chosen in Studio and not yet published (spec 2026-12-07-studio-cover-upload
+   * §4.3): a change to publish or discard on its own.
    */
-  refreshCoverFraming(): Promise<void>;
+  draftCover: MyStudio['draftCover'];
+  /** When the live cover photo was last set or removed (Settings, staff, a publish). */
+  liveCoverChangedAt: MyStudio['liveCoverChangedAt'];
+  /**
+   * Reads the server's facts again after the profile changed elsewhere (a cover uploaded or
+   * framed in Settings, removed by staff): the cover facts and the check's context are taken, the
+   * draft being edited here never moves.
+   */
+  refreshCover(): Promise<void>;
+  /**
+   * The cover picker's writes (§4.4). Each answer's facts are taken at once, so `coverKind`, the
+   * framing nudge, the Check notice and Publish/Discard follow without a reload. Undo doesn't
+   * cover them: the photo has "Keep my live cover", and Discard clears it.
+   */
+  cover: {
+    /** `PUT /v1/me/studio/cover`, as Settings sends a cover; the picker shows the outcome. */
+    upload(picture: Blob, framing?: PickerFraming): Promise<PickerOutcome>;
+    /** "Remove photo" (`POST /v1/me/studio/cover/remove`): false when it wasn't done. */
+    remove(): Promise<boolean>;
+    /** "Keep my live cover" (`DELETE /v1/me/studio/cover`): false when it wasn't done. */
+    keepLive(): Promise<boolean>;
+  };
   /** The editor's own check on every change; the server's once a save has checked this draft. */
   check: StudioCheckResult;
   /** The page's Studio photos, including ones uploaded in this editor (the preview draws these). */
@@ -185,6 +218,10 @@ export function useStudioDraft(
   const planNow = useRef(initial.plan);
   const [photoAccent, setPhotoAccent] = useState(initial.photoAccent);
   const [coverFraming, setCoverFraming] = useState(initial.coverFraming);
+  const [draftCover, setDraftCover] = useState(initial.draftCover);
+  const [liveCoverChangedAt, setLiveCoverChangedAt] = useState(
+    initial.liveCoverChangedAt,
+  );
   const [images, setImages] = useState(initial.images);
   const imagesNow = useRef(initial.images);
   const [server, setServer] = useState<{
@@ -251,20 +288,30 @@ export function useStudioDraft(
   const staleNow = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const adopt = useCallback((studio: MyStudio) => {
-    rev.current = studio.rev;
-    setShownRev(studio.rev);
-    setPublished(studio.published);
-    publishedNow.current = studio.published;
-    setContext(studio.context);
-    setPlan(studio.plan);
-    planNow.current = studio.plan;
-    setPhotoAccent(studio.photoAccent);
-    setCoverFraming(studio.coverFraming);
-    imagesNow.current = studio.images;
-    setImages(studio.images);
-    setServer({ doc: JSON.stringify(studio.draft), check: studio.check });
+  /** The server's facts from any answer (`coverFacts`): never the revision or the published page. */
+  const adoptFacts = useCallback((facts: CoverFacts) => {
+    setContext(facts.context);
+    setPlan(facts.plan);
+    planNow.current = facts.plan;
+    setPhotoAccent(facts.photoAccent);
+    setCoverFraming(facts.coverFraming);
+    setDraftCover(facts.draftCover);
+    setLiveCoverChangedAt(facts.liveCoverChangedAt);
+    imagesNow.current = facts.images;
+    setImages(facts.images);
+    setServer(facts.server);
   }, []);
+
+  const adopt = useCallback(
+    (studio: MyStudio) => {
+      rev.current = studio.rev;
+      setShownRev(studio.rev);
+      setPublished(studio.published);
+      publishedNow.current = studio.published;
+      adoptFacts(coverFacts(studio));
+    },
+    [adoptFacts],
+  );
 
   /** Whether this draft is a Free preview of a Pro style, judged against what the server holds. */
   const isPreview = useCallback(
@@ -643,10 +690,32 @@ export function useStudioDraft(
     return outcome;
   }, [adopt, send]);
 
-  const refreshCoverFraming = useCallback(async () => {
+  const refreshCover = useCallback(async () => {
     const result = await apiFetch<MyStudio>('/v1/me/studio');
-    if (result.ok) setCoverFraming(result.data.coverFraming);
-  }, []);
+    if (result.ok) adoptFacts(coverFacts(result.data));
+  }, [adoptFacts]);
+
+  const cover = useMemo(
+    () => ({
+      upload: async (picture: Blob, framing?: PickerFraming) => {
+        const sent = await uploadStudioCover(picture, framing);
+        if (!sent.ok) return sent.outcome;
+        adoptFacts(coverFacts(sent.studio));
+        return { ok: true } as const;
+      },
+      remove: async () => {
+        const studio = await removeDraftCover();
+        if (studio) adoptFacts(coverFacts(studio));
+        return studio !== null;
+      },
+      keepLive: async () => {
+        const studio = await keepLiveCover();
+        if (studio) adoptFacts(coverFacts(studio));
+        return studio !== null;
+      },
+    }),
+    [adoptFacts],
+  );
 
   const local = useMemo(() => checkDesign(draft, context), [draft, context]);
   // A template's hints from the blocks (they come back after a reload), then this session's.
@@ -670,7 +739,10 @@ export function useStudioDraft(
     plan,
     photoAccent,
     coverFraming,
-    refreshCoverFraming,
+    draftCover,
+    liveCoverChangedAt,
+    refreshCover,
+    cover,
     check: withRefusal(draft, checkShown(draft, local, server), refused),
     images,
     upload,

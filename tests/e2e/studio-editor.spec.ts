@@ -336,7 +336,7 @@ test('choosing TipMe purple stores no accent', async ({ page }, testInfo) => {
   await savedSoon(page, (d) => d.accent).toBeNull();
 });
 
-test('the Cover control shows Your cover and Plain only for Signboard and Sprint, with "Change your cover in Settings." linking to the setting', async ({
+test('the Cover control shows Your cover and Plain only for Signboard and Sprint, with the cover picker under Your cover and no way out to Settings', async ({
   page,
 }, testInfo) => {
   const who = await signUpRecipient(page, testInfo, { live: false });
@@ -375,18 +375,29 @@ test('the Cover control shows Your cover and Plain only for Signboard and Sprint
     'true',
   );
   await card(page, 'Clear').click();
+  // The cover is uploaded here now (spec 2026-12-07-studio-cover-upload §4.4): the old link to
+  // Settings is gone, and the picker shows only under Your cover.
+  const panel = page.getByRole('tabpanel');
   await expect(
     page.getByRole('link', { name: 'Change your cover in Settings.' }),
-  ).toHaveAttribute('href', '/dashboard/settings#cover');
+  ).toHaveCount(0);
+  await expect(panel.locator('a[href^="/dashboard/settings"]')).toHaveCount(0);
+  await expect(
+    panel.getByRole('button', { name: 'Upload a cover' }),
+  ).toHaveCount(0);
   await savedSoon(page, (d) => [d.style, d.cover]).toEqual([
     'clear',
     'gradient',
   ]);
+  await choice(page, 'Cover', 'Your cover').click();
+  await expect(
+    panel.getByRole('button', { name: 'Upload a cover' }),
+  ).toBeVisible();
 });
 
 // The owner (5 Dec 2026) couldn't find where the cover photo is set: the Cover section is far down
 // the Style tab. A link to the setting now heads the tab, above "Start from a template", on Free
-// and Pro; the Cover section keeps its own.
+// and Pro.
 test('the Style tab opens with "Change your cover photo in Settings", above the templates, on Free and Pro', async ({
   page,
 }, testInfo) => {
@@ -426,32 +437,37 @@ test('the Style tab opens with "Change your cover photo in Settings", above the 
     if (plan === 'pro')
       expect(aboveTemplates, `${plan}: above templates`).toBe(true);
     else expect(aboveTemplates, `${plan}: above templates`).not.toBe(false);
-    // The Cover section keeps its own link.
-    await expect(
-      page.getByRole('link', { name: 'Change your cover in Settings.' }),
-      plan,
-    ).toBeVisible();
     await expectAccessible(page);
   }
 });
 
-test('Stage on a non-photo cover shows "Stage looks best with a cover photo. Add one in Settings."', async ({
+test('Stage on a non-photo cover shows "Stage looks best with a cover photo. Add one under Cover.", and its "Show me" opens the cover picker', async ({
   page,
 }, testInfo) => {
   // A new page's cover is the automatic one, not a photo.
   const who = await signUpRecipient(page, testInfo, { live: false });
   await setPlan(who.handle, 'pro');
   await openEditor(page);
-  const notice = page.getByText(
-    'Stage looks best with a cover photo. Add one in Settings.',
-  );
+  const words = 'Stage looks best with a cover photo. Add one under Cover.';
+  const notice = page.getByText(words);
   await expect(notice).toHaveCount(0);
   await card(page, 'Stage').click();
+  await expect(page.getByRole('tabpanel').getByText(words)).toBeVisible();
+  // The Check tab's "Show me" on the notice goes back to Style and opens the picker's chooser.
+  await page.getByRole('tab', { name: /^Check/ }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page
+    .getByRole('tabpanel')
+    .getByRole('button', { name: 'Show me where to add a cover photo' })
+    .click();
+  await chooser;
+  await expect(page.getByRole('tab', { name: /^Style/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
   await expect(
-    page
-      .getByRole('tabpanel')
-      .getByText('Stage looks best with a cover photo. Add one in Settings.'),
-  ).toBeVisible();
+    page.getByRole('tabpanel').getByRole('button', { name: 'Upload a cover' }),
+  ).toBeFocused();
   await card(page, 'Clear').click();
   await expect(notice).toHaveCount(0);
 });

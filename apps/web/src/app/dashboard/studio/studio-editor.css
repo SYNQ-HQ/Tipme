@@ -421,6 +421,14 @@
   text-underline-offset: 2px;
 }
 
+/* Under the cover picker: "Keep my live cover" and the framing nudge, quiet buttons in a row. */
+.pst-cover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+
 .pst-note--notice {
   padding: 10px 12px;
   border-radius: 12px;

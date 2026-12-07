@@ -15,6 +15,7 @@ import {
   withoutTemplateFields,
   type StudioCheckResult,
   type StudioDocument,
+  type StudioDraftCover,
   type StudioFix,
   type StudioIssue,
   type StudioRuleId,
@@ -172,14 +173,17 @@ export function publishFailureWords(
 }
 
 /**
- * Whether "Discard changes" has anything to throw away (§12.3): the draft differs from the
- * published page, or, before any publish, from Classic with no blocks (what a discard leaves).
- * `published` as `saveWords` takes it.
+ * Whether "Discard changes" has anything to throw away (§12.3): a cover photo chosen in Studio
+ * (spec 2026-12-07-studio-cover-upload §4.3), or the draft differs from the published page, or,
+ * before any publish, from Classic with no blocks (what a discard leaves). `published` as
+ * `saveWords` takes it.
  */
 export function hasChangesToDiscard(
   draft: StudioDocument,
   published: boolean | 'same',
+  draftCover: StudioDraftCover = null,
 ): boolean {
+  if (draftCover) return true;
   if (published === 'same') return false;
   if (published) return true;
   return JSON.stringify(draft) !== JSON.stringify(defaultStudioDocument());
@@ -247,6 +251,17 @@ export function studioEntry(answer: {
   access?: 'edit';
 }): 'edit' | null {
   return answer.status === 200 && answer.access === 'edit' ? 'edit' : null;
+}
+
+/** The Settings cover card's note while Page Studio holds a cover photo not yet published. */
+export const STUDIO_COVER_WAITING =
+  'You have a new cover waiting in Page Studio. It goes live when you publish there.';
+
+/** Whether `GET /v1/me/studio` reported a draft cover (`draftCover` not null). */
+export function studioCoverWaiting(
+  answer: { status: number; access?: 'edit'; draftCover?: boolean } | null,
+): boolean {
+  return answer?.draftCover === true;
 }
 
 /**

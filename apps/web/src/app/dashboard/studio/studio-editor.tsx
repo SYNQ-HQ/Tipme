@@ -25,6 +25,10 @@ import {
 import { Button, EmptySlip, Skeleton, Slip } from '@tipme/ui';
 import { useRecipient } from '@/components/account/recipient-context';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import type {
+  CoverShape,
+  ImagePickerHandle,
+} from '@/components/image-picker/image-picker';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { useLiveEvents } from '@/components/live/live-provider';
 import { apiFetch } from '@/lib/session-client';
@@ -59,7 +63,7 @@ import {
   templateEntry,
   templateFromQuery,
 } from './template-model';
-import { accentHeading, styleSummary } from './style-tab-model';
+import { accentHeading, styleSummary, withCover } from './style-tab-model';
 import { useStudioDraft } from './use-studio-draft';
 import { undoButtonName } from './undo-stack';
 import { editorFontFaces } from './editor-fonts';
@@ -172,7 +176,10 @@ const lagosToday = () =>
     new Date(),
   );
 
-/** A cover framed in Settings (another tab, or before coming back) refreshes the nudge. */
+/**
+ * A cover set, framed or removed outside the editor (Settings, staff) refreshes the cover facts:
+ * the nudge, the Check notice and the "live cover changed" line.
+ */
 const PROFILE_CHANGED = ['profile.changed'] as const;
 /**
  * Drops setup's `?template=` from the address once it has been answered (ruling T10), so a reload
@@ -196,7 +203,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
   const id = useId();
   const { profile } = useRecipient();
   const studio = useStudioDraft(initial, profile.links ?? NO_LINKS);
-  useLiveEvents(PROFILE_CHANGED, studio.refreshCoverFraming);
+  useLiveEvents(PROFILE_CHANGED, studio.refreshCover);
   const wide = useMedia('(min-width: 1024px)');
   const [tab, setTab] = useState<Tab>('style');
   const [device, setDevice] = useState<PreviewDevice>('phone');
@@ -204,6 +211,16 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
   // The last cover type the person chose, outside the document: browsing styles that lack it
   // (Signboard, Sprint) shows Your cover, and the next style that offers it gets it back.
   const [coverChoice, setCoverChoice] = useState(initial.draft.cover);
+  /**
+   * The Style tab's cover picker (spec 2026-12-07-studio-cover-upload §4.4): `openCoverPicker`
+   * opens it from anywhere (the Check's "Show me", the preview's cover). It exists only while the
+   * Style tab shows Your cover, so a request from elsewhere waits for the render that mounts it.
+   */
+  const coverPickerRef = useRef<ImagePickerHandle | null>(null);
+  const [coverAsk, setCoverAsk] = useState<{
+    shape: CoverShape;
+    round: number;
+  } | null>(null);
   /** "No thanks" on the starter offer: React state, so it lasts until the editor opens again. */
   const [starterDismissed, setStarterDismissed] = useState(false);
   const refs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
@@ -287,11 +304,13 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
   const readOnly = studio.stale || studio.proRequired;
   const count = studio.check.issues.length;
   const { draft, plan, photoAccent } = studio;
+  // A cover photo chosen here and not yet published makes the page differ from the published one.
   const published =
     studio.published === null
       ? false
-      : JSON.stringify(studio.published) ===
-          JSON.stringify(resolveStudio(draft, lagosToday()))
+      : !studio.draftCover &&
+          JSON.stringify(studio.published) ===
+            JSON.stringify(resolveStudio(draft, lagosToday()))
         ? 'same'
         : true;
   const canUndo = studio.canUndo && !readOnly;
@@ -337,8 +356,10 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
       })),
     [],
   );
-  // Not while another tab's newer draft is unseen: a discard would throw that away too.
-  const canDiscard = !studio.stale && hasChangesToDiscard(draft, published);
+  // Not while another tab's newer draft is unseen: a discard would throw that away too. A cover
+  // photo chosen here is a change on its own (spec 2026-12-07-studio-cover-upload §4.3).
+  const canDiscard =
+    !studio.stale && hasChangesToDiscard(draft, published, studio.draftCover);
 
   /**
    * "Show the latest", from the banner or the dialog. If the latest can't be read, the banner
@@ -415,6 +436,30 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
     setTab(key);
     refs.current[key]?.focus();
   };
+  /**
+   * Opens the cover picker's file chooser (`shape` 'phone': on the "On phones" frame): the Style
+   * tab, Your cover selected if it wasn't, the picker scrolled to. At once when the picker is on
+   * screen, so the press that asked still counts for the browser; otherwise in the commit that
+   * mounts it.
+   */
+  const openCoverPicker = (shape: CoverShape = 'wide') => {
+    if (readOnly) return;
+    if (tab === 'style' && draft.cover === 'yours' && coverPickerRef.current) {
+      coverPickerRef.current.choose(shape);
+      return;
+    }
+    setTab('style');
+    if (draft.cover !== 'yours') {
+      setCoverChoice('yours');
+      studio.change(withCover(draft, 'yours'));
+    }
+    setCoverAsk((last) => ({ shape, round: (last?.round ?? 0) + 1 }));
+  };
+  useLayoutEffect(() => {
+    if (!coverAsk || !coverPickerRef.current) return;
+    coverPickerRef.current.choose(coverAsk.shape);
+    setCoverAsk(null);
+  }, [coverAsk, tab, draft.cover]);
   // A fix that needs the person: the style cards ("Choose a free style"), or a block's form.
   const input = (issue: StudioIssue, fixId: string) => {
     if (fixId === 'choose-free-style') {
@@ -587,7 +632,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
       {gate && (
         <PublishDialog
           check={studio.check}
-          summary={styleSummary(draft, draft.blocks.length)}
+          summary={styleSummary(draft, draft.blocks.length, studio.draftCover)}
           busy={gate.busy}
           failure={gate.failure}
           save={studio.save}
@@ -754,6 +799,19 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
                     coverChoice={coverChoice}
                     onCoverChoice={setCoverChoice}
                     coverFraming={studio.coverFraming}
+                    cover={{
+                      draftCover: studio.draftCover,
+                      liveHasPhoto: Boolean(profile.coverChoice?.hasPhoto),
+                      liveKey:
+                        profile.cover?.kind === 'photo'
+                          ? profile.cover.path
+                          : null,
+                      liveCoverChangedAt: studio.liveCoverChangedAt,
+                      upload: studio.cover.upload,
+                      remove: studio.cover.remove,
+                      keepLive: studio.cover.keepLive,
+                      handleRef: coverPickerRef,
+                    }}
                     {...(wide
                       ? {}
                       : {
@@ -809,6 +867,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
                     onFix={studio.fix}
                     onInput={input}
                     onShow={showSpot}
+                    onCoverPicker={() => openCoverPicker()}
                     shown={shown}
                     readOnly={readOnly}
                     {...(wide
