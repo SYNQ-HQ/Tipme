@@ -467,9 +467,15 @@ test('a failed swap rolls publish back', async (t) => {
       FOR EACH ROW EXECUTE FUNCTION test_refuse_cover();
   `);
   try {
+    // The trigger's refusal and nothing else: P0001 is RAISE EXCEPTION's SQLSTATE. Persistence
+    // errors never carry the driver's message (it can quote values), so the words "cover write
+    // refused" can't be matched; the state is what only that trigger raises here.
     await assert.rejects(
       publishStudio(db, userId, { rev: studio.rev }, store),
-      /cover write refused/,
+      {
+        name: 'PersistenceError',
+        sqlState: 'P0001',
+      },
     );
   } finally {
     await pool.query(`
