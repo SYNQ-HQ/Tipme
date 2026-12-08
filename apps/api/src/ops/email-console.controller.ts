@@ -58,13 +58,13 @@ const periodOf = (query: {
     : ({ kind: query.period } as MailPeriod);
 
 /** Quoted, and a leading formula character is neutralised so a spreadsheet won't execute it. */
-function cell(value: string | number | null): string {
+export function cell(value: string | number | null): string {
   if (value === null) return '';
   const text = String(value);
   const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
   return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
-const csv = (rows: (string | number | null)[][]) =>
+export const csv = (rows: (string | number | null)[][]) =>
   rows.map((row) => row.map(cell).join(',')).join('\n') + '\n';
 
 /** Audit every email from inside TipMe. Never a body with a code, nor a link with its token. */
