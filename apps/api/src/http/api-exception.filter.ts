@@ -222,6 +222,8 @@ const messages: Record<ApiErrorCode, string> = {
   TAKE_BACK_CLOSED: 'This take-back has already finished.',
   USERNAME_IN_HOLD:
     'A deleted page’s hold on this username hasn’t ended yet, so it can’t be handed over.',
+  ALREADY_BRM: 'This account is a BRM already.',
+  CODE_TAKEN: 'That code is taken. A code never repeats, even switched off.',
   HANDOVER_LINK_NOT_FOUND: 'This username has no open claim link.',
   HANDOVER_ACCOUNT_UNAVAILABLE: 'This account can’t take a username right now.',
   CLAIM_LINK_INVALID:
@@ -516,6 +518,12 @@ const operationErrors: Partial<
   TAKE_BACK_NOT_FOUND: { status: 404, code: 'TAKE_BACK_NOT_FOUND' },
   TAKE_BACK_CLOSED: { status: 409, code: 'TAKE_BACK_CLOSED' },
   USERNAME_IN_HOLD: { status: 409, code: 'USERNAME_IN_HOLD' },
+  // Referral links (staff): the account, BRM period, referral, code or flag was not found.
+  ACCOUNT_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
+  BRM_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
+  REFERRAL_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
+  ALREADY_BRM: { status: 409, code: 'ALREADY_BRM' },
+  CODE_TAKEN: { status: 409, code: 'CODE_TAKEN' },
   HANDOVER_LINK_NOT_FOUND: { status: 404, code: 'HANDOVER_LINK_NOT_FOUND' },
   HANDOVER_ACCOUNT_UNAVAILABLE: {
     status: 409,

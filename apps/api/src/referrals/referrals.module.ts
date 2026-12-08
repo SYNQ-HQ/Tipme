@@ -7,6 +7,7 @@ import {
   referralKeys,
   type ReferralKeys,
 } from './referral-tokens.js';
+import { MyReferralsController } from './my-referrals.controller.js';
 import { ReferralCookies } from './referral-cookie.service.js';
 import {
   ReferralLinkController,
@@ -23,7 +24,11 @@ const referralKeysProvider: Provider = {
 
 /** Referral links: the HMAC keys (from AUTH_CODE_SECRET), shared by sign-in, and the public referral routes. */
 @Module({
-  controllers: [ReferralsController, ReferralLinkController],
+  controllers: [
+    ReferralsController,
+    ReferralLinkController,
+    MyReferralsController,
+  ],
   providers: [
     referralKeysProvider,
     ReferralCookies,

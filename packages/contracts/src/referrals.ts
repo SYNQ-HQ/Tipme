@@ -182,3 +182,81 @@ export interface OpsReferralRow {
   excluded: boolean;
   flags: OpsReferralFlag[];
 }
+
+/* Staff side (/v1/ops/referrals). Every change carries the reason the audit log keeps. */
+
+const staffReason = z.string().trim().min(10).max(500);
+const calendarDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+const realDay = (text: string): number | null => {
+  const at = Date.parse(`${text}T00:00:00Z`);
+  return Number.isNaN(at) || new Date(at).toISOString().slice(0, 10) !== text
+    ? null
+    : at;
+};
+
+/** `[from, to)` as calendar days; both are optional (the controller defaults to the last 30 days). */
+export const opsReferralRangeQuerySchema = z
+  .object({ from: calendarDay.optional(), to: calendarDay.optional() })
+  .strict()
+  .refine(
+    ({ from, to }) => {
+      const start = from === undefined ? null : realDay(from);
+      const end = to === undefined ? null : realDay(to);
+      if (
+        (from !== undefined && start === null) ||
+        (to !== undefined && end === null)
+      )
+        return false;
+      return (
+        start === null ||
+        end === null ||
+        (start < end && end - start <= 366 * 86_400_000)
+      );
+    },
+    { message: 'from and to must be real days, in order, within a year' },
+  );
+export type OpsReferralRangeQuery = z.infer<typeof opsReferralRangeQuerySchema>;
+
+export const opsMakeBrmSchema = z
+  .object({
+    email: z.string().trim().min(3).max(254),
+    displayName: z.string().trim().min(1).max(80),
+    startsOn: calendarDay,
+  })
+  .strict();
+export type OpsMakeBrmRequest = z.infer<typeof opsMakeBrmSchema>;
+
+export const opsEndBrmSchema = z
+  .object({ endsOn: calendarDay, reason: staffReason })
+  .strict();
+export type OpsEndBrmRequest = z.infer<typeof opsEndBrmSchema>;
+
+export const opsCustomCodeSchema = z
+  .object({ code: z.string().trim().min(4).max(20) })
+  .strict();
+export type OpsCustomCodeRequest = z.infer<typeof opsCustomCodeSchema>;
+
+export const opsReferralReasonSchema = z
+  .object({ reason: staffReason })
+  .strict();
+export type OpsReferralReasonRequest = z.infer<typeof opsReferralReasonSchema>;
+
+export const opsReferralSettingsSchema = z
+  .object({
+    minTips: z.number().int().min(1).max(50),
+    minTotalMinor: z.number().int().min(0).max(100_000_000),
+    windowDays: z.number().int().min(1).max(365),
+    reason: staffReason,
+  })
+  .strict();
+export type OpsReferralSettingsRequest = z.infer<
+  typeof opsReferralSettingsSchema
+>;
+
+export const opsReassignReferralSchema = z
+  .object({ toCode: z.string().trim().min(4).max(20), reason: staffReason })
+  .strict();
+export type OpsReassignReferralRequest = z.infer<
+  typeof opsReassignReferralSchema
+>;

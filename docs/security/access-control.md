@@ -83,6 +83,8 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `providers.manage` | GET `/v1/ops/providers/mail`<br>POST `/v1/ops/providers/mail/{provider}/health/clear`<br>POST `/v1/ops/providers/mail/{provider}/test`<br>POST `/v1/ops/providers/mail/active`<br>POST `/v1/ops/providers/mail/failover`<br>POST `/v1/ops/providers/overrides`<br>POST `/v1/ops/providers/overrides/remove`<br>GET `/v1/ops/providers/payments/retire`<br>POST `/v1/ops/providers/suppressions/remove`<br>POST `/v1/ops/providers/tests/confirm` |
 | `recoveries.cancel` | POST `/v1/ops/users/{userId}/cancel-recovery` |
 | `recoveries.manage` | POST `/v1/ops/accounts/{userId}/email-recovery`<br>POST `/v1/ops/accounts/{userId}/end-sessions`<br>POST `/v1/ops/collect/name` |
+| `referrals.manage` | POST `/v1/ops/referrals/attributions/{id}/exclude`<br>POST `/v1/ops/referrals/attributions/{id}/reassign`<br>POST `/v1/ops/referrals/brms`<br>POST `/v1/ops/referrals/brms/{userId}/code`<br>POST `/v1/ops/referrals/brms/{userId}/end`<br>POST `/v1/ops/referrals/codes/{codeId}/off`<br>POST `/v1/ops/referrals/flags/{flagId}/clear`<br>POST `/v1/ops/referrals/settings` |
+| `referrals.view` | GET `/v1/ops/referrals/brms`<br>GET `/v1/ops/referrals/brms/{userId}/export.csv`<br>GET `/v1/ops/referrals/flags`<br>GET `/v1/ops/referrals/referrers/{userId}`<br>GET `/v1/ops/referrals/settings` |
 | `search.view` | GET `/v1/ops/businesses`<br>GET `/v1/ops/businesses/{id}`<br>GET `/v1/ops/businesses/{id}/logo`<br>GET `/v1/ops/giving/gifts`<br>GET `/v1/ops/giving/organisations`<br>GET `/v1/ops/giving/organisations/{id}`<br>GET `/v1/ops/giving/overview`<br>GET `/v1/ops/giving/verifications`<br>GET `/v1/ops/search`<br>GET `/v1/ops/users` |
 | `staff.manage` | GET `/v1/ops/staff`<br>POST `/v1/ops/staff`<br>GET `/v1/ops/staff/{userId}/access`<br>PUT `/v1/ops/staff/{userId}/access`<br>POST `/v1/ops/staff/{userId}/remove`<br>POST `/v1/ops/staff/{userId}/resend-invitation`<br>POST `/v1/ops/staff/{userId}/reset-authenticator`<br>PUT `/v1/ops/staff/{userId}/role`<br>GET `/v1/ops/staff/roles`<br>POST `/v1/ops/staff/roles`<br>PATCH `/v1/ops/staff/roles/{roleId}`<br>POST `/v1/ops/staff/roles/{roleId}/delete`<br>POST `/v1/ops/staff/roles/{roleId}/impact` |
 | `switches.manage` | GET `/v1/ops/switches`<br>POST `/v1/ops/switches/{key}`<br>POST `/v1/ops/switches/display/{key}` |
@@ -394,6 +396,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/me/work/shares/{agreementId}/counter` | yes | – | – |
 | POST | `/v1/me/work/shares/{agreementId}/decline` | yes | – | – |
 | GET | `/v1/payout-banks` | n/a (read) | `bank_read` | – |
+| GET | `/v1/referrals/me` | n/a (read) | `referrals` | – |
 
 #### Signed-in staff, before an admin grant
 
@@ -544,6 +547,19 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/ops/providers/suppressions/remove` | `providers.manage` | yes | – | – |
 | POST | `/v1/ops/providers/tests/confirm` | `issues.view,providers.manage` | yes | – | – |
 | POST | `/v1/ops/recheck` | `payments.recheck` | yes | – | – |
+| POST | `/v1/ops/referrals/attributions/{id}/exclude` | `referrals.manage` | yes | `ops_request` | – |
+| POST | `/v1/ops/referrals/attributions/{id}/reassign` | `referrals.manage` | yes | `ops_request` | – |
+| GET | `/v1/ops/referrals/brms` | `referrals.view` | n/a (read) | `ops_read` | – |
+| POST | `/v1/ops/referrals/brms` | `referrals.manage` | yes | `ops_request` | – |
+| POST | `/v1/ops/referrals/brms/{userId}/code` | `referrals.manage` | yes | `ops_request` | – |
+| POST | `/v1/ops/referrals/brms/{userId}/end` | `referrals.manage` | yes | `ops_request` | – |
+| GET | `/v1/ops/referrals/brms/{userId}/export.csv` | `referrals.view` | n/a (read) | `ops_read` | – |
+| POST | `/v1/ops/referrals/codes/{codeId}/off` | `referrals.manage` | yes | `ops_request` | – |
+| GET | `/v1/ops/referrals/flags` | `referrals.view` | n/a (read) | `ops_read` | – |
+| POST | `/v1/ops/referrals/flags/{flagId}/clear` | `referrals.manage` | yes | `ops_request` | – |
+| GET | `/v1/ops/referrals/referrers/{userId}` | `referrals.view` | n/a (read) | `ops_read` | – |
+| GET | `/v1/ops/referrals/settings` | `referrals.view` | n/a (read) | `ops_read` | – |
+| POST | `/v1/ops/referrals/settings` | `referrals.manage` | yes | `ops_request` | – |
 | GET | `/v1/ops/search` | `search.view` | n/a (read) | – | – |
 | GET | `/v1/ops/split-accounts` | `issues.view` | n/a (read) | `ops_read` | – |
 | POST | `/v1/ops/split-accounts/read` | `issues.view` | yes | `ops_read` | – |
