@@ -1,4 +1,7 @@
 import { openRoles } from './careers/careers.ts';
+import { indexingEnabled } from './indexing.ts';
+
+export { indexingEnabled };
 
 // robots.txt and sitemap.xml (PR-011). Pure so they can be tested without Next.
 //
@@ -49,13 +52,6 @@ export function sitemapFor({ indexing, origin, now = new Date() }: SeoInput) {
     url: path === '/' ? `${origin}/` : `${origin}${path}`,
     changeFrequency: 'monthly' as const,
   }));
-}
-
-/** On only when explicitly enabled AND this copy is not behind the preview password. */
-export function indexingEnabled(
-  env: Record<string, string | undefined>,
-): boolean {
-  return env['SITE_INDEXING'] === 'on' && !env['PREVIEW_PASSWORD'];
 }
 
 export function marketingRobots(env: Record<string, string | undefined>): {

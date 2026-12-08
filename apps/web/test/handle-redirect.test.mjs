@@ -48,3 +48,15 @@ test('a short link leads to the canonical page; TipMe pages and non-handles are 
   ])
     assert.equal(shortLinkTarget(path, none), null, path);
 });
+
+// The IndexNow key file (/<key>.txt, lib/indexnow.ts) is never mistaken for a handle: a dot is not
+// allowed in one, so the proxy's key check and the short links cannot clash.
+test('an IndexNow key file name is not a short link', () => {
+  const none = new URLSearchParams();
+  for (const path of [
+    '/a1b2c3d4e5f60718293a4b5c6d7e8f90.txt',
+    '/abcd-1234.txt',
+    '/abcd1234.txt',
+  ])
+    assert.equal(shortLinkTarget(path, none), null, path);
+});

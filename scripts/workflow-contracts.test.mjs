@@ -118,6 +118,81 @@ test('production bakes SITE_URL from PRODUCTION_SITE_URL only', () => {
   assert.doesNotMatch(build, /SITE_URL: .*PRODUCTION_WEB_URL/);
 });
 
+// IndexNow (docs/runbooks/indexnow.md): production bakes its key into the website's image, where
+// the proxy serves /<key>.txt once indexing is on. Staging never gets one, so it is never pinged.
+test('production bakes INDEXNOW_KEY from PRODUCTION_INDEXNOW_KEY; staging has no key', () => {
+  const production = readFileSync(
+    '.github/workflows/deploy-production.yml',
+    'utf8',
+  );
+  const build = step(production, 'Build the web image (production)');
+  assert.match(
+    build,
+    /\n {10}INDEXNOW_KEY: \$\{\{ vars\.PRODUCTION_INDEXNOW_KEY \}\}\n/,
+  );
+  assert.match(build, /--build-arg INDEXNOW_KEY\b/);
+  // A variable, not a secret: the key is public by design (anyone can read /<key>.txt).
+  assert.doesNotMatch(production, /secrets\.[A-Z_]*INDEXNOW/);
+  assert.doesNotMatch(
+    readFileSync('.github/workflows/deploy-staging.yml', 'utf8'),
+    /INDEXNOW/,
+  );
+});
+
+test('the web image keeps INDEXNOW_KEY at run time only (the build never reads it)', () => {
+  const dockerfile = readFileSync('deploy/web.Dockerfile', 'utf8');
+  const runtime = dockerfile.slice(
+    dockerfile.indexOf('\nFROM node:24.22.0-alpine AS web'),
+  );
+  const build = dockerfile.slice(
+    0,
+    dockerfile.indexOf('\nFROM node:24.22.0-alpine AS web'),
+  );
+  assert.ok(runtime.length > 0 && build.length > 0);
+  assert.match(runtime, /^ARG INDEXNOW_KEY=$/m);
+  assert.match(runtime, /\bINDEXNOW_KEY=\$INDEXNOW_KEY\b/);
+  assert.doesNotMatch(build, /INDEXNOW_KEY/);
+});
+
+test('after a production deploy, IndexNow is told about the sitemap pages, and can never fail the deploy', () => {
+  const source = readFileSync(
+    '.github/workflows/deploy-production.yml',
+    'utf8',
+  );
+  const name = "- name: 'IndexNow: tell search engines'";
+  const at = source.indexOf(name);
+  assert.ok(at >= 0, 'no IndexNow step');
+  const next = source.indexOf('\n      - ', at + 1);
+  const ping = source.slice(at, next);
+  assert.match(
+    ping,
+    /\n {8}if: always\(\) && steps\.ship\.outcome == 'success'\n/,
+  );
+  assert.match(ping, /\n {8}continue-on-error: true\n/);
+  assert.match(ping, /\n {8}timeout-minutes: 2\n/);
+  // The same key the image was built with, and the canonical www address (never the apex).
+  assert.match(
+    ping,
+    /\n {10}INDEXNOW_KEY: \$\{\{ vars\.PRODUCTION_INDEXNOW_KEY \}\}\n/,
+  );
+  assert.match(
+    ping,
+    /\n {10}SITE_URL: \$\{\{ vars\.PRODUCTION_SITE_URL \}\}\n/,
+  );
+  assert.match(
+    ping,
+    /\n {8}run: node scripts\/indexnow-ping\.mjs --site "\$SITE_URL"$/,
+  );
+  // After the changelog step (which must follow the release check), before the failure steps.
+  assert.ok(
+    source.indexOf("- name: 'Changelog: what is now live'") < at,
+    'after the changelog step',
+  );
+  assert.ok(at < source.indexOf('- if: failure()'), 'before the failure steps');
+  const header = source.slice(0, source.indexOf('\nname:'));
+  assert.match(header, /\bPRODUCTION_INDEXNOW_KEY\b/);
+});
+
 // The security job: a pull request fails only for what it brings (its own commits), while pushes
 // to dev and main, the staging deploy's own run and a weekly schedule scan every branch's whole
 // history, as every run did before 8 Dec 2026. A finding names its rule, file and commit.
