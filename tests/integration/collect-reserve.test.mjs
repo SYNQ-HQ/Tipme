@@ -400,13 +400,7 @@ test('the sign-up gate is the injected reserve check: a refusal writes null, an 
   assert.equal(await ops.signUpCollectionMode(database.db, false), null);
 });
 
-test('the collect preview says direct for undecided recipients while sign-ups are paused (Task 14)', async (t) => {
-  // previewCollectionMode arrives with Task 14 (PR #316); it shares the quote's rules through
-  // mayAssignCollect, so this runs once both are merged.
-  if (typeof ops.previewCollectionMode !== 'function') {
-    t.skip('previewCollectionMode is not on this branch yet (Task 14)');
-    return;
-  }
+test('the collect preview says direct for undecided recipients while sign-ups are paused (Task 14)', async () => {
   const inputs = (profileId) => ({
     profileId,
     switchOn: true,

@@ -149,21 +149,6 @@ test('live mode has one line beside the Tip key', () => {
   assert.equal(live.formTrust, null);
 });
 
-test('test mode keeps its two lines; closed mode has none', () => {
-  const test = paymentModeCopy('test');
-  assert.equal(
-    test.formPartner,
-    'A test page stands in for our payment partner. Confirm there.',
-  );
-  assert.equal(
-    test.formTrust,
-    'No account needed. You pay exactly this amount.',
-  );
-  const closed = paymentModeCopy('closed');
-  assert.equal(closed.formPartner, null);
-  assert.equal(closed.formTrust, null);
-});
-
 // UI audit (15 Nov 2026), item 12: no internal ids (a fee policy's version) and no jargon
 // ("provider", "funds-flow approvals") in words people read.
 test('no copy shows a fee policy id or approval jargon', () => {

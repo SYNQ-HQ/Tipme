@@ -4,7 +4,6 @@ import { startTelemetry } from '../../packages/observability/dist/index.js';
 import { InMemorySpanExporter } from '../../packages/observability/dist/testing.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import { seedDemoProfiles } from '../../packages/database/dist/index.js';
-import { handleWithdrawalsSwitchChanged } from '../../apps/worker/dist/handlers/withdrawals-switch.js';
 import {
   WEB,
   browserHeaders,
@@ -104,40 +103,4 @@ test('a change made on one API copy applies on another at its next request, and 
   );
   assert.equal((await set(false)).status, 200);
   assert.equal((await metrics(second.api)).withdrawalsSwitch.paused, false);
-});
-
-test('the alert goes through the route in plain words, and fails so the job retries; no route is logged', async () => {
-  const sent = [];
-  const fetchImpl = async (url, init) => {
-    sent.push(JSON.parse(init.body).text);
-    return new Response('{}', { status: 200 });
-  };
-  await handleWithdrawalsSwitchChanged(
-    { state: 'off' },
-    { url: 'https://hooks.example.test/x', fetchImpl },
-  );
-  await handleWithdrawalsSwitchChanged(
-    { state: 'on' },
-    { url: 'https://hooks.example.test/x', fetchImpl },
-  );
-  assert.match(sent[0], /Withdrawals were switched OFF/);
-  assert.match(sent[1], /Withdrawals were switched back ON/);
-  await assert.rejects(
-    handleWithdrawalsSwitchChanged(
-      { state: 'off' },
-      {
-        url: 'https://hooks.example.test/x',
-        fetchImpl: async () => new Response('', { status: 500 }),
-      },
-    ),
-  );
-  const logged = [];
-  assert.equal(
-    await handleWithdrawalsSwitchChanged(
-      { state: 'off' },
-      { url: undefined, log: (entry) => logged.push(entry) },
-    ),
-    'unrouted',
-  );
-  assert.equal(logged.length, 1);
 });

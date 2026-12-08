@@ -16,8 +16,13 @@ import { photoLike } from './photo-like.mjs';
 // Cover renditions (Studio styles spec §9.4/§9.9): the stored 2240×600 cover at 640, 1080 and
 // 1600 wide, same shape, WebP, no metadata, never upscaled. Measured on a generated photo only.
 
+// The default generated photo's stored cover, built once for the file: generating it is slow and the
+// tests only read it.
+let stored;
+const storedCover = () => (stored ??= photoLike().then(toCover));
+
 test('a cover gets every rendition width, same shape, small enough for a phone', async () => {
-  const full = await toCover(await photoLike());
+  const full = await storedCover();
   const meta = await sharp(full).metadata();
   assert.deepEqual([meta.width, meta.height], [2240, 600]);
   const renditions = (await coverRenditionsOf(full)).filter(
@@ -114,7 +119,7 @@ test('tall crop widths come from the crop: never upscaled, a width wider than th
 });
 
 test('a stored cover gets a 480×600 tall crop showing exactly the hero region, small for a phone', async () => {
-  const full = await toCover(await photoLike());
+  const full = await storedCover();
   const all = await coverRenditionsOf(full);
   const tall = all.filter((r) => r.shape === 'tall');
   // 600 high: the crop is 480 wide, so 720 would be an upscale and is skipped.
@@ -322,7 +327,7 @@ test('a framed upload that is not an image is INVALID_IMAGE, as any upload', asy
 });
 
 test('coverRenditionsOf(cover, { tall: false }) makes the wide copies only', async () => {
-  const full = await toCover(await photoLike());
+  const full = await storedCover();
   const all = await coverRenditionsOf(full, { tall: false });
   assert.deepEqual(
     all.map((r) => `${r.shape}-${r.width}`),

@@ -149,20 +149,6 @@ test('a supporter who did not opt in is never remembered', async ({ page }) => {
   expect(await page.evaluate(() => localStorage.length)).toBe(0);
 });
 
-test('a declined payment says so and links back to try again', async ({
-  page,
-}) => {
-  await tip(page, { outcome: /^Decline/ });
-  await expect(
-    page.getByRole('heading', { name: 'This payment didn’t go through' }),
-  ).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Try again' })).toHaveAttribute(
-    'href',
-    '/@tobi',
-  );
-  await expectAccessible(page);
-});
-
 test('a slow payment waits, then shows paid', async ({ page }) => {
   await tip(page, { outcome: /^Slow payment/ });
   await expect(paidHeading(page)).toBeVisible({ timeout: 15_000 });
@@ -406,6 +392,7 @@ test('didn’t go through says nothing was sent and offers one next step', async
   await expect(again).toHaveCount(1);
   await expect(again).toHaveAttribute('href', '/@ada');
   await expect(page.locator('.tm-celebration')).toHaveCount(0);
+  await expectAccessible(page);
 });
 
 test('the thank-you and receipt fit a phone @mobile', async ({ page }) => {

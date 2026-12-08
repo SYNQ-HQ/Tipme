@@ -404,74 +404,82 @@ for (const [label, viewport] of VIEWPORTS) {
       });
     });
 
-    test('a name mismatch says so and keeps nothing', async ({
-      page,
-    }, testInfo) => {
-      const { email, profileId } = await collectRecipient(page, testInfo);
-      await page.goto('/dashboard/withdraw');
-      const form = bankForm(page);
-      // An account the bank has no name for (the pretend partner: one ending 0000), in the owner's
-      // words (22 Nov), at the field.
-      await enterDetails(page, form, '0123450000');
-      await expect(
-        form.getByLabel('Account number'),
-      ).toHaveAccessibleDescription(
-        'We couldn’t find this account. Check the bank and account number.',
-      );
-      // The lookup, held so its busy line can be read.
-      let release = () => {};
-      const held = new Promise<void>((resolve) => (release = resolve));
-      await page.route('**/v1/me/collect/bank/lookup', async (route) => {
-        await held;
-        await route.continue();
+    // Phone only: desktop repeats it (the same screens are checked at desktop by the fresh-state and add-form tests).
+    if (label === 'phone') {
+      test('a name mismatch says so and keeps nothing', async ({
+        page,
+      }, testInfo) => {
+        const { email, profileId } = await collectRecipient(page, testInfo);
+        await page.goto('/dashboard/withdraw');
+        const form = bankForm(page);
+        // An account the bank has no name for (the pretend partner: one ending 0000), in the owner's
+        // words (22 Nov), at the field.
+        await enterDetails(page, form, '0123450000');
+        await expect(
+          form.getByLabel('Account number'),
+        ).toHaveAccessibleDescription(
+          'We couldn’t find this account. Check the bank and account number.',
+        );
+        // The lookup, held so its busy line can be read.
+        let release = () => {};
+        const held = new Promise<void>((resolve) => (release = resolve));
+        await page.route('**/v1/me/collect/bank/lookup', async (route) => {
+          await held;
+          await route.continue();
+        });
+        await form.getByLabel('Account number').fill('0123456789');
+        await form.getByRole('button', { name: 'Continue' }).click();
+        await expect(form.getByText('Finding your account…')).toBeVisible();
+        release();
+        await expect(
+          form.getByText('Is this you? PRETEND ACCOUNT HOLDER'),
+        ).toBeVisible();
+        await page.unroute('**/v1/me/collect/bank/lookup');
+        await confirmAndEnterCode(page, form, email);
+        await partnerAnswers(profileId, 'destination-rejected');
+        await form.getByRole('button', { name: 'Add bank details' }).click();
+
+        // The words are at the field, tied to it.
+        const number = form.getByLabel('Account number');
+        await expect(number).toHaveAttribute('aria-invalid', 'true');
+        await expect(number).toHaveAccessibleDescription(
+          new RegExp(COPY.mismatch.replace(/[.?]/g, '\\$&')),
+        );
+        await expect(
+          page.getByRole('main').getByText(COPY.verified),
+        ).toHaveCount(0);
+
+        // Nothing was saved: no bank, and the form again after a reload.
+        const status = await page.request.get(`${API_ORIGIN}/v1/me/collect`);
+        expect(status.ok()).toBe(true);
+        expect((await status.json()).data.bank).toBeNull();
+        await page.reload();
+        await expect(bankForm(page).getByLabel('Account number')).toHaveValue(
+          '',
+        );
       });
-      await form.getByLabel('Account number').fill('0123456789');
-      await form.getByRole('button', { name: 'Continue' }).click();
-      await expect(form.getByText('Finding your account…')).toBeVisible();
-      release();
-      await expect(
-        form.getByText('Is this you? PRETEND ACCOUNT HOLDER'),
-      ).toBeVisible();
-      await page.unroute('**/v1/me/collect/bank/lookup');
-      await confirmAndEnterCode(page, form, email);
-      await partnerAnswers(profileId, 'destination-rejected');
-      await form.getByRole('button', { name: 'Add bank details' }).click();
+    }
 
-      // The words are at the field, tied to it.
-      const number = form.getByLabel('Account number');
-      await expect(number).toHaveAttribute('aria-invalid', 'true');
-      await expect(number).toHaveAccessibleDescription(
-        new RegExp(COPY.mismatch.replace(/[.?]/g, '\\$&')),
-      );
-      await expect(page.getByRole('main').getByText(COPY.verified)).toHaveCount(
-        0,
-      );
+    // Phone only: desktop repeats it (the same screens are checked at desktop by the fresh-state and add-form tests).
+    if (label === 'phone') {
+      test('manual review shows the by-hand message', async ({
+        page,
+      }, testInfo) => {
+        const { email, profileId } = await collectRecipient(page, testInfo);
+        await page.goto('/dashboard/withdraw');
+        const form = bankForm(page);
+        await enterDetails(page, form);
+        await confirmAndEnterCode(page, form, email);
+        await partnerAnswers(profileId, 'destination-pending-review');
+        await form.getByRole('button', { name: 'Add bank details' }).click();
 
-      // Nothing was saved: no bank, and the form again after a reload.
-      const status = await page.request.get(`${API_ORIGIN}/v1/me/collect`);
-      expect(status.ok()).toBe(true);
-      expect((await status.json()).data.bank).toBeNull();
-      await page.reload();
-      await expect(bankForm(page).getByLabel('Account number')).toHaveValue('');
-    });
-
-    test('manual review shows the by-hand message', async ({
-      page,
-    }, testInfo) => {
-      const { email, profileId } = await collectRecipient(page, testInfo);
-      await page.goto('/dashboard/withdraw');
-      const form = bankForm(page);
-      await enterDetails(page, form);
-      await confirmAndEnterCode(page, form, email);
-      await partnerAnswers(profileId, 'destination-pending-review');
-      await form.getByRole('button', { name: 'Add bank details' }).click();
-
-      const main = page.getByRole('main');
-      await expect(main.getByText(COPY.manual)).toBeVisible();
-      await page.reload();
-      await expect(main.getByText(COPY.manual)).toBeVisible();
-      await expect(main.getByText(COPY.verified)).toHaveCount(0);
-    });
+        const main = page.getByRole('main');
+        await expect(main.getByText(COPY.manual)).toBeVisible();
+        await page.reload();
+        await expect(main.getByText(COPY.manual)).toBeVisible();
+        await expect(main.getByText(COPY.verified)).toHaveCount(0);
+      });
+    }
 
     test('a paused page tells the supporter only that they can’t take tips right now', async ({
       page,

@@ -1680,15 +1680,6 @@ test('the link', async (t) => {
     assert.deepEqual(await decline(unknown), { state: 'invalid' });
   });
 
-  await t.test('past its expiry: expired', async (t) => {
-    const { begin, preview, confirm, decline } = await personSetup(t);
-    const { token, expiresAt } = await begin();
-    const now = new Date(expiresAt.getTime() + 60_000);
-    assert.deepEqual(await preview(token, { now }), { state: 'expired' });
-    assert.deepEqual(await confirm(token, { now }), nothing('expired'));
-    assert.deepEqual(await decline(token, { now }), { state: 'expired' });
-  });
-
   await t.test('at exactly expires_at the link is expired', async (t) => {
     const { database, begin, preview, confirm, decline } = await personSetup(t);
     const { token, expiresAt } = await begin();

@@ -1634,9 +1634,12 @@ test('N7: a repeat ask leaves an audit row naming who asked, with their reason',
 
 test('N1: a run past its time leaves nothing written and the lock free', async () => {
   const owner = await person();
+  const started = Date.now();
   await assert.rejects(ask(owner, 'test.overstays', {}), {
     code: 'STAFF_ADMIN_BUSY',
   });
+  // The database's own time limit cut a 30 s sleep short: the only check that it still applies.
+  assert.ok(Date.now() - started < 15_000);
   assert.equal(await feeOf(), null);
   assert.equal(await lockHeld(), false);
   assert.equal(

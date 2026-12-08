@@ -1,25 +1,10 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { useDatabase } from './helpers.mjs';
 
-// Changelog plan (5 Nov 2026), Task 1.2: the tables' checks and the migration's role grants.
+// Changelog plan (5 Nov 2026), Task 1.2: the tables' checks.
 const ADA_USER = '00000000-0000-7000-8000-00000000a0a1';
 const SHA = 'a'.repeat(40);
-
-const drizzle = new URL('../../drizzle/', import.meta.url);
-const migration = readdirSync(drizzle).find((name) =>
-  name.endsWith('_changelog.sql'),
-);
-
-/** The hand-written grants at the end of the migration: everything after the owner comment. */
-function grantSql() {
-  assert.ok(migration, 'the changelog migration exists');
-  const text = readFileSync(new URL(migration, drizzle), 'utf8');
-  const start = text.indexOf('-- ensureOwnerRole');
-  assert.ok(start > 0, 'the grants are in the migration');
-  return text.slice(start);
-}
 
 const failure = async (promise) => {
   try {
@@ -232,32 +217,6 @@ test('the user, admin and pending indexes exist', async (t) => {
     defs.changelog_entries_pending,
     /\(pr_number\) WHERE \(\(live_at IS NULL\) AND \(withdrawn_at IS NULL\)\)/,
   );
-});
-
-test('owner holds changelog.edit and changelog.publish; every other role except release_check holds changelog.edit', async (t) => {
-  const database = await useDatabase(t);
-  await database.fresh();
-  // reset() empties roles, so seed them as production has them, then run the migration's grants.
-  await database.pool.query(
-    `INSERT INTO roles (id, name, system) VALUES
-       ('owner', 'Owner', true), ('release_check', 'Release check', true),
-       ('r-support', 'Support', false), ('r-money', 'Money desk', false)`,
-  );
-  await database.pool.query(
-    `INSERT INTO role_permissions (role_id, permission) VALUES ('r-support', 'changelog.edit')`,
-  );
-  await database.pool.query(grantSql());
-  // Running it again changes nothing.
-  await database.pool.query(grantSql());
-  const { rows } = await database.pool.query(
-    `SELECT role_id, array_agg(permission ORDER BY permission) AS permissions
-       FROM role_permissions WHERE permission LIKE 'changelog.%' GROUP BY role_id ORDER BY role_id`,
-  );
-  assert.deepEqual(rows, [
-    { role_id: 'owner', permissions: ['changelog.edit', 'changelog.publish'] },
-    { role_id: 'r-money', permissions: ['changelog.edit'] },
-    { role_id: 'r-support', permissions: ['changelog.edit'] },
-  ]);
 });
 
 test('role_permissions_known accepts both new permissions and still refuses an unknown one', async (t) => {

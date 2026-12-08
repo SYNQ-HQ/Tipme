@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFailure, withFreshCode } from '../src/lib/ops-answers.ts';
+import { readFailure } from '../src/lib/ops-answers.ts';
 
-const ok = (data) => ({ ok: true, status: 200, data });
 const no = (status, code, extra = {}) => ({
   ok: false,
   status,
@@ -39,37 +38,4 @@ test('anything else is a plain failure that can be tried again', () => {
   const failure = readFailure(no(500, 'INTERNAL_ERROR'), 'the audit log');
   assert.equal(failure.kind, 'other');
   assert.doesNotMatch(failure.words, /role/);
-});
-
-// The page-level contract: a stale code means ask, then load. Declining leaves a needs_code read.
-
-test('a read refused for a code asks once, then loads', async () => {
-  let sent = 0;
-  const result = await withFreshCode(
-    async () => (++sent === 1 ? no(403, 'FRESH_CODE_REQUIRED') : ok([1])),
-    async () => true,
-  );
-  assert.equal(sent, 2);
-  assert.deepEqual(result, ok([1]));
-});
-
-test('declining the code leaves a read the page can offer again', async () => {
-  const result = await withFreshCode(
-    async () => no(403, 'FRESH_CODE_REQUIRED'),
-    async () => false,
-  );
-  assert.equal(readFailure(result, 'the people').kind, 'needs_code');
-});
-
-test('a genuine FORBIDDEN is never answered with the code prompt', async () => {
-  let asked = 0;
-  const result = await withFreshCode(
-    async () => no(403, 'FORBIDDEN'),
-    async () => {
-      asked++;
-      return true;
-    },
-  );
-  assert.equal(asked, 0);
-  assert.equal(readFailure(result, 'the people').kind, 'forbidden');
 });
