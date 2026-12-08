@@ -146,6 +146,7 @@ export function SignUpFlow({
           ) : (
             <>
               <EmailCodeForm
+                referralField
                 onStepChange={(next) => setCodeSent(next === 'code')}
                 onSignedIn={(result) => {
                   if (business) setStep('business');

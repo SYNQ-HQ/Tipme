@@ -4,9 +4,15 @@ import type { FormEvent } from 'react';
 import type { SignInVerified } from '@tipme/contracts';
 import { Button, InputField } from '@tipme/ui';
 import { CodeField } from '@/components/account/code-field';
+import {
+  NO_REFERRAL_FIELD,
+  ReferralField,
+} from '@/components/account/referral-field';
 import { apiFetch, deviceLabel } from '@/lib/session-client';
 import { onReconnect, sendWithOneRetry } from '@/lib/connection';
 import { CONNECTION_COPY } from '@/lib/connection-copy';
+import { getDeviceSignals, getReferralConfig } from '@/lib/referral-client';
+import { referralVerifyFields } from '@/lib/referral-flow';
 
 /** a•••@example.com: enough to recognise the address, not to read it over a shoulder. */
 const maskEmail = (email: string) => {
@@ -21,8 +27,11 @@ const maskEmail = (email: string) => {
 export function EmailCodeForm({
   onSignedIn,
   onStepChange,
+  referralField = false,
 }: {
   onSignedIn: (result: SignInVerified) => void;
+  /** Sign-up only: shows the optional referral code (filled and locked when a link brought them). */
+  referralField?: boolean;
   /** Lets a surrounding progress indicator follow the number → code steps. */
   onStepChange?: (step: 'email' | 'code') => void;
 }) {
@@ -36,6 +45,7 @@ export function EmailCodeForm({
   };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [referral, setReferral] = useState(NO_REFERRAL_FIELD);
   const codeField = useRef<HTMLInputElement>(null);
   const codeForm = useRef<HTMLFormElement>(null);
   // The first check may have used the code before its answer was lost (states plan, Task 16): the
@@ -94,7 +104,19 @@ export function EmailCodeForm({
     }
     setBusy(true);
     setError('');
-    const body = { email: email.trim(), code, deviceLabel: deviceLabel() };
+    // Referral extras (spec §5): the typed code only, and device signals only while device
+    // matching is on. Nothing is added while referrals are off.
+    const extras = await referralVerifyFields({
+      config: await getReferralConfig(),
+      field: referralField ? referral : null,
+      collect: getDeviceSignals,
+    });
+    const body = {
+      email: email.trim(),
+      code,
+      deviceLabel: deviceLabel(),
+      ...extras,
+    };
     const { result, firstWasNetwork } = await sendWithOneRetry(
       'sign-in-verify',
       () =>
@@ -134,6 +156,13 @@ export function EmailCodeForm({
         error={error || undefined}
         hint="We’ll email you a 6-digit code. Signing in with a phone number is coming soon."
       />
+      {referralField && (
+        <ReferralField
+          id={`${id}-referral`}
+          state={referral}
+          onState={setReferral}
+        />
+      )}
       <Button type="submit" variant="continue" disabled={busy} aria-busy={busy}>
         {busy ? 'Sending…' : 'Send code'}
       </Button>

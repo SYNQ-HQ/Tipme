@@ -363,3 +363,42 @@ test('the cookie is Secure when the web app is on https', async () => {
     await secure.stop();
   }
 });
+
+test('the web app can call the referral routes with its cookie (CORS: credentialed, its own origin only)', async () => {
+  await setSwitches(true, false);
+  const preflight = (origin, method, path) =>
+    fetch(`${stack.api}${path}`, {
+      method: 'OPTIONS',
+      headers: {
+        origin,
+        'access-control-request-method': method,
+        'access-control-request-headers': 'content-type,x-tipme-csrf',
+      },
+    });
+  for (const [method, path] of [
+    ['POST', '/v1/referrals/visit'],
+    ['POST', '/v1/referrals/pending'],
+    ['POST', '/v1/referrals/check'],
+    ['GET', '/v1/referrals/config'],
+  ]) {
+    const ok = await preflight(WEB, method, path);
+    assert.equal(ok.headers.get('access-control-allow-origin'), WEB, path);
+    assert.equal(
+      ok.headers.get('access-control-allow-credentials'),
+      'true',
+      path,
+    );
+    assert.match(
+      ok.headers.get('access-control-allow-headers') ?? '',
+      /x-tipme-csrf/,
+      path,
+    );
+    const evil = await preflight('https://evil.example', method, path);
+    assert.equal(evil.headers.get('access-control-allow-origin'), null, path);
+  }
+  const answer = await fetch(`${stack.api}/v1/referrals/config`, {
+    headers: { origin: WEB },
+  });
+  assert.equal(answer.headers.get('access-control-allow-origin'), WEB);
+  assert.equal(answer.headers.get('access-control-allow-credentials'), 'true');
+});
