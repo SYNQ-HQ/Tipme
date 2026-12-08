@@ -48,9 +48,18 @@ import { DatabaseProvider } from '../infra/database.js';
 import { LIVE_PUBLISHER, type PublishLive } from '../live/live-publisher.js';
 import { sessionsChanged } from '@tipme/contracts';
 import {
+  REFERRAL_KEYS,
+  type ReferralKeys,
+} from '../referrals/referrals.module.js';
+import {
+  deviceHashOf,
+  readReferralCookie,
+} from '../referrals/referral-tokens.js';
+import {
   clearSessionCookie,
   DEVICE_COOKIE,
   readCookie,
+  REFERRAL_COOKIE,
   SESSION_COOKIE,
   setDeviceCookie,
   setSessionCookie,
@@ -70,6 +79,7 @@ export class AuthController {
     @Inject(API_CONFIG) private readonly config: ApiConfig,
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
     @Inject(LIVE_PUBLISHER) private readonly publishLive: PublishLive,
+    @Inject(REFERRAL_KEYS) private readonly referralKeys: ReferralKeys,
   ) {
     this.sealing = mailSealing(Buffer.from(config.MAIL_SEAL_KEY, 'base64'));
   }
@@ -129,6 +139,12 @@ export class AuthController {
       randomBytes(32).toString('base64url');
     const deviceHash = createHash('sha256').update(device).digest('hex');
     if (!('email' in body)) await this.assertPhoneAllowed();
+    const referralsOn = await featureOn(db, 'referrals');
+    // Only while device matching is on, and only the keyed hash: the raw signals are never kept.
+    const fingerprint =
+      body.deviceSignals && (await featureOn(db, 'referral_device_match'))
+        ? deviceHashOf(this.referralKeys.deviceKey, body.deviceSignals)
+        : null;
     const result =
       'email' in body
         ? await verifyEmailSignInCode(db, this.sealing, {
@@ -138,6 +154,17 @@ export class AuthController {
             deviceHash,
             ...(body.deviceLabel ? { deviceLabel: body.deviceLabel } : {}),
             webOrigin: this.config.WEB_ORIGIN,
+            ...(referralsOn
+              ? {
+                  referral: {
+                    cookieCode: this.signedReferralCode(request),
+                    deviceHash: fingerprint,
+                    typedCode: body.referralCode ?? null,
+                    // The browser cookie's hash, kept apart from the signal hash above.
+                    browserHash: deviceHash,
+                  },
+                }
+              : {}),
           })
         : await verifySignInCode(db, {
             phone: body.phone,
@@ -166,6 +193,7 @@ export class AuthController {
       userId: result.userId,
       deviceLabel: body.deviceLabel ?? 'Browser',
       deviceHash,
+      ...(fingerprint ? { deviceFingerprint: fingerprint } : {}),
     });
     setSessionCookie(response, this.config, session.token, session.expiresAt);
     setDeviceCookie(response, this.config, device);
@@ -182,6 +210,15 @@ export class AuthController {
             : false,
       },
     };
+  }
+
+  /** The code in a validly signed, unexpired `tipme_ref` cookie; anything else is no cookie at all. */
+  private signedReferralCode(request: Request): string | null {
+    const value = readCookie(request, REFERRAL_COOKIE);
+    return value
+      ? (readReferralCookie(this.referralKeys.cookieKey, value, Date.now())
+          ?.code ?? null)
+      : null;
   }
 
   @Post('auth/sign-out')
