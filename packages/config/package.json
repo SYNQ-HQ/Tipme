@@ -7,7 +7,7 @@
     "./tsconfig/base.json": "./tsconfig/base.json",
     "./eslint": "./eslint.mjs"
   },
-  "dependencies": {
+  "devDependencies": {
     "typescript-eslint": "8.71.2"
   }
 }

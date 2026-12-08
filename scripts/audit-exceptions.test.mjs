@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 // Every advisory the CI audit (`pnpm audit --prod --audit-level=high`) is told to skip lives in
@@ -47,4 +48,32 @@ test('the reader finds skips written the way pnpm-workspace.yaml writes them', (
     'GHSA-dddd-eeee-ffff',
   ]);
   assert.deepEqual(ignoredGhsas("packages:\n  - 'apps/*'\n"), []);
+});
+
+// The audit covers production dependencies only. Lint tooling listed under `dependencies` (as
+// typescript-eslint once was in packages/config) pulls ESLint into that audit, and an advisory for
+// one of ESLint's own dependencies failed every pull request on 4 and 5 Dec 2026.
+test('no workspace lists lint or format tooling as a production dependency', () => {
+  const manifests = [
+    'package.json',
+    ...['apps', 'packages'].flatMap((dir) =>
+      readdirSync(dir, { withFileTypes: true })
+        .filter((d) => d.isDirectory())
+        .map((d) => join(dir, d.name, 'package.json'))
+        .filter((file) => existsSync(file)),
+    ),
+  ];
+  const tooling =
+    /^(?:eslint|typescript-eslint|prettier)$|eslint-|^@typescript-eslint\//;
+  const found = manifests.flatMap((file) =>
+    Object.keys(JSON.parse(readFileSync(file, 'utf8')).dependencies ?? {})
+      .filter((name) => tooling.test(name))
+      .map((name) => `${file}: ${name}`),
+  );
+  assert.deepEqual(found, []);
+  // The shared ESLint config still brings its own typescript-eslint, for every workspace using it.
+  const config = JSON.parse(
+    readFileSync('packages/config/package.json', 'utf8'),
+  );
+  assert.ok(config.devDependencies?.['typescript-eslint']);
 });

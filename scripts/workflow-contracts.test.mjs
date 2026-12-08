@@ -117,3 +117,88 @@ test('production bakes SITE_URL from PRODUCTION_SITE_URL only', () => {
   assert.match(build, /SITE_URL: \$\{\{ vars\.PRODUCTION_SITE_URL \}\}/);
   assert.doesNotMatch(build, /SITE_URL: .*PRODUCTION_WEB_URL/);
 });
+
+// The security job: a pull request fails only for what it brings (its own commits), while pushes
+// to dev and main, the staging deploy's own run and a weekly schedule scan every branch's whole
+// history, as every run did before 8 Dec 2026. A finding names its rule, file and commit.
+const ciSource = () => readFileSync('.github/workflows/ci.yml', 'utf8');
+const jobBlock = (source, name) =>
+  new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(
+    source,
+  )?.[1] ?? '';
+const steps = (block) =>
+  block
+    .split(/\n(?= {6}- )/)
+    .slice(1)
+    .map((s) => s.replace(/\n\s*#[^\n]*/g, ''));
+const gitleaksSteps = (block) =>
+  steps(block).filter((s) => s.includes('zricethezav/gitleaks'));
+const IMAGE = /zricethezav\/gitleaks:v[\d.]+@sha256:[0-9a-f]{64}/;
+
+test('every gitleaks scan is pinned, redacted, verbose and reads the repository config', () => {
+  const scans = [
+    ...gitleaksSteps(jobBlock(ciSource(), 'security')),
+    ...gitleaksSteps(readFileSync('.github/workflows/secret-scan.yml', 'utf8')),
+  ];
+  assert.equal(scans.length, 3);
+  const images = new Set(scans.map((s) => IMAGE.exec(s)?.[0]));
+  assert.equal(images.size, 1, 'one pinned image everywhere');
+  assert.ok([...images][0], 'pinned by digest');
+  for (const scan of scans) {
+    assert.match(scan, /--config \/repo\/\.gitleaks\.toml/);
+    assert.match(scan, /--redact\b/);
+    assert.match(scan, /--verbose\b/);
+  }
+});
+
+test('a pull request scans only its own commits; every other run scans every branch', () => {
+  const security = jobBlock(ciSource(), 'security');
+  const [pr, full, ...rest] = gitleaksSteps(security);
+  assert.deepEqual(rest, []);
+  assert.match(pr, /if: github\.event_name == 'pull_request'\n/);
+  assert.match(
+    pr,
+    /BASE_SHA: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/,
+  );
+  assert.match(
+    pr,
+    /HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/,
+  );
+  assert.match(pr, /--log-opts="\$BASE_SHA\.\.\$HEAD_SHA"/);
+  assert.doesNotMatch(pr, /--all\b/);
+  // The complement of the pull request's condition: push, the staging deploy's call, anything new.
+  assert.match(full, /if: github\.event_name != 'pull_request'\n/);
+  assert.match(full, /--log-opts=--all\b/);
+  // The whole history is fetched: a pull request's range and --all both need it.
+  assert.match(security, /fetch-depth: 0/);
+});
+
+test('the security job runs on every push to dev and main, even when the tests are reused', () => {
+  const security = jobBlock(ciSource(), 'security');
+  assert.match(
+    security,
+    /\n {4}if: github\.event_name == 'push' \|\| needs\.changes\.outputs\.reused != 'true'\n/,
+  );
+  assert.match(security, /pnpm audit --prod --audit-level=high\n/);
+});
+
+test('a weekly workflow scans every branch and runs nothing else', () => {
+  const source = readFileSync('.github/workflows/secret-scan.yml', 'utf8');
+  assert.match(
+    source,
+    /\non:\n {2}schedule:\n {4}- cron: '[^']+'(?: +#[^\n]*)?\n/,
+  );
+  assert.match(source, /\n {2}workflow_dispatch:\n/);
+  assert.match(source, /\npermissions:\n {2}contents: read\n/);
+  const jobs = [
+    ...source
+      .slice(source.indexOf('\njobs:\n'))
+      .matchAll(/^ {2}([a-z0-9-]+):$/gm),
+  ].map((m) => m[1]);
+  assert.deepEqual(jobs, ['gitleaks']);
+  const [scan, ...rest] = gitleaksSteps(jobBlock(source, 'gitleaks'));
+  assert.deepEqual(rest, []);
+  assert.match(scan, /--log-opts=--all\b/);
+  assert.doesNotMatch(scan, /\n {8}if:/);
+  assert.match(jobBlock(source, 'gitleaks'), /fetch-depth: 0/);
+});
