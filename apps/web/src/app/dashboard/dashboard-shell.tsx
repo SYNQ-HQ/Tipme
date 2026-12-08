@@ -104,7 +104,8 @@ const links = (
 
 /**
  * Business sign-up, Task D4: the nav for a login with a business and no page. The personal links
- * are hidden, not greyed; Business takes a place in the phone's bar.
+ * are hidden, not greyed; Business (and Referrals, while that switch is on) take places in the
+ * phone's bar.
  */
 const accountOnlyLinks = (business: {
   business: boolean;
@@ -118,9 +119,11 @@ const accountOnlyLinks = (business: {
     ...(business.work
       ? [{ href: '/dashboard/work', label: 'Work', phone: true }]
       : []),
-    // The link belongs to the login, so a login with no page has it too.
+    // The link belongs to the login, so a login with no page has it too. It takes a place in the
+    // phone's bar: with no page there is no Home and so no More links to reach it from. Business,
+    // Work, Referrals and Settings still fit the bar's four places.
     ...(business.referrals
-      ? [{ href: REFERRALS, label: 'Referrals', phone: false }]
+      ? [{ href: REFERRALS, label: 'Referrals', phone: true }]
       : []),
     { href: WHATS_NEW, label: 'What’s new', phone: false },
     { href: '/dashboard/settings', label: 'Settings', phone: true },

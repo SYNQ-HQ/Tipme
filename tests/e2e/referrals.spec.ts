@@ -7,6 +7,7 @@ import {
   signInWithEmail,
   signUpRecipient,
 } from './helpers';
+import { businessOnlyOwner, dashboardNav } from './business-signup-fixtures';
 import { enrolOwner, openOpsLink, sql } from './ops-helpers';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
 
@@ -422,6 +423,57 @@ test('a BRM sees their link, three counts and who they brought in, at 390 and 14
     await expect(people).toBeVisible();
     await expectAccessible(page);
   }
+});
+
+test('a login with only a business reaches Referrals from the phone’s tab bar at 390', async ({
+  page,
+}, testInfo) => {
+  // No page means no Home and so no More links: the tab bar is their only way in on a phone.
+  await businessOnlyOwner(page, testInfo);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/dashboard/business');
+  await expect(
+    page
+      .getByRole('main')
+      .getByRole('heading', { level: 1, name: 'Mama Put Lekki' }),
+  ).toBeVisible({ timeout: 20_000 });
+  const bar = dashboardNav(page);
+  const referrals = bar.getByRole('link', { name: 'Referrals' });
+  await expect(referrals).toBeVisible();
+  // In the fixed bar beside Settings, on screen, its label whole.
+  const box = (await referrals.boundingBox())!;
+  const settings = (await bar
+    .getByRole('link', { name: 'Settings' })
+    .boundingBox())!;
+  expect(box.y).toBeCloseTo(settings.y, 0);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(box.y + box.height / 2).toBeLessThan(844);
+  expect(
+    await referrals.evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
+  // Within the bar’s four places (Work would be the fourth).
+  await expect(bar.getByRole('link').filter({ visible: true })).toHaveText([
+    'Business',
+    'Referrals',
+    'Settings',
+  ]);
+  await referrals.click();
+  await page.waitForURL(/\/dashboard\/referrals$/);
+  const main = page.getByRole('main');
+  await expect(
+    main.getByRole('heading', { name: 'Referrals', level: 1 }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole('region', { name: 'Your referrals' }),
+  ).toContainText(/Signed up\s*0/);
+  await expect(referrals).toHaveAttribute('aria-current', 'page');
+  await expect
+    .poll(() => sideways(page), {
+      message: '/dashboard/referrals at 390px scrolls sideways',
+    })
+    .toBe(0);
+  await expectAccessible(page);
 });
 
 test('an ordinary referrer gets a link on first visit, shares it and downloads its QR, with no people list', async ({
