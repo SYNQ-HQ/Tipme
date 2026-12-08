@@ -82,6 +82,39 @@ export default function PrivacyPlaceholder() {
           message, for a shared tip or a team tip.
         </p>
       </section>
+      {/* Referral links (spec 2026-12-08): written before the `referrals` switch is turned on. The
+          device paragraph is for when `referral_device_match` is turned on; it stays off in
+          production until the owner and a legal check say yes. */}
+      <section aria-labelledby="referral-links">
+        <h2 id="referral-links">Referral links</h2>
+        <p>
+          If you open a TipMe referral link, TipMe saves a small cookie called
+          tipme_ref in your browser for 30 days. It holds the code from the link
+          and a signature, so it can’t be edited. If you open more than one
+          link, the first link you open wins for those 30 days. If you then
+          create an account, TipMe records who referred you, when your page went
+          live and whether it reached the referral milestones, so the person who
+          shared the link can see counts. They never see your amounts, your
+          contact details or your tips.
+        </p>
+        <p>
+          TipMe never stores your IP address for referrals. It is only used as a
+          short-lived counter in memory to slow down abuse, and it is never
+          written to a database.
+        </p>
+        <p>
+          <strong>When device recognition is turned on,</strong> TipMe also
+          keeps a device mark: a one-way code made from a few browser settings,
+          such as screen size and language, so a referral can still be
+          remembered if the cookie is cleared. The raw signals are never stored,
+          only the code. Device marks are deleted after 30 days, and TipMe
+          deletes them every day whether device recognition is on or not. The
+          same code is saved with your sign-in session, and only while device
+          recognition is on. Staff may see a flag when two accounts look like
+          they came from the same browser or device or share a bank account;
+          flags never block anyone. Provisional until D-07 and a legal check.
+        </p>
+      </section>
     </LegalPlaceholder>
   );
 }
