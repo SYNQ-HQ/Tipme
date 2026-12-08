@@ -46,7 +46,9 @@ type RateLimitedRoute =
   | 'giving_apply'
   | 'changelog_ingest'
   | 'username_claims'
-  | 'plan_fees';
+  | 'plan_fees'
+  | 'referrals'
+  | 'referral_marks';
 
 // Looking up a bank account reveals a stranger's name, so one person gets few, on any address.
 const BANK_RESOLVES_PER_USER_PER_DAY = 10;
@@ -62,6 +64,9 @@ const TIP_LIVE_CONNECT_WINDOW_MS = 900_000;
 const BUSINESS_APPLICATIONS_PER_USER_PER_HOUR = 10;
 // Registering a Giving organisation (Task 3), per signed-in person, for the same reason.
 const GIVING_REGISTRATIONS_PER_USER_PER_HOUR = 10;
+// A referral link's device marks per address per day (spec §7): a household or a shop's wifi
+// shares an address, and a script inventing devices to pre-claim a referral stops here.
+const REFERRAL_MARKS_PER_IP_PER_DAY = 20;
 // CI's signed changelog calls, per address per minute: a deploy makes two, a merge one.
 const CHANGELOG_INGEST_PER_MIN = 60;
 
@@ -255,6 +260,14 @@ export class RateLimitGuard implements CanActivate {
       // The public fee rates: the web app reads them for copy (cached a minute), so a real visitor
       // never asks often; a fixed allowance that still stops a script.
       plan_fees: { limit: 120, windowMs: 60_000 },
+      // The five public referral routes, per address. Generous: a link is clicked from shared
+      // wifi and carrier addresses. The counter lives only in Redis; the address is never stored.
+      referrals: { limit: 120, windowMs: 60_000 },
+      // Counted by consumeDeviceMark below, never as a route bucket.
+      referral_marks: {
+        limit: REFERRAL_MARKS_PER_IP_PER_DAY,
+        windowMs: DAY_MS,
+      },
       auth_code: {
         limit: this.config.RATE_LIMIT_AUTH_PER_HOUR,
         windowMs: 3_600_000,
@@ -295,6 +308,23 @@ export class RateLimitGuard implements CanActivate {
           }
         : { limit: LIVE_CONNECTS_PER_USER_PER_MIN, windowMs: 60_000 },
     );
+  }
+
+  /**
+   * One device mark from this address today (spec §7): true while under 20, false past it, so the
+   * caller skips recording the mark and still answers as normal. Redis only; the address is never
+   * stored. Fails open when Redis errors, as count() does.
+   */
+  async consumeDeviceMark(ip: string | undefined): Promise<boolean> {
+    try {
+      return await this.count('referral_marks', rateLimitSubject(ip), {
+        limit: REFERRAL_MARKS_PER_IP_PER_DAY,
+        windowMs: DAY_MS,
+      });
+    } catch (error) {
+      if (error instanceof RateLimitedException) return false;
+      throw error;
+    }
   }
 
   /**

@@ -1,9 +1,14 @@
 import { Module, type Provider } from '@nestjs/common';
+import { CsrfGuard } from '../auth/csrf.guard.js';
+import { RateLimitGuard } from '../checkout/rate-limit.guard.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
-import { referralKeys } from './referral-tokens.js';
-
-export const REFERRAL_KEYS = Symbol('REFERRAL_KEYS');
-export type ReferralKeys = ReturnType<typeof referralKeys>;
+import {
+  REFERRAL_KEYS,
+  referralKeys,
+  type ReferralKeys,
+} from './referral-tokens.js';
+import { ReferralsController } from './referrals.controller.js';
+import { ReferralsEnabledGuard } from './referrals-enabled.guard.js';
 
 const referralKeysProvider: Provider = {
   provide: REFERRAL_KEYS,
@@ -12,9 +17,15 @@ const referralKeysProvider: Provider = {
     referralKeys(config.AUTH_CODE_SECRET),
 };
 
-/** Referral links: the HMAC keys (from AUTH_CODE_SECRET), shared by sign-in and the referral routes. */
+/** Referral links: the HMAC keys (from AUTH_CODE_SECRET), shared by sign-in, and the public referral routes. */
 @Module({
-  providers: [referralKeysProvider],
+  controllers: [ReferralsController],
+  providers: [
+    referralKeysProvider,
+    ReferralsEnabledGuard,
+    CsrfGuard,
+    RateLimitGuard,
+  ],
   exports: [REFERRAL_KEYS],
 })
 export class ReferralsModule {}

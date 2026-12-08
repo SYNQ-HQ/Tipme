@@ -1,0 +1,365 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { get as httpGet } from 'node:http';
+import { after, before, test } from 'node:test';
+import { ensureReferralCode } from '../../packages/database/dist/index.js';
+import { openTestDatabase } from '../../packages/database/dist/test-support.js';
+import {
+  referralKeys,
+  readReferralCookie,
+  signReferralCookie,
+} from '../../apps/api/dist/referrals/referral-tokens.js';
+import {
+  AUTH_CODE_SECRET,
+  WEB,
+  browserHeaders,
+  setSwitch,
+  startStack,
+} from './helpers.mjs';
+
+// Referral links, Task 6: config, the link redirect, visit, pending and check. Cookie stuffing
+// (Review Focus 1) and "first code wins" (Review Focus 3) are checked here.
+
+const keys = referralKeys(AUTH_CODE_SECRET);
+const cookieFor = (code, firstSeenMs = Date.now()) =>
+  `tipme_ref=${signReferralCookie(keys.cookieKey, { code, firstSeenMs })}`;
+const NAVIGATE = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' };
+const SIGNALS = (n = 1) => ({ userAgent: `agent-${n}`, platform: 'test' });
+
+let database;
+let stack;
+before(async () => {
+  database = await openTestDatabase();
+  await database.reset();
+  stack = await startStack({
+    databaseUrl: database.url,
+    apiEnv: { WEB_ORIGIN: WEB },
+  });
+});
+after(async () => {
+  await stack.stop();
+  await database.close();
+});
+
+const setSwitches = async (referrals, deviceMatch) => {
+  await setSwitch(database.pool, 'referrals', referrals);
+  await setSwitch(database.pool, 'referral_device_match', deviceMatch);
+};
+
+async function newCode() {
+  const { rows } = await database.pool.query(
+    `INSERT INTO users (id, email, email_verified_at) VALUES (gen_random_uuid(), $1, now()) RETURNING id`,
+    [`r-${randomUUID()}@referral.example`],
+  );
+  return ensureReferralCode(database.db, rows[0].id);
+}
+
+// node:http, not fetch: fetch writes its own Sec-Fetch-Mode, and a test must control these headers.
+const get = (path, headers = {}, api = stack.api) =>
+  new Promise((resolve, reject) => {
+    const request = httpGet(`${api}${path}`, { headers }, (response) => {
+      let text = '';
+      response.on('data', (chunk) => (text += chunk));
+      response.on('end', () =>
+        resolve({
+          status: response.statusCode,
+          headers: {
+            get: (name) => response.headers[name.toLowerCase()] ?? null,
+            getSetCookie: () => response.headers['set-cookie'] ?? [],
+          },
+          json: async () => JSON.parse(text),
+        }),
+      );
+    });
+    request.on('error', reject);
+  });
+const post = (path, body, cookie, api = stack.api) =>
+  fetch(`${api}${path}`, {
+    method: 'POST',
+    headers: browserHeaders(cookie, { 'sec-fetch-mode': 'cors' }),
+    body: JSON.stringify(body),
+  });
+const refCookie = (response) =>
+  response.headers.getSetCookie().find((c) => c.startsWith('tipme_ref='));
+const codeInCookie = (setCookie) =>
+  readReferralCookie(
+    keys.cookieKey,
+    setCookie.split(';')[0].slice('tipme_ref='.length),
+    Date.now(),
+  );
+const marksFor = async (codeId) =>
+  Number(
+    (
+      await database.pool.query(
+        'SELECT count(*) FROM referral_device_marks WHERE code_id = $1',
+        [codeId],
+      )
+    ).rows[0].count,
+  );
+
+test('config reports deviceMatch from the switch', async () => {
+  await setSwitches(true, false);
+  let response = await get('/v1/referrals/config');
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { data: { deviceMatch: false } });
+  await setSwitches(true, true);
+  response = await get('/v1/referrals/config');
+  assert.deepEqual(await response.json(), { data: { deviceMatch: true } });
+});
+
+test('the link with navigate/document headers sets a signed 30-day cookie and redirects', async () => {
+  await setSwitches(true, false);
+  const link = await newCode();
+  const response = await get(
+    `/v1/referrals/r/${link.code.toLowerCase()}?next=/sign-up`,
+    NAVIGATE,
+  );
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), `${WEB}/sign-up`);
+  const setCookie = refCookie(response);
+  assert.ok(setCookie, 'cookie set');
+  assert.equal(codeInCookie(setCookie).code, link.code);
+  assert.match(setCookie, /; HttpOnly/);
+  assert.match(setCookie, /; SameSite=Lax/);
+  assert.match(setCookie, /; Path=\//);
+  assert.match(setCookie, /; Max-Age=2592000/);
+  // WEB is plain-http localhost, where the existing auth cookies are not Secure either.
+  assert.doesNotMatch(setCookie, /Secure/i);
+});
+
+test('the link with no Sec-Fetch headers (an old browser) sets the cookie', async () => {
+  await setSwitches(true, false);
+  const link = await newCode();
+  const response = await get(`/v1/referrals/r/${link.code}`);
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), `${WEB}/`);
+  assert.ok(refCookie(response));
+});
+
+test('cookie stuffing: an image or fetch load of the link redirects but sets no cookie', async () => {
+  await setSwitches(true, false);
+  const link = await newCode();
+  for (const headers of [
+    { 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'image' },
+    { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'image' },
+    { 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' },
+    { 'sec-fetch-mode': 'navigate' },
+  ]) {
+    const response = await get(`/v1/referrals/r/${link.code}`, headers);
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get('location'), `${WEB}/`);
+    assert.equal(refCookie(response), undefined, JSON.stringify(headers));
+  }
+});
+
+test('an unsafe next redirects to the web root', async () => {
+  await setSwitches(true, false);
+  const link = await newCode();
+  for (const next of ['//evil.example', 'https://evil.example', '/\\evil']) {
+    const response = await get(
+      `/v1/referrals/r/${link.code}?next=${encodeURIComponent(next)}`,
+      NAVIGATE,
+    );
+    assert.equal(response.headers.get('location'), `${WEB}/`);
+  }
+});
+
+test('an unknown code redirects and sets no cookie', async () => {
+  await setSwitches(true, false);
+  const response = await get('/v1/referrals/r/NOSUCHCODE', NAVIGATE);
+  assert.equal(response.status, 302);
+  assert.equal(refCookie(response), undefined);
+});
+
+test('a link with a valid cookie already present never replaces it', async () => {
+  await setSwitches(true, false);
+  const first = await newCode();
+  const second = await newCode();
+  const response = await get(`/v1/referrals/r/${second.code}`, {
+    ...NAVIGATE,
+    cookie: cookieFor(first.code),
+  });
+  assert.equal(response.status, 302);
+  assert.equal(refCookie(response), undefined);
+});
+
+test('visit with the CSRF header sets the cookie; without it, it is refused', async () => {
+  await setSwitches(true, false);
+  const link = await newCode();
+  const response = await post('/v1/referrals/visit', { code: link.code });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { data: { ok: true } });
+  const setCookie = refCookie(response);
+  assert.ok(setCookie);
+  assert.equal(codeInCookie(setCookie).code, link.code);
+  assert.match(setCookie, /; HttpOnly/);
+  assert.match(setCookie, /; Max-Age=2592000/);
+
+  const refused = await fetch(`${stack.api}/v1/referrals/visit`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: WEB },
+    body: JSON.stringify({ code: link.code }),
+  });
+  assert.equal(refused.status, 403);
+  assert.equal(refCookie(refused), undefined);
+});
+
+test('a second visit with another code keeps the first cookie and its time', async () => {
+  await setSwitches(true, true);
+  const first = await newCode();
+  const second = await newCode();
+  const earlier = Date.now() - 5 * 86_400_000;
+  const response = await post(
+    '/v1/referrals/visit',
+    { code: second.code, signals: SIGNALS(7) },
+    cookieFor(first.code, earlier),
+  );
+  assert.equal(response.status, 200);
+  assert.equal(refCookie(response), undefined);
+});
+
+test('after 30 days a new link replaces the old cookie', async () => {
+  await setSwitches(true, false);
+  const first = await newCode();
+  const second = await newCode();
+  const response = await post(
+    '/v1/referrals/visit',
+    { code: second.code },
+    cookieFor(first.code, Date.now() - 31 * 86_400_000),
+  );
+  assert.equal(codeInCookie(refCookie(response)).code, second.code);
+});
+
+test('visit with an unknown or switched-off code answers ok and records nothing', async () => {
+  await setSwitches(true, true);
+  const off = await newCode();
+  await database.pool.query(
+    'UPDATE referral_codes SET switched_off_at = now() WHERE id = $1',
+    [off.id],
+  );
+  for (const code of ['NOSUCHCODE', off.code]) {
+    const response = await post('/v1/referrals/visit', {
+      code,
+      signals: SIGNALS(8),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { data: { ok: true } });
+    assert.equal(refCookie(response), undefined);
+  }
+  assert.equal(await marksFor(off.id), 0);
+});
+
+test('visit records a device mark only with the device switch on and signals sent', async () => {
+  const link = await newCode();
+  await setSwitches(true, false);
+  await post('/v1/referrals/visit', { code: link.code, signals: SIGNALS(2) });
+  assert.equal(await marksFor(link.id), 0, 'device switch off');
+  await setSwitches(true, true);
+  await post('/v1/referrals/visit', { code: link.code });
+  assert.equal(await marksFor(link.id), 0, 'no signals');
+  await post('/v1/referrals/visit', { code: link.code, signals: SIGNALS(2) });
+  assert.equal(await marksFor(link.id), 1);
+});
+
+test('pending returns the cookie code, or null', async () => {
+  await setSwitches(true, false);
+  const link = await newCode();
+  let response = await post('/v1/referrals/pending', {}, cookieFor(link.code));
+  assert.deepEqual(await response.json(), { data: { code: link.code } });
+  response = await post('/v1/referrals/pending', {});
+  assert.deepEqual(await response.json(), { data: { code: null } });
+  response = await post('/v1/referrals/pending', {}, 'tipme_ref=junk.AAAA');
+  assert.deepEqual(await response.json(), { data: { code: null } });
+});
+
+test('pending finds the code by device mark when device matching is on', async () => {
+  await setSwitches(true, true);
+  const link = await newCode();
+  await post('/v1/referrals/visit', { code: link.code, signals: SIGNALS(3) });
+  const response = await post('/v1/referrals/pending', {
+    signals: SIGNALS(3),
+  });
+  assert.deepEqual(await response.json(), { data: { code: link.code } });
+});
+
+test('check is true for a live code and false for a switched-off or unknown one', async () => {
+  await setSwitches(true, false);
+  const live = await newCode();
+  const off = await newCode();
+  await database.pool.query(
+    'UPDATE referral_codes SET switched_off_at = now() WHERE id = $1',
+    [off.id],
+  );
+  for (const [code, valid] of [
+    [live.code, true],
+    [live.code.toLowerCase(), true],
+    [off.code, false],
+    ['NOSUCHCODE', false],
+  ]) {
+    const response = await post('/v1/referrals/check', { code });
+    assert.deepEqual(await response.json(), { data: { valid } }, code);
+  }
+});
+
+test('with the referrals switch off every route is 404 except the redirect, which sets no cookie', async () => {
+  await setSwitches(false, false);
+  const link = await newCode();
+  assert.equal((await get('/v1/referrals/config')).status, 404);
+  for (const [path, body] of [
+    ['/v1/referrals/visit', { code: link.code }],
+    ['/v1/referrals/pending', {}],
+    ['/v1/referrals/check', { code: link.code }],
+  ])
+    assert.equal((await post(path, body)).status, 404, path);
+  const response = await get(
+    `/v1/referrals/r/${link.code}?next=/pricing`,
+    NAVIGATE,
+  );
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), `${WEB}/pricing`);
+  assert.equal(refCookie(response), undefined);
+});
+
+test('the 21st device mark from one address in a day is not recorded', async () => {
+  const limited = await startStack({
+    databaseUrl: database.url,
+    apiEnv: { WEB_ORIGIN: WEB },
+  });
+  try {
+    await setSwitches(true, true);
+    const link = await newCode();
+    for (let n = 1; n <= 21; n++) {
+      const response = await post(
+        '/v1/referrals/visit',
+        { code: link.code, signals: SIGNALS(100 + n) },
+        undefined,
+        limited.api,
+      );
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { data: { ok: true } });
+    }
+    assert.equal(await marksFor(link.id), 20);
+  } finally {
+    await limited.stop();
+  }
+});
+
+test('the cookie is Secure when the web app is on https', async () => {
+  const secure = await startStack({
+    databaseUrl: database.url,
+    apiEnv: { WEB_ORIGIN: 'https://tipme.example' },
+  });
+  try {
+    await setSwitches(true, false);
+    const link = await newCode();
+    const response = await get(
+      `/v1/referrals/r/${link.code}`,
+      NAVIGATE,
+      secure.api,
+    );
+    assert.equal(response.headers.get('location'), 'https://tipme.example/');
+    assert.match(refCookie(response), /; Secure/);
+  } finally {
+    await secure.stop();
+  }
+});

@@ -48,12 +48,10 @@ import { DatabaseProvider } from '../infra/database.js';
 import { LIVE_PUBLISHER, type PublishLive } from '../live/live-publisher.js';
 import { sessionsChanged } from '@tipme/contracts';
 import {
-  REFERRAL_KEYS,
-  type ReferralKeys,
-} from '../referrals/referrals.module.js';
-import {
   deviceHashOf,
   readReferralCookie,
+  REFERRAL_KEYS,
+  type ReferralKeys,
 } from '../referrals/referral-tokens.js';
 import {
   clearSessionCookie,

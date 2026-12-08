@@ -6,6 +6,10 @@ import {
 } from 'node:crypto';
 import type { DeviceSignals } from '@tipme/contracts';
 
+/** Injection token for the derived keys (kept here so controllers and the module do not import each other). */
+export const REFERRAL_KEYS = Symbol('REFERRAL_KEYS');
+export type ReferralKeys = ReturnType<typeof referralKeys>;
+
 /** A referral cookie, and so a first-seen time, is trusted for this long (spec §5). */
 export const REFERRAL_COOKIE_MS = 30 * 86_400_000;
 /** A cookie dated further ahead than this was not written by us. */

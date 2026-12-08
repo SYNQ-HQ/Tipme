@@ -81,6 +81,12 @@ const PUBLIC_REVIEWED = [
   'GET /v1/profiles/{handle}/campaigns/{slug}',
   'POST /v1/profiles/{handle}/report',
   'GET /v1/qr-art/previews/{file}',
+  // Referral links (Task 6): the link redirect and its web helpers; all rate-limited, 404 while off.
+  'GET /v1/referrals/config',
+  'GET /v1/referrals/r/{code}',
+  'POST /v1/referrals/check',
+  'POST /v1/referrals/pending',
+  'POST /v1/referrals/visit',
   'POST /v1/tip-intents',
   'POST /v1/tip-quotes',
   'POST /v1/vitals',
