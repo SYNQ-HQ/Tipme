@@ -85,3 +85,50 @@ test("a supporter's recognition key is removed wherever it appears", () => {
   assert.deepEqual(event.extra, { body: { quoteId: 'q' } });
   assert.deepEqual(event.breadcrumbs[0].data, { url: '/v1/tip-intents' });
 });
+
+test('a referral link never carries its code to Sentry: the /r/<code> segment is replaced', () => {
+  const event = scrubEvent({
+    type: 'transaction',
+    transaction: '/r/ABC2345',
+    request: { url: 'https://usetipme.xyz/r/ABC2345?next=/pro' },
+    contexts: {
+      trace: {
+        description: 'pageload /r/ABC2345',
+        data: { 'url.full': 'https://usetipme.xyz/r/ABC2345?next=/pro' },
+      },
+    },
+    spans: [
+      {
+        description:
+          'navigation https://api.usetipme.xyz/v1/referrals/r/ABC2345?next=%2Fpro',
+        data: { 'http.url': '/r/abc2345' },
+      },
+    ],
+    breadcrumbs: [
+      {
+        category: 'navigation',
+        data: {
+          from: '/r/ABC2345?next=/pro',
+          to: 'https://api.usetipme.xyz/v1/referrals/r/ABC2345?next=%2Fpro',
+        },
+      },
+    ],
+  });
+  assert.equal(event.request.url, 'https://usetipme.xyz/r/[code]');
+  assert.equal(event.transaction, '/r/[code]');
+  assert.deepEqual(event.breadcrumbs[0].data, {
+    from: '/r/[code]',
+    to: 'https://api.usetipme.xyz/v1/referrals/r/[code]',
+  });
+  assert.doesNotMatch(JSON.stringify(event), /ABC2345|abc2345/);
+  // Other paths keep their words: only the code segment goes.
+  assert.equal(
+    scrubEvent({ transaction: '/r/[code]' }).transaction,
+    '/r/[code]',
+  );
+  assert.equal(
+    scrubEvent({ request: { url: 'https://usetipme.xyz/ref/abc' } }).request
+      .url,
+    'https://usetipme.xyz/ref/abc',
+  );
+});
