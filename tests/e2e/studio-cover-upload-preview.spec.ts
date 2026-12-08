@@ -252,6 +252,8 @@ test('keyboard: the preview’s cover input is reachable by Tab and shows its fo
 test('"Show me" on the cover-photo notice opens the chooser within the press', async ({
   page,
 }, testInfo) => {
+  // Touch only (no CI project has touch): kept for the real-iPhone tap check before page_studio is on in prod.
+  test.skip(!touchOf(testInfo), 'touch-only: see the real-iPhone check');
   const who = await signUpRecipient(page, testInfo, { live: false });
   await sql(
     `UPDATE profiles SET staff_pro = true, plan = 'pro' WHERE handle_lower = $1`,
@@ -277,6 +279,8 @@ test('"Show me" on the cover-photo notice opens the chooser within the press', a
 test('the Style tab’s own Upload button opens the chooser', async ({
   page,
 }, testInfo) => {
+  // Touch only (no CI project has touch): kept for the real-iPhone tap check before page_studio is on in prod.
+  test.skip(!touchOf(testInfo), 'touch-only: see the real-iPhone check');
   const who = await signUpRecipient(page, testInfo, { live: false });
   await sql(
     `UPDATE profiles SET staff_pro = true, plan = 'pro' WHERE handle_lower = $1`,

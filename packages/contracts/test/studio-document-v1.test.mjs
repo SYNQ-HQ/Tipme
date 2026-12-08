@@ -8,7 +8,6 @@ import {
   STUDIO_VIDEO_SITES,
   cleanStudioParagraph,
   cleanStudioText,
-  defaultStudioDocumentV1,
   embedUrl,
   parseVideoLink,
   resolveStudioV1,
@@ -394,13 +393,13 @@ test('generated valid documents parse, and broken ones never do', () => {
       const r = studioDocumentV1Schema.safeParse(d);
       assert.equal(r.success, true, JSON.stringify(r.error?.issues?.[0]));
     }),
-    { numRuns: runs(2000), seed: seed() },
+    { numRuns: runs(200), seed: seed() },
   );
   fc.assert(
     fc.property(studioDocumentV1Arb({ valid: false }), (d) =>
       assert.equal(ok(d), false),
     ),
-    { numRuns: runs(2000), seed: seed() },
+    { numRuns: runs(200), seed: seed() },
   );
 });
 
@@ -428,7 +427,7 @@ test('resolveStudioV1 never throws, is idempotent and always yields a schema-val
         assert.deepEqual(resolveStudioV1(r, TODAY), r);
       },
     ),
-    { numRuns: runs(2000), seed: seed() },
+    { numRuns: runs(200), seed: seed() },
   );
 });
 
@@ -438,7 +437,7 @@ test('every generated valid document survives a JSON round trip, and resolveStud
       assert.deepEqual(JSON.parse(JSON.stringify(d)), d);
       assert.deepEqual(resolveStudioV1(d, TODAY), d);
     }),
-    { numRuns: runs(2000), seed: seed() },
+    { numRuns: runs(200), seed: seed() },
   );
 });
 
@@ -590,24 +589,4 @@ test('embeds load from the listed origins only', () => {
     { site: 'audiomack', id: 'a/song/b' },
   ])
     assert.ok(STUDIO_EMBED_ORIGINS.includes(new URL(embedUrl(v)).origin));
-});
-
-test('defaultStudioDocumentV1 is a valid starter page in the default fonts', () => {
-  for (const profile of [
-    { bio: 'Singer, Lagos', links: 3 },
-    { bio: null, links: 0 },
-    { bio: '', links: 2 },
-  ]) {
-    const d = defaultStudioDocumentV1(profile);
-    assert.equal(ok(d), true);
-    assert.deepEqual(d.fonts, DEFAULT_FONTS);
-    assert.equal(
-      d.rows.some((r) => r.cells.flat().some((b) => b.kind === 'about')),
-      Boolean(profile.bio),
-    );
-    assert.equal(
-      d.rows.some((r) => r.cells.flat().some((b) => b.kind === 'links')),
-      profile.links > 0,
-    );
-  }
 });

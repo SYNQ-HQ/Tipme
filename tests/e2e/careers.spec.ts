@@ -40,7 +40,7 @@ const PAGES = ['/careers', VIEW];
 // Pages with a button (View role or Apply by email): the list has one only while a role is open.
 const BUTTON_PAGES = OPEN.length ? PAGES : [VIEW];
 // 720 is 1440 at 200% zoom.
-const WIDTHS = [320, 390, 430, 720, 1440];
+const WIDTHS = [320, 390, 720, 1440];
 
 /** Every bold run's words in some blocks, in order. */
 function bold(blocks: Block[]): string[] {

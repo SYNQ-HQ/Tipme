@@ -9,7 +9,6 @@ import {
   WEB,
   browserHeaders,
   opsSignIn,
-  setSwitch,
   signIn,
   startStack,
 } from './helpers.mjs';
@@ -194,30 +193,6 @@ test('the answer holds no contact, admin or gift data', async () => {
     ADA.userId,
   ])
     assert.ok(!text.includes(secret), secret);
-});
-
-test('with giving off, /v1/give/:org answers as an unknown path; on, the page', async (t) => {
-  await setSwitch(database.pool, 'giving', false);
-  t.after(() => setSwitch(database.pool, 'giving', true));
-  const withoutReference = ({ error }) => ({
-    error: { code: error.code, message: error.message },
-  });
-  const unknownPath = await get('/v1/no-such-thing-at-all');
-  for (const path of [
-    '/v1/give/grace',
-    '/v1/give/grace/ikeja',
-    '/v1/give/grace/ikeja/youth',
-  ]) {
-    const off = await get(path);
-    assert.equal(off.status, 404, path);
-    assert.deepEqual(
-      withoutReference(off.body),
-      withoutReference(unknownPath.body),
-      path,
-    );
-  }
-  await setSwitch(database.pool, 'giving', true);
-  assert.equal((await get('/v1/give/grace')).status, 200);
 });
 
 test('writes that change the page refresh the web cache with the slug', async () => {

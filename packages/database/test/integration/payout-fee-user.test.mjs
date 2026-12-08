@@ -233,6 +233,15 @@ test('a small balance (₦50) cannot be withdrawn: nothing would be left after t
   const provider = partner();
   await s.withdraw(provider, 945_000n);
   assert.equal(await s.available(), 5_000n);
+  assert.equal(
+    (
+      await withdrawalQuote(s.database.db, {
+        profileId: TOBI.id,
+        providers: { active: provider, withdrawOnly: [] },
+      })
+    ).withdrawableMinor,
+    5_000n,
+  );
   // Part of it is still under the ₦2,000 minimum (the minimum tip).
   assert.equal(
     await s.codeOf(s.withdraw(provider, 4_000n)),
@@ -336,7 +345,10 @@ test('an unused top-up TipMe already sent pays the next withdrawal’s fee, once
   );
   const first = await s.withdraw(provider, 500_000n);
   const second = await s.withdraw(provider, 200_000n);
-  assert.equal((await s.payout(first.payoutId)).fee_payer, 'tipme');
+  const covered = await s.payout(first.payoutId);
+  assert.equal(covered.fee_payer, 'tipme');
+  assert.equal(covered.user_fee_minor, '0');
+  assert.equal(covered.amount_minor, '500000');
   assert.equal((await s.payout(second.payoutId)).fee_payer, 'user');
   await startPayout(s.database.db, { payoutId: first.payoutId, provider });
   // The leftover top-up pays the first: nothing new leaves the reserve for it.

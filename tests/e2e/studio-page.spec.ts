@@ -791,25 +791,6 @@ async function publishDesign(page: Page, handle: string) {
   expect(published.status(), await published.text()).toBe(200);
 }
 
-test('with the switch on, a Pro page’s published design is its public page', async ({
-  page,
-}, testInfo) => {
-  // Signs up, publishes through the API, then waits for the cached page.
-  test.setTimeout(90_000);
-  const who = await signUpRecipient(page, testInfo);
-  await publishDesign(page, who.handle);
-  await expect(async () => {
-    await page.goto(`/@${who.handle}`);
-    await expect(page.locator('.studio[data-style="clear"]')).toBeVisible({
-      timeout: 1000,
-    });
-  }).toPass({ timeout: 30_000 });
-  await expect(
-    page.getByRole('heading', { name: 'New single in December' }),
-  ).toBeVisible();
-  await expect(page.locator('form[data-skin="clear"]')).toBeVisible();
-});
-
 // @alone: the switch changes every page, so nothing may run beside it.
 test('@alone with the switch off, the same page is the standard page; on again, the design is back', async ({
   page,

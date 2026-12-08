@@ -22,8 +22,8 @@ test('unknown routes return the error envelope with a matching reference header'
   assert.equal(response.headers.get('x-request-id'), body.error.reference);
 });
 
-test('oversized bodies return PAYLOAD_TOO_LARGE', async (t) => {
-  const { origin } = await startApp(t);
+test('oversized bodies return PAYLOAD_TOO_LARGE, and slow requests are bounded', async (t) => {
+  const { app, origin } = await startApp(t);
   const response = await fetch(`${origin}/health`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -31,6 +31,7 @@ test('oversized bodies return PAYLOAD_TOO_LARGE', async (t) => {
   });
   assert.equal(response.status, 413);
   assert.equal((await response.json()).error.code, 'PAYLOAD_TOO_LARGE');
+  assert.equal(app.getHttpServer().requestTimeout, 10000);
 });
 
 test('malformed JSON is a validation failure that never echoes the body', async (t) => {

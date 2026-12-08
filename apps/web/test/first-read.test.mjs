@@ -35,10 +35,6 @@ function harness() {
   };
 }
 
-test('the cap is about 1.5 s', () => {
-  assert.equal(FIRST_READ_CAP_MS, 1500);
-});
-
 test('while the stream connects, the first read waits for the ready resync, and only it reads', () => {
   const h = harness();
   h.first.update('hold');

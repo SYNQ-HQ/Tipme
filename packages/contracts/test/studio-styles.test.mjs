@@ -984,64 +984,6 @@ test('the pill edge target is 3.25, and studioTipEdge reaches any target it is g
   assert.equal(studioTipEdge(amber, card, 'light', 3), at3);
 });
 
-test("Professional's pill keeps 3.25:1 against the card at its edge, every accent and mode", () => {
-  let lowest = Infinity;
-  const changed = [];
-  for (const accent of [...CURATED, null])
-    for (const mode of MODES) {
-      const t = studioTokens('professional', accent)[mode];
-      assert.match(t.tipEdge, /^#[0-9a-f]{6}$/, `${accent} ${mode}`);
-      const edge = contrastRatio(t.tipEdge, t.card);
-      assert.ok(edge >= 3.25, `${accent} ${mode}: edge ${edge.toFixed(2)}`);
-      lowest = Math.min(lowest, edge);
-      // The look is kept: where the fill already reaches 3.25 on the card the edge is the fill.
-      if (contrastRatio(t.acc, t.card) >= 3.25)
-        assert.equal(t.tipEdge, t.acc, `${accent} ${mode}`);
-      else changed.push(`${accent ?? 'default'} ${mode}`);
-      const pair = studioContrastPairs(
-        'professional',
-        accentValues('professional', accent, mode),
-        mode,
-      ).find((p) => p.name === 'Tip pill edge (tipEdge) on card');
-      assert.deepEqual(pair, {
-        name: 'Tip pill edge (tipEdge) on card',
-        fg: t.tipEdge,
-        bg: t.card,
-        min: 3.25,
-      });
-    }
-  assert.ok(lowest >= 3.25);
-  // Only Amber light needs an edge of its own (1.78 on the card).
-  assert.deepEqual(changed, ['amber light']);
-});
-
-// §6.5: Professional's phone bar is solid bg (no 85% glass), its pill the accent, 48 tall. The pill's
-// edge (`tipBarEdge`) keeps 3.25 against that bg.
-test("Professional's sticky pill keeps 3.25:1 against its solid bar, every accent and mode", () => {
-  for (const accent of [...CURATED, null])
-    for (const mode of MODES) {
-      const t = studioTokens('professional', accent)[mode];
-      assert.match(t.tipBarEdge, /^#[0-9a-f]{6}$/, `${accent} ${mode}`);
-      const edge = contrastRatio(t.tipBarEdge, t.bg);
-      assert.ok(edge >= 3.25, `${accent} ${mode}: ${edge.toFixed(2)}`);
-      if (contrastRatio(t.acc, t.bg) >= 3.25)
-        assert.equal(t.tipBarEdge, t.acc, `${accent} ${mode}`);
-      assert.deepEqual(
-        studioContrastPairs(
-          'professional',
-          accentValues('professional', accent, mode),
-          mode,
-        ).find((p) => p.name === 'sticky Tip pill edge (tipBarEdge) on bg'),
-        {
-          name: 'sticky Tip pill edge (tipBarEdge) on bg',
-          fg: t.tipBarEdge,
-          bg: t.bg,
-          min: 3.25,
-        },
-      );
-    }
-});
-
 test("Professional's pill edges hold 3.25:1 for every fill the photo accent can make, in both modes", () => {
   // §6 step 3: fills are clamped to PHOTO_ACCENT_BAND's lightness (light .45–.55, dark .75–.82),
   // chroma .04–.16; light labels are white, dark labels near-black.

@@ -50,9 +50,12 @@ test('the price is never in the page’s code: it comes from the server', async 
     readFileSync(file, 'utf8').includes('Pro is coming soon to buy.'),
   );
   expect(offer.length).toBeGreaterThan(0);
+  // The price is ₦5,000 a month (12 Nov 2026, admin-settable), never typed into the page's code. Only the
+  // offer's own chunks are read: elsewhere 500000 is the ₦5,000 tip preset (checked on a build: the two
+  // offer chunks hold neither form of the price, so a match here is a hard-coded price).
   for (const file of offer) {
     const text = readFileSync(file, 'utf8');
-    expect(text, file).not.toContain('2,500');
-    expect(text, file).not.toContain('250000');
+    for (const price of ['5,000', '500000', '2,500', '250000'])
+      expect(text, `${file}: ${price}`).not.toContain(price);
   }
 });

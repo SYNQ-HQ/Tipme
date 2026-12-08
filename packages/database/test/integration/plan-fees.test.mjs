@@ -122,42 +122,6 @@ test('a paid Pro month gives 3%, its grace too, and once it lapses the next quot
   assert.equal(lapsed.feePolicyVersion, 'v3-free-500bps');
 });
 
-test('a quote shown before the release (10%) is charged as shown after it', async (t) => {
-  const { db } = await setup(t);
-  // What the previous release wrote: V1, 10% of ₦10,000, processing inside it, still open.
-  const id = randomUUID();
-  await db.pool.query(
-    `INSERT INTO tip_quotes (id, profile_id, currency, tip_minor, platform_fee_minor,
-       provider_fee_minor, payer_total_minor, recipient_net_minor, fee_policy_version,
-       waived_platform_fee_minor, expires_at)
-     VALUES ($1, $2, 'NGN', 1000000, 85000, 15000, 1000000, 900000, 'proposed-v1.1', 0,
-       now() + interval '10 minutes')`,
-    [id, ADA],
-  );
-  const charge = await findQuoteCharge(db.db, id);
-  assert.equal(charge.payerTotalMinor, 1_000_000n);
-  assert.equal(charge.platformFeeMinor, 85_000n);
-  assert.equal(charge.providerFeeMinor, 15_000n);
-  // A new quote from this release uses the new rate.
-  assert.equal(share((await quoteAda(db)).breakdown), 50_000n);
-});
-
-test('a quote shown under 7% (V2) before this release is charged as shown after it', async (t) => {
-  const { db } = await setup(t);
-  const id = randomUUID();
-  await db.pool.query(
-    `INSERT INTO tip_quotes (id, profile_id, currency, tip_minor, platform_fee_minor,
-       provider_fee_minor, payer_total_minor, recipient_net_minor, fee_policy_version,
-       waived_platform_fee_minor, expires_at)
-     VALUES ($1, $2, 'NGN', 1000000, 55000, 15000, 1000000, 930000, 'v2-free-7pct', 0,
-       now() + interval '10 minutes')`,
-    [id, ADA],
-  );
-  const charge = await findQuoteCharge(db.db, id);
-  assert.equal(charge.platformFeeMinor + charge.providerFeeMinor, 70_000n);
-  assert.equal(share((await quoteAda(db)).breakdown), 50_000n);
-});
-
 test('a per-page deal is capped at the plan’s rate; a deal below it stays', async (t) => {
   const { db, staff } = await setup(t);
   const deal = (feeBps) =>

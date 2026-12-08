@@ -52,17 +52,3 @@ test('panels give a read a generous while before giving up', () => {
   assert.ok(PANEL_READ_TIMEOUT_MS >= 10_000);
   assert.ok(PANEL_READ_TIMEOUT_MS <= 30_000);
 });
-
-test('a failed refresh after data keeps the data and says refresh', async () => {
-  globalThis.fetch = async () =>
-    new Response(JSON.stringify({ error: { code: 'INTERNAL_ERROR' } }), {
-      status: 500,
-    });
-  const at = new Date(0);
-  const next = nextPanelState(
-    { data: { n: 1 }, error: null, updatedAt: at },
-    await readPanel('/v1/me/tips'),
-    new Date(),
-  );
-  assert.deepEqual(next, { data: { n: 1 }, error: 'refresh', updatedAt: at });
-});

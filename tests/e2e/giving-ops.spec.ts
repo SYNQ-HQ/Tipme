@@ -304,61 +304,68 @@ for (const viewport of [PHONE, DESKTOP]) {
       ).toBeVisible();
     });
 
-    test('the queue is oldest sent first and pages through the rest', async ({
-      page,
-    }, testInfo) => {
-      // The queue is shared, so this answers it in the server's shape: 100 rows (a full page),
-      // then the rest after the last row's id. The integration test proves the real ordering.
-      const row = (n: number, name = `Queued Chapel ${n}`) => ({
-        organisationId: randomUUID(),
-        verificationId: randomUUID(),
-        slug: `queued-${n}`,
-        name,
-        type: 'church',
-        state: 'submitted',
-        submittedAt: new Date(Date.UTC(2026, 9, 1, 0, n)).toISOString(),
-        contactEmailMasked: 'o•••@example.com',
-        documents: 0,
-      });
-      const first = Array.from({ length: 100 }, (_, i) =>
-        row(i, i === 0 ? 'Oldest Waiting Chapel' : undefined),
-      );
-      const rest = [row(100), row(101, 'Newest Waiting Chapel')];
-      const asked: string[] = [];
-      await page.route('**/v1/ops/giving/verifications**', (route: Route) => {
-        const url = new URL(route.request().url());
-        asked.push(url.search);
-        const cursor = url.searchParams.get('cursor');
-        return route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            data:
-              cursor === first[99]!.verificationId ? rest : cursor ? [] : first,
-          }),
+    // Phone only: the data is fully faked and nothing depends on the width.
+    if (viewport === PHONE) {
+      test('the queue is oldest sent first and pages through the rest', async ({
+        page,
+      }, testInfo) => {
+        // The queue is shared, so this answers it in the server's shape: 100 rows (a full page),
+        // then the rest after the last row's id. The integration test proves the real ordering.
+        const row = (n: number, name = `Queued Chapel ${n}`) => ({
+          organisationId: randomUUID(),
+          verificationId: randomUUID(),
+          slug: `queued-${n}`,
+          name,
+          type: 'church',
+          state: 'submitted',
+          submittedAt: new Date(Date.UTC(2026, 9, 1, 0, n)).toISOString(),
+          contactEmailMasked: 'o•••@example.com',
+          documents: 0,
         });
+        const first = Array.from({ length: 100 }, (_, i) =>
+          row(i, i === 0 ? 'Oldest Waiting Chapel' : undefined),
+        );
+        const rest = [row(100), row(101, 'Newest Waiting Chapel')];
+        const asked: string[] = [];
+        await page.route('**/v1/ops/giving/verifications**', (route: Route) => {
+          const url = new URL(route.request().url());
+          asked.push(url.search);
+          const cursor = url.searchParams.get('cursor');
+          return route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              data:
+                cursor === first[99]!.verificationId
+                  ? rest
+                  : cursor
+                    ? []
+                    : first,
+            }),
+          });
+        });
+        await enrolOwner(page, testInfo);
+        await page.goto('/ops/giving/verifications');
+        const list = page
+          .getByRole('main')
+          .getByTestId('ops-giving-verifications')
+          .getByRole('listitem');
+        await expect(list.first()).toContainText('Oldest Waiting Chapel');
+        await expect(list).toHaveCount(100);
+        await expect(
+          page.getByRole('main').getByText('Newest Waiting Chapel'),
+        ).toHaveCount(0);
+        await page.getByRole('button', { name: 'Show more' }).click();
+        await expect(list).toHaveCount(102);
+        await expect(list.last()).toContainText('Newest Waiting Chapel');
+        // A short page is the end.
+        await expect(
+          page.getByRole('button', { name: 'Show more' }),
+        ).toHaveCount(0);
+        expect(asked[0]).toContain('state=submitted');
+        expect(asked.at(-1)).toContain(`cursor=${first[99]!.verificationId}`);
       });
-      await enrolOwner(page, testInfo);
-      await page.goto('/ops/giving/verifications');
-      const list = page
-        .getByRole('main')
-        .getByTestId('ops-giving-verifications')
-        .getByRole('listitem');
-      await expect(list.first()).toContainText('Oldest Waiting Chapel');
-      await expect(list).toHaveCount(100);
-      await expect(
-        page.getByRole('main').getByText('Newest Waiting Chapel'),
-      ).toHaveCount(0);
-      await page.getByRole('button', { name: 'Show more' }).click();
-      await expect(list).toHaveCount(102);
-      await expect(list.last()).toContainText('Newest Waiting Chapel');
-      // A short page is the end.
-      await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(
-        0,
-      );
-      expect(asked[0]).toContain('state=submitted');
-      expect(asked.at(-1)).toContain(`cursor=${first[99]!.verificationId}`);
-    });
+    }
 
     test('staff look a gift up by its reference, masked, and read the settings', async ({
       page,

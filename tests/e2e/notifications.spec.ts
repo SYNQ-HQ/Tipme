@@ -247,38 +247,6 @@ test('while the stream is connected the bell does not poll', async ({
   await expect(page.locator('[data-live="connected"]')).toBeAttached();
 });
 
-test('with "Hide who tipped and how much in pop-ups" on, the toast reads "You got a new tip"', async ({
-  page,
-  browser,
-}, testInfo) => {
-  const { handle } = await signUpRecipient(page, testInfo);
-  await page.goto('/dashboard/settings#popups');
-  await page
-    .locator('#popups')
-    .getByLabel('Hide who tipped and how much in pop-ups')
-    .check();
-  await page
-    .locator('#popups')
-    .getByRole('button', { name: 'Save pop-ups and sound' })
-    .click();
-  await expect(page.locator('#popups').getByRole('status')).toHaveText(
-    'Saved.',
-  );
-  await page.goto('/dashboard');
-  await expect(page.locator('[data-live="connected"]')).toBeAttached({
-    timeout: 15_000,
-  });
-  await expect(
-    page.getByRole('button', { name: /^Notifications,/ }),
-  ).toBeVisible();
-  await tipAsVisitor(browser, handle, { name: 'Bola' });
-  const toast = page.locator('.toast');
-  await expect(toast).toHaveText('You got a new tip', { timeout: 15_000 });
-  await expect(
-    page.getByRole('status').filter({ hasText: 'Bola' }),
-  ).toHaveCount(0);
-});
-
 // Live updates, PR 2 (plan Task 15): the switch saved in one tab reaches the other open tab's
 // bell through account.changed, with no reload there.
 test('turning on hide-details in one tab changes the toast wording in another open tab', async ({

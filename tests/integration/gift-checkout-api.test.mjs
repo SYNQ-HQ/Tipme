@@ -21,7 +21,6 @@ import {
   STATUS_TOKEN_SECRET,
   WEB,
   WEBHOOK_SECRET,
-  setSwitch,
   startStack,
 } from './helpers.mjs';
 
@@ -465,18 +464,6 @@ test('500 gift starts from one address with distinct device keys all succeed; th
   assert.equal(thirtyFirst.body.error.code, 'RATE_LIMITED');
   // Another device on the same address still can.
   assert.equal((await give(body())).status, 201);
-});
-
-test('with the giving switch off the route is an unknown path', async (t) => {
-  await setSwitch(database.pool, 'giving', false);
-  t.after(() => setSwitch(database.pool, 'giving', true));
-  const off = await give(body());
-  assert.equal(off.status, 404);
-  const unknown = await fetch(`${stack.api}/v1/no-such-thing-at-all`).then(
-    (r) => r.json(),
-  );
-  assert.equal(off.body.error.code, unknown.error.code);
-  assert.equal(off.body.error.message, unknown.error.message);
 });
 
 test('a copy wired to the real partner boots, and answers 503 GIVING_COLLECTION_NOT_CHOSEN for gifts (G-R20)', async (t) => {

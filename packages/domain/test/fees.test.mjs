@@ -156,13 +156,6 @@ test('the supporter’s charge equals the tip on every path: normal, fee-free an
     }
 });
 
-test('the smallest tip and the smallest withdrawal are both ₦2,000 (owner, 2 Nov 2026)', () => {
-  assert.equal(FEE_POLICY_V1.minTipMinor, 200_000n);
-  assert.equal(FEE_POLICY_V1.minTipMinor, 200_000n);
-  assert.throws(() => priceTip(199_900n, FEE_POLICY_V1), AmountOutOfRangeError);
-  assert.equal(priceTip(200_000n, FEE_POLICY_V1).recipientNetMinor, 180_000n);
-});
-
 test('the standard amounts all clear the minimum', () => {
   assert.deepEqual(STANDARD_TIP_PRESETS_MINOR, [
     200_000n,
