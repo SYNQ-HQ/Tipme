@@ -25,8 +25,10 @@ A wrong plan must fail loudly, never leave tests unrun on a green run.
 - **P1, before anything runs:** the plan holds every test (e2e) or every integration file exactly once.
   Otherwise the shard fails with `time-shard: plan holds k of T tests` or `integration plan: the union
 …`.
-- **P2, after the shard runs:** every planned test or file reported a result, and nothing else did.
-  Each shard writes a ledger (`e2e-ledger/`, `integration-ledger/`) of what it planned and ran.
+- **P2, after the shard runs:** every planned test ended, or every assigned integration file reported a
+  test of its own, and nothing else did. Each shard writes a ledger (`e2e-ledger/`, `integration-ledger/`)
+  of what it planned and ran. Node's own pass for a file that reported no test (it has none, or its
+  process exited part-way; the ledger marks it `"real": false`) does not count, so such a file fails P2.
 - **P3, burn-in:** with `--repeat-each=5`, every planned test has all five repeats in this job.
 - **The reporter ran:** a sharded e2e stage with no ledger fails with "the shard reporter did not run".
   A `--reporter` flag replaces the config's reporters and would bring back Playwright's own split, so
@@ -82,10 +84,26 @@ signed-in GitHub user can download them.
 by more than half a minute, in at least 3 of 10 green runs, split it: `--alone --shard=a/2` already works
 (the burn-in uses it), but a second job needs a 21st runner under the 20-job limit.
 
+## The burn-in tail
+
+The burn-in should end within about a minute of the suite. In its only sample so far, #395's proof run
+(48050334233), it ended 3.9 minutes after the last suite job: its second entry waited 5.3 minutes for a
+runner under the 20-job limit, and each suite entry carried about 960 test-seconds, because the cap of 4
+entries bound before the 600 test-second budget did. Over the first 10 pull request runs with a burn-in,
+note how long after the last suite job the last burn-in entry ends. If it is more than a minute in 3 or
+more of them, tune `SUITE_BUDGET` or `NORMAL_ENTRIES` in `scripts/ci-burn-in.mjs`.
+
 ## Rolling back
 
 - **Even-weight split, all checks kept:** commit `{ "files": {} }` as `scripts/timings/e2e.json` and
   `scripts/timings/integration.json`. Every test or file then weighs the same.
 - **Burn-in only:** revert `scripts/ci-burn-in.mjs`, its test and its `ci.yml` hunk.
-- **Everything:** revert the pull request that added this page. The twelve count-split e2e shards,
-  `--test-shard` integration shards and two-files-per-shard burn-in come back together.
+- **Everything:** revert, newest first, every pull request that built this: the later fixes to these
+  files, then #395 (burn-in planning, this page), then #391 (the time-dealt shards, ledgers and timings).
+  This lists their merges:
+  `git log --oneline --first-parent dev -- scripts/shard-plan.mjs scripts/ci-ledger-node.mjs docs/runbooks/ci-shard-timings.md`.
+  The twelve count-split e2e shards, `--test-shard` integration shards and two-files-per-shard burn-in
+  then come back together.
+- **#391 cannot be reverted on its own while #395 is in:** `scripts/ci-burn-in.mjs` imports
+  `scripts/shard-plan.mjs`, reads `scripts/timings/e2e.json` and relies on the shard reporter to keep each
+  test's repeats in one job (P3). Without them `e2e-burn-in-plan` fails.
