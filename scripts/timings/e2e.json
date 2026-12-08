@@ -1,1 +1,822 @@
-{ "files": {} }
+{
+ "source": {
+  "runs": [
+   47874685254,
+   47889277012,
+   47891605838,
+   47913959191,
+   47926046970
+  ],
+  "generated": "2026-12-07"
+ },
+ "files": {
+  "desktop-alone|fee-waiver.spec.ts": {
+   "seconds": 28.1,
+   "tests": 1
+  },
+  "desktop-alone|giving-gift.spec.ts": {
+   "seconds": 5.9,
+   "tests": 2
+  },
+  "desktop-alone|giving-ops.spec.ts": {
+   "seconds": 12.7,
+   "tests": 2
+  },
+  "desktop-alone|ops-alone.spec.ts": {
+   "seconds": 68.9,
+   "tests": 6
+  },
+  "desktop-alone|ops-fee-waivers.spec.ts": {
+   "seconds": 14.4,
+   "tests": 1
+  },
+  "desktop-alone|ops-plan-fees.spec.ts": {
+   "seconds": 20.3,
+   "tests": 3
+  },
+  "desktop-alone|ops-pro-payments.spec.ts": {
+   "seconds": 20.6,
+   "tests": 1
+  },
+  "desktop-alone|ops-pro-price.spec.ts": {
+   "seconds": 11.1,
+   "tests": 1
+  },
+  "desktop-alone|ops-providers.spec.ts": {
+   "seconds": 47.6,
+   "tests": 3
+  },
+  "desktop-alone|ops-switches.spec.ts": {
+   "seconds": 25.7,
+   "tests": 3
+  },
+  "desktop-alone|pricing.spec.ts": {
+   "seconds": 8.7,
+   "tests": 1
+  },
+  "desktop-alone|recovery.spec.ts": {
+   "seconds": 7.8,
+   "tests": 1
+  },
+  "desktop-alone|studio-page.spec.ts": {
+   "seconds": 66,
+   "tests": 1
+  },
+  "desktop-alone|withdraw.spec.ts": {
+   "seconds": 5,
+   "tests": 1
+  },
+  "desktop-alone|you-collect.spec.ts": {
+   "seconds": 35.5,
+   "tests": 1
+  },
+  "desktop|account-chip-photo.spec.ts": {
+   "seconds": 10.8,
+   "tests": 1
+  },
+  "desktop|account-reset.spec.ts": {
+   "seconds": 97.3,
+   "tests": 6
+  },
+  "desktop|accounts.spec.ts": {
+   "seconds": 73,
+   "tests": 12
+  },
+  "desktop|analytics.spec.ts": {
+   "seconds": 2.5,
+   "tests": 3
+  },
+  "desktop|animated-cover.spec.ts": {
+   "seconds": 46.4,
+   "tests": 8
+  },
+  "desktop|app-icons.spec.ts": {
+   "seconds": 3.8,
+   "tests": 6
+  },
+  "desktop|bank-picker.spec.ts": {
+   "seconds": 75.1,
+   "tests": 13
+  },
+  "desktop|business-addresses.spec.ts": {
+   "seconds": 16.5,
+   "tests": 3
+  },
+  "desktop|business-codes.spec.ts": {
+   "seconds": 32.8,
+   "tests": 5
+  },
+  "desktop|business-header.spec.ts": {
+   "seconds": 20.3,
+   "tests": 3
+  },
+  "desktop|business-insights.spec.ts": {
+   "seconds": 19,
+   "tests": 2
+  },
+  "desktop|business-journey.spec.ts": {
+   "seconds": 34,
+   "tests": 1
+  },
+  "desktop|business-members.spec.ts": {
+   "seconds": 44.9,
+   "tests": 3
+  },
+  "desktop|business-money.spec.ts": {
+   "seconds": 36.1,
+   "tests": 4
+  },
+  "desktop|business-notes.spec.ts": {
+   "seconds": 35.2,
+   "tests": 4
+  },
+  "desktop|business-only-login.spec.ts": {
+   "seconds": 27.5,
+   "tests": 5
+  },
+  "desktop|business-page.spec.ts": {
+   "seconds": 43.7,
+   "tests": 7
+  },
+  "desktop|business-public.spec.ts": {
+   "seconds": 31,
+   "tests": 4
+  },
+  "desktop|business-setup.spec.ts": {
+   "seconds": 54,
+   "tests": 9
+  },
+  "desktop|business-shares.spec.ts": {
+   "seconds": 12.9,
+   "tests": 1
+  },
+  "desktop|business-shell.spec.ts": {
+   "seconds": 24.3,
+   "tests": 4
+  },
+  "desktop|business-shifts.spec.ts": {
+   "seconds": 15.5,
+   "tests": 2
+  },
+  "desktop|business-signup.spec.ts": {
+   "seconds": 14.4,
+   "tests": 3
+  },
+  "desktop|business-verified.spec.ts": {
+   "seconds": 10.8,
+   "tests": 2
+  },
+  "desktop|campaign-pages.spec.ts": {
+   "seconds": 32.6,
+   "tests": 5
+  },
+  "desktop|careers.spec.ts": {
+   "seconds": 21.2,
+   "tests": 26
+  },
+  "desktop|celebration-style.spec.ts": {
+   "seconds": 46.3,
+   "tests": 14
+  },
+  "desktop|checkout.spec.ts": {
+   "seconds": 78.3,
+   "tests": 33
+  },
+  "desktop|cover-settings.spec.ts": {
+   "seconds": 129.4,
+   "tests": 21
+  },
+  "desktop|dashboard-layout.spec.ts": {
+   "seconds": 25,
+   "tests": 4
+  },
+  "desktop|dashboard-read-failures.spec.ts": {
+   "seconds": 51.9,
+   "tests": 8
+  },
+  "desktop|dashboard.spec.ts": {
+   "seconds": 66,
+   "tests": 10
+  },
+  "desktop|design-system.spec.ts": {
+   "seconds": 2.3,
+   "tests": 4
+  },
+  "desktop|design-system.visual.spec.ts": {
+   "seconds": 2.3,
+   "tests": 2
+  },
+  "desktop|dialogs.spec.ts": {
+   "seconds": 17.2,
+   "tests": 7
+  },
+  "desktop|fee-waiver.spec.ts": {
+   "seconds": 7.2,
+   "tests": 1
+  },
+  "desktop|footer-grounded.spec.ts": {
+   "seconds": 115.5,
+   "tests": 20
+  },
+  "desktop|gaps.spec.ts": {
+   "seconds": 37.1,
+   "tests": 6
+  },
+  "desktop|get-paid.spec.ts": {
+   "seconds": 36.9,
+   "tests": 6
+  },
+  "desktop|gift-receipt.spec.ts": {
+   "seconds": 12.6,
+   "tests": 8
+  },
+  "desktop|giving-dashboard.spec.ts": {
+   "seconds": 91.6,
+   "tests": 15
+  },
+  "desktop|giving-design.spec.ts": {
+   "seconds": 22.1,
+   "tests": 5
+  },
+  "desktop|giving-gift.spec.ts": {
+   "seconds": 28.8,
+   "tests": 6
+  },
+  "desktop|giving-ops.spec.ts": {
+   "seconds": 57.4,
+   "tests": 10
+  },
+  "desktop|giving-page.spec.ts": {
+   "seconds": 30.1,
+   "tests": 13
+  },
+  "desktop|giving-pro.spec.ts": {
+   "seconds": 67.3,
+   "tests": 7
+  },
+  "desktop|giving-reports.spec.ts": {
+   "seconds": 21.1,
+   "tests": 4
+  },
+  "desktop|giving-setup.spec.ts": {
+   "seconds": 48,
+   "tests": 7
+  },
+  "desktop|hardening.spec.ts": {
+   "seconds": 20.2,
+   "tests": 3
+  },
+  "desktop|hat-switcher.spec.ts": {
+   "seconds": 26.6,
+   "tests": 5
+  },
+  "desktop|header.spec.ts": {
+   "seconds": 12,
+   "tests": 14
+  },
+  "desktop|home-claim.spec.ts": {
+   "seconds": 23.6,
+   "tests": 14
+  },
+  "desktop|home.spec.ts": {
+   "seconds": 23.3,
+   "tests": 23
+  },
+  "desktop|homepage-structured-data.spec.ts": {
+   "seconds": 1.2,
+   "tests": 2
+  },
+  "desktop|image-picker.spec.ts": {
+   "seconds": 72.8,
+   "tests": 11
+  },
+  "desktop|live-ops.spec.ts": {
+   "seconds": 165.1,
+   "tests": 4
+  },
+  "desktop|live-receipt.spec.ts": {
+   "seconds": 30.5,
+   "tests": 4
+  },
+  "desktop|live-updates.spec.ts": {
+   "seconds": 88.3,
+   "tests": 8
+  },
+  "desktop|make-it-yours.spec.ts": {
+   "seconds": 46,
+   "tests": 7
+  },
+  "desktop|marketing.spec.ts": {
+   "seconds": 4.1,
+   "tests": 6
+  },
+  "desktop|moments.spec.ts": {
+   "seconds": 10.2,
+   "tests": 1
+  },
+  "desktop|nav-account.spec.ts": {
+   "seconds": 14.4,
+   "tests": 5
+  },
+  "desktop|navigation.spec.ts": {
+   "seconds": 1.3,
+   "tests": 2
+  },
+  "desktop|nigerian-letters.spec.ts": {
+   "seconds": 1.4,
+   "tests": 2
+  },
+  "desktop|note-consent.spec.ts": {
+   "seconds": 4.6,
+   "tests": 4
+  },
+  "desktop|notifications.spec.ts": {
+   "seconds": 81.7,
+   "tests": 8
+  },
+  "desktop|ops-announcements.spec.ts": {
+   "seconds": 87.4,
+   "tests": 5
+  },
+  "desktop|ops-businesses.spec.ts": {
+   "seconds": 30,
+   "tests": 4
+  },
+  "desktop|ops-changelog.spec.ts": {
+   "seconds": 41.7,
+   "tests": 6
+  },
+  "desktop|ops-collect.spec.ts": {
+   "seconds": 21.5,
+   "tests": 1
+  },
+  "desktop|ops-dashboards.spec.ts": {
+   "seconds": 18.1,
+   "tests": 3
+  },
+  "desktop|ops-decline.spec.ts": {
+   "seconds": 19.6,
+   "tests": 5
+  },
+  "desktop|ops-email.spec.ts": {
+   "seconds": 5.7,
+   "tests": 1
+  },
+  "desktop|ops-fee-waivers.spec.ts": {
+   "seconds": 20.1,
+   "tests": 3
+  },
+  "desktop|ops-fresh-code-reads.spec.ts": {
+   "seconds": 10.1,
+   "tests": 2
+  },
+  "desktop|ops-layout.spec.ts": {
+   "seconds": 24.6,
+   "tests": 2
+  },
+  "desktop|ops-page-images.spec.ts": {
+   "seconds": 13.1,
+   "tests": 1
+  },
+  "desktop|ops-prices.spec.ts": {
+   "seconds": 10.1,
+   "tests": 2
+  },
+  "desktop|ops-providers.spec.ts": {
+   "seconds": 40.7,
+   "tests": 2
+  },
+  "desktop|ops-screens.spec.ts": {
+   "seconds": 64.2,
+   "tests": 13
+  },
+  "desktop|ops-split-accounts.spec.ts": {
+   "seconds": 14.3,
+   "tests": 1
+  },
+  "desktop|ops-staff.spec.ts": {
+   "seconds": 199,
+   "tests": 19
+  },
+  "desktop|ops-switches.spec.ts": {
+   "seconds": 5.5,
+   "tests": 1
+  },
+  "desktop|ops-tip-reverse.spec.ts": {
+   "seconds": 9.3,
+   "tests": 1
+  },
+  "desktop|ops-usernames.spec.ts": {
+   "seconds": 36.1,
+   "tests": 4
+  },
+  "desktop|ops-users.spec.ts": {
+   "seconds": 29.7,
+   "tests": 5
+  },
+  "desktop|ops.spec.ts": {
+   "seconds": 29.4,
+   "tests": 3
+  },
+  "desktop|payment-country.spec.ts": {
+   "seconds": 20.5,
+   "tests": 4
+  },
+  "desktop|photos-not-initials.spec.ts": {
+   "seconds": 20.7,
+   "tests": 3
+  },
+  "desktop|pilot-notice.spec.ts": {
+   "seconds": 7.4,
+   "tests": 1
+  },
+  "desktop|preload-warnings.spec.ts": {
+   "seconds": 87.4,
+   "tests": 4
+  },
+  "desktop|pricing.spec.ts": {
+   "seconds": 9,
+   "tests": 1
+  },
+  "desktop|pro-buy.spec.ts": {
+   "seconds": 93,
+   "tests": 17
+  },
+  "desktop|pro-insights.spec.ts": {
+   "seconds": 36.9,
+   "tests": 3
+  },
+  "desktop|pro-page.spec.ts": {
+   "seconds": 0.6,
+   "tests": 2
+  },
+  "desktop|pro-start-amount.spec.ts": {
+   "seconds": 45.1,
+   "tests": 4
+  },
+  "desktop|pro.spec.ts": {
+   "seconds": 77.4,
+   "tests": 6
+  },
+  "desktop|profile-cover.spec.ts": {
+   "seconds": 0.1,
+   "tests": 2
+  },
+  "desktop|profile-header.spec.ts": {
+   "seconds": 29.5,
+   "tests": 7
+  },
+  "desktop|profile-page.spec.ts": {
+   "seconds": 77.4,
+   "tests": 35
+  },
+  "desktop|profile.visual.spec.ts": {
+   "seconds": 1.4,
+   "tests": 3
+  },
+  "desktop|qr.spec.ts": {
+   "seconds": 74,
+   "tests": 9
+  },
+  "desktop|quality.spec.ts": {
+   "seconds": 34.7,
+   "tests": 35
+  },
+  "desktop|receipt-blend.spec.ts": {
+   "seconds": 13.8,
+   "tests": 15
+  },
+  "desktop|recovery.spec.ts": {
+   "seconds": 16.5,
+   "tests": 2
+  },
+  "desktop|repeat-supporters.spec.ts": {
+   "seconds": 36,
+   "tests": 5
+  },
+  "desktop|reports.spec.ts": {
+   "seconds": 59.4,
+   "tests": 7
+  },
+  "desktop|settings-layout.spec.ts": {
+   "seconds": 19.5,
+   "tests": 3
+  },
+  "desktop|share-cards.spec.ts": {
+   "seconds": 21.6,
+   "tests": 5
+  },
+  "desktop|shell.spec.ts": {
+   "seconds": 5.1,
+   "tests": 3
+  },
+  "desktop|social-links.spec.ts": {
+   "seconds": 38.8,
+   "tests": 3
+  },
+  "desktop|soft-nav-chrome.spec.ts": {
+   "seconds": 7.7,
+   "tests": 4
+  },
+  "desktop|states.spec.ts": {
+   "seconds": 12.7,
+   "tests": 11
+  },
+  "desktop|studio-blocks.spec.ts": {
+   "seconds": 33.2,
+   "tests": 4
+  },
+  "desktop|studio-check-spots.spec.ts": {
+   "seconds": 106.7,
+   "tests": 10
+  },
+  "desktop|studio-chrome.spec.ts": {
+   "seconds": 23.6,
+   "tests": 16
+  },
+  "desktop|studio-cover-framing.spec.ts": {
+   "seconds": 34.6,
+   "tests": 5
+  },
+  "desktop|studio-cover-upload-preview.spec.ts": {
+   "seconds": 31.7,
+   "tests": 5
+  },
+  "desktop|studio-cover-upload.spec.ts": {
+   "seconds": 51.6,
+   "tests": 4
+  },
+  "desktop|studio-editor-cls.spec.ts": {
+   "seconds": 138,
+   "tests": 1
+  },
+  "desktop|studio-editor.spec.ts": {
+   "seconds": 162.3,
+   "tests": 25
+  },
+  "desktop|studio-free-preview.spec.ts": {
+   "seconds": 106.6,
+   "tests": 16
+  },
+  "desktop|studio-header-over-cover.spec.ts": {
+   "seconds": 102.3,
+   "tests": 54
+  },
+  "desktop|studio-page.spec.ts": {
+   "seconds": 100.6,
+   "tests": 12
+  },
+  "desktop|studio-probes.spec.ts": {
+   "seconds": 11.8,
+   "tests": 15
+  },
+  "desktop|studio-publish.spec.ts": {
+   "seconds": 68.6,
+   "tests": 14
+  },
+  "desktop|studio-starter.spec.ts": {
+   "seconds": 117.6,
+   "tests": 20
+  },
+  "desktop|studio-sticky-bar.spec.ts": {
+   "seconds": 1,
+   "tests": 1
+  },
+  "desktop|studio-styles-random.spec.ts": {
+   "seconds": 0.6,
+   "tests": 1
+  },
+  "desktop|studio-styles.spec.ts": {
+   "seconds": 256.3,
+   "tests": 107
+  },
+  "desktop|studio-styles.visual.spec.ts": {
+   "seconds": 36.3,
+   "tests": 36
+  },
+  "desktop|studio-templates-editor.spec.ts": {
+   "seconds": 212.5,
+   "tests": 29
+  },
+  "desktop|studio-templates.spec.ts": {
+   "seconds": 305,
+   "tests": 32
+  },
+  "desktop|studio-tip-amount-wrap.spec.ts": {
+   "seconds": 4.6,
+   "tests": 2
+  },
+  "desktop|studio-tip-edges.spec.ts": {
+   "seconds": 30.8,
+   "tests": 12
+  },
+  "desktop|studio-undo.spec.ts": {
+   "seconds": 74.5,
+   "tests": 11
+  },
+  "desktop|template-measure.spec.ts": {
+   "seconds": 3.8,
+   "tests": 4
+  },
+  "desktop|thanks.spec.ts": {
+   "seconds": 29,
+   "tests": 4
+  },
+  "desktop|tip-card.spec.ts": {
+   "seconds": 61.4,
+   "tests": 38
+  },
+  "desktop|tip-refund.spec.ts": {
+   "seconds": 45.5,
+   "tests": 4
+  },
+  "desktop|tips-list.spec.ts": {
+   "seconds": 58.4,
+   "tests": 7
+  },
+  "desktop|update-notice.spec.ts": {
+   "seconds": 20.3,
+   "tests": 8
+  },
+  "desktop|username-handover.spec.ts": {
+   "seconds": 19.3,
+   "tests": 3
+  },
+  "desktop|username-wording.spec.ts": {
+   "seconds": 10.6,
+   "tests": 2
+  },
+  "desktop|welcome.spec.ts": {
+   "seconds": 95.2,
+   "tests": 20
+  },
+  "desktop|whats-new.spec.ts": {
+   "seconds": 50.6,
+   "tests": 8
+  },
+  "desktop|withdraw-split.spec.ts": {
+   "seconds": 38.2,
+   "tests": 5
+  },
+  "desktop|withdraw.spec.ts": {
+   "seconds": 201.3,
+   "tests": 25
+  },
+  "desktop|withdrawal-controls.spec.ts": {
+   "seconds": 38.6,
+   "tests": 4
+  },
+  "desktop|you-collect-journey.spec.ts": {
+   "seconds": 11.2,
+   "tests": 1
+  },
+  "desktop|you-collect.spec.ts": {
+   "seconds": 246.9,
+   "tests": 30
+  },
+  "mobile|account-reset.spec.ts": {
+   "seconds": 84.7,
+   "tests": 6
+  },
+  "mobile|accounts.spec.ts": {
+   "seconds": 4.1,
+   "tests": 2
+  },
+  "mobile|animated-cover.spec.ts": {
+   "seconds": 12.6,
+   "tests": 2
+  },
+  "mobile|automatic-cover.spec.ts": {
+   "seconds": 11.1,
+   "tests": 2
+  },
+  "mobile|bank-picker.spec.ts": {
+   "seconds": 17.2,
+   "tests": 3
+  },
+  "mobile|business-journey.spec.ts": {
+   "seconds": 27.7,
+   "tests": 1
+  },
+  "mobile|business-public.spec.ts": {
+   "seconds": 6.4,
+   "tests": 1
+  },
+  "mobile|checkout.spec.ts": {
+   "seconds": 1.6,
+   "tests": 1
+  },
+  "mobile|cover-settings.spec.ts": {
+   "seconds": 26.3,
+   "tests": 4
+  },
+  "mobile|dashboard.spec.ts": {
+   "seconds": 10.4,
+   "tests": 2
+  },
+  "mobile|design-system.visual.spec.ts": {
+   "seconds": 1.5,
+   "tests": 1
+  },
+  "mobile|header.spec.ts": {
+   "seconds": 0.8,
+   "tests": 1
+  },
+  "mobile|home.spec.ts": {
+   "seconds": 0.9,
+   "tests": 1
+  },
+  "mobile|image-picker.spec.ts": {
+   "seconds": 14.9,
+   "tests": 2
+  },
+  "mobile|navigation.spec.ts": {
+   "seconds": 1.7,
+   "tests": 2
+  },
+  "mobile|nigerian-letters.spec.ts": {
+   "seconds": 1,
+   "tests": 1
+  },
+  "mobile|ops-changelog.spec.ts": {
+   "seconds": 6.1,
+   "tests": 1
+  },
+  "mobile|ops-pro-payments.spec.ts": {
+   "seconds": 8.5,
+   "tests": 1
+  },
+  "mobile|ops-tip-reverse.spec.ts": {
+   "seconds": 10,
+   "tests": 1
+  },
+  "mobile|ops-users.spec.ts": {
+   "seconds": 6.2,
+   "tests": 1
+  },
+  "mobile|pilot-notice.spec.ts": {
+   "seconds": 10.4,
+   "tests": 1
+  },
+  "mobile|profile-page.spec.ts": {
+   "seconds": 50.8,
+   "tests": 30
+  },
+  "mobile|profile.visual.spec.ts": {
+   "seconds": 0.7,
+   "tests": 1
+  },
+  "mobile|qr.spec.ts": {
+   "seconds": 18.4,
+   "tests": 2
+  },
+  "mobile|quality.spec.ts": {
+   "seconds": 3.9,
+   "tests": 3
+  },
+  "mobile|reports.spec.ts": {
+   "seconds": 6.2,
+   "tests": 1
+  },
+  "mobile|states.spec.ts": {
+   "seconds": 0.6,
+   "tests": 1
+  },
+  "mobile|studio-cover-upload-preview.spec.ts": {
+   "seconds": 7.8,
+   "tests": 1
+  },
+  "mobile|studio-editor.spec.ts": {
+   "seconds": 6.5,
+   "tests": 1
+  },
+  "mobile|studio-page.spec.ts": {
+   "seconds": 18,
+   "tests": 3
+  },
+  "mobile|studio-sticky-bar.spec.ts": {
+   "seconds": 4.3,
+   "tests": 6
+  },
+  "mobile|tip-card.spec.ts": {
+   "seconds": 12.9,
+   "tests": 6
+  },
+  "mobile|update-notice.spec.ts": {
+   "seconds": 5.2,
+   "tests": 2
+  },
+  "mobile|username-handover.spec.ts": {
+   "seconds": 13.3,
+   "tests": 3
+  },
+  "mobile|welcome.spec.ts": {
+   "seconds": 7.3,
+   "tests": 2
+  },
+  "mobile|withdraw.spec.ts": {
+   "seconds": 8.2,
+   "tests": 1
+  }
+ }
+}
