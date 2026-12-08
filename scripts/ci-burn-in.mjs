@@ -4,6 +4,8 @@
 //
 //   node scripts/ci-burn-in.mjs plan    prints count, shards, suite_shards, alone_shards for GITHUB_OUTPUT
 //   node scripts/ci-burn-in.mjs files   prints every changed spec file, one per line, after checking each
+//   node scripts/ci-burn-in.mjs changed prints the changed spec files to burn in, one per line: SPECS
+//                                       less those whose edit since BASE is only comments or whitespace
 //
 // Both read the space-separated changed spec files from SPECS. `plan` also reads BASE_REF, the
 // pull request's target branch: a release PR into main plans 0 entries, as every spec in it was
@@ -15,6 +17,7 @@
 // changed file; the projects in playwright.config.ts choose its tests, and the shard reporter
 // (ci-shard-reporter.mjs) keeps each test's five repeats in one job. Longest entry first, so it
 // takes the first free runner.
+import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -135,6 +138,211 @@ export function planBurnIn({ specs, timings, readText, release = false }) {
   };
 }
 
+// Comment-only and whitespace-only edits (draft #393 changed only comments in three specs and still
+// planned about 2,890 test-seconds). Such a file runs exactly as before, so it is not burnt in. Two
+// checks must both agree, and anything either is unsure of is burnt in:
+//   1. `git diff -w`, with comment lines (and blank lines) left out, removes and adds the same text
+//      once whitespace is dropped: what is left is a re-wrap at most. A comment after code on the
+//      same line is not a comment line, so it counts as a change.
+//   2. The file's code tokens, outside comments and whitespace, are the same before and after.
+//      Strings, templates and regular expressions are whole tokens, so whitespace or `//` inside
+//      one is part of the code (`git diff -w` alone would miss a space dropped from a string).
+
+const REGEX_AFTER_WORD = new Set([
+  'return',
+  'typeof',
+  'instanceof',
+  'case',
+  'do',
+  'else',
+  'in',
+  'of',
+  'new',
+  'delete',
+  'void',
+  'throw',
+  'yield',
+  'await',
+]);
+const REGEX_AFTER_PUNCT = new Set([...'(,=:[!&|?{};+-*%<>~^}']);
+
+/**
+ * The file's code as tokens: words, single punctuation marks, and strings, templates (cut at each
+ * `${` and its `}`) and regular expressions whole. Comments and whitespace are left out. Null when
+ * the text ends inside a string, template, regex or comment: unsure.
+ */
+export function codeTokens(text) {
+  const tokens = [];
+  /** One counter per open `${`: the `{` nesting inside that template expression. */
+  const templates = [];
+  let i = 0;
+  const n = text.length;
+  const regexAllowed = () => {
+    const last = tokens.at(-1);
+    if (last === undefined) return true;
+    if (last.endsWith('${')) return true;
+    if (REGEX_AFTER_WORD.has(last)) return true;
+    // TypeScript's non-null `x!` (after a word, `)` or `]`) ends a value, as `x` would.
+    if (last === '!') {
+      const before = tokens.at(-2);
+      if (
+        before !== undefined &&
+        !REGEX_AFTER_WORD.has(before) &&
+        (/^[\w$]+$/.test(before) || before === ')' || before === ']')
+      )
+        return false;
+    }
+    return last.length === 1 && REGEX_AFTER_PUNCT.has(last);
+  };
+  /** Reads template text from i (just past '`' or a closing '}') up to '`' or '${'. */
+  const templateRun = (start) => {
+    while (i < n) {
+      const c = text[i];
+      if (c === '\\') {
+        i += 2;
+        continue;
+      }
+      if (c === '`') {
+        i += 1;
+        tokens.push(text.slice(start, i));
+        return true;
+      }
+      if (c === '$' && text[i + 1] === '{') {
+        i += 2;
+        tokens.push(text.slice(start, i));
+        templates.push(0);
+        return true;
+      }
+      i += 1;
+    }
+    return false;
+  };
+  while (i < n) {
+    const c = text[i];
+    const next = text[i + 1];
+    if (/\s/.test(c)) {
+      i += 1;
+    } else if (c === '/' && next === '/') {
+      while (i < n && text[i] !== '\n') i += 1;
+    } else if (c === '/' && next === '*') {
+      const end = text.indexOf('*/', i + 2);
+      if (end < 0) return null;
+      i = end + 2;
+    } else if (c === "'" || c === '"') {
+      const start = i;
+      i += 1;
+      while (i < n && text[i] !== c) {
+        if (text[i] === '\n') return null;
+        i += text[i] === '\\' ? 2 : 1;
+      }
+      if (i >= n) return null;
+      i += 1;
+      tokens.push(text.slice(start, i));
+    } else if (c === '`') {
+      const start = i;
+      i += 1;
+      if (!templateRun(start)) return null;
+    } else if (c === '}' && templates.length && templates.at(-1) === 0) {
+      templates.pop();
+      const start = i;
+      i += 1;
+      if (!templateRun(start)) return null;
+    } else if (c === '/' && regexAllowed()) {
+      const start = i;
+      let inClass = false;
+      i += 1;
+      for (;;) {
+        if (i >= n || text[i] === '\n') return null;
+        const r = text[i];
+        if (r === '\\') i += 2;
+        else {
+          i += 1;
+          if (r === '[') inClass = true;
+          else if (r === ']') inClass = false;
+          else if (r === '/' && !inClass) break;
+        }
+      }
+      while (i < n && /[a-z]/i.test(text[i])) i += 1;
+      tokens.push(text.slice(start, i));
+    } else if (/[\w$]/.test(c)) {
+      const start = i;
+      while (i < n && /[\w$]/.test(text[i])) i += 1;
+      tokens.push(text.slice(start, i));
+    } else {
+      if (templates.length) {
+        if (c === '{') templates[templates.length - 1] += 1;
+        else if (c === '}') templates[templates.length - 1] -= 1;
+      }
+      tokens.push(c);
+      i += 1;
+    }
+  }
+  return templates.length ? null : tokens;
+}
+
+const COMMENT_LINE = /^(\/\/|\/\*|\*)/;
+
+/**
+ * Whether a `git diff -w -U0` of one file removes and adds the same text once comment lines, blank
+ * lines and whitespace are left out.
+ */
+export function diffIsRewrapOrComments(diff) {
+  const side = { '-': '', '+': '' };
+  for (const line of diff.split('\n')) {
+    const mark = line[0];
+    if (mark !== '-' && mark !== '+') continue;
+    if (line.startsWith('--- ') || line.startsWith('+++ ')) continue;
+    const content = line.slice(1).trim();
+    if (content === '' || COMMENT_LINE.test(content)) continue;
+    side[mark] += content.replace(/\s+/g, '');
+  }
+  return side['-'] === side['+'];
+}
+
+/** Both checks above: true only when the edit is surely comments or whitespace alone. */
+export function onlyCommentsOrWhitespace({ before, after, diff }) {
+  if (!diffIsRewrapOrComments(diff)) return false;
+  const was = codeTokens(before);
+  const now = codeTokens(after);
+  if (!was || !now || was.length !== now.length) return false;
+  return was.every((token, index) => token === now[index]);
+}
+
+/**
+ * Splits the changed spec files into those to burn in and those whose edit since `base` is only
+ * comments or whitespace. `git(...args)` returns git's output and throws when git fails. A file
+ * missing at `base` (new, or renamed: its imports may now mean other files) is burnt in, as is any
+ * file git can't compare.
+ */
+export function changedSpecs({ base, specs, git }) {
+  const burn = [];
+  const skipped = [];
+  for (const spec of specs) {
+    let quiet = false;
+    try {
+      quiet = onlyCommentsOrWhitespace({
+        before: git('show', `${base}:${spec}`),
+        after: git('show', `HEAD:${spec}`),
+        diff: git(
+          'diff',
+          '-w',
+          '-U0',
+          '--no-color',
+          '--no-ext-diff',
+          base,
+          'HEAD',
+          '--',
+          spec,
+        ),
+      });
+    } catch {
+      quiet = false;
+    }
+    (quiet ? skipped : burn).push(spec);
+  }
+  return { burn, skipped };
+}
+
 function specs() {
   return (process.env.SPECS ?? '').split(/\s+/).filter(Boolean);
 }
@@ -177,6 +385,28 @@ function main([command]) {
     else process.stdout.write(lines);
     return 0;
   }
+  if (command === 'changed') {
+    const list = specs();
+    const base = process.env.BASE ?? '';
+    const { burn, skipped } = base
+      ? changedSpecs({
+          base,
+          specs: list,
+          git: (...args) =>
+            execFileSync('git', args, {
+              encoding: 'utf8',
+              stdio: ['ignore', 'pipe', 'ignore'],
+              maxBuffer: 16 * 1024 * 1024,
+            }),
+        })
+      : { burn: list, skipped: [] };
+    if (skipped.length)
+      summarise(
+        `Not burnt in (only comments or whitespace changed): ${skipped.join(' ')}`,
+      );
+    process.stdout.write(burn.map((file) => `${file}\n`).join(''));
+    return 0;
+  }
   if (command === 'files') {
     const files = specs();
     const bad = files.filter((file) => !SPEC.test(file) || file.includes('..'));
@@ -188,7 +418,7 @@ function main([command]) {
     return 0;
   }
   console.error(
-    'usage: ci-burn-in.mjs plan | files  (SPECS in the environment)',
+    'usage: ci-burn-in.mjs plan | files | changed  (SPECS, and BASE for changed, in the environment)',
   );
   return 2;
 }

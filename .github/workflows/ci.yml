@@ -345,6 +345,9 @@ jobs:
           # Added, changed or renamed; a deleted file has nothing to run. (A pathspec `*` also
           # matches `/`, so this takes spec files in subfolders too.)
           specs=$(git diff --name-only --diff-filter=AMR "$base" HEAD -- 'tests/e2e/*.spec.ts' | tr '\n' ' ')
+          # A spec whose edit is only comments or whitespace runs as before: it is left out (and
+          # named in the summary). New, renamed and unsure files are burnt in.
+          specs=$(BASE="$base" SPECS="$specs" node scripts/ci-burn-in.mjs changed | tr '\n' ' ')
           echo "files=$specs" >> "$GITHUB_OUTPUT"
           if [ -z "${specs// }" ]; then
             echo "No e2e spec file added or changed: nothing to burn in." >> "$GITHUB_STEP_SUMMARY"

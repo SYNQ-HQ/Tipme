@@ -93,6 +93,15 @@ entries bound before the 600 test-second budget did. Over the first 10 pull requ
 note how long after the last suite job the last burn-in entry ends. If it is more than a minute in 3 or
 more of them, tune `SUITE_BUDGET` or `NORMAL_ENTRIES` in `scripts/ci-burn-in.mjs`.
 
+## Burn-in skips comment-only edits
+
+`node scripts/ci-burn-in.mjs changed` drops a changed spec whose edit is only comments or whitespace: it
+runs exactly as before. Both checks must agree, and anything either is unsure of is burnt in: `git diff -w`
+with comment lines and blank lines left out removes and adds the same text (a re-wrap at most), and the
+file's code tokens outside comments are unchanged (strings, templates and regular expressions are whole
+tokens, so a space dropped inside one is a change). A comment added after code on the same line, a new
+file and a renamed file are burnt in. The plan job's summary names the files it left out.
+
 ## Rolling back
 
 - **Even-weight split, all checks kept:** commit `{ "files": {} }` as `scripts/timings/e2e.json` and

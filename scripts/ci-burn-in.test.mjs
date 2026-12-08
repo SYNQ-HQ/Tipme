@@ -13,6 +13,8 @@ import {
   RELEASE_SKIP_NOTE,
   SUITE_BUDGET,
   TRAIN_BUDGET,
+  changedSpecs,
+  codeTokens,
   hasAlone,
   planBurnIn,
 } from './ci-burn-in.mjs';
@@ -454,4 +456,295 @@ test('CI passes the base ref to the plan, and e2e-burn-in passes with 0 shards',
   );
   // 0 shards (skipped or no spec): the aggregate exits 0 before looking at the shard result.
   assert.match(job('e2e-burn-in'), /if \[ "\$COUNT" = 0 \]; then exit 0; fi/);
+});
+
+// A spec whose edit is only comments or whitespace runs exactly as before, so burning it in five
+// times proves nothing (draft #393 changed only comments in three specs and planned about 2,890
+// test-seconds). `ci-burn-in.mjs changed` drops such files; anything it is unsure of is burnt in.
+
+/** A throwaway repository with `files` committed as the base; returns a git runner and the base. */
+function fixtureRepo(files) {
+  const dir = mkdtempSync(join(tmpdir(), 'burn-in-diff-'));
+  const git = (...args) =>
+    execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 'ci@example.com');
+  git('config', 'user.name', 'CI');
+  git('config', 'commit.gpgsign', 'false');
+  const write = (name, text) => {
+    execFileSync('mkdir', ['-p', dirname(join(dir, name))]);
+    writeFileSync(join(dir, name), text);
+  };
+  for (const [name, text] of Object.entries(files)) write(name, text);
+  git('add', '-A');
+  git('commit', '-q', '-m', 'base');
+  const base = git('rev-parse', 'HEAD').trim();
+  const commit = () => {
+    git('add', '-A');
+    git('commit', '-q', '-m', 'change');
+  };
+  return { dir, git, base, write, commit };
+}
+
+const BASE_SPEC = `import { expect, test } from '@playwright/test';
+
+// The page greets a visitor.
+test('greets', async ({ page }) => {
+  /**
+   * Opens the page.
+   */
+  await page.goto('/');
+  await expect(page.getByText('Hello  there')).toBeVisible(); // two spaces on purpose
+  await expect(page.locator('main')).toHaveText(/Last 24 hours: \\d+ sent/);
+  const note = \`
+  * a line in a template
+  // not a comment either\`;
+  expect(note).toContain('template');
+});
+`;
+
+const editions = {
+  comment: BASE_SPEC.replace(
+    '// The page greets a visitor.',
+    '// The page greets a visitor, signed out.\n// A second line of comment.',
+  ).replace('* Opens the page.', '* Opens the home page.'),
+  whitespace: BASE_SPEC.replace(
+    "await page.goto('/');",
+    "await page.goto(\n    '/'\n  );",
+  ).replace("test('greets', async", "test('greets',   async"),
+  code: BASE_SPEC.replace("page.goto('/')", "page.goto('/about')"),
+  mixed: BASE_SPEC.replace(
+    '// The page greets a visitor.',
+    '// The page greets a visitor on /about.',
+  ).replace("page.goto('/')", "page.goto('/about')"),
+  // Whitespace inside a string, a regex or a template is part of what the test checks.
+  stringSpace: BASE_SPEC.replace("'Hello  there'", "'Hello there'"),
+  regexSpace: BASE_SPEC.replace('hours: \\d+', 'hours:  \\d+'),
+  templateLine: BASE_SPEC.replace(
+    '  * a line in a template',
+    '  * a changed line in a template',
+  ),
+  templateComment: BASE_SPEC.replace(
+    '  // not a comment either',
+    '  // still not a comment',
+  ),
+  // A comment added after code on the same line: a comment, but not a comment line; burnt in.
+  trailing: BASE_SPEC.replace(
+    "expect(note).toContain('template');",
+    "expect(note).toContain('template'); // checks the template",
+  ),
+};
+
+test('comment and whitespace edits are told from code edits, by tokens outside literals', () => {
+  assert.deepEqual(codeTokens(editions.comment), codeTokens(BASE_SPEC));
+  assert.deepEqual(codeTokens(editions.whitespace), codeTokens(BASE_SPEC));
+  for (const name of [
+    'code',
+    'mixed',
+    'stringSpace',
+    'regexSpace',
+    'templateLine',
+    'templateComment',
+  ])
+    assert.notDeepEqual(
+      codeTokens(editions[name]),
+      codeTokens(BASE_SPEC),
+      name,
+    );
+  // `//` in a string or a template, and a `/` that divides, are not comments.
+  assert.deepEqual(codeTokens("const a = '//x'; // y"), [
+    'const',
+    'a',
+    '=',
+    "'//x'",
+    ';',
+  ]);
+  assert.deepEqual(codeTokens('const r = a / b / c;'), [
+    'const',
+    'r',
+    '=',
+    'a',
+    '/',
+    'b',
+    '/',
+    'c',
+    ';',
+  ]);
+  assert.deepEqual(codeTokens('x(/a\\/\\/b/, `${1 + /* c */ 2}`)'), [
+    'x',
+    '(',
+    '/a\\/\\/b/',
+    ',',
+    '`${',
+    '1',
+    '+',
+    '2',
+    '}`',
+    ')',
+  ]);
+  // TypeScript's non-null `!` before a division is not the start of a regex.
+  assert.deepEqual(codeTokens('a! / 255 / b'), [
+    'a',
+    '!',
+    '/',
+    '255',
+    '/',
+    'b',
+  ]);
+  assert.deepEqual(codeTokens('if (!/x/.test(s)) f()').slice(0, 4), [
+    'if',
+    '(',
+    '!',
+    '/x/',
+  ]);
+  // Every e2e file reads to the end: none is left unsure (each would be burnt in for any edit).
+  for (const file of globSync('tests/e2e/**/*.ts', { cwd: root }))
+    assert.ok(codeTokens(readText(file)), file);
+  // An unterminated string, template, regex or comment: unsure, so no tokens to compare.
+  for (const broken of ["const a = 'x", 'const t = `x', '/* open', 'x(/ab'])
+    assert.equal(codeTokens(broken), null, broken);
+});
+
+test('changed specs: comment-only and whitespace-only edits skip the burn-in; code, mixed, new and renamed files are burnt in', () => {
+  const names = Object.fromEntries(
+    [
+      'comment',
+      'whitespace',
+      'code',
+      'mixed',
+      'stringSpace',
+      'regexSpace',
+      'templateLine',
+      'templateComment',
+      'trailing',
+      'renamed',
+    ].map((name) => [name, `tests/e2e/${name}.spec.ts`]),
+  );
+  const repo = fixtureRepo(
+    Object.fromEntries(Object.values(names).map((file) => [file, BASE_SPEC])),
+  );
+  for (const [name, text] of Object.entries(editions))
+    repo.write(names[name], text);
+  repo.write('tests/e2e/new.spec.ts', BASE_SPEC);
+  execFileSync('mkdir', ['-p', join(repo.dir, 'tests/e2e/moved')]);
+  repo.git('mv', names.renamed, 'tests/e2e/moved/renamed.spec.ts');
+  repo.commit();
+  const run = (...args) =>
+    execFileSync('git', args, { cwd: repo.dir, encoding: 'utf8' });
+  const specs = repo
+    .git(
+      'diff',
+      '--name-only',
+      '--diff-filter=AMR',
+      repo.base,
+      'HEAD',
+      '--',
+      'tests/e2e/*.spec.ts',
+    )
+    .trim()
+    .split('\n');
+  const { burn, skipped } = changedSpecs({ base: repo.base, specs, git: run });
+  assert.deepEqual(skipped.sort(), [names.comment, names.whitespace].sort());
+  assert.deepEqual(
+    burn.sort(),
+    [
+      names.code,
+      names.mixed,
+      names.stringSpace,
+      names.regexSpace,
+      names.templateLine,
+      names.templateComment,
+      names.trailing,
+      'tests/e2e/moved/renamed.spec.ts',
+      'tests/e2e/new.spec.ts',
+    ].sort(),
+  );
+  assert.equal(burn.length + skipped.length, specs.length);
+});
+
+test('a spec git cannot compare is burnt in', () => {
+  const repo = fixtureRepo({ 'tests/e2e/a.spec.ts': BASE_SPEC });
+  const failing = () => {
+    throw new Error('git broke');
+  };
+  assert.deepEqual(
+    changedSpecs({
+      base: repo.base,
+      specs: ['tests/e2e/a.spec.ts'],
+      git: failing,
+    }),
+    { burn: ['tests/e2e/a.spec.ts'], skipped: [] },
+  );
+  // An unknown base commit, too.
+  const run = (...args) =>
+    execFileSync('git', args, {
+      cwd: repo.dir,
+      encoding: 'utf8',
+      stdio: 'pipe',
+    });
+  assert.deepEqual(
+    changedSpecs({
+      base: 'f'.repeat(40),
+      specs: ['tests/e2e/a.spec.ts'],
+      git: run,
+    }).burn,
+    ['tests/e2e/a.spec.ts'],
+  );
+});
+
+test('the CLI prints the specs to burn in and names the skipped ones in the summary', () => {
+  const repo = fixtureRepo({
+    'tests/e2e/a.spec.ts': BASE_SPEC,
+    'tests/e2e/b.spec.ts': BASE_SPEC,
+  });
+  repo.write('tests/e2e/a.spec.ts', editions.comment);
+  repo.write('tests/e2e/b.spec.ts', editions.code);
+  repo.commit();
+  const dir = mkdtempSync(join(tmpdir(), 'burn-in-changed-'));
+  const summary = join(dir, 'summary');
+  const out = execFileSync(
+    'node',
+    [join(root, 'scripts/ci-burn-in.mjs'), 'changed'],
+    {
+      cwd: repo.dir,
+      env: {
+        ...process.env,
+        BASE: repo.base,
+        SPECS: 'tests/e2e/a.spec.ts tests/e2e/b.spec.ts ',
+        GITHUB_STEP_SUMMARY: summary,
+      },
+      encoding: 'utf8',
+    },
+  );
+  assert.equal(out, 'tests/e2e/b.spec.ts\n');
+  assert.match(
+    readFileSync(summary, 'utf8'),
+    /Not burnt in \(only comments or whitespace changed\): tests\/e2e\/a\.spec\.ts/,
+  );
+  // Nothing changed at all: nothing printed, and the plan then plans 0 entries.
+  assert.equal(
+    execFileSync('node', [join(root, 'scripts/ci-burn-in.mjs'), 'changed'], {
+      cwd: repo.dir,
+      env: { ...process.env, BASE: repo.base, SPECS: '' },
+      encoding: 'utf8',
+    }),
+    '',
+  );
+});
+
+test('CI drops comment-only spec edits before planning, and still burns in every other changed spec', () => {
+  const plan = job('e2e-burn-in-plan');
+  assert.match(
+    plan,
+    /git diff --name-only --diff-filter=AMR "\$base" HEAD -- 'tests\/e2e\/\*\.spec\.ts'/,
+  );
+  assert.match(
+    plan,
+    /specs=\$\(BASE="\$base" SPECS="\$specs" node scripts\/ci-burn-in\.mjs changed \| tr '\\n' ' '\)/,
+  );
+  // The filter runs before the files output is written, so the plan and every entry see the same list.
+  assert.ok(
+    plan.indexOf('ci-burn-in.mjs changed') <
+      plan.indexOf('echo "files=$specs"'),
+  );
 });
