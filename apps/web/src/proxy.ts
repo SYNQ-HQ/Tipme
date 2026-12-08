@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { previewServerKey } from '@tipme/domain';
 import { createSinglePlaceRedirect } from '@/lib/business/single-place';
 import { shortLinkTarget } from '@/lib/handle-redirect';
+import { indexNowKeyFile } from '@/lib/indexnow';
 import { gateDecision, PREVIEW_COOKIE } from '@/lib/preview-gate';
 import { launchTargetFrom } from '@/lib/display-settings';
 import { readDisplaySettings } from '@/lib/display-settings-api';
@@ -66,6 +67,21 @@ export async function proxy(request: NextRequest) {
   }
   if (launch === 'redirect-home')
     return NextResponse.redirect(new URL('/', request.url), 307);
+
+  // The IndexNow key file (lib/indexnow.ts): only while indexing is on, and only at its exact
+  // name; anything else falls through to the same not-found page as any unknown address.
+  const indexNowBody = indexNowKeyFile(
+    request.nextUrl.pathname,
+    request.method,
+    process.env,
+  );
+  if (indexNowBody)
+    return new NextResponse(request.method === 'HEAD' ? null : indexNowBody, {
+      headers: {
+        'content-type': 'text/plain; charset=utf-8',
+        'cache-control': 'public, max-age=300',
+      },
+    });
 
   const legacyProfile = legacyProfileTarget(
     request.nextUrl.pathname,
