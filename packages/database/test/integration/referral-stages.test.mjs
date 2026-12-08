@@ -510,3 +510,174 @@ test('after qualifying, a refund alone raises refunded_after_qualify; a failed r
     assert.notEqual((await w.attribution(id)).qualified_at, null);
   }
 });
+
+test('a tip after now does not count, even inside the window', async (t) => {
+  const { w, referrer, advance } = await setup(t);
+  const user = await w.user();
+  const page = await w.profile(user);
+  const id = await w.referral(referrer, user, {
+    createdAt: daysAfter(WHEN, -10),
+  });
+  await w.tip({ profileId: page }, daysAfter(WHEN, -5), { gross: 100000 });
+  const future = daysAfter(WHEN, 1);
+  await w.tip({ profileId: page }, future, { gross: 100000 });
+  assert.equal((await advance()).qualified, 0);
+  assert.equal((await w.attribution(id)).qualified_at, null);
+  // Once now has passed that tip, it counts, and qualified_at is its completed_at.
+  assert.equal((await advance({ now: daysAfter(WHEN, 2) })).qualified, 1);
+  assert.equal(
+    (await w.attribution(id)).qualified_at.toISOString(),
+    future.toISOString(),
+  );
+});
+
+test('the money floor comes from the settings', async (t) => {
+  const { w, profileId, id, advance, database, referrer } = await setup(t);
+  await setReferralSettings(database.db, {
+    actorId: referrer,
+    settings: { minTips: 2, minTotalMinor: 500000, windowDays: 90 },
+    reason: 'A higher money floor for the intake',
+  });
+  await w.tip({ profileId }, later(1), { gross: 100000 });
+  await w.tip({ profileId }, later(2), { gross: 100000 });
+  assert.equal((await advance()).qualified, 0);
+  await w.tip({ profileId }, later(3), { gross: 300000 });
+  assert.equal((await advance()).qualified, 1);
+  assert.equal(
+    (await w.attribution(id)).qualified_at.toISOString(),
+    later(3).toISOString(),
+  );
+});
+
+test('a referral that already qualified is not re-evaluated when the settings change', async (t) => {
+  const { w, profileId, id, advance, database, referrer } = await setup(t);
+  await w.tip({ profileId }, later(1), { gross: 100000 });
+  await w.tip({ profileId }, later(2), { gross: 100000 });
+  await w.tip({ profileId }, later(3), { gross: 100000 });
+  await advance();
+  const qualifiedAt = later(2).toISOString();
+  assert.equal(
+    (await w.attribution(id)).qualified_at.toISOString(),
+    qualifiedAt,
+  );
+  // A stricter rule that its three tips still meet would move qualified_at to the third tip.
+  await setReferralSettings(database.db, {
+    actorId: referrer,
+    settings: { minTips: 3, minTotalMinor: 200000, windowDays: 90 },
+    reason: 'A stricter rule for the next intake',
+  });
+  assert.equal((await advance()).qualified, 0);
+  assert.equal(
+    (await w.attribution(id)).qualified_at.toISOString(),
+    qualifiedAt,
+  );
+});
+
+test('tips at the location of a business they used to own do not count', async (t) => {
+  const { w, referred, id, advance } = await setup(t);
+  const gone = await w.business(referred);
+  await w.query(
+    `UPDATE business_managers SET removed_at = $2 WHERE business_id = $1`,
+    [gone.businessId, later(0, 1)],
+  );
+  await w.tip({ teamLocationId: gone.locationId }, later(1), { gross: 100000 });
+  await w.tip({ teamLocationId: gone.locationId }, later(2), { gross: 100000 });
+  const staffer = await w.profile(await w.user());
+  await w.tip({ profileId: staffer }, later(3), {
+    gross: 100000,
+    locationId: gone.locationId,
+  });
+  await w.tip({ profileId: staffer }, later(4), {
+    gross: 100000,
+    locationId: gone.locationId,
+  });
+  assert.equal((await advance()).qualified, 0);
+  assert.equal((await w.attribution(id)).qualified_at, null);
+});
+
+test('same_bank counts a business only for its open owners, on either side', async (t) => {
+  // The referred account only manages a location, or no longer owns the business.
+  for (const how of ['location_manager', 'removed_owner']) {
+    const { w, referrer, referred, advance } = await setup(t);
+    const founder = await w.user();
+    const { businessId, locationId } = await w.business(founder);
+    await w.manage(
+      businessId,
+      referred,
+      how === 'location_manager'
+        ? { role: 'location_manager', locationId }
+        : { removed: true },
+    );
+    await w.bank(businessId, 'hash-biz', { business: true });
+    await w.bank(await w.profile(referrer), 'hash-biz');
+    assert.equal((await advance()).flagged, 0, how);
+  }
+  // Same on the referrer's side.
+  for (const how of ['location_manager', 'removed_owner']) {
+    const { w, referrer, referred, profileId, advance } = await setup(t);
+    const founder = await w.user();
+    const { businessId, locationId } = await w.business(founder);
+    await w.manage(
+      businessId,
+      referrer,
+      how === 'location_manager'
+        ? { role: 'location_manager', locationId }
+        : { removed: true },
+    );
+    await w.bank(businessId, 'hash-biz', { business: true });
+    await w.bank(profileId, 'hash-biz');
+    assert.equal((await advance()).flagged, 0, `referrer ${how}`);
+    void referred;
+  }
+});
+
+test('a dispute before qualifying, or a refunded tip after it, raises no after-qualify flag', async (t) => {
+  const early = await setup(t);
+  const disputed = await early.w.tip({ profileId: early.profileId }, later(1), {
+    gross: 100000,
+  });
+  await early.w.dispute(disputed, { createdAt: later(1, 2) });
+  await early.w.tip({ profileId: early.profileId }, later(2), {
+    gross: 100000,
+  });
+  await early.w.tip({ profileId: early.profileId }, later(3), {
+    gross: 100000,
+  });
+  assert.deepEqual(await early.advance(), {
+    pageLive: 0,
+    qualified: 1,
+    flagged: 0,
+  });
+  assert.deepEqual(await early.w.flags(early.id), []);
+
+  // A tip completed after the stage was reached never counted, so its refund is no news.
+  const late = await setup(t);
+  await late.w.tip({ profileId: late.profileId }, later(1), { gross: 100000 });
+  await late.w.tip({ profileId: late.profileId }, later(2), { gross: 100000 });
+  const after = await late.w.tip({ profileId: late.profileId }, later(5), {
+    gross: 100000,
+  });
+  await late.advance();
+  await late.w.refund(after, {
+    status: 'PAID',
+    createdAt: later(6),
+    by: late.referrer,
+  });
+  await late.w.dispute(after, { createdAt: later(7) });
+  assert.equal((await late.advance()).flagged, 0);
+  assert.deepEqual(await late.w.flags(late.id), []);
+});
+
+test('an excluded referral gets no after-qualify flag', async (t) => {
+  const { w, profileId, id, advance } = await setup(t);
+  const first = await w.tip({ profileId }, later(1), { gross: 100000 });
+  await w.tip({ profileId }, later(2), { gross: 100000 });
+  await advance();
+  await w.query(
+    `UPDATE referral_attributions SET excluded_at = $2, excluded_reason = 'checked' WHERE id = $1`,
+    [id, later(3)],
+  );
+  await w.dispute(first, { createdAt: later(20) });
+  assert.deepEqual(await advance(), { pageLive: 0, qualified: 0, flagged: 0 });
+  assert.deepEqual(await w.flags(id), []);
+});

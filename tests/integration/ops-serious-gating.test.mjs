@@ -1517,6 +1517,108 @@ test('I4: a page owner on staff cannot approve their own fee, by id or by mailbo
   assert.equal(await feeOf(), 322);
 });
 
+test('referral.exclude and referral.reassign: a referral that changed while the request waited makes it stale', async () => {
+  const requester = await person();
+  const approver = await person();
+  const exclude = await referral();
+  const first = await ask(requester, 'referral.exclude', {
+    attributionId: exclude.attributionId,
+    reason: 'Same person as the referrer, checked',
+  });
+  assert.equal(first.state, 'pending');
+  // Someone changes who it is credited to, leaving the code as it is: the words the approver read
+  // are unchanged (name and code), so only the pinned stamp can tell.
+  const [{ id: other }] = await q(
+    `INSERT INTO users (id) VALUES (gen_random_uuid()) RETURNING id`,
+  );
+  await q(
+    `UPDATE referral_attributions SET referrer_user_id = $2 WHERE id = $1`,
+    [exclude.attributionId, other],
+  );
+  assert.equal((await approve(first.requestId, approver)).status, 'stale');
+  assert.equal(
+    (
+      await q(`SELECT excluded_at FROM referral_attributions WHERE id = $1`, [
+        exclude.attributionId,
+      ])
+    )[0].excluded_at,
+    null,
+  );
+
+  const reassign = await referral();
+  const toCodeText = `TO${randomUUID().replaceAll('-', '').slice(0, 8).toUpperCase()}`;
+  const [{ id: toUser }] = await q(
+    `INSERT INTO users (id) VALUES (gen_random_uuid()) RETURNING id`,
+  );
+  await q(
+    `INSERT INTO referral_codes (id, code, user_id) VALUES (gen_random_uuid(), $1, $2)`,
+    [toCodeText, toUser],
+  );
+  const second = await ask(requester, 'referral.reassign', {
+    attributionId: reassign.attributionId,
+    toCodeText,
+  });
+  assert.equal(second.state, 'pending');
+  await q(
+    `UPDATE referral_attributions SET excluded_at = now(), excluded_reason = 'checked' WHERE id = $1`,
+    [reassign.attributionId],
+  );
+  const third = await person();
+  assert.equal((await approve(second.requestId, third)).status, 'stale');
+  assert.equal(
+    (
+      await q(
+        `SELECT referrer_user_id FROM referral_attributions WHERE id = $1`,
+        [reassign.attributionId],
+      )
+    )[0].referrer_user_id,
+    reassign.referrer,
+  );
+});
+
+test('referral.exclude keeps the reason in the payload; referral.reassign audits the request reason', async () => {
+  const requester = await person();
+  const approver = await person();
+  const why = 'Same household as the referrer, checked with support';
+  const exclude = await referral();
+  const asked = await ask(requester, 'referral.exclude', {
+    attributionId: exclude.attributionId,
+    reason: why,
+  });
+  assert.equal((await approve(asked.requestId, approver)).status, 'approved');
+  const [row] = await q(
+    `SELECT excluded_reason FROM referral_attributions WHERE id = $1`,
+    [exclude.attributionId],
+  );
+  assert.equal(row.excluded_reason, why);
+  const [audit] = await q(
+    `SELECT reason FROM audit_events WHERE action = 'referral.excluded' AND subject_id = $1`,
+    [exclude.attributionId],
+  );
+  assert.ok(audit.reason.startsWith(why), audit.reason);
+
+  const reassign = await referral();
+  const toCodeText = `TO${randomUUID().replaceAll('-', '').slice(0, 8).toUpperCase()}`;
+  const [{ id: toUser }] = await q(
+    `INSERT INTO users (id) VALUES (gen_random_uuid()) RETURNING id`,
+  );
+  await q(
+    `INSERT INTO referral_codes (id, code, user_id) VALUES (gen_random_uuid(), $1, $2)`,
+    [toCodeText, toUser],
+  );
+  const moved = await ask(requester, 'referral.reassign', {
+    attributionId: reassign.attributionId,
+    toCodeText,
+  });
+  const second = await person();
+  assert.equal((await approve(moved.requestId, second)).status, 'approved');
+  const [moveAudit] = await q(
+    `SELECT reason FROM audit_events WHERE action = 'referral.reassigned' AND subject_id = $1`,
+    [reassign.attributionId],
+  );
+  assert.ok(moveAudit.reason.startsWith(REASON), moveAudit.reason);
+});
+
 test('referral.exclude and referral.reassign: nobody involved decides, and the approver needs referrals.manage', async () => {
   const requester = await person();
   const referrer = await person();

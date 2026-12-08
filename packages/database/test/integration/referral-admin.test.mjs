@@ -872,3 +872,324 @@ test('opsBrmSummaries: a BRM who renewed after a gap still shows in a past month
   });
   assert.equal(gap.length, 0);
 });
+
+test('makeBrm does not find a deleted account', async (t) => {
+  const { db, w, staff } = await setup(t);
+  await w.user({ email: 'deleted@example.com' });
+  await w.query(
+    `UPDATE users SET deleted_at = now() WHERE email = 'deleted@example.com'`,
+  );
+  await assert.rejects(
+    makeBrm(db, {
+      actorId: staff,
+      email: 'deleted@example.com',
+      displayName: 'Gone',
+      startsOn: '2026-12-01',
+    }),
+    refuses('ACCOUNT_NOT_FOUND'),
+  );
+});
+
+test('every staff change that takes a reason refuses a missing or too short one and writes nothing', async (t) => {
+  const { db, w, staff } = await setup(t);
+  const person = await w.user({ email: 'reasons@example.com' });
+  await makeBrm(db, {
+    actorId: staff,
+    email: 'reasons@example.com',
+    displayName: 'Reasons',
+    startsOn: '2026-12-01',
+  });
+  const id = await w.referral(person, await w.user());
+  const flagId = crypto.randomUUID();
+  await w.query(
+    `INSERT INTO referral_flags (id, attribution_id, kind) VALUES ($1, $2, 'burst')`,
+    [flagId, id],
+  );
+  for (const reason of ['', 'short', undefined, '   ']) {
+    await assert.rejects(
+      endBrm(db, {
+        actorId: staff,
+        userId: person,
+        endsOn: '2026-12-31',
+        reason,
+      }),
+      refuses('INVALID_INPUT'),
+      `endBrm ${reason}`,
+    );
+    await assert.rejects(
+      clearFlag(db, { actorId: staff, flagId, reason }),
+      refuses('INVALID_INPUT'),
+      `clearFlag ${reason}`,
+    );
+    await assert.rejects(
+      db.transaction((tx) =>
+        excludeReferral(tx, {
+          attributionId: id,
+          reason,
+          actorId: staff,
+          now: NOW,
+        }),
+      ),
+      refuses('INVALID_INPUT'),
+      `exclude ${reason}`,
+    );
+    await assert.rejects(
+      db.transaction((tx) =>
+        reassignReferral(tx, {
+          attributionId: id,
+          toCode: 'ANY-CODE',
+          reason,
+          actorId: staff,
+          now: NOW,
+        }),
+      ),
+      refuses('INVALID_INPUT'),
+      `reassign ${reason}`,
+    );
+  }
+  assert.equal((await w.attribution(id)).excluded_at, null);
+  assert.equal((await w.flags(id))[0].resolved_at, null);
+  assert.equal(
+    (await w.rows(`SELECT 1 FROM referral_brms WHERE ends_on IS NOT NULL`))
+      .length,
+    0,
+  );
+  for (const action of [
+    'referral.brm_ended',
+    'referral.flag_cleared',
+    'referral.excluded',
+    'referral.reassigned',
+  ])
+    assert.equal((await w.audit(action)).length, 0, action);
+});
+
+test('setCustomCode names the old code in its audit row, and refuses an unknown or deleted account', async (t) => {
+  const { db, w, staff } = await setup(t);
+  const person = await w.user();
+  await w.code(person, 'OLDNAMED');
+  await setCustomCode(db, {
+    actorId: staff,
+    userId: person,
+    code: 'new-named',
+  });
+  const [audit] = await w.audit('referral.code_set');
+  assert.match(audit.reason, /was OLDNAMED; now NEW-NAMED/);
+  assert.equal(audit.subject_id, person);
+
+  await assert.rejects(
+    setCustomCode(db, {
+      actorId: staff,
+      userId: crypto.randomUUID(),
+      code: 'NOBODY-HOME',
+    }),
+    refuses('ACCOUNT_NOT_FOUND'),
+  );
+  const deleted = await w.user();
+  await w.query(`UPDATE users SET deleted_at = now() WHERE id = $1`, [deleted]);
+  await assert.rejects(
+    setCustomCode(db, { actorId: staff, userId: deleted, code: 'DELETED-ONE' }),
+    refuses('ACCOUNT_NOT_FOUND'),
+  );
+  assert.equal(
+    (
+      await w.rows(
+        `SELECT 1 FROM referral_codes WHERE upper(code) IN ('NOBODY-HOME', 'DELETED-ONE')`,
+      )
+    ).length,
+    0,
+  );
+});
+
+test('reassignReferral refuses an excluded referral and changes nothing', async (t) => {
+  const { db, w, staff } = await setup(t);
+  const from = await w.user();
+  const to = await w.user();
+  const id = await w.referral(from, await w.user());
+  await w.code(to, 'TARGET22');
+  await db.transaction((tx) =>
+    excludeReferral(tx, {
+      attributionId: id,
+      reason: REASON,
+      actorId: staff,
+      now: NOW,
+    }),
+  );
+  const before = await w.attribution(id);
+  await assert.rejects(
+    db.transaction((tx) =>
+      reassignReferral(tx, {
+        attributionId: id,
+        toCode: 'TARGET22',
+        reason: REASON,
+        actorId: staff,
+        now: NOW,
+      }),
+    ),
+    refuses('INVALID_INPUT'),
+  );
+  const after = await w.attribution(id);
+  assert.equal(after.referrer_user_id, before.referrer_user_id);
+  assert.equal(after.code_id, before.code_id);
+  assert.equal((await w.audit('referral.reassigned')).length, 0);
+});
+
+test('a BRM whose period has not started yet sees no people list', async (t) => {
+  const { db, w, staff } = await setup(t);
+  const person = await w.user({ email: 'future@example.com' });
+  await makeBrm(db, {
+    actorId: staff,
+    email: 'future@example.com',
+    displayName: 'Future',
+    startsOn: '2026-12-20',
+  });
+  await w.referral(person, await w.user());
+  const early = await myReferrals(db, person, NOW);
+  assert.equal('people' in early, false);
+  assert.equal(early.counts.signedUp, 1);
+  const started = await myReferrals(
+    db,
+    person,
+    new Date('2026-12-21T10:00:00Z'),
+  );
+  assert.equal(started.people.length, 1);
+});
+
+test('opsBrmSummaries counts each stage inside the range only, and leaves out periods that start after it', async (t) => {
+  const { db, w, staff } = await setup(t);
+  const person = await w.user({ email: 'range@example.com' });
+  await makeBrm(db, {
+    actorId: staff,
+    email: 'range@example.com',
+    displayName: 'Range',
+    startsOn: '2026-11-01',
+  });
+  const from = new Date('2026-12-01T00:00:00Z');
+  const to = new Date('2026-12-08T00:00:00Z');
+  const day = (text) => new Date(`${text}Z`);
+  const referral = async (createdAt, pageLive = null, qualified = null) => {
+    const id = await w.referral(person, await w.user(), { createdAt });
+    await w.query(
+      `UPDATE referral_attributions SET page_live_at = $2, qualified_at = $3 WHERE id = $1`,
+      [id, pageLive, qualified],
+    );
+    return id;
+  };
+  await referral(to); // created exactly at the end: the range is half open
+  await referral(day('2026-12-20T00:00:00')); // created after the range
+  await referral(day('2026-12-03T00:00:00'), day('2026-11-20T00:00:00')); // page live before the range
+  await referral(
+    day('2026-11-01T00:00:00'),
+    day('2026-12-20T00:00:00'),
+    day('2026-11-25T00:00:00'),
+  ); // page live after, qualified before
+  let [row] = await opsBrmSummaries(db, { from, to });
+  assert.deepEqual(row.counts, { signedUp: 1, pageLive: 0, qualified: 0 });
+  // One inside the range on every stage, and one at the very start of it (inclusive).
+  await referral(
+    day('2026-11-01T00:00:00'),
+    day('2026-12-02T00:00:00'),
+    day('2026-12-03T00:00:00'),
+  );
+  await referral(from, from, from);
+  [row] = await opsBrmSummaries(db, { from, to });
+  assert.deepEqual(row.counts, { signedUp: 2, pageLive: 2, qualified: 2 });
+
+  // A BRM whose period starts after the range is not listed.
+  const later = await w.user({ email: 'later@example.com' });
+  await makeBrm(db, {
+    actorId: staff,
+    email: 'later@example.com',
+    displayName: 'Later',
+    startsOn: '2026-12-20',
+  });
+  const rows = await opsBrmSummaries(db, { from, to });
+  assert.deepEqual(
+    rows.map((r) => r.accountId),
+    [person],
+  );
+  void later;
+});
+
+test('opsBrmSummaries shows the live code, not a newer switched-off one, or an older one', async (t) => {
+  const { db, w, staff } = await setup(t);
+  const from = new Date('2026-12-01T00:00:00Z');
+  const to = new Date('2026-12-08T00:00:00Z');
+  const first = await w.user({ email: 'live-new@example.com' });
+  await w.code(first, 'OFFOLDER', { off: true });
+  await w.code(first, 'LIVENEWER');
+  const second = await w.user({ email: 'live-old@example.com' });
+  await w.code(second, 'LIVEOLDER');
+  await w.query(
+    `UPDATE referral_codes SET switched_off_at = NULL WHERE user_id = $1`,
+    [second],
+  );
+  await w.code(await w.user(), 'NOISE-ONE');
+  for (const email of ['live-new@example.com', 'live-old@example.com'])
+    await makeBrm(db, {
+      actorId: staff,
+      email,
+      displayName: email.slice(0, 8),
+      startsOn: '2026-12-01',
+    });
+  const rows = await opsBrmSummaries(db, { from, to });
+  const codeOf = Object.fromEntries(
+    rows.map((r) => [r.accountId, [r.code, r.codeActive]]),
+  );
+  assert.deepEqual(codeOf[first], ['LIVENEWER', true]);
+  assert.deepEqual(codeOf[second], ['LIVEOLDER', true]);
+  // A newer code that is off does not hide the live one.
+  await w.query(
+    `INSERT INTO referral_codes (id, code, user_id, switched_off_at, created_at) VALUES ($1, 'OFFNEWER', $2, now(), now() + interval '1 hour')`,
+    [crypto.randomUUID(), second],
+  );
+  const again = await opsBrmSummaries(db, { from, to });
+  assert.deepEqual(again.find((r) => r.accountId === second).code, 'LIVEOLDER');
+  // And when its only code is off, the row says so.
+  await w.query(
+    `UPDATE referral_codes SET switched_off_at = now() WHERE code = 'LIVENEWER'`,
+  );
+  const off = await opsBrmSummaries(db, { from, to });
+  assert.deepEqual(off.find((r) => r.accountId === first).codeActive, false);
+});
+
+test('opsOpenFlags: excluded referrals are left out, the oldest open flag comes first, the limit applies', async (t) => {
+  const { db, w } = await setup(t);
+  const referrer = await w.user();
+  const mk = () => w.referral(referrer, w.user());
+  const flag = (id, at) =>
+    w.query(
+      `INSERT INTO referral_flags (id, attribution_id, kind, created_at) VALUES ($1, $2, 'burst', $3)`,
+      [crypto.randomUUID(), id, at],
+    );
+  const newest = await w.referral(referrer, await w.user());
+  const oldest = await w.referral(referrer, await w.user());
+  const middle = await w.referral(referrer, await w.user());
+  const excluded = await w.referral(referrer, await w.user());
+  void mk;
+  await flag(newest, new Date(NOW.getTime() - 1 * DAY));
+  await flag(oldest, new Date(NOW.getTime() - 9 * DAY));
+  await flag(middle, new Date(NOW.getTime() - 4 * DAY));
+  // Excluded with its flag still unresolved (as a direct write can leave it).
+  await flag(excluded, new Date(NOW.getTime() - 20 * DAY));
+  await w.query(
+    `UPDATE referral_attributions SET excluded_at = now() WHERE id = $1`,
+    [excluded],
+  );
+
+  const queue = await opsOpenFlags(db, { limit: 10 });
+  assert.deepEqual(
+    queue.map((r) => r.id),
+    [oldest, middle, newest],
+  );
+  assert.deepEqual(
+    (await opsOpenFlags(db, { limit: 2 })).map((r) => r.id),
+    [oldest, middle],
+  );
+  assert.deepEqual(
+    (await opsOpenFlags(db, { limit: 1 })).map((r) => r.id),
+    [oldest],
+  );
+  // Clamped to between 1 and 500: nonsense limits still give a short list, never all of it or none.
+  assert.equal((await opsOpenFlags(db, { limit: 0 })).length, 1);
+  assert.equal((await opsOpenFlags(db, { limit: -5 })).length, 1);
+});
