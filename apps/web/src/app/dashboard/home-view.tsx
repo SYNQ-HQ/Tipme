@@ -39,6 +39,7 @@ import { tipsCoveredLine } from '@/lib/fee-waiver-recipient';
 import { Money } from '@/components/money';
 import { homeSetup, resetSetupSteps } from '@/lib/reset-setup';
 import { naira } from '@/lib/money';
+import { useReferralConfig } from '@/lib/referral-client';
 
 function Tile({
   label,
@@ -72,6 +73,8 @@ function Tile({
 export default function DashboardHome() {
   const { profile, attention, paymentsNeedSetup } = useRecipient();
   const copy = paymentModeCopy(usePaymentMode());
+  // Referral links: null while the switch is off, and then More has no Referrals link.
+  const referrals = useReferralConfig() !== null;
   // One loader per panel, each re-read on its live signals (and every resync or fallback poll).
   const balance = usePanel<DashboardSummary>('/v1/me/dashboard', {
     live: ['tips.changed', 'withdrawals.changed'],
@@ -495,6 +498,8 @@ export default function DashboardHome() {
         <Moments />
         <nav className="dashboard-more" aria-label="More">
           <Link href="/dashboard/campaigns">Campaigns</Link>
+          {/* Phones reach Referrals from here: the tab bar keeps four items. */}
+          {referrals && <Link href="/dashboard/referrals">Referrals</Link>}
           <Link href="/dashboard/help">Get help</Link>
         </nav>
         <AddBusinessLink />

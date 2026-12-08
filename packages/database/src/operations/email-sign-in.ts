@@ -33,6 +33,7 @@ import {
 import { guarded } from './errors.js';
 import { newId } from './ids.js';
 import { enqueueMail, type MailSealing } from './mail-queue.js';
+import { attachReferral, type ReferralAtCreation } from './referrals.js';
 import {
   dropOpsAccess,
   isActiveStaff,
@@ -261,6 +262,8 @@ export function verifyEmailSignInCode(
     deviceHash: string | null;
     deviceLabel?: string;
     webOrigin: string;
+    /** What the visitor arrived with; fixed for the new account in this same transaction. */
+    referral?: ReferralAtCreation;
     now?: Date;
   },
 ): Promise<EmailVerifyResult> {
@@ -336,6 +339,8 @@ export function verifyEmailSignInCode(
         dedupeKey: `welcome.${id}`,
         now,
       });
+      if (input.referral)
+        await attachReferral(tx, { userId: id, referral: input.referral, now });
       return { status: 'ok', userId: id, created: true };
     }),
   );

@@ -736,7 +736,13 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 80
-                      }
+                      },
+                      "referralCode": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "deviceSignals": {}
                     },
                     "required": [
                       "email",
@@ -760,7 +766,13 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 80
-                      }
+                      },
+                      "referralCode": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "deviceSignals": {}
                     },
                     "required": [
                       "phone",
@@ -23372,6 +23384,805 @@
         "x-tipme-permission": "payments.recheck"
       }
     },
+    "/v1/ops/referrals/attributions/{id}/exclude": {
+      "post": {
+        "operationId": "OpsReferrals.exclude",
+        "tags": [
+          "OpsReferrals"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "referrals.manage"
+      }
+    },
+    "/v1/ops/referrals/attributions/{id}/reassign": {
+      "post": {
+        "operationId": "OpsReferrals.reassign",
+        "tags": [
+          "OpsReferrals"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "toCode": {
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 20
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "toCode",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "referrals.manage"
+      }
+    },
+    "/v1/ops/referrals/brms": {
+      "get": {
+        "operationId": "OpsReferrals.brms",
+        "tags": [
+          "OpsReferrals"
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-rate-limit": "ops_read",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "referrals.view"
+      },
+      "post": {
+        "operationId": "OpsReferrals.makeBrm",
+        "tags": [
+          "OpsReferrals"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 254
+                  },
+                  "displayName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "startsOn": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  }
+                },
+                "required": [
+                  "email",
+                  "displayName",
+                  "startsOn"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "referrals.manage"
+      }
+    },
+    "/v1/ops/referrals/brms/{userId}/code": {
+      "post": {
+        "operationId": "OpsReferrals.customCode",
+        "tags": [
+          "OpsReferrals"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 20
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "referrals.manage"
+      }
+    },
+    "/v1/ops/referrals/brms/{userId}/end": {
+      "post": {
+        "operationId": "OpsReferrals.endBrm",
+        "tags": [
+          "OpsReferrals"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "endsOn": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "endsOn",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done; no body."
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "referrals.manage"
+      }
+    },
+    "/v1/ops/referrals/brms/{userId}/export.csv": {
+      "get": {
+        "operationId": "OpsReferrals.exportCsv",
+        "tags": [
+          "OpsReferrals"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-rate-limit": "ops_read",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "referrals.view"
+      }
+    },
+    "/v1/ops/referrals/codes/{codeId}/off": {
+      "post": {
+        "operationId": "OpsReferrals.codeOff",
+        "tags": [
+          "OpsReferrals"
+        ],
+        "parameters": [
+          {
+            "name": "codeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "referrals.manage"
+      }
+    },
+    "/v1/ops/referrals/flags": {
+      "get": {
+        "operationId": "OpsReferrals.flags",
+        "tags": [
+          "OpsReferrals"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-rate-limit": "ops_read",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "referrals.view"
+      }
+    },
+    "/v1/ops/referrals/flags/{flagId}/clear": {
+      "post": {
+        "operationId": "OpsReferrals.clearFlag",
+        "tags": [
+          "OpsReferrals"
+        ],
+        "parameters": [
+          {
+            "name": "flagId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "referrals.manage"
+      }
+    },
+    "/v1/ops/referrals/referrers/{userId}": {
+      "get": {
+        "operationId": "OpsReferrals.referrer",
+        "tags": [
+          "OpsReferrals"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-rate-limit": "ops_read",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "referrals.view"
+      }
+    },
+    "/v1/ops/referrals/settings": {
+      "get": {
+        "operationId": "OpsReferrals.settings",
+        "tags": [
+          "OpsReferrals"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-rate-limit": "ops_read",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "referrals.view"
+      },
+      "post": {
+        "operationId": "OpsReferrals.setSettings",
+        "tags": [
+          "OpsReferrals"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "minTips": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                  },
+                  "minTotalMinor": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000000
+                  },
+                  "windowDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 365
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "minTips",
+                  "minTotalMinor",
+                  "windowDays",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "referrals.manage"
+      }
+    },
     "/v1/ops/search": {
       "get": {
         "operationId": "OpsSearch.search",
@@ -23782,7 +24593,7 @@
                   },
                   "permissions": {
                     "default": [],
-                    "maxItems": 30,
+                    "maxItems": 32,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -23816,7 +24627,9 @@
                         "collect.view",
                         "collect.manage",
                         "giving.manage",
-                        "accounts.reset"
+                        "accounts.reset",
+                        "referrals.view",
+                        "referrals.manage"
                       ]
                     }
                   }
@@ -23900,7 +24713,7 @@
                     "maxLength": 300
                   },
                   "permissions": {
-                    "maxItems": 30,
+                    "maxItems": 32,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -23934,7 +24747,9 @@
                         "collect.view",
                         "collect.manage",
                         "giving.manage",
-                        "accounts.reset"
+                        "accounts.reset",
+                        "referrals.view",
+                        "referrals.manage"
                       ]
                     }
                   }
@@ -24073,7 +24888,7 @@
                 "type": "object",
                 "properties": {
                   "permissions": {
-                    "maxItems": 30,
+                    "maxItems": 32,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -24107,7 +24922,9 @@
                         "collect.view",
                         "collect.manage",
                         "giving.manage",
-                        "accounts.reset"
+                        "accounts.reset",
+                        "referrals.view",
+                        "referrals.manage"
                       ]
                     }
                   }
@@ -24226,7 +25043,7 @@
                     "maxLength": 500
                   },
                   "additions": {
-                    "maxItems": 30,
+                    "maxItems": 32,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -24260,12 +25077,14 @@
                         "collect.view",
                         "collect.manage",
                         "giving.manage",
-                        "accounts.reset"
+                        "accounts.reset",
+                        "referrals.view",
+                        "referrals.manage"
                       ]
                     }
                   },
                   "removals": {
-                    "maxItems": 30,
+                    "maxItems": 32,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -24299,7 +25118,9 @@
                         "collect.view",
                         "collect.manage",
                         "giving.manage",
-                        "accounts.reset"
+                        "accounts.reset",
+                        "referrals.view",
+                        "referrals.manage"
                       ]
                     }
                   }
@@ -26445,6 +27266,384 @@
         "x-tipme-access": "public"
       }
     },
+    "/v1/referrals/check": {
+      "post": {
+        "operationId": "Referrals.check",
+        "tags": [
+          "Referrals"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "referrals"
+      }
+    },
+    "/v1/referrals/config": {
+      "get": {
+        "operationId": "Referrals.configuration",
+        "tags": [
+          "Referrals"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public",
+        "x-tipme-rate-limit": "referrals"
+      }
+    },
+    "/v1/referrals/me": {
+      "get": {
+        "operationId": "MyReferrals.mine",
+        "tags": [
+          "MyReferrals"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
+        "x-tipme-rate-limit": "referrals",
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/referrals/pending": {
+      "post": {
+        "operationId": "Referrals.pending",
+        "tags": [
+          "Referrals"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "signals": {
+                    "type": "object",
+                    "properties": {
+                      "userAgent": {
+                        "type": "string",
+                        "maxLength": 512
+                      },
+                      "platform": {
+                        "type": "string",
+                        "maxLength": 512
+                      },
+                      "screen": {
+                        "type": "string",
+                        "maxLength": 512
+                      },
+                      "pixelRatio": {
+                        "type": "number"
+                      },
+                      "colorDepth": {
+                        "type": "number"
+                      },
+                      "timezone": {
+                        "type": "string",
+                        "maxLength": 512
+                      },
+                      "languages": {
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 512
+                        }
+                      },
+                      "hardwareConcurrency": {
+                        "type": "number"
+                      },
+                      "deviceMemory": {
+                        "type": "number"
+                      },
+                      "touchPoints": {
+                        "type": "number"
+                      },
+                      "canvasHash": {
+                        "type": "string",
+                        "maxLength": 512
+                      },
+                      "webglHash": {
+                        "type": "string",
+                        "maxLength": 512
+                      },
+                      "audioHash": {
+                        "type": "string",
+                        "maxLength": 512
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "referrals"
+      }
+    },
+    "/v1/referrals/r/{code}": {
+      "get": {
+        "operationId": "ReferralLink.link",
+        "tags": [
+          "ReferralLink"
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public"
+      }
+    },
+    "/v1/referrals/visit": {
+      "post": {
+        "operationId": "Referrals.visit",
+        "tags": [
+          "Referrals"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "signals": {
+                    "type": "object",
+                    "properties": {
+                      "userAgent": {
+                        "type": "string",
+                        "maxLength": 512
+                      },
+                      "platform": {
+                        "type": "string",
+                        "maxLength": 512
+                      },
+                      "screen": {
+                        "type": "string",
+                        "maxLength": 512
+                      },
+                      "pixelRatio": {
+                        "type": "number"
+                      },
+                      "colorDepth": {
+                        "type": "number"
+                      },
+                      "timezone": {
+                        "type": "string",
+                        "maxLength": 512
+                      },
+                      "languages": {
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 512
+                        }
+                      },
+                      "hardwareConcurrency": {
+                        "type": "number"
+                      },
+                      "deviceMemory": {
+                        "type": "number"
+                      },
+                      "touchPoints": {
+                        "type": "number"
+                      },
+                      "canvasHash": {
+                        "type": "string",
+                        "maxLength": 512
+                      },
+                      "webglHash": {
+                        "type": "string",
+                        "maxLength": 512
+                      },
+                      "audioHash": {
+                        "type": "string",
+                        "maxLength": 512
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "referrals"
+      }
+    },
     "/v1/release/runs": {
       "post": {
         "operationId": "ReleaseRuns.open",
@@ -27341,6 +28540,8 @@
                   "TAKE_BACK_NOT_FOUND",
                   "TAKE_BACK_CLOSED",
                   "USERNAME_IN_HOLD",
+                  "ALREADY_BRM",
+                  "CODE_TAKEN",
                   "HANDOVER_LINK_NOT_FOUND",
                   "HANDOVER_ACCOUNT_UNAVAILABLE",
                   "CLAIM_LINK_INVALID",

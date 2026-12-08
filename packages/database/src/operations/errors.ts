@@ -242,7 +242,14 @@ export type OperationErrorCode =
   | 'RECOVERY_OPEN'
   | 'CANNOT_RESET_SELF'
   | 'ACCOUNT_CHANGED'
-  | 'PAGE_NOT_SET_UP';
+  | 'PAGE_NOT_SET_UP'
+  // Referral links (staff): no verified account at that address, one BRM period open already, a
+  // code that exists (even switched off), no open BRM period, and a referral, code or flag not found.
+  | 'ACCOUNT_NOT_FOUND'
+  | 'ALREADY_BRM'
+  | 'CODE_TAKEN'
+  | 'BRM_NOT_FOUND'
+  | 'REFERRAL_NOT_FOUND';
 
 /**
  * Expected business outcomes callers map to responses; never carries request values. `detail` is

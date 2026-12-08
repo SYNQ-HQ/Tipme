@@ -10,6 +10,14 @@ export type SignInCodeRequest = z.infer<typeof signInCodeRequestSchema>;
 const signInCode = {
   code: z.string().regex(/^\d{6}$/),
   deviceLabel: z.string().min(1).max(80).optional(),
+  /** A typed referral code; the server trusts it only when there is no cookie or device mark. */
+  referralCode: z.string().min(1).max(64).optional(),
+  /**
+   * The device signals (`DeviceSignals`). Accepted as anything here and checked by the API with
+   * `deviceSignalsSchema`: a set it cannot use (a newer web build's extra field, too large) means
+   * no signals, never a refused sign-in.
+   */
+  deviceSignals: z.unknown().optional(),
 };
 export const signInVerifySchema = z.union([
   z.object({ email: z.string().min(3).max(254), ...signInCode }).strict(),

@@ -46,6 +46,8 @@ other needs a reason and a fresh code. Every change is in the audit log and the 
 | `ADULT_PLATFORM_LINKS`    | `adult_platform_links`  | no    | on      | OnlyFans and Fansly links on Pro pages (`adult-platform-links.md`)                                                                                                                                                                                                                                                                                        | A P S   |
 | `SUPPORTER_RECOGNITION`   | `supporter_recognition` | no    | on      | The repeat supporters' tick box on Pro pages (`supporter-recognition.md`)                                                                                                                                                                                                                                                                                 | A P S   |
 | `GIVING`                  | `giving`                | yes   | off     | TipMe Giving (plan 2026-11-26-tipme-giving-phase1): organisations register and receive gifts through a QR code or link, on pretend money until the money flow is decided. Built (Task 20), off everywhere; **do not turn on in production** (owner, 23 Nov 2026): staging only until O1 is answered in writing. See "Giving: turning it on and off" below | A W     |
+| `REFERRALS`               | `referrals`             | no    | off     | Referral links (spec 2026-12-08): every account gets a link and code and a Referrals page with counts. Off, `/v1/referrals/*` answers 404                                                                                                                                                                                                                 | A W     |
+| `REFERRAL_DEVICE_MATCH`   | `referral_device_match` | no    | off     | Also remember a referral by a hashed device mark. Off, no device script runs and no device hash is stored; it also needs `referrals` on (only while both are on)                                                                                                                                                                                          | A W     |
 
 Registered for open pull requests, so they can read the switch instead of adding a variable:
 
@@ -132,6 +134,26 @@ How the wait is worked out, when a tip settles:
 - **Deploying this change:** a collect settings change still waiting for a second approver at deploy time must be raised again, because its stored payload lacks `allowanceMinor`.
 
 **Same bank account on two pages.** A match is checked when a direct page or a You collect page saves its bank account (business bank saves are not checked). The page saving the account now is held, whatever the pages' ages (owner, 5 Dec); the page that had it first is untouched, and a page re-saving an account it had first is not held. A page saved before hashing that sends its same account again counts its old bank row as its first use. Known gaps: if someone saves a creator's account before the creator does, the creator is held when they save it, until staff clear it; and a page saved before hashing that adds its account under a new destination before re-saving the old one counts as a first save. The held page: a You collect page has its shares moved to review (`same_bank`); a direct page gets a `same_bank` withdrawal hold, shown to the recipient as the usual paused withdrawals. Both open a `collect_same_bank` issue ("Bank account shared by two pages"). Only the two-person action `collect_same_bank.clear` (Ops → You collect → Transfers, `collect.manage`) releases it; closing the issue by hand returns `409 ISSUE_SAME_BANK_CLEAR`. A new third page on an already-cleared account is held again. Direct pages saved before this change are not checked until their next bank save. When a page saved before hashing saves its account again, a page that copied it meanwhile was never held, and the re-saving page is not held either: staff get a `same_bank_notice` ("Bank account shared by two pages, nothing held") naming the later page, so they can check whether it should be held. Nothing is held by a notice and it does not appear on Transfers; one person closes it with the normal Resolve. Closed, it is not opened again for that pair and account.
+
+### Referrals: turning them on and off
+
+`referrals` and `referral_device_match` are ordinary switches (not money), both off by default (spec
+`2026-12-08-referral-links-design` §9). Nothing here is an approval: D-07 stays open and the privacy entries are
+provisional until D-07 and a legal check.
+
+- **Before `referrals`:** staff can already set up BRMs and codes in Ops → Referrals (those routes work with it off).
+  Check the Referrals entries in `docs/security/privacy-register.md` and the "Referral links" section of the privacy
+  page are current.
+- **Turning `referrals` on:** every account gets a code and link on first view of its Referrals page; `/r/<CODE>` sets the
+  `tipme_ref` cookie (30 days, first link wins); the account made at sign-in is tied to the referral; `/v1/referrals/*`
+  answers instead of 404. Staff watch Ops → Referrals flags for the first week.
+- **`referral_device_match` stays off in production** until the owner and a legal check say yes. It needs `referrals`
+  on too. While off, no device script runs and no device mark or session hash is written. Turn it on in staging first.
+- **Turning off:** `referrals` off stops new attributions and the public referral routes (the `/r` link still
+  redirects, recording nothing). Existing attributions and stages stay. The daily job still deletes device marks past
+  30 days and keeps moving stages whatever the switches say.
+- **Settings** (tips, total, window) are changed in Ops → Referrals with `referrals.manage`. Excluding a referral or
+  changing its referrer is a serious action (a second person when one exists).
 
 ### Giving: turning it on and off
 

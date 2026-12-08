@@ -8,6 +8,8 @@ const ALLOWED = [
   '/dashboard/whats-new',
   // Manager invitations are answered here, with no page needed.
   '/dashboard/work',
+  // Every account can refer (spec 2026-12-08 §8): the link belongs to the login, not a page.
+  '/dashboard/referrals',
 ];
 
 /**

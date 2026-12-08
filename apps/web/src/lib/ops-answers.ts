@@ -185,6 +185,8 @@ const REFUSALS: Record<string, string> = {
   TAKE_BACK_OPEN: 'This username already has a take-back under way',
   USERNAME_IN_HOLD:
     'A deleted page’s hold on this username hasn’t ended yet. Nothing changed; try again after it ends.',
+  ALREADY_BRM: 'This account is a BRM already',
+  CODE_TAKEN: 'That code is taken (a code never repeats, even switched off)',
   HANDOVER_LINK_NOT_FOUND:
     'This username has no open claim link. Nothing changed.',
   HANDOVER_STAFF_ACCOUNT:

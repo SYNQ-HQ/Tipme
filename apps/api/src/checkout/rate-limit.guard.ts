@@ -46,7 +46,9 @@ type RateLimitedRoute =
   | 'giving_apply'
   | 'changelog_ingest'
   | 'username_claims'
-  | 'plan_fees';
+  | 'plan_fees'
+  | 'referrals'
+  | 'referral_marks';
 
 // Looking up a bank account reveals a stranger's name, so one person gets few, on any address.
 const BANK_RESOLVES_PER_USER_PER_DAY = 10;
@@ -62,6 +64,11 @@ const TIP_LIVE_CONNECT_WINDOW_MS = 900_000;
 const BUSINESS_APPLICATIONS_PER_USER_PER_HOUR = 10;
 // Registering a Giving organisation (Task 3), per signed-in person, for the same reason.
 const GIVING_REGISTRATIONS_PER_USER_PER_HOUR = 10;
+// A referral link's device marks per address per day (spec §7): a household or a shop's wifi
+// shares an address, and a script inventing devices to pre-claim a referral stops here.
+const REFERRAL_MARKS_PER_IP_PER_DAY = 20;
+// The public referral routes, per address per minute: a link is clicked from shared wifi and carriers.
+const REFERRAL_ROUTE_LIMIT_PER_MIN = 120;
 // CI's signed changelog calls, per address per minute: a deploy makes two, a merge one.
 const CHANGELOG_INGEST_PER_MIN = 60;
 
@@ -255,6 +262,15 @@ export class RateLimitGuard implements CanActivate {
       // The public fee rates: the web app reads them for copy (cached a minute), so a real visitor
       // never asks often; a fixed allowance that still stops a script.
       plan_fees: { limit: 120, windowMs: 60_000 },
+      // The referral routes, per address: config, visit, pending, check, the link and /me.
+      // Generous: a link is clicked from shared wifi and carrier addresses. The counter key lives
+      // only in Redis and expires with its window; the address is kept with no referral record.
+      referrals: { limit: REFERRAL_ROUTE_LIMIT_PER_MIN, windowMs: 60_000 },
+      // Counted by consumeDeviceMark below, never as a route bucket.
+      referral_marks: {
+        limit: REFERRAL_MARKS_PER_IP_PER_DAY,
+        windowMs: DAY_MS,
+      },
       auth_code: {
         limit: this.config.RATE_LIMIT_AUTH_PER_HOUR,
         windowMs: 3_600_000,
@@ -298,6 +314,39 @@ export class RateLimitGuard implements CanActivate {
   }
 
   /**
+   * One device mark from this address today (spec §7): true while under 20, false past it, so the
+   * caller skips recording the mark and still answers as normal. Redis only; the address is never
+   * stored. Fails CLOSED when Redis errors (false): the mark is skipped, the visit goes on.
+   */
+  async consumeDeviceMark(ip: string | undefined): Promise<boolean> {
+    try {
+      return await this.count('referral_marks', rateLimitSubject(ip), {
+        limit: REFERRAL_MARKS_PER_IP_PER_DAY,
+        windowMs: DAY_MS,
+      });
+    } catch (error) {
+      if (error instanceof RateLimitedException) return false;
+      throw error;
+    }
+  }
+
+  /**
+   * One referral link click from this address this minute: false past the limit, so the link still
+   * redirects but sets no cookie, and never answers 429 (spec §4). Fails open, as count() does.
+   */
+  async consumeReferralLink(ip: string | undefined): Promise<boolean> {
+    try {
+      return await this.count('referrals', rateLimitSubject(ip), {
+        limit: REFERRAL_ROUTE_LIMIT_PER_MIN,
+        windowMs: 60_000,
+      });
+    } catch (error) {
+      if (error instanceof RateLimitedException) return false;
+      throw error;
+    }
+  }
+
+  /**
    * A receipt's stream connect, counted per tip after its status token checked out (so only a
    * token holder can use up a tip's allowance). Fails open, as count() does (threat model X5).
    */
@@ -327,6 +376,8 @@ export class RateLimitGuard implements CanActivate {
       count = Number(incr[1]);
     } catch {
       this.logger.warn({ event: 'rate_limit.unavailable', route });
+      // A device mark is a secondary layer (the cookie still works), so with no count it is skipped.
+      if (route === 'referral_marks') return false;
       if (route === 'bank_resolve')
         throw new CodedHttpException(503, 'PAYOUT_PROVIDER_UNAVAILABLE');
       return true;

@@ -82,6 +82,62 @@ export default function PrivacyPlaceholder() {
           message, for a shared tip or a team tip.
         </p>
       </section>
+      {/* Referral links (spec 2026-12-08): written before the `referrals` switch is turned on. The
+          device paragraph is for when `referral_device_match` is turned on; it stays off in
+          production until the owner and a legal check say yes. */}
+      <section aria-labelledby="referral-links">
+        <h2 id="referral-links">Referral links</h2>
+        <p>
+          If you open a TipMe referral link, TipMe saves a small cookie called
+          tipme_ref in your browser for 30 days. It holds the code from the
+          link, when you first opened it, and a signature, so it can’t be
+          edited. If you open more than one link, the first link you open wins
+          for those 30 days. If you then create an account, TipMe records who
+          referred you, when your page went live and whether it reached the
+          referral milestones, with a one-way code of your browser’s sign-in
+          cookie. The person who shared the link sees counts. If the person who
+          shared the link is a referral manager, TipMe has chosen them to bring
+          in new people, and they also see your handle or business name and when
+          you reached each stage; staff can export that list. They never see
+          your amounts, your contact details or your tips.
+        </p>
+        <p>
+          Staff may see a flag on a referral that needs a closer look: for
+          example when the two accounts used the same browser or device or share
+          a bank account, when many accounts signed up through one link from one
+          device in a day, when tips were refunded or disputed after the
+          milestone, or when the account joined a business that was already
+          verified. The person who shared the link is never told, and flags
+          never block anyone. Referral records and flags have no fixed end date
+          yet.
+        </p>
+        <p>
+          TipMe doesn’t keep your IP address with any referral record. For
+          referrals it is only used in a rate-limit counter that expires within
+          a day, to slow down abuse. Like any request to TipMe, a request may
+          also appear in TipMe’s request traces, which are used to fix problems;
+          the code in a referral link is left out of them.
+        </p>
+        <p>
+          <strong>When device recognition is turned on,</strong> TipMe also
+          keeps a device mark: a one-way code made from your browser and system
+          type, screen size and pixel density, colour depth, time zone and
+          languages, the number of processor cores, memory size and touch
+          points, your graphics card’s name, and how your browser draws a hidden
+          test image and processes a silent test tone, so a referral can still
+          be remembered if the cookie is cleared. The raw signals are never
+          stored, only the code. Device marks expire 30 days after you first
+          opened the link, and TipMe deletes expired marks every day whether
+          device recognition is on or not. The same code is also kept with your
+          sign-in sessions and with the referral record, and those have no fixed
+          end date yet; turning device recognition off stops new codes but does
+          not remove the ones already kept.
+        </p>
+        <p>
+          Everything in this section is provisional until D-07 and a legal
+          check.
+        </p>
+      </section>
     </LegalPlaceholder>
   );
 }

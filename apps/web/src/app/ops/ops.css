@@ -3528,3 +3528,12 @@ a.ops-people__card:hover {
 .ops-reset-actions > .ops-reason {
   flex-basis: 100%;
 }
+
+/* Ops → Referrals (spec 2026-12-08 §8): a referral's flags, one per line in their cell. */
+.ops-referral-flags {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}

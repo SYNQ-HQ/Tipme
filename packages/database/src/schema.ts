@@ -11,6 +11,8 @@ import {
   ANNOUNCEMENT_KINDS,
   ANNOUNCEMENT_STATUSES,
   OPS_PERMISSIONS,
+  REFERRAL_BASES,
+  REFERRAL_FLAG_KINDS,
   type OpsPermission,
   type OpsIssueKind as IssueKind,
   type OpsIssueSeverity as IssueSeverity,
@@ -255,6 +257,8 @@ export const sessions = pgTable(
     deviceLabel: text('device_label').notNull().default(''),
     // SHA-256 of a long-lived browser cookie, to notice sign-ins from a new device.
     deviceHash: text('device_hash'),
+    // Keyed hash of the device signals, written only while referral device matching is on.
+    deviceFingerprint: text('device_fingerprint'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
@@ -5609,5 +5613,163 @@ export const givingSettings = pgTable(
     ),
     check('giving_settings_reason', sql`char_length(reason) > 0`),
     index('giving_settings_effective_from').on(table.effectiveFrom),
+  ],
+);
+
+/**
+ * Referral links. One code per account at a time (a switched-off code is kept so a code never
+ * repeats); codes match without regard to case. No reward or commission lives here.
+ */
+export const referralCodes = pgTable(
+  'referral_codes',
+  {
+    id: uuid('id').primaryKey(),
+    code: text('code').notNull(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    custom: boolean('custom').notNull().default(false),
+    switchedOffAt: timestamp('switched_off_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex('referral_codes_code_upper').on(sql`upper(${table.code})`),
+    uniqueIndex('referral_codes_live_user')
+      .on(table.userId)
+      .where(sql`switched_off_at IS NULL`),
+  ],
+);
+
+/** Brand ambassador periods (3-month renewable); at most one open period per account. */
+export const referralBrms = pgTable(
+  'referral_brms',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    displayName: text('display_name').notNull(),
+    startsOn: date('starts_on', { mode: 'string' }).notNull(),
+    endsOn: date('ends_on', { mode: 'string' }),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex('referral_brms_open_user')
+      .on(table.userId)
+      .where(sql`ends_on IS NULL`),
+  ],
+);
+
+/** A keyed device hash that saw a referral link, so a later sign-up on that device can be matched. */
+export const referralDeviceMarks = pgTable(
+  'referral_device_marks',
+  {
+    id: uuid('id').primaryKey(),
+    deviceHash: text('device_hash').notNull(),
+    codeId: uuid('code_id')
+      .notNull()
+      .references(() => referralCodes.id),
+    firstSeenAt: timestamp('first_seen_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index('referral_device_marks_device').on(table.deviceHash, table.expiresAt),
+  ],
+);
+
+/** Who joined through whose link, fixed once when the account is created. Stages never go back. */
+export const referralAttributions = pgTable(
+  'referral_attributions',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .unique()
+      .references(() => users.id),
+    codeId: uuid('code_id')
+      .notNull()
+      .references(() => referralCodes.id),
+    referrerUserId: uuid('referrer_user_id')
+      .notNull()
+      .references(() => users.id),
+    basis: text('basis').notNull(),
+    browserHash: text('browser_hash'),
+    deviceHash: text('device_hash'),
+    createdAt: createdAt(),
+    pageLiveAt: timestamp('page_live_at', { withTimezone: true }),
+    qualifiedAt: timestamp('qualified_at', { withTimezone: true }),
+    excludedAt: timestamp('excluded_at', { withTimezone: true }),
+    excludedReason: text('excluded_reason'),
+  },
+  (table) => [
+    check(
+      'referral_attributions_basis',
+      sql`${table.basis} IN (${sqlList(REFERRAL_BASES)})`,
+    ),
+    index('referral_attributions_referrer').on(
+      table.referrerUserId,
+      table.createdAt,
+    ),
+    index('referral_attributions_code').on(table.codeId, table.createdAt),
+  ],
+);
+
+/** Signs staff review; a flag never blocks a referral on its own. `detail` holds no personal data. */
+export const referralFlags = pgTable(
+  'referral_flags',
+  {
+    id: uuid('id').primaryKey(),
+    attributionId: uuid('attribution_id')
+      .notNull()
+      .references(() => referralAttributions.id),
+    kind: text('kind').notNull(),
+    detail: text('detail'),
+    createdAt: createdAt(),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    resolution: text('resolution'),
+    resolvedBy: uuid('resolved_by').references(() => users.id),
+  },
+  (table) => [
+    check(
+      'referral_flags_kind',
+      sql`${table.kind} IN (${sqlList(REFERRAL_FLAG_KINDS)})`,
+    ),
+    check(
+      'referral_flags_resolution',
+      sql`${table.resolution} IS NULL OR ${table.resolution} IN ('cleared', 'excluded')`,
+    ),
+    unique('referral_flags_attribution_kind').on(
+      table.attributionId,
+      table.kind,
+    ),
+  ],
+);
+
+/** The one row of referral settings (staff-settable; defaults 2 tips, ₦2,000, 90 days). */
+export const referralSettings = pgTable(
+  'referral_settings',
+  {
+    id: smallint('id').primaryKey(),
+    minTips: integer('min_tips').notNull().default(2),
+    minTotalMinor: minor('min_total_minor')
+      .notNull()
+      .default(sql`200000`),
+    windowDays: integer('window_days').notNull().default(90),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedBy: uuid('updated_by').references(() => users.id),
+  },
+  (table) => [
+    check('referral_settings_single', sql`${table.id} = 1`),
+    check(
+      'referral_settings_positive',
+      sql`${table.minTips} > 0 AND ${table.minTotalMinor} >= 0 AND ${table.windowDays} > 0`,
+    ),
   ],
 );

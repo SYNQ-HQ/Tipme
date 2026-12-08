@@ -13,7 +13,32 @@ startTelemetry({
 // Loaded with require after telemetry starts, as Nest/Express load it, so the instrumentation patches it.
 const http = createRequire(import.meta.url)('node:http');
 
-// Before the test below, which shuts telemetry down.
+// Before the last test, which shuts telemetry down.
+test('a referral link /v1/referrals/r/<code> makes no HTTP server span, so its code is never exported', async (t) => {
+  const server = http.createServer((_request, response) => response.end('ok'));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const { port } = server.address();
+  for (const path of [
+    '/v1/referrals/r/ABC2345?next=/pro',
+    '/v1/referrals/r/abc2345',
+    '/v1/referrals/config',
+  ])
+    await (await fetch(`http://127.0.0.1:${port}${path}`)).text();
+  const serialized = JSON.stringify(
+    spans
+      .getFinishedSpans()
+      .filter((span) => span.kind === 1 /* SERVER */)
+      .map((span) => span.attributes),
+  );
+  spans.reset();
+  assert.ok(serialized.includes('/v1/referrals/config'), serialized);
+  assert.doesNotMatch(serialized, /ABC2345|abc2345|\/v1\/referrals\/r\//);
+});
+
 test('requests to /v1/me/events and /v1/ops/events make no HTTP server span', async (t) => {
   const server = http.createServer((_request, response) => response.end('ok'));
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));

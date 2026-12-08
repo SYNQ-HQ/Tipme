@@ -34,6 +34,8 @@ export const OPS_PERMISSIONS = [
   'collect.manage',
   'giving.manage',
   'accounts.reset',
+  'referrals.view',
+  'referrals.manage',
 ] as const;
 export type OpsPermission = (typeof OPS_PERMISSIONS)[number];
 
@@ -73,6 +75,21 @@ export const OPS_CATALOGUE: Record<OpsPermission, OpsCatalogueEntry> = {
   'accounts.reset': {
     description:
       "Reset a person's page so they can start again, once they confirm by email",
+    group: 'people',
+    sensitive: true,
+  },
+  // Referral links (spec 2026-12-08 §8): view is for staff who read the numbers; manage makes and
+  // ends BRMs, sets custom codes, switches codes off and clears flags. Excluding or moving a
+  // referral is a serious action: a second person approves it (`referral.exclude`, `referral.reassign`).
+  'referrals.view': {
+    description:
+      'See referral links, BRMs and their numbers, and the flag queue',
+    group: 'people',
+    sensitive: false,
+  },
+  'referrals.manage': {
+    description:
+      'Make and end BRMs, switch codes off, clear flags, change referral settings; exclude or move a referral with a second person',
     group: 'people',
     sensitive: true,
   },
@@ -544,6 +561,9 @@ export const SERIOUS_ACTIONS = [
   'giving_pro_price.change',
   // Fee waivers (spec 2026-11-23 §6): who pays the tip or withdrawal fee, by kind or per account.
   'fee_waiver.set',
+  // Referral links (spec 2026-12-08 §8): a referral's count and who it is credited to.
+  'referral.exclude',
+  'referral.reassign',
 ] as const;
 export type SeriousAction = (typeof SERIOUS_ACTIONS)[number];
 
@@ -591,6 +611,8 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   'giving.verify': 'Verify a Giving organisation',
   'giving_pro_price.change': 'Change the Giving Pro price',
   'fee_waiver.set': 'Set who pays a fee',
+  'referral.exclude': 'Exclude a referral from the counts',
+  'referral.reassign': 'Change who a referral is credited to',
 };
 
 /** The permission each action needs, and so who can be the second person (spec 6.9). */
@@ -634,4 +656,6 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     'giving.verify': 'giving.manage',
     'giving_pro_price.change': 'pro.price',
     'fee_waiver.set': 'fees.manage',
+    'referral.exclude': 'referrals.manage',
+    'referral.reassign': 'referrals.manage',
   };

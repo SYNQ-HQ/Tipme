@@ -53,6 +53,14 @@ const LINKS: {
     group: 'Work',
     needs: ['search.view'],
   },
+  {
+    // Referral links (spec 2026-12-08 §8): BRMs, any referrer's list, flags and the qualifying
+    // rule. Not tied to the referrals switch: staff set BRMs up before it goes on.
+    href: '/ops/referrals',
+    label: 'Referrals',
+    group: 'Work',
+    needs: ['referrals.view'],
+  },
   { href: '/ops/pages', label: 'Pages', group: 'Work', needs: [...PAGE_CARDS] },
   {
     href: '/ops/usernames',

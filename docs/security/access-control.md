@@ -25,7 +25,7 @@ Status: the code can move real money once the owner works through `docs/runbooks
 4. **State-changing requests with a session need the CSRF check:** the web app's exact `Origin` and the `x-tipme-csrf: 1` header, which a cross-site form cannot send. Reads never change anything.
 5. **Public routes that change state are rate-limited** per client address (a /64 for IPv6), in Redis. The exceptions are the pretend-only routes (mock checkout, diagnostics, the weekly-report trigger), which are refused in production; the test lists them so a new one is reviewed too. If Redis is down the limiter lets requests through and logs the failure (availability over throttling; see the threat model).
 6. **No route returns phone numbers, emails or supporter messages to staff by default.** A message is revealed only through the `private.view` permission with a written reason, and every reveal is audited. The same reveal also shows the recipient's full phone number and email.
-7. **CORS** allows only the web app's origin. Credentials are allowed only on `/v1/auth/`, `/v1/me/`, `/v1/ops/`, `/v1/handles/` and `/v1/dev/` (and on every route in a private preview, where the preview cookie must travel). Checkout never sends them.
+7. **CORS** allows only the web app's origin. Credentials are allowed only on `/v1/auth/`, `/v1/me/`, `/v1/ops/`, `/v1/handles/`, `/v1/dev/` and `/v1/referrals/` (and on every route in a private preview, where the preview cookie must travel). Checkout never sends them.
 8. **Private previews** (staging) put a password gate in front of the web app and the API; only health, release info, backup health, payment reserve health and signed webhooks pass without it.
 9. **Every privileged change is audited** (who, what, when, why) in an append-only table. Most admin actions move no money, and there are no refunds or ledger adjustments in the admin. Three can affect money leaving: the takeover freeze and the withdrawals switch stop withdrawals, and Resume queues a payout that was never tried, which then sends real money on a live copy.
 
@@ -83,6 +83,8 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `providers.manage` | GET `/v1/ops/providers/mail`<br>POST `/v1/ops/providers/mail/{provider}/health/clear`<br>POST `/v1/ops/providers/mail/{provider}/test`<br>POST `/v1/ops/providers/mail/active`<br>POST `/v1/ops/providers/mail/failover`<br>POST `/v1/ops/providers/overrides`<br>POST `/v1/ops/providers/overrides/remove`<br>GET `/v1/ops/providers/payments/retire`<br>POST `/v1/ops/providers/suppressions/remove`<br>POST `/v1/ops/providers/tests/confirm` |
 | `recoveries.cancel` | POST `/v1/ops/users/{userId}/cancel-recovery` |
 | `recoveries.manage` | POST `/v1/ops/accounts/{userId}/email-recovery`<br>POST `/v1/ops/accounts/{userId}/end-sessions`<br>POST `/v1/ops/collect/name` |
+| `referrals.manage` | POST `/v1/ops/referrals/attributions/{id}/exclude`<br>POST `/v1/ops/referrals/attributions/{id}/reassign`<br>POST `/v1/ops/referrals/brms`<br>POST `/v1/ops/referrals/brms/{userId}/code`<br>POST `/v1/ops/referrals/brms/{userId}/end`<br>POST `/v1/ops/referrals/codes/{codeId}/off`<br>POST `/v1/ops/referrals/flags/{flagId}/clear`<br>POST `/v1/ops/referrals/settings` |
+| `referrals.view` | GET `/v1/ops/referrals/brms`<br>GET `/v1/ops/referrals/brms/{userId}/export.csv`<br>GET `/v1/ops/referrals/flags`<br>GET `/v1/ops/referrals/referrers/{userId}`<br>GET `/v1/ops/referrals/settings` |
 | `search.view` | GET `/v1/ops/businesses`<br>GET `/v1/ops/businesses/{id}`<br>GET `/v1/ops/businesses/{id}/logo`<br>GET `/v1/ops/giving/gifts`<br>GET `/v1/ops/giving/organisations`<br>GET `/v1/ops/giving/organisations/{id}`<br>GET `/v1/ops/giving/overview`<br>GET `/v1/ops/giving/verifications`<br>GET `/v1/ops/search`<br>GET `/v1/ops/users` |
 | `staff.manage` | GET `/v1/ops/staff`<br>POST `/v1/ops/staff`<br>GET `/v1/ops/staff/{userId}/access`<br>PUT `/v1/ops/staff/{userId}/access`<br>POST `/v1/ops/staff/{userId}/remove`<br>POST `/v1/ops/staff/{userId}/resend-invitation`<br>POST `/v1/ops/staff/{userId}/reset-authenticator`<br>PUT `/v1/ops/staff/{userId}/role`<br>GET `/v1/ops/staff/roles`<br>POST `/v1/ops/staff/roles`<br>PATCH `/v1/ops/staff/roles/{roleId}`<br>POST `/v1/ops/staff/roles/{roleId}/delete`<br>POST `/v1/ops/staff/roles/{roleId}/impact` |
 | `switches.manage` | GET `/v1/ops/switches`<br>POST `/v1/ops/switches/{key}`<br>POST `/v1/ops/switches/display/{key}` |
@@ -145,6 +147,11 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/profiles/{handle}/campaigns/{slug}` | n/a (read) | – | – |
 | POST | `/v1/profiles/{handle}/report` | – | `reports` | – |
 | GET | `/v1/qr-art/previews/{file}` | n/a (read) | – | – |
+| POST | `/v1/referrals/check` | yes | `referrals` | – |
+| GET | `/v1/referrals/config` | n/a (read) | `referrals` | – |
+| POST | `/v1/referrals/pending` | yes | `referrals` | – |
+| GET | `/v1/referrals/r/{code}` | n/a (read) | – | – |
+| POST | `/v1/referrals/visit` | yes | `referrals` | – |
 | GET | `/v1/studio-images/{profileId}/{imageId}/{version}/{file}` | n/a (read) | – | – |
 | POST | `/v1/tip-intents` | – | `intents` | – |
 | POST | `/v1/tip-quotes` | – | `quotes` | – |
@@ -389,6 +396,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/me/work/shares/{agreementId}/counter` | yes | – | – |
 | POST | `/v1/me/work/shares/{agreementId}/decline` | yes | – | – |
 | GET | `/v1/payout-banks` | n/a (read) | `bank_read` | – |
+| GET | `/v1/referrals/me` | n/a (read) | `referrals` | – |
 
 #### Signed-in staff, before an admin grant
 
@@ -539,6 +547,19 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/ops/providers/suppressions/remove` | `providers.manage` | yes | – | – |
 | POST | `/v1/ops/providers/tests/confirm` | `issues.view,providers.manage` | yes | – | – |
 | POST | `/v1/ops/recheck` | `payments.recheck` | yes | – | – |
+| POST | `/v1/ops/referrals/attributions/{id}/exclude` | `referrals.manage` | yes | `ops_request` | – |
+| POST | `/v1/ops/referrals/attributions/{id}/reassign` | `referrals.manage` | yes | `ops_request` | – |
+| GET | `/v1/ops/referrals/brms` | `referrals.view` | n/a (read) | `ops_read` | – |
+| POST | `/v1/ops/referrals/brms` | `referrals.manage` | yes | `ops_request` | – |
+| POST | `/v1/ops/referrals/brms/{userId}/code` | `referrals.manage` | yes | `ops_request` | – |
+| POST | `/v1/ops/referrals/brms/{userId}/end` | `referrals.manage` | yes | `ops_request` | – |
+| GET | `/v1/ops/referrals/brms/{userId}/export.csv` | `referrals.view` | n/a (read) | `ops_read` | – |
+| POST | `/v1/ops/referrals/codes/{codeId}/off` | `referrals.manage` | yes | `ops_request` | – |
+| GET | `/v1/ops/referrals/flags` | `referrals.view` | n/a (read) | `ops_read` | – |
+| POST | `/v1/ops/referrals/flags/{flagId}/clear` | `referrals.manage` | yes | `ops_request` | – |
+| GET | `/v1/ops/referrals/referrers/{userId}` | `referrals.view` | n/a (read) | `ops_read` | – |
+| GET | `/v1/ops/referrals/settings` | `referrals.view` | n/a (read) | `ops_read` | – |
+| POST | `/v1/ops/referrals/settings` | `referrals.manage` | yes | `ops_request` | – |
 | GET | `/v1/ops/search` | `search.view` | n/a (read) | – | – |
 | GET | `/v1/ops/split-accounts` | `issues.view` | n/a (read) | `ops_read` | – |
 | POST | `/v1/ops/split-accounts/read` | `issues.view` | yes | `ops_read` | – |

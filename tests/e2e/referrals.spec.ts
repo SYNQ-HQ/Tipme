@@ -1,0 +1,769 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { deviceSignalsSchema } from '../../packages/contracts/src/referrals';
+import {
+  expectAccessible,
+  identity,
+  signInWithEmail,
+  signUpRecipient,
+} from './helpers';
+import { businessOnlyOwner, dashboardNav } from './business-signup-fixtures';
+import { enrolOwner, openOpsLink, sql } from './ops-helpers';
+import { API_ORIGIN, WEB_ORIGIN } from './stack';
+
+// Referral links, Task 8: the /r/<code> page, the locked sign-up field and the signals sent at
+// sign-in. Task 9: the dashboard's Referrals page and Ops → Referrals. The e2e stack runs with the referrals switch on (REFERRALS in playwright.config.ts) and
+// device matching off; the device-signal tests answer the config route themselves.
+
+type TestInfo = Parameters<typeof identity>[0];
+
+/** A referrer: a login with a live referral code (the "my referrals" route is a later task). */
+async function referrerWithCode(page: Page, testInfo: TestInfo) {
+  const who = identity(testInfo);
+  await signInWithEmail(page, who.email);
+  const [user] = await sql<{ id: string }>(
+    'SELECT id FROM users WHERE lower(email) = lower($1)',
+    [who.email],
+  );
+  const code = `E${randomUUID().replace(/-/g, '').slice(0, 7).toUpperCase()}`;
+  await sql(
+    'INSERT INTO referral_codes (id, code, user_id, custom) VALUES (gen_random_uuid(), $1, $2, true)',
+    [code, user?.id],
+  );
+  return { ...who, code };
+}
+
+const signedUpOn = async (code: string) =>
+  (
+    await sql<{ n: number; basis: string | null }>(
+      `SELECT count(*)::int AS n, max(a.basis) AS basis FROM referral_attributions a
+         JOIN referral_codes c ON c.id = a.code_id WHERE c.code = $1`,
+      [code],
+    )
+  )[0]!;
+
+/** /sign-up on its email step (with business sign-up on, "Get tipped" is chosen first). */
+async function openSignUp(page: Page) {
+  await page.goto('/sign-up');
+  const fork = page.getByRole('radiogroup', {
+    name: 'What brings you to TipMe?',
+  });
+  await expect(page.getByLabel('Email address').or(fork)).toBeVisible();
+  if (await fork.isVisible()) {
+    await fork.getByRole('radio', { name: /^Get tipped/ }).check();
+    await page.getByRole('button', { name: 'Continue' }).click();
+  }
+  await expect(page.getByLabel('Email address')).toBeVisible();
+}
+
+async function referrer(browser: Browser, testInfo: TestInfo) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  try {
+    return await referrerWithCode(page, testInfo);
+  } finally {
+    await context.close();
+  }
+}
+
+test.slow();
+
+test('a link opens the home page, and sign-up shows its code locked', async ({
+  browser,
+  page,
+}, testInfo) => {
+  const owner = await referrer(browser, testInfo);
+  await page.goto(`/r/${owner.code.toLowerCase()}`);
+  await page.waitForURL(`${WEB_ORIGIN}/`);
+
+  await openSignUp(page);
+  const field = page.getByLabel('Referral code');
+  await expect(field).toHaveValue(owner.code);
+  await expect(field).toHaveJSProperty('readOnly', true);
+  await expect(page.getByText('From a referral link')).toBeVisible();
+  await expectAccessible(page);
+
+  const who = identity({ ...testInfo, workerIndex: testInfo.workerIndex + 3 });
+  await signInWithEmail(page, who.email, null);
+  await expect
+    .poll(async () => (await signedUpOn(owner.code)).n, { timeout: 15_000 })
+    .toBe(1);
+  expect((await signedUpOn(owner.code)).basis).toBe('cookie');
+});
+
+test('a second link before sign-up leaves the first code showing', async ({
+  browser,
+  page,
+}, testInfo) => {
+  const first = await referrer(browser, testInfo);
+  const second = await referrer(browser, {
+    ...testInfo,
+    workerIndex: testInfo.workerIndex + 1,
+  });
+  await page.goto(`/r/${first.code}`);
+  await page.waitForURL(`${WEB_ORIGIN}/`);
+  await page.goto(`/r/${second.code}`);
+  await page.waitForURL(`${WEB_ORIGIN}/`);
+  await openSignUp(page);
+  await expect(page.getByLabel('Referral code')).toHaveValue(first.code);
+});
+
+test('a link goes where `next` says on this site, and never to another', async ({
+  page,
+}) => {
+  await page.goto('/r/NOSUCHCODE?next=/pro');
+  await page.waitForURL(`${WEB_ORIGIN}/pro`);
+  await page.goto('/r/NOSUCHCODE?next=//evil.example');
+  await page.waitForURL(`${WEB_ORIGIN}/`);
+  await page.goto('/r/NOSUCHCODE?next=https://evil.example/x');
+  await page.waitForURL(`${WEB_ORIGIN}/`);
+});
+
+test('the link page shows only the TipMe logo, and nothing that says whether the code exists', async ({
+  page,
+}) => {
+  await page.route('**/v1/referrals/visit', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ data: { ok: true } }),
+      headers: {
+        'access-control-allow-origin': WEB_ORIGIN,
+        'access-control-allow-credentials': 'true',
+      },
+    }),
+  );
+  // Hold the redirect so the page can be read.
+  await page.route('**/v1/referrals/config', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  await page.goto('/r/NOSUCHCODE');
+  const main = page.getByRole('main');
+  await expect(main).toContainText('Taking you to TipMe');
+  await expect(main).not.toContainText(/code|referral|invalid|not found/i);
+  // Logo only, like a tip page: the header's logo is the one logo; no menu, no footer.
+  await expect(page.getByRole('link', { name: 'TipMe home' })).toBeVisible();
+  await expect(main.getByRole('img', { name: 'TipMe' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'TipMe home' })).toHaveCount(1);
+  await expect(page.locator('.menu-toggle').first()).toBeHidden();
+  await expect(page.locator('.site-nav')).toBeHidden();
+  await expect(page.locator('.site-footer')).toBeHidden();
+});
+
+/** The calls the /r page makes from the browser (not the API's own link, which is a page load). */
+const referralCalls = (url: URL) =>
+  /\/v1\/referrals\/(config|visit|pending|check)$/.test(url.pathname);
+
+test('a link whose referral answers never come still moves on within a few seconds', async ({
+  page,
+}) => {
+  await page.route(referralCalls, () => {
+    // Never answered: the API connects and then says nothing.
+  });
+  const started = Date.now();
+  await page.goto('/r/NOSUCHCODE?next=/pro');
+  await page.waitForURL(`${WEB_ORIGIN}/pro`, { timeout: 6000 });
+  expect(Date.now() - started).toBeLessThan(6000);
+});
+
+test('a link whose visit answers after the deadline still plants the cookie, through the API link', async ({
+  browser,
+  page,
+}, testInfo) => {
+  const owner = await referrer(browser, testInfo);
+  // A slow first connection: the visit is held past the page's deadline and never reaches the
+  // API, so only the page's way out (the API's own link) can set the cookie.
+  await page.route('**/v1/referrals/visit', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 4000));
+    await route.abort().catch(() => {});
+  });
+  await page.goto(`/r/${owner.code}?next=/pro`);
+  await page.waitForURL(`${WEB_ORIGIN}/pro`, { timeout: 10_000 });
+  const cookies = await page.context().cookies(API_ORIGIN);
+  expect(cookies.some((cookie) => cookie.name === 'tipme_ref')).toBe(true);
+
+  await openSignUp(page);
+  await expect(page.getByLabel('Referral code')).toHaveValue(owner.code);
+});
+
+test('sign-in is not held up by referral answers that never come', async ({
+  browser,
+}, testInfo) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.route('**/v1/referrals/**', () => {
+    // Never answered.
+  });
+  try {
+    await signInWithEmail(page, identity(testInfo).email);
+  } finally {
+    await context.close();
+  }
+});
+
+test('without JavaScript the link still plants the cookie and lands on the home page', async ({
+  browser,
+}, testInfo) => {
+  const owner = await referrer(browser, testInfo);
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto(`/r/${owner.code}`);
+  await page.waitForURL(`${WEB_ORIGIN}/`);
+  const cookies = await context.cookies(API_ORIGIN);
+  expect(cookies.some((cookie) => cookie.name === 'tipme_ref')).toBe(true);
+  await context.close();
+});
+
+test('with no link the field is editable: an unknown code is said so and sign-up still goes on', async ({
+  page,
+}, testInfo) => {
+  await openSignUp(page);
+  const field = page.getByLabel('Referral code');
+  await expect(field).toBeVisible();
+  await expect(field).toBeEditable();
+  await expect(page.getByText('From a referral link')).toHaveCount(0);
+  await field.fill('NOSUCHCODE');
+  await field.blur();
+  await expect(
+    page.getByRole('alert').filter({ hasText: /couldn.t find that code/ }),
+  ).toBeVisible();
+  await expectAccessible(page);
+  const who = identity(testInfo);
+  await signInWithEmail(page, who.email, null);
+  // Signed in with the unknown code: the account exists and the page moved on.
+  await expect(page.getByLabel('6-digit code')).toHaveCount(0);
+});
+
+test('a typed code that exists credits its owner', async ({
+  browser,
+  page,
+}, testInfo) => {
+  const owner = await referrer(browser, testInfo);
+  await openSignUp(page);
+  const field = page.getByLabel('Referral code');
+  const checked = page.waitForResponse('**/v1/referrals/check');
+  await field.fill(owner.code.toLowerCase());
+  await field.blur();
+  expect(
+    ((await (await checked).json()) as { data: { valid: boolean } }).data,
+  ).toEqual({
+    valid: true,
+  });
+  await expect(page.getByText(/couldn.t find that code/)).toHaveCount(0);
+  const who = identity({ ...testInfo, workerIndex: testInfo.workerIndex + 5 });
+  await signInWithEmail(page, who.email, null);
+  await expect
+    .poll(async () => (await signedUpOn(owner.code)).n, { timeout: 15_000 })
+    .toBe(1);
+  expect((await signedUpOn(owner.code)).basis).toBe('typed');
+});
+
+test('with device matching on, signals go in the bodies (never the address) and are usable', async ({
+  browser,
+  page,
+}, testInfo) => {
+  const owner = await referrer(browser, testInfo);
+  const config = (route: import('@playwright/test').Route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: {
+        'access-control-allow-origin': WEB_ORIGIN,
+        'access-control-allow-credentials': 'true',
+      },
+      body: JSON.stringify({ data: { deviceMatch: true } }),
+    });
+  await page.route('**/v1/referrals/config', config);
+  const seen: { url: string; body: string }[] = [];
+  page.on('request', (request) => {
+    if (
+      request.method() === 'POST' &&
+      /\/v1\/(referrals|auth)\//.test(request.url())
+    )
+      seen.push({ url: request.url(), body: request.postData() ?? '' });
+  });
+  await page.goto(`/r/${owner.code}`);
+  await page.waitForURL(`${WEB_ORIGIN}/`);
+  const visit = seen.find((call) => call.url.endsWith('/v1/referrals/visit'));
+  expect(visit).toBeTruthy();
+  const signals = JSON.parse(visit!.body).signals;
+  expect(deviceSignalsSchema.safeParse(signals).success).toBe(true);
+  expect(signals.userAgent).toBeTruthy();
+  expect(signals.screen).toBeTruthy();
+  expect(signals.timezone).toBeTruthy();
+  expect(
+    Boolean(signals.canvasHash || signals.webglHash || signals.audioHash),
+  ).toBe(true);
+  for (const call of seen) expect(call.url).not.toContain('signals');
+
+  await page.goto('/sign-in');
+  const who = identity({ ...testInfo, workerIndex: testInfo.workerIndex + 7 });
+  await signInWithEmail(page, who.email, null);
+  const verify = seen.find((call) => call.url.endsWith('/v1/auth/verify'));
+  expect(verify).toBeTruthy();
+  const sent = JSON.parse(verify!.body);
+  expect(deviceSignalsSchema.safeParse(sent.deviceSignals).success).toBe(true);
+  // Sign-in has no field, so never a typed code.
+  expect('referralCode' in sent).toBe(false);
+});
+
+test('with the feature off there is no field and no signals', async ({
+  page,
+}, testInfo) => {
+  await page.route('**/v1/referrals/config', (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: 'application/json',
+      headers: {
+        'access-control-allow-origin': WEB_ORIGIN,
+        'access-control-allow-credentials': 'true',
+      },
+      body: JSON.stringify({ error: { code: 'NOT_FOUND' } }),
+    }),
+  );
+  const verifyBodies: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/v1/auth/verify'))
+      verifyBodies.push(request.postData() ?? '');
+  });
+  await openSignUp(page);
+  await expect(page.getByLabel('Email address')).toBeVisible();
+  await expect(page.getByLabel('Referral code')).toHaveCount(0);
+  const who = identity(testInfo);
+  await signInWithEmail(page, who.email, null);
+  expect(verifyBodies.length).toBeGreaterThan(0);
+  expect(verifyBodies[0]).not.toContain('deviceSignals');
+  expect(verifyBodies[0]).not.toContain('referralCode');
+});
+
+// ---- Task 9: Dashboard → Referrals and Ops → Referrals (spec §8) ------------------------------
+
+/** How far the page runs past its width (clientWidth: Linux Chromium has a scrollbar gutter). */
+const sideways = (page: Page) =>
+  page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+
+/**
+ * A referrer with a live page who is a BRM, and three people they brought in, set up in the
+ * database: one qualified, one with a live page, one with no page yet.
+ */
+async function brmWithPeople(page: Page, testInfo: TestInfo) {
+  const who = await signUpRecipient(page, testInfo);
+  const [user] = await sql<{ id: string }>(
+    'SELECT id FROM users WHERE lower(email) = lower($1)',
+    [who.email],
+  );
+  const userId = user!.id;
+  const code = `E${randomUUID().replace(/-/g, '').slice(0, 7).toUpperCase()}`;
+  const [made] = await sql<{ id: string }>(
+    `INSERT INTO referral_codes (id, code, user_id, custom)
+     VALUES (gen_random_uuid(), $1, $2, true) RETURNING id`,
+    [code, userId],
+  );
+  const displayName = `Ada BRM ${randomUUID().slice(0, 4)}`;
+  await sql(
+    `INSERT INTO referral_brms (id, user_id, display_name, starts_on, created_by)
+     VALUES (gen_random_uuid(), $1, $2, (now() AT TIME ZONE 'Africa/Lagos')::date - 10, $1)`,
+    [userId, displayName],
+  );
+  const handles = [`${who.handle}_r1`, `${who.handle}_r2`];
+  const people = [
+    { handle: handles[0], live: true, qualified: true },
+    { handle: handles[1], live: true, qualified: false },
+    { handle: null, live: false, qualified: false },
+  ];
+  for (const [i, person] of people.entries()) {
+    const [referred] = await sql<{ id: string }>(
+      `INSERT INTO users (id, email, email_verified_at)
+       VALUES (gen_random_uuid(), $1, now()) RETURNING id`,
+      [`ref${i}.${who.email}`],
+    );
+    if (person.handle)
+      await sql(
+        `INSERT INTO profiles (id, user_id, handle, handle_lower, display_name, page_state, plan)
+         VALUES (gen_random_uuid(), $1, $2, $2, 'Referred person', 'live', 'free')`,
+        [referred!.id, person.handle],
+      );
+    await sql(
+      `INSERT INTO referral_attributions
+         (id, user_id, code_id, referrer_user_id, basis, created_at, page_live_at, qualified_at)
+       VALUES (gen_random_uuid(), $1, $2, $3, 'cookie', now() - interval '3 days',
+               CASE WHEN $4::boolean THEN now() - interval '2 days' END,
+               CASE WHEN $5::boolean THEN now() - interval '1 day' END)`,
+      [referred!.id, made!.id, userId, person.live, person.qualified],
+    );
+  }
+  return { ...who, userId, code, displayName, handles };
+}
+
+test('a BRM sees their link, three counts and who they brought in, at 390 and 1440', async ({
+  page,
+}, testInfo) => {
+  const brm = await brmWithPeople(page, testInfo);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // The Referrals link draws once the switch answers (/v1/referrals/config); wait for that.
+  const switched = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/config') && r.ok(),
+  );
+  await page.goto('/dashboard');
+  await switched;
+  // Phones reach it from Home's More links (their tab bar keeps four items).
+  await expect(
+    page.getByRole('navigation', { name: 'More' }).getByRole('link', {
+      name: 'Referrals',
+    }),
+  ).toBeVisible();
+  const answered = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/me') && r.ok(),
+  );
+  await page
+    .getByRole('navigation', { name: 'Dashboard' })
+    .getByRole('link', { name: 'Referrals' })
+    .click();
+  await page.waitForURL(/\/dashboard\/referrals$/);
+  await answered;
+  const main = page.getByRole('main');
+  await expect(
+    main.getByRole('heading', { name: 'Referrals', level: 1, exact: true }),
+  ).toBeVisible();
+  await expect(main).toContainText(`/r/${brm.code}`);
+  const counts = main.getByRole('region', { name: 'Your referrals' });
+  await expect(counts).toContainText(/Signed up\s*3/);
+  await expect(counts).toContainText(/Page live\s*2/);
+  await expect(counts).toContainText(/Qualified\s*1/);
+  const people = main.getByRole('table', { name: 'People you brought in' });
+  await expect(people.getByRole('row')).toHaveCount(4);
+  await expect(
+    people.getByRole('row').filter({ hasText: `@${brm.handles[0]}` }),
+  ).toBeVisible();
+  await expect(
+    people.getByRole('row').filter({ hasText: 'Not set up yet' }),
+  ).toBeVisible();
+  // Never an amount or a flag (spec §8). The page itself: the shell keeps the last page (Home,
+  // with its balance) hidden in the DOM for Back.
+  await expect(main.locator('.referrals')).not.toContainText(/₦|flag/i);
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await expect
+      .poll(() => sideways(page), {
+        message: `/dashboard/referrals at ${width}px scrolls sideways`,
+      })
+      .toBe(0);
+    await expect(people).toBeVisible();
+    await expectAccessible(page);
+  }
+});
+
+test('a login with only a business reaches Referrals from the phone’s tab bar at 390', async ({
+  page,
+}, testInfo) => {
+  // No page means no Home and so no More links: the tab bar is their only way in on a phone.
+  await businessOnlyOwner(page, testInfo);
+  await page.setViewportSize({ width: 390, height: 844 });
+  // The Referrals link draws once the switch answers (/v1/referrals/config); wait for that.
+  const switched = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/config') && r.ok(),
+  );
+  await page.goto('/dashboard/business');
+  await switched;
+  await expect(
+    page
+      .getByRole('main')
+      .getByRole('heading', { level: 1, name: 'Mama Put Lekki' }),
+  ).toBeVisible({ timeout: 20_000 });
+  const bar = dashboardNav(page);
+  const referrals = bar.getByRole('link', { name: 'Referrals' });
+  await expect(referrals).toBeVisible();
+  // In the fixed bar beside Settings, on screen, its label whole.
+  const box = (await referrals.boundingBox())!;
+  const settings = (await bar
+    .getByRole('link', { name: 'Settings' })
+    .boundingBox())!;
+  expect(box.y).toBeCloseTo(settings.y, 0);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(box.y + box.height / 2).toBeLessThan(844);
+  expect(
+    await referrals.evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
+  // Within the bar’s four places (Work would be the fourth).
+  await expect(bar.getByRole('link').filter({ visible: true })).toHaveText([
+    'Business',
+    'Referrals',
+    'Settings',
+  ]);
+  const answered = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/me') && r.ok(),
+  );
+  await referrals.click();
+  await page.waitForURL(/\/dashboard\/referrals$/);
+  await answered;
+  const main = page.getByRole('main');
+  await expect(
+    main.getByRole('heading', { name: 'Referrals', level: 1, exact: true }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole('region', { name: 'Your referrals' }),
+  ).toContainText(/Signed up\s*0/);
+  await expect(referrals).toHaveAttribute('aria-current', 'page');
+  await expect
+    .poll(() => sideways(page), {
+      message: '/dashboard/referrals at 390px scrolls sideways',
+    })
+    .toBe(0);
+  await expectAccessible(page);
+});
+
+test('an ordinary referrer gets a link on first visit, shares it and downloads its QR, with no people list', async ({
+  page,
+}, testInfo) => {
+  // Share answers through a stand-in for the phone's share sheet, so nothing opens.
+  await page.addInitScript(() => {
+    const shared: unknown[] = [];
+    Object.assign(window, { __shared: shared });
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data: unknown) => {
+        shared.push(data);
+      },
+    });
+  });
+  const who = await signUpRecipient(page, testInfo);
+  const answered = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/me') && r.ok(),
+  );
+  await page.goto('/dashboard/referrals');
+  await answered;
+  const main = page.getByRole('main');
+  const counts = main.getByRole('region', { name: 'Your referrals' });
+  await expect(counts).toContainText(/Signed up\s*0/);
+  await expect(main.getByRole('table')).toHaveCount(0);
+  await expect(main).not.toContainText(/People you brought in|No one yet/);
+  const [code] = await sql<{ code: string }>(
+    `SELECT c.code FROM referral_codes c JOIN users u ON u.id = c.user_id
+      WHERE lower(u.email) = lower($1) AND c.switched_off_at IS NULL`,
+    [who.email],
+  );
+  expect(code?.code).toMatch(/^[A-Z2-9]{7}$/);
+  await expect(main).toContainText(`/r/${code!.code}`);
+
+  await main.getByRole('button', { name: 'Share' }).click();
+  // The page's own status line (the shell has a toast region too).
+  await expect(
+    main.getByRole('status').filter({ hasText: 'Shared' }),
+  ).toBeVisible();
+  const shared = await page.evaluate(
+    () => (window as unknown as { __shared: { url: string }[] }).__shared,
+  );
+  expect(shared).toHaveLength(1);
+  expect(shared[0]!.url).toMatch(new RegExp(`/r/${code!.code}$`));
+
+  const download = page.waitForEvent('download');
+  await main.getByRole('button', { name: 'Download QR code' }).click();
+  expect((await download).suggestedFilename()).toBe(
+    `tipme-referral-${code!.code}.png`,
+  );
+});
+
+/** Staff whose role holds only these permissions (granted as Owner, then moved to the role). */
+async function staffWith(
+  page: Page,
+  testInfo: TestInfo,
+  permissions: string[],
+) {
+  const person = await enrolOwner(page, testInfo);
+  const [role] = await sql<{ id: string }>(
+    `INSERT INTO roles (id, name, description) VALUES ($1, $1, '') RETURNING id`,
+    [`ref-${randomUUID().slice(0, 8)}`],
+  );
+  for (const permission of permissions)
+    await sql(
+      'INSERT INTO role_permissions (role_id, permission) VALUES ($1, $2)',
+      [role!.id, permission],
+    );
+  await sql(
+    `UPDATE staff SET role_id = $1
+      WHERE user_id = (SELECT id FROM users WHERE lower(email) = lower($2))`,
+    [role!.id, person.email],
+  );
+  return person;
+}
+
+test('staff with referrals.view only see BRMs, flags and the rule, but no way to change them', async ({
+  page,
+}, testInfo) => {
+  await staffWith(page, testInfo, ['referrals.view']);
+  // The admin frame draws once /v1/ops/me answers; wait for that, not for a longer timeout.
+  const frame = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/ops/me') && r.ok(),
+  );
+  await page.reload();
+  await frame;
+  await openOpsLink(page, 'Referrals');
+  await page.waitForURL(/\/ops\/referrals$/);
+  const main = page.getByRole('main');
+  await expect(
+    main.getByRole('heading', { name: 'Referrals', level: 1, exact: true }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole('heading', { name: 'BRMs', exact: true }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole('heading', { name: 'Flags to look at', exact: true }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole('heading', {
+      name: 'When a referral qualifies',
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(main.getByText(/2 tips/)).toBeVisible();
+  await expect(
+    main.getByRole('button', { name: /Make someone a BRM/ }),
+  ).toHaveCount(0);
+  await expect(
+    main.getByRole('button', { name: /Change the rule/ }),
+  ).toHaveCount(0);
+  await expect(
+    main.getByRole('button', {
+      name: /Clear|Exclude|End|Custom code|Switch code off/,
+    }),
+  ).toHaveCount(0);
+  await expectAccessible(page);
+});
+
+test('staff with referrals.manage make a BRM, open their referrals, clear a flag and download the CSV', async ({
+  browser,
+  page,
+}, testInfo) => {
+  // The BRM-to-be and a flagged referral of theirs, made in their own browser.
+  const context = await browser.newContext();
+  const brm = await brmWithPeople(await context.newPage(), {
+    ...testInfo,
+    workerIndex: testInfo.workerIndex + 2,
+  });
+  await context.close();
+  await sql('DELETE FROM referral_brms WHERE user_id = $1', [brm.userId]);
+  const [flagged] = await sql<{ id: string }>(
+    `SELECT a.id FROM referral_attributions a JOIN profiles p ON p.user_id = a.user_id
+      WHERE p.handle = $1`,
+    [brm.handles[1]],
+  );
+  await sql(
+    `INSERT INTO referral_flags (id, attribution_id, kind, created_at)
+     VALUES (gen_random_uuid(), $1, 'same_device', now())`,
+    [flagged!.id],
+  );
+
+  await enrolOwner(page, testInfo);
+  await openOpsLink(page, 'Referrals');
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'Make someone a BRM…' }).click();
+  const form = main.getByRole('form', { name: 'Make someone a BRM' });
+  await form.getByLabel('Their email address').fill(brm.email);
+  const name = `Kemi BRM ${randomUUID().slice(0, 4)}`;
+  await form.getByLabel('Name staff see').fill(name);
+  await form.getByRole('button', { name: 'Make BRM' }).click();
+  await expect(main.getByTestId('action-outcome')).toContainText(
+    `${name} is a BRM`,
+  );
+  const row = main
+    .getByRole('table', { name: 'BRMs', exact: true })
+    .getByRole('row')
+    .filter({ hasText: name });
+  await expect(row).toContainText(brm.code);
+  await expect(row).toContainText(/3\s*2\s*1/);
+
+  await row.getByRole('button', { name: 'View referrals' }).click();
+  const theirs = main.getByRole('table', { name: `Referrals by ${name}` });
+  await expect(theirs.getByRole('row')).toHaveCount(4);
+  await expect(theirs).toContainText('Link opened');
+  await expect(
+    theirs.getByRole('row').filter({ hasText: `@${brm.handles[1]}` }),
+  ).toContainText('Same device');
+  // Every control drawn, at a phone's width and a desktop's: nothing runs sideways, and it passes
+  // the accessibility check.
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await expect
+      .poll(() => sideways(page), {
+        message: `/ops/referrals at ${width}px scrolls sideways`,
+      })
+      .toBe(0);
+    await expectAccessible(page);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // The flag queue: clear it, with a reason.
+  const queue = main.getByRole('table', {
+    name: 'Flags to look at',
+    exact: true,
+  });
+  const flagRow = queue
+    .getByRole('row')
+    .filter({ hasText: `@${brm.handles[1]}` });
+  await flagRow
+    .getByRole('button', { name: 'Clear the Same device flag…' })
+    .click();
+  await flagRow
+    .getByLabel('Why clear this flag?')
+    .fill('Checked: family members on one phone');
+  await flagRow.getByRole('button', { name: 'Clear flag' }).click();
+  await expect(
+    main.getByTestId('action-outcome').filter({ hasText: 'Cleared' }),
+  ).toContainText(`@${brm.handles[1]}`);
+  // Looked at: it leaves the queue.
+  await expect(flagRow).toHaveCount(0);
+
+  const download = page.waitForEvent('download');
+  await row.getByRole('button', { name: 'Download CSV' }).click();
+  expect((await download).suggestedFilename()).toBe('tipme-brm-referrals.csv');
+
+  // Any referrer's code, not only a BRM's, can be switched off from their referrals.
+  const code = main.getByRole('group', { name: `Code ${brm.code}` });
+  await code.getByRole('button', { name: 'Switch code off…' }).click();
+  await code
+    .getByLabel('Why switch this code off?')
+    .fill('Many sign-ups from one phone this week');
+  await code.getByRole('button', { name: 'Switch off' }).click();
+  await expect(
+    main.getByTestId('action-outcome').filter({ hasText: 'is off' }),
+  ).toContainText(brm.code);
+  // Read again: the code is off, so nothing offers to switch it off.
+  await expect(code).toHaveCount(0);
+  await expect(row).toContainText('Code off');
+});
+
+test('with the feature off the dashboard has no Referrals link, and the page says it is not on', async ({
+  page,
+}, testInfo) => {
+  const off = (route: import('@playwright/test').Route) =>
+    route.fulfill({
+      status: 404,
+      contentType: 'application/json',
+      headers: {
+        'access-control-allow-origin': WEB_ORIGIN,
+        'access-control-allow-credentials': 'true',
+      },
+      body: JSON.stringify({ error: { code: 'NOT_FOUND' } }),
+    });
+  await page.route('**/v1/referrals/config', off);
+  await page.route('**/v1/referrals/me', off);
+  await signUpRecipient(page, testInfo);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/dashboard');
+  const nav = page.getByRole('navigation', { name: 'Dashboard' });
+  await expect(nav.getByRole('link', { name: 'Tips' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Referrals' })).toHaveCount(0);
+  await expect(
+    page.getByRole('navigation', { name: 'More' }).getByRole('link', {
+      name: 'Referrals',
+    }),
+  ).toHaveCount(0);
+  await page.goto('/dashboard/referrals');
+  await expect(page.getByText('Referral links aren’t on yet')).toBeVisible();
+});

@@ -1,6 +1,7 @@
 // What may leave the browser or the web server in a Sentry event (ADR-0005, D-07): no query
-// strings or fragments (a receipt link carries the tip's status token), no user, cookies or
-// headers, and no breadcrumbs that can carry what someone typed (console output, form input).
+// strings or fragments (a receipt link carries the tip's status token), no referral code from a
+// link's path, no user, cookies or headers, and no breadcrumbs that can carry what someone typed
+// (console output, form input).
 
 type Breadcrumb = {
   category?: string;
@@ -10,6 +11,7 @@ type Breadcrumb = {
 
 type ScrubbableEvent = {
   type?: string;
+  transaction?: string;
   spans?: { description?: string; data?: Record<string, unknown> }[];
   request?: {
     url?: string;
@@ -40,10 +42,21 @@ function withoutSecrets(value: unknown, depth = 0): unknown {
 
 const TYPED_TEXT = new Set(['console', 'ui.input']);
 
-/** `/tip/1?token=x#y` → `/tip/1`; absolute URLs keep their origin and path. */
+/**
+ * A referral link's code (spec 2026-12-08-referral-links-design §4): `/r/<code>` on the web and
+ * `/v1/referrals/r/<code>` on the API, as a path or after an origin.
+ */
+const REFERRAL_CODE =
+  /^((?:[a-z]+:\/\/[^/\s]+)?(?:\/v1\/referrals)?\/r\/)[^/?#\s]+/i;
+
+/**
+ * `/tip/1?token=x#y` → `/tip/1`, and `/r/K7M3PQ2` → `/r/[code]`; absolute URLs keep their origin
+ * and the rest of their path.
+ */
 export function withoutQuery(url: string): string {
   const end = url.search(/[?#]/);
-  return end === -1 ? url : url.slice(0, end);
+  const path = end === -1 ? url : url.slice(0, end);
+  return path.replace(REFERRAL_CODE, '$1[code]');
 }
 
 /** Span attributes that only ever hold a query string or fragment: dropped whole. */
@@ -111,6 +124,9 @@ export function scrubEvent<T extends ScrubbableEvent>(event: T): T {
   // Nothing about the person. Sentry still infers an IP from the request itself; the
   // organization setting "Prevent Storing of IP Addresses" must be on (docs/runbooks/sentry.md).
   if ('user' in event) delete event.user;
+  // A page load's name can be its address (`/r/<code>` when the route is not parameterised).
+  if (typeof event.transaction === 'string')
+    event.transaction = scrubText(event.transaction);
   if (event.extra !== undefined) event.extra = withoutSecrets(event.extra);
   if (event.contexts !== undefined)
     event.contexts = withoutSecrets(event.contexts);
