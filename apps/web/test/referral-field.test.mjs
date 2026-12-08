@@ -6,7 +6,11 @@ import {
   checkReferralCode,
   loadPendingCode,
   loadReferralConfig,
+  referralCallInit,
+  settleCheck,
+  settlePending,
   referralVerifyFields,
+  REFERRAL_CALL_TIMEOUT_MS,
   runReferralVisit,
 } from '../src/lib/referral-flow.ts';
 
@@ -323,4 +327,74 @@ test('/r never leaves the site: a bad next lands on /', async () => {
     });
     assert.deepEqual(went, ['/'], next);
   }
+});
+
+test('every referral call carries a short time limit, whatever else it sends', () => {
+  assert.equal(REFERRAL_CALL_TIMEOUT_MS, 1500);
+  assert.deepEqual(referralCallInit(undefined), { timeoutMs: 1500 });
+  assert.deepEqual(referralCallInit({ method: 'POST', body: { a: 1 } }), {
+    method: 'POST',
+    body: { a: 1 },
+    timeoutMs: 1500,
+  });
+});
+
+test('a /r visit whose calls never answer still moves on at its deadline', async () => {
+  const hang = () => new Promise(() => {});
+  const went = [];
+  const started = Date.now();
+  await runReferralVisit({
+    code: 'ABC',
+    next: '/pro',
+    api: hang,
+    collect: async () => ({}),
+    replace: (to) => went.push(to),
+    deadlineMs: 50,
+  });
+  assert.deepEqual(went, ['/pro']);
+  assert.ok(Date.now() - started < 1000);
+});
+
+test('a visit that answers in time moves on once, not again at the deadline', async () => {
+  const went = [];
+  await runReferralVisit({
+    code: 'ABC',
+    next: '/pro',
+    api: async () => ({ ok: false }),
+    collect: async () => ({}),
+    replace: (to) => went.push(to),
+    deadlineMs: 30,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.deepEqual(went, ['/pro']);
+});
+
+test('a pending-code answer never wipes what was typed while it was on its way', () => {
+  const empty = { code: '', locked: false, loaded: false };
+  assert.deepEqual(settlePending(empty, 'ABC'), {
+    code: 'ABC',
+    locked: true,
+    loaded: true,
+  });
+  assert.deepEqual(settlePending(empty, null), {
+    code: '',
+    locked: false,
+    loaded: true,
+  });
+  const typed = { code: 'XYZ', locked: false, loaded: false };
+  assert.deepEqual(settlePending(typed, 'ABC'), { ...typed, loaded: true });
+  assert.deepEqual(settlePending(typed, null), { ...typed, loaded: true });
+});
+
+test('a late check answer applies only to the text it checked', () => {
+  const now = { code: 'ABCD', locked: false, loaded: true };
+  assert.equal(settleCheck(now, 'ABC', 'invalid'), now);
+  assert.deepEqual(settleCheck(now, 'ABCD', 'invalid'), {
+    ...now,
+    error: 'We couldn’t find that code',
+  });
+  assert.deepEqual(settleCheck({ ...now, error: 'x' }, 'ABCD', 'valid'), {
+    ...now,
+    error: undefined,
+  });
 });

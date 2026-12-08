@@ -32,7 +32,22 @@ recorded in this file.
 - Desktop Chrome (headed), desktop Safari and Firefox (Firefox is not installed on the build machine).
 - Browsers in private or strict-privacy modes, which may blank canvas, WebGL or audio reads.
 
-The server already treats a hash that matches two different codes' marks as no device-basis referral and flags
-it (`device_collision`), and treats a mark that already credited another account as `mark_reused`, so a
-collision costs a missed device match, not a wrong credit on its own. The remaining devices should be measured
-with a local stack and `REFERRAL_DEVICE_MATCH` on before the switch is turned on in production.
+## What the server does and does not catch (read this before turning on `referral_device_match`)
+
+- A hash that matches the marks of two different codes is treated as no device-basis referral and flagged
+  `device_collision`. That needs two codes' marks to meet.
+- A mark that already credited one account and then matches a second account is flagged `mark_reused`
+  (device-basis attributions only).
+- `device_collision` is raised only when the referral attached by cookie or by a typed code. A pure device
+  match does not raise it.
+
+**What is not caught.** Phone A opens X's link and leaves a mark. Phone B, the same model, never opened any
+link, then signs up. B's signals match the single mark, so B is credited to X with basis `device` and **no flag**:
+there is only one code, so no `device_collision`, and B is the first account on that mark, so no `mark_reused`.
+The credit is wrong and nothing marks it. Only a later third look-alike sign-up on the same mark would be
+flagged `mark_reused`. So a collision between look-alike phones can cost a **wrong credit**, not only a missed
+device match. The measurements above cannot say how often this happens for real phones; that stays unmeasured.
+
+The remaining devices should be measured with a local stack and `REFERRAL_DEVICE_MATCH` on, and this risk
+accepted or reduced (for example by crediting device-basis referrals only after review), before the switch is
+turned on in production.

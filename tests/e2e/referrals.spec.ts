@@ -134,8 +134,42 @@ test('the link page shows only the TipMe logo, and nothing that says whether the
   });
   await page.goto('/r/NOSUCHCODE');
   const main = page.getByRole('main');
-  await expect(main.getByRole('img', { name: 'TipMe' })).toBeVisible();
+  await expect(main).toContainText('Taking you to TipMe');
   await expect(main).not.toContainText(/code|referral|invalid|not found/i);
+  // Logo only, like a tip page: the header's logo is the one logo; no menu, no footer.
+  await expect(page.getByRole('link', { name: 'TipMe home' })).toBeVisible();
+  await expect(main.getByRole('img', { name: 'TipMe' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'TipMe home' })).toHaveCount(1);
+  await expect(page.locator('.menu-toggle').first()).toBeHidden();
+  await expect(page.locator('.site-nav')).toBeHidden();
+  await expect(page.locator('.site-footer')).toBeHidden();
+});
+
+test('a link whose referral answers never come still moves on within a few seconds', async ({
+  page,
+}) => {
+  await page.route('**/v1/referrals/**', () => {
+    // Never answered: the API connects and then says nothing.
+  });
+  const started = Date.now();
+  await page.goto('/r/NOSUCHCODE?next=/pro');
+  await page.waitForURL(`${WEB_ORIGIN}/pro`, { timeout: 6000 });
+  expect(Date.now() - started).toBeLessThan(6000);
+});
+
+test('sign-in is not held up by referral answers that never come', async ({
+  browser,
+}, testInfo) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.route('**/v1/referrals/**', () => {
+    // Never answered.
+  });
+  try {
+    await signInWithEmail(page, identity(testInfo).email);
+  } finally {
+    await context.close();
+  }
 });
 
 test('without JavaScript the link still plants the cookie and lands on the home page', async ({

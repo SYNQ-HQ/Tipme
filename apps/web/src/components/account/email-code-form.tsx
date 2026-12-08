@@ -58,6 +58,10 @@ export function EmailCodeForm({
     armed.current = null;
   };
   useEffect(() => disarm, []);
+  // Read the referral switches as the form opens, so sign-in does not wait for them in series.
+  useEffect(() => {
+    void getReferralConfig();
+  }, []);
 
   const sendCode = async (event?: FormEvent) => {
     event?.preventDefault();

@@ -15,8 +15,22 @@ import {
 /** What these calls need of `apiFetch`: the POSTs carry the CSRF header and the cookie there. */
 export type ReferralApi = (
   path: string,
-  init?: { method?: string; body?: unknown },
+  init?: { method?: string; body?: unknown; timeoutMs?: number },
 ) => Promise<{ ok: true; data: unknown } | { ok: false }>;
+
+/** Each referral call gives up after this long: a slow referrals route must not slow sign-in or a link. */
+export const REFERRAL_CALL_TIMEOUT_MS = 1500;
+/** The whole /r visit (config, signals, visit) is cut off here, and the page moves on. */
+export const REFERRAL_VISIT_DEADLINE_MS = 2500;
+
+/** The request options with the short time limit added. */
+export const referralCallInit = (init?: {
+  method?: string;
+  body?: unknown;
+}): { method?: string; body?: unknown; timeoutMs: number } => ({
+  ...init,
+  timeoutMs: REFERRAL_CALL_TIMEOUT_MS,
+});
 
 export type CollectSignals = () => Promise<DeviceSignals>;
 
@@ -125,24 +139,68 @@ export async function runReferralVisit({
   api,
   collect,
   replace,
+  deadlineMs = REFERRAL_VISIT_DEADLINE_MS,
 }: {
   code: string;
   next: string | null | undefined;
   api: ReferralApi;
   collect: CollectSignals;
   replace: (to: string) => void;
+  deadlineMs?: number;
 }): Promise<void> {
-  try {
-    const config = await loadReferralConfig(api);
-    if (config) {
-      const signals = config.deviceMatch ? await collect() : undefined;
-      await api(VISIT, {
-        method: 'POST',
-        body: signals ? { code, signals } : { code },
-      });
+  const work = (async () => {
+    try {
+      const config = await loadReferralConfig(api);
+      if (config) {
+        const signals = config.deviceMatch ? await collect() : undefined;
+        await api(VISIT, {
+          method: 'POST',
+          body: signals ? { code, signals } : { code },
+        });
+      }
+    } catch {
+      // A visit that fails still lands on the page it was for.
     }
-  } catch {
-    // A visit that fails still lands on the page it was for.
-  }
+  })();
+  // The page is on screen for well under a second: a slow answer is cut off at the deadline.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, deadlineMs);
+  });
+  await Promise.race([work, deadline]);
+  clearTimeout(timer);
   replace(safeNextPath(next));
+}
+
+/** The field's kept state, as the pure steps below read it (see `ReferralFieldState`). */
+interface FieldKept {
+  code: string;
+  locked: boolean;
+  loaded: boolean;
+  error?: string | undefined;
+}
+
+export const CODE_NOT_FOUND = 'We couldn’t find that code';
+
+/**
+ * The pending-code answer, applied to the state as it is NOW (not as it was when the call began):
+ * text typed while the call was on its way stays; otherwise a waiting code fills the field, locked.
+ */
+export function settlePending<T extends FieldKept>(
+  now: T,
+  code: string | null,
+): T {
+  if (code && now.code === '')
+    return { ...now, code, locked: true, loaded: true };
+  return { ...now, loaded: true };
+}
+
+/** A check answer applies only to the text it checked; if they have typed on since, it is dropped. */
+export function settleCheck<T extends FieldKept>(
+  now: T,
+  checked: string,
+  result: CodeCheck,
+): T {
+  if (now.locked || now.code !== checked) return now;
+  return { ...now, error: result === 'invalid' ? CODE_NOT_FOUND : undefined };
 }

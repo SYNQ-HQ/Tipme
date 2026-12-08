@@ -2,12 +2,16 @@
 import { useEffect, useState } from 'react';
 import type { DeviceSignals, ReferralConfig } from '@tipme/contracts';
 import { collectDeviceSignals } from './device-signals.ts';
-import { loadReferralConfig, type ReferralApi } from './referral-flow.ts';
+import {
+  loadReferralConfig,
+  referralCallInit,
+  type ReferralApi,
+} from './referral-flow.ts';
 import { apiFetch } from './session-client.ts';
 
 /** `apiFetch` as the referral calls need it: cookie, CSRF header and exact origin come with it. */
 export const referralApi: ReferralApi = (path, init) =>
-  apiFetch(path, init ?? {});
+  apiFetch(path, referralCallInit(init));
 
 let config: Promise<ReferralConfig | null> | undefined;
 let signals: Promise<DeviceSignals> | undefined;
