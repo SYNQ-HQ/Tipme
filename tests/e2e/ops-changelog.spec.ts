@@ -27,7 +27,17 @@ async function seed(staffText: string, over: Seed = {}): Promise<number> {
   const number = randomInt(100_000, 2_000_000_000);
   const userText =
     over.userText === undefined ? 'You can pin a note.' : over.userText;
-  const audience = over.audience ?? (userText === null ? 'staff' : 'everyone');
+  // What's new is global: a live, published entry for everyone or Pro shows on every person's
+  // What's new page and, being newer than they joined, as a dot and a Home slip, in every test
+  // sharing the database (whats-new.spec.ts counts exactly its own). So a live entry here is for
+  // Pro pages with early access, which no test person has: the admin views still list it for users.
+  const audience =
+    over.audience ??
+    (userText === null ? 'staff' : over.live ? 'early_access' : 'everyone');
+  if (over.live && (audience === 'everyone' || audience === 'pro'))
+    throw new Error(
+      'A live seed must not be one users read (What’s new is global)',
+    );
   await sql(
     `INSERT INTO changelog_entries
        (pr_number, merge_sha, merged_at, pr_title, staff_text, user_text, audience,
