@@ -666,7 +666,7 @@ export function myReferrals(
 }
 
 /**
- * Each BRM (one row per account, their latest period) whose period overlaps `[from, to)`, with the
+ * Each BRM (one row per account: their latest period that overlaps `[from, to)`), with the
  * stage events of all their non-excluded referrals that happened in `[from, to)`.
  */
 export function opsBrmSummaries(
@@ -695,6 +695,7 @@ export function opsBrmSummaries(
         FROM (
           SELECT DISTINCT ON (user_id) *
             FROM referral_brms
+           WHERE starts_on < ${toDay}::date AND (ends_on IS NULL OR ends_on >= ${fromDay}::date)
            ORDER BY user_id, starts_on DESC, created_at DESC
         ) b
         LEFT JOIN LATERAL (
@@ -708,7 +709,6 @@ export function opsBrmSummaries(
             count(*) FILTER (WHERE a.qualified_at >= ${from}::timestamptz AND a.qualified_at < ${to}::timestamptz)::int AS qualified
             FROM referral_attributions a
            WHERE a.referrer_user_id = b.user_id AND a.excluded_at IS NULL) n
-       WHERE b.starts_on < ${toDay}::date AND (b.ends_on IS NULL OR b.ends_on >= ${fromDay}::date)
        ORDER BY b.starts_on DESC, b.user_id`);
     return result.rows.map((row) => ({
       accountId: row.user_id,

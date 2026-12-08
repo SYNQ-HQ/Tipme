@@ -489,3 +489,24 @@ test('purge deletes marks past expires_at in batches, keeps live ones, and a rep
   });
   assert.equal(await database.count('referral_device_marks'), 4);
 });
+
+test('after qualifying, a refund alone raises refunded_after_qualify; a failed refund does not', async (t) => {
+  for (const [status, raised] of [
+    ['PAID', true],
+    ['REQUESTED', true],
+    ['FAILED', false],
+  ]) {
+    const { w, profileId, id, advance, referrer } = await setup(t);
+    const first = await w.tip({ profileId }, later(1), { gross: 100000 });
+    await w.tip({ profileId }, later(2), { gross: 100000 });
+    assert.equal((await advance()).qualified, 1);
+    await w.refund(first, { status, createdAt: later(20), by: referrer });
+    assert.equal((await advance()).flagged, raised ? 1 : 0, status);
+    assert.deepEqual(
+      (await w.flags(id)).map((f) => f.kind),
+      raised ? ['refunded_after_qualify'] : [],
+      status,
+    );
+    assert.notEqual((await w.attribution(id)).qualified_at, null);
+  }
+});

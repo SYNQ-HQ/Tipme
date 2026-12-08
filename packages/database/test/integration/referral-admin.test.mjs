@@ -829,3 +829,46 @@ test('brmExportRows: a BRM referrals oldest first, no email, no amount, no flag,
   ]);
   assert.doesNotMatch(JSON.stringify(rows), /example\.com|burst/);
 });
+
+test('opsBrmSummaries: a BRM who renewed after a gap still shows in a past month their earlier period covers', async (t) => {
+  const { db, w, staff } = await setup(t);
+  const person = await w.user({ email: 'gap@example.com' });
+  const brm = (startsOn) =>
+    makeBrm(db, {
+      actorId: staff,
+      email: 'gap@example.com',
+      displayName: 'Gap',
+      startsOn,
+    });
+  await brm('2026-01-01');
+  await endBrm(db, {
+    actorId: staff,
+    userId: person,
+    endsOn: '2026-03-31',
+    reason: REASON,
+  });
+  await brm('2026-06-01');
+  await w.referral(person, await w.user(), {
+    createdAt: new Date('2026-02-10T12:00:00Z'),
+  });
+  const february = await opsBrmSummaries(db, {
+    from: new Date('2026-02-01T00:00:00Z'),
+    to: new Date('2026-03-01T00:00:00Z'),
+  });
+  assert.equal(february.length, 1);
+  assert.equal(february[0].accountId, person);
+  // The period that overlaps the range is the one shown, not the latest one.
+  assert.equal(february[0].startsOn, '2026-01-01');
+  assert.equal(february[0].endsOn, '2026-03-31');
+  assert.deepEqual(february[0].counts, {
+    signedUp: 1,
+    pageLive: 0,
+    qualified: 0,
+  });
+  // A month in the gap, when they were nobody's BRM, has no row.
+  const gap = await opsBrmSummaries(db, {
+    from: new Date('2026-04-15T00:00:00Z'),
+    to: new Date('2026-05-15T00:00:00Z'),
+  });
+  assert.equal(gap.length, 0);
+});
