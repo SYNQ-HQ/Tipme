@@ -7,6 +7,7 @@ import {
   testedTree,
   TESTED_CONTEXT,
 } from './ci-reuse.mjs';
+import { e2eShards, studioNeeded } from './ci-studio.mjs';
 
 // When a merge into dev or main can reuse a pull request's green run: only if a PR run that
 // passed every job recorded exactly this file tree on one of the merged commits.
@@ -242,4 +243,51 @@ test('no tree is recorded for a cancelled run, a documentation-only run or a pus
   const push = greenRun();
   push.event = 'push';
   assert.equal(records(push), false, 'push');
+});
+
+// The Page Studio random pages are an entry of the e2e matrix only when the run needs them
+// (scripts/ci-studio.mjs). GitHub gives a matrix job one result: 'success' only when every entry
+// that ran passed. So a run that left the entry out (no Studio change) records its tree as before,
+// and a run that included it records nothing unless it passed.
+const matrixResult = (entries) =>
+  Object.values(entries).every((r) => r === 'success')
+    ? 'success'
+    : Object.values(entries).includes('failure')
+      ? 'failure'
+      : 'cancelled';
+
+test('a run without Studio changes records its tree without the studio entry; with them, only when it passed', () => {
+  for (const studio of [false, true])
+    for (const outcome of ['success', 'failure', 'cancelled']) {
+      const entries = Object.fromEntries(
+        e2eShards(studio).map((entry) => [entry, 'success']),
+      );
+      if (studio) entries.studio = outcome;
+      const run = greenRun();
+      run.results.e2e = matrixResult(entries);
+      assert.equal(
+        records(run),
+        !studio || outcome === 'success',
+        `studio ${studio}, its entry ${outcome}`,
+      );
+    }
+  // Without Studio changes the entry is not in the matrix at all: nothing for it to skip or fail.
+  assert.ok(!e2eShards(false).includes('studio'));
+  assert.ok(e2eShards(true).includes('studio'));
+});
+
+test('a merge reuses a run only by its exact tree, so a Studio change merged after a run without one runs again', () => {
+  // The record is a tree, not a list of jobs: a later commit that adds Studio code has another
+  // tree, finds no record, and its push run decides the studio entry from its own changes.
+  const tested = 'a'.repeat(40);
+  const later = 'b'.repeat(40);
+  assert.equal(testedTree(later, [status('success', `tree ${tested}`)]), false);
+  assert.equal(
+    studioNeeded({
+      event: 'push',
+      ref: 'refs/heads/dev',
+      files: ['apps/web/src/components/studio-styles/clear.css'],
+    }),
+    true,
+  );
 });

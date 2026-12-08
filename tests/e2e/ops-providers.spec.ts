@@ -1,6 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible, fitsViewport } from './helpers';
 import {
+  advance,
+  liveTimeline,
+  pauseClock,
+  readsSettled,
+  recordLive,
+} from './live-clock';
+import {
   enrolOwner,
   noOtherStaff,
   sql,
@@ -142,34 +149,8 @@ test('@alone an override can be set and removed with a reason (needs the confirm
 
 type Seen = { type: string; at: number };
 
-/** Records each stream message with its wall-clock time, so a read a message caused is told apart. */
-async function recordStream(page: Page) {
-  await page.addInitScript(() => {
-    const w = window as unknown as { __live: Seen[] };
-    w.__live = [];
-    const Native = window.EventSource;
-    window.EventSource = class extends Native {
-      constructor(url: string | URL, init?: EventSourceInit) {
-        super(url, init);
-        this.addEventListener('message', (event) => {
-          try {
-            const type = (JSON.parse(String(event.data)) as { type: string })
-              .type;
-            w.__live.push({
-              type,
-              at: performance.timeOrigin + performance.now(),
-            });
-          } catch {
-            // Not ours to judge: the client ignores it too.
-          }
-        });
-      }
-    };
-  });
-}
-
-const liveMessages = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __live?: Seen[] }).__live ?? []);
+/** The providers page's read. */
+const PROVIDERS_READ = /\/v1\/ops\/providers\/mail/;
 
 /** Each read of the providers page, timed where it leaves the browser (wall clock, as the stream's). */
 async function countReads(
@@ -207,13 +188,16 @@ const sentCount = async (card: import('@playwright/test').Locator) =>
       NaN,
   );
 
+// On the page's fake clock (live-clock.ts): the connected wait and the resting provider's one
+// re-read. The real 5 s timer's witness is 'with live off a resting provider reads every 5 s'
+// below, which stays on the real clock.
 test('@alone a pending test does not poll every 5 s while connected', async ({
   page,
 }, testInfo) => {
   test.setTimeout(120_000);
-  await recordStream(page);
+  await page.clock.install();
+  await recordLive(page, PROVIDERS_READ);
   await enrolOwner(page, testInfo);
-  const reads = await countReads(page);
   await page.goto('/ops/providers');
   await expect(page.locator('[data-live="connected"]')).toBeAttached({
     timeout: 15_000,
@@ -248,19 +232,27 @@ test('@alone a pending test does not poll every 5 s while connected', async ({
     expect(await sentCount(card)).toBeGreaterThan(sentBefore);
   }).toPass({ timeout: 5000 });
   expect(
-    (await liveMessages(page)).some((m) => m.type === 'ops.providers.changed'),
+    (await liveTimeline(page)).live.some(
+      (m) => m.type === 'ops.providers.changed',
+    ),
   ).toBe(true);
 
-  // The test still waits for its link: today's page read every 5 s for this. Connected, none.
-  const from = Date.now();
-  await page.waitForTimeout(30_000);
+  // The test still waits for its link: today's page read every 5 s for this. Connected, none in
+  // 30 s of page time (with the server's heartbeat every 20 s, as in life).
+  await readsSettled(page);
+  await pauseClock(page);
+  const { now: from } = await liveTimeline(page);
+  await advance(page, 30_000, { heartbeats: true });
   await expect(page.locator('[data-live="connected"]')).toBeAttached();
+  const { reads, live } = await liveTimeline(page);
   expect(
     unexplained(
       reads.filter((at) => at > from),
-      await liveMessages(page),
+      live,
     ),
   ).toEqual([]);
+  // The page's time flows again for the rest: the confirm's signal and its debounce.
+  await page.clock.resume();
 
   // Confirmed in another tab: the API signals, and this card says so within 5 s.
   await expect(card.getByText(/Confirmed/)).toHaveCount(0);
@@ -334,10 +326,13 @@ test.describe('a resting provider', () => {
     page,
   }, testInfo) => {
     test.setTimeout(90_000);
-    await recordStream(page);
+    // The page's clock flows with the real one until paused, so `until` (set from the test's
+    // clock at the first read) is in the page's time too; reads are timed on the page's Date.now.
+    await page.clock.install();
+    await recordLive(page, PROVIDERS_READ);
     await enrolOwner(page, testInfo);
     const resting = restingAnswer();
-    const reads = await countReads(page, resting.answer);
+    await countReads(page, resting.answer);
     await page.goto('/ops/providers');
     await expect(
       page.getByTestId('provider-mock').getByText(/^Resting until /),
@@ -346,12 +341,23 @@ test.describe('a resting provider', () => {
       timeout: 15_000,
     });
     const until = resting.until();
-    // Past the latest the one re-read may come (8 s, plus up to 5 s of jitter), and 2 s more.
-    await page.waitForTimeout(Math.max(0, until + 8000 - Date.now()));
+    // Past the latest the one re-read may come (8 s, plus up to 5 s of jitter), and 2 s more, on
+    // the page's clock.
+    await readsSettled(page);
+    await pauseClock(page);
+    const pageNow = await page.evaluate(() => Date.now());
+    await advance(page, Math.max(0, until + 8000 - pageNow), {
+      step: 500,
+      heartbeats: true,
+    });
     await expect(page.locator('[data-live="connected"]')).toBeAttached();
 
     // The first read set `until`; the ready's resync is the stream's. What is left is the timer's.
-    const timed = unexplained(reads.slice(1), await liveMessages(page));
+    const { wallReads, live } = await liveTimeline(page);
+    const timed = unexplained(
+      wallReads.slice(1),
+      live.map((m) => ({ type: m.type, at: m.wall })),
+    );
     expect(timed.filter((at) => at < until)).toEqual([]);
     expect(
       timed.filter((at) => at >= until && at <= until + 6000),

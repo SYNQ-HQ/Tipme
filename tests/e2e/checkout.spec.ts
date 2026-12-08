@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { pauseClock } from './live-clock';
 import { enrolOwner } from './ops-helpers';
 import { CONNECTION_COPY } from '../../apps/web/src/lib/connection-copy';
 
@@ -551,23 +552,26 @@ test('offline on the receipt: it checks again at once on reconnect', async ({
     if (body.data) body.data.state = 'waiting';
     return route.fulfill({ response, json: body });
   });
+  // The page's fake clock (live-clock.ts) flows as usual until paused below.
+  await page.clock.install();
   await tip(page, { outcome: /^No reply/ });
   await expect(page.locator('.tip-status-card')).toBeVisible();
-  // Past the first ten checks the receipt waits 2 s between them, so a check within a moment of
-  // reconnecting is the reconnect's own.
-  await page.waitForTimeout(11_000);
   await context.setOffline(true);
   const slip = page.locator('.tm-slip').filter({ hasText: 'Connection lost' });
   await expect(slip).toBeVisible();
   await expect(slip).toContainText(CONNECTION_COPY.receiptOffline);
   await page.waitForTimeout(2500);
+  // With the page's clock paused no timer of the page can fire, so a check made now is the
+  // reconnect's own. (This once waited 11 s for the receipt's checks to slow to every 2 s; with
+  // live updates on, the receipt follows its stream and never got there.)
+  await pauseClock(page);
   let checks = 0;
   page.on('request', (request) => {
     if (/\/v1\/tips\/[^/]+\/status/.test(request.url())) checks += 1;
   });
   await context.setOffline(false);
-  // Well inside the 2 s the receipt would otherwise wait.
   await expect.poll(() => checks, { timeout: 800 }).toBeGreaterThan(0);
+  await page.clock.resume();
   await expect(slip).toHaveCount(0);
 });
 

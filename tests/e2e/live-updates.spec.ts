@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { signInWithEmail, signUpRecipient, tipAsVisitor } from './helpers';
+import { advance, pauseClock, readsSettled, recordLive } from './live-clock';
 
 // Live updates (docs/superpowers/specs/2026-11-03-live-updates-design.md §11.3): a tip lands and
 // the open dashboard shows it with no reload. 5 s is well under the 20 s fallback poll, so passing
@@ -282,6 +283,9 @@ test('the Withdraw page asks for its quote once per visit, through focus and rec
   page,
 }, testInfo) => {
   test.setTimeout(60_000);
+  // On the page's fake clock (live-clock.ts): the reconnect's jittered re-read is a page timer.
+  await page.clock.install();
+  await recordLive(page, /\/v1\/me\//);
   await signUpRecipient(page, testInfo);
   const counts = countReads(page);
   await page.goto('/dashboard/withdraw');
@@ -296,8 +300,10 @@ test('the Withdraw page asks for its quote once per visit, through focus and rec
   await expect(page.locator('[data-live="connected"]')).toBeAttached({
     timeout: 15_000,
   });
-  // The reconnect's re-read comes within 0–5 s: wait past it.
-  await page.waitForTimeout(6000);
+  // The reconnect's re-read comes within 0–5 s: 6 s of page time, past it.
+  await readsSettled(page);
+  await pauseClock(page);
+  await advance(page, 6000, { step: 500 });
   expect(counts['/v1/me/withdrawal-quote'], JSON.stringify(counts)).toBe(1);
   expect(counts['/v1/me/dashboard'], JSON.stringify(counts)).toBe(1);
 });
