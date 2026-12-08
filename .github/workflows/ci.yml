@@ -312,11 +312,12 @@ jobs:
 
   # Burn-in: the e2e spec files a pull request adds or changes, five times each with no retries,
   # so a test that passes only sometimes (timers, shared data, a slow runner) fails here instead
-  # of in a later pull request. All their tests run, @alone ones included (scripts/run-e2e.mjs).
-  # Passes at once when no spec file changed. The files are split over the fewest shards that
-  # keep each under its time limit (scripts/ci-burn-in.mjs: one per 2 files, at most 12, since
-  # 2-core runners run Playwright with 1 worker), and `e2e-burn-in` gives the one result: a merge
-  # train changing 41 files ran out of time in one job.
+  # of in a later pull request. All their tests run, @alone ones included. Passes at once when no
+  # spec file changed. scripts/ci-burn-in.mjs plans entries by recorded time: numbered entries are
+  # shares of the suite (a heavy file split by test, each test's five repeats kept in one job),
+  # `alone-N` entries shares of the @alone tests, longest first. At most 4 on a normal pull
+  # request, the runners freed early under the 20-job limit; up to 12 for a merge train.
+  # `e2e-burn-in` gives the one result. docs/runbooks/ci-shard-timings.md.
   e2e-burn-in-plan:
     needs: changes
     if: >-
@@ -328,6 +329,8 @@ jobs:
       files: ${{ steps.specs.outputs.files }}
       count: ${{ steps.plan.outputs.count }}
       shards: ${{ steps.plan.outputs.shards }}
+      suite_shards: ${{ steps.plan.outputs.suite_shards }}
+      alone_shards: ${{ steps.plan.outputs.alone_shards }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -377,12 +380,17 @@ jobs:
       - env:
           SPECS: ${{ needs.e2e-burn-in-plan.outputs.files }}
           SHARD: ${{ matrix.shard }}
-          COUNT: ${{ needs.e2e-burn-in-plan.outputs.count }}
+          SUITE_SHARDS: ${{ needs.e2e-burn-in-plan.outputs.suite_shards }}
+          ALONE_SHARDS: ${{ needs.e2e-burn-in-plan.outputs.alone_shards }}
         run: |
-          # One argument per file: this shard's share of the changed files.
-          mapfile -t files < <(node scripts/ci-burn-in.mjs files "$SHARD" "$COUNT")
-          echo "Shard $SHARD of $COUNT: ${files[*]}" >> "$GITHUB_STEP_SUMMARY"
-          pnpm test:e2e "${files[@]}" --repeat-each=5 --retries=0
+          # One argument per file, every changed spec (checked by the script); the projects choose
+          # the tests, and the shard reporter this entry's share of them.
+          mapfile -t files < <(node scripts/ci-burn-in.mjs files)
+          echo "Entry $SHARD: ${files[*]}" >> "$GITHUB_STEP_SUMMARY"
+          case "$SHARD" in
+            alone-*) pnpm test:e2e --alone "${files[@]}" --repeat-each=5 --retries=0 --shard="${SHARD#alone-}/$ALONE_SHARDS" ;;
+            *)       pnpm test:e2e "${files[@]}" --repeat-each=5 --retries=0 --shard="$SHARD/$SUITE_SHARDS" ;;
+          esac
       - name: Upload Playwright PNG diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
@@ -394,6 +402,16 @@ jobs:
             test-results/**/studio-snapshot.json
           if-no-files-found: ignore
           retention-days: 3
+      # What this entry planned and ran (each test's five repeats). Titles, file names and
+      # durations only; anyone signed in to GitHub can download them.
+      - name: Upload the burn-in ledger
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-burn-in-ledger-${{ matrix.shard }}
+          path: e2e-ledger/
+          if-no-files-found: ignore
+          retention-days: 14
 
   # The burn-in's one result, which record-tested-tree and the merge-train runbook rely on: it
   # passes when the plan passed and every shard passed (or none was needed: no spec changed).
