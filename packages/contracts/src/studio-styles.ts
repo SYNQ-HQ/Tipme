@@ -185,11 +185,13 @@ export const STUDIO_STYLES: Record<StudioStyleId, StudioStyle> = {
         card: '#fffefa',
         el2: '#eeede8',
         fg: '#000000',
-        fg2: '#5d5a54',
+        // tokens.css --text-secondary (8 Dec 2026, was #5d5a54).
+        fg2: '#46433e',
         line: '#d4d3cf',
         base: '#ffffff',
-        // tokens.css --text-tertiary (17 Nov 2026; the canvas's #77736b failed 4.5:1).
-        fg3: '#6e6a63',
+        // tokens.css --text-tertiary (17 Nov 2026; the canvas's #77736b failed 4.5:1; 8 Dec 2026,
+        // #6e6a63 → #5d5a54).
+        fg3: '#5d5a54',
         border: 'rgba(20,18,16,.14)',
         hair: 'rgba(20,18,16,.09)',
         rule: 'rgba(20,18,16,.10)',
@@ -199,7 +201,8 @@ export const STUDIO_STYLES: Record<StudioStyleId, StudioStyle> = {
         card: '#1e1b18',
         el2: '#2a2622',
         fg: '#f3f2ee',
-        fg2: '#c9c4ba',
+        // tokens.css --text-on-night-quiet (8 Dec 2026, was #c9c4ba).
+        fg2: '#dcd8cf',
         line: '#353331',
         base: '#2a2622',
         fg3: '#a39e94',

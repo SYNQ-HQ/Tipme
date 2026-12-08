@@ -56,3 +56,34 @@ test('the locked palette remains exact and shared components use semantic elevat
   assert.match(tokens, /--text-primary:\s*#000000;/i);
   assert.doesNotMatch(components, /var\(--shadow-(?:card|float)\)/);
 });
+
+// Crisper text without a new style (owner, 8 Dec 2026): darker quiet inks, a firmer hairline, a 13 px
+// smallest size and weight 500 for quiet text (Manrope is variable, 200–800, so no new file).
+test('quiet text is darker, the smallest size is 13 px and quiet text has its own weight', () => {
+  const value = (name) =>
+    new RegExp(`--${name}:\\s*([^;]+);`).exec(tokens)?.[1].trim();
+  assert.equal(value('text-secondary'), '#46433e');
+  assert.equal(value('text-tertiary'), '#5d5a54');
+  assert.equal(value('text-on-night-quiet'), '#dcd8cf');
+  assert.equal(value('border-subtle'), '#cfcdc6');
+  assert.equal(value('text-xs'), '0.8125rem');
+  assert.equal(value('weight-quiet'), '500');
+
+  const lum = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a, b) => {
+    const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  const canvas = value('canvas');
+  assert.ok(ratio(value('text-secondary'), canvas) >= 8.5, 'secondary ~8.8:1');
+  assert.ok(ratio(value('text-tertiary'), canvas) >= 6, 'tertiary ~6.1:1');
+  assert.ok(
+    ratio(value('text-on-night-quiet'), value('key-face-dark')) >= 10.8,
+  );
+});

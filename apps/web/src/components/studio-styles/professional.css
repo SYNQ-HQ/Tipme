@@ -519,7 +519,7 @@
   .studio-tip
   :is(.composer-disclaimer, .composer-trust, .composer-action__partner) {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 16px;
   text-align: center;
 }
@@ -552,7 +552,7 @@
   margin-top: 4px;
   padding: 0 8px;
   color: var(--studio-fg2);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 16px;
   text-decoration: none;
@@ -721,7 +721,7 @@
   align-items: center;
   width: 48px;
   color: var(--studio-fg2);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 14px;
   letter-spacing: 0.08em;
@@ -750,7 +750,7 @@
 .studio[data-style='professional'] .studio-foot .profile-foot {
   padding-top: 0;
   color: var(--studio-fg2);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 16px;
 }

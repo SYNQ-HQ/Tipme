@@ -27,6 +27,7 @@
 .careers-lede {
   margin: 0 0 var(--space-8);
   color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
   font-size: var(--text-lg);
   line-height: 1.5;
 }
@@ -55,6 +56,7 @@
 .careers-card__when {
   margin: 0;
   color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
   line-height: 1.5;
 }
 
@@ -69,6 +71,7 @@
 .careers-empty {
   padding: var(--space-8) 0;
   color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
   font-size: var(--text-lg);
 }
 
@@ -89,6 +92,7 @@
 .role-column p,
 .role-column li {
   color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
@@ -201,6 +205,7 @@
 
 .role-table td {
   color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
 }
 
 .role-column .role-sign {
