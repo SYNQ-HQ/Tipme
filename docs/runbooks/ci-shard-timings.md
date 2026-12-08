@@ -94,8 +94,13 @@ runner-minutes) is an entry of the e2e matrix only when the run can find somethi
   commit as every run is from its own). A schedule runs from main's copy of the workflow, so the nightly
   starts once the file reaches main; run it by hand from the Actions tab before that.
 
-Shared code the lab also renders (the tip form, money, the header) is not a trigger: the numbered
-shards' Studio specs run on every pull request, and the nightly and main runs cover the rest.
+The trigger is every file the random pages run: the Studio-named code, and what it imports (the link
+limit and labels the generator uses, template wording, the tip pill, the cover presets, the Classic
+style's markup in `standard-profile.tsx`, and the avatar, cover, link-badge, recipient-card and share
+pieces). `scripts/ci-studio.test.mjs` follows the spec's and the lab's imports and fails on any file
+the list misses. The only exceptions are the shared pieces in `SHARED_PATHS` (the tip form, the
+header, money, the report form and the e2e helpers): their own specs, and the numbered shards' Studio
+specs, run on every pull request, and the nightly and main runs cover the rest.
 
 The entry stays inside the e2e job, so `needs.e2e.result` is `success` only when every entry that ran
 passed: a run that leaves it out records its tree as before, and a Studio change records nothing unless

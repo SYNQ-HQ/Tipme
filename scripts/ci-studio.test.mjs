@@ -13,6 +13,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   E2E_SHARDS,
+  SHARED_PATHS,
   STUDIO_PATHS,
   e2eShards,
   studioNeeded,
@@ -76,7 +77,7 @@ function importClosure(entries) {
   return [...seen].map((file) => relative(root, file)).sort();
 }
 
-test('the Studio paths: every Studio-named file the random-page job is built from, and nothing else of the app', () => {
+test('the Studio paths: every Studio-named file the random-page job is built from, and not the editor, other specs or docs', () => {
   const closure = importClosure([
     SPEC,
     'apps/web/src/app/dev/studio-lab/page.tsx',
@@ -111,9 +112,9 @@ test('the Studio paths: every Studio-named file the random-page job is built fro
       globSync(`${path}*`, { cwd: root }).length > 0,
       `${path} matches no file`,
     );
-  // Shared code the lab also renders (the tip form, money, the header) is not a trigger: the
-  // numbered shards' Studio specs run on every pull request, and the nightly and main runs cover
-  // the rest. Nor are the editor, other specs or docs.
+  // The shared pieces the lab renders around a page (SHARED_PATHS: the tip form, the header, money,
+  // the report form, the e2e helpers) are not a trigger: their own specs run on every pull
+  // request, and the nightly and main runs cover the rest. Nor are the editor, other specs or docs.
   for (const file of [
     'apps/web/src/components/appreciation-form.tsx',
     'apps/web/src/components/money.tsx',
@@ -126,6 +127,139 @@ test('the Studio paths: every Studio-named file the random-page job is built fro
   ])
     assert.equal(touchesStudio([file]), false, file);
   assert.equal(touchesStudio([]), false);
+});
+
+/**
+ * The repository files the random-page job runs, followed import by import from `entries` and
+ * stopping at `stops`. A name taken from `@tipme/contracts` (named, or `contracts.NAME` on the
+ * module a spec loads at run time) leads to the contracts file that exports it, not to the whole
+ * package; a type-only import leads nowhere (the typecheck covers it).
+ */
+function runtimeImports(entries, stops) {
+  const exts = ['', '.ts', '.tsx', '.mjs', '.js', '/index.ts', '/index.tsx'];
+  const barrel = join(root, 'packages/contracts/src/index.ts');
+  const owner = new Map();
+  for (const [, name] of readFileSync(barrel, 'utf8').matchAll(
+    /export \* from '\.\/([^']+)\.js'/g,
+  )) {
+    const file = join(root, 'packages/contracts/src', `${name}.ts`);
+    const text = readFileSync(file, 'utf8');
+    for (const [, exported] of text.matchAll(
+      /export\s+(?:declare\s+)?(?:async\s+)?(?:const|let|function\*?|class|type|interface|enum)\s+([\w$]+)/g,
+    ))
+      owner.set(exported, file);
+    for (const [, list] of text.matchAll(/export\s*\{([^}]*)\}/g))
+      for (const part of list.split(',')) {
+        const exported = part
+          .trim()
+          .replace(/^type\s+/, '')
+          .split(/\s+as\s+/)
+          .pop();
+        if (exported) owner.set(exported, file);
+      }
+  }
+  const named = (from, names) =>
+    names.map((name) => {
+      const file = owner.get(name);
+      assert.ok(
+        file,
+        `${name} (${relative(root, from)}) has no contracts file`,
+      );
+      return file;
+    });
+  const resolveFrom = (from, spec) => {
+    let base;
+    if (spec.startsWith('@/')) base = join(root, 'apps/web/src', spec.slice(2));
+    else if (spec === '@tipme/contracts') return barrel;
+    else if (spec.startsWith('.')) base = resolve(dirname(from), spec);
+    else return null;
+    base = base.replace(/\/dist\//, '/src/').replace(/\.js$/, '');
+    for (const ext of exts) {
+      const path = base + ext;
+      if (existsSync(path) && statSync(path).isFile()) return path;
+    }
+    return null;
+  };
+  const importsOf = (file) => {
+    if (!/\.(m?[jt]sx?)$/.test(file)) return [];
+    const text = readFileSync(file, 'utf8');
+    const found = [];
+    for (const m of text.matchAll(
+      /import\s+(type\s+)?([^'"]*?)\s*from\s+['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]|import\s+['"]([^'"]+)['"]|export\s+(?:\*|\{[^}]*\})\s+from\s+['"]([^'"]+)['"]/g,
+    )) {
+      const [, typeOnly, clause, fromSpec, dynamicSpec, bareSpec, reSpec] = m;
+      if (typeOnly) continue;
+      const target = resolveFrom(
+        file,
+        fromSpec ?? dynamicSpec ?? bareSpec ?? reSpec,
+      );
+      if (!target) continue;
+      if (target !== barrel) found.push(target);
+      else if (fromSpec)
+        found.push(
+          ...named(
+            file,
+            (/\{([^}]*)\}/.exec(clause)?.[1] ?? '')
+              .split(',')
+              .map((part) => part.trim())
+              .filter((part) => part && !part.startsWith('type '))
+              .map((part) => part.split(/\s+as\s+/)[0]),
+          ),
+        );
+      else
+        found.push(
+          ...named(
+            file,
+            [...text.matchAll(/\bcontracts\.([\w$]+)/g)].map(([, n]) => n),
+          ),
+        );
+    }
+    return found;
+  };
+  const seen = new Set();
+  const stack = entries.map((entry) => resolve(root, entry));
+  while (stack.length) {
+    const file = stack.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    if (!stops.includes(relative(root, file))) stack.push(...importsOf(file));
+  }
+  return [...seen].map((file) => relative(root, file)).sort();
+}
+
+test('the Studio paths: everything the random pages run, import by import, except the named shared pieces', () => {
+  const runs = runtimeImports(
+    [SPEC, 'apps/web/src/app/dev/studio-lab/page.tsx'],
+    SHARED_PATHS,
+  );
+  // It follows the generator into what it imports (the link limit), the Classic style into its
+  // markup, and the lab into the pieces it renders.
+  for (const file of [
+    'packages/contracts/test/support/studio-arbitrary.mjs',
+    'packages/contracts/src/social-links.ts',
+    'packages/contracts/src/template-copy.ts',
+    'packages/contracts/src/tip-pill.ts',
+    'apps/web/src/components/studio-styles/classic.tsx',
+    'apps/web/src/components/profile/standard-profile.tsx',
+    'apps/web/src/components/studio-styles/parts.tsx',
+    'apps/web/src/components/profile/link-badge.tsx',
+    'apps/web/src/lib/own-cover.ts',
+    'apps/web/src/components/profile/cover.tsx',
+    'apps/web/src/components/profile/recipient-card.tsx',
+  ])
+    assert.ok(runs.includes(file), file);
+  // A name from @tipme/contracts reaches its own file, not the whole package.
+  assert.equal(runs.includes('packages/contracts/src/index.ts'), false);
+  assert.equal(runs.includes('packages/contracts/src/checkout.ts'), false);
+  const missed = runs.filter(
+    (file) => !SHARED_PATHS.includes(file) && !touchesStudio([file]),
+  );
+  assert.deepEqual(missed, [], 'the random pages run these, and they skip it');
+  // Each shared piece is one the lab really renders, and none of them is a trigger.
+  for (const file of SHARED_PATHS) {
+    assert.ok(runs.includes(file), `${file} is not on the random pages`);
+    assert.equal(touchesStudio([file]), false, file);
+  }
 });
 
 test('who runs the random pages: Studio changes, main, release PRs and every other run', () => {
