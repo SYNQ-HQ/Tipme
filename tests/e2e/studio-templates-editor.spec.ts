@@ -1,3 +1,4 @@
+// Burn-in proof for the shard-balance pull request: a comment-only change, never merged.
 import {
   expect,
   test,

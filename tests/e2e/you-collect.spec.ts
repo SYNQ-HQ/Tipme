@@ -1,3 +1,4 @@
+// Burn-in proof for the shard-balance pull request: a comment-only change, never merged.
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
