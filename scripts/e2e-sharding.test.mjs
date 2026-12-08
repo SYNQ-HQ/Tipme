@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { assign } from './ci-shard-reporter.mjs';
+import { e2eShards } from './ci-studio.mjs';
 import { SERIAL, pack } from './shard-plan.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -218,14 +219,19 @@ test('@alone tests are never in a sharded run, and have a run of their own', () 
 test('CI gives @alone its own job in the matrix, not behind a shard', () => {
   const total = numberedShards().length;
   // Ten numbered shards dealt by recorded time (Dec 2026): with alone, studio and the eight other
-  // first-wave jobs that is the account's 20 concurrent jobs.
+  // first-wave jobs that is the account's 20 concurrent jobs at most. The matrix comes from the
+  // changes job (scripts/ci-studio.mjs): studio joins it only when needed.
   assert.equal(total, 10);
-  const matrix = /\n {8}shard: \[([^\]]+)\]/.exec(job('e2e'))?.[1].split(', ');
-  assert.deepEqual(matrix, [
-    ...Array.from({ length: total }, (_, i) => String(i + 1)),
+  assert.match(
+    job('e2e'),
+    /\n {8}shard: \$\{\{ fromJSON\(needs\.changes\.outputs\.e2e_shards\) \}\}\n/,
+  );
+  assert.deepEqual(e2eShards(true), [
+    ...Array.from({ length: total }, (_, i) => i + 1),
     'alone',
     'studio',
   ]);
+  assert.deepEqual(e2eShards(false), e2eShards(true).slice(0, -1));
   // The Page Studio render property (~4 minutes, @studio-lab) has a shard of its own, so it never
   // lands in a numbered shard's 20 minutes.
   assert.match(

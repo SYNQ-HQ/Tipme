@@ -17,7 +17,9 @@ jobs:
   # integration, load and e2e. Pushes to dev/main and the staging deploy's own run test everything,
   # unless a pull request run already passed every job on exactly this file tree (`reused`): then
   # every test job is skipped (security still runs on a push), and the run concludes success when
-  # it passes, which starts the staging deploy.
+  # it passes, which starts the staging deploy. `e2e_shards` is the e2e matrix: the Page Studio
+  # random pages (`studio`) join it only for Studio changes, main, release PRs and other runs
+  # (scripts/ci-studio.mjs); they also run nightly on dev (studio-nightly.yml).
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -28,9 +30,9 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
       reused: ${{ steps.reuse.outputs.reused }}
+      e2e_shards: ${{ steps.studio.outputs.e2e_shards }}
     steps:
       - uses: actions/checkout@v5
-        if: github.event_name == 'push'
         with:
           persist-credentials: false
       - id: reuse
@@ -51,6 +53,13 @@ jobs:
           else
             echo code=false >> "$GITHUB_OUTPUT"
           fi
+      - id: studio
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: node scripts/ci-studio.mjs decide
 
   static:
     needs: changes
@@ -263,15 +272,17 @@ jobs:
     # count-split shards ran 4 to 6 minutes apart. scripts/ci-shard-reporter.mjs packs whole spec
     # files by scripts/timings/e2e.json, and scripts/run-e2e.mjs checks each shard ran exactly its
     # plan. Ten, alone, studio and the eight other first-wave jobs are the account's 20 concurrent
-    # jobs. docs/runbooks/ci-shard-timings.md.
+    # jobs at most. docs/runbooks/ci-shard-timings.md.
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        # `alone` is the @alone tests: its own job and database, so a failure in a shard can't skip
-        # them, and record-tested-tree needs it to pass like the rest. `studio` is the Page Studio
-        # render property (@studio-lab, about 4 minutes), kept out of the ten numbered shards.
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, alone, studio]
+        # 1 to 10, `alone` and, when needed, `studio` (scripts/ci-studio.mjs). `alone` is the @alone
+        # tests: its own job and database, so a failure in a shard can't skip them, and
+        # record-tested-tree needs it to pass like the rest. `studio` is the Page Studio render
+        # property (@studio-lab, about 4 minutes), kept out of the ten numbered shards; as an entry
+        # of this job, it must pass for needs.e2e.result to be 'success' whenever it runs.
+        shard: ${{ fromJSON(needs.changes.outputs.e2e_shards) }}
     env:
       NEXT_TELEMETRY_DISABLED: '1'
       TURBO_TELEMETRY_DISABLED: '1'

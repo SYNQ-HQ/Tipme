@@ -9,7 +9,7 @@ it, when to refresh the recorded times, and how to roll it back.
 | Suite                                      | Jobs                                    | Unit dealt                                                                                                                                          | Code                                                                           |
 | ------------------------------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | e2e, numbered shards                       | `e2e (1)` to `e2e (10)`                 | One spec file in one project. A file heavier than half a fair share is split by test, unless it is serial                                           | `scripts/ci-shard-reporter.mjs` (a Playwright reporter), `scripts/run-e2e.mjs` |
-| e2e, `@alone` and Page Studio render tests | `e2e (alone)`, `e2e (studio)`           | Not split                                                                                                                                           | `scripts/run-e2e.mjs`                                                          |
+| e2e, `@alone` and Page Studio render tests | `e2e (alone)`, `e2e (studio)`           | Not split. `e2e (studio)` joins the matrix only when needed (below)                                                                                 | `scripts/run-e2e.mjs`, `scripts/ci-studio.mjs`                                 |
 | integration                                | `integration (1)` to `integration (4)`  | One test file; each shard runs its own explicit file list                                                                                           | `scripts/test-integration.mjs`                                                 |
 | e2e burn-in (changed spec files, 5 times)  | `e2e-burn-in-shard (1)`, `(alone-1)`, … | As the numbered shards, and each test's five repeats always stay in one job. At most 4 entries on a normal pull request; up to 12 for a merge train | `scripts/ci-burn-in.mjs`                                                       |
 
@@ -77,6 +77,30 @@ the result, so the full CI runs on it.
 
 The ledgers hold test titles, file names and durations, nothing else. The repository is public, so any
 signed-in GitHub user can download them.
+
+## e2e (studio): only when Studio changes, and nightly
+
+The Page Studio render property (random Studio pages at every width, light and dark; about 6.5
+runner-minutes) is an entry of the e2e matrix only when the run can find something new
+(`scripts/ci-studio.mjs`, owner-approved 8 Dec 2026):
+
+- a pull request into dev, or a push to dev, that changes a path in `STUDIO_PATHS` (the Studio renderer,
+  the lab, the Studio contracts and fonts, the random-page generator and its counterexamples, the spec and
+  its probes, and the job's own files). `scripts/ci-studio.test.mjs` derives the Studio files from the
+  spec's and the lab's imports and fails if one is missing from the list;
+- every push to main, every release pull request into main, and every other run (the staging deploy's);
+- whenever the changed files can't be read in full;
+- nightly on dev with 600 pages instead of 150 (`.github/workflows/studio-nightly.yml`, seeded from dev's
+  commit as every run is from its own). A schedule runs from main's copy of the workflow, so the nightly
+  starts once the file reaches main; run it by hand from the Actions tab before that.
+
+Shared code the lab also renders (the tip form, money, the header) is not a trigger: the numbered
+shards' Studio specs run on every pull request, and the nightly and main runs cover the rest.
+
+The entry stays inside the e2e job, so `needs.e2e.result` is `success` only when every entry that ran
+passed: a run that leaves it out records its tree as before, and a Studio change records nothing unless
+the entry passed (`scripts/ci-reuse.test.mjs`). Leaving it out frees one of the 20 concurrent jobs for
+the burn-in. To run it on every run again, make `studioNeeded` return true.
 
 ## e2e (alone)
 
