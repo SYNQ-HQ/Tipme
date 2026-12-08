@@ -154,10 +154,10 @@ test('a plan that loses a file is refused before node starts', () => {
   );
 });
 
-test('the ledger reporter records each file’s top-level tests, and a file that fails to load', () => {
+test('the ledger reporter records each file’s top-level tests at the file that ran them, and a file that fails to load', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ledger-'));
   const ledger = join(dir, 'ledger.jsonl');
-  const fixtures = ['a', 'b', 'c'].map(
+  const fixtures = ['a', 'b', 'c', 'd'].map(
     (name) => `scripts/fixtures/integration-ledger/${name}.test.mjs`,
   );
   const run = spawnSync(
@@ -184,6 +184,9 @@ test('the ledger reporter records each file’s top-level tests, and a file that
     [fixtures[0], 'two', true],
     [fixtures[1], 'only', true],
     [fixtures[2], fixtures[2], false],
+    // Defined in cases.mjs, run by d.test.mjs: the shard's list names d.test.mjs (run 48038602510
+    // failed P2 on packages/mail/test/fixtures/health-store-cases.mjs).
+    [fixtures[3], 'shared case', true],
   ]);
   for (const entry of entries) assert.equal(typeof entry.ms, 'number');
 });

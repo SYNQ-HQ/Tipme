@@ -25,12 +25,18 @@ function listEnv(env) {
   return out;
 }
 
-/** "[project] › file › title" lines of a Playwright listing. */
+/**
+ * "[project] › file › titles" for each test of a Playwright listing: its identity, without the
+ * ":line:col" Playwright prints after the file. Several listings at once on a cold transform cache
+ * can print a test's position in the compiled code rather than the source (run 48038602510 listed
+ * business-page.spec.ts:65:16 in one process and :65:5 in another, for the same test).
+ */
 const lines = (output) =>
   output
     .split('\n')
     .map((line) => line.trim())
-    .filter((line) => line.startsWith('['));
+    .filter((line) => line.startsWith('['))
+    .map((line) => line.replace(/^(\[[^\]]+\] › [^ ]+?):\d+:\d+ › /, '$1 › '));
 
 /** Playwright's own --list, one "[project] › file › title" per test. */
 function listed(args, env = {}) {
@@ -151,7 +157,7 @@ test('a serial spec file stays whole: all its tests in one project sit in one sh
   const where = new Map();
   for (const [index, shard] of shards.entries())
     for (const line of shard.tests) {
-      const [, project, file] = /^\[([^\]]+)\] › ([^:]+):/.exec(line) ?? [];
+      const [, project, file] = /^\[([^\]]+)\] › (\S+) › /.exec(line) ?? [];
       const key = `${project}|${file}`;
       if (!where.has(key)) where.set(key, new Set());
       where.get(key).add(index);

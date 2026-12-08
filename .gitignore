@@ -28,5 +28,5 @@ packages/mail/.preview/
 review-screens/
 
 # What each e2e and integration run planned and ran (scripts/run-e2e.mjs, scripts/test-integration.mjs)
-e2e-ledger/
-integration-ledger/
+/e2e-ledger/
+/integration-ledger/
