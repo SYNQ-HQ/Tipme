@@ -72,7 +72,10 @@ export function planBurnIn({ specs, timings, readText, release = false }) {
   const recorded = timings.files ?? {};
   const suiteFiles = new Map();
   const aloneFiles = new Map();
-  for (const [key, { seconds }] of Object.entries(recorded)) {
+  for (const [key, { seconds } = {}] of Object.entries(recorded)) {
+    // 0 s (a file whose tests were all skipped in the refresh, or under 0.05 s), a negative or a
+    // missing time is unusable: the file weighs the median, like a file with no record.
+    if (!(Number.isFinite(seconds) && seconds > 0)) continue;
     const [project, file] = key.split('|');
     const into = project === 'desktop-alone' ? aloneFiles : suiteFiles;
     into.set(file, (into.get(file) ?? 0) + seconds);
@@ -94,9 +97,13 @@ export function planBurnIn({ specs, timings, readText, release = false }) {
   const alone = anyAlone
     ? Math.min(4, Math.max(1, Math.ceil(aloneEst / ALONE_BUDGET)))
     : 0;
+  // With a changed spec the estimate is positive, so there is at least one suite entry:
+  // e2e-burn-in passes when the plan has none. (An entry that gets no tests, for an @alone-only
+  // file, is legitimate: P2 allows an empty share when there are fewer units than shards.)
+  if (!(Number.isFinite(est) && est > 0))
+    throw new Error(`burn-in estimate ${est} for ${specs.join(' ')}`);
   let suite;
-  if (est === 0) suite = 0;
-  else if (est <= (NORMAL_ENTRIES - alone) * TRAIN_BUDGET)
+  if (est <= (NORMAL_ENTRIES - alone) * TRAIN_BUDGET)
     suite = Math.min(
       Math.max(1, NORMAL_ENTRIES - alone),
       Math.max(1, Math.ceil(est / SUITE_BUDGET)),
