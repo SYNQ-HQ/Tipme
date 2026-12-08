@@ -4,6 +4,10 @@
 // failed entry for that file, so the ledger names every file that ran. The runner compares these
 // files with the shard's list, and scripts/ci-timings.mjs turns the durations into
 // scripts/timings/integration.json.
+//
+// `real` is false for node's own entry for a file that reported no test: one named after the file,
+// with no entryFile. Node writes it, as a pass with exit code 0, for a file with no tests and for
+// one whose process exits before reporting its tests, so it is no proof that the file's tests ran.
 import { relative, sep } from 'node:path';
 
 export default async function* ledger(source) {
@@ -23,6 +27,7 @@ export default async function* ledger(source) {
       file,
       name: event.data.name,
       ok: event.type === 'test:pass',
+      real: Boolean(event.data.entryFile),
       ms: event.data.details?.duration_ms ?? 0,
     })}\n`;
   }

@@ -8,7 +8,7 @@
 // With TEST_SHARD=i/n the files are dealt to n shards by recorded time
 // (scripts/timings/integration.json, docs/runbooks/ci-shard-timings.md) and this shard runs its
 // own list. Before node starts, the plan must hold every file exactly once (P1). After a passing
-// run, the files in the ledger must be exactly this shard's list (P2).
+// run, the files that reported a test of their own must be exactly this shard's list (P2).
 import { spawn } from 'node:child_process';
 import {
   appendFileSync,
@@ -99,6 +99,22 @@ export function nodeTestArgs({ concurrency, files, ledger }) {
   ];
 }
 
+/**
+ * The shard's exit code: node's, unless node passed and the ledger shows a file that did not run
+ * its tests or one that was not assigned (P2), which makes it 1. Problems go to `log` either way.
+ * @param {{assigned: string[], entries: object[], exitCode: number, log: (line: string) => void}} p
+ */
+export function finishShard({ assigned, entries, exitCode, log }) {
+  try {
+    for (const line of checkRanFiles({ assigned, entries, exitCode }))
+      log(line);
+  } catch (error) {
+    log(error.message);
+    return 1;
+  }
+  return exitCode;
+}
+
 function readLedger(path) {
   try {
     return readFileSync(path, 'utf8')
@@ -157,16 +173,13 @@ async function main() {
   } finally {
     await dropTestDatabases(TEMPLATE);
   }
-  // P2: the files that reported are exactly this shard's list.
-  const ran = [...new Set(readLedger(join(root, ledger)).map((e) => e.file))];
-  try {
-    for (const line of checkRanFiles({ assigned: mine, ran, exitCode: code }))
-      console.error(`integration ${index}/${total}: ${line}`);
-  } catch (error) {
-    console.error(`integration ${index}/${total}: ${error.message}`);
-    return 1;
-  }
-  return code;
+  // P2: the files that ran tests are exactly this shard's list.
+  return finishShard({
+    assigned: mine,
+    entries: readLedger(join(root, ledger)),
+    exitCode: code,
+    log: (line) => console.error(`integration ${index}/${total}: ${line}`),
+  });
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) process.exit(await main());
