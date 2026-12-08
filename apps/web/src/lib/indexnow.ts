@@ -34,3 +34,31 @@ export function indexNowKeyFile(
   if (!key || pathname !== `/${key}.txt`) return null;
   return key;
 }
+
+export interface IndexNowResponse {
+  status: 200;
+  /** null for HEAD: the same headers, no body. */
+  body: string | null;
+  headers: Record<string, string>;
+}
+
+/**
+ * What the proxy answers for the key file, or null to leave the request to the app. Kept pure so
+ * the branches are tested without Next; the proxy only turns this into a NextResponse.
+ */
+export function indexNowResponse(
+  pathname: string,
+  method: string,
+  env: Record<string, string | undefined>,
+): IndexNowResponse | null {
+  const key = indexNowKeyFile(pathname, method, env);
+  if (!key) return null;
+  return {
+    status: 200,
+    body: method === 'HEAD' ? null : key,
+    headers: {
+      'content-type': 'text/plain; charset=utf-8',
+      'cache-control': 'public, max-age=300',
+    },
+  };
+}

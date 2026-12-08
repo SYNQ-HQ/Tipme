@@ -7,8 +7,9 @@
 // Env: INDEXNOW_KEY (the same value baked into the website's image), GITHUB_STEP_SUMMARY (optional).
 //
 // 1. Reads <site>/<key>.txt. The website serves it only while indexing is on and its build has the
-//    key (apps/web/src/lib/indexnow.ts), so this is both the "is indexing on?" check and proof that
-//    the engines can verify the key. Missing: a notice, nothing sent.
+//    key (apps/web/src/lib/indexnow.ts), and only past the launch gate (before launch the gate
+//    answers 200 with the coming-soon page, which is not the key). So this is both the "is indexing
+//    on?" check and proof that the engines can verify the key. Not the key: a notice, nothing sent.
 // 2. Reads <site>/sitemap.xml: the pages that may be indexed (marketing pages and open roles).
 //    Only https URLs on the site's own host are kept. Profiles, business, giving, tip and studio
 //    pages are noindex and never in the sitemap, so they are never sent.
@@ -215,7 +216,7 @@ export async function main(
     keyFile = await read(fetchImpl, `${origin}/${key}.txt`, timeoutMs);
     if (keyFile.status !== 200 || keyFile.text.trim() !== key) {
       report(
-        `::notice::IndexNow skipped: the site does not serve the key file (answered ${keyFile.status}): indexing is off, or this build has no key.`,
+        `::notice::IndexNow skipped: the key file did not answer with the key (answered ${keyFile.status}): indexing is off, the key is unset or wrong, or the launch gate is still on.`,
       );
       return 0;
     }
