@@ -141,6 +141,15 @@ for (const id of STUDIO_TEMPLATE_IDS)
     const mode = STUDIO_TEMPLATES[id].mode;
     test(`template ${id} at ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
+      // The header logo and "Powered by tipme" draw the same two mask PNGs at two sizes (40 and
+      // 14 px tall), and the small one's pixels depend on whether the big one was drawn first: a
+      // race, so two runs gave two images. Hold the header logo back until the small one is
+      // drawn, so every run draws them in the same order.
+      await page.addInitScript(() => {
+        const hold = new CSSStyleSheet();
+        hold.replaceSync('.site-header .brand__mark { visibility: hidden; }');
+        document.adoptedStyleSheets = [hold];
+      });
       await page.goto(`/dev/studio-lab?template=${id}`);
       await expect(page.locator('.studio[data-style]')).toHaveAttribute(
         'data-mode',
@@ -153,6 +162,12 @@ for (const id of STUDIO_TEMPLATE_IDS)
       await page.waitForFunction(() =>
         [...document.images].every((i) => i.loading === 'lazy' || i.complete),
       );
+      // A capture of the small logo makes the browser draw it; then the header logo comes back.
+      const mark = await page.locator('.studio-powered__mark').boundingBox();
+      if (mark) await page.screenshot({ clip: mark, fullPage: true });
+      await page.evaluate(() => {
+        document.adoptedStyleSheets = [];
+      });
       await expect(page).toHaveScreenshot(
         `studio-tpl-${id}-${width}-${mode}.png`,
         { animations: 'disabled', caret: 'hide', fullPage: true },
