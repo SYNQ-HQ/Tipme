@@ -697,9 +697,7 @@ test('co-owners who join a business verified before them: page live and its tips
   const joiners = [];
   for (let i = 0; i < 3; i += 1) {
     const joiner = await w.user();
-    joiners.push(
-      await w.referral(referrer, joiner, { createdAt: SIGNED_UP }),
-    );
+    joiners.push(await w.referral(referrer, joiner, { createdAt: SIGNED_UP }));
     await w.manage(businessId, joiner, { joinedAt: later(5) });
   }
   // Before they joined: two team tips and two tips made at the location. Enough, had they counted.

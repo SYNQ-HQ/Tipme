@@ -113,7 +113,9 @@ export class OpsReferralsController {
   ): Promise<ApiDataResponse<OpsBrmSummary[]>> {
     const { db } = this.database;
     await advanceReferralStages(db, { now: new Date() });
-    return { data: await opsBrmSummaries(db, referralRange(query, new Date())) };
+    return {
+      data: await opsBrmSummaries(db, referralRange(query, new Date())),
+    };
   }
 
   @Get('referrers/:userId')

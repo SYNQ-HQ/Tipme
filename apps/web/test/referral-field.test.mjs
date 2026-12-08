@@ -263,8 +263,7 @@ test('verify fields: typed code only, signals only with device matching, nothing
 
 // ---- the /r page -----------------------------------------------------------------------------
 
-const THROUGH =
-  'https://api.example/v1/referrals/r/K7M3PQ2?next=%2Fpro';
+const THROUGH = 'https://api.example/v1/referrals/r/K7M3PQ2?next=%2Fpro';
 
 test('the API link is the same one the no-script fallback uses, with next cleaned', () => {
   assert.equal(

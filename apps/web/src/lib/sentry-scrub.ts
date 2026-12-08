@@ -46,7 +46,8 @@ const TYPED_TEXT = new Set(['console', 'ui.input']);
  * A referral link's code (spec 2026-12-08-referral-links-design §4): `/r/<code>` on the web and
  * `/v1/referrals/r/<code>` on the API, as a path or after an origin.
  */
-const REFERRAL_CODE = /^((?:[a-z]+:\/\/[^/\s]+)?(?:\/v1\/referrals)?\/r\/)[^/?#\s]+/i;
+const REFERRAL_CODE =
+  /^((?:[a-z]+:\/\/[^/\s]+)?(?:\/v1\/referrals)?\/r\/)[^/?#\s]+/i;
 
 /**
  * `/tip/1?token=x#y` → `/tip/1`, and `/r/K7M3PQ2` → `/r/[code]`; absolute URLs keep their origin

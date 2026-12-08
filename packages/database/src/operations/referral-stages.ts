@@ -37,7 +37,11 @@ function ownedBy(user: string) {
 }
 
 /** A tip at, or for the team of, a location of a business `user` owns, made after they joined it. */
-function businessTips(user: string, column: 'business_location_id' | 'team_location_id', extra: SQL): SQL {
+function businessTips(
+  user: string,
+  column: 'business_location_id' | 'team_location_id',
+  extra: SQL,
+): SQL {
   return sql`
     SELECT t.id, t.completed_at, t.gross_minor FROM tips t
       JOIN business_locations l ON l.id = t.${sql.raw(column)}
