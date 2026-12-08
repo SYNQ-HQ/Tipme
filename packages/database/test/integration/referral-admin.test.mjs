@@ -679,11 +679,12 @@ test('opsBrmSummaries: one row per BRM account, stage events counted inside the 
   });
   assert.equal(december.length, 1);
   assert.deepEqual(
-    { ...december[0], code: undefined },
+    { ...december[0], code: undefined, codeId: undefined },
     {
       accountId: person,
       displayName: 'Sum B.',
       code: undefined,
+      codeId: undefined,
       codeActive: true,
       startsOn: '2026-12-01',
       endsOn: null,
@@ -691,6 +692,14 @@ test('opsBrmSummaries: one row per BRM account, stage events counted inside the 
     },
   );
   assert.match(december[0].code, /^[A-Z0-9]{7}$/);
+  // The code's id, so staff can switch that code off from the BRM's row (Ops → Referrals).
+  const {
+    rows: [shownCode],
+  } = await w.query(
+    'SELECT id FROM referral_codes WHERE code = $1 AND user_id = $2',
+    [december[0].code, person],
+  );
+  assert.equal(december[0].codeId, shownCode.id);
   const until = await opsBrmSummaries(db, {
     from: new Date('2026-12-01T00:00:00Z'),
     to: new Date('2026-12-05T00:00:00Z'),

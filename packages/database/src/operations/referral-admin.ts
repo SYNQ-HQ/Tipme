@@ -684,13 +684,14 @@ export function opsBrmSummaries(
       starts_on: string;
       ends_on: string | null;
       code: string | null;
+      code_id: string | null;
       code_active: boolean | null;
       signed_up: number;
       page_live: number;
       qualified: number;
     }>(sql`
       SELECT b.user_id, b.display_name, b.starts_on::text AS starts_on, b.ends_on::text AS ends_on,
-             c.code, c.active AS code_active,
+             c.code, c.id AS code_id, c.active AS code_active,
              n.signed_up, n.page_live, n.qualified
         FROM (
           SELECT DISTINCT ON (user_id) *
@@ -699,7 +700,7 @@ export function opsBrmSummaries(
            ORDER BY user_id, starts_on DESC, created_at DESC
         ) b
         LEFT JOIN LATERAL (
-          SELECT rc.code, rc.switched_off_at IS NULL AS active FROM referral_codes rc
+          SELECT rc.id, rc.code, rc.switched_off_at IS NULL AS active FROM referral_codes rc
            WHERE rc.user_id = b.user_id
            ORDER BY (rc.switched_off_at IS NULL) DESC, rc.created_at DESC LIMIT 1) c ON true
         CROSS JOIN LATERAL (
@@ -714,6 +715,7 @@ export function opsBrmSummaries(
       accountId: row.user_id,
       displayName: row.display_name,
       code: row.code ?? '',
+      codeId: row.code_id,
       codeActive: row.code_active === true,
       startsOn: row.starts_on,
       endsOn: row.ends_on,

@@ -1,0 +1,231 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import { shareOrCopy } from '../src/lib/referral-share.ts';
+
+// Dashboard → Referrals (spec 2026-12-08 §8): link, Copy, Share, QR and three counts for every
+// account; a BRM also sees who they brought in. Never amounts, never flags.
+// The panel is TSX: transpiled with the project's TypeScript into a cache folder inside the app (so
+// `react` and `@tipme/ui` resolve as they do for the app), then rendered to HTML.
+const require = createRequire(import.meta.url);
+const ts = require('typescript');
+const out = new URL(
+  '../node_modules/.cache/referrals-dashboard-test/',
+  import.meta.url,
+);
+mkdirSync(out, { recursive: true });
+writeFileSync(
+  new URL('panel.mjs', out),
+  ts.transpileModule(
+    readFileSync(
+      new URL(
+        '../src/app/dashboard/referrals/referrals-panel.tsx',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+    {
+      compilerOptions: {
+        jsx: ts.JsxEmit.ReactJSX,
+        module: ts.ModuleKind.ES2022,
+        target: ts.ScriptTarget.ES2022,
+      },
+    },
+  ).outputText,
+);
+const { ReferralsPanel } = await import(new URL('panel.mjs', out));
+const { renderToStaticMarkup } = require('react-dom/server');
+const { createElement } = require('react');
+
+const LINK = 'https://usetipme.xyz/r/K7M3PQ2';
+const BASE = {
+  code: 'K7M3PQ2',
+  codeActive: true,
+  link: LINK,
+  counts: { signedUp: 3, pageLive: 2, qualified: 1 },
+};
+const html = (data) =>
+  renderToStaticMarkup(
+    createElement(ReferralsPanel, {
+      data,
+      status: '',
+      onCopy: () => {},
+      onShare: () => {},
+      qr: createElement('div', { 'data-qr': '' }),
+    }),
+  );
+const text = (markup) =>
+  markup
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+test('everyone sees their link, Copy, Share, the QR and three counts', () => {
+  const markup = html(BASE);
+  const words = text(markup);
+  assert.ok(words.includes(LINK), words);
+  assert.match(markup, /<button[^>]*>Copy link<\/button>/);
+  assert.match(markup, /<button[^>]*>Share<\/button>/);
+  assert.match(markup, /data-qr=""/);
+  for (const [label, n] of [
+    ['Signed up', 3],
+    ['Page live', 2],
+    ['Qualified', 1],
+  ])
+    assert.match(words, new RegExp(`${label} ${n}\\b`));
+});
+
+test('the people table shows only for a BRM, when the answer carries people', () => {
+  // A person who isn't a BRM: the answer has no `people` key at all (Task 7's contract).
+  assert.doesNotMatch(html(BASE), /<table/);
+  assert.doesNotMatch(text(html(BASE)), /People you brought in|No one yet/);
+
+  const markup = html({
+    ...BASE,
+    people: [
+      {
+        name: 'ada_bakes',
+        kind: 'person',
+        stage: 'qualified',
+        signedUpAt: '2026-11-02T09:00:00.000Z',
+        pageLiveAt: '2026-11-03T09:00:00.000Z',
+        qualifiedAt: '2026-11-20T09:00:00.000Z',
+      },
+      {
+        name: 'Mama Put Ikeja',
+        kind: 'business',
+        stage: 'page_live',
+        signedUpAt: '2026-11-05T09:00:00.000Z',
+        pageLiveAt: '2026-11-06T09:00:00.000Z',
+        qualifiedAt: null,
+      },
+      {
+        name: null,
+        kind: 'person',
+        stage: 'signed_up',
+        signedUpAt: '2026-11-07T09:00:00.000Z',
+        pageLiveAt: null,
+        qualifiedAt: null,
+      },
+    ],
+  });
+  assert.match(markup, /<table/);
+  const words = text(markup);
+  assert.match(words, /People you brought in/);
+  assert.match(words, /@ada_bakes Person 2 Nov 2026 3 Nov 2026 20 Nov 2026/);
+  assert.match(words, /Mama Put Ikeja Business 5 Nov 2026 6 Nov 2026 Not yet/);
+  assert.match(words, /Not set up yet Person 7 Nov 2026 Not yet Not yet/);
+});
+
+test('a BRM who has brought in no one yet is told so', () => {
+  const words = text(html({ ...BASE, people: [] }));
+  assert.match(words, /People you brought in/);
+  assert.match(words, /No one yet/);
+});
+
+test('never an amount or a flag, whatever the answer holds', () => {
+  // As if the API ever sent more than the contract: the page draws only what it names.
+  const markup = html({
+    ...BASE,
+    grossMinor: '500000',
+    flags: [{ kind: 'same_device' }],
+    people: [
+      {
+        name: 'ada_bakes',
+        kind: 'person',
+        stage: 'qualified',
+        signedUpAt: '2026-11-02T09:00:00.000Z',
+        pageLiveAt: null,
+        qualifiedAt: null,
+        grossMinor: '500000',
+        amountMinor: '250000',
+        email: 'ada@example.com',
+        flags: [{ kind: 'same_device' }, { kind: 'burst' }],
+      },
+    ],
+  });
+  const words = text(markup);
+  for (const banned of [
+    /₦/,
+    /500000|250000|5,000|2,500/,
+    /same.device|burst|flag/i,
+    /ada@example\.com/,
+  ])
+    assert.doesNotMatch(markup + words, banned);
+});
+
+test('a switched-off link says so, and its counts still show', () => {
+  const words = text(html({ ...BASE, codeActive: false }));
+  assert.match(words, /switched off/i);
+  assert.match(words, /Signed up 3/);
+});
+
+// ---- Share falls back to Copy ------------------------------------------------------------------
+
+const clipboard = () => {
+  const copied = [];
+  return {
+    copied,
+    writeText: async (value) => {
+      copied.push(value);
+    },
+  };
+};
+
+test('Share uses the phone’s share sheet when there is one', async () => {
+  const shared = [];
+  const board = clipboard();
+  const answer = await shareOrCopy(LINK, {
+    share: async (data) => {
+      shared.push(data);
+    },
+    clipboard: board,
+  });
+  assert.equal(answer, 'shared');
+  assert.deepEqual(shared, [{ url: LINK }]);
+  assert.deepEqual(board.copied, []);
+});
+
+test('Share copies the link where there is no share sheet', async () => {
+  const board = clipboard();
+  assert.equal(await shareOrCopy(LINK, { clipboard: board }), 'copied');
+  assert.deepEqual(board.copied, [LINK]);
+});
+
+test('Share closed by the person is not an error and copies nothing', async () => {
+  const board = clipboard();
+  const answer = await shareOrCopy(LINK, {
+    share: async () => {
+      throw Object.assign(new Error('closed'), { name: 'AbortError' });
+    },
+    clipboard: board,
+  });
+  assert.equal(answer, 'cancelled');
+  assert.deepEqual(board.copied, []);
+});
+
+test('a share sheet that fails falls back to Copy; a blocked clipboard says so', async () => {
+  const board = clipboard();
+  assert.equal(
+    await shareOrCopy(LINK, {
+      share: async () => {
+        throw new Error('NotAllowedError');
+      },
+      clipboard: board,
+    }),
+    'copied',
+  );
+  assert.deepEqual(board.copied, [LINK]);
+  assert.equal(
+    await shareOrCopy(LINK, {
+      clipboard: {
+        writeText: async () => {
+          throw new Error('blocked');
+        },
+      },
+    }),
+    'failed',
+  );
+  assert.equal(await shareOrCopy(LINK, {}), 'failed');
+});

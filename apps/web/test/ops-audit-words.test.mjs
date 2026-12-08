@@ -717,3 +717,78 @@ test('every action that writes a change record has its own sentence', () => {
   assert.ok(found.size >= 40, `found only ${found.size}`);
   assert.deepEqual([...found].filter((a) => !covered.has(a)).sort(), []);
 });
+
+// Referral links (spec 2026-12-08 §8, plan Task 9): the referral actions write a plain reason, no
+// change record, so the log's Action column carries their words. Loaded inside each test so a
+// missing export fails these tests alone.
+const actionWordsOf = async () =>
+  (await import('../src/lib/ops-audit-words.ts')).auditActionWords;
+
+const REFERRAL_ACTIONS = [
+  ['referral.brm_made', 'Made an account a BRM'],
+  ['referral.brm_ended', 'Ended a BRM period'],
+  ['referral.code_set', 'Gave an account a custom referral code'],
+  ['referral.code_off', 'Switched a referral code off'],
+  ['referral.flag_cleared', 'Cleared a referral flag'],
+  ['referral.settings_changed', 'Changed when a referral qualifies'],
+  ['referral.excluded', 'Excluded a referral from the counts'],
+  ['referral.reassigned', 'Changed who a referral is credited to'],
+  ['referral.exported', 'Downloaded a BRM’s referrals as a CSV'],
+];
+
+for (const [action, expected] of REFERRAL_ACTIONS)
+  test(`${action} has words in the Action column`, async () => {
+    const auditActionWords = await actionWordsOf();
+    assert.equal(auditActionWords({ action, subjectId: A }), expected);
+  });
+
+test('both referral switches are named by their label when set', async () => {
+  const auditActionWords = await actionWordsOf();
+  assert.equal(
+    auditActionWords({ action: 'feature_switch.set', subjectId: 'referrals' }),
+    'Set the “Referral links” switch',
+  );
+  assert.equal(
+    auditActionWords({
+      action: 'feature_switch.set',
+      subjectId: 'referral_device_match',
+    }),
+    'Set the “Referral device matching” switch',
+  );
+  // And the change itself still reads as a sentence.
+  assert.equal(
+    detail('feature_switch.set', { from: false, to: true }, 'referrals').detail,
+    'Switch referrals: off → on',
+  );
+});
+
+test('an action with no words of its own has none, so the column shows its name alone', async () => {
+  const auditActionWords = await actionWordsOf();
+  assert.equal(auditActionWords({ action: 'payout.held', subjectId: A }), null);
+  assert.equal(
+    auditActionWords({ action: 'feature_switch.set', subjectId: 'no_such' }),
+    null,
+  );
+});
+
+test('every referral action the server records has words', async () => {
+  const auditActionWords = await actionWordsOf();
+  // Reads the server's callers, so a new referral action fails here until it has words.
+  const found = new Set();
+  for (const dir of [
+    '../../../packages/database/src/operations/',
+    '../../api/src/ops/',
+  ]) {
+    const base = new URL(dir, import.meta.url);
+    for (const name of readdirSync(base).filter((n) => n.endsWith('.ts')))
+      for (const m of readFileSync(new URL(name, base), 'utf8').matchAll(
+        /action: '(referral\.[a-z_]+)'/g,
+      ))
+        found.add(m[1]);
+  }
+  assert.ok(found.size >= 9, `found only ${found.size}`);
+  assert.deepEqual(
+    [...found].filter((action) => !auditActionWords({ action, subjectId: A })),
+    [],
+  );
+});

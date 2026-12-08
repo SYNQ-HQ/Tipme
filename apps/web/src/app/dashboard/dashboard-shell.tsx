@@ -51,8 +51,10 @@ import { keepJoinLink, takeJoinCode } from '@/lib/business/join-link';
 import { WORK_CHANGED } from '@/lib/business/members-api';
 import { GIVING_ROLES_CHANGED, loadGivingRoles } from '@/lib/giving/setup-api';
 import { hasNewUpdates } from '@/lib/whats-new';
+import { useReferralConfig } from '@/lib/referral-client';
 
 const WHATS_NEW = '/dashboard/whats-new';
+const REFERRALS = '/dashboard/referrals';
 
 /**
  * The dashboard's navigation: a segmented control on a desktop, the fixed four-item tab bar on a
@@ -61,7 +63,12 @@ const WHATS_NEW = '/dashboard/whats-new';
  */
 const links = (
   handle: string | null,
-  business: { business: boolean; work: boolean; giving?: boolean } = {
+  business: {
+    business: boolean;
+    work: boolean;
+    giving?: boolean;
+    referrals?: boolean;
+  } = {
     business: false,
     work: false,
   },
@@ -74,6 +81,10 @@ const links = (
     { href: '/dashboard/campaigns', label: 'Campaigns', phone: false },
     ...(handle ? [{ href: `/@${handle}`, label: 'My page', phone: true }] : []),
     { href: '/dashboard/qr', label: 'My QR', phone: false },
+    // Referral links (spec 2026-12-08 §8): every account, only while the referrals switch is on.
+    ...(business.referrals
+      ? [{ href: REFERRALS, label: 'Referrals', phone: false }]
+      : []),
     // TipMe for businesses: only for someone who manages one, or works at or is invited to one.
     // Never in the phone's four-item bar.
     ...(business.business
@@ -93,15 +104,26 @@ const links = (
 
 /**
  * Business sign-up, Task D4: the nav for a login with a business and no page. The personal links
- * are hidden, not greyed; Business takes a place in the phone's bar.
+ * are hidden, not greyed; Business (and Referrals, while that switch is on) take places in the
+ * phone's bar.
  */
-const accountOnlyLinks = (business: { business: boolean; work: boolean }) =>
+const accountOnlyLinks = (business: {
+  business: boolean;
+  work: boolean;
+  referrals?: boolean;
+}) =>
   [
     ...(business.business
       ? [{ href: '/dashboard/business', label: 'Business', phone: true }]
       : []),
     ...(business.work
       ? [{ href: '/dashboard/work', label: 'Work', phone: true }]
+      : []),
+    // The link belongs to the login, so a login with no page has it too. It takes a place in the
+    // phone's bar: with no page there is no Home and so no More links to reach it from. Business,
+    // Work, Referrals and Settings still fit the bar's four places.
+    ...(business.referrals
+      ? [{ href: REFERRALS, label: 'Referrals', phone: true }]
       : []),
     { href: WHATS_NEW, label: 'What’s new', phone: false },
     { href: '/dashboard/settings', label: 'Settings', phone: true },
@@ -150,6 +172,8 @@ export function DashboardShell({
   // Try again settles once the read it started has answered.
   const settleRetry = useRef<(() => void) | null>(null);
   const flags = useReleaseFlags();
+  // Null while the referrals switch is off (the API answers 404): no Referrals link then.
+  const referrals = useReferralConfig() !== null;
 
   useEffect(() => {
     let live = true;
@@ -343,10 +367,11 @@ export function DashboardShell({
             <div className="dashboard-bar">
               <nav aria-label="Dashboard" className="dashboard-nav">
                 {(accountOnly && !profile
-                  ? accountOnlyLinks(business)
+                  ? accountOnlyLinks({ ...business, referrals })
                   : links(profile?.handle ?? null, {
                       ...business,
                       giving: (giving?.organisations.length ?? 0) > 0,
+                      referrals,
                     })
                 ).map((link) => (
                   <Link

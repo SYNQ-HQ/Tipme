@@ -1,12 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { deviceSignalsSchema } from '../../packages/contracts/src/referrals';
-import { expectAccessible, identity, signInWithEmail } from './helpers';
-import { sql } from './ops-helpers';
+import {
+  expectAccessible,
+  identity,
+  signInWithEmail,
+  signUpRecipient,
+} from './helpers';
+import { businessOnlyOwner, dashboardNav } from './business-signup-fixtures';
+import { enrolOwner, openOpsLink, sql } from './ops-helpers';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
 
 // Referral links, Task 8: the /r/<code> page, the locked sign-up field and the signals sent at
-// sign-in. The e2e stack runs with the referrals switch on (REFERRALS in playwright.config.ts) and
+// sign-in. Task 9: the dashboard's Referrals page and Ops → Referrals. The e2e stack runs with the referrals switch on (REFERRALS in playwright.config.ts) and
 // device matching off; the device-signal tests answer the config route themselves.
 
 type TestInfo = Parameters<typeof identity>[0];
@@ -305,4 +311,421 @@ test('with the feature off there is no field and no signals', async ({
   expect(verifyBodies.length).toBeGreaterThan(0);
   expect(verifyBodies[0]).not.toContain('deviceSignals');
   expect(verifyBodies[0]).not.toContain('referralCode');
+});
+
+// ---- Task 9: Dashboard → Referrals and Ops → Referrals (spec §8) ------------------------------
+
+/** How far the page runs past its width (clientWidth: Linux Chromium has a scrollbar gutter). */
+const sideways = (page: Page) =>
+  page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+
+/**
+ * A referrer with a live page who is a BRM, and three people they brought in, set up in the
+ * database: one qualified, one with a live page, one with no page yet.
+ */
+async function brmWithPeople(page: Page, testInfo: TestInfo) {
+  const who = await signUpRecipient(page, testInfo);
+  const [user] = await sql<{ id: string }>(
+    'SELECT id FROM users WHERE lower(email) = lower($1)',
+    [who.email],
+  );
+  const userId = user!.id;
+  const code = `E${randomUUID().replace(/-/g, '').slice(0, 7).toUpperCase()}`;
+  const [made] = await sql<{ id: string }>(
+    `INSERT INTO referral_codes (id, code, user_id, custom)
+     VALUES (gen_random_uuid(), $1, $2, true) RETURNING id`,
+    [code, userId],
+  );
+  const displayName = `Ada BRM ${randomUUID().slice(0, 4)}`;
+  await sql(
+    `INSERT INTO referral_brms (id, user_id, display_name, starts_on, created_by)
+     VALUES (gen_random_uuid(), $1, $2, (now() AT TIME ZONE 'Africa/Lagos')::date - 10, $1)`,
+    [userId, displayName],
+  );
+  const handles = [`${who.handle}_r1`, `${who.handle}_r2`];
+  const people = [
+    { handle: handles[0], live: true, qualified: true },
+    { handle: handles[1], live: true, qualified: false },
+    { handle: null, live: false, qualified: false },
+  ];
+  for (const [i, person] of people.entries()) {
+    const [referred] = await sql<{ id: string }>(
+      `INSERT INTO users (id, email, email_verified_at)
+       VALUES (gen_random_uuid(), $1, now()) RETURNING id`,
+      [`ref${i}.${who.email}`],
+    );
+    if (person.handle)
+      await sql(
+        `INSERT INTO profiles (id, user_id, handle, handle_lower, display_name, page_state, plan)
+         VALUES (gen_random_uuid(), $1, $2, $2, 'Referred person', 'live', 'free')`,
+        [referred!.id, person.handle],
+      );
+    await sql(
+      `INSERT INTO referral_attributions
+         (id, user_id, code_id, referrer_user_id, basis, created_at, page_live_at, qualified_at)
+       VALUES (gen_random_uuid(), $1, $2, $3, 'cookie', now() - interval '3 days',
+               CASE WHEN $4::boolean THEN now() - interval '2 days' END,
+               CASE WHEN $5::boolean THEN now() - interval '1 day' END)`,
+      [referred!.id, made!.id, userId, person.live, person.qualified],
+    );
+  }
+  return { ...who, userId, code, displayName, handles };
+}
+
+test('a BRM sees their link, three counts and who they brought in, at 390 and 1440', async ({
+  page,
+}, testInfo) => {
+  const brm = await brmWithPeople(page, testInfo);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // The Referrals link draws once the switch answers (/v1/referrals/config); wait for that.
+  const switched = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/config') && r.ok(),
+  );
+  await page.goto('/dashboard');
+  await switched;
+  // Phones reach it from Home's More links (their tab bar keeps four items).
+  await expect(
+    page.getByRole('navigation', { name: 'More' }).getByRole('link', {
+      name: 'Referrals',
+    }),
+  ).toBeVisible();
+  const answered = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/me') && r.ok(),
+  );
+  await page
+    .getByRole('navigation', { name: 'Dashboard' })
+    .getByRole('link', { name: 'Referrals' })
+    .click();
+  await page.waitForURL(/\/dashboard\/referrals$/);
+  await answered;
+  const main = page.getByRole('main');
+  await expect(
+    main.getByRole('heading', { name: 'Referrals', level: 1, exact: true }),
+  ).toBeVisible();
+  await expect(main).toContainText(`/r/${brm.code}`);
+  const counts = main.getByRole('region', { name: 'Your referrals' });
+  await expect(counts).toContainText(/Signed up\s*3/);
+  await expect(counts).toContainText(/Page live\s*2/);
+  await expect(counts).toContainText(/Qualified\s*1/);
+  const people = main.getByRole('table', { name: 'People you brought in' });
+  await expect(people.getByRole('row')).toHaveCount(4);
+  await expect(
+    people.getByRole('row').filter({ hasText: `@${brm.handles[0]}` }),
+  ).toBeVisible();
+  await expect(
+    people.getByRole('row').filter({ hasText: 'Not set up yet' }),
+  ).toBeVisible();
+  // Never an amount or a flag (spec §8). The page itself: the shell keeps the last page (Home,
+  // with its balance) hidden in the DOM for Back.
+  await expect(main.locator('.referrals')).not.toContainText(/₦|flag/i);
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await expect
+      .poll(() => sideways(page), {
+        message: `/dashboard/referrals at ${width}px scrolls sideways`,
+      })
+      .toBe(0);
+    await expect(people).toBeVisible();
+    await expectAccessible(page);
+  }
+});
+
+test('a login with only a business reaches Referrals from the phone’s tab bar at 390', async ({
+  page,
+}, testInfo) => {
+  // No page means no Home and so no More links: the tab bar is their only way in on a phone.
+  await businessOnlyOwner(page, testInfo);
+  await page.setViewportSize({ width: 390, height: 844 });
+  // The Referrals link draws once the switch answers (/v1/referrals/config); wait for that.
+  const switched = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/config') && r.ok(),
+  );
+  await page.goto('/dashboard/business');
+  await switched;
+  await expect(
+    page
+      .getByRole('main')
+      .getByRole('heading', { level: 1, name: 'Mama Put Lekki' }),
+  ).toBeVisible({ timeout: 20_000 });
+  const bar = dashboardNav(page);
+  const referrals = bar.getByRole('link', { name: 'Referrals' });
+  await expect(referrals).toBeVisible();
+  // In the fixed bar beside Settings, on screen, its label whole.
+  const box = (await referrals.boundingBox())!;
+  const settings = (await bar
+    .getByRole('link', { name: 'Settings' })
+    .boundingBox())!;
+  expect(box.y).toBeCloseTo(settings.y, 0);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(box.y + box.height / 2).toBeLessThan(844);
+  expect(
+    await referrals.evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
+  // Within the bar’s four places (Work would be the fourth).
+  await expect(bar.getByRole('link').filter({ visible: true })).toHaveText([
+    'Business',
+    'Referrals',
+    'Settings',
+  ]);
+  const answered = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/me') && r.ok(),
+  );
+  await referrals.click();
+  await page.waitForURL(/\/dashboard\/referrals$/);
+  await answered;
+  const main = page.getByRole('main');
+  await expect(
+    main.getByRole('heading', { name: 'Referrals', level: 1, exact: true }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole('region', { name: 'Your referrals' }),
+  ).toContainText(/Signed up\s*0/);
+  await expect(referrals).toHaveAttribute('aria-current', 'page');
+  await expect
+    .poll(() => sideways(page), {
+      message: '/dashboard/referrals at 390px scrolls sideways',
+    })
+    .toBe(0);
+  await expectAccessible(page);
+});
+
+test('an ordinary referrer gets a link on first visit, shares it and downloads its QR, with no people list', async ({
+  page,
+}, testInfo) => {
+  // Share answers through a stand-in for the phone's share sheet, so nothing opens.
+  await page.addInitScript(() => {
+    const shared: unknown[] = [];
+    Object.assign(window, { __shared: shared });
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data: unknown) => {
+        shared.push(data);
+      },
+    });
+  });
+  const who = await signUpRecipient(page, testInfo);
+  const answered = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/me') && r.ok(),
+  );
+  await page.goto('/dashboard/referrals');
+  await answered;
+  const main = page.getByRole('main');
+  const counts = main.getByRole('region', { name: 'Your referrals' });
+  await expect(counts).toContainText(/Signed up\s*0/);
+  await expect(main.getByRole('table')).toHaveCount(0);
+  await expect(main).not.toContainText(/People you brought in|No one yet/);
+  const [code] = await sql<{ code: string }>(
+    `SELECT c.code FROM referral_codes c JOIN users u ON u.id = c.user_id
+      WHERE lower(u.email) = lower($1) AND c.switched_off_at IS NULL`,
+    [who.email],
+  );
+  expect(code?.code).toMatch(/^[A-Z2-9]{7}$/);
+  await expect(main).toContainText(`/r/${code!.code}`);
+
+  await main.getByRole('button', { name: 'Share' }).click();
+  // The page's own status line (the shell has a toast region too).
+  await expect(
+    main.getByRole('status').filter({ hasText: 'Shared' }),
+  ).toBeVisible();
+  const shared = await page.evaluate(
+    () => (window as unknown as { __shared: { url: string }[] }).__shared,
+  );
+  expect(shared).toHaveLength(1);
+  expect(shared[0]!.url).toMatch(new RegExp(`/r/${code!.code}$`));
+
+  const download = page.waitForEvent('download');
+  await main.getByRole('button', { name: 'Download QR code' }).click();
+  expect((await download).suggestedFilename()).toBe(
+    `tipme-referral-${code!.code}.png`,
+  );
+});
+
+/** Staff whose role holds only these permissions (granted as Owner, then moved to the role). */
+async function staffWith(
+  page: Page,
+  testInfo: TestInfo,
+  permissions: string[],
+) {
+  const person = await enrolOwner(page, testInfo);
+  const [role] = await sql<{ id: string }>(
+    `INSERT INTO roles (id, name, description) VALUES ($1, $1, '') RETURNING id`,
+    [`ref-${randomUUID().slice(0, 8)}`],
+  );
+  for (const permission of permissions)
+    await sql(
+      'INSERT INTO role_permissions (role_id, permission) VALUES ($1, $2)',
+      [role!.id, permission],
+    );
+  await sql(
+    `UPDATE staff SET role_id = $1
+      WHERE user_id = (SELECT id FROM users WHERE lower(email) = lower($2))`,
+    [role!.id, person.email],
+  );
+  return person;
+}
+
+test('staff with referrals.view only see BRMs, flags and the rule, but no way to change them', async ({
+  page,
+}, testInfo) => {
+  await staffWith(page, testInfo, ['referrals.view']);
+  // The admin frame draws once /v1/ops/me answers; wait for that, not for a longer timeout.
+  const frame = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/ops/me') && r.ok(),
+  );
+  await page.reload();
+  await frame;
+  await openOpsLink(page, 'Referrals');
+  await page.waitForURL(/\/ops\/referrals$/);
+  const main = page.getByRole('main');
+  await expect(
+    main.getByRole('heading', { name: 'Referrals', level: 1, exact: true }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole('heading', { name: 'BRMs', exact: true }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole('heading', { name: 'Flags to look at', exact: true }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole('heading', {
+      name: 'When a referral qualifies',
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(main.getByText(/2 tips/)).toBeVisible();
+  await expect(
+    main.getByRole('button', { name: /Make someone a BRM/ }),
+  ).toHaveCount(0);
+  await expect(
+    main.getByRole('button', { name: /Change the rule/ }),
+  ).toHaveCount(0);
+  await expect(
+    main.getByRole('button', {
+      name: /Clear|Exclude|End|Custom code|Switch code off/,
+    }),
+  ).toHaveCount(0);
+  await expectAccessible(page);
+});
+
+test('staff with referrals.manage make a BRM, open their referrals, clear a flag and download the CSV', async ({
+  browser,
+  page,
+}, testInfo) => {
+  // The BRM-to-be and a flagged referral of theirs, made in their own browser.
+  const context = await browser.newContext();
+  const brm = await brmWithPeople(await context.newPage(), {
+    ...testInfo,
+    workerIndex: testInfo.workerIndex + 2,
+  });
+  await context.close();
+  await sql('DELETE FROM referral_brms WHERE user_id = $1', [brm.userId]);
+  const [flagged] = await sql<{ id: string }>(
+    `SELECT a.id FROM referral_attributions a JOIN profiles p ON p.user_id = a.user_id
+      WHERE p.handle = $1`,
+    [brm.handles[1]],
+  );
+  await sql(
+    `INSERT INTO referral_flags (id, attribution_id, kind, created_at)
+     VALUES (gen_random_uuid(), $1, 'same_device', now())`,
+    [flagged!.id],
+  );
+
+  await enrolOwner(page, testInfo);
+  await openOpsLink(page, 'Referrals');
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'Make someone a BRM…' }).click();
+  const form = main.getByRole('form', { name: 'Make someone a BRM' });
+  await form.getByLabel('Their email address').fill(brm.email);
+  const name = `Kemi BRM ${randomUUID().slice(0, 4)}`;
+  await form.getByLabel('Name staff see').fill(name);
+  await form.getByRole('button', { name: 'Make BRM' }).click();
+  await expect(main.getByTestId('action-outcome')).toContainText(
+    `${name} is a BRM`,
+  );
+  const row = main
+    .getByRole('table', { name: 'BRMs', exact: true })
+    .getByRole('row')
+    .filter({ hasText: name });
+  await expect(row).toContainText(brm.code);
+  await expect(row).toContainText(/3\s*2\s*1/);
+
+  await row.getByRole('button', { name: 'View referrals' }).click();
+  const theirs = main.getByRole('table', { name: `Referrals by ${name}` });
+  await expect(theirs.getByRole('row')).toHaveCount(4);
+  await expect(theirs).toContainText('Link opened');
+  await expect(
+    theirs.getByRole('row').filter({ hasText: `@${brm.handles[1]}` }),
+  ).toContainText('Same device');
+  // Every control drawn, at a phone's width and a desktop's: nothing runs sideways, and it passes
+  // the accessibility check.
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await expect
+      .poll(() => sideways(page), {
+        message: `/ops/referrals at ${width}px scrolls sideways`,
+      })
+      .toBe(0);
+    await expectAccessible(page);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // The flag queue: clear it, with a reason.
+  const queue = main.getByRole('table', {
+    name: 'Flags to look at',
+    exact: true,
+  });
+  const flagRow = queue
+    .getByRole('row')
+    .filter({ hasText: `@${brm.handles[1]}` });
+  await flagRow
+    .getByRole('button', { name: 'Clear the Same device flag…' })
+    .click();
+  await flagRow
+    .getByLabel('Why clear this flag?')
+    .fill('Checked: family members on one phone');
+  await flagRow.getByRole('button', { name: 'Clear flag' }).click();
+  await expect(
+    main.getByTestId('action-outcome').filter({ hasText: 'Cleared' }),
+  ).toContainText(`@${brm.handles[1]}`);
+  // Looked at: it leaves the queue.
+  await expect(flagRow).toHaveCount(0);
+
+  const download = page.waitForEvent('download');
+  await row.getByRole('button', { name: 'Download CSV' }).click();
+  expect((await download).suggestedFilename()).toBe('tipme-brm-referrals.csv');
+});
+
+test('with the feature off the dashboard has no Referrals link, and the page says it is not on', async ({
+  page,
+}, testInfo) => {
+  const off = (route: import('@playwright/test').Route) =>
+    route.fulfill({
+      status: 404,
+      contentType: 'application/json',
+      headers: {
+        'access-control-allow-origin': WEB_ORIGIN,
+        'access-control-allow-credentials': 'true',
+      },
+      body: JSON.stringify({ error: { code: 'NOT_FOUND' } }),
+    });
+  await page.route('**/v1/referrals/config', off);
+  await page.route('**/v1/referrals/me', off);
+  await signUpRecipient(page, testInfo);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/dashboard');
+  const nav = page.getByRole('navigation', { name: 'Dashboard' });
+  await expect(nav.getByRole('link', { name: 'Tips' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Referrals' })).toHaveCount(0);
+  await expect(
+    page.getByRole('navigation', { name: 'More' }).getByRole('link', {
+      name: 'Referrals',
+    }),
+  ).toHaveCount(0);
+  await page.goto('/dashboard/referrals');
+  await expect(page.getByText('Referral links aren’t on yet')).toBeVisible();
 });

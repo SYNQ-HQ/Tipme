@@ -153,6 +153,8 @@ export interface OpsBrmSummary {
   accountId: string;
   displayName: string;
   code: string;
+  /** The shown code's id, for switching it off; null when the account has no code yet. */
+  codeId: string | null;
   codeActive: boolean;
   startsOn: string;
   endsOn: string | null;

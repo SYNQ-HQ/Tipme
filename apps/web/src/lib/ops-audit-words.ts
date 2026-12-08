@@ -4,6 +4,7 @@
  * as a sentence per action, with a "name: value" list for any shape it doesn't know. Raw JSON never
  * reaches the screen. No React, so the rules can be tested alone.
  */
+import { FEATURE_SWITCH_CATALOGUE, isFeatureSwitch } from '@tipme/contracts';
 import { formatNaira } from './demo-amount.ts';
 import { STALE_WORDS } from './ops-answers.ts';
 
@@ -485,4 +486,34 @@ export function auditWords(entry: {
     detail = fallback(record as Change);
   }
   return { reason, detail: detail || null };
+}
+
+/**
+ * Actions that write a plain reason and no change record (referral links, spec 2026-12-08 §8), in
+ * words for the log's Action column; the action's own name stays beside them.
+ */
+const ACTION_WORDS: Record<string, string> = {
+  'referral.brm_made': 'Made an account a BRM',
+  'referral.brm_ended': 'Ended a BRM period',
+  'referral.code_set': 'Gave an account a custom referral code',
+  'referral.code_off': 'Switched a referral code off',
+  'referral.flag_cleared': 'Cleared a referral flag',
+  'referral.settings_changed': 'Changed when a referral qualifies',
+  'referral.excluded': 'Excluded a referral from the counts',
+  'referral.reassigned': 'Changed who a referral is credited to',
+  'referral.exported': 'Downloaded a BRM’s referrals as a CSV',
+};
+
+/** An audit action in words, or null where its name is all there is (the column shows that). */
+export function auditActionWords(entry: {
+  action: string;
+  subjectId: string | null;
+}): string | null {
+  if (
+    entry.action === 'feature_switch.set' &&
+    entry.subjectId &&
+    isFeatureSwitch(entry.subjectId)
+  )
+    return `Set the “${FEATURE_SWITCH_CATALOGUE[entry.subjectId].label}” switch`;
+  return ACTION_WORDS[entry.action] ?? null;
 }
