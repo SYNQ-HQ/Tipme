@@ -71,9 +71,9 @@ function numberedShards() {
     'the e2e job runs pnpm test:e2e --shard=${{ matrix.shard }}/N',
   );
   const total = Number(command[2]);
-  const template = command[1].trim().split(/\s+/);
+  const template = command[1].trim();
   return Array.from({ length: total }, (_, i) =>
-    template.map((arg) => arg.replace('${{ matrix.shard }}', String(i + 1))),
+    template.replace('${{ matrix.shard }}', String(i + 1)).split(/\s+/),
   );
 }
 

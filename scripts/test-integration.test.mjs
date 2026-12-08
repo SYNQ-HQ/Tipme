@@ -16,6 +16,11 @@ import {
 } from './test-integration.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+function withoutTestContext() {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  return env;
+}
 const timings = () =>
   JSON.parse(
     readFileSync(join(root, 'scripts/timings/integration.json'), 'utf8'),
@@ -163,7 +168,9 @@ test('the ledger reporter records each file’s top-level tests, and a file that
       `--test-reporter-destination=${ledger}`,
       ...fixtures,
     ],
-    { cwd: root, encoding: 'utf8' },
+    // Without NODE_TEST_CONTEXT, which this test's own runner sets and which turns a nested
+    // node --test into a child of it (exit 0 whatever happens).
+    { cwd: root, encoding: 'utf8', env: withoutTestContext() },
   );
   assert.equal(run.status, 1, 'c.test.mjs fails');
   const entries = readFileSync(ledger, 'utf8')
