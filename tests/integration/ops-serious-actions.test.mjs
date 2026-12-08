@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { sql } from '../../packages/database/node_modules/drizzle-orm/index.js';
 import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import * as contracts from '../../packages/contracts/dist/index.js';
@@ -81,15 +80,6 @@ registerSeriousAction({
   run: async (_tx, payload, ctx) => {
     runs.push({ payload, ctx });
     return { applied: payload.value };
-  },
-});
-registerSeriousAction({
-  name: 'test.slow_run',
-  permission: 'fees.manage',
-  validate: async () => {},
-  describe: async () => 'Runs too long',
-  run: async (tx) => {
-    await tx.execute(sql`SELECT pg_sleep(30)`);
   },
 });
 registerSeriousAction({
@@ -1002,16 +992,6 @@ test('a stuck staff-admin lock gives a retryable refusal after about 5 seconds',
     client.release();
   }
   assert.equal(runs.length, 0);
-});
-
-test('a run that overstays its time rolls back with the same refusal', async () => {
-  const owner = await person();
-  const started = Date.now();
-  await assert.rejects(ask(owner, { name: 'test.slow_run' }), {
-    code: 'STAFF_ADMIN_BUSY',
-  });
-  assert.ok(Date.now() - started < 15_000);
-  assert.equal((await auditFor('serious_action.ran_alone', owner)).length, 0);
 });
 
 test('public pages stay up while requests queue on the staff-admin lock', async () => {

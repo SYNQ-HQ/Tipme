@@ -59,7 +59,10 @@ test('a freshly migrated database holds Free 500 and Pro 300, set by the owner, 
   assert.equal(rates.freeBps, 500n);
   assert.equal(rates.proBps, 300n);
   assert.equal(rates.source, 'setting');
-  const [row] = await planFeeRateHistory(database.db);
+  const history = await planFeeRateHistory(database.db);
+  assert.equal(history.length, 1);
+  const [row] = history;
+  assert.equal(row.id, '00000000-0000-4000-8000-000000000503');
   assert.equal(row.setBy, null);
   assert.match(row.reason, /18 Nov 2026/);
   const { rows: audit } = await database.pool.query(
@@ -71,27 +74,6 @@ test('a freshly migrated database holds Free 500 and Pro 300, set by the owner, 
   assert.equal(audit[0].staff_user_id, null);
   assert.equal(audit[0].permission, 'fees.manage');
   assert.match(audit[0].reason, /"to":\{"freeBps":"500","proBps":"300"\}/);
-});
-
-test('a test reset re-seeds the same 500/300 row and audit row as the migration', async (t) => {
-  const db = await useDatabase(t);
-  await db.fresh();
-  const rates = await planFeeRatesInForce(db.db);
-  assert.deepEqual(
-    { free: rates.freeBps, pro: rates.proBps, source: rates.source },
-    { free: 500n, pro: 300n, source: 'setting' },
-  );
-  const history = await planFeeRateHistory(db.db);
-  assert.equal(history.length, 1);
-  assert.equal(history[0].id, '00000000-0000-4000-8000-000000000503');
-  assert.equal(history[0].setBy, null);
-  assert.match(history[0].reason, /18 Nov 2026/);
-  const { rows } = await db.pool.query(
-    `SELECT count(*)::int AS n FROM audit_events
-      WHERE action = 'plan_fees.changed' AND subject_id = $1`,
-    [history[0].id],
-  );
-  assert.equal(rows[0].n, 1);
 });
 
 test('with no stored rates the coded defaults apply: 5% and 3%', async (t) => {

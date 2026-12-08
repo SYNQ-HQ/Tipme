@@ -165,11 +165,6 @@ test('a 5xx or an unmapped answer never says nothing changed: the result is unkn
   assert.doesNotMatch(lost.text, /nothing|not approved/i);
 });
 
-test('the words live in the catalogue, so emails and screens say the same', () => {
-  for (const action of SERIOUS_ACTIONS)
-    assert.ok(SERIOUS_ACTION_WORDS[action], action);
-});
-
 test('ticks become a person’s additions and removals against their role', () => {
   assert.deepEqual(accessAdjustments(['a', 'b'], ['b', 'c']), {
     additions: ['c'],

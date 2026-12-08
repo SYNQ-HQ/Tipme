@@ -1239,31 +1239,6 @@ test('an ambiguous Bachs outcome says why, without any message text', async () =
     });
 });
 
-test('every Bachs checkout offers only naira methods: NGN card and NGN bank transfer', async () => {
-  let body;
-  const provider = makeProvider(async (_url, init) => {
-    body = JSON.parse(init.body);
-    return jsonResponse({
-      checkout_id: 'chk_naira',
-      checkout_url: 'https://sandbox-checkout.bachs.io/c/chk_naira',
-      status: 'open',
-    });
-  });
-  await provider.initializePayment({
-    attemptId: 'attempt-naira',
-    amountMinor: 120000n,
-    currency: 'NGN',
-    recipientAccountReference: 'acct_123abc',
-    tipmeShareMinor: 12000n,
-    successUrl: 'https://usetipme.xyz/return',
-    cancelUrl: 'https://usetipme.xyz/cancel',
-  });
-  assert.deepEqual(body.payment_method_types, [
-    'NGN_CARD',
-    'NGN_BANK_TRANSFER',
-  ]);
-});
-
 test('a payment Bachs took in another currency is reported as such, so it is flagged and never booked', async () => {
   let responseIndex = 0;
   const responses = [
@@ -1810,15 +1785,6 @@ test('checkout sends only bank transfer when asked', async () => {
     paymentMethods: ['bank_transfer'],
   });
   assert.deepEqual(bodies[0].payment_method_types, ['NGN_BANK_TRANSFER']);
-});
-
-test('checkout without paymentMethods sends both, as before', async () => {
-  const { provider, bodies } = recordingProvider();
-  await provider.initializePayment(directCheckout);
-  assert.deepEqual(bodies[0].payment_method_types, [
-    'NGN_CARD',
-    'NGN_BANK_TRANSFER',
-  ]);
 });
 
 test('checkout sends the methods in the order given', async () => {

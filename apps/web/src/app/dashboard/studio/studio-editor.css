@@ -62,7 +62,7 @@
 .pst-bar__status {
   margin: 0;
   color: var(--text-secondary);
-  font: 500 12px / 16px var(--font-interface);
+  font: 500 13px / 16px var(--font-interface);
 }
 
 /* Every status line stacked in one cell, unseen and no height: the name block takes the width of
@@ -72,7 +72,7 @@
   height: 0;
   overflow: hidden;
   visibility: hidden;
-  font: 500 12px / 16px var(--font-interface);
+  font: 500 13px / 16px var(--font-interface);
 }
 
 .pst-bar__sizer > span {
@@ -355,7 +355,7 @@
   border-radius: 999px;
   background: var(--state-danger-soft);
   color: var(--state-danger);
-  font: 750 11px / 14px var(--font-interface);
+  font: 750 13px / 16px var(--font-interface);
 }
 
 .pst-tabs__badge[data-pass] {
@@ -602,7 +602,7 @@
 .pst-label {
   margin: 0;
   color: var(--text-secondary);
-  font: 750 12px / 16px var(--font-interface);
+  font: 750 13px / 16px var(--font-interface);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -709,7 +709,7 @@
 
 .pst-stage__kicker {
   color: var(--text-secondary);
-  font: 750 12px / 16px var(--font-interface);
+  font: 750 13px / 16px var(--font-interface);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -1025,6 +1025,7 @@
 .pst-issue p {
   margin: 0;
   font-size: 13px;
+  font-weight: var(--weight-quiet);
   line-height: 1.45;
 }
 
@@ -1040,6 +1041,7 @@
   background: var(--surface-base);
   box-shadow: inset 0 0 0 1px var(--border-subtle);
   font-size: 13px;
+  font-weight: var(--weight-quiet);
   line-height: 1.45;
 }
 
@@ -1127,6 +1129,7 @@
   padding: 8px 0;
   border-bottom: 1px solid var(--border-subtle);
   font-size: 13px;
+  font-weight: var(--weight-quiet);
 }
 
 .pst-passing li span:last-child {
@@ -1181,12 +1184,14 @@
   display: flex;
   flex: none;
   color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
 }
 
 .pst-block__words {
   display: grid;
   gap: 2px;
   font-size: 13px;
+  font-weight: var(--weight-quiet);
   line-height: 18px;
 }
 
@@ -1196,6 +1201,7 @@
 
 .pst-block__words > span {
   color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
 }
 
 .pst-block__words a {
@@ -1217,6 +1223,7 @@
   width: 28px;
   min-height: 44px;
   color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
   cursor: grab;
   user-select: none;
 }
@@ -1239,6 +1246,7 @@
 
 .pst-block__toggle span {
   color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
 }
 
 .pst-block__form {
@@ -1295,13 +1303,15 @@
 
 .pst-kind[aria-disabled='true'] {
   color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
   cursor: not-allowed;
 }
 
 .pst-kinds small,
 .pst-count {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-weight: var(--weight-quiet);
+  font-size: 13px;
 }
 
 .pst-pro-sheet {
@@ -1382,6 +1392,7 @@
 .pst-input input::placeholder,
 .pst-input textarea::placeholder {
   color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
   opacity: 1;
 }
 
@@ -1403,6 +1414,7 @@
   align-items: center;
   min-height: 44px;
   font-size: 13px;
+  font-weight: var(--weight-quiet);
 }
 
 .pst-item {

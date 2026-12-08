@@ -42,6 +42,7 @@ is a secret.
 | `TIPME_BUILD_VERSION`            | the deployed sha                                  | the deployed sha                                        |
 | `SITE_URL`                       | `STAGING_WEB_URL`                                 | `PRODUCTION_SITE_URL` (required, the www address)       |
 | `SITE_INDEXING`                  | always blank (never indexed)                      | `PRODUCTION_SITE_INDEXING`, blank (off)                 |
+| `INDEXNOW_KEY`                   | never passed (blank: no key file)                 | `PRODUCTION_INDEXNOW_KEY`, blank (off)                  |
 | `NEXT_PUBLIC_API_ORIGIN`         | `STAGING_API_URL`                                 | `PRODUCTION_API_URL`                                    |
 | `NEXT_PUBLIC_PREVIEW_GATE`       | `STAGING_NEXT_PUBLIC_PREVIEW_GATE`, `on`          | always blank                                            |
 | `NEXT_PUBLIC_PRETEND_DELIVERY`   | `STAGING_NEXT_PUBLIC_PRETEND_DELIVERY`, `on`      | always blank (on, it opens `/dev/inbox`)                |
@@ -50,7 +51,9 @@ is a secret.
 
 `SITE_URL` and `SITE_INDEXING` are build values because Next prerenders `robots.txt`, the sitemap and
 the marketing pages' metadata at build. The image keeps the same two in its runtime environment, so
-build and run time cannot disagree. The web server's Sentry uses the baked `NEXT_PUBLIC_SENTRY_DSN`
+build and run time cannot disagree. `INDEXNOW_KEY` is passed the same way but only the runtime stage keeps
+it: the proxy serves `/<key>.txt` from it while indexing is on, and the build never reads it
+(`docs/runbooks/indexnow.md`). The web server's Sentry uses the baked `NEXT_PUBLIC_SENTRY_DSN`
 (the `tipme-web` project, never the API's `SENTRY_DSN`). Source maps are not uploaded (that needs
 `SENTRY_AUTH_TOKEN` at build, not wired yet), so web stack traces in Sentry are minified.
 

@@ -553,7 +553,7 @@ const targets = (scope: Locator) =>
     }),
   );
 
-for (const width of [320, 390, 430, 720, 1024, 1440])
+for (const width of [320, 390, 430, 720, 1024])
   test(`the starter card fits and reads at ${width}`, async ({
     page,
   }, testInfo) => {

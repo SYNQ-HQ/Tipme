@@ -15,7 +15,6 @@ import {
 import {
   STARTER_TITLE,
   derivedStarterHints,
-  starterLine,
   starterOffer,
   starterOffered,
   starterSize,
@@ -217,17 +216,6 @@ test('withStarter refuses a page with blocks and a Free account', () => {
   // A second press sees the first one's blocks and adds nothing.
   const once = withStarter(doc(), 'pro', counter());
   assert.equal(withStarter(once.doc, 'pro', counter()), null);
-});
-
-test('the line counts the blocks', () => {
-  assert.equal(
-    starterLine(5),
-    'Adds 5 empty blocks you can fill in or remove. Nothing on your page moves.',
-  );
-  assert.equal(
-    starterLine(6),
-    'Adds 6 empty blocks you can fill in or remove. Nothing on your page moves.',
-  );
 });
 
 // Templates (templates design §9.2; plan Task 7, ruling P-7): a template on its own style offers its

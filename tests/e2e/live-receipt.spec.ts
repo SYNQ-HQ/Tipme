@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
+import { advance, pauseClock, readsSettled, recordLive } from './live-clock';
 import { API_ORIGIN } from './stack';
 
 // The tip receipt follows its tip over GET /v1/tips/:tipId/events (addendum §3.6) when the status
@@ -69,12 +70,16 @@ const receipt = (page: Page) => page.locator('[data-live]');
 const paidHeading = (page: Page) =>
   page.getByRole('heading', { name: /^.+ got your tip\.$/ });
 
+// On the page's fake clock (live-clock.ts). The real timer's witness is 'the receipt polls as
+// today when the stream is refused' below, which stays on the real clock.
 test('a receipt turns paid without polling while connected', async ({
   page,
 }) => {
   test.setTimeout(60_000);
   const tip = await startTip(page);
   const reads = recordReads(page);
+  await page.clock.install();
+  await recordLive(page, STATUS);
   await page.goto(`/tip/${tip.tipId}`);
   await expect(
     page.getByRole('heading', { name: 'Checking your payment' }),
@@ -82,11 +87,16 @@ test('a receipt turns paid without polling while connected', async ({
   await expect(receipt(page)).toHaveAttribute('data-live', 'connected');
   // The stream's ready asks for one read (ruling L-R13); let it land.
   await page.waitForTimeout(1000);
+  await readsSettled(page);
   const atReady = reads.length;
-  // Polling would read every second here (ten checks), then every 2 s: none while connected.
-  await page.waitForTimeout(6000);
+  // Polling would read every second here (ten checks), then every 2 s: none while connected, in
+  // 6 s of page time.
+  await pauseClock(page);
+  await advance(page, 6000, { step: 500 });
   expect(reads.length).toBe(atReady);
   await expect(receipt(page)).toHaveAttribute('data-live', 'connected');
+  // The page's time flows again for the payment and its signal.
+  await page.clock.resume();
   const paidAt = Date.now();
   await pay(page, tip.reference);
   await expect(paidHeading(page)).toBeVisible({ timeout: 5000 });
@@ -152,9 +162,14 @@ test('the receipt polls as today when the stream is refused', async ({
   await expect(
     page.getByRole('heading', { name: 'Checking your payment' }),
   ).toBeVisible();
-  await page.waitForTimeout(12_000 - (Date.now() - opened));
-  // nextCheckDelay: every second for the first ten checks, then every 2 s.
-  expect(reads.length).toBeGreaterThanOrEqual(10);
+  // The witness for the receipt's real timer: nextCheckDelay, every second for the first ten
+  // checks, then every 2 s. At least ten reads by 12 s after opening, waited for as they come.
+  await expect
+    .poll(() => reads.length, {
+      timeout: Math.max(1, 12_000 - (Date.now() - opened)),
+      intervals: [250],
+    })
+    .toBeGreaterThanOrEqual(10);
   expect(streams).toBeGreaterThanOrEqual(1);
   await expect(receipt(page)).not.toHaveAttribute('data-live', 'connected');
   await page.unroute(EVENTS);

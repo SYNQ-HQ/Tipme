@@ -2961,12 +2961,32 @@ const labMarkup = (style) =>
       coverArt: createElement('div', { id: 'the-art' }),
     }),
   );
-const PINNED_MARKUP = JSON.parse(
+// Crisp text (owner, 8 Dec 2026) darkened Classic's quiet inks to tokens.css's new values, after
+// these pins were recorded. That palette change, and nothing else, is applied to the pins.
+const CRISP_TEXT = [
+  ['--studio-fg2:#5d5a54', '--studio-fg2:#46433e'],
+  ['--studio-fg3:#6e6a63', '--studio-fg3:#5d5a54'],
+  ['--studio-fg2:#c9c4ba', '--studio-fg2:#dcd8cf'],
+];
+const crispText = (html) =>
+  CRISP_TEXT.reduce((out, [was, now]) => out.replaceAll(was, now), html);
+const PINNED_MARKUP_RAW = JSON.parse(
   readFileSync(
     new URL('./fixtures/studio-markup-before-creator.json', import.meta.url),
     'utf8',
   ),
 );
+const PINNED_MARKUP = Object.fromEntries(
+  Object.entries(PINNED_MARKUP_RAW).map(([style, html]) => [
+    style,
+    crispText(html),
+  ]),
+);
+
+test('the crisp-text palette change reaches only Classic’s pinned markup', () => {
+  for (const [style, html] of Object.entries(PINNED_MARKUP_RAW))
+    assert.equal(crispText(html) !== html, style === 'classic', style);
+});
 
 // Task 5b added the Tip's edge, hover and press tokens to the canvas nine (Classic excepted) and
 // raised Creator's edges to 3.25. Those tokens, and nothing else, may differ from the pins: each
@@ -3472,11 +3492,23 @@ const { PHOTO_LED_STYLES } =
   await import('../src/app/dashboard/studio/style-tab-model.ts');
 const uploadedMarkup = (style, tall) =>
   over(style, { profile: { cover: uploaded(tall) } });
-const PINNED_COVERS = JSON.parse(
-  readFileSync(
-    new URL('./fixtures/studio-cover-markup-before-tall.json', import.meta.url),
-    'utf8',
-  ),
+const PINNED_COVERS = Object.fromEntries(
+  Object.entries(
+    JSON.parse(
+      readFileSync(
+        new URL(
+          './fixtures/studio-cover-markup-before-tall.json',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    ),
+  ).map(([style, pins]) => [
+    style,
+    Object.fromEntries(
+      Object.entries(pins).map(([name, html]) => [name, crispText(html)]),
+    ),
+  ]),
 );
 
 test('a photo-led cover with tall crops is a <picture> serving them only where the box is 4:5 or taller', () => {

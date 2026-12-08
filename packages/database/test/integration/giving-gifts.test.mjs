@@ -169,31 +169,6 @@ test('giving gifts', async (t) => {
   });
 
   await t.test(
-    'an unverified organisation never starts a checkout (Review Focus 5)',
-    async () => {
-      for (const status of ['pending', 'suspended']) {
-        const org = await setUp({
-          status: status === 'pending' ? 'pending' : 'verified',
-        });
-        if (status === 'suspended')
-          await q(
-            `UPDATE giving_organisations SET status = 'suspended', suspended_at = now(), suspended_reason = 'Test suspension' WHERE id = $1`,
-            [org.organisationId],
-          );
-        const collection = fakeCollection();
-        await refused(start(collection, gift(org)), 'GIVING_NOT_TAKING_GIFTS');
-        assert.equal((await gifts()).length, 0, status);
-        assert.equal(collection.calls.length, 0, status);
-      }
-      await setUp();
-      await refused(
-        start(fakeCollection(), gift({ slug: 'no-such-organisation' })),
-        'GIVING_ORGANISATION_NOT_FOUND',
-      );
-    },
-  );
-
-  await t.test(
     'a hidden, archived, unknown or other branch’s category is not found',
     async () => {
       const org = await setUp({

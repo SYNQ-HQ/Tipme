@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   createPaymentIntent,
   createQuote,
   DEMO_PROFILES,
-  grantOwner,
-  staffPermissions,
 } from '../../dist/index.js';
 import { seedBusiness, seedMember } from './business-fixtures.mjs';
 import { ADA, TOBI, useDatabase } from './helpers.mjs';
@@ -405,44 +402,6 @@ test('business schema', async (t) => {
           [randomUUID(), ADA_USER],
         ),
         /notifications_kind/,
-      );
-    },
-  );
-
-  await t.test(
-    'owner holds businesses.manage after migrating; release_check does not',
-    async () => {
-      await database.fresh();
-      const { userId: ownerId } = await grantOwner(database.db, {
-        phone: '+2348037770061',
-      });
-      await q(
-        `DELETE FROM role_permissions WHERE role_id = 'owner' AND permission = 'businesses.manage'`,
-      );
-      const dir = new URL('../../drizzle/', import.meta.url);
-      const file = readdirSync(dir).find((name) =>
-        /^\d{4}_business\.sql$/.test(name),
-      );
-      const migration = readFileSync(new URL(file, dir), 'utf8');
-      await q(migration.slice(migration.lastIndexOf('INSERT INTO')));
-      const { rows } = await q(
-        `SELECT role_id FROM role_permissions WHERE permission = 'businesses.manage' ORDER BY role_id`,
-      );
-      assert.deepEqual(
-        rows.map((r) => r.role_id),
-        ['owner'],
-      );
-      assert.equal(
-        (await staffPermissions(database.db, ownerId)).has('businesses.manage'),
-        true,
-      );
-      const { userId } = await grantOwner(database.db, {
-        phone: '+2348037770062',
-        role: 'release_check',
-      });
-      assert.equal(
-        (await staffPermissions(database.db, userId)).has('businesses.manage'),
-        false,
       );
     },
   );

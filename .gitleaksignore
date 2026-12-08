@@ -12,3 +12,6 @@ da348d4d61d0931d518d5dce2db33717b82bd1fa:packages/payments/test/bachs-disputes.t
 4caf2f9972bbddb03319cc59850e29e03dd5377b:packages/mail/test/giving-mail.test.mjs:generic-api-key:178
 # False positive on feat/account-reset: the made-up 43-character reset link token (the alphabet in order) in the reset page's unit test.
 17bb2bbd72958612f5f91c8fdfc33c863be9632e:apps/web/test/account-reset-flow.test.mjs:generic-api-key:22
+# False positives on feat/indexnow: the made-up 32-character IndexNow key (hex digits in order) in the key file and ping tests.
+0bea67d30ea3133e72addeeb9d2fb5c46f4435a0:apps/web/test/indexnow.test.mjs:generic-api-key:7
+62f39fc2202243c3d751ccd76409c0f8e689f2bf:scripts/indexnow-ping.test.mjs:generic-api-key:18

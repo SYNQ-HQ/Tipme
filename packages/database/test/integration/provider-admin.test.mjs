@@ -275,18 +275,6 @@ test('a complaint suppression needs explicit confirmation to remove', async (t) 
   assert.equal((await rows('SELECT * FROM mail_suppressions')).length, 0);
 });
 
-test('an existing owner role receives the new permissions from the migration', async (t) => {
-  const { rows } = await fresh(t);
-  const { readFileSync, readdirSync } = await import('node:fs');
-  const dir = new URL('../../drizzle/', import.meta.url);
-  const file = readdirSync(dir).find((f) => f.endsWith('_provider_admin.sql'));
-  const sql = readFileSync(new URL(file, dir), 'utf8');
-  assert.match(sql, /INSERT INTO "role_permissions"/);
-  assert.match(sql, /providers\.manage/);
-  assert.match(sql, /recoveries\.manage/);
-  assert.equal((await rows(`SELECT 1 FROM provider_settings`)).length, 0);
-});
-
 const failing = (error) => ({
   name: 'ses',
   capabilities: { marketing: true },

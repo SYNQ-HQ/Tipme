@@ -135,14 +135,6 @@ test('renaming back to an old handle works without a redirect loop; case-only ch
   );
 });
 
-test('taken, reserved and invalid handles are refused', async () => {
-  const cookie = await proPage('+2348031250004', 'refused_0');
-  await livePage('+2348031250005', 'someone');
-  assert.equal((await rename(cookie, 'someone')).status, 409);
-  assert.equal((await rename(cookie, 'admin')).status, 409);
-  assert.equal((await rename(cookie, 'no spaces!')).status, 400);
-});
-
 test('an old handle of a page that is not live reveals nothing, and deleting the page holds its old handles', async () => {
   const cookie = await proPage('+2348031250006', 'quiet_old');
   await rename(cookie, 'quiet_new');

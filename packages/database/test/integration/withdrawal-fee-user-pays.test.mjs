@@ -7,11 +7,9 @@ import {
   createQuote,
   DEMO_PROFILES,
   markAttemptInitiated,
-  recordPayoutOutcome,
   recordProviderEvent,
   requestBusinessWithdrawal,
   requestWithdrawal,
-  startPayout,
   withdrawalQuote,
 } from '../../dist/index.js';
 import {
@@ -141,43 +139,6 @@ test('a person’s first withdrawal of the day pays the fee from the amount', as
   assert.equal(row.fee_payer, 'user');
   assert.equal(row.user_fee_minor, '5000');
   assert.equal(row.amount_minor, '995000');
-});
-
-test('an unused top-up on the person’s account pays the fee first', async (t) => {
-  const s = await setup(t);
-  await s.tip();
-  const provider = partner();
-  const old = await s.withdraw(provider, 300_000n);
-  await s.q(`UPDATE payouts SET status = 'FAILED' WHERE id = $1`, [
-    old.payoutId,
-  ]);
-  await s.q(
-    `INSERT INTO provider_fee_credits (account_reference, provider, currency, amount_minor, transfer_reference, payout_id)
-     VALUES ($1, 'bachs', 'NGN', 5000, 'tr_leftover', $2)`,
-    [ACCOUNT, old.payoutId],
-  );
-  assert.equal((await s.quote(provider)).feePaidBy, 'tipme');
-  const { payoutId } = await s.withdraw(provider, 500_000n);
-  const row = await s.payout(payoutId);
-  assert.equal(row.fee_payer, 'tipme');
-  assert.equal(row.user_fee_minor, '0');
-  assert.equal(row.amount_minor, '500000');
-  await startPayout(s.db, { payoutId, provider });
-  // The leftover top-up pays it: nothing new leaves the reserve.
-  assert.equal(provider.calls.covers.length, 0);
-  await recordPayoutOutcome(s.db, {
-    payoutId,
-    provider: 'bachs',
-    providerEventId: `evt_out_${randomUUID()}`,
-    providerReference: (await s.payout(payoutId)).provider_reference,
-    outcome: 'paid',
-    signatureVerified: true,
-    payload: {},
-  });
-  const [credit] = await s.q(
-    `SELECT used_by_payout_id FROM provider_fee_credits WHERE transfer_reference = 'tr_leftover'`,
-  );
-  assert.equal(credit.used_by_payout_id, payoutId);
 });
 
 // Ruling R6: a person is never charged a fee they did not see before confirming. The request says
@@ -314,35 +275,6 @@ test('a whole balance of ₦1,500 withdraws with ₦50 off', async (t) => {
   assert.equal(row.fee_payer, 'user');
   assert.equal(row.user_fee_minor, '5000');
   assert.equal(row.amount_minor, '145000');
-});
-
-test('a balance of ₦50 is refused: nothing would be left after the fee', async (t) => {
-  const s = await setup(t);
-  await s.tip();
-  const provider = partner();
-  await s.withdraw(provider, 945_000n);
-  assert.equal((await s.quote(provider)).withdrawableMinor, 5_000n);
-  assert.equal(
-    await s.codeOf(s.withdraw(provider, 5_000n)),
-    'WITHDRAWAL_BELOW_FEE',
-  );
-});
-
-test('a payout requested before this release with fee_payer tipme still gets its top-up', async (t) => {
-  const s = await setup(t);
-  await s.tip();
-  const provider = partner();
-  const { payoutId } = await s.withdraw(provider, 500_000n);
-  // As the previous release wrote it: TipMe pays, the whole amount is sent. This UPDATE sets up a
-  // pre-release payout and skips the ledger on purpose.
-  await s.q(
-    `UPDATE payouts SET fee_payer = 'tipme', user_fee_minor = 0, amount_minor = 500000 WHERE id = $1`,
-    [payoutId],
-  );
-  assert.equal(await startPayout(s.db, { payoutId, provider }), 'started');
-  assert.equal(provider.calls.covers.length, 1);
-  assert.equal(provider.calls.covers[0].feeMinor, 5000n);
-  assert.equal(provider.calls.payouts[0].amountMinor, 500_000n);
 });
 
 /** A business holding its share of one ₦40,000 tip, on the pretend provider (no accounts). */

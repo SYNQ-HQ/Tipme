@@ -119,7 +119,8 @@ export function classicTokens(
     badgeFg: light ? '#ffffff' : '#141210',
     edge: light ? 'rgba(255,255,255,.92)' : 'rgba(255,255,255,.06)',
     subtle: light ? '#f7f6f2' : (base.card ?? '#1e1b18'),
-    lineSoft: light ? '#dfded8' : (base.rule ?? 'rgba(255,255,255,.12)'),
+    // tokens.css --border-subtle (8 Dec 2026, was #dfded8).
+    lineSoft: light ? '#cfcdc6' : (base.rule ?? 'rgba(255,255,255,.12)'),
     boxLine: light
       ? 'rgba(20,18,16,.20)'
       : (base.border ?? 'rgba(255,255,255,.14)'),

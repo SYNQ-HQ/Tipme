@@ -151,26 +151,7 @@ test('Professional shows the amount only when it fits', () => {
     );
 });
 
-test('no tip label keeps the C/P words exactly', () => {
-  for (const skin of [
-    'creator',
-    'professional',
-    'clear',
-    'journal',
-    'stage',
-    'signboard',
-    'sprint',
-    'tiles',
-    'linen',
-    'horizon',
-  ])
-    for (const amount of ['200000', 250050, null])
-      assert.deepEqual(
-        skinTipLabel(skin, amount, undefined),
-        skinTipLabel(skin, amount),
-        `${skin} ${amount}`,
-      );
-  // A template's wording never reaches a skin without template words.
+test('a template’s wording never reaches a skin without template words', () => {
   for (const skin of ['clear', 'linen', 'horizon'])
     assert.equal(
       skinTipLabel(skin, '200000', tipWords('tip-the-artist')),

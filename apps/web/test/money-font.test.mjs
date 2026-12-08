@@ -244,7 +244,8 @@ test('hint text is at least 4.5:1 on every surface it sits on', () => {
   const value = (name) =>
     new RegExp(`--${name}:\\s*(#[0-9a-f]{6});`, 'i').exec(tokens)?.[1];
   const hint = value('text-tertiary');
-  assert.equal(hint, '#6e6a63');
+  // 8 Dec 2026: one step darker (the old secondary), 6.1:1 on the canvas.
+  assert.equal(hint, '#5d5a54');
   for (const surface of [
     'canvas',
     'surface-base',

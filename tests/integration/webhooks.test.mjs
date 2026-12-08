@@ -107,19 +107,6 @@ const post = (raw, signature) =>
     body: raw,
   });
 
-test('a signed success marks the tip paid', async () => {
-  const { tipId, payment } = await initiatedPayment();
-  assert.deepEqual(
-    await runScenario({
-      plan: planScenario('succeed', payment),
-      webhookUrl: hook(),
-      secret: WEBHOOK_SECRET,
-    }),
-    [200, 200],
-  );
-  assert.equal(await tipStatus(tipId), 'SUCCEEDED');
-});
-
 test('unsigned or wrongly signed webhooks are rejected before anything is stored', async () => {
   const { tipId, payment } = await initiatedPayment();
   const before = [

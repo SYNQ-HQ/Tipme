@@ -256,6 +256,7 @@ html:has(
 .give-panel__lead {
   margin: 0;
   color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
   font-size: var(--text-sm);
   line-height: 1.5;
 }
@@ -349,6 +350,7 @@ html:has(
 .give-branch__chevron {
   flex: none;
   color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
 }
 
 .give-not-sure {
@@ -625,6 +627,7 @@ html:has(
 .give-summary__note {
   margin: 0;
   color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
   font-size: var(--text-sm);
   text-align: center;
 }
@@ -644,6 +647,7 @@ html:has(
   align-items: center;
   min-height: 44px;
   color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
   text-underline-offset: 3px;
 }
 
@@ -770,6 +774,7 @@ html:has(
 .gift-receipt__plain p {
   margin: 0;
   color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
 }
 
 /* "Go to TipMe", the one way on from a receipt that can't be shown: a 44px target. */
@@ -832,6 +837,7 @@ html:has(
 
 .gift-receipt__details dt {
   color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
 }
 
 .gift-receipt__details dd {

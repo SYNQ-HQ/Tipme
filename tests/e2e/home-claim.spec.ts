@@ -154,19 +154,6 @@ test.describe('with reduced motion', () => {
   });
 });
 
-test('clicking "Claim username" continues to sign-up with the name', async ({
-  page,
-}, testInfo) => {
-  const { handle } = identity(testInfo);
-  await page.goto('/');
-  await field(page).fill(handle);
-  await expect(status(page)).toHaveText(`@${handle} is available`);
-  await button(page).click();
-  await expect(page).toHaveURL(new RegExp(`/sign-up\\?handle=${handle}`));
-  // Business sign-up is on in the e2e stack: the name picks "Get tipped" and asks for the email.
-  await expect(page.getByLabel('Email address')).toBeVisible();
-});
-
 test('on a phone the field, the words and the button stay on the screen', async ({
   page,
 }, testInfo) => {

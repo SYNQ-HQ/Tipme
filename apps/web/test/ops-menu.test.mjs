@@ -59,6 +59,7 @@ test('Usernames appears only with usernames.manage, right after Pages', () => {
   assert.ok(!hrefs(['pages.plan', 'search.view']).includes('/ops/usernames'));
   const menu = hrefs(['pages.plan', 'usernames.manage']);
   assert.equal(menu[menu.indexOf('/ops/pages') + 1], '/ops/usernames');
+  // Taking a username back starts from the page's card, so Pages shows to a usernames.manage-only holder.
   assert.deepEqual(hrefs(['usernames.manage']), [
     '/ops',
     '/ops/approvals',
@@ -71,11 +72,6 @@ test('Usernames appears only with usernames.manage, right after Pages', () => {
       .label,
     'Usernames',
   );
-});
-
-test('Pages shows to a usernames.manage-only holder', () => {
-  // Taking a username back starts from the page's card.
-  assert.ok(hrefs(['usernames.manage']).includes('/ops/pages'));
 });
 
 test('Businesses shows for search.view only while the business feature is on', () => {

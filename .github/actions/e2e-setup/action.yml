@@ -31,9 +31,12 @@ runs:
       shell: bash
     # Build, lint, typecheck and test results of unchanged packages are reused from the last
     # run (turbo.json declares every setting that changes a build, so a stale one is never used).
-    # The key names the calling job, as before this was shared.
+    # The key names the calling job, as before this was shared. The second restore key lets a
+    # burn-in shard, whose cache exists only inside its pull request, start from an e2e job's.
     - uses: actions/cache@v4
       with:
         path: .turbo/cache
         key: turbo-${{ github.job }}-${{ github.sha }}
-        restore-keys: turbo-${{ github.job }}-
+        restore-keys: |
+          turbo-${{ github.job }}-
+          turbo-e2e-

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { fitsViewport, signUpRecipient } from './helpers';
+import { signUpRecipient } from './helpers';
 import { makePagePro } from './ops-helpers';
 import {
   LONG_NAME,
@@ -401,39 +401,35 @@ test.describe('the page in each payment state', () => {
     ).toBeVisible();
   });
 
-  both(
-    'a 60-character name or role, 280-character bio, and no photo, role or links all hold at 320px',
-    async ({ page }) => {
-      await page.setViewportSize({ width: 320, height: 700 });
-      await at('live', '/@longname', page);
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-        LONG_NAME,
-      );
-      expect(await overflowing(page)).toEqual([]);
-      const name = await box(page, 'h1');
-      const shareButton = await share(page).boundingBox();
-      expect(name.x + name.width).toBeLessThanOrEqual(320);
-      expect(shareButton?.width).toBe(44);
-      expect(shareButton?.height).toBe(44);
-      await at('live', '/@widename', page);
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-        UNBROKEN_NAME,
-      );
-      expect(await overflowing(page)).toEqual([]);
-      await at('live', '/@widerole', page);
-      await expect(page.locator('.profile-role')).toHaveText(UNBROKEN_ROLE);
-      expect(await overflowing(page)).toEqual([]);
-      const role = await box(page, '.profile-role');
-      expect(role.x + role.width).toBeLessThanOrEqual(320);
-      await at('live', '/@bareface', page);
-      expect(await overflowing(page)).toEqual([]);
-      await expect(page.locator('.profile-photo')).toHaveText('NE');
-      await expect(page.getByRole('list', { name: /elsewhere/ })).toHaveCount(
-        0,
-      );
-      await expect(page.locator('.profile-role, .profile-bio')).toHaveCount(0);
-    },
-  );
+  // One run: it sets 320px itself, so a phone copy would repeat it exactly.
+  test('a 60-character name or role, 280-character bio, and no photo, role or links all hold at 320px', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await at('live', '/@longname', page);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(LONG_NAME);
+    expect(await overflowing(page)).toEqual([]);
+    const name = await box(page, 'h1');
+    const shareButton = await share(page).boundingBox();
+    expect(name.x + name.width).toBeLessThanOrEqual(320);
+    expect(shareButton?.width).toBe(44);
+    expect(shareButton?.height).toBe(44);
+    await at('live', '/@widename', page);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      UNBROKEN_NAME,
+    );
+    expect(await overflowing(page)).toEqual([]);
+    await at('live', '/@widerole', page);
+    await expect(page.locator('.profile-role')).toHaveText(UNBROKEN_ROLE);
+    expect(await overflowing(page)).toEqual([]);
+    const role = await box(page, '.profile-role');
+    expect(role.x + role.width).toBeLessThanOrEqual(320);
+    await at('live', '/@bareface', page);
+    expect(await overflowing(page)).toEqual([]);
+    await expect(page.locator('.profile-photo')).toHaveText('NE');
+    await expect(page.getByRole('list', { name: /elsewhere/ })).toHaveCount(0);
+    await expect(page.locator('.profile-role, .profile-bio')).toHaveCount(0);
+  });
 
   both(
     'axe finds nothing on phone and desktop, in every payment state',
@@ -1213,24 +1209,6 @@ test('a failed quote on a phone is announced once, from one live region outside 
   const tree = await page.locator('[data-tip-panel]').ariaSnapshot();
   expect(tree.match(/Your tip didn’t go through/g)).toHaveLength(1);
 });
-
-for (const [name, width] of [
-  ['desktop', 1800],
-  ['phone', 390],
-] as const) {
-  test(`on a tall ${name} screen the footer sits at the bottom of the page`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 2600 });
-    await page.goto('/@ada');
-    const foot = (await page.locator('.profile-foot').boundingBox())!;
-    const paddingBottom = await page
-      .locator('.profile-page')
-      .evaluate((main) => parseFloat(getComputedStyle(main).paddingBottom));
-    expect(foot.y + foot.height).toBeCloseTo(2600 - paddingBottom, -1);
-    expect(await fitsViewport(page)).toBe(true);
-  });
-}
 
 test('on a short screen the footer keeps its gap below the content', async ({
   page,

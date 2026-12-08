@@ -677,25 +677,6 @@ test('tapping the amount already chosen keeps the request key and the warning', 
   expect(keys[0]).not.toBe('');
 });
 
-test('changing the amount makes a new request key', async ({
-  page,
-  browser,
-}, testInfo) => {
-  const { handle } = await signUpRecipient(page, testInfo);
-  await tipAsVisitor(browser, handle, { name: 'Ada M.', message: 'Thanks' });
-  await tipAsVisitor(browser, handle, { name: 'Bo K.', message: 'Thanks' });
-  const keys = await failingRequests(page);
-  await page.goto('/dashboard/withdraw');
-  await page.getByRole('button', { name: 'Everything' }).click();
-  await page.getByRole('button', { name: /^Withdraw ₦/ }).click();
-  await expect(couldntConfirm(page)).toBeVisible();
-  await page.getByLabel('Amount (NGN)').fill('2000');
-  await expect(couldntConfirm(page)).toHaveCount(0);
-  await page.getByRole('button', { name: 'Withdraw ₦2,000' }).click();
-  await expect.poll(() => keys.length).toBe(2);
-  expect(keys[1]).not.toBe(keys[0]);
-});
-
 test('figures are shown only for an amount that can be sent', async ({
   page,
   browser,
@@ -1019,6 +1000,7 @@ test('a visit reads the quote once, and a refusal over the amount reads it once 
 });
 
 // Owner, 25 Nov 2026: a person pays the partner's ₦50 on every withdrawal, from the amount.
+// Owner, 12 Nov 2026: under the user-pays rule (a business's today) the ₦50 comes off the amount.
 test('withdraw ₦10,000 as a person: the ₦50 transfer fee comes off and ₦9,950 arrives', async ({
   page,
 }, testInfo) => {
@@ -1045,34 +1027,11 @@ test('withdraw ₦10,000 as a person: the ₦50 transfer fee comes off and ₦9,
   await expect(summary.getByTestId('transfer-fee')).toHaveText('₦50');
   await expect(summary.getByTestId('you-receive')).toHaveText('₦9,950');
   await expect(summary.getByTestId('balance-afterwards')).toHaveText('₦0');
-  await expectAccessible(page);
-});
-
-// Owner, 12 Nov 2026: under the user-pays rule (a business's today) the ₦50 comes off the amount.
-test('under the user-pays rule, withdraw ₦10,000: the screen shows the ₦50 fee and that ₦9,950 arrives', async ({
-  page,
-}, testInfo) => {
-  await signUpRecipient(page, testInfo);
-  await fakeBalance(page, '1000000');
-  await fakeQuote(
-    page,
-    readyQuote({
-      withdrawableMinor: '1000000',
-      ledgerMinor: '1000000',
-      providerMinor: '1000000',
-      feeMinor: '5000',
-    }),
-  );
-  await page.goto('/dashboard/withdraw');
-  await page.getByLabel('Amount (NGN)').fill('10000');
-  const summary = page.getByRole('region', { name: 'Summary' });
-  await expect(summary.getByTestId('transfer-fee')).toHaveText('₦50');
-  await expect(summary.getByTestId('you-receive')).toHaveText('₦9,950');
-  await expect(summary.getByTestId('balance-afterwards')).toHaveText('₦0');
   await expect(
     page.getByRole('button', { name: 'Withdraw ₦10,000' }),
   ).toBeEnabled();
-  await expect(page.getByText(/TipMe pays the ₦50/)).toHaveCount(0);
+  await expect(page.getByText(/TipMe pays the transfer fee/)).toHaveCount(0);
+  await expectAccessible(page);
 });
 
 // Ruling R6 (profit guards): never a fee the person didn't see. The request carries who the quote

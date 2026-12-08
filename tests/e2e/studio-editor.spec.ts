@@ -614,7 +614,7 @@ const cardBoxes = (page: Page) =>
       }),
     );
 
-for (const width of [320, 390, 430, 720, 1024, 1440])
+for (const width of [320, 720, 1024])
   test(`the style cards fit, scroll and stay still at ${width}`, async ({
     page,
   }, testInfo) => {

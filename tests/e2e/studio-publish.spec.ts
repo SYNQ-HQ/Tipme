@@ -249,6 +249,7 @@ test('when the check passes, "Publish your page?" shows "Clear · Blue · Auto �
     });
   }).toPass({ timeout: 30_000 });
   await expect(page.getByRole('heading', { name: 'New single' })).toBeVisible();
+  await expect(page.locator('form[data-skin="clear"]')).toBeVisible();
 });
 
 test('there is no publish-anyway control', async ({ page }, testInfo) => {

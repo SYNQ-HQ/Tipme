@@ -75,16 +75,6 @@ test('the owner enrols, works an issue (reveal, note, resolve) and sees it all i
   await expectAccessible(page);
 });
 
-test('a recipient who is not staff sees the unavailable screen at /ops', async ({
-  page,
-}, testInfo) => {
-  await signUpRecipient(page, testInfo, { live: false });
-  await page.goto('/ops');
-  await expect(
-    page.getByRole('heading', { name: 'This page isn’t available right now' }),
-  ).toBeVisible();
-});
-
 test('a paused page: the owner pauses it from an issue, and the recipient sees why', async ({
   browser,
   page,

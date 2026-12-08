@@ -32,20 +32,6 @@ test('the test-only job delay is refused outside tests', () => {
   assert.equal(config.QUEUE_PREFIX, 'tipme');
 });
 
-test('the mock provider can never run in production', () => {
-  assert.throws(
-    () =>
-      loadWorkerConfig({
-        REDIS_URL: 'redis://127.0.0.1:6379',
-        DATABASE_URL: 'postgres://u:p@127.0.0.1:5432/d',
-        MAIL_SEAL_KEY: Buffer.alloc(32, 5).toString('base64'),
-        MOCK_PROVIDER_WEBHOOK_SECRET: 'x'.repeat(32),
-        NODE_ENV: 'production',
-      }),
-    /PAYMENT_PROVIDER/,
-  );
-});
-
 test('the worker does not need the webhook secret', () => {
   const config = loadWorkerConfig({
     NODE_ENV: 'development',

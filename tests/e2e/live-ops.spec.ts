@@ -1,6 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { signUpRecipient } from './helpers';
 import {
+  advance,
+  liveTimeline,
+  pauseClock,
+  readsSettled,
+  recordLive,
+} from './live-clock';
+import {
   enrolOwner,
   mismatchedTip,
   secondOwner,
@@ -31,42 +38,15 @@ test.afterEach(async () => {
   );
 });
 
-type Seen = { type: string; at: number };
+const ISSUES_READ = /\/v1\/ops\/issues\?/;
 
-/**
- * Records every stream message with its page time, so a test can tell a read a signal caused from
- * a timed one: other workers' issues signal this staff member too.
- */
-async function recordStream(page: Page) {
-  await page.addInitScript(() => {
-    const w = window as unknown as { __live: Seen[] };
-    w.__live = [];
-    const Native = window.EventSource;
-    window.EventSource = class extends Native {
-      constructor(url: string | URL, init?: EventSourceInit) {
-        super(url, init);
-        this.addEventListener('message', (event) => {
-          try {
-            const type = (JSON.parse(String(event.data)) as { type: string })
-              .type;
-            w.__live.push({ type, at: performance.now() });
-          } catch {
-            // Not ours to judge: the client ignores it too.
-          }
-        });
-      }
-    };
-  });
-}
-
-/** Page times of the issues list reads (`/v1/ops/issues?…`), and of the stream messages. */
+/** Page times of the issues list reads (`/v1/ops/issues?…`), on the real clock. */
 const timeline = (page: Page) =>
   page.evaluate(() => ({
     reads: performance
       .getEntriesByType('resource')
       .filter((entry) => /\/v1\/ops\/issues\?/.test(entry.name))
       .map((entry) => entry.startTime),
-    live: (window as unknown as { __live?: Seen[] }).__live ?? [],
   }));
 
 const markNoReload = (page: Page) =>
@@ -136,21 +116,32 @@ test('a second approver sees a new request without reloading', async ({
   await other.context.close();
 });
 
+// Timers on the page's fake clock (live-clock.ts), with one test on the real clock as the witness
+// that the real fallback timer still fires: the refused-stream test, cut to its first tick. That one
+// was chosen (over the connected test) because it is the timer that fires: a real 30 s ± 3 s tick
+// can't be shown by a moved clock, while the fake-clock copy below proves the moved clock drives
+// that same timer, so the connected test's "no tick" on the moved clock is not blind to it.
+
 test('issues make no timed requests while connected', async ({
   page,
 }, testInfo) => {
-  test.setTimeout(150_000);
-  await recordStream(page);
+  test.setTimeout(90_000);
+  await page.clock.install();
+  await recordLive(page, ISSUES_READ);
   await enrolOwner(page, testInfo);
   await page.goto('/ops/issues');
   await expect(page.locator('[data-live="connected"]')).toBeAttached({
     timeout: 15_000,
   });
   await expect(page.getByRole('heading', { name: 'Issues' })).toBeVisible();
-  await page.waitForTimeout(65_000);
+  await readsSettled(page);
+  // 65 s of page time with the server's heartbeat every 20 s, as in life: two ticks of the 30 s
+  // ± 3 s fallback poll, were one running.
+  await pauseClock(page);
+  await advance(page, 65_000, { heartbeats: true });
   await expect(page.locator('[data-live="connected"]')).toBeAttached();
 
-  const { reads, live } = await timeline(page);
+  const { reads, live } = await liveTimeline(page);
   const ready = live.filter((m) => m.type === 'ready').map((m) => m.at);
   const signals = live
     .filter((m) => m.type === 'ops.issues.changed')
@@ -170,19 +161,27 @@ test('issues make no timed requests while connected', async ({
   expect(timed).toEqual([]);
 });
 
-test('issues fall back to 30 s when the stream is refused', async ({
+test('issues fall back to 30 s when the stream is refused (page clock)', async ({
   page,
 }, testInfo) => {
-  test.setTimeout(150_000);
+  test.setTimeout(90_000);
+  // The clock flows as usual until paused, so the refused connects and their backoff run as in life.
+  await page.clock.install();
+  await recordLive(page, ISSUES_READ);
   await enrolOwner(page, testInfo);
   await page.route('**/v1/ops/events', (route) => route.abort());
   await page.goto('/ops/issues');
   await expect(page.getByRole('heading', { name: 'Issues' })).toBeVisible();
-  await expect.poll(async () => (await timeline(page)).reads.length).toBe(1);
-  await page.waitForTimeout(70_000);
+  await expect(page.locator('[data-live="polling"]')).toBeAttached({
+    timeout: 15_000,
+  });
+  await readsSettled(page);
+  expect((await liveTimeline(page)).reads).toHaveLength(1);
+  await pauseClock(page);
+  await advance(page, 70_000);
   await expect(page.locator('[data-live="polling"]')).toBeAttached();
 
-  const { reads } = await timeline(page);
+  const { reads } = await liveTimeline(page);
   const after = reads.slice(1);
   expect(after.length).toBeGreaterThanOrEqual(2);
   expect(after.length).toBeLessThanOrEqual(3);
@@ -192,6 +191,32 @@ test('issues fall back to 30 s when the stream is refused', async ({
       throw new Error(`no read at index ${i - 1} or ${i}`);
     expect(later - earlier).toBeGreaterThanOrEqual(27_000);
   }
+});
+
+test('issues fall back to 30 s when the stream is refused, on the real clock', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  await enrolOwner(page, testInfo);
+  await page.route('**/v1/ops/events', (route) => route.abort());
+  await page.goto('/ops/issues');
+  await expect(page.getByRole('heading', { name: 'Issues' })).toBeVisible();
+  await expect.poll(async () => (await timeline(page)).reads.length).toBe(1);
+  // The witness: the first real fallback tick, 30 s ± 3 s after polling began (three refused
+  // connects with backoff, a few seconds after the load's read). Nothing moves the clock here.
+  await expect
+    .poll(async () => (await timeline(page)).reads.length, {
+      timeout: 50_000,
+      intervals: [500],
+    })
+    .toBeGreaterThanOrEqual(2);
+  await expect(page.locator('[data-live="polling"]')).toBeAttached();
+
+  const { reads } = await timeline(page);
+  expect(reads).toHaveLength(2);
+  const gap = reads[1]! - reads[0]!;
+  expect(gap).toBeGreaterThanOrEqual(27_000);
+  expect(gap).toBeLessThanOrEqual(45_000);
 });
 
 test('a new issue appears without reloading', async ({

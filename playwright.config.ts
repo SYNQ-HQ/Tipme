@@ -26,7 +26,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
-  reporter: 'list',
+  // The shard reporter deals a --shard run's tests by recorded time and writes the ledger
+  // scripts/run-e2e.mjs checks; without --shard it only writes the ledger.
+  reporter: [['list'], ['./scripts/ci-shard-reporter.mjs']],
   globalSetup: './tests/e2e/global-setup.ts',
   use: {
     baseURL: WEB_ORIGIN,

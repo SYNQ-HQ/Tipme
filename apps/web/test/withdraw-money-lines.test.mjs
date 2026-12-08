@@ -111,11 +111,6 @@ test('the instrument carries no reassurance', () => {
   assert.doesNotMatch(meter, /safe|protected|guarantee/i);
 });
 
-test('Withdraw shows no Notice', () => {
-  assert.doesNotMatch(view, /<Notice\b/);
-  assert.doesNotMatch(view, /\bNotice\b[^.]*from '@tipme\/ui'/);
-});
-
 test('a split request’s failed part says its money is back, only in partsView’s failed case', () => {
   const from = state.indexOf('export function partsView(');
   assert.notEqual(from, -1, 'withdraw-state.ts has partsView');

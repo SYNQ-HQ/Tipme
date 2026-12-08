@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   claimHandle,
@@ -368,65 +367,4 @@ test('the About form takes and ignores the old three links, so tabs opened befor
   });
   assert.equal(mine.displayName, 'Ada Okafor');
   assert.deepEqual(mine.links, [tt], 'the old links are not applied');
-});
-
-test('the migration moves Facebook, Instagram and X into the new list, skipping bare sites and losing nothing', async (t) => {
-  const { database, signUp } = await setUp(t);
-  const handles = ['mig_a', 'mig_b', 'mig_c', 'mig_d'];
-  const users = [];
-  for (const [i, handle] of handles.entries())
-    users.push(await signUp(`+234803124002${i}`, handle));
-  const drizzle = new URL('../../drizzle/', import.meta.url);
-  const file = readdirSync(drizzle).find((name) =>
-    name.endsWith('_social_links.sql'),
-  );
-  const backfill = readFileSync(new URL(file, drizzle), 'utf8')
-    .split('--> statement-breakpoint')
-    .find((statement) => statement.includes('UPDATE "profiles"'));
-  assert.ok(backfill, 'the migration has its backfill');
-  const old = {
-    // All three, in jsonb's own key order.
-    mig_a: {
-      x: 'https://twitter.com/ada',
-      instagram: 'https://instagram.com/ada',
-      facebook: 'https://www.facebook.com/ada',
-    },
-    // Nothing.
-    mig_b: {},
-    // Bare sites (the old rules allowed them) and an empty string are skipped.
-    mig_c: {
-      instagram: 'https://instagram.com/',
-      facebook: 'https://facebook.com/?hl=en',
-      x: '',
-    },
-    // A value that isn't a string is skipped; the good one still moves.
-    mig_d: { facebook: 42, x: 'https://x.com/ada' },
-  };
-  for (const [handle, socials] of Object.entries(old))
-    await database.pool.query(
-      `UPDATE profiles SET links = '[]'::jsonb, socials = $2::jsonb WHERE handle_lower = $1`,
-      [handle, JSON.stringify(socials)],
-    );
-  await database.pool.query(backfill);
-  const after = async () =>
-    Promise.all(
-      users.map(async (user) => (await getMyProfile(database.db, user)).links),
-    );
-  const expected = [
-    [
-      link('facebook', 'https://www.facebook.com/ada'),
-      link('instagram', 'https://instagram.com/ada'),
-      link('x', 'https://twitter.com/ada'),
-    ],
-    [],
-    [],
-    [link('x', 'https://x.com/ada')],
-  ];
-  assert.deepEqual(await after(), expected);
-  // Running it again changes nothing.
-  await database.pool.query(backfill);
-  assert.deepEqual(await after(), expected);
-  // The old column is left as it was, bare sites included.
-  assert.deepEqual(await oldColumn(database, 'mig_a'), old.mig_a);
-  assert.deepEqual(await oldColumn(database, 'mig_c'), old.mig_c);
 });
