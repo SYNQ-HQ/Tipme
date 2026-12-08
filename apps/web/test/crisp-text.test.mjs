@@ -348,3 +348,28 @@ test('a bare <small> keeps the browser’s 80% but never drops below 13 px', () 
   );
   assert.deepEqual(rule?.decls, [['font-size', 'max(0.8em, var(--text-xs))']]);
 });
+
+// With the darker quiet ink, a link's colour alone no longer stands 3:1 apart from the quiet text
+// around it (axe link-in-text-block): a link inside quiet text is underlined, or set bolder.
+test('a link inside quiet text is marked by more than its colour', () => {
+  const quiet = new Set(
+    all
+      .filter(isQuiet)
+      .flatMap((r) => r.selector.split(',').map((s) => s.trim())),
+  );
+  const plain = [];
+  for (const r of all)
+    for (const part of r.selector.split(',').map((s) => s.trim())) {
+      const m = /^(.*\S)\s+a(\[[^\]]*\])?$/.exec(part);
+      if (!m || !quiet.has(m[1])) continue;
+      const underlined = r.decls.some(
+        ([prop, value]) =>
+          /^text-decoration(-line)?$/.test(prop) && /underline/.test(value),
+      );
+      const bolder = Number(weight(r.decls)) >= 600;
+      // The footer's links are a row of their own, not words in a sentence.
+      if (!underlined && !bolder && part !== '.profile-foot a')
+        plain.push(`${r.file} | ${part}`);
+    }
+  assert.deepEqual(plain, [], 'underline these links');
+});

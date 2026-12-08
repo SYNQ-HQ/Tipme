@@ -734,6 +734,8 @@ body:has(
 
 .pilot-notice a {
   color: var(--text-primary);
+  /* Underlined: black on the quiet ink alone is under 3:1 (axe link-in-text-block). */
+  text-decoration: underline;
   text-underline-offset: 3px;
 }
 
@@ -3304,6 +3306,7 @@ body:has(
 
     .profile-composer .composer-action__notice a {
       color: var(--text-primary);
+      text-decoration: underline;
       text-underline-offset: 3px;
     }
 
