@@ -49,11 +49,11 @@ Anti-goals (a failure even if it works)
 
 ## 3. Approaches considered
 
-| Approach                                                    | Trade-off                                                                                                                                                | Outcome                                                       |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| A. Server cookie set when the link is opened                | The lock is real (the server decides the code). Lost when cookies are cleared or on another browser                                                       | Kept, as the first layer                                      |
-| B. Browser storage, sent with the sign-up form              | Simple, but anyone can change the code they send: not good enough for commission                                                                         | Dropped                                                       |
-| C. Recognise the device across cookie clears (fingerprint)  | Survives cookie clears. Look-alike phones (same model, same OS version) can match wrongly; it tracks visitors in a way they can't see; privacy work needed | **Owner's pick (8 Dec)**, built on top of A (see §5)          |
+| Approach                                                   | Trade-off                                                                                                                                                  | Outcome                                              |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| A. Server cookie set when the link is opened               | The lock is real (the server decides the code). Lost when cookies are cleared or on another browser                                                        | Kept, as the first layer                             |
+| B. Browser storage, sent with the sign-up form             | Simple, but anyone can change the code they send: not good enough for commission                                                                           | Dropped                                              |
+| C. Recognise the device across cookie clears (fingerprint) | Survives cookie clears. Look-alike phones (same model, same OS version) can match wrongly; it tracks visitors in a way they can't see; privacy work needed | **Owner's pick (8 Dec)**, built on top of A (see §5) |
 
 My call: C sits on top of A, not instead of it. The cookie is exact, so it wins when it is there; the device match is
 used only when the cookie is gone. Every referral records which one found it (`basis`), so staff can see which
