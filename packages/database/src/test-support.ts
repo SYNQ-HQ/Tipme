@@ -255,6 +255,10 @@ export async function openTestDatabase(): Promise<TestDatabase> {
         `INSERT INTO pro_prices (id, amount_minor, currency, effective_from, plan, reason, created_at)
            VALUES ('00000000-0000-4000-8000-000000700000', 700000, 'NGN', now(), 'business', 'Launch price (owner’s decision, 14 Nov 2026)', now())`,
       );
+      // And the one referral settings row 0146 seeds (2 tips, ₦2,000, 90 days).
+      await client.query(
+        `INSERT INTO referral_settings (id) VALUES (1) ON CONFLICT DO NOTHING`,
+      );
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
