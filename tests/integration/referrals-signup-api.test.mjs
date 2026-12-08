@@ -208,3 +208,10 @@ test('with device matching on, the session stores the signal hash and the attrib
     },
   );
 });
+
+test('with device matching on but referrals off, sent signals store no fingerprint', async () => {
+  await withStack({ REFERRAL_DEVICE_MATCH: 'on' }, async ({ signIn }) => {
+    const data = await signIn(unique(), { deviceSignals: SIGNALS });
+    assert.equal(await fingerprintOf(data.userId), null);
+  });
+});

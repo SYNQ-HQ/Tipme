@@ -140,9 +140,11 @@ export class AuthController {
     const deviceHash = createHash('sha256').update(device).digest('hex');
     if (!('email' in body)) await this.assertPhoneAllowed();
     const referralsOn = await featureOn(db, 'referrals');
-    // Only while device matching is on, and only the keyed hash: the raw signals are never kept.
+    // Only while referrals and device matching are both on, and only the keyed hash: the raw signals are never kept.
     const fingerprint =
-      body.deviceSignals && (await featureOn(db, 'referral_device_match'))
+      referralsOn &&
+      body.deviceSignals &&
+      (await featureOn(db, 'referral_device_match'))
         ? deviceHashOf(this.referralKeys.deviceKey, body.deviceSignals)
         : null;
     const result =

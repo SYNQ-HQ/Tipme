@@ -20,7 +20,7 @@ export function createSession(
     userId: string;
     deviceLabel: string;
     deviceHash?: string | null;
-    /** Keyed hash of the device signals; passed only while referral device matching is on. */
+    /** Keyed hash of the device signals; passed only while referrals and device matching are both on. */
     deviceFingerprint?: string | null;
     now?: Date;
   },
