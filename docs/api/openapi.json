@@ -736,6 +736,68 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 80
+                      },
+                      "referralCode": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "deviceSignals": {
+                        "type": "object",
+                        "properties": {
+                          "userAgent": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "platform": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "screen": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "pixelRatio": {
+                            "type": "number"
+                          },
+                          "colorDepth": {
+                            "type": "number"
+                          },
+                          "timezone": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "languages": {
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 512
+                            }
+                          },
+                          "hardwareConcurrency": {
+                            "type": "number"
+                          },
+                          "deviceMemory": {
+                            "type": "number"
+                          },
+                          "touchPoints": {
+                            "type": "number"
+                          },
+                          "canvasHash": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "webglHash": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "audioHash": {
+                            "type": "string",
+                            "maxLength": 512
+                          }
+                        },
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -760,6 +822,68 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 80
+                      },
+                      "referralCode": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "deviceSignals": {
+                        "type": "object",
+                        "properties": {
+                          "userAgent": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "platform": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "screen": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "pixelRatio": {
+                            "type": "number"
+                          },
+                          "colorDepth": {
+                            "type": "number"
+                          },
+                          "timezone": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "languages": {
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 512
+                            }
+                          },
+                          "hardwareConcurrency": {
+                            "type": "number"
+                          },
+                          "deviceMemory": {
+                            "type": "number"
+                          },
+                          "touchPoints": {
+                            "type": "number"
+                          },
+                          "canvasHash": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "webglHash": {
+                            "type": "string",
+                            "maxLength": 512
+                          },
+                          "audioHash": {
+                            "type": "string",
+                            "maxLength": 512
+                          }
+                        },
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -23782,7 +23906,7 @@
                   },
                   "permissions": {
                     "default": [],
-                    "maxItems": 30,
+                    "maxItems": 32,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -23816,7 +23940,9 @@
                         "collect.view",
                         "collect.manage",
                         "giving.manage",
-                        "accounts.reset"
+                        "accounts.reset",
+                        "referrals.view",
+                        "referrals.manage"
                       ]
                     }
                   }
@@ -23900,7 +24026,7 @@
                     "maxLength": 300
                   },
                   "permissions": {
-                    "maxItems": 30,
+                    "maxItems": 32,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -23934,7 +24060,9 @@
                         "collect.view",
                         "collect.manage",
                         "giving.manage",
-                        "accounts.reset"
+                        "accounts.reset",
+                        "referrals.view",
+                        "referrals.manage"
                       ]
                     }
                   }
@@ -24073,7 +24201,7 @@
                 "type": "object",
                 "properties": {
                   "permissions": {
-                    "maxItems": 30,
+                    "maxItems": 32,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -24107,7 +24235,9 @@
                         "collect.view",
                         "collect.manage",
                         "giving.manage",
-                        "accounts.reset"
+                        "accounts.reset",
+                        "referrals.view",
+                        "referrals.manage"
                       ]
                     }
                   }
@@ -24226,7 +24356,7 @@
                     "maxLength": 500
                   },
                   "additions": {
-                    "maxItems": 30,
+                    "maxItems": 32,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -24260,12 +24390,14 @@
                         "collect.view",
                         "collect.manage",
                         "giving.manage",
-                        "accounts.reset"
+                        "accounts.reset",
+                        "referrals.view",
+                        "referrals.manage"
                       ]
                     }
                   },
                   "removals": {
-                    "maxItems": 30,
+                    "maxItems": 32,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -24299,7 +24431,9 @@
                         "collect.view",
                         "collect.manage",
                         "giving.manage",
-                        "accounts.reset"
+                        "accounts.reset",
+                        "referrals.view",
+                        "referrals.manage"
                       ]
                     }
                   }
