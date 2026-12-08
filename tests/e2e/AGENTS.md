@@ -25,8 +25,11 @@ failed beside other tests.
 ## What CI does with a changed spec
 
 On a pull request, the `e2e-burn-in` job runs every spec file the PR adds or changes five times, with no
-retries (`--repeat-each=5 --retries=0`). One failure in those runs fails the PR. Do the same locally before
-pushing:
+retries (`--repeat-each=5 --retries=0`). One failure in those runs fails the PR. The runs are spread over a
+few jobs by recorded time (`scripts/ci-burn-in.mjs`): a heavy file's tests can land in different jobs, but
+each test's five repeats always run together in one job, on one database. A file's `@alone` tests run in
+their own `alone-N` jobs, one at a time as in the ordinary run; a serial file stays whole. Do the same
+locally before pushing:
 
 ```sh
 E2E_LANE=4 pnpm exec playwright test tests/e2e/my.spec.ts --repeat-each=5 --retries=0 --workers=2

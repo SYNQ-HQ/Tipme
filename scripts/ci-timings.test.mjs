@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildTimings, readRun, render } from './ci-timings.mjs';
+import { buildTimings, keeper, readRun, render } from './ci-timings.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const fixtures = join(root, 'scripts/fixtures/ledgers');
@@ -43,4 +43,14 @@ test('the output is sorted and byte-identical on a second run', () => {
   assert.ok(text.endsWith('}\n'));
   const keys = Object.keys(JSON.parse(text).files);
   assert.deepEqual(keys, [...keys].sort());
+});
+
+test('the refresh keeps e2e spec files on disk and current integration test files only', () => {
+  const keep = keeper(root);
+  assert.ok(keep('tests/e2e/hat-switcher.spec.ts'));
+  assert.ok(!keep('tests/e2e/gone.spec.ts'));
+  assert.ok(keep('tests/integration/mail-health-redis.test.mjs'));
+  // A shared-cases module a test file ran (an older ledger named it): on disk, not a test file.
+  assert.ok(!keep('packages/mail/test/fixtures/health-store-cases.mjs'));
+  assert.ok(!keep('tests/integration/gone.test.mjs'));
 });
