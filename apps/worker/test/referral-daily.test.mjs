@@ -21,7 +21,15 @@ test('the daily analytics job purges device marks, then advances referral stages
 });
 
 test('the referral steps read no switch and add no schedule', () => {
-  assert.doesNotMatch(block, /featureOn|FeatureSwitches|referrals_enabled/);
+  const code = block
+    .replace(/\/\/[^\n]*/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(
+    code,
+    /featureOn|FeatureSwitch|readFeature|referrals_enabled/,
+  );
+  // Not by name either: the steps never mention the switches' names.
+  assert.doesNotMatch(code, /['"]referrals['"]|referral_device_match/);
   assert.equal(source.match(/id: ANALYTICS_DAILY_JOB/g)?.length, 1);
   assert.doesNotMatch(source, /REFERRAL_DAILY_JOB/);
 });
