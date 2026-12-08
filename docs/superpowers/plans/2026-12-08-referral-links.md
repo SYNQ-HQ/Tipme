@@ -128,7 +128,7 @@ plan cites: the line references below were taken from origin/dev 7797985e; re-fi
       `normaliseReferralCode('a') === null`; `normaliseReferralCode('x'.repeat(21)) === null`;
       `normaliseReferralCode('bad code') === null`; `deviceSignalsSchema` rejects a 5 KB payload;
       `signInVerifySchema` accepts `{email,code,deviceLabel,referralCode:'AB2CD3E'}`; `safeNextPath('/pro')
-    === '/pro'`, and `'//evil.example'`, `'/\\evil.example'`, `'https://x'`, `'/a\nb'`, `''`, `undefined` all → `'/'`.
+=== '/pro'`, and `'//evil.example'`, `'/\\evil.example'`, `'https://x'`, `'/a\nb'`, `''`, `undefined` all → `'/'`.
       In `switches.test.mjs` add both switches to the sorted list and assert neither is a money switch nor default on.
       In `ops-catalogue.test.mjs` bump the permission count by 2 and assert both entries' group `people`, sensitivity
       (view false, manage true).
