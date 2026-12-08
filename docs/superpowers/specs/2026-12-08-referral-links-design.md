@@ -1,6 +1,9 @@
 # Referral links: design
 
-Date: 8 Dec 2026. Status: draft. The owner approved the calls marked "my call" on 8 Dec ("the calls are fine, go ahead").
+Date: 8 Dec 2026. Status: approved by the owner, 8 Dec ("go ahead"). The owner approved the calls marked "my call" on 8 Dec ("the calls are fine, go ahead").
+
+Dropped after the builder check: a "referrer tipped their own referral" flag. Nothing identifies a payer, so nothing
+could power it; it can return only if the owner later chooses to record who paid (a D-07 privacy change).
 
 Not an approval: D-04, D-06, D-07 and D-11 stay open. Nothing here says a practice is lawful or approved. Every data
 entry below is provisional until D-07 and a legal check.
@@ -67,7 +70,7 @@ referrals rest on the weaker match.
 
 ## 5. Remembering the code on a device
 
-Two layers. Both are first-wins for 30 days (my call; the owner has not ruled on which code wins). Within 30 days a
+Two layers. Both are first-wins for 30 days (owner approved, 8 Dec). Within 30 days a
 second link does not replace the first; after 30 days the next link replaces it.
 
 **Layer 1: referral cookie.** `/r/<CODE>` sets `tipme_ref`, httpOnly, Secure, SameSite=Lax, 30 days, holding the code
@@ -93,9 +96,11 @@ the browser blocks the script, layer 1 still works.
 with the code from the cookie, else from a device mark, else nothing. The field then shows the code locked, with "From a
 referral link". With no code, the field is empty, optional and editable, so someone without a link can type one.
 
-**The account is fixed at creation.** When a new account is created (the first verified email code, on both the tipped
-and the business sign-up), the server decides the referral again itself: cookie, else device mark, else the typed code.
-It never trusts a code the form sends when the cookie or a mark exists. An existing account signing in never gets a
+**The account is fixed at creation.** When a new account is created (the first verified email code at the shared
+`/auth/verify`, whether it started from /sign-up, the business sign-up or /sign-in), the server decides the referral again itself: cookie, else device mark, else the typed code.
+It never trusts a code the form sends when the cookie or a mark exists. An account created from /sign-in gets the
+cookie or device-mark referral too, so a referred person who taps "Sign in" is still credited; /sign-in shows no typed
+field (my call, after the builder check). The locked field sits on /sign-up's email step, before the account exists. An existing account signing in never gets a
 referral. A referrer can't refer their own account (it has no code before it exists, so this is about other accounts:
 see §7).
 
@@ -105,12 +110,14 @@ One row per referred account (`referral_attributions`, unique on the new user). 
 reached and never goes back.
 
 - Signed up: the account exists.
-- Page live: a tipped page is published, or a business is verified and live (builder confirms the exact existing state
-  names).
-- Qualified: the page has completed tips from at least two different payers, none of them refunded or disputed, within
-  90 days of sign-up (my calls: 2 payers, 90 days; both admin-settable later, constants now). "Different payers" uses
-  the tip page's browser key hash, the same kind of key repeat supporters use; the builder checks it is available on
-  tips and, if not, adds a salted hash of it to the referral record only (never on the tip).
+- Page live: the account's tipped page has a `first_published_at`, or a business it owns has been `verified` at least
+  once. Whichever comes first; a later suspension does not undo it (stages never go back). My call, after the builder
+  check.
+- Qualified: within 90 days of sign-up, the account's pages have at least 2 completed tips totalling at least ₦2,000,
+  none of them refunded or disputed (owner, 8 Dec: "completed tips at ₦2,000"). TipMe does not tell payers apart: tips
+  hold no payer identifier by design, and nothing is written to a supporter's device (docs/00-DECISIONS.md, analytics
+  note). The three numbers (2 tips, ₦2,000, 90 days) are staff-settable in /ops with `referrals.manage`, audited; a
+  change applies to referrals not yet qualified.
 
 A referral flagged and excluded by staff (§8) stops counting, at any stage.
 
@@ -121,13 +128,14 @@ Signals raise flags for staff; they never block a sign-up. A flag names the refe
 - `same_browser`: the new account's `tipme_device` cookie hash matches one in the referrer's sessions.
 - `same_device`: the new account's device hash matches a device hash seen on the referrer's sessions.
 - `same_bank`: a payout account added by the referred account has the same `account_hash` as one of the referrer's.
-- `self_tips`: a qualifying tip came from the referrer's browser key.
 - `burst`: more than 5 sign-ups on one code from one device hash in 24 hours.
 - `device_collision`: the §5 case (one device hash, two codes).
 
-To compare devices, the device hash is also recorded on each new sign-in session (`sessions.device_fingerprint`, a new
+While `referral_device_match` is on, the device hash is also recorded on each new sign-in session (`sessions.device_fingerprint`, a new
 column, kept as long as the session row). That covers every account, because every account can refer. The owner's pick
-makes this necessary; it is listed in the privacy register (§10).
+makes this necessary; it is listed in the privacy register (§10). While the switch is off, no device script runs
+anywhere and the column stays empty, so `same_device` only covers sessions from the day it is turned on (my call,
+after the builder check).
 
 ## 8. Screens
 
