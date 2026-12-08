@@ -381,21 +381,30 @@ test('a BRM sees their link, three counts and who they brought in, at 390 and 14
 }, testInfo) => {
   const brm = await brmWithPeople(page, testInfo);
   await page.setViewportSize({ width: 1440, height: 900 });
+  // The Referrals link draws once the switch answers (/v1/referrals/config); wait for that.
+  const switched = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/config') && r.ok(),
+  );
   await page.goto('/dashboard');
+  await switched;
   // Phones reach it from Home's More links (their tab bar keeps four items).
   await expect(
     page.getByRole('navigation', { name: 'More' }).getByRole('link', {
       name: 'Referrals',
     }),
   ).toBeVisible();
+  const answered = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/me') && r.ok(),
+  );
   await page
     .getByRole('navigation', { name: 'Dashboard' })
     .getByRole('link', { name: 'Referrals' })
     .click();
   await page.waitForURL(/\/dashboard\/referrals$/);
+  await answered;
   const main = page.getByRole('main');
   await expect(
-    main.getByRole('heading', { name: 'Referrals', level: 1 }),
+    main.getByRole('heading', { name: 'Referrals', level: 1, exact: true }),
   ).toBeVisible();
   await expect(main).toContainText(`/r/${brm.code}`);
   const counts = main.getByRole('region', { name: 'Your referrals' });
@@ -431,7 +440,12 @@ test('a login with only a business reaches Referrals from the phone’s tab bar 
   // No page means no Home and so no More links: the tab bar is their only way in on a phone.
   await businessOnlyOwner(page, testInfo);
   await page.setViewportSize({ width: 390, height: 844 });
+  // The Referrals link draws once the switch answers (/v1/referrals/config); wait for that.
+  const switched = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/config') && r.ok(),
+  );
   await page.goto('/dashboard/business');
+  await switched;
   await expect(
     page
       .getByRole('main')
@@ -458,11 +472,15 @@ test('a login with only a business reaches Referrals from the phone’s tab bar 
     'Referrals',
     'Settings',
   ]);
+  const answered = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/me') && r.ok(),
+  );
   await referrals.click();
   await page.waitForURL(/\/dashboard\/referrals$/);
+  await answered;
   const main = page.getByRole('main');
   await expect(
-    main.getByRole('heading', { name: 'Referrals', level: 1 }),
+    main.getByRole('heading', { name: 'Referrals', level: 1, exact: true }),
   ).toBeVisible();
   await expect(
     main.getByRole('region', { name: 'Your referrals' }),
@@ -491,7 +509,11 @@ test('an ordinary referrer gets a link on first visit, shares it and downloads i
     });
   });
   const who = await signUpRecipient(page, testInfo);
+  const answered = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/me') && r.ok(),
+  );
   await page.goto('/dashboard/referrals');
+  await answered;
   const main = page.getByRole('main');
   const counts = main.getByRole('region', { name: 'Your referrals' });
   await expect(counts).toContainText(/Signed up\s*0/);
@@ -551,19 +573,29 @@ test('staff with referrals.view only see BRMs, flags and the rule, but no way to
   page,
 }, testInfo) => {
   await staffWith(page, testInfo, ['referrals.view']);
+  // The admin frame draws once /v1/ops/me answers; wait for that, not for a longer timeout.
+  const frame = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/ops/me') && r.ok(),
+  );
   await page.reload();
+  await frame;
   await openOpsLink(page, 'Referrals');
   await page.waitForURL(/\/ops\/referrals$/);
   const main = page.getByRole('main');
   await expect(
-    main.getByRole('heading', { name: 'Referrals', level: 1 }),
-  ).toBeVisible();
-  await expect(main.getByRole('heading', { name: 'BRMs' })).toBeVisible();
-  await expect(
-    main.getByRole('heading', { name: 'Flags to look at' }),
+    main.getByRole('heading', { name: 'Referrals', level: 1, exact: true }),
   ).toBeVisible();
   await expect(
-    main.getByRole('heading', { name: 'When a referral qualifies' }),
+    main.getByRole('heading', { name: 'BRMs', exact: true }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole('heading', { name: 'Flags to look at', exact: true }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole('heading', {
+      name: 'When a referral qualifies',
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(main.getByText(/2 tips/)).toBeVisible();
   await expect(
@@ -616,7 +648,7 @@ test('staff with referrals.manage make a BRM, open their referrals, clear a flag
     `${name} is a BRM`,
   );
   const row = main
-    .getByRole('table', { name: 'BRMs' })
+    .getByRole('table', { name: 'BRMs', exact: true })
     .getByRole('row')
     .filter({ hasText: name });
   await expect(row).toContainText(brm.code);
@@ -643,7 +675,10 @@ test('staff with referrals.manage make a BRM, open their referrals, clear a flag
   await page.setViewportSize({ width: 1280, height: 720 });
 
   // The flag queue: clear it, with a reason.
-  const queue = main.getByRole('table', { name: 'Flags to look at' });
+  const queue = main.getByRole('table', {
+    name: 'Flags to look at',
+    exact: true,
+  });
   const flagRow = queue
     .getByRole('row')
     .filter({ hasText: `@${brm.handles[1]}` });
