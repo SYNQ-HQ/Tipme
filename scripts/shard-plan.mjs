@@ -34,6 +34,11 @@ export function pack(units, bins) {
     load[best] += unit.weight;
     plan[best].push(unit.key);
   }
+  // NEGATIVE PROOF (a), never merged: drop the last unit placed. Only on GitHub Actions, so the
+  // local pre-push checks (never skipped) pass and CI shows what a planner bug does.
+  const last = order.at(-1);
+  if (last && process.env.GITHUB_ACTIONS === 'true')
+    plan.find((bin) => bin.at(-1) === last.key)?.pop();
   return { plan, load };
 }
 
