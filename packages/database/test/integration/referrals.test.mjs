@@ -445,3 +445,68 @@ test('sign-ups more than a day apart do not make a burst', async (t) => {
   await attach(sixth, { cookieCode: 'AAAA222', browserHash: 'SAME' });
   assert.deepEqual(await flags(sixth), []);
 });
+
+test('a cookie naming a switched-off code plus a typed live code attaches as typed', async (t) => {
+  const { code, ada, tobi, newUser, attach, attribution } = await fresh(t);
+  await code(ada, 'OFFF222', new Date());
+  const live = await code(tobi, 'BBBB222');
+  const user = await newUser();
+  assert.equal(
+    await attach(user, { cookieCode: 'OFFF222', typedCode: 'BBBB222' }),
+    'attached',
+  );
+  const row = await attribution(user);
+  assert.equal(row.basis, 'typed');
+  assert.equal(row.code_id, live);
+});
+
+test('an unknown cookie code plus a typed live code attaches as typed', async (t) => {
+  const { code, ada, newUser, attach, attribution } = await fresh(t);
+  await code(ada, 'AAAA222');
+  const user = await newUser();
+  await attach(user, { cookieCode: 'NOPE222', typedCode: 'AAAA222' });
+  assert.equal((await attribution(user)).basis, 'typed');
+});
+
+test('a device whose only live mark is switched off plus a typed live code attaches as typed', async (t) => {
+  const { db, code, query, ada, tobi, newUser, attach, attribution } =
+    await fresh(t);
+  const off = await code(ada, 'OFFF222');
+  await recordDeviceMark(db, {
+    deviceHash: 'H',
+    codeId: off,
+    hadValidCookie: false,
+    now: NOW,
+  });
+  await query('UPDATE referral_codes SET switched_off_at = $1 WHERE id = $2', [
+    NOW,
+    off,
+  ]);
+  await code(tobi, 'BBBB222');
+  const user = await newUser();
+  await attach(user, { deviceHash: 'H', typedCode: 'BBBB222' });
+  const row = await attribution(user);
+  assert.equal(row.basis, 'typed');
+  assert.equal(row.referrer_user_id, tobi);
+});
+
+test('a user whose only code is switched off gets null and no new row', async (t) => {
+  const { db, code, rows, ada } = await fresh(t);
+  await code(ada, 'OFFF222', new Date());
+  assert.equal(await ensureReferralCode(db, ada), null);
+  const all = await rows('SELECT id FROM referral_codes WHERE user_id = $1', [
+    ada,
+  ]);
+  assert.equal(all.length, 1);
+});
+
+test('the seventh sign-up in the window is flagged burst too', async (t) => {
+  const { code, ada, newUser, attach, flags } = await fresh(t);
+  await code(ada, 'AAAA222');
+  let last;
+  for (let i = 0; i < 7; i += 1) {
+    last = await newUser();
+    await attach(last, { cookieCode: 'AAAA222', browserHash: 'SAME' });
+  }
+  assert.deepEqual(await flags(last), ['burst']);
+});

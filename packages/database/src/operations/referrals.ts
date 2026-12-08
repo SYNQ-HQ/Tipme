@@ -34,30 +34,37 @@ function randomCode(): string {
 }
 
 /**
- * The account's live referral code, creating a random standard one the first time. Safe to call
- * twice at once: the second insert hits the one-live-code-per-account index, does nothing, and
- * reads the first's row.
+ * The account's live referral code, creating a random standard one only when the account has never
+ * had a code. Null means every code the account has was switched off by staff: it is not replaced.
+ * Safe to call twice at once: the second insert hits the one-live-code-per-account index, does
+ * nothing, and reads the first's row.
  */
 export function ensureReferralCode(
   db: Database,
   userId: string,
-): Promise<{ id: string; code: string }> {
+): Promise<{ id: string; code: string } | null> {
   return guarded(async () => {
-    const live = () =>
+    const own = () =>
       db
-        .select({ id: referralCodes.id, code: referralCodes.code })
+        .select({
+          id: referralCodes.id,
+          code: referralCodes.code,
+          switchedOffAt: referralCodes.switchedOffAt,
+        })
         .from(referralCodes)
-        .where(
-          and(
-            eq(referralCodes.userId, userId),
-            sql`${referralCodes.switchedOffAt} IS NULL`,
-          ),
-        )
-        .limit(1)
-        .then((rows) => rows[0] ?? null);
+        .where(eq(referralCodes.userId, userId));
+    const read = async () => {
+      const codes = await own();
+      const live = codes.find((row) => row.switchedOffAt === null);
+      return {
+        live: live ? { id: live.id, code: live.code } : null,
+        any: codes.length > 0,
+      };
+    };
     for (let attempt = 0; attempt < CODE_TRIES; attempt += 1) {
-      const existing = await live();
-      if (existing) return existing;
+      const seen = await read();
+      if (seen.live) return seen.live;
+      if (seen.any) return null;
       const [inserted] = await db
         .insert(referralCodes)
         .values({ id: newId(), code: randomCode(), userId })
@@ -65,8 +72,8 @@ export function ensureReferralCode(
         .returning({ id: referralCodes.id, code: referralCodes.code });
       if (inserted) return inserted;
     }
-    const last = await live();
-    if (last) return last;
+    const last = await read();
+    if (last.live) return last.live;
     throw new Error('referral code could not be created');
   });
 }
@@ -170,9 +177,38 @@ async function liveMarkCodes(
 }
 
 /**
- * The code waiting for this visitor: the signed cookie's first, then the device's single live
- * mark. A device whose live marks name two different codes gives no answer.
+ * The one place that decides which remembered code a visitor has: the signed cookie's code when it
+ * is live, else the device's single live mark. A device whose live marks name two different codes
+ * gives nothing. Used by pendingCodeFor and by attachReferral, so the form and the sign-up agree.
  */
+async function rememberedCode(
+  db: Executor,
+  input: { cookieCode: string | null; deviceHash: string | null; now: Date },
+): Promise<{
+  id: string;
+  userId: string;
+  code: string;
+  basis: 'cookie' | 'device';
+} | null> {
+  if (input.cookieCode) {
+    const normal = normaliseReferralCode(input.cookieCode);
+    const live = normal ? await findLiveCode(db, normal) : null;
+    if (live) {
+      const [row] = await db
+        .select({ code: referralCodes.code })
+        .from(referralCodes)
+        .where(eq(referralCodes.id, live.id));
+      if (row) return { ...live, code: row.code, basis: 'cookie' };
+    }
+  }
+  if (!input.deviceHash) return null;
+  const codes = await liveMarkCodes(db, input.deviceHash, input.now);
+  const only = codes.length === 1 ? codes[0] : undefined;
+  if (!only || only.switchedOff) return null;
+  return { ...only, basis: 'device' };
+}
+
+/** The code waiting for this visitor (see rememberedCode); null leaves the typed-code field open. */
 export function pendingCodeFor(
   db: Database,
   input: {
@@ -182,22 +218,8 @@ export function pendingCodeFor(
   },
 ): Promise<{ code: string; basis: 'cookie' | 'device' } | null> {
   return guarded(async () => {
-    if (input.cookieCode) {
-      const normal = normaliseReferralCode(input.cookieCode);
-      const live = normal ? await findLiveCode(db, normal) : null;
-      if (live) {
-        const [row] = await db
-          .select({ code: referralCodes.code })
-          .from(referralCodes)
-          .where(eq(referralCodes.id, live.id));
-        if (row) return { code: row.code, basis: 'cookie' as const };
-      }
-    }
-    if (!input.deviceHash) return null;
-    const codes = await liveMarkCodes(db, input.deviceHash, input.now);
-    const only = codes.length === 1 ? codes[0] : undefined;
-    if (!only || only.switchedOff) return null;
-    return { code: only.code, basis: 'device' as const };
+    const found = await rememberedCode(db, input);
+    return found ? { code: found.code, basis: found.basis } : null;
   });
 }
 
@@ -241,33 +263,27 @@ async function attachIn(
   const browserHash = referral.browserHash;
   let chosen: { id: string; userId: string; basis: ReferralBasis } | null =
     null;
-  let collision = false;
-  let marksExist = false;
-
-  if (referral.cookieCode) {
-    const live = await findLiveCode(tx, referral.cookieCode);
-    if (live && live.userId !== userId) chosen = { ...live, basis: 'cookie' };
+  const remembered = await rememberedCode(tx, {
+    cookieCode: referral.cookieCode,
+    deviceHash,
+    now,
+  });
+  if (remembered) {
+    if (remembered.userId !== userId)
+      chosen = {
+        id: remembered.id,
+        userId: remembered.userId,
+        basis: remembered.basis,
+      };
+  } else if (referral.typedCode) {
+    // Nothing usable is remembered (the form left the field open), so the typed code may attach.
+    const live = await findLiveCode(tx, referral.typedCode);
+    if (live && live.userId !== userId) chosen = { ...live, basis: 'typed' };
   }
-
-  if (!chosen && deviceHash) {
-    const codes = await liveMarkCodes(tx, deviceHash, now);
-    marksExist = codes.length > 0;
-    if (codes.length > 1) collision = true;
-    const only = codes.length === 1 ? codes[0] : undefined;
-    if (only && !only.switchedOff && only.userId !== userId)
-      chosen = { id: only.id, userId: only.userId, basis: 'device' };
-  } else if (deviceHash) {
-    // The cookie decided, but a collision on this device is still worth a flag.
-    collision = (await liveMarkCodes(tx, deviceHash, now)).length > 1;
-  }
-
-  if (!chosen && referral.typedCode && !referral.cookieCode) {
-    // Typed is for a visitor nothing else remembers; a collision remembers nothing usable.
-    if (!marksExist || collision) {
-      const live = await findLiveCode(tx, referral.typedCode);
-      if (live && live.userId !== userId) chosen = { ...live, basis: 'typed' };
-    }
-  }
+  // Two codes on one device, whichever layer decided: worth a flag for staff.
+  const collision = deviceHash
+    ? (await liveMarkCodes(tx, deviceHash, now)).length > 1
+    : false;
   if (!chosen) return 'none';
 
   const attributionId = newId();
