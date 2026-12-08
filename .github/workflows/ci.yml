@@ -179,8 +179,10 @@ jobs:
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
     # 15: with TipMe Giving's suites a shard's tests take about 9 minutes, past the old 10 with setup.
-    # Four shards, not three, since 3 Dec 2026: GitHub moved this private repo to 2-core runners
-    # (from 4-core), and three shards ran past these 15 minutes.
+    # Four shards since 3 Dec 2026, when the repo was private and ran on 2-core runners; the public
+    # repo runs on 4-core runners again. Files are dealt to the shards by recorded time
+    # (scripts/timings/integration.json, docs/runbooks/ci-shard-timings.md), not by position:
+    # the slowest count-split shard ran about 561 s of tests (median, Dec 2026).
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -210,6 +212,16 @@ jobs:
         env:
           TEST_SHARD: ${{ matrix.shard }}/4
           TEST_CONCURRENCY: '3'
+      # What this shard ran and how long each file took, for scripts/ci-timings.mjs. File names
+      # and durations only; anyone signed in to GitHub can download a public repo's artifacts.
+      - name: Upload the integration ledger
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-ledger-${{ matrix.shard }}
+          path: integration-ledger/
+          if-no-files-found: ignore
+          retention-days: 14
 
   load:
     needs: changes
@@ -245,19 +257,21 @@ jobs:
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
     # 20: TipMe Giving's specs (~120 tests) moved the shard boundaries; the shard holding the serial
-    # ops-staff file (19 tests) ran 211 tests and was cut off at 15 minutes with 186 done.
-    # Twelve numbered shards, not six (owner, 3 Dec 2026): GitHub moved this private repo from
-    # 4-core to 2-core runners, so Playwright runs 1 worker, not 2 (dev run 47044382368 had 2,
-    # run 47087891878 had 1, same runner image), and six shards of ~220 tests ran past 20 minutes.
-    # Twelve shards hold about 110 tests each.
+    # ops-staff file (19 tests) ran 211 tests and was cut off at 15 minutes with 186 done. If the
+    # repo goes private again (2-core runners, 1 Playwright worker) a shard takes about 16 minutes.
+    # Ten numbered shards dealt by recorded time (Dec 2026), not twelve dealt by count: twelve
+    # count-split shards ran 4 to 6 minutes apart. scripts/ci-shard-reporter.mjs packs whole spec
+    # files by scripts/timings/e2e.json, and scripts/run-e2e.mjs checks each shard ran exactly its
+    # plan. Ten, alone, studio and the eight other first-wave jobs are the account's 20 concurrent
+    # jobs. docs/runbooks/ci-shard-timings.md.
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         # `alone` is the @alone tests: its own job and database, so a failure in a shard can't skip
         # them, and record-tested-tree needs it to pass like the rest. `studio` is the Page Studio
-        # render property (@studio-lab, about 4 minutes), kept out of the twelve numbered shards.
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, alone, studio]
+        # render property (@studio-lab, about 4 minutes), kept out of the ten numbered shards.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, alone, studio]
     env:
       NEXT_TELEMETRY_DISABLED: '1'
       TURBO_TELEMETRY_DISABLED: '1'
@@ -269,7 +283,7 @@ jobs:
       # stylesheet without newer rules (PR #117, run 41991783296: unstyled bank sheet, header not
       # sticky). Every e2e build compiles the web app from scratch.
       - if: matrix.shard != 'alone' && matrix.shard != 'studio'
-        run: pnpm test:e2e --shard=${{ matrix.shard }}/12 --grep-invert @studio-lab
+        run: pnpm test:e2e --shard=${{ matrix.shard }}/10 --grep-invert @studio-lab
       - if: matrix.shard == 'studio'
         run: pnpm test:e2e tests/e2e/studio-styles-random.spec.ts --grep @studio-lab
       - if: matrix.shard == 'alone'
@@ -285,6 +299,16 @@ jobs:
             test-results/**/studio-snapshot.json
           if-no-files-found: ignore
           retention-days: 3
+      # What this shard planned and ran, with each test's time, for scripts/ci-timings.mjs. Test
+      # titles, file names and durations only; anyone signed in to GitHub can download them.
+      - name: Upload the e2e ledger
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-ledger-${{ matrix.shard }}
+          path: e2e-ledger/
+          if-no-files-found: ignore
+          retention-days: 14
 
   # Burn-in: the e2e spec files a pull request adds or changes, five times each with no retries,
   # so a test that passes only sometimes (timers, shared data, a slow runner) fails here instead

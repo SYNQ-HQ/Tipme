@@ -1,43 +1,211 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { assign } from './ci-shard-reporter.mjs';
+import { SERIAL, pack } from './shard-plan.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const SHARDS = 12;
+const playwright = join(root, 'node_modules/.bin/playwright');
+const ci = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
+const job = (name) =>
+  new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(
+    ci,
+  )?.[1] ?? '';
+
+/** The environment for a listing: no step summary or ledger of the job running these tests. */
+function listEnv(env) {
+  const out = { ...process.env, ...env };
+  delete out.GITHUB_STEP_SUMMARY;
+  delete out.E2E_LEDGER;
+  if (!env.E2E_ALONE) delete out.E2E_ALONE;
+  return out;
+}
+
+/**
+ * "[project] › file › titles" for each test of a Playwright listing: its identity, without the
+ * ":line:col" Playwright prints after the file. Several listings at once on a cold transform cache
+ * can print a test's position in the compiled code rather than the source (run 48038602510 listed
+ * business-page.spec.ts:65:16 in one process and :65:5 in another, for the same test).
+ */
+const lines = (output) =>
+  output
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('['))
+    .map((line) => line.replace(/^(\[[^\]]+\] › [^ ]+?):\d+:\d+ › /, '$1 › '));
 
 /** Playwright's own --list, one "[project] › file › title" per test. */
 function listed(args, env = {}) {
-  const output = execFileSync(
-    join(root, 'node_modules/.bin/playwright'),
-    ['test', '--list', ...args],
-    { cwd: root, encoding: 'utf8', env: { ...process.env, ...env } },
+  return lines(
+    execFileSync(playwright, ['test', '--list', ...args], {
+      cwd: root,
+      encoding: 'utf8',
+      env: listEnv(env),
+      maxBuffer: 64 * 1024 * 1024,
+    }),
   );
-  return output
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.startsWith('['));
 }
 
-test('CI shards split the suite: each test once, and none far from a fair share', () => {
-  const whole = listed([]);
-  const shards = Array.from({ length: SHARDS }, (_, index) =>
-    listed([`--shard=${index + 1}/${SHARDS}`]),
+/** The same, with the shard reporter's stderr line ("time-shard i/N: …"). */
+async function listedWithPlan(args, env = {}) {
+  const { stdout, stderr } = await promisify(execFile)(
+    playwright,
+    ['test', '--list', ...args],
+    { cwd: root, env: listEnv(env), maxBuffer: 64 * 1024 * 1024 },
   );
-  const together = shards.flat();
-  assert.equal(new Set(together).size, together.length, 'a test ran twice');
-  assert.deepEqual([...together].sort(), [...whole].sort());
-  for (const shard of shards)
-    assert.ok(
-      // Serial files stay together, so a share is near even, not exact. With twelve shards a share
-      // is about 110 tests (102 to 116 on 3 Dec 2026), so the 20% margin (about 22) still holds a
-      // serial file's whole block (ops-staff, 19 tests).
-      Math.abs(shard.length - whole.length / SHARDS) <=
-        (whole.length / SHARDS) * 0.2,
-      `${shard.length} of ${whole.length}`,
+  return {
+    tests: lines(stdout),
+    plan: stderr.split('\n').find((line) => line.startsWith('time-shard ')),
+  };
+}
+
+/**
+ * The numbered e2e shards' Playwright arguments, read from the e2e job's command in ci.yml with
+ * `${{ matrix.shard }}` filled in, so these tests list exactly what CI runs.
+ */
+function numberedShards() {
+  const command =
+    /run: pnpm test:e2e (--shard=\$\{\{ matrix\.shard \}\}\/(\d+)[^\n]*)/.exec(
+      job('e2e'),
     );
+  assert.ok(
+    command,
+    'the e2e job runs pnpm test:e2e --shard=${{ matrix.shard }}/N',
+  );
+  const total = Number(command[2]);
+  const template = command[1].trim();
+  return Array.from({ length: total }, (_, i) =>
+    template.replace('${{ matrix.shard }}', String(i + 1)).split(/\s+/),
+  );
+}
+
+let shardsOnce;
+/** Every numbered shard listed as its own process, as on CI's runners. */
+function ciShards() {
+  shardsOnce ??= Promise.all(
+    numberedShards().map((args) => listedWithPlan(args)),
+  );
+  return shardsOnce;
+}
+
+/** "time-shard 3/10: 141 of 1454 tests, est 732 s; bins 733,…; largest unit 305 s; plan …" */
+function parsePlan(line) {
+  const match =
+    /^time-shard (\d+)\/(\d+): (\d+) of (\d+) tests, est (\d+) s; bins ([\d,]+); largest unit (\d+) s; plan ([0-9a-f]{12});/.exec(
+      line ?? '',
+    );
+  assert.ok(match, `a plan line: ${line}`);
+  return {
+    current: Number(match[1]),
+    total: Number(match[2]),
+    kept: Number(match[3]),
+    corpus: Number(match[4]),
+    bins: match[6].split(',').map(Number),
+    largest: Number(match[7]),
+    digest: match[8],
+  };
+}
+
+// Never path-filter this test (or skip it for pull requests that do not touch e2e): a planner bug
+// would leave CI green with ledger, payout and withdrawal tests never run.
+test('CI numbered shards, each its own process: every test exactly once, no shard empty, one plan', async () => {
+  const shards = await ciShards();
+  const whole = listed(['--grep-invert', '@studio-lab']);
+  const together = shards.flatMap((shard) => shard.tests);
+  assert.equal(
+    new Set(together).size,
+    together.length,
+    'a test is in two shards',
+  );
+  assert.deepEqual([...together].sort(), [...whole].sort());
+  const plans = shards.map((shard) => parsePlan(shard.plan));
+  for (const [i, shard] of shards.entries()) {
+    assert.ok(shard.tests.length > 0, `shard ${i + 1} is empty`);
+    assert.equal(plans[i].current, i + 1);
+    assert.equal(plans[i].kept, shard.tests.length);
+    assert.equal(plans[i].corpus, whole.length);
+  }
+  assert.equal(
+    new Set(plans.map((plan) => plan.digest)).size,
+    1,
+    `digests: ${plans.map((plan) => plan.digest)}`,
+  );
+});
+
+test('CI numbered shards are balanced by recorded time', async (t) => {
+  const { bins, largest } = parsePlan((await ciShards())[0].plan);
+  const mean = bins.reduce((a, b) => a + b, 0) / bins.length;
+  // The algorithm's bound (bins are printed rounded, hence the 1 s).
+  assert.ok(
+    Math.max(...bins) <= mean + largest + 1,
+    `slowest ${Math.max(...bins)} s, mean ${mean} s, largest unit ${largest} s`,
+  );
+  // Stale timings make shards uneven, never incomplete, so this only warns: it must never turn an
+  // unrelated pull request red. docs/runbooks/ci-shard-timings.md says when to refresh.
+  if (Math.max(...bins) > mean * 1.15)
+    t.diagnostic(
+      `WARNING: slowest shard ${Math.max(...bins)} s against a mean of ${Math.round(mean)} s: refresh scripts/timings/e2e.json`,
+    );
+});
+
+test('a serial spec file stays whole: all its tests in one project sit in one shard', async () => {
+  const shards = await ciShards();
+  const where = new Map();
+  for (const [index, shard] of shards.entries())
+    for (const line of shard.tests) {
+      const [, project, file] = /^\[([^\]]+)\] › (\S+) › /.exec(line) ?? [];
+      const key = `${project}|${file}`;
+      if (!where.has(key)) where.set(key, new Set());
+      where.get(key).add(index);
+    }
+  const serial = [...where.keys()].filter((key) =>
+    SERIAL.test(
+      readFileSync(join(root, 'tests/e2e', key.split('|')[1]), 'utf8'),
+    ),
+  );
+  assert.ok(serial.length > 0, 'the suite has serial files');
+  for (const key of serial)
+    assert.equal(where.get(key).size, 1, `${key} is split over shards`);
+});
+
+test('the shard reporter changes nothing without --shard', () => {
+  // --reporter=list replaces the config's reporters, so the shard reporter is not loaded at all.
+  assert.equal(
+    listed(['--grep-invert', '@studio-lab']).length,
+    listed(['--grep-invert', '@studio-lab', '--reporter=list']).length,
+  );
+});
+
+test('a plan that loses a unit is refused before any test runs', () => {
+  const tests = ['a', 'b', 'c', 'd'].map((name) => ({
+    fileKey: `desktop|${name}.spec.ts`,
+    file: `/nowhere/${name}.spec.ts`,
+    title: name,
+  }));
+  const timings = { files: {} };
+  const ok = assign({ tests, timings, total: 2, isSerial: () => false });
+  assert.equal(ok.plan.flat().length, 4);
+  const dropLast = (units, bins) => {
+    const { plan, load } = pack(units, bins);
+    const longest = plan.reduce((a, b) => (b.length > a.length ? b : a));
+    longest.pop();
+    return { plan, load };
+  };
+  assert.throws(
+    () =>
+      assign({
+        tests,
+        timings,
+        total: 2,
+        isSerial: () => false,
+        packer: dropLast,
+      }),
+    /time-shard: plan holds 3 of 4 tests/,
+  );
 });
 
 test('@alone tests are never in a sharded run, and have a run of their own', () => {
@@ -48,22 +216,21 @@ test('@alone tests are never in a sharded run, and have a run of their own', () 
 });
 
 test('CI gives @alone its own job in the matrix, not behind a shard', () => {
-  const ci = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
-  const job = (name) =>
-    new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [a-z-]+:\\n)`).exec(
-      ci,
-    )?.[1] ?? '';
-  // Twelve numbered shards (owner, 3 Dec 2026): GitHub's 2-core runners give Playwright 1 worker,
-  // not 2, and six shards ran past their 20 minutes.
-  assert.match(
-    job('e2e'),
-    /shard: \[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, alone, studio\]/,
-  );
+  const total = numberedShards().length;
+  // Ten numbered shards dealt by recorded time (Dec 2026): with alone, studio and the eight other
+  // first-wave jobs that is the account's 20 concurrent jobs.
+  assert.equal(total, 10);
+  const matrix = /\n {8}shard: \[([^\]]+)\]/.exec(job('e2e'))?.[1].split(', ');
+  assert.deepEqual(matrix, [
+    ...Array.from({ length: total }, (_, i) => String(i + 1)),
+    'alone',
+    'studio',
+  ]);
   // The Page Studio render property (~4 minutes, @studio-lab) has a shard of its own, so it never
-  // lands in one of the twelve numbered shards' 20 minutes.
+  // lands in a numbered shard's 20 minutes.
   assert.match(
     job('e2e'),
-    /--shard=\$\{\{ matrix\.shard \}\}\/12 --grep-invert @studio-lab/,
+    /--shard=\$\{\{ matrix\.shard \}\}\/10 --grep-invert @studio-lab/,
   );
   assert.match(job('e2e'), /timeout-minutes: 20\n/);
   assert.match(
@@ -74,8 +241,7 @@ test('CI gives @alone its own job in the matrix, not behind a shard', () => {
     job('e2e'),
     /test:e2e tests\/e2e\/studio-styles-random\.spec\.ts --grep @studio-lab/,
   );
-  // scripts/test-integration.mjs only takes numbered shards; four of them, as 2-core runners took
-  // three past their 15 minutes.
+  // scripts/test-integration.mjs only takes numbered shards; four of them.
   assert.match(job('integration'), /shard: \[1, 2, 3, 4\]/);
   assert.match(
     job('integration'),
@@ -84,6 +250,44 @@ test('CI gives @alone its own job in the matrix, not behind a shard', () => {
   assert.match(job('integration'), /timeout-minutes: 15\n/);
   assert.match(ci, /fail-fast: false/);
   assert.match(ci, /test:e2e --alone/);
+});
+
+test('no CI e2e command replaces the shard reporter or filters after the split', () => {
+  const commands = ci.split('\n').filter((line) => line.includes('test:e2e'));
+  assert.ok(commands.length >= 3);
+  for (const line of commands) {
+    // --reporter drops the config's reporters, and with them the time split and its checks.
+    assert.doesNotMatch(line, /--reporter/, line);
+    // --last-failed is the one filter Playwright applies after a shard is chosen.
+    assert.doesNotMatch(line, /--last-failed/, line);
+  }
+});
+
+test('the e2e and integration jobs keep their ledgers, pass or fail, for the timing refresh', () => {
+  for (const [name, artifact, path] of [
+    ['e2e', 'e2e-ledger', 'e2e-ledger/'],
+    ['integration', 'integration-ledger', 'integration-ledger/'],
+  ]) {
+    const upload = new RegExp(
+      `- name: [^\\n]*\\n\\s+if: \\$\\{\\{ !cancelled\\(\\) \\}\\}\\n\\s+uses: actions/upload-artifact@v4\\n\\s+with:\\n\\s+name: ${artifact}-\\$\\{\\{ matrix\\.shard \\}\\}\\n\\s+path: ${path}\\n`,
+    );
+    assert.match(job(name), upload, `${name} uploads ${artifact}`);
+  }
+});
+
+test('test:e2e checks each sharded stage’s ledger after it runs', () => {
+  const script = readFileSync(join(root, 'scripts/run-e2e.mjs'), 'utf8');
+  assert.match(script, /E2E_ALONE/);
+  assert.match(
+    script,
+    /import \{[^}]*\bcheckLedger\b[^}]*\} from '\.\/shard-plan\.mjs'/,
+  );
+  assert.match(script, /E2E_LEDGER/);
+  const config = readFileSync(join(root, 'playwright.config.ts'), 'utf8');
+  assert.match(
+    config,
+    /reporter: \[\['list'\], \['\.\/scripts\/ci-shard-reporter\.mjs'\]\]/,
+  );
 });
 
 test('@studio-lab picks exactly the render property; --grep-invert leaves everything else', () => {

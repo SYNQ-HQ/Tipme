@@ -1,0 +1,25 @@
+{
+  "shard": null,
+  "digest": "000000000000",
+  "units": 3,
+  "bins": 2,
+  "corpus": 1,
+  "planned": [
+    {
+      "id": "desktop|studio-styles-random.spec.ts|property @studio-lab#0",
+      "key": "desktop|studio-styles-random.spec.ts|property @studio-lab",
+      "repeat": 0
+    }
+  ],
+  "ended": ["desktop|studio-styles-random.spec.ts|property @studio-lab#0"],
+  "results": [
+    {
+      "id": "desktop|studio-styles-random.spec.ts|property @studio-lab#0",
+      "key": "desktop|studio-styles-random.spec.ts|property @studio-lab",
+      "repeat": 0,
+      "retry": 0,
+      "status": "passed",
+      "ms": 240000
+    }
+  ]
+}
