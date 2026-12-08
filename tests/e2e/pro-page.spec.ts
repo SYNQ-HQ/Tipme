@@ -52,10 +52,11 @@ test('the price is never in the page’s code: it comes from the server', async 
   expect(offer.length).toBeGreaterThan(0);
   // The price is ₦5,000 a month (12 Nov 2026, admin-settable), never typed into the page's code. Only the
   // offer's own chunks are read: elsewhere 500000 is the ₦5,000 tip preset (checked on a build: the two
-  // offer chunks hold neither form of the price, so a match here is a hard-coded price).
+  // offer chunks hold neither form of the price, so a match here is a hard-coded price). The
+  // minifier writes number literals short: BigInt(500_000) ships as BigInt(5e5), and 250_000 as 25e4.
   for (const file of offer) {
     const text = readFileSync(file, 'utf8');
-    for (const price of ['5,000', '500000', '2,500', '250000'])
+    for (const price of ['5,000', '500000', '5e5', '2,500', '250000', '25e4'])
       expect(text, `${file}: ${price}`).not.toContain(price);
   }
 });
