@@ -113,6 +113,23 @@ test('settings hold exactly one row, 2 / 200000 / 90, and only one can exist', a
   });
 });
 
+test('a money floor of zero is accepted; a negative one is not', async (t) => {
+  const { rows, query } = await fresh(t);
+  await query('UPDATE referral_settings SET min_total_minor = 0');
+  assert.equal(
+    (await rows('SELECT min_total_minor::text AS n FROM referral_settings'))[0]
+      .n,
+    '0',
+  );
+  await assert.rejects(
+    query('UPDATE referral_settings SET min_total_minor = -1'),
+    { code: '23514' },
+  );
+  await assert.rejects(query('UPDATE referral_settings SET min_tips = 0'), {
+    code: '23514',
+  });
+});
+
 test('sessions can carry a device fingerprint', async (t) => {
   const { rows } = await fresh(t);
   const [{ data_type: type, is_nullable: nullable }] = await rows(

@@ -64,7 +64,7 @@ CREATE TABLE "referral_settings" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_by" uuid,
 	CONSTRAINT "referral_settings_single" CHECK ("referral_settings"."id" = 1),
-	CONSTRAINT "referral_settings_positive" CHECK ("referral_settings"."min_tips" > 0 AND "referral_settings"."min_total_minor" > 0 AND "referral_settings"."window_days" > 0)
+	CONSTRAINT "referral_settings_positive" CHECK ("referral_settings"."min_tips" > 0 AND "referral_settings"."min_total_minor" >= 0 AND "referral_settings"."window_days" > 0)
 );
 --> statement-breakpoint
 ALTER TABLE "role_permissions" DROP CONSTRAINT "role_permissions_known";--> statement-breakpoint

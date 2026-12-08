@@ -14764,7 +14764,7 @@
         },
         "referral_settings_positive": {
           "name": "referral_settings_positive",
-          "value": "\"referral_settings\".\"min_tips\" > 0 AND \"referral_settings\".\"min_total_minor\" > 0 AND \"referral_settings\".\"window_days\" > 0"
+          "value": "\"referral_settings\".\"min_tips\" > 0 AND \"referral_settings\".\"min_total_minor\" >= 0 AND \"referral_settings\".\"window_days\" > 0"
         }
       },
       "isRLSEnabled": false

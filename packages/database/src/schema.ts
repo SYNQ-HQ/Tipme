@@ -5769,7 +5769,7 @@ export const referralSettings = pgTable(
     check('referral_settings_single', sql`${table.id} = 1`),
     check(
       'referral_settings_positive',
-      sql`${table.minTips} > 0 AND ${table.minTotalMinor} > 0 AND ${table.windowDays} > 0`,
+      sql`${table.minTips} > 0 AND ${table.minTotalMinor} >= 0 AND ${table.windowDays} > 0`,
     ),
   ],
 );
