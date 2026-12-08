@@ -301,6 +301,8 @@ test(
         // Shapes prerendered pages, so it is a build value baked into the image.
         'SITE_URL',
         'SITE_INDEXING',
+        // The IndexNow key is baked in too (from a GitHub variable), never the server's env file.
+        'INDEXNOW_KEY',
       ])
         assert.ok(!(key in env), `${name} must not get ${key}`);
       // Passed only when set: blank would be read as a malformed launch time.
@@ -464,6 +466,8 @@ test('production.env.example names every ${VAR} the compose file reads, with no 
   // Baked into the web image at build (deploy/web.Dockerfile), from a GitHub variable.
   assert.match(example, /^# .*SITE_INDEXING.*PRODUCTION_SITE_INDEXING/m);
   assert.ok(!values.has('SITE_INDEXING'));
+  assert.match(example, /^# .*INDEXNOW_KEY.*PRODUCTION_INDEXNOW_KEY/m);
+  assert.ok(!values.has('INDEXNOW_KEY'));
 });
 
 test('payment and mail settings have no silent default in the compose file', () => {

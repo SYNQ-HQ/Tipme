@@ -48,9 +48,12 @@ FROM node:24.22.0-alpine AS web
 RUN apk add --no-cache tini
 ARG SITE_URL
 ARG SITE_INDEXING=
+# The IndexNow key (public by design): only the proxy reads it, at run time, to serve /<key>.txt
+# while indexing is on (apps/web/src/lib/indexnow.ts). Blank: no key file. The build never reads it.
+ARG INDEXNOW_KEY=
 # HOSTNAME: Docker sets it to the container id, and the standalone server listens on it.
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000 \
-    SITE_URL=$SITE_URL SITE_INDEXING=$SITE_INDEXING
+    SITE_URL=$SITE_URL SITE_INDEXING=$SITE_INDEXING INDEXNOW_KEY=$INDEXNOW_KEY
 WORKDIR /app
 # Owned by root, so the server (user node) cannot change its own code; only the cache is writable
 # (a tmpfs in Compose, whose root filesystem is read-only).
