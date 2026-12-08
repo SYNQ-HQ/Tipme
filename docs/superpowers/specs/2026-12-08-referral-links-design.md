@@ -1,0 +1,168 @@
+# Referral links: design
+
+Date: 8 Dec 2026. Status: draft. The owner approved the calls marked "my call" on 8 Dec ("the calls are fine, go ahead").
+
+Not an approval: D-04, D-06, D-07 and D-11 stay open. Nothing here says a practice is lawful or approved. Every data
+entry below is provisional until D-07 and a legal check.
+
+## 1. Intent
+
+TipMe is bringing Business Relationship Managers (BRMs) on board (careers page: Growth and Partnerships, 3-month
+renewable contracts, onboarding and activation targets, pay plus commission or bonus). TipMe needs to know, accurately,
+who each BRM brought in and how far each of those people got. Ordinary users get referral links too.
+
+There are no rewards for now. The owner, 8 Dec: "They shouldn't get any rewards for now, that'd be decided, we need the
+infra built." TipMe tracks; it does not calculate or pay commission (the owner and HR do that from the numbers).
+
+The owner's words for the flow: "a link with a referral code. On clicking it the referral input spot in the device is
+prefilled with that code and can't be editted. The device remembers if someone referred you before and you didn't sign
+up and you decide to use another link or url to sign up this time."
+
+## 2. Goals, non-goals, anti-goals
+
+Goals
+
+- G1. Every account can have a referral link and code. Staff can mark an account as a BRM.
+- G2. Opening a link remembers the code on that device: the sign-up form shows it in a locked field.
+- G3. The device keeps remembering when cookies are cleared, by recognising the device (the owner chose device
+  recognition, 8 Dec).
+- G4. A referral is fixed to the new account when the account is created, for good. Only staff correct it.
+- G5. Each referral moves through stages: signed up → page live → qualified. "Qualified" is the future reward hook.
+- G6. Cheating signals are recorded and shown to staff for review.
+- G7. BRMs see their own referrals in their dashboard; staff see everything in /ops.
+
+Non-goals
+
+- Rewards of any kind, and any reward code path. Commission calculation or payment.
+- Matching a person across two different devices.
+- Any outside fingerprinting service.
+
+Anti-goals (a failure even if it works)
+
+- A BRM silently credited with someone another BRM, or nobody, brought in.
+- A BRM or user learning how much a referred person earns.
+- The device data leaving TipMe, or being used for anything but referrals and their cheating checks.
+- Changing the /ops security check (`OpsGuard`) to fit BRMs.
+
+## 3. Approaches considered
+
+| Approach                                                    | Trade-off                                                                                                                                                | Outcome                                                       |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| A. Server cookie set when the link is opened                | The lock is real (the server decides the code). Lost when cookies are cleared or on another browser                                                       | Kept, as the first layer                                      |
+| B. Browser storage, sent with the sign-up form              | Simple, but anyone can change the code they send: not good enough for commission                                                                         | Dropped                                                       |
+| C. Recognise the device across cookie clears (fingerprint)  | Survives cookie clears. Look-alike phones (same model, same OS version) can match wrongly; it tracks visitors in a way they can't see; privacy work needed | **Owner's pick (8 Dec)**, built on top of A (see §5)          |
+
+My call: C sits on top of A, not instead of it. The cookie is exact, so it wins when it is there; the device match is
+used only when the cookie is gone. Every referral records which one found it (`basis`), so staff can see which
+referrals rest on the weaker match.
+
+## 4. Codes and links
+
+- A code is 7 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no 0/O, 1/I/L), shown upper case, matched without case.
+  Staff may set a custom code (4–20 letters, digits, hyphen) for a BRM. Codes never repeat, even after one is switched off.
+- The link is `https://usetipme.xyz/r/<CODE>`. It records the code (§5) and sends the visitor to the homepage (or to
+  `?next=` when that is a TipMe path). An unknown or switched-off code records nothing and still redirects.
+- Every account gets a code the first time it opens its Referrals area (my call: no codes for accounts that never look).
+- Staff can switch a code off. Referrals already made keep counting; new opens record nothing.
+
+## 5. Remembering the code on a device
+
+Two layers. Both are first-wins for 30 days (my call; the owner has not ruled on which code wins). Within 30 days a
+second link does not replace the first; after 30 days the next link replaces it.
+
+**Layer 1: referral cookie.** `/r/<CODE>` sets `tipme_ref`, httpOnly, Secure, SameSite=Lax, 30 days, holding the code
+and when it was first seen, signed by the server so it can't be edited. If a valid unexpired `tipme_ref` already exists,
+it is left alone.
+
+**Layer 2: device recognition.** The `/r/` route serves a tiny page (not a bare redirect) that computes a device
+signal set in the browser and posts it, then redirects. The server turns the signals into an HMAC (server-held key,
+never in the repo) and stores a device mark: hash → code, first seen, expiry 30 days. Raw signals are never stored. If
+the browser blocks the script, layer 1 still works.
+
+- Signals (builder to tune, using only what the browser gives without a permission prompt): user agent, platform,
+  screen size and pixel ratio, colour depth, timezone, languages, hardware concurrency, device memory, touch points,
+  canvas and WebGL renderer hashes, a fixed audio-context hash. Not the IP address (mobile networks in Nigeria share
+  addresses widely).
+- Look-alike phones are the main risk. The builder measures collisions across the devices we can test (at least: two
+  phones of the same model, an iPhone in Safari, Chrome on Android, desktop Chrome, Safari and Firefox) and records the
+  result in the PR. A hash that matches two different codes' marks inside 30 days is not used (no device-basis
+  referral), and that is recorded as a flag.
+- Safari limits fingerprinting in some modes; expect weaker matching there. That is acceptable: the cookie still works.
+
+**Sign-up asks the server.** The sign-up form calls `POST /referrals/pending` with the device signals in the body (never the URL). The server answers
+with the code from the cookie, else from a device mark, else nothing. The field then shows the code locked, with "From a
+referral link". With no code, the field is empty, optional and editable, so someone without a link can type one.
+
+**The account is fixed at creation.** When a new account is created (the first verified email code, on both the tipped
+and the business sign-up), the server decides the referral again itself: cookie, else device mark, else the typed code.
+It never trusts a code the form sends when the cookie or a mark exists. An existing account signing in never gets a
+referral. A referrer can't refer their own account (it has no code before it exists, so this is about other accounts:
+see §7).
+
+## 6. Stages
+
+One row per referred account (`referral_attributions`, unique on the new user). Each stage stores the time it was first
+reached and never goes back.
+
+- Signed up: the account exists.
+- Page live: a tipped page is published, or a business is verified and live (builder confirms the exact existing state
+  names).
+- Qualified: the page has completed tips from at least two different payers, none of them refunded or disputed, within
+  90 days of sign-up (my calls: 2 payers, 90 days; both admin-settable later, constants now). "Different payers" uses
+  the tip page's browser key hash, the same kind of key repeat supporters use; the builder checks it is available on
+  tips and, if not, adds a salted hash of it to the referral record only (never on the tip).
+
+A referral flagged and excluded by staff (§8) stops counting, at any stage.
+
+## 7. Cheating signals
+
+Signals raise flags for staff; they never block a sign-up. A flag names the referral and the reason:
+
+- `same_browser`: the new account's `tipme_device` cookie hash matches one in the referrer's sessions.
+- `same_device`: the new account's device hash matches a device hash seen on the referrer's sessions.
+- `same_bank`: a payout account added by the referred account has the same `account_hash` as one of the referrer's.
+- `self_tips`: a qualifying tip came from the referrer's browser key.
+- `burst`: more than 5 sign-ups on one code from one device hash in 24 hours.
+- `device_collision`: the §5 case (one device hash, two codes).
+
+To compare devices, the device hash is also recorded on each new sign-in session (`sessions.device_fingerprint`, a new
+column, kept as long as the session row). That covers every account, because every account can refer. The owner's pick
+makes this necessary; it is listed in the privacy register (§10).
+
+## 8. Screens
+
+**Dashboard → Referrals (every account).** Link, Copy, Share, QR code, and three counts: signed up, page live,
+qualified. No names. BRMs also get a list of the people they brought in: handle (or business name), kind, stage, date
+of each stage. No amounts, no flags (so cheaters are not told what was caught). Phone 390 and desktop 1440.
+
+**/ops → Referrals (staff).** Two new permissions in `OPS_CATALOGUE`, group `people`:
+
+- `referrals.view` (not sensitive): BRMs and their counts by date range, any referrer's list, the flag queue, CSV
+  export of a BRM's referrals for HR.
+- `referrals.manage` (sensitive): mark an account as a BRM (display name, start and end dates) or end it; switch a
+  code off; set a custom BRM code; clear or exclude a flagged referral; correct a referral's referrer.
+
+Excluding a referral and correcting a referrer change commission numbers, so both are serious actions (second person,
+reason, audited), using the existing approvals flow. Everything else in `referrals.manage` is audited without a second
+person. The /ops roles and guard are used as they are.
+
+## 9. Switches
+
+- `referrals` (existing feature-switch system): off by default in production, on in staging. Off: `/r/` still redirects
+  but records nothing; sign-up shows no field; the Referrals areas are hidden.
+- `referral_device_match`: device recognition (layer 2 and the device flags). Off in production until the owner and a
+  legal check say yes (my call, given D-07). With it off, the cookie layer and the other flags still work.
+
+## 10. Privacy
+
+New entries in `docs/security/privacy-register.md` (same format as Giving): the referral cookie, device marks (30 days,
+then deleted by the existing daily retention job), the session device hash, referral rows and flags. The privacy page
+(`/legal/privacy`) gains a plain paragraph on referral links and device recognition before the device switch is turned
+on in production. All entries provisional until D-07 and a legal check.
+
+## 11. Left to the builder
+
+- Table and column names beyond those named here; indexes; the exact signal list and hashing details, within §5.
+- The HMAC key's name and where it is set (never in the repo; staging and production keys differ).
+- How the tiny `/r/` page looks (TipMe logo only, per the header rule; it is on screen for well under a second).
+- Exact copy, using the app's existing tone; no provider names.
