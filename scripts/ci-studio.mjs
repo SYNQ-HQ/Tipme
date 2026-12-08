@@ -9,18 +9,17 @@
 //
 // The studio entry stays one entry of the e2e job's matrix, so `needs.e2e.result` (which
 // record-tested-tree checks) is 'success' only when every entry that ran passed. A run that skips
-// it changed no Studio code, so the tree it records was tested as far as this job could test it.
+// it changed nothing the random pages run but the shared pieces in SHARED_PATHS, which their own
+// specs test on every run.
 // When the changed files can't be read, it runs.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 /**
- * Path prefixes that make the job run: what the random-page job is built from and named for Studio
- * (scripts/ci-studio.test.mjs derives them from the spec's and the lab's imports), the Studio fonts
- * and counterexamples it reads, and the job's own definition. Shared code the lab also renders (the
- * tip form, money, the header) is not here: the numbered shards' Studio specs run on every pull
- * request, and the nightly and main runs cover the rest.
+ * Path prefixes that make the job run: every file the random pages run (scripts/ci-studio.test.mjs
+ * follows the spec's and the lab's imports and fails on one missing here), the Studio fonts and
+ * counterexamples it reads, and the job's own definition. Only SHARED_PATHS below is left out.
  */
 export const STUDIO_PATHS = [
   // The style renderer and its stylesheets.
@@ -29,8 +28,25 @@ export const STUDIO_PATHS = [
   'apps/web/src/app/dev/studio-lab/',
   'apps/web/src/lib/public-studio.ts',
   'apps/web/public/fonts/studio/',
-  // The document model, styles, limits and colours.
+  // The document model, styles, limits and colours, and the contracts they import: the link limit
+  // and labels (the generator's too), template wording, the tip pill's fit, the cover presets.
   'packages/contracts/src/studio-',
+  'packages/contracts/src/social-links.ts',
+  'packages/contracts/src/template-copy.ts',
+  'packages/contracts/src/tip-pill.ts',
+  'packages/contracts/src/covers.ts',
+  // The Classic style's markup, and the profile pieces the styles and the lab render: avatar,
+  // cover, link badges, the recipient card and the share button.
+  'apps/web/src/components/profile/standard-profile.tsx',
+  'apps/web/src/components/profile/link-badge.tsx',
+  'apps/web/src/components/profile/cover.tsx',
+  'apps/web/src/components/profile/cover-image.tsx',
+  'apps/web/src/components/profile/recipient-card.tsx',
+  'apps/web/src/components/avatar.tsx',
+  'apps/web/src/components/share-profile.tsx',
+  'apps/web/src/lib/avatar-source.ts',
+  'apps/web/src/lib/own-cover.ts',
+  'apps/web/src/lib/cover-view.ts',
   // The random-page generator, its seed rule and the counterexamples it replays.
   'packages/contracts/test/support/studio-arbitrary.mjs',
   'packages/contracts/test/support/pbt.mjs',
@@ -42,6 +58,25 @@ export const STUDIO_PATHS = [
   '.github/workflows/ci.yml',
   '.github/workflows/studio-nightly.yml',
   'scripts/ci-studio.mjs',
+];
+
+/**
+ * The only code the random pages run that does not make the job run: shared pieces the lab renders
+ * around a Studio page, each used across the app and tested by its own specs, which run on every
+ * pull request (as do the numbered shards' Studio specs). scripts/ci-studio.test.mjs follows the
+ * job's imports and fails on any other file that the paths above miss.
+ */
+export const SHARED_PATHS = [
+  // The tip form.
+  'apps/web/src/components/appreciation-form.tsx',
+  // The header.
+  'apps/web/src/components/brand.tsx',
+  // Amounts in naira.
+  'apps/web/src/components/money.tsx',
+  // "Report this page".
+  'apps/web/src/components/report-page.tsx',
+  // The e2e helpers every spec uses (the random spec takes its accessibility check).
+  'tests/e2e/helpers.ts',
 ];
 
 /** The e2e matrix without the studio entry: ten numbered shards and the @alone tests. */
