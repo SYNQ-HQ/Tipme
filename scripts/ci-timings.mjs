@@ -23,6 +23,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { median } from './shard-plan.mjs';
+import { integrationFiles } from './test-integration.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const E2E = 'scripts/timings/e2e.json';
@@ -111,6 +112,18 @@ export function buildTimings(runs, { exists, source }) {
     e2e: { source, files: sorted(e2eFiles) },
     integration: { source, files: sorted(integrationFiles) },
   };
+}
+
+/**
+ * Which recorded paths the refresh keeps: e2e spec files still on disk, and files that are
+ * integration test files today (not a shared-cases module an older ledger named).
+ */
+export function keeper(dir = root) {
+  const integration = new Set(integrationFiles(dir));
+  return (path) =>
+    path.startsWith('tests/e2e/')
+      ? existsSync(join(dir, path))
+      : integration.has(path);
 }
 
 export function render(timings) {
@@ -220,7 +233,7 @@ function main(argv) {
     generated: created.sort().at(-1).slice(0, 10),
   };
   const next = buildTimings(runs, {
-    exists: (path) => existsSync(join(root, path)),
+    exists: keeper(),
     source,
   });
   for (const [path, timings] of [
