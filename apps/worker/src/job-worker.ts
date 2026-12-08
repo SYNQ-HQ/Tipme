@@ -60,6 +60,8 @@ import {
   runIssueDetectors,
   lagosDaysBefore,
   purgeAnalytics,
+  advanceReferralStages,
+  purgeExpiredDeviceMarks,
   purgeProfileReports,
   sweepRehearsals,
   rollupAnalytics,
@@ -1193,10 +1195,18 @@ export async function startJobWorker(
               now: () => now,
               log: (entry) => logger.info(entry),
             });
+            // Referral links (spec §10): device marks past 30 days go, then each referral moves
+            // through its stages. No switch read: expired data goes while `referrals` is off.
+            const marksPurged = await purgeExpiredDeviceMarks(database.db, {
+              now,
+            });
+            const referrals = await advanceReferralStages(database.db, { now });
             logger.info({
               event: 'analytics.daily.completed',
               purged,
               reportsPurged,
+              referralMarksPurged: marksPurged.deleted,
+              referrals,
             });
             processed.add(1, { outcome: 'rolled_up' });
             return 'rolled_up';

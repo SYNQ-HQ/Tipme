@@ -162,3 +162,5 @@ export * from './operations/giving-retention.js';
 export * from './operations/giving-collection.js';
 export * from './operations/giving-gifts.js';
 export * from './operations/referrals.js';
+export * from './operations/referral-stages.js';
+export * from './operations/referral-admin.js';

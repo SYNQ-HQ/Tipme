@@ -109,6 +109,8 @@ export interface ReferralSettings {
 /** A person's dashboard. Counts only; names appear only for a BRM, and never amounts or flags. */
 export interface MyReferrals {
   code: string;
+  /** False when staff switched the code off: the link then records nothing. */
+  codeActive: boolean;
   link: string;
   counts: { signedUp: number; pageLive: number; qualified: number };
   /** Present only while the account is a BRM. */

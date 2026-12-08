@@ -560,6 +560,9 @@ export const SERIOUS_ACTIONS = [
   'giving_pro_price.change',
   // Fee waivers (spec 2026-11-23 §6): who pays the tip or withdrawal fee, by kind or per account.
   'fee_waiver.set',
+  // Referral links (spec 2026-12-08 §8): a referral's count and who it is credited to.
+  'referral.exclude',
+  'referral.reassign',
 ] as const;
 export type SeriousAction = (typeof SERIOUS_ACTIONS)[number];
 
@@ -607,6 +610,8 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   'giving.verify': 'Verify a Giving organisation',
   'giving_pro_price.change': 'Change the Giving Pro price',
   'fee_waiver.set': 'Set who pays a fee',
+  'referral.exclude': 'Exclude a referral from the counts',
+  'referral.reassign': 'Change who a referral is credited to',
 };
 
 /** The permission each action needs, and so who can be the second person (spec 6.9). */
@@ -650,4 +655,6 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     'giving.verify': 'giving.manage',
     'giving_pro_price.change': 'pro.price',
     'fee_waiver.set': 'fees.manage',
+    'referral.exclude': 'referrals.manage',
+    'referral.reassign': 'referrals.manage',
   };

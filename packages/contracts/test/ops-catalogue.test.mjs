@@ -96,8 +96,8 @@ test('usernames.manage is a sensitive people permission', () => {
   });
 });
 
-test('the serious actions are the agreed thirty-eight', () => {
-  assert.equal(new Set(SERIOUS_ACTIONS).size, 38);
+test('the serious actions are the agreed forty', () => {
+  assert.equal(new Set(SERIOUS_ACTIONS).size, 40);
   // Fee waivers (spec 2026-11-23 §6) added `fee_waiver.set`; profit guards added `card_costs.change`.
   // TipMe Giving (Task 13): Giving Pro's price is changed as Business Pro's is.
   assert.equal(
@@ -275,4 +275,22 @@ test('fee_waiver.set is a serious action on fees.manage, with its confirm error'
   assert.equal(SERIOUS_ACTION_WORDS['fee_waiver.set'], 'Set who pays a fee');
   assert.equal(OPS_CATALOGUE['fees.manage'].sensitive, true);
   assert.ok(apiErrorCodes.includes('FEE_WAIVER_CONFIRM_REQUIRED'));
+});
+
+// Referral links (spec 2026-12-08 §8): excluding a referral and changing its referrer move commission
+// numbers, so each needs a second person holding the sensitive referrals.manage.
+test('referral.exclude and referral.reassign are serious actions on referrals.manage', () => {
+  for (const name of ['referral.exclude', 'referral.reassign']) {
+    assert.ok(SERIOUS_ACTIONS.includes(name), name);
+    assert.equal(SERIOUS_ACTION_PERMISSIONS[name], 'referrals.manage', name);
+  }
+  assert.equal(
+    SERIOUS_ACTION_WORDS['referral.exclude'],
+    'Exclude a referral from the counts',
+  );
+  assert.equal(
+    SERIOUS_ACTION_WORDS['referral.reassign'],
+    'Change who a referral is credited to',
+  );
+  assert.equal(OPS_CATALOGUE['referrals.manage'].sensitive, true);
 });
