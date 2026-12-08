@@ -13,6 +13,7 @@ import {
   referralPendingSchema,
   referralVisitSchema,
   safeNextPath,
+  usableDeviceSignals,
   signInVerifySchema,
 } from '../dist/index.js';
 
@@ -97,4 +98,34 @@ test('safeNextPath', () => {
     null,
   ])
     assert.equal(safeNextPath(bad), '/', String(bad));
+});
+
+test('usableDeviceSignals: only a set with enough to tell devices apart is usable', () => {
+  const full = {
+    userAgent: 'agent',
+    screen: '1x1',
+    timezone: 'UTC',
+    canvasHash: 'c',
+  };
+  assert.deepEqual(usableDeviceSignals(full), full);
+  for (const hash of ['canvasHash', 'webglHash', 'audioHash']) {
+    const { canvasHash: _drop, ...base } = full;
+    assert.deepEqual(usableDeviceSignals({ ...base, [hash]: 'h' }), {
+      ...base,
+      [hash]: 'h',
+    });
+  }
+  // Nothing, or too little.
+  assert.equal(usableDeviceSignals(undefined), null);
+  assert.equal(usableDeviceSignals(null), null);
+  assert.equal(usableDeviceSignals({}), null);
+  assert.equal(usableDeviceSignals({ userAgent: 'agent' }), null);
+  // Each required field missing or blank, and no hash at all.
+  for (const key of ['userAgent', 'screen', 'timezone', 'canvasHash']) {
+    assert.equal(usableDeviceSignals({ ...full, [key]: undefined }), null, key);
+    assert.equal(usableDeviceSignals({ ...full, [key]: '' }), null, key);
+    assert.equal(usableDeviceSignals({ ...full, [key]: '   ' }), null, key);
+  }
+  const { canvasHash: _no, ...noHash } = full;
+  assert.equal(usableDeviceSignals({ ...noHash, platform: 'p' }), null);
 });

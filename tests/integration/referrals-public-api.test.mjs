@@ -5,10 +5,12 @@ import { after, before, test } from 'node:test';
 import { ensureReferralCode } from '../../packages/database/dist/index.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import {
+  deviceHashOf,
   referralKeys,
   readReferralCookie,
   signReferralCookie,
 } from '../../apps/api/dist/referrals/referral-tokens.js';
+import { REDIS } from '../../apps/api/dist/infra/infra.module.js';
 import {
   AUTH_CODE_SECRET,
   WEB,
@@ -24,7 +26,13 @@ const keys = referralKeys(AUTH_CODE_SECRET);
 const cookieFor = (code, firstSeenMs = Date.now()) =>
   `tipme_ref=${signReferralCookie(keys.cookieKey, { code, firstSeenMs })}`;
 const NAVIGATE = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' };
-const SIGNALS = (n = 1) => ({ userAgent: `agent-${n}`, platform: 'test' });
+const SIGNALS = (n = 1) => ({
+  userAgent: `agent-${n}`,
+  platform: 'test',
+  screen: '1x1',
+  timezone: 'UTC',
+  canvasHash: `canvas-${n}`,
+});
 
 let database;
 let stack;
@@ -361,5 +369,172 @@ test('the cookie is Secure when the web app is on https', async () => {
     assert.match(refCookie(response), /; Secure/);
   } finally {
     await secure.stop();
+  }
+});
+
+// ---- Fix round 1
+
+/** A stack that has finished connecting to Redis, so the limiter really counts. */
+async function readyStack(apiEnv = {}) {
+  const started = await startStack({
+    databaseUrl: database.url,
+    apiEnv: { WEB_ORIGIN: WEB, ...apiEnv },
+  });
+  const deadline = Date.now() + 10_000;
+  while ((await fetch(`${started.api}/health/ready`)).status !== 200) {
+    if (Date.now() > deadline) throw new Error('API never became ready');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  // A fixed one-minute window must not roll over mid-test.
+  const into = Date.now() % 60_000;
+  if (into > 50_000)
+    await new Promise((resolve) => setTimeout(resolve, 60_500 - into));
+  return started;
+}
+
+test('a second link with a first-code cookie and no mark marks the first code, never the second', async () => {
+  await setSwitches(true, true);
+  const first = await newCode();
+  const second = await newCode();
+  const oneDay = Date.now() - 86_400_000;
+  const response = await post(
+    '/v1/referrals/visit',
+    { code: second.code, signals: SIGNALS(41) },
+    cookieFor(first.code, oneDay),
+  );
+  assert.equal(response.status, 200);
+  assert.equal(refCookie(response), undefined);
+  assert.equal(await marksFor(second.id), 0);
+  assert.equal(await marksFor(first.id), 1);
+  const pending = await post('/v1/referrals/pending', {
+    signals: SIGNALS(41),
+  });
+  assert.deepEqual(await pending.json(), { data: { code: first.code } });
+});
+
+test('a cookie for a code that is no longer live gets no mark for either code', async () => {
+  await setSwitches(true, true);
+  const first = await newCode();
+  const second = await newCode();
+  await database.pool.query(
+    'UPDATE referral_codes SET switched_off_at = now() WHERE id = $1',
+    [first.id],
+  );
+  await post(
+    '/v1/referrals/visit',
+    { code: second.code, signals: SIGNALS(42) },
+    cookieFor(first.code),
+  );
+  assert.equal(await marksFor(first.id), 0);
+  assert.equal(await marksFor(second.id), 0);
+});
+
+test('with the switch off the routes stay 404 however many requests come', async () => {
+  const off = await readyStack();
+  try {
+    await setSwitches(false, false);
+    for (let n = 0; n < 130; n++) {
+      const response = await get('/v1/referrals/config', {}, off.api);
+      assert.equal(response.status, 404, `request ${n + 1}`);
+    }
+    for (const path of ['visit', 'pending', 'check']) {
+      const response = await post(
+        `/v1/referrals/${path}`,
+        { code: 'ABCD234' },
+        undefined,
+        off.api,
+      );
+      assert.equal(response.status, 404, path);
+    }
+  } finally {
+    await off.stop();
+  }
+});
+
+test('past its limit the link still redirects, without a cookie, and never answers 429', async () => {
+  const limited = await readyStack();
+  try {
+    await setSwitches(true, false);
+    const link = await newCode();
+    for (let n = 0; n < 125; n++) {
+      const response = await get(
+        `/v1/referrals/r/NOSUCHCODE?next=/pricing`,
+        NAVIGATE,
+        limited.api,
+      );
+      assert.equal(response.status, 302, `request ${n + 1}`);
+    }
+    const response = await get(
+      `/v1/referrals/r/${link.code}?next=/pricing`,
+      NAVIGATE,
+      limited.api,
+    );
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get('location'), `${WEB}/pricing`);
+    assert.equal(refCookie(response), undefined);
+    // The other routes still answer 429 past the limit.
+    const refused = await post(
+      '/v1/referrals/check',
+      { code: link.code },
+      undefined,
+      limited.api,
+    );
+    assert.equal(refused.status, 429);
+  } finally {
+    await limited.stop();
+  }
+});
+
+test('when the mark counter cannot be read no mark is recorded, but visit still answers ok and sets the cookie', async () => {
+  const broken = await readyStack();
+  try {
+    await setSwitches(true, true);
+    const link = await newCode();
+    const redis = broken.app.get(REDIS);
+    redis.multi = () => {
+      throw new Error('redis is down');
+    };
+    const response = await post(
+      '/v1/referrals/visit',
+      { code: link.code, signals: SIGNALS(51) },
+      undefined,
+      broken.api,
+    );
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { data: { ok: true } });
+    assert.ok(refCookie(response), 'cookie still set');
+    assert.equal(await marksFor(link.id), 0);
+  } finally {
+    await broken.stop();
+  }
+});
+
+test('weak signals record no mark, and pending finds nothing for them', async () => {
+  await setSwitches(true, true);
+  const link = await newCode();
+  const weakSets = [
+    {},
+    { userAgent: 'x' },
+    { userAgent: 'x', screen: '1x1', timezone: 'UTC' },
+    { platform: 'p', canvasHash: 'c' },
+  ];
+  for (const signals of weakSets) {
+    const response = await post('/v1/referrals/visit', {
+      code: link.code,
+      signals,
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { data: { ok: true } });
+  }
+  assert.equal(await marksFor(link.id), 0);
+  // Even a mark that exists for a weak set (written before this rule) is never looked up.
+  for (const signals of weakSets) {
+    await database.pool.query(
+      `INSERT INTO referral_device_marks (id, device_hash, code_id, first_seen_at, expires_at)
+       VALUES (gen_random_uuid(), $1, $2, now(), now() + interval '30 days')`,
+      [deviceHashOf(keys.deviceKey, signals), link.id],
+    );
+    const response = await post('/v1/referrals/pending', { signals });
+    assert.deepEqual(await response.json(), { data: { code: null } });
   }
 });

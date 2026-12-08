@@ -148,7 +148,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/referrals/check` | yes | `referrals` | – |
 | GET | `/v1/referrals/config` | n/a (read) | `referrals` | – |
 | POST | `/v1/referrals/pending` | yes | `referrals` | – |
-| GET | `/v1/referrals/r/{code}` | n/a (read) | `referrals` | – |
+| GET | `/v1/referrals/r/{code}` | n/a (read) | – | – |
 | POST | `/v1/referrals/visit` | yes | `referrals` | – |
 | GET | `/v1/studio-images/{profileId}/{imageId}/{version}/{file}` | n/a (read) | – | – |
 | POST | `/v1/tip-intents` | – | `intents` | – |

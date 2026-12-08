@@ -67,6 +67,8 @@ const GIVING_REGISTRATIONS_PER_USER_PER_HOUR = 10;
 // A referral link's device marks per address per day (spec §7): a household or a shop's wifi
 // shares an address, and a script inventing devices to pre-claim a referral stops here.
 const REFERRAL_MARKS_PER_IP_PER_DAY = 20;
+// The public referral routes, per address per minute: a link is clicked from shared wifi and carriers.
+const REFERRAL_ROUTE_LIMIT_PER_MIN = 120;
 // CI's signed changelog calls, per address per minute: a deploy makes two, a merge one.
 const CHANGELOG_INGEST_PER_MIN = 60;
 
@@ -262,7 +264,7 @@ export class RateLimitGuard implements CanActivate {
       plan_fees: { limit: 120, windowMs: 60_000 },
       // The five public referral routes, per address. Generous: a link is clicked from shared
       // wifi and carrier addresses. The counter lives only in Redis; the address is never stored.
-      referrals: { limit: 120, windowMs: 60_000 },
+      referrals: { limit: REFERRAL_ROUTE_LIMIT_PER_MIN, windowMs: 60_000 },
       // Counted by consumeDeviceMark below, never as a route bucket.
       referral_marks: {
         limit: REFERRAL_MARKS_PER_IP_PER_DAY,
@@ -313,13 +315,29 @@ export class RateLimitGuard implements CanActivate {
   /**
    * One device mark from this address today (spec §7): true while under 20, false past it, so the
    * caller skips recording the mark and still answers as normal. Redis only; the address is never
-   * stored. Fails open when Redis errors, as count() does.
+   * stored. Fails CLOSED when Redis errors (false): the mark is skipped, the visit goes on.
    */
   async consumeDeviceMark(ip: string | undefined): Promise<boolean> {
     try {
       return await this.count('referral_marks', rateLimitSubject(ip), {
         limit: REFERRAL_MARKS_PER_IP_PER_DAY,
         windowMs: DAY_MS,
+      });
+    } catch (error) {
+      if (error instanceof RateLimitedException) return false;
+      throw error;
+    }
+  }
+
+  /**
+   * One referral link click from this address this minute: false past the limit, so the link still
+   * redirects but sets no cookie, and never answers 429 (spec §4). Fails open, as count() does.
+   */
+  async consumeReferralLink(ip: string | undefined): Promise<boolean> {
+    try {
+      return await this.count('referrals', rateLimitSubject(ip), {
+        limit: REFERRAL_ROUTE_LIMIT_PER_MIN,
+        windowMs: 60_000,
       });
     } catch (error) {
       if (error instanceof RateLimitedException) return false;
@@ -357,6 +375,8 @@ export class RateLimitGuard implements CanActivate {
       count = Number(incr[1]);
     } catch {
       this.logger.warn({ event: 'rate_limit.unavailable', route });
+      // A device mark is a secondary layer (the cookie still works), so with no count it is skipped.
+      if (route === 'referral_marks') return false;
       if (route === 'bank_resolve')
         throw new CodedHttpException(503, 'PAYOUT_PROVIDER_UNAVAILABLE');
       return true;

@@ -76,6 +76,30 @@ export const deviceSignalsSchema = z
   });
 export type DeviceSignals = z.infer<typeof deviceSignalsSchema>;
 
+const filled = (value: string | undefined): boolean =>
+  typeof value === 'string' && value.trim().length > 0;
+
+/**
+ * The signal set when it can tell devices apart, else null (treated as no signals at all): a
+ * non-empty userAgent, screen and timezone, plus at least one of canvasHash, webglHash or audioHash.
+ * A near-empty set would give many devices one hash, so it is never hashed, stored or looked up.
+ */
+export function usableDeviceSignals(
+  signals: DeviceSignals | null | undefined,
+): DeviceSignals | null {
+  if (!signals) return null;
+  const hasHash =
+    filled(signals.canvasHash) ||
+    filled(signals.webglHash) ||
+    filled(signals.audioHash);
+  return filled(signals.userAgent) &&
+    filled(signals.screen) &&
+    filled(signals.timezone) &&
+    hasHash
+    ? signals
+    : null;
+}
+
 export const referralVisitSchema = z
   .object({
     code: z.string().min(1).max(64),

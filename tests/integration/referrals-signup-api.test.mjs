@@ -32,7 +32,13 @@ const cookieValue = (code, firstSeenMs = Date.now()) =>
     code,
     firstSeenMs,
   });
-const SIGNALS = { userAgent: 'test-agent', platform: 'test', screen: '1x1' };
+const SIGNALS = {
+  userAgent: 'test-agent',
+  platform: 'test',
+  screen: '1x1',
+  timezone: 'UTC',
+  canvasHash: 'canvas-test',
+};
 
 /** A stack with the given switches; `run` gets helpers bound to it. */
 async function withStack(apiEnv, run) {
@@ -214,4 +220,26 @@ test('with device matching on but referrals off, sent signals store no fingerpri
     const data = await signIn(unique(), { deviceSignals: SIGNALS });
     assert.equal(await fingerprintOf(data.userId), null);
   });
+});
+
+test('weak signals ({} or a near-empty set) store no fingerprint and no device hash', async () => {
+  await withStack(
+    { REFERRALS: 'on', REFERRAL_DEVICE_MATCH: 'on' },
+    async ({ signIn }) => {
+      const { link } = await referrer(signIn);
+      for (const weak of [
+        {},
+        { userAgent: 'x' },
+        { platform: 'p', screen: '1x1' },
+      ]) {
+        const data = await signIn(
+          unique(),
+          { deviceSignals: weak },
+          `tipme_ref=${cookieValue(link.code)}`,
+        );
+        assert.equal(await fingerprintOf(data.userId), null);
+        assert.equal((await attributionOf(data.userId)).device_hash, null);
+      }
+    },
+  );
 });

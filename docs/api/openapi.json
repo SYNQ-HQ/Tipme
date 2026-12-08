@@ -26770,9 +26770,9 @@
     },
     "/v1/referrals/r/{code}": {
       "get": {
-        "operationId": "Referrals.link",
+        "operationId": "ReferralLink.link",
         "tags": [
-          "Referrals"
+          "ReferralLink"
         ],
         "parameters": [
           {
@@ -26806,8 +26806,7 @@
             }
           }
         },
-        "x-tipme-access": "public",
-        "x-tipme-rate-limit": "referrals"
+        "x-tipme-access": "public"
       }
     },
     "/v1/referrals/visit": {

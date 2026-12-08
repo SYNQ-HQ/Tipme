@@ -5,7 +5,7 @@ import { FeatureSwitches } from '../switches/feature-switches.service.js';
 /**
  * Referral links are off until staff turn on the `referrals` switch: the config, visit, pending and
  * check routes then answer 404 exactly as an unknown path. The link redirect does not use this
- * guard: it still sends the visitor on, without a cookie. Put it first on each route.
+ * guard: it still sends the visitor on, without a cookie. It is class-level, so it runs before the rate limit.
  */
 @Injectable()
 export class ReferralsEnabledGuard implements CanActivate {
