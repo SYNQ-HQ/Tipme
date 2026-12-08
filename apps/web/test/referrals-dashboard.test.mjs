@@ -155,10 +155,20 @@ test('never an amount or a flag, whatever the answer holds', () => {
     assert.doesNotMatch(markup + words, banned);
 });
 
-test('a switched-off link says so, and its counts still show', () => {
-  const words = text(html({ ...BASE, codeActive: false }));
-  assert.match(words, /switched off/i);
+test('a switched-off link says so plainly, offers no Copy, Share or QR, and its counts still show', () => {
+  const markup = html({ ...BASE, codeActive: false });
+  const words = text(markup);
+  assert.match(words, /Your link is switched off/);
   assert.match(words, /Signed up 3/);
+  assert.doesNotMatch(markup, /<button[^>]*>Copy link<\/button>/);
+  assert.doesNotMatch(markup, /<button[^>]*>Share<\/button>/);
+  assert.doesNotMatch(markup, /data-qr=""/);
+});
+
+test('the Qualified hint names no amount and no count, only the milestone', () => {
+  const words = text(html(BASE));
+  assert.match(words, /Qualified 1 Reached the tipping milestone/);
+  assert.doesNotMatch(words, /first tips|₦|\d+ tips/);
 });
 
 // ---- Share falls back to Copy ------------------------------------------------------------------

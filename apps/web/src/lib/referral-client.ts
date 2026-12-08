@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { DeviceSignals, ReferralConfig } from '@tipme/contracts';
 import { collectDeviceSignals } from './device-signals.ts';
 import {
+  cachedReferralConfig,
   loadReferralConfig,
   referralCallInit,
   type ReferralApi,
@@ -13,14 +14,14 @@ import { apiFetch } from './session-client.ts';
 export const referralApi: ReferralApi = (path, init) =>
   apiFetch(path, referralCallInit(init));
 
-let config: Promise<ReferralConfig | null> | undefined;
 let signals: Promise<DeviceSignals> | undefined;
 
-/** One read of `GET /v1/referrals/config` per page load; null while referrals are off. */
-export function getReferralConfig(): Promise<ReferralConfig | null> {
-  config ??= loadReferralConfig(referralApi);
-  return config;
-}
+/**
+ * `GET /v1/referrals/config`, read once per page load when it answers; null while referrals are
+ * off, and null (asked again next time) when the read failed.
+ */
+export const getReferralConfig: () => Promise<ReferralConfig | null> =
+  cachedReferralConfig(() => loadReferralConfig(referralApi));
 
 /** The device signals, read once per page load and only ever after the config said to. */
 export function getDeviceSignals(): Promise<DeviceSignals> {

@@ -459,20 +459,10 @@ function BrmRow({
           )}
           {/* In the row's actions: opened, its form takes the full width under the buttons. */}
           {manage && !form && row.codeActive && row.codeId && (
-            <ReasonAction
-              open="Switch code off…"
-              field="Why switch this code off?"
-              submit="Switch off"
-              variant="quiet"
-              onSubmit={(reason) =>
-                act(
-                  `${BASE}/codes/${row.codeId}/off`,
-                  { reason },
-                  'off',
-                  `${row.code} is off. Opening it records nothing; referrals already made still count.`,
-                  onOutcome,
-                )
-              }
+            <SwitchCodeOff
+              codeId={row.codeId}
+              code={row.code}
+              onOutcome={onOutcome}
             />
           )}
         </div>
@@ -548,6 +538,35 @@ function BrmRow({
 
 /* One referrer's referrals */
 
+/** Stops a code recording new referrals (any referrer's, not only a BRM's); one person's call. */
+function SwitchCodeOff({
+  codeId,
+  code,
+  onOutcome,
+}: {
+  codeId: string;
+  code: string;
+  onOutcome: Outcome;
+}) {
+  return (
+    <ReasonAction
+      open="Switch code off…"
+      field="Why switch this code off?"
+      submit="Switch off"
+      variant="quiet"
+      onSubmit={(reason) =>
+        act(
+          `${BASE}/codes/${codeId}/off`,
+          { reason },
+          'off',
+          `${code} is off. Opening it records nothing; referrals already made still count.`,
+          onOutcome,
+        )
+      }
+    />
+  );
+}
+
 function ReferrerCard({
   manage,
   referrer,
@@ -594,6 +613,14 @@ function ReferrerCard({
       onPick({ id: account, label: `account …${account.slice(-6)}` });
   };
   const shown = referrer && read?.id === referrer.id ? read : null;
+  // The live codes their referrals came through, once each: staff can switch any of them off.
+  const liveCodes = [
+    ...new Map(
+      (shown?.rows ?? [])
+        .filter((row) => row.referrerCodeActive)
+        .map((row) => [row.referrerCodeId, row.referrerCode] as const),
+    ),
+  ];
   const done: Outcome = (state) => {
     setOutcome(state);
     onChanged();
@@ -626,6 +653,20 @@ function ReferrerCard({
           {shown.error}
         </Slip>
       )}
+      {manage &&
+        liveCodes.map(([codeId, code]) => (
+          <div
+            key={codeId}
+            role="group"
+            aria-label={`Code ${code}`}
+            className="ops-actions"
+          >
+            <span>
+              Code <span className="ops-mono">{code}</span>
+            </span>
+            <SwitchCodeOff codeId={codeId} code={code} onOutcome={done} />
+          </div>
+        ))}
       {referrer && shown?.rows?.length === 0 && (
         <EmptyWell title={`No referrals by ${referrer.label}`} headingLevel={3}>
           <p>Everyone who signs up through their link appears here.</p>
@@ -941,6 +982,13 @@ function Flags({
                             />
                           ))}
                           <Exclude row={row} onOutcome={done} />
+                          {row.referrerCodeActive && (
+                            <SwitchCodeOff
+                              codeId={row.referrerCodeId}
+                              code={row.referrerCode}
+                              onOutcome={done}
+                            />
+                          )}
                         </div>
                       ) : (
                         '—'

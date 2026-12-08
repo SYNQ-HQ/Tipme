@@ -16,7 +16,7 @@ import {
 export type ReferralApi = (
   path: string,
   init?: { method?: string; body?: unknown; timeoutMs?: number },
-) => Promise<{ ok: true; data: unknown } | { ok: false }>;
+) => Promise<{ ok: true; data: unknown } | { ok: false; status?: number }>;
 
 /** Each referral call gives up after this long: a slow referrals route must not slow sign-in or a link. */
 export const REFERRAL_CALL_TIMEOUT_MS = 1500;
@@ -44,18 +44,48 @@ const record = (value: unknown): Record<string, unknown> | null =>
     ? (value as Record<string, unknown>)
     : null;
 
-/** Whether referrals are on (and device matching); null when they are off, or the answer is unclear. */
+/**
+ * The config read: on (with device matching or not), off (a real 404: the `referrals` switch is
+ * off), or failed (no answer in time, a network error, a refusal or a bad answer). Only off is
+ * a definite "no": a failed read must not be taken for it.
+ */
+export type ReferralConfigAnswer =
+  | { state: 'on'; config: ReferralConfig }
+  | { state: 'off' }
+  | { state: 'failed' };
+
 export async function loadReferralConfig(
   api: ReferralApi,
-): Promise<ReferralConfig | null> {
+): Promise<ReferralConfigAnswer> {
   try {
     const answer = await api(CONFIG);
-    if (!answer.ok) return null;
+    if (!answer.ok)
+      return answer.status === 404 ? { state: 'off' } : { state: 'failed' };
     const data = record(answer.data);
-    return data ? { deviceMatch: data['deviceMatch'] === true } : null;
+    return data
+      ? { state: 'on', config: { deviceMatch: data['deviceMatch'] === true } }
+      : { state: 'failed' };
   } catch {
-    return null;
+    return { state: 'failed' };
   }
+}
+
+/**
+ * One config read per page load, kept only when it is definite (on, or off). A failed read gives
+ * null this time and is asked again by the next caller, so one slow answer does not hide the
+ * Referrals link or the sign-up field until a reload.
+ */
+export function cachedReferralConfig(
+  load: () => Promise<ReferralConfigAnswer>,
+): () => Promise<ReferralConfig | null> {
+  let kept: Promise<ReferralConfig | null> | undefined;
+  return () => {
+    kept ??= load().then((answer) => {
+      if (answer.state === 'failed') kept = undefined;
+      return answer.state === 'on' ? answer.config : null;
+    });
+    return kept;
+  };
 }
 
 /** The code waiting for this visitor (cookie, else device mark); null when none, or on any error. */
@@ -128,14 +158,31 @@ export async function referralVerifyFields({
 }
 
 /**
- * The /r/<code> page's work: read the switches; with referrals off just go on; otherwise tell the
- * server about the visit (signals only with device matching on), then go on. It always goes on,
- * whatever the answers, and every code gets the same treatment, so the page cannot be used to find
- * which codes exist. `next` is cleaned by the one shared function.
+ * The API's own link for a code: it sets the cookie as a real page load (only when there is no
+ * valid one) and always redirects to `next` on the web. The /r page's no-script fallback and its
+ * way out when the visit could not be confirmed.
+ */
+export function referralLinkThrough(
+  apiOrigin: string,
+  code: string,
+  next: string | null | undefined,
+): string {
+  return `${apiOrigin}/v1/referrals/r/${encodeURIComponent(code)}?next=${encodeURIComponent(safeNextPath(next))}`;
+}
+
+/**
+ * The /r/<code> page's work: read the switches; with referrals off (a real 404) just go on;
+ * otherwise tell the server about the visit (signals only with device matching on). Only a
+ * definite answer (the visit answered ok, or referrals are off) goes straight to `next`. When the
+ * config read failed, or the visit has not answered ok by the deadline (a slow first connection),
+ * the page goes on through the API's link (`through`) instead, which sets the cookie itself, so a
+ * slow network does not lose the referral. Every code gets the same treatment and the same body,
+ * and `next` is cleaned by the one shared function.
  */
 export async function runReferralVisit({
   code,
   next,
+  through,
   api,
   collect,
   replace,
@@ -143,23 +190,30 @@ export async function runReferralVisit({
 }: {
   code: string;
   next: string | null | undefined;
+  /** The API link for this code and `next` (`referralLinkThrough`). */
+  through: string;
   api: ReferralApi;
   collect: CollectSignals;
   replace: (to: string) => void;
   deadlineMs?: number;
 }): Promise<void> {
+  let definite = false;
   const work = (async () => {
     try {
       const config = await loadReferralConfig(api);
-      if (config) {
-        const signals = config.deviceMatch ? await collect() : undefined;
-        await api(VISIT, {
-          method: 'POST',
-          body: signals ? { code, signals } : { code },
-        });
+      if (config.state === 'off') {
+        definite = true;
+        return;
       }
+      if (config.state === 'failed') return;
+      const signals = config.config.deviceMatch ? await collect() : undefined;
+      const answer = await api(VISIT, {
+        method: 'POST',
+        body: signals ? { code, signals } : { code },
+      });
+      definite = answer.ok;
     } catch {
-      // A visit that fails still lands on the page it was for.
+      // A visit that fails still lands on the page it was for, through the API link.
     }
   })();
   // The page is on screen for well under a second: a slow answer is cut off at the deadline.
@@ -169,7 +223,8 @@ export async function runReferralVisit({
   });
   await Promise.race([work, deadline]);
   clearTimeout(timer);
-  replace(safeNextPath(next));
+  // Decided now: an answer that comes after the deadline changes nothing.
+  replace(definite ? safeNextPath(next) : through);
 }
 
 /** The field's kept state, as the pure steps below read it (see `ReferralFieldState`). */

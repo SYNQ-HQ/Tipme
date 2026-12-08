@@ -30,7 +30,7 @@ const nameOf = (person: Person) =>
 
 /**
  * Dashboard → Referrals (spec 2026-12-08-referral-links-design §8): the link with Copy, Share and
- * its QR code, and three counts. A BRM also sees who they brought in: name, kind and the date of
+ * its QR code (none of them while staff have switched the link off), and three counts. A BRM also sees who they brought in: name, kind and the date of
  * each stage. Only the fields named here are drawn, so an amount or a flag never reaches the page
  * whatever an answer holds. No imports beyond the design system, so it can be rendered in tests.
  */
@@ -69,19 +69,28 @@ export function ReferralsPanel({
         <div className="referrals__link">
           <h2>Your link</h2>
           <p className="referrals__url">{data.link}</p>
-          <div className="referrals__actions">
-            <Button variant="secondary" onClick={onCopy}>
-              Copy link
-            </Button>
-            <Button variant="secondary" onClick={onShare}>
-              Share
-            </Button>
-          </div>
-          <p role="status" className="tm-hint referrals__status">
-            {status}
-          </p>
+          {/* A switched-off link records nothing, so there is nothing to copy, share or scan. */}
+          {data.codeActive ? (
+            <>
+              <div className="referrals__actions">
+                <Button variant="secondary" onClick={onCopy}>
+                  Copy link
+                </Button>
+                <Button variant="secondary" onClick={onShare}>
+                  Share
+                </Button>
+              </div>
+              <p role="status" className="tm-hint referrals__status">
+                {status}
+              </p>
+            </>
+          ) : (
+            <p className="tm-hint">
+              Switched off, so there’s nothing to copy or share.
+            </p>
+          )}
         </div>
-        {qr}
+        {data.codeActive && qr}
       </Card>
       <section aria-labelledby="referrals-counts" className="referrals__counts">
         <h2 id="referrals-counts">Your referrals</h2>
@@ -99,7 +108,7 @@ export function ReferralsPanel({
           <div>
             <dt>Qualified</dt>
             <dd>{counts.qualified}</dd>
-            <dd className="tm-hint">Received their first tips</dd>
+            <dd className="tm-hint">Reached the tipping milestone</dd>
           </div>
         </dl>
       </section>

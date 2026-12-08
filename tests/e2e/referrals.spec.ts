@@ -151,16 +151,40 @@ test('the link page shows only the TipMe logo, and nothing that says whether the
   await expect(page.locator('.site-footer')).toBeHidden();
 });
 
+/** The calls the /r page makes from the browser (not the API's own link, which is a page load). */
+const referralCalls = (url: URL) =>
+  /\/v1\/referrals\/(config|visit|pending|check)$/.test(url.pathname);
+
 test('a link whose referral answers never come still moves on within a few seconds', async ({
   page,
 }) => {
-  await page.route('**/v1/referrals/**', () => {
+  await page.route(referralCalls, () => {
     // Never answered: the API connects and then says nothing.
   });
   const started = Date.now();
   await page.goto('/r/NOSUCHCODE?next=/pro');
   await page.waitForURL(`${WEB_ORIGIN}/pro`, { timeout: 6000 });
   expect(Date.now() - started).toBeLessThan(6000);
+});
+
+test('a link whose visit answers after the deadline still plants the cookie, through the API link', async ({
+  browser,
+  page,
+}, testInfo) => {
+  const owner = await referrer(browser, testInfo);
+  // A slow first connection: the visit is held past the page's deadline and never reaches the
+  // API, so only the page's way out (the API's own link) can set the cookie.
+  await page.route('**/v1/referrals/visit', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 4000));
+    await route.abort().catch(() => {});
+  });
+  await page.goto(`/r/${owner.code}?next=/pro`);
+  await page.waitForURL(`${WEB_ORIGIN}/pro`, { timeout: 10_000 });
+  const cookies = await page.context().cookies(API_ORIGIN);
+  expect(cookies.some((cookie) => cookie.name === 'tipme_ref')).toBe(true);
+
+  await openSignUp(page);
+  await expect(page.getByLabel('Referral code')).toHaveValue(owner.code);
 });
 
 test('sign-in is not held up by referral answers that never come', async ({
@@ -698,6 +722,20 @@ test('staff with referrals.manage make a BRM, open their referrals, clear a flag
   const download = page.waitForEvent('download');
   await row.getByRole('button', { name: 'Download CSV' }).click();
   expect((await download).suggestedFilename()).toBe('tipme-brm-referrals.csv');
+
+  // Any referrer's code, not only a BRM's, can be switched off from their referrals.
+  const code = main.getByRole('group', { name: `Code ${brm.code}` });
+  await code.getByRole('button', { name: 'Switch code off…' }).click();
+  await code
+    .getByLabel('Why switch this code off?')
+    .fill('Many sign-ups from one phone this week');
+  await code.getByRole('button', { name: 'Switch off' }).click();
+  await expect(
+    main.getByTestId('action-outcome').filter({ hasText: 'is off' }),
+  ).toContainText(brm.code);
+  // Read again: the code is off, so nothing offers to switch it off.
+  await expect(code).toHaveCount(0);
+  await expect(row).toContainText('Code off');
 });
 
 test('with the feature off the dashboard has no Referrals link, and the page says it is not on', async ({

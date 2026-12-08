@@ -3,10 +3,12 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import {
+  cachedReferralConfig,
   checkReferralCode,
   loadPendingCode,
   loadReferralConfig,
   referralCallInit,
+  referralLinkThrough,
   settleCheck,
   settlePending,
   referralVerifyFields,
@@ -99,32 +101,58 @@ test('a code we could not find is said once, as an alert, and does not disable t
 
 // ---- the calls -------------------------------------------------------------------------------
 
-test('config: on gives deviceMatch; a 404, an error or a bad answer is off (null)', async () => {
+test('config: on gives deviceMatch; only a 404 is off; an error or a bad answer is failed', async () => {
   assert.deepEqual(
     await loadReferralConfig(
       recorder({ '/v1/referrals/config': ok({ deviceMatch: true }) }).api,
     ),
-    { deviceMatch: true },
+    { state: 'on', config: { deviceMatch: true } },
   );
   assert.deepEqual(
     await loadReferralConfig(
       recorder({ '/v1/referrals/config': ok({ deviceMatch: false }) }).api,
     ),
-    { deviceMatch: false },
+    { state: 'on', config: { deviceMatch: false } },
   );
-  assert.equal(await loadReferralConfig(recorder({}).api), null);
-  assert.equal(
-    await loadReferralConfig(
-      recorder({ '/v1/referrals/config': fail(0, 'NETWORK') }).api,
-    ),
-    null,
+  assert.deepEqual(await loadReferralConfig(recorder({}).api), {
+    state: 'off',
+  });
+  for (const answer of [fail(0, 'NETWORK'), fail(429), fail(503), ok(null)])
+    assert.deepEqual(
+      await loadReferralConfig(
+        recorder({ '/v1/referrals/config': answer }).api,
+      ),
+      { state: 'failed' },
+      JSON.stringify(answer),
+    );
+  assert.deepEqual(
+    await loadReferralConfig(async () => {
+      throw new Error('boom');
+    }),
+    { state: 'failed' },
   );
-  assert.equal(
-    await loadReferralConfig(
-      recorder({ '/v1/referrals/config': ok(null) }).api,
-    ),
-    null,
-  );
+});
+
+test('the config is kept for the page only when it is a definite answer; a failed read is asked again', async () => {
+  const answers = [
+    { state: 'failed' },
+    { state: 'on', config: { deviceMatch: false } },
+  ];
+  let reads = 0;
+  const get = cachedReferralConfig(async () => answers[reads++]);
+  assert.equal(await get(), null);
+  assert.deepEqual(await get(), { deviceMatch: false });
+  assert.deepEqual(await get(), { deviceMatch: false });
+  assert.equal(reads, 2);
+
+  let offReads = 0;
+  const off = cachedReferralConfig(async () => {
+    offReads += 1;
+    return { state: 'off' };
+  });
+  assert.equal(await off(), null);
+  assert.equal(await off(), null);
+  assert.equal(offReads, 1);
 });
 
 test('pending: posts to /pending, with signals in the body only when device matching is on', async () => {
@@ -235,12 +263,27 @@ test('verify fields: typed code only, signals only with device matching, nothing
 
 // ---- the /r page -----------------------------------------------------------------------------
 
-test('/r with the feature off just goes on: no visit, no signals', async () => {
+const THROUGH =
+  'https://api.example/v1/referrals/r/K7M3PQ2?next=%2Fpro';
+
+test('the API link is the same one the no-script fallback uses, with next cleaned', () => {
+  assert.equal(
+    referralLinkThrough('https://api.example', 'K7M3PQ2', '/pro'),
+    THROUGH,
+  );
+  assert.equal(
+    referralLinkThrough('https://api.example', 'a b/c', '//evil.example'),
+    'https://api.example/v1/referrals/r/a%20b%2Fc?next=%2F',
+  );
+});
+
+test('/r with the feature off (a real 404) just goes on: no visit, no signals', async () => {
   const { api, calls } = recorder({});
   const went = [];
   await runReferralVisit({
     code: 'K7M3PQ2',
     next: '/pro',
+    through: THROUGH,
     api,
     collect,
     replace: (to) => went.push(to),
@@ -252,7 +295,7 @@ test('/r with the feature off just goes on: no visit, no signals', async () => {
   );
 });
 
-test('/r posts the visit (signals only with device matching), then redirects', async () => {
+test('/r posts the visit (signals only with device matching), then goes on once it answered ok', async () => {
   for (const [deviceMatch, expected] of [
     [true, { code: 'K7M3PQ2', signals: SIGNALS }],
     [false, { code: 'K7M3PQ2' }],
@@ -265,6 +308,7 @@ test('/r posts the visit (signals only with device matching), then redirects', a
     await runReferralVisit({
       code: 'K7M3PQ2',
       next: '/pro',
+      through: THROUGH,
       api,
       collect,
       replace: (to) => went.push(to),
@@ -278,31 +322,55 @@ test('/r posts the visit (signals only with device matching), then redirects', a
   }
 });
 
-test('/r redirects even when the visit fails, and the answer never depends on the code', async () => {
-  const { api } = recorder({
-    '/v1/referrals/config': ok({ deviceMatch: false }),
-    '/v1/referrals/visit': fail(0, 'NETWORK'),
-  });
+test('/r goes through the API link when the config read failed, so the cookie is still set', async () => {
+  for (const answer of [fail(0, 'NETWORK'), fail(429), fail(503), ok(null)]) {
+    const { api, calls } = recorder({ '/v1/referrals/config': answer });
+    const went = [];
+    await runReferralVisit({
+      code: 'K7M3PQ2',
+      next: '/pro',
+      through: THROUGH,
+      api,
+      collect,
+      replace: (to) => went.push(to),
+    });
+    assert.deepEqual(went, [THROUGH], JSON.stringify(answer));
+    assert.deepEqual(
+      calls.map((call) => call.path),
+      ['/v1/referrals/config'],
+    );
+  }
+});
+
+test('/r goes through the API link when the visit did not answer ok, whatever the code', async () => {
+  for (const visit of [fail(0, 'NETWORK'), fail(429), fail(400)]) {
+    const { api } = recorder({
+      '/v1/referrals/config': ok({ deviceMatch: false }),
+      '/v1/referrals/visit': visit,
+    });
+    const went = [];
+    await runReferralVisit({
+      code: 'whatever',
+      next: null,
+      through: THROUGH,
+      api,
+      collect,
+      replace: (to) => went.push(to),
+    });
+    assert.deepEqual(went, [THROUGH], JSON.stringify(visit));
+  }
   const went = [];
-  await runReferralVisit({
-    code: 'whatever',
-    next: null,
-    api,
-    collect,
-    replace: (to) => went.push(to),
-  });
-  assert.deepEqual(went, ['/']);
-  const throwing = async () => {
-    throw new Error('boom');
-  };
   await runReferralVisit({
     code: 'x',
     next: '/a',
-    api: throwing,
+    through: THROUGH,
+    api: async () => {
+      throw new Error('boom');
+    },
     collect,
     replace: (to) => went.push(to),
   });
-  assert.deepEqual(went, ['/', '/a']);
+  assert.deepEqual(went, [THROUGH]);
 });
 
 test('/r never leaves the site: a bad next lands on /', async () => {
@@ -321,6 +389,7 @@ test('/r never leaves the site: a bad next lands on /', async () => {
     await runReferralVisit({
       code: 'K7M3PQ2',
       next,
+      through: THROUGH,
       api,
       collect,
       replace: (to) => went.push(to),
@@ -339,20 +408,44 @@ test('every referral call carries a short time limit, whatever else it sends', (
   });
 });
 
-test('a /r visit whose calls never answer still moves on at its deadline', async () => {
+test('a /r visit whose calls never answer goes through the API link at its deadline', async () => {
   const hang = () => new Promise(() => {});
   const went = [];
   const started = Date.now();
   await runReferralVisit({
     code: 'ABC',
     next: '/pro',
+    through: THROUGH,
     api: hang,
     collect: async () => ({}),
     replace: (to) => went.push(to),
     deadlineMs: 50,
   });
-  assert.deepEqual(went, ['/pro']);
+  assert.deepEqual(went, [THROUGH]);
   assert.ok(Date.now() - started < 1000);
+});
+
+test('a visit still on its way at the deadline goes through the API link, even if it answers ok later', async () => {
+  let answerVisit;
+  const api = async (path) =>
+    path === '/v1/referrals/config'
+      ? ok({ deviceMatch: false })
+      : new Promise((resolve) => {
+          answerVisit = () => resolve(ok({ ok: true }));
+        });
+  const went = [];
+  await runReferralVisit({
+    code: 'ABC',
+    next: '/pro',
+    through: THROUGH,
+    api,
+    collect,
+    replace: (to) => went.push(to),
+    deadlineMs: 30,
+  });
+  answerVisit();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(went, [THROUGH]);
 });
 
 test('a visit that answers in time moves on once, not again at the deadline', async () => {
@@ -360,13 +453,14 @@ test('a visit that answers in time moves on once, not again at the deadline', as
   await runReferralVisit({
     code: 'ABC',
     next: '/pro',
+    through: THROUGH,
     api: async () => ({ ok: false }),
     collect: async () => ({}),
     replace: (to) => went.push(to),
     deadlineMs: 30,
   });
   await new Promise((resolve) => setTimeout(resolve, 80));
-  assert.deepEqual(went, ['/pro']);
+  assert.deepEqual(went, [THROUGH]);
 });
 
 test('a pending-code answer never wipes what was typed while it was on its way', () => {

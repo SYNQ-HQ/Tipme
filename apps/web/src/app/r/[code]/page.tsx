@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense, type ReactNode } from 'react';
 import { safeNextPath } from '@tipme/contracts';
+import { referralLinkThrough } from '@/lib/referral-flow';
 import { ReferralVisit } from './referral-visit';
 
 export const metadata: Metadata = {
@@ -15,9 +16,10 @@ const API_ORIGIN =
 
 /**
  * A referral link (spec 2026-12-08-referral-links-design §5). Not a bare redirect: the page runs
- * the device script, tells the server, then moves on. Only the TipMe logo (the header's, the menu and footer stepping aside) is shown, and it is
- * identical for every code, so it never reveals whether one exists. Without JavaScript a meta
- * refresh sends the browser through the API's own link, which sets the cookie and redirects.
+ * the device script, tells the server, then moves on. Only the TipMe logo (the header's, the menu
+ * and footer stepping aside) is shown, and the page is the same for every code. Without
+ * JavaScript a meta refresh sends the browser through the API's own link, which sets the cookie
+ * and redirects; with it, the page uses that same link when the visit could not be confirmed.
  */
 type Params = Promise<{ code: string }>;
 type Query = Promise<{ next?: string | string[] }>;
@@ -36,7 +38,7 @@ function Stage({ children }: { children?: ReactNode }) {
 async function LinkBody({ params, query }: { params: Params; query: Query }) {
   const [{ code }, { next: asked }] = await Promise.all([params, query]);
   const next = safeNextPath(typeof asked === 'string' ? asked : null);
-  const through = `${API_ORIGIN}/v1/referrals/r/${encodeURIComponent(code)}?next=${encodeURIComponent(next)}`;
+  const through = referralLinkThrough(API_ORIGIN, code, next);
   return (
     <Stage>
       <noscript>
@@ -45,7 +47,7 @@ async function LinkBody({ params, query }: { params: Params; query: Query }) {
           Continue to TipMe
         </a>
       </noscript>
-      <ReferralVisit code={code} next={next} />
+      <ReferralVisit code={code} next={next} through={through} />
     </Stage>
   );
 }
