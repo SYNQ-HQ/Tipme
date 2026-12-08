@@ -32,6 +32,13 @@ try {
 const args = process.argv.slice(2).filter((arg) => arg !== '--');
 const onlyAlone = args.includes('--alone');
 const others = args.filter((arg) => arg !== '--alone');
+// NEGATIVE PROOF (b), never merged: on GitHub Actions a sharded run gets --reporter=dot, which
+// replaces the config's reporters, so the shard reporter never runs. Local checks are unchanged.
+if (
+  process.env.GITHUB_ACTIONS === 'true' &&
+  others.some((arg) => arg.startsWith('--shard'))
+)
+  others.push('--reporter=dot');
 const sharded = others.some((arg) => arg.startsWith('--shard'));
 
 /** The value of `--name=value` or `--name value`. */
