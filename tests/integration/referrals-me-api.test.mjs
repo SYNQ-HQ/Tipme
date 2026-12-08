@@ -247,3 +247,29 @@ test('the route is read only: a POST is not a route', async () => {
   });
   assert.equal(response.status, 404);
 });
+
+test('while referrals is off the route answers 404 however many requests come, never 429', async () => {
+  const off = await startStack({
+    databaseUrl: database.url,
+    apiEnv: { WEB_ORIGIN: WEB, RATE_LIMIT_AUTH_PER_HOUR: '1000' },
+  });
+  const deadline = Date.now() + 10_000;
+  while ((await fetch(`${off.api}/health/ready`)).status !== 200) {
+    if (Date.now() > deadline) throw new Error('API never became ready');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  // A fixed one-minute window must not roll over mid-test.
+  const into = Date.now() % 60_000;
+  if (into > 50_000)
+    await new Promise((resolve) => setTimeout(resolve, 60_500 - into));
+  await setSwitch(database.pool, 'referrals', false);
+  try {
+    for (let n = 0; n < 130; n++) {
+      const response = await fetch(`${off.api}/v1/referrals/me`);
+      assert.equal(response.status, 404, `request ${n + 1}`);
+    }
+  } finally {
+    await setSwitch(database.pool, 'referrals', true);
+    await off.stop();
+  }
+});

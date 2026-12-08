@@ -18,6 +18,8 @@ import { ReferralsEnabledGuard } from './referrals-enabled.guard.js';
  * referrals. Answers 404 while `referrals` is off.
  */
 @Controller('v1/referrals')
+// Class-level, as on ReferralsController: with `referrals` off it answers 404 before the rate limit.
+@UseGuards(ReferralsEnabledGuard)
 export class MyReferralsController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
@@ -25,7 +27,7 @@ export class MyReferralsController {
   ) {}
 
   @Get('me')
-  @UseGuards(ReferralsEnabledGuard, SessionGuard)
+  @UseGuards(SessionGuard)
   @RateLimit('referrals')
   @Header('Cache-Control', 'private, no-store')
   async mine(

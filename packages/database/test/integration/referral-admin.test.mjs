@@ -13,6 +13,7 @@ import {
   opsOpenFlags,
   opsReferralRows,
   reassignReferral,
+  referralLabel,
   setCustomCode,
   setReferralSettings,
   switchCodeOff,
@@ -1201,4 +1202,52 @@ test('opsOpenFlags: excluded referrals are left out, the oldest open flag comes 
   // Clamped to between 1 and 500: nonsense limits still give a short list, never all of it or none.
   assert.equal((await opsOpenFlags(db, { limit: 0 })).length, 1);
   assert.equal((await opsOpenFlags(db, { limit: -5 })).length, 1);
+});
+
+test('the approval text puts @ before a handle only, never before a business name', async (t) => {
+  const { w, db } = await setup(t);
+  const referrer = await w.user();
+  const person = await w.user();
+  await w.profile(person, { handle: 'ada_label' });
+  const biz = await w.user();
+  await w.business(biz, { name: 'Chilli House' });
+  const nobody = await w.user();
+  const code = await w.code(referrer, 'LABEL23');
+  const ofPerson = await w.referral(referrer, person, { codeId: code });
+  const ofBiz = await w.referral(referrer, biz, { codeId: code });
+  const ofNobody = await w.referral(referrer, nobody, { codeId: code });
+  assert.equal(
+    await referralLabel(db, ofPerson),
+    '@ada_label (referred with code LABEL23)',
+  );
+  assert.equal(
+    await referralLabel(db, ofBiz),
+    'Chilli House (referred with code LABEL23)',
+  );
+  assert.equal(
+    await referralLabel(db, ofNobody),
+    'an account with no page yet (referred with code LABEL23)',
+  );
+});
+
+test('staff rows carry the code the referral came through and whether it is live', async (t) => {
+  const { w, db, staff } = await setup(t);
+  const referrer = await w.user();
+  const code = await w.code(referrer, 'ROWCODE');
+  const referred = await w.user();
+  const id = await w.referral(referrer, referred, { codeId: code });
+  await w.query(
+    `INSERT INTO referral_flags (id, attribution_id, kind) VALUES ($1, $2, 'burst')`,
+    [crypto.randomUUID(), id],
+  );
+  const [row] = await opsReferralRows(db, { referrerUserId: referrer });
+  assert.equal(row.referrerCodeId, code);
+  assert.equal(row.referrerCodeActive, true);
+  const [queued] = (await opsOpenFlags(db, { limit: 10 })).filter(
+    (r) => r.id === id,
+  );
+  assert.equal(queued.referrerCodeId, code);
+  await switchCodeOff(db, { codeId: code, reason: REASON, actorId: staff });
+  const [after] = await opsReferralRows(db, { referrerUserId: referrer });
+  assert.equal(after.referrerCodeActive, false);
 });

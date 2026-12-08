@@ -26,7 +26,8 @@ test('constants', () => {
     ['signed_up', 'page_live', 'qualified'],
   );
   assert.deepEqual([...REFERRAL_BASES], ['cookie', 'device', 'typed']);
-  assert.equal(REFERRAL_FLAG_KINDS.length, 7);
+  assert.equal(REFERRAL_FLAG_KINDS.length, 8);
+  assert.ok(REFERRAL_FLAG_KINDS.includes('joined_business'));
 });
 
 test('normaliseReferralCode', () => {
@@ -69,7 +70,7 @@ test('request schemas', () => {
   assert.equal(referralCheckSchema.safeParse({}).success, false);
 });
 
-test('signInVerifySchema accepts a referral code and device signals', () => {
+test('signInVerifySchema accepts a referral code, and device signals of any shape', () => {
   const base = { email: 'a@b.co', code: '123456', deviceLabel: 'Mac' };
   assert.ok(
     signInVerifySchema.safeParse({ ...base, referralCode: 'AB2CD3E' }).success,
@@ -78,9 +79,15 @@ test('signInVerifySchema accepts a referral code and device signals', () => {
     signInVerifySchema.safeParse({ ...base, deviceSignals: { platform: 'p' } })
       .success,
   );
+  // A set the API can't use is checked there (deviceSignalsSchema) and dropped: it must never
+  // refuse the sign-in itself.
+  for (const odd of [{ nope: 1 }, 'text', 42, { userAgent: 'x'.repeat(600) }])
+    assert.ok(
+      signInVerifySchema.safeParse({ ...base, deviceSignals: odd }).success,
+      JSON.stringify(odd),
+    );
   assert.equal(
-    signInVerifySchema.safeParse({ ...base, deviceSignals: { nope: 1 } })
-      .success,
+    signInVerifySchema.safeParse({ ...base, somethingElse: 1 }).success,
     false,
   );
 });

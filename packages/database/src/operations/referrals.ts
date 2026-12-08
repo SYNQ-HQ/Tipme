@@ -102,6 +102,9 @@ export async function findLiveCode(
  * Remembers that this device saw this code. First code wins for 30 days: with the signed cookie
  * (same browser) a live mark for another code is kept as it is; without it the second code is
  * marked too, so the device then names two codes and matches neither (look-alike phones).
+ * `firstSeenAt` is when the browser's cookie first saw the code (a mark for the cookie's code
+ * written on a later visit): the mark then ends 30 days from then, like the cookie, and none is
+ * written once that has passed. Without it the window starts now.
  */
 export function recordDeviceMark(
   db: Database,
@@ -109,10 +112,18 @@ export function recordDeviceMark(
     deviceHash: string;
     codeId: string;
     hadValidCookie: boolean;
+    firstSeenAt?: Date;
     now: Date;
   },
-): Promise<'recorded' | 'kept'> {
+): Promise<'recorded' | 'kept' | 'expired'> {
   const { deviceHash, codeId, hadValidCookie, now } = input;
+  // Never later than now: a cookie may be read up to a few minutes in the future (clock skew).
+  const firstSeenAt =
+    input.firstSeenAt && input.firstSeenAt < now ? input.firstSeenAt : now;
+  const expiresAt = new Date(
+    firstSeenAt.getTime() + REFERRAL_WINDOW_DAYS * DAY_MS,
+  );
+  if (expiresAt <= now) return Promise.resolve('expired');
   return guarded(() =>
     db.transaction(async (tx) => {
       // One writer per device hash, so two visits at once cannot both decide to insert.
@@ -137,8 +148,8 @@ export function recordDeviceMark(
         id: newId(),
         deviceHash,
         codeId,
-        firstSeenAt: now,
-        expiresAt: new Date(now.getTime() + REFERRAL_WINDOW_DAYS * DAY_MS),
+        firstSeenAt,
+        expiresAt,
       });
       return 'recorded';
     }),

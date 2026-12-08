@@ -47,9 +47,12 @@ import {
 
 /**
  * Referral links (spec 2026-12-08-referral-links-design §4, §5): the public routes the web's
- * `/r/<code>` page and sign-up form use. Never logs or stores a code, hash, cookie, signal or
- * address; the only per-address state is the rate-limit counter in Redis. With the `referrals`
- * switch off, the guard answers 404 first, before the rate limit, exactly as an unknown path.
+ * `/r/<code>` page and sign-up form use. This controller never logs a code, hash, cookie, signal or
+ * address, and stores an address only as the rate-limit counter key in Redis (it expires within a
+ * day). Request traces are system-wide: the link `/v1/referrals/r/<code>` makes none (see
+ * packages/observability), and the privacy register says what other traces may hold. With the
+ * `referrals` switch off, the guard answers 404 first, before the rate limit, exactly as an
+ * unknown path.
  */
 @Controller('v1/referrals')
 @UseGuards(ReferralsEnabledGuard)
@@ -85,7 +88,7 @@ export class ReferralsController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<ApiDataResponse<{ ok: true }>> {
-    // The same answer for every code, so this cannot be used to find which codes exist.
+    // The same body for every code (only `check` says whether a code is live).
     const live = await findLiveCode(this.database.db, body.code);
     if (!live) return { data: { ok: true } };
     const existing = this.cookies.valid(request);
@@ -106,6 +109,8 @@ export class ReferralsController {
           deviceHash: deviceHashOf(this.keys.deviceKey, signals),
           codeId: marked.id,
           hadValidCookie: existing !== null,
+          // The mark lasts as long as the cookie's 30 days, not 30 days from this visit.
+          ...(existing ? { firstSeenAt: new Date(existing.firstSeenMs) } : {}),
           now: new Date(),
         });
     }
@@ -157,8 +162,9 @@ export class ReferralsController {
  * The link itself, apart from the controller above because it must still redirect with the
  * `referrals` switch off or past its rate limit (spec §4). It sets the cookie only for a real page
  * navigation (or old browsers that send no Sec-Fetch headers), so another site's `<img src>` cannot
- * plant a code (Review Focus 1), only for a live code, only with the switch on, and only under the
- * limit: past it the visitor is still sent on, without a cookie, never a 429.
+ * plant a code (Review Focus 1), never for a prefetch or prerender, only for a live code, only with
+ * the switch on, and only under the limit: past it the visitor is still sent on, without a cookie,
+ * never a 429.
  */
 @Controller('v1/referrals')
 export class ReferralLinkController {
@@ -193,8 +199,13 @@ export class ReferralLinkController {
   }
 }
 
-/** A real page load: navigate to a document, or both headers absent (browsers without Sec-Fetch). */
+/**
+ * A real page load: navigate to a document, or both headers absent (browsers without Sec-Fetch).
+ * A prefetch or prerender (`Sec-Purpose`) is not one: nobody has opened the link yet.
+ */
 function navigatesToDocument(request: Request): boolean {
+  if (/prefetch|prerender/i.test(String(request.headers['sec-purpose'] ?? '')))
+    return false;
   const mode = request.headers['sec-fetch-mode'];
   const dest = request.headers['sec-fetch-dest'];
   if (mode === undefined && dest === undefined) return true;

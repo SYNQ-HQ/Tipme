@@ -356,6 +356,9 @@ test('referrer rows carry ids, flags and excluded referrals for staff with refer
     rows[0].flags.map((flag) => flag.kind),
     ['same_bank'],
   );
+  // The code it came through, so staff can switch an ordinary referrer's code off.
+  assert.equal(rows[0].referrerCodeId, made.code.id);
+  assert.equal(rows[0].referrerCodeActive, true);
   assert.equal(
     (await call('GET', `${BASE}/referrers/not-an-id`, viewer.cookie)).status,
     404,
@@ -466,6 +469,8 @@ test('the CSV export needs a fresh code, writes one audit row, and holds names a
     response.headers.get('content-disposition'),
     /^attachment; filename="/,
   );
+  // Names of referred people: never kept by a browser or proxy cache.
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
   const text = await response.text();
   const [header, ...lines] = text.trim().split('\n');
   assert.equal(
@@ -570,4 +575,28 @@ test('reassigning a referral asks a second person, and the new code is sent as t
     )[0].referrer_user_id,
     target,
   );
+});
+
+test('the BRM range is in Lagos days: 00:30 Lagos on the first day counts in that range, not the day before', async () => {
+  const brm = await newUser();
+  await ops.makeBrm(database.db, {
+    actorId: firstId,
+    email: brm.email,
+    displayName: 'Lagos Days',
+    startsOn: '2026-01-01',
+  });
+  const code = await ops.ensureReferralCode(database.db, brm.id);
+  const referred = await newUser();
+  // 00:30 in Lagos on 1 Nov is 23:30 UTC on 31 Oct.
+  await q(
+    `INSERT INTO referral_attributions (id, user_id, code_id, referrer_user_id, basis, created_at)
+     VALUES (gen_random_uuid(), $1, $2, $3, 'cookie', '2026-11-01T00:30:00+01:00')`,
+    [referred.id, code.id, brm.id],
+  );
+  const signedUp = async (range) =>
+    (await data(await call('GET', `${BASE}/brms?${range}`))).find(
+      (row) => row.accountId === brm.id,
+    ).counts.signedUp;
+  assert.equal(await signedUp('from=2026-11-01&to=2026-11-02'), 1);
+  assert.equal(await signedUp('from=2026-10-31&to=2026-11-01'), 0);
 });

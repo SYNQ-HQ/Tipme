@@ -577,3 +577,58 @@ test('the web app can call the referral routes with its cookie (CORS: credential
   assert.equal(answer.headers.get('access-control-allow-origin'), WEB);
   assert.equal(answer.headers.get('access-control-allow-credentials'), 'true');
 });
+
+// ---- Final review fixes
+
+test('pending and check refuse a call without the CSRF header (Origin alone is not enough)', async () => {
+  await setSwitches(true, false);
+  for (const [path, body] of [
+    ['/v1/referrals/pending', {}],
+    ['/v1/referrals/check', { code: 'ABCD234' }],
+  ]) {
+    const refused = await fetch(`${stack.api}${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: WEB },
+      body: JSON.stringify(body),
+    });
+    assert.equal(refused.status, 403, path);
+    assert.equal((await refused.json()).error.code, 'FORBIDDEN_ORIGIN', path);
+  }
+});
+
+test('a prefetch or prerender of the link redirects but plants no cookie', async () => {
+  await setSwitches(true, false);
+  const link = await newCode();
+  for (const purpose of ['prefetch', 'prefetch;prerender', 'prerender']) {
+    const response = await get(`/v1/referrals/r/${link.code}?next=/pro`, {
+      ...NAVIGATE,
+      'sec-purpose': purpose,
+    });
+    assert.equal(response.status, 302, purpose);
+    assert.equal(response.headers.get('location'), `${WEB}/pro`, purpose);
+    assert.equal(refCookie(response), undefined, purpose);
+  }
+  // The same request without Sec-Purpose is a real visit.
+  const real = await get(`/v1/referrals/r/${link.code}`, NAVIGATE);
+  assert.ok(refCookie(real));
+});
+
+test('the mark for a cookie code expires 30 days after the cookie was first seen', async () => {
+  await setSwitches(true, true);
+  const link = await newCode();
+  const firstSeen = Date.now() - 29 * 86_400_000;
+  await post(
+    '/v1/referrals/visit',
+    { code: link.code, signals: SIGNALS(61) },
+    cookieFor(link.code, firstSeen),
+  );
+  const [mark] = (
+    await database.pool.query(
+      'SELECT first_seen_at, expires_at FROM referral_device_marks WHERE code_id = $1',
+      [link.id],
+    )
+  ).rows;
+  assert.ok(mark, 'a mark is written');
+  assert.equal(mark.first_seen_at.getTime(), firstSeen);
+  assert.equal(mark.expires_at.getTime(), firstSeen + 30 * 86_400_000);
+});

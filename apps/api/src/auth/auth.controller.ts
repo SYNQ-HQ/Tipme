@@ -13,6 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  deviceSignalsSchema,
   signInCodeRequestSchema,
   signInVerifySchema,
   usableDeviceSignals,
@@ -140,7 +141,9 @@ export class AuthController {
     if (!('email' in body)) await this.assertPhoneAllowed();
     const referralsOn = await featureOn(db, 'referrals');
     // Only while referrals and device matching are both on, and only the keyed hash: the raw signals are never kept.
-    const signals = usableDeviceSignals(body.deviceSignals);
+    // Signals that don't parse are no signals: a referral error never fails sign-in.
+    const parsed = deviceSignalsSchema.safeParse(body.deviceSignals);
+    const signals = usableDeviceSignals(parsed.success ? parsed.data : null);
     const fingerprint =
       referralsOn && signals && (await featureOn(db, 'referral_device_match'))
         ? deviceHashOf(this.referralKeys.deviceKey, signals)

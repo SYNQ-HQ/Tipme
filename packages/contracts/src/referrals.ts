@@ -172,7 +172,10 @@ export interface OpsReferralFlag {
 export interface OpsReferralRow {
   id: string;
   referrerId: string;
+  /** The code the referral came through: its id (so staff can switch it off) and whether it is live. */
   referrerCode: string;
+  referrerCodeId: string;
+  referrerCodeActive: boolean;
   referredId: string;
   /** Handle or business name; null while the account has none. */
   name: string | null;

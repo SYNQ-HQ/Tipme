@@ -243,3 +243,32 @@ test('weak signals ({} or a near-empty set) store no fingerprint and no device h
     },
   );
 });
+
+test('malformed device signals never fail sign-in: they count as no signals, and the referral still attaches', async () => {
+  await withStack(
+    { REFERRALS: 'on', REFERRAL_DEVICE_MATCH: 'on' },
+    async ({ signIn }) => {
+      const { link } = await referrer(signIn);
+      for (const bad of [
+        { ...SIGNALS, newerSignal: 'from a newer web build' },
+        { ...SIGNALS, userAgent: 'x'.repeat(600) },
+        { ...SIGNALS, languages: Array.from({ length: 30 }, () => 'en') },
+        { ...SIGNALS, canvasHash: 'c'.repeat(500), webglHash: 'w'.repeat(500), audioHash: 'a'.repeat(500), platform: 'p'.repeat(500), screen: 's'.repeat(500), timezone: 't'.repeat(500), userAgent: 'u'.repeat(500), languages: Array.from({ length: 20 }, () => 'l'.repeat(100)) },
+        'not an object',
+        42,
+        ['a list'],
+      ]) {
+        const data = await signIn(
+          unique(),
+          { deviceSignals: bad },
+          `tipme_ref=${cookieValue(link.code)}`,
+        );
+        assert.equal(data.isNew, true);
+        assert.equal(await fingerprintOf(data.userId), null);
+        const row = await attributionOf(data.userId);
+        assert.equal(row.basis, 'cookie');
+        assert.equal(row.device_hash, null);
+      }
+    },
+  );
+});

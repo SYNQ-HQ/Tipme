@@ -63,13 +63,26 @@ import { pendingOr, SERIOUS_SERVICES } from './serious-services.js';
 const DAY_MS = 86_400_000;
 const FLAG_QUEUE_LIMIT = 200;
 
-/** The range asked for, as dates; the last 30 days (to tomorrow) when none is given. */
-function rangeOf(query: OpsReferralRangeQuery): { from: Date; to: Date } {
+/** A Lagos calendar day's first instant. Lagos is +01:00 all year (no daylight saving). */
+const lagosMidnight = (day: string) => new Date(`${day}T00:00:00+01:00`);
+
+/**
+ * The range asked for, as instants: the web picks Lagos days, and every stage date it shows is a
+ * Lagos date, so each day starts at Lagos midnight. With none given, the 30 days up to the next
+ * Lagos midnight.
+ */
+export function referralRange(
+  query: OpsReferralRangeQuery,
+  now: Date,
+): { from: Date; to: Date } {
+  const lagosToday = new Date(now.getTime() + 3_600_000)
+    .toISOString()
+    .slice(0, 10);
   const to = query.to
-    ? new Date(`${query.to}T00:00:00Z`)
-    : new Date(Date.now() + DAY_MS);
+    ? lagosMidnight(query.to)
+    : new Date(lagosMidnight(lagosToday).getTime() + DAY_MS);
   const from = query.from
-    ? new Date(`${query.from}T00:00:00Z`)
+    ? lagosMidnight(query.from)
     : new Date(to.getTime() - 30 * DAY_MS);
   return { from, to };
 }
@@ -100,7 +113,7 @@ export class OpsReferralsController {
   ): Promise<ApiDataResponse<OpsBrmSummary[]>> {
     const { db } = this.database;
     await advanceReferralStages(db, { now: new Date() });
-    return { data: await opsBrmSummaries(db, rangeOf(query)) };
+    return { data: await opsBrmSummaries(db, referralRange(query, new Date())) };
   }
 
   @Get('referrers/:userId')
@@ -136,6 +149,8 @@ export class OpsReferralsController {
 
   /** What HR gets for a BRM: names, kinds, stages and dates. Never an email, an amount or a flag. */
   @Get('brms/:userId/export.csv')
+  // Names of the people a BRM brought in: never kept by a browser or proxy cache.
+  @Header('Cache-Control', 'private, no-store')
   @FreshCode()
   @RateLimit('ops_read')
   @OpsPermission('referrals.view')

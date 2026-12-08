@@ -510,3 +510,42 @@ test('the seventh sign-up in the window is flagged burst too', async (t) => {
   }
   assert.deepEqual(await flags(last), ['burst']);
 });
+
+test('a mark for a cookie code runs from the cookie first-seen, and none is written once that is 30 days past', async (t) => {
+  const { db, rows, code, ada, tobi } = await fresh(t);
+  const a = await code(ada, 'AAAA333');
+  const b = await code(tobi, 'BBBB333');
+  assert.equal(
+    await recordDeviceMark(db, {
+      deviceHash: 'FS',
+      codeId: a,
+      hadValidCookie: true,
+      firstSeenAt: daysAgo(29),
+      now: NOW,
+    }),
+    'recorded',
+  );
+  const [mark] = await rows(
+    'SELECT first_seen_at, expires_at FROM referral_device_marks WHERE device_hash = $1',
+    ['FS'],
+  );
+  assert.equal(mark.first_seen_at.toISOString(), daysAgo(29).toISOString());
+  assert.equal(mark.expires_at.toISOString(), daysAgo(-1).toISOString());
+  // A first-seen 30 days ago or more: the mark would already be dead, so nothing is written.
+  assert.equal(
+    await recordDeviceMark(db, {
+      deviceHash: 'FS2',
+      codeId: b,
+      hadValidCookie: true,
+      firstSeenAt: daysAgo(30),
+      now: NOW,
+    }),
+    'expired',
+  );
+  assert.deepEqual(
+    await rows('SELECT 1 FROM referral_device_marks WHERE device_hash = $1', [
+      'FS2',
+    ]),
+    [],
+  );
+});

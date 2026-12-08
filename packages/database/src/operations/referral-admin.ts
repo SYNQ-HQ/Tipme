@@ -470,18 +470,30 @@ export async function referralFacts(
   };
 }
 
-/** What a referral is called in words for staff: the handle, the business name, or neither. */
+/**
+ * What a referral is called in words for staff: @handle for a person, the name as it is for a
+ * business, or neither.
+ */
 export async function referralLabel(
   tx: Executor,
   attributionId: string,
 ): Promise<string> {
-  const result = await tx.execute<{ name: string | null; code: string }>(sql`
-    SELECT ${NAME_SQL} AS name, c.code
+  const result = await tx.execute<{
+    name: string | null;
+    kind: 'person' | 'business';
+    code: string;
+  }>(sql`
+    SELECT ${NAME_SQL} AS name, ${KIND_SQL} AS kind, c.code
       FROM referral_attributions a JOIN referral_codes c ON c.id = a.code_id
      WHERE a.id = ${attributionId}::uuid`);
   const row = result.rows[0];
   if (!row) throw new OperationError('REFERRAL_NOT_FOUND');
-  return `${row.name ? `@${row.name}` : 'an account with no page yet'} (referred with code ${row.code})`;
+  const name = row.name
+    ? row.kind === 'person'
+      ? `@${row.name}`
+      : row.name
+    : 'an account with no page yet';
+  return `${name} (referred with code ${row.code})`;
 }
 
 /** Takes a referral out of every count, whatever stage it reached, and resolves its open flags. */
@@ -738,6 +750,8 @@ async function referralRows(
     id: string;
     referrer_user_id: string;
     referrer_code: string;
+    referrer_code_id: string;
+    referrer_code_active: boolean;
     user_id: string;
     name: string | null;
     kind: 'person' | 'business';
@@ -747,7 +761,8 @@ async function referralRows(
     qualified_at: Date | null;
     excluded_at: Date | null;
   }>(sql`
-    SELECT a.id, a.referrer_user_id, c.code AS referrer_code, a.user_id,
+    SELECT a.id, a.referrer_user_id, c.code AS referrer_code, c.id AS referrer_code_id,
+           c.switched_off_at IS NULL AS referrer_code_active, a.user_id,
            ${NAME_SQL} AS name, ${KIND_SQL} AS kind, a.basis,
            a.created_at, a.page_live_at, a.qualified_at, a.excluded_at
       FROM referral_attributions a JOIN referral_codes c ON c.id = a.code_id
@@ -784,6 +799,8 @@ async function referralRows(
     id: row.id,
     referrerId: row.referrer_user_id,
     referrerCode: row.referrer_code,
+    referrerCodeId: row.referrer_code_id,
+    referrerCodeActive: row.referrer_code_active,
     referredId: row.user_id,
     name: row.name,
     kind: row.kind,
