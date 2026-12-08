@@ -28,3 +28,6 @@ if [ "${TIPME_PREPUSH_E2E:-}" = "1" ]; then
   pnpm test:e2e
 fi
 printf '\npre-push: all checks passed.\n'
+# Housekeeping, never a gate: drop old entries from the shared turbo cache (all worktrees use
+# one, and turbo never shrinks it). Its own failures are logged and ignored.
+node scripts/trim-turbo-cache.mjs || true
