@@ -28,6 +28,7 @@ import {
   type OpsReferralReasonRequest,
   type OpsReferralRow,
   type OpsReferralSettingsRequest,
+  type OpsActedAlone,
   type OpsSeriousPending,
   type ReferralSettings,
 } from '@tipme/contracts';
@@ -57,7 +58,7 @@ import { csv } from './email-console.controller.js';
 import { FreshCode } from './fresh-code.guard.js';
 import { CurrentOps, type OpsContext } from './ops.guard.js';
 import { OpsPermission } from './permission.decorator.js';
-import { SERIOUS_SERVICES } from './serious-services.js';
+import { pendingOr, SERIOUS_SERVICES } from './serious-services.js';
 
 const DAY_MS = 86_400_000;
 const FLAG_QUEUE_LIMIT = 200;
@@ -295,7 +296,7 @@ export class OpsReferralsController {
     @Body(new ZodValidationPipe(opsReferralReasonSchema))
     body: OpsReferralReasonRequest,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<ApiDataResponse<OpsSeriousPending | { actedAlone: true }>> {
+  ): Promise<ApiDataResponse<OpsSeriousPending | OpsActedAlone>> {
     return this.ask(
       ops,
       'referral.exclude',
@@ -317,7 +318,7 @@ export class OpsReferralsController {
     @Body(new ZodValidationPipe(opsReassignReferralSchema))
     body: OpsReassignReferralRequest,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<ApiDataResponse<OpsSeriousPending | { actedAlone: true }>> {
+  ): Promise<ApiDataResponse<OpsSeriousPending | OpsActedAlone>> {
     return this.ask(
       ops,
       'referral.reassign',
@@ -333,24 +334,19 @@ export class OpsReferralsController {
     payload: Record<string, string>,
     reason: string,
     response: Response,
-  ): Promise<ApiDataResponse<OpsSeriousPending | { actedAlone: true }>> {
-    const outcome = await requestSeriousAction(this.database.db, {
-      name,
-      payload,
-      actorId: ops.userId,
-      grantId: ops.grantId,
-      reason,
-      services: this.services,
-    });
-    if (outcome.state === 'pending') {
-      response.status(202);
-      return {
-        data: {
-          requestId: outcome.requestId,
-          ...(outcome.repeat ? { repeat: true as const } : {}),
-        },
-      };
-    }
+  ): Promise<ApiDataResponse<OpsSeriousPending | OpsActedAlone>> {
+    const answer = pendingOr<object>(
+      await requestSeriousAction(this.database.db, {
+        name,
+        payload,
+        actorId: ops.userId,
+        grantId: ops.grantId,
+        reason,
+        services: this.services,
+      }),
+      response,
+    );
+    if ('pending' in answer) return { data: answer.pending };
     // Nobody else could decide it: it ran at once, and the screen must say so.
     return { data: { actedAlone: true } };
   }
