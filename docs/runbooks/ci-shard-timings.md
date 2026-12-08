@@ -1,0 +1,91 @@
+# Runbook: CI shards dealt by recorded time
+
+CI splits the slow suites over parallel jobs by how long each test took in recent green runs, not by
+count or file position, so the jobs finish close together. This page says how that works, how to read
+it, when to refresh the recorded times, and how to roll it back.
+
+## What is split, and how
+
+| Suite                                      | Jobs                                    | Unit dealt                                                                                                                                          | Code                                                                           |
+| ------------------------------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| e2e, numbered shards                       | `e2e (1)` to `e2e (10)`                 | One spec file in one project. A file heavier than half a fair share is split by test, unless it is serial                                           | `scripts/ci-shard-reporter.mjs` (a Playwright reporter), `scripts/run-e2e.mjs` |
+| e2e, `@alone` and Page Studio render tests | `e2e (alone)`, `e2e (studio)`           | Not split                                                                                                                                           | `scripts/run-e2e.mjs`                                                          |
+| integration                                | `integration (1)` to `integration (4)`  | One test file; each shard runs its own explicit file list                                                                                           | `scripts/test-integration.mjs`                                                 |
+| e2e burn-in (changed spec files, 5 times)  | `e2e-burn-in-shard (1)`, `(alone-1)`, … | As the numbered shards, and each test's five repeats always stay in one job. At most 4 entries on a normal pull request; up to 12 for a merge train | `scripts/ci-burn-in.mjs`                                                       |
+
+The packing is longest first: each unit goes into the least-loaded shard (`scripts/shard-plan.mjs`). The
+weights come from the committed files `scripts/timings/e2e.json` and `scripts/timings/integration.json`.
+Every shard computes the same plan from the same commit, arguments and timings, and prints its
+fingerprint (the plan digest).
+
+## The checks that keep a split complete
+
+A wrong plan must fail loudly, never leave tests unrun on a green run.
+
+- **P1, before anything runs:** the plan holds every test (e2e) or every integration file exactly once.
+  Otherwise the shard fails with `time-shard: plan holds k of T tests` or `integration plan: the union
+…`.
+- **P2, after the shard runs:** every planned test or file reported a result, and nothing else did.
+  Each shard writes a ledger (`e2e-ledger/`, `integration-ledger/`) of what it planned and ran.
+- **P3, burn-in:** with `--repeat-each=5`, every planned test has all five repeats in this job.
+- **The reporter ran:** a sharded e2e stage with no ledger fails with "the shard reporter did not run".
+  A `--reporter` flag replaces the config's reporters and would bring back Playwright's own split, so
+  CI's e2e commands must not use one (a unit test checks; so is `--last-failed`).
+- **Across shards, in the `unit` job:** `scripts/e2e-sharding.test.mjs` lists CI's numbered shards as
+  separate processes, exactly as CI runs them, and checks their union is the whole suite with one
+  digest. These tests are never path-filtered.
+
+Stale or missing timings make shards uneven, never incomplete: the checks use the live list of tests,
+not the timings file. A file with no recorded time weighs the median.
+
+## Reading a run
+
+Each e2e shard's log (and the job summary) has a line like:
+
+```
+time-shard 3/10: 141 of 1454 tests, est 743 s; bins 743,744,…; largest unit 305 s; plan fda0f799fa9a; split files 0; unknown files: desktop|countdown.spec.ts (share 0.4%)
+```
+
+- All ten numbered shards of one run must show the same `plan` digest.
+- The `k` values add up to `T`, the suite's size.
+- `unknown files` names files with no recorded time and their share of the estimate.
+
+Integration shards print `integration i/4: k of 318 files, est S s; bins …; plan …`. Burn-in's plan job
+prints its entries with their estimates.
+
+## When to refresh the timings
+
+Refresh when any of these holds:
+
+- a shard summary shows unknown files worth more than 10% of its estimate;
+- the numbered e2e shards' finish times spread by more than 1.5 minutes (slowest minus fastest tests
+  phase) on 3 green runs in a row;
+- it has been two weeks.
+
+```sh
+node scripts/ci-timings.mjs refresh --dry-run           # what would change, from the last 3 green runs
+node scripts/ci-timings.mjs refresh                     # write scripts/timings/*.json
+node scripts/ci-timings.mjs refresh --runs 123,456,789  # from these runs
+```
+
+It reads the ledgers that green `ci.yml` runs uploaded (dev pushes, or pull requests into dev; artifacts
+`e2e-ledger-*` and `integration-ledger-*`, kept 14 days) with read-only `gh`. It takes passing results
+only, the median over the runs, and drops files no longer in the repo. Open a normal pull request with
+the result, so the full CI runs on it.
+
+The ledgers hold test titles, file names and durations, nothing else. The repository is public, so any
+signed-in GitHub user can download them.
+
+## e2e (alone)
+
+`e2e (alone)` is not split; it runs about 7 to 9 minutes on one worker. If it is the last job of the run,
+by more than half a minute, in at least 3 of 10 green runs, split it: `--alone --shard=a/2` already works
+(the burn-in uses it), but a second job needs a 21st runner under the 20-job limit.
+
+## Rolling back
+
+- **Even-weight split, all checks kept:** commit `{ "files": {} }` as `scripts/timings/e2e.json` and
+  `scripts/timings/integration.json`. Every test or file then weighs the same.
+- **Burn-in only:** revert `scripts/ci-burn-in.mjs`, its test and its `ci.yml` hunk.
+- **Everything:** revert the pull request that added this page. The twelve count-split e2e shards,
+  `--test-shard` integration shards and two-files-per-shard burn-in come back together.
