@@ -189,18 +189,26 @@ export function checkLedger({ ledger, shard, repeatEach, exitCode }) {
 }
 
 /**
- * An integration shard's ledger: every assigned file reported at least one top-level result,
- * and no other file did.
+ * An integration shard's ledger (written by ci-ledger-node.mjs): every assigned file reported at
+ * least one test of its own, and no other file reported anything. Node's own entry for a file
+ * (`real: false`: no tests, or the process ended before reporting them) does not count as a test.
+ * @param {{assigned: string[], entries: {file: string, real?: boolean}[], exitCode: number}} p
  * @returns {string[]} problems (thrown instead when exitCode is 0)
  */
-export function checkRanFiles({ assigned, ran, exitCode }) {
+export function checkRanFiles({ assigned, entries, exitCode }) {
   const want = new Set(assigned);
-  const got = new Set(ran);
+  const got = new Set(entries.map((e) => e.file));
+  const real = new Set(entries.filter((e) => e.real).map((e) => e.file));
   const problems = [];
   const missing = [...want].filter((f) => !got.has(f));
+  const hollow = [...want].filter((f) => got.has(f) && !real.has(f));
   const extra = [...got].filter((f) => !want.has(f));
   if (missing.length)
     problems.push(`assigned but never reported: ${some(missing)}`);
+  if (hollow.length)
+    problems.push(
+      `reported no test of its own (no tests, or its process ended before reporting them): ${some(hollow)}`,
+    );
   if (extra.length) problems.push(`reported but not assigned: ${some(extra)}`);
   return verdict(problems, exitCode);
 }

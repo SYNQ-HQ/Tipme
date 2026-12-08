@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { globSync, mkdtempSync, readFileSync } from 'node:fs';
+import { globSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -142,6 +142,72 @@ test('an unknown file counts as the median file, and its @alone tests still get 
   });
   assert.equal(lone.alone, 1);
   assert.ok(lone.entries.includes('alone-1'));
+});
+
+test('a changed spec never plans 0 entries outside a release PR, whatever its recorded time says', () => {
+  // A refresh writes 0 s for a file whose tests were all skipped (skipped counts as passing), and
+  // a file under 0.05 s rounds to 0.0. The PR that brings such a file back must still burn it in:
+  // e2e-burn-in passes when the plan has 0 entries (review of #395).
+  const file = spec('profile-cover');
+  const unrecorded = structuredClone(timings.files);
+  for (const key of Object.keys(unrecorded))
+    if (key.endsWith('|profile-cover.spec.ts')) delete unrecorded[key];
+  const unknown = planBurnIn({
+    specs: [file],
+    timings: { files: unrecorded },
+    readText,
+  });
+  for (const bad of [0, -3, null, 'x', undefined]) {
+    const files = structuredClone(timings.files);
+    for (const key of Object.keys(files))
+      if (key.endsWith('|profile-cover.spec.ts')) {
+        if (bad === undefined) delete files[key].seconds;
+        else files[key].seconds = bad;
+      }
+    const plan = planBurnIn({ specs: [file], timings: { files }, readText });
+    assert.ok(plan.entries.length >= 1, `seconds ${bad}: ${plan.entries}`);
+    assert.ok(plan.suite >= 1, `seconds ${bad}: suite ${plan.suite}`);
+    assert.ok(
+      Number.isFinite(plan.est) && plan.est > 0,
+      `seconds ${bad}: ${plan.est}`,
+    );
+    // An unusable recorded time weighs the median, as a file with no record does; the median
+    // itself leaves the bad value out.
+    const others = planBurnIn({
+      specs: [spec('ops-collect')],
+      timings: { files },
+      readText,
+    });
+    assert.equal(
+      others.est,
+      planBurnIn({
+        specs: [spec('ops-collect')],
+        timings,
+        readText,
+      }).est,
+    );
+    assert.equal(plan.est, unknown.est, `seconds ${bad}`);
+  }
+  // Every spec on its own, with the fixture times, today's times and none: at least one entry.
+  const today = JSON.parse(
+    readFileSync(join(root, 'scripts/timings/e2e.json'), 'utf8'),
+  );
+  for (const t of [timings, today, { files: {} }])
+    for (const one of allSpecs())
+      assert.ok(
+        planBurnIn({ specs: [one], timings: t, readText }).entries.length >= 1,
+        one,
+      );
+  // Through the CLI, as CI runs it.
+  const dir = mkdtempSync(join(tmpdir(), 'burn-in-zero-'));
+  const zero = structuredClone(timings);
+  for (const key of Object.keys(zero.files))
+    if (key.endsWith('|profile-cover.spec.ts')) zero.files[key].seconds = 0;
+  writeFileSync(join(dir, 'e2e.json'), JSON.stringify(zero));
+  assert.equal(
+    cliPlan([file], { CI_TIMINGS: join(dir, 'e2e.json') }).out,
+    'count=1\nshards=["1"]\nsuite_shards=1\nalone_shards=0\n',
+  );
 });
 
 test('the CLI prints the entries, longest first, with the suite and alone counts', () => {

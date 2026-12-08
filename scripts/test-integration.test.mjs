@@ -9,6 +9,7 @@ import { checkRanFiles, pack } from './shard-plan.mjs';
 import {
   INTEGRATION_FILES,
   LEDGER_REPORTER,
+  finishShard,
   integrationFiles,
   nodeTestArgs,
   parseShard,
@@ -177,43 +178,153 @@ test('the ledger reporter records each file’s top-level tests at the file that
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line));
-  const seen = entries.map(({ file, name, ok }) => [file, name, ok]).sort();
+  const seen = entries
+    .map(({ file, name, ok, real }) => [file, name, ok, real])
+    .sort();
   assert.deepEqual(seen, [
-    [fixtures[0], 'grp', true],
-    [fixtures[0], 'one', true],
-    [fixtures[0], 'two', true],
-    [fixtures[1], 'only', true],
-    [fixtures[2], fixtures[2], false],
+    [fixtures[0], 'grp', true, true],
+    [fixtures[0], 'one', true, true],
+    [fixtures[0], 'two', true, true],
+    [fixtures[1], 'only', true, true],
+    // Node's own entry for a file that reported no test: not one of the file's tests.
+    [fixtures[2], fixtures[2], false, false],
     // Defined in cases.mjs, run by d.test.mjs: the shard's list names d.test.mjs (run 48038602510
     // failed P2 on packages/mail/test/fixtures/health-store-cases.mjs).
-    [fixtures[3], 'shared case', true],
+    [fixtures[3], 'shared case', true, true],
   ]);
   for (const entry of entries) assert.equal(typeof entry.ms, 'number');
 });
 
-test('checkRanFiles: every assigned file reported, and no other', () => {
+/** Runs the ledger reporter over fixture files as a shard does; returns node's exit and the ledger. */
+function ledgerOf(names) {
+  const dir = mkdtempSync(join(tmpdir(), 'ledger-'));
+  const ledger = join(dir, 'ledger.jsonl');
+  const files = names.map(
+    (name) => `scripts/fixtures/integration-ledger/${name}.test.mjs`,
+  );
+  const run = spawnSync(
+    process.execPath,
+    [
+      '--test',
+      `--test-reporter=${LEDGER_REPORTER}`,
+      `--test-reporter-destination=${ledger}`,
+      ...files,
+    ],
+    { cwd: root, encoding: 'utf8', env: withoutTestContext() },
+  );
+  const entries = readFileSync(ledger, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  return { files, status: run.status, entries };
+}
+
+test('a file with no tests, or whose process exits part-way, fails a passing shard (P2)', () => {
+  // Node exits 0 and reports a pass named after each of e and f, so every file "reported".
+  const { files, status, entries } = ledgerOf(['b', 'e', 'f']);
+  assert.equal(status, 0);
+  const lines = [];
+  const code = finishShard({
+    assigned: files,
+    entries,
+    exitCode: status,
+    log: (line) => lines.push(line),
+  });
+  assert.equal(code, 1);
+  const report = lines.join('\n');
+  assert.match(report, /no test of its own/);
+  assert.match(report, /e\.test\.mjs/);
+  assert.match(report, /f\.test\.mjs/);
+  assert.doesNotMatch(report, /b\.test\.mjs/);
+});
+
+test('finishShard: the shard’s exit code from node’s and the ledger check (P2)', () => {
+  const { files, status, entries } = ledgerOf(['a', 'b', 'd']);
+  assert.equal(status, 0);
+  const lines = [];
+  const log = (line) => lines.push(line);
+  assert.equal(finishShard({ assigned: files, entries, exitCode: 0, log }), 0);
+  assert.deepEqual(lines, []);
+  // A file assigned but never reported, or reported but not assigned: red, though node passed.
+  assert.equal(
+    finishShard({
+      assigned: [...files, 'x/missing.test.mjs'],
+      entries,
+      exitCode: 0,
+      log,
+    }),
+    1,
+  );
+  assert.equal(
+    finishShard({ assigned: files.slice(1), entries, exitCode: 0, log }),
+    1,
+  );
+  // No ledger at all (the reporter never ran): red.
+  assert.equal(
+    finishShard({ assigned: files, entries: [], exitCode: 0, log }),
+    1,
+  );
+  // A run that already failed keeps node's exit code; the differences are only reported.
+  lines.length = 0;
+  assert.equal(
+    finishShard({ assigned: files, entries: [], exitCode: 7, log }),
+    7,
+  );
+  assert.ok(lines.some((line) => line.includes('never reported')));
+});
+
+test('the integration runner exits with finishShard’s verdict', () => {
+  const script = readFileSync(
+    join(root, 'scripts/test-integration.mjs'),
+    'utf8',
+  );
+  const main = script.slice(script.indexOf('async function main('));
+  assert.match(main, /return finishShard\(\{/);
+  assert.doesNotMatch(main, /checkRanFiles/);
+});
+
+test('checkRanFiles: every assigned file reported a test of its own, and no other file reported', () => {
   const assigned = ['x/a.test.mjs', 'x/b.test.mjs'];
+  const real = (file) => ({ file, name: 't', ok: true, real: true });
   assert.deepEqual(
-    checkRanFiles({ assigned, ran: [...assigned], exitCode: 0 }),
+    checkRanFiles({ assigned, entries: assigned.map(real), exitCode: 0 }),
     [],
   );
   assert.throws(
-    () => checkRanFiles({ assigned, ran: ['x/a.test.mjs'], exitCode: 0 }),
+    () =>
+      checkRanFiles({
+        assigned,
+        entries: [real('x/a.test.mjs')],
+        exitCode: 0,
+      }),
     /never reported.*x\/b\.test\.mjs/,
   );
   assert.throws(
     () =>
       checkRanFiles({
         assigned,
-        ran: [...assigned, 'x/c.test.mjs'],
+        entries: [...assigned, 'x/c.test.mjs'].map(real),
         exitCode: 0,
       }),
     /not assigned.*x\/c\.test\.mjs/,
   );
+  // Only node's own entry for b (no tests, or the process ended early): not a test of b's.
+  assert.throws(
+    () =>
+      checkRanFiles({
+        assigned,
+        entries: [
+          real('x/a.test.mjs'),
+          { file: 'x/b.test.mjs', name: 'x/b.test.mjs', ok: true, real: false },
+        ],
+        exitCode: 0,
+      }),
+    /no test of its own.*x\/b\.test\.mjs/,
+  );
   // A run that already failed keeps its own exit code: the difference is only reported.
   const report = checkRanFiles({
     assigned,
-    ran: ['x/a.test.mjs'],
+    entries: [real('x/a.test.mjs')],
     exitCode: 1,
   });
   assert.ok(report.some((line) => line.includes('x/b.test.mjs')));
