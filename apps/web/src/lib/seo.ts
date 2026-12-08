@@ -25,7 +25,13 @@ export const PRIVATE_PATHS = [
   '/verify-email',
 ];
 
-const MARKETING_PATHS = ['/', '/for-creators', '/pro', '/careers'];
+const MARKETING_PATHS = [
+  '/',
+  '/for-creators',
+  '/pro',
+  '/for-businesses',
+  '/careers',
+];
 
 export interface SeoInput {
   indexing: boolean;

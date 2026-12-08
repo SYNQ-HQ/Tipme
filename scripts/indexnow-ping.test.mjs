@@ -201,7 +201,14 @@ test('no key file on the site (indexing off, or this build has no key): a notice
       calls.map((c) => c.url),
       [`${SITE}/${KEY}.txt`],
     );
-    assert.match(lines.join('\n'), /::notice::IndexNow skipped/);
+    assert.match(
+      lines.join('\n'),
+      /::notice::IndexNow skipped: the key file did not answer with the key/,
+    );
+    assert.match(
+      lines.join('\n'),
+      /indexing is off, the key is unset or wrong, or the launch gate is still on/,
+    );
   }
 });
 
@@ -320,4 +327,29 @@ test('the run is summarised for the deploy page when GITHUB_STEP_SUMMARY is set'
   );
   assert.equal(code, 0);
   assert.match(readFileSync(summary, 'utf8'), /IndexNow.*5 URLs.*202/);
+});
+
+test('ping waits for Retry-After before its one retry, and never longer than 30 s', async () => {
+  for (const [header, expected] of [
+    ['7', 7_000],
+    ['600', 30_000],
+  ]) {
+    const { fetchImpl, calls } = fakeFetch({
+      [INDEXNOW_ENDPOINT]: [
+        text('', 429, { 'retry-after': header }),
+        text('', 200),
+      ],
+    });
+    const waits = [];
+    const result = await ping({
+      site: SITE,
+      key: KEY,
+      urls: MARKETING,
+      fetchImpl,
+      sleep: async (ms) => waits.push(ms),
+    });
+    assert.equal(result.ok, true);
+    assert.equal(calls.length, 2);
+    assert.deepEqual(waits, [expected], `Retry-After: ${header}`);
+  }
 });
