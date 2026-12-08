@@ -279,6 +279,9 @@ test('staff make a BRM, see it in the summary, give it a custom code, end it', a
   const row = list.find((brm) => brm.accountId === person.id);
   assert.equal(row.displayName, 'Ada Brand');
   assert.equal(row.code, body.code);
+  // The code's id rides along, so staff can switch it off from the row (Task 9).
+  assert.match(row.codeId, /^[0-9a-f-]{36}$/);
+  assert.equal(row.codeActive, true);
   assert.deepEqual(row.counts, { signedUp: 0, pageLive: 0, qualified: 0 });
 
   const custom = await call(

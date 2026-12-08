@@ -375,3 +375,27 @@ test('Pages shows to an accounts.reset-only holder', () => {
   // The page's card offers "Reset page" (account reset, ruling T2-a).
   assert.ok(hrefs(['accounts.reset']).includes('/ops/pages'));
 });
+
+// Referral links (spec 2026-12-08 §8): the screen the runbook and privacy register call
+// "Ops → Referrals", beside People in Work, for whoever holds referrals.view. Not tied to the
+// referrals switch: staff set up BRMs before it goes on.
+test('Referrals sits in Work right after People, only with referrals.view', () => {
+  assert.ok(!hrefs(['search.view']).includes('/ops/referrals'));
+  // Managing without viewing opens nothing: every read on the page needs referrals.view.
+  assert.ok(!hrefs(['referrals.manage']).includes('/ops/referrals'));
+  assert.deepEqual(
+    opsMenuGroups(['referrals.view']).find((group) => group.label === 'Work')
+      ?.links,
+    [{ href: '/ops/referrals', label: 'Referrals' }],
+  );
+  assert.deepEqual(
+    opsMenuGroups(['search.view', 'referrals.view', 'pages.plan'])
+      .find((group) => group.label === 'Work')
+      ?.links.map((link) => link.label),
+    ['Search', 'People', 'Referrals', 'Pages'],
+  );
+  assert.equal(
+    opsMenuCurrent(opsMenu(['referrals.view']), '/ops/referrals')?.label,
+    'Referrals',
+  );
+});

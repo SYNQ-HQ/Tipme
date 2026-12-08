@@ -10998,3 +10998,145 @@ body:has(
   display: none;
 }
 /* giving:T15 end */
+
+/* Referral links (spec 2026-12-08 §8): the link, its QR, three counts and (for a BRM) a table.
+   The existing pieces carry the look: the recessed earnings tiles for the counts and the campaigns
+   table's lines; only the layout is new. */
+.referrals {
+  min-width: 0;
+}
+
+.referrals__head p {
+  margin: var(--space-1) 0 0;
+}
+
+.referrals h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.referrals__share {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+@media (min-width: 48rem) {
+  .referrals__share {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+}
+
+.referrals__link {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.referrals__url {
+  margin: 0;
+  color: var(--brand-primary-text, var(--brand-primary));
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.referrals__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.referrals__status {
+  margin: 0;
+}
+
+.referrals__status:empty {
+  display: none;
+}
+
+.referrals__qr {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+.referrals__qr canvas {
+  width: 10rem;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-field);
+  image-rendering: pixelated;
+}
+
+.referrals__counts,
+.referrals__people {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.referrals-table-wrap {
+  overflow-x: auto;
+}
+
+.referrals-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.referrals-table th,
+.referrals-table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.referrals-table thead th {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.referrals-table tbody th {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* A phone: each person is a short card whose dates carry their names. */
+@media (max-width: 40rem) {
+  .dashboard-page .referrals-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .dashboard-page .referrals-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .dashboard-page .referrals-table tbody :is(th, td) {
+    padding: 0;
+    border: 0;
+  }
+
+  .dashboard-page .referrals-table tbody th {
+    grid-column: 1 / -1;
+  }
+
+  .dashboard-page .referrals-table tbody td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+  }
+}
