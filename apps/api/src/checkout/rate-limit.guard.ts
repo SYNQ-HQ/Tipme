@@ -262,8 +262,9 @@ export class RateLimitGuard implements CanActivate {
       // The public fee rates: the web app reads them for copy (cached a minute), so a real visitor
       // never asks often; a fixed allowance that still stops a script.
       plan_fees: { limit: 120, windowMs: 60_000 },
-      // The five public referral routes, per address. Generous: a link is clicked from shared
-      // wifi and carrier addresses. The counter lives only in Redis; the address is never stored.
+      // The referral routes, per address: config, visit, pending, check, the link and /me.
+      // Generous: a link is clicked from shared wifi and carrier addresses. The counter key lives
+      // only in Redis and expires with its window; the address is kept with no referral record.
       referrals: { limit: REFERRAL_ROUTE_LIMIT_PER_MIN, windowMs: 60_000 },
       // Counted by consumeDeviceMark below, never as a route bucket.
       referral_marks: {

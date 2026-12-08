@@ -79,7 +79,8 @@ export const OPS_CATALOGUE: Record<OpsPermission, OpsCatalogueEntry> = {
     sensitive: true,
   },
   // Referral links (spec 2026-12-08 §8): view is for staff who read the numbers; manage makes and
-  // ends BRMs and clears flags. Excluding or moving a referral will need a second person (a later task).
+  // ends BRMs, sets custom codes, switches codes off and clears flags. Excluding or moving a
+  // referral is a serious action: a second person approves it (`referral.exclude`, `referral.reassign`).
   'referrals.view': {
     description:
       'See referral links, BRMs and their numbers, and the flag queue',
