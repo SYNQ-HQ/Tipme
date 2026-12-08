@@ -14,6 +14,7 @@ export const FLAG_WORDS: Record<string, string> = {
   device_collision: 'One device opened two codes',
   refunded_after_qualify: 'Refunded or disputed after qualifying',
   mark_reused: 'A device mark credited before',
+  joined_business: 'Joined a business already verified',
 };
 
 /** How the referral was decided at sign-up (cookie, else device mark, else typed code). */

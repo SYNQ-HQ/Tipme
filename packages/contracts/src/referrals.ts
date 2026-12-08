@@ -25,6 +25,7 @@ export const REFERRAL_FLAG_KINDS = [
   'device_collision',
   'refunded_after_qualify',
   'mark_reused',
+  'joined_business',
 ] as const;
 export type ReferralFlagKind = (typeof REFERRAL_FLAG_KINDS)[number];
 

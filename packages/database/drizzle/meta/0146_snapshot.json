@@ -14688,7 +14688,7 @@
       "checkConstraints": {
         "referral_flags_kind": {
           "name": "referral_flags_kind",
-          "value": "\"referral_flags\".\"kind\" IN ('same_browser', 'same_device', 'same_bank', 'burst', 'device_collision', 'refunded_after_qualify', 'mark_reused')"
+          "value": "\"referral_flags\".\"kind\" IN ('same_browser', 'same_device', 'same_bank', 'burst', 'device_collision', 'refunded_after_qualify', 'mark_reused', 'joined_business')"
         },
         "referral_flags_resolution": {
           "name": "referral_flags_resolution",

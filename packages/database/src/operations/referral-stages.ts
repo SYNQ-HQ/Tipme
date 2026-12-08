@@ -5,13 +5,18 @@ import { getReferralSettings } from './referral-admin.js';
 
 /*
  * Referral stages (spec 2026-12-08-referral-links-design §6, §7): moves each referred account
- * through signed up → page live → qualified, and raises the two flags that need money or bank facts
- * (`same_bank`, `refunded_after_qualify`). The other flags are raised at sign-up (referrals.ts).
+ * through signed up → page live → qualified, and raises the flags that need money, bank or business
+ * facts (`same_bank`, `refunded_after_qualify`, `joined_business`). The other flags are raised at
+ * sign-up (referrals.ts).
  * No reward and no commission is computed anywhere: a stage is only the time it was first reached.
  * Stages never go back, and an excluded referral never advances. Run by the daily job whatever the
  * switches say; safe to repeat.
  *
- * "Owned business" is a `business_managers` row with role 'owner' and `removed_at IS NULL`.
+ * "Owned business" is a `business_managers` row with role 'owner' and `removed_at IS NULL`. For
+ * the stages a business counts only from when the account joined it as an owner (that row's
+ * `created_at`): its page live is no earlier than joining, and only its tips from then on count. An
+ * account that joined a business already verified gets a `joined_business` flag (the co-owner route:
+ * one busy business must not qualify every account added to it).
  * The qualifying rule reads tips as collect-trust.ts does: a tip counts when `status = 'SUCCEEDED'`
  * and it has no `tip_refunds` row that is not FAILED (`tip_refunds_one_per_tip`) and no `disputes`
  * row at all, whatever the dispute's outcome (`disputes_tip`).
@@ -21,31 +26,39 @@ const DEVICE_MARK_BATCH = 1000;
 
 const at = (date: Date) => sql`${date.toISOString()}::timestamptz`;
 
-/** The pages, businesses and business locations an account owns, by the alias of its user id. */
+/** The pages and businesses an account owns, by the alias of its user id. */
 function ownedBy(user: string) {
   const id = sql.raw(user);
   return {
     profiles: sql`(SELECT p.id FROM profiles p WHERE p.user_id = ${id})`,
     businesses: sql`(SELECT m.business_id FROM business_managers m
         WHERE m.user_id = ${id} AND m.role = 'owner' AND m.removed_at IS NULL)`,
-    locations: sql`(SELECT l.id FROM business_locations l WHERE l.business_id IN
-        (SELECT m.business_id FROM business_managers m
-          WHERE m.user_id = ${id} AND m.role = 'owner' AND m.removed_at IS NULL))`,
   };
 }
 
-/** Tips of the account `user` owns: its pages, and tips at, or for the team of, its businesses' locations. */
+/** A tip at, or for the team of, a location of a business `user` owns, made after they joined it. */
+function businessTips(user: string, column: 'business_location_id' | 'team_location_id', extra: SQL): SQL {
+  return sql`
+    SELECT t.id, t.completed_at, t.gross_minor FROM tips t
+      JOIN business_locations l ON l.id = t.${sql.raw(column)}
+      JOIN business_managers m ON m.business_id = l.business_id
+     WHERE m.user_id = ${sql.raw(user)} AND m.role = 'owner' AND m.removed_at IS NULL
+       AND t.completed_at >= m.created_at AND ${extra}`;
+}
+
+/**
+ * Tips of the account `user` owns: its pages, and tips at, or for the team of, its businesses'
+ * locations from when it joined each business as an owner.
+ */
 function tipsOf(user: string, extra: SQL): SQL {
   const owned = ownedBy(user);
   return sql`
     SELECT t.id AS tip_id, t.completed_at, t.gross_minor FROM tips t
      WHERE t.profile_id IN ${owned.profiles} AND ${extra}
     UNION
-    SELECT t.id, t.completed_at, t.gross_minor FROM tips t
-     WHERE t.business_location_id IN ${owned.locations} AND ${extra}
+    ${businessTips(user, 'business_location_id', extra)}
     UNION
-    SELECT t.id, t.completed_at, t.gross_minor FROM tips t
-     WHERE t.team_location_id IN ${owned.locations} AND ${extra}`;
+    ${businessTips(user, 'team_location_id', extra)}`;
 }
 
 const NO_REFUND_OR_DISPUTE = sql`
@@ -68,16 +81,18 @@ export function advanceReferralStages(
   return guarded(async () => {
     const settings = await getReferralSettings(db);
 
-    // Page live: the earliest of the page's first publication and an owned business's verification.
+    // Page live: the earliest of the page's first publication and an owned business's verification,
+    // a business counting no earlier than when the account joined it as an owner.
     const live = await db.execute(sql`
       UPDATE referral_attributions a
          SET page_live_at = found.at
         FROM (
           SELECT x.id, LEAST(
             (SELECT min(p.first_published_at) FROM profiles p WHERE p.user_id = x.user_id),
-            (SELECT min(b.verified_at) FROM business_managers m
+            (SELECT min(GREATEST(b.verified_at, m.created_at)) FROM business_managers m
                JOIN businesses b ON b.id = m.business_id
-              WHERE m.user_id = x.user_id AND m.role = 'owner' AND m.removed_at IS NULL)
+              WHERE m.user_id = x.user_id AND m.role = 'owner' AND m.removed_at IS NULL
+                AND b.verified_at IS NOT NULL)
           ) AS at
             FROM referral_attributions x
            WHERE x.page_live_at IS NULL AND x.excluded_at IS NULL ${only('x')}
@@ -162,10 +177,25 @@ export function advanceReferralStages(
       ON CONFLICT DO NOTHING
       RETURNING id`);
 
+    // Joined a business that was already verified: the co-owner route, for staff to look at.
+    const joined = await db.execute(sql`
+      INSERT INTO referral_flags (id, attribution_id, kind, created_at)
+      SELECT gen_random_uuid(), a.id, 'joined_business', ${at(now)}
+        FROM referral_attributions a
+       WHERE a.excluded_at IS NULL ${only('a')}
+         AND NOT EXISTS (SELECT 1 FROM referral_flags f
+                          WHERE f.attribution_id = a.id AND f.kind = 'joined_business')
+         AND EXISTS (
+           SELECT 1 FROM business_managers m JOIN businesses b ON b.id = m.business_id
+            WHERE m.user_id = a.user_id AND m.role = 'owner' AND m.removed_at IS NULL
+              AND b.verified_at IS NOT NULL AND b.verified_at < m.created_at)
+      ON CONFLICT DO NOTHING
+      RETURNING id`);
+
     return {
       pageLive: live.rows.length,
       qualified: qualified.rows.length,
-      flagged: sameBank.rows.length + refunded.rows.length,
+      flagged: sameBank.rows.length + refunded.rows.length + joined.rows.length,
     };
   });
 }

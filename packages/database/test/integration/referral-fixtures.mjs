@@ -6,6 +6,8 @@ import { randomUUID } from 'node:crypto';
 export const NOW = new Date('2026-12-08T10:00:00Z');
 export const DAY = 86_400_000;
 export const daysAfter = (from, n) => new Date(from.getTime() + n * DAY);
+/** When a fixture's business owners and managers joined, unless a test says: before any test date. */
+export const JOINED = new Date('2026-01-01T00:00:00Z');
 
 export function referralWorld(database) {
   const { pool } = database;
@@ -54,13 +56,17 @@ export function referralWorld(database) {
       );
       return id;
     },
-    /** A business owned by `owner` with one location. Status `pending` has no verified_at. */
+    /**
+     * A business owned by `owner` with one location. Status `pending` has no verified_at.
+     * `joinedAt` is when the owner's `business_managers` row was made.
+     */
     async business(
       owner,
       {
         status = 'verified',
         verifiedAt = NOW,
         name = 'The Yellow Chilli',
+        joinedAt = JOINED,
       } = {},
     ) {
       const businessId = randomUUID();
@@ -88,19 +94,25 @@ export function referralWorld(database) {
         [locationId, businessId],
       );
       await query(
-        `INSERT INTO business_managers (id, business_id, user_id, role) VALUES ($1, $2, $3, 'owner')`,
-        [randomUUID(), businessId, owner],
+        `INSERT INTO business_managers (id, business_id, user_id, role, created_at)
+         VALUES ($1, $2, $3, 'owner', $4)`,
+        [randomUUID(), businessId, owner, joinedAt],
       );
       return { businessId, locationId };
     },
     async manage(
       businessId,
       userId,
-      { role = 'owner', removed = false, locationId = null } = {},
+      {
+        role = 'owner',
+        removed = false,
+        locationId = null,
+        joinedAt = JOINED,
+      } = {},
     ) {
       await query(
-        `INSERT INTO business_managers (id, business_id, user_id, role, location_id, removed_at)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
+        `INSERT INTO business_managers (id, business_id, user_id, role, location_id, removed_at, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
         [
           randomUUID(),
           businessId,
@@ -108,6 +120,7 @@ export function referralWorld(database) {
           role,
           locationId,
           removed ? NOW : null,
+          joinedAt,
         ],
       );
     },

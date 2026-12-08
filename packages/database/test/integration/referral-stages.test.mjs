@@ -681,3 +681,58 @@ test('an excluded referral gets no after-qualify flag', async (t) => {
   assert.deepEqual(await advance(), { pageLive: 0, qualified: 0, flagged: 0 });
   assert.deepEqual(await w.flags(id), []);
 });
+
+test('co-owners who join a business verified before them: page live and its tips count only from joining, with joined_business', async (t) => {
+  // The final review's scenario: three referred accounts added as co-owners of one founder's busy
+  // business, verified 200 days before they signed up, each joining on day 5.
+  const { w, referrer, advance } = await setup(t);
+  const founder = await w.user();
+  const { businessId, locationId } = await w.business(founder, {
+    verifiedAt: later(-200),
+    joinedAt: later(-210),
+  });
+  const founderReferral = await w.referral(referrer, founder, {
+    createdAt: later(-220),
+  });
+  const joiners = [];
+  for (let i = 0; i < 3; i += 1) {
+    const joiner = await w.user();
+    joiners.push(
+      await w.referral(referrer, joiner, { createdAt: SIGNED_UP }),
+    );
+    await w.manage(businessId, joiner, { joinedAt: later(5) });
+  }
+  // Before they joined: two team tips and two tips made at the location. Enough, had they counted.
+  const staffer = await w.profile(await w.user());
+  await w.tip({ teamLocationId: locationId }, later(1), { gross: 100000 });
+  await w.tip({ teamLocationId: locationId }, later(2), { gross: 100000 });
+  await w.tip({ profileId: staffer }, later(3), { gross: 100000, locationId });
+  await w.tip({ profileId: staffer }, later(4), { gross: 100000, locationId });
+  const first = await advance();
+  for (const id of joiners) {
+    const row = await w.attribution(id);
+    assert.equal(row.page_live_at.toISOString(), later(5).toISOString());
+    assert.equal(row.qualified_at, null);
+    assert.deepEqual(
+      (await w.flags(id)).map((flag) => flag.kind),
+      ['joined_business'],
+    );
+  }
+  // The founder joined before the business was verified: page live at verification, no flag.
+  assert.equal(
+    (await w.attribution(founderReferral)).page_live_at.toISOString(),
+    later(-200).toISOString(),
+  );
+  assert.deepEqual(await w.flags(founderReferral), []);
+  assert.deepEqual(first, { pageLive: 4, qualified: 0, flagged: 3 });
+
+  // Tips after they joined count; the flag is raised once.
+  await w.tip({ teamLocationId: locationId }, later(6), { gross: 100000 });
+  await w.tip({ teamLocationId: locationId }, later(7), { gross: 100000 });
+  assert.deepEqual(await advance(), { pageLive: 0, qualified: 3, flagged: 0 });
+  for (const id of joiners)
+    assert.equal(
+      (await w.attribution(id)).qualified_at.toISOString(),
+      later(7).toISOString(),
+    );
+});

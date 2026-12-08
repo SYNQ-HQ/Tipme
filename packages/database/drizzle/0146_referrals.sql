@@ -52,7 +52,7 @@ CREATE TABLE "referral_flags" (
 	"resolution" text,
 	"resolved_by" uuid,
 	CONSTRAINT "referral_flags_attribution_kind" UNIQUE("attribution_id","kind"),
-	CONSTRAINT "referral_flags_kind" CHECK ("referral_flags"."kind" IN ('same_browser', 'same_device', 'same_bank', 'burst', 'device_collision', 'refunded_after_qualify', 'mark_reused')),
+	CONSTRAINT "referral_flags_kind" CHECK ("referral_flags"."kind" IN ('same_browser', 'same_device', 'same_bank', 'burst', 'device_collision', 'refunded_after_qualify', 'mark_reused', 'joined_business')),
 	CONSTRAINT "referral_flags_resolution" CHECK ("referral_flags"."resolution" IS NULL OR "referral_flags"."resolution" IN ('cleared', 'excluded'))
 );
 --> statement-breakpoint
