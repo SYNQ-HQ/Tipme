@@ -3972,6 +3972,7 @@ body:has(
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--text-sm);
+  font-weight: var(--weight-quiet);
 }
 
 .tip-status-page,

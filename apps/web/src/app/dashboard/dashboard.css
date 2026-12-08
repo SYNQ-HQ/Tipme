@@ -11235,5 +11235,6 @@ body:has(
     display: block;
     color: var(--text-secondary);
     font-size: var(--text-xs);
+    font-weight: var(--weight-quiet);
   }
 }
