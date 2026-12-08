@@ -9,6 +9,8 @@ import { STYLE_IDS, startStack } from './profile-fixtures';
 // the dashboard, /ops and /sign-in, where nothing used it. Every main route must load only what it
 // uses. Chrome checks once, 3 s after load; the wait gives it 4. Its warning depends on when the
 // prefetch lands, so each route is also checked directly: every preloaded stylesheet is applied.
+// The routes are checked side by side, each in its own tab of the same browser context (signed in
+// when the test is), a few at a time: the 4 s waits overlap instead of adding up.
 
 const PRELOAD_WARNING = /preloaded using link preload but not used/;
 
@@ -51,12 +53,42 @@ async function expectNoUnusedPreloads(page: Page, url: string) {
   }
 }
 
+/** Tabs open at once: enough to overlap the waits, few enough not to load a CI runner. */
+const SIDE_BY_SIDE = 4;
+
+/**
+ * Runs `check` on each URL in its own new tab of `page`'s context, at most SIDE_BY_SIDE at a time,
+ * and returns the results in URL order. Each tab keeps the same per-route checks.
+ */
+async function sideBySide<T>(
+  page: Page,
+  urls: string[],
+  check: (tab: Page, url: string) => Promise<T>,
+): Promise<T[]> {
+  const results: T[] = new Array(urls.length);
+  let next = 0;
+  const lane = async () => {
+    while (next < urls.length) {
+      const index = next++;
+      const tab = await page.context().newPage();
+      try {
+        results[index] = await check(tab, urls[index]!);
+      } finally {
+        await tab.close();
+      }
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(SIDE_BY_SIDE, urls.length) }, lane),
+  );
+  return results;
+}
+
 test.describe('no unused preloads', () => {
   test.setTimeout(120_000);
 
   test('public pages', async ({ page }) => {
-    for (const url of ['/', '/sign-in', '/@tobi'])
-      await expectNoUnusedPreloads(page, url);
+    await sideBySide(page, ['/', '/sign-in', '/@tobi'], expectNoUnusedPreloads);
   });
 
   test('dashboard, and public pages while signed in', async ({
@@ -64,42 +96,51 @@ test.describe('no unused preloads', () => {
   }, testInfo) => {
     // Not made live: the dashboard links to the page either way, which is what prefetched it.
     await signUpRecipient(page, testInfo, { live: false });
-    for (const url of ['/dashboard', '/dashboard/settings', '/', '/@tobi'])
-      await expectNoUnusedPreloads(page, url);
+    await sideBySide(
+      page,
+      ['/dashboard', '/dashboard/settings', '/', '/@tobi'],
+      expectNoUnusedPreloads,
+    );
   });
 
   test('admin pages', async ({ page }, testInfo) => {
     await enrolOwner(page, testInfo);
-    for (const url of ['/ops', '/ops/users'])
-      await expectNoUnusedPreloads(page, url);
+    await sideBySide(page, ['/ops', '/ops/users'], expectNoUnusedPreloads);
   });
 
   test('Studio pages preload only their own heading font', async ({ page }) => {
     const stack = await startStack('test');
     try {
       // Classic keeps today's fonts and preloads; every other style preloads its name face.
-      for (const style of STYLE_IDS.filter((id) => id !== 'classic')) {
-        const url = `${stack.origin}/@style${style}`;
-        const fonts = await expectNoUnusedPreloads(page, url);
-        expect(
-          fonts.filter((f) => f.startsWith('/fonts/studio/')),
-          style,
-        ).toEqual([expect.stringMatching(/^\/fonts\/studio\/[\w-]+\.woff2$/)]);
-        // The design still gets its stylesheet (frame.css paints the page in its own colours).
-        const painted = await page.evaluate(() => {
-          const probe = document.createElement('i');
-          probe.style.color = getComputedStyle(
-            document.querySelector('.studio')!,
-          ).getPropertyValue('--studio-bg');
-          document.body.append(probe);
-          const bg = getComputedStyle(probe).color;
-          probe.remove();
-          return (
-            bg === getComputedStyle(document.documentElement).backgroundColor
-          );
-        });
-        expect(painted, style).toBe(true);
-      }
+      const styles = STYLE_IDS.filter((id) => id !== 'classic');
+      await sideBySide(
+        page,
+        styles.map((style) => `${stack.origin}/@style${style}`),
+        async (tab, url) => {
+          const style = url.slice(url.lastIndexOf('/@style') + 7);
+          const fonts = await expectNoUnusedPreloads(tab, url);
+          expect(
+            fonts.filter((f) => f.startsWith('/fonts/studio/')),
+            style,
+          ).toEqual([
+            expect.stringMatching(/^\/fonts\/studio\/[\w-]+\.woff2$/),
+          ]);
+          // The design still gets its stylesheet (frame.css paints the page in its own colours).
+          const painted = await tab.evaluate(() => {
+            const probe = document.createElement('i');
+            probe.style.color = getComputedStyle(
+              document.querySelector('.studio')!,
+            ).getPropertyValue('--studio-bg');
+            document.body.append(probe);
+            const bg = getComputedStyle(probe).color;
+            probe.remove();
+            return (
+              bg === getComputedStyle(document.documentElement).backgroundColor
+            );
+          });
+          expect(painted, style).toBe(true);
+        },
+      );
     } finally {
       await stack.stop();
     }
