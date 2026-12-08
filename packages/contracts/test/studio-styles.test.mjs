@@ -278,7 +278,8 @@ test('every style’s neutrals are the spec’s', () => {
       '#fffefa',
       '#eeede8',
       '#000000',
-      '#5d5a54',
+      // tokens.css --text-secondary (8 Dec 2026, was #5d5a54).
+      '#46433e',
       blend('#141210', 0.14, '#f3f2ee'),
     ),
   );
@@ -289,7 +290,8 @@ test('every style’s neutrals are the spec’s', () => {
       '#1e1b18',
       '#2a2622',
       '#f3f2ee',
-      '#c9c4ba',
+      // tokens.css --text-on-night-quiet (8 Dec 2026, was #c9c4ba).
+      '#dcd8cf',
       blend('#ffffff', 0.14, '#141210'),
     ),
   );
@@ -500,8 +502,8 @@ test('every style but Classic proves its unselected chip border at 3:1', () => {
 });
 
 test('Classic’s fg3 is today’s tertiary text, proved at 4.5:1 wherever a style defines fg3', () => {
-  // packages/ui/src/tokens.css --text-tertiary (17 Nov: #77736b failed 4.5:1).
-  assert.equal(STUDIO_STYLES.classic.neutrals.light.fg3, '#6e6a63');
+  // packages/ui/src/tokens.css --text-tertiary (17 Nov: #77736b failed 4.5:1; 8 Dec: #6e6a63 → #5d5a54).
+  assert.equal(STUDIO_STYLES.classic.neutrals.light.fg3, '#5d5a54');
   assert.equal(STUDIO_STYLES.classic.neutrals.dark.fg3, '#a39e94');
   for (const style of STUDIO_STYLE_IDS)
     for (const mode of MODES) {

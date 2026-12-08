@@ -1,8 +1,30 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
   STUDIO_TEMPLATES,
   STUDIO_TEMPLATE_IDS,
 } from '../../packages/contracts/src/studio-templates';
+
+/**
+ * The header logo and "Powered by tipme" draw the same two mask PNGs at two sizes (40 and 14 px
+ * tall), and the small one's pixels depend on whether the big one was drawn first: a race, so two
+ * runs gave two images. Call before `goto`: it holds the header logo back. Call what it returns
+ * once the page has settled: a capture draws the small logo (if the page has one), then the header
+ * logo comes back, so every run draws them in the same order.
+ */
+async function drawSmallLogoFirst(page: Page): Promise<() => Promise<void>> {
+  await page.addInitScript(() => {
+    const hold = new CSSStyleSheet();
+    hold.replaceSync('.site-header .brand__mark { visibility: hidden; }');
+    document.adoptedStyleSheets = [hold];
+  });
+  return async () => {
+    const mark = await page.locator('.studio-powered__mark').boundingBox();
+    if (mark) await page.screenshot({ clip: mark, fullPage: true });
+    await page.evaluate(() => {
+      document.adoptedStyleSheets = [];
+    });
+  };
+}
 
 // Each new style's lab example at a phone and a wide desktop, light (spec 2026-11-17-page-studio-
 // styles §14.4). Linux CI is the authority for these images: the Linux baselines come only from a
@@ -92,6 +114,7 @@ for (const [width, mode] of [
 ] as const)
   test(`Creator at ${width} ${mode}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
+    const settleLogos = await drawSmallLogoFirst(page);
     await page.goto(`/dev/studio-lab?style=creator&mode=${mode}`);
     await page.locator('.studio[data-style]').waitFor();
     await page.evaluate(() => document.fonts.ready);
@@ -101,6 +124,7 @@ for (const [width, mode] of [
     await page.waitForFunction(() =>
       [...document.images].every((i) => i.loading === 'lazy' || i.complete),
     );
+    await settleLogos();
     await expect(page).toHaveScreenshot(`studio-creator-${width}-${mode}.png`, {
       animations: 'disabled',
       caret: 'hide',
@@ -118,6 +142,7 @@ for (const [width, mode] of [
 ] as const)
   test(`Professional at ${width} ${mode}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
+    const settleLogos = await drawSmallLogoFirst(page);
     await page.goto(`/dev/studio-lab?style=professional&mode=${mode}`);
     await page.locator('.studio[data-style]').waitFor();
     await page.evaluate(() => document.fonts.ready);
@@ -127,6 +152,7 @@ for (const [width, mode] of [
     await page.waitForFunction(() =>
       [...document.images].every((i) => i.loading === 'lazy' || i.complete),
     );
+    await settleLogos();
     await expect(page).toHaveScreenshot(
       `studio-professional-${width}-${mode}.png`,
       { animations: 'disabled', caret: 'hide', fullPage: true },
@@ -141,6 +167,7 @@ for (const id of STUDIO_TEMPLATE_IDS)
     const mode = STUDIO_TEMPLATES[id].mode;
     test(`template ${id} at ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
+      const settleLogos = await drawSmallLogoFirst(page);
       await page.goto(`/dev/studio-lab?template=${id}`);
       await expect(page.locator('.studio[data-style]')).toHaveAttribute(
         'data-mode',
@@ -153,6 +180,7 @@ for (const id of STUDIO_TEMPLATE_IDS)
       await page.waitForFunction(() =>
         [...document.images].every((i) => i.loading === 'lazy' || i.complete),
       );
+      await settleLogos();
       await expect(page).toHaveScreenshot(
         `studio-tpl-${id}-${width}-${mode}.png`,
         { animations: 'disabled', caret: 'hide', fullPage: true },

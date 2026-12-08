@@ -365,7 +365,8 @@ test('dark Classic has no shadows or gloss, and uses the canvas’s derived pale
     assert.equal(t.el2, '#2a2622');
     assert.equal(t.base, '#2a2622');
     assert.equal(t.fg, '#f3f2ee');
-    assert.equal(t.fg2, '#c9c4ba');
+    // tokens.css --text-on-night-quiet (8 Dec 2026, was #c9c4ba).
+    assert.equal(t.fg2, '#dcd8cf');
     assert.equal(t.fg3, '#a39e94');
     assert.equal(t.border, 'rgba(255,255,255,.14)');
     assert.equal(t.hair, 'rgba(255,255,255,.10)');

@@ -170,6 +170,9 @@ async function check(
     await page.setViewportSize(size);
     await page.goto(path);
     await page.getByRole('main').first().waitFor();
+    // The end state, not the skeleton: while the dashboard loads it holds a screen's height (so the
+    // footer can't show mid-screen and jump, #388), which on a tall window is more than one screen.
+    await expect(page.locator('.dashboard-loading')).toHaveCount(0);
     const label = `${path} at ${size.width}x${size.height}`;
     const r = await read(page);
     expectGrounded(r, label);
