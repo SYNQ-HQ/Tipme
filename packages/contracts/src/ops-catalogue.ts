@@ -34,6 +34,8 @@ export const OPS_PERMISSIONS = [
   'collect.manage',
   'giving.manage',
   'accounts.reset',
+  'referrals.view',
+  'referrals.manage',
 ] as const;
 export type OpsPermission = (typeof OPS_PERMISSIONS)[number];
 
@@ -73,6 +75,20 @@ export const OPS_CATALOGUE: Record<OpsPermission, OpsCatalogueEntry> = {
   'accounts.reset': {
     description:
       "Reset a person's page so they can start again, once they confirm by email",
+    group: 'people',
+    sensitive: true,
+  },
+  // Referral links (spec 2026-12-08 §8): view is for staff who read the numbers; manage makes and
+  // ends BRMs and clears flags. Excluding or moving a referral will need a second person (a later task).
+  'referrals.view': {
+    description:
+      'See referral links, BRMs and their numbers, and the flag queue',
+    group: 'people',
+    sensitive: false,
+  },
+  'referrals.manage': {
+    description:
+      'Make and end BRMs, switch codes off, clear flags, change referral settings; exclude or move a referral with a second person',
     group: 'people',
     sensitive: true,
   },

@@ -34,6 +34,8 @@ The menu only offers what someone can use. The server checks every call whatever
 | `businesses.manage`  | people   | yes       | Verify, suspend and restore businesses, with a reason (TipMe for businesses, behind `BUSINESS_ENABLED`)                                   |
 | `giving.manage`      | people   | yes       | Verify, suspend and restore Giving organisations, with a reason (TipMe Giving, behind the `giving` switch)                                |
 | `accounts.reset`     | people   | yes       | Reset a person's page so they can start again, once they confirm by email (Owner holds it; the owner grants it to others)                 |
+| `referrals.view`     | people   | no        | See referral links, BRMs and their numbers, and the flag queue                                                                            |
+| `referrals.manage`   | people   | yes       | Make and end BRMs, switch codes off, clear flags, change referral settings; exclude or move a referral with a second person               |
 | `changelog.edit`     | content  | no        | Edit changelog entries and ask for one to be shown to users                                                                               |
 | `changelog.publish`  | content  | yes       | Approve what users read in What’s new                                                                                                     |
 | `pro.price`          | money    | yes       | Change the Pro price for new months, with a reason                                                                                        |

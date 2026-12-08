@@ -221,8 +221,20 @@ test('changelog.edit is not sensitive; changelog.publish is, and names its serio
   });
   // 24 before; switches.manage (#216) and announcements.send (#213); collect.view and
   // collect.manage (You collect, Task 15); giving.manage (TipMe Giving, Task 5); accounts.reset
-  // (account reset, Task 2).
-  assert.equal(OPS_PERMISSIONS.length, 30);
+  // (account reset, Task 2); referrals.view and referrals.manage (referral links, Task 1).
+  assert.equal(OPS_PERMISSIONS.length, 32);
+  assert.deepEqual(OPS_CATALOGUE['referrals.view'], {
+    description:
+      'See referral links, BRMs and their numbers, and the flag queue',
+    group: 'people',
+    sensitive: false,
+  });
+  assert.deepEqual(OPS_CATALOGUE['referrals.manage'], {
+    description:
+      'Make and end BRMs, switch codes off, clear flags, change referral settings; exclude or move a referral with a second person',
+    group: 'people',
+    sensitive: true,
+  });
   assert.ok(SERIOUS_ACTIONS.includes('changelog.publish'));
   assert.equal(
     SERIOUS_ACTION_PERMISSIONS['changelog.publish'],

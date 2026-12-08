@@ -52,3 +52,4 @@ export * from './giving.js';
 export * from './template-copy.js';
 export * from './tip-pill.js';
 export * from './studio-templates.js';
+export * from './referrals.js';

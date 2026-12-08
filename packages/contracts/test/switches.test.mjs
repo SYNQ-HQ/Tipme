@@ -31,6 +31,8 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'pro_billing',
     'pro_pay_from_balance',
     'pro_refunds',
+    'referral_device_match',
+    'referrals',
     'refund_fee_return',
     'supporter_recognition',
     'team_tips',
@@ -63,6 +65,18 @@ test('money switches are exactly the owner’s list (and team tips), and none de
   ]);
   for (const key of money)
     assert.equal(FEATURE_SWITCH_CATALOGUE[key].default, false, key);
+});
+
+test('referral switches are not money switches and default off', () => {
+  for (const key of ['referrals', 'referral_device_match']) {
+    assert.equal(FEATURE_SWITCH_CATALOGUE[key].money, false, key);
+    assert.equal(FEATURE_SWITCH_CATALOGUE[key].default, false, key);
+  }
+  assert.equal(FEATURE_SWITCH_CATALOGUE.referrals.env.name, 'REFERRALS');
+  assert.equal(
+    FEATURE_SWITCH_CATALOGUE.referral_device_match.env.name,
+    'REFERRAL_DEVICE_MATCH',
+  );
 });
 
 test('defaults are today’s code defaults', () => {

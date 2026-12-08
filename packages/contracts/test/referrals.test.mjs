@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  REFERRAL_BASES,
+  REFERRAL_CODE_ALPHABET,
+  REFERRAL_CODE_LENGTH,
+  REFERRAL_FLAG_KINDS,
+  REFERRAL_STAGES,
+  REFERRAL_WINDOW_DAYS,
+  deviceSignalsSchema,
+  normaliseReferralCode,
+  referralCheckSchema,
+  referralPendingSchema,
+  referralVisitSchema,
+  safeNextPath,
+  signInVerifySchema,
+} from '../dist/index.js';
+
+test('constants', () => {
+  assert.equal(REFERRAL_CODE_ALPHABET, 'ABCDEFGHJKMNPQRSTUVWXYZ23456789');
+  assert.equal(REFERRAL_CODE_LENGTH, 7);
+  assert.equal(REFERRAL_WINDOW_DAYS, 30);
+  assert.deepEqual(
+    [...REFERRAL_STAGES],
+    ['signed_up', 'page_live', 'qualified'],
+  );
+  assert.deepEqual([...REFERRAL_BASES], ['cookie', 'device', 'typed']);
+  assert.equal(REFERRAL_FLAG_KINDS.length, 7);
+});
+
+test('normaliseReferralCode', () => {
+  assert.equal(normaliseReferralCode(' ab2cd3e '), 'AB2CD3E');
+  assert.equal(normaliseReferralCode('ab0cd3e'), 'AB0CD3E');
+  assert.equal(normaliseReferralCode('my-brand'), 'MY-BRAND');
+  assert.equal(normaliseReferralCode('a'), null);
+  assert.equal(normaliseReferralCode('x'.repeat(21)), null);
+  assert.equal(normaliseReferralCode('bad code'), null);
+});
+
+test('deviceSignalsSchema', () => {
+  assert.ok(
+    deviceSignalsSchema.safeParse({
+      userAgent: 'x',
+      pixelRatio: 2,
+      languages: ['en'],
+    }).success,
+  );
+  assert.ok(deviceSignalsSchema.safeParse({}).success);
+  assert.equal(deviceSignalsSchema.safeParse({ extra: 1 }).success, false);
+  assert.equal(
+    deviceSignalsSchema.safeParse({ userAgent: 'x'.repeat(513) }).success,
+    false,
+  );
+  const big = { languages: Array.from({ length: 12 }, () => 'y'.repeat(500)) };
+  assert.equal(deviceSignalsSchema.safeParse(big).success, false);
+});
+
+test('request schemas', () => {
+  assert.ok(referralVisitSchema.safeParse({ code: 'AB2CD3E' }).success);
+  assert.ok(
+    referralVisitSchema.safeParse({
+      code: 'AB2CD3E',
+      signals: { platform: 'p' },
+    }).success,
+  );
+  assert.ok(referralPendingSchema.safeParse({}).success);
+  assert.ok(referralCheckSchema.safeParse({ code: 'AB2CD3E' }).success);
+  assert.equal(referralCheckSchema.safeParse({}).success, false);
+});
+
+test('signInVerifySchema accepts a referral code and device signals', () => {
+  const base = { email: 'a@b.co', code: '123456', deviceLabel: 'Mac' };
+  assert.ok(
+    signInVerifySchema.safeParse({ ...base, referralCode: 'AB2CD3E' }).success,
+  );
+  assert.ok(
+    signInVerifySchema.safeParse({ ...base, deviceSignals: { platform: 'p' } })
+      .success,
+  );
+  assert.equal(
+    signInVerifySchema.safeParse({ ...base, deviceSignals: { nope: 1 } })
+      .success,
+    false,
+  );
+});
+
+test('safeNextPath', () => {
+  assert.equal(safeNextPath('/pro'), '/pro');
+  assert.equal(safeNextPath('/a/b?c=1'), '/a/b?c=1');
+  for (const bad of [
+    '//evil.example',
+    '/\\evil.example',
+    'https://x',
+    '/a\nb',
+    '',
+    undefined,
+    null,
+  ])
+    assert.equal(safeNextPath(bad), '/', String(bad));
+});
