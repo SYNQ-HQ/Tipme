@@ -63,11 +63,12 @@ agent), so `project.name === 'mobile'` checks keep working. Run it locally the s
 E2E_LANE=4 E2E_BROWSER=webkit pnpm exec playwright test tests/e2e/my.spec.ts --workers=2
 ```
 
-CI's WebKit is Linux's. A Mac's WebKit keeps Safari's default that Tab reaches only form fields (links
-and buttons need Option+Tab), so specs that walk the page with Tab fail on a Mac and pass in CI; check
-those with Linux WebKit (the Playwright Docker image, as `scripts/e2e-linux.sh` does for Chromium).
-Elsewhere WebKit differs from Chromium in ways a test must allow for: clicking a button does not focus
-it (on a Mac and an iPhone), a computed `font-family` may come back unquoted (match `/^"?Name"?,/`),
+CI's WebKit is Linux's, and it does not keep Safari's focus rules; a Mac's WebKit does. On a Mac, Tab
+reaches only form fields (links and buttons need Option+Tab) and a clicked button takes no focus, as in
+Safari on a Mac and an iPhone. So specs that walk the page with Tab, or press a key after clicking,
+fail on a Mac and pass in CI; and a Safari bug of that kind (a key handler that needs the clicked button
+to have focus) shows only on a Mac. Check those with both. Elsewhere WebKit differs from Chromium in
+ways a test must allow for: a computed `font-family` may come back unquoted (match `/^"?Name"?,/`),
 clipboard permissions don't exist (use `allowClipboard` and `readClipboard` from `helpers.ts`), and a
 Blob request body reads as null.
 
