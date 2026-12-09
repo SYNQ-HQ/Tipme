@@ -74,6 +74,16 @@ const SETTLE_MS = 3_000;
 const DEFAULT_WAIT_MINUTES = 20;
 const REQUEST_TIMEOUT_MS = 15_000;
 const RETURN_URL = 'https://usetipme.xyz/tip/sandbox';
+/**
+ * Each account's contact email: one per run and per account, with no `+` alias and on no TipMe
+ * domain, which the partner refuses with `email_not_persons_own` ("It has a `+` alias, or it is your
+ * email, a teammate's, or on your company domain": /connect/accounts). example.com is reserved for
+ * examples (RFC 2606), so it reaches nobody. Never printed (PRIVATE_FIELD).
+ */
+const contactEmail = (runId, which) => `${runId}-${which}@example.com`;
+/** Why a refused create is INCOMPLETE: it refuses the check's own test data, not the question. */
+const SETUP_REFUSED =
+  'a refusal of the check’s own setup (its test email or other fields it chose), not an answer: see the runbook';
 // https://docs.bachs.io/connect/testing.md, sandbox withdrawals: `bank_transfer` completed is
 // `bank_code: "999"`, `account_number: "0001112223"`. Public test values, still never printed.
 const TEST_BANK = { bankCode: '999', accountNumber: '0001112223' };
@@ -810,7 +820,7 @@ export async function main({
   const today = checks[0].facts.accountId;
   const q3b = today
     ? await sameBankTwice(ctx, today)
-    : ['FAIL', 'no account to add it to (see Q1-today)', {}];
+    : ['INCOMPLETE', 'no account to add it to (see Q1-today)', {}];
 
   const q5 = await personAccount(ctx);
   const q7 = await bankOnPerson(ctx, q5[2].accountId, q3b[2]);
@@ -945,7 +955,7 @@ async function prepareAccount(ctx, shape) {
   try {
     if (shape.key === 'today') {
       const created = await provider.createRecipientAccount({
-        contactEmail: `sandbox+${runId}.today@usetipme.xyz`,
+        contactEmail: contactEmail(runId, 'today'),
         country: 'NG',
         displayName: `${runId}-today`,
         entityType: 'individual',
@@ -962,7 +972,7 @@ async function prepareAccount(ctx, shape) {
         idempotencyKey: operation,
         operationReference: operation,
         body: {
-          contact_email: `sandbox+${runId}.old@usetipme.xyz`,
+          contact_email: contactEmail(runId, 'old'),
           country: 'NG',
           display_name: `${runId}-old`,
           entity_type: 'individual',
@@ -984,8 +994,10 @@ async function prepareAccount(ctx, shape) {
     fact(`account ${facts.accountId}`);
   } catch (error) {
     facts.createError = failure(error);
-    const [outcome, said] = errorOutcome(error);
-    facts.outcome = [outcome, `the account could not be made: ${said}`];
+    facts.outcome = [
+      'INCOMPLETE',
+      `the account could not be made: ${errorOutcome(error)[1]}; ${SETUP_REFUSED}`,
+    ];
     ctx.broke();
     return facts;
   }
@@ -1445,7 +1457,7 @@ async function personAccount(ctx) {
   const facts = { accountId: null };
   try {
     await provider.createReceiveOnlyPersonAccount({
-      contactEmail: `sandbox+${runId}.person@usetipme.xyz`,
+      contactEmail: contactEmail(runId, 'person'),
       country: 'NG',
       legalName: { first: 'Sandbox', last: 'Recipient' },
       idempotencyKey: `${runId}.person.account`,
@@ -1457,9 +1469,12 @@ async function personAccount(ctx) {
   } catch (error) {
     facts.createError = failure(error);
     if (!facts.accountId) {
-      const [outcome, said] = errorOutcome(error);
       ctx.broke();
-      return [outcome, `the account could not be made: ${said}`, facts];
+      return [
+        'INCOMPLETE',
+        `the account could not be made: ${errorOutcome(error)[1]}; ${SETUP_REFUSED}`,
+        facts,
+      ];
     }
     // Made but not named: what it owes is still worth reading.
   }

@@ -83,8 +83,22 @@ function fakeSandbox(options = {}) {
     const accountPath = /^\/v1\/accounts\/([^/]+)$/.exec(path);
 
     if (method === 'POST' && path === '/v1/accounts') {
+      // /connect/accounts: a contact_email is refused if "It has a `+` alias, or it is your email, a
+      // teammate's, or on your company domain".
+      const email = String(body.contact_email ?? '');
+      if (email.includes('+') || /@(.*\.)?usetipme\.xyz$/i.test(email))
+        return json(400, {
+          error_code: 'email_not_persons_own',
+          detail: `${email} is not the person's own`,
+        });
       if (options.createRefused)
-        return json(400, { error_code: 'VALIDATION_ERROR', detail: 'x' });
+        return json(400, {
+          error_code:
+            options.createRefused === true
+              ? 'VALIDATION_ERROR'
+              : options.createRefused,
+          detail: 'x',
+        });
       const id = `acct_movecheck${state.accounts.size + 1}`;
       const recipient = Boolean(body.configuration?.recipient);
       const merchant = Boolean(body.configuration?.merchant);
@@ -836,13 +850,42 @@ test('Q1 fails when pending or reserve moves with the transfer', async () => {
   assert.equal(q1.facts.balanceChange.pendingMinor, '100');
 });
 
-test('a refused account create fails the question and the exit code is not zero', async () => {
-  const run = await runCheck({
-    sandbox: fakeSandbox({ createRefused: true }),
-  });
-  assert.equal(question(run.result, 'Q1-today').outcome, 'FAIL');
-  assert.equal(question(run.result, 'Q1-old').outcome, 'FAIL');
-  assert.notEqual(run.code, 0);
+test('a refused account create is the check’s own setup: incomplete with the code, never FAIL, and the exit code is not zero', async () => {
+  for (const code of ['email_not_persons_own', 'VALIDATION_ERROR']) {
+    const run = await runCheck({
+      sandbox: fakeSandbox({ createRefused: code }),
+    });
+    for (const id of ['Q1-today', 'Q1-old', 'Q5', 'Q3b']) {
+      const q = question(run.result, id);
+      assert.equal(q.outcome, 'INCOMPLETE', `${code} ${id}: ${q.summary}`);
+    }
+    for (const id of ['Q1-today', 'Q1-old', 'Q5'])
+      assert.match(
+        question(run.result, id).summary,
+        new RegExp(`${code}.*not an answer`),
+      );
+    assert.doesNotMatch(run.out, /^FAIL/m);
+    assert.notEqual(run.code, 0);
+  }
+});
+
+test('every contact email is the run’s own: no + alias, no TipMe domain, one per account', async () => {
+  const run = await runCheck();
+  const emails = run.sandbox.calls
+    .filter((c) => c.method === 'POST' && c.path === '/v1/accounts')
+    .map((c) => c.body.contact_email);
+  assert.equal(emails.length, 3);
+  for (const email of emails) {
+    assert.ok(!email.includes('+'), email);
+    assert.doesNotMatch(email.split('@')[1], /tipme/i);
+    assert.match(
+      email,
+      /^tipme-move-check-\d{8}T\d{6}Z-(today|old|person)@example\.com$/,
+    );
+  }
+  assert.equal(new Set(emails).size, 3);
+  // All three accounts were made.
+  assert.equal(run.result.created.accounts.length, 3);
 });
 
 test('Q1 is incomplete when the checkouts are not paid in time, and no transfer is sent', async () => {
@@ -957,7 +1000,7 @@ test('no key, contact email or bank number in anything it prints or writes', asy
   const everything = `${run.out}\n${run.err}\n${run.files.map((f) => f.text).join('\n')}`;
   assert.ok(!everything.includes(KEY));
   assert.ok(!everything.includes('sk_sandbox_TESTONLY'));
-  assert.ok(!/@usetipme\.xyz/.test(everything));
+  assert.ok(!/@usetipme\.xyz|@example\.com/.test(everything));
   assert.ok(!everything.includes(BANK_NUMBER));
   assert.ok(!/authorization/i.test(everything));
 });
@@ -985,7 +1028,7 @@ test('--dry-run prints every request and sends none', async () => {
     );
     assert.match(run.out, /"recipient":\{"capabilities":\{"payouts"/);
     assert.ok(!run.out.includes(KEY));
-    assert.ok(!/@usetipme\.xyz/.test(run.out));
+    assert.ok(!/@usetipme\.xyz|@example\.com/.test(run.out));
     assert.ok(!run.out.includes(BANK_NUMBER));
     assert.match(run.out, /DRY RUN/);
   }

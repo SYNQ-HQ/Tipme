@@ -84,6 +84,10 @@ Both commands build `@tipme/payments` first. Then the real run:
   rate-limit refusal, a server error, a transfer still pending, or TipMe's own sandbox balance being too low or
   negative. Run it again; a new run makes new accounts.
 - **NOT TESTABLE:** the partner's docs say the sandbox can't show it (below).
+- **A refused account create is INCOMPLETE, not an answer.** If the creates are refused with `email_not_persons_own`,
+  the partner refused the check's test email, not anything the move depends on. The check uses
+  `tipme-move-check-<time>-today@example.com` (and `-old`, `-person`): no `+` alias and no TipMe domain, which the
+  partner refuses. Any other create refusal is the check's own setup too; send the result back as it is.
 - **Q6b and Q8 are questions, not tests:** PASS means the sandbox answered. Q6b's line says whether the early sweep
   was accepted or refused (and with what code); Q8's says `can_close` and the blockers. Read the line, not just the
   word.
