@@ -78,16 +78,19 @@ for (const width of [390, 1100, 1300])
           expect(tile.photo[0], at).toBeCloseTo(tile.width, 0);
           expect(tile.photo[1], at).toBeCloseTo(tile.height, 0);
         }
-        // A tile is as wide as the columns it spans, so the row's tiles meet edge to edge.
+        // A tile is as wide as the columns it spans, so the row's tiles meet edge to edge. Within
+        // 0.25 px: the columns are fractions of the row, laid out to the browser's own sub-pixel
+        // steps, and may differ from each other by a little.
         const column = tiles.columns[0]!;
         for (const [index, tile] of tiles.tiles.entries()) {
           const span = Math.round(
             (tile.width + tiles.gap) / (column + tiles.gap),
           );
+          const columns = span * column + (span - 1) * tiles.gap;
           expect(
-            tile.width,
-            `${where}, photo ${index + 1}, columns ${tiles.columns.join(' ')}`,
-          ).toBeCloseTo(span * column + (span - 1) * tiles.gap, 1);
+            Math.abs(tile.width - columns),
+            `${where}, photo ${index + 1}: ${tile.width} wide for columns ${tiles.columns.join(' ')}`,
+          ).toBeLessThan(0.25);
         }
         // Tiles in one row are one height.
         const rows = new Map<number, number[]>();

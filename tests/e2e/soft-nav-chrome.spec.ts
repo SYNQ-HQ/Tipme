@@ -248,12 +248,19 @@ test.describe('with reduced motion', () => {
                   logo: getComputedStyle(h.querySelector('.brand__mark')!)
                     .height,
                   background: getComputedStyle(h).backgroundColor,
+                  // Transitions only (an animation the header means to run is not a lag), named
+                  // by property and element so a failure says what moved.
                   moving: document
                     .getAnimations()
-                    .filter((a) =>
-                      h.contains((a.effect as KeyframeEffect).target),
+                    .filter(
+                      (a): a is CSSTransition =>
+                        a instanceof CSSTransition &&
+                        h.contains((a.effect as KeyframeEffect).target),
                     )
-                    .map((a) => (a as CSSTransition).transitionProperty),
+                    .map(
+                      (a) =>
+                        `${a.transitionProperty} on ${(a.effect as KeyframeEffect).target?.className}`,
+                    ),
                 });
               }).observe(document.body, { childList: true });
               (
@@ -269,13 +276,18 @@ test.describe('with reduced motion', () => {
     await page.goto('/@ada');
     await page.locator('main.profile-page:not([style])').waitFor();
     const pro = await onArrival('/pro');
-    expect(pro.moving, '/@ada → /pro: nothing in the header moves').toEqual([]);
+    expect(
+      pro.moving,
+      '/@ada → /pro: no transition runs in the header',
+    ).toEqual([]);
     expect(pro.logo, '/@ada → /pro: the full-size logo').toBe('40px');
 
     await page.goto('/');
     await page.locator('main.home-page:not([style])').waitFor();
     const ada = await onArrival('/@ada');
-    expect(ada.moving, '/ → /@ada: nothing in the header moves').toEqual([]);
+    expect(ada.moving, '/ → /@ada: no transition runs in the header').toEqual(
+      [],
+    );
     expect(ada.logo, "/ → /@ada: the profile's logo").toBe('30px');
 
     await page.goto('/dev/studio-lab?style=stage&mode=light');
@@ -283,7 +295,9 @@ test.describe('with reduced motion', () => {
       .locator('main:not([style]) .studio[data-header="over"]')
       .waitFor();
     const home = await onArrival('/');
-    expect(home.moving, 'lab → /: nothing in the header moves').toEqual([]);
+    expect(home.moving, 'lab → /: no transition runs in the header').toEqual(
+      [],
+    );
     expect(home.background, 'lab → /: solid').toBe('rgb(243, 242, 238)');
   });
 });
