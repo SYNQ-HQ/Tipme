@@ -26,6 +26,7 @@ import {
   attemptKey,
   collectAnswerKey,
   collectTransferKey,
+  destinationDetailsKey,
   destinationKey,
   disputeEvidenceKey,
   disputeKey,
@@ -34,6 +35,7 @@ import {
   payoutIdKey,
   payoutKey,
   platformBalancesKey,
+  resolvedNameKey,
 } from './keys.js';
 import type { CollectScenario, Scenario } from './scenario.js';
 
@@ -212,6 +214,11 @@ export interface MockProvider
    * (any key).
    */
   markCollectAnswer(key: string, scenario: CollectScenario): Promise<void>;
+  /**
+   * You collect: the name the pretend partner resolves for this account number (null clears it, back
+   * to 'PRETEND ACCOUNT HOLDER'). Numbers ending 0000 still do not resolve.
+   */
+  markResolvedName(accountNumber: string, name: string | null): Promise<void>;
   /** You collect: TipMe's pretend balances, signed, until set again. */
   markPlatformBalances(rows: readonly PlatformBalanceRow[]): Promise<void>;
   /** Moves the pretend payout to the status its scenario ends in. */
@@ -591,7 +598,11 @@ export function createMockProvider(options: {
     async resolveBankAccount({ accountNumber }) {
       return accountNumber.endsWith('0000')
         ? null
-        : { accountName: 'PRETEND ACCOUNT HOLDER' };
+        : {
+            accountName:
+              (await redis.get(resolvedNameKey(prefix, accountNumber))) ??
+              'PRETEND ACCOUNT HOLDER',
+          };
     },
 
     async addPayoutDestination(
@@ -616,6 +627,16 @@ export function createMockProvider(options: {
             status: replayed,
           };
       }
+      // What the bank would hold for this destination: the name it resolves, and the number.
+      await redis.set(
+        destinationDetailsKey(prefix, destinationRef),
+        JSON.stringify({
+          accountName:
+            (await redis.get(resolvedNameKey(prefix, accountNumber))) ??
+            'PRETEND ACCOUNT HOLDER',
+          accountNumber,
+        }),
+      );
       // You collect: a destination told to wait for review, or be refused, once.
       const answer = await redis.getdel(collectAnswerKey(prefix, accountRef));
       const status =
@@ -635,6 +656,25 @@ export function createMockProvider(options: {
       return status === 'pending_review' || status === 'rejected'
         ? status
         : 'usable';
+    },
+
+    async payoutDestinationDetails(_accountRef, destinationRef) {
+      const marked = await redis.get(destinationKey(prefix, destinationRef));
+      const status =
+        marked === 'pending_review' || marked === 'rejected'
+          ? marked
+          : ('usable' as const);
+      const raw = await redis.get(
+        destinationDetailsKey(prefix, destinationRef),
+      );
+      const held = raw
+        ? (JSON.parse(raw) as { accountName: string; accountNumber: string })
+        : null;
+      return {
+        status,
+        accountName: held?.accountName ?? null,
+        accountNumber: held?.accountNumber ?? null,
+      };
     },
 
     async payoutBalance(accountRef) {
@@ -829,6 +869,12 @@ export function createMockProvider(options: {
         collectAnswerKey(prefix, PLATFORM_SLOT['auto-payout-on']!),
       );
       return { NGN: on ? 'daily' : 'manual' };
+    },
+
+    async markResolvedName(accountNumber, name) {
+      if (name === null)
+        await redis.del(resolvedNameKey(prefix, accountNumber));
+      else await redis.set(resolvedNameKey(prefix, accountNumber), name);
     },
 
     async markCollectAnswer(key, scenario) {

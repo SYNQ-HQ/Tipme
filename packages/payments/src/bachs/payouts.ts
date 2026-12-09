@@ -124,6 +124,12 @@ const destinationSchema = z.object({
   is_usable: z.boolean().optional(),
 });
 
+// The same read, with the name and number the bank holds (get-payout-destination.md).
+const destinationDetailsSchema = destinationSchema.extend({
+  account_name: z.string().nullable().optional(),
+  account_number: z.string().nullable().optional(),
+});
+
 // https://docs.bachs.io/connect/capabilities.md (read from the account, as in provider.ts)
 const accountCapabilitySchema = z.object({
   capabilities: z.record(z.string(), z.unknown()).nullable().optional(),
@@ -679,6 +685,25 @@ export function createBachsPayouts(
           schema: destinationSchema,
         }),
       );
+    },
+
+    // The number is for an in-memory check only: never stored, logged or returned to a browser.
+    // A 404 throws, as in payoutDestinationStatus.
+    async payoutDestinationDetails(accountRef, destinationRef) {
+      checkedIdentifier(accountRef, 'account reference');
+      checkedIdentifier(destinationRef, 'payout destination');
+      const destination = await client.request({
+        method: 'GET',
+        path: `/v1/payouts/destinations/${encodeURIComponent(destinationRef)}`,
+        accountReference: accountRef,
+        schema: destinationDetailsSchema,
+      });
+      const name = destination.account_name?.trim();
+      return {
+        status: destinationStatus(destination),
+        accountName: name ? name : null,
+        accountNumber: destination.account_number ?? null,
+      };
     },
 
     payoutBalance(accountRef, currency) {
