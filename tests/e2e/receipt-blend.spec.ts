@@ -153,7 +153,15 @@ async function expectWhiteHeaderAndFooter(page: Page, wide: boolean) {
         .filter((n) => n.getClientRects().length > 0)
         .map((n) => `${n.textContent?.trim()}: ${getComputedStyle(n).color}`),
     );
-  expect(footerColours.length).toBeGreaterThan(8);
+  // UI-26: one line on the receipt, not the nine-link marketing card: the logo, Create your page,
+  // Privacy and Terms, still on the glass.
+  await expect(footer.locator('.footer-nav')).toBeHidden();
+  await expect(
+    footer
+      .getByRole('navigation', { name: 'Footer', exact: true })
+      .getByRole('link'),
+  ).toHaveText(['Create your page', 'Privacy', 'Terms']);
+  expect(footerColours.length).toBeGreaterThanOrEqual(4);
   expect(
     footerColours.filter((entry) => !entry.endsWith(`: ${WHITE}`)),
   ).toEqual([]);
@@ -304,7 +312,7 @@ async function expectContrastOnPurple(
   }
 
   expect(checked.header).toBeGreaterThan(wide ? 4 : 0);
-  expect(checked.footer).toBeGreaterThan(8);
+  expect(checked.footer).toBeGreaterThanOrEqual(4);
   expect(failures).toEqual([]);
 }
 
@@ -354,7 +362,7 @@ for (const [label, width, height] of [
       await logo.focus();
       await expect(logo).toHaveCSS('outline-color', WHITE);
       const link = page
-        .getByRole('navigation', { name: 'Footer navigation' })
+        .getByRole('navigation', { name: 'Footer', exact: true })
         .getByRole('link', { name: 'Privacy' });
       await link.focus();
       await expect(link).toHaveCSS('outline-color', WHITE);

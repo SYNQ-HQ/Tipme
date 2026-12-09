@@ -691,6 +691,10 @@ body:has(
   display: none;
 }
 
+.footer-receipt {
+  display: none;
+}
+
 /* Inside the recipient dashboard (X1, ScreenAudit "Across the app"): a slim footer. The ©
    line, the test-mode note, and Privacy and Terms; the marketing card stays on public pages. */
 body:has(
@@ -4260,6 +4264,47 @@ html:has(
     border-color: rgb(255 255 255 / 22%);
     background: rgb(255 255 255 / 10%);
     box-shadow: none;
+  }
+
+  /* One line, not the marketing card (UI-26, the owner's call, 9 Dec 2026): the logo, then Create
+     your page, Privacy and Terms. The © line and the test-mode note stay under it. */
+  .footer-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-6);
+    padding-block: var(--space-3);
+  }
+
+  .footer-brand__line,
+  .footer-nav {
+    display: none;
+  }
+
+  .footer-receipt {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-5);
+  }
+
+  .footer-receipt a[href] {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--surface-base);
+    font-weight: var(--weight-quiet);
+    font-size: var(--text-sm);
+    text-decoration: none;
+  }
+
+  .footer-receipt a[href]:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .footer-receipt a[href]:focus-visible {
+    outline-color: var(--surface-base);
   }
 
   .footer-brand .brand__mark {
