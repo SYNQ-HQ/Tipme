@@ -7897,3 +7897,11 @@ body:has(
 }
 
 /* Phone: the preview opens full screen from "Preview"; Save stays within thumb reach. */
+
+/* A one-line text's place while its words are read (UI-01: the plan fee line never guesses). */
+.fee-line-wait {
+  min-height: 1lh;
+  max-width: 28rem;
+  border-radius: var(--radius-field);
+  background: var(--surface-recessed);
+}
