@@ -5,20 +5,31 @@
 //
 // Policy: drop entries whose last use is older than TURBO_TRIM_DAYS (default 3), then, while the
 // cache is still over TURBO_TRIM_MAX_GB (default 8, in GiB), drop the oldest entries first.
-// An entry is every file of one hash (<hash>.tar.zst, <hash>-meta.json, <hash>-manifest.json,
-// any other <hash>* file), removed together. Symlinks, folders and other files are never touched.
-// Skipped on CI, where actions/cache restores and saves .turbo/cache. Always exits 0.
+// An entry is the files turbo writes for one hash (<hash>.tar.zst, <hash>-meta.json,
+// <hash>-manifest.json and their .tmp files), removed together. Symlinks, folders and other files
+// are never touched. Skipped on CI, where actions/cache restores and saves .turbo/cache. Always
+// exits 0.
 import { execFileSync } from 'node:child_process';
-import { lstatSync, readdirSync, unlinkSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { lstatSync, readdirSync, realpathSync, unlinkSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GIB = 1024 ** 3;
 export const DEFAULT_DAYS = 3;
 export const DEFAULT_MAX_GB = 8;
+const MIN_DAYS = 1 / 24;
+const MIN_GB = 1;
 
-// Turbo names entries by a hex hash; anything after it starts with "." or "-".
-const ENTRY_FILE = /^([0-9a-f]{16,64})(?=$|[.-])/;
+// The only names turbo 2.11.9 writes here (its format strings, and what is on disk): a 16-hex
+// hash, then .tar.zst, -meta.json or -manifest.json, optionally as a temp file (".tmp" or
+// ".<id>.tmp"). Anything else, however similar, is left alone.
+const ENTRY_FILE =
+  /^([0-9a-f]{16})(\.tar\.zst|-meta\.json|-manifest\.json)((?:\.[A-Za-z0-9_-]+)?\.tmp)?$/;
+// Turbo needs the archive and the meta for a hit (the manifest is optional; a lone archive is a
+// miss). The archive goes last, so a trim cut short never leaves meta without its archive
+// claiming a usable entry, and what is left is still found and removed next time.
+const ARCHIVE = /^[0-9a-f]{16}\.tar\.zst$/;
 
 function git(cwd, env, args) {
   return execFileSync('git', args, {
@@ -35,8 +46,6 @@ export function resolveCacheDir({
   cwd = process.cwd(),
   env = process.env,
 } = {}) {
-  if (env.TURBO_CACHE_DIR && isAbsolute(env.TURBO_CACHE_DIR))
-    return env.TURBO_CACHE_DIR;
   let top = cwd;
   try {
     top = git(cwd, env, ['rev-parse', '--show-toplevel']);
@@ -58,24 +67,33 @@ export function resolveCacheDir({
   return join(main, '.turbo', 'cache');
 }
 
-function readLimit(env, name, fallback, error) {
+// Plain decimals only (no hex, exponents or padding), and never below `min`: a tiny limit would
+// empty the cache other worktrees are building from.
+function readLimit(env, name, fallback, min, error) {
   const raw = env[name];
   if (raw === undefined || raw === '') return fallback;
-  const value = Number(raw);
-  if (Number.isFinite(value) && value > 0) return value;
+  if (/^(?:\d+\.?\d*|\.\d+)$/.test(raw) && Number(raw) >= min)
+    return Number(raw);
   error(
-    `turbo cache trim: ignoring ${name}=${raw} (want a number above 0); using ${fallback}`,
+    `turbo cache trim: ignoring ${name}=${raw} (want a decimal number of at least ${min.toFixed(3).replace(/\.?0+$/, '')}); using ${fallback}`,
   );
   return fallback;
 }
 
-// Groups the cache folder's regular files by hash. Nothing is followed through a symlink.
-export function scanCache(dir) {
+// Groups the cache folder's regular files by hash. Nothing is followed through a symlink, and a
+// file that vanishes after the listing (turbo renaming a temp file) is skipped.
+export function scanCache(dir, { list = readdirSync } = {}) {
   const entries = new Map();
-  for (const name of readdirSync(dir)) {
+  for (const name of list(dir)) {
     const match = ENTRY_FILE.exec(name);
     if (!match) continue;
-    const stat = lstatSync(join(dir, name));
+    let stat;
+    try {
+      stat = lstatSync(join(dir, name));
+    } catch (cause) {
+      if (cause?.code === 'ENOENT') continue;
+      throw cause;
+    }
     if (!stat.isFile()) continue;
     const hash = match[1];
     const found = entries.get(hash) ?? {
@@ -84,7 +102,7 @@ export function scanCache(dir) {
       bytes: 0,
       lastUsed: 0,
     };
-    found.files.push(name);
+    found.files.push({ name, size: stat.size });
     found.bytes += stat.size;
     found.lastUsed = Math.max(found.lastUsed, stat.atimeMs, stat.mtimeMs);
     entries.set(hash, found);
@@ -100,12 +118,13 @@ export function planTrim(entries, { now, maxAgeMs, maxBytes }) {
   for (const entry of byAge)
     (now - entry.lastUsed > maxAgeMs ? remove : keep).push(entry);
   let total = keep.reduce((sum, entry) => sum + entry.bytes, 0);
-  while (total > maxBytes && keep.length > 0) {
-    const oldest = keep.shift();
-    total -= oldest.bytes;
-    remove.push(oldest);
+  let cut = 0;
+  while (total > maxBytes && cut < keep.length) {
+    total -= keep[cut].bytes;
+    remove.push(keep[cut]);
+    cut += 1;
   }
-  return { remove, keep };
+  return { remove, keep: keep.slice(cut) };
 }
 
 function formatBytes(bytes) {
@@ -120,6 +139,7 @@ export function trimTurboCache({
   now = Date.now(),
   log = console.log,
   error = console.error,
+  unlink = unlinkSync,
 } = {}) {
   const result = {
     removedEntries: 0,
@@ -131,7 +151,7 @@ export function trimTurboCache({
     log('turbo cache trim: skipped on CI (actions/cache manages .turbo/cache)');
     return { ...result, skipped: 'CI' };
   }
-  const dir = resolveCacheDir({ cwd, env });
+  const dir = resolve(resolveCacheDir({ cwd, env }));
   if (basename(dir) !== 'cache' || basename(dirname(dir)) !== '.turbo') {
     error(`turbo cache trim: refusing ${dir}: not a .turbo/cache folder`);
     return { ...result, refused: true };
@@ -143,36 +163,45 @@ export function trimTurboCache({
     log(`turbo cache trim: no cache at ${dir}; nothing to do`);
     return result;
   }
-  if (!stat.isDirectory()) {
+  // The folder itself, or any folder above it, being a symlink means trimming somewhere else.
+  if (!stat.isDirectory() || realpathSync(dir) !== dir) {
     error(
-      `turbo cache trim: refusing ${dir}: not a real folder (symlink or file)`,
+      `turbo cache trim: refusing ${dir}: not a real folder (it or a parent is a symlink)`,
     );
     return { ...result, refused: true };
   }
-  const days = readLimit(env, 'TURBO_TRIM_DAYS', DEFAULT_DAYS, error);
-  const maxGb = readLimit(env, 'TURBO_TRIM_MAX_GB', DEFAULT_MAX_GB, error);
+  const days = readLimit(env, 'TURBO_TRIM_DAYS', DEFAULT_DAYS, MIN_DAYS, error);
+  const maxGb = readLimit(
+    env,
+    'TURBO_TRIM_MAX_GB',
+    DEFAULT_MAX_GB,
+    MIN_GB,
+    error,
+  );
   const { remove, keep } = planTrim(scanCache(dir), {
     now,
     maxAgeMs: days * DAY_MS,
     maxBytes: maxGb * GIB,
   });
   for (const entry of remove) {
-    let gone = true;
-    for (const name of entry.files) {
+    const files = [...entry.files].sort(
+      (a, b) => ARCHIVE.test(a.name) - ARCHIVE.test(b.name),
+    );
+    let leftBytes = 0;
+    for (const { name, size } of files) {
       try {
-        unlinkSync(join(dir, name));
+        unlink(join(dir, name));
+        result.removedBytes += size;
       } catch (cause) {
         if (cause?.code === 'ENOENT') continue;
-        gone = false;
+        leftBytes += size;
         error(
           `turbo cache trim: could not remove ${name}: ${cause?.message ?? cause}`,
         );
       }
     }
-    if (gone) {
-      result.removedEntries += 1;
-      result.removedBytes += entry.bytes;
-    } else keep.push(entry);
+    if (leftBytes === 0) result.removedEntries += 1;
+    else keep.push({ ...entry, bytes: leftBytes });
   }
   result.keptEntries = keep.length;
   result.keptBytes = keep.reduce((sum, entry) => sum + entry.bytes, 0);
@@ -183,7 +212,20 @@ export function trimTurboCache({
   return result;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Run as a command? Node loads the main module by its real path, so compare against the real path
+// of argv[1] as a proper file URL (spaces, %, symlinks).
+function isMain() {
+  try {
+    return (
+      Boolean(process.argv[1]) &&
+      import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+    );
+  } catch {
+    return false;
+  }
+}
+
+if (isMain()) {
   try {
     trimTurboCache();
   } catch (cause) {

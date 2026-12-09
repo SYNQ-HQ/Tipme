@@ -48,7 +48,7 @@ corepack pnpm dev
 ```
 **Caution:** `--frozen-lockfile` is for an existing committed lockfile; on the first setup the agent runs `pnpm install`, reviews changes, and commits the lockfile. Only run migrations after ORM is selected and local DB verified.
 
-**Turbo cache housekeeping:** every git worktree shares one Turborepo cache at the main worktree's `.turbo/cache`, and turbo never shrinks it. The pre-push hook ends with `scripts/trim-turbo-cache.mjs`, which drops cache entries last used more than 3 days ago, then the oldest entries until the cache is under 8 GB (`TURBO_TRIM_DAYS` and `TURBO_TRIM_MAX_GB` override both). It never blocks a push and does nothing on CI. Run it by hand with `pnpm cache:trim`.
+**Turbo cache housekeeping:** every git worktree shares one Turborepo cache at the main worktree's `.turbo/cache`, and turbo never shrinks it. The pre-push hook ends with `scripts/trim-turbo-cache.mjs`, which drops cache entries last used more than 3 days ago, then the oldest entries until the cache is under 8 GB (`TURBO_TRIM_DAYS` and `TURBO_TRIM_MAX_GB` override both, down to one hour and 1 GB). It never blocks a push and does nothing on CI. Run it by hand with `pnpm cache:trim`.
 
 ## E. Ports and names (proposed, update when created)
 - web: http://localhost:3000
