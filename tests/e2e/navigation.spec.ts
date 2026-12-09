@@ -75,6 +75,25 @@ test("Who it's for opens a menu of Individual, Business, Giving and Infrastructu
   ).toBeHidden();
 });
 
+// Safari on a Mac doesn't focus a button that is clicked: focus stays on the page, so Escape is
+// pressed outside the header. It must still put the choices away.
+test("Escape puts Who it's for away when the click left focus on the page (Safari)", async ({
+  page,
+}) => {
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  const who = nav.getByRole('button', { name: "Who it's for" });
+  await who.click();
+  await expect(who).toHaveAttribute('aria-expanded', 'true');
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  expect(
+    await page.evaluate(() => document.activeElement === document.body),
+  ).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(who).toHaveAttribute('aria-expanded', 'false');
+  await expect(who).toBeFocused();
+});
+
 test(
   'on a phone the menu button opens the same choices as raised cards',
   { tag: '@mobile' },

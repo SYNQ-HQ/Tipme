@@ -613,8 +613,11 @@
   gap: 12px;
 }
 
+/* Stretched both ways: a tile is its columns' width, and as tall as its row. With the height alone
+   stretched, the width followed it through the aspect ratio, so Safari drew every tile 0 × 0 and
+   a photo beside the Tip ran wider than its slot; the ratio now only sets the row's height. */
 .studio[data-style='tiles'] .studio-strip li {
-  align-self: stretch;
+  place-self: stretch;
   aspect-ratio: 1;
   background: var(--studio-el2);
 }

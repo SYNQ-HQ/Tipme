@@ -35,7 +35,18 @@ import { ADA, TOBI, useDatabase } from './helpers.mjs';
 // switch carry-over (W15) and its reset seed came with Task 5 (pre-flight rulings R2, R3).
 
 const HOUR = 3_600_000;
-const NOW = new Date('2026-12-10T12:00:00.000Z');
+// Noon UTC two days after the run. The reset's carried-over business rule starts at the real
+// clock (test-support.ts), so every rule a test dates from NOW - 24 h on is newer than it, and it
+// is in force at NOW. A fixed date broke both once the real clock passed it (9 Dec 2026).
+const today = new Date();
+const NOW = new Date(
+  Date.UTC(
+    today.getUTCFullYear(),
+    today.getUTCMonth(),
+    today.getUTCDate() + 2,
+    12,
+  ),
+);
 const at = (hours) => new Date(NOW.getTime() + hours * HOUR);
 
 /** Inserts one rule row straight into the table; `createdAt` defaults to `startsAt`. */

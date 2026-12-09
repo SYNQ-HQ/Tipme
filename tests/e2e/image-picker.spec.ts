@@ -120,7 +120,15 @@ test('the page photo: choose, position, cancel uploads nothing, save shows the n
   await expect.poll(() => imageLeft(step)).toBe(0);
   expect(writes).toEqual([]);
 
+  // The save's answer, awaited within the test's own time as the cover's is (coverAnswer): the
+  // crop, shrink and upload can take longer than an expect's 5 s under a parallel run (burn-in).
+  const answer = page.waitForResponse(
+    (r) =>
+      r.url().split('?')[0] === `${API_ORIGIN}/v1/me/avatar` &&
+      r.request().method() === 'PUT',
+  );
   await step.getByRole('button', { name: 'Save', exact: true }).click();
+  expect((await answer).ok(), 'the photo is saved').toBe(true);
   await expect(
     card.getByRole('status').getByText('Photo saved.'),
   ).toBeVisible();
@@ -634,6 +642,11 @@ test('at 320 and 390 the phone frame, zoom and Save fit with no horizontal scrol
     expect(frameBox.x).toBeGreaterThanOrEqual(0);
     expect(frameBox.x + frameBox.width).toBeLessThanOrEqual(width);
     expect(Math.abs(frameBox.width / frameBox.height - 0.8)).toBeLessThan(0.02);
+    // The step's own box: at 320 its column once grew to fit the zoom slider's default width,
+    // so the Zoom in button stuck out of the card (and, with a phone's 48 px keys, off the screen).
+    const stepRight = await step.evaluate(
+      (el) => el.getBoundingClientRect().right,
+    );
     for (const target of [
       frameGroup(step).getByRole('radio', { name: 'Wide' }),
       frameGroup(step).getByRole('radio', { name: 'On phones' }),
@@ -646,6 +659,10 @@ test('at 320 and 390 the phone frame, zoom and Save fit with no horizontal scrol
       expect(box.height, `${width}px`).toBeGreaterThanOrEqual(44);
       expect(box.width, `${width}px`).toBeGreaterThanOrEqual(44);
       expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(
+        box.x + box.width,
+        `inside the step at ${width}px`,
+      ).toBeLessThanOrEqual(stepRight + 0.01);
     }
     await step.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(step).toHaveCount(0);

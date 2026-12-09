@@ -4957,8 +4957,12 @@ body > .coming-soon-page {
   font-weight: 700;
 }
 
+/* No width of its own (`width: 0`): it takes what the row leaves. Its default width (129 px) set
+   the row's narrowest, so at 320 the step grew past the card and, with a phone's 48 px keys, Zoom
+   in ran off the screen. */
 .image-picker-crop__zoom input[type='range'] {
   flex: 1;
+  width: 0;
   min-width: 0;
   min-height: 44px;
   margin: 0;

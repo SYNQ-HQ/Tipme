@@ -333,6 +333,16 @@ test('the moment fits a 320px phone @mobile', async ({ page }, testInfo) => {
   expect(title!.x).toBeGreaterThanOrEqual(0);
   expect(title!.x + title!.width).toBeLessThanOrEqual(320);
   await expectStampClear(page);
+  // Safari can only break a long username (overflow-wrap: anywhere) inside one text node: split
+  // over several ("@", the name, " is yours."), it sizes the moment to the unbroken name and
+  // the stamp and heading run off the card and the screen. Chrome breaks it either way, so this
+  // keeps each of them one run of text.
+  const runs = await page.evaluate(() =>
+    ['.claim-moment__title', '.claim-moment__stamp'].map(
+      (selector) => document.querySelector(selector)!.childNodes.length,
+    ),
+  );
+  expect(runs, 'heading and stamp: one text node each').toEqual([1, 1]);
   await expectAccessible(page);
   await page.screenshot({
     path: testInfo.outputPath('claim-moment-320.png'),
