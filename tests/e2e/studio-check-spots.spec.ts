@@ -486,7 +486,12 @@ const STYLES = [
  */
 test('every marker keeps 3:1 against the page on all 11 styles, light and dark', async ({
   page,
+  browserName,
 }, testInfo) => {
+  test.skip(
+    browserName === 'webkit',
+    'Reads the rings pixel by pixel where the layout puts them; in WebKit its full-page picture puts them a few px from there (the rings are drawn)',
+  );
   test.setTimeout(300_000);
   const { who, photos } = await setUp(page, testInfo);
   const mine = await savedStudio(page);
@@ -497,7 +502,19 @@ test('every marker keeps 3:1 against the page on all 11 styles, light and dark',
     ]),
   );
   await page.setViewportSize({ width: 390, height: 844 });
+  // The preview listens once it has hydrated, and then says so (PREVIEW_READY, posted to itself
+  // when it is opened on its own); a draft sent before that is lost. WebKit can fire load first.
+  await page.addInitScript(() => {
+    addEventListener('message', (event) => {
+      if (event.data?.type === 'tipme:studio-preview:ready')
+        document.documentElement.dataset.e2ePreviewReady = '1';
+    });
+  });
   await page.goto('/studio-preview');
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-e2e-preview-ready',
+    '1',
+  );
   const results: string[] = [];
   for (const style of STYLES)
     for (const mode of ['light', 'dark'] as const) {
