@@ -256,7 +256,7 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
   bank_name_backfill: {
     label: 'Check existing You collect bank names',
     description:
-      'TipMe checks the bank account names already saved by You collect recipients against their verified legal names, and sends the ones that do not match to staff for a decision. Off, only bank accounts added from now on are checked.',
+      'TipMe checks the bank account names already saved by You collect recipients against their legal names, and sends the ones that do not match to staff for a decision. Off, only bank accounts added from now on are checked.',
     money: false,
     default: false,
     env: onOff('BANK_NAME_BACKFILL'),

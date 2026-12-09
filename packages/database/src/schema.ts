@@ -1694,7 +1694,8 @@ export const payoutDestinations = pgTable(
     // You collect bank-name check (spec 2026-12-09): TipMe's own check of the bank's account name
     // against the recipient's legal name. NULL = not checked yet (older rows, or the check is off).
     nameCheck: text('name_check'),
-    // How many times the recipient has tried a bank account that did not match.
+    // How many times the one-off backfill failed to read this bank (a partner error, or nothing to
+    // check by). At 5 it goes to staff as unavailable. Not a person's tries.
     nameCheckTries: smallint('name_check_tries').notNull().default(0),
     createdAt: createdAt(),
     replacedAt: timestamp('replaced_at', { withTimezone: true }),

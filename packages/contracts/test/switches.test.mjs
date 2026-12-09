@@ -89,6 +89,9 @@ test('bank_name_backfill is a non-money switch that defaults off', () => {
   assert.equal(entry.default, false);
   assert.equal(entry.env.name, 'BANK_NAME_BACKFILL');
   assert.ok(entry.description.length > 20);
+  // Final review M8: backfilled people may not be verified yet.
+  assert.doesNotMatch(entry.description, /verified/);
+  assert.match(entry.description, /their legal names/);
 });
 
 test('defaults are today’s code defaults', () => {
