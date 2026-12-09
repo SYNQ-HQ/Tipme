@@ -272,9 +272,6 @@ export function referralWorld(database) {
         action,
       ]);
     },
-    async staff() {
-      return world.user();
-    },
   };
   return world;
 }

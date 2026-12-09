@@ -11,6 +11,9 @@ export const REFERRAL_CODE_LENGTH = 7;
 /** First code wins for this long, in the cookie and in the device mark. */
 export const REFERRAL_WINDOW_DAYS = 30;
 
+/** One day in milliseconds; the one definition the referral code shares. */
+export const DAY_MS = 86_400_000;
+
 export const REFERRAL_STAGES = ['signed_up', 'page_live', 'qualified'] as const;
 export type ReferralStage = (typeof REFERRAL_STAGES)[number];
 
@@ -217,7 +220,7 @@ export const opsReferralRangeQuerySchema = z
       return (
         start === null ||
         end === null ||
-        (start < end && end - start <= 366 * 86_400_000)
+        (start < end && end - start <= 366 * DAY_MS)
       );
     },
     { message: 'from and to must be real days, in order, within a year' },

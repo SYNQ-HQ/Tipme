@@ -4,14 +4,18 @@ import {
   timingSafeEqual,
   type BinaryLike,
 } from 'node:crypto';
-import type { DeviceSignals } from '@tipme/contracts';
+import {
+  DAY_MS,
+  REFERRAL_WINDOW_DAYS,
+  type DeviceSignals,
+} from '@tipme/contracts';
 
 /** Injection token for the derived keys (kept here so controllers and the module do not import each other). */
 export const REFERRAL_KEYS = Symbol('REFERRAL_KEYS');
 export type ReferralKeys = ReturnType<typeof referralKeys>;
 
 /** A referral cookie, and so a first-seen time, is trusted for this long (spec §5). */
-export const REFERRAL_COOKIE_MS = 30 * 86_400_000;
+export const REFERRAL_COOKIE_MS = REFERRAL_WINDOW_DAYS * DAY_MS;
 /** A cookie dated further ahead than this was not written by us. */
 const CLOCK_SKEW_MS = 5 * 60_000;
 
