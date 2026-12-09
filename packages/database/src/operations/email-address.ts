@@ -1,3 +1,4 @@
+import { domainToASCII } from 'node:url';
 import { sql, type SQL } from 'drizzle-orm';
 import { users } from '../schema.js';
 
@@ -20,9 +21,10 @@ const GOOGLE_DOMAINS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The mailbox behind an address, for telling whether two staff accounts are one person: lower case,
- * no `+tag`, and for Google no dots and one domain (the two domains are one mailbox). A comparison
- * key only: mail still goes to the address as given.
+ * The mailbox behind an address: lower case, no `+tag`, and for Google no dots and one domain (the
+ * two domains are one mailbox). Used to tell whether two staff accounts are one person, and (through
+ * mailboxKey) to count email codes per inbox. A comparison key only: mail still goes to the address
+ * as given, and no address is rejected because of it.
  */
 export function normaliseStaffEmail(email: string): string {
   const lowered = email.trim().toLowerCase().replace(/\.+$/, '');
@@ -33,6 +35,22 @@ export function normaliseStaffEmail(email: string): string {
   return GOOGLE_DOMAINS.has(domain)
     ? `${local.replaceAll('.', '')}@gmail.com`
     : `${local}@${domain}`;
+}
+
+/**
+ * The key email codes are counted under, so one inbox written several ways shares one hourly
+ * allowance. normaliseStaffEmail, after NFKC (full-width letters become plain ones) and the domain in
+ * its ASCII form (`bücher.de` and `xn--bcher-kva.de` are one domain). A key only, like
+ * normaliseStaffEmail: it never rejects or rewrites the address the code is sent to.
+ */
+export function mailboxKey(email: string): string {
+  const folded = email.normalize('NFKC').trim().toLowerCase();
+  const at = folded.lastIndexOf('@');
+  if (at < 0) return normaliseStaffEmail(folded);
+  const domain = folded.slice(at + 1).replace(/\.+$/, '');
+  // domainToASCII answers '' for a domain with no ASCII form; such a domain keeps its own spelling.
+  const ascii = domainToASCII(domain) || domain;
+  return normaliseStaffEmail(`${folded.slice(0, at)}@${ascii}`);
 }
 
 /**

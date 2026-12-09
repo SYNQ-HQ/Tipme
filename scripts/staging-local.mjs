@@ -46,6 +46,7 @@ function ensureEnv() {
     ANALYTICS_ENABLED: 'true',
     // The release check and e2e send many requests from one address.
     RATE_LIMIT_AUTH_PER_HOUR: '10000',
+    RATE_LIMIT_SIGN_IN_CODES_PER_HOUR: '1000',
     RATE_LIMIT_QUOTES_PER_MIN: '10000',
     RATE_LIMIT_INTENTS_PER_MIN: '10000',
     RATE_LIMIT_HANDLES_PER_MIN: '10000',

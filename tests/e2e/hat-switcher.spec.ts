@@ -75,6 +75,13 @@ test('keyboard only: open with Enter, arrows move, Escape closes and returns foc
   await page.keyboard.press('Enter');
   const menu = page.getByRole('menu');
   await expect(menu).toBeVisible();
+  // The business comes from the shell's own business-roles read, which can land after the menu
+  // opens: until then the menu holds the page, Add a business, Settings and Sign out, and the
+  // business slots in at the second place under keys already pressed (CI 8 Dec: ArrowUp from
+  // "Add a business" landed on the business, not the first item). Arrows start on the full list.
+  await expect(
+    menu.getByRole('group', { name: 'Businesses you own' }),
+  ).toContainText(name);
   const items = menu.getByRole('menuitem');
   await expect(items.first()).toBeFocused();
   await page.keyboard.press('ArrowDown');

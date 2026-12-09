@@ -570,3 +570,27 @@ test('withdraw-only providers: mock_alt loads under NODE_ENV=test and is refused
     /PAYMENT_WITHDRAW_ONLY_PROVIDERS/,
   );
 });
+
+test('sign-in codes per address: 60 by default, at most 1,000; the spike alert: 1,000 an hour by default', () => {
+  const config = loadApiConfig({ ...valid, NODE_ENV: 'test' });
+  assert.equal(config.RATE_LIMIT_SIGN_IN_CODES_PER_HOUR, 60);
+  assert.equal(config.RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR, 1000);
+  assert.throws(
+    () =>
+      loadApiConfig({
+        ...valid,
+        NODE_ENV: 'test',
+        RATE_LIMIT_SIGN_IN_CODES_PER_HOUR: '1001',
+      }),
+    /RATE_LIMIT_SIGN_IN_CODES_PER_HOUR/,
+  );
+  assert.throws(
+    () =>
+      loadApiConfig({
+        ...valid,
+        NODE_ENV: 'test',
+        RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR: '1000001',
+      }),
+    /RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR/,
+  );
+});

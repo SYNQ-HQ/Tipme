@@ -19,7 +19,8 @@ import { ReferralsEnabledGuard } from './referrals-enabled.guard.js';
  */
 @Controller('v1/referrals')
 // Class-level, as on ReferralsController: with `referrals` off it answers 404 before the rate limit.
-@UseGuards(ReferralsEnabledGuard)
+// The session guard runs before the rate limit too, which counts per signed-in person.
+@UseGuards(ReferralsEnabledGuard, SessionGuard)
 export class MyReferralsController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
@@ -27,8 +28,7 @@ export class MyReferralsController {
   ) {}
 
   @Get('me')
-  @UseGuards(SessionGuard)
-  @RateLimit('referrals')
+  @RateLimit('referral_me')
   @Header('Cache-Control', 'private, no-store')
   async mine(
     @CurrentUser() auth: AuthContext,

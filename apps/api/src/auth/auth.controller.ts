@@ -70,6 +70,7 @@ import {
   SessionGuard,
   type AuthContext,
 } from './session.guard.js';
+import { SignInCodeSpikes } from './sign-in-code-spikes.js';
 
 /** Recipient sign-in with an email and a one-time code (ADR-0003, ADR-0017). */
 @Controller('v1')
@@ -80,6 +81,7 @@ export class AuthController {
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
     @Inject(LIVE_PUBLISHER) private readonly publishLive: PublishLive,
     @Inject(REFERRAL_KEYS) private readonly referralKeys: ReferralKeys,
+    @Inject(SignInCodeSpikes) private readonly spikes: SignInCodeSpikes,
   ) {
     this.sealing = mailSealing(Buffer.from(config.MAIL_SEAL_KEY, 'base64'));
   }
@@ -98,21 +100,29 @@ export class AuthController {
   /** Always 202: the answer never reveals whether the address has an account. */
   @Post('auth/code')
   @HttpCode(202)
-  @RateLimit('auth_code')
+  @RateLimit('auth_sign_in_code')
   async code(
     @Body(new ZodValidationPipe(signInCodeRequestSchema))
     body: SignInCodeRequest,
   ): Promise<ApiDataResponse<{ sent: true }>> {
     if ('email' in body) {
-      await requestEmailSignInCode(this.database.db, this.sealing, {
-        email: body.email,
-        secret: this.config.AUTH_CODE_SECRET,
-        codesPerHour: codesPerHourFor(body.email, {
-          releaseKind: this.config.RELEASE_KIND,
-          pretendDomains: this.config.MAIL_PRETEND_DOMAINS,
-          normal: this.config.RATE_LIMIT_CODES_PER_NUMBER_PER_HOUR,
-        }),
-      });
+      const { status, unowned } = await requestEmailSignInCode(
+        this.database.db,
+        this.sealing,
+        {
+          email: body.email,
+          secret: this.config.AUTH_CODE_SECRET,
+          codesPerHour: codesPerHourFor(body.email, {
+            releaseKind: this.config.RELEASE_KIND,
+            pretendDomains: this.config.MAIL_PRETEND_DOMAINS,
+            normal: this.config.RATE_LIMIT_CODES_PER_NUMBER_PER_HOUR,
+          }),
+        },
+      );
+      // Codes to addresses with no account, counted for staff's spike alert; never blocks. Not
+      // awaited, so the answer takes no longer for an address with no account (it catches its own
+      // errors).
+      if (status === 'sent' && unowned) void this.spikes.sentToNoAccount();
       return { data: { sent: true } };
     }
     await this.assertPhoneAllowed();
