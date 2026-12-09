@@ -22,6 +22,7 @@ type RateLimitedRoute =
   | 'quotes'
   | 'intents'
   | 'auth_code'
+  | 'auth_sign_in_code'
   | 'auth_verify'
   | 'handles'
   | 'analytics'
@@ -273,6 +274,14 @@ export class RateLimitGuard implements CanActivate {
       },
       auth_code: {
         limit: this.config.RATE_LIMIT_AUTH_PER_HOUR,
+        windowMs: 3_600_000,
+      },
+      // Sign-in codes alone, apart from recovery and payout codes: see the setting.
+      auth_sign_in_code: {
+        limit: Math.max(
+          this.config.RATE_LIMIT_SIGN_IN_CODES_PER_HOUR,
+          this.config.RATE_LIMIT_AUTH_PER_HOUR,
+        ),
         windowMs: 3_600_000,
       },
       // Verifying is limited more loosely: guessing one number is stopped by its own lockout.

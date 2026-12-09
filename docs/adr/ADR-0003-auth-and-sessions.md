@@ -24,6 +24,9 @@ Recipients need accounts to see their tips, earnings and settings. The user chos
 - **Limits:**
   - At most 3 codes per number per hour.
   - Per client per hour: `RATE_LIMIT_AUTH_PER_HOUR` code requests (default 10) and three times that many verifications.
+    Amended 2026-12-09 (owner): sign-in code requests have their own `RATE_LIMIT_SIGN_IN_CODES_PER_HOUR` (default 60,
+    never below `RATE_LIMIT_AUTH_PER_HOUR`), because many people share one carrier address. Recovery and payout code
+    requests and verifications are unchanged.
   - 5 wrong codes lock the number for 15 minutes.
   - The code request always answers 202, so it never reveals whether a number has an account.
 - **Delivery:** through a pretend messenger. A development-only `GET /v1/dev/inbox` and `/dev/inbox` page show what would have been sent. It is registered only with `MESSAGING_PROVIDER=mock`, which is refused in production. On a preview copy (staging) it also needs the release token (amended 2026-10-25), because the shared preview password alone would hand out every sign-in code.

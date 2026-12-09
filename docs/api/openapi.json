@@ -261,7 +261,7 @@
         },
         "x-tipme-access": "public",
         "x-tipme-csrf": true,
-        "x-tipme-rate-limit": "auth_code"
+        "x-tipme-rate-limit": "auth_sign_in_code"
       }
     },
     "/v1/auth/email-recovery/confirm": {

@@ -98,7 +98,7 @@ export class AuthController {
   /** Always 202: the answer never reveals whether the address has an account. */
   @Post('auth/code')
   @HttpCode(202)
-  @RateLimit('auth_code')
+  @RateLimit('auth_sign_in_code')
   async code(
     @Body(new ZodValidationPipe(signInCodeRequestSchema))
     body: SignInCodeRequest,

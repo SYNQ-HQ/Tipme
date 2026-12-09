@@ -139,8 +139,17 @@ export const apiConfigSchema = z
       .min(0)
       .max(300)
       .default(30),
-    // Sign-in code requests per client per hour (each number is also limited to 3 an hour).
+    // Recovery and payout-destination code requests per client per hour, and a third of the
+    // verifications allowed (each number or email is also limited to 3 codes an hour).
     RATE_LIMIT_AUTH_PER_HOUR: z.coerce.number().int().min(1).default(10),
+    // Sign-in code requests per client per hour (owner, 9 Dec): many people share one carrier
+    // address, so a sign-up drive needs more than 10. Never below RATE_LIMIT_AUTH_PER_HOUR, so a
+    // copy that lifts that (tests, drills) lifts this too. Each email still gets 3 codes an hour.
+    RATE_LIMIT_SIGN_IN_CODES_PER_HOUR: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(60),
     // Authenticator codes re-entered per staff member per hour (the code itself locks after 5 misses).
     RATE_LIMIT_OPS_CODE_PER_HOUR: z.coerce.number().int().min(1).default(60),
     RATE_LIMIT_OPS_REQUEST_PER_HOUR: z.coerce.number().int().min(1).default(60),

@@ -7,7 +7,10 @@
 - **Codes** are 6 digits and valid for 10 minutes. Only the newest code for a number works, and each code works once.
 - **Limits:**
   - 3 codes per number per hour;
-  - `RATE_LIMIT_AUTH_PER_HOUR` code requests per client per hour (default 10), and three times that many verifications;
+  - per client (address) per hour: `RATE_LIMIT_SIGN_IN_CODES_PER_HOUR` sign-in code requests (default 60, never below
+    `RATE_LIMIT_AUTH_PER_HOUR`; many people share one carrier address), `RATE_LIMIT_AUTH_PER_HOUR` recovery and
+    payout code requests (default 10), and three times `RATE_LIMIT_AUTH_PER_HOUR` verifications (30);
+  - 3 codes per email address per hour (the answer still says "sent"); 5 wrong codes lock the email for 15 minutes;
   - 5 wrong codes lock the number for 15 minutes.
 - **The code request always answers "sent".** It never reveals whether the number has an account.
 - **Delivery** is pretend until a messaging provider is approved (D-11). Codes and links appear in the development inbox (`/dev/inbox`, API `GET /v1/dev/inbox`), which exists only with `MESSAGING_PROVIDER=mock` and is refused in production.
