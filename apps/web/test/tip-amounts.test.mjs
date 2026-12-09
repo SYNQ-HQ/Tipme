@@ -16,7 +16,7 @@ test('without amounts from the API (an older API), the standard Free amounts app
       ['10,000', 1000000],
     ],
   );
-  assert.equal(options.rangeText, 'NGN 2,000 or more');
+  assert.equal(options.rangeText, '₦2,000 or more');
 });
 
 test('a Pro page’s own presets and minimum are shown and enforced when typing an amount', () => {
@@ -28,7 +28,7 @@ test('a Pro page’s own presets and minimum are shown and enforced when typing 
     options.presets.map((p) => p.label),
     ['2,000', '5,000', '10,000'],
   );
-  assert.equal(options.rangeText, 'NGN 2,000 or more');
+  assert.equal(options.rangeText, '₦2,000 or more');
   assert.equal(options.parse('1,500'), null, 'below the page minimum');
   assert.equal(options.parse('2000'), 200000);
   assert.equal(options.parse('2,500.50'), 250050);

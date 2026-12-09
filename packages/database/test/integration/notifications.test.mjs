@@ -96,7 +96,7 @@ test('notifications, email, phone change and recovery', async (t) => {
       const list = await listNotifications(db, TOBI.userId, {});
       assert.equal(list.length, 1);
       assert.equal(list[0].title, 'You got a tip');
-      assert.equal(list[0].body, 'NGN 1,900.00 from Ada M.');
+      assert.equal(list[0].body, '₦1,900 from Ada M.');
       assert.equal(list[0].read, false);
       assert.equal(
         (

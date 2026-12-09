@@ -103,7 +103,8 @@ export function amountOptions(amounts: TipAmounts | undefined) {
      * Null with no presets.
      */
     defaultMinor: chosen ?? closestToDefault(presetsMinor.map(Number)),
-    rangeText: `NGN ${naira(min)} or more`,
+    /** The page's range for the typed amount's label, in ₦ like the keys (UI-03). */
+    rangeText: `₦${naira(min)} or more`,
     /**
      * The typed-amount hint (UI-02): the minimum in ₦, and as an example the smallest key above it,
      * so the example is always one this page accepts. No example when no key is above the minimum.

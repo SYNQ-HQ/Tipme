@@ -86,7 +86,7 @@ test('a visitor tips and the signed-in dashboard’s balance and tip list update
   await expect(
     page
       .getByRole('status')
-      .filter({ hasText: 'You got a tip · NGN 1,900.00 from Chidi' }),
+      .filter({ hasText: 'You got a tip · ₦1,900 from Chidi' }),
   ).toBeVisible({ timeout: LIVE_BOUND_MS });
   expect(await noReload(page)).toBe(1);
   // The money never performs: only the old figure and the new one, nothing in between.

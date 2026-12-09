@@ -125,7 +125,7 @@ test('typing into a flagged field as its error clears keeps the same input, its 
 }) => {
   await page.goto('/design-system');
   const states = specimen(page);
-  const field = states.getByLabel('Other amount (NGN 2,000 or more)');
+  const field = states.getByLabel('Other amount (₦2,000 or more)');
   const before = await field.elementHandle();
   await states.getByRole('button', { name: 'Check', exact: true }).click();
   await expect(field).toHaveAttribute('aria-invalid', 'true');
@@ -164,7 +164,7 @@ for (const [form, wrapper] of [
         fieldEl.replaceWith(box);
         box.append(fieldEl);
       }, wrapper);
-    const field = states.getByLabel('Other amount (NGN 2,000 or more)');
+    const field = states.getByLabel('Other amount (₦2,000 or more)');
     const flag = states.locator('.tm-field-flag');
     await expect(flag).toBeVisible();
     const input = (await field.boundingBox())!;
@@ -186,7 +186,7 @@ test('a field shakes once on its first error and not on a repeat', async ({
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/design-system');
   const states = specimen(page);
-  const field = states.getByLabel('Other amount (NGN 2,000 or more)');
+  const field = states.getByLabel('Other amount (₦2,000 or more)');
   const check = states.getByRole('button', { name: 'Check', exact: true });
   await check.click();
   await expect(field).toHaveAttribute('aria-invalid', 'true');
@@ -209,7 +209,7 @@ test('reduced motion: no shake and no settle movement', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/design-system');
   const states = specimen(page);
-  const field = states.getByLabel('Other amount (NGN 2,000 or more)');
+  const field = states.getByLabel('Other amount (₦2,000 or more)');
   await states.getByRole('button', { name: 'Check', exact: true }).click();
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   expect(await shakes(field)).toBe(0);
