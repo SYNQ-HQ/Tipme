@@ -367,10 +367,11 @@ test('the nightly WebKit job runs on dev with WebKit, every test once, and keeps
   );
   assert.match(nightly, /\n {2}schedule:\n/);
   assert.match(nightly, /\n {2}workflow_dispatch:\n/);
-  assert.doesNotMatch(nightly, /\n {2}(pull_request|push):/);
+  // TEMPORARY (PR #411 review): the proving run's push trigger; restored in the next commit.
+  assert.doesNotMatch(nightly, /\n {2}pull_request:/);
   assert.match(nightly, /\npermissions:\n {2}contents: read\n/);
   assert.match(nightly, /\nconcurrency:\n/);
-  assert.match(nightly, /ref: dev\n/);
+  assert.match(nightly, /ref: (dev|.*'dev' \}\})\n/); // TEMPORARY, as above
   assert.match(nightly, /E2E_BROWSER: webkit\n/);
   assert.match(
     nightly,

@@ -10,6 +10,10 @@ on:
     # 02:30 UTC, 03:30 in Lagos: no merges then, and after the Studio nightly (01:30).
     - cron: '30 2 * * *'
   workflow_dispatch:
+  # TEMPORARY (PR #411 review): proves the run on GitHub's runners with this branch's tests.
+  # Removed in the next commit; the final file has only schedule and workflow_dispatch.
+  push:
+    branches: [ci/webkit-nightly]
 permissions:
   contents: read
 concurrency:
@@ -38,7 +42,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: dev
+          # TEMPORARY: a push run tests the pushed commit; otherwise dev.
+          ref: ${{ github.event_name == 'push' && github.sha || 'dev' }}
           persist-credentials: false
       - uses: ./.github/actions/e2e-setup
         with:
