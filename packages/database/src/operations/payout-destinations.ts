@@ -435,6 +435,8 @@ export function getPayoutDestination(
   last4: string;
   /** The legal name's digest this bank was checked against (You collect), or null. */
   nameDigest: string | null;
+  /** TipMe's own bank-name check (You collect): matched, under review, approved by staff, or not run. */
+  nameCheck: 'matched' | 'review' | 'approved' | null;
 } | null> {
   return guarded(async () => {
     const [row] = await db
@@ -445,6 +447,7 @@ export function getPayoutDestination(
         bankName: payoutDestinations.bankName,
         last4: payoutDestinations.accountLast4,
         nameDigest: payoutDestinations.nameDigest,
+        nameCheck: payoutDestinations.nameCheck,
       })
       .from(payoutDestinations)
       .where(
@@ -455,12 +458,19 @@ export function getPayoutDestination(
         ),
       );
     return row
-      ? { ...row, status: row.status as PayoutDestinationStatus }
+      ? {
+          ...row,
+          status: row.status as PayoutDestinationStatus,
+          nameCheck: row.nameCheck as 'matched' | 'review' | 'approved' | null,
+        }
       : null;
   });
 }
 
-/** Records the end of a review. Only a pending, current row moves: a read revives nothing. */
+/**
+ * Records the end of a review. Only a pending, current row moves: a read revives nothing. A row
+ * under TipMe's own name review stays put: the partner's read says nothing about the name.
+ */
 export function settlePendingPayoutDestination(
   db: Database,
   input: { id: string; status: PayoutDestinationStatus },
@@ -476,6 +486,7 @@ export function settlePendingPayoutDestination(
         and(
           eq(payoutDestinations.id, input.id),
           eq(payoutDestinations.status, 'pending_review'),
+          sql`${payoutDestinations.nameCheck} IS DISTINCT FROM 'review'`,
           isNull(payoutDestinations.replacedAt),
         ),
       )
