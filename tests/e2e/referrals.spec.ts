@@ -14,7 +14,13 @@ import {
   signUpRecipient,
 } from './helpers';
 import { businessOnlyOwner, dashboardNav } from './business-signup-fixtures';
-import { enrolOwner, openOpsLink, sql } from './ops-helpers';
+import {
+  approveInApprovals,
+  enrolOwner,
+  openOpsLink,
+  secondOwner,
+  sql,
+} from './ops-helpers';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
 
 // Referral links, Task 8: the /r/<code> page, the locked sign-up field and the signals sent at
@@ -913,4 +919,221 @@ test('with the feature off the dashboard has no Referrals link, and the page say
   ).toHaveCount(0);
   await page.goto('/dashboard/referrals');
   await expect(page.getByText('Referral links aren’t on yet')).toBeVisible();
+});
+
+// ---- Staff actions on BRMs, the rule and single referrals (referral follow-ups, Task 8) ------
+
+/** Today's calendar date in Lagos (YYYY-MM-DD), as staff read it: never the runner's own date. */
+const lagosToday = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(
+    new Date(),
+  );
+
+/** A BRM's row in Ops → Referrals, found by the name staff see (unique per test). */
+const brmRow = (main: ReturnType<Page['getByRole']>, displayName: string) =>
+  main
+    .getByRole('table', { name: 'BRMs', exact: true })
+    .getByRole('row')
+    .filter({ hasText: displayName });
+
+test('staff with referrals.manage give a BRM a custom code and end their period', async ({
+  browser,
+  page,
+}, testInfo) => {
+  const context = await browser.newContext();
+  const brmPage = await context.newPage();
+  const brm = await brmWithPeople(brmPage, testInfo);
+  await enrolOwner(page, testInfo);
+  await openOpsLink(page, 'Referrals');
+  const main = page.getByRole('main');
+  const row = brmRow(main, brm.displayName);
+  await expect(row).toContainText(brm.code);
+
+  // A code never repeats, so each run (and each of the burn-in repeats) draws its own: 8 + worker
+  // + 6 hex digits is at most 18 characters, inside 4 to 20 of letters, digits and hyphens.
+  const code = `E2E-BRM-${testInfo.workerIndex}-${randomUUID().slice(0, 6).toUpperCase()}`;
+  expect(code).toMatch(/^[A-Z0-9-]{4,20}$/);
+  await row.getByRole('button', { name: 'Custom code…' }).click();
+  await row.getByLabel('New code').fill(code);
+  await row.getByRole('button', { name: 'Set code' }).click();
+  await expect(main.getByTestId('action-outcome')).toContainText(
+    `${brm.displayName}’s code is now ${code}`,
+  );
+  await expect(row).toContainText(code);
+  await expect(row).not.toContainText(brm.code);
+
+  // The BRM's own dashboard shows the new link.
+  const answered = brmPage.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/me') && r.ok(),
+  );
+  await brmPage.goto('/dashboard/referrals');
+  await answered;
+  await expect(brmPage.getByRole('main')).toContainText(`/r/${code}`);
+
+  // End the period on today's Lagos date.
+  const today = lagosToday();
+  await row.getByRole('button', { name: 'End…' }).click();
+  await row.getByLabel('Last day').fill(today);
+  await row
+    .getByLabel('Why end it now?')
+    .fill('The brand contract ended this week');
+  await row
+    .getByRole('button', { name: 'End BRM period', exact: true })
+    .click();
+  await expect(main.getByTestId('action-outcome')).toContainText(
+    `${brm.displayName}’s BRM period ends`,
+  );
+  // The date is written as the page writes it (the browser's own month names).
+  const written = await page.evaluate(
+    (date) =>
+      new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }),
+    today,
+  );
+  await expect(row).toContainText(`to ${written}`);
+  await expect(row).not.toContainText('to now');
+  await expect(row.getByRole('button', { name: 'End…' })).toHaveCount(0);
+  await context.close();
+});
+
+/** The qualifying rule as this test found it, put back whatever happens. */
+async function withRuleRestored(run: () => Promise<void>) {
+  const [before] = await sql<{
+    min_tips: number;
+    min_total_minor: string;
+    window_days: number;
+  }>(
+    'SELECT min_tips, min_total_minor, window_days FROM referral_settings WHERE id = 1',
+  );
+  try {
+    await run();
+  } finally {
+    if (before)
+      await sql(
+        `UPDATE referral_settings SET min_tips = $1, min_total_minor = $2, window_days = $3 WHERE id = 1`,
+        [before.min_tips, before.min_total_minor, before.window_days],
+      );
+    else await sql('DELETE FROM referral_settings WHERE id = 1');
+  }
+}
+
+// @alone: the rule is one setting for every referral, so no other test may read it meanwhile.
+test('@alone staff with referrals.manage change the rule, and it is put back after', async ({
+  page,
+}, testInfo) => {
+  await withRuleRestored(async () => {
+    await enrolOwner(page, testInfo);
+    await openOpsLink(page, 'Referrals');
+    const main = page.getByRole('main');
+    await main.getByRole('button', { name: 'Change the rule…' }).click();
+    const form = main.getByRole('form', { name: 'Change the rule' });
+    await form.getByLabel('Tips needed').fill('3');
+    await form.getByLabel('Their total, in naira').fill('3,000');
+    await form.getByLabel('Why change it?').fill('Trying a stricter rule');
+    await form.getByRole('button', { name: 'Save the rule' }).click();
+    await expect(main.getByTestId('action-outcome')).toContainText(
+      'The new rule applies to referrals that haven’t qualified yet.',
+    );
+    const rule = main.getByText(/^At least \d+ tips? totalling/);
+    await expect(rule).toContainText('3 tips');
+    await expect(rule).toContainText('₦3,000');
+  });
+  // Back to what it was (the default, 2 tips and ₦2,000, unless something set another).
+  const [after] = await sql<{ min_tips: number; min_total_minor: string }>(
+    'SELECT min_tips, min_total_minor FROM referral_settings WHERE id = 1',
+  );
+  expect(after === undefined || after.min_tips !== 3).toBe(true);
+});
+
+test('excluding a referral and changing its referrer each need a second person', async ({
+  browser,
+  page,
+}, testInfo) => {
+  test.setTimeout(240_000);
+  const sourceContext = await browser.newContext();
+  const targetContext = await browser.newContext();
+  const source = await brmWithPeople(await sourceContext.newPage(), testInfo);
+  const target = await brmWithPeople(await targetContext.newPage(), testInfo);
+  await enrolOwner(page, testInfo);
+  // The second person exists before the ask, so the ask waits instead of running alone.
+  const other = await secondOwner(browser, testInfo);
+  await openOpsLink(page, 'Referrals');
+  const main = page.getByRole('main');
+  const sourceRow = brmRow(main, source.displayName);
+  const targetRow = brmRow(main, target.displayName);
+  const count = (row: ReturnType<typeof brmRow>, stage: string) =>
+    row.locator(`td[data-label="${stage}"]`);
+  await expect(count(sourceRow, 'Signed up')).toHaveText('3');
+  await expect(count(sourceRow, 'Qualified')).toHaveText('1');
+
+  const waiting = main
+    .getByTestId('action-outcome')
+    .filter({ hasText: 'Waiting for a second person' });
+  const theirs = main.getByRole('table', {
+    name: `Referrals by ${source.displayName}`,
+    exact: true,
+  });
+  const personRow = (handle: string) =>
+    theirs.getByRole('row').filter({ hasText: `@${handle}` });
+  const openSource = async () => {
+    await sourceRow.getByRole('button', { name: 'View referrals' }).click();
+    await expect(theirs).toBeVisible();
+  };
+
+  // Exclude the qualified referral: nothing changes until the second person approves.
+  await openSource();
+  const first = personRow(source.handles[0]!);
+  await first.getByRole('button', { name: 'Exclude…' }).click();
+  await first
+    .getByLabel('Why exclude this referral?')
+    .fill('Signed up by the referrer themselves');
+  await first.getByRole('button', { name: 'Ask to exclude' }).click();
+  await expect(waiting).toBeVisible();
+  await expect(count(sourceRow, 'Signed up')).toHaveText('3');
+  await approveInApprovals(other.page, other, `@${source.handles[0]}`);
+  await expect(other.page.getByText('Approved and done').first()).toBeVisible();
+
+  // Read again: the referral no longer counts, and the list marks it.
+  await page.reload();
+  await expect(count(sourceRow, 'Signed up')).toHaveText('2');
+  await expect(count(sourceRow, 'Page live')).toHaveText('1');
+  await expect(count(sourceRow, 'Qualified')).toHaveText('0');
+  await openSource();
+  await expect(personRow(source.handles[0]!)).toContainText('Excluded');
+  await expect(
+    personRow(source.handles[0]!).getByRole('button', { name: 'Exclude…' }),
+  ).toHaveCount(0);
+
+  // Change the other referral's referrer to the second BRM's code.
+  const second = personRow(source.handles[1]!);
+  await second.getByRole('button', { name: 'Change referrer…' }).click();
+  await second.getByLabel(/Their new referrer.s code/).fill(target.code);
+  await second
+    .getByLabel('Why change the referrer?')
+    .fill('They were brought in by the other manager');
+  await second.getByRole('button', { name: 'Ask to change' }).click();
+  await expect(waiting).toBeVisible();
+  await expect(count(targetRow, 'Signed up')).toHaveText('3');
+  await approveInApprovals(other.page, other, `@${source.handles[1]}`);
+  await expect(other.page.getByText('Approved and done').first()).toBeVisible();
+
+  // The referral left the first BRM's list and joined the second's.
+  await page.reload();
+  await expect(count(sourceRow, 'Signed up')).toHaveText('1');
+  await expect(count(targetRow, 'Signed up')).toHaveText('4');
+  await targetRow.getByRole('button', { name: 'View referrals' }).click();
+  const targets = main.getByRole('table', {
+    name: `Referrals by ${target.displayName}`,
+    exact: true,
+  });
+  await expect(
+    targets.getByRole('row').filter({ hasText: `@${source.handles[1]}` }),
+  ).toBeVisible();
+  await other.context.close();
+  await sourceContext.close();
+  await targetContext.close();
 });

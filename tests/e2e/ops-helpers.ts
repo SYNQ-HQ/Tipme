@@ -183,6 +183,26 @@ export async function secondOwner(
   return { context, page, ...person };
 }
 
+/**
+ * The second person decides a waiting request in Approvals: opens the page, finds the request by
+ * its number (`#123`) or by words in its summary or reason, and approves it with their own code.
+ * Returns once "Approve and run" is clicked; the caller waits for what the approval does.
+ */
+export async function approveInApprovals(
+  page: Page,
+  person: { email: string; secret: string },
+  match: number | string | RegExp,
+): Promise<void> {
+  await page.goto('/ops/approvals');
+  const request = page
+    .getByRole('article')
+    .filter({ hasText: typeof match === 'number' ? `#${match}` : match })
+    .first();
+  await request.getByRole('button', { name: 'Approve…' }).click();
+  await request.getByLabel('Authenticator code').fill(await codeFor(person));
+  await request.getByRole('button', { name: 'Approve and run' }).click();
+}
+
 /** The enrolment code an invited person was emailed, read as they would from their inbox. */
 export async function emailedEnrolmentCode(email: string): Promise<string> {
   const { mailSealing, openSecret } =
