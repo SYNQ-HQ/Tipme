@@ -25,6 +25,7 @@ import {
   POPUP_PREFS_UNKNOWN,
   type PopupPrefs,
 } from '@/lib/popup-prefs';
+import { notificationLink } from '@/lib/notification-link';
 import { announce, type AnnouncerState } from '@/lib/tip-announcement';
 import { createTipSound, type TipSound } from '@/lib/tip-sound';
 import type { RecoveryEmailStatus } from '@tipme/contracts';
@@ -288,15 +289,16 @@ export function NotificationBell() {
             <p>Nothing yet.</p>
           ) : (
             <ul>
-              {all.map((n) => (
-                <li key={n.id}>
-                  <strong>{n.title}</strong>
-                  <span>{n.body}</span>
-                  {n.kind === 'business_invitation' && (
-                    <Link href="/dashboard/work">See the invitation</Link>
-                  )}
-                </li>
-              ))}
+              {all.map((n) => {
+                const link = notificationLink(n.kind);
+                return (
+                  <li key={n.id}>
+                    <strong>{n.title}</strong>
+                    <span>{n.body}</span>
+                    {link && <Link href={link.href}>{link.label}</Link>}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
