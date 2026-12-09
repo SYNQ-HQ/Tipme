@@ -148,6 +148,21 @@ test('qualified_at is the tip where both thresholds were first met, not the last
   );
 });
 
+test('a tip in another currency counts toward neither the number nor the total', async (t) => {
+  const { w, profileId, id, advance } = await setup(t);
+  await w.tip({ profileId }, later(1), { gross: 150000 });
+  await w.tip({ profileId }, later(2), { gross: 100000, currency: 'USD' });
+  assert.equal((await advance()).qualified, 0);
+  assert.equal((await w.attribution(id)).qualified_at, null);
+
+  await w.tip({ profileId }, later(3), { gross: 60000 });
+  assert.equal((await advance()).qualified, 1);
+  assert.equal(
+    (await w.attribution(id)).qualified_at.toISOString(),
+    later(3).toISOString(),
+  );
+});
+
 test('failed, cancelled and draft tips do not count', async (t) => {
   const { w, profileId, id, advance } = await setup(t);
   await w.tip({ profileId }, later(1), { gross: 100000 });
