@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import {
+  BANK_NAME_QUEUE_LIMIT,
   bankAccountHash,
+  bankNameReviewsForStaff,
   legalNameDigest,
   mailSealing,
   openBankName,
@@ -373,4 +375,34 @@ test('the same-bank check still runs', async (t) => {
     [[TOBI, 'bank_name', null]],
   );
   assert.equal((await reviews(pool)).length, 1);
+});
+
+// Final review T8: the staff queue is capped, oldest first, as the other ops lists are.
+test('the staff queue takes the oldest reviews up to its limit', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const { pool } = database;
+  await collectPage(pool, TOBI);
+  await collectPage(pool, ADA);
+  await setPayoutDestination(database.db, bank(1, REVIEW));
+  await setPayoutDestination(
+    database.db,
+    bank(2, { ...REVIEW, profileId: ADA, destinationRef: 'dest_ada_1' }),
+  );
+  await pool.query(
+    `UPDATE collect_bank_name_reviews SET created_at = now() - interval '1 hour'
+      WHERE profile_id = $1`,
+    [ADA],
+  );
+  const all = await bankNameReviewsForStaff(database.db, { sealing });
+  assert.equal(all.length, 2);
+  const capped = await bankNameReviewsForStaff(database.db, {
+    sealing,
+    limit: 1,
+  });
+  assert.deepEqual(
+    capped.map((row) => row.profileId),
+    [ADA],
+  );
+  assert.equal(BANK_NAME_QUEUE_LIMIT, 200);
 });

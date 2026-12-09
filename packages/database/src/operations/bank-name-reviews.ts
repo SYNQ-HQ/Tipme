@@ -524,6 +524,9 @@ export function refuseBankNameReview(
   );
 }
 
+/** How many reviews the staff queue shows at once, oldest first, as the other ops lists cap theirs. */
+export const BANK_NAME_QUEUE_LIMIT = 200;
+
 /**
  * The open reviews for staff, oldest first (spec §3.3): the bank's account name beside the typed legal
  * name, which is why this list exists. The sealed name is opened here and goes nowhere else. A review
@@ -531,7 +534,7 @@ export function refuseBankNameReview(
  */
 export function bankNameReviewsForStaff(
   db: Database,
-  input: { sealing: MailSealing },
+  input: { sealing: MailSealing; limit?: number },
 ): Promise<OpsCollectBankName[]> {
   return guarded(async () => {
     const rows = await db
@@ -568,7 +571,8 @@ export function bankNameReviewsForStaff(
       .orderBy(
         asc(collectBankNameReviews.createdAt),
         asc(collectBankNameReviews.id),
-      );
+      )
+      .limit(input.limit ?? BANK_NAME_QUEUE_LIMIT);
     return rows.map((row) => ({
       reviewId: row.reviewId,
       profileId: row.profileId,
