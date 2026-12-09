@@ -799,11 +799,15 @@ test('logs carry no name or number', async () => {
     assert.ok(!written.includes(secret), `no ${secret} in the logs`);
   // Nor in what the review leaves for staff to read: the audit reasons, the issues and their notes
   // (final review T6). The names are on the review screen only, never copied beside it.
+  // Ids are random and could hold "6789" by chance: they are taken out before the scan.
   const kept = JSON.stringify([
     await q(`SELECT reason FROM audit_events`),
     await q(`SELECT summary, subject FROM issues`),
     await q(`SELECT text FROM issue_notes`),
-  ]);
+  ]).replace(
+    /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+    '<id>',
+  );
   assert.ok(kept.includes('partial'), 'the review was audited');
   for (const secret of ['NWOSU', 'Adeyemi', 'ADEYEMI', OWN_NUMBER, '6789'])
     assert.ok(!kept.includes(secret), `no ${secret} in audits or issues`);
