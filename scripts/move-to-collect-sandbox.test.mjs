@@ -1,0 +1,790 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  SANDBOX_ORIGIN,
+  main,
+  sandboxOnlyFetch,
+} from './move-to-collect-sandbox.mjs';
+
+// The move-to-You-collect sandbox check is run by the owner, never by CI or an agent. These tests
+// drive it end to end against a fake partner (a mocked fetch): nothing here touches the network.
+
+const KEY = 'sk_sandbox_TESTONLY_k3y_n0t_real_9f8e7d';
+// Built at run time so no live-looking key sits in the source for secret scanners to match.
+const LIVE_LOOKING_KEY = ['sk', 'live', 'abcdefgh12345678'].join('_');
+const BANK_NUMBER = '0001112223';
+const TODAY = 'acct_movecheck1';
+const OLD = 'acct_movecheck2';
+
+/** Minor units to the partner's decimal string. */
+const dec = (minor) => {
+  const negative = minor < 0n;
+  const abs = negative ? -minor : minor;
+  return `${negative ? '-' : ''}${abs / 100n}.${String(abs % 100n).padStart(2, '0')}`;
+};
+const json = (status, body) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+
+/**
+ * A fake partner sandbox with just enough behaviour for the check: accounts (a recipient-less one
+ * gets `payouts` and `transfers` only when asked), checkouts paid on their first read, balances in
+ * three buckets, transfers and payout destinations.
+ */
+function fakeSandbox(options = {}) {
+  const calls = [];
+  const state = {
+    accounts: new Map(),
+    balances: new Map(),
+    platform: { available: 1_000_000n, pending: 0n, reserve: 0n },
+    checkouts: new Map(),
+    destinations: [],
+    transfers: 0,
+  };
+  const capability = (status) => ({
+    status,
+    requested: status !== 'unrequested',
+    status_details:
+      status === 'active' ? null : [{ code: 'platform_disabled' }],
+  });
+  const balancesBody = (b) => ({
+    balances: [
+      {
+        currency: 'NGN',
+        available_balance: dec(b.available),
+        pending_balance: dec(b.pending),
+        reserve_balance: dec(b.reserve),
+      },
+    ],
+  });
+
+  async function fetchImpl(input, init = {}) {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    const method = init.method ?? 'GET';
+    const headers = { ...(init.headers ?? {}) };
+    const body = typeof init.body === 'string' ? JSON.parse(init.body) : null;
+    calls.push({
+      method,
+      origin: url.origin,
+      path: `${url.pathname}${url.search}`,
+      headers,
+      body,
+      redirect: init.redirect,
+      signal: init.signal,
+    });
+    if (options.transportFailsOn?.(method, url.pathname))
+      throw new TypeError('fetch failed');
+    const asAccount = headers['X-Account-Id'];
+    const path = url.pathname;
+    const accountPath = /^\/v1\/accounts\/([^/]+)$/.exec(path);
+
+    if (method === 'POST' && path === '/v1/accounts') {
+      if (options.createRefused)
+        return json(400, { error_code: 'VALIDATION_ERROR', detail: 'x' });
+      const id = `acct_movecheck${state.accounts.size + 1}`;
+      const recipient = Boolean(body.configuration?.recipient);
+      const account = {
+        id,
+        country: body.country,
+        is_active: true,
+        balance_currencies: ['USD'],
+        configuration: body.configuration,
+        capabilities: {
+          ngn_card_collection: capability('active'),
+          bank_transfer: capability('active'),
+          payouts: capability(recipient ? 'active' : 'unrequested'),
+          transfers: capability(
+            recipient
+              ? (options.transfersInitially ?? 'active')
+              : 'unrequested',
+          ),
+        },
+        responsibilities: { fees: { collector: 'platform' } },
+        requirements: {
+          currently_due: [],
+          eventually_due: [],
+          past_due: [],
+          entries: [],
+        },
+      };
+      state.accounts.set(id, account);
+      state.balances.set(id, {
+        available: 0n,
+        pending: options.pending ?? 0n,
+        reserve: options.reserve ?? 0n,
+      });
+      return json(201, account);
+    }
+    if (accountPath && state.accounts.has(accountPath[1])) {
+      const account = state.accounts.get(accountPath[1]);
+      if (method === 'GET') return json(200, account);
+      if (body.balance_currencies) {
+        account.balance_currencies.push('NGN');
+        return json(200, account);
+      }
+      if (body.configuration) {
+        if (options.requestRefused)
+          return json(400, { error_code: 'capability_disabled', detail: 'x' });
+        if (options.requestUnanswered) return json(503, { detail: 'x' });
+        account.configuration = {
+          ...account.configuration,
+          ...body.configuration,
+        };
+        account.capabilities.payouts = capability('active');
+        account.capabilities.transfers = capability(
+          options.transfersAfterRequest ?? 'active',
+        );
+        account.requirements.eventually_due.push(
+          ...(options.addsEventuallyDue ?? ['individual.id_number']),
+        );
+        if (options.addsCurrentlyDue)
+          account.requirements.currently_due.push(...options.addsCurrentlyDue);
+        if (options.switchesOffCardCollection)
+          account.capabilities.ngn_card_collection = capability('restricted');
+        return json(200, account);
+      }
+    }
+    if (method === 'POST' && path === '/v1/balance_settings')
+      return json(200, {
+        schedule_by_currency: { NGN: { interval: 'manual' } },
+      });
+    if (method === 'POST' && path === '/v1/payouts/destinations') {
+      if (options.destinationRefused)
+        return json(400, { error_code: 'VALIDATION_ERROR', detail: 'x' });
+      const existing = state.destinations.find(
+        (d) => d.account_number === body.account_number,
+      );
+      if (existing && options.dedupeDestinations) return json(201, existing);
+      const destination = {
+        id: `pd_${state.destinations.length + 1}`,
+        status: 'approved',
+        is_usable: true,
+        account_number: body.account_number,
+      };
+      state.destinations.push(destination);
+      return json(201, destination);
+    }
+    if (method === 'GET' && path === '/v1/payouts/destinations')
+      return json(200, {
+        items: state.destinations.map((d) => ({ id: d.id, status: d.status })),
+      });
+    if (method === 'POST' && path === '/v1/checkout-sessions') {
+      const id = `cs_${state.checkouts.size + 1}`;
+      state.checkouts.set(id, {
+        account: asAccount,
+        paid: false,
+        amount: body.pricing.amount,
+        fee: body.platform_fee,
+      });
+      return json(201, {
+        checkout_id: id,
+        checkout_url: `https://checkout.sandbox.bachs.io/c/${id}`,
+        status: 'open',
+      });
+    }
+    if (method === 'GET' && path.startsWith('/v1/checkout-sessions/')) {
+      const id = path.split('/').pop();
+      const checkout = state.checkouts.get(id);
+      if (!checkout.paid && !options.neverPaid) {
+        checkout.paid = true;
+        const amount = BigInt(Math.round(Number(checkout.amount) * 100));
+        const fee = BigInt(Math.round(Number(checkout.fee) * 100));
+        state.balances.get(checkout.account).available +=
+          amount - fee - (options.processingFeeFromAccount ?? 0n);
+        state.platform.available += fee;
+      }
+      return json(200, {
+        checkout_id: id,
+        status: checkout.paid ? 'completed' : 'open',
+        payment_status: checkout.paid ? 'paid' : 'unpaid',
+        amount: checkout.amount,
+        currency: 'NGN',
+        charge: checkout.paid ? { payment_id: `pay_${id}` } : null,
+      });
+    }
+    if (method === 'GET' && path.startsWith('/v1/payments/'))
+      return json(200, {
+        payment_id: path.split('/').pop(),
+        status: 'succeeded',
+        amount: '1000.00',
+        currency: 'NGN',
+        platform_fee: '50.00',
+        fee_paid_by: 'platform',
+        fees: { amount: '15.00', currency: 'NGN' },
+      });
+    if (method === 'GET' && path === '/v1/balances')
+      return json(
+        200,
+        balancesBody(
+          asAccount ? state.balances.get(asAccount) : state.platform,
+        ),
+      );
+    if (method === 'POST' && path === '/v1/transfers') {
+      if (options.transferRefusal)
+        return json(options.transferRefusal.status, {
+          error_code: options.transferRefusal.code,
+          detail: 'refused',
+        });
+      state.transfers += 1;
+      const amount = BigInt(Math.round(Number(body.amount) * 100));
+      const pending = Boolean(options.transferStaysPending);
+      if (!pending) {
+        state.platform.available -= amount;
+        state.balances.get(body.destination).available += amount;
+        if (options.transferMovesPending)
+          state.balances.get(body.destination).pending += 100n;
+      }
+      return json(201, {
+        id: `tr_movecheck${state.transfers}`,
+        status: pending ? 'pending' : 'paid',
+        amount: body.amount,
+        currency: body.currency,
+        destination: body.destination,
+        transfer_group: body.transfer_group,
+      });
+    }
+    return json(404, { error_code: 'NOT_FOUND', detail: `${method} ${path}` });
+  }
+  return { fetchImpl, calls, state };
+}
+
+/** Runs the check against a fake sandbox and returns what it printed and wrote. */
+async function runCheck({
+  argv = ['--sandbox'],
+  env = {},
+  sandbox = fakeSandbox(),
+} = {}) {
+  const out = [];
+  const err = [];
+  const files = [];
+  const code = await main({
+    argv,
+    env: { BACHS_SANDBOX_API_KEY: KEY, NODE_ENV: 'development', ...env },
+    fetchImpl: sandbox.fetchImpl,
+    sleep: async () => {},
+    now: () => new Date('2026-12-09T10:00:00Z'),
+    stdout: (line) => out.push(line),
+    stderr: (line) => err.push(line),
+    writeResultFile: (path, text) => files.push({ path, text }),
+    outDir: '/notes',
+  });
+  const result = files.length ? JSON.parse(files[0].text) : null;
+  return {
+    code,
+    out: out.join('\n'),
+    err: err.join('\n'),
+    files,
+    result,
+    sandbox,
+  };
+}
+const question = (result, id) => result.questions.find((q) => q.id === id);
+const configurationPosts = (calls, account) =>
+  calls.filter(
+    (c) =>
+      c.method === 'POST' &&
+      c.path === `/v1/accounts/${account}` &&
+      c.body?.configuration,
+  );
+
+test('it refuses to run without --sandbox or --dry-run, before any request', async () => {
+  const sandbox = fakeSandbox();
+  const run = await runCheck({ argv: [], sandbox });
+  assert.equal(run.code, 2);
+  assert.match(run.err, /opt-in only/);
+  assert.equal(sandbox.calls.length, 0);
+});
+
+test('it refuses a live, missing or malformed key, and never prints it', async () => {
+  for (const key of [
+    LIVE_LOOKING_KEY,
+    '',
+    'sandbox_not_prefixed',
+    'sk_sandbox_two\nlines',
+  ]) {
+    for (const argv of [['--sandbox'], ['--dry-run']]) {
+      if (key === '' && argv[0] === '--dry-run') continue; // dry-run needs no key
+      const sandbox = fakeSandbox();
+      const run = await runCheck({
+        argv,
+        env: { BACHS_SANDBOX_API_KEY: key },
+        sandbox,
+      });
+      assert.equal(run.code, 2, `${JSON.stringify(key)} ${argv}`);
+      assert.match(run.err, /sk_sandbox_ key/);
+      assert.equal(sandbox.calls.length, 0);
+      if (key) assert.ok(!`${run.out}${run.err}`.includes(key));
+    }
+  }
+});
+
+test('it refuses a production-looking environment, or TLS checks turned off', async () => {
+  for (const [env, reason] of [
+    [{ NODE_ENV: 'production' }, /production/],
+    [{ RELEASE_KIND: 'live' }, /production/],
+    [{ RELEASE_KIND: 'production' }, /production/],
+    [{ PAYMENT_PROVIDER: 'bachs-live' }, /production/],
+    [{ PAYMENTS_LIVE_ENABLED: 'true' }, /production/],
+    [{ NODE_TLS_REJECT_UNAUTHORIZED: '0' }, /NODE_TLS_REJECT_UNAUTHORIZED/],
+  ]) {
+    const sandbox = fakeSandbox();
+    const run = await runCheck({ env, sandbox });
+    assert.equal(run.code, 2, JSON.stringify(env));
+    assert.match(run.err, reason);
+    assert.equal(sandbox.calls.length, 0);
+  }
+});
+
+test('every request goes to the sandbox host or not at all, with no redirects and a timeout', async () => {
+  const sent = [];
+  const guarded = sandboxOnlyFetch(async (url, init) => {
+    sent.push(init);
+    return json(200, {});
+  });
+  for (const url of [
+    'https://api.bachs.io/v1/accounts',
+    'http://sandbox-api.bachs.io/v1/accounts',
+    'https://sandbox-api.bachs.io.example.com/v1/accounts',
+    'https://example.com/v1/accounts',
+  ])
+    await assert.rejects(
+      () => guarded(new URL(url), { method: 'GET', headers: {} }),
+      /not the sandbox/,
+    );
+  assert.equal(sent.length, 0);
+  // Whatever the caller asked for, redirects are refused and a timeout is set.
+  await guarded(new URL('/v1/balances', SANDBOX_ORIGIN), {
+    method: 'GET',
+    headers: {},
+    redirect: 'follow',
+  });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].redirect, 'error');
+  assert.ok(sent[0].signal instanceof AbortSignal);
+  assert.equal(SANDBOX_ORIGIN, 'https://sandbox-api.bachs.io');
+});
+
+test('it refuses when the payments package points somewhere other than the sandbox', async () => {
+  const sandbox = fakeSandbox();
+  const out = [];
+  const err = [];
+  const real = await import('../packages/payments/dist/index.js');
+  const code = await main({
+    argv: ['--sandbox'],
+    env: { BACHS_SANDBOX_API_KEY: KEY },
+    fetchImpl: sandbox.fetchImpl,
+    loadPayments: async () => ({
+      ...real,
+      SANDBOX_API_ORIGIN: 'https://api.bachs.io',
+    }),
+    sleep: async () => {},
+    stdout: (l) => out.push(l),
+    stderr: (l) => err.push(l),
+    writeResultFile: () => {},
+  });
+  assert.equal(code, 2);
+  assert.match(err.join('\n'), /not the sandbox/);
+  assert.equal(sandbox.calls.length, 0);
+});
+
+test('Q1-today passes when transfers is active from the start: no capability request, balances move by the transfer only', async () => {
+  const run = await runCheck();
+  assert.equal(run.code, 0, run.err);
+  const q1 = question(run.result, 'Q1-today');
+  assert.equal(q1.outcome, 'PASS', JSON.stringify(q1));
+  assert.equal(q1.facts.reads.afterPayments.capabilities.transfers, 'active');
+  assert.equal(q1.facts.reads.afterPayments.recipientApplied, true);
+  assert.deepEqual(q1.facts.reads.afterPayments.configurations.sort(), [
+    'merchant',
+    'recipient',
+  ]);
+  assert.equal(q1.facts.capabilityRequest, null);
+  assert.equal(q1.facts.transfer.status, 'paid');
+  assert.deepEqual(q1.facts.balanceChange, {
+    availableMinor: '5000',
+    pendingMinor: '0',
+    reserveMinor: '0',
+    expectedAvailableMinor: '5000',
+  });
+  assert.equal(configurationPosts(run.sandbox.calls, TODAY).length, 0);
+  assert.match(run.out, /PASS\s+Q1-today/);
+});
+
+test('both accounts report what the two payments put in the available balance, against ₦1,900 expected', async () => {
+  const run = await runCheck();
+  for (const id of ['Q1-today', 'Q1-old'])
+    assert.deepEqual(question(run.result, id).facts.paymentsCredit, {
+      availableMinor: '190000',
+      expectedMinor: '190000',
+      matches: true,
+    });
+  // Fees taken from the account make it differ: reported, never a failure on its own.
+  const fees = await runCheck({
+    sandbox: fakeSandbox({ processingFeeFromAccount: 1_500n }),
+  });
+  const q1 = question(fees.result, 'Q1-today');
+  assert.deepEqual(q1.facts.paymentsCredit, {
+    availableMinor: '187000',
+    expectedMinor: '190000',
+    matches: false,
+  });
+  assert.equal(q1.outcome, 'PASS');
+  assert.match(fees.out, /expected \+1900\.00/);
+});
+
+test('Q1-old makes a merchant-only account as TipMe did before recipient was added at creation (ddd3f566)', async () => {
+  const run = await runCheck();
+  const creates = run.sandbox.calls.filter(
+    (c) => c.method === 'POST' && c.path === '/v1/accounts',
+  );
+  assert.equal(creates.length, 2);
+  const old = creates[1];
+  assert.match(
+    old.headers['Idempotency-Key'],
+    /^tipme-move-check-.*\.old\.account$/,
+  );
+  assert.deepEqual(Object.keys(old.body).sort(), [
+    'configuration',
+    'contact_email',
+    'country',
+    'display_name',
+    'entity_type',
+    'responsibilities',
+  ]);
+  assert.deepEqual(old.body.configuration, {
+    merchant: {
+      capabilities: {
+        ngn_card_collection: { requested: true },
+        bank_transfer: { requested: true },
+      },
+    },
+  });
+  assert.deepEqual(old.body.responsibilities, {
+    fees: { collector: 'platform' },
+  });
+  assert.equal(old.body.entity_type, 'individual');
+  assert.equal(old.body.country, 'NG');
+  assert.match(old.body.display_name, /^tipme-move-check-.*-old$/);
+});
+
+test('Q1-old takes the same two payments, then gets recipient with POST /v1/accounts/{id}, then the transfer', async () => {
+  const run = await runCheck();
+  const q1old = question(run.result, 'Q1-old');
+  assert.equal(q1old.outcome, 'PASS', JSON.stringify(q1old));
+  assert.equal(q1old.facts.accountId, OLD);
+  assert.equal(q1old.facts.reads.afterSetup.recipientApplied, false);
+  assert.equal(
+    q1old.facts.reads.afterPayments.capabilities.transfers,
+    'unrequested',
+  );
+  assert.equal(q1old.facts.payoutCapabilityBefore, 'missing');
+  // Two checkouts on each account: four links for the owner.
+  const checkouts = run.sandbox.calls.filter(
+    (c) => c.method === 'POST' && c.path === '/v1/checkout-sessions',
+  );
+  assert.deepEqual(
+    checkouts.map((c) => c.headers['X-Account-Id']),
+    [TODAY, TODAY, OLD, OLD],
+  );
+  assert.match(run.out, /4 links/);
+  // TipMe's own request, after the payments, then the transfer.
+  const posts = configurationPosts(run.sandbox.calls, OLD);
+  assert.equal(posts.length, 1);
+  assert.deepEqual(posts[0].body, {
+    configuration: {
+      recipient: {
+        capabilities: {
+          payouts: { requested: true },
+          transfers: { requested: true },
+        },
+      },
+    },
+  });
+  const order = run.sandbox.calls.map((c) => `${c.method} ${c.path}`);
+  const lastOldCheckoutRead = order.findLastIndex((c) =>
+    c.startsWith('GET /v1/checkout-sessions/cs_4'),
+  );
+  const request = order.indexOf(
+    `POST /v1/accounts/${OLD}`,
+    lastOldCheckoutRead,
+  );
+  assert.ok(request > lastOldCheckoutRead);
+  const oldTransfer = run.sandbox.calls.findIndex(
+    (c) => c.path === '/v1/transfers' && c.body.destination === OLD,
+  );
+  assert.ok(oldTransfer > request);
+  const cr = q1old.facts.capabilityRequest;
+  assert.equal(cr.httpOutcome, 'accepted');
+  assert.deepEqual(cr.newEventuallyDue, ['individual.id_number']);
+  assert.deepEqual(cr.newCurrentlyDue, []);
+  assert.deepEqual(cr.switchedOff, []);
+  assert.equal(cr.balancesUnchanged, true);
+  assert.equal(q1old.facts.reads.afterRequest.recipientApplied, true);
+  assert.equal(q1old.facts.reads.afterRequest.capabilities.transfers, 'active');
+  assert.equal(q1old.facts.balanceChange.availableMinor, '5000');
+  assert.match(run.out, /PASS\s+Q1-old/);
+});
+
+test('Q1-today asks for transfers when it is not active, and reports what was added', async () => {
+  const run = await runCheck({
+    sandbox: fakeSandbox({ transfersInitially: 'restricted' }),
+  });
+  const q1 = question(run.result, 'Q1-today');
+  assert.equal(q1.outcome, 'PASS', JSON.stringify(q1));
+  assert.equal(configurationPosts(run.sandbox.calls, TODAY).length, 1);
+  assert.equal(q1.facts.capabilityRequest.httpOutcome, 'accepted');
+  assert.deepEqual(q1.facts.capabilityRequest.newEventuallyDue, [
+    'individual.id_number',
+  ]);
+  assert.equal(q1.facts.reads.afterRequest.capabilities.transfers, 'active');
+});
+
+test('asking for transfers fails the check when it adds due-now fields, switches a capability off, or is refused', async () => {
+  for (const options of [
+    { addsCurrentlyDue: ['individual.address'] },
+    { switchesOffCardCollection: true },
+    { requestRefused: true },
+  ]) {
+    const run = await runCheck({ sandbox: fakeSandbox(options) });
+    assert.equal(
+      question(run.result, 'Q1-old').outcome,
+      'FAIL',
+      JSON.stringify(options),
+    );
+  }
+});
+
+test('an unanswered capability request is incomplete, not failed', async () => {
+  const run = await runCheck({
+    sandbox: fakeSandbox({ requestUnanswered: true }),
+  });
+  const q1old = question(run.result, 'Q1-old');
+  assert.equal(q1old.outcome, 'INCOMPLETE', JSON.stringify(q1old));
+  assert.equal(q1old.facts.capabilityRequest.httpOutcome, 'unknown');
+});
+
+test('a documented refusal of the transfer fails, with the partner code and HTTP status', async () => {
+  for (const [status, code] of [
+    [403, 'FORBIDDEN'],
+    [400, 'VALIDATION_ERROR'],
+  ]) {
+    const run = await runCheck({
+      sandbox: fakeSandbox({ transferRefusal: { status, code } }),
+    });
+    const q1 = question(run.result, 'Q1-today');
+    assert.equal(q1.outcome, 'FAIL', code);
+    assert.equal(q1.facts.transfer.error.providerCode, code);
+    assert.equal(q1.facts.transfer.httpStatus, status);
+    assert.match(run.out, new RegExp(`FAIL\\s+Q1-today.*${code}`));
+  }
+});
+
+test('anything else that stops the transfer is incomplete, with the balances read again', async () => {
+  for (const [status, code] of [
+    [400, 'INSUFFICIENT_BALANCE'],
+    [400, 'ORGANIZATION_IN_DEBT'],
+    [401, 'UNAUTHORIZED'],
+    [429, 'TOO_MANY_REQUESTS'],
+    [503, 'SERVICE_UNAVAILABLE'],
+    [500, undefined],
+  ]) {
+    const run = await runCheck({
+      sandbox: fakeSandbox({ transferRefusal: { status, code } }),
+    });
+    const q1 = question(run.result, 'Q1-today');
+    assert.equal(q1.outcome, 'INCOMPLETE', `${status} ${code}`);
+    assert.equal(q1.facts.transfer.httpStatus, status);
+    assert.equal(q1.facts.transfer.balancesAfter.availableMinor, '190000');
+  }
+});
+
+test('a transfer the network drops is incomplete, with the balances read again', async () => {
+  const run = await runCheck({
+    sandbox: fakeSandbox({
+      transportFailsOn: (method, path) =>
+        method === 'POST' && path === '/v1/transfers',
+    }),
+  });
+  const q1 = question(run.result, 'Q1-today');
+  assert.equal(q1.outcome, 'INCOMPLETE');
+  assert.equal(q1.facts.transfer.error.error, 'UncertainProviderOutcomeError');
+  assert.equal(q1.facts.transfer.balancesAfter.availableMinor, '190000');
+});
+
+test('a read the network drops is incomplete, not failed, and the exit code says it broke', async () => {
+  const run = await runCheck({
+    sandbox: fakeSandbox({
+      transportFailsOn: (method, path) =>
+        method === 'GET' && path === '/v1/balances',
+    }),
+  });
+  assert.equal(question(run.result, 'Q1-today').outcome, 'INCOMPLETE');
+  assert.equal(run.code, 1);
+});
+
+test('a transfer still pending after the re-reads is incomplete, not failed', async () => {
+  const run = await runCheck({
+    sandbox: fakeSandbox({ transferStaysPending: true }),
+  });
+  const q1 = question(run.result, 'Q1-today');
+  assert.equal(q1.outcome, 'INCOMPLETE', JSON.stringify(q1));
+  assert.match(q1.summary, /pending/);
+});
+
+test('Q1 fails when pending or reserve moves with the transfer', async () => {
+  const run = await runCheck({
+    sandbox: fakeSandbox({ transferMovesPending: true }),
+  });
+  const q1 = question(run.result, 'Q1-today');
+  assert.equal(q1.outcome, 'FAIL');
+  assert.equal(q1.facts.balanceChange.pendingMinor, '100');
+});
+
+test('a refused account create fails the question and the exit code is not zero', async () => {
+  const run = await runCheck({
+    sandbox: fakeSandbox({ createRefused: true }),
+  });
+  assert.equal(question(run.result, 'Q1-today').outcome, 'FAIL');
+  assert.equal(question(run.result, 'Q1-old').outcome, 'FAIL');
+  assert.notEqual(run.code, 0);
+});
+
+test('Q1 is incomplete when the checkouts are not paid in time, and no transfer is sent', async () => {
+  const sandbox = fakeSandbox({ neverPaid: true });
+  const run = await runCheck({
+    argv: ['--sandbox', '--wait-minutes=1'],
+    sandbox,
+  });
+  assert.equal(question(run.result, 'Q1-today').outcome, 'INCOMPLETE');
+  assert.equal(question(run.result, 'Q1-old').outcome, 'INCOMPLETE');
+  assert.ok(!sandbox.calls.some((c) => c.path === '/v1/transfers'));
+});
+
+test('Q2 is not testable in the sandbox and sends nothing for it', async () => {
+  const run = await runCheck();
+  const q2 = question(run.result, 'Q2');
+  assert.equal(q2.outcome, 'NOT TESTABLE');
+  assert.match(q2.facts.docs.join('\n'), /docs\.bachs\.io/);
+  // Two accounts, Q1-today's and Q1-old's (Q3b reuses today's). None for Q2.
+  assert.equal(
+    run.sandbox.calls.filter(
+      (c) => c.method === 'POST' && c.path === '/v1/accounts',
+    ).length,
+    2,
+  );
+  assert.match(run.out, /NOT TESTABLE\s+Q2/);
+});
+
+test('Q3a is not testable; Q3b reports a new destination id or the same one', async () => {
+  const fresh = await runCheck();
+  assert.equal(question(fresh.result, 'Q3a').outcome, 'NOT TESTABLE');
+  const q3b = question(fresh.result, 'Q3b');
+  assert.equal(q3b.outcome, 'PASS');
+  assert.equal(q3b.facts.sameDestinationId, false);
+  assert.equal(q3b.facts.listedCount, 2);
+  // Two adds, two different idempotency keys: the partner, not a replay, decides.
+  const adds = fresh.sandbox.calls.filter(
+    (c) => c.method === 'POST' && c.path === '/v1/payouts/destinations',
+  );
+  assert.equal(adds.length, 2);
+  assert.notEqual(
+    adds[0].headers['Idempotency-Key'],
+    adds[1].headers['Idempotency-Key'],
+  );
+  assert.equal(adds[0].headers['X-Account-Id'], TODAY);
+  assert.equal(adds[0].body.bank_code, '999');
+  assert.equal(adds[0].body.account_number, BANK_NUMBER);
+
+  const deduped = await runCheck({
+    sandbox: fakeSandbox({ dedupeDestinations: true }),
+  });
+  const same = question(deduped.result, 'Q3b');
+  assert.equal(same.outcome, 'PASS');
+  assert.equal(same.facts.sameDestinationId, true);
+  assert.match(deduped.out, /SAME destination id/);
+
+  const refused = await runCheck({
+    sandbox: fakeSandbox({ destinationRefused: true }),
+  });
+  assert.equal(question(refused.result, 'Q3b').outcome, 'FAIL');
+});
+
+test('every write carries an idempotency key, and the run id is on what can carry it', async () => {
+  const run = await runCheck();
+  const writes = run.sandbox.calls.filter((c) => c.method !== 'GET');
+  assert.ok(writes.length >= 12);
+  for (const write of writes) {
+    assert.ok(
+      write.headers['Idempotency-Key'],
+      `${write.method} ${write.path} has no key`,
+    );
+    assert.equal(write.origin, SANDBOX_ORIGIN);
+  }
+  for (const create of writes.filter((c) => c.path === '/v1/accounts')) {
+    assert.match(create.body.display_name, /^tipme-move-check-/);
+    assert.match(create.headers['Idempotency-Key'], /^tipme-move-check-/);
+  }
+  for (const checkout of writes.filter(
+    (c) => c.path === '/v1/checkout-sessions',
+  ))
+    assert.match(checkout.headers['Idempotency-Key'], /^tipme-move-check-/);
+  for (const transfer of writes.filter((c) => c.path === '/v1/transfers'))
+    assert.match(transfer.body.transfer_group, /^tipme-move-check-/);
+  assert.deepEqual(run.result.created.accounts, [TODAY, OLD]);
+  assert.deepEqual(run.result.created.transfers, [
+    'tr_movecheck1',
+    'tr_movecheck2',
+  ]);
+  assert.equal(run.result.created.checkouts.length, 4);
+  assert.deepEqual(run.result.created.payoutDestinations, ['pd_1', 'pd_2']);
+  assert.equal(
+    run.files[0].path,
+    '/notes/sandbox-move-check-20261209T100000Z.json',
+  );
+  assert.match(run.out, /acct_movecheck1/);
+  // The made-list says exactly what carries the run id, and what cannot.
+  assert.match(run.out, /payout destinations carry no tag/i);
+  assert.doesNotMatch(run.out, /all tagged/);
+});
+
+test('no key, contact email or bank number in anything it prints or writes', async () => {
+  const run = await runCheck();
+  const everything = `${run.out}\n${run.err}\n${run.files.map((f) => f.text).join('\n')}`;
+  assert.ok(!everything.includes(KEY));
+  assert.ok(!everything.includes('sk_sandbox_TESTONLY'));
+  assert.ok(!/@usetipme\.xyz/.test(everything));
+  assert.ok(!everything.includes(BANK_NUMBER));
+  assert.ok(!/authorization/i.test(everything));
+});
+
+test('--dry-run prints every request and sends none', async () => {
+  const sandbox = fakeSandbox();
+  for (const env of [{}, { BACHS_SANDBOX_API_KEY: undefined }]) {
+    const run = await runCheck({ argv: ['--dry-run'], env, sandbox });
+    assert.equal(run.code, 0, run.err);
+    assert.equal(sandbox.calls.length, 0);
+    assert.equal(run.files.length, 0);
+    for (const line of [
+      'POST /v1/accounts',
+      'POST /v1/balance_settings',
+      'POST /v1/payouts/destinations',
+      'POST /v1/checkout-sessions',
+      'GET /v1/balances',
+      'POST /v1/transfers',
+    ])
+      assert.ok(run.out.includes(line), `missing ${line}`);
+    // Both accounts, and the old one's capability request.
+    assert.equal(
+      run.out.match(/DRY RUN {2}POST \/v1\/accounts {2}/g)?.length,
+      2,
+    );
+    assert.match(run.out, /"recipient":\{"capabilities":\{"payouts"/);
+    assert.ok(!run.out.includes(KEY));
+    assert.ok(!/@usetipme\.xyz/.test(run.out));
+    assert.ok(!run.out.includes(BANK_NUMBER));
+    assert.match(run.out, /DRY RUN/);
+  }
+});
