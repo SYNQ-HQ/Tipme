@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isoWeekRange } from '../src/lib/iso-week.ts';
+import { isoWeekRange, weekTeaserLabel } from '../src/lib/iso-week.ts';
 
 test('an ISO week reads as its Monday to Sunday, in Lagos time', () => {
   const week = isoWeekRange('2026-W44');
@@ -18,4 +18,27 @@ test('a week across a year end names both months', () => {
 test('text that is not an ISO week is refused', () => {
   for (const bad of ['', '2026-44', '2026-W00', '2026-W54', 'soon'])
     assert.equal(isoWeekRange(bad), null, bad);
+});
+
+// UI-12: Home's week card said "Your week · 2026-W45" and could be weeks old.
+test('Home names the latest week by its dates, and drops it once a newer week has ended', () => {
+  // W44 ends Monday 2 Nov 00:00 in Lagos; its report is written that Monday.
+  const monday = Date.UTC(2026, 10, 1, 23);
+  assert.equal(
+    weekTeaserLabel('2026-W44', monday + 3 * 86_400_000),
+    'Your week, 26 Oct to 1 Nov',
+  );
+  // Still the latest for the whole week after it…
+  assert.equal(
+    weekTeaserLabel('2026-W44', monday + 7 * 86_400_000 - 1),
+    'Your week, 26 Oct to 1 Nov',
+  );
+  // …then it is old news: the card goes rather than show a stale week.
+  assert.equal(weekTeaserLabel('2026-W44', monday + 7 * 86_400_000), null);
+  // A week still running (the dev route writes one) reads the same way.
+  assert.equal(
+    weekTeaserLabel('2026-W45', monday + 86_400_000),
+    'Your week, 2 Nov to 8 Nov',
+  );
+  assert.equal(weekTeaserLabel('not a week', monday), null);
 });

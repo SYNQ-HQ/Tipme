@@ -39,6 +39,7 @@ import { tipsCoveredLine } from '@/lib/fee-waiver-recipient';
 import { Money } from '@/components/money';
 import { homeSetup, resetSetupSteps } from '@/lib/reset-setup';
 import { naira } from '@/lib/money';
+import { weekTeaserLabel } from '@/lib/iso-week';
 import { useReferralConfig } from '@/lib/referral-client';
 
 function Tile({
@@ -98,6 +99,12 @@ export default function DashboardHome() {
   const { arriving, highlighted } = useArrivals(activity);
   const balanceRose = useBalanceRose(summary);
   const latestWeek = week.data?.[0] ?? null;
+  // By its dates, and gone once it is more than a week old (UI-12). The time is read once, when
+  // Home opens: a week card doesn't need to expire while it is on screen.
+  const [openedAt] = useState(() => Date.now());
+  const weekLabel = latestWeek
+    ? weekTeaserLabel(latestWeek.week, openedAt)
+    : null;
   // You collect (plan Task 14, spec §2.1): null for everyone not on it, so nothing below changes.
   const { collect, known: collectKnown } = useCollectStatus();
   const [shared, setShared] = useState('');
@@ -506,12 +513,12 @@ export default function DashboardHome() {
             {shareStatus}
           </div>
         )}
-        {latestWeek && (
+        {latestWeek && weekLabel && (
           <Link
             className="week-teaser"
             href={`/dashboard/reports/${latestWeek.week}`}
           >
-            <strong>Your week · {latestWeek.week}</strong>
+            <strong>{weekLabel}</strong>
             <span className="week-teaser__figure money">
               {naira(latestWeek.data.totalNetMinor)}
             </span>
