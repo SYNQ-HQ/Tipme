@@ -211,9 +211,8 @@ const KEEP = new Map([
     'a logo mark, 800 (.link-badge)',
   ],
   ['app/globals.css | .site-nav .tm-button', 'a button, 700 (.tm-button)'],
-  ['app/globals.css | .meet .tm-lever__option', 'a lever option, 700'],
   [
-    'app/dashboard/dashboard.css | .meet .tm-lever__option',
+    'app/for-creators/creators.css | .creators-page .tm-lever__option',
     'a lever option, 700',
   ],
   [

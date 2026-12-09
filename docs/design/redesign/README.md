@@ -27,7 +27,7 @@ Where a board and a newer owner decision disagree, the decision wins:
 | `PhonePages`                | Home, menu, individuals and Pro on a phone                 |
 | `ScreenHome`                | Home, as built until 8 Dec 2026 (superseded by `HomepageV2`) |
 | `HomepageV2`                | Home, redesigned: draggable hero cards, built-for rows, steps as tabs, notes and currencies, businesses, pricing, call to action (9 Dec 2026) |
-| `PageCreators`              | Who it's for: individuals (`/for-creators`)                |
+| `PageCreators`              | Who it's for: individuals (`/for-creators`); its words still stand, its look follows `HomepageV2` since 9 Dec 2026 |
 | `PageBusinesses`            | Businesses, coming soon (`/for-businesses`)                |
 | `PagePro`                   | Pro and pricing (new `/pro`)                               |
 | `ScreenHowItWorks`          | How it works                                               |

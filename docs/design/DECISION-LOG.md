@@ -590,3 +590,25 @@ Not changed: the amount keys (`.tm-choice`, `.withdraw__key`), the lever's thumb
 the Studio styles' own themes, which are controls or surfaces rather than buttons. `--shadow-raised-continue` and
 `-pressed` stay defined only because Studio Classic and Giving still map them. The claim button's one-off lift and
 glow when a name is free is removed (a button never moves or pulses on its own); it still turns purple.
+
+## 2026-12-09 — For individuals joins the marketing design system
+
+`/for-creators` is rebuilt in the homepage's design system. The system's foundation (colours, editorial
+type, page width, focus ring, entrance) moved out of `home.css` into `app/marketing-v2.css`. A page opts in
+with `v2-page` on its `<main>` and imports the sheet; nothing loads it globally. The page's words are
+unchanged; only the look and the order of the parts changed.
+
+- **Hero:** the kicker "For individuals", the title with _tip you._ in the purple italic, the lede, one ink
+  "Claim your username" and three ticks taken from the facts the homepage already states (free to start, no
+  account needed to tip, withdraw to your bank). The "Where you meet people" demo sits on the homepage's
+  purple panel. It is the same demo (switch, scenes, example Tip and tray), now flat: no raised surface, and
+  its switch is the homepage's segmented look.
+- **Where it fits:** the board's two paragraphs are now four numbered cards, one per place (work with people,
+  stream, post, milestone), with the same sentences. The last card is dark, as on the homepage.
+- **Call to action:** "Your name, _your page._" and the fee sentence (live rate, withdrawal minimum and partner
+  fee, unchanged) on the homepage's black band, with the purple button.
+- The old individuals and demo rules (about 350 lines) left `globals.css`, with their unused copies in
+  `ops.css` and `dashboard.css`. `.creators-title` and `.creators-lede` stay because `/for-businesses` still uses them.
+- **The demo's Tip bounces** (owner, 9 Dec 2026), on the hero QR's 2.8s rhythm. It is the one button allowed to
+  move on its own: it holds still while pointed at or focused, and under reduced motion. Busy buttons stay focusable
+  (`aria-busy`, never `disabled`), as the states rules require.

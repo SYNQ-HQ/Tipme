@@ -125,9 +125,13 @@ test('disabled is 45% with no motion, and busy keeps the width and takes no clic
     components,
     /\.tm-button\[aria-busy='true'\]::after \{[^}]*width: 16px;[^}]*height: 16px;/s,
   );
-  // A busy button is disabled and an off link has no href; neither takes a handler, so the
+  // A busy button stays focusable (no click by pointer) and an off link has no href; neither takes a handler, so the
   // component still renders on the server.
-  assert.match(component, /busy \? \{ disabled: true \}/);
+  assert.doesNotMatch(component, /disabled: true/);
+  assert.match(
+    components,
+    /\.tm-button\[aria-busy='true'\] \{[^}]*pointer-events: none;/s,
+  );
   assert.match(component, /href: undefined/);
   assert.doesNotMatch(component, /onClick/);
 });

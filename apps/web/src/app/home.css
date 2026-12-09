@@ -7,91 +7,8 @@
  * are the site's own and are not styled here.
  */
 
-.home-page {
-  /* The design's colours, kept on this page. Purple, ink and white are the locked brand colours. */
-  --hp-purple: #7a32f9;
-  --hp-purple-deep: #5b1fc9;
-  --hp-purple-light: #b48cff;
-  --hp-lilac: #efe7ff;
-  --hp-ink: #0b0b0b;
-  --hp-body: #3d3b37;
-  --hp-muted: #55524c;
-  /* The design's hint grey (#8a867e) is 3.4:1 on the card; this is 6.4:1 (text needs 4.5:1). */
-  --hp-hint: #5d5a54;
-  --hp-bg: #f3f2ef;
-  --hp-card: #fffefa;
-  --hp-border: #e4e1da;
-  --hp-field-border: #dad6cd;
-  /* Illustrations and chips only. */
-  --hp-yellow: #f5c451;
-  --hp-pink: #ff5c8a;
-  --hp-navy: #1f2a6b;
-  --hp-night: #2a1650;
-  background: var(--hp-bg);
-  color: var(--hp-ink);
-}
-
-.home-page :focus-visible {
-  outline: 2px solid var(--hp-purple);
-  outline-offset: 2px;
-}
-
-.home-container {
-  width: min(1240px, 100% - 3rem);
-  margin-inline: auto;
-}
-
-/* ---- Shared type ---------------------------------------------------------------------------- */
-
-.home-kicker {
-  color: var(--hp-purple);
-  font-size: 0.8125rem;
-  font-weight: 700;
-  letter-spacing: 1.2px;
-  text-transform: uppercase;
-}
-
-.home-h2,
-.home-h3 {
-  margin: 0;
-  font-family: var(--font-editorial);
-  font-weight: 400;
-  text-wrap: balance;
-}
-
-.home-h2 {
-  font-size: clamp(2.25rem, 1.5rem + 3vw, 3.5rem);
-  line-height: 1.02;
-  letter-spacing: -1px;
-}
-
-.home-h3 {
-  font-size: clamp(2rem, 1.5rem + 2vw, 2.75rem);
-  line-height: 1.05;
-}
-
-/* DM Serif Display ships in one style, so the accent words are the browser's slant of it. */
-.home-page em {
-  color: var(--hp-purple);
-  font-style: italic;
-}
-
-/* ---- Entrances ------------------------------------------------------------------------------ */
-
-@keyframes home-up {
-  from {
-    opacity: 0;
-    transform: translateY(22px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.home-up,
 .home-enter {
-  animation: home-up 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: v2-up 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   animation-delay: var(--d, 0s);
 }
 
@@ -1422,7 +1339,7 @@
   gap: 14px;
 }
 
-.home-h2--cta {
+.v2-h2--cta {
   font-size: clamp(2.5rem, 1.5rem + 4vw, 4rem);
   line-height: 1;
 }
@@ -1523,7 +1440,6 @@
 /* ---- Reduced motion: no entrance, no loop, no spring, no lift ----------------------------- */
 
 @media (prefers-reduced-motion: reduce) {
-  .home-up,
   .home-enter,
   .home-float,
   .home-bounce,

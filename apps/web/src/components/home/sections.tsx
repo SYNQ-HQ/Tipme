@@ -19,37 +19,15 @@ import {
   ReleaseFlagsSlot,
 } from '@/components/release-flags-slot';
 import { IndigoQr } from '@/components/marketing/indigo-qr';
+import { Arrow, Tick } from '@/components/marketing/v2-icons';
+
+export { Arrow, Tick };
 import { HeroCards } from './hero-cards';
 import { HowTabs } from './how-tabs';
 import { OffscreenPause } from './offscreen-pause';
 
 /** The smallest tip, from the fee policy, for the sentence that states it. */
 export const MINIMUM_TIP_TEXT = formatNaira(CURRENT_FEE_POLICY.minTipMinor);
-
-/** A trailing arrow: inside a button it slides 3px on hover (tm-button__arrow). */
-export function Arrow() {
-  return (
-    <span className="tm-button__arrow" aria-hidden="true">
-      →
-    </span>
-  );
-}
-
-/** A tick in the brand purple (the hero's three promises). */
-export function Tick() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d="M3 8.5l3 3 7-7"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
 
 function TickDisc() {
   return (
@@ -190,10 +168,10 @@ export function BuiltFor() {
   return (
     <section id="who" className="home-built" aria-labelledby="built-title">
       <OffscreenPause targetId="who" />
-      <div className="home-container home-built__head">
+      <div className="v2-container home-built__head">
         <div className="home-section-head__title">
-          <span className="home-kicker">Built for</span>
-          <h2 id="built-title" className="home-h2">
+          <span className="v2-kicker">Built for</span>
+          <h2 id="built-title" className="v2-h2">
             Anyone who <em>shows up.</em>
           </h2>
         </div>
@@ -283,7 +261,7 @@ export function HowItWorks() {
   return (
     <section
       id="how-it-works"
-      className="home-container home-how"
+      className="v2-container home-how"
       aria-labelledby="how-title"
     >
       <HowTabs
@@ -305,10 +283,10 @@ const CURRENCIES = [
 
 export function FeaturePanels() {
   return (
-    <section className="home-container home-features">
+    <section className="v2-container home-features">
       <div className="home-panel-card home-panel-card--lilac">
         <div className="home-panel-card__copy">
-          <h2 className="home-h3">
+          <h2 className="v2-h3">
             More than money. <em>A thank-you.</em>
           </h2>
           <p>
@@ -346,7 +324,7 @@ export function FeaturePanels() {
 
       <div className="home-panel-card home-panel-card--black">
         <div className="home-panel-card__copy">
-          <h2 className="home-h3">
+          <h2 className="v2-h3">
             Fans abroad? <em>No wahala.</em>
           </h2>
           <p>
@@ -430,10 +408,10 @@ export function BusinessSection() {
       className="home-business"
       aria-labelledby="business-title"
     >
-      <div className="home-container home-business__grid">
+      <div className="v2-container home-business__grid">
         <div className="home-business__copy">
-          <span className="home-kicker">For businesses</span>
-          <h2 id="business-title" className="home-h2">
+          <span className="v2-kicker">For businesses</span>
+          <h2 id="business-title" className="v2-h2">
             One QR per place. Tips go straight to your team.
           </h2>
           <p className="home-business__lede">
@@ -514,12 +492,12 @@ export function Pricing() {
   return (
     <section
       id="pricing"
-      className="home-container home-pricing"
+      className="v2-container home-pricing"
       aria-labelledby="pricing-title"
     >
       <div className="home-pricing__head">
-        <span className="home-kicker">Pricing</span>
-        <h2 id="pricing-title" className="home-h2">
+        <span className="v2-kicker">Pricing</span>
+        <h2 id="pricing-title" className="v2-h2">
           Honest, simple fees.
         </h2>
         <p>
@@ -577,10 +555,7 @@ export function Pricing() {
 
 export function CtaBand(): ReactNode {
   return (
-    <section
-      className="home-container home-cta-wrap"
-      aria-labelledby="cta-title"
-    >
+    <section className="v2-container home-cta-wrap" aria-labelledby="cta-title">
       <div className="home-cta">
         <svg
           className="home-cta__heart"
@@ -597,7 +572,7 @@ export function CtaBand(): ReactNode {
           />
         </svg>
         <div className="home-cta__copy">
-          <h2 id="cta-title" className="home-h2 home-h2--cta">
+          <h2 id="cta-title" className="v2-h2 v2-h2--cta">
             Appreciation goes a long way.
           </h2>
           <p>

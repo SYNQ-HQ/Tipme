@@ -382,7 +382,7 @@ test('with motion allowed the entrances, floats, bounce, heartbeat, equaliser an
         'home-eq',
         'home-float',
         'home-marq',
-        'home-up',
+        'v2-up',
       ]),
     );
 });

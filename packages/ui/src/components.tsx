@@ -53,14 +53,12 @@ export function Button({
   type = 'button',
   ...props
 }: ComponentPropsWithRef<'button'> & { variant?: Variant; size?: Size }) {
-  const busy = props['aria-busy'] === true || props['aria-busy'] === 'true';
+  // A busy button stays focusable (aria-busy, never disabled: states.test.mjs); its pointer clicks
+  // are off in components.css, and the caller's handler ignores a press while it is pending.
   return (
     <button
       type={type}
       className={buttonClass(variant, size, className)}
-      // A busy button takes no second click or Enter (no handler here: this renders on the
-      // server too). Its colour stays full while busy (components.css).
-      {...(busy ? { disabled: true } : {})}
       {...props}
     />
   );

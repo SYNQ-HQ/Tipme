@@ -19,6 +19,7 @@ import { ViewTracker } from '@/components/view-tracker';
 import { HOME_DESCRIPTION, SITE_DESCRIPTION } from '@/lib/payment-mode-copy';
 import { marketingMetadata, siteOrigin } from '@/lib/metadata';
 import { homeStructuredData, serializeJsonLd } from '@/lib/structured-data';
+import './marketing-v2.css';
 import './home.css';
 
 export const metadata = marketingMetadata(
@@ -44,18 +45,18 @@ const homeJsonLd = serializeJsonLd(
 // site's own and are not touched here.
 export default function Home() {
   return (
-    <main id="main" tabIndex={-1} className="home-page marketing-page">
+    <main id="main" tabIndex={-1} className="home-page v2-page marketing-page">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: homeJsonLd }}
       />
       <ViewTracker name="landing_viewed" />
       <HeaderClaimGate />
-      <Container className="home-container">
+      <Container className="v2-container">
         <section className="home-hero" aria-labelledby="hero-title">
           <div className="home-hero__copy">
             <p
-              className="home-pill home-up"
+              className="home-pill v2-up"
               style={{ '--d': '0s' } as React.CSSProperties}
             >
               <span className="home-pill__new">New</span>
@@ -63,26 +64,26 @@ export default function Home() {
             </p>
             <h1
               id="hero-title"
-              className="home-title home-up"
+              className="home-title v2-up"
               style={{ '--d': '.08s' } as React.CSSProperties}
             >
               Let people celebrate you for the things you <em>do.</em>
             </h1>
             <p
-              className="home-lede home-up"
+              className="home-lede v2-up"
               style={{ '--d': '.16s' } as React.CSSProperties}
             >
               One link and QR code that lets anyone, anywhere, tip you in a few
               taps. They don’t need an account. You keep every note.
             </p>
             <div
-              className="home-up"
+              className="v2-up"
               style={{ '--d': '.24s' } as React.CSSProperties}
             >
               <HomeClaim />
             </div>
             <ul
-              className="home-checks home-up"
+              className="home-checks v2-up"
               style={{ '--d': '.32s' } as React.CSSProperties}
             >
               {/* PLACEHOLDER (owner to approve): "Ready in a minute". */}

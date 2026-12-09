@@ -51,7 +51,8 @@ test('the home, creators, Pro, settings and ops copy read the live rates, never 
     // The home's copy is in components/home/sections.tsx (the page composes the sections).
     'components/home/sections.tsx':
       /<PlanFeePercent plan="free" \/>(\s*<\/Suspense>)?\s*%[\s\S]*<PlanFeePercent plan="pro" \/>(\s*<\/Suspense>)?\s*%/,
-    'app/for-creators/page.tsx': /<PlanFeePercent plan="free" \/>%/,
+    'app/for-creators/page.tsx':
+      /<PlanFeePercent plan="free" \/>(\s*<\/Suspense>)?\s*%/,
     'app/pro/page.tsx': /await getPlanFees\(\)/,
     'app/dashboard/settings/sections/plan.tsx': /usePlanFees\(\)/,
     'app/ops/pages/page.tsx': /usePlanFees\(\)/,

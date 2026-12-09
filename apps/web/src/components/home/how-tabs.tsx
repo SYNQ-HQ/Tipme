@@ -49,8 +49,8 @@ export function HowTabs({
     <>
       <div className="home-section-head">
         <div className="home-section-head__title">
-          <span className="home-kicker">How it works</span>
-          <h2 id="how-title" className="home-h2">
+          <span className="v2-kicker">How it works</span>
+          <h2 id="how-title" className="v2-h2">
             {view === 'tipping'
               ? 'Tip in three steps.'
               : 'Tipped in three steps.'}

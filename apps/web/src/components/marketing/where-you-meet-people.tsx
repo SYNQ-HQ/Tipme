@@ -2,7 +2,7 @@
 import Image from 'next/image';
 import { useState } from 'react';
 import { STANDARD_TIP_PRESETS_MINOR } from '@tipme/domain';
-import { Button, Lever, Surface } from '@tipme/ui';
+import { Button, Lever } from '@tipme/ui';
 import { ExampleQr } from './example-qr';
 import { formatNaira } from '@/lib/demo-amount';
 
@@ -64,7 +64,8 @@ export function WhereYouMeetPeople() {
   };
 
   return (
-    <Surface material="instrument" className="meet">
+    // A flat card on the page's purple panel (the marketing design system, 9 Dec 2026).
+    <div className="meet">
       <Lever<Place>
         label="Where you meet people"
         options={places}
@@ -120,7 +121,7 @@ export function WhereYouMeetPeople() {
               <p className="meet__post-bio">
                 Video editor. New edits every Friday.
               </p>
-              <span className="tm-well meet__link">usetipme.xyz/@ada</span>
+              <span className="meet__link">usetipme.xyz/@ada</span>
             </div>
           </div>
         )}
@@ -129,6 +130,7 @@ export function WhereYouMeetPeople() {
         <Button
           type="button"
           variant="continue"
+          size="lg"
           className="meet__tip"
           onClick={tip}
         >
@@ -146,9 +148,8 @@ export function WhereYouMeetPeople() {
             </p>
           )}
           {slips.map((slip) => (
-            <Surface
+            <div
               key={slip.id}
-              material="paper"
               className="meet__slip"
               data-testid="example-slip"
             >
@@ -158,10 +159,10 @@ export function WhereYouMeetPeople() {
               from {slip.who}
               <br />
               {slip.note}
-            </Surface>
+            </div>
           ))}
         </div>
       </div>
-    </Surface>
+    </div>
   );
 }
