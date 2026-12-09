@@ -982,6 +982,9 @@ export async function sweepPayoutSetup(
           eq(payoutDestinations.provider, stored),
           eq(payoutDestinations.status, 'pending_review'),
           isNull(payoutDestinations.replacedAt),
+          // A bank under TipMe's own name review can't settle on the partner's word (staff
+          // decide), so it must not take one of the limited reads.
+          sql`${payoutDestinations.nameCheck} IS DISTINCT FROM 'review'`,
         ),
       )
       .orderBy(sql`random()`)

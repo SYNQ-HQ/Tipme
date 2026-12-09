@@ -7,8 +7,9 @@ import {
   refreshPendingDestination,
   settleCollectVerification,
   settlePendingPayoutDestination,
+  sweepPayoutSetup,
 } from '../../dist/index.js';
-import { ADA, useDatabase } from './helpers.mjs';
+import { ADA, TOBI, useDatabase } from './helpers.mjs';
 
 // You collect bank-name check, Task 3: the partner's status read can't lift a TipMe name review.
 
@@ -175,4 +176,57 @@ test('a support name change is not finished by an unchecked bank', async (t) => 
   });
   assert.equal(await settle(database), 'checking');
   assert.ok((await profileOf(database.pool)).collect_name_recheck_at);
+});
+
+// Final review M3: the 15-minute sweep spends its limited partner reads on banks the partner can
+// settle, never on ones TipMe's own review pins.
+test('the pending sweep does not read a bank under TipMe review', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const { pool } = database;
+  const underReview = await seed(pool, { nameCheck: 'review' });
+  await pool.query(
+    `INSERT INTO payout_destinations (id, profile_id, provider, destination_reference, bank_code,
+            bank_name, account_last4, status, account_hash, name_digest, name_check)
+     VALUES (gen_random_uuid(), $1, 'bachs', 'dest_tobi', '058', 'Test Bank', '1234',
+             'pending_review', 'hash', 'digest', NULL)`,
+    [TOBI],
+  );
+  for (const [profileId, reference] of [
+    [ADA, 'acct_ada'],
+    [TOBI, 'acct_tobi'],
+  ])
+    await pool.query(
+      `INSERT INTO payment_accounts (id, profile_id, provider, environment,
+              provider_account_reference, status, charges_enabled, manual_payouts_at,
+              payout_capabilities_requested_at)
+       VALUES (gen_random_uuid(), $1, 'bachs', 'sandbox', $2, 'ACTIVE', true, now(), now())`,
+      [profileId, reference],
+    );
+  const [{ destination_reference: reviewRef }] = (
+    await pool.query(
+      `SELECT destination_reference FROM payout_destinations WHERE id = $1`,
+      [underReview],
+    )
+  ).rows;
+  const read = [];
+  const provider = {
+    name: 'bachs',
+    environment: 'sandbox',
+    setManualPayouts: async () => {},
+    payoutCapability: async () => ({ status: 'active', requirementsDue: [] }),
+    requestPayoutCapabilities: async () => {},
+    payoutDestinationStatus: async (_account, destinationRef) => {
+      read.push(destinationRef);
+      return 'pending_review';
+    },
+  };
+  // One read a run, the review row would take half the slots at random without the filter.
+  for (let run = 0; run < 8; run += 1)
+    await sweepPayoutSetup(database.db, { provider, maxDestinationReads: 1 });
+  assert.equal(read.length, 8);
+  assert.ok(
+    read.every((ref) => ref === 'dest_tobi'),
+    `the review bank was read: ${read.includes(reviewRef)}`,
+  );
 });
