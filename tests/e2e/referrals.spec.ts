@@ -574,7 +574,7 @@ test('a BRM sees their link, three counts and who they brought in, at 390 and 14
     people.getByRole('row').filter({ hasText: `@${brm.handles[0]}` }),
   ).toBeVisible();
   await expect(
-    people.getByRole('row').filter({ hasText: 'Not set up yet' }),
+    people.getByRole('row').filter({ hasText: 'No page yet' }),
   ).toBeVisible();
   // Never an amount or a flag (spec §8). The page itself: the shell keeps the last page (Home,
   // with its balance) hidden in the DOM for Back.
@@ -775,11 +775,11 @@ test('staff with referrals.manage make a BRM, open their referrals, clear a flag
 }, testInfo) => {
   // The BRM-to-be and a flagged referral of theirs, made in their own browser.
   const context = await browser.newContext();
-  const brm = await brmWithPeople(await context.newPage(), {
+  const brmPage = await context.newPage();
+  const brm = await brmWithPeople(brmPage, {
     ...testInfo,
     workerIndex: testInfo.workerIndex + 2,
   });
-  await context.close();
   await sql('DELETE FROM referral_brms WHERE user_id = $1', [brm.userId]);
   const [flagged] = await sql<{ id: string }>(
     `SELECT a.id FROM referral_attributions a JOIN profiles p ON p.user_id = a.user_id
@@ -869,6 +869,20 @@ test('staff with referrals.manage make a BRM, open their referrals, clear a flag
   // Read again: the code is off, so nothing offers to switch it off.
   await expect(code).toHaveCount(0);
   await expect(row).toContainText('Code off');
+
+  // The BRM's own dashboard now shows the link switched off: muted, with no Copy or Share.
+  const answered = brmPage.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/me') && r.ok(),
+  );
+  await brmPage.goto('/dashboard/referrals');
+  await answered;
+  const brmMain = brmPage.getByRole('main');
+  await expect(brmMain.locator('.referrals__url--off')).toContainText(
+    `/r/${brm.code}`,
+  );
+  await expect(brmMain.getByRole('button', { name: /Copy/ })).toHaveCount(0);
+  await expect(brmMain.getByRole('button', { name: /Share/ })).toHaveCount(0);
+  await context.close();
 });
 
 test('with the feature off the dashboard has no Referrals link, and the page says it is not on', async ({

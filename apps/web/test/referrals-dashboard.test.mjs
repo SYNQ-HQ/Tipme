@@ -115,7 +115,7 @@ test('the people table shows only for a BRM, when the answer carries people', ()
   assert.match(words, /People you brought in/);
   assert.match(words, /@ada_bakes Person 2 Nov 2026 3 Nov 2026 20 Nov 2026/);
   assert.match(words, /Mama Put Ikeja Business 5 Nov 2026 6 Nov 2026 Not yet/);
-  assert.match(words, /Not set up yet Person 7 Nov 2026 Not yet Not yet/);
+  assert.match(words, /No page yet Person 7 Nov 2026 Not yet Not yet/);
 });
 
 test('a BRM who has brought in no one yet is told so', () => {
@@ -163,6 +163,61 @@ test('a switched-off link says so plainly, offers no Copy, Share or QR, and its 
   assert.doesNotMatch(markup, /<button[^>]*>Copy link<\/button>/);
   assert.doesNotMatch(markup, /<button[^>]*>Share<\/button>/);
   assert.doesNotMatch(markup, /data-qr=""/);
+});
+
+test('a switched-off link is muted and offers no Copy, Share or QR', () => {
+  const off = html({ ...BASE, codeActive: false });
+  assert.match(off, /<p class="referrals__url referrals__url--off">/);
+  assert.doesNotMatch(off, />Copy link<|>Share<|data-qr=/);
+  // The live link carries no off modifier.
+  assert.doesNotMatch(html(BASE), /referrals__url--off/);
+  const css = readFileSync(
+    new URL('../src/app/dashboard/dashboard.css', import.meta.url),
+    'utf8',
+  );
+  const rule = /\.referrals__url--off\s*{([^}]*)}/.exec(css)?.[1] ?? '';
+  assert.match(rule, /color:\s*var\(--text-secondary\)/);
+  assert.match(rule, /font-weight:\s*(400|normal|var\(--weight-quiet\))/);
+  // The notice slip clears the header above it.
+  assert.match(
+    /\.referrals\s+\.tm-slip\s*{([^}]*)}/.exec(css)?.[1] ?? '',
+    /margin-block-start:\s*var\(--space-3\)/,
+  );
+});
+
+test('a person with no page reads "No page yet" on both screens', () => {
+  const people = text(
+    html({
+      ...BASE,
+      people: [
+        {
+          name: null,
+          kind: 'person',
+          stage: 'signed_up',
+          signedUpAt: '2026-11-07T09:00:00.000Z',
+          pageLiveAt: null,
+          qualifiedAt: null,
+        },
+      ],
+    }),
+  );
+  assert.match(people, /No page yet/);
+  const ops = readFileSync(
+    new URL('../src/app/ops/referrals/page.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.match(ops, /row\.name === null\s*\?\s*'No page yet'/);
+  for (const source of [
+    ops,
+    readFileSync(
+      new URL(
+        '../src/app/dashboard/referrals/referrals-panel.tsx',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+  ])
+    assert.doesNotMatch(source, /Not set up yet/);
 });
 
 test('the Qualified hint names no amount and no count, only the milestone', () => {

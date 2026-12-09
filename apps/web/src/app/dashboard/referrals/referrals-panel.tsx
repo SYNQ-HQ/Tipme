@@ -23,7 +23,7 @@ const day = (iso: string | null) =>
 /** A page's handle (@ada_bakes), a business's name, or that they haven't set one up. */
 const nameOf = (person: Person) =>
   person.name === null
-    ? 'Not set up yet'
+    ? 'No page yet'
     : person.kind === 'person'
       ? `@${person.name}`
       : person.name;
@@ -68,7 +68,15 @@ export function ReferralsPanel({
       <Card className="referrals__share">
         <div className="referrals__link">
           <h2>Your link</h2>
-          <p className="referrals__url">{data.link}</p>
+          <p
+            className={
+              data.codeActive
+                ? 'referrals__url'
+                : 'referrals__url referrals__url--off'
+            }
+          >
+            {data.link}
+          </p>
           {/* A switched-off link records nothing, so there is nothing to copy, share or scan. */}
           {data.codeActive ? (
             <>
