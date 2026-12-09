@@ -8,7 +8,7 @@ import {
 import { CustomerDemo } from '@/components/business-marketing/customer-demo';
 import { OnTodayDemo } from '@/components/business-marketing/on-today-demo';
 import { ShareDemo } from '@/components/business-marketing/share-demo';
-import { V2Tabs } from '@/components/business-marketing/v2-tabs';
+import { V2Tabs } from '@/components/marketing/v2-tabs';
 import { IndigoQr } from '@/components/marketing/indigo-qr';
 import { Arrow, Tick } from '@/components/marketing/v2-icons';
 import { ReleaseFlagsSlot } from '@/components/release-flags-slot';

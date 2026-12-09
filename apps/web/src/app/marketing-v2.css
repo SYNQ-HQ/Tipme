@@ -92,6 +92,155 @@
   animation-delay: var(--d, 0s);
 }
 
+/* ---- Tabs (components/marketing/v2-tabs.tsx) -------------------------------------------------
+   A purple pill slides under the chosen tab; the panels sit stacked in one grid cell and
+   cross-fade, so the section keeps its height, and the chosen panel's cards rise one after
+   another. Only opacity and transforms move. */
+
+.v2-tabs-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+.v2-tabs {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+  padding: 5px;
+  border-radius: 16px;
+  background: #e8e5de;
+  isolation: isolate;
+}
+
+.v2-tabs__thumb {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 0;
+  z-index: 0;
+  width: var(--tab-w, 0);
+  border-radius: 12px;
+  background: var(--hp-purple);
+  opacity: 0;
+  transform: translateX(var(--tab-x, 0));
+  transition:
+    transform 0.45s cubic-bezier(0.3, 1.25, 0.5, 1),
+    width 0.45s cubic-bezier(0.3, 1.25, 0.5, 1),
+    opacity 0.2s ease;
+}
+
+.v2-tabs[data-ready] .v2-tabs__thumb {
+  opacity: 1;
+}
+
+.v2-tab {
+  position: relative;
+  z-index: 1;
+  min-height: 44px;
+  padding: 0 1.25rem;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--hp-ink);
+  font: 700 0.9375rem / 1.2 var(--font-interface);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.3s ease;
+}
+
+.v2-tab[aria-selected='true'] {
+  color: #fff;
+}
+
+/* Before the script measures the tabs, the chosen one is filled in place of the pill. */
+.v2-tabs:not([data-ready]) .v2-tab[aria-selected='true'] {
+  background: var(--hp-purple);
+}
+
+@media (max-width: 30rem) {
+  .v2-tab {
+    padding: 0 0.875rem;
+    font-size: 0.875rem;
+  }
+}
+
+.v2-panels {
+  display: grid;
+}
+
+.v2-tabpanel {
+  min-width: 0;
+  grid-area: 1 / 1;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.25s ease,
+    visibility 0s linear 0.25s;
+}
+
+.v2-tabpanel[data-on] {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 0.35s ease 0.08s,
+    visibility 0s;
+}
+
+/* The cards: `translate` for the entrance, so a card's own hover lift (transform) still works. */
+.v2-tabpanel > ol > li {
+  opacity: 0;
+  translate: 0 14px;
+  transition:
+    opacity 0.4s ease,
+    translate 0.55s cubic-bezier(0.3, 1.25, 0.5, 1),
+    transform 0.3s ease,
+    box-shadow 0.3s ease;
+}
+
+.v2-tabpanel[data-on] > ol > li {
+  opacity: 1;
+  translate: 0 0;
+  transition-delay: 0.1s, 0.1s, 0s, 0s;
+}
+
+.v2-tabpanel[data-on] > ol > li:nth-child(2) {
+  transition-delay: 0.17s, 0.17s, 0s, 0s;
+}
+
+.v2-tabpanel[data-on] > ol > li:nth-child(3) {
+  transition-delay: 0.24s, 0.24s, 0s, 0s;
+}
+
+.v2-tabpanel[data-on] > ol > li:nth-child(4) {
+  transition-delay: 0.31s, 0.31s, 0s, 0s;
+}
+
+@media (forced-colors: active) {
+  .v2-tab[aria-selected='true'] {
+    outline: 2px solid Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v2-tabs__thumb {
+    transition: none;
+  }
+
+  /* A plain, quick cross-fade: nothing slides. */
+  .v2-tabpanel > ol > li {
+    translate: none;
+    transition: opacity 0.2s ease;
+  }
+
+  .v2-tabpanel[data-on] > ol > li,
+  .v2-tabpanel[data-on] > ol > li:nth-child(n) {
+    transition-delay: 0s;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .v2-up {
     animation: none;

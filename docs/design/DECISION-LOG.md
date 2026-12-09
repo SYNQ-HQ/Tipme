@@ -637,3 +637,9 @@ the people, the week's counts and the note are placeholders for the owner to app
 
 The old `.business-hero`, `.business-card` and `.creators-title`/`-lede` rules left `globals.css` and their unused
 copies left `ops.css` and `dashboard.css`.
+
+- **Smooth tabs and On today** (owner, 10 Dec 2026: the cards changed too abruptly). One shared tabs component
+  (`components/marketing/v2-tabs.tsx`, styles in `marketing-v2.css`) for the homepage and businesses: a purple pill
+  slides to the chosen tab, the panels sit stacked and cross-fade (the section keeps its height, the hidden panels are
+  inert), and the cards rise one after another. On today's rows glide to their new places (FLIP). Reduced motion keeps
+  a quick fade and no movement.

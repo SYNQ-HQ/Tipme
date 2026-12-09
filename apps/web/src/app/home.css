@@ -711,15 +711,6 @@
   background: var(--hp-card);
 }
 
-.home-section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1.5rem;
-  margin-bottom: 0;
-}
-
 .home-section-head__title {
   display: flex;
   max-width: 38.75rem;
@@ -849,32 +840,6 @@
   flex-direction: column;
   gap: 2.5rem;
   padding-block: 6.25rem 5rem;
-}
-
-.home-tabs {
-  display: flex;
-  padding: 5px;
-  border-radius: 16px;
-  background: #e8e5de;
-}
-
-.home-tab {
-  min-height: 44px;
-  padding: 0 1.25rem;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  color: var(--hp-ink);
-  font: 700 0.9375rem / 1.2 var(--font-interface);
-  cursor: pointer;
-  transition:
-    background-color 0.2s ease,
-    color 0.2s ease;
-}
-
-.home-tab[aria-selected='true'] {
-  background: var(--hp-purple);
-  color: #fff;
 }
 
 .home-steps {
@@ -1404,14 +1369,12 @@
   .home-currency,
   .home-chip,
   .home-pill,
-  .home-tab,
   .home-amount,
   .home-reset,
   .home-mock > * {
     border: 1px solid CanvasText;
   }
 
-  .home-tab[aria-selected='true'],
   .home-amount[aria-pressed='true'] {
     outline: 2px solid Highlight;
   }
@@ -1455,10 +1418,6 @@
   .home-step,
   .home-plan,
   .home-amount,
-  .home-tab {
-    transition: none;
-  }
-
   .home-step:hover,
   .home-plan:hover {
     transform: none;
