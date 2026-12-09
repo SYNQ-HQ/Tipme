@@ -9,6 +9,7 @@ const sources = [
   '../src/components/home/hero-cards.tsx',
   '../src/components/home/sections.tsx',
   '../src/app/pro/page.tsx',
+  '../src/components/marketing/pro-switch-demo.tsx',
   '../src/components/marketing/where-you-meet-people.tsx',
 ];
 

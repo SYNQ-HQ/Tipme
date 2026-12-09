@@ -647,3 +647,15 @@ copies left `ops.css` and `dashboard.css`.
   (waiting, agreed, no share), a two-part split in the serif whose widths follow the proposal (the business's part keeps
   a readable minimum, smaller on a phone so 70/30 still reads as 70/30), a native slider with the five options under
   their stops, and "Chioma accepts" so the rule that nothing changes until the person accepts can be tried.
+
+## 2026-12-10 — Pro joins the marketing design system
+
+`/pro` is rebuilt on `marketing-v2.css` (with `app/pro/pro.css`). The words, the Free list, the FAQ and the offer's
+behaviour (`ProOffer`: the price read from the server, Get Pro only while buying is on, Ask for Pro otherwise, the
+phone's foot key) are unchanged; only the look changed. The hero puts the live rates side by side (Free to Pro, read
+from the setting) and the offer on the purple panel, with three real features drifting around it. A new "Flip the
+switch" section shows one example page (Zainab, a reserved example person) on Free and on Pro, changing only what the
+lists say: the Pro badge, a cover on a slow loop instead of once, 8 link slots with one featured instead of 3, and her
+own amounts instead of the standard ones. What Pro adds is four cards (Personalise in purple, Support in ink across the
+foot); Free is a lilac panel; the answers open smoothly where the browser can animate a height (`::details-content`).
+The old `.pro-sell`, `.pro-offer` and `.pro-foot` rules left `globals.css`, `ops.css` and `dashboard.css`.
