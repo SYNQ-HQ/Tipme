@@ -725,7 +725,7 @@ test('an existing quote reads collection_mode direct', async () => {
 // kinds the later tasks write. The database refuses what the design forbids.
 const DIGEST = 'a'.repeat(64);
 
-async function destinationRow(extra = {}) {
+async function destinationRow() {
   const [profile] = await q(`SELECT id FROM profiles WHERE handle = 'ada'`);
   const id = randomUUID();
   await q(
