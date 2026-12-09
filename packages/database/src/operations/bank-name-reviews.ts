@@ -6,7 +6,17 @@ import {
   type OpsCollectBankName,
 } from '@tipme/contracts';
 import { compareBankName, nameWords } from '@tipme/domain';
-import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNull,
+  ne,
+  notExists,
+  or,
+  sql,
+} from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   collectBankNameReviews,
@@ -76,22 +86,56 @@ export async function bankNameReviewOpen(
  * Closes the profile's open review, if any, because a newer bank save (or an account reset) made it
  * moot (BC-14): the review becomes `superseded` with the bank's name wiped, its issue is resolved by
  * the system, and its `bank_name` hold is released. Run under the profile lock. True when one closed.
+ *
+ * A bank save brings its own check, so it closes whatever review is open. A reset passes the
+ * destination references it replaced: the review closes only when its bank is one of them, or is no
+ * longer current. A reset that archives another provider's bank leaves it, and its hold, alone.
  */
 export async function supersedeBankNameReviewIn(
   tx: Tx,
-  input: { profileId: string; now: Date },
+  input: {
+    profileId: string;
+    now: Date;
+    replacedReferences?: readonly string[];
+    reason?: string;
+  },
 ): Promise<boolean> {
+  const aboutReplacedBank = input.replacedReferences
+    ? or(
+        inArray(
+          collectBankNameReviews.destinationReference,
+          input.replacedReferences as string[],
+        ),
+        notExists(
+          tx
+            .select({ one: sql`1` })
+            .from(payoutDestinations)
+            .where(
+              and(
+                eq(payoutDestinations.profileId, input.profileId),
+                eq(
+                  payoutDestinations.destinationReference,
+                  collectBankNameReviews.destinationReference,
+                ),
+                isNull(payoutDestinations.replacedAt),
+              ),
+            ),
+        ),
+      )
+    : undefined;
   const [review] = await tx
     .update(collectBankNameReviews)
     .set({ status: 'superseded', bankNameSealed: null, decidedAt: input.now })
-    .where(openReviewOf(input.profileId))
+    .where(and(openReviewOf(input.profileId), aboutReplacedBank))
     .returning({ issueId: collectBankNameReviews.issueId });
   if (!review) return false;
   await markResolved(tx, {
     issueId: review.issueId,
     resolvedBy: 'system',
     staffUserId: null,
-    reason: 'A newer bank save replaced the bank this review was about.',
+    reason:
+      input.reason ??
+      'A newer bank save replaced the bank this review was about.',
     now: input.now,
   });
   await releaseBankNameHold(tx, { issueId: review.issueId, staffUserId: null });
