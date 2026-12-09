@@ -1,5 +1,6 @@
 # The only public entry on the server: HTTPS for the staging and production API and website hosts
-# (the websites since Vercel paused them, 26 Nov 2026), certificates automatic. Hosts and the
+# (the websites since Vercel paused them, 26 Nov 2026), and for Spray's API (another project on the
+# same server, at the end), certificates automatic. Hosts and the
 # certificate contact come from /srv/tipme-edge/edge.env. Each project answers on its own network
 # (edge-staging, edge-production) under fixed names, so a project can be redeployed or rolled back
 # without touching this file.
@@ -146,4 +147,13 @@
 # exist before this file reaches the edge, or the certificate request fails and backs off.
 www.{$STAGING_WEB_HOST} {
 	redir https://{$STAGING_WEB_HOST}{uri} 308
+}
+
+# --- Spray (another project on this server, not TipMe) ---
+# Its API container (Compose project spray-api, /home/deploy/spray) joins edge-production, where its
+# service name spray-api resolves. Kept here because ship-production.sh replaces the server's
+# Caddyfile with this one on every production deploy: an edit made only on the server is lost.
+# Spray's app sets its own headers; the edge only proxies.
+{$SPRAY_API_HOST} {
+	reverse_proxy spray-api:8080
 }
