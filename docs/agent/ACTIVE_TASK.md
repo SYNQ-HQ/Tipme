@@ -4,6 +4,7 @@
 - No migration, no API change. One domain change: `utee` is reserved (the home's sample note prints its address). The old home components (`marketing.tsx`, `demo-cards.tsx`, `how-lever.tsx`) and about 1,300 lines of home CSS are gone from `globals.css`.
 - Next: the owner's answers on the placeholders (HANDOFF), CI, the Linux visual baselines (the Tip button and header buttons changed look), then review.
 - Also on this branch: `/for-creators` in the same design system (`app/marketing-v2.css` is the shared foundation, `app/for-creators/creators.css` the page). Local `.env` now uses `PAYMENT_PROVIDER=mock` (not committed).
+- Also on this branch: `/for-businesses` in the same system (interactive demos in `components/business-marketing/`). Locally, the `business` and `business_signup` switches were turned on in the Docker database to mirror production (not committed; staff can flip them in `/ops`).
 
 # Current task: money in Inter and Inter as the backup letters (17 November 2026)
 

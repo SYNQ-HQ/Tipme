@@ -612,3 +612,28 @@ unchanged; only the look and the order of the parts changed.
 - **The demo's Tip bounces** (owner, 9 Dec 2026), on the hero QR's 2.8s rhythm. It is the one button allowed to
   move on its own: it holds still while pointed at or focused, and under reduced motion. Busy buttons stay focusable
   (`aria-busy`, never `disabled`), as the states rules require.
+
+## 2026-12-09 — For businesses joins the marketing design system
+
+`/for-businesses` is rebuilt on `marketing-v2.css` (with `app/for-businesses/business.css`). Which version shows
+still follows the release flags per request: businesses on shows the open page and the product sections; off shows
+the coming-soon interest form (its words unchanged) beside the same demo, and nothing else. The open hero keeps
+"Let your customers tip your team." and the single "Create your business" link (the business path of sign-up, or the
+dashboard's form); the page still states no money, price, date or approval word (`marketing.spec.ts`).
+
+Every claim is something the product does today (the business spec of 6 Nov and the dashboard's Business sections):
+one code per location that stays when the team changes, the business header with its verified line above the people,
+people on shift first, invites by email, one-time link or username, staff joining with their own account, tips in the
+person's own balance unless they agree to a share, counts and kind words by person, location and week without what
+each person earned, positive tags only with reported notes hidden, the share options from `SHARE_OPTIONS_BPS` with
+the 50% cap and `SHARE_NOTICE_DAYS`. Team tips and table cards are not built, so they are not mentioned.
+
+Interactive parts (examples only, nothing sent): a phone to press through (pick a person, tip, tap kind words from
+`BUSINESS_NOTE_TAGS`, thank-you; focus follows each screen), role tabs (customers, team, you), the share options with
+a live bar and sentence, and On today switches that list people on shift first. The phone floats and holds still when
+pointed at or focused; the location code bounces; the dashboard tiles rise and the bars grow as they scroll into view
+(scroll-driven animation where supported). Reduced motion stops all of it. The sample business (Ada's Kitchen, Lekki),
+the people, the week's counts and the note are placeholders for the owner to approve.
+
+The old `.business-hero`, `.business-card` and `.creators-title`/`-lede` rules left `globals.css` and their unused
+copies left `ops.css` and `dashboard.css`.
