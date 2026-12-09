@@ -163,8 +163,10 @@ export function startReceiptLoop(deps: ReceiptLoopDeps): {
       stopFollowing();
     },
     reconnected() {
-      // A connected receipt has no timer, and a signal may have been lost while offline.
-      if (done || stopped || (timer === undefined && !connected)) return;
+      // A connected receipt has no timer, and a signal may have been lost while offline. A check
+      // under way may have left while offline: read() then queues one more behind it.
+      if (done || stopped) return;
+      if (!inFlight && timer === undefined && !connected) return;
       clearTimer();
       void read();
     },

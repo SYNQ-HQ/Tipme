@@ -176,3 +176,32 @@ test('back online while connected, it reads at once', async () => {
   assert.equal(h.reads.length, before + 1);
   h.loop.stop();
 });
+
+test('back online while a check is still under way, it checks again as soon as that one ends', async () => {
+  const timers = fakeTimers();
+  const reads = [];
+  let answer;
+  const loop = startReceiptLoop({
+    read: () => {
+      reads.push(timers.now());
+      return new Promise((resolve) => {
+        answer = resolve;
+      });
+    },
+    follow: () => ({ stop() {} }),
+    setTimeout: timers.setTimeout,
+    clearTimeout: timers.clearTimeout,
+    now: timers.now,
+    onLive: () => {},
+    onGiveUp: () => {},
+  });
+  await flush();
+  assert.equal(reads.length, 1);
+  // The first check left while offline and has no answer yet.
+  loop.reconnected();
+  answer(FAILED);
+  await flush();
+  assert.equal(reads.length, 2, 'checks again at once, not after the timer');
+  assert.equal(reads[1], 0);
+  loop.stop();
+});
