@@ -456,14 +456,22 @@ test('past its limit the link still redirects, without a cookie, and never answe
   try {
     await setSwitches(true, false);
     const link = await newCode();
-    for (let n = 0; n < 125; n++) {
-      const response = await get(
-        `/v1/referrals/r/NOSUCHCODE?next=/pricing`,
-        NAVIGATE,
-        limited.api,
-      );
-      assert.equal(response.status, 302, `request ${n + 1}`);
-    }
+    // The link and visit share one allowance of 600 a minute per address; 20 at a time, so the
+    // 600 land well inside the window readyStack leaves.
+    let sent = 0;
+    await Promise.all(
+      Array.from({ length: 20 }, async () => {
+        while (sent < 600) {
+          const n = ++sent;
+          const response = await get(
+            `/v1/referrals/r/NOSUCHCODE?next=/pricing`,
+            NAVIGATE,
+            limited.api,
+          );
+          assert.equal(response.status, 302, `request ${n}`);
+        }
+      }),
+    );
     const response = await get(
       `/v1/referrals/r/${link.code}?next=/pricing`,
       NAVIGATE,
@@ -472,9 +480,9 @@ test('past its limit the link still redirects, without a cookie, and never answe
     assert.equal(response.status, 302);
     assert.equal(response.headers.get('location'), `${WEB}/pricing`);
     assert.equal(refCookie(response), undefined);
-    // The other routes still answer 429 past the limit.
+    // A visit, which shares the allowance, answers 429 past it.
     const refused = await post(
-      '/v1/referrals/check',
+      '/v1/referrals/visit',
       { code: link.code },
       undefined,
       limited.api,

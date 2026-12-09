@@ -66,7 +66,7 @@ export class ReferralsController {
   ) {}
 
   @Get('config')
-  @RateLimit('referrals')
+  @RateLimit('referral_config')
   @Header('Cache-Control', 'no-store')
   async configuration(): Promise<ApiDataResponse<ReferralConfig>> {
     return {
@@ -80,7 +80,7 @@ export class ReferralsController {
   @Post('visit')
   @HttpCode(200)
   @UseGuards(CsrfGuard)
-  @RateLimit('referrals')
+  @RateLimit('referral_visits')
   @Header('Cache-Control', 'no-store')
   async visit(
     @Body(new ZodValidationPipe(referralVisitSchema))

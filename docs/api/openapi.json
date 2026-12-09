@@ -27349,7 +27349,7 @@
           }
         },
         "x-tipme-access": "public",
-        "x-tipme-rate-limit": "referrals"
+        "x-tipme-rate-limit": "referral_config"
       }
     },
     "/v1/referrals/me": {
@@ -27381,7 +27381,7 @@
           }
         },
         "x-tipme-access": "recipient",
-        "x-tipme-rate-limit": "referrals",
+        "x-tipme-rate-limit": "referral_me",
         "security": [
           {
             "session": []
@@ -27641,7 +27641,7 @@
         },
         "x-tipme-access": "public",
         "x-tipme-csrf": true,
-        "x-tipme-rate-limit": "referrals"
+        "x-tipme-rate-limit": "referral_visits"
       }
     },
     "/v1/release/runs": {

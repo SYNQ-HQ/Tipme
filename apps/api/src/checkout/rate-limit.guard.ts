@@ -48,6 +48,9 @@ type RateLimitedRoute =
   | 'username_claims'
   | 'plan_fees'
   | 'referrals'
+  | 'referral_config'
+  | 'referral_visits'
+  | 'referral_me'
   | 'referral_marks';
 
 // Looking up a bank account reveals a stranger's name, so one person gets few, on any address.
@@ -67,8 +70,19 @@ const GIVING_REGISTRATIONS_PER_USER_PER_HOUR = 10;
 // A referral link's device marks per address per day (spec §7): a household or a shop's wifi
 // shares an address, and a script inventing devices to pre-claim a referral stops here.
 const REFERRAL_MARKS_PER_IP_PER_DAY = 20;
-// The public referral routes, per address per minute: a link is clicked from shared wifi and carriers.
+// Referral routes, per address per minute. Mobile carriers in Nigeria put many people behind one
+// address (carrier-grade NAT), as a venue's wifi does, so a BRM's link opened by a WhatsApp group
+// or a room arrives from one address. Opening the link (the visit, or the link itself when the
+// visit failed) is one call per person and is the moment the referral is kept, so it has its own,
+// larger allowance; the sign-up form's pending and check calls keep the smaller one. A code is 7 of
+// 31 characters (about 2.75e10 codes): 600 guesses a minute from one address find about 3 live codes
+// a day per 100,000 live, and a found code names nobody (codes are made to be shared).
 const REFERRAL_ROUTE_LIMIT_PER_MIN = 120;
+const REFERRAL_VISITS_PER_MIN = 600;
+// The referrals switch read (a yes/no, no code): every dashboard load and sign-in form makes one.
+const REFERRAL_CONFIG_PER_MIN = 600;
+// A person's own referrals page, per signed-in person: each read advances their referrals' stages.
+const REFERRAL_ME_PER_USER_PER_MIN = 60;
 // CI's signed changelog calls, per address per minute: a deploy makes two, a merge one.
 const CHANGELOG_INGEST_PER_MIN = 60;
 
@@ -262,10 +276,14 @@ export class RateLimitGuard implements CanActivate {
       // The public fee rates: the web app reads them for copy (cached a minute), so a real visitor
       // never asks often; a fixed allowance that still stops a script.
       plan_fees: { limit: 120, windowMs: 60_000 },
-      // The referral routes, per address: config, visit, pending, check, the link and /me.
-      // Generous: a link is clicked from shared wifi and carrier addresses. The counter key lives
-      // only in Redis and expires with its window; the address is kept with no referral record.
+      // The referral routes, per address (see REFERRAL_ROUTE_LIMIT_PER_MIN): pending and check here,
+      // the switch read and the visit apart. The counter key lives only in Redis and expires with
+      // its window; the address is kept with no referral record.
       referrals: { limit: REFERRAL_ROUTE_LIMIT_PER_MIN, windowMs: 60_000 },
+      referral_config: { limit: REFERRAL_CONFIG_PER_MIN, windowMs: 60_000 },
+      referral_visits: { limit: REFERRAL_VISITS_PER_MIN, windowMs: 60_000 },
+      // Per signed-in person (the session guard runs first), so a busy shared address never hides it.
+      referral_me: { limit: REFERRAL_ME_PER_USER_PER_MIN, windowMs: 60_000 },
       // Counted by consumeDeviceMark below, never as a route bucket.
       referral_marks: {
         limit: REFERRAL_MARKS_PER_IP_PER_DAY,
@@ -281,12 +299,13 @@ export class RateLimitGuard implements CanActivate {
         windowMs: 3_600_000,
       },
     }[route];
-    // Counted per signed-in person: see ops_code, ops_request, ops_read and qr_thumb above.
+    // Counted per signed-in person: see ops_code, ops_request, ops_read, qr_thumb and referral_me.
     const subject =
       (route === 'ops_code' ||
         route === 'ops_request' ||
         route === 'ops_read' ||
-        route === 'qr_thumb') &&
+        route === 'qr_thumb' ||
+        route === 'referral_me') &&
       request.auth
         ? `user:${request.auth.userId}`
         : ip;
@@ -331,13 +350,14 @@ export class RateLimitGuard implements CanActivate {
   }
 
   /**
-   * One referral link click from this address this minute: false past the limit, so the link still
-   * redirects but sets no cookie, and never answers 429 (spec §4). Fails open, as count() does.
+   * One referral link click from this address this minute, from the visits' allowance: false past
+   * the limit, so the link still redirects but sets no cookie, and never answers 429 (spec §4).
+   * Fails open, as count() does.
    */
   async consumeReferralLink(ip: string | undefined): Promise<boolean> {
     try {
-      return await this.count('referrals', rateLimitSubject(ip), {
-        limit: REFERRAL_ROUTE_LIMIT_PER_MIN,
+      return await this.count('referral_visits', rateLimitSubject(ip), {
+        limit: REFERRAL_VISITS_PER_MIN,
         windowMs: 60_000,
       });
     } catch (error) {
