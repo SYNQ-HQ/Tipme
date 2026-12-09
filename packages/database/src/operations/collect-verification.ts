@@ -61,7 +61,7 @@ export interface CollectBankFacts {
 }
 
 /** The stored name (JSON `{ first, last }`), or null when absent or unreadable. */
-function parseLegalName(stored: string | null): CollectLegalName | null {
+export function parseLegalName(stored: string | null): CollectLegalName | null {
   if (!stored) return null;
   try {
     const parsed = collectLegalNameSchema.safeParse(JSON.parse(stored));

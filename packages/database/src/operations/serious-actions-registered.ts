@@ -116,6 +116,11 @@ import {
   setCardCosts,
 } from './card-cost-settings.js';
 import {
+  approveBankNameReview,
+  bankNameReviewProfile,
+  bankNameReviewStamp,
+} from './bank-name-reviews.js';
+import {
   checkedCollectSettings,
   COLLECT_SETTINGS_CHANGE_ACTION,
   COLLECT_TRANSFERS_PAUSE_ACTION,
@@ -1478,6 +1483,39 @@ const collectSameBankClear = acting<{ profileId: string }>({
     }),
 });
 
+/** The page a bank-name review is about, or a refusal when there is no such review. */
+async function bankNameReviewPage(db: Database | Tx, reviewId: string) {
+  const profileId = await bankNameReviewProfile(db, reviewId);
+  if (!profileId)
+    throw new OperationError('COLLECT_ACTION_REFUSED', 'no_review');
+  return profileId;
+}
+
+/**
+ * Spec 2026-12-09 §3.4, BC-7: approving a bank whose name only partly matches the legal name lets
+ * money leave, so a second person decides. Pinned on the review's state and its bank: a re-add (which
+ * supersedes it) or another decision after asking makes the approval stale.
+ */
+const collectBankNameApprove = acting<{ reviewId: string }>({
+  name: 'collect_bank_name.approve',
+  permission: 'bank_names.review',
+  subjects: async ({ reviewId }, db) => {
+    const profileId = await bankNameReviewProfile(db, reviewId);
+    return profileId ? pageOwner(db, profileId) : [];
+  },
+  target: ({ reviewId }) => reviewId,
+  current: (tx, { reviewId }) => bankNameReviewStamp(tx, reviewId),
+  describe: async (tx, { reviewId }) =>
+    `Approve the bank account on @${await handleOf(tx, await bankNameReviewPage(tx, reviewId))} although its name only partly matches the legal name: its withdrawals start again`,
+  act: (tx, { reviewId }, context) =>
+    approveBankNameReview(tx, {
+      reviewId,
+      staffUserId: context.actorId,
+      reason: context.reason,
+      now: context.now,
+    }),
+});
+
 const tipRefundRecordPaid = acting<{ tipId: string }>({
   name: 'tip_refund.record_paid',
   permission: 'collect.manage',
@@ -2108,6 +2146,7 @@ export function registerRealSeriousActions(): void {
   registerSeriousAction(collectDisputeReleaseHold);
   registerSeriousAction(collectDisputeEvidence);
   registerSeriousAction(collectSameBankClear);
+  registerSeriousAction(collectBankNameApprove);
   registerSeriousAction(tipRefundRecordPaid);
   registerSeriousAction(givingVerify);
   registerSeriousAction(feeWaiverSet);

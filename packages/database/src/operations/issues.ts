@@ -1119,6 +1119,10 @@ export function resolveIssue(
       // severity releases nothing, and a direct page's `same_bank` hold would be left with no way out.
       if (current.status === 'open' && current.kind === 'collect_same_bank')
         throw new OperationError('INVALID_INPUT', 'use_same_bank_clear');
+      // Spec 2026-12-09 §3.4: a bank-name review is decided only by staff approving it (a second
+      // person) or refusing it. Closed here, its `bank_name` hold would stay with no way out.
+      if (current.status === 'open' && current.kind === 'collect_bank_name')
+        throw new OperationError('INVALID_INPUT', 'use_bank_name_decide');
       // Releasing a freeze sends the next withdrawal to the current bank, which may be the thief's.
       const takeover = current.kind === 'account_takeover_reported';
       if (

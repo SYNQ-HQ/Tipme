@@ -383,6 +383,7 @@ export interface OpsCollectActed {
 
 // COLLECT_COPY lives in copy.ts (no zod), so public pages can import it on its own.
 export {
+  COLLECT_BANK_NAME_NOTICES,
   COLLECT_COPY,
   COLLECT_HELD_NOTE,
   COLLECT_HELD_WORDS,

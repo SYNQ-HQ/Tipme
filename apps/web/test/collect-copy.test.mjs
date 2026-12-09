@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { COLLECT_COPY, COLLECT_WITHDRAW_WORDS } from '@tipme/contracts/copy';
+import {
+  COLLECT_BANK_NAME_NOTICES,
+  COLLECT_COPY,
+  COLLECT_WITHDRAW_WORDS,
+} from '@tipme/contracts/copy';
 
 // You collect (spec §10, plan Task 14): every recipient and supporter string comes from one
 // constant, word for word as the spec writes it. The spec's table is read here, so a change to
@@ -125,4 +129,34 @@ test('the Withdraw wait line and daily line are the spec’s words (spec §4.6)'
     COLLECT_WITHDRAW_WORDS.dailyLimit('₦1'),
   ])
     assert.doesNotMatch(text, /bachs|verified identity|KYC|wallet|insured/i);
+});
+
+// Bank-name check (spec 2026-12-09 §3.4, plan Task 7): the person's notices, word for word.
+test('the bank-name notices are the plan’s words', () => {
+  assert.deepEqual(COLLECT_BANK_NAME_NOTICES, {
+    review: {
+      title: 'We’re checking your bank details',
+      body: 'We’re checking your bank details by hand. Withdrawals wait until we’re done. We’ll tell you when it’s done.',
+    },
+    approved: {
+      title: 'Your bank details are checked',
+      body: 'Your bank details are checked. You can withdraw again.',
+    },
+    refused: {
+      title: 'Add a bank account in your name',
+      body: 'We couldn’t match this bank account to your name, so we removed it. Add an account in your name to withdraw.',
+    },
+  });
+});
+
+test('notice copy names no provider', () => {
+  for (const [kind, notice] of Object.entries(COLLECT_BANK_NAME_NOTICES))
+    for (const text of Object.values(notice))
+      for (const word of [
+        /bachs/i,
+        /kyc/i,
+        /verified identity/i,
+        /licen[cs]e/i,
+      ])
+        assert.doesNotMatch(text, word, kind);
 });

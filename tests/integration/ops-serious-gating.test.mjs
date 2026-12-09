@@ -504,6 +504,53 @@ const wired = {
       happened: async () => (await shareStatus(rowId)) === 'waiting',
     };
   },
+  // Bank-name check, Task 7: a bank whose name only partly matches the legal name waits for staff.
+  'collect_bank_name.approve': async () => {
+    const [{ id: userId }] = await q(
+      `INSERT INTO users (id) VALUES (gen_random_uuid()) RETURNING id`,
+    );
+    const legalName = { first: 'Grace', last: 'Nwosu' };
+    const handle = `bnk_${randomUUID().replaceAll('-', '').slice(0, 10)}`;
+    const [{ id: profileId }] = await q(
+      `INSERT INTO profiles (id, user_id, handle, handle_lower, display_name, page_state, collection_mode,
+              collect_legal_name, created_at)
+       VALUES (gen_random_uuid(), $1, $2, $2, 'Grace Nwosu', 'live', 'collect', $3, now()) RETURNING id`,
+      [userId, handle, JSON.stringify(legalName)],
+    );
+    const digest = ops.legalNameDigest(legalName);
+    await ops.setPayoutDestination(database.db, {
+      sealing,
+      profileId,
+      provider: 'bachs',
+      destinationRef: `dest_${handle}`,
+      bankCode: '058',
+      bankName: 'Guaranty Trust Bank',
+      last4: '6789',
+      status: 'usable',
+      accountHash: ops.bankAccountHash(sealing, '058', randomUUID()),
+      nameDigest: digest,
+      nameCheck: 'review',
+      nameReview: {
+        outcome: 'partial',
+        legalNameDigest: digest,
+        bankAccountName: 'GRACE ADA NWOSU',
+      },
+    });
+    const [{ id: reviewId }] = await q(
+      `SELECT id FROM collect_bank_name_reviews WHERE profile_id = $1 AND status = 'open'`,
+      [profileId],
+    );
+    return {
+      payload: { reviewId },
+      happened: async () =>
+        (
+          await q(
+            `SELECT status FROM collect_bank_name_reviews WHERE id = $1`,
+            [reviewId],
+          )
+        )[0].status === 'approved',
+    };
+  },
   // Task 10 RI3: the partner paid a refund TipMe had failed; nothing was booked.
   'tip_refund.record_paid': async () => {
     const { tipId, userId } = await collectTip('unbk');

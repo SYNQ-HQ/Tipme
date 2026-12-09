@@ -1,13 +1,20 @@
 import { hkdfSync } from 'node:crypto';
+import { COLLECT_BANK_NAME_NOTICES } from '@tipme/contracts';
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import type { Tx } from '../client.js';
+import type { Database, Tx } from '../client.js';
 import {
   collectBankNameReviews,
   issues,
+  notifications,
   payoutDestinations,
+  profiles,
   withdrawalHolds,
 } from '../schema.js';
+import { mailOwner } from './account-mail.js';
 import { recordAudit } from './audit.js';
+import { idFromKey } from './collect-guards.js';
+import { legalNameDigest, parseLegalName } from './collect-verification.js';
+import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { markResolved, openIssue } from './issues.js';
 import type { MailSealing } from './mail-queue.js';
@@ -72,19 +79,30 @@ export async function supersedeBankNameReviewIn(
     reason: 'A newer bank save replaced the bank this review was about.',
     now: input.now,
   });
+  await releaseBankNameHold(tx, { issueId: review.issueId, staffUserId: null });
+  return true;
+}
+
+/** Releases the `bank_name` hold a review's issue placed, if it is still on. */
+async function releaseBankNameHold(
+  tx: Tx,
+  input: { issueId: string; staffUserId: string | null },
+): Promise<void> {
   // The database's clock, as every hold release sets it: the payout start job compares it with a
   // request's time and a staff Resume.
   await tx
     .update(withdrawalHolds)
-    .set({ releasedAt: sql`clock_timestamp()` })
+    .set({
+      releasedAt: sql`clock_timestamp()`,
+      releasedBy: input.staffUserId,
+    })
     .where(
       and(
-        eq(withdrawalHolds.issueId, review.issueId),
+        eq(withdrawalHolds.issueId, input.issueId),
         eq(withdrawalHolds.reason, 'bank_name'),
         isNull(withdrawalHolds.releasedAt),
       ),
     );
-  return true;
 }
 
 /**
@@ -169,4 +187,265 @@ async function issueIsOpen(tx: Tx, issueId: string): Promise<boolean> {
     .from(issues)
     .where(eq(issues.id, issueId));
   return row?.status === 'open';
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * A review and its page, read under the page's row lock: the lock a bank save takes, so a decision
+ * and a re-add take turns, and the review is read again once it is held. Null when there is none.
+ */
+async function lockedReview(tx: Tx, reviewId: string) {
+  const profileId = await bankNameReviewProfile(tx, reviewId);
+  if (!profileId) return null;
+  const [profile] = await tx
+    .select({
+      userId: profiles.userId,
+      displayName: profiles.displayName,
+      legalName: profiles.collectLegalName,
+      verifiedAt: profiles.collectVerifiedAt,
+    })
+    .from(profiles)
+    .where(eq(profiles.id, profileId))
+    .for('update');
+  const [review] = await tx
+    .select()
+    .from(collectBankNameReviews)
+    .where(eq(collectBankNameReviews.id, reviewId));
+  return profile && review ? { profile, review } : null;
+}
+
+/** What an approval is pinned on: the review's state and the bank it is about. */
+export async function bankNameReviewStamp(
+  tx: Database | Tx,
+  reviewId: string,
+): Promise<{ status: string; destinationRef: string } | null> {
+  if (!UUID.test(reviewId)) return null;
+  const [row] = await tx
+    .select({
+      status: collectBankNameReviews.status,
+      destinationRef: collectBankNameReviews.destinationReference,
+    })
+    .from(collectBankNameReviews)
+    .where(eq(collectBankNameReviews.id, reviewId));
+  return row ?? null;
+}
+
+/** The page a review is about, for the serious action's subjects and words. Null when unknown. */
+export async function bankNameReviewProfile(
+  db: Database | Tx,
+  reviewId: string,
+): Promise<string | null> {
+  if (!UUID.test(reviewId)) return null;
+  const [row] = await db
+    .select({ profileId: collectBankNameReviews.profileId })
+    .from(collectBankNameReviews)
+    .where(eq(collectBankNameReviews.id, reviewId));
+  return row?.profileId ?? null;
+}
+
+/** Closes an open review as decided: its bank name is wiped (the table's CHECK insists). */
+async function decide(
+  tx: Tx,
+  input: {
+    reviewId: string;
+    status: 'approved' | 'refused';
+    staffUserId: string;
+    now: Date;
+  },
+): Promise<void> {
+  await tx
+    .update(collectBankNameReviews)
+    .set({
+      status: input.status,
+      bankNameSealed: null,
+      decidedBy: input.staffUserId,
+      decidedAt: input.now,
+    })
+    .where(
+      and(
+        eq(collectBankNameReviews.id, input.reviewId),
+        eq(collectBankNameReviews.status, 'open'),
+      ),
+    );
+}
+
+/** The person's in-app notice of a decision, once per review. */
+async function tellDecision(
+  tx: Tx,
+  input: {
+    userId: string;
+    kind: 'collect_bank_approved' | 'collect_bank_refused';
+    notice: { title: string; body: string };
+    reviewId: string;
+    now: Date;
+  },
+): Promise<void> {
+  await tx
+    .insert(notifications)
+    .values({
+      id: idFromKey(`${input.kind}.${input.reviewId}`),
+      userId: input.userId,
+      kind: input.kind,
+      title: input.notice.title,
+      body: input.notice.body,
+      createdAt: input.now,
+    })
+    .onConflictDoNothing();
+}
+
+/**
+ * Staff approve a bank whose name only partly matches the legal name (spec §3.4), as the serious
+ * action `collect_bank_name.approve` runs it, in its transaction. Refused unless the review is still
+ * open, its bank is still the page's current one and the legal name is the one it was checked
+ * against. The bank rows become `approved` but keep the partner's `pending_review`: the next status
+ * read moves them to the partner's own answer, so a partner refusal still refuses. The issue gets
+ * fixed words; the staff reason is in the serious action's own audit.
+ */
+export async function approveBankNameReview(
+  tx: Tx,
+  input: { reviewId: string; staffUserId: string; reason: string; now: Date },
+): Promise<void> {
+  const found = await lockedReview(tx, input.reviewId);
+  if (!found) throw new OperationError('COLLECT_ACTION_REFUSED', 'no_review');
+  const { profile, review } = found;
+  if (review.status !== 'open')
+    throw new OperationError('COLLECT_ACTION_REFUSED', 'not_open');
+  const [current] = await tx
+    .select({ id: payoutDestinations.id })
+    .from(payoutDestinations)
+    .where(
+      and(
+        eq(payoutDestinations.profileId, review.profileId),
+        eq(
+          payoutDestinations.destinationReference,
+          review.destinationReference,
+        ),
+        isNull(payoutDestinations.replacedAt),
+      ),
+    )
+    .limit(1);
+  if (!current)
+    throw new OperationError('COLLECT_ACTION_REFUSED', 'bank_changed');
+  const legalName = parseLegalName(profile.legalName);
+  if (!legalName || legalNameDigest(legalName) !== review.legalNameDigest)
+    throw new OperationError('COLLECT_ACTION_REFUSED', 'name_changed');
+
+  await tx
+    .update(payoutDestinations)
+    .set({ nameCheck: 'approved' })
+    .where(
+      and(
+        eq(payoutDestinations.profileId, review.profileId),
+        isNull(payoutDestinations.replacedAt),
+      ),
+    );
+  await decide(tx, { ...input, status: 'approved' });
+  await markResolved(tx, {
+    issueId: review.issueId,
+    resolvedBy: input.staffUserId,
+    staffUserId: input.staffUserId,
+    reason: 'Approved by staff.',
+    now: input.now,
+  });
+  await releaseBankNameHold(tx, {
+    issueId: review.issueId,
+    staffUserId: input.staffUserId,
+  });
+  if (profile.userId)
+    await tellDecision(tx, {
+      userId: profile.userId,
+      kind: 'collect_bank_approved',
+      notice: COLLECT_BANK_NAME_NOTICES.approved,
+      reviewId: review.id,
+      now: input.now,
+    });
+}
+
+/**
+ * Staff refuse a bank whose name only partly matches the legal name (spec §3.4): one person, in one
+ * transaction under the page's row lock. Every current bank row is rejected and replaced, so the
+ * person adds one in their name; before verification the typed legal name is cleared, as a partner
+ * refusal clears it, and after it the name stays locked. The person is told in the app and by
+ * email. False when the review is no longer open (decided, or a re-add superseded it).
+ */
+export function refuseBankNameReview(
+  db: Database,
+  input: {
+    reviewId: string;
+    staffUserId: string;
+    reason: string;
+    sealing?: MailSealing | undefined;
+    now: Date;
+  },
+): Promise<boolean> {
+  return guarded(() =>
+    db.transaction(async (tx) => {
+      const found = await lockedReview(tx, input.reviewId);
+      if (!found || found.review.status !== 'open') return false;
+      const { profile, review } = found;
+
+      await tx
+        .update(payoutDestinations)
+        .set({ status: 'rejected', replacedAt: input.now })
+        .where(
+          and(
+            eq(payoutDestinations.profileId, review.profileId),
+            isNull(payoutDestinations.replacedAt),
+          ),
+        );
+      if (!profile.verifiedAt)
+        await tx
+          .update(profiles)
+          .set({ collectLegalName: null })
+          .where(eq(profiles.id, review.profileId));
+      await decide(tx, { ...input, status: 'refused' });
+      await markResolved(tx, {
+        issueId: review.issueId,
+        resolvedBy: input.staffUserId,
+        staffUserId: input.staffUserId,
+        reason: input.reason,
+        now: input.now,
+      });
+      await releaseBankNameHold(tx, {
+        issueId: review.issueId,
+        staffUserId: input.staffUserId,
+      });
+      if (profile.userId)
+        await tellDecision(tx, {
+          userId: profile.userId,
+          kind: 'collect_bank_refused',
+          notice: COLLECT_BANK_NAME_NOTICES.refused,
+          reviewId: review.id,
+          now: input.now,
+        });
+      if (input.sealing)
+        await mailOwner(tx, input.sealing, {
+          profileId: review.profileId,
+          type: 'collect_bank_refused',
+          data: {
+            firstName:
+              profile.displayName.split(/\s+/)[0] ||
+              profile.displayName ||
+              'there',
+          },
+          dedupeKey: `collect_bank_refused.${review.id}`,
+          now: input.now,
+        });
+      // Ids only: never a name, a number or the staff member's words (those are on the issue).
+      await recordAudit(tx, {
+        staffUserId: input.staffUserId,
+        action: 'collect_bank_name.refused',
+        permission: 'bank_names.review',
+        subjectType: 'profile',
+        subjectId: review.profileId,
+        reason: JSON.stringify({
+          reviewId: review.id,
+          profileId: review.profileId,
+        }),
+        now: input.now,
+      });
+      return true;
+    }),
+  );
 }
