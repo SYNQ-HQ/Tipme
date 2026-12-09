@@ -43,12 +43,13 @@ async function readyStack(apiEnv = {}) {
 }
 
 /**
- * Waits for the start of a fixed one-minute window and returns it. Every burst below must land in
- * one window (sameWindow checks), or a new window's fresh allowance would hide a refusal.
+ * The fixed one-minute window a burst runs in. Every burst below must land in one window
+ * (sameWindow checks), or a new window's fresh allowance would hide a refusal. Each takes a few
+ * seconds, so it waits for the next window only when less than `needMs` of this one is left.
  */
-async function freshWindow() {
+async function freshWindow(needMs = 20_000) {
   const into = Date.now() % 60_000;
-  if (into > 1_000)
+  if (60_000 - into < needMs)
     await new Promise((resolve) => setTimeout(resolve, 60_050 - into));
   return Math.floor(Date.now() / 60_000);
 }
@@ -133,7 +134,7 @@ test('400 people opening one BRM link from one address in a minute all keep the 
     await setSwitch(database.pool, 'referral_device_match', false);
     const link = await newCode();
     const people = 400;
-    const window = await freshWindow();
+    const window = await freshWindow(30_000);
     const results = await burst(people, 20, () =>
       openLink(stack.api, link.code),
     );
@@ -238,6 +239,79 @@ test('a person’s own referrals page counts per person, not per address', async
     assert.equal((await me(first.cookie)).status, 429);
     // Someone else on the same address still sees their own page.
     assert.equal((await me(second.cookie)).status, 200);
+    sameWindow(window);
+  } finally {
+    await stack.stop();
+  }
+});
+
+test('with the switch on, /me without a session answers 401 (the session check runs before the limit)', async () => {
+  const stack = await readyStack();
+  try {
+    await setSwitch(database.pool, 'referrals', true);
+    const response = await fetch(`${stack.api}/v1/referrals/me`);
+    assert.equal(response.status, 401);
+  } finally {
+    await stack.stop();
+  }
+});
+
+test('requests that are not a real visit do not use up a shared address’s link allowance', async () => {
+  const stack = await readyStack();
+  try {
+    await setSwitch(database.pool, 'referrals', true);
+    await setSwitch(database.pool, 'referral_device_match', false);
+    const link = await newCode();
+    const window = await freshWindow();
+    // Another site's <img src=".../v1/referrals/r/X"> tags, past the 600 visits allowance.
+    const images = await burst(
+      601,
+      20,
+      async () =>
+        (
+          await get(stack.api, '/v1/referrals/r/ABCD234', {
+            'sec-fetch-mode': 'no-cors',
+            'sec-fetch-dest': 'image',
+          })
+        ).status,
+    );
+    assert.deepEqual(new Set(images), new Set([302]));
+    // Cross-site form posts carry no CSRF header: refused, and not counted either (visit past its
+    // 600, pending and check past their shared 120).
+    const forge = (path) => async () => {
+      const response = await fetch(`${stack.api}/v1/referrals/${path}`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'text/plain',
+          origin: 'https://evil.example',
+        },
+        body: JSON.stringify({ code: 'ABCD234' }),
+      });
+      await response.arrayBuffer();
+      return response.status;
+    };
+    const forged = [
+      ...(await burst(601, 20, forge('visit'))),
+      ...(await burst(61, 20, forge('pending'))),
+      ...(await burst(61, 20, forge('check'))),
+    ];
+    assert.deepEqual(new Set(forged), new Set([403]));
+    const check = await post(stack.api, '/v1/referrals/check', {
+      code: link.code,
+    });
+    assert.equal(check.status, 200);
+    // A real person on that address still keeps the referral, through the visit and the link.
+    const visit = await post(stack.api, '/v1/referrals/visit', {
+      code: link.code,
+    });
+    assert.equal(visit.status, 200);
+    assert.equal(hasRefCookie(visit.headers.getSetCookie()), true);
+    const through = await get(
+      stack.api,
+      `/v1/referrals/r/${link.code}?next=/sign-up`,
+      NAVIGATE,
+    );
+    assert.equal(hasRefCookie(through.setCookies), true);
     sameWindow(window);
   } finally {
     await stack.stop();

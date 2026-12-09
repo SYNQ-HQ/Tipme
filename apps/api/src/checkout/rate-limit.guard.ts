@@ -67,17 +67,18 @@ const TIP_LIVE_CONNECT_WINDOW_MS = 900_000;
 const BUSINESS_APPLICATIONS_PER_USER_PER_HOUR = 10;
 // Registering a Giving organisation (Task 3), per signed-in person, for the same reason.
 const GIVING_REGISTRATIONS_PER_USER_PER_HOUR = 10;
-// A referral link's device marks per address per day (spec §7): a household or a shop's wifi
-// shares an address, and a script inventing devices to pre-claim a referral stops here.
-const REFERRAL_MARKS_PER_IP_PER_DAY = 20;
-// Referral routes, per address per minute. Mobile carriers in Nigeria put many people behind one
-// address (carrier-grade NAT), as a venue's wifi does, so a BRM's link opened by a WhatsApp group
-// or a room arrives from one address. Opening the link (the visit, or the link itself when the
-// visit failed) is one call per person and is the moment the referral is kept, so it has its own,
-// larger allowance; the sign-up form's pending and check calls keep the smaller one. A code is 7 of
-// 31 characters (about 2.75e10 codes): 600 guesses a minute from one address find about 3 live codes
-// a day per 100,000 live, and a found code names nobody (codes are made to be shared).
+// A referral link's device marks per address per day (spec §5): a BRM's drive on one carrier
+// address needs far more than a household's 20 (owner, 9 Dec: 500), and a script inventing devices
+// to pre-claim referrals still stops here.
+const REFERRAL_MARKS_PER_IP_PER_DAY = 500;
+// The sign-up form's pending and check calls, per address per minute.
 const REFERRAL_ROUTE_LIMIT_PER_MIN = 120;
+// Opening a referral link, per address per minute. Mobile carriers in Nigeria put many people
+// behind one address (carrier-grade NAT), as a venue's wifi does, so a BRM's link opened by a
+// WhatsApp group or a room arrives from one address. The visit (or the link itself when the visit
+// failed) is one call per person and the moment the referral is kept, so it gets more than pending
+// and check. A code is 7 of 31 characters (about 2.75e10 codes): 600 guesses a minute from one
+// address find about 3 live codes a day per 100,000 live, and a found code names nobody.
 const REFERRAL_VISITS_PER_MIN = 600;
 // The referrals switch read (a yes/no, no code): every dashboard load and sign-in form makes one.
 const REFERRAL_CONFIG_PER_MIN = 600;
@@ -333,7 +334,7 @@ export class RateLimitGuard implements CanActivate {
   }
 
   /**
-   * One device mark from this address today (spec §7): true while under 20, false past it, so the
+   * One device mark from this address today (spec §5): true while under 500, false past it, so the
    * caller skips recording the mark and still answers as normal. Redis only; the address is never
    * stored. Fails CLOSED when Redis errors (false): the mark is skipped, the visit goes on.
    */

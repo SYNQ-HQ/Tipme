@@ -27530,7 +27530,8 @@
             }
           }
         },
-        "x-tipme-access": "public"
+        "x-tipme-access": "public",
+        "x-tipme-rate-limit": "referral_visits (page loads only)"
       }
     },
     "/v1/referrals/visit": {

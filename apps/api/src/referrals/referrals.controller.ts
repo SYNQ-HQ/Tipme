@@ -10,6 +10,7 @@ import {
   Query,
   Req,
   Res,
+  SetMetadata,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -33,7 +34,11 @@ import {
 import type { Request, Response } from 'express';
 import { API_CONFIG, type ApiConfig } from '../config.js';
 import { CsrfGuard } from '../auth/csrf.guard.js';
-import { RateLimit, RateLimitGuard } from '../checkout/rate-limit.guard.js';
+import {
+  RATE_LIMIT_ROUTE,
+  RateLimit,
+  RateLimitGuard,
+} from '../checkout/rate-limit.guard.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { FeatureSwitches } from '../switches/feature-switches.service.js';
@@ -79,8 +84,10 @@ export class ReferralsController {
   /** Called by the web page after it loads: the cookie again (first code wins) and the device mark. */
   @Post('visit')
   @HttpCode(200)
-  @UseGuards(CsrfGuard)
+  // Above the CSRF guard on purpose: Nest runs the lower one first, so a cross-site post is refused
+  // before it is counted and never uses up a shared address's allowance.
   @RateLimit('referral_visits')
+  @UseGuards(CsrfGuard)
   @Header('Cache-Control', 'no-store')
   async visit(
     @Body(new ZodValidationPipe(referralVisitSchema))
@@ -120,8 +127,8 @@ export class ReferralsController {
   /** The code waiting for this visitor, for the sign-up form to fill in. */
   @Post('pending')
   @HttpCode(200)
-  @UseGuards(CsrfGuard)
   @RateLimit('referrals')
+  @UseGuards(CsrfGuard)
   @Header('Cache-Control', 'no-store')
   async pending(
     @Body(new ZodValidationPipe(referralPendingSchema))
@@ -143,8 +150,8 @@ export class ReferralsController {
   /** Whether a typed code is a live one, so the form can say so before sign-in. */
   @Post('check')
   @HttpCode(200)
-  @UseGuards(CsrfGuard)
   @RateLimit('referrals')
+  @UseGuards(CsrfGuard)
   @Header('Cache-Control', 'no-store')
   async check(
     @Body(new ZodValidationPipe(referralCheckSchema))
@@ -177,17 +184,20 @@ export class ReferralLinkController {
 
   @Get('r/:code')
   @Header('Cache-Control', 'no-store')
+  // For the route docs only: counted in the handler (navigations only), not by RateLimitGuard.
+  @SetMetadata(RATE_LIMIT_ROUTE, 'referral_visits (page loads only)')
   async link(
     @Param('code') code: string,
     @Query('next') next: unknown,
     @Req() request: Request,
     @Res() response: Response,
   ): Promise<void> {
-    const underLimit = await this.limits.consumeReferralLink(request.ip);
+    // Only a real page load counts: another site's <img> or a prefetch never sets a cookie, so it
+    // must not use up the allowance of everyone behind a shared address either.
     if (
-      underLimit &&
-      (await this.switches.on('referrals')) &&
       navigatesToDocument(request) &&
+      (await this.limits.consumeReferralLink(request.ip)) &&
+      (await this.switches.on('referrals')) &&
       !this.cookies.valid(request)
     )
       await this.cookies.setIfLive(response, code);

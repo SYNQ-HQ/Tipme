@@ -328,25 +328,29 @@ test('with the referrals switch off every route is 404 except the redirect, whic
   assert.equal(refCookie(response), undefined);
 });
 
-test('the 21st device mark from one address in a day is not recorded', async () => {
-  const limited = await startStack({
-    databaseUrl: database.url,
-    apiEnv: { WEB_ORIGIN: WEB },
-  });
+test('the 501st device mark from one address in a day is not recorded', async () => {
+  // 500 a day (owner, 9 Dec): a BRM's drive on one carrier address needs far more than 20.
+  const limited = await readyStack();
   try {
     await setSwitches(true, true);
     const link = await newCode();
-    for (let n = 1; n <= 21; n++) {
-      const response = await post(
-        '/v1/referrals/visit',
-        { code: link.code, signals: SIGNALS(100 + n) },
-        undefined,
-        limited.api,
-      );
-      assert.equal(response.status, 200);
-      assert.deepEqual(await response.json(), { data: { ok: true } });
-    }
-    assert.equal(await marksFor(link.id), 20);
+    let sent = 0;
+    await Promise.all(
+      Array.from({ length: 20 }, async () => {
+        while (sent < 501) {
+          const n = ++sent;
+          const response = await post(
+            '/v1/referrals/visit',
+            { code: link.code, signals: SIGNALS(1000 + n) },
+            undefined,
+            limited.api,
+          );
+          assert.equal(response.status, 200, `visit ${n}`);
+          assert.deepEqual(await response.json(), { data: { ok: true } });
+        }
+      }),
+    );
+    assert.equal(await marksFor(link.id), 500);
   } finally {
     await limited.stop();
   }
@@ -456,6 +460,7 @@ test('past its limit the link still redirects, without a cookie, and never answe
   try {
     await setSwitches(true, false);
     const link = await newCode();
+    const window = Math.floor(Date.now() / 60_000);
     // The link and visit share one allowance of 600 a minute per address; 20 at a time, so the
     // 600 land well inside the window readyStack leaves.
     let sent = 0;
@@ -488,6 +493,11 @@ test('past its limit the link still redirects, without a cookie, and never answe
       limited.api,
     );
     assert.equal(refused.status, 429);
+    assert.equal(
+      Math.floor(Date.now() / 60_000),
+      window,
+      'the burst finished inside one window',
+    );
   } finally {
     await limited.stop();
   }

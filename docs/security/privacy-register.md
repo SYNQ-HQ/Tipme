@@ -60,7 +60,8 @@ Referral links: switches `referrals` and `referral_device_match`, both off by de
 
 - **IP addresses are never kept with any referral record.** For referrals the address (IPv4, or an IPv6 /64) is only
   part of a rate-limit counter key in Redis that expires within a day (the per-minute `referrals`, `referral_config` and
-  `referral_visits` counters and the daily device-mark counter; `/me` counts per signed-in person, not per address).
+  `referral_visits` counters and the daily device-mark counter, at most 500 marks per address a day; `/me` counts per
+  signed-in person, not per address).
   Redis runs with append-only persistence in staging and production, so a key can reach disk until it expires and the
   file is rewritten. It is never a device signal. Like every request, sampled request traces
   may carry the client address and user agent when trace export is on (system-wide, older than referrals); the link
