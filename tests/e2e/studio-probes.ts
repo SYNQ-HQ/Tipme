@@ -702,7 +702,7 @@ async function oneInteraction(
 /**
  * Every property the page animates or transitions that is not a transform or opacity (spec §13:
  * "only transform and opacity animate"), as "<property> (<where>)". Read where motion is allowed
- * (reduced motion sets every transition to 0.01 ms). `translate`, `scale` and `rotate` are
+ * (reduced motion sets every transition to 0s). `translate`, `scale` and `rotate` are
  * transforms; `visibility` is a step, not motion (the sticky bar shows with it, as C/P's test allows).
  */
 export async function animatedProperties(

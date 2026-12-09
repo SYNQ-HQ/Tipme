@@ -717,7 +717,7 @@ test('the style cards: a 2 px focus ring, transform-only motion, none when reduc
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await creator.hover();
-  // The app's global reduced-motion rule leaves a 0.01 ms transition; nothing lifts.
+  // The app's global reduced-motion rule sets every transition to 0s; nothing lifts.
   const [duration, transform] = await creator.evaluate((el) => [
     parseFloat(getComputedStyle(el).transitionDuration),
     getComputedStyle(el).transform,
