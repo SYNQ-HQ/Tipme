@@ -14,6 +14,7 @@ import {
 } from '@/components/live/live-provider';
 import { RECOVERY_EMAIL_CHANGED } from '@/lib/owner-attention';
 import { ownTimerRuns } from '@/lib/own-timer';
+import { escapeFor } from '@/lib/escape-for';
 import { apiFetch } from '@/lib/session-client';
 import {
   createFirstRead,
@@ -154,6 +155,7 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const prefs = usePopupPrefs();
   const prefsNow = useRef(prefs);
   useEffect(() => {
@@ -218,13 +220,14 @@ export function NotificationBell() {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  // Escape closes the open panel wherever focus is, and focus goes back to the bell. Safari on a
-  // Mac doesn't focus a button that is clicked, so after a click on the bell focus is still on the
-  // page: a key handler around the bell never heard it.
+  // Escape closes the open panel and focus goes back to the bell, heard on the document: Safari on
+  // a Mac doesn't focus a button that is clicked, so after a click on the bell focus is still on
+  // the page and a key handler around the bell never heard it. Only when focus is on the bell's own
+  // controls or on the page: Escape in a field, a picker or a dialog elsewhere is theirs.
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (!escapeFor(root.current, event)) return;
       setOpen(false);
       button.current?.focus();
     };
@@ -251,7 +254,7 @@ export function NotificationBell() {
 
   const label = `Notifications, ${unread.length === 0 ? 'none' : unread.length} unread`;
   return (
-    <div className="bell">
+    <div className="bell" ref={root}>
       <Button
         ref={button}
         variant="quiet"
