@@ -139,8 +139,28 @@ export const apiConfigSchema = z
       .min(0)
       .max(300)
       .default(30),
-    // Sign-in code requests per client per hour (each number is also limited to 3 an hour).
+    // The `auth_code` bucket, per client per hour: every code request except sign-in (recovery,
+    // auth/recover, payout destination, email change and phone change codes). Verifications get
+    // three times this (each number or email is also limited to 3 codes an hour).
     RATE_LIMIT_AUTH_PER_HOUR: z.coerce.number().int().min(1).default(10),
+    // Sign-in code requests per client per hour (owner, 9 Dec): many people share one carrier
+    // address, so a sign-up drive needs more than 10. An IPv6 /48 gets ten times this across its
+    // /64s. Each inbox still gets 3 codes an hour. Copies that lift RATE_LIMIT_AUTH_PER_HOUR (tests,
+    // drills) set this too; lowering it is the emergency lever.
+    RATE_LIMIT_SIGN_IN_CODES_PER_HOUR: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(1000)
+      .default(60),
+    // Sign-in codes sent in an hour, across TipMe, to addresses with no account: past this one
+    // staff issue opens for the hour (an alert only; nothing is blocked).
+    RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(1_000_000)
+      .default(1000),
     // Authenticator codes re-entered per staff member per hour (the code itself locks after 5 misses).
     RATE_LIMIT_OPS_CODE_PER_HOUR: z.coerce.number().int().min(1).default(60),
     RATE_LIMIT_OPS_REQUEST_PER_HOUR: z.coerce.number().int().min(1).default(60),

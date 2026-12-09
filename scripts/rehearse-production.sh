@@ -183,6 +183,7 @@ docker run -d --name "$EDGE" --network edge-production -p 127.0.0.1::80 \
   -e STAGING_WEB_HOST=http://staging-web.rehearsal.invalid \
   -e PRODUCTION_WEB_HOST=www.localhost:80 \
   -e PRODUCTION_APEX_HOST=http://apex.rehearsal.invalid \
+  -e SPRAY_API_HOST=http://spray.rehearsal.invalid \
   -v "$here/deploy/edge/Caddyfile:/etc/caddy/Caddyfile:ro" \
   "$CADDY_IMAGE" >/dev/null
 port=$(docker port "$EDGE" 80/tcp | head -n 1 | awk -F: '{ print $NF }')

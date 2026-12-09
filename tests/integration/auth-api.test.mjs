@@ -91,7 +91,11 @@ test('wrong codes are refused, then the number is locked', async () => {
 test('code requests are limited per address', async () => {
   const limited = await startStack({
     databaseUrl: database.url,
-    apiEnv: { WEB_ORIGIN: WEB, RATE_LIMIT_AUTH_PER_HOUR: '2' },
+    apiEnv: {
+      WEB_ORIGIN: WEB,
+      RATE_LIMIT_AUTH_PER_HOUR: '2',
+      RATE_LIMIT_SIGN_IN_CODES_PER_HOUR: '2',
+    },
   });
   try {
     const deadline = Date.now() + 5000;

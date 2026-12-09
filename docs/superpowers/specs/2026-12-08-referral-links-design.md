@@ -82,6 +82,8 @@ signal set in the browser and posts it, then redirects. The server turns the sig
 never in the repo) and stores a device mark: hash → code, first seen, expiry 30 days. Raw signals are never stored. If
 the browser blocks the script, layer 1 still works.
 
+- At most 500 device marks are recorded per address per day (owner, 9 Dec: a BRM's drive on one carrier address needs
+  far more than 20). Past that, or when the counter can't be read, the mark is skipped and the visit goes on.
 - Signals (builder to tune, using only what the browser gives without a permission prompt): user agent, platform,
   screen size and pixel ratio, colour depth, timezone, languages, hardware concurrency, device memory, touch points,
   canvas and WebGL renderer hashes, a fixed audio-context hash. Not the IP address (mobile networks in Nigeria share

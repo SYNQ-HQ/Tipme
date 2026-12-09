@@ -6,11 +6,12 @@ import { AuthController } from './auth.controller.js';
 import { RecoveryController } from './recovery.controller.js';
 import { CsrfGuard } from './csrf.guard.js';
 import { SessionGuard } from './session.guard.js';
+import { SignInCodeSpikes } from './sign-in-code-spikes.js';
 
 @Module({
   imports: [ReferralsModule],
   controllers: [AuthController, AccountController, RecoveryController],
-  providers: [SessionGuard, CsrfGuard, RateLimitGuard],
+  providers: [SessionGuard, CsrfGuard, RateLimitGuard, SignInCodeSpikes],
   exports: [SessionGuard, CsrfGuard],
 })
 export class AuthModule {}

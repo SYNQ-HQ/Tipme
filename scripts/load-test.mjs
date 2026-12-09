@@ -46,6 +46,8 @@ async function main() {
       // Blank: sized from the server, as production. A number to compare pool sizes.
       DATABASE_POOL_MAX: process.env.LOAD_DB_POOL ?? '',
       RATE_LIMIT_AUTH_PER_HOUR: generous,
+      // Its own setting, at most 1,000 an hour.
+      RATE_LIMIT_SIGN_IN_CODES_PER_HOUR: '1000',
       RATE_LIMIT_QUOTES_PER_MIN: generous,
       RATE_LIMIT_INTENTS_PER_MIN: generous,
       RATE_LIMIT_HANDLES_PER_MIN: generous,

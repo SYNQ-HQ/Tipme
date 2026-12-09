@@ -36,6 +36,8 @@ const STAGING_WEB_HOST = 'staging-web.edge.test';
 const WWW_STAGING_HOST = `www.${STAGING_WEB_HOST}`;
 const WEB_HOST = 'www.edge.test';
 const APEX_HOST = 'apex.edge.test';
+// Spray's API, another project on the same server (its container joins edge-production).
+const SPRAY_API_HOST = 'spray.edge.test';
 const EDGE_ENV = [
   'ACME_EMAIL=ops@edge.test',
   `STAGING_API_HOST=http://${STAGING_HOST}`,
@@ -43,6 +45,7 @@ const EDGE_ENV = [
   `STAGING_WEB_HOST=${STAGING_WEB_HOST}:80`,
   `PRODUCTION_WEB_HOST=${WEB_HOST}:80`,
   `PRODUCTION_APEX_HOST=http://${APEX_HOST}`,
+  `SPRAY_API_HOST=http://${SPRAY_API_HOST}`,
 ];
 const CADDY_IMAGE = 'caddy:2.10.2-alpine';
 const NODE_IMAGE = 'node:24.22.0-alpine';
@@ -172,6 +175,30 @@ function web(name, alias) {
   created.push(`${NET}-${name}`);
 }
 
+// A stand-in for Spray's API: answers every path with its name, on Spray's port.
+const SPRAY = `
+require('node:http').createServer((req, res) => res.end('spray ' + req.url)).listen(8080);
+`;
+
+function spray() {
+  const run = docker([
+    'run',
+    '-d',
+    '--name',
+    `${NET}-spray`,
+    '--network',
+    NET,
+    '--network-alias',
+    'spray-api',
+    NODE_IMAGE,
+    'node',
+    '-e',
+    SPRAY,
+  ]);
+  assert.equal(run.status, 0, run.stderr);
+  created.push(`${NET}-spray`);
+}
+
 function upstream(name, alias) {
   const run = docker([
     'run',
@@ -241,6 +268,7 @@ before(async () => {
   // Both website colours, as while a deploy overlaps them.
   web('web-blue', 'tipme-production-web-blue-1');
   web('web-green', 'tipme-production-web-green-1');
+  spray();
   const run = docker([
     'run',
     '-d',
@@ -293,6 +321,7 @@ const EXAMPLE_ENV = [
   'STAGING_WEB_HOST=staging-web.edge.test',
   'PRODUCTION_WEB_HOST=www.edge.test',
   'PRODUCTION_APEX_HOST=edge.test',
+  'SPRAY_API_HOST=spray.edge.test',
 ];
 const validate = (env) =>
   docker([
@@ -311,13 +340,14 @@ const validate = (env) =>
 // ship-production.sh validates the new Caddyfile with the server's edge.env before it replaces the
 // running one, so an edge.env without the website's hosts stops the ship before anything changes.
 test(
-  'the Caddyfile refuses an edge.env without the website hosts',
+  'the Caddyfile refuses an edge.env without the website or Spray hosts',
   { skip },
   () => {
     for (const missing of [
       'STAGING_WEB_HOST',
       'PRODUCTION_WEB_HOST',
       'PRODUCTION_APEX_HOST',
+      'SPRAY_API_HOST',
     ]) {
       const result = validate(
         EXAMPLE_ENV.filter((s) => !s.startsWith(`${missing}=`)),
@@ -344,6 +374,7 @@ test('edge.env.example names every setting the Caddyfile reads', () => {
     'STAGING_WEB_HOST',
     'PRODUCTION_WEB_HOST',
     'PRODUCTION_APEX_HOST',
+    'SPRAY_API_HOST',
   ])
     assert.ok(read.has(name), `the Caddyfile does not read ${name}`);
 });
@@ -360,6 +391,16 @@ test(
     const { status, headers } = await get(APEX_HOST, '/@ada?from=qr&x=1');
     assert.equal(status, 308);
     assert.equal(headers.location, `https://${WEB_HOST}:80/@ada?from=qr&x=1`);
+  },
+);
+
+test(
+  "Spray's API host reaches spray-api:8080, path and query kept",
+  { skip },
+  async () => {
+    const { status, body } = await get(SPRAY_API_HOST, '/v1/ping?x=1');
+    assert.equal(status, 200);
+    assert.equal(body, 'spray /v1/ping?x=1');
   },
 );
 

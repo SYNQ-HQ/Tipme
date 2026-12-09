@@ -176,11 +176,14 @@ test('a withdrawal needs a key, respects the balance and is confirmed by reconci
   const after = (await (await get('/v1/me/dashboard', cookie)).json()).data
     .availableMinor;
   assert.equal(BigInt(after), BigInt(before) - 200000n);
-  assert.equal(
+  // Requested, or already processing: this file's worker relays payouts.start and may have
+  // started it by now (as provider_reference above allows). packages/database's dashboard test
+  // pins each status's state; this one checks the request shows on the person's activity.
+  assert.match(
     (await (await get('/v1/me/activity', cookie)).json()).data.find(
       (row) => row.id === payoutId,
     ).state,
-    'requested',
+    /^(requested|processing)$/,
   );
   const { markPayoutInitiated, reconcilePayouts } =
     await import('../../packages/database/dist/index.js');

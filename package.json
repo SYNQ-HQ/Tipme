@@ -33,8 +33,10 @@
     "test:load": "node scripts/load-test.mjs",
     "test:integration": "turbo run build --filter=!@tipme/web && node scripts/test-integration.mjs",
     "trace:demo": "node scripts/trace-demo.mjs",
+    "sandbox:move-check": "pnpm exec turbo run build --filter=@tipme/payments && node --env-file-if-exists=.env scripts/move-to-collect-sandbox.mjs --sandbox",
     "mock:pay": "pnpm --filter @tipme/database --filter @tipme/payments build && node --env-file-if-exists=.env scripts/mock-pay.mjs",
     "pr:merge": "node scripts/pr-merge.mjs",
+    "cache:trim": "node scripts/trim-turbo-cache.mjs",
     "prepare": "[ ! -f scripts/install-git-hooks.mjs ] || node scripts/install-git-hooks.mjs"
   },
   "devDependencies": {

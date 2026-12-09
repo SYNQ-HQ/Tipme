@@ -5,7 +5,10 @@ import {
   type Locator,
   type Page,
 } from '@playwright/test';
+import { resolve } from 'node:path';
 import { tipFromProfile } from '../shared/tip-flow';
+import { identityMaker } from './identity';
+import { LANE } from './stack';
 
 const wcag = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 export async function expectAccessible(page: Page) {
@@ -22,22 +25,10 @@ export async function expectAccessible(page: Page) {
 export const fitsViewport = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
-/** A unique Nigerian mobile number and handle per test, so parallel workers and projects never collide. */
-export function identity(testInfo: {
-  project: { name: string };
-  workerIndex: number;
-}) {
-  const project = testInfo.project.name === 'mobile' ? 1 : 0;
-  // Worker and project last: the pretend inbox shows only the last four digits, and
-  // tests running at the same moment must never share them.
-  const digits = `${String(Date.now()).slice(-5)}${testInfo.workerIndex % 10}${project}`;
-  return {
-    phone: `+234803${digits}`,
-    // The inbox shows only the first letter and the domain, so the domain keeps tests apart.
-    email: `kemi@e2e-${digits}.example`,
-    handle: `e2e_${digits}`,
-  };
-}
+/** A unique Nigerian mobile number and handle per test (tests/e2e/identity.ts), claimed for the run. */
+export const identity = identityMaker({
+  claims: resolve(LANE.outputDir, 'identities'),
+});
 
 const hintOf = (email: string) => {
   const [local = '', domain = ''] = email.toLowerCase().split('@');

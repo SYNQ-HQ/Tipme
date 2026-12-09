@@ -105,7 +105,7 @@ test('every operation says who may call it, whether it needs CSRF, and its rate 
   assert.deepEqual(access('post', '/v1/auth/code'), [
     'public',
     true,
-    'auth_code',
+    'auth_sign_in_code',
   ]);
   assert.deepEqual(access('put', '/v1/me/handle'), ['recipient', true, null]);
   assert.deepEqual(access('get', '/v1/me/tips'), ['recipient', false, null]);

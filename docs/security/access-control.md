@@ -108,7 +108,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/health/payments` | n/a (read) | – | – |
 | GET | `/health/ready` | n/a (read) | – | – |
 | GET | `/health/release` | n/a (read) | – | – |
-| POST | `/v1/auth/code` | yes | `auth_code` | – |
+| POST | `/v1/auth/code` | yes | `auth_sign_in_code` | – |
 | POST | `/v1/auth/email-recovery/confirm` | yes | `auth_verify` | – |
 | POST | `/v1/auth/email-recovery/propose` | yes | `auth_verify` | – |
 | POST | `/v1/auth/email-recovery/start` | yes | `auth_code` | – |
@@ -148,10 +148,10 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/profiles/{handle}/report` | – | `reports` | – |
 | GET | `/v1/qr-art/previews/{file}` | n/a (read) | – | – |
 | POST | `/v1/referrals/check` | yes | `referrals` | – |
-| GET | `/v1/referrals/config` | n/a (read) | `referrals` | – |
+| GET | `/v1/referrals/config` | n/a (read) | `referral_config` | – |
 | POST | `/v1/referrals/pending` | yes | `referrals` | – |
-| GET | `/v1/referrals/r/{code}` | n/a (read) | – | – |
-| POST | `/v1/referrals/visit` | yes | `referrals` | – |
+| GET | `/v1/referrals/r/{code}` | n/a (read) | `referral_visits (page loads only)` | – |
+| POST | `/v1/referrals/visit` | yes | `referral_visits` | – |
 | GET | `/v1/studio-images/{profileId}/{imageId}/{version}/{file}` | n/a (read) | – | – |
 | POST | `/v1/tip-intents` | – | `intents` | – |
 | POST | `/v1/tip-quotes` | – | `quotes` | – |
@@ -396,7 +396,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/me/work/shares/{agreementId}/counter` | yes | – | – |
 | POST | `/v1/me/work/shares/{agreementId}/decline` | yes | – | – |
 | GET | `/v1/payout-banks` | n/a (read) | `bank_read` | – |
-| GET | `/v1/referrals/me` | n/a (read) | `referrals` | – |
+| GET | `/v1/referrals/me` | n/a (read) | `referral_me` | – |
 
 #### Signed-in staff, before an admin grant
 
