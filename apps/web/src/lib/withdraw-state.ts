@@ -238,7 +238,8 @@ function decide(input: {
           },
           'slip',
         ),
-        stamp: 'Needs\na bank',
+        // No stamp and no lamp line (UI-25, the owner's call, 9 Dec 2026): the slip's heading and
+        // button already say it, and it was said three times.
       };
     case 'destination_pending':
       return blocked('destination_pending', {
@@ -559,12 +560,13 @@ export function withdrawRequestBody(
 
 /**
  * The one lamp line on the instrument (WithdrawRedesign §1–2), only from the state and what can go
- * now (withdrawableNow()). It states a figure or a condition, never a money reassurance.
+ * now (withdrawableNow()). It states a figure or a condition, never a money reassurance. Null when
+ * the slip under the instrument already says it (no bank, UI-25).
  */
 export function withdrawLamp(
   state: WithdrawState,
   withdrawableMinor: bigint,
-): { tone: LampTone; text: string } {
+): { tone: LampTone; text: string } | null {
   switch (state.kind) {
     case 'ready':
       return withdrawableMinor > BigInt(0)
@@ -579,7 +581,7 @@ export function withdrawLamp(
     case 'needs_check':
       return { tone: 'amber', text: state.notice.title };
     case 'no_destination':
-      return { tone: 'off', text: 'Add a bank to withdraw' };
+      return null;
     case 'paused':
       return { tone: 'amber', text: 'Paused for now' };
     case 'setup_needed':
