@@ -28,7 +28,9 @@
 //             recipient at creation (ddd3f566's body: merchant only), through the adapter's own
 //             client. The same two payments; then what the payout setup (ensurePayoutSetup) does for
 //             such an account:
-//             payoutCapability, requestPayoutCapabilities, setManualPayouts; then the same transfer.
+//             payoutCapability, requestPayoutCapabilities only if that reads missing, setManualPayouts;
+//             then the same transfer. A new payout_destination (or name) due, restricting payouts only,
+//             is expected there (the sandbox account has no bank) and is reported, not failed.
 //   Q2        not testable: the sandbox documents no way to open or lose a dispute (see Q2_DOCS).
 //   Q3a       not testable: the bank-name check does not run in the sandbox (see Q3A_DOCS).
 //   Q3b       the partner's documented sandbox test bank added twice to today's account
@@ -157,7 +159,7 @@ export function checkEnvironment(argv, env) {
 
 /**
  * Every request goes to the sandbox origin, or not at all; never follows a redirect, and always has
- * a timeout, whatever the caller asked for.
+ * a timeout, whatever the caller asked for. DELETE is refused outright: this check deletes nothing.
  */
 export function sandboxOnlyFetch(fetchImpl, timeoutMs = REQUEST_TIMEOUT_MS) {
   return (input, init = {}) => {
@@ -165,6 +167,13 @@ export function sandboxOnlyFetch(fetchImpl, timeoutMs = REQUEST_TIMEOUT_MS) {
     if (url.origin !== SANDBOX_ORIGIN)
       return Promise.reject(
         new Error(`refused: ${url.origin} is not the sandbox`),
+      );
+    const method = String(
+      init.method ?? (input instanceof Request ? input.method : 'GET'),
+    ).toUpperCase();
+    if (method === 'DELETE')
+      return Promise.reject(
+        new Error('refused: DELETE is refused; this check deletes nothing'),
       );
     const timeout = AbortSignal.timeout(timeoutMs);
     return fetchImpl(url, {
@@ -706,7 +715,12 @@ export async function main({
     const errors = Array.isArray(parsed?.errors) ? parsed.errors : [];
     return {
       status: response.status,
-      data: response.ok ? parsed : null,
+      // Unwrapped as read() does: the partner may send { data: … }.
+      data: !response.ok
+        ? null
+        : parsed && typeof parsed === 'object' && 'data' in parsed
+          ? parsed.data
+          : parsed,
       errorCode: identifier(parsed?.error_code),
       fieldErrors: errors
         .map((e) => ({
@@ -1089,14 +1103,20 @@ async function finishAccount(ctx, shape, facts, waitMinutes) {
       if (facts.reads.afterPayments.capabilities.transfers !== 'active')
         facts.sweepWithoutTransfers = await sweepAttempt(ctx, facts);
       facts.balances.beforeRequest = await ctx.readBalances(account);
-      // What ensurePayoutSetup does for an account without recipient: ask only when missing.
+      // What ensurePayoutSetup (applyPayoutSetup) does: ask for payouts and transfers only when
+      // payoutCapability says missing, then set manual payouts.
       facts.payoutCapabilityBefore = (
         await provider.payoutCapability(account)
       ).status;
-      step(
-        `${shape.id}: asking for recipient payouts and transfers (POST /v1/accounts/{id}; payout capability was ${facts.payoutCapabilityBefore})`,
-      );
-      facts.capabilityRequest = await askForTransfers(ctx, facts);
+      if (facts.payoutCapabilityBefore === 'missing') {
+        step(
+          `${shape.id}: asking for recipient payouts and transfers (POST /v1/accounts/{id}; payout capability was missing)`,
+        );
+        facts.capabilityRequest = await askForTransfers(ctx, facts);
+      } else
+        step(
+          `${shape.id}: payout capability ${facts.payoutCapabilityBefore}: no request (as ensurePayoutSetup)`,
+        );
       await setManual(ctx, facts);
     } else if (facts.reads.afterPayments.capabilities.transfers !== 'active') {
       step(
@@ -1223,6 +1243,23 @@ async function askForTransfers(ctx, facts) {
     ),
     switchedOff,
     recipientAppliedAfter: after.recipientApplied,
+    expectedNew: [
+      ...[
+        ...new Set([
+          ...added(
+            before.requirements.currentlyDue,
+            after.requirements.currentlyDue,
+          ),
+          ...added(before.requirements.pastDue, after.requirements.pastDue),
+        ]),
+      ]
+        .filter((f) => NAME_OR_DESTINATION.test(f))
+        .map((f) => `${f} (due now)`),
+      ...added(
+        before.requirements.restricting,
+        after.requirements.restricting,
+      ).filter((r) => PAYOUTS_ONLY.test(r)),
+    ],
     transfersAfter: after.capabilities.transfers ?? null,
     balancesUnchanged: sameBalances(
       facts.balances.beforeRequest ?? facts.balances.afterPayments,
@@ -1253,13 +1290,23 @@ function classifyQ1(facts) {
       problems.push(`asking for transfers was refused: ${request.why}`);
     if (request.httpOutcome === 'unknown')
       unanswered.push(`asking for transfers got no answer: ${request.why}`);
-    if (request.newCurrentlyDue.length || request.newPastDue.length)
+    // The sandbox account has no bank (a live old account already has one), so recipient asking
+    // for a name or a payout destination, restricting payouts only, is expected: reported, not
+    // failed. Anything else due now, or anything restricting transfers, fails.
+    const dueNow = [
+      ...new Set([...request.newCurrentlyDue, ...request.newPastDue]),
+    ];
+    const unexpectedDue = dueNow.filter((f) => !NAME_OR_DESTINATION.test(f));
+    const unexpectedRestricting = request.newRestricting.filter(
+      (r) => !PAYOUTS_ONLY.test(r),
+    );
+    if (unexpectedDue.length)
       problems.push(
-        `asking for transfers added due-now fields [${[...request.newCurrentlyDue, ...request.newPastDue].join(', ')}]`,
+        `asking for transfers added due-now fields [${unexpectedDue.join(', ')}]`,
       );
-    if (request.newRestricting.length)
+    if (unexpectedRestricting.length)
       problems.push(
-        `new restricting fields [${request.newRestricting.join(', ')}]`,
+        `new restricting fields [${unexpectedRestricting.join(', ')}]`,
       );
     if (request.switchedOff.length)
       problems.push(
@@ -1302,9 +1349,12 @@ function classifyQ1(facts) {
         problems.push(`reserve moved by ${change.reserveMinor ?? '?'} kobo`);
     }
   }
+  const expected = request?.expectedNew ?? [];
   const transfers = request
-    ? `transfers was ${facts.reads.afterPayments.capabilities.transfers ?? 'absent'}, asked for it: now ${request.transfersAfter ?? 'absent'}, new eventually_due [${request.newEventuallyDue.join(', ')}]`
-    : 'transfers active from creation';
+    ? `transfers was ${facts.reads.afterPayments.capabilities.transfers ?? 'absent'}, asked for it: now ${request.transfersAfter ?? 'absent'}, new eventually_due [${request.newEventuallyDue.join(', ')}]${expected.length ? `; expected for an account with no bank: ${expected.join(', ')}` : ''}`
+    : facts.reads.afterPayments.capabilities.transfers === 'active'
+      ? 'transfers active from creation'
+      : `transfers ${facts.reads.afterPayments.capabilities.transfers ?? 'absent'}, not asked for (payout capability ${facts.payoutCapabilityBefore ?? 'unknown'})`;
   if (problems.length)
     return ['FAIL', `${problems.join('; ')}; ${transfers}; ${recipient}`];
   if (unanswered.length)
@@ -1378,6 +1428,8 @@ async function sameBankTwice(ctx, account) {
 /** Fields a receive-only person may owe: their name, and a payout destination (/connect/requirements). */
 const NAME_OR_DESTINATION =
   /^(payout_destination|persons\.[^.]+\.(name|first_name|last_name))$/;
+// A restricting entry (as accountFacts writes it) that restricts payouts and nothing else.
+const PAYOUTS_ONLY = /^[\w.:-]+ restricts payouts$/;
 const SWEEP_BUFFER_MINOR = 10_000n;
 
 /** Q5: an account made as You collect makes one today, and what it owes. */
@@ -1522,9 +1574,16 @@ async function bankOnPerson(ctx, account, q3bFacts) {
       .filter(Boolean)
       .join(': ');
     ctx.fact(`not accepted (HTTP ${sent.status}${codes ? ` ${codes}` : ''})`);
+    // Only a field error on the destination itself answers Q7; any other refusal (a 400 or 422
+    // about something else, a key or rate limit, a server error) leaves it unanswered.
+    const refusedDestination =
+      (sent.status === 400 || sent.status === 422) &&
+      (facts.fieldErrors ?? []).some((e) =>
+        /^payout_destination(\.|$)/.test(e.field ?? ''),
+      );
     return [
-      sent.status === 400 || sent.status === 422 ? 'FAIL' : 'INCOMPLETE',
-      `${sent.status === 400 || sent.status === 422 ? 'refused' : 'not answered'} (HTTP ${sent.status}${codes ? ` ${codes}` : ''}); ${nameCheck}`,
+      refusedDestination ? 'FAIL' : 'INCOMPLETE',
+      `${refusedDestination ? 'refused' : 'not answered'} (HTTP ${sent.status}${codes ? ` ${codes}` : ''}); ${nameCheck}`,
       facts,
     ];
   } catch (error) {
@@ -1723,7 +1782,7 @@ async function sweepBack(ctx, old) {
       `account ${describeBalances(after)}; TipMe's NGN changed by ${facts.platformChangeMinor === null ? 'an unreadable amount' : naira(BigInt(facts.platformChangeMinor))}`,
     );
     const c = facts.balanceChange;
-    const platform = `TipMe's NGN available ${facts.platformChangeMinor === null ? 'unreadable' : naira(BigInt(facts.platformChangeMinor))} (expected ${naira(available - SWEEP_BUFFER_MINOR)})`;
+    const platform = `TipMe's NGN available ${facts.platformChangeMinor === null ? 'unreadable' : naira(BigInt(facts.platformChangeMinor))} (expected ${naira(available - SWEEP_BUFFER_MINOR)}; reported, not checked)`;
     if (c.availableMinor !== expected && facts.transfer.status !== 'paid')
       return [
         'INCOMPLETE',

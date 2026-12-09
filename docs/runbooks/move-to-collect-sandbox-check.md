@@ -55,7 +55,7 @@ Both commands build `@tipme/payments` first. Then the real run:
    (`--wait-minutes=N`, at most 60).
 3. For each account, reads it and its balances, and reports what the two payments added against the ₦1,900 expected.
    Q1-old first tries a ₦50 sweep back to TipMe while its `transfers` is not active (Q6b), then gets payouts and
-   transfers asked for, as TipMe's payout setup does. Q1-today gets them asked for only if `transfers` is not active.
+   transfers asked for if its payout capability reads as missing, as TipMe's payout setup does (it asks only then). Q1-today gets them asked for only if `transfers` is not active.
    Then it sends ₦50 from TipMe's sandbox balance to each account and reads the balances again.
 4. Sweeps Q1-old's available balance, less ₦100, back to TipMe (Q6), and reads the closure check on it (Q8).
 5. Prints a verdict per question and everything it made, and writes the result to the `tipme-notes` folder beside
@@ -72,8 +72,12 @@ Both commands build `@tipme/payments` first. Then the real run:
 
 - **PASS:** the sandbox answered and the result is what the move needs.
 - **FAIL:** a documented refusal (the account's `transfers` capability, a validation error, the partner refusing the
-  capability request), or a wrong result: a capability switched off, new due-now fields, or balances moving other
-  than by the ₦50.
+  capability request), or a wrong result: a capability switched off, new due-now fields, anything newly restricting
+  `transfers`, or balances moving other than by the ₦50.
+- **A new `payout_destination` on Q1-old is expected, not a failure.** Asking for payouts on an account with no bank
+  will likely make `payout_destination` (or the person's name) due now and restricting `payouts`. The sandbox account
+  has no bank; live old accounts already have one. Q1-old's line lists these as "expected for an account with no
+  bank". Other new due-now fields, or anything restricting `transfers`, still fail.
 - **INCOMPLETE:** the sandbox did not answer. Causes: links not paid in time, no response, a timeout, a key or
   rate-limit refusal, a server error, a transfer still pending, or TipMe's own sandbox balance being too low or
   negative. Run it again; a new run makes new accounts.
@@ -81,6 +85,11 @@ Both commands build `@tipme/payments` first. Then the real run:
 - **Q6b and Q8 are questions, not tests:** PASS means the sandbox answered. Q6b's line says whether the early sweep
   was accepted or refused (and with what code); Q8's says `can_close` and the blockers. Read the line, not just the
   word.
+- **Q6's change in TipMe's balance is reported, not checked.** Other sandbox activity can move TipMe's platform balance
+  at the same time, so a number that doesn't match the sweep is not a failure. Q6 fails only on the sweep's own
+  refusal or on the old account's balances moving wrongly.
+- **Q7 fails only when the partner refuses the destination itself** (a field error on `payout_destination`). Any other
+  refusal is INCOMPLETE, with its code printed.
 
 ## What the sandbox can and cannot answer
 

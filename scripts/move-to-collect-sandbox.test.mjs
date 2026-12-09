@@ -103,7 +103,11 @@ function fakeSandbox(options = {}) {
                 bank_transfer: capability('active'),
               }
             : {}),
-          payouts: capability(recipient ? 'active' : 'unrequested'),
+          payouts: capability(
+            recipient
+              ? 'active'
+              : (options.merchantOnlyPayouts ?? 'unrequested'),
+          ),
           transfers: capability(
             recipient
               ? (options.transfersInitially ?? 'active')
@@ -147,6 +151,12 @@ function fakeSandbox(options = {}) {
         return json(200, account);
       }
       if (body.fields?.payout_destination) {
+        if (options.payoutFieldOtherRefusal)
+          return json(options.payoutFieldOtherRefusal.status, {
+            error_code: options.payoutFieldOtherRefusal.code,
+            detail: 'refused for Ada Okafor',
+            errors: options.payoutFieldOtherRefusal.errors ?? [],
+          });
         if (options.payoutFieldRefused)
           return json(400, {
             error_code: 'INVALID_REQUIREMENT_FIELD',
@@ -163,7 +173,7 @@ function fakeSandbox(options = {}) {
           account.requirements.currently_due.filter(
             (f) => f !== 'payout_destination',
           );
-        return json(200, account);
+        return json(200, options.envelope ? { data: account } : account);
       }
       if (body.configuration) {
         if (options.requestRefused)
@@ -182,6 +192,17 @@ function fakeSandbox(options = {}) {
         );
         if (options.addsCurrentlyDue)
           account.requirements.currently_due.push(...options.addsCurrentlyDue);
+        // What recipient most likely asks of an account with no bank yet (the sandbox's never has one).
+        if (options.requestAddsPayoutDestination) {
+          account.requirements.currently_due.push('payout_destination');
+          account.requirements.entries.push({
+            field: 'payout_destination',
+            status: 'currently_due',
+            restricts_capabilities: options.requestRestrictsTransfers
+              ? ['payouts', 'transfers']
+              : ['payouts'],
+          });
+        }
         if (options.switchesOffCardCollection)
           account.capabilities.ngn_card_collection = capability('restricted');
         return json(200, account);
@@ -438,6 +459,26 @@ test('every request goes to the sandbox host or not at all, with no redirects an
   assert.equal(sent.length, 1);
   assert.equal(sent[0].redirect, 'error');
   assert.ok(sent[0].signal instanceof AbortSignal);
+  // Nothing is ever deleted: DELETE is refused before it is sent, however it is spelled.
+  for (const method of ['DELETE', 'delete'])
+    await assert.rejects(
+      () =>
+        guarded(new URL('/v1/accounts/acct_1', SANDBOX_ORIGIN), {
+          method,
+          headers: {},
+        }),
+      /DELETE is refused/,
+    );
+  await assert.rejects(
+    () =>
+      guarded(
+        new Request(new URL('/v1/accounts/acct_1', SANDBOX_ORIGIN), {
+          method: 'DELETE',
+        }),
+      ),
+    /DELETE is refused/,
+  );
+  assert.equal(sent.length, 1);
   assert.equal(SANDBOX_ORIGIN, 'https://sandbox-api.bachs.io');
 });
 
@@ -629,6 +670,59 @@ test('asking for transfers fails the check when it adds due-now fields, switches
       JSON.stringify(options),
     );
   }
+});
+
+test('Q1-old reports a new payout_destination due and restricting payouts, without failing on it', async () => {
+  const run = await runCheck({
+    sandbox: fakeSandbox({ requestAddsPayoutDestination: true }),
+  });
+  const old = question(run.result, 'Q1-old');
+  assert.equal(old.outcome, 'PASS', JSON.stringify(old.summary));
+  assert.deepEqual(old.facts.capabilityRequest.newCurrentlyDue, [
+    'payout_destination',
+  ]);
+  assert.deepEqual(old.facts.capabilityRequest.expectedNew, [
+    'payout_destination (due now)',
+    'payout_destination restricts payouts',
+  ]);
+  assert.match(
+    old.summary,
+    /expected for an account with no bank: payout_destination \(due now\), payout_destination restricts payouts/,
+  );
+
+  // Restricting transfers, or a due-now field beyond name and destination, still fails.
+  for (const options of [
+    { requestAddsPayoutDestination: true, requestRestrictsTransfers: true },
+    {
+      requestAddsPayoutDestination: true,
+      addsCurrentlyDue: ['individual.address'],
+    },
+  ]) {
+    const failed = await runCheck({ sandbox: fakeSandbox(options) });
+    assert.equal(
+      question(failed.result, 'Q1-old').outcome,
+      'FAIL',
+      JSON.stringify(options),
+    );
+  }
+});
+
+test('Q1-old asks for payouts and transfers only when the payout capability is missing, as ensurePayoutSetup does', async () => {
+  const run = await runCheck({
+    sandbox: fakeSandbox({
+      merchantOnlyPayouts: 'active',
+      merchantOnlyTransfers: 'active',
+    }),
+  });
+  assert.equal(configurationPosts(run.sandbox.calls, OLD).length, 0);
+  const old = question(run.result, 'Q1-old');
+  assert.equal(old.facts.payoutCapabilityBefore, 'active');
+  assert.equal(old.facts.capabilityRequest, null);
+  assert.match(
+    run.out,
+    /Q1-old: payout capability active: no request \(as ensurePayoutSetup\)/,
+  );
+  assert.equal(old.outcome, 'PASS', old.summary);
 });
 
 test('an unanswered capability request is incomplete, not failed', async () => {
@@ -961,6 +1055,52 @@ test('Q7 fails with the field code when the partner refuses the destination', as
   ]);
   assert.match(run.out, /FAIL\s+Q7.*account_name_mismatch/);
   assert.ok(!`${run.out}${run.files[0].text}`.includes('Okafor'));
+});
+
+test('Q7 is incomplete, with the code, for a refusal that is not about payout_destination', async () => {
+  for (const refusal of [
+    { status: 400, code: 'VALIDATION_ERROR' },
+    {
+      status: 422,
+      code: 'INVALID_REQUIREMENT_FIELD',
+      errors: [{ field: 'persons.per_1.name', code: 'required' }],
+    },
+  ]) {
+    const run = await runCheck({
+      sandbox: fakeSandbox({ payoutFieldOtherRefusal: refusal }),
+    });
+    const q7 = question(run.result, 'Q7');
+    assert.equal(q7.outcome, 'INCOMPLETE', JSON.stringify(refusal));
+    assert.equal(q7.facts.httpStatus, refusal.status);
+    assert.match(q7.summary, new RegExp(refusal.code));
+    assert.ok(!run.out.includes('Okafor'));
+  }
+  // A field error on the destination's own fields is still a refusal of the destination.
+  const nested = await runCheck({
+    sandbox: fakeSandbox({
+      payoutFieldOtherRefusal: {
+        status: 400,
+        code: 'INVALID_REQUIREMENT_FIELD',
+        errors: [
+          { field: 'payout_destination.account_number', code: 'invalid' },
+        ],
+      },
+    }),
+  });
+  assert.equal(question(nested.result, 'Q7').outcome, 'FAIL');
+});
+
+test('Q7 reads an accepted reply inside a data envelope', async () => {
+  const run = await runCheck({
+    sandbox: fakeSandbox({
+      envelope: true,
+      personAlsoOwes: ['individual.dob'],
+    }),
+  });
+  const q7 = question(run.result, 'Q7');
+  assert.equal(q7.outcome, 'PASS');
+  assert.deepEqual(q7.facts.owedAfter, ['individual.dob']);
+  assert.equal(q7.facts.stillOwesPayoutDestination, false);
 });
 
 test('Q6 sweeps the Q1-old account back to TipMe as the account, keeping ₦100, and reports both balances', async () => {
