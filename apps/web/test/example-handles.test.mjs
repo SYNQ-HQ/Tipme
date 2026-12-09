@@ -6,10 +6,10 @@ import { isReservedHandle } from '@tipme/domain';
 // Every address the marketing components print as an example must be one nobody can claim
 // (review I3). The handles are read from the source, so a new example fails here until reserved.
 const sources = [
-  '../src/components/marketing.tsx',
+  '../src/components/home/hero-cards.tsx',
+  '../src/components/home/sections.tsx',
   '../src/app/pro/page.tsx',
   '../src/components/marketing/where-you-meet-people.tsx',
-  '../src/components/demo-cards.tsx',
 ];
 
 test('every example handle in the marketing components is reserved', () => {
@@ -24,7 +24,9 @@ test('every example handle in the marketing components is reserved', () => {
       for (const match of list[1].matchAll(/'([a-z0-9_]{3,30})'/g))
         found.add(match[1]);
   }
-  for (const handle of ['ada', 'tobi', 'zainab'])
+  // Zainab's card and the sample note "from utee" print their addresses (HomepageV2 board, 9 Dec
+  // 2026); Tobi's card names no address, and ada and tobi stay reserved in the domain list.
+  for (const handle of ['zainab', 'utee'])
     assert.ok(found.has(handle), `${handle} should be found in the examples`);
   for (const handle of found)
     assert.equal(isReservedHandle(handle), true, `${handle} must be reserved`);

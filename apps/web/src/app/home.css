@@ -1,0 +1,1579 @@
+/*
+ * The homepage (redesign of 9 Dec 2026). Loaded by app/page.tsx only, so no other page downloads it.
+ * The design is docs/design/redesign/boards/HomepageV2.dc.html; the values below are its own.
+ *
+ * Motion rules: only `transform` and `opacity` move, and every entrance and every loop stops under
+ * `prefers-reduced-motion: reduce` (the last block). The logo, the fonts and the header and footer
+ * are the site's own and are not styled here.
+ */
+
+.home-page {
+  /* The design's colours, kept on this page. Purple, ink and white are the locked brand colours. */
+  --hp-purple: #7a32f9;
+  --hp-purple-deep: #5b1fc9;
+  --hp-purple-light: #b48cff;
+  --hp-lilac: #efe7ff;
+  --hp-ink: #0b0b0b;
+  --hp-body: #3d3b37;
+  --hp-muted: #55524c;
+  /* The design's hint grey (#8a867e) is 3.4:1 on the card; this is 6.4:1 (text needs 4.5:1). */
+  --hp-hint: #5d5a54;
+  --hp-bg: #f3f2ef;
+  --hp-card: #fffefa;
+  --hp-border: #e4e1da;
+  --hp-field-border: #dad6cd;
+  /* Illustrations and chips only. */
+  --hp-yellow: #f5c451;
+  --hp-pink: #ff5c8a;
+  --hp-navy: #1f2a6b;
+  --hp-night: #2a1650;
+  background: var(--hp-bg);
+  color: var(--hp-ink);
+}
+
+.home-page :focus-visible {
+  outline: 2px solid var(--hp-purple);
+  outline-offset: 2px;
+}
+
+.home-container {
+  width: min(1240px, 100% - 3rem);
+  margin-inline: auto;
+}
+
+/* ---- Shared type ---------------------------------------------------------------------------- */
+
+.home-kicker {
+  color: var(--hp-purple);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+
+.home-h2,
+.home-h3 {
+  margin: 0;
+  font-family: var(--font-editorial);
+  font-weight: 400;
+  text-wrap: balance;
+}
+
+.home-h2 {
+  font-size: clamp(2.25rem, 1.5rem + 3vw, 3.5rem);
+  line-height: 1.02;
+  letter-spacing: -1px;
+}
+
+.home-h3 {
+  font-size: clamp(2rem, 1.5rem + 2vw, 2.75rem);
+  line-height: 1.05;
+}
+
+/* DM Serif Display ships in one style, so the accent words are the browser's slant of it. */
+.home-page em {
+  color: var(--hp-purple);
+  font-style: italic;
+}
+
+/* ---- Entrances ------------------------------------------------------------------------------ */
+
+@keyframes home-up {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.home-up,
+.home-enter {
+  animation: home-up 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: var(--d, 0s);
+}
+
+/* ---- Hero ----------------------------------------------------------------------------------- */
+
+.home-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3rem;
+  align-items: center;
+  padding-block: 2.5rem 4.5rem;
+}
+
+@media (min-width: 64rem) {
+  .home-hero {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+}
+
+.home-hero__copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.home-hero__visual {
+  min-width: 0;
+}
+
+.home-pill {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 6px 12px 6px 6px;
+  border: 1px solid var(--hp-border);
+  border-radius: 999px;
+  background: var(--hp-card);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.home-pill__new {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--hp-lilac);
+  color: var(--hp-purple-deep);
+}
+
+.home-title {
+  margin: 0;
+  font: 400 clamp(2.75rem, 1rem + 5.2vw, 4.75rem) / 0.98 var(--font-editorial);
+  letter-spacing: -1.5px;
+  text-wrap: balance;
+}
+
+.home-lede {
+  max-width: 32.5rem;
+  margin: 0;
+  color: var(--hp-body);
+  font-size: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
+  line-height: 1.55;
+}
+
+.home-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  color: var(--hp-muted);
+  font-size: 0.875rem;
+  list-style: none;
+}
+
+.home-checks li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.home-checks svg {
+  color: var(--hp-purple);
+}
+
+.home-mode,
+.home-business-line {
+  margin: 0;
+  color: var(--hp-body);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.home-business-line a {
+  color: var(--hp-ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---- The claim field: the site's live check, in the design's look --------------------------- */
+
+.home-claim {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  max-width: 35rem;
+}
+
+.home-page .home-claim__field {
+  flex: 1 1 17.5rem;
+  min-width: 0;
+  min-height: 60px;
+  padding: 0 1rem;
+  border: 1px solid var(--hp-field-border);
+  border-radius: 14px;
+  background: var(--hp-card);
+  box-shadow: none;
+  color: var(--hp-hint);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  cursor: text;
+}
+
+/* One calm indicator, on the field and not the input inside it: the border turns purple and a soft
+   ring of the same purple grows round it. (The input's own outline used to draw a second box.) */
+.home-page .home-claim__field {
+  transition:
+    border-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.home-page .home-claim__field:focus-within {
+  border-color: var(--hp-purple);
+  box-shadow: 0 0 0 4px rgb(122 50 249 / 18%);
+  outline: none;
+}
+
+.home-page .home-claim__field input:focus,
+.home-page .home-claim__field input:focus-visible {
+  outline: none;
+}
+
+.home-claim__field input {
+  flex: 1;
+  min-width: 3.75rem;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--hp-ink);
+  font: 700 1.0625rem / 1.25 var(--font-interface);
+  /* Sign-up lowercases the handle, so the field shows what will be claimed. */
+  text-transform: lowercase;
+}
+
+.home-claim__field input::placeholder {
+  color: var(--hp-hint);
+  font-weight: 500;
+}
+
+.home-page .home-claim__go {
+  white-space: nowrap;
+}
+
+.home-claim__mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin-inline-start: 0.5rem;
+}
+
+.home-claim__check {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
+.home-claim__check circle {
+  fill: var(--state-success);
+}
+
+.home-claim__check path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.home-claim__spinner {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--border-material);
+  border-top-color: var(--hp-muted);
+  border-radius: 50%;
+}
+
+/* One line is always kept for the words, so an answer never moves the page. */
+.home-claim__status {
+  flex-basis: 100%;
+  min-height: 1.3125rem;
+  margin: -0.125rem 0 0;
+  color: var(--hp-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.home-claim__status[data-state='available'] {
+  color: var(--state-success);
+}
+
+/* A free name lights the button in the brand purple. The colour eases in; the button does not move
+   or pulse on its own (the button rules, 9 Dec 2026). */
+.home-page .home-claim__go[data-ready='true'] {
+  --btn-bg: var(--btn-purple);
+  --btn-bg-hover: var(--btn-purple-hover);
+  --btn-border: var(--btn-purple);
+  --btn-border-hover: var(--btn-purple-hover);
+  --btn-shadow-hover: var(--btn-purple-shadow);
+}
+
+@keyframes home-claim-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-claim__spinner {
+    animation: home-claim-spin 0.8s linear infinite;
+  }
+}
+
+@media (max-width: 40rem) {
+  .home-claim {
+    flex-direction: column;
+    /* One column: a wrapping column would size to its widest item and overflow the screen. */
+    flex-wrap: nowrap;
+  }
+
+  /* In a column the field's width basis would become a height. */
+  .home-page .home-claim__field {
+    flex: 0 0 auto;
+  }
+
+  /* The words sit under the field, above the button. */
+  .home-claim__status {
+    flex-basis: auto;
+    order: 1;
+  }
+
+  .home-page .home-claim__go {
+    order: 2;
+  }
+}
+
+/* ---- Hero cards ----------------------------------------------------------------------------- */
+
+.home-stagewrap {
+  position: relative;
+  /* Everything inside (the cards' z-index as they are grabbed, the hint) stays inside: it can never
+     rise above the sticky header as the page scrolls. */
+  isolation: isolate;
+  width: 100%;
+  max-width: 38.75rem;
+  margin-inline: auto;
+}
+
+/* The drawing is 460 x 580. hero-cards.tsx sets --home-s (at most 1) from the column's width, so a
+   narrow screen shows it scaled down, and this box takes the scaled height. */
+.home-stage {
+  --home-s: 1;
+  position: relative;
+  width: 100%;
+  height: calc(580px * var(--home-s));
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Before the script runs, a phone already gets about the right size (no jump). */
+@media (max-width: 30rem) {
+  .home-stage {
+    --home-s: 0.72;
+  }
+}
+
+.home-stage__canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% / var(--home-s));
+  height: 580px;
+  transform: scale(var(--home-s));
+  transform-origin: 0 0;
+}
+
+.home-panel {
+  position: absolute;
+  inset: 30px 10px 30px 40px;
+  overflow: hidden;
+  border-radius: 40px;
+  background: var(--hp-purple);
+}
+
+.home-panel svg {
+  display: block;
+}
+
+/* Four boxes per card: this one takes the drag offset (set by the script), then the entrance, the
+   loop and the card's own tilt, so the transforms never fight. */
+.home-drag {
+  position: absolute;
+  cursor: grab;
+  /* The cards only, so the rest of the page still scrolls under a finger. */
+  touch-action: none;
+  transition: transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.home-drag[data-dragging] {
+  cursor: grabbing;
+  transition: none;
+}
+
+.home-drag--tobi {
+  top: 80px;
+  left: 0;
+  z-index: 1;
+}
+
+.home-drag--zainab {
+  top: 40px;
+  left: calc(50% - 140px);
+  z-index: 2;
+}
+
+.home-drag--toast {
+  right: 0;
+  /* The design has 130px; its note wraps to three lines in Manrope and then covers Zainab's Tip. */
+  bottom: 100px;
+  z-index: 3;
+}
+
+.home-drag--qr {
+  bottom: 10px;
+  left: 30px;
+  z-index: 4;
+}
+
+.home-card {
+  overflow: hidden;
+  background: var(--hp-card);
+}
+
+.home-drag[data-dragging] .home-card {
+  box-shadow: 0 36px 80px rgb(30 10 70 / 40%);
+}
+
+.home-card--tobi {
+  width: 230px;
+  border-radius: 22px;
+  box-shadow: 0 20px 50px rgb(30 10 70 / 25%);
+  transform: rotate(-7deg);
+}
+
+.home-card--zainab {
+  width: 320px;
+  border-radius: 26px;
+  box-shadow: 0 30px 70px rgb(30 10 70 / 35%);
+}
+
+.home-card--toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 260px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  box-shadow: 0 18px 40px rgb(30 10 70 / 25%);
+}
+
+.home-card--qr {
+  display: grid;
+  place-items: center;
+  width: 150px;
+  height: 150px;
+  border-radius: 22px;
+  background: var(--hp-navy);
+  box-shadow: 0 18px 40px rgb(30 10 70 / 30%);
+  transform: rotate(5deg);
+}
+
+.home-qr {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+
+.home-card__cover {
+  height: 80px;
+}
+
+.home-card__cover--yellow {
+  background: var(--hp-yellow);
+}
+
+.home-card__cover--night {
+  height: 110px;
+  background: var(--hp-night);
+}
+
+.home-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: -40px;
+  padding: 0 22px 22px;
+}
+
+.home-card__body--small {
+  gap: 6px;
+  margin-top: -28px;
+  padding: 0 18px 18px;
+}
+
+.home-avatar {
+  display: block;
+  flex: none;
+  width: 80px;
+  height: 80px;
+  overflow: hidden;
+  border: 4px solid var(--hp-card);
+  border-radius: 50%;
+  background: #d9cbef;
+}
+
+.home-avatar--small {
+  width: 56px;
+  height: 56px;
+  border-width: 3px;
+  background: #e9ddc4;
+}
+
+.home-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.home-card__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.home-card__name {
+  font: 400 2.125rem / 1 var(--font-editorial);
+}
+
+.home-card__name--small {
+  font-size: 1.5rem;
+}
+
+.home-card__role {
+  margin-top: 4px;
+  color: var(--hp-muted);
+  font-size: 0.8125rem;
+  font-weight: var(--weight-quiet);
+}
+
+.home-card__body--small .home-card__role {
+  margin-top: 0;
+}
+
+.home-pro {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--hp-purple);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.home-eq {
+  display: block;
+  transform-origin: bottom;
+}
+
+.home-amounts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.home-amount {
+  /* 44px on the screen even when the drawing is scaled down (--home-s, set by hero-cards.tsx). */
+  min-height: max(48px, calc(44px / var(--home-s, 1)));
+  border: 1px solid var(--hp-border);
+  border-radius: 12px;
+  background: var(--hp-bg);
+  color: var(--hp-ink);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 150ms ease;
+}
+
+.home-amount[aria-pressed='true'] {
+  border-color: var(--hp-purple);
+  background: var(--hp-purple);
+  color: #fff;
+  transform: scale(1.04);
+}
+
+.home-tip {
+  /* 44px on the screen even when the drawing is scaled down (--home-s, set by hero-cards.tsx). */
+  --btn-h: max(52px, calc(44px / var(--home-s, 1)));
+  --btn-fs: 16px;
+  --btn-corner: var(--btn-radius-lg);
+  padding: 0;
+}
+
+.home-beat {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--hp-lilac);
+}
+
+.home-toast__text {
+  font-size: 0.8125rem;
+  font-weight: var(--weight-quiet);
+  line-height: 1.4;
+}
+
+.home-toast__text div {
+  color: var(--hp-muted);
+}
+
+/* The hint sits over the panel's lower right on a wide screen, and under the cards on a phone. */
+.home-hint {
+  position: absolute;
+  right: 28px;
+  bottom: 50px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.home-hint__tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: rgb(11 11 11 / 35%);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.home-reset {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--hp-card);
+  color: var(--hp-ink);
+  font: 700 0.8125rem / 1 var(--font-interface);
+  cursor: pointer;
+}
+
+@media (max-width: 36rem) {
+  .home-hint {
+    position: static;
+    justify-content: center;
+    margin-top: 0.75rem;
+  }
+
+  .home-hint__tag {
+    background: var(--hp-lilac);
+    color: var(--hp-purple-deep);
+  }
+
+  .home-reset {
+    border: 1px solid var(--hp-border);
+  }
+}
+
+@keyframes home-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-9px);
+  }
+}
+
+/* The pricing cards: the hero cards' 5s rhythm, at a little more than half the height. `translate`
+   (not `transform`) so the hover lift still works on top of it. */
+@keyframes home-float-soft {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -5px;
+  }
+}
+
+.home-plan {
+  animation: home-float-soft 5s ease-in-out infinite;
+}
+
+.home-plan--pro {
+  animation-delay: -2.4s;
+}
+
+@keyframes home-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  20% {
+    transform: translateY(-12px);
+  }
+  40% {
+    transform: translateY(0);
+  }
+  55% {
+    transform: translateY(-4px);
+  }
+  70% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes home-beat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  15% {
+    transform: scale(1.15);
+  }
+  30% {
+    transform: scale(1);
+  }
+}
+
+@keyframes home-eq {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.75);
+  }
+}
+
+.home-float {
+  animation: home-float 5s ease-in-out infinite;
+}
+
+.home-bounce {
+  animation: home-bounce 2.8s ease-in-out infinite;
+}
+
+.home-beat {
+  animation: home-beat 1.8s ease-in-out infinite;
+}
+
+.home-eq {
+  animation: home-eq 1.2s ease-in-out infinite;
+}
+
+/* ---- Built for ------------------------------------------------------------------------------ */
+
+.home-built {
+  display: flex;
+  flex-direction: column;
+  gap: 3rem;
+  padding-block: 5rem 6rem;
+  overflow: hidden;
+  border-block: 1px solid var(--hp-border);
+  background: var(--hp-card);
+}
+
+.home-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin-bottom: 0;
+}
+
+.home-section-head__title {
+  display: flex;
+  max-width: 38.75rem;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.home-built__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.home-built__line {
+  max-width: 23.75rem;
+  margin: 0;
+  color: var(--hp-muted);
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+.home-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  margin: 0 -60px;
+  transform: rotate(-2deg);
+}
+
+.home-row {
+  display: flex;
+  width: max-content;
+}
+
+@keyframes home-marq {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* The track holds the list four times; it moves by half its width. 80 s is the design's 40 s, over a
+   track twice as long, so the speed is the design's. */
+.home-marq {
+  display: flex;
+  width: max-content;
+  animation: home-marq 80s linear infinite;
+}
+
+.home-marq--rev {
+  animation-direction: reverse;
+}
+
+.home-rows:hover .home-marq,
+.home-built[data-offscreen] .home-marq {
+  animation-play-state: paused;
+}
+
+.home-set {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A right margin, not a flex gap, so the loop's seam is the same as every other joint. */
+.home-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: 16px;
+  padding: 18px 28px;
+  border-radius: 999px;
+  font-size: 1.375rem;
+  font-weight: 800;
+  white-space: nowrap;
+  transform: rotate(var(--tilt, 0deg));
+  transition: transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.home-chip:hover {
+  transform: rotate(0) scale(1.1);
+}
+
+.home-chip--0 {
+  background: var(--hp-purple);
+  color: #fff;
+}
+
+.home-chip--1 {
+  background: var(--hp-yellow);
+  color: var(--hp-ink);
+}
+
+.home-chip--2 {
+  background: var(--hp-ink);
+  color: #fff;
+}
+
+.home-chip--3 {
+  background: var(--hp-pink);
+  color: var(--hp-ink);
+}
+
+.home-chip--4 {
+  background: var(--hp-lilac);
+  color: var(--hp-purple-deep);
+}
+
+.home-chip--5 {
+  background: var(--hp-navy);
+  color: #fff;
+}
+
+@media (max-width: 48rem) {
+  .home-chip {
+    padding: 12px 20px;
+    font-size: 1rem;
+  }
+}
+
+/* ---- How it works --------------------------------------------------------------------------- */
+
+.home-how {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5rem;
+  padding-block: 6.25rem 5rem;
+}
+
+.home-tabs {
+  display: flex;
+  padding: 5px;
+  border-radius: 16px;
+  background: #e8e5de;
+}
+
+.home-tab {
+  min-height: 44px;
+  padding: 0 1.25rem;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--hp-ink);
+  font: 700 0.9375rem / 1.2 var(--font-interface);
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.home-tab[aria-selected='true'] {
+  background: var(--hp-purple);
+  color: #fff;
+}
+
+.home-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(17.5rem, 100%), 1fr));
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-step {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 1.75rem;
+  border: 1px solid var(--hp-border);
+  border-radius: 24px;
+  background: var(--hp-card);
+  transition:
+    transform 0.3s ease,
+    box-shadow 0.3s ease;
+}
+
+.home-step--dark {
+  border-color: var(--hp-ink);
+  background: var(--hp-ink);
+  color: #fff;
+}
+
+.home-step__n {
+  color: var(--hp-purple);
+  font: 400 3.5rem / 1 var(--font-editorial);
+}
+
+.home-step--dark .home-step__n {
+  color: var(--hp-purple-light);
+}
+
+.home-step h3 {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 700;
+}
+
+.home-step p {
+  margin: 0;
+  color: var(--hp-muted);
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+.home-step--dark p {
+  color: #cfcbc3;
+}
+
+/* ---- Notes and currencies ------------------------------------------------------------------- */
+
+.home-features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(26.25rem, 100%), 1fr));
+  gap: 1.25rem;
+  padding-block: 1.25rem 6.25rem;
+}
+
+.home-panel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  padding: 2.75rem;
+  border-radius: 32px;
+}
+
+.home-panel-card--lilac {
+  background: var(--hp-lilac);
+}
+
+.home-panel-card--black {
+  justify-content: space-between;
+  background: var(--hp-ink);
+  color: #fff;
+}
+
+.home-panel-card--black em {
+  color: var(--hp-purple-light);
+}
+
+.home-panel-card__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.home-panel-card__copy p {
+  max-width: 27.5rem;
+  margin: 0;
+  color: var(--hp-body);
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+
+.home-panel-card--black .home-panel-card__copy p {
+  color: #cfcbc3;
+}
+
+.home-note {
+  display: flex;
+  max-width: 26.25rem;
+  margin: 0;
+  flex-direction: column;
+  gap: 14px;
+  padding: 1.5rem;
+  border-radius: 22px;
+  background: var(--hp-card);
+  box-shadow: 0 14px 30px rgb(90 40 180 / 12%);
+}
+
+.home-note__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.home-avatar--note {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 0;
+  background: #e9ddc4;
+  color: var(--hp-muted);
+  font-weight: 700;
+}
+
+.home-note__from {
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.home-note__role,
+.home-note__link {
+  color: var(--hp-muted);
+  font-size: 0.8125rem;
+  font-weight: var(--weight-quiet);
+}
+
+.home-note blockquote {
+  margin: 0;
+  font: 400 1.5rem / 1.3 var(--font-editorial);
+}
+
+.home-currencies {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9.375rem, 100%), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-currency {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px;
+  border: 1px solid #2e2c29;
+  border-radius: 18px;
+}
+
+.home-currency--wide {
+  grid-column: span 2;
+  border-color: var(--hp-purple);
+  background: #1c1030;
+}
+
+.home-currency__symbol {
+  font: 400 2rem / 1.2 var(--font-editorial);
+}
+
+.home-currency--wide .home-currency__symbol {
+  color: var(--hp-purple-light);
+}
+
+.home-currency__code {
+  font-weight: 700;
+}
+
+/* ---- For businesses ------------------------------------------------------------------------- */
+
+.home-business {
+  border-block: 1px solid var(--hp-border);
+  background: var(--hp-card);
+}
+
+.home-business__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(28.75rem, 100%), 1fr));
+  gap: 3.5rem;
+  align-items: center;
+  padding-block: 6.25rem;
+}
+
+.home-business__copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.25rem;
+}
+
+.home-business__lede {
+  max-width: 32.5rem;
+  margin: 0;
+  color: var(--hp-body);
+  font-size: 1.125rem;
+  line-height: 1.55;
+}
+
+.home-business__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  font-size: 1rem;
+  list-style: none;
+}
+
+.home-business__list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.home-business__list svg {
+  flex: none;
+}
+
+.home-business__copy .tm-button {
+  margin-top: 0.5rem;
+}
+
+.home-mock {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.home-mock__branch,
+.home-mock__today {
+  display: flex;
+  height: 13.75rem;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 1.5rem;
+  border-radius: 24px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.home-mock__branch {
+  background: var(--hp-yellow);
+}
+
+.home-mock__qr {
+  display: grid;
+  width: 84px;
+  height: 84px;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--hp-ink);
+}
+
+.home-mock__today {
+  background: var(--hp-bg);
+  color: var(--hp-muted);
+}
+
+.home-mock__total {
+  color: var(--hp-ink);
+  font-size: clamp(1.875rem, 1.2rem + 1.6vw, 2.75rem);
+  line-height: 1;
+}
+
+.home-mock__count {
+  margin-top: 6px;
+  font-weight: 500;
+}
+
+.home-mock__staff {
+  display: flex;
+  grid-column: span 2;
+  flex-direction: column;
+  gap: 12px;
+  padding: 1.25rem 1.5rem;
+  border-radius: 24px;
+  background: var(--hp-bg);
+}
+
+.home-mock__person {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.9375rem;
+}
+
+.home-mock__person + .home-mock__person {
+  padding-top: 12px;
+  border-top: 1px solid var(--hp-border);
+}
+
+.home-mock__amount {
+  font-weight: 700;
+}
+
+/* ---- Pricing -------------------------------------------------------------------------------- */
+
+.home-pricing {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5rem;
+  padding-block: 6.25rem;
+}
+
+.home-pricing__head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: center;
+}
+
+.home-pricing__head p {
+  max-width: 35rem;
+  margin: 0;
+  color: var(--hp-muted);
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+
+.home-plans {
+  display: grid;
+  width: 100%;
+  max-width: 55rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(18.75rem, 100%), 1fr));
+  gap: 1.25rem;
+  margin-inline: auto;
+}
+
+.home-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 2.25rem;
+  border: 1px solid var(--hp-border);
+  border-radius: 28px;
+  background: var(--hp-card);
+  transition:
+    transform 0.3s ease,
+    box-shadow 0.3s ease;
+}
+
+.home-plan--pro {
+  border-color: var(--hp-purple);
+  background: var(--hp-purple);
+  color: #fff;
+}
+
+.home-plan__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.home-plan__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.home-plan__tag {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--hp-purple-deep);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.home-plan__figure {
+  font: 400 4.5rem / 1 var(--font-editorial);
+}
+
+.home-plan__unit {
+  margin-left: 6px;
+  color: var(--hp-muted);
+}
+
+.home-plan p {
+  margin: 0;
+  color: var(--hp-muted);
+  line-height: 1.5;
+}
+
+/* The design's lilac (#e4d6ff) on the purple card is 4.2:1; the brand's soft lilac is 4.9:1. */
+.home-plan--pro .home-plan__unit,
+.home-plan--pro p {
+  color: var(--brand-soft);
+}
+
+.home-plan .tm-button {
+  margin-top: auto;
+}
+
+.home-plan--pro {
+  --btn-focus-ring: #fff;
+}
+
+.home-pricing__min {
+  margin: 0;
+  color: var(--hp-muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+/* ---- Call to action ------------------------------------------------------------------------- */
+
+.home-cta-wrap {
+  padding-bottom: 5rem;
+}
+
+.home-cta {
+  --btn-focus-ring: var(--btn-focus-on-dark);
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2rem;
+  padding: 4.5rem 3.5rem;
+  overflow: hidden;
+  border-radius: 36px;
+  background: var(--hp-ink);
+  color: #fff;
+}
+
+.home-cta__heart {
+  position: absolute;
+  top: -40px;
+  right: -40px;
+}
+
+.home-cta__copy {
+  position: relative;
+  display: flex;
+  max-width: 40rem;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.home-h2--cta {
+  font-size: clamp(2.5rem, 1.5rem + 4vw, 4rem);
+  line-height: 1;
+}
+
+.home-cta__copy p {
+  margin: 0;
+  color: #cfcbc3;
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 48rem) {
+  .home-built {
+    padding-block: 3.5rem 4rem;
+  }
+
+  .home-how {
+    padding-block: 4rem 3rem;
+  }
+
+  .home-panel-card {
+    padding: 1.75rem;
+  }
+
+  .home-business__grid,
+  .home-pricing {
+    padding-block: 4rem;
+  }
+
+  .home-plan {
+    padding: 1.75rem;
+  }
+
+  .home-cta {
+    padding: 3rem 1.75rem;
+    border-radius: 28px;
+  }
+
+  .home-cta-wrap {
+    padding-bottom: 3rem;
+  }
+}
+
+/* ---- Lift on hover (a pointer only: nothing depends on it) -------------------------------- */
+
+@media (hover: hover) and (pointer: fine) {
+  .home-step:hover,
+  .home-plan:hover {
+    box-shadow: 0 22px 44px rgb(30 10 70 / 12%);
+    transform: translateY(-6px);
+  }
+}
+
+/* ---- Forced colours ------------------------------------------------------------------------- */
+
+@media (forced-colors: active) {
+  .home-card,
+  .home-step,
+  .home-plan,
+  .home-panel-card,
+  .home-note,
+  .home-currency,
+  .home-chip,
+  .home-pill,
+  .home-tab,
+  .home-amount,
+  .home-reset,
+  .home-mock > * {
+    border: 1px solid CanvasText;
+  }
+
+  .home-tab[aria-selected='true'],
+  .home-amount[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+  }
+
+  .home-page .home-claim__field {
+    border: 1px solid CanvasText;
+  }
+
+  .home-claim__check circle {
+    fill: CanvasText;
+  }
+
+  .home-claim__check path {
+    stroke: Canvas;
+  }
+
+  .home-page :focus-visible {
+    outline-color: Highlight;
+  }
+
+  .home-page .home-claim__field:focus-within {
+    outline: 2px solid Highlight;
+  }
+}
+
+/* ---- Reduced motion: no entrance, no loop, no spring, no lift ----------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .home-up,
+  .home-enter,
+  .home-float,
+  .home-bounce,
+  .home-beat,
+  .home-eq,
+  .home-plan,
+  .home-marq {
+    animation: none;
+  }
+
+  .home-drag,
+  .home-chip,
+  .home-step,
+  .home-plan,
+  .home-amount,
+  .home-tab {
+    transition: none;
+  }
+
+  .home-step:hover,
+  .home-plan:hover {
+    transform: none;
+  }
+
+  .home-chip:hover {
+    transform: rotate(var(--tilt, 0deg));
+  }
+
+  /* A track that does not move would hide most of the roles: let the rows wrap instead. */
+  .home-rows {
+    margin: 0;
+    padding-inline: 1.5rem;
+    transform: none;
+  }
+
+  .home-row,
+  .home-marq {
+    width: auto;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  /* The duplicates only exist for the loop. */
+  .home-set[aria-hidden='true'] {
+    display: none;
+  }
+
+  .home-set {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem 0;
+  }
+}

@@ -187,22 +187,21 @@ const nameCheck =
 
 /** Each task of the redesign adds the screens it rebuilds, in the order of the plan. */
 export const SCREENS: ReviewScreen[] = [
-  { group: 'Public', name: 'Home', board: 'ScreenHome', open: visit('/') },
+  { group: 'Public', name: 'Home', board: 'HomepageV2', open: visit('/') },
   {
     group: 'Public',
-    name: 'Card turned over',
-    board: 'ScreenHome',
-    // Zainab is in the centre when the page opens; clicking her turns her over to her postcard.
-    // A touch screen gets the plain card (the cards answer a mouse only), so there it stays face up.
+    name: 'Cards dragged',
+    board: 'HomepageV2',
+    // Tobi is pulled out from under Zainab (a mouse; a touch screen drags the same way).
     open: async (page) => {
       await page.goto('/');
-      const zainab = page.locator('.home-demo__card--zainab');
-      await zainab.locator('.home-flip__front').waitFor();
-      if (!(await page.evaluate(() => matchMedia('(hover: hover)').matches)))
-        return;
-      await page.locator('.home-flip[data-ready="true"]').first().waitFor();
-      await zainab.click();
-      await page.locator('.home-flip[data-flipped="true"]').waitFor();
+      const tobi = page.locator('.home-drag--tobi .home-card');
+      await tobi.waitFor();
+      const box = (await tobi.boundingBox())!;
+      await page.mouse.move(box.x + 12, box.y + 12);
+      await page.mouse.down();
+      await page.mouse.move(box.x - 40, box.y + 60, { steps: 6 });
+      await page.mouse.up();
     },
   },
   {

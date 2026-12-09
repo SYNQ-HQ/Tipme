@@ -26,7 +26,7 @@ const animations = (page: Page) =>
       ).length,
   );
 
-test('an available name shows a check, the words and a lit button that nudges', async ({
+test('an available name shows a check, the words and a lit button that stays still', async ({
   page,
 }, testInfo) => {
   const { handle } = identity(testInfo);
@@ -41,7 +41,8 @@ test('an available name shows a check, the words and a lit button that nudges', 
   await expect(status(page)).toHaveAttribute('aria-live', 'polite');
   await expect(check(page)).toBeVisible();
   await expect(button(page)).toHaveAttribute('data-ready', 'true');
-  expect(await animations(page)).toBeGreaterThan(0);
+  // The colour eases in; the button never moves or pulses on its own (the button rules, 9 Dec 2026).
+  expect(await animations(page)).toBe(0);
   // The words carry the meaning; the mark is hidden from assistive technology.
   await expect(form(page).locator('.home-claim__mark')).toHaveAttribute(
     'aria-hidden',
@@ -112,7 +113,7 @@ test('a name that breaks the rule shows the format hint, without asking', async 
     if (request.url().includes('/availability')) asked.push(request.url());
   });
   await page.goto('/');
-  await field(page).fill('no-dashes');
+  await field(page).fill('ab');
   // A short hint on screen; the field's title keeps the whole rule.
   await expect(status(page)).toHaveText('3–30 letters, numbers or underscores');
   await expect(field(page)).toHaveAttribute(
@@ -202,7 +203,7 @@ test('on a phone the hint never moves the button', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   const before = (await button(page).boundingBox())!.y;
-  await field(page).fill('no-dashes');
+  await field(page).fill('ab');
   await expect(status(page)).toHaveText('3–30 letters, numbers or underscores');
   expect((await button(page).boundingBox())!.y).toBe(before);
 });
@@ -221,5 +222,18 @@ test('a name typed before the page is ready is still checked', async ({
   await page.goto('/', { waitUntil: 'commit' });
   await field(page).fill(handle);
   release();
+  await expect(status(page)).toHaveText(`@${handle} is available`);
+});
+
+test('what the handle rule refuses is dropped as they type, and the name is still checked', async ({
+  page,
+}, testInfo) => {
+  const { handle } = identity(testInfo);
+  await page.goto('/');
+  // Capitals, a dash, a dot, a space and an @ between the letters: only the rule's characters stay.
+  await field(page).pressSequentially(`${handle.toUpperCase()}-. @`, {
+    delay: 15,
+  });
+  await expect(field(page)).toHaveValue(handle);
   await expect(status(page)).toHaveText(`@${handle} is available`);
 });

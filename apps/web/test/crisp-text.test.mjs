@@ -112,10 +112,6 @@ const key = (r) => `${r.file} | ${r.selector}`;
 // Text below 13 px that stays: drawings and marks, where a bigger letter would break the picture.
 const MINIATURES = new Map([
   [
-    'app/globals.css | .home-postcard__postmark',
-    'the postmark drawn on the home postcard',
-  ],
-  [
     'app/globals.css | .link-badge',
     'letters standing in for a brand logo, in a 30 px tile',
   ],

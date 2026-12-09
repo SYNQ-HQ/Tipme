@@ -528,3 +528,65 @@ the bar too, without the public page's bottom padding.
 - **Money is Inter with tabular figures.** Every amount a page shows is `<Money>` (`components/money.tsx`) or carries the `money` class (`packages/ui` `.money`: `--font-money`, `--numeric-variant`); this supersedes "amounts in DM Serif" (D1, Money as the instrument). Inputs that take an amount carry the class too. Amounts inside sentences assembled as strings (notices, chart tooltips) keep the interface face; their ₦ comes from Inter through the backup. Emails: the tip slab amount and stat figures use `Inter, <system sans>` with tabular figures (emails load no fonts).
 - **Inter is the backup straight after each face** (`--font-manrope`, `--font-dm-serif`, every Studio stack), declared with `unicode-range: U+20A6, U+0300-036F, U+0180-024F, U+0250-02AF, U+1E00-1EFF` so a page whose text has none of these never downloads it. It sits before next/font's metric fallback, which is `local(Arial)` with no range and would otherwise draw the missing letters. Neither Inter face is preloaded; both share one file.
 - **Hint text `--text-tertiary` is #6e6a63** (4.59:1 on a recessed field such as the custom amount, 4.80:1 on the canvas; #77736b was 4.03:1 and 4.21:1). Every surface it sits on is at least 4.5:1 (`money-font.test.mjs`). `--border-control` keeps #77736b (a non-text edge).
+
+## 2026-12-09 — Homepage redesign (`HomepageV2`) and flat, springy buttons
+
+The owner supplied a new homepage design (`docs/design/redesign/boards/HomepageV2.dc.html`, a copy of the
+export in `Homepage-html/`) and, with it, a new feel for every button. A visual decision, not a regulatory
+approval (`docs/00-DECISIONS.md`). Built in `app/page.tsx`, `components/home/` and `app/home.css`; the shared
+button is `packages/ui`.
+
+**What the redesign replaces.** `ScreenHome` stays as history. It supersedes three owner rulings of 3 Nov 2026:
+the capitalised headline ("Let People Celebrate You…") is now "Let people celebrate you for the things you
+_do._"; the lede "Your personalized link and QR code to receive global payments (USD, EUR, GBP, NGN,
+Stablecoins)" is now the pill "Receive tips in USD, EUR, GBP, NGN & stablecoins" and a new sentence; and the three
+example cards (carousel, flip, postcards, ₦5,000 start) are now four draggable cards (Tobi, Zainab, a tip
+note, a QR) that float, bounce and beat. The easter egg of the postcards is gone with them.
+
+**Kept, as the brief required.** The logo (`Brand`, two CSS masks over `public/brand`), the header and the footer
+are untouched, so the design's nav labels (Pricing, For businesses) are not in the header: it keeps How it works,
+Who it's for and Pro. DM Serif Display and Manrope load as before. Every route and the claim flow work as
+before; the claim field's live check and its markup are unchanged.
+
+**Where the build departs from the export, and why.**
+
+- **The handle rule wins over the export's input rule.** The field drops everything but lowercase letters, digits
+  and underscores as they type. The export also kept ".", which the handle rule (`/^[a-z0-9_]{3,30}$/`) refuses.
+- **Amounts are in Inter** (`.money`), as the 17 Nov ruling says, including the business mock's ₦184,000 that the
+  export draws in the serif.
+- **Italic accent words are the browser's slant.** The repository ships one DM Serif Display style; a true
+  italic is a new font file and needs the owner's approval.
+- **The built-for rows** hold the list four times (the export's two copies leave a gap on a screen wider than
+  about 1,650px), take 80 s, and give both halves the same colours (the export's drifted by a copy and would jump at
+  the seam). Duplicates are `aria-hidden`; the rows pause on hover and off screen. Reduced motion wraps them still.
+- **Contrast.** The export's hint grey (#8a867e, 3.4:1) is #5d5a54, and its lilac on the Pro card is the brand's
+  soft lilac (4.9:1, was 4.2). Small text is 13px and the quiet weight, as the repo requires.
+- **The notification card sits 30px lower** (the note wraps to three lines and covered Zainab's Tip). The hero's hint
+  and Reset sit under the cards on a phone, and every control stays 44px after the cluster is scaled to fit.
+- **The pricing cards float** at the hero cards' 5s rhythm, 5px high, offset from each other (`translate`, so the
+  hover lift still works); nothing else on the page loops except the hero and the rows.
+- **Words kept from before:** the payment-mode notice under the promises ("Payments are in test mode…"), the business
+  line only while business sign-up is on, and the business button goes to `/for-businesses` (not sign-up) while it is off.
+- **`@utee` is reserved** (`RESERVED_HANDLES`) because the sample note prints `usetipme.xyz/@utee`
+  (`example-handles.test.mjs` demands every printed example be unclaimable). If the owner wants the real @utee
+  page, staff can release it.
+- **Entrance animations** are CSS-only (22px rise, 0.8s, staggered 80ms), so they run without JavaScript; the
+  home's CSS now loads only on `/` (`app/home.css`), and about 1,300 lines of the old home styles left `globals.css`.
+
+**Placeholders and words the owner still has to approve** (marked `PLACEHOLDER` in the code): utee's photo (a
+lettered circle stands in), the business mock's data (Lekki branch, ₦184,000, 42 tips · 11 notes, Chioma, Musa, Efe and
+their amounts), the three sample tip notes, "Ready in a minute", "Tips reach the staff on shift", and the "If you're
+tipping" steps. That last set no longer says the supporter confirms on the payment partner's page, and promises a note back.
+
+**Buttons.** One flat style from tokens (`--btn-*` in `tokens.css`): solid fills, no gradient, bevel or glossy
+edge; hover rises 2px with the deeper colour and a soft shadow, a press goes in at once (scale .97, no
+shadow, 90ms) and the release springs (260ms); only a real pointer hovers (`@media (hover: hover)`); reduced motion
+keeps the colour changes and drops the movement. Variants: `primary` purple, `continue` ink, `secondary`, `outline`,
+`inverse` (for dark grounds) and `quiet` (ghost); sizes `sm` 40, `md` 48, `lg` 60 (an invisible hit area keeps `sm` at
+44px). `aria-busy` shows a spinner and keeps the width; a busy or `aria-disabled` button or link takes no click.
+`data-material` is no longer put on buttons. Where a context made the primary key black (inside cards, the dashboard,
+sign-in, the Tip form, the phone menu), it still is, now through the ink variables and with the same flat look.
+Not changed: the amount keys (`.tm-choice`, `.withdraw__key`), the lever's thumb, `tm-surface--*`, the Pro badge and
+the Studio styles' own themes, which are controls or surfaces rather than buttons. `--shadow-raised-continue` and
+`-pressed` stay defined only because Studio Classic and Giving still map them. The claim button's one-off lift and
+glow when a name is free is removed (a button never moves or pulses on its own); it still turns purple.

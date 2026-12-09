@@ -3,8 +3,26 @@ import { ExplainedProBadge } from './pro-badge-note.js';
 import { ProMark } from './pro-mark.js';
 import type { ComponentPropsWithRef, HTMLAttributes, ReactNode } from 'react';
 
-/** `continue` is the black continuation action: the one step forward on a screen. */
-type Variant = 'primary' | 'secondary' | 'quiet' | 'continue';
+/**
+ * `primary` is purple, `continue` is the black (ink) action: the one step forward on a screen,
+ * `secondary` is the light button, `outline` a black line that fills on hover, `inverse` the light
+ * button for a dark ground and `quiet` a ghost (text on nothing).
+ */
+type Variant =
+  'primary' | 'secondary' | 'quiet' | 'continue' | 'outline' | 'inverse';
+/** Height / side padding / text: 40 / 16 / 14, 48 / 20 / 15 (the default) and 60 / 26 / 16. */
+type Size = 'sm' | 'md' | 'lg';
+const buttonClass = (
+  variant: Variant,
+  size: Size,
+  className: string | undefined,
+) =>
+  classes(
+    'tm-button',
+    `tm-button--${variant}`,
+    size === 'md' ? undefined : `tm-button--${size}`,
+    className,
+  );
 /** `instrument` is the floating card; `paper` is a receipt or note slip resting on the canvas. */
 export type Material =
   'canvas' | 'raised' | 'recessed' | 'signature' | 'instrument' | 'paper';
@@ -30,29 +48,41 @@ export function Lamp({
 
 export function Button({
   variant = 'primary',
+  size = 'md',
   className,
   type = 'button',
   ...props
-}: ComponentPropsWithRef<'button'> & { variant?: Variant }) {
+}: ComponentPropsWithRef<'button'> & { variant?: Variant; size?: Size }) {
+  const busy = props['aria-busy'] === true || props['aria-busy'] === 'true';
   return (
     <button
       type={type}
-      className={classes('tm-button', `tm-button--${variant}`, className)}
-      data-material={variant === 'primary' ? 'signature' : 'raised'}
+      className={buttonClass(variant, size, className)}
+      // A busy button takes no second click or Enter (no handler here: this renders on the
+      // server too). Its colour stays full while busy (components.css).
+      {...(busy ? { disabled: true } : {})}
       {...props}
     />
   );
 }
 export function ActionLink({
   variant = 'primary',
+  size = 'md',
   className,
   ...props
-}: ComponentPropsWithRef<'a'> & { variant?: Variant }) {
+}: ComponentPropsWithRef<'a'> & { variant?: Variant; size?: Size }) {
+  const off =
+    props['aria-disabled'] === true ||
+    props['aria-disabled'] === 'true' ||
+    props['aria-busy'] === true ||
+    props['aria-busy'] === 'true';
   return (
     <a
-      className={classes('tm-button', `tm-button--${variant}`, className)}
-      data-material={variant === 'primary' ? 'signature' : 'raised'}
+      className={buttonClass(variant, size, className)}
       {...props}
+      // A link styled as a button that is off or busy goes nowhere: without an href it is not
+      // a link, so a click and Enter do nothing.
+      {...(off ? { href: undefined, role: 'link', 'aria-disabled': true } : {})}
     />
   );
 }

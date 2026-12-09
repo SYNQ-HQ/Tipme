@@ -232,13 +232,14 @@
   text-align: center;
 }
 
-.profile-composer .composer-submit,
-.profile-composer .composer-submit:hover {
-  min-height: 3.25rem;
-  border-color: #000;
-  background: #000;
-  color: #fff;
-  font-size: 1.0625rem;
+.profile-composer .composer-submit {
+  --btn-h: 3.25rem;
+  --btn-fs: 1.0625rem;
+  --btn-bg: var(--btn-ink);
+  --btn-bg-hover: var(--btn-ink-hover);
+  --btn-border: var(--btn-ink);
+  --btn-border-hover: var(--btn-ink-hover);
+  --btn-shadow-hover: var(--btn-ink-shadow);
   font-variant-numeric: tabular-nums;
 }
 @media (min-width: 861px) and (max-height: 50rem) {
@@ -410,13 +411,14 @@
   background-color: var(--surface-base);
 }
 
-.profile-composer .composer-submit,
-.profile-composer .composer-submit:hover {
-  min-height: 3.5rem;
-  border-color: #000;
-  border-radius: var(--radius-field);
-  background: linear-gradient(rgb(255 255 255 / 16%), transparent 30%), #000;
-  box-shadow: var(--shadow-raised-continue);
+.profile-composer .composer-submit {
+  --btn-h: 3.5rem;
+  --btn-corner: var(--btn-radius-lg);
+  --btn-bg: var(--btn-ink);
+  --btn-bg-hover: var(--btn-ink-hover);
+  --btn-border: var(--btn-ink);
+  --btn-border-hover: var(--btn-ink-hover);
+  --btn-shadow-hover: var(--btn-ink-shadow);
 }
 
 .profile-composer .composer-trust {
@@ -579,15 +581,15 @@
   }
 
   .site-nav .tm-button--primary {
-    min-height: 56px;
+    --btn-h: 56px;
+    --btn-fs: 16px;
+    --btn-corner: var(--btn-radius-lg);
+    --btn-bg: var(--btn-ink);
+    --btn-bg-hover: var(--btn-ink-hover);
+    --btn-border: var(--btn-ink);
+    --btn-border-hover: var(--btn-ink-hover);
+    --btn-shadow-hover: var(--btn-ink-shadow);
     margin-top: auto;
-    border-color: var(--text-primary);
-    border-radius: var(--radius-field);
-    background:
-      linear-gradient(rgb(255 255 255 / 16%), transparent 30%),
-      var(--text-primary);
-    font-size: var(--text-base);
-    box-shadow: var(--shadow-raised-continue);
   }
 
   .footer-card {
@@ -1239,22 +1241,11 @@
 .auth-card .tm-button--primary,
 .welcome-continue.tm-button--primary {
   width: 100%;
-  border-color: var(--text-primary);
-  background:
-    linear-gradient(rgb(255 255 255 / 12%), transparent 45%),
-    var(--text-primary);
-  color: var(--surface-base);
-  box-shadow:
-    0 1px 1px rgb(20 18 16 / 24%),
-    0 8px 16px -8px rgb(20 18 16 / 45%);
-}
-@media (hover: hover) and (pointer: fine) {
-  .auth-card .tm-button--primary:hover,
-  .welcome-continue.tm-button--primary:hover {
-    background:
-      linear-gradient(rgb(255 255 255 / 18%), transparent 45%),
-      var(--text-primary);
-  }
+  --btn-bg: var(--btn-ink);
+  --btn-bg-hover: var(--btn-ink-hover);
+  --btn-border: var(--btn-ink);
+  --btn-border-hover: var(--btn-ink-hover);
+  --btn-shadow-hover: var(--btn-ink-shadow);
 }
 
 .auth-progress {
@@ -1758,7 +1749,6 @@
   padding: 0.5rem;
   border-radius: 0.75rem;
   background: var(--text-primary);
-  box-shadow: var(--shadow-raised-continue);
   color: var(--surface-base);
   font-size: var(--text-sm);
   font-weight: 700;
@@ -2762,9 +2752,7 @@
 .filter-row .tm-button[aria-pressed='true'] {
   background: var(--surface-raised);
   color: var(--text-primary);
-  box-shadow:
-    inset 0 1px 0 var(--edge-light),
-    0 1px 2px rgb(20 18 16 / 14%);
+  box-shadow: 0 1px 2px rgb(20 18 16 / 10%);
 }
 
 /* Marks the tab that leads to something the owner must fix (owner attention). */
@@ -2901,14 +2889,11 @@
 
 .balance-card__withdraw.tm-button--primary,
 .first-day .tm-button--primary {
-  border-color: var(--text-primary);
-  background:
-    linear-gradient(rgb(255 255 255 / 12%), transparent 45%),
-    var(--text-primary);
-  color: var(--surface-base);
-  box-shadow:
-    0 1px 1px rgb(20 18 16 / 24%),
-    0 8px 16px -8px rgb(20 18 16 / 45%);
+  --btn-bg: var(--btn-ink);
+  --btn-bg-hover: var(--btn-ink-hover);
+  --btn-border: var(--btn-ink);
+  --btn-border-hover: var(--btn-ink-hover);
+  --btn-shadow-hover: var(--btn-ink-shadow);
 }
 
 .performance,
@@ -3247,14 +3232,27 @@
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  border-radius: var(--radius-control);
-  background:
-    linear-gradient(rgb(255 255 255 / 12%), transparent 45%),
-    var(--text-primary);
-  color: var(--surface-base);
+  border-radius: var(--btn-radius);
+  background-color: var(--btn-ink);
+  color: #fff;
   font-size: var(--text-sm);
   font-weight: 700;
   text-decoration: none;
+  transition:
+    transform var(--btn-duration-release) var(--btn-spring),
+    background-color var(--btn-duration) var(--btn-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .page-card__finish:hover {
+    background-color: var(--btn-ink-hover);
+    transform: translateY(-2px);
+  }
+}
+
+.page-card__finish:active {
+  transform: scale(0.97);
+  transition-duration: var(--btn-duration-press);
 }
 
 .page-card__links {
@@ -3354,14 +3352,11 @@
 }
 
 .dashboard-page .tm-card .tm-button--primary {
-  border-color: var(--text-primary);
-  background:
-    linear-gradient(rgb(255 255 255 / 12%), transparent 45%),
-    var(--text-primary);
-  color: var(--surface-base);
-  box-shadow:
-    0 1px 1px rgb(20 18 16 / 24%),
-    0 8px 16px -8px rgb(20 18 16 / 45%);
+  --btn-bg: var(--btn-ink);
+  --btn-bg-hover: var(--btn-ink-hover);
+  --btn-border: var(--btn-ink);
+  --btn-border-hover: var(--btn-ink-hover);
+  --btn-shadow-hover: var(--btn-ink-shadow);
 }
 @media (max-width: 860px) {
   .dashboard-home {
@@ -10077,24 +10072,11 @@ body:has(
    or not (theme rollout slice 3); purple stays for selection and brand moments. Segmented controls
    (aria-pressed) keep their own state, and the QR print key stays purple (DECISION-LOG 11 Nov). */
 .dashboard-page .tm-button--primary:not([aria-pressed], .print-card *) {
-  border-color: var(--text-primary);
-  background:
-    linear-gradient(rgb(255 255 255 / 12%), transparent 45%),
-    var(--text-primary);
-  color: var(--surface-base);
-  box-shadow:
-    0 1px 1px rgb(20 18 16 / 24%),
-    0 8px 16px -8px rgb(20 18 16 / 45%);
-}
-@media (hover: hover) and (pointer: fine) {
-  .dashboard-page .tm-button--primary:not([aria-pressed], .print-card *):hover {
-    background:
-      linear-gradient(rgb(255 255 255 / 18%), transparent 45%),
-      var(--text-primary);
-    box-shadow:
-      0 1px 1px rgb(20 18 16 / 24%),
-      0 8px 16px -8px rgb(20 18 16 / 45%);
-  }
+  --btn-bg: var(--btn-ink);
+  --btn-bg-hover: var(--btn-ink-hover);
+  --btn-border: var(--btn-ink);
+  --btn-border-hover: var(--btn-ink-hover);
+  --btn-shadow-hover: var(--btn-ink-shadow);
 }
 
 /* #8 The dashboard bar: what wraps lands together at the right (test pill, bell, account), never a

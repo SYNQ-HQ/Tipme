@@ -1,3 +1,9 @@
+# Current task: homepage redesign (`HomepageV2`) and flat buttons (9 December 2026)
+
+- Branch `feat/design-rework` from `main`; not merged, not pushed. The owner's new homepage design (`docs/design/redesign/boards/HomepageV2.dc.html`) built in `app/page.tsx`, `components/home/` and `app/home.css`, plus one new flat, springy button for the whole site (`packages/ui`: `--btn-*` tokens, `tm-button` variants `primary`, `continue` (ink), `secondary`, `outline`, `inverse`, `quiet`, sizes `sm`/`md`/`lg`). Rulings in DECISION-LOG 2026-12-09.
+- No migration, no API change. One domain change: `utee` is reserved (the home's sample note prints its address). The old home components (`marketing.tsx`, `demo-cards.tsx`, `how-lever.tsx`) and about 1,300 lines of home CSS are gone from `globals.css`.
+- Next: the owner's answers on the placeholders (HANDOFF), CI, the Linux visual baselines (the Tip button and header buttons changed look), then review.
+
 # Current task: money in Inter and Inter as the backup letters (17 November 2026)
 
 - Branch `fix/inter-fallback-money` from `origin/dev`; one PR into `dev`, not merged. The owner's three fixes: every amount in Inter with tabular figures (`<Money>` / `.money`), Inter (unicode-range: ₦, combining marks, Latin Extended-B, IPA, Latin Extended Additional) straight after Manrope, DM Serif Display and every Studio face, and `--text-tertiary` #6e6a63. Rulings in DECISION-LOG 2026-11-17.

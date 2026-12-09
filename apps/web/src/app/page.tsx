@@ -1,24 +1,25 @@
-import { ActionLink, Container } from '@tipme/ui';
-import { HeaderClaimGate } from '@/components/header-claim-gate';
-import { HowLever } from '@/components/how-lever';
-import {
-  HomeClaim,
-  HomeDemo,
-  MINIMUM_TIP_TEXT,
-  TippedSteps,
-  TippingSteps,
-} from '@/components/marketing';
-import { PaymentModeSlot } from '@/components/payment-mode-slot';
-import { PlanFeePercent } from '@/components/plan-fee-percent';
-import {
-  GetTippedWords,
-  ReleaseFlagsSlot,
-} from '@/components/release-flags-slot';
 import Link from 'next/link';
+import { Container } from '@tipme/ui';
+import { HeaderClaimGate } from '@/components/header-claim-gate';
+import { HomeClaim } from '@/components/home-claim';
+import {
+  Arrow,
+  BuiltFor,
+  BusinessSection,
+  CtaBand,
+  FeaturePanels,
+  HeroVisual,
+  HowItWorks,
+  Pricing,
+  Tick,
+} from '@/components/home/sections';
+import { PaymentModeSlot } from '@/components/payment-mode-slot';
+import { ReleaseFlagsSlot } from '@/components/release-flags-slot';
 import { ViewTracker } from '@/components/view-tracker';
 import { HOME_DESCRIPTION, SITE_DESCRIPTION } from '@/lib/payment-mode-copy';
 import { marketingMetadata, siteOrigin } from '@/lib/metadata';
 import { homeStructuredData, serializeJsonLd } from '@/lib/structured-data';
+import './home.css';
 
 export const metadata = marketingMetadata(
   'TipMe — A little tip goes a long way',
@@ -37,8 +38,10 @@ const homeJsonLd = serializeJsonLd(
   }),
 );
 
-// Built to the ScreenHome board. The headline, the claim field and the example cards are plain
-// server HTML: the headline is the largest paint, so it never waits for client JavaScript.
+// The homepage, rebuilt to the design in docs/design/redesign/boards/HomepageV2.dc.html (9 Dec
+// 2026). The headline, the claim field, the steps and the prices are plain server HTML: the headline
+// is the largest paint, so it never waits for client JavaScript. The header and footer are the
+// site's own and are not touched here.
 export default function Home() {
   return (
     <main id="main" tabIndex={-1} className="home-page marketing-page">
@@ -48,74 +51,87 @@ export default function Home() {
       />
       <ViewTracker name="landing_viewed" />
       <HeaderClaimGate />
-      <Container>
+      <Container className="home-container">
         <section className="home-hero" aria-labelledby="hero-title">
           <div className="home-hero__copy">
-            {/* The owner's wording (DECISION-LOG, 3 Nov 2026), in sentence case like every other
-                heading: the owner's call, 9 Dec 2026 (UI-21). */}
-            <h1 id="hero-title" className="home-title">
-              Let people celebrate you for the things you do.
+            <p
+              className="home-pill home-up"
+              style={{ '--d': '0s' } as React.CSSProperties}
+            >
+              <span className="home-pill__new">New</span>
+              Receive tips in USD, EUR, GBP, NGN &amp; stablecoins
+            </p>
+            <h1
+              id="hero-title"
+              className="home-title home-up"
+              style={{ '--d': '.08s' } as React.CSSProperties}
+            >
+              Let people celebrate you for the things you <em>do.</em>
             </h1>
-            <p className="home-lede">
-              Your personalized link and QR code to receive global payments
-              (USD, EUR, GBP, NGN, Stablecoins), so people can tip you in a few
-              taps. They don’t need an account.
+            <p
+              className="home-lede home-up"
+              style={{ '--d': '.16s' } as React.CSSProperties}
+            >
+              One link and QR code that lets anyone, anywhere, tip you in a few
+              taps. They don’t need an account. You keep every note.
             </p>
-            <HomeClaim />
-            <p className="home-note">
-              {/* Whether tipping is open follows the payment mode, not a fixed promise. */}
-              <PaymentModeSlot fallback="Free to start.">
-                {(_mode, copy) =>
-                  ['Free to start.', copy.homeRecipientNotice]
-                    .filter(Boolean)
-                    .join(' ')
-                }
-              </PaymentModeSlot>
-            </p>
+            <div
+              className="home-up"
+              style={{ '--d': '.24s' } as React.CSSProperties}
+            >
+              <HomeClaim />
+            </div>
+            <ul
+              className="home-checks home-up"
+              style={{ '--d': '.32s' } as React.CSSProperties}
+            >
+              {/* PLACEHOLDER (owner to approve): "Ready in a minute". */}
+              {[
+                'Free to start',
+                'Ready in a minute',
+                'Withdraw to your bank',
+              ].map((line) => (
+                <li key={line}>
+                  <Tick />
+                  {line}
+                </li>
+              ))}
+            </ul>
+            {/* Whether tipping is open follows the payment mode, not a fixed promise: a test or
+                closed copy says so here, as it did before the redesign. */}
+            <PaymentModeSlot>
+              {(_mode, copy) =>
+                copy.homeRecipientNotice && (
+                  <p className="home-mode">{copy.homeRecipientNotice}</p>
+                )
+              }
+            </PaymentModeSlot>
             {/* Business sign-up (owner, 14 Nov 2026): one quiet line to the business path. */}
             <ReleaseFlagsSlot>
               {(flags) =>
                 flags.businessSignup && (
                   <p className="home-business-line">
-                    Signing up a business? Get one QR code for each place, and
-                    tips reach your staff.{' '}
+                    Signing up a business?{' '}
                     <Link href="/sign-up?for=business">
-                      Start with your business
-                      <span aria-hidden="true"> →</span>
+                      Get a QR for every location <Arrow />
                     </Link>
                   </p>
                 )
               }
             </ReleaseFlagsSlot>
           </div>
-          <HomeDemo />
-        </section>
-
-        <section
-          className="home-how"
-          id="how-it-works"
-          aria-labelledby="how-title"
-        >
-          <HowLever tipped={<TippedSteps />} tipping={<TippingSteps />} />
-        </section>
-      </Container>
-
-      <Container>
-        <section className="home-band" aria-labelledby="band-title">
-          <div>
-            <h2 id="band-title">Appreciation goes a long way.</h2>
-            <p>
-              TipMe keeps <PlanFeePercent plan="free" />% of each tip on Free,
-              or <PlanFeePercent plan="pro" />% on Pro, and that covers payment
-              processing. You receive the rest, and see every tip and note. The
-              smallest tip is <span className="money">{MINIMUM_TIP_TEXT}</span>.
-            </p>
+          <div className="home-hero__visual">
+            <HeroVisual />
           </div>
-          <ActionLink variant="secondary" href="/sign-up">
-            <GetTippedWords />
-          </ActionLink>
         </section>
       </Container>
+
+      <BuiltFor />
+      <HowItWorks />
+      <FeaturePanels />
+      <BusinessSection />
+      <Pricing />
+      <CtaBand />
     </main>
   );
 }
