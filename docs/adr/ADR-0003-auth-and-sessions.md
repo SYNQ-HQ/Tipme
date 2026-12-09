@@ -28,7 +28,7 @@ Recipients need accounts to see their tips, earnings and settings. The user chos
     at most 1,000; an IPv6 /48 gets ten times that across its /64s), because many people share one carrier address.
     `RATE_LIMIT_AUTH_PER_HOUR` (the `auth_code` bucket) still covers every other code request: recovery and
     `auth/recover`, payout destination, email change and phone change codes. Verifications are unchanged. Codes per
-    hour count per inbox (no `+tag`, Gmail without dots), and a spike of codes to addresses with no account opens a
+    hour count per inbox (no `+tag`, Gmail without dots, full-width letters folded, the domain in ASCII), and a spike of codes to addresses with no account opens a
     staff issue (`RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR`).
   - 5 wrong codes lock the number for 15 minutes.
   - The code request always answers 202, so it never reveals whether a number has an account.

@@ -213,6 +213,31 @@ test('an IPv6 /48 gets 10 times the address limit across all its /64s; IPv4 is u
   }
 });
 
+test('one /64 asking far past its limit does not use up its /48 for the neighbours', async () => {
+  const stack = await readyStack({
+    TRUST_PROXY_HOPS: '1',
+    RATE_LIMIT_SIGN_IN_CODES_PER_HOUR: '3',
+  });
+  try {
+    // 40 requests from one /64: 3 get codes and 37 answer 429. Only the 3 count against the /48
+    // (allowance 30), so a different /64 in the same /48 still gets its codes.
+    const statuses = [];
+    for (let n = 0; n < 40; n++)
+      statuses.push(
+        (await askCode(stack.api, newEmail(), `2001:db8:feed:1::${n + 1}`))
+          .status,
+      );
+    assert.deepEqual(statuses.slice(0, 3), [202, 202, 202]);
+    assert.deepEqual(statuses.slice(3), Array(37).fill(429));
+    assert.equal(
+      (await askCode(stack.api, newEmail(), '2001:db8:feed:2::1')).status,
+      202,
+    );
+  } finally {
+    await stack.stop();
+  }
+});
+
 test('a spike of codes to addresses with no account opens one staff issue an hour, and blocks nothing', async () => {
   const stack = await readyStack({
     TRUST_PROXY_HOPS: '1',
@@ -248,6 +273,10 @@ test('a spike of codes to addresses with no account opens one staff issue an hou
         202,
         'never blocked',
       );
+    // The count runs after the answer is sent (no timing signal), so wait for the issue.
+    const deadline = Date.now() + 5_000;
+    while ((await spikes()).length === 0 && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 50));
     const opened = await spikes();
     assert.equal(opened.length, 1);
     assert.equal(opened[0].status, 'open');

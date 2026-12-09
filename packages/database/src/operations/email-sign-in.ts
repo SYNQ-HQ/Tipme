@@ -28,6 +28,7 @@ import {
   emailChangedAtFor,
   maskEmail,
   normaliseEmail,
+  mailboxKey,
   normaliseStaffEmail,
 } from './email-address.js';
 import { guarded } from './errors.js';
@@ -92,7 +93,7 @@ export async function issueEmailCode(
   },
 ): Promise<'sent' | 'rate_limited' | 'locked'> {
   if (await isLocked(tx, input.email, input.now)) return 'locked';
-  const inbox = normaliseStaffEmail(input.email);
+  const inbox = mailboxKey(input.email);
   const [recent] = await tx
     .select({ n: count() })
     .from(emailCodes)

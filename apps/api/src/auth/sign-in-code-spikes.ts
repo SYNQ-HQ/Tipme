@@ -35,22 +35,28 @@ export class SignInCodeSpikes {
         .exec();
       const [incr] = results ?? [];
       if (!incr || incr[0]) throw new Error('spike count failed');
-      // Exactly one request sees the count step past the threshold; the dedupe key covers the rest.
-      if (
-        Number(incr[1]) !==
-        this.config.RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR + 1
-      )
+      if (Number(incr[1]) <= this.config.RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR)
         return;
-      await openIssue(this.database.db, {
-        dedupeKey: `sign_in_code_spike.${hour}`,
-        kind: 'sign_in_code_spike',
-        subject: {},
-        now,
-        note: `Hour starting ${new Date(hour * HOUR_MS).toISOString()}; threshold ${this.config.RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR}.`,
-      });
+      // Every request past the threshold tries until the issue is open, so a failed write is retried;
+      // the hour's dedupe key keeps it to one issue, and the mark stops the writes once it is open.
+      const opened = `sign-in-spike-opened:${this.config.QUEUE_PREFIX}:${hour}`;
+      if (await this.redis.get(opened)) return;
+      await this.openSpikeIssue(hour, now);
+      await this.redis.set(opened, '1', 'EX', (2 * HOUR_MS) / 1000);
       this.logger.warn({ event: 'auth.sign_in_code_spike', hour });
     } catch {
       this.logger.warn({ event: 'auth.sign_in_code_spike_unavailable' });
     }
+  }
+
+  /** The staff issue for one hour's spike; the hour's dedupe key keeps it to one. */
+  protected async openSpikeIssue(hour: number, now: Date): Promise<void> {
+    await openIssue(this.database.db, {
+      dedupeKey: `sign_in_code_spike.${hour}`,
+      kind: 'sign_in_code_spike',
+      subject: {},
+      now,
+      note: `Hour starting ${new Date(hour * HOUR_MS).toISOString()}; threshold ${this.config.RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR}.`,
+    });
   }
 }

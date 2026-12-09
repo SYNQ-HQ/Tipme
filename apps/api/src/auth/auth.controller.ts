@@ -119,8 +119,10 @@ export class AuthController {
           }),
         },
       );
-      // Codes to addresses with no account, counted for staff's spike alert; never blocks.
-      if (status === 'sent' && unowned) await this.spikes.sentToNoAccount();
+      // Codes to addresses with no account, counted for staff's spike alert; never blocks. Not
+      // awaited, so the answer takes no longer for an address with no account (it catches its own
+      // errors).
+      if (status === 'sent' && unowned) void this.spikes.sentToNoAccount();
       return { data: { sent: true } };
     }
     await this.assertPhoneAllowed();

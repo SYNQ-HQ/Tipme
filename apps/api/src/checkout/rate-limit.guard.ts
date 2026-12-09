@@ -72,6 +72,12 @@ const REFERRAL_MARKS_PER_IP_PER_DAY = 20;
 const REFERRAL_ROUTE_LIMIT_PER_MIN = 120;
 // CI's signed changelog calls, per address per minute: a deploy makes two, a merge one.
 const CHANGELOG_INGEST_PER_MIN = 60;
+/**
+ * An IPv6 /48's sign-in code allowance, as a multiple of one address's (RATE_LIMIT_SIGN_IN_CODES_PER_HOUR).
+ * A carrier may put many customers in one /48: if they report being refused codes, this ratio is the
+ * lever to raise.
+ */
+const SIGN_IN_CODE_WIDE_RATIO = 10;
 
 type LimitedRequest = Request & { auth?: { userId: string } };
 
@@ -166,17 +172,19 @@ export class RateLimitGuard implements CanActivate {
         limit: GIVING_REGISTRATIONS_PER_USER_PER_HOUR,
         windowMs: 3_600_000,
       });
-    // Sign-in codes: per address, and an IPv6 client's /48 as well at ten times that, so a holder
-    // of many /64s still stops.
+    // Sign-in codes: per address, and an IPv6 client's /48 as well at SIGN_IN_CODE_WIDE_RATIO times
+    // that, so a holder of many /64s still stops. The /64 is counted first and the /48 only when the
+    // /64 passed, so one /64's refused requests never use up its neighbours' allowance.
     if (route === 'auth_sign_in_code') {
       const limit = this.config.RATE_LIMIT_SIGN_IN_CODES_PER_HOUR;
+      await this.count(route, ip, { limit, windowMs: 3_600_000 });
       const wide = rateLimitWideSubject(request.ip);
       if (wide)
         await this.count(route, wide, {
-          limit: limit * 10,
+          limit: limit * SIGN_IN_CODE_WIDE_RATIO,
           windowMs: 3_600_000,
         });
-      return this.count(route, ip, { limit, windowMs: 3_600_000 });
+      return true;
     }
     if (route === 'bank_resolve') {
       await this.count(route, ip, {
