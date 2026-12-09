@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   Inject,
   Param,
@@ -22,6 +23,7 @@ import {
   type ApiDataResponse,
   type OpsActedAlone,
   type OpsCollectActed,
+  type OpsCollectBankName,
   type OpsCollectDispute,
   type OpsCollectDisputeDetail,
   type OpsCollectEvidenceRequest,
@@ -37,6 +39,7 @@ import {
 } from '@tipme/contracts';
 import {
   addDisputeEvidenceFile,
+  bankNameReviewsForStaff,
   collectDisputeForStaff,
   collectDisputesForStaff,
   collectHeldMoney,
@@ -46,6 +49,9 @@ import {
   collectUnclaimed,
   disputeForEvidence,
   holdTransferForReview,
+  recordAudit,
+  refuseBankNameReview,
+  type MailSealing,
   profileIdByHandle,
   removeDisputeEvidenceFile,
   requestSeriousAction,
@@ -60,6 +66,7 @@ import {
 import { CodedHttpException } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
+import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
 import { FreshCode } from './fresh-code.guard.js';
 import { CurrentOps, type OpsContext } from './ops.guard.js';
 import { OpsPermission } from './permission.decorator.js';
@@ -124,6 +131,7 @@ export class OpsCollectController {
     @Inject(SERIOUS_SERVICES) private readonly services: SeriousActionServices,
     @Inject(PAYMENT_PROVIDER_TOKEN) private readonly mock: MockProvider,
     @Inject(BACHS_PROVIDER_TOKEN) private readonly bachs: BachsProvider | null,
+    @Inject(MAIL_SEALING) private readonly sealing: MailSealing,
   ) {}
 
   private async ask(
@@ -251,6 +259,72 @@ export class OpsCollectController {
       now: new Date(),
     });
     if (!held) throw new CodedHttpException(409, 'COLLECT_ACTION_REFUSED');
+    return { data: { done: true } };
+  }
+
+  /**
+   * The bank-name review queue (spec 2026-12-09 §3.3): the bank's account name beside the legal name,
+   * the one place staff see both. Each read is audited by count only, never a name or number.
+   */
+  @Get('bank-names')
+  @RateLimit('ops_read')
+  @OpsPermission('bank_names.review')
+  @Header('Cache-Control', 'no-store')
+  async bankNames(
+    @CurrentOps() ops: OpsContext,
+  ): Promise<ApiDataResponse<OpsCollectBankName[]>> {
+    const data = await bankNameReviewsForStaff(this.database.db, {
+      sealing: this.sealing,
+    });
+    await recordAudit(this.database.db, {
+      staffUserId: ops.userId,
+      action: 'collect_bank_name.viewed',
+      permission: 'bank_names.review',
+      reason: JSON.stringify({ count: data.length }),
+    });
+    return { data };
+  }
+
+  /** Approve a bank whose name only partly matches (spec §3.4): a second person. */
+  @Post('bank-names/:reviewId/approve')
+  @HttpCode(200)
+  @RateLimit('ops_request')
+  @FreshCode()
+  @OpsPermission('bank_names.review')
+  approveBankName(
+    @CurrentOps() ops: OpsContext,
+    @Param('reviewId') reviewId: string,
+    @Body(new ZodValidationPipe(opsReasonSchema)) body: OpsReasonRequest,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<Acted> {
+    return this.ask(
+      ops,
+      'collect_bank_name.approve',
+      { reviewId: this.id(reviewId) },
+      body.reason,
+      response,
+    );
+  }
+
+  /** Refuse it: it only stops money, so one person does it, with a reason and a fresh code. */
+  @Post('bank-names/:reviewId/refuse')
+  @HttpCode(200)
+  @RateLimit('ops_request')
+  @FreshCode()
+  @OpsPermission('bank_names.review')
+  async refuseBankName(
+    @CurrentOps() ops: OpsContext,
+    @Param('reviewId') reviewId: string,
+    @Body(new ZodValidationPipe(opsReasonSchema)) body: OpsReasonRequest,
+  ): Promise<ApiDataResponse<OpsCollectActed>> {
+    const refused = await refuseBankNameReview(this.database.db, {
+      reviewId: this.id(reviewId),
+      staffUserId: ops.userId,
+      reason: body.reason,
+      sealing: this.sealing,
+      now: new Date(),
+    });
+    if (!refused) throw new CodedHttpException(409, 'COLLECT_ACTION_REFUSED');
     return { data: { done: true } };
   }
 

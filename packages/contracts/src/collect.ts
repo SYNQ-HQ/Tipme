@@ -284,6 +284,26 @@ export interface OpsCollectTransfer {
 }
 
 /**
+ * One bank waiting for staff because its account name only partly matches the legal name (spec
+ * 2026-12-09 §3.3). Staff see both names side by side: that is the queue's purpose. `bankAccountName`
+ * is null when the partner could not give one (`unavailable`).
+ */
+export interface OpsCollectBankName {
+  reviewId: string;
+  profileId: string;
+  handle: string;
+  legalName: { first: string; last: string } | null;
+  bankAccountName: string | null;
+  bankName: string;
+  last4: string;
+  source: 'add' | 'backfill';
+  outcome: 'partial' | 'none' | 'unavailable';
+  openedAt: string;
+  /** Whether a `bank_name` withdrawal hold is in force for the page. */
+  withdrawalsHeld: boolean;
+}
+
+/**
  * A page a shared bank account holds (`collect_same_bank`): the page that saved an account another
  * page already used (spec 2026-12-05 §4.5, D10). A direct page's withdrawals are held; a You collect page's transfers wait.
  */

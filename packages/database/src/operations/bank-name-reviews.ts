@@ -1,6 +1,9 @@
 import { hkdfSync } from 'node:crypto';
-import { COLLECT_BANK_NAME_NOTICES } from '@tipme/contracts';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import {
+  COLLECT_BANK_NAME_NOTICES,
+  type OpsCollectBankName,
+} from '@tipme/contracts';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   collectBankNameReviews,
@@ -462,4 +465,67 @@ export function refuseBankNameReview(
       return true;
     }),
   );
+}
+
+/**
+ * The open reviews for staff, oldest first (spec §3.3): the bank's account name beside the typed legal
+ * name, which is why this list exists. The sealed name is opened here and goes nowhere else. A review
+ * whose bank is gone (an account reset) is skipped: nothing is left to decide.
+ */
+export function bankNameReviewsForStaff(
+  db: Database,
+  input: { sealing: MailSealing },
+): Promise<OpsCollectBankName[]> {
+  return guarded(async () => {
+    const rows = await db
+      .select({
+        reviewId: collectBankNameReviews.id,
+        profileId: collectBankNameReviews.profileId,
+        handle: profiles.handle,
+        legalName: profiles.collectLegalName,
+        sealed: collectBankNameReviews.bankNameSealed,
+        bankName: payoutDestinations.bankName,
+        last4: payoutDestinations.accountLast4,
+        source: collectBankNameReviews.source,
+        outcome: collectBankNameReviews.outcome,
+        openedAt: collectBankNameReviews.createdAt,
+        withdrawalsHeld: sql<boolean>`EXISTS (
+          SELECT 1 FROM withdrawal_holds h
+           WHERE h.issue_id = ${collectBankNameReviews.issueId}
+             AND h.reason = 'bank_name' AND h.released_at IS NULL)`,
+      })
+      .from(collectBankNameReviews)
+      .innerJoin(profiles, eq(profiles.id, collectBankNameReviews.profileId))
+      .innerJoin(
+        payoutDestinations,
+        and(
+          eq(payoutDestinations.profileId, collectBankNameReviews.profileId),
+          eq(
+            payoutDestinations.destinationReference,
+            collectBankNameReviews.destinationReference,
+          ),
+          isNull(payoutDestinations.replacedAt),
+        ),
+      )
+      .where(eq(collectBankNameReviews.status, 'open'))
+      .orderBy(
+        asc(collectBankNameReviews.createdAt),
+        asc(collectBankNameReviews.id),
+      );
+    return rows.map((row) => ({
+      reviewId: row.reviewId,
+      profileId: row.profileId,
+      handle: row.handle,
+      legalName: parseLegalName(row.legalName),
+      bankAccountName: row.sealed
+        ? openBankName(input.sealing, row.sealed)
+        : null,
+      bankName: row.bankName,
+      last4: row.last4,
+      source: row.source as 'add' | 'backfill',
+      outcome: row.outcome as 'partial' | 'none' | 'unavailable',
+      openedAt: row.openedAt.toISOString(),
+      withdrawalsHeld: row.withdrawalsHeld,
+    }));
+  });
 }
