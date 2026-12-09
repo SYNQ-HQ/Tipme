@@ -139,6 +139,7 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
   fee_waivers_paused: 'money',
   same_bank_notice: 'account',
   sign_in_code_spike: 'account',
+  collect_bank_name: 'account',
 };
 
 /** Plain words for the inbox. Ids and the public handle only: never names, messages or numbers. */
@@ -280,6 +281,8 @@ function summaryOf(
       return "Fee waivers paused: TipMe's balance is low.";
     case 'sign_in_code_spike':
       return 'More sign-in codes than usual went this hour to email addresses with no TipMe account. Someone may be using sign-in to flood inboxes, which harms our sender reputation. Nothing was blocked: check the mail provider and the API logs.';
+    case 'collect_bank_name':
+      return `${page}'s bank account name didn't clearly match their verified legal name. Their withdrawals wait until staff approve or refuse it from You collect → Bank names.`;
     case 'support_request':
       return `A support request from ${page}. Reveal it to read their words and how to reach them.`;
   }

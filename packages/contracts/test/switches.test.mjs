@@ -19,6 +19,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
   assert.deepEqual([...FEATURE_SWITCHES].sort(), [
     'adult_platform_links',
     'analytics',
+    'bank_name_backfill',
     'business',
     'business_owners',
     'business_pro',
@@ -77,6 +78,17 @@ test('referral switches are not money switches and default off', () => {
     FEATURE_SWITCH_CATALOGUE.referral_device_match.env.name,
     'REFERRAL_DEVICE_MATCH',
   );
+});
+
+// You collect bank-name check (spec 2026-12-09): the backfill only reads what is stored and opens
+// reviews, so it is not a money switch, and it starts off.
+test('bank_name_backfill is a non-money switch that defaults off', () => {
+  const entry = FEATURE_SWITCH_CATALOGUE.bank_name_backfill;
+  assert.equal(entry.label, 'Check existing You collect bank names');
+  assert.equal(entry.money, false);
+  assert.equal(entry.default, false);
+  assert.equal(entry.env.name, 'BANK_NAME_BACKFILL');
+  assert.ok(entry.description.length > 20);
 });
 
 test('defaults are today’s code defaults', () => {

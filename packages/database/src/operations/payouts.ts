@@ -317,7 +317,9 @@ export async function holdWithdrawals(
       | 'unexpected_payout'
       | 'account_takeover'
       // Spec 2026-12-05 §4.5: a direct page that saved a bank account another page already uses.
-      | 'same_bank';
+      | 'same_bank'
+      // Bank-name check (spec 2026-12-09): the bank's account name did not match the legal name.
+      | 'bank_name';
     issueId: string;
   },
 ): Promise<void> {

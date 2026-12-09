@@ -43,6 +43,8 @@ export const FEATURE_SWITCHES = [
   // Referral links (spec 2026-12-08-referral-links-design §9): links, codes and counts; no money.
   'referrals',
   'referral_device_match',
+  // You collect bank-name check (spec 2026-12-09): reviews the bank names already saved.
+  'bank_name_backfill',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -250,6 +252,14 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     money: false,
     default: false,
     env: onOff('REFERRAL_DEVICE_MATCH'),
+  },
+  bank_name_backfill: {
+    label: 'Check existing You collect bank names',
+    description:
+      'TipMe checks the bank account names already saved by You collect recipients against their verified legal names, and sends the ones that do not match to staff for a decision. Off, only bank accounts added from now on are checked.',
+    money: false,
+    default: false,
+    env: onOff('BANK_NAME_BACKFILL'),
   },
 };
 
