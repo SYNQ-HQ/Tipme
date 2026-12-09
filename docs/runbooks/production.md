@@ -64,6 +64,8 @@ The worker posts payment reserve alerts to the same kind of webhook: set `ALERT_
 
   Both environments are unreachable for the few seconds the container takes to restart. The edge's log limit (10 MB, 3 files) lives in `compose.edge.yml`, so it lands with the first edge install or this manual `up -d`; the Caddyfile's log filter (health-check noise) lands with the next ship.
 
+- **Spray's API on the edge** (another project on this server): `SPRAY_API_HOST=api.usespray.com` routes to Spray's container `spray-api:8080`, which joins `edge-production` from Spray's own compose file (`/home/deploy/spray`). The block lives in `deploy/edge/Caddyfile`; a block added only on the server is lost at the next ship, which replaces the server's Caddyfile. Before the first ship that carries it, as `tipme-prod`: add the line to `/srv/tipme-edge/edge.env` and recreate the edge (`docker compose -p tipme-edge -f /srv/tipme-edge/compose.edge.yml up -d`, a few seconds of both environments down). Until then the ship stops at the edge step with `the running edge lacks SPRAY_API_HOST`, before production changes. DNS for the host must point at this server first, or the certificate request backs off for hours. Check: `curl -sI https://api.usespray.com/ | head -1` answers from Spray's app.
+
 - **Never stop the edge for a staging problem.** Production shares it. Staging's deploy and rollback scripts re-attach staging's API to `edge-staging` themselves; fix staging there.
 
 ## 4. Aiven (owner, once)
