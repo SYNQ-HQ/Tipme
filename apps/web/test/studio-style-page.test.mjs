@@ -2982,7 +2982,7 @@ const fontLink = (html) => {
   if (!old) return html;
   const rest = html.replace(old[0], '');
   const at = rest.indexOf('<style>@font-face');
-  return `${rest.slice(0, at)}<link rel="preload" href="${old[1]}" as="font" type="font/woff2" crossorigin="anonymous" itemProp=""/>${rest.slice(at)}`;
+  return `${rest.slice(0, at)}<link rel="preload" href="${old[1]}" as="font" type="font/woff2" crossorigin="anonymous" itemProp="studio-font"/>${rest.slice(at)}`;
 };
 const pinned = (html) => fontLink(crispText(html));
 const PINNED_MARKUP_RAW = JSON.parse(
