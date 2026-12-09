@@ -28,6 +28,12 @@ const phoneDevice = webkit
   ? devices['iPhone 15']
   : { ...devices['Desktop Chrome'], viewport: { width: 360, height: 800 } };
 const metadata = { browser: BROWSER };
+/*
+ * WebKit on GitHub's runners takes up to twice as long as Chromium (the first nightly: a sign-up,
+ * a staff sign-in and a few steps ran past 30 s), so its projects get twice Playwright's 30 s per
+ * test. Chromium keeps the default.
+ */
+const slower = webkit ? { timeout: 60_000 } : {};
 
 const env = (extra: Record<string, string>) => ({
   PATH: process.env.PATH ?? '',
@@ -73,6 +79,7 @@ export default defineConfig({
           fullyParallel: false,
           workers: 1,
           metadata,
+          ...slower,
           use: { ...desktopDevice },
         },
       ]
@@ -81,12 +88,14 @@ export default defineConfig({
           name: 'desktop',
           grepInvert: /@mobile|@alone/,
           metadata,
+          ...slower,
           use: { ...desktopDevice },
         },
         {
           name: 'mobile',
           grep: /@mobile/,
           metadata,
+          ...slower,
           use: { ...phoneDevice },
         },
       ],

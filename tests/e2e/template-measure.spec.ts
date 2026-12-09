@@ -19,7 +19,13 @@ const TOLERANCE = 0.5;
 // screen at 2x turns hinting off. Only a 1x Linux screen set to full hinting sees the wider text;
 // there a label over the cap wraps to two lines and the row grows, nothing is cut off (templates
 // spec §7.3). The flag is ignored off Linux.
-test.use({ launchOptions: { args: ['--font-render-hinting=none'] } });
+// A Chromium switch: WebKit (the nightly run, E2E_BROWSER=webkit) refuses to start with it.
+test.use({
+  launchOptions:
+    process.env.E2E_BROWSER === 'webkit'
+      ? {}
+      : { args: ['--font-render-hinting=none'] },
+});
 
 /** The lab page in a style, with Studio Inter loaded from its own file. */
 async function open(page: Page, style: 'creator' | 'professional') {

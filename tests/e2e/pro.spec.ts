@@ -82,13 +82,7 @@ test('staff make a page Pro, the recipient chooses amounts, and supporters see t
 test('a Free page sees no handle form; Pro changes it with a confirmation, up to the limit, and staff can allow more', async ({
   page,
   browser,
-  browserName,
 }, testInfo) => {
-  // Two people, a staff sign-in and six steps: about 33 s in WebKit, past the 30 s default.
-  test.slow(
-    browserName === 'webkit',
-    'Two sign-ins and six steps take WebKit past 30 s',
-  );
   const { handle } = await signUpRecipient(page, testInfo);
   await page.goto('/dashboard/settings');
   await expect(

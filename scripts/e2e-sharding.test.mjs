@@ -328,6 +328,7 @@ function projectsListed(env = {}) {
   return report.config.projects.map((project) => ({
     name: project.name,
     browser: project.metadata.browser,
+    timeout: project.timeout,
     tests: counts[project.name] ?? 0,
   }));
 }
@@ -338,14 +339,23 @@ test('Chromium unless E2E_BROWSER=webkit, which swaps each project for a WebKit 
   for (const alone of [{}, { E2E_ALONE: '1' }]) {
     const chromium = projectsListed(alone);
     assert.ok(chromium.length > 0);
-    for (const project of chromium) assert.equal(project.browser, 'chromium');
+    for (const project of chromium) {
+      assert.equal(project.browser, 'chromium');
+      // Pull request CI keeps Playwright's 30 s per test.
+      assert.equal(project.timeout, 30_000);
+    }
     assert.deepEqual(
       projectsListed({ ...alone, E2E_BROWSER: 'chromium' }),
       chromium,
     );
     assert.deepEqual(
       projectsListed({ ...alone, E2E_BROWSER: 'webkit' }),
-      chromium.map((project) => ({ ...project, browser: 'webkit' })),
+      // WebKit runs slower on CI's runners: twice the time for every test.
+      chromium.map((project) => ({
+        ...project,
+        browser: 'webkit',
+        timeout: 60_000,
+      })),
     );
   }
   assert.deepEqual(
