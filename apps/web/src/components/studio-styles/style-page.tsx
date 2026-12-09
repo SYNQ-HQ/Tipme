@@ -18,7 +18,6 @@
  * only, and one preload, for the face that sets the name (style-fonts.ts).
  */
 import type { ReactNode } from 'react';
-import { preload } from 'react-dom';
 import {
   isClassicDefault,
   linkKey,
@@ -146,11 +145,7 @@ export function StudioStylePage({
   const { document: doc, images, palette } = studio;
   const style = doc.style;
   const firstName = profile.displayName.split(/\s+/)[0] ?? profile.displayName;
-  preload(styleFontPreload(style, profile.displayName), {
-    as: 'font',
-    type: 'font/woff2',
-    crossOrigin: 'anonymous',
-  });
+  const fontPreload = styleFontPreload(style, profile.displayName);
   const own = modeTokens(
     style,
     palette,
@@ -224,6 +219,20 @@ export function StudioStylePage({
       {...(header ? { 'data-header': header } : {})}
       style={styleTokens(own)}
     >
+      {/* The heading font's preload, in the HTML just ahead of the `@font-face` below. Safari
+          starts an `@font-face` file the moment it lays out text in it, without CORS. `preload()`
+          (CORS, as fonts need) reached the HTML only when React's hint beat the <head> out, else
+          it came with the page's data at hydration, too late: Safari downloaded the file twice
+          and called the preload unused. `itemProp` keeps the element here: without it React
+          also turns it into that hint, and a page could carry two copies. */}
+      <link
+        rel="preload"
+        href={fontPreload}
+        as="font"
+        type="font/woff2"
+        crossOrigin="anonymous"
+        itemProp=""
+      />
       <style>{css}</style>
       <StyleSheet styleId={style} />
       <div className="studio-page">

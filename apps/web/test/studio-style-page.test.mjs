@@ -2970,6 +2970,21 @@ const CRISP_TEXT = [
 ];
 const crispText = (html) =>
   CRISP_TEXT.reduce((out, [was, now]) => out.replaceAll(was, now), html);
+// The heading font's preload became a <link> element inside the page, just ahead of its
+// `@font-face` (Safari downloaded the file twice when the preload came only with React's data,
+// 9 Dec 2026), after these pins were recorded. It is the same preload, with
+// crossorigin="anonymous" (was preload()'s "") and the `itemProp` that keeps React from also
+// hoisting it. That move, and nothing else, is applied to the pins.
+const OLD_FONT_LINK =
+  /<link rel="preload" href="([^"]+)" as="font" crossorigin="" type="font\/woff2"\/>/;
+const fontLink = (html) => {
+  const old = OLD_FONT_LINK.exec(html);
+  if (!old) return html;
+  const rest = html.replace(old[0], '');
+  const at = rest.indexOf('<style>@font-face');
+  return `${rest.slice(0, at)}<link rel="preload" href="${old[1]}" as="font" type="font/woff2" crossorigin="anonymous" itemProp=""/>${rest.slice(at)}`;
+};
+const pinned = (html) => fontLink(crispText(html));
 const PINNED_MARKUP_RAW = JSON.parse(
   readFileSync(
     new URL('./fixtures/studio-markup-before-creator.json', import.meta.url),
@@ -2979,7 +2994,7 @@ const PINNED_MARKUP_RAW = JSON.parse(
 const PINNED_MARKUP = Object.fromEntries(
   Object.entries(PINNED_MARKUP_RAW).map(([style, html]) => [
     style,
-    crispText(html),
+    pinned(html),
   ]),
 );
 
@@ -3027,6 +3042,8 @@ const PINNED_CREATOR = JSON.parse(
     'utf8',
   ),
 ).creator;
+for (const [name, html] of Object.entries(PINNED_CREATOR))
+  PINNED_CREATOR[name] = fontLink(html);
 
 test("Creator's markup is unchanged by Professional", () => {
   const now = {
@@ -3506,7 +3523,7 @@ const PINNED_COVERS = Object.fromEntries(
   ).map(([style, pins]) => [
     style,
     Object.fromEntries(
-      Object.entries(pins).map(([name, html]) => [name, crispText(html)]),
+      Object.entries(pins).map(([name, html]) => [name, pinned(html)]),
     ),
   ]),
 );
