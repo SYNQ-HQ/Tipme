@@ -30,12 +30,20 @@ test('public profile has the cover-led overlapping composition', async ({
 });
 
 test('public profile photo falls back to initials when loading fails', async ({
+  browser,
   page,
 }) => {
-  await page.route('**/_next/image**', (route) => route.abort());
-  await page.reload();
-  await page.getByRole('heading', { level: 1 }).waitFor();
-  await expect(page.locator('.profile-photo')).toHaveText('AO');
+  // A fresh context: WebKit reloads the photo from its memory cache, so a reload never fails it.
+  const context = await browser.newContext();
+  try {
+    const fresh = await context.newPage();
+    await fresh.route('**/_next/image**', (route) => route.abort());
+    await fresh.goto(page.url());
+    await fresh.getByRole('heading', { level: 1 }).waitFor();
+    await expect(fresh.locator('.profile-photo')).toHaveText('AO');
+  } finally {
+    await context.close();
+  }
 });
 
 // The baselines are Chromium's pixels; WebKit draws text differently, so a comparison there says

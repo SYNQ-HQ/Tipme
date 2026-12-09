@@ -378,9 +378,10 @@ test('the nightly WebKit job runs on dev with WebKit, every test once, and keeps
   );
   // Pull request CI installs Chromium, as before.
   assert.doesNotMatch(ci, /browser: webkit/);
-  const total = Number(
-    /shard: \[([\d, ]+)\]/.exec(nightly)?.[1].split(',').length,
-  );
+  // The numbered shards; `alone` runs the @alone stage on its own.
+  const total = (/shard: \[([^\]]+)\]/.exec(nightly)?.[1] ?? '')
+    .split(',')
+    .filter((s) => /^\s*\d+\s*$/.test(s)).length;
   assert.ok(total > 0, 'a numbered shard matrix');
   assert.match(
     nightly,

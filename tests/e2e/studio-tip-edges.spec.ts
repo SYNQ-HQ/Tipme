@@ -200,6 +200,8 @@ async function hoveredEdgePixels(page: Page, selector: string) {
     clip: { x: x - 2, y: top - 4, width: 5, height: 8 },
     animations: 'disabled',
     caret: 'hide',
+    // One pixel per CSS pixel on any device scale (WebKit's desktop is 2x, its phone 3x).
+    scale: 'css',
   });
   const { data, info } = await sharp(shot)
     .ensureAlpha()

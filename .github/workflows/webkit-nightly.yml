@@ -19,7 +19,8 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     # Shards are dealt by Chromium's recorded times (scripts/timings/e2e.json, the same project names);
-    # WebKit runs slower, so six shards of the ten-shard suite take about 20 minutes each, setup about 5.
+    # pull request CI's ten Chromium shards each fit 20 minutes. WebKit runs slower (a whole local run,
+    # 2 workers, took about 95 minutes), so six shards get 45 minutes each; tune after the first runs.
     timeout-minutes: 45
     strategy:
       fail-fast: false

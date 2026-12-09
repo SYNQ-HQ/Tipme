@@ -595,7 +595,12 @@ test('every marker keeps 3:1 against the page on all 11 styles, light and dark',
           ).style.visibility = shown ? 'visible' : 'hidden';
         }, shown);
         return sharp(
-          await page.screenshot({ fullPage: true, animations: 'disabled' }),
+          // One pixel per CSS pixel on any device scale (WebKit's desktop is 2x, its phone 3x).
+          await page.screenshot({
+            fullPage: true,
+            animations: 'disabled',
+            scale: 'css',
+          }),
         )
           .ensureAlpha()
           .raw()
