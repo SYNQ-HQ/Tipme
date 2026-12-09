@@ -30,9 +30,11 @@ export const NO_REFERRAL_FIELD: ReferralFieldState = {
 };
 
 /**
- * The referral code on sign-up's email step. Referrals off: nothing. While the answers load: the same frame, read-only and empty. A code waiting from a link
- * (or this device): read-only. Otherwise optional and editable, checked when they leave it; a code
- * we can't find is said so and sign-up goes on regardless.
+ * The referral code on sign-up's email step. Nothing until the config says referrals are on (so
+ * off never shows or shifts anything). Then, while the remembered code is on its way, the same
+ * frame, read-only and empty. A code waiting from a link (or this device): read-only. Otherwise
+ * optional and editable, checked when they leave it; a code we can't find is said so and sign-up
+ * goes on regardless.
  */
 export function ReferralField({
   id,
@@ -66,13 +68,13 @@ export function ReferralField({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config, asked]);
 
-  // Off (or failed) once the read settled: nothing, and no space. While it is unknown, or the
-  // code is still on its way, the frame is there at its final size.
-  if (ready && !config) return null;
+  // Unknown, off or failed: nothing and no space, so a switched-off site never shifts. Once on,
+  // the frame stays at its final size until the remembered code settles.
+  if (!ready || !config) return null;
   return (
     <ReferralFieldView
       id={id}
-      loading={!config || !state.loaded}
+      loading={!state.loaded}
       locked={state.locked}
       value={state.code}
       error={state.error}
@@ -80,7 +82,7 @@ export function ReferralField({
         onState((now) => ({ ...now, code, error: undefined }))
       }
       onBlur={() => {
-        if (state.locked || !config) return;
+        if (state.locked) return;
         const typed = state.code;
         void checkReferralCode(referralApi, typed).then((result) =>
           onState((now) => settleCheck(now, typed, result)),

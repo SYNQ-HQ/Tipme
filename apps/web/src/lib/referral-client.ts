@@ -55,15 +55,5 @@ export function useReferralConfigState(): {
 
 /** The referral switches; null until known and while referrals are off (no field, no signals). */
 export function useReferralConfig(): ReferralConfig | null {
-  const [value, setValue] = useState<ReferralConfig | null>(null);
-  useEffect(() => {
-    let live = true;
-    void getReferralConfig().then((next) => {
-      if (live) setValue(next);
-    });
-    return () => {
-      live = false;
-    };
-  }, []);
-  return value;
+  return useReferralConfigState().config;
 }

@@ -97,27 +97,12 @@ test('a link opens the home page, and sign-up shows its code locked', async ({
   expect((await signedUpOn(owner.code)).basis).toBe('cookie');
 });
 
-test('the referral field holds its place while the remembered code arrives', async ({
-  browser,
-  page,
-}, testInfo) => {
-  const owner = await referrer(browser, testInfo);
-  await page.goto(`/r/${owner.code.toLowerCase()}`);
-  await page.waitForURL(`${WEB_ORIGIN}/`);
-
-  // The config and the remembered code both answer late, so the field is seen waiting.
-  const late = (ms: number) => async (route: Route) => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
-    await route.continue();
-  };
-  await page.route('**/v1/referrals/config', late(400));
-  await page.route('**/v1/referrals/pending', late(1200));
-  await page.addInitScript(() => {
+/** Sums layout shifts whose sources lie in the sign-up form: from navigation start, or from `countFormShiftFromNow`. */
+async function watchFormShift(page: Page, fromStart: boolean) {
+  await page.addInitScript((startNow: boolean) => {
     const w = window as unknown as { formShift: number; formFrom: number };
     w.formShift = 0;
-    // Load shifts and a font swap are the load-CLS tests' job; this counts what happens inside the
-    // sign-up form after the page and its fonts are ready, while the code arrives.
-    w.formFrom = Infinity;
+    w.formFrom = startNow ? 0 : Infinity;
     new PerformanceObserver((list) => {
       for (const e of list.getEntries() as (PerformanceEntry & {
         value: number;
@@ -136,8 +121,29 @@ test('the referral field holds its place while the remembered code arrives', asy
         )
           w.formShift += e.value;
     }).observe({ type: 'layout-shift', buffered: true });
+  }, fromStart);
+}
+const countFormShiftFromNow = (page: Page) =>
+  page.evaluate(() => {
+    (window as unknown as { formFrom: number }).formFrom = performance.now();
   });
+const formShift = (page: Page) =>
+  page.evaluate(() => (window as unknown as { formShift: number }).formShift);
 
+/** A route that waits until the test lets it through. */
+function hold() {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  return {
+    release,
+    handler: async (route: Route) => {
+      await released;
+      await route.continue();
+    },
+  };
+}
+
+async function reachSignUpEmailStep(page: Page) {
   await page.goto('/sign-up');
   const fork = page.getByRole('radiogroup', {
     name: 'What brings you to TipMe?',
@@ -147,29 +153,75 @@ test('the referral field holds its place while the remembered code arrives', asy
     await fork.getByRole('radio', { name: /^Get tipped/ }).check();
     await page.getByRole('button', { name: 'Continue' }).click();
   }
+  await expect(page.getByLabel('Email address')).toBeVisible();
+}
+
+test('the referral field holds its place while the remembered code arrives', async ({
+  browser,
+  page,
+}, testInfo) => {
+  const owner = await referrer(browser, testInfo);
+  await page.goto(`/r/${owner.code.toLowerCase()}`);
+  await page.waitForURL(`${WEB_ORIGIN}/`);
+
+  // Both answers are held until the test lets them through, so the waiting frame can be read.
+  const config = hold();
+  const pending = hold();
+  await page.route('**/v1/referrals/config', config.handler);
+  await page.route('**/v1/referrals/pending', pending.handler);
+  await watchFormShift(page, false);
+
+  await reachSignUpEmailStep(page);
+  // Nothing of the field until the config says referrals are on: no frame to remove if they are off.
+  await expect(page.getByLabel('Referral code')).toHaveCount(0);
+  config.release();
+
+  // The config is in; the remembered code is not: the frame is there, empty and read-only.
   const field = page.getByLabel('Referral code');
   await expect(field).toBeVisible();
-  // Not yet answered: the frame is there, empty, read-only.
   await expect(field).toHaveValue('');
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    (window as unknown as { formFrom: number }).formFrom = performance.now();
-  });
+  await expect(field).toHaveJSProperty('readOnly', true);
+  await expect(page.getByText('Checking for a referral link…')).toBeVisible();
   const waiting = await field.boundingBox();
 
+  // From here only the code arriving is measured (the frame's own appearance came with the config).
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  await countFormShiftFromNow(page);
+  pending.release();
   await expect(field).toHaveValue(owner.code);
   await expect(page.getByText('From a referral link')).toBeVisible();
-  await expect(field).toHaveJSProperty('readOnly', true);
   const settled = await field.boundingBox();
 
   expect(waiting).not.toBeNull();
   expect(settled).not.toBeNull();
   expect(Math.abs(settled!.y - waiting!.y)).toBeLessThanOrEqual(1);
   expect(Math.abs(settled!.height - waiting!.height)).toBeLessThanOrEqual(1);
-  const shift = await page.evaluate(
-    () => (window as unknown as { formShift: number }).formShift,
+  expect(await formShift(page)).toBe(0);
+});
+
+test('with the feature off the sign-up form never shows or shifts a referral field', async ({
+  page,
+}) => {
+  await page.route('**/v1/referrals/config', (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: 'application/json',
+      headers: {
+        'access-control-allow-origin': WEB_ORIGIN,
+        'access-control-allow-credentials': 'true',
+      },
+      body: JSON.stringify({ error: { code: 'NOT_FOUND' } }),
+    }),
   );
-  expect(shift).toBe(0);
+  await watchFormShift(page, true);
+  const answered = page.waitForResponse('**/v1/referrals/config');
+  await reachSignUpEmailStep(page);
+  await answered;
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.getByLabel('Referral code')).toHaveCount(0);
+  expect(await formShift(page)).toBe(0);
 });
 
 test('a second link before sign-up leaves the first code showing', async ({

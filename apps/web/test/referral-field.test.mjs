@@ -106,15 +106,17 @@ test('ReferralField never returns null while the config loads', () => {
   assert.match(markup, /<label[^>]*>Referral code<\/label>/);
   assert.match(markup, /readOnly=""|readonly=""/i);
   assert.match(markup, /Checking for a referral link…/);
+  assert.match(markup, /aria-busy="true"/);
   assert.doesNotMatch(markup, /From a referral link|Optional/);
-  // The component itself: no early null while the config is unknown, only once it is off.
+  // The component itself: nothing while the config is unknown or off (a switched-off site never
+  // shows or shifts a frame); once on, the frame until the remembered code settles.
   const source = readFileSync(
     new URL('../src/components/account/referral-field.tsx', import.meta.url),
     'utf8',
   );
-  assert.doesNotMatch(source, /if \(!config\) return null/);
-  assert.match(source, /loading=/);
-  assert.match(source, /ready && !config/);
+  assert.match(source, /if \(!ready \|\| !config\) return null/);
+  assert.match(source, /loading=\{!state\.loaded\}/);
+  assert.doesNotMatch(source, /ready && !config/);
 });
 
 // ---- the calls -------------------------------------------------------------------------------

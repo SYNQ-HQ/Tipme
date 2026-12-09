@@ -36,6 +36,7 @@ export function ReferralFieldView({
       }
       value={loading ? '' : value}
       readOnly={locked || loading}
+      aria-busy={loading || undefined}
       autoComplete="off"
       autoCapitalize="characters"
       spellCheck={false}
