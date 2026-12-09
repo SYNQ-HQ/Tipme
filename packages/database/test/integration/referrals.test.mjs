@@ -517,19 +517,23 @@ test('the seventh sign-up in the window is flagged burst too', async (t) => {
  * (and run a first statement) before any calls attachReferral; each then pauses 0.2 s before it
  * commits, so without a per-code lock the transactions overlap and none sees the others' rows.
  */
-async function parallelAttach(db, users, referral) {
+async function parallelAttach(db, users, referral, { stagger = false } = {}) {
   let arrived = 0;
   let release;
   const gate = new Promise((resolve) => {
     release = resolve;
   });
   return Promise.all(
-    users.map((userId) =>
+    users.map((userId, index) =>
       db.transaction(async (tx) => {
         await tx.execute(sql`SELECT 1`);
         arrived += 1;
         if (arrived === users.length) release();
         await gate;
+        // Staggered: transaction i reaches the lock i x 100 ms after the first, with a `now` that
+        // is 1 s EARLIER each time, so lock order and `now` order are opposite.
+        if (stagger)
+          await new Promise((resolve) => setTimeout(resolve, index * 100));
         const result = await attachReferral(tx, {
           userId,
           referral: {
@@ -539,7 +543,7 @@ async function parallelAttach(db, users, referral) {
             browserHash: null,
             ...referral,
           },
-          now: NOW,
+          now: stagger ? new Date(NOW.getTime() - index * 1000) : NOW,
         });
         await tx.execute(sql`SELECT pg_sleep(0.2)`);
         return result;
@@ -559,10 +563,31 @@ test('parallel sign-ups on one code from one browser still raise burst from the 
   });
   assert.deepEqual(results, Array(7).fill('attached'));
   const burst = await rows(
-    `SELECT a.created_at FROM referral_flags f
-     JOIN referral_attributions a ON a.id = f.attribution_id WHERE f.kind = 'burst'`,
+    `SELECT f.id FROM referral_flags f WHERE f.kind = 'burst'`,
   );
   assert.equal(burst.length, 2);
+});
+
+test('parallel sign-ups whose clocks run opposite to lock order still raise burst on the 6th and 7th', async (t) => {
+  const { db, rows, code, ada, newUser } = await fresh(t);
+  await code(ada, 'AAAA222');
+  const users = [];
+  for (let i = 0; i < 7; i += 1) users.push(await newUser());
+  await parallelAttach(
+    db,
+    users,
+    { cookieCode: 'AAAA222', browserHash: 'SAME' },
+    { stagger: true },
+  );
+  const flagged = await rows(
+    `SELECT a.user_id FROM referral_flags f
+     JOIN referral_attributions a ON a.id = f.attribution_id WHERE f.kind = 'burst'`,
+  );
+  // Lock order is the user order, so the 6th and 7th users hold the flags.
+  assert.deepEqual(
+    flagged.map((r) => r.user_id).sort(),
+    [users[5], users[6]].sort(),
+  );
 });
 
 test('two parallel sign-ups on one device mark raise mark_reused on the later one', async (t) => {
