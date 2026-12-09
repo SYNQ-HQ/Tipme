@@ -352,7 +352,9 @@ function Product({ signup }: { signup: boolean }) {
           <ShareDemo
             options={SHARES}
             person={SAMPLE_PERSON}
+            role="Server"
             business={SAMPLE_BUSINESS}
+            noticeDays={SHARE_NOTICE_DAYS}
           />
         </div>
       </section>

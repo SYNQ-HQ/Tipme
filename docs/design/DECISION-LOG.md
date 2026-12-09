@@ -643,3 +643,7 @@ copies left `ops.css` and `dashboard.css`.
   slides to the chosen tab, the panels sit stacked and cross-fade (the section keeps its height, the hidden panels are
   inert), and the cards rise one after another. On today's rows glide to their new places (FLIP). Reduced motion keeps
   a quick fade and no movement.
+- **The share widget, redone** (owner, 10 Dec 2026: the first look was not liked). One card: the person and a status pill
+  (waiting, agreed, no share), a two-part split in the serif whose widths follow the proposal (the business's part keeps
+  a readable minimum, smaller on a phone so 70/30 still reads as 70/30), a native slider with the five options under
+  their stops, and "Chioma accepts" so the rule that nothing changes until the person accepts can be tried.
