@@ -160,8 +160,13 @@ export const STAFF_ACTIVITY_WORDS: Record<string, string> = {
 export const SAME_BANK_CLEAR_POINTER =
   'Clear this from You collect → Transfers. It needs a second person.';
 
+/** Spec 2026-12-09 §3.4: a bank-name issue closes only by a decision on the review. */
+export const BANK_NAME_DECIDE_POINTER =
+  'Approve or refuse this from You collect → Bank names. Approving needs a second person.';
+
 const REFUSALS: Record<string, string> = {
   ISSUE_SAME_BANK_CLEAR: SAME_BANK_CLEAR_POINTER,
+  ISSUE_BANK_NAME_DECIDE: BANK_NAME_DECIDE_POINTER,
   FRESH_CODE_REQUIRED:
     'This needs a fresh authenticator code. Nothing changed.',
   FORBIDDEN: 'Your role doesn’t allow this. Nothing changed.',

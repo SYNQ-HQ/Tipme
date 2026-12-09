@@ -64,7 +64,29 @@ export const COLLECT_TABS: { href: string; label: string; needs: string }[] = [
   { href: '/ops/collect/reserve', label: 'Reserve', needs: 'collect.view' },
   { href: '/ops/collect/unclaimed', label: 'Unclaimed', needs: 'collect.view' },
   { href: '/ops/collect/settings', label: 'Settings', needs: 'fees.manage' },
+  // Bank-name check (spec 2026-12-09 §3.3): the bank's account name beside the legal name.
+  {
+    href: '/ops/collect/bank-names',
+    label: 'Bank names',
+    needs: 'bank_names.review',
+  },
 ];
+
+/** How the bank's account name compared with the legal name (spec 2026-12-09 §3.3). */
+export const BANK_NAME_OUTCOME_WORDS: Record<
+  'partial' | 'none' | 'unavailable',
+  string
+> = {
+  partial: 'Partly matches',
+  none: 'Doesn’t match',
+  unavailable: 'Couldn’t read the bank’s name',
+};
+
+/** Where a bank-name review came from: a bank being added, or the one-off check of saved banks. */
+export const BANK_NAME_SOURCE_WORDS: Record<'add' | 'backfill', string> = {
+  add: 'Found when adding',
+  backfill: 'Found in the one-off check',
+};
 
 /** Whole days, for the held list: "3 days", "1 day", "today". */
 export function daysWords(days: number): string {
