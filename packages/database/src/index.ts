@@ -73,7 +73,7 @@ export * from './operations/mail-delivery.js';
 export * from './operations/mail-failover.js';
 export * from './operations/mail-events.js';
 export * from './operations/email-sign-in.js';
-export { normaliseStaffEmail } from './operations/email-address.js';
+export { mailboxKey, normaliseStaffEmail } from './operations/email-address.js';
 export * from './operations/email-recovery.js';
 export * from './operations/provider-admin.js';
 export * from './operations/mail-analytics.js';

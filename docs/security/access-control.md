@@ -108,7 +108,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/health/payments` | n/a (read) | – | – |
 | GET | `/health/ready` | n/a (read) | – | – |
 | GET | `/health/release` | n/a (read) | – | – |
-| POST | `/v1/auth/code` | yes | `auth_code` | – |
+| POST | `/v1/auth/code` | yes | `auth_sign_in_code` | – |
 | POST | `/v1/auth/email-recovery/confirm` | yes | `auth_verify` | – |
 | POST | `/v1/auth/email-recovery/propose` | yes | `auth_verify` | – |
 | POST | `/v1/auth/email-recovery/start` | yes | `auth_code` | – |

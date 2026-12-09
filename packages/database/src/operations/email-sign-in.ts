@@ -28,6 +28,7 @@ import {
   emailChangedAtFor,
   maskEmail,
   normaliseEmail,
+  mailboxKey,
   normaliseStaffEmail,
 } from './email-address.js';
 import { guarded } from './errors.js';
@@ -73,7 +74,11 @@ async function isLocked(tx: Database | Tx, email: string, now: Date) {
   return Boolean(row?.until && row.until > now);
 }
 
-/** Issues a code and queues its email in one transaction, within the per-address limits. */
+/**
+ * Issues a code and queues its email in one transaction, within the limits: codes per hour count
+ * per inbox (`john+1@gmail.com` and `j.ohn@gmail.com` are one), and the code goes to the address as
+ * typed.
+ */
 export async function issueEmailCode(
   tx: Tx,
   sealing: MailSealing,
@@ -88,12 +93,14 @@ export async function issueEmailCode(
   },
 ): Promise<'sent' | 'rate_limited' | 'locked'> {
   if (await isLocked(tx, input.email, input.now)) return 'locked';
+  const inbox = mailboxKey(input.email);
   const [recent] = await tx
     .select({ n: count() })
     .from(emailCodes)
     .where(
       and(
-        eq(emailCodes.email, input.email),
+        // The exact address as well: rows written before `inbox` existed have none.
+        or(eq(emailCodes.inbox, inbox), eq(emailCodes.email, input.email)),
         // Per purpose: someone's email change can't use up the owner's sign-in codes.
         eq(emailCodes.purpose, input.purpose),
         gte(emailCodes.createdAt, new Date(input.now.getTime() - 3_600_000)),
@@ -107,6 +114,7 @@ export async function issueEmailCode(
   await tx.insert(emailCodes).values({
     id,
     email: input.email,
+    inbox,
     codeHmac: hmacOf(input.secret, input.email, input.purpose, code),
     purpose: input.purpose,
     expiresAt,
@@ -211,9 +219,13 @@ export function requestEmailSignInCode(
     now?: Date;
     codesPerHour?: number;
   },
-): Promise<{ status: 'sent' | 'rate_limited' | 'locked' }> {
+): Promise<{
+  status: 'sent' | 'rate_limited' | 'locked';
+  /** No proven account holds this address (for the API's spike alert; never shown). */
+  unowned: boolean;
+}> {
   const email = normaliseEmail(input.email);
-  if (!email) return Promise.resolve({ status: 'sent' });
+  if (!email) return Promise.resolve({ status: 'sent', unowned: false });
   const now = input.now ?? new Date();
   return guarded(() =>
     db.transaction(async (tx) => {
@@ -231,6 +243,7 @@ export function requestEmailSignInCode(
           now,
           ...(input.codesPerHour ? { codesPerHour: input.codesPerHour } : {}),
         }),
+        unowned: !owner,
       };
     }),
   );

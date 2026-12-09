@@ -198,6 +198,11 @@ export const emailCodes = pgTable(
   {
     id: uuid('id').primaryKey(),
     email: text('email').notNull(),
+    /**
+     * The mailbox behind `email` (normaliseStaffEmail: no +tag, Gmail without dots), so the
+     * hourly limit counts one inbox however its address is written. Null on rows written before.
+     */
+    inbox: text('inbox'),
     codeHmac: text('code_hmac').notNull(),
     purpose: text('purpose').notNull(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
@@ -210,6 +215,7 @@ export const emailCodes = pgTable(
       sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination')`,
     ),
     index('email_codes_email_created').on(table.email, table.createdAt),
+    index('email_codes_inbox_created').on(table.inbox, table.createdAt),
   ],
 );
 

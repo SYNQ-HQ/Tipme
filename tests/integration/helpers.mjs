@@ -75,6 +75,15 @@ export async function startStack({
       WEB_REVALIDATE_SECRET: 'integration-revalidate-secret-32-characters',
       OPS_TOTP_KEY,
       CHANGELOG_SIGNING_SECRET: CHANGELOG_SECRET,
+      // A test that lifts the code-request limit to sign many people in lifts sign-in codes too
+      // (their own setting, at most 1,000), unless it sets them itself.
+      ...(apiEnv.RATE_LIMIT_AUTH_PER_HOUR
+        ? {
+            RATE_LIMIT_SIGN_IN_CODES_PER_HOUR: String(
+              Math.min(1000, Number(apiEnv.RATE_LIMIT_AUTH_PER_HOUR)),
+            ),
+          }
+        : {}),
       ...apiEnv,
     }),
     { logDestination },

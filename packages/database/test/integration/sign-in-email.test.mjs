@@ -67,10 +67,20 @@ test('a code signs in, creating the account with a verified email', async (t) =>
 test('the answer is the same for unknown, known and malformed addresses', async (t) => {
   const { signIn, request, count } = await fresh(t);
   await signIn('known@example.com');
-  assert.deepEqual(await request('known@example.com'), { status: 'sent' });
-  assert.deepEqual(await request('unknown@example.com'), { status: 'sent' });
+  // `unowned` is for the API's spike alert only; the API answers 202 to all three.
+  assert.deepEqual(await request('known@example.com'), {
+    status: 'sent',
+    unowned: false,
+  });
+  assert.deepEqual(await request('unknown@example.com'), {
+    status: 'sent',
+    unowned: true,
+  });
   const before = await count('email_codes');
-  assert.deepEqual(await request('not an address'), { status: 'sent' });
+  assert.deepEqual(await request('not an address'), {
+    status: 'sent',
+    unowned: false,
+  });
   assert.equal(await count('email_codes'), before, 'nothing stored');
 });
 
@@ -80,6 +90,17 @@ test('three codes an hour, then rate limited', async (t) => {
     assert.equal((await request('a@example.com')).status, 'sent');
   assert.equal((await request('a@example.com')).status, 'rate_limited');
   assert.equal((await request('b@example.com')).status, 'sent');
+});
+
+test('three codes an hour per inbox, however the address is written', async (t) => {
+  const { request } = await fresh(t);
+  for (const email of ['a+1@example.com', 'a@example.com', 'a+two@example.com'])
+    assert.equal((await request(email)).status, 'sent', email);
+  assert.equal((await request('a+3@example.com')).status, 'rate_limited');
+  assert.equal((await request('a.b@gmail.com')).status, 'sent');
+  assert.equal((await request('ab@googlemail.com')).status, 'sent');
+  assert.equal((await request('a.b+x@gmail.com')).status, 'sent');
+  assert.equal((await request('AB@gmail.com')).status, 'rate_limited');
 });
 
 test('five wrong codes lock for fifteen minutes', async (t) => {
