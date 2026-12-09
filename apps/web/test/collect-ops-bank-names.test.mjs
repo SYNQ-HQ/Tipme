@@ -229,3 +229,54 @@ test('a refused generic close of a bank-name issue says where to decide it', () 
     'Approve or refuse this from You collect → Bank names. Approving needs a second person.',
   );
 });
+
+// Final review I2: both reason boxes end up in the audit log, on the screen that shows two personal
+// names side by side, so both warn against typing names or numbers.
+test('both reason boxes warn against names and numbers and say the audit log keeps them', () => {
+  const page = source('app/ops/collect/bank-names/page.tsx');
+  const hints = [...page.matchAll(/hint="([^"]*)"/g)].map((m) => m[1]);
+  assert.equal(hints.length, 2);
+  for (const hint of hints) {
+    assert.match(hint, /audit log/);
+    assert.match(hint, /Don’t write names or numbers here/);
+  }
+  assert.doesNotMatch(page, /Kept on the issue/);
+  assert.match(
+    page,
+    /field="What you checked \(don’t type the names or the account number\)"/,
+  );
+  assert.doesNotMatch(page, /What you checked about the two names/);
+});
+
+// Final review M1: approving lifts the bank-name hold only.
+test('the approve words say only the bank-name hold is lifted', () => {
+  const page = source('app/ops/collect/bank-names/page.tsx');
+  assert.match(
+    page,
+    /The bank-name hold on @\$\{row\.handle\} is lifted\. Other holds and our payment partner’s own check still apply\./,
+  );
+  assert.doesNotMatch(page, /withdrawals can start again/);
+  const registered = readFileSync(
+    new URL(
+      '../../../packages/database/src/operations/serious-actions-registered.ts',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  assert.match(
+    registered,
+    /for its bank-name check: its bank-name hold is lifted/,
+  );
+  assert.doesNotMatch(registered, /its withdrawals start again/);
+});
+
+// Final review M9: no legal name on record, so Approve could only fail.
+test('Approve is hidden when there is no legal name on record', () => {
+  const page = source('app/ops/collect/bank-names/page.tsx');
+  assert.match(page, /canApprove=\{row\.legalName !== null\}/);
+  assert.match(
+    page,
+    /\{canApprove && \(\s*<Button[\s\S]*?>\s*Approve\s*<\/Button>/,
+  );
+  assert.match(page, /can only be refused/);
+});

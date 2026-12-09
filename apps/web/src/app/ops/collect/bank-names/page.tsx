@@ -130,7 +130,12 @@ export default function CollectBankNamesPage() {
               {waiting[row.reviewId] ? (
                 <ActionOutcome outcome={waiting[row.reviewId]!} />
               ) : (
-                <Decide row={row} onDecided={decided} onStale={stale} />
+                <Decide
+                  row={row}
+                  canApprove={row.legalName !== null}
+                  onDecided={decided}
+                  onStale={stale}
+                />
               )}
             </li>
           ))}
@@ -146,10 +151,13 @@ export default function CollectBankNamesPage() {
  */
 function Decide({
   row,
+  canApprove,
   onDecided,
   onStale,
 }: {
   row: OpsCollectBankName;
+  /** No legal name on record: an approval could only fail, so only Refuse is offered. */
+  canApprove: boolean;
   onDecided: (
     row: OpsCollectBankName,
     outcome: ActionOutcomeState,
@@ -180,15 +188,15 @@ function Decide({
       <ReasonAction
         startOpen
         open="Approve"
-        field="What you checked about the two names"
-        hint="Recorded in the audit log with your name and the time. Someone else who holds this permission then approves it."
+        field="What you checked (don’t type the names or the account number)"
+        hint="Recorded in the audit log with your name and the time. Don’t write names or numbers here. Someone else who holds this permission then approves it."
         submit="Ask to approve"
         onCancel={() => setAsking(null)}
         onSubmit={(reason) =>
           send(
             'approve',
             reason,
-            `@${row.handle}’s bank account is approved: their withdrawals can start again.`,
+            `The bank-name hold on @${row.handle} is lifted. Other holds and our payment partner’s own check still apply.`,
             'Their withdrawals stay held.',
           )
         }
@@ -200,7 +208,7 @@ function Decide({
         startOpen
         open="Refuse"
         field="Why refuse this bank account?"
-        hint="Kept on the issue with your name and the time. The person isn’t shown it."
+        hint="Recorded in the audit log with your name and the time. Don’t write names or numbers here. The person isn’t shown it."
         submit="Refuse it"
         onCancel={() => setAsking(null)}
         onSubmit={(reason) =>
@@ -214,12 +222,19 @@ function Decide({
     );
   return (
     <div className="ops-actions">
-      <Button variant="secondary" onClick={() => setAsking('approve')}>
-        Approve
-      </Button>
+      {canApprove && (
+        <Button variant="secondary" onClick={() => setAsking('approve')}>
+          Approve
+        </Button>
+      )}
       <Button variant="secondary" onClick={() => setAsking('refuse')}>
         Refuse
       </Button>
+      {!canApprove && (
+        <span className="tm-hint">
+          No legal name is on record, so this review can only be refused.
+        </span>
+      )}
     </div>
   );
 }

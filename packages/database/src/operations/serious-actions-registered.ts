@@ -1492,9 +1492,10 @@ async function bankNameReviewPage(db: Database | Tx, reviewId: string) {
 }
 
 /**
- * Spec 2026-12-09 §3.4, BC-7: approving a bank whose name only partly matches the legal name lets
- * money leave, so a second person decides. Pinned on the review's state and its bank: a re-add (which
- * supersedes it) or another decision after asking makes the approval stale.
+ * Spec 2026-12-09 §3.4, BC-7: approving a bank-name review lifts its hold, which can let money leave
+ * (other holds and the partner's own check still apply), so a second person decides. Pinned on the
+ * review's state and its bank: a re-add (which supersedes it) or another decision after asking makes
+ * the approval stale.
  */
 const collectBankNameApprove = acting<{ reviewId: string }>({
   name: 'collect_bank_name.approve',
@@ -1506,7 +1507,7 @@ const collectBankNameApprove = acting<{ reviewId: string }>({
   target: ({ reviewId }) => reviewId,
   current: (tx, { reviewId }) => bankNameReviewStamp(tx, reviewId),
   describe: async (tx, { reviewId }) =>
-    `Approve the bank account on @${await handleOf(tx, await bankNameReviewPage(tx, reviewId))} although its name only partly matches the legal name: its withdrawals start again`,
+    `Approve the bank account on @${await handleOf(tx, await bankNameReviewPage(tx, reviewId))} for its bank-name check: its bank-name hold is lifted`,
   act: (tx, { reviewId }, context) =>
     approveBankNameReview(tx, {
       reviewId,

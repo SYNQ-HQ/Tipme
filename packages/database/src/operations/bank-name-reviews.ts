@@ -461,7 +461,8 @@ export function refuseBankNameReview(
           dedupeKey: `collect_bank_refused.${review.id}`,
           now: input.now,
         });
-      // Ids only: never a name, a number or the staff member's words (those are on the issue).
+      // Ids only: never a name, a number or the staff member's words. Those go to the audit log as the
+      // `issue.resolved` row's reason (markResolved), which is why the screen warns against names there.
       await recordAudit(tx, {
         staffUserId: input.staffUserId,
         action: 'collect_bank_name.refused',
