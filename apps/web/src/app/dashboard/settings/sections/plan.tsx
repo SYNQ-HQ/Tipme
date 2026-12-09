@@ -10,6 +10,8 @@ import type {
 import { ActionLink, Button, Card, ProBadge, Skeleton, Slip } from '@tipme/ui';
 import { useRecipient } from '@/components/account/recipient-context';
 import { usePlanFees } from '@/lib/use-plan-fees';
+import { planFeeLine } from '@/lib/plan-fee-line';
+import { offersProPurchase } from '@/lib/pro-offer';
 import { dateOf } from '@/lib/lagos-time';
 import {
   ASK_FOR_PRO,
@@ -267,7 +269,7 @@ function useBalanceFacts(enabled: boolean): {
 
 /** What Pro includes, the current plan, and paying for a month when buying is open. */
 export function ProPlan() {
-  const { freePercent, proPercent } = usePlanFees();
+  const planFeeRead = usePlanFees();
   const { profile, setProfile } = useRecipient();
   const [pro, setPro] = useState<MyPro | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -303,9 +305,10 @@ export function ProPlan() {
   }, [load]);
 
   const onPro = (pro?.plan ?? profile.plan) === 'pro';
+  const feeLine = planFeeLine(planFeeRead, onPro);
   const price = pro?.price ?? null;
   const grace = inGrace(pro?.current ?? null);
-  const canBuy = Boolean(pro?.billingOn && price) && !pro?.next;
+  const canBuy = offersProPurchase(pro);
   const following = followed?.kind === 'confirming';
   const open = !followed && pro?.openPurchase ? pro.openPurchase : null;
   const paidMonth = pro?.source === 'paid' || Boolean(pro?.current);
@@ -402,11 +405,12 @@ export function ProPlan() {
               : 'Your page is on TipMe Pro.'}
       </p>
       {/* The plan sets TipMe's share of each new tip, at the rates staff set (owner, 18 Nov 2026). */}
-      <p className="settings-plan__status">
-        {onPro
-          ? `TipMe keeps ${proPercent}% of each tip while you’re on Pro, instead of ${freePercent}% on Free. Payment processing is included.`
-          : `TipMe keeps ${freePercent}% of each tip on Free, payment processing included. On Pro it keeps ${proPercent}%.`}
-      </p>
+      {/* Never a guess (UI-01): until the fees are read the line keeps its place as a quiet bar. */}
+      {feeLine ? (
+        <p className="settings-plan__status">{feeLine}</p>
+      ) : (
+        <p className="settings-plan__status fee-line-wait" aria-hidden="true" />
+      )}
       {pro?.next && (
         <p className="settings-plan__status">
           Next month is paid: Pro until {dateOf(pro.next.endsAt)}.

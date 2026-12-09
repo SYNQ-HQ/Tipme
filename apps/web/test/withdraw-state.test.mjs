@@ -396,14 +396,12 @@ test('the lamp line follows the state, and ready says what can go now', () => {
   });
 });
 
-test('no bank is a stamped slip; a pause is a standing warning; the rest stay on the instrument', () => {
+test('no bank is a slip; a pause is a standing warning; the rest stay on the instrument', () => {
   const bank = of({ state: 'no_destination', inReview: false });
   assert.equal(bank.place, 'slip');
-  assert.equal(bank.stamp, 'Needs\na bank');
-  assert.deepEqual(withdrawLamp(bank, 0n), {
-    tone: 'off',
-    text: 'Add a bank to withdraw',
-  });
+  // UI-25: the slip's heading and its button say it once; no stamp, and no lamp line on the card.
+  assert.equal(bank.stamp, undefined);
+  assert.equal(withdrawLamp(bank, 0n), null);
   for (const reason of ['switched_off', 'held']) {
     const paused = of({ state: 'paused', reason, inReview: false });
     assert.equal(paused.place, 'warning');
@@ -453,7 +451,7 @@ test('a lamp line never carries a money reassurance', () => {
   for (const view of allStates())
     for (const withdrawable of [0n, 540000n])
       assert.doesNotMatch(
-        withdrawLamp(view, withdrawable).text,
+        withdrawLamp(view, withdrawable)?.text ?? '',
         /safe|protected|guarantee/i,
       );
 });

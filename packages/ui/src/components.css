@@ -207,7 +207,8 @@
     linear-gradient(135deg, var(--surface-signature), var(--brand-ink));
   box-shadow: var(--shadow-raised-signature);
   color: var(--surface-base);
-  font: 800 0.75rem / 1 var(--font-interface);
+  /* The 13 px floor (owner, 8 Dec 2026; UI-15). */
+  font: 800 var(--text-xs) / 1 var(--font-interface);
   letter-spacing: 0.01em;
   vertical-align: middle;
   white-space: nowrap;
@@ -1062,7 +1063,8 @@ textarea.tm-input {
   padding: 4px 8px;
   border: 1.5px solid currentColor;
   border-radius: 6px;
-  font-size: 11px;
+  /* Its word is the state, read aloud: the 13 px floor (UI-15). */
+  font-size: var(--text-xs);
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: 0.02em;

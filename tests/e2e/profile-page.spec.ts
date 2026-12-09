@@ -731,7 +731,7 @@ test('the Tip bar never covers a focused field, an error or the Report link @mob
   await page.getByLabel(/^Other amount/).fill('5');
   await page.getByLabel(/^Other amount/).blur();
   await tipButton(page).click();
-  const error = page.getByText(/Enter an amount of NGN 2,000 or more/);
+  const error = page.getByText(/Enter ₦2,000 or more/);
   await expect(error).toBeVisible();
   await expect
     .poll(() => clearOfBar(page, '.appreciation-card .tm-field-error'))

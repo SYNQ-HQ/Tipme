@@ -54,7 +54,7 @@ test('a recipient is reminded, adds a recovery email and the reminder disappears
   await page.goto('/dashboard');
   await expect(
     page
-      .getByRole('region', { name: 'Needs your attention' })
+      .getByRole('region', { name: 'Reminders' })
       .getByText('Add a recovery email'),
   ).toHaveCount(0);
   await page.getByRole('button', { name: /Notifications/ }).click();

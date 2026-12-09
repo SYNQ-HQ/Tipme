@@ -251,17 +251,13 @@ test('a typed amount: minimum rule, wording, focus, and the Tip label follow it 
   await field.blur(); // The bar steps aside while the field has focus.
   await tipButton(page).click();
   await expect(
-    page.getByText(
-      /^Enter an amount of NGN 10,000 or more, like 10,000 or 2,500\.50\.$/,
-    ),
+    page.getByText(/^Enter ₦10,000 or more, like ₦20,000\.$/),
   ).toBeVisible();
   await expect(field).toBeFocused();
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   // The red is in the field's edge (the tip card's own input rules keep it); the line is black.
   expect(await hasRedEdge(field)).toBe(true);
-  expect(await errorColour(page.getByText(/^Enter an amount of NGN/))).toBe(
-    PLAIN_TEXT,
-  );
+  expect(await errorColour(page.getByText(/^Enter ₦/))).toBe(PLAIN_TEXT);
   await field.fill('12500');
   await expect(page.getByText(/Enter an amount/)).toHaveCount(0);
   await field.blur();
@@ -976,7 +972,7 @@ test('below the minimum: a red edge and the reason beside the number, one plain 
     'below 2,000',
   );
   await expect(page.locator('.appreciation-card .tm-field-error')).toHaveText(
-    /^Enter an amount of NGN 2,000 or more/,
+    /^Enter ₦2,000 or more/,
   );
   expect(await hasRedEdge(field)).toBe(true);
   await expect(suggested).toHaveAttribute('data-suggested', 'true');
@@ -1170,8 +1166,7 @@ test('a fault on our side says so, and that nothing was paid', async ({
 });
 
 // Public-boards PR 9, Task 9.1 (plan Q1 default): the minimum, said as a quiet hint after a pause.
-const MINIMUM_HINT =
-  'Enter an amount of NGN 10,000 or more, like 10,000 or 2,500.50.';
+const MINIMUM_HINT = 'Enter ₦10,000 or more, like ₦20,000.';
 
 test('typing an amount under the minimum shows the rule as a hint after a pause, not as an error', async ({
   page,

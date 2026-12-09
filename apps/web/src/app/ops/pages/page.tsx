@@ -394,7 +394,7 @@ function UsernameCard({ handle }: { handle: string }) {
 }
 
 export default function OpsPagesPage() {
-  const { freePercent, proPercent } = usePlanFees();
+  const planFeeRead = usePlanFees();
   const id = useId();
   const copy = paymentModeCopy(usePaymentMode());
   const access = useOpsAccess();
@@ -489,8 +489,13 @@ export default function OpsPagesPage() {
       <p className="tm-hint">
         Pro lets a recipient choose their own tip amounts and minimum (never
         below <span className="money">{MINIMUM_TIP_TEXT}</span>) and change
-        their username. TipMe keeps {proPercent}% of each tip on Pro and{' '}
-        {freePercent}% on Free, payment processing included (set in Fees).{' '}
+        their username.{' '}
+        {/* Only the fees actually read (UI-01); staff see where they're set either way. */}
+        {planFeeRead.state === 'read'
+          ? `TipMe keeps ${planFeeRead.fees.proPercent}% of each tip on Pro and ${planFeeRead.fees.freePercent}% on Free, payment processing included (set in Fees).`
+          : planFeeRead.state === 'failed'
+            ? 'The fees per plan couldn’t be read; they’re set in Fees.'
+            : 'TipMe’s fee per plan is set in Fees.'}{' '}
         {WITHDRAWAL_FEE_COPY} {copy.opsBilling}
       </p>
       <form className="settings-form" onSubmit={(e) => void find(e)}>

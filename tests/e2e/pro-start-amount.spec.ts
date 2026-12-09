@@ -88,6 +88,21 @@ test('a Pro page picks ₦10,000 to start on, and its page opens on ₦10,000', 
   await expect(preview.locator('.settings-preview__go')).toHaveText(
     'Tip ₦10,000',
   );
+  // UI-14: the text has its space, but a flex row drew none ("Tip₦10,000"); measure what is drawn.
+  const drawnGap = await preview
+    .locator('.settings-preview__go')
+    .evaluate((element) => {
+      const word = [...element.childNodes].find(
+        (node) => node.nodeType === 3 && node.textContent?.trim() === 'Tip',
+      )!;
+      const range = document.createRange();
+      range.selectNodeContents(word);
+      return (
+        element.querySelector('*')!.getBoundingClientRect().left -
+        range.getBoundingClientRect().right
+      );
+    });
+  expect(drawnGap).toBeGreaterThanOrEqual(3);
   await page.reload();
   await expect(
     startsOn(page).getByRole('radio', { name: '₦10,000', exact: true }),

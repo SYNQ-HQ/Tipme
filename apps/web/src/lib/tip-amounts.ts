@@ -103,7 +103,21 @@ export function amountOptions(amounts: TipAmounts | undefined) {
      * Null with no presets.
      */
     defaultMinor: chosen ?? closestToDefault(presetsMinor.map(Number)),
-    rangeText: `NGN ${naira(min)} or more`,
+    /** The page's range for the typed amount's label, in ₦ like the keys (UI-03). */
+    rangeText: `₦${naira(min)} or more`,
+    /**
+     * The typed-amount hint (UI-02): the minimum in ₦, and as an example the smallest key above it,
+     * so the example is always one this page accepts. No example when no key is above the minimum.
+     */
+    minimumRule: (() => {
+      const above = presetsMinor
+        .map(Number)
+        .filter((minor) => minor > min)
+        .sort((a, b) => a - b)[0];
+      return above === undefined
+        ? `Enter ₦${naira(min)} or more.`
+        : `Enter ₦${naira(min)} or more, like ₦${naira(above)}.`;
+    })(),
     /** An example for the typed amount: never below what this page accepts. */
     example: naira(min),
     /** The minimum on its own, for the flag in the field ("below 2,000"). */

@@ -51,9 +51,10 @@ export default function Home() {
       <Container>
         <section className="home-hero" aria-labelledby="hero-title">
           <div className="home-hero__copy">
-            {/* The owner's wording and capitals (DECISION-LOG, 3 Nov 2026). */}
+            {/* The owner's wording (DECISION-LOG, 3 Nov 2026), in sentence case like every other
+                heading: the owner's call, 9 Dec 2026 (UI-21). */}
             <h1 id="hero-title" className="home-title">
-              Let People Celebrate You for the things you do.
+              Let people celebrate you for the things you do.
             </h1>
             <p className="home-lede">
               Your personalized link and QR code to receive global payments

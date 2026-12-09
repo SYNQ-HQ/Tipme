@@ -76,7 +76,7 @@ test('home names global payments, as the owner decided', async ({ page }) => {
     'global payments (USD, EUR, GBP, NGN, Stablecoins)',
   );
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'Let People Celebrate You for the things you do.',
+    'Let people celebrate you for the things you do.',
   );
 });
 

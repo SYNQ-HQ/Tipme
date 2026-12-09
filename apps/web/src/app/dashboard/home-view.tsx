@@ -33,12 +33,13 @@ import { change } from '@/lib/money';
 import { recipientReturned, track } from '@/lib/analytics';
 import { usePaymentMode } from '@/components/payment-mode-context';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
-import { isPaymentAttention } from '@/lib/owner-attention';
+import { homeReminders, isPaymentAttention } from '@/lib/owner-attention';
 import { withdrawableNow } from '@/lib/withdraw-state';
 import { tipsCoveredLine } from '@/lib/fee-waiver-recipient';
 import { Money } from '@/components/money';
 import { homeSetup, resetSetupSteps } from '@/lib/reset-setup';
 import { naira } from '@/lib/money';
+import { weekTeaserLabel } from '@/lib/iso-week';
 import { useReferralConfig } from '@/lib/referral-client';
 
 function Tile({
@@ -98,6 +99,12 @@ export default function DashboardHome() {
   const { arriving, highlighted } = useArrivals(activity);
   const balanceRose = useBalanceRose(summary);
   const latestWeek = week.data?.[0] ?? null;
+  // By its dates, and gone once it is more than a week old (UI-12). The time is read once, when
+  // Home opens: a week card doesn't need to expire while it is on screen.
+  const [openedAt] = useState(() => Date.now());
+  const weekLabel = latestWeek
+    ? weekTeaserLabel(latestWeek.week, openedAt)
+    : null;
   // You collect (plan Task 14, spec §2.1): null for everyone not on it, so nothing below changes.
   const { collect, known: collectKnown } = useCollectStatus();
   const [shared, setShared] = useState('');
@@ -265,6 +272,32 @@ export default function DashboardHome() {
       </li>
     );
   const setup = homeSetup({ afterReset: profile.afterReset, firstDay });
+  // UI-08: a reminder that stops nothing (the recovery email) comes after the balance or the setup
+  // steps, never before them; the shell leaves it to Home.
+  const reminders = homeReminders(attention);
+  const reminderSlips = reminders.length > 0 && (
+    <section
+      className="owner-attention owner-attention--home"
+      aria-label="Reminders"
+    >
+      {reminders.map((item) => (
+        <Slip key={item.id} tone="neutral" title={item.title}>
+          {item.body}
+          {item.action && (
+            <>
+              {' '}
+              <Link
+                className="tm-button tm-button--primary owner-attention__action"
+                href={item.action.href}
+              >
+                {item.action.label}
+              </Link>
+            </>
+          )}
+        </Slip>
+      ))}
+    </section>
+  );
   const BalanceHeading = setup === 'reset' ? 'h2' : 'h1';
 
   const shareStatus = (
@@ -424,6 +457,7 @@ export default function DashboardHome() {
                 )}
               </p>
             )}
+            {reminderSlips}
             <section
               aria-labelledby="performance-title"
               className="performance"
@@ -466,6 +500,7 @@ export default function DashboardHome() {
             </section>
           </>
         )}
+        {setup !== 'none' && reminderSlips}
       </div>
       <aside className="dashboard-home__side" aria-label="Your page">
         <PageCard profile={profile} />
@@ -478,12 +513,12 @@ export default function DashboardHome() {
             {shareStatus}
           </div>
         )}
-        {latestWeek && (
+        {latestWeek && weekLabel && (
           <Link
             className="week-teaser"
             href={`/dashboard/reports/${latestWeek.week}`}
           >
-            <strong>Your week · {latestWeek.week}</strong>
+            <strong>{weekLabel}</strong>
             <span className="week-teaser__figure money">
               {naira(latestWeek.data.totalNetMinor)}
             </span>

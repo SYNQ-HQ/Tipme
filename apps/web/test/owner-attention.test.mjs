@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   attentionHere,
+  homeReminders,
   isPaymentAttention,
   ownerAttention,
   requirementWords,
@@ -198,16 +199,17 @@ test('the recovery reminder shows on Home and Settings only; the rest show every
     payments: null,
     needsRecoveryEmail: true,
   });
-  for (const path of [
-    '/dashboard',
-    '/dashboard/settings',
-    '/dashboard/settings/page',
-  ])
+  for (const path of ['/dashboard/settings', '/dashboard/settings/page'])
     assert.deepEqual(ids(attentionHere(items, path)), [
       'page_offline',
       'add_recovery_email',
     ]);
+  // UI-08: on Home the reminder sits under the balance (Home draws it), not above the greeting.
+  assert.deepEqual(ids(attentionHere(items, '/dashboard')), ['page_offline']);
+  assert.deepEqual(ids(homeReminders(items)), ['add_recovery_email']);
+  assert.deepEqual(homeReminders(null), []);
   for (const path of [
+    '/dashboard',
     '/dashboard/withdraw',
     '/dashboard/tips',
     '/dashboard/tips/t1',

@@ -2783,6 +2783,11 @@
   margin-bottom: var(--space-6);
 }
 
+/* On Home, under the balance: the column's own gap spaces it (UI-08). */
+.owner-attention--home {
+  margin-bottom: 0;
+}
+
 .owner-attention__action {
   display: flex;
   width: fit-content;
@@ -3606,6 +3611,12 @@
   padding-left: 1.25rem;
   display: grid;
   gap: var(--space-1);
+}
+
+/* A link that leads a line gets a 24 px target (WCAG 2.5.8) without moving the text: padding on an
+   inline link grows what can be pressed, not the line (UI-16). */
+.settings-list li > a:first-child {
+  padding-block: 0.1875rem;
 }
 
 .qr-locked {
@@ -7239,6 +7250,8 @@ body > .coming-soon-page {
   display: flex;
   align-items: center;
   justify-content: center;
+  /* A flex row drops the space after "Tip"; the gap puts it back (UI-14). */
+  gap: 0.25em;
   min-height: 48px;
   border-radius: var(--radius-control);
   background: var(--text-primary);

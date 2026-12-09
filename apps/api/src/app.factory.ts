@@ -34,6 +34,9 @@ const CROSS_ORIGIN_PATHS = [
   '/v1/b/',
   // Paid Pro's public price, read by the /pro page in the browser (ADR-0015): never credentialed.
   '/v1/pro/',
+  // The public Free and Pro fee percents, read in the browser by Settings → Plan and the ops Pages
+  // tab (UI-01). Public numbers, GET only, never credentialed.
+  '/v1/plan-fees',
   // A verified business's public logo, drawn on a printed sign's canvas: the browser loads it with
   // CORS so the canvas can still be downloaded. Public bytes, GET only, never credentialed.
   '/v1/business-logos/',

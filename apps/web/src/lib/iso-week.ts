@@ -40,3 +40,14 @@ export function isoWeekRange(
     label: `${text(first)} to ${text(sunday)}`,
   };
 }
+
+/**
+ * Home's week card (UI-12): the latest report's week by its dates ("Your week, 26 Oct to 1 Nov"),
+ * never its ISO code. Null once a whole week has passed since it ended, so the card goes rather than
+ * show old news; null too for text that isn't an ISO week.
+ */
+export function weekTeaserLabel(week: string, now: number): string | null {
+  const range = isoWeekRange(week);
+  if (!range || now >= range.end + 7 * DAY) return null;
+  return `Your week, ${range.label}`;
+}

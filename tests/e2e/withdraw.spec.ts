@@ -170,7 +170,9 @@ test('the withdraw page says every state the provider can put it in', async ({
   const slip = page.locator('.tm-slip');
   await expect(slip).toContainText('Add your bank account');
   await expect(slip).toHaveAttribute('role', 'status');
-  await expect(meter(page)).toContainText('Add a bank to withdraw');
+  // UI-25: said once, by the slip: no stamp, no line on the balance card.
+  await expect(slip.locator('.tm-slip__stamp')).toHaveCount(0);
+  await expect(page.getByText(/add a bank/i)).toHaveCount(0);
   await expect(
     slip.getByRole('link', { name: 'Go to Get paid' }),
   ).toHaveAttribute('href', '/dashboard/settings#get-paid');

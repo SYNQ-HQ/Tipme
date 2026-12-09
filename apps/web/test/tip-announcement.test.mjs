@@ -9,7 +9,7 @@ const tip = (id, from = 'Chidi') => ({
   momentId: null,
   reportId: null,
   title: 'You got a tip',
-  body: `NGN 1,800.00 from ${from}`,
+  body: `₦1,800 from ${from}`,
   read: false,
   createdAt: '2026-11-05T12:00:00Z',
 });
@@ -25,7 +25,7 @@ const shown = { hideDetails: false };
 
 test('a new tip announces title and body', () => {
   const { text, state } = announce(START, [tip('a')], 1000, shown);
-  assert.equal(text, 'You got a tip · NGN 1,800.00 from Chidi');
+  assert.equal(text, 'You got a tip · ₦1,800 from Chidi');
   assert.deepEqual(state, { lastAt: 1000, heldCount: 0 });
 });
 
@@ -79,7 +79,7 @@ test('a notification body is used, never a tip note', () => {
     message: 'secret',
   };
   const { text } = announce(START, [withNote], 0, shown);
-  assert.equal(text, 'You got a tip · NGN 1,800.00 from Chidi');
+  assert.equal(text, 'You got a tip · ₦1,800 from Chidi');
   assert.ok(!text.includes('music') && !text.includes('secret'));
 });
 

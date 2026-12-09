@@ -161,8 +161,9 @@ export default function TipsPage() {
               {totals.data.paidTipCount === 1 ? 'tip' : 'tips'} so far
             </p>
           )}
+          {/* The same button as on Earnings (UI-20). */}
           <Button
-            variant="quiet"
+            variant="secondary"
             onClick={async () => {
               setDownload('Preparing your file…');
               const day = new Date().toISOString().slice(0, 10);
