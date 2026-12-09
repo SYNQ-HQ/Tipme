@@ -7,9 +7,20 @@ const NOT_HIDDEN = `:not([style*='display: none'],[style*='display:none'],[style
 
 async function watch(page: Page) {
   await page.evaluate(() => {
-    const w = window as unknown as { __log: string[] };
+    const w = window as unknown as { __log: string[]; __first?: boolean };
     w.__log = [];
     const t0 = performance.now();
+    const hidden = `:not([style*='display: none'],[style*='display:none'],[style*='display: none'] *,[style*='display:none'] *)`;
+    const snap = () =>
+      `profileShown=${document.body.matches(`:has(.profile-page${hidden})`)} studioShown=${document.body.matches(`:has(.studio[data-style]${hidden})`)} url=${location.pathname} kids=${[
+        ...document.body.children,
+      ]
+        .filter((e) => /MAIN|DIV/.test(e.tagName))
+        .map(
+          (e) =>
+            `${e.tagName}.${e.className.toString().slice(0, 14)}[${e.getAttribute('style') ?? ''}](${e.querySelectorAll('main,.studio').length})`,
+        )
+        .join(',')}`;
     const name = (e: Element) =>
       `${e.tagName}.${(e.className?.toString() ?? '').slice(0, 24)}`;
     new MutationObserver((ms) => {
@@ -36,6 +47,37 @@ async function watch(page: Page) {
             )
               w.__log.push(`${at} remove ${name(n)} from ${name(target)}`);
         }
+      }
+      if (
+        !w.__first &&
+        ms.some((m) =>
+          [...m.addedNodes].some(
+            (n) => n instanceof HTMLElement && n.tagName === 'MAIN',
+          ),
+        )
+      ) {
+        w.__first = true;
+        const h = document.querySelector('.site-header')!;
+        w.__log.push(
+          `AT COMMIT logo=${getComputedStyle(h.querySelector('.brand__mark')!).height} bg=${getComputedStyle(h).backgroundColor} ${snap()} anims=${document
+            .getAnimations()
+            .map(
+              (a) =>
+                `${(a as CSSTransition).transitionProperty ?? (a as CSSAnimation).animationName ?? a.constructor.name}@${((a.effect as KeyframeEffect | null)?.target as Element | null)?.className?.toString().slice(0, 20)}${(a.effect as KeyframeEffect | null)?.pseudoElement ?? ''}`,
+            )
+            .join(
+              ',',
+            )} vt=${'activeViewTransition' in document ? String((document as unknown as { activeViewTransition: unknown }).activeViewTransition) : 'n/a'} markTransition=${getComputedStyle(h.querySelector('.brand__mark')!).transition}`,
+        );
+        let n = 0;
+        let last = '';
+        const tick = () => {
+          const v = `logo=${getComputedStyle(h.querySelector('.brand__mark')!).height} bg=${getComputedStyle(h).backgroundColor}`;
+          if (v !== last) w.__log.push(`FRAME ${n} (rAF) ${v} ${snap()}`);
+          last = v;
+          if (++n < 40) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
       }
     }).observe(document.documentElement, {
       subtree: true,
@@ -161,3 +203,51 @@ test('probe: lab → / by the logo', async ({ page }) => {
   ).toBeVisible();
   await state(page, 'lab → /');
 });
+
+const SYN_CSS = `<style>
+.brand__mark{display:block;width:10px;height:40px}
+.nav-shell{width:900px}
+body:has(.profile-page${NOT_HIDDEN}) .brand__mark{height:30px}
+body:has(.profile-page${NOT_HIDDEN}) .nav-shell{width:800px}
+</style>`;
+const SYN_BODY = `<div></div><a class="skip-link" href="#m">skip</a><header class="site-header"><div class="nav-shell"><a class="brand" href="/"><span class="wordmark brand__mark"></span></a><nav class="site-nav"><a href="/x">x</a></nav></div></header>`;
+
+for (const [name, leave] of [
+  ['profile → marketing (setProperty)', 'prop'],
+  ['profile → marketing (setAttribute)', 'attr'],
+  ['marketing → profile (setProperty)', 'propIn'],
+] as const)
+  test(`probe synthetic: ${name}`, async ({ page }) => {
+    const first =
+      leave === 'propIn'
+        ? '<main class="home-page marketing-page">home</main>'
+        : '<main class="profile-page">ada</main>';
+    await page.setContent(
+      `<!doctype html><html><head>${SYN_CSS}</head><body>${SYN_BODY}${first}<footer class="site-footer">f</footer></body></html>`,
+    );
+    const out = await page.evaluate(async (leave) => {
+      const read = () => {
+        const m = document.querySelector('.brand__mark')!;
+        return `logo=${getComputedStyle(m).height} shell=${getComputedStyle(document.querySelector('.nav-shell')!).width}`;
+      };
+      const log = [`before ${read()}`];
+      const old = document.querySelector('main')!;
+      const next = document.createElement('main');
+      next.className =
+        leave === 'propIn' ? 'profile-page' : 'pro-sell marketing-page';
+      next.textContent = 'next';
+      old.before(next);
+      if (leave === 'attr')
+        old.setAttribute('style', 'display: none !important;');
+      else old.style.setProperty('display', 'none', 'important');
+      log.push(`same task ${read()}`);
+      await new Promise((r) => requestAnimationFrame(r));
+      log.push(`rAF ${read()}`);
+      await new Promise((r) =>
+        requestAnimationFrame(() => requestAnimationFrame(r)),
+      );
+      log.push(`2 rAF ${read()}`);
+      return log.join(' | ');
+    }, leave);
+    console.log(`SYNTH ${name}: ${out}`);
+  });
