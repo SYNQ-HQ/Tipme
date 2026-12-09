@@ -216,7 +216,7 @@ test('an IPv6 /48 gets 10 times the address limit across all its /64s; IPv4 is u
 test('a spike of codes to addresses with no account opens one staff issue an hour, and blocks nothing', async () => {
   const stack = await readyStack({
     TRUST_PROXY_HOPS: '1',
-    SIGN_IN_CODE_SPIKE_PER_HOUR: '3',
+    RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR: '3',
   });
   try {
     const spikes = async () =>

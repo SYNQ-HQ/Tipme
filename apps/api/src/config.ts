@@ -155,7 +155,7 @@ export const apiConfigSchema = z
       .default(60),
     // Sign-in codes sent in an hour, across TipMe, to addresses with no account: past this one
     // staff issue opens for the hour (an alert only; nothing is blocked).
-    SIGN_IN_CODE_SPIKE_PER_HOUR: z.coerce
+    RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR: z.coerce
       .number()
       .int()
       .min(1)

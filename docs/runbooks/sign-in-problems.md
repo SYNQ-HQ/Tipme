@@ -15,7 +15,7 @@
     - three times `RATE_LIMIT_AUTH_PER_HOUR` verifications (30);
   - 3 codes per inbox per hour: `john+1@gmail.com` and `j.ohn@gmail.com` are one inbox, and the code goes to the
     address as typed (the answer still says "sent"); 5 wrong codes lock the email for 15 minutes;
-  - past `SIGN_IN_CODE_SPIKE_PER_HOUR` (default 1,000) sign-in codes in an hour, across TipMe, to addresses with no
+  - past `RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR` (default 1,000) sign-in codes in an hour, across TipMe, to addresses with no
     account, one `sign_in_code_spike` issue opens for staff. It blocks nothing;
   - 5 wrong codes lock the number for 15 minutes.
 - **The code request always answers "sent".** It never reveals whether the number has an account.

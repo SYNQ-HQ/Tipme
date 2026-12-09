@@ -29,7 +29,7 @@ Recipients need accounts to see their tips, earnings and settings. The user chos
     `RATE_LIMIT_AUTH_PER_HOUR` (the `auth_code` bucket) still covers every other code request: recovery and
     `auth/recover`, payout destination, email change and phone change codes. Verifications are unchanged. Codes per
     hour count per inbox (no `+tag`, Gmail without dots), and a spike of codes to addresses with no account opens a
-    staff issue (`SIGN_IN_CODE_SPIKE_PER_HOUR`).
+    staff issue (`RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR`).
   - 5 wrong codes lock the number for 15 minutes.
   - The code request always answers 202, so it never reveals whether a number has an account.
 - **Delivery:** through a pretend messenger. A development-only `GET /v1/dev/inbox` and `/dev/inbox` page show what would have been sent. It is registered only with `MESSAGING_PROVIDER=mock`, which is refused in production. On a preview copy (staging) it also needs the release token (amended 2026-10-25), because the shared preview password alone would hand out every sign-in code.

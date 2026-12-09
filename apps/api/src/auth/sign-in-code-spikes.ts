@@ -11,7 +11,7 @@ const HOUR_MS = 3_600_000;
 
 /**
  * Counts sign-in codes sent to addresses with no account, across TipMe, per clock hour. Past
- * SIGN_IN_CODE_SPIKE_PER_HOUR it opens one `sign_in_code_spike` issue for that hour, for staff:
+ * RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR it opens one `sign_in_code_spike` issue for that hour, for staff:
  * someone may be using sign-in to flood inboxes, which harms our sender reputation. An alert only:
  * it never blocks a code, and any failure here is logged and ignored.
  */
@@ -36,14 +36,17 @@ export class SignInCodeSpikes {
       const [incr] = results ?? [];
       if (!incr || incr[0]) throw new Error('spike count failed');
       // Exactly one request sees the count step past the threshold; the dedupe key covers the rest.
-      if (Number(incr[1]) !== this.config.SIGN_IN_CODE_SPIKE_PER_HOUR + 1)
+      if (
+        Number(incr[1]) !==
+        this.config.RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR + 1
+      )
         return;
       await openIssue(this.database.db, {
         dedupeKey: `sign_in_code_spike.${hour}`,
         kind: 'sign_in_code_spike',
         subject: {},
         now,
-        note: `Hour starting ${new Date(hour * HOUR_MS).toISOString()}; threshold ${this.config.SIGN_IN_CODE_SPIKE_PER_HOUR}.`,
+        note: `Hour starting ${new Date(hour * HOUR_MS).toISOString()}; threshold ${this.config.RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR}.`,
       });
       this.logger.warn({ event: 'auth.sign_in_code_spike', hour });
     } catch {

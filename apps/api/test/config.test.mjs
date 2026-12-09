@@ -574,7 +574,7 @@ test('withdraw-only providers: mock_alt loads under NODE_ENV=test and is refused
 test('sign-in codes per address: 60 by default, at most 1,000; the spike alert: 1,000 an hour by default', () => {
   const config = loadApiConfig({ ...valid, NODE_ENV: 'test' });
   assert.equal(config.RATE_LIMIT_SIGN_IN_CODES_PER_HOUR, 60);
-  assert.equal(config.SIGN_IN_CODE_SPIKE_PER_HOUR, 1000);
+  assert.equal(config.RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR, 1000);
   assert.throws(
     () =>
       loadApiConfig({
@@ -589,8 +589,8 @@ test('sign-in codes per address: 60 by default, at most 1,000; the spike alert: 
       loadApiConfig({
         ...valid,
         NODE_ENV: 'test',
-        SIGN_IN_CODE_SPIKE_PER_HOUR: '1000001',
+        RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR: '1000001',
       }),
-    /SIGN_IN_CODE_SPIKE_PER_HOUR/,
+    /RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR/,
   );
 });
