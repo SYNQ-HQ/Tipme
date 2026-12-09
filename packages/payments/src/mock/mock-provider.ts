@@ -636,6 +636,8 @@ export function createMockProvider(options: {
             'PRETEND ACCOUNT HOLDER',
           accountNumber,
         }),
+        'PX',
+        MARKED_BALANCE_TTL_MS,
       );
       // You collect: a destination told to wait for review, or be refused, once.
       const answer = await redis.getdel(collectAnswerKey(prefix, accountRef));
@@ -874,7 +876,13 @@ export function createMockProvider(options: {
     async markResolvedName(accountNumber, name) {
       if (name === null)
         await redis.del(resolvedNameKey(prefix, accountNumber));
-      else await redis.set(resolvedNameKey(prefix, accountNumber), name);
+      else
+        await redis.set(
+          resolvedNameKey(prefix, accountNumber),
+          name,
+          'PX',
+          MARKED_BALANCE_TTL_MS,
+        );
     },
 
     async markCollectAnswer(key, scenario) {
