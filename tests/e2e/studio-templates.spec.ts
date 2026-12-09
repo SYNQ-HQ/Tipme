@@ -403,8 +403,11 @@ test("typing 1 to 12 digits into Custom never changes the pill's height or wraps
 }) => {
   test.setTimeout(120_000);
   await page.addInitScript(() => {
-    const w = window as unknown as { tipShift: number };
+    const w = window as unknown as { tipShift: number; tipFrom: number };
     w.tipShift = 0;
+    // Load shifts, a font swap included, are the load-CLS tests' job (the spec allows a swap up
+    // to 0.05). This counts only shifts after the page and its fonts are ready, while typing.
+    w.tipFrom = Infinity;
     new PerformanceObserver((list) => {
       for (const e of list.getEntries() as (PerformanceEntry & {
         value: number;
@@ -413,6 +416,7 @@ test("typing 1 to 12 digits into Custom never changes the pill's height or wraps
       })[])
         if (
           !e.hadRecentInput &&
+          e.startTime >= w.tipFrom &&
           e.sources?.some((s) =>
             (s.node instanceof Element
               ? s.node
@@ -432,6 +436,11 @@ test("typing 1 to 12 digits into Custom never changes the pill's height or wraps
       const at = `${template} ${width}`;
       await page.setViewportSize({ width, height: 900 });
       await openLab(page, LAB(template, `&tip=${tip}`));
+      // A cut-off time, not a reset: the observer can deliver a load entry after a reset.
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        (window as unknown as { tipFrom: number }).tipFrom = performance.now();
+      });
       await page
         .locator('form[data-skin]')
         .locator('label', { hasText: 'Custom' })
