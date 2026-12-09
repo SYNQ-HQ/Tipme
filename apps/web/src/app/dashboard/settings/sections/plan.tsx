@@ -11,6 +11,7 @@ import { ActionLink, Button, Card, ProBadge, Skeleton, Slip } from '@tipme/ui';
 import { useRecipient } from '@/components/account/recipient-context';
 import { usePlanFees } from '@/lib/use-plan-fees';
 import { planFeeLine } from '@/lib/plan-fee-line';
+import { offersProPurchase } from '@/lib/pro-offer';
 import { dateOf } from '@/lib/lagos-time';
 import {
   ASK_FOR_PRO,
@@ -307,7 +308,7 @@ export function ProPlan() {
   const feeLine = planFeeLine(planFeeRead, onPro);
   const price = pro?.price ?? null;
   const grace = inGrace(pro?.current ?? null);
-  const canBuy = Boolean(pro?.billingOn && price) && !pro?.next;
+  const canBuy = offersProPurchase(pro);
   const following = followed?.kind === 'confirming';
   const open = !followed && pro?.openPurchase ? pro.openPurchase : null;
   const paidMonth = pro?.source === 'paid' || Boolean(pro?.current);
