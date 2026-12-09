@@ -2783,6 +2783,11 @@
   margin-bottom: var(--space-6);
 }
 
+/* On Home, under the balance: the column's own gap spaces it (UI-08). */
+.owner-attention--home {
+  margin-bottom: 0;
+}
+
 .owner-attention__action {
   display: flex;
   width: fit-content;

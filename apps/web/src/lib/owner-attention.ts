@@ -177,23 +177,26 @@ export const isPaymentAttention = (item: AttentionItem) =>
   item.id !== 'page_offline' && item.id !== 'add_recovery_email';
 
 /**
- * The reminders this page shows (WithdrawRedesign, "What changes"). The recovery-email one shows
- * on Home and Settings only: it protects the account, but nothing is stopping tips. Every other
- * item stops the owner earning, so it shows everywhere. The nav dots keep the full list.
+ * The reminders the shell shows above this page (WithdrawRedesign, "What changes"). The
+ * recovery-email one shows on Home and Settings only: it protects the account, but nothing is
+ * stopping tips. On Settings it leads the page; on Home, Home draws it under the balance
+ * (homeReminders, UI-08), so the greeting and balance come first. Every other item stops the owner
+ * earning, so it shows above every page. The nav dots keep the full list.
  */
 export function attentionHere(
   items: AttentionItem[] | null,
   pathname: string,
 ): AttentionItem[] | null {
   if (items === null) return null;
-  const home =
-    pathname === '/dashboard' ||
-    pathname === SETTINGS ||
-    pathname.startsWith(`${SETTINGS}/`);
-  return home
+  const settings = pathname === SETTINGS || pathname.startsWith(`${SETTINGS}/`);
+  return settings
     ? items
     : items.filter((item) => item.id !== 'add_recovery_email');
 }
+
+/** What Home shows under the balance: the reminders that stop nothing (UI-08). */
+export const homeReminders = (items: AttentionItem[] | null): AttentionItem[] =>
+  (items ?? []).filter((item) => item.id === 'add_recovery_email');
 
 /** Fired after the recovery email changes, so the reminders update without navigating. */
 export const RECOVERY_EMAIL_CHANGED = 'tipme:recovery-email-changed';

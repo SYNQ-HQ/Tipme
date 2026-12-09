@@ -355,10 +355,19 @@ test('the recovery-email reminder shows on Home and Settings, not on Withdraw or
   // A new recipient has no confirmed recovery email.
   await signUpRecipient(page, testInfo);
   const attention = page.getByRole('region', { name: 'Needs your attention' });
-  for (const path of ['/dashboard', '/dashboard/settings']) {
-    await page.goto(path);
-    await expect(attention.getByText('Add a recovery email')).toBeVisible();
-  }
+  await page.goto('/dashboard/settings');
+  await expect(attention.getByText('Add a recovery email')).toBeVisible();
+  // UI-08: on Home it stops nothing, so it follows the setup steps (or the balance), never leads.
+  await page.goto('/dashboard');
+  const reminder = page
+    .getByRole('region', { name: 'Reminders' })
+    .getByText('Add a recovery email');
+  await expect(reminder).toBeVisible();
+  await expect(attention.getByText('Add a recovery email')).toHaveCount(0);
+  const lead = page.getByRole('heading', { level: 1 }).first();
+  expect((await lead.boundingBox())!.y).toBeLessThan(
+    (await reminder.boundingBox())!.y,
+  );
   for (const path of ['/dashboard/withdraw', '/dashboard/tips']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
