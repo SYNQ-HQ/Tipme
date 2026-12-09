@@ -84,6 +84,28 @@ for (const width of [390, 1440]) {
   });
 }
 
+test('shot: tiles photo beside the Tip at 1300', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1300, height: 900 });
+  const doc = encodeDoc({
+    v: 2,
+    style: 'tiles',
+    accent: null,
+    mode: 'light',
+    cover: 'plain',
+    blocks: [
+      {
+        id: 'tilegal1',
+        kind: 'gallery',
+        images: [{ imageId: IMG(3), alt: 'Photo 0' }],
+      },
+    ],
+  });
+  await page.goto(`/dev/studio-lab?style=tiles&links=0&doc=${doc}`);
+  await page.locator('.studio-strip').waitFor();
+  await page.waitForTimeout(1500);
+  await shot(page, testInfo, 'tiles-beside-1300');
+});
+
 test('shot: welcome moment at 320 @mobile', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await welcomeMoment(page, testInfo);
