@@ -11157,7 +11157,7 @@ body:has(
 
 .referrals__url--off {
   color: var(--text-secondary);
-  font-weight: 400;
+  font-weight: var(--weight-quiet);
 }
 
 /* The slip's perforated top edge sits 5px above it: space above keeps it off the header. */
