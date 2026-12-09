@@ -127,7 +127,7 @@ export class ReferralsController {
   /** The code waiting for this visitor, for the sign-up form to fill in. */
   @Post('pending')
   @HttpCode(200)
-  @RateLimit('referrals')
+  @RateLimit('referral_pending')
   @UseGuards(CsrfGuard)
   @Header('Cache-Control', 'no-store')
   async pending(

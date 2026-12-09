@@ -27490,7 +27490,7 @@
         },
         "x-tipme-access": "public",
         "x-tipme-csrf": true,
-        "x-tipme-rate-limit": "referrals"
+        "x-tipme-rate-limit": "referral_pending"
       }
     },
     "/v1/referrals/r/{code}": {
