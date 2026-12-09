@@ -54,6 +54,7 @@ import {
   type CollectBankFacts,
   type MailSealing,
 } from '@tipme/database';
+import { compareBankName, nameWords } from '@tipme/domain';
 import type { Logger } from '@tipme/observability';
 import {
   BachsApiError,
@@ -224,10 +225,13 @@ export class CollectBankController {
   }
 
   /**
-   * The confirmed name and bank: the partner account is created (or reused, R7), named, made to hold
-   * naira (P12) and set to pay out by hand, then the bank is added and the partner compares names.
-   * Usable is `verified` once the account can receive (else `checking`), pending review is
-   * `manual_review`, and rejected is `422 NAME_MISMATCH` with nothing saved.
+   * The confirmed name and bank. TipMe reads the bank's name for the account itself (spec 2026-12-09
+   * §3.1), before the code is spent, and compares it with the typed legal name: no words in common
+   * is `422 NAME_MISMATCH` with nothing saved, some words go to staff review. Then the partner
+   * account is created (or reused, R7), named, made to hold naira (P12) and set to pay out by hand,
+   * the bank is added and the partner compares names too. Usable is `verified` once the account can
+   * receive (else `checking`), pending review is `manual_review`, and the partner's rejected is
+   * `422 NAME_MISMATCH` with nothing saved.
    */
   @Post('bank')
   @HttpCode(200)
@@ -256,7 +260,28 @@ export class CollectBankController {
       ({ code }) => code === body.bankCode,
     );
     if (!bank) throw new CodedHttpException(400, 'PAYOUT_DESTINATION_REFUSED');
+    // The bank's own name for the account, read by TipMe and never taken from the browser. Before
+    // the code is spent: an outage, or a bank with no name for it, costs the recipient no code.
+    const resolved = await this.calling('resolve', () =>
+      this.provider.resolveBankAccount({
+        accountNumber: body.accountNumber,
+        bankCode: body.bankCode,
+      }),
+    );
+    if (!resolved || nameWords(resolved.accountName).length === 0)
+      throw new CodedHttpException(422, 'BANK_NAME_UNKNOWN');
     await this.spendCode(auth.userId, body.emailCode);
+
+    // A refusal by name is an answer, so the code stays spent. Nothing has reached the partner's
+    // account yet, so there is no name to restore and nothing is saved.
+    const outcome = compareBankName(body.legalName, resolved.accountName);
+    this.logger.warn({
+      event: 'collect_bank.name_check',
+      outcome,
+      source: 'add',
+    });
+    if (outcome === 'none') throw new CodedHttpException(422, 'NAME_MISMATCH');
+    const nameCheck = outcome === 'match' ? 'matched' : 'review';
 
     const digest = legalNameDigest(body.legalName);
     let reference: string | null = null;
@@ -336,6 +361,18 @@ export class CollectBankController {
             accountReference,
             accountHash,
             nameDigest: digest,
+            nameCheck,
+            // Only the active provider's save opens the review (it is saved first); the others
+            // join it. The bank's name is sealed there, never logged.
+            ...(isActive && nameCheck === 'review'
+              ? {
+                  nameReview: {
+                    outcome: 'partial' as const,
+                    legalNameDigest: digest,
+                    bankAccountName: resolved.accountName,
+                  },
+                }
+              : {}),
             now,
           });
           sharedBank ||= saved.sharedBank;

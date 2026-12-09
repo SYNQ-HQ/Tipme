@@ -514,9 +514,17 @@ export async function collectBankView(
 }
 
 /**
+ * TipMe's own bank-name check (spec 2026-12-09) passed: the bank's name matched the legal name, or
+ * staff approved it. An unchecked bank (`null`) or one under review never verifies anyone.
+ */
+const nameChecked = (nameCheck: string | null): boolean =>
+  nameCheck === 'matched' || nameCheck === 'approved';
+
+/**
  * Sets `collect_verified_at`, once, in one transaction with its notice: only for a `collect`
- * recipient not yet verified, with a legal name, whose current bank is `usable` and was checked
- * against that very name (the capability was read active just before). Returns whether this call verified them.
+ * recipient not yet verified, with a legal name, whose current bank is `usable`, was checked
+ * against that very name and passed TipMe's name check (the capability was read active just
+ * before). Returns whether this call verified them.
  */
 async function markVerified(
   db: Database,
@@ -552,6 +560,7 @@ async function markVerified(
         .select({
           status: payoutDestinations.status,
           nameDigest: payoutDestinations.nameDigest,
+          nameCheck: payoutDestinations.nameCheck,
           destinationRef: payoutDestinations.destinationReference,
         })
         .from(payoutDestinations)
@@ -571,6 +580,7 @@ async function markVerified(
       if (
         bank?.status !== 'usable' ||
         bank.nameDigest !== digest ||
+        !nameChecked(bank.nameCheck) ||
         // C1b: never on a destination first checked under another name.
         (await bankCheckedForAnotherName(tx, {
           profileId: input.profileId,
@@ -768,8 +778,8 @@ export async function collectBankNeedsReadding(
 /**
  * Task 15: after support changed a locked name, the recipient's current bank must have been checked
  * by our payment partner against that very name (the bank's `name_digest`, never first checked
- * under another name) before anything more is transferred. Clears the recheck once that holds, in
- * one conditional update; returns whether it is clear now.
+ * under another name), and passed TipMe's name check, before anything more is transferred. Clears
+ * the recheck once that holds, in one conditional update; returns whether it is clear now.
  */
 async function finishNameRecheck(
   db: Database,
@@ -794,6 +804,7 @@ async function finishNameRecheck(
         .select({
           status: payoutDestinations.status,
           nameDigest: payoutDestinations.nameDigest,
+          nameCheck: payoutDestinations.nameCheck,
           destinationRef: payoutDestinations.destinationReference,
         })
         .from(payoutDestinations)
@@ -808,6 +819,7 @@ async function finishNameRecheck(
       if (
         bank?.status !== 'usable' ||
         bank.nameDigest !== digest ||
+        !nameChecked(bank.nameCheck) ||
         (await bankCheckedForAnotherName(tx, {
           profileId,
           provider,

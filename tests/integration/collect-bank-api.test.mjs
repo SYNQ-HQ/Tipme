@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import { ApiExceptionFilter } from '../../apps/api/dist/http/api-exception.filter.js';
+import { ZodValidationPipe } from '../../apps/api/dist/http/zod-validation.pipe.js';
 import { CollectBankController } from '../../apps/api/dist/profiles/collect-bank.controller.js';
 import { PayoutDestinationController } from '../../apps/api/dist/profiles/payout-destination.controller.js';
 import { WebhookService } from '../../apps/api/dist/webhooks/webhook.service.js';
@@ -11,7 +12,10 @@ import {
   queuedMail,
 } from '../../packages/database/dist/test-support.js';
 import { newTotpSecret } from '../../packages/domain/dist/index.js';
-import { UncertainProviderOutcomeError } from '../../packages/payments/dist/index.js';
+import {
+  BachsApiError,
+  UncertainProviderOutcomeError,
+} from '../../packages/payments/dist/index.js';
 import { OPS_TOTP_KEY, Redis, setSwitch } from './helpers.mjs';
 import { casesOf } from './collect-direct-cases.mjs';
 
@@ -137,10 +141,13 @@ async function paidTip(profile, settledAt) {
 /**
  * A stand-in for our payment partner: accounts, names, banks and transfers, recording every call.
  * `destinations` scripts the status of each next bank added (usable unless set); `capability` is
- * the accounts' payouts and transfers capability.
+ * the accounts' payouts and transfers capability. `bankNames` is the name the bank gives for each
+ * account number (Tobi's unless set); a number starting 99 resolves to no name.
  */
 function partner(prefix = 'acct_person') {
   const state = {
+    bankNames: new Map(),
+    resolveFails: 0,
     nameKeys: new Set(),
     calls: [],
     accounts: new Map(),
@@ -174,8 +181,14 @@ function partner(prefix = 'acct_person') {
       ];
     },
     async resolveBankAccount({ accountNumber: number }) {
-      state.calls.push(['resolve']);
-      return number.startsWith('99') ? null : { accountName: 'TOBI ADEYEMI' };
+      state.calls.push(['resolve', number.slice(-4)]);
+      if (state.resolveFails > 0) {
+        state.resolveFails -= 1;
+        throw new BachsApiError(500);
+      }
+      return number.startsWith('99')
+        ? null
+        : { accountName: state.bankNames.get(number) ?? 'TOBI ADEYEMI' };
     },
     async createReceiveOnlyPersonAccount(input) {
       state.calls.push(['create', input.idempotencyKey]);
@@ -330,6 +343,20 @@ async function addBank(controller, profile, overrides = {}) {
     },
   );
 }
+
+/** The add with a code already in hand, so one code can be tried twice. */
+const addWithCode = (controller, profile, emailCode, overrides = {}) =>
+  controller.add(
+    { userId: profile.userId },
+    {
+      legalName: profile === ADA ? ADA_NAME : TOBI_NAME,
+      bankCode: '058',
+      accountNumber: accountNumber(1),
+      confirmed: true,
+      emailCode,
+      ...overrides,
+    },
+  );
 
 const refused = async (work) => {
   try {
@@ -589,6 +616,193 @@ test('no match: refused and nothing is saved', async () => {
   assert.equal(state.of('create').length, 1);
 });
 
+// TipMe's own bank-name check (spec 2026-12-09 §3.1): the server asks the bank for the account's
+// name, before the code is spent, and compares it with the typed legal name itself.
+
+// Built at run time, as above: '0123456789', and one the bank has no name for.
+const OWN_NUMBER = Array.from({ length: 10 }, (_, i) => i).join('');
+const UNRESOLVED = `99${OWN_NUMBER.slice(1, 9)}`;
+const nameChecks = (profile) =>
+  q(
+    `SELECT status, name_check FROM payout_destinations WHERE profile_id = $1 ORDER BY created_at`,
+    [profile.id],
+  );
+
+test('the server resolves the bank name itself on add', async () => {
+  await collect(TOBI);
+  const { provider, state } = partner();
+  const controller = controllerFor(provider);
+  assert.deepEqual(
+    await addBank(controller, TOBI, { accountNumber: OWN_NUMBER }),
+    { data: { state: 'verified' } },
+  );
+  const resolvedAt = state.calls.findIndex(
+    ([what, last4]) => what === 'resolve' && last4 === '6789',
+  );
+  const addedAt = state.calls.findIndex(([what]) => what === 'add');
+  assert.ok(resolvedAt >= 0, 'the bank name was read');
+  assert.ok(resolvedAt < addedAt, 'before the bank went on');
+  assert.deepEqual(await nameChecks(TOBI), [
+    { status: 'usable', name_check: 'matched' },
+  ]);
+});
+
+test('no words in common is refused with nothing saved and no partner write', async () => {
+  await collect(TOBI);
+  const { provider, state } = partner();
+  const controller = controllerFor(provider);
+  state.bankNames.set(OWN_NUMBER, 'GRACE NWOSU');
+  const code = await freshCode(TOBI);
+  assert.deepEqual(
+    await refused(() =>
+      addWithCode(controller, TOBI, code, { accountNumber: OWN_NUMBER }),
+    ),
+    { status: 422, code: 'NAME_MISMATCH' },
+  );
+  assert.deepEqual(await destinations(TOBI), []);
+  assert.deepEqual(
+    state.calls.filter(([what]) =>
+      ['create', 'name', 'hold', 'add'].includes(what),
+    ),
+    [],
+  );
+  assert.equal((await profileRow(TOBI)).collect_legal_name, null);
+  // The code was spent: a refusal by name is an answer, not an outage.
+  assert.deepEqual(
+    await refused(() =>
+      addWithCode(controller, TOBI, code, { accountNumber: OWN_NUMBER }),
+    ),
+    { status: 400, code: 'CODE_INVALID' },
+  );
+});
+
+test('some words in common is saved for staff review', async () => {
+  await paidTip(TOBI, ago(DAY));
+  const { provider, state } = partner();
+  const controller = controllerFor(provider);
+  state.bankNames.set(OWN_NUMBER, 'TOBI NWOSU');
+  assert.deepEqual(
+    await addBank(controller, TOBI, { accountNumber: OWN_NUMBER }),
+    { data: { state: 'manual_review' } },
+  );
+  assert.deepEqual(await nameChecks(TOBI), [
+    { status: 'pending_review', name_check: 'review' },
+  ]);
+  assert.deepEqual(
+    await q(
+      `SELECT outcome, source, status FROM collect_bank_name_reviews WHERE profile_id = $1`,
+      [TOBI.id],
+    ),
+    [{ outcome: 'partial', source: 'add', status: 'open' }],
+  );
+  assert.deepEqual(
+    await q(
+      `SELECT reason FROM withdrawal_holds WHERE profile_id = $1 AND released_at IS NULL`,
+      [TOBI.id],
+    ),
+    [{ reason: 'bank_name' }],
+  );
+  // The partner calls the bank usable and the account can receive: staff still decide.
+  state.capability = 'active';
+  const view = await controller.status({ userId: TOBI.userId });
+  assert.equal((await profileRow(TOBI)).collect_verified_at, null);
+  assert.equal(view.data.bank.state, 'manual_review');
+});
+
+test("the partner's refusal still refuses a matched name", async () => {
+  await collect(TOBI);
+  const { provider, state } = partner();
+  const controller = controllerFor(provider);
+  state.next = ['rejected'];
+  assert.deepEqual(
+    await refused(() =>
+      addBank(controller, TOBI, { accountNumber: OWN_NUMBER }),
+    ),
+    { status: 422, code: 'NAME_MISMATCH' },
+  );
+  assert.deepEqual(await destinations(TOBI), []);
+});
+
+test('a partner outage at resolve saves nothing and keeps the code', async () => {
+  await collect(TOBI);
+  const { provider, state } = partner();
+  const controller = controllerFor(provider);
+  state.resolveFails = 1;
+  const code = await freshCode(TOBI);
+  assert.deepEqual(
+    await refused(() =>
+      addWithCode(controller, TOBI, code, { accountNumber: OWN_NUMBER }),
+    ),
+    { status: 503, code: 'PAYOUT_PROVIDER_UNAVAILABLE' },
+  );
+  assert.deepEqual(await destinations(TOBI), []);
+  assert.deepEqual(
+    await addWithCode(controller, TOBI, code, { accountNumber: OWN_NUMBER }),
+    { data: { state: 'verified' } },
+  );
+});
+
+test('an unresolved account is refused before the code is spent', async () => {
+  await collect(TOBI);
+  const { provider } = partner();
+  const controller = controllerFor(provider);
+  const code = await freshCode(TOBI);
+  assert.deepEqual(
+    await refused(() =>
+      addWithCode(controller, TOBI, code, { accountNumber: UNRESOLVED }),
+    ),
+    { status: 422, code: 'BANK_NAME_UNKNOWN' },
+  );
+  assert.deepEqual(await destinations(TOBI), []);
+  assert.deepEqual(
+    await addWithCode(controller, TOBI, code, { accountNumber: OWN_NUMBER }),
+    { data: { state: 'verified' } },
+  );
+});
+
+test('a name sent by the browser is refused', async () => {
+  const pipe = new ZodValidationPipe(
+    (await import('../../packages/contracts/dist/index.js'))
+      .collectBankAddSchema,
+  );
+  let error;
+  try {
+    pipe.transform({
+      legalName: TOBI_NAME,
+      bankCode: '058',
+      accountNumber: OWN_NUMBER,
+      confirmed: true,
+      emailCode: '123456',
+      accountName: 'TOBI ADEYEMI',
+    });
+  } catch (caught) {
+    error = caught;
+  }
+  assert.deepEqual(answered(error), {
+    status: 400,
+    code: 'VALIDATION_FAILED',
+  });
+});
+
+test('logs carry no name or number', async () => {
+  await collect(TOBI);
+  const { provider, state } = partner();
+  const logs = [];
+  const controller = controllerFor(provider, logs);
+  state.bankNames.set(OWN_NUMBER, 'TOBI NWOSU');
+  assert.deepEqual(
+    await addBank(controller, TOBI, { accountNumber: OWN_NUMBER }),
+    { data: { state: 'manual_review' } },
+  );
+  const written = JSON.stringify(logs);
+  for (const secret of ['NWOSU', 'Adeyemi', OWN_NUMBER, '6789'])
+    assert.ok(!written.includes(secret), `no ${secret} in the logs`);
+  assert.deepEqual(
+    logs.filter((entry) => entry.event === 'collect_bank.name_check'),
+    [{ event: 'collect_bank.name_check', outcome: 'partial', source: 'add' }],
+  );
+});
+
 test('the verified name is locked; changing it needs support', async () => {
   await collect(TOBI);
   const { provider, state } = partner();
@@ -672,6 +886,7 @@ test('the verified name is locked; changing it needs support', async () => {
   assert.equal(audit[0].subject_id, TOBI.id);
   assert.ok(!audit[0].reason.includes('Bello'), 'the name is not in the log');
   // The new name is the one now accepted, and our payment partner is told it.
+  state.bankNames.set(accountNumber(5), 'TOBI BELLO');
   assert.deepEqual(
     await addBank(controller, TOBI, {
       legalName: { first: 'Tobi', last: 'Bello' },
@@ -736,6 +951,8 @@ test('a transfer waits while the destination is pending review, and a shared ban
   // Ada adds the same bank account: her name matches, but the account is Tobi's too.
   await paidTip(ADA, ago(DAY));
   const ada = partner('acct_ada');
+  // Her bank knows the account by her name (its own stand-in: the partner's view of the account).
+  ada.state.bankNames.set(accountNumber(1), 'ADA OKAFOR');
   const adaController = controllerFor(ada.provider);
   assert.deepEqual(
     await addBank(adaController, ADA, { accountNumber: accountNumber(1) }),
@@ -851,6 +1068,7 @@ test('a retry after the name was lost names the kept account and never creates a
   ]);
   await collect(ADA);
   const ada = partner();
+  ada.state.bankNames.set(accountNumber(1), 'ADA OKAFOR');
   ada.state.createFails = 'before';
   const adaController = controllerFor(ada.provider);
   assert.deepEqual(await refused(() => addBank(adaController, ADA)), {
@@ -992,6 +1210,7 @@ test('a later add that fails after the rename never verifies the new name on the
   await paidTip(TOBI, ago(DAY));
   const { provider, state } = partner();
   state.capability = 'restricted';
+  state.bankNames.set(accountNumber(1), 'REAL HOLDER');
   const controller = controllerFor(provider);
   assert.deepEqual(await addBank(controller, TOBI, { legalName: REAL }), {
     data: { state: 'checking' },
@@ -1034,8 +1253,12 @@ test('a replayed usable answer for the same number never certifies a different n
   await paidTip(TOBI, ago(DAY));
   const { provider, state } = partner();
   state.capability = 'restricted';
+  state.bankNames.set(accountNumber(1), 'REAL HOLDER');
   const controller = controllerFor(provider);
   await addBank(controller, TOBI, { legalName: REAL });
+  // The bank now gives Tobi's name for the number, so TipMe's own check passes and the partner's
+  // replay is what is left to catch.
+  state.bankNames.delete(accountNumber(1));
   // Within the partner's window the add replays its first answer, decided against REAL.
   provider.addPayoutDestination = async (reference, input) => {
     const destinationRef = `dest_${reference}_${input.bankCode}_${input.accountNumber.slice(-4)}`;
@@ -1058,6 +1281,8 @@ test('a refused add leaves the partner holding the name TipMe holds (I2)', async
   state.capability = 'restricted';
   const controller = controllerFor(provider);
   await addBank(controller, TOBI);
+  // TipMe's own check passes, so the partner is given the name before its refusal.
+  state.bankNames.set(accountNumber(2), 'SOME STRANGER');
   state.next.push('rejected');
   assert.deepEqual(
     await refused(() =>
@@ -1081,6 +1306,8 @@ test('the partner name is written per change, so X, Y, X, Y each really write; a
   state.capability = 'restricted';
   const controller = controllerFor(provider);
   const Y = { first: 'Tobi', last: 'Adeyemii' };
+  for (const n of [2, 4])
+    state.bankNames.set(accountNumber(n), 'TOBI ADEYEMII');
   await addBank(controller, TOBI, { accountNumber: accountNumber(1) });
   // The same name again: nothing to write.
   await addBank(controller, TOBI, { accountNumber: accountNumber(1) });
@@ -1121,6 +1348,7 @@ test('an open shared-bank issue alone holds a tip that arrives after the bank wa
   // Ada has nothing waiting when she adds Tobi's account, so no row moves to review.
   await collect(ADA);
   const ada = partner('acct_ada');
+  ada.state.bankNames.set(accountNumber(1), 'ADA OKAFOR');
   await addBank(controllerFor(ada.provider), ADA);
   assert.deepEqual(await shares(ADA), []);
   const later = await paidTip(ADA, ago(HOUR));
@@ -1158,6 +1386,7 @@ test('a replayed answer for an earlier, replaced bank never certifies a new name
   state.capability = 'restricted';
   const controller = controllerFor(provider);
   // Bank B checked against REAL, then bank C also under REAL: B is no longer current.
+  for (const n of [1, 2]) state.bankNames.set(accountNumber(n), 'REAL HOLDER');
   await addBank(controller, TOBI, { legalName: REAL });
   await addBank(controller, TOBI, {
     legalName: REAL,
@@ -1173,6 +1402,8 @@ test('a replayed answer for an earlier, replaced bank never certifies a new name
     }
     return realAdd(reference, input);
   };
+  // B's bank now gives Tobi's name, so only the replay stands in the way.
+  state.bankNames.delete(accountNumber(1));
   assert.deepEqual(
     await refused(() =>
       addBank(controller, TOBI, { accountNumber: accountNumber(1) }),
@@ -1207,9 +1438,9 @@ test('a verified name needs a bank checked against that very name (M-R3)', async
   ]);
   await q(
     `INSERT INTO payout_destinations (id, profile_id, provider, destination_reference, bank_code,
-       bank_name, account_last4, status, name_digest)
+       bank_name, account_last4, status, name_digest, name_check)
      VALUES (gen_random_uuid(), $1, 'bachs', 'dest_checked', '058', 'Pretend Guaranty Bank', '1234',
-       'usable', $2)`,
+       'usable', $2, 'matched')`,
     [TOBI.id, ops.legalNameDigest(REAL)],
   );
   const provider = {
@@ -1255,6 +1486,7 @@ test('a typo corrected on the same number gets a fresh check, and verifies when 
   const mock = await mockStack();
   t.after(mock.close);
   const controller = controllerFor(mock.provider);
+  await mock.provider.markResolvedName(accountNumber(1), 'TOBI ADEYEMI');
   await mock.provider.markCollectAnswer(TOBI.id, 'destination-pending-review');
   assert.deepEqual(
     await addBank(controller, TOBI, {
@@ -1276,6 +1508,7 @@ test('a refused name, then the corrected one on the same number, is not stuck on
   const mock = await mockStack();
   t.after(mock.close);
   const controller = controllerFor(mock.provider);
+  await mock.provider.markResolvedName(accountNumber(1), 'TOBI ADEYEMI');
   await mock.provider.markCollectAnswer(TOBI.id, 'destination-rejected');
   assert.deepEqual(
     await refused(() =>
@@ -1573,7 +1806,7 @@ test('with the switch on, an undecided recipient whose first quote would stay di
 // name lock and the partner's name check still apply; a passing check clears the recheck and the
 // held tips move on through the usual release.
 test('after a name change the status asks for the bank again; adding it under the new name verifies and releases the held tips', async () => {
-  const { provider } = partner();
+  const { provider, state } = partner();
   const controller = controllerFor(provider);
   assert.deepEqual(await addBank(controller, TOBI), {
     data: { state: 'verified' },
@@ -1617,6 +1850,7 @@ test('after a name change the status asks for the bank again; adding it under th
     { status: 409, code: 'NAME_LOCKED' },
   );
   // Under the new name: the partner checks it, the recheck clears, the held tip is released.
+  state.bankNames.set(accountNumber(2), 'TOBI BELLO');
   assert.deepEqual(
     await addBank(controller, TOBI, {
       legalName: NEW_NAME,
