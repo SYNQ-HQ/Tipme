@@ -224,13 +224,21 @@ export const opsReferralRangeQuerySchema = z
   );
 export type OpsReferralRangeQuery = z.infer<typeof opsReferralRangeQuerySchema>;
 
-export const opsMakeBrmSchema = z
-  .object({
-    email: z.string().trim().min(3).max(254),
-    displayName: z.string().trim().min(1).max(80),
-    startsOn: calendarDay,
-  })
-  .strict();
+const makeBrmBase = {
+  displayName: z.string().trim().min(1).max(80),
+  startsOn: calendarDay,
+};
+
+/**
+ * A new BRM is found by the account's confirmed email; "Make again" sends the past BRM's
+ * `accountId` so staff never retype an email. Exactly one of the two.
+ */
+export const opsMakeBrmSchema = z.union([
+  z
+    .object({ email: z.string().trim().min(3).max(254), ...makeBrmBase })
+    .strict(),
+  z.object({ accountId: z.uuid(), ...makeBrmBase }).strict(),
+]);
 export type OpsMakeBrmRequest = z.infer<typeof opsMakeBrmSchema>;
 
 export const opsEndBrmSchema = z

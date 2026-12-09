@@ -170,16 +170,26 @@ export async function makeBrm(
   db: Database,
   input: {
     actorId: string;
-    email: string;
     displayName: string;
     startsOn: string;
     now?: Date;
-  },
+  } & (
+    { email: string; accountId?: never } | { accountId: string; email?: never }
+  ),
 ): Promise<{ userId: string; code: string | null }> {
-  const email = normaliseEmail(input.email);
+  // By email for a new BRM; by account for "Make again", where an account that is gone or closed
+  // (deleted_at set) is refused as BRM_ACCOUNT_NOT_FOUND, never made a BRM on some other account.
+  const byAccount = input.accountId !== undefined;
+  const email = byAccount ? null : normaliseEmail(input.email ?? '');
+  const accountId = byAccount ? canonicalId(input.accountId) : null;
   const displayName =
     typeof input.displayName === 'string' ? input.displayName.trim() : '';
-  if (!email || displayName.length < 1 || displayName.length > 80)
+  if (
+    byAccount === (input.email !== undefined) ||
+    (!byAccount && !email) ||
+    displayName.length < 1 ||
+    displayName.length > 80
+  )
     throw new OperationError('INVALID_INPUT');
   const startsOn = checkedDay(input.startsOn);
   const now = input.now ?? new Date();
@@ -190,13 +200,20 @@ export async function makeBrm(
         .from(users)
         .where(
           and(
-            sql`lower(${users.email}) = ${email}`,
+            byAccount
+              ? accountId
+                ? eq(users.id, accountId)
+                : sql`false`
+              : sql`lower(${users.email}) = ${email}`,
             isNotNull(users.emailVerifiedAt),
             isNull(users.deletedAt),
           ),
         )
         .limit(1);
-      if (!user) throw new OperationError('ACCOUNT_NOT_FOUND');
+      if (!user)
+        throw new OperationError(
+          byAccount ? 'BRM_ACCOUNT_NOT_FOUND' : 'ACCOUNT_NOT_FOUND',
+        );
       await lockUser(tx, user.id);
       const [open] = await tx
         .select({ id: referralBrms.id })

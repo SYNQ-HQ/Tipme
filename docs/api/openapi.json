@@ -23598,29 +23598,58 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "email": {
-                    "type": "string",
-                    "minLength": 3,
-                    "maxLength": 254
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "email": {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 254
+                      },
+                      "displayName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      "startsOn": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                      }
+                    },
+                    "required": [
+                      "email",
+                      "displayName",
+                      "startsOn"
+                    ],
+                    "additionalProperties": false
                   },
-                  "displayName": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 80
-                  },
-                  "startsOn": {
-                    "type": "string",
-                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  {
+                    "type": "object",
+                    "properties": {
+                      "accountId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "displayName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      "startsOn": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                      }
+                    },
+                    "required": [
+                      "accountId",
+                      "displayName",
+                      "startsOn"
+                    ],
+                    "additionalProperties": false
                   }
-                },
-                "required": [
-                  "email",
-                  "displayName",
-                  "startsOn"
-                ],
-                "additionalProperties": false
+                ]
               }
             }
           }
@@ -28553,6 +28582,7 @@
                   "TAKE_BACK_CLOSED",
                   "USERNAME_IN_HOLD",
                   "ALREADY_BRM",
+                  "BRM_ACCOUNT_NOT_FOUND",
                   "CODE_TAKEN",
                   "HANDOVER_LINK_NOT_FOUND",
                   "HANDOVER_ACCOUNT_UNAVAILABLE",

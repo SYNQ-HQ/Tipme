@@ -148,7 +148,10 @@ function Brms({
   const [rows, setRows] = useState<OpsBrmSummary[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<ActionOutcomeState | null>(null);
-  const [making, setMaking] = useState<{ displayName: string } | null>(null);
+  const [making, setMaking] = useState<{
+    displayName: string;
+    accountId?: string;
+  } | null>(null);
   useEffect(() => {
     let live = true;
     void opsFetch<OpsBrmSummary[]>(`${BASE}/brms${rangeQuery(range)}`).then(
@@ -200,8 +203,9 @@ function Brms({
       {manage &&
         (making ? (
           <MakeBrm
-            key={making.displayName}
+            key={making.accountId ?? making.displayName}
             displayName={making.displayName}
+            accountId={making.accountId}
             onCancel={() => setMaking(null)}
             onOutcome={(state) => {
               setOutcome(state);
@@ -251,7 +255,12 @@ function Brms({
                   row={row}
                   manage={manage}
                   onOpen={onOpen}
-                  onAgain={() => setMaking({ displayName: row.displayName })}
+                  onAgain={() =>
+                    setMaking({
+                      displayName: row.displayName,
+                      accountId: row.accountId,
+                    })
+                  }
                   onOutcome={(state) => {
                     setOutcome(state);
                     onChanged();
@@ -268,10 +277,13 @@ function Brms({
 
 function MakeBrm({
   displayName,
+  accountId,
   onCancel,
   onOutcome,
 }: {
   displayName: string;
+  /** Set for "Make again": the past BRM's account, so there is no email to type. */
+  accountId?: string;
   onCancel: () => void;
   onOutcome: Outcome;
 }) {
@@ -289,7 +301,9 @@ function MakeBrm({
       `${BASE}/brms`,
       {
         method: 'POST',
-        body: { email: text(data, 'email'), displayName: name, startsOn },
+        body: accountId
+          ? { accountId, displayName: name, startsOn }
+          : { email: text(data, 'email'), displayName: name, startsOn },
       },
     );
     setBusy(false);
@@ -309,16 +323,23 @@ function MakeBrm({
       aria-label="Make someone a BRM"
       onSubmit={(event) => void send(event)}
     >
-      <InputField
-        id={`${id}-email`}
-        name="email"
-        type="email"
-        label="Their email address"
-        hint="The account’s confirmed email. A past BRM gets a new period."
-        autoComplete="off"
-        required
-        autoFocus
-      />
+      {accountId ? (
+        <p>
+          Making {displayName} a BRM again. They get a new period and keep their
+          code.
+        </p>
+      ) : (
+        <InputField
+          id={`${id}-email`}
+          name="email"
+          type="email"
+          label="Their email address"
+          hint="The account’s confirmed email."
+          autoComplete="off"
+          required
+          autoFocus
+        />
+      )}
       <InputField
         id={`${id}-name`}
         name="displayName"
