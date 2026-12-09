@@ -669,6 +669,7 @@ test('Pro chooses Night sky, Ocean and Slow loop; the public page loops', async 
 test('a refused save (the plan dropped) says so and keeps the saved cover', async ({
   page,
   browser,
+  browserName,
 }, testInfo) => {
   const { handle } = await signUpRecipient(page, testInfo);
   await setPlan(handle, 'pro');
@@ -676,6 +677,19 @@ test('a refused save (the plan dropped) says so and keeps the saved cover', asyn
   await animated(page).getByRole('radio', { name: 'Drifting' }).check();
   await page.getByRole('button', { name: 'Save cover' }).click();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  // The page has not heard yet that the plan dropped: Chromium's click lands before its next read
+  // of the profile. WebKit's lands after it, where a Free page rightly locks Night sky and the
+  // click selects nothing. There the page's reads keep saying Pro, so it stays the stale page this
+  // test is about; the save is still refused by the API.
+  if (browserName === 'webkit')
+    await page.route(`${API_ORIGIN}/v1/me/profile`, async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      await route.fulfill({
+        response,
+        json: { ...body, data: { ...body.data, plan: 'pro' } },
+      });
+    });
   await setPlan(handle, 'free');
   await animated(page).getByRole('radio', { name: 'Night sky' }).check();
   await page.getByRole('button', { name: 'Save cover' }).click();
