@@ -6,7 +6,7 @@ import {
   type OpsCollectBankName,
 } from '@tipme/contracts';
 import { compareBankName, nameWords } from '@tipme/domain';
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   collectBankNameReviews,
@@ -582,12 +582,17 @@ export type BankNameBackfillLog = (entry: {
   left?: number;
 }) => void;
 
-/** Current bank rows of You collect pages, on this provider, that TipMe has not checked yet. */
+/**
+ * Current bank rows of You collect pages, on this provider, that TipMe has not checked yet. A bank
+ * the partner refused is not one: its refusal is permanent, and a review would hold the person over
+ * a bank that can't be used anyway (the add path never reviews one either).
+ */
 const backfillCandidates = (provider: string) =>
   and(
     eq(payoutDestinations.provider, provider),
     isNull(payoutDestinations.replacedAt),
     isNull(payoutDestinations.nameCheck),
+    ne(payoutDestinations.status, 'rejected'),
     eq(profiles.collectionMode, 'collect'),
   );
 
@@ -605,28 +610,34 @@ interface BankRead {
   sameAccount: boolean;
 }
 
+const usableName = (name: string | null): name is string =>
+  name !== null && nameWords(name).length > 0;
+
 /**
  * Reads the bank's account name from the partner, held in memory only. With no name but a number,
  * the bank is asked for that number's name (spec §4). A number whose last four differ from the
- * row's is not this bank, so its name is never used. Throws when a read fails.
+ * row's is not this bank, so its name is never used. An answer with no name and no full number (none,
+ * or masked) has nothing to check by: `empty`, counted as a failed read, never a review on the spot,
+ * so a partner that leaves both out can't put everyone under a hold. Throws when a read fails.
  */
 async function readBankName(
   provider: BankNameBackfillProvider,
   accountRef: string,
   row: BackfillRow,
-): Promise<BankRead> {
+): Promise<BankRead | 'empty'> {
   const details = await provider.payoutDestinationDetails(
     accountRef,
     row.destinationRef,
   );
   const number = details.accountNumber;
+  const fullNumber = number !== null && /^[0-9]+$/.test(number);
+  if (!usableName(details.accountName) && !fullNumber) return 'empty';
   if (number !== null && number.slice(-4) !== row.last4)
     return { name: null, sameAccount: false };
-  if (details.accountName)
+  if (usableName(details.accountName))
     return { name: details.accountName, sameAccount: true };
-  if (!number) return { name: null, sameAccount: true };
   const resolved = await provider.resolveBankAccount({
-    accountNumber: number,
+    accountNumber: number as string,
     bankCode: row.bankCode,
   });
   return { name: resolved?.accountName ?? null, sameAccount: true };
@@ -695,7 +706,7 @@ function recordBackfill(
           .where(unchecked);
         if (!current) return { result: 'stale' as const };
         const { name, sameAccount } = input.read;
-        if (sameAccount && name && legal && nameWords(name).length > 0) {
+        if (sameAccount && usableName(name) && legal) {
           outcome = compareBankName(legal, name);
           if (outcome !== 'match')
             sealedBankName = sealBankName(input.sealing, name);
@@ -751,8 +762,9 @@ function recordBackfill(
  * unchecked banks, picked at random as the sweep picks, have their account name read from the
  * partner and compared with the legal name. A match is marked and nothing else changes; anything
  * else opens a staff review (never a refusal), pausing withdrawals, and tells the person. A failed
- * read is tried again next run, and after five goes to staff as `unavailable`; a 429 says only that
- * the key is at its limit, so it never counts, and three together end the run.
+ * read, or an answer with nothing to check by, is tried again next run, and after five goes to staff
+ * as `unavailable`; three such answers together end the run. A 429 says only that the key is at its
+ * limit, so it never counts as a try, and three together end the run too.
  */
 export async function checkExistingBankNames(
   db: Database,
@@ -789,6 +801,7 @@ export async function checkExistingBankNames(
       .limit(input.maxReads ?? BANK_NAME_BACKFILL_MAX_READS),
   );
   let limitedInARow = 0;
+  let emptyInARow = 0;
   for (const row of rows) {
     const accountRef = await collectAccountReference(db, {
       profileId: row.profileId,
@@ -799,8 +812,11 @@ export async function checkExistingBankNames(
     totals.checked += 1;
     let read: BankRead | null = null;
     let limited = false;
+    let empty = false;
     try {
-      read = await readBankName(input.provider, accountRef, row);
+      const answer = await readBankName(input.provider, accountRef, row);
+      if (answer === 'empty') empty = true;
+      else read = answer;
     } catch (error) {
       totals.failed += 1;
       limited = isRateLimited(error);
@@ -809,6 +825,15 @@ export async function checkExistingBankNames(
         outcome: 'read_failed',
         source: 'backfill',
         error: errorName(error),
+      });
+    }
+    if (empty) {
+      totals.failed += 1;
+      input.log({
+        event: 'collect_bank.name_check',
+        outcome: 'read_failed',
+        source: 'backfill',
+        error: 'empty_answer',
       });
     }
     if (!limited) {
@@ -828,11 +853,18 @@ export async function checkExistingBankNames(
         });
     }
     limitedInARow = limited ? limitedInARow + 1 : 0;
-    if (limitedInARow >= PAYOUT_SWEEP_MAX_RATE_LIMITED_IN_A_ROW) {
+    emptyInARow = empty ? emptyInARow + 1 : 0;
+    const stop =
+      limitedInARow >= PAYOUT_SWEEP_MAX_RATE_LIMITED_IN_A_ROW
+        ? 'rate_limited'
+        : emptyInARow >= PAYOUT_SWEEP_MAX_RATE_LIMITED_IN_A_ROW
+          ? 'empty_answers'
+          : null;
+    if (stop) {
       input.log({
         event: 'collect_bank.name_check_stopped',
         source: 'backfill',
-        error: 'rate_limited',
+        error: stop,
       });
       break;
     }

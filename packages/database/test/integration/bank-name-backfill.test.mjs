@@ -337,6 +337,104 @@ test('three rate-limited reads in a row stop the run', async (t) => {
   );
 });
 
+test('a bank the partner refused is never read', async (t) => {
+  const s = await setUp(t);
+  await s.q(
+    `UPDATE payout_destinations SET status = 'rejected' WHERE profile_id = $1`,
+    [TOBI],
+  );
+  const provider = partner({ details: named('GRACE NWOSU') });
+  assert.deepEqual(await s.run(provider), {
+    checked: 0,
+    matched: 0,
+    review: 0,
+    failed: 0,
+    left: 0,
+  });
+  assert.equal(provider.reads.length, 0);
+  const row = await s.row();
+  assert.equal(row.status, 'rejected');
+  assert.equal(row.name_check, null);
+  assert.equal((await s.reviews()).length, 0);
+  assert.equal((await s.holds()).length, 0);
+  assert.equal((await s.notices()).length, 0);
+  assert.deepEqual(await s.mail(), []);
+});
+
+/** An answer with nothing to check by: a failed read, never a review on the spot. */
+async function assertEmptyAnswerIsAFailedRead(t, answer) {
+  const s = await setUp(t);
+  const provider = partner({ details: answer });
+  const result = await s.run(provider);
+  assert.equal(result.failed, 1);
+  assert.equal(result.review, 0);
+  assert.equal(result.left, 1);
+  assert.equal(provider.resolves.length, 0, 'nothing to resolve');
+  const row = await s.row();
+  assert.equal(row.name_check_tries, 1);
+  assert.equal(row.name_check, null);
+  assert.equal(row.status, 'usable');
+  assert.equal((await s.reviews()).length, 0);
+  assert.equal((await s.holds()).length, 0);
+  assert.equal((await s.notices()).length, 0);
+  assert.deepEqual(await s.mail(), []);
+  assert.ok(
+    s.logs.some(
+      (entry) =>
+        entry.event === 'collect_bank.name_check' &&
+        entry.outcome === 'read_failed',
+    ),
+  );
+}
+
+test('an answer with no name and no number is a failed read', async (t) => {
+  await assertEmptyAnswerIsAFailedRead(t, named(null, null));
+});
+
+test('an answer with no name and a masked number is a failed read', async (t) => {
+  await assertEmptyAnswerIsAFailedRead(t, named(null, '******6789'));
+});
+
+test('a masked number with a name is still checked by the name', async (t) => {
+  const s = await setUp(t);
+  const result = await s.run(
+    partner({ details: named('TOBI ADEYEMI', '******6789') }),
+  );
+  assert.equal(result.matched, 1);
+  assert.equal((await s.row()).name_check, 'matched');
+});
+
+test('three answers in a row with nothing to check by stop the run', async (t) => {
+  const s = await setUp(t);
+  for (let n = 1; n <= 3; n += 1) await s.person(n);
+  const provider = partner({ details: named(null, null) });
+  const result = await s.run(provider);
+  assert.equal(provider.reads.length, 3);
+  assert.equal(result.failed, 3);
+  assert.equal(result.left, 4);
+  assert.ok(
+    s.logs.some(
+      (entry) =>
+        entry.event === 'collect_bank.name_check_stopped' &&
+        entry.error === 'empty_answers',
+    ),
+  );
+});
+
+test('after five answers with nothing to check by the bank goes to staff', async (t) => {
+  const s = await setUp(t);
+  const provider = partner({ details: named(null, null) });
+  for (let run = 1; run <= 4; run += 1) await s.run(provider);
+  assert.equal((await s.reviews()).length, 0);
+  const fifth = await s.run(provider);
+  assert.equal(fifth.review, 1);
+  const [review] = await s.reviews();
+  assert.equal(review.outcome, 'unavailable');
+  assert.equal(review.bank_name_sealed, null);
+  assert.equal((await s.holds()).length, 1);
+  assert.deepEqual(await s.mail(), ['collect_bank_review']);
+});
+
 test('a bank re-added during the read is left as the re-add saved it', async (t) => {
   const s = await setUp(t);
   const provider = partner({
