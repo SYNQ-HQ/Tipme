@@ -183,6 +183,21 @@ test('the test reset seeds the carried-over rule as the migration writes it', as
   assert.equal((await carriedOverAudit(db.pool)).length, 1);
 });
 
+test('the carried-over rule starts before every rule the tests date from NOW, so theirs are newer', async (t) => {
+  const db = await setup(t);
+  const {
+    rows: [{ starts_at: startsAt }],
+  } = await db.pool.query(`SELECT starts_at FROM fee_waivers WHERE id = $1`, [
+    CARRIED_OVER,
+  ]);
+  // The tests' rules start at NOW - 24 h by default: the carried-over rule of the business
+  // withdrawal key must be older than that (and so in force at NOW), whatever the date.
+  assert.ok(
+    startsAt.getTime() < at(-24).getTime(),
+    `carried-over rule starts ${startsAt.toISOString()}, not before ${at(-24).toISOString()}`,
+  );
+});
+
 test('the rules table is history: rows cannot be updated, deleted or truncated', async (t) => {
   const db = await setup(t);
   const id = await insertRule(db);
