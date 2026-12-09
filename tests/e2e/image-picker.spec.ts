@@ -120,7 +120,15 @@ test('the page photo: choose, position, cancel uploads nothing, save shows the n
   await expect.poll(() => imageLeft(step)).toBe(0);
   expect(writes).toEqual([]);
 
+  // The save's answer, awaited within the test's own time as the cover's is (coverAnswer): the
+  // crop, shrink and upload can take longer than an expect's 5 s under a parallel run (burn-in).
+  const answer = page.waitForResponse(
+    (r) =>
+      r.url().split('?')[0] === `${API_ORIGIN}/v1/me/avatar` &&
+      r.request().method() === 'PUT',
+  );
   await step.getByRole('button', { name: 'Save', exact: true }).click();
+  expect((await answer).ok(), 'the photo is saved').toBe(true);
   await expect(
     card.getByRole('status').getByText('Photo saved.'),
   ).toBeVisible();
