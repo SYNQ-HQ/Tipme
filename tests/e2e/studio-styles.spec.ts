@@ -2498,7 +2498,7 @@ for (const style of ['creator', 'professional'] as const) {
             const durations = cs.transitionDuration.split(',');
             cs.transitionProperty.split(',').forEach((p, i) => {
               const d = durations[i % durations.length]!;
-              // Under reduced motion the site sets every transition to 0.01 ms (globals.css):
+              // Under reduced motion the site sets every transition to 0s (globals.css):
               // under 1 ms nothing moves.
               if (parseFloat(d) >= 0.001)
                 out.add(`${p.trim()} (${el.className})`);

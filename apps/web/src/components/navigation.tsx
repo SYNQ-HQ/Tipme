@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Container, Surface } from '@tipme/ui';
+import { escapeFor } from '@/lib/escape-for';
 import { Brand } from './brand';
 import { GuestActions, NavAccount } from './nav-account';
 import { NavLink, onProfilePage } from './nav-link';
@@ -62,6 +63,7 @@ export function Navigation({
   const who = useRef<HTMLButtonElement>(null);
   const whoGroup = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLElement>(null);
+  const header = useRef<HTMLElement>(null);
   // Set by Escape and the close button only: following a link must not pull focus back here.
   const returnFocus = useRef(false);
 
@@ -84,6 +86,30 @@ export function Navigation({
     return () => document.removeEventListener('pointerdown', away);
   }, [whoOpen]);
 
+  // Escape puts away whatever is open, heard on the document: Safari on a Mac doesn't focus a
+  // button that is clicked, so after a click on "Who it's for" or the menu button focus is still on
+  // the page, outside the header, and a key handler on the header never heard it. Only when focus
+  // is in the header or on the page: Escape in a field, a picker or a dialog elsewhere is theirs.
+  useEffect(() => {
+    if (!open && !whoOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!escapeFor(header.current, event)) return;
+      // Focus goes back to the control that was opened, whichever one is on screen.
+      const popover = whoOpen && who.current?.offsetParent != null;
+      if (popover) {
+        setOpen(false);
+        setWhoOpen(false);
+        who.current?.focus();
+      } else if (open) {
+        returnFocus.current = true;
+        setOpen(false);
+        setWhoOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, whoOpen]);
+
   const close = () => {
     setOpen(false);
     setWhoOpen(false);
@@ -96,17 +122,9 @@ export function Navigation({
 
   return (
     <header
+      ref={header}
       className={`site-header ${open ? 'is-menu-open' : ''}`}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          // Focus goes back to the control that was opened, whichever one is on screen.
-          const popover = whoOpen && who.current?.offsetParent != null;
-          if (popover) {
-            close();
-            who.current?.focus();
-          } else if (open) closeMenu();
-          return;
-        }
         // The open phone menu covers the page: Tab goes round inside it, never into the page.
         const nav = menu.current;
         if (event.key !== 'Tab' || !open || !nav) return;

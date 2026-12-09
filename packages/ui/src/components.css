@@ -1342,7 +1342,7 @@ textarea.tm-input {
     transition: none;
   }
 
-  /* The app-wide reduced-motion rule leaves a 0.01ms duration; the lever must not slide at all. */
+  /* The lever must not slide at all, with or without the app-wide reduced-motion rule (0s). */
   .tm-lever__thumb,
   .tm-lever__option {
     transition: none !important;

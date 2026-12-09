@@ -115,7 +115,7 @@ bash setup-networks.sh                                                       # c
 docker compose -p tipme-edge -f compose.edge.yml up -d
 ```
 
-`edge.env` holds `ACME_EMAIL`, `STAGING_API_HOST`, `PRODUCTION_API_HOST`, `STAGING_WEB_HOST`, `PRODUCTION_WEB_HOST` and `PRODUCTION_APEX_HOST` (the Caddyfile refuses to load without any of them). Until production exists, none of the production containers (`tipme-production-api-{blue,green}-{1,2,3}`, `tipme-production-web-{blue,green}-1`) exist, so the production hosts return 502; that is expected.
+`edge.env` holds `ACME_EMAIL`, `STAGING_API_HOST`, `PRODUCTION_API_HOST`, `STAGING_WEB_HOST`, `PRODUCTION_WEB_HOST`, `PRODUCTION_APEX_HOST` and `SPRAY_API_HOST` (Spray's API, another project on this server: `production.md` §3; the Caddyfile refuses to load without any of them). Until production exists, none of the production containers (`tipme-production-api-{blue,green}-{1,2,3}`, `tipme-production-web-{blue,green}-1`) exist, so the production hosts return 502; that is expected.
 
 ### www on staging
 

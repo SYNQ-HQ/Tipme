@@ -118,6 +118,22 @@ test.describe('no unused preloads', () => {
         styles.map((style) => `${stack.origin}/@style${style}`),
         async (tab, url) => {
           const style = url.slice(url.lastIndexOf('/@style') + 7);
+          // The preload is in the HTML, ahead of the `@font-face` that uses the file. Safari
+          // starts an `@font-face` file the moment the parser meets text in it, without CORS;
+          // a preload added later by React (with CORS, as fonts need) doesn't match it, so the
+          // file downloaded twice and the preload was "not used" (the warning below).
+          const html = await (await tab.request.get(url)).text();
+          const preloadAt = [...html.matchAll(/<link\b[^>]*>/g)].find(
+            ([tag]) =>
+              /\brel="preload"/.test(tag) &&
+              /\bhref="\/fonts\/studio\/[\w-]+\.woff2"/.test(tag) &&
+              /\bcrossorigin=/i.test(tag),
+          )?.index;
+          expect(preloadAt, `${style}: font preload in the HTML`).toBeDefined();
+          expect(
+            preloadAt!,
+            `${style}: preload before the page's @font-face`,
+          ).toBeLessThan(html.indexOf("@font-face{font-family:'Studio "));
           const fonts = await expectNoUnusedPreloads(tab, url);
           expect(
             fonts.filter((f) => f.startsWith('/fonts/studio/')),

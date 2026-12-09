@@ -124,8 +124,10 @@ export function ClaimMoment({
           <span className="claim-moment__link">
             {host ? `${host}/@${handle}` : `/@${handle}`}
           </span>
-          {/* Pressed in its own space between the link and the amounts, never over them. */}
-          <span className="claim-moment__stamp">@{handle} · YOURS</span>
+          {/* Pressed in its own space between the link and the amounts, never over them. One
+              string (here and in the heading): Safari breaks a long username only inside one
+              text node, and `@{handle} …` in JSX makes three. */}
+          <span className="claim-moment__stamp">{`@${handle} · YOURS`}</span>
           <span className="claim-moment__keys">
             {STANDARD_TIP_PRESETS_MINOR.map((amount) => (
               <span key={String(amount)}>
@@ -150,7 +152,7 @@ export function ClaimMoment({
         ref={title}
         tabIndex={-1}
       >
-        @{handle} is yours.
+        {`@${handle} is yours.`}
       </h2>
       <p id={`${id}-lede`} className="claim-moment__lede">
         Welcome to TipMe. People can start tipping you the moment your page is

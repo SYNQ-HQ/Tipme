@@ -944,7 +944,7 @@ test('reduced motion: card selection does not animate', async ({
   const moving = await templates(page).evaluate((root) =>
     [root, ...root.querySelectorAll('*')].flatMap((el) => {
       const cs = getComputedStyle(el);
-      // Reduced motion leaves every transition at 0.01 ms (globals.css): that is no motion.
+      // Reduced motion sets every transition to 0s (globals.css): that is no motion.
       const timed = cs.transitionDuration
         .split(',')
         .some((d) => parseFloat(d) >= 0.001);

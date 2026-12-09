@@ -58,6 +58,44 @@ test('the notification panel stays fully on screen at every width', async ({
   }
 });
 
+// Safari on a Mac doesn't focus a button that is clicked: focus stays on the page, so Escape is
+// pressed outside the bell. It must still close the panel, and focus goes back to the bell.
+test('Escape closes the panel when the click left focus on the page (Safari)', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo);
+  await page.goto('/dashboard');
+  const bell = page.getByRole('button', { name: /^Notifications,/ });
+  await bell.click();
+  const panel = page.locator('#notification-list');
+  await expect(panel).toBeVisible();
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  expect(
+    await page.evaluate(() => document.activeElement === document.body),
+  ).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(bell).toBeFocused();
+});
+
+// The open panel stays while the person works elsewhere on the page. Escape in a field there is
+// the field's: it neither closes the panel under them nor pulls focus to the bell.
+test('Escape in a field elsewhere leaves focus in the field and the panel open', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo);
+  await page.goto('/dashboard/settings');
+  const bell = page.getByRole('button', { name: /^Notifications,/ });
+  await bell.click();
+  const panel = page.locator('#notification-list');
+  await expect(panel).toBeVisible();
+  const field = page.getByLabel('Display name');
+  await field.focus();
+  await page.keyboard.press('Escape');
+  await expect(field).toBeFocused();
+  await expect(panel).toBeVisible();
+});
+
 test('the unread count stays on the bell on a phone', async ({
   page,
   browser,

@@ -147,7 +147,7 @@ test.describe('with motion allowed', () => {
 
 test('with reduced motion the button has no transition', async ({ page }) => {
   await page.goto('/');
-  // Effectively none: the global reduced-motion rule leaves 0.01ms.
+  // None: the global reduced-motion rule sets every transition to 0s.
   const seconds = await claim(page).evaluate((n) =>
     Number.parseFloat(getComputedStyle(n).transitionDuration),
   );
