@@ -297,6 +297,13 @@ async function attachIn(
     : false;
   if (!chosen) return 'none';
 
+  // One sign-up at a time per code, so parallel sign-ups see each other's rows and cannot dodge
+  // the burst count or the mark_reused lookup. Held to the end of the outer transaction; a single
+  // lock, so it cannot deadlock with recordDeviceMark's referral_mark lock.
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtext(${'referral_attach:' + chosen.id}))`,
+  );
+
   const attributionId = newId();
   await tx.insert(referralAttributions).values({
     id: attributionId,

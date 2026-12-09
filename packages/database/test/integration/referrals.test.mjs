@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { sql } from 'drizzle-orm';
 import {
   attachReferral,
   ensureReferralCode,
@@ -509,6 +510,77 @@ test('the seventh sign-up in the window is flagged burst too', async (t) => {
     await attach(last, { cookieCode: 'AAAA222', browserHash: 'SAME' });
   }
   assert.deepEqual(await flags(last), ['burst']);
+});
+
+/**
+ * Runs one sign-up per user in its own transaction, truly concurrent: every transaction has begun
+ * (and run a first statement) before any calls attachReferral; each then pauses 0.2 s before it
+ * commits, so without a per-code lock the transactions overlap and none sees the others' rows.
+ */
+async function parallelAttach(db, users, referral) {
+  let arrived = 0;
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  return Promise.all(
+    users.map((userId) =>
+      db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT 1`);
+        arrived += 1;
+        if (arrived === users.length) release();
+        await gate;
+        const result = await attachReferral(tx, {
+          userId,
+          referral: {
+            cookieCode: null,
+            deviceHash: null,
+            typedCode: null,
+            browserHash: null,
+            ...referral,
+          },
+          now: NOW,
+        });
+        await tx.execute(sql`SELECT pg_sleep(0.2)`);
+        return result;
+      }),
+    ),
+  );
+}
+
+test('parallel sign-ups on one code from one browser still raise burst from the sixth', async (t) => {
+  const { db, rows, code, ada, newUser } = await fresh(t);
+  await code(ada, 'AAAA222');
+  const users = [];
+  for (let i = 0; i < 7; i += 1) users.push(await newUser());
+  const results = await parallelAttach(db, users, {
+    cookieCode: 'AAAA222',
+    browserHash: 'SAME',
+  });
+  assert.deepEqual(results, Array(7).fill('attached'));
+  const burst = await rows(
+    `SELECT a.created_at FROM referral_flags f
+     JOIN referral_attributions a ON a.id = f.attribution_id WHERE f.kind = 'burst'`,
+  );
+  assert.equal(burst.length, 2);
+});
+
+test('two parallel sign-ups on one device mark raise mark_reused on the later one', async (t) => {
+  const { db, rows, code, ada, newUser } = await fresh(t);
+  const a = await code(ada, 'AAAA222');
+  await recordDeviceMark(db, {
+    deviceHash: 'H',
+    codeId: a,
+    hadValidCookie: false,
+    now: NOW,
+  });
+  const users = [await newUser(), await newUser()];
+  const results = await parallelAttach(db, users, { deviceHash: 'H' });
+  assert.deepEqual(results, ['attached', 'attached']);
+  const reused = await rows(
+    `SELECT f.id FROM referral_flags f WHERE f.kind = 'mark_reused'`,
+  );
+  assert.equal(reused.length, 1);
 });
 
 test('a mark for a cookie code runs from the cookie first-seen, and none is written once that is 30 days past', async (t) => {
