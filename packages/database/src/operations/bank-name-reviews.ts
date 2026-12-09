@@ -614,11 +614,14 @@ const usableName = (name: string | null): name is string =>
   name !== null && nameWords(name).length > 0;
 
 /**
- * Reads the bank's account name from the partner, held in memory only. With no name but a number,
- * the bank is asked for that number's name (spec §4). A number whose last four differ from the
- * row's is not this bank, so its name is never used. An answer with no name and no full number (none,
- * or masked) has nothing to check by: `empty`, counted as a failed read, never a review on the spot,
- * so a partner that leaves both out can't put everyone under a hold. Throws when a read fails.
+ * Reads the bank's account name from the partner, held in memory only. A number counts as known
+ * only when it ends in four digits (a blank, or one masked past its tail, is absent); it is a
+ * different account only when those four digits differ from the row's, and then its name is never
+ * used. With a name, the name is checked. With no name but a full number, the bank is asked for that
+ * number's name (spec §4). Everything else has nothing to check by: `empty`, a failed read, counted
+ * and tried again, never a review on the spot (BC-12, R6, R13). That covers no name and no usable
+ * number, and a lookup that answers nothing (the partner's name check being down). Throws when a read
+ * fails.
  */
 async function readBankName(
   provider: BankNameBackfillProvider,
@@ -630,17 +633,18 @@ async function readBankName(
     row.destinationRef,
   );
   const number = details.accountNumber;
-  const fullNumber = number !== null && /^[0-9]+$/.test(number);
-  if (!usableName(details.accountName) && !fullNumber) return 'empty';
-  if (number !== null && number.slice(-4) !== row.last4)
+  const known = number !== null && /[0-9]{4}$/.test(number);
+  if (known && number.slice(-4) !== row.last4)
     return { name: null, sameAccount: false };
   if (usableName(details.accountName))
     return { name: details.accountName, sameAccount: true };
+  if (!known || !/^[0-9]+$/.test(number)) return 'empty';
   const resolved = await provider.resolveBankAccount({
-    accountNumber: number as string,
+    accountNumber: number,
     bankCode: row.bankCode,
   });
-  return { name: resolved?.accountName ?? null, sameAccount: true };
+  if (!resolved || !usableName(resolved.accountName)) return 'empty';
+  return { name: resolved.accountName, sameAccount: true };
 }
 
 /**

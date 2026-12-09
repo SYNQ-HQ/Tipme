@@ -435,6 +435,82 @@ test('after five answers with nothing to check by the bank goes to staff', async
   assert.deepEqual(await s.mail(), ['collect_bank_review']);
 });
 
+test('a resolve that gives no name counts a try, then goes to staff at five', async (t) => {
+  const s = await setUp(t);
+  // Full number, last four right, no name: the lookup is asked and answers nothing (an outage).
+  const provider = partner({ details: named(null), resolve: null });
+  for (let run = 1; run <= 4; run += 1) {
+    const result = await s.run(provider);
+    assert.equal(result.failed, 1);
+    assert.equal(result.review, 0);
+    assert.equal(result.left, 1);
+  }
+  const row = await s.row();
+  assert.equal(row.name_check_tries, 4);
+  assert.equal(row.name_check, null);
+  assert.equal((await s.reviews()).length, 0);
+  assert.equal((await s.holds()).length, 0);
+  assert.deepEqual(await s.mail(), []);
+  assert.equal(provider.resolves.length, 4);
+
+  const fifth = await s.run(provider);
+  assert.equal(fifth.review, 1);
+  const [review] = await s.reviews();
+  assert.equal(review.outcome, 'unavailable');
+  assert.equal((await s.holds()).length, 1);
+});
+
+test('three resolves in a row that give no name stop the run', async (t) => {
+  const s = await setUp(t);
+  for (let n = 1; n <= 3; n += 1) await s.person(n);
+  const provider = partner({ details: named(null), resolve: null });
+  const result = await s.run(provider);
+  assert.equal(provider.reads.length, 3);
+  assert.equal(result.failed, 3);
+  assert.equal(result.review, 0);
+  assert.equal(result.left, 4);
+  assert.ok(
+    s.logs.some(
+      (entry) =>
+        entry.event === 'collect_bank.name_check_stopped' &&
+        entry.error === 'empty_answers',
+    ),
+  );
+});
+
+test('a blank number with a matching name is checked by the name', async (t) => {
+  const s = await setUp(t);
+  const result = await s.run(partner({ details: named('TOBI ADEYEMI', '') }));
+  assert.equal(result.matched, 1);
+  assert.equal(result.review, 0);
+  assert.equal((await s.row()).name_check, 'matched');
+});
+
+test('a masked number ending in the right four digits with a matching name matches', async (t) => {
+  const s = await setUp(t);
+  const result = await s.run(
+    partner({ details: named('TOBI ADEYEMI', '012345****6789') }),
+  );
+  assert.equal(result.matched, 1);
+  assert.equal((await s.row()).name_check, 'matched');
+});
+
+test('a masked number ending in other digits is a different account', async (t) => {
+  const s = await setUp(t);
+  await s.run(partner({ details: named('TOBI ADEYEMI', '******0000') }));
+  const [review] = await s.reviews();
+  assert.equal(review.outcome, 'unavailable');
+  assert.equal(review.bank_name_sealed, null);
+});
+
+test('a masked number ending in stars with a name is checked by the name', async (t) => {
+  const s = await setUp(t);
+  const result = await s.run(
+    partner({ details: named('TOBI ADEYEMI', '012345****') }),
+  );
+  assert.equal(result.matched, 1);
+});
+
 test('a bank re-added during the read is left as the re-add saved it', async (t) => {
   const s = await setUp(t);
   const provider = partner({

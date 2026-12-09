@@ -590,6 +590,22 @@ test('a blank name reads as null', async () => {
   );
 });
 
+test('a blank account number reads as null', async () => {
+  const { provider } = fake(
+    jsonResponse({
+      id: 'pd_1',
+      status: 'approved',
+      is_usable: true,
+      account_name: 'TOBI ADEYEMI',
+      account_number: '',
+    }),
+  );
+  assert.equal(
+    (await provider.payoutDestinationDetails(ACCOUNT, 'pd_1')).accountNumber,
+    null,
+  );
+});
+
 test('a not-found details read throws', async () => {
   const gone = fake(jsonResponse({ detail: 'Not found' }, 404));
   await assert.rejects(gone.provider.payoutDestinationDetails(ACCOUNT, 'pd_1'));

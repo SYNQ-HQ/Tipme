@@ -702,7 +702,7 @@ export function createBachsPayouts(
       return {
         status: destinationStatus(destination),
         accountName: name ? name : null,
-        accountNumber: destination.account_number ?? null,
+        accountNumber: destination.account_number?.trim() || null,
       };
     },
 
