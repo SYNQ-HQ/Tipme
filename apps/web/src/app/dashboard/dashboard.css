@@ -3613,6 +3613,12 @@
   gap: var(--space-1);
 }
 
+/* A link that leads a line gets a 24 px target (WCAG 2.5.8) without moving the text: padding on an
+   inline link grows what can be pressed, not the line (UI-16). */
+.settings-list li > a:first-child {
+  padding-block: 0.1875rem;
+}
+
 .qr-locked {
   display: grid;
   gap: var(--space-3);
