@@ -482,6 +482,7 @@ const frameGroup = (step: Locator) =>
 
 test('the cover step has Wide and On phones: each frame moves on its own, both looks show, one Save sends both', async ({
   page,
+  browserName,
 }, testInfo) => {
   await signUpRecipient(page, testInfo);
   const puts = await watchCoverPuts(page);
@@ -540,10 +541,14 @@ test('the cover step has Wide and On phones: each frame moves on its own, both l
   ).toBeVisible();
   expect(puts).toHaveLength(1);
   expect(puts[0]!.url()).toMatch(/\?frames=1&wide=[\d.,]+&tall=[\d.,]+$/);
-  expect(puts[0]!.body, 'the upload body').not.toBeNull();
-  const sent = await widthOf(puts[0]!.body!).metadata();
-  expect(sent.width).not.toBe(2240);
-  expect([sent.width, sent.height]).toEqual([2400, 1200]);
+  // Playwright's WebKit reports a Blob request body as null, so the picture's own size is checked in
+  // Chromium only; the address above carries the frames in both.
+  if (browserName !== 'webkit') {
+    expect(puts[0]!.body, 'the upload body').not.toBeNull();
+    const sent = await widthOf(puts[0]!.body!).metadata();
+    expect(sent.width).not.toBe(2240);
+    expect([sent.width, sent.height]).toEqual([2400, 1200]);
+  }
   // The phone frame was moved right and zoomed: its region is narrower than at the first view.
   const tall = /tall=([\d.]+),([\d.]+),([\d.]+),([\d.]+)$/
     .exec(puts[0]!.url())!

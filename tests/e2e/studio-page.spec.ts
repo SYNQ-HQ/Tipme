@@ -717,7 +717,11 @@ test.describe('a published Studio page', () => {
     }
   });
 
-  test('CLS during font swap stays ≤ 0.05', async ({ page }) => {
+  test('CLS during font swap stays ≤ 0.05', async ({ page, browserName }) => {
+    test.skip(
+      browserName === 'webkit',
+      'WebKit records no layout-shift entries (Layout Instability API), so CLS reads 0 there',
+    );
     // Twelve pages at two widths.
     test.setTimeout(360_000);
     for (const handle of [...STUDIO_HANDLES, ...STYLE_HANDLES])

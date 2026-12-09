@@ -30,15 +30,29 @@ test('public profile has the cover-led overlapping composition', async ({
 });
 
 test('public profile photo falls back to initials when loading fails', async ({
+  browser,
   page,
 }) => {
-  await page.route('**/_next/image**', (route) => route.abort());
-  await page.reload();
-  await page.getByRole('heading', { level: 1 }).waitFor();
-  await expect(page.locator('.profile-photo')).toHaveText('AO');
+  // A fresh context: WebKit reloads the photo from its memory cache, so a reload never fails it.
+  const context = await browser.newContext();
+  try {
+    const fresh = await context.newPage();
+    await fresh.route('**/_next/image**', (route) => route.abort());
+    await fresh.goto(page.url());
+    await fresh.getByRole('heading', { level: 1 }).waitFor();
+    await expect(fresh.locator('.profile-photo')).toHaveText('AO');
+  } finally {
+    await context.close();
+  }
 });
 
-test('public profile visual desktop', async ({ page }) => {
+// The baselines are Chromium's pixels; WebKit draws text differently, so a comparison there says
+// nothing. The layout tests above still run in WebKit.
+const CHROMIUM_BASELINES =
+  'Screenshot baselines are Chromium’s; WebKit draws text differently';
+
+test('public profile visual desktop', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', CHROMIUM_BASELINES);
   await expect(page).toHaveScreenshot('profile-desktop.png', {
     animations: 'disabled',
     caret: 'hide',
@@ -46,7 +60,8 @@ test('public profile visual desktop', async ({ page }) => {
   });
 });
 
-test('public profile visual mobile @mobile', async ({ page }) => {
+test('public profile visual mobile @mobile', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', CHROMIUM_BASELINES);
   await expect(page).toHaveScreenshot('profile-mobile.png', {
     animations: 'disabled',
     caret: 'hide',

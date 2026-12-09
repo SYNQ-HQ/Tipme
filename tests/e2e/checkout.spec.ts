@@ -533,7 +533,11 @@ test('offline on the receipt: it checks again at once on reconnect', async ({
 }) => {
   // The receipt must still be checking after the wait below, and TipMe soon learns a "No reply"
   // tip was paid: so this receipt is always told the tip is still being checked.
+  // Offline, a check fails as it would in a browser with no network: Playwright's WebKit still
+  // hands an offline page's requests to this handler, which would answer them.
+  let offline = false;
   await page.route('**/v1/tips/*/status', async (route) => {
+    if (offline) return route.abort('internetdisconnected');
     const response = await route.fetch();
     const body = (await response.json()) as { data?: { state?: string } };
     if (body.data) body.data.state = 'waiting';
@@ -543,6 +547,7 @@ test('offline on the receipt: it checks again at once on reconnect', async ({
   await page.clock.install();
   await tip(page, { outcome: /^No reply/ });
   await expect(page.locator('.tip-status-card')).toBeVisible();
+  offline = true;
   await context.setOffline(true);
   const slip = page.locator('.tm-slip').filter({ hasText: 'Connection lost' });
   await expect(slip).toBeVisible();
@@ -556,6 +561,7 @@ test('offline on the receipt: it checks again at once on reconnect', async ({
   page.on('request', (request) => {
     if (/\/v1\/tips\/[^/]+\/status/.test(request.url())) checks += 1;
   });
+  offline = false;
   await context.setOffline(false);
   await expect.poll(() => checks, { timeout: 800 }).toBeGreaterThan(0);
   await page.clock.resume();

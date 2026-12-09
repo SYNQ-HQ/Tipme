@@ -51,7 +51,12 @@ test.afterAll(async () => {
 for (const tag of ['', ' @mobile'])
   test(`a Yoruba and Hausa name and its ₦ amounts are drawn in the page's own fonts, never a system font${tag}`, async ({
     page,
+    browserName,
   }) => {
+    test.skip(
+      browserName === 'webkit',
+      'Reads the fonts that drew each letter through the Chromium DevTools protocol',
+    );
     await page.goto(`${stack.origin}/@eniola`);
     const heading = page.getByRole('heading', { level: 1 });
     await expect(heading).toHaveText(NIGERIAN_NAME);
@@ -139,7 +144,8 @@ test('both Inter faces share one file, downloaded once and never preloaded', asy
   const backup = await page.evaluate(() =>
     [...document.fonts]
       .filter((f) => f.family.replace(/"/g, '') === 'interGlyphs')
-      .map((f) => f.unicodeRange),
+      // WebKit writes the hex digits in lower case (U+20a6); the range is the same.
+      .map((f) => f.unicodeRange.toUpperCase()),
   );
   expect(backup).toEqual([
     'U+20A6, U+300-36F, U+180-24F, U+250-2AF, U+1E00-1EFF',

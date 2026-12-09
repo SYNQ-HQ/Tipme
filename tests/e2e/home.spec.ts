@@ -166,7 +166,11 @@ test('pressing the example Tip says thank you for the chosen amount, makes no re
   await page.setViewportSize({ width: 1280, height: 900 });
   await ready(page);
   const requests: string[] = [];
-  page.on('request', (request) => requests.push(request.url()));
+  page.on('request', (request) => {
+    // Home's own view beacon is page chrome too; WebKit can send it after `ready`.
+    if (request.postData()?.includes('"name":"landing_viewed"')) return;
+    requests.push(request.url());
+  });
   const ada = page.locator('.home-demo__main');
   await toCentre(page, ada);
   await ada.getByText('₦10,000', { exact: true }).click();

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { signUpRecipient } from './helpers';
+import { allowClipboard, readClipboard, signUpRecipient } from './helpers';
 import { makePagePro } from './ops-helpers';
 import {
   LONG_NAME,
@@ -251,9 +251,7 @@ test.describe('the page in each payment state', () => {
   both(
     'closed checkout shows no Tip button, and offers Copy page link',
     async ({ page }, info) => {
-      await page
-        .context()
-        .grantPermissions(['clipboard-read', 'clipboard-write']);
+      await allowClipboard(page);
       const origin = await at('closed', '/@kemi', page);
       await expect(
         page.getByRole('heading', { name: 'Tipping opens soon' }),
@@ -274,9 +272,7 @@ test.describe('the page in each payment state', () => {
       const before = await copy.boundingBox();
       await copy.click();
       await expect(page.getByText('Link copied.').first()).toBeVisible();
-      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-        `${origin}/@kemi`,
-      );
+      expect(await readClipboard(page)).toBe(`${origin}/@kemi`);
       // The button keeps its width, and goes back after two seconds.
       expect(
         (await page.locator('.share-profile--text button').boundingBox())
@@ -296,9 +292,7 @@ test.describe('the page in each payment state', () => {
   both(
     'live payments for named pages: a page not on the list shows Tipping opens soon, with no pay button',
     async ({ page }) => {
-      await page
-        .context()
-        .grantPermissions(['clipboard-read', 'clipboard-write']);
+      await allowClipboard(page);
       const origin = await at('live', '/@unlisted', page, {
         pilotNotice: true,
       });
@@ -316,9 +310,7 @@ test.describe('the page in each payment state', () => {
         'Kemi Bello',
       );
       await page.getByRole('button', { name: 'Copy page link' }).click();
-      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-        `${origin}/@unlisted`,
-      );
+      expect(await readClipboard(page)).toBe(`${origin}/@unlisted`);
       expect(await page.locator('body').innerText()).not.toMatch(/bachs|demo/i);
       expect(await overflowing(page)).toEqual([]);
       await expectAccessible(page, 'live unlisted page');
@@ -650,18 +642,15 @@ test.describe('the page in each payment state', () => {
 
 test('Copy page link copies the page link and says Link copied.', async ({
   page,
-  context,
   baseURL,
 }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await allowClipboard(page);
   await page.goto('/@ada');
   await share(page).click();
   await expect(
     page.getByRole('status').filter({ hasText: 'Link copied.' }),
   ).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    `${baseURL}/@ada`,
-  );
+  expect(await readClipboard(page)).toBe(`${baseURL}/@ada`);
   await expect(
     page.getByRole('status').filter({ hasText: 'Link copied.' }),
   ).toHaveCount(0, { timeout: 4000 });

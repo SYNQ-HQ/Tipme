@@ -423,7 +423,7 @@ for (const viewport of [PHONE, DESKTOP]) {
     const clear = await seedOrganisation({ plan: 'pro', studioStyle: 'clear' });
     await page.goto(`/give/${clear.slug}`);
     expect(await background()).toBe('rgb(245, 245, 247)');
-    expect(await titleFont()).toMatch(/^"Studio Inter"/);
+    expect(await titleFont()).toMatch(/^"?Studio Inter"?,/);
     await expectAccessible(page);
     await screen(page, '7-pro-clear');
 
@@ -474,7 +474,7 @@ for (const viewport of [PHONE, DESKTOP]) {
       studioStyle: 'journal',
     });
     await page.goto(`/give/${journal.slug}`);
-    expect(await titleFont()).toMatch(/^"Studio Source Serif 4"/);
+    expect(await titleFont()).toMatch(/^"?Studio Source Serif 4"?,/);
     await expectAccessible(page);
 
     // Free with a Pro style stored: Classic, the site's paper and DM Serif.

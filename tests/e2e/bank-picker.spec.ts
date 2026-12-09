@@ -190,11 +190,13 @@ test('on a phone, Bank opens a full-screen sheet with the search ready @mobile',
   await trigger.click();
   const sheet = page.getByRole('dialog', { name: 'Choose your bank' });
   await expect(sheet).toBeVisible();
+  // The whole screen of the phone under test (360 × 800 in Chromium, an iPhone 15 in WebKit).
+  const screen = page.viewportSize()!;
   expect(await sheet.boundingBox()).toEqual({
     x: 0,
     y: 0,
-    width: 360,
-    height: 800,
+    width: screen.width,
+    height: screen.height,
   });
   const search = sheet.getByRole('combobox', { name: 'Search your bank' });
   await expect(search).toBeFocused();

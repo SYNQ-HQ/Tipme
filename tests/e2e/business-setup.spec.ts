@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible, signUpRecipient } from './helpers';
+import {
+  allowClipboard,
+  expectAccessible,
+  readClipboard,
+  signUpRecipient,
+} from './helpers';
 import { accountOf, seedBusiness } from './business-fixtures';
 import { sql } from './ops-helpers';
 import { startStack, type Stack } from './profile-fixtures';
@@ -125,11 +130,10 @@ test('an owner adds a second location and edits its address', async ({
 
 test("each location's address is a link to its page, and Copy link copies only the address", async ({
   page,
-  context,
 }, testInfo) => {
   // The owner, 6 Nov 2026: copying the address picked up the Edit button next to it
   // ("/b/…/ewet-housing-branchEdit"), which leads nowhere.
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await allowClipboard(page);
   const who = await signUpRecipient(page, testInfo, { live: false });
   const { userId } = await accountOf(who.email);
   const { slug, locations } = await seedBusiness({
@@ -143,7 +147,7 @@ test("each location's address is a link to its page, and Copy link copies only t
   await expect(link).toHaveAttribute('href', path);
   await row.getByRole('button', { name: 'Copy link' }).click();
   await expect(row.getByText('Link copied')).toBeVisible();
-  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  const copied = await readClipboard(page);
   expect(copied).toBe(new URL(path, page.url()).href);
 });
 

@@ -100,13 +100,20 @@ test('business page invites people to create a business when businesses are on',
 
 test('arrowing through amounts never pulls focus out of the radio group', async ({
   page,
+  browserName,
 }) => {
   await page.goto('/@ada');
   await page.getByRole('radio', { name: '2,000 NGN' }).focus();
-  await page.keyboard.press('ArrowLeft'); // wraps to the last preset
-  await expect(page.getByRole('radio', { name: '10,000 NGN' })).toBeFocused();
-  await page.keyboard.press('ArrowRight'); // wraps back to the first preset
-  await expect(page.getByRole('radio', { name: '2,000 NGN' })).toBeChecked();
+  // The amounts are native radios. Chromium wraps at the ends; WebKit (Safari) stops there.
+  const wraps = browserName !== 'webkit';
+  await page.keyboard.press('ArrowLeft'); // wraps to the last preset, or stays on the first
+  await expect(
+    page.getByRole('radio', { name: wraps ? '10,000 NGN' : '2,000 NGN' }),
+  ).toBeFocused();
+  await page.keyboard.press('ArrowRight'); // wraps back to the first preset, or moves to the second
+  await expect(
+    page.getByRole('radio', { name: wraps ? '2,000 NGN' : '5,000 NGN' }),
+  ).toBeChecked();
   await page.keyboard.press('Tab');
   await expect(page.getByLabel(/^Other amount/)).toBeFocused();
 });

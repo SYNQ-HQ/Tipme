@@ -23,6 +23,7 @@ function listEnv(env) {
   delete out.GITHUB_STEP_SUMMARY;
   delete out.E2E_LEDGER;
   if (!env.E2E_ALONE) delete out.E2E_ALONE;
+  if (!env.E2E_BROWSER) delete out.E2E_BROWSER;
   return out;
 }
 
@@ -304,6 +305,112 @@ test('@studio-lab picks exactly the render property; --grep-invert leaves everyt
   for (const line of studio)
     assert.match(line, /studio-styles-random\.spec\.ts.*@studio-lab/);
   assert.deepEqual([...studio, ...rest].sort(), [...whole].sort());
+});
+
+/** Each project's name, engine (from its metadata) and test count, from Playwright's JSON listing. */
+function projectsListed(env = {}) {
+  const report = JSON.parse(
+    execFileSync(playwright, ['test', '--list', '--reporter=json'], {
+      cwd: root,
+      encoding: 'utf8',
+      env: listEnv(env),
+      maxBuffer: 256 * 1024 * 1024,
+    }),
+  );
+  const counts = {};
+  const walk = (suite) => {
+    for (const spec of suite.specs ?? [])
+      for (const t of spec.tests)
+        counts[t.projectName] = (counts[t.projectName] ?? 0) + 1;
+    for (const child of suite.suites ?? []) walk(child);
+  };
+  for (const suite of report.suites) walk(suite);
+  return report.config.projects.map((project) => ({
+    name: project.name,
+    browser: project.metadata.browser,
+    timeout: project.timeout,
+    tests: counts[project.name] ?? 0,
+  }));
+}
+
+// The nightly WebKit job (.github/workflows/webkit-nightly.yml) sets E2E_BROWSER=webkit; pull request
+// CI never does, so its projects, tests and shards stay Chromium's.
+test('Chromium unless E2E_BROWSER=webkit, which swaps each project for a WebKit twin of the same tests', () => {
+  for (const alone of [{}, { E2E_ALONE: '1' }]) {
+    const chromium = projectsListed(alone);
+    assert.ok(chromium.length > 0);
+    for (const project of chromium) {
+      assert.equal(project.browser, 'chromium');
+      // Pull request CI keeps Playwright's 30 s per test.
+      assert.equal(project.timeout, 30_000);
+    }
+    assert.deepEqual(
+      projectsListed({ ...alone, E2E_BROWSER: 'chromium' }),
+      chromium,
+    );
+    assert.deepEqual(
+      projectsListed({ ...alone, E2E_BROWSER: 'webkit' }),
+      // WebKit runs slower on CI's runners: twice the time for every test.
+      chromium.map((project) => ({
+        ...project,
+        browser: 'webkit',
+        timeout: 60_000,
+      })),
+    );
+  }
+  assert.deepEqual(
+    listed(['--grep-invert', '@studio-lab'], { E2E_BROWSER: 'webkit' }),
+    listed(['--grep-invert', '@studio-lab']),
+  );
+  assert.ok(ci.length > 0);
+  assert.doesNotMatch(ci, /E2E_BROWSER/, 'pull request CI stays Chromium');
+  assert.throws(
+    () => listed([], { E2E_BROWSER: 'safari' }),
+    /E2E_BROWSER must be chromium or webkit/,
+  );
+});
+
+test('the nightly WebKit job runs on dev with WebKit, every test once, and keeps its report on failure', () => {
+  const nightly = readFileSync(
+    join(root, '.github/workflows/webkit-nightly.yml'),
+    'utf8',
+  );
+  assert.match(nightly, /\n {2}schedule:\n/);
+  assert.match(nightly, /\n {2}workflow_dispatch:\n/);
+  assert.doesNotMatch(nightly, /\n {2}(pull_request|push):/);
+  assert.match(nightly, /\npermissions:\n {2}contents: read\n/);
+  assert.match(nightly, /\nconcurrency:\n/);
+  assert.match(nightly, /ref: dev\n/);
+  assert.match(nightly, /E2E_BROWSER: webkit\n/);
+  assert.match(
+    nightly,
+    /uses: \.\/\.github\/actions\/e2e-setup\n\s+with:\n\s+browser: webkit\n/,
+  );
+  // Its own job id: the setup saves the turbo cache under it, apart from ci.yml's `e2e`.
+  assert.doesNotMatch(nightly, /\n {2}e2e:\n/);
+  // Pull request CI installs Chromium, as before.
+  assert.doesNotMatch(ci, /browser: webkit/);
+  // The numbered shards; `alone` runs the @alone stage on its own.
+  const total = (/shard: \[([^\]]+)\]/.exec(nightly)?.[1] ?? '')
+    .split(',')
+    .filter((s) => /^\s*\d+\s*$/.test(s)).length;
+  assert.ok(total > 0, 'a numbered shard matrix');
+  assert.match(
+    nightly,
+    new RegExp(
+      `pnpm test:e2e --shard=\\$\\{\\{ matrix\\.shard \\}\\}/${total} --grep-invert @studio-lab\\n`,
+    ),
+  );
+  assert.match(nightly, /pnpm test:e2e --alone\n/);
+  assert.match(
+    nightly,
+    /if: failure\(\)\n\s+uses: actions\/upload-artifact@v4/,
+  );
+  for (const line of nightly
+    .split('\n')
+    .filter((l) => l.includes('test:e2e'))) {
+    assert.doesNotMatch(line, /--reporter|--last-failed/, line);
+  }
 });
 
 test('test:e2e runs both stages through the stage script', () => {

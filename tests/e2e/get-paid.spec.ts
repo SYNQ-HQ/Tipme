@@ -1,6 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { chooseBank } from './bank-fixtures';
-import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
+import {
+  allowClipboard,
+  expectAccessible,
+  fitsViewport,
+  signUpRecipient,
+} from './helpers';
 
 const hintOf = (email: string) => {
   const [local = '', domain = ''] = email.toLowerCase().split('@');
@@ -94,9 +99,8 @@ test('a number the bank does not know: the name is typed instead', async ({
 
 test('a bank code pasted with a space or a dash still fills all six cells', async ({
   page,
-  context,
 }, testInfo) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await allowClipboard(page);
   await signUpRecipient(page, testInfo, { live: false });
   await page.goto('/dashboard/settings#get-paid');
   const card = page.locator('#get-paid');

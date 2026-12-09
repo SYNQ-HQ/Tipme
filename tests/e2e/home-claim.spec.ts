@@ -17,9 +17,13 @@ const check = (page: Page) => form(page).locator('.home-claim__check');
 const animations = (page: Page) =>
   button(page).evaluate(
     (node) =>
-      node
-        .getAnimations({ subtree: true })
-        .filter((a) => a.playState !== 'finished').length,
+      node.getAnimations({ subtree: true }).filter(
+        (a) =>
+          a.playState !== 'finished' &&
+          // Reduced motion's 0.01 ms transitions are no motion; WebKit lists them until
+          // they end on the next frame.
+          Number(a.effect?.getComputedTiming().duration) >= 1,
+      ).length,
   );
 
 test('an available name shows a check, the words and a lit button that nudges', async ({

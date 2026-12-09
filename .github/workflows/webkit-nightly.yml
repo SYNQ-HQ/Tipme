@@ -1,0 +1,60 @@
+name: WebKit e2e (nightly)
+# The whole browser suite in WebKit, Safari's engine, on dev's newest commit, every night. Most TipMe
+# supporters tip from an iPhone, and every iPhone browser is WebKit; pull requests run Chromium only,
+# so their times don't grow. E2E_BROWSER=webkit swaps each Playwright project for a WebKit twin of the
+# same name: desktop is Desktop Safari, mobile an iPhone 15 (playwright.config.ts). A schedule runs from
+# the default branch's copy of this file, so it starts once this file reaches main. Run it by hand
+# from the Actions tab at any time.
+on:
+  schedule:
+    # 02:30 UTC, 03:30 in Lagos: no merges then, and after the Studio nightly (01:30).
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: webkit-nightly
+  cancel-in-progress: false
+jobs:
+  # Not `e2e`: the setup's turbo cache is saved under the job id (turbo-<job>-<sha>), so a
+  # different id keeps it apart from pull request CI's e2e cache.
+  webkit:
+    runs-on: ubuntu-latest
+    # Shards are dealt by Chromium's recorded times (scripts/timings/e2e.json, the same project names);
+    # pull request CI's ten Chromium shards each fit 20 minutes. WebKit runs slower (a whole local run,
+    # 2 workers, took about 95 minutes), so six shards get 45 minutes each. On GitHub's runners the
+    # shards' tests took 15-31 minutes (4 proving runs, 9 Dec 2026).
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # `alone` is the @alone tests, one at a time in a job and database of their own, as in ci.yml.
+        # The Page Studio render property (@studio-lab) is left out: it has its own nightly.
+        shard: [1, 2, 3, 4, 5, 6, alone]
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      TURBO_TELEMETRY_DISABLED: '1'
+      TURBO_CACHE_DIR: .turbo/cache
+      E2E_BROWSER: webkit
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: dev
+          persist-credentials: false
+      - uses: ./.github/actions/e2e-setup
+        with:
+          browser: webkit
+      - if: matrix.shard != 'alone'
+        run: pnpm test:e2e --shard=${{ matrix.shard }}/6 --grep-invert @studio-lab
+      - if: matrix.shard == 'alone'
+        run: pnpm test:e2e --alone
+      - name: Upload the Playwright report (screenshots and traces)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webkit-e2e-report-${{ matrix.shard }}
+          path: |
+            test-results/
+            e2e-ledger/
+          if-no-files-found: ignore
+          retention-days: 7

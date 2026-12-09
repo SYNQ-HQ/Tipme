@@ -22,6 +22,52 @@ export async function expectAccessible(page: Page) {
     ),
   ).toEqual([]);
 }
+const engine = (page: Page) => page.context().browser()?.browserType().name();
+
+/**
+ * Lets the page write the clipboard and the test read it. Chromium needs both permissions; WebKit
+ * (the nightly WebKit run) has neither (granting them throws "Unknown permission") and needs none
+ * to write the clipboard or paste it with Cmd/Ctrl+V.
+ */
+export async function allowClipboard(page: Page) {
+  if (engine(page) === 'chromium')
+    await page
+      .context()
+      .grantPermissions(['clipboard-read', 'clipboard-write']);
+}
+
+/**
+ * What the clipboard holds. WebKit refuses navigator.clipboard.readText() to a page without a user
+ * gesture, so there the text is pasted into a field of the test's own and read back, as a person
+ * would; focus goes back where it was.
+ */
+export async function readClipboard(page: Page): Promise<string> {
+  if (engine(page) !== 'webkit')
+    return page.evaluate(() => navigator.clipboard.readText());
+  await page.evaluate(() => {
+    const field = document.createElement('textarea');
+    field.id = 'e2e-clipboard-probe';
+    field.setAttribute('aria-hidden', 'true');
+    field.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    (window as { e2eFocusBefore?: Element | null }).e2eFocusBefore =
+      document.activeElement;
+    document.body.append(field);
+    field.focus();
+  });
+  await page.keyboard.press('ControlOrMeta+V');
+  return page.evaluate(() => {
+    const field = document.getElementById(
+      'e2e-clipboard-probe',
+    ) as HTMLTextAreaElement;
+    const text = field.value;
+    field.remove();
+    const before = (window as { e2eFocusBefore?: Element | null })
+      .e2eFocusBefore;
+    if (before instanceof HTMLElement) before.focus();
+    return text;
+  });
+}
+
 export const fitsViewport = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
