@@ -16,6 +16,7 @@ const LIVE_LOOKING_KEY = ['sk', 'live', 'abcdefgh12345678'].join('_');
 const BANK_NUMBER = '0001112223';
 const TODAY = 'acct_movecheck1';
 const OLD = 'acct_movecheck2';
+const PERSON = 'acct_movecheck3';
 
 /** Minor units to the partner's decimal string. */
 const dec = (minor) => {
@@ -86,6 +87,9 @@ function fakeSandbox(options = {}) {
         return json(400, { error_code: 'VALIDATION_ERROR', detail: 'x' });
       const id = `acct_movecheck${state.accounts.size + 1}`;
       const recipient = Boolean(body.configuration?.recipient);
+      const merchant = Boolean(body.configuration?.merchant);
+      // A receive-only person owes a name and a payout destination (/connect/requirements).
+      const person = recipient && !merchant;
       const account = {
         id,
         country: body.country,
@@ -93,18 +97,28 @@ function fakeSandbox(options = {}) {
         balance_currencies: ['USD'],
         configuration: body.configuration,
         capabilities: {
-          ngn_card_collection: capability('active'),
-          bank_transfer: capability('active'),
+          ...(merchant
+            ? {
+                ngn_card_collection: capability('active'),
+                bank_transfer: capability('active'),
+              }
+            : {}),
           payouts: capability(recipient ? 'active' : 'unrequested'),
           transfers: capability(
             recipient
               ? (options.transfersInitially ?? 'active')
-              : 'unrequested',
+              : (options.merchantOnlyTransfers ?? 'unrequested'),
           ),
         },
         responsibilities: { fees: { collector: 'platform' } },
         requirements: {
-          currently_due: [],
+          currently_due: person
+            ? [
+                'payout_destination',
+                'persons.per_1.name',
+                ...(options.personAlsoOwes ?? []),
+              ]
+            : [],
           eventually_due: [],
           past_due: [],
           entries: [],
@@ -123,6 +137,32 @@ function fakeSandbox(options = {}) {
       if (method === 'GET') return json(200, account);
       if (body.balance_currencies) {
         account.balance_currencies.push('NGN');
+        return json(200, account);
+      }
+      if (body.fields?.persons) {
+        account.requirements.currently_due =
+          account.requirements.currently_due.filter(
+            (f) => f !== 'persons.per_1.name',
+          );
+        return json(200, account);
+      }
+      if (body.fields?.payout_destination) {
+        if (options.payoutFieldRefused)
+          return json(400, {
+            error_code: 'INVALID_REQUIREMENT_FIELD',
+            detail: 'refused for Ada Okafor',
+            errors: [
+              {
+                field: 'payout_destination',
+                code: 'account_name_mismatch',
+                reason: 'ADA OKAFOR does not match',
+              },
+            ],
+          });
+        account.requirements.currently_due =
+          account.requirements.currently_due.filter(
+            (f) => f !== 'payout_destination',
+          );
         return json(200, account);
       }
       if (body.configuration) {
@@ -147,6 +187,16 @@ function fakeSandbox(options = {}) {
         return json(200, account);
       }
     }
+    const closure = /^\/v1\/accounts\/([^/]+)\/closure-check$/.exec(path);
+    if (method === 'GET' && closure)
+      return json(200, {
+        organization_id: closure[1],
+        can_close: false,
+        closed_at: null,
+        blockers: options.blockers ?? [
+          { code: 'nonzero_balance', detail: 'NGN 100.00 for Ada Okafor' },
+        ],
+      });
     if (method === 'POST' && path === '/v1/balance_settings')
       return json(200, {
         schedule_by_currency: { NGN: { interval: 'manual' } },
@@ -222,6 +272,30 @@ function fakeSandbox(options = {}) {
           asAccount ? state.balances.get(asAccount) : state.platform,
         ),
       );
+    if (method === 'POST' && path === '/v1/transfers' && asAccount) {
+      // Back to the platform, acting as the account (destination "self").
+      const account = state.accounts.get(asAccount);
+      if (
+        account.capabilities.transfers?.status !== 'active' &&
+        !options.sweepWithoutTransfers
+      )
+        return json(403, { error_code: 'FORBIDDEN', detail: 'transfers' });
+      if (options.sweepRefusal)
+        return json(options.sweepRefusal.status, {
+          error_code: options.sweepRefusal.code,
+          detail: 'refused',
+        });
+      const amount = BigInt(Math.round(Number(body.amount) * 100));
+      state.balances.get(asAccount).available -= amount;
+      state.platform.available += amount;
+      state.sweeps = (state.sweeps ?? 0) + 1;
+      return json(201, {
+        id: `tr_sweep${state.sweeps}`,
+        status: 'paid',
+        amount: body.amount,
+        currency: body.currency,
+      });
+    }
     if (method === 'POST' && path === '/v1/transfers') {
       if (options.transferRefusal)
         return json(options.transferRefusal.status, {
@@ -440,7 +514,7 @@ test('Q1-old makes a merchant-only account as TipMe did before recipient was add
   const creates = run.sandbox.calls.filter(
     (c) => c.method === 'POST' && c.path === '/v1/accounts',
   );
-  assert.equal(creates.length, 2);
+  assert.equal(creates.length, 3);
   const old = creates[1];
   assert.match(
     old.headers['Idempotency-Key'],
@@ -668,12 +742,12 @@ test('Q2 is not testable in the sandbox and sends nothing for it', async () => {
   const q2 = question(run.result, 'Q2');
   assert.equal(q2.outcome, 'NOT TESTABLE');
   assert.match(q2.facts.docs.join('\n'), /docs\.bachs\.io/);
-  // Two accounts, Q1-today's and Q1-old's (Q3b reuses today's). None for Q2.
+  // Three accounts: Q1-today's, Q1-old's and Q5's. None for Q2.
   assert.equal(
     run.sandbox.calls.filter(
       (c) => c.method === 'POST' && c.path === '/v1/accounts',
     ).length,
-    2,
+    3,
   );
   assert.match(run.out, /NOT TESTABLE\s+Q2/);
 });
@@ -723,20 +797,29 @@ test('every write carries an idempotency key, and the run id is on what can carr
     );
     assert.equal(write.origin, SANDBOX_ORIGIN);
   }
-  for (const create of writes.filter((c) => c.path === '/v1/accounts')) {
-    assert.match(create.body.display_name, /^tipme-move-check-/);
+  const creates = writes.filter((c) => c.path === '/v1/accounts');
+  for (const create of creates)
     assert.match(create.headers['Idempotency-Key'], /^tipme-move-check-/);
-  }
+  // The two Q1 accounts carry it as their display name; createReceiveOnlyPersonAccount sends none.
+  for (const create of creates.slice(0, 2))
+    assert.match(create.body.display_name, /^tipme-move-check-/);
+  assert.equal(creates[2].body.display_name, undefined);
+  for (const sweep of writes.filter(
+    (c) => c.path === '/v1/transfers' && c.headers['X-Account-Id'],
+  ))
+    assert.match(sweep.body.transfer_group, /^tipme-move-check-/);
   for (const checkout of writes.filter(
     (c) => c.path === '/v1/checkout-sessions',
   ))
     assert.match(checkout.headers['Idempotency-Key'], /^tipme-move-check-/);
   for (const transfer of writes.filter((c) => c.path === '/v1/transfers'))
     assert.match(transfer.body.transfer_group, /^tipme-move-check-/);
-  assert.deepEqual(run.result.created.accounts, [TODAY, OLD]);
+  assert.deepEqual(run.result.created.accounts, [TODAY, OLD, PERSON]);
+  // Q6b's sweep is refused (transfers not active yet); Q6's goes through.
   assert.deepEqual(run.result.created.transfers, [
     'tr_movecheck1',
     'tr_movecheck2',
+    'tr_sweep1',
   ]);
   assert.equal(run.result.created.checkouts.length, 4);
   assert.deepEqual(run.result.created.payoutDestinations, ['pd_1', 'pd_2']);
@@ -746,7 +829,7 @@ test('every write carries an idempotency key, and the run id is on what can carr
   );
   assert.match(run.out, /acct_movecheck1/);
   // The made-list says exactly what carries the run id, and what cannot.
-  assert.match(run.out, /payout destinations carry no tag/i);
+  assert.match(run.out, /payout destinations \(Q3b.s and Q7.s\) carry no tag/i);
   assert.doesNotMatch(run.out, /all tagged/);
 });
 
@@ -776,10 +859,10 @@ test('--dry-run prints every request and sends none', async () => {
       'POST /v1/transfers',
     ])
       assert.ok(run.out.includes(line), `missing ${line}`);
-    // Both accounts, and the old one's capability request.
+    // All three accounts, and the old one's capability request.
     assert.equal(
       run.out.match(/DRY RUN {2}POST \/v1\/accounts {2}/g)?.length,
-      2,
+      3,
     );
     assert.match(run.out, /"recipient":\{"capabilities":\{"payouts"/);
     assert.ok(!run.out.includes(KEY));
@@ -787,4 +870,224 @@ test('--dry-run prints every request and sends none', async () => {
     assert.ok(!run.out.includes(BANK_NUMBER));
     assert.match(run.out, /DRY RUN/);
   }
+});
+
+test('Q5 makes a receive-only person account with TipMe’s own call and passes when it owes only a name and a payout destination', async () => {
+  const run = await runCheck();
+  const creates = run.sandbox.calls.filter(
+    (c) => c.method === 'POST' && c.path === '/v1/accounts',
+  );
+  const person = creates[2];
+  assert.equal(person.body.entity_type, 'individual');
+  assert.deepEqual(person.body.configuration, {
+    recipient: {
+      capabilities: {
+        payouts: { requested: true },
+        transfers: { requested: true },
+      },
+    },
+  });
+  assert.match(
+    person.headers['Idempotency-Key'],
+    /^tipme-move-check-.*\.person\.account$/,
+  );
+  // Then the person's name, as createReceiveOnlyPersonAccount sends it.
+  assert.ok(
+    run.sandbox.calls.some(
+      (c) =>
+        c.method === 'POST' &&
+        c.path === `/v1/accounts/${PERSON}` &&
+        c.body?.fields?.persons,
+    ),
+  );
+  const q5 = question(run.result, 'Q5');
+  assert.equal(q5.outcome, 'PASS', JSON.stringify(q5));
+  assert.equal(q5.facts.accountId, PERSON);
+  assert.deepEqual(q5.facts.owed, ['payout_destination']);
+  assert.deepEqual(q5.facts.beyondNameAndDestination, []);
+  assert.equal(q5.facts.read.capabilities.transfers, 'active');
+  assert.equal(q5.facts.read.capabilities.ngn_card_collection, undefined);
+  assert.match(run.out, /PASS\s+Q5/);
+});
+
+test('Q5 fails when the person account owes more than a name and a payout destination', async () => {
+  const run = await runCheck({
+    sandbox: fakeSandbox({ personAlsoOwes: ['persons.per_1.bvn'] }),
+  });
+  const q5 = question(run.result, 'Q5');
+  assert.equal(q5.outcome, 'FAIL');
+  assert.deepEqual(q5.facts.beyondNameAndDestination, ['persons.per_1.bvn']);
+});
+
+test('Q7 puts the test bank on the Q5 account as fields.payout_destination while Q1-today already has it', async () => {
+  const run = await runCheck();
+  const order = run.sandbox.calls.map((c, i) => ({ ...c, i }));
+  const onToday = order.filter(
+    (c) => c.method === 'POST' && c.path === '/v1/payouts/destinations',
+  );
+  const onPerson = order.find(
+    (c) =>
+      c.method === 'POST' &&
+      c.path === `/v1/accounts/${PERSON}` &&
+      c.body?.fields?.payout_destination,
+  );
+  assert.ok(onPerson.i > onToday[0].i);
+  assert.deepEqual(onPerson.body.fields.payout_destination, {
+    type: 'bank_account',
+    currency: 'NGN',
+    bank_code: '999',
+    account_number: BANK_NUMBER,
+    account_name: 'Sandbox Recipient',
+  });
+  assert.match(onPerson.headers['Idempotency-Key'], /^tipme-move-check-/);
+  const q7 = question(run.result, 'Q7');
+  assert.equal(q7.outcome, 'PASS', JSON.stringify(q7));
+  assert.equal(q7.facts.accepted, true);
+  assert.equal(q7.facts.httpStatus, 200);
+  assert.equal(q7.facts.stillOwesPayoutDestination, false);
+  assert.match(q7.summary, /name check.*not testable/i);
+});
+
+test('Q7 fails with the field code when the partner refuses the destination', async () => {
+  const run = await runCheck({
+    sandbox: fakeSandbox({ payoutFieldRefused: true }),
+  });
+  const q7 = question(run.result, 'Q7');
+  assert.equal(q7.outcome, 'FAIL');
+  assert.equal(q7.facts.httpStatus, 400);
+  assert.equal(q7.facts.errorCode, 'INVALID_REQUIREMENT_FIELD');
+  assert.deepEqual(q7.facts.fieldErrors, [
+    { field: 'payout_destination', code: 'account_name_mismatch' },
+  ]);
+  assert.match(run.out, /FAIL\s+Q7.*account_name_mismatch/);
+  assert.ok(!`${run.out}${run.files[0].text}`.includes('Okafor'));
+});
+
+test('Q6 sweeps the Q1-old account back to TipMe as the account, keeping ₦100, and reports both balances', async () => {
+  const run = await runCheck();
+  const sweeps = run.sandbox.calls.filter(
+    (c) =>
+      c.method === 'POST' &&
+      c.path === '/v1/transfers' &&
+      c.headers['X-Account-Id'] === OLD,
+  );
+  // Q6b's try before the capabilities, then Q6's after Q1-old's transfer.
+  assert.equal(sweeps.length, 2);
+  const sweep = sweeps[1];
+  assert.equal(sweep.body.destination, 'self');
+  assert.equal(sweep.body.currency, 'NGN');
+  // ₦1,900 from the payments + ₦50 transfer, less the ₦100 buffer.
+  assert.equal(sweep.body.amount, '1850.00');
+  assert.match(
+    sweep.headers['Idempotency-Key'],
+    /^tipme-move-check-.*\.old\.sweep$/,
+  );
+  const q6 = question(run.result, 'Q6');
+  assert.equal(q6.outcome, 'PASS', JSON.stringify(q6));
+  assert.equal(q6.facts.transfer.status, 'paid');
+  assert.equal(q6.facts.balanceChange.availableMinor, '-185000');
+  assert.equal(q6.facts.balanceChange.pendingMinor, '0');
+  assert.equal(q6.facts.balances.after.availableMinor, '10000');
+  assert.equal(q6.facts.platformChangeMinor, '185000');
+  const q1old = question(run.result, 'Q1-old');
+  assert.equal(q1old.outcome, 'PASS', JSON.stringify(q1old));
+});
+
+test('Q6b tries a sweep while Q1-old’s transfers capability is not active and reports the answer', async () => {
+  const refused = await runCheck();
+  const q6b = question(refused.result, 'Q6b');
+  assert.equal(q6b.outcome, 'PASS', JSON.stringify(q6b));
+  assert.equal(q6b.facts.transfersStatus, 'unrequested');
+  assert.equal(q6b.facts.accepted, false);
+  assert.equal(q6b.facts.httpStatus, 403);
+  assert.equal(q6b.facts.error.providerCode, 'FORBIDDEN');
+  assert.match(q6b.summary, /refused.*FORBIDDEN/);
+
+  // If the sandbox lets it through, that is the answer, and Q1-old still measures from after it.
+  const allowed = await runCheck({
+    sandbox: fakeSandbox({ sweepWithoutTransfers: true }),
+  });
+  const through = question(allowed.result, 'Q6b');
+  assert.equal(through.outcome, 'PASS');
+  assert.equal(through.facts.accepted, true);
+  assert.match(through.summary, /ACCEPTED/);
+  assert.equal(question(allowed.result, 'Q1-old').outcome, 'PASS');
+});
+
+test('Q6b is not testable, and sends no early sweep, when the merchant-only account already has transfers active', async () => {
+  const run = await runCheck({
+    sandbox: fakeSandbox({ merchantOnlyTransfers: 'active' }),
+  });
+  const q6b = question(run.result, 'Q6b');
+  assert.equal(q6b.outcome, 'NOT TESTABLE', JSON.stringify(q6b));
+  assert.match(q6b.summary, /already showed transfers active/);
+  assert.equal(
+    run.sandbox.calls.filter((c) =>
+      String(c.headers['Idempotency-Key']).endsWith(
+        '.old.sweep-before-capabilities',
+      ),
+    ).length,
+    0,
+  );
+});
+
+test('Q6 fails on a documented refusal and is incomplete when there is no answer', async () => {
+  const refused = await runCheck({
+    sandbox: fakeSandbox({
+      sweepRefusal: { status: 400, code: 'INSUFFICIENT_BALANCE' },
+    }),
+  });
+  const q6 = question(refused.result, 'Q6');
+  assert.equal(q6.outcome, 'FAIL');
+  assert.equal(q6.facts.transfer.httpStatus, 400);
+  assert.equal(q6.facts.transfer.balancesAfter.availableMinor, '195000');
+
+  const unanswered = await runCheck({
+    sandbox: fakeSandbox({
+      sweepRefusal: { status: 503, code: 'SERVICE_UNAVAILABLE' },
+    }),
+  });
+  assert.equal(question(unanswered.result, 'Q6').outcome, 'INCOMPLETE');
+});
+
+test('Q8 reads the closure check on the Q1-old account after the sweep and never deletes anything', async () => {
+  const run = await runCheck();
+  const index = run.sandbox.calls.findIndex(
+    (c) => c.method === 'GET' && c.path === `/v1/accounts/${OLD}/closure-check`,
+  );
+  const sweep = run.sandbox.calls.findLastIndex(
+    (c) => c.path === '/v1/transfers' && c.headers['X-Account-Id'] === OLD,
+  );
+  assert.ok(index > sweep);
+  assert.ok(!run.sandbox.calls.some((c) => c.method === 'DELETE'));
+  const q8 = question(run.result, 'Q8');
+  assert.equal(q8.outcome, 'PASS', JSON.stringify(q8));
+  assert.equal(q8.facts.canClose, false);
+  assert.deepEqual(q8.facts.blockers, ['nonzero_balance']);
+  assert.ok(!`${run.out}${run.files[0].text}`.includes('Okafor'));
+});
+
+test('Q6, Q6b and Q8 are incomplete and send nothing when Q1-old was not paid', async () => {
+  const sandbox = fakeSandbox({ neverPaid: true });
+  const run = await runCheck({
+    argv: ['--sandbox', '--wait-minutes=1'],
+    sandbox,
+  });
+  for (const id of ['Q6', 'Q6b', 'Q8'])
+    assert.equal(question(run.result, id).outcome, 'INCOMPLETE', id);
+  assert.ok(!sandbox.calls.some((c) => c.path.endsWith('/closure-check')));
+  // Q5 and Q7 need no payment.
+  assert.equal(question(run.result, 'Q5').outcome, 'PASS');
+  assert.equal(question(run.result, 'Q7').outcome, 'PASS');
+});
+
+test('--dry-run shows the person account, its payout destination, the sweeps and the closure check', async () => {
+  const run = await runCheck({ argv: ['--dry-run'] });
+  assert.equal(run.sandbox.calls.length, 0);
+  assert.equal(run.out.match(/DRY RUN {2}POST \/v1\/accounts {2}/g)?.length, 3);
+  assert.match(run.out, /"payout_destination":\{"type":"bank_account"/);
+  assert.match(run.out, /"destination":"self"/);
+  assert.match(run.out, /GET \/v1\/accounts\/acct_DRYRUN_2\/closure-check/);
+  assert.ok(!run.out.includes(BANK_NUMBER));
+  assert.doesNotMatch(run.out, /DELETE/);
 });

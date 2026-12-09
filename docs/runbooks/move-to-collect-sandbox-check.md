@@ -12,6 +12,18 @@ collect way. It checks two account shapes:
   recipient payouts and transfers at creation: card collection only, as in commit ddd3f566. Payouts and transfers
   were asked for later by the payout setup, with `POST /v1/accounts/{id}`.
 
+It also checks the plan for the move itself: TipMe makes a **new** receive-only person account and sweeps the old
+account's balance back to TipMe.
+
+- **Q5:** does a receive-only person account, made the way You collect makes one, owe anything beyond the person's
+  name and a payout destination?
+- **Q6:** can the old (Q1-old) account's available balance, less a ₦100 buffer, be swept back to TipMe (as the account,
+  `destination: "self"`)? **Q6b:** the same sweep tried before that account's `transfers` capability was asked for.
+- **Q7:** can the same bank account be the person account's payout destination while the Q1-today account already has
+  it?
+- **Q8:** what the closure check says about the old account after the sweep. It is a read only: nothing is closed or
+  deleted.
+
 Test money only. It is run by the owner (or staff with the sandbox key), never by CI or an agent. It is not the
 partner's written answer: Appendix A still goes to the partner.
 
@@ -23,7 +35,8 @@ partner's written answer: Appendix A still goes to the partner.
   server.
 - Every request goes to `https://sandbox-api.bachs.io` (the repository's sandbox origin) or not at all, never follows
   a redirect, and times out after 15 seconds.
-- Have a browser ready: **four** checkout links must be paid by hand with a sandbox test card.
+- Have a browser ready: **four** checkout links must be paid by hand with a sandbox test card. That is all you pay:
+  Q5, Q7 and Q8 need no payment, and Q6 sweeps back test money the four payments put in.
 
 ## Run it
 
@@ -34,22 +47,26 @@ pnpm sandbox:move-check             # the real run: test money, waits for you to
 
 Both commands build `@tipme/payments` first. Then the real run:
 
-1. Makes the two accounts (Q1-today and Q1-old) and adds the partner's sandbox test bank twice to Q1-today's.
+1. Makes the two accounts (Q1-today and Q1-old) and adds the partner's sandbox test bank twice to Q1-today's. Makes
+   the Q5 person account and reads what it owes, then puts the same test bank on it (Q7).
 2. Prints **four** checkout links, two for each account (₦1,000 each, TipMe's ₦50 share on each). Open each one and
    pay with any card number except the partner's decline numbers
    (https://docs.bachs.io/integrate/sandbox.md#test-payment-outcomes). It waits up to 20 minutes for all four
    (`--wait-minutes=N`, at most 60).
 3. For each account, reads it and its balances, and reports what the two payments added against the ₦1,900 expected.
-   Q1-old then gets payouts and transfers asked for, as TipMe's payout setup does. Q1-today gets them asked for only if
-   `transfers` is not active. Then it sends ₦50 from TipMe's sandbox balance and reads the balances again.
-4. Prints a verdict per question and everything it made, and writes the result to the `tipme-notes` folder beside
+   Q1-old first tries a ₦50 sweep back to TipMe while its `transfers` is not active (Q6b), then gets payouts and
+   transfers asked for, as TipMe's payout setup does. Q1-today gets them asked for only if `transfers` is not active.
+   Then it sends ₦50 from TipMe's sandbox balance to each account and reads the balances again.
+4. Sweeps Q1-old's available balance, less ₦100, back to TipMe (Q6), and reads the closure check on it (Q8).
+5. Prints a verdict per question and everything it made, and writes the result to the `tipme-notes` folder beside
    the repository (`--out-dir=<dir>` to change it): `sandbox-move-check-<time>.json`.
 
 ## What to send back
 
 - The JSON file it names at the end. It holds ids, statuses, capability names, requirement field names and balance
   amounts in test money; no key, email, name or bank number.
-- The `== Verdicts` block from the terminal.
+- The `== Verdicts` block from the terminal (ten lines: Q1-today, Q1-old, Q2, Q3a, Q3b, Q5, Q6, Q6b, Q7, Q8).
+- If a run ends with INCOMPLETE anywhere, send that run too, then run it again.
 
 ## Reading the verdicts
 
@@ -61,6 +78,9 @@ Both commands build `@tipme/payments` first. Then the real run:
   rate-limit refusal, a server error, a transfer still pending, or TipMe's own sandbox balance being too low or
   negative. Run it again; a new run makes new accounts.
 - **NOT TESTABLE:** the partner's docs say the sandbox can't show it (below).
+- **Q6b and Q8 are questions, not tests:** PASS means the sandbox answered. Q6b's line says whether the early sweep
+  was accepted or refused (and with what code); Q8's says `can_close` and the blockers. Read the line, not just the
+  word.
 
 ## What the sandbox can and cannot answer
 
@@ -70,6 +90,10 @@ Both commands build `@tipme/payments` first. Then the real run:
 | Q2. A transfer into an account with a negative balance                                                                                                                                                                                                                 | **Not testable** | No dispute or chargeback test outcome (https://docs.bachs.io/integrate/sandbox.md lists declined, insufficient funds, expired card and processing error cards, and refund outcomes only). The disputes API has no create endpoint (https://docs.bachs.io/connect/disputes.md). "A transfer or withdrawal above `available_balance` is rejected rather than creating a debt", and "A lost dispute is the one exception to the floor" (https://docs.bachs.io/connect/balances.md). "A refund the debited party cannot fund is refused" (https://docs.bachs.io/connect/refunds.md). |
 | Q3a. Does adding a destination run the bank-name check?                                                                                                                                                                                                                | **Not testable** | "The check does not run in the sandbox." (https://docs.bachs.io/connect/requirements.md); "In sandbox, any name is accepted." (https://docs.bachs.io/connect/testing.md)                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Q3b. The same bank account added twice: same destination id or a new one?                                                                                                                                                                                              | **Answered**     | Uses the documented sandbox test bank (`bank_code` 999, https://docs.bachs.io/connect/testing.md), added under two different idempotency keys.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Q5. Does a receive-only person account owe only a name and a payout destination?                                                                                                                                                                                       | **Answered**     | Reads the account's requirements after TipMe's own create call. A recipient owes "Their name, and for payouts a payout account in their own name" (https://docs.bachs.io/connect/requirements.md). Live review is not shown (below).                                                                                                                                                                                                                                                                                                                                             |
+| Q6 and Q6b. Can the old account's balance be swept back to TipMe, and is it refused while `transfers` is not active?                                                                                                                                                   | **Answered**     | Uses TipMe's own sweep call (`collectToPlatform`, https://docs.bachs.io/connect/transfers.md). Q6b runs only if the merchant-only account shows `transfers` not active; otherwise it is NOT TESTABLE.                                                                                                                                                                                                                                                                                                                                                                            |
+| Q7. The same bank as payout destination on two accounts                                                                                                                                                                                                                | **Answered**     | Accepted or refused, with the partner's code. Whether the bank's name matches the person's stays not testable (Q3a).                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Q8. The closure check on the old account                                                                                                                                                                                                                               | **Answered**     | A read of `GET /v1/accounts/{id}/closure-check` (https://docs.bachs.io/connect/guides/remove-an-account.md). The script never closes or deletes anything.                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 Even a Q1 PASS cannot show these:
 
@@ -84,9 +108,9 @@ Those stay with the partner's written answers (Appendix A, Q1).
 
 Nothing is deleted. The run id (`tipme-move-check-<time>`) is on:
 
-- each account's display name and idempotency key;
+- each account's idempotency key, and the two Q1 accounts' display names (the Q5 person account has none);
 - each checkout's idempotency key;
-- each transfer's idempotency key and `transfer_group`.
+- each transfer's and sweep's idempotency key and `transfer_group`.
 
-Checkouts carry no tag in their body, and payout destinations carry no tag at all, because TipMe's adapter sends no
+Checkouts carry no tag in their body, and payout destinations (Q3b's and Q7's) carry no tag at all, because TipMe's adapter sends no
 name or metadata for them. The script lists their ids at the end.

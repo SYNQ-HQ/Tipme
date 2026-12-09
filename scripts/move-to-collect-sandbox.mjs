@@ -33,6 +33,15 @@
 //   Q3a       not testable: the bank-name check does not run in the sandbox (see Q3A_DOCS).
 //   Q3b       the partner's documented sandbox test bank added twice to today's account
 //             (addPayoutDestination, two different idempotency keys): the same destination id, or new?
+//   Q5        a receive-only person account as You collect makes one (createReceiveOnlyPersonAccount,
+//             then the same payout setup): does it owe anything beyond the name and a payout destination?
+//   Q7        the same test bank as that person account's fields.payout_destination (POST
+//             /v1/accounts/{id}) while Q1-today already has it: accepted or refused, with the code.
+//   Q6b       inside Q1-old, before its capabilities are asked for: a ₦50 sweep back to TipMe
+//             (collectToPlatform, as the account, destination "self") while `transfers` is not active.
+//   Q6        after Q1-old's transfer: the same sweep of its available balance less a ₦100 buffer;
+//             the account's balances before and after, and TipMe's change.
+//   Q8        GET /v1/accounts/{id}/closure-check on Q1-old after the sweep: a read only (never DELETE).
 // Verdicts: FAIL only for a documented refusal or a wrong result (a capability switched off, new
 // due-now fields, balances moving other than by the transfer). Anything that stops a check without
 // an answer (no response, a timeout, 401, 429, 5xx, TipMe's own sandbox balance) is INCOMPLETE.
@@ -350,10 +359,15 @@ function dryRunTransport(print) {
           },
         ],
       });
+    if (/^\/v1\/accounts\/[^/]+\/closure-check$/.test(path))
+      return reply(200, { can_close: false, closed_at: null, blockers: [] });
     if (method === 'POST' && path === '/v1/transfers') {
+      // Acting as the account, `destination: "self"` takes from it; otherwise it adds.
+      const to = asAccount ?? body.destination;
+      const amount = minorOf(body.amount) ?? 0n;
       received.set(
-        body.destination,
-        (received.get(body.destination) ?? 0n) + (minorOf(body.amount) ?? 0n),
+        to,
+        (received.get(to) ?? 0n) + (asAccount ? -amount : amount),
       );
       return reply(201, {
         id: `tr_DRYRUN_${n}`,
@@ -366,6 +380,13 @@ function dryRunTransport(print) {
     }
     return reply(404, { error_code: 'NOT_FOUND' });
   };
+}
+
+/** A partner code or field name, or null: anything that isn't a short identifier is dropped. */
+function identifier(value) {
+  return typeof value === 'string' && /^[\w.:-]{1,80}$/.test(value)
+    ? value
+    : null;
 }
 
 /** Names, refusal reasons and partner codes only: never a message, a request or the key. */
@@ -464,6 +485,12 @@ function accountFacts(data) {
     )
     .map((e) => `${e.field} restricts ${e.restricts_capabilities.join('+')}`)
     .sort();
+  const entryFields = (
+    Array.isArray(requirements.entries) ? requirements.entries : []
+  )
+    .map((e) => identifier(e?.field))
+    .filter(Boolean)
+    .sort();
   return {
     isActive: typeof data?.is_active === 'boolean' ? data.is_active : null,
     configurations,
@@ -475,6 +502,7 @@ function accountFacts(data) {
       pastDue: list('past_due'),
       pendingVerification: list('pending_verification'),
       restricting,
+      entryFields,
     },
   };
 }
@@ -652,6 +680,43 @@ export async function main({
     return data;
   }
 
+  /**
+   * A write the adapter has no method for (Q7's fields.payout_destination), with the adapter's own
+   * headers, through the guard. Returns the status, the body, and only the partner's codes and
+   * field names from a refusal, never its text.
+   */
+  async function rawWrite(path, { idempotencyKey, body }) {
+    const response = await guarded(new URL(path, SANDBOX_ORIGIN), {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${key}`,
+        accept: 'application/json',
+        'content-type': 'application/json',
+        'User-Agent': USER_AGENT,
+        'Idempotency-Key': idempotencyKey,
+      },
+      body: JSON.stringify(body),
+    });
+    let parsed = null;
+    try {
+      parsed = await response.json();
+    } catch {
+      // Not JSON: only the status is reported.
+    }
+    const errors = Array.isArray(parsed?.errors) ? parsed.errors : [];
+    return {
+      status: response.status,
+      data: response.ok ? parsed : null,
+      errorCode: identifier(parsed?.error_code),
+      fieldErrors: errors
+        .map((e) => ({
+          field: identifier(e?.field),
+          code: identifier(e?.code),
+        }))
+        .filter((e) => e.field || e.code),
+    };
+  }
+
   const result = {
     check: NAME,
     run: runId,
@@ -689,6 +754,22 @@ export async function main({
         : (listed?.items ?? listed?.data ?? null);
       return Array.isArray(items) ? items.length : null;
     },
+    rawWrite,
+    /** GET /v1/accounts/{id}/closure-check: whether it could close, and the blockers' codes. */
+    readClosureCheck: async (account) => {
+      const data = await raw(
+        `/v1/accounts/${encodeURIComponent(account)}/closure-check`,
+      );
+      const blockers = Array.isArray(data?.blockers) ? data.blockers : [];
+      return {
+        canClose: typeof data?.can_close === 'boolean' ? data.can_close : null,
+        blockers: blockers.map(
+          (b) =>
+            identifier(typeof b === 'string' ? b : (b?.code ?? b?.type)) ??
+            '[unnamed]',
+        ),
+      };
+    },
     broke: () => {
       broke = true;
     },
@@ -716,6 +797,9 @@ export async function main({
   const q3b = today
     ? await sameBankTwice(ctx, today)
     : ['FAIL', 'no account to add it to (see Q1-today)', {}];
+
+  const q5 = await personAccount(ctx);
+  const q7 = await bankOnPerson(ctx, q5[2].accountId, q3b[2]);
 
   ctx.step('Q1: two direct checkouts on each account, for you to pay');
   const refs = [];
@@ -752,6 +836,11 @@ export async function main({
   for (const { shape, facts } of checks)
     await finishAccount(ctx, shape, facts, waitMinutes);
 
+  const old = checks[1].facts;
+  const q6 = await sweepBack(ctx, old);
+  const q6b = sweepWithoutTransfersVerdict(old);
+  const q8 = await closureCheck(ctx, old, q6);
+
   ctx.step('Verdicts');
   for (const { shape, facts } of checks)
     verdict(shape.id, shape.title, facts.outcome[0], facts.outcome[1], facts);
@@ -770,6 +859,27 @@ export async function main({
     { docs: Q3A_DOCS },
   );
   verdict('Q3b', 'the same bank account added twice', q3b[0], q3b[1], q3b[2]);
+  verdict('Q5', 'a receive-only person account asks only for a name', ...q5);
+  verdict(
+    'Q6',
+    'sweeping the Q1-old account back to TipMe (destination "self")',
+    ...q6,
+  );
+  verdict(
+    'Q6b',
+    'a sweep back to TipMe while the account’s transfers capability is not active',
+    ...q6b,
+  );
+  verdict(
+    'Q7',
+    'one bank on two accounts: the test bank as the Q5 account’s payout destination',
+    ...q7,
+  );
+  verdict(
+    'Q8',
+    'the closure check on the Q1-old account after the sweep',
+    ...q8,
+  );
 
   ctx.step(
     dryRun
@@ -783,7 +893,7 @@ export async function main({
   );
   ctx.fact(`transfers: ${result.created.transfers.join(', ') || 'none'}`);
   ctx.fact(
-    `Run id ${runId} is on: each account's display name and idempotency key, each checkout's idempotency key, and each transfer's idempotency key and transfer_group. Checkouts carry no tag in their body and payout destinations carry no tag (TipMe's adapter sends no name or metadata for them): find them by the ids above.`,
+    `Run id ${runId} is on: each account's idempotency key (and the two Q1 accounts' display names; the Q5 person account has none), each checkout's idempotency key, and each transfer's and sweep's idempotency key and transfer_group. Checkouts carry no tag in their body, and payout destinations (Q3b's and Q7's) carry no tag (TipMe's adapter sends no name or metadata for them): find them by the ids above.`,
   );
   stdout('\nWhat the sandbox cannot show, even on a PASS:');
   for (const limit of SANDBOX_LIMITS) ctx.fact(`- ${limit}`);
@@ -975,6 +1085,10 @@ async function finishAccount(ctx, shape, facts, waitMinutes) {
     );
 
     if (shape.key === 'old') {
+      // Q6b: a sweep back to TipMe while `transfers` is not active (only an old account has that).
+      if (facts.reads.afterPayments.capabilities.transfers !== 'active')
+        facts.sweepWithoutTransfers = await sweepAttempt(ctx, facts);
+      facts.balances.beforeRequest = await ctx.readBalances(account);
       // What ensurePayoutSetup does for an account without recipient: ask only when missing.
       facts.payoutCapabilityBefore = (
         await provider.payoutCapability(account)
@@ -1110,7 +1224,10 @@ async function askForTransfers(ctx, facts) {
     switchedOff,
     recipientAppliedAfter: after.recipientApplied,
     transfersAfter: after.capabilities.transfers ?? null,
-    balancesUnchanged: sameBalances(facts.balances.afterPayments, balances),
+    balancesUnchanged: sameBalances(
+      facts.balances.beforeRequest ?? facts.balances.afterPayments,
+      balances,
+    ),
   };
   ctx.fact(
     `request ${httpOutcome}${httpStatus ? ` (HTTP ${httpStatus})` : ''}${error ? ` ${request.why}` : ''}`,
@@ -1250,6 +1367,421 @@ async function sameBankTwice(ctx, account) {
     return [
       outcome,
       `adding the test bank was ${outcome === 'FAIL' ? 'refused' : 'not answered'}: ${said}`,
+      { error: failure(error) },
+    ];
+  }
+}
+
+// Q5-Q8: the owner's chosen move (9 Dec): a NEW receive-only person account, the old account's
+// balance swept back to TipMe.
+
+/** Fields a receive-only person may owe: their name, and a payout destination (/connect/requirements). */
+const NAME_OR_DESTINATION =
+  /^(payout_destination|persons\.[^.]+\.(name|first_name|last_name))$/;
+const SWEEP_BUFFER_MINOR = 10_000n;
+
+/** Q5: an account made as You collect makes one today, and what it owes. */
+async function personAccount(ctx) {
+  const { provider, runId, step, fact } = ctx;
+  step('Q5: a receive-only person account, made the way You collect makes one');
+  const facts = { accountId: null };
+  try {
+    await provider.createReceiveOnlyPersonAccount({
+      contactEmail: `sandbox+${runId}.person@usetipme.xyz`,
+      country: 'NG',
+      legalName: { first: 'Sandbox', last: 'Recipient' },
+      idempotencyKey: `${runId}.person.account`,
+      onCreated: async (id) => {
+        facts.accountId = id;
+        ctx.result.created.accounts.push(id);
+      },
+    });
+  } catch (error) {
+    facts.createError = failure(error);
+    if (!facts.accountId) {
+      const [outcome, said] = errorOutcome(error);
+      ctx.broke();
+      return [outcome, `the account could not be made: ${said}`, facts];
+    }
+    // Made but not named: what it owes is still worth reading.
+  }
+  const account = facts.accountId;
+  fact(`account ${account}`);
+  try {
+    // As apps/api/src/profiles/collect-bank.controller.ts does: hold naira, then ensurePayoutSetup.
+    await provider.holdLocalCurrency(account);
+    facts.payoutCapabilityBefore = (
+      await provider.payoutCapability(account)
+    ).status;
+    if (facts.payoutCapabilityBefore === 'missing')
+      await provider.requestPayoutCapabilities(account);
+    await setManual(ctx, facts);
+    facts.read = await ctx.readAccount(account);
+  } catch (error) {
+    facts.setupError = failure(error);
+    ctx.broke();
+    return [
+      'INCOMPLETE',
+      `the person account could not be set up or read: ${errorOutcome(error)[1]}`,
+      facts,
+    ];
+  }
+  describeAccount(fact, facts.read);
+  const r = facts.read.requirements;
+  facts.owed = [
+    ...new Set([
+      ...r.currentlyDue,
+      ...r.eventuallyDue,
+      ...r.pastDue,
+      ...r.entryFields,
+    ]),
+  ].sort();
+  facts.restricting = r.restricting;
+  facts.beyondNameAndDestination = facts.owed.filter(
+    (f) => !NAME_OR_DESTINATION.test(f),
+  );
+  const capabilities = Object.entries(facts.read.capabilities)
+    .map(([n, st]) => `${n}=${st}`)
+    .join(', ');
+  if (facts.createError)
+    return [
+      'INCOMPLETE',
+      `the name write was not answered (${errorOutcome({ ...facts.createError, name: facts.createError.error })[1]}); owes [${facts.owed.join(', ')}]; capabilities ${capabilities}`,
+      facts,
+    ];
+  return facts.beyondNameAndDestination.length
+    ? [
+        'FAIL',
+        `owes more than a name and a payout destination: [${facts.beyondNameAndDestination.join(', ')}] (all owed: [${facts.owed.join(', ')}]); capabilities ${capabilities}`,
+        facts,
+      ]
+    : [
+        'PASS',
+        `owes only [${facts.owed.join(', ')}]${facts.restricting.length ? `, restricting [${facts.restricting.join(', ')}]` : ''}; capabilities ${capabilities}`,
+        facts,
+      ];
+}
+
+/** Q7: the test bank as the Q5 account's fields.payout_destination, while Q1-today has it too. */
+async function bankOnPerson(ctx, account, q3bFacts) {
+  ctx.step(
+    'Q7: the same test bank as the Q5 account’s payout destination (fields.payout_destination)',
+  );
+  const facts = {
+    alreadyOnQ1Today: q3bFacts?.first?.id ?? null,
+  };
+  const nameCheck =
+    'the name check itself is not testable in the sandbox ("In sandbox, any name is accepted.")';
+  if (!account) return ['INCOMPLETE', 'no Q5 account to add it to', facts];
+  try {
+    const sent = await ctx.rawWrite(
+      `/v1/accounts/${encodeURIComponent(account)}`,
+      {
+        idempotencyKey: `${ctx.runId}.person.payout-destination`,
+        body: {
+          fields: {
+            payout_destination: {
+              type: 'bank_account',
+              currency: 'NGN',
+              bank_code: TEST_BANK.bankCode,
+              account_number: TEST_BANK.accountNumber,
+              account_name: 'Sandbox Recipient',
+            },
+          },
+        },
+      },
+    );
+    facts.httpStatus = sent.status;
+    facts.accepted = sent.status >= 200 && sent.status < 300;
+    if (sent.errorCode) facts.errorCode = sent.errorCode;
+    if (sent.fieldErrors.length) facts.fieldErrors = sent.fieldErrors;
+    if (facts.accepted) {
+      const after = accountFacts(sent.data);
+      facts.owedAfter = [
+        ...new Set([
+          ...after.requirements.currentlyDue,
+          ...after.requirements.eventuallyDue,
+          ...after.requirements.pastDue,
+        ]),
+      ].sort();
+      facts.stillOwesPayoutDestination =
+        facts.owedAfter.includes('payout_destination');
+      ctx.fact(
+        `accepted (HTTP ${sent.status}); still owes payout_destination: ${facts.stillOwesPayoutDestination}`,
+      );
+      return [
+        'PASS',
+        `accepted (HTTP ${sent.status}) while the same bank is on Q1-today (${facts.alreadyOnQ1Today ?? 'see Q3b'}); payout_destination ${facts.stillOwesPayoutDestination ? 'is STILL owed' : 'no longer owed'}. ${nameCheck}`,
+        facts,
+      ];
+    }
+    const codes = [
+      facts.errorCode,
+      ...(facts.fieldErrors ?? []).map((e) => `${e.field} ${e.code}`),
+    ]
+      .filter(Boolean)
+      .join(': ');
+    ctx.fact(`not accepted (HTTP ${sent.status}${codes ? ` ${codes}` : ''})`);
+    return [
+      sent.status === 400 || sent.status === 422 ? 'FAIL' : 'INCOMPLETE',
+      `${sent.status === 400 || sent.status === 422 ? 'refused' : 'not answered'} (HTTP ${sent.status}${codes ? ` ${codes}` : ''}); ${nameCheck}`,
+      facts,
+    ];
+  } catch (error) {
+    facts.error = failure(error);
+    return [
+      'INCOMPLETE',
+      `not answered: ${errorOutcome(error)[1]}; ${nameCheck}`,
+      facts,
+    ];
+  }
+}
+
+/**
+ * FAIL for a documented refusal of a sweep (the adapter's COLLECT_REFUSALS, or FORBIDDEN: the
+ * account's `transfers` capability); everything else follows errorOutcome (no answer: INCOMPLETE).
+ */
+function sweepOutcome(error) {
+  const seen = failure(error);
+  const code = seen.providerCode ?? seen.diagnostic?.providerCode;
+  const said = `${seen.error}${seen.failureReason ? ` ${seen.failureReason}` : ''}${code ? ` ${code}` : ''}`;
+  if (error?.name === 'PayoutRejectedError') return ['FAIL', said];
+  if (error?.name === 'PlatformRefusalError')
+    return code === 'FORBIDDEN'
+      ? ['FAIL', `${said} (the account's transfers capability)`]
+      : ['INCOMPLETE', said];
+  return errorOutcome(error);
+}
+
+/** Q6b's try: ₦50 back to TipMe as the account, before its `transfers` is asked for. */
+async function sweepAttempt(ctx, facts) {
+  const account = facts.accountId;
+  const attempt = {
+    transfersStatus: facts.reads.afterPayments.capabilities.transfers ?? null,
+  };
+  ctx.step(
+    `Q6b: a ₦${TRANSFER_MINOR / 100n} sweep back to TipMe while transfers is ${attempt.transfersStatus ?? 'absent'}`,
+  );
+  ctx.statuses.delete('POST /v1/transfers');
+  try {
+    const sent = await ctx.provider.collectToPlatform({
+      accountRef: account,
+      amountMinor: TRANSFER_MINOR,
+      currency: 'NGN',
+      idempotencyKey: `${ctx.runId}.old.sweep-before-capabilities`,
+      description: 'TipMe move check',
+    });
+    attempt.accepted = true;
+    attempt.transfer = { id: sent.transferRef, status: sent.status };
+    ctx.result.created.transfers.push(sent.transferRef);
+  } catch (error) {
+    attempt.accepted = false;
+    attempt.error = failure(error);
+    attempt.outcome = sweepOutcome(error);
+  }
+  attempt.httpStatus = ctx.statuses.get('POST /v1/transfers') ?? null;
+  ctx.fact(
+    attempt.accepted
+      ? `ACCEPTED: ${attempt.transfer.id} ${attempt.transfer.status}`
+      : `not made (HTTP ${attempt.httpStatus ?? 'none'}): ${attempt.outcome[1]}`,
+  );
+  return attempt;
+}
+
+/** Q6b's verdict from the try made inside Q1-old, or why there was none. */
+function sweepWithoutTransfersVerdict(old) {
+  const attempt = old.sweepWithoutTransfers;
+  if (attempt) {
+    if (attempt.accepted)
+      return [
+        'PASS',
+        `answered: ACCEPTED although transfers was ${attempt.transfersStatus} (${attempt.transfer.id} ${attempt.transfer.status})`,
+        attempt,
+      ];
+    if (attempt.outcome[0] === 'FAIL')
+      return [
+        'PASS',
+        `answered: refused, ${attempt.outcome[1]} (HTTP ${attempt.httpStatus ?? 'none'}), while transfers was ${attempt.transfersStatus}; TipMe's adapter documents this refusal (PlatformRefusalError) as the account's transfers capability (collectToPlatform, packages/payments/src/provider.ts)`,
+        attempt,
+      ];
+    return [
+      'INCOMPLETE',
+      `not answered: ${attempt.outcome[1]} (HTTP ${attempt.httpStatus ?? 'none'})`,
+      attempt,
+    ];
+  }
+  if (old.reads?.afterPayments?.capabilities.transfers === 'active')
+    return [
+      'NOT TESTABLE',
+      'not testable in sandbox: the merchant-only account already showed transfers active, and "Sandbox grants capabilities at once"',
+      {},
+    ];
+  return [
+    'INCOMPLETE',
+    `Q1-old did not get that far (${old.outcome?.[0] ?? 'not run'})`,
+    {},
+  ];
+}
+
+/** Q6: the Q1-old account's available balance, less ₦100, back to TipMe as the account. */
+async function sweepBack(ctx, old) {
+  const facts = {};
+  if (
+    !old.reads?.afterRequest ||
+    old.reads.afterRequest.capabilities.transfers !== 'active'
+  )
+    return [
+      'INCOMPLETE',
+      `Q1-old did not reach an active transfers capability (${old.outcome?.[0] ?? 'not run'}); no sweep was sent`,
+      facts,
+    ];
+  const account = old.accountId;
+  ctx.step(
+    `Q6: sweeping ${account} back to TipMe (destination "self"), keeping ₦${SWEEP_BUFFER_MINOR / 100n}`,
+  );
+  try {
+    facts.balances = { before: await ctx.readBalances(account) };
+    const available = BigInt(facts.balances.before.availableMinor ?? '0');
+    facts.amountMinor = String(available - SWEEP_BUFFER_MINOR);
+    if (available <= SWEEP_BUFFER_MINOR)
+      return [
+        'INCOMPLETE',
+        `the account holds ${shownMinor(available)}, not more than the ₦${SWEEP_BUFFER_MINOR / 100n} buffer; no sweep was sent`,
+        facts,
+      ];
+    const platformNgn = async () => {
+      try {
+        const rows = await ctx.provider.platformBalances();
+        const ngn = rows.find((row) => row.currency === 'NGN');
+        return ngn ? ngn.availableMinor : null;
+      } catch {
+        return null;
+      }
+    };
+    const platformBefore = await platformNgn();
+    ctx.statuses.delete('POST /v1/transfers');
+    try {
+      const sent = await ctx.provider.collectToPlatform({
+        accountRef: account,
+        amountMinor: available - SWEEP_BUFFER_MINOR,
+        currency: 'NGN',
+        idempotencyKey: `${ctx.runId}.old.sweep`,
+        description: 'TipMe move check sweep',
+      });
+      facts.transfer = { id: sent.transferRef, status: sent.status };
+      ctx.result.created.transfers.push(sent.transferRef);
+      ctx.fact(`sweep ${sent.transferRef}: ${sent.status}`);
+    } catch (error) {
+      facts.transfer = {
+        error: failure(error),
+        httpStatus: ctx.statuses.get('POST /v1/transfers') ?? null,
+      };
+      try {
+        facts.transfer.balancesAfter = await ctx.readBalances(account);
+      } catch (readError) {
+        facts.transfer.balancesAfterError = failure(readError);
+      }
+      const [outcome, said] = sweepOutcome(error);
+      const now = facts.transfer.balancesAfter
+        ? `; account now ${describeBalances(facts.transfer.balancesAfter)}`
+        : '';
+      ctx.fact(`sweep not made: ${said}${now}`);
+      return [
+        outcome,
+        `the sweep was ${outcome === 'FAIL' ? 'refused' : 'not answered'}: ${said} (HTTP ${facts.transfer.httpStatus ?? 'none'})${now}`,
+        facts,
+      ];
+    }
+    const expected = String(-(available - SWEEP_BUFFER_MINOR));
+    let after = await ctx.readBalances(account);
+    for (
+      let retry = 0;
+      retry < 3 &&
+      difference(facts.balances.before, after, 'availableMinor') !== expected;
+      retry += 1
+    ) {
+      await ctx.wait(SETTLE_MS);
+      after = await ctx.readBalances(account);
+    }
+    facts.balances.after = after;
+    facts.balanceChange = {
+      availableMinor: difference(
+        facts.balances.before,
+        after,
+        'availableMinor',
+      ),
+      pendingMinor: difference(facts.balances.before, after, 'pendingMinor'),
+      reserveMinor: difference(facts.balances.before, after, 'reserveMinor'),
+      expectedAvailableMinor: expected,
+    };
+    const platformAfter = await platformNgn();
+    facts.platformChangeMinor =
+      platformBefore === null || platformAfter === null
+        ? null
+        : String(platformAfter - platformBefore);
+    ctx.fact(
+      `account ${describeBalances(after)}; TipMe's NGN changed by ${facts.platformChangeMinor === null ? 'an unreadable amount' : naira(BigInt(facts.platformChangeMinor))}`,
+    );
+    const c = facts.balanceChange;
+    const platform = `TipMe's NGN available ${facts.platformChangeMinor === null ? 'unreadable' : naira(BigInt(facts.platformChangeMinor))} (expected ${naira(available - SWEEP_BUFFER_MINOR)})`;
+    if (c.availableMinor !== expected && facts.transfer.status !== 'paid')
+      return [
+        'INCOMPLETE',
+        `sweep ${facts.transfer.id} still ${facts.transfer.status} after the re-reads; ${platform}`,
+        facts,
+      ];
+    const problems = [];
+    if (c.availableMinor !== expected)
+      problems.push(
+        `available moved by ${c.availableMinor === null ? 'an unreadable amount' : naira(BigInt(c.availableMinor))}, not ${naira(BigInt(expected))}`,
+      );
+    if (c.pendingMinor !== '0')
+      problems.push(`pending moved by ${c.pendingMinor ?? '?'} kobo`);
+    if (c.reserveMinor !== '0')
+      problems.push(`reserve moved by ${c.reserveMinor ?? '?'} kobo`);
+    return problems.length
+      ? ['FAIL', `${problems.join('; ')}; ${platform}`, facts]
+      : [
+          'PASS',
+          `sweep ${facts.transfer.id} ${facts.transfer.status}; account available ${naira(BigInt(c.availableMinor))}, now ${shownMinor(after.availableMinor)}; ${platform}`,
+          facts,
+        ];
+  } catch (error) {
+    facts.error = failure(error);
+    ctx.broke();
+    return [
+      'INCOMPLETE',
+      `a read broke part-way: ${errorOutcome(error)[1]}`,
+      facts,
+    ];
+  }
+}
+
+/** Q8: what the partner says still keeps the Q1-old account open after the sweep. Never deletes. */
+async function closureCheck(ctx, old, q6) {
+  if (!q6[2].transfer)
+    return [
+      'INCOMPLETE',
+      'no sweep was sent (see Q6), so no closure check',
+      {},
+    ];
+  ctx.step(
+    `Q8: the closure check on ${old.accountId} (read only; nothing is deleted)`,
+  );
+  try {
+    const facts = await ctx.readClosureCheck(old.accountId);
+    ctx.fact(
+      `can_close: ${facts.canClose}; blockers [${facts.blockers.join(', ')}]`,
+    );
+    return [
+      'PASS',
+      `answered: can_close ${facts.canClose}, blockers [${facts.blockers.join(', ')}]`,
+      facts,
+    ];
+  } catch (error) {
+    return [
+      'INCOMPLETE',
+      `the closure check was not answered: ${errorOutcome(error)[1]}`,
       { error: failure(error) },
     ];
   }
