@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import {
+  expect,
+  test,
+  type Browser,
+  type Page,
+  type Route,
+} from '@playwright/test';
 import { deviceSignalsSchema } from '../../packages/contracts/src/referrals';
 import {
   expectAccessible,
@@ -89,6 +95,81 @@ test('a link opens the home page, and sign-up shows its code locked', async ({
     .poll(async () => (await signedUpOn(owner.code)).n, { timeout: 15_000 })
     .toBe(1);
   expect((await signedUpOn(owner.code)).basis).toBe('cookie');
+});
+
+test('the referral field holds its place while the remembered code arrives', async ({
+  browser,
+  page,
+}, testInfo) => {
+  const owner = await referrer(browser, testInfo);
+  await page.goto(`/r/${owner.code.toLowerCase()}`);
+  await page.waitForURL(`${WEB_ORIGIN}/`);
+
+  // The config and the remembered code both answer late, so the field is seen waiting.
+  const late = (ms: number) => async (route: Route) => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    await route.continue();
+  };
+  await page.route('**/v1/referrals/config', late(400));
+  await page.route('**/v1/referrals/pending', late(1200));
+  await page.addInitScript(() => {
+    const w = window as unknown as { formShift: number; formFrom: number };
+    w.formShift = 0;
+    // Load shifts and a font swap are the load-CLS tests' job; this counts what happens inside the
+    // sign-up form after the page and its fonts are ready, while the code arrives.
+    w.formFrom = Infinity;
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries() as (PerformanceEntry & {
+        value: number;
+        hadRecentInput: boolean;
+        sources?: { node?: Node | null }[];
+      })[])
+        if (
+          !e.hadRecentInput &&
+          e.startTime >= w.formFrom &&
+          e.sources?.some((s) =>
+            (s.node instanceof Element
+              ? s.node
+              : s.node?.parentElement
+            )?.closest('form.auth-form'),
+          )
+        )
+          w.formShift += e.value;
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+
+  await page.goto('/sign-up');
+  const fork = page.getByRole('radiogroup', {
+    name: 'What brings you to TipMe?',
+  });
+  await expect(page.getByLabel('Email address').or(fork)).toBeVisible();
+  if (await fork.isVisible()) {
+    await fork.getByRole('radio', { name: /^Get tipped/ }).check();
+    await page.getByRole('button', { name: 'Continue' }).click();
+  }
+  const field = page.getByLabel('Referral code');
+  await expect(field).toBeVisible();
+  // Not yet answered: the frame is there, empty, read-only.
+  await expect(field).toHaveValue('');
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    (window as unknown as { formFrom: number }).formFrom = performance.now();
+  });
+  const waiting = await field.boundingBox();
+
+  await expect(field).toHaveValue(owner.code);
+  await expect(page.getByText('From a referral link')).toBeVisible();
+  await expect(field).toHaveJSProperty('readOnly', true);
+  const settled = await field.boundingBox();
+
+  expect(waiting).not.toBeNull();
+  expect(settled).not.toBeNull();
+  expect(Math.abs(settled!.y - waiting!.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(settled!.height - waiting!.height)).toBeLessThanOrEqual(1);
+  const shift = await page.evaluate(
+    () => (window as unknown as { formShift: number }).formShift,
+  );
+  expect(shift).toBe(0);
 });
 
 test('a second link before sign-up leaves the first code showing', async ({

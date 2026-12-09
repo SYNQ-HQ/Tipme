@@ -12,6 +12,7 @@ export function ReferralFieldView({
   onChange,
   onBlur,
   error,
+  loading = false,
 }: {
   id: string;
   locked: boolean;
@@ -19,14 +20,22 @@ export function ReferralFieldView({
   onChange?: (value: string) => void;
   onBlur?: FocusEventHandler<HTMLInputElement>;
   error?: string | undefined;
+  /** The config or the pending code is still on its way: the same frame, read-only and empty. */
+  loading?: boolean;
 }) {
   return (
     <InputField
       id={id}
       label="Referral code"
-      hint={locked ? 'From a referral link' : 'Optional'}
-      value={value}
-      readOnly={locked}
+      hint={
+        loading
+          ? 'Checking for a referral link…'
+          : locked
+            ? 'From a referral link'
+            : 'Optional'
+      }
+      value={loading ? '' : value}
+      readOnly={locked || loading}
       autoComplete="off"
       autoCapitalize="characters"
       spellCheck={false}

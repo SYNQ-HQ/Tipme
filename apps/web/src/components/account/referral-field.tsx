@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import {
   getDeviceSignals,
   referralApi,
-  useReferralConfig,
+  useReferralConfigState,
 } from '@/lib/referral-client';
 import {
   checkReferralCode,
@@ -30,7 +30,7 @@ export const NO_REFERRAL_FIELD: ReferralFieldState = {
 };
 
 /**
- * The referral code on sign-up's email step. Referrals off: nothing. A code waiting from a link
+ * The referral code on sign-up's email step. Referrals off: nothing. While the answers load: the same frame, read-only and empty. A code waiting from a link
  * (or this device): read-only. Otherwise optional and editable, checked when they leave it; a code
  * we can't find is said so and sign-up goes on regardless.
  */
@@ -47,7 +47,7 @@ export function ReferralField({
       ReferralFieldState | ((now: ReferralFieldState) => ReferralFieldState),
   ) => void;
 }) {
-  const config = useReferralConfig();
+  const { config, ready } = useReferralConfigState();
   const asked = state.loaded;
   useEffect(() => {
     if (!config || asked) return;
@@ -66,10 +66,13 @@ export function ReferralField({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config, asked]);
 
-  if (!config) return null;
+  // Off (or failed) once the read settled: nothing, and no space. While it is unknown, or the
+  // code is still on its way, the frame is there at its final size.
+  if (ready && !config) return null;
   return (
     <ReferralFieldView
       id={id}
+      loading={!config || !state.loaded}
       locked={state.locked}
       value={state.code}
       error={state.error}
@@ -77,7 +80,7 @@ export function ReferralField({
         onState((now) => ({ ...now, code, error: undefined }))
       }
       onBlur={() => {
-        if (state.locked) return;
+        if (state.locked || !config) return;
         const typed = state.code;
         void checkReferralCode(referralApi, typed).then((result) =>
           onState((now) => settleCheck(now, typed, result)),

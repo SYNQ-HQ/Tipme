@@ -99,6 +99,24 @@ test('a code we could not find is said once, as an alert, and does not disable t
   assert.doesNotMatch(markup, /disabled/);
 });
 
+test('ReferralField never returns null while the config loads', () => {
+  // While the config or the pending code is on its way the frame is there at its final size:
+  // read-only, empty, one-line hint.
+  const markup = html({ locked: true, loading: true, value: '' });
+  assert.match(markup, /<label[^>]*>Referral code<\/label>/);
+  assert.match(markup, /readOnly=""|readonly=""/i);
+  assert.match(markup, /Checking for a referral link…/);
+  assert.doesNotMatch(markup, /From a referral link|Optional/);
+  // The component itself: no early null while the config is unknown, only once it is off.
+  const source = readFileSync(
+    new URL('../src/components/account/referral-field.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.doesNotMatch(source, /if \(!config\) return null/);
+  assert.match(source, /loading=/);
+  assert.match(source, /ready && !config/);
+});
+
 // ---- the calls -------------------------------------------------------------------------------
 
 test('config: on gives deviceMatch; only a 404 is off; an error or a bad answer is failed', async () => {
