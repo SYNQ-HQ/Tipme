@@ -137,12 +137,15 @@ async function tipRefund(database, status, handle = 'ada') {
   );
 }
 
-const withdrawalHold = (pool, { releasedAt = null, profileId = ADA } = {}) =>
+const withdrawalHold = (
+  pool,
+  { releasedAt = null, profileId = ADA, reason = 'reversal' } = {},
+) =>
   raw(pool, (q) =>
     q(
       `INSERT INTO withdrawal_holds (id, profile_id, reason, issue_id, released_at)
-       VALUES (gen_random_uuid(), $1, 'reversal', gen_random_uuid(), $2)`,
-      [profileId, releasedAt],
+       VALUES (gen_random_uuid(), $1, $3, gen_random_uuid(), $2)`,
+      [profileId, releasedAt, reason],
     ),
   );
 
@@ -334,6 +337,11 @@ test('refuseWhileResetBlocked: what does not block', async (t) => {
       name: 'a released withdrawal hold',
       seed: ({ pool }) => withdrawalHold(pool, { releasedAt: minutesAgo(5) }),
     },
+    {
+      // The reset replaces that bank and closes its review, so the review's own hold is no reason to stop.
+      name: 'an unreleased bank_name withdrawal hold',
+      seed: ({ pool }) => withdrawalHold(pool, { reason: 'bank_name' }),
+    },
     ...['ONBOARDING', 'ACTIVE', 'RESTRICTED', 'FAILED'].map((status) => ({
       name: `a current payment account ${status}`,
       seed: ({ pool }) => paymentAccount(pool, status),
@@ -378,6 +386,16 @@ test('refuseWhileResetBlocked: what does not block', async (t) => {
       await each.seed(database);
       assert.equal(await refusal(database), null);
     });
+
+  await t.test(
+    'a bank_name hold beside another hold reason: WITHDRAWAL_HOLD',
+    async (t) => {
+      const database = await fresh(t);
+      await withdrawalHold(database.pool, { reason: 'bank_name' });
+      await withdrawalHold(database.pool, { reason: 'reversal' });
+      assert.equal(await refusal(database), 'WITHDRAWAL_HOLD');
+    },
+  );
 
   await t.test('every blocking state on another page: resolves', async (t) => {
     const database = await fresh(t);

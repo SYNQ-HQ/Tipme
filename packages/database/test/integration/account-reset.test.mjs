@@ -1417,9 +1417,9 @@ test('the You collect legal name after a reset', async (t) => {
   );
 });
 
-test("a reset closes an open bank-name review and wipes the bank's name", async (t) => {
-  const { database, begin, confirm } = await personSetup(t);
-  const { db, pool } = database;
+async function openReview(t) {
+  const setup = await personSetup(t);
+  const { db, pool } = setup.database;
   const legal = { first: 'Grace', last: 'Nwosu' };
   await anAccount(pool);
   await pool.query(
@@ -1450,6 +1450,12 @@ test("a reset closes an open bank-name review and wipes the bank's name", async 
     )
   ).rows;
   assert.ok(open, 'the review is open before the reset');
+  return { ...setup, open };
+}
+
+test("a reset closes an open bank-name review and wipes the bank's name", async (t) => {
+  const { database, begin, confirm, open } = await openReview(t);
+  const { pool } = database;
 
   const { token } = await begin();
   const result = await confirm(token);
@@ -1475,6 +1481,38 @@ test("a reset closes an open bank-name review and wipes the bank's name", async 
   ).rows;
   assert.equal(holds.length, 1);
   assert.notEqual(holds[0].released_at, null);
+});
+
+test('a reset that keeps the bank leaves its open bank-name review and hold', async (t) => {
+  const { database, begin, confirm, open } = await openReview(t);
+  const { pool } = database;
+  // A withdrawal from the account makes it used: the reset keeps it, and so its bank.
+  await USED_SIGNALS[1].seed(database);
+  const { token } = await begin();
+  const result = await confirm(token);
+  assert.equal(result.state, 'done', result.refusal);
+  assert.equal(result.archived, false);
+
+  const [review] = (
+    await pool.query(
+      `SELECT status, bank_name_sealed FROM collect_bank_name_reviews WHERE id = $1`,
+      [open.id],
+    )
+  ).rows;
+  assert.equal(review.status, 'open');
+  assert.notEqual(review.bank_name_sealed, null);
+  const [issue] = (
+    await pool.query(`SELECT status FROM issues WHERE id = $1`, [open.issue_id])
+  ).rows;
+  assert.equal(issue.status, 'open');
+  const holds = (
+    await pool.query(
+      `SELECT released_at FROM withdrawal_holds WHERE issue_id = $1 AND reason = 'bank_name'`,
+      [open.issue_id],
+    )
+  ).rows;
+  assert.equal(holds.length, 1);
+  assert.equal(holds[0].released_at, null);
 });
 
 test("confirm expires the page's open quotes", async (t) => {
