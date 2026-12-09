@@ -1,11 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible, signInWithEmail, signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
+import { E2E_DATABASE_URL } from './stack';
 
 // Changelog plan (5 Nov 2026), Tasks 6.3 and 6.4: What's new in the dashboard. The ingest and admin
 // PRs are built beside this one, so entries are seeded with SQL.
 //
-// Entries are global, so this file runs in order and removes its own entries after each test.
+// Entries are global, so this file runs in order, one test at a time across workers (the lock
+// below), and removes its own entries after each test.
 // They go live on fixed days in January 2026 and only this file's person is dated before them:
 // everyone else signed up in this run joined later, so they never get a dot or a slip from these.
 test.describe.configure({ mode: 'serial' });
@@ -71,12 +73,63 @@ const menuItem = (page: Page) =>
 const slip = (page: Page) =>
   page.locator('.whats-new-slip').filter({ hasText: 'New in TipMe' });
 
-test.afterEach(async () => {
-  if (seeded.length > 0)
-    await sql('DELETE FROM changelog_entries WHERE pr_number = ANY($1)', [
-      seeded,
+/**
+ * Serial mode keeps one copy of this file in order, but `--repeat-each` on parallel workers (CI's
+ * burn-in runs a changed spec five times) runs copies side by side, and each person dated before
+ * January would see every copy's entries ("(and 5 more)"). So a test holds a Postgres advisory
+ * lock from before it seeds until its entries are gone: one test at a time reads What's new.
+ */
+const WHATS_NEW_LOCK = 'tipme.e2e.whats-new';
+let held: { release: () => Promise<void> } | null = null;
+
+async function holdWhatsNew() {
+  const ops = await import('../../packages/database/dist/index.js');
+  const handle = ops.createDatabase(E2E_DATABASE_URL, { max: 1 });
+  const client = await handle.pool.connect();
+  try {
+    await client.query('SELECT pg_advisory_lock(hashtext($1))', [
+      WHATS_NEW_LOCK,
     ]);
-  seeded = [];
+  } catch (error) {
+    client.release();
+    await handle.close();
+    throw error;
+  }
+  return {
+    async release() {
+      try {
+        await client.query('SELECT pg_advisory_unlock(hashtext($1))', [
+          WHATS_NEW_LOCK,
+        ]);
+      } finally {
+        client.release();
+        await handle.close();
+      }
+    },
+  };
+}
+
+test.beforeEach(async () => {
+  // Waiting for another copy's test is not this test's time: its budget starts once it holds it.
+  const testInfo = test.info();
+  const budget = testInfo.timeout;
+  testInfo.setTimeout(0);
+  const from = Date.now();
+  held = await holdWhatsNew();
+  testInfo.setTimeout(budget + (Date.now() - from));
+});
+
+test.afterEach(async () => {
+  try {
+    if (seeded.length > 0)
+      await sql('DELETE FROM changelog_entries WHERE pr_number = ANY($1)', [
+        seeded,
+      ]);
+    seeded = [];
+  } finally {
+    await held?.release();
+    held = null;
+  }
 });
 
 test('after an update goes live, the menu shows a dot and Home shows one slip with the newest line', async ({
