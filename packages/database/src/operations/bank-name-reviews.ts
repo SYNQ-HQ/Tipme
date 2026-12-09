@@ -244,6 +244,31 @@ export async function bankNameReviewProfile(
   return row?.profileId ?? null;
 }
 
+/**
+ * Whether the bank a review is about is still one of the page's current rows. A decision on a bank
+ * that is gone (re-added, or replaced by an account reset) would act on the wrong thing.
+ */
+async function bankStillCurrent(
+  tx: Tx,
+  review: { profileId: string; destinationReference: string },
+): Promise<boolean> {
+  const [current] = await tx
+    .select({ id: payoutDestinations.id })
+    .from(payoutDestinations)
+    .where(
+      and(
+        eq(payoutDestinations.profileId, review.profileId),
+        eq(
+          payoutDestinations.destinationReference,
+          review.destinationReference,
+        ),
+        isNull(payoutDestinations.replacedAt),
+      ),
+    )
+    .limit(1);
+  return Boolean(current);
+}
+
 /** Closes an open review as decided: its bank name is wiped (the table's CHECK insists). */
 async function decide(
   tx: Tx,
@@ -311,21 +336,7 @@ export async function approveBankNameReview(
   const { profile, review } = found;
   if (review.status !== 'open')
     throw new OperationError('COLLECT_ACTION_REFUSED', 'not_open');
-  const [current] = await tx
-    .select({ id: payoutDestinations.id })
-    .from(payoutDestinations)
-    .where(
-      and(
-        eq(payoutDestinations.profileId, review.profileId),
-        eq(
-          payoutDestinations.destinationReference,
-          review.destinationReference,
-        ),
-        isNull(payoutDestinations.replacedAt),
-      ),
-    )
-    .limit(1);
-  if (!current)
+  if (!(await bankStillCurrent(tx, review)))
     throw new OperationError('COLLECT_ACTION_REFUSED', 'bank_changed');
   const legalName = parseLegalName(profile.legalName);
   if (!legalName || legalNameDigest(legalName) !== review.legalNameDigest)
@@ -367,7 +378,8 @@ export async function approveBankNameReview(
  * transaction under the page's row lock. Every current bank row is rejected and replaced, so the
  * person adds one in their name; before verification the typed legal name is cleared, as a partner
  * refusal clears it, and after it the name stays locked. The person is told in the app and by
- * email. False when the review is no longer open (decided, or a re-add superseded it).
+ * email. False when the review is no longer open (decided, or a re-add superseded it) or its bank is
+ * no longer current.
  */
 export function refuseBankNameReview(
   db: Database,
@@ -384,6 +396,8 @@ export function refuseBankNameReview(
       const found = await lockedReview(tx, input.reviewId);
       if (!found || found.review.status !== 'open') return false;
       const { profile, review } = found;
+      // An account reset replaces the bank and leaves the review: nothing left to refuse or tell.
+      if (!(await bankStillCurrent(tx, review))) return false;
 
       await tx
         .update(payoutDestinations)

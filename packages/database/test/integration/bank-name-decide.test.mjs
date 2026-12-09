@@ -405,3 +405,66 @@ test('the generic close refuses a bank-name issue', async (t) => {
   assert.equal((await s.issue()).status, 'open');
   assert.equal((await s.hold()).released_at, null);
 });
+
+/** Takes the page's bank away under an open review, as an account reset does (it leaves the review). */
+const bankGone = (s) =>
+  s.q(
+    `UPDATE payout_destinations SET replaced_at = now() WHERE profile_id = $1 AND replaced_at IS NULL`,
+    [TOBI],
+  );
+
+test('refuse after the bank is gone returns false', async (t) => {
+  const s = await setUp(t);
+  await bankGone(s);
+  const before = {
+    rows: await s.destinations(),
+    profile: await s.profile(),
+    review: await s.reviewRow(),
+    issue: await s.issue(),
+    hold: await s.hold(),
+  };
+  assert.equal(before.review.status, 'open');
+  const mailBefore = (await queuedMail(s.db, sealing, { limit: 50 })).length;
+  const auditsBefore = await s.q(`SELECT id FROM audit_events`);
+
+  assert.equal(
+    await refuseBankNameReview(s.db, {
+      reviewId: s.reviewId,
+      staffUserId: await s.staff(),
+      reason: REASON,
+      sealing,
+      now: new Date(),
+    }),
+    false,
+  );
+
+  assert.deepEqual(await s.destinations(), before.rows);
+  assert.deepEqual(await s.profile(), before.profile);
+  assert.deepEqual(await s.reviewRow(), before.review);
+  assert.deepEqual(await s.issue(), before.issue);
+  assert.deepEqual(await s.hold(), before.hold);
+  assert.equal((await s.notices('collect_bank_refused')).length, 0);
+  assert.equal(
+    (await queuedMail(s.db, sealing, { limit: 50 })).length,
+    mailBefore,
+  );
+  assert.deepEqual(await s.q(`SELECT id FROM audit_events`), auditsBefore);
+});
+
+test('approve after the bank is gone is refused', async (t) => {
+  const s = await setUp(t);
+  await bankGone(s);
+  await assert.rejects(
+    s.db.transaction((tx) =>
+      approveBankNameReview(tx, {
+        reviewId: s.reviewId,
+        staffUserId: TOBI_USER,
+        reason: REASON,
+        now: new Date(),
+      }),
+    ),
+    (error) => refused(error) && error.detail === 'bank_changed',
+  );
+  assert.equal((await s.reviewRow()).status, 'open');
+  assert.equal((await s.notices('collect_bank_approved')).length, 0);
+});
