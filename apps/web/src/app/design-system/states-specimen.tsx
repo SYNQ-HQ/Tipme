@@ -13,8 +13,7 @@ import {
   useKeyResult,
 } from '@tipme/ui';
 
-const amountError =
-  'Enter an amount of NGN 2,000 or more, like 2,000 or 2,500.50.';
+const amountError = 'Enter ₦2,000 or more, like ₦5,000.';
 const withdrawalSteps = ['Requested', 'Sent to our payment partner', 'Paid'];
 
 /**

@@ -182,3 +182,23 @@ test('the suggested key is the smallest preset at or above the minimum', () => {
     null,
   );
 });
+
+// UI-02: the typed-amount hint used a fixed "2,500.50" example, which a page whose minimum is above
+// ₦2,500 refuses, and mixed "NGN" with bare numbers beside the ₦ keys.
+test('the typed-amount hint names the minimum in ₦ and an example this page accepts', () => {
+  assert.equal(
+    amountOptions(undefined).minimumRule,
+    'Enter ₦2,000 or more, like ₦5,000.',
+  );
+  const high = amountOptions({
+    presetsMinor: ['1000000', '2000000', '5000000'],
+    minMinor: '1000000',
+  });
+  assert.equal(high.minimumRule, 'Enter ₦10,000 or more, like ₦20,000.');
+  // A page whose only key is its minimum has nothing above it to suggest.
+  const one = amountOptions({ presetsMinor: ['500000'], minMinor: '500000' });
+  assert.equal(one.minimumRule, 'Enter ₦5,000 or more.');
+  for (const options of [high, one, amountOptions(undefined)]) {
+    assert.doesNotMatch(options.minimumRule, /NGN|2,500\.50/);
+  }
+});

@@ -73,9 +73,7 @@ test('staff make a page Pro, the recipient chooses amounts, and supporters see t
   await expect(visitor.locator('.tip-breakdown')).toHaveCount(0);
   await visitor.getByLabel(/^Other amount/).fill('1500');
   await visitor.getByRole('button', { name: /^Tip\b/ }).click();
-  await expect(
-    visitor.getByText(/Enter an amount of NGN 2,000 or more/),
-  ).toBeVisible();
+  await expect(visitor.getByText(/Enter ₦2,000 or more/)).toBeVisible();
   await expectAccessible(visitor);
 });
 

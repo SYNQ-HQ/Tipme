@@ -201,7 +201,7 @@ test('a field shakes once on its first error and not on a repeat', async ({
     'true',
   );
   await expect(field).toHaveAccessibleDescription(
-    'Enter an amount of NGN 2,000 or more, like 2,000 or 2,500.50.',
+    'Enter ₦2,000 or more, like ₦5,000.',
   );
 });
 

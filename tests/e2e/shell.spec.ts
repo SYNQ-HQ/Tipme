@@ -67,9 +67,7 @@ test('profile supports keyboard amount selection, validation and a server quote'
   await custom.fill('0');
   await page.getByRole('button', { name: /^Tip/ }).click();
   await expect(
-    page.getByText(
-      'Enter an amount of NGN 2,000 or more, like 2,000 or 2,500.50.',
-    ),
+    page.getByText('Enter ₦2,000 or more, like ₦5,000.'),
   ).toBeVisible();
   await custom.fill('2234.50');
   await page.getByText('Add a message, reason or your name').click();
