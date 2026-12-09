@@ -630,15 +630,27 @@ export type BankNameBackfillLog = (entry: {
 /**
  * Current bank rows of You collect pages, on this provider, that TipMe has not checked yet. A bank
  * the partner refused is not one: its refusal is permanent, and a review would hold the person over
- * a bank that can't be used anyway (the add path never reviews one either).
+ * a bank that can't be used anyway (the add path never reviews one either). Nor is a bank whose page
+ * has no partner account reference for this provider: there is nothing to read it by, and it would
+ * keep `left` above zero for ever. (The mock provider reads by profile id and needs no account.)
  */
-const backfillCandidates = (provider: string) =>
+const backfillCandidates = (
+  provider: string,
+  environment: 'sandbox' | 'live' | null,
+) =>
   and(
     eq(payoutDestinations.provider, provider),
     isNull(payoutDestinations.replacedAt),
     isNull(payoutDestinations.nameCheck),
     ne(payoutDestinations.status, 'rejected'),
     eq(profiles.collectionMode, 'collect'),
+    provider === 'mock' || !environment
+      ? undefined
+      : sql`EXISTS (SELECT 1 FROM payment_accounts pa
+                     WHERE pa.profile_id = ${payoutDestinations.profileId}
+                       AND pa.provider = ${provider}
+                       AND pa.environment = ${environment}
+                       AND pa.provider_account_reference IS NOT NULL)`,
   );
 
 interface BackfillRow {
@@ -845,7 +857,7 @@ export async function checkExistingBankNames(
       })
       .from(payoutDestinations)
       .innerJoin(profiles, eq(profiles.id, payoutDestinations.profileId))
-      .where(backfillCandidates(stored))
+      .where(backfillCandidates(stored, environment))
       .orderBy(sql`random()`)
       .limit(input.maxReads ?? BANK_NAME_BACKFILL_MAX_READS),
   );
@@ -923,7 +935,7 @@ export async function checkExistingBankNames(
       .select({ left: sql<number>`count(*)::int` })
       .from(payoutDestinations)
       .innerJoin(profiles, eq(profiles.id, payoutDestinations.profileId))
-      .where(backfillCandidates(stored)),
+      .where(backfillCandidates(stored, environment)),
   );
   const result = { ...totals, left: remaining?.left ?? 0 };
   input.log({

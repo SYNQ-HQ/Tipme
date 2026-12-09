@@ -92,7 +92,7 @@ In the worker logs:
 - `collect_bank.name_check`: one line per bank, with `outcome` (`match`, `partial`, `none`, `unavailable`,
   `read_failed`) and `source` (`add` or `backfill`). Never a name, number or profile id.
 - `collect_bank.name_check_backfill`: the run's totals (`checked`, `matched`, `review`, `failed`) and `left`, the
-  banks not yet checked. **When `left` reaches 0 the one-off check is done**; the switch can then go off.
+  banks not yet checked. Banks whose page has no payment account at the partner can't be read and aren't counted. **When `left` reaches 0 the one-off check is done**; the switch can then go off.
 - `collect_bank.name_check_stopped` with `empty_answers` or `rate_limited`: the run stopped early. Repeated stops
   mean the partner is not answering as expected. Turn the switch off and tell the owner.
 - `collect_bank.name_check_backfill_failed`: the run failed as a whole. The sweep itself still ran.

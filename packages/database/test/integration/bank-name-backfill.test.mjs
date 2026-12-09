@@ -511,6 +511,37 @@ test('a masked number ending in stars with a name is checked by the name', async
   assert.equal(result.matched, 1);
 });
 
+// Final review M6: a bank whose page has no payment account at the partner can't be read, so it is
+// not a candidate and does not keep `left` above zero, which the runbook calls "done".
+test('a bank with no partner account is not a candidate and is not counted as left', async (t) => {
+  const s = await setUp(t);
+  const without = await s.person(1);
+  const withAccount = await s.person(2);
+  await s.q(
+    `UPDATE payout_destinations SET provider = 'bachs' WHERE profile_id = ANY($1::uuid[])`,
+    [[without, withAccount]],
+  );
+  await s.q(
+    `INSERT INTO payment_accounts (id, profile_id, provider, environment,
+            provider_account_reference, status, charges_enabled)
+     VALUES (gen_random_uuid(), $1, 'bachs', 'sandbox', 'acct_grace', 'ACTIVE', true)`,
+    [withAccount],
+  );
+  const provider = {
+    ...partner({ details: named('GRACE NWOSU') }),
+    name: 'bachs-sandbox',
+  };
+  assert.deepEqual(await s.run(provider), {
+    checked: 1,
+    matched: 1,
+    review: 0,
+    failed: 0,
+    left: 0,
+  });
+  assert.equal(provider.reads.length, 1);
+  assert.equal(provider.reads[0].accountRef, 'acct_grace');
+});
+
 test('a bank re-added during the read is left as the re-add saved it', async (t) => {
   const s = await setUp(t);
   const provider = partner({
