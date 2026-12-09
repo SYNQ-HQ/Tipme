@@ -39,6 +39,7 @@ import {
   RateLimit,
   RateLimitGuard,
 } from '../checkout/rate-limit.guard.js';
+import { OpenApiRedirect } from '../openapi/redirect.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { FeatureSwitches } from '../switches/feature-switches.service.js';
@@ -184,6 +185,10 @@ export class ReferralLinkController {
 
   @Get('r/:code')
   @Header('Cache-Control', 'no-store')
+  @OpenApiRedirect(
+    'Plants the referral cookie and redirects to next (a path on this site) or the home page.',
+    { next: 'A path on this site to land on; anything else is ignored.' },
+  )
   // For the route docs only: counted in the handler (navigations only), not by RateLimitGuard.
   @SetMetadata(RATE_LIMIT_ROUTE, 'referral_visits (page loads only)')
   async link(
