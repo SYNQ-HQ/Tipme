@@ -28,7 +28,7 @@ The payment partner's own check stays. If it refuses a bank, the bank is still r
 ## The queue
 
 Ops, You collect, **Bank names** (`/ops/collect/bank-names`). It needs the permission `bank_names.review` (money,
-sensitive). It is given to the owner role only; the owner grants it to others.
+sensitive). Opening the queue asks for a fresh authenticator code, because it shows legal names. It is given to the owner role only; the owner grants it to others.
 
 Each open review shows the handle, the typed legal name, the bank's account name, the institution and last four
 digits, where it came from (added now, or the one-off check), why it is here, when it opened and whether withdrawals

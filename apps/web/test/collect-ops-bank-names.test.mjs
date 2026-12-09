@@ -62,6 +62,16 @@ test('source words', () => {
   });
 });
 
+test('the queue is read through opsFetch, which asks for the fresh code the route wants', () => {
+  const page = source('app/ops/collect/bank-names/page.tsx');
+  assert.match(
+    page,
+    /import \{[^}]*opsFetch[^}]*\} from '@\/lib\/ops-staff-api'/,
+  );
+  assert.match(page, /opsFetch<OpsCollectBankName\[\]>\(PATH\)/);
+  assert.doesNotMatch(page, /\bapiFetch\b/);
+});
+
 test('the screen sets the two names side by side, with its words', () => {
   const page = source('app/ops/collect/bank-names/page.tsx');
   assert.match(page, /'\/v1\/ops\/collect\/bank-names'/);

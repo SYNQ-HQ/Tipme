@@ -268,6 +268,7 @@ export class OpsCollectController {
    */
   @Get('bank-names')
   @RateLimit('ops_read')
+  @FreshCode()
   @OpsPermission('bank_names.review')
   @Header('Cache-Control', 'no-store')
   async bankNames(

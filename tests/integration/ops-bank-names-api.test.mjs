@@ -154,6 +154,30 @@ test('the queue needs bank_names.review', async () => {
   );
 });
 
+test('opening the queue asks for a fresh code: refused without one, works with one', async () => {
+  await openReview();
+  const cookie = await staffWith(['bank_names.review']);
+  await q(
+    `UPDATE ops_sessions SET last_totp_at = now() - interval '6 minutes'`,
+  );
+  const stale = await call('GET', '/v1/ops/collect/bank-names', cookie);
+  assert.equal(stale.status, 403);
+  assert.equal((await stale.json()).error.code, 'FRESH_CODE_REQUIRED');
+  // A refused read shows nothing and is not counted as a view.
+  assert.equal(
+    (
+      await q(
+        `SELECT 1 FROM audit_events WHERE action = 'collect_bank_name.viewed'`,
+      )
+    ).length,
+    0,
+  );
+  await q(`UPDATE ops_sessions SET last_totp_at = now()`);
+  const fresh = await call('GET', '/v1/ops/collect/bank-names', cookie);
+  assert.equal(fresh.status, 200);
+  assert.equal((await fresh.json()).data.length, 1);
+});
+
 test('the queue shows both names side by side', async () => {
   const { reviewId } = await openReview();
   const [{ created_at: openedAt }] = await q(

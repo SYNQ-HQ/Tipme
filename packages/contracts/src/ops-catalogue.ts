@@ -337,13 +337,6 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     reason:
       'Counts per withdraw-only payment provider and a last-activity time, for deciding a retire; no owner, amount or account details; changes nothing.',
   },
-  // Bank-name check (spec 2026-12-09 §3.4): the Bank names queue, read on every visit to the screen.
-  'OpsCollectController.bankNames': {
-    verb: 'GET',
-    permission: 'bank_names.review',
-    reason:
-      'The open reviews, each with its typed and bank-held names, for staff who hold bank_names.review; every decision asks for a code; a read changes nothing and is audited by count.',
-  },
   'OpsProPriceController.state': {
     verb: 'GET',
     permission: 'pro.price',
