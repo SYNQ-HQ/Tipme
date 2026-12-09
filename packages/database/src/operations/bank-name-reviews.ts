@@ -1,8 +1,11 @@
 import { hkdfSync } from 'node:crypto';
 import {
+  bachsEnvironment,
   COLLECT_BANK_NAME_NOTICES,
+  recordedProviderName,
   type OpsCollectBankName,
 } from '@tipme/contracts';
+import { compareBankName, nameWords } from '@tipme/domain';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
@@ -16,11 +19,20 @@ import {
 import { mailOwner } from './account-mail.js';
 import { recordAudit } from './audit.js';
 import { idFromKey } from './collect-guards.js';
-import { legalNameDigest, parseLegalName } from './collect-verification.js';
+import {
+  collectAccountReference,
+  legalNameDigest,
+  parseLegalName,
+} from './collect-verification.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { markResolved, openIssue } from './issues.js';
 import type { MailSealing } from './mail-queue.js';
+import {
+  errorName,
+  isRateLimited,
+  PAYOUT_SWEEP_MAX_RATE_LIMITED_IN_A_ROW,
+} from './payout-destinations.js';
 import { holdWithdrawals } from './payouts.js';
 import { openSecret, sealSecret } from './secret-box.js';
 
@@ -298,12 +310,13 @@ async function decide(
     );
 }
 
-/** The person's in-app notice of a decision, once per review. */
-async function tellDecision(
+/** The person's in-app notice of a review or its decision, once per review. */
+async function tellPersonOnce(
   tx: Tx,
   input: {
     userId: string;
-    kind: 'collect_bank_approved' | 'collect_bank_refused';
+    kind:
+      'collect_bank_review' | 'collect_bank_approved' | 'collect_bank_refused';
     notice: { title: string; body: string };
     reviewId: string;
     now: Date;
@@ -321,6 +334,10 @@ async function tellDecision(
     })
     .onConflictDoNothing();
 }
+
+/** The greeting a mail about the page uses. */
+const firstNameOf = (displayName: string) =>
+  displayName.split(/\s+/)[0] || displayName || 'there';
 
 /**
  * Staff approve a bank whose name only partly matches the legal name (spec §3.4), as the serious
@@ -367,7 +384,7 @@ export async function approveBankNameReview(
     staffUserId: input.staffUserId,
   });
   if (profile.userId)
-    await tellDecision(tx, {
+    await tellPersonOnce(tx, {
       userId: profile.userId,
       kind: 'collect_bank_approved',
       notice: COLLECT_BANK_NAME_NOTICES.approved,
@@ -429,7 +446,7 @@ export function refuseBankNameReview(
         staffUserId: input.staffUserId,
       });
       if (profile.userId)
-        await tellDecision(tx, {
+        await tellPersonOnce(tx, {
           userId: profile.userId,
           kind: 'collect_bank_refused',
           notice: COLLECT_BANK_NAME_NOTICES.refused,
@@ -440,12 +457,7 @@ export function refuseBankNameReview(
         await mailOwner(tx, input.sealing, {
           profileId: review.profileId,
           type: 'collect_bank_refused',
-          data: {
-            firstName:
-              profile.displayName.split(/\s+/)[0] ||
-              profile.displayName ||
-              'there',
-          },
+          data: { firstName: firstNameOf(profile.displayName) },
           dedupeKey: `collect_bank_refused.${review.id}`,
           now: input.now,
         });
@@ -528,4 +540,315 @@ export function bankNameReviewsForStaff(
       withdrawalsHeld: row.withdrawalsHeld,
     }));
   });
+}
+
+/**
+ * Partner reads per run of the one-off check of existing banks (spec BC-12). They use the provider
+ * key real payouts use, so a backlog is spread over many 15-minute runs.
+ */
+export const BANK_NAME_BACKFILL_MAX_READS = 50;
+/** Failed reads of one bank, over as many runs, before it goes to staff as `unavailable` (BC-12). */
+export const BANK_NAME_BACKFILL_MAX_TRIES = 5;
+
+/** What the one-off check asks of the partner; structural, as in ADR-0004. */
+export interface BankNameBackfillProvider {
+  name: string;
+  payoutDestinationDetails(
+    accountRef: string,
+    destinationRef: string,
+  ): Promise<{
+    status: 'usable' | 'pending_review' | 'rejected';
+    accountName: string | null;
+    accountNumber: string | null;
+  }>;
+  resolveBankAccount(input: {
+    accountNumber: string;
+    bankCode: string;
+  }): Promise<{ accountName: string } | null>;
+}
+
+type BackfillOutcome = 'match' | 'partial' | 'none' | 'unavailable';
+
+/** Words and counts only (BC-10): never a name, a number, its last four or a profile id. */
+export type BankNameBackfillLog = (entry: {
+  event: string;
+  source: 'backfill';
+  outcome?: BackfillOutcome | 'read_failed';
+  error?: string;
+  checked?: number;
+  matched?: number;
+  review?: number;
+  failed?: number;
+  left?: number;
+}) => void;
+
+/** Current bank rows of You collect pages, on this provider, that TipMe has not checked yet. */
+const backfillCandidates = (provider: string) =>
+  and(
+    eq(payoutDestinations.provider, provider),
+    isNull(payoutDestinations.replacedAt),
+    isNull(payoutDestinations.nameCheck),
+    eq(profiles.collectionMode, 'collect'),
+  );
+
+interface BackfillRow {
+  id: string;
+  profileId: string;
+  destinationRef: string;
+  bankCode: string;
+  last4: string;
+}
+
+/** What the partner says of a bank: its account name, and whether the number is this row's. */
+interface BankRead {
+  name: string | null;
+  sameAccount: boolean;
+}
+
+/**
+ * Reads the bank's account name from the partner, held in memory only. With no name but a number,
+ * the bank is asked for that number's name (spec §4). A number whose last four differ from the
+ * row's is not this bank, so its name is never used. Throws when a read fails.
+ */
+async function readBankName(
+  provider: BankNameBackfillProvider,
+  accountRef: string,
+  row: BackfillRow,
+): Promise<BankRead> {
+  const details = await provider.payoutDestinationDetails(
+    accountRef,
+    row.destinationRef,
+  );
+  const number = details.accountNumber;
+  if (number !== null && number.slice(-4) !== row.last4)
+    return { name: null, sameAccount: false };
+  if (details.accountName)
+    return { name: details.accountName, sameAccount: true };
+  if (!number) return { name: null, sameAccount: true };
+  const resolved = await provider.resolveBankAccount({
+    accountNumber: number,
+    bankCode: row.bankCode,
+  });
+  return { name: resolved?.accountName ?? null, sameAccount: true };
+}
+
+/**
+ * A page with no legal name stored can't be checked or approved, only refused by staff. Its review
+ * is pinned on this digest, which no typed name has (the legal-name schema needs both parts).
+ */
+const NO_LEGAL_NAME_DIGEST = legalNameDigest({ first: '', last: '' });
+
+/**
+ * Records one bank's check under the page's row lock, the lock a bank save takes, and only while
+ * the row is still current and unchecked: a re-add (or reset) while the partner was read decided
+ * it already. `read` null is a failed read: one more try, and at the last a review.
+ */
+function recordBackfill(
+  db: Database,
+  input: {
+    sealing: MailSealing;
+    row: BackfillRow;
+    read: BankRead | null;
+    now: Date;
+  },
+): Promise<{
+  result: 'matched' | 'review' | 'retry' | 'stale';
+  outcome?: BackfillOutcome;
+}> {
+  const { row } = input;
+  return guarded(() =>
+    db.transaction(async (tx) => {
+      const [profile] = await tx
+        .select({
+          userId: profiles.userId,
+          displayName: profiles.displayName,
+          mode: profiles.collectionMode,
+          legalName: profiles.collectLegalName,
+        })
+        .from(profiles)
+        .where(eq(profiles.id, row.profileId))
+        .for('update');
+      if (profile?.mode !== 'collect') return { result: 'stale' as const };
+      const unchecked = and(
+        eq(payoutDestinations.id, row.id),
+        isNull(payoutDestinations.replacedAt),
+        isNull(payoutDestinations.nameCheck),
+      );
+      const legal = parseLegalName(profile.legalName);
+      let outcome: BackfillOutcome = 'unavailable';
+      let sealedBankName: string | null = null;
+      if (input.read === null) {
+        const [tried] = await tx
+          .update(payoutDestinations)
+          .set({
+            nameCheckTries: sql`${payoutDestinations.nameCheckTries} + 1`,
+          })
+          .where(unchecked)
+          .returning({ tries: payoutDestinations.nameCheckTries });
+        if (!tried) return { result: 'stale' as const };
+        if (tried.tries < BANK_NAME_BACKFILL_MAX_TRIES)
+          return { result: 'retry' as const };
+      } else {
+        const [current] = await tx
+          .select({ id: payoutDestinations.id })
+          .from(payoutDestinations)
+          .where(unchecked);
+        if (!current) return { result: 'stale' as const };
+        const { name, sameAccount } = input.read;
+        if (sameAccount && name && legal && nameWords(name).length > 0) {
+          outcome = compareBankName(legal, name);
+          if (outcome !== 'match')
+            sealedBankName = sealBankName(input.sealing, name);
+        }
+      }
+      if (outcome === 'match') {
+        // Every current row of the page: its other providers hold the same bank (BC-17).
+        await tx
+          .update(payoutDestinations)
+          .set({ nameCheck: 'matched' })
+          .where(
+            and(
+              eq(payoutDestinations.profileId, row.profileId),
+              isNull(payoutDestinations.replacedAt),
+              isNull(payoutDestinations.nameCheck),
+            ),
+          );
+        return { result: 'matched' as const, outcome };
+      }
+      // Never refused here, whatever the outcome (spec §3.5): staff decide.
+      const { reviewId } = await openBankNameReviewIn(tx, {
+        profileId: row.profileId,
+        destinationRef: row.destinationRef,
+        source: 'backfill',
+        outcome,
+        legalNameDigest: legal ? legalNameDigest(legal) : NO_LEGAL_NAME_DIGEST,
+        sealedBankName,
+        now: input.now,
+      });
+      if (profile.userId)
+        await tellPersonOnce(tx, {
+          userId: profile.userId,
+          kind: 'collect_bank_review',
+          notice: COLLECT_BANK_NAME_NOTICES.review,
+          reviewId,
+          now: input.now,
+        });
+      await mailOwner(tx, input.sealing, {
+        profileId: row.profileId,
+        type: 'collect_bank_review',
+        data: { firstName: firstNameOf(profile.displayName) },
+        dedupeKey: `collect_bank_review.${reviewId}`,
+        now: input.now,
+      });
+      return { result: 'review' as const, outcome };
+    }),
+  );
+}
+
+/**
+ * The one-off check of You collect banks saved before TipMe checked names itself (spec §3.5, §4,
+ * BC-12), run by the worker's payout-setup job while `bank_name_backfill` is on. Up to `maxReads`
+ * unchecked banks, picked at random as the sweep picks, have their account name read from the
+ * partner and compared with the legal name. A match is marked and nothing else changes; anything
+ * else opens a staff review (never a refusal), pausing withdrawals, and tells the person. A failed
+ * read is tried again next run, and after five goes to staff as `unavailable`; a 429 says only that
+ * the key is at its limit, so it never counts, and three together end the run.
+ */
+export async function checkExistingBankNames(
+  db: Database,
+  input: {
+    provider: BankNameBackfillProvider;
+    sealing: MailSealing;
+    now: Date;
+    maxReads?: number;
+    log: BankNameBackfillLog;
+  },
+): Promise<{
+  checked: number;
+  matched: number;
+  review: number;
+  failed: number;
+  left: number;
+}> {
+  const stored = recordedProviderName(input.provider.name);
+  const environment = bachsEnvironment(input.provider.name);
+  const totals = { checked: 0, matched: 0, review: 0, failed: 0 };
+  const rows: BackfillRow[] = await guarded(() =>
+    db
+      .select({
+        id: payoutDestinations.id,
+        profileId: profiles.id,
+        destinationRef: payoutDestinations.destinationReference,
+        bankCode: payoutDestinations.bankCode,
+        last4: payoutDestinations.accountLast4,
+      })
+      .from(payoutDestinations)
+      .innerJoin(profiles, eq(profiles.id, payoutDestinations.profileId))
+      .where(backfillCandidates(stored))
+      .orderBy(sql`random()`)
+      .limit(input.maxReads ?? BANK_NAME_BACKFILL_MAX_READS),
+  );
+  let limitedInARow = 0;
+  for (const row of rows) {
+    const accountRef = await collectAccountReference(db, {
+      profileId: row.profileId,
+      provider: stored,
+      environment,
+    });
+    if (!accountRef) continue;
+    totals.checked += 1;
+    let read: BankRead | null = null;
+    let limited = false;
+    try {
+      read = await readBankName(input.provider, accountRef, row);
+    } catch (error) {
+      totals.failed += 1;
+      limited = isRateLimited(error);
+      input.log({
+        event: 'collect_bank.name_check',
+        outcome: 'read_failed',
+        source: 'backfill',
+        error: errorName(error),
+      });
+    }
+    if (!limited) {
+      const { result, outcome } = await recordBackfill(db, {
+        sealing: input.sealing,
+        row,
+        read,
+        now: input.now,
+      });
+      if (result === 'matched') totals.matched += 1;
+      if (result === 'review') totals.review += 1;
+      if (outcome)
+        input.log({
+          event: 'collect_bank.name_check',
+          outcome,
+          source: 'backfill',
+        });
+    }
+    limitedInARow = limited ? limitedInARow + 1 : 0;
+    if (limitedInARow >= PAYOUT_SWEEP_MAX_RATE_LIMITED_IN_A_ROW) {
+      input.log({
+        event: 'collect_bank.name_check_stopped',
+        source: 'backfill',
+        error: 'rate_limited',
+      });
+      break;
+    }
+  }
+  const [remaining] = await guarded(() =>
+    db
+      .select({ left: sql<number>`count(*)::int` })
+      .from(payoutDestinations)
+      .innerJoin(profiles, eq(profiles.id, payoutDestinations.profileId))
+      .where(backfillCandidates(stored)),
+  );
+  const result = { ...totals, left: remaining?.left ?? 0 };
+  input.log({
+    event: 'collect_bank.name_check_backfill',
+    source: 'backfill',
+    ...result,
+  });
+  return result;
 }

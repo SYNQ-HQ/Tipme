@@ -597,10 +597,11 @@ export type PayoutSetupLog = (entry: {
 }) => void;
 
 /** The provider adapter's HTTP status, read by shape (ADR-0004: its types stay in its package). */
-const isRateLimited = (error: unknown) =>
+export const isRateLimited = (error: unknown) =>
   (error as { statusCode?: unknown } | null)?.statusCode === 429;
 
-const errorName = (error: unknown) =>
+/** An error's type, the only thing about it a log may carry. */
+export const errorName = (error: unknown) =>
   error instanceof Error ? error.name : typeof error;
 
 type SetupRow = Pick<
