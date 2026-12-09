@@ -128,6 +128,7 @@ export const ISSUE_KIND_LABELS: Record<string, string> = {
   provider_unconnected_money: 'Money at a disconnected provider',
   fee_waiver_ending: 'A fee waiver ends within a day',
   fee_waivers_paused: 'Fee waivers paused (low balance)',
+  sign_in_code_spike: 'Sign-in code spike (no-account addresses)',
   provider_in_debt: 'Provider account in debt',
   reserve_empty: 'Payment reserve empty',
   provider_key_refused: 'Provider refused our key',

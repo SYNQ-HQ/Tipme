@@ -7,10 +7,16 @@
 - **Codes** are 6 digits and valid for 10 minutes. Only the newest code for a number works, and each code works once.
 - **Limits:**
   - 3 codes per number per hour;
-  - per client (address) per hour: `RATE_LIMIT_SIGN_IN_CODES_PER_HOUR` sign-in code requests (default 60, never below
-    `RATE_LIMIT_AUTH_PER_HOUR`; many people share one carrier address), `RATE_LIMIT_AUTH_PER_HOUR` recovery and
-    payout code requests (default 10), and three times `RATE_LIMIT_AUTH_PER_HOUR` verifications (30);
-  - 3 codes per email address per hour (the answer still says "sent"); 5 wrong codes lock the email for 15 minutes;
+  - per client (address) per hour:
+    - `RATE_LIMIT_SIGN_IN_CODES_PER_HOUR` sign-in code requests (default 60, at most 1,000; many people share one
+      carrier address), and ten times that for an IPv6 /48 across its /64s. Lowering it is the emergency lever;
+    - `RATE_LIMIT_AUTH_PER_HOUR` (default 10) for the `auth_code` bucket: every other code request (recovery and
+      `auth/recover`, payout destination, email change and phone change codes);
+    - three times `RATE_LIMIT_AUTH_PER_HOUR` verifications (30);
+  - 3 codes per inbox per hour: `john+1@gmail.com` and `j.ohn@gmail.com` are one inbox, and the code goes to the
+    address as typed (the answer still says "sent"); 5 wrong codes lock the email for 15 minutes;
+  - past `SIGN_IN_CODE_SPIKE_PER_HOUR` (default 1,000) sign-in codes in an hour, across TipMe, to addresses with no
+    account, one `sign_in_code_spike` issue opens for staff. It blocks nothing;
   - 5 wrong codes lock the number for 15 minutes.
 - **The code request always answers "sent".** It never reveals whether the number has an account.
 - **Delivery** is pretend until a messaging provider is approved (D-11). Codes and links appear in the development inbox (`/dev/inbox`, API `GET /v1/dev/inbox`), which exists only with `MESSAGING_PROVIDER=mock` and is refused in production.

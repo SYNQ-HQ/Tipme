@@ -1,0 +1,53 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { openIssue } from '@tipme/database';
+import type { Logger } from '@tipme/observability';
+import type { Redis } from 'ioredis';
+import { API_CONFIG, type ApiConfig } from '../config.js';
+import { DatabaseProvider } from '../infra/database.js';
+import { REDIS } from '../infra/infra.module.js';
+import { LOGGER } from '../tokens.js';
+
+const HOUR_MS = 3_600_000;
+
+/**
+ * Counts sign-in codes sent to addresses with no account, across TipMe, per clock hour. Past
+ * SIGN_IN_CODE_SPIKE_PER_HOUR it opens one `sign_in_code_spike` issue for that hour, for staff:
+ * someone may be using sign-in to flood inboxes, which harms our sender reputation. An alert only:
+ * it never blocks a code, and any failure here is logged and ignored.
+ */
+@Injectable()
+export class SignInCodeSpikes {
+  constructor(
+    @Inject(REDIS) private readonly redis: Redis,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
+    @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
+    @Inject(LOGGER) private readonly logger: Logger,
+  ) {}
+
+  async sentToNoAccount(now = new Date()): Promise<void> {
+    const hour = Math.floor(now.getTime() / HOUR_MS);
+    try {
+      const key = `sign-in-spike:${this.config.QUEUE_PREFIX}:${hour}`;
+      const results = await this.redis
+        .multi()
+        .incr(key)
+        .expire(key, (2 * HOUR_MS) / 1000)
+        .exec();
+      const [incr] = results ?? [];
+      if (!incr || incr[0]) throw new Error('spike count failed');
+      // Exactly one request sees the count step past the threshold; the dedupe key covers the rest.
+      if (Number(incr[1]) !== this.config.SIGN_IN_CODE_SPIKE_PER_HOUR + 1)
+        return;
+      await openIssue(this.database.db, {
+        dedupeKey: `sign_in_code_spike.${hour}`,
+        kind: 'sign_in_code_spike',
+        subject: {},
+        now,
+        note: `Hour starting ${new Date(hour * HOUR_MS).toISOString()}; threshold ${this.config.SIGN_IN_CODE_SPIKE_PER_HOUR}.`,
+      });
+      this.logger.warn({ event: 'auth.sign_in_code_spike', hour });
+    } catch {
+      this.logger.warn({ event: 'auth.sign_in_code_spike_unavailable' });
+    }
+  }
+}

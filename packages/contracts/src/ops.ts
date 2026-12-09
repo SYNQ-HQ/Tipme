@@ -306,6 +306,9 @@ export const ISSUE_KINDS = [
   // another page already used, where neither is held (the other page's row predates hashing). A
   // notice for staff: it holds nothing, and one person closes it.
   'same_bank_notice',
+  // Sign-in codes (owner, 9 Dec 2026): more codes than usual sent in an hour to addresses with no
+  // account. An alert for staff (mail flooding, sender reputation); nothing is blocked.
+  'sign_in_code_spike',
 ] as const;
 export type OpsIssueKind = (typeof ISSUE_KINDS)[number];
 /**

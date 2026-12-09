@@ -85,18 +85,33 @@ export function rateLimitSubject(ip: string | undefined): string {
   if (mapped && isIPv4(mapped)) return mapped;
   if (isIPv4(ip)) return ip;
   if (!isIPv6(ip)) return 'unknown';
+  return ipv6Prefix(ip, 4, 64);
+}
+
+/**
+ * The wider network an IPv6 client is in, a /48 (a site's usual allocation, holding 65,536 /64s),
+ * for sign-in codes; null for IPv4 (and IPv4-mapped), which has no wider subject.
+ */
+export function rateLimitWideSubject(ip: string | undefined): string | null {
+  if (!ip || /^::ffff:\d+\.\d+\.\d+\.\d+$/i.test(ip) || !isIPv6(ip))
+    return null;
+  return ipv6Prefix(ip, 3, 48);
+}
+
+/** The first `groups` groups of an IPv6 address, written short, as `<groups>::/<bits>`. */
+function ipv6Prefix(ip: string, groups: number, bits: number): string {
   const [head = '', tail = ''] = ip.split('::');
   const headParts = head ? head.split(':') : [];
   const tailParts = ip.includes('::') && tail ? tail.split(':') : [];
-  const groups = [
+  const all = [
     ...headParts,
     ...Array<string>(8 - headParts.length - tailParts.length).fill('0'),
     ...tailParts,
   ];
-  return `${groups
-    .slice(0, 4)
+  return `${all
+    .slice(0, groups)
     .map((group) => parseInt(group, 16).toString(16))
-    .join(':')}::/64`;
+    .join(':')}::/${bits}`;
 }
 export const RATE_LIMIT_ROUTE = 'tipme:rate-limit-route';
 
@@ -151,6 +166,18 @@ export class RateLimitGuard implements CanActivate {
         limit: GIVING_REGISTRATIONS_PER_USER_PER_HOUR,
         windowMs: 3_600_000,
       });
+    // Sign-in codes: per address, and an IPv6 client's /48 as well at ten times that, so a holder
+    // of many /64s still stops.
+    if (route === 'auth_sign_in_code') {
+      const limit = this.config.RATE_LIMIT_SIGN_IN_CODES_PER_HOUR;
+      const wide = rateLimitWideSubject(request.ip);
+      if (wide)
+        await this.count(route, wide, {
+          limit: limit * 10,
+          windowMs: 3_600_000,
+        });
+      return this.count(route, ip, { limit, windowMs: 3_600_000 });
+    }
     if (route === 'bank_resolve') {
       await this.count(route, ip, {
         limit: this.config.RATE_LIMIT_BANK_RESOLVE_PER_HOUR,
@@ -276,12 +303,9 @@ export class RateLimitGuard implements CanActivate {
         limit: this.config.RATE_LIMIT_AUTH_PER_HOUR,
         windowMs: 3_600_000,
       },
-      // Sign-in codes alone, apart from recovery and payout codes: see the setting.
+      // Counted above, with the /48.
       auth_sign_in_code: {
-        limit: Math.max(
-          this.config.RATE_LIMIT_SIGN_IN_CODES_PER_HOUR,
-          this.config.RATE_LIMIT_AUTH_PER_HOUR,
-        ),
+        limit: this.config.RATE_LIMIT_SIGN_IN_CODES_PER_HOUR,
         windowMs: 3_600_000,
       },
       // Verifying is limited more loosely: guessing one number is stopped by its own lockout.

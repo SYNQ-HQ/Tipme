@@ -138,6 +138,7 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
   fee_waiver_ending: 'info',
   fee_waivers_paused: 'money',
   same_bank_notice: 'account',
+  sign_in_code_spike: 'account',
 };
 
 /** Plain words for the inbox. Ids and the public handle only: never names, messages or numbers. */
@@ -277,6 +278,8 @@ function summaryOf(
       return 'A fee waiver ends within a day.';
     case 'fee_waivers_paused':
       return "Fee waivers paused: TipMe's balance is low.";
+    case 'sign_in_code_spike':
+      return 'More sign-in codes than usual went this hour to email addresses with no TipMe account. Someone may be using sign-in to flood inboxes, which harms our sender reputation. Nothing was blocked: check the mail provider and the API logs.';
     case 'support_request':
       return `A support request from ${page}. Reveal it to read their words and how to reach them.`;
   }

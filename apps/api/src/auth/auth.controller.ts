@@ -70,6 +70,7 @@ import {
   SessionGuard,
   type AuthContext,
 } from './session.guard.js';
+import { SignInCodeSpikes } from './sign-in-code-spikes.js';
 
 /** Recipient sign-in with an email and a one-time code (ADR-0003, ADR-0017). */
 @Controller('v1')
@@ -80,6 +81,7 @@ export class AuthController {
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
     @Inject(LIVE_PUBLISHER) private readonly publishLive: PublishLive,
     @Inject(REFERRAL_KEYS) private readonly referralKeys: ReferralKeys,
+    @Inject(SignInCodeSpikes) private readonly spikes: SignInCodeSpikes,
   ) {
     this.sealing = mailSealing(Buffer.from(config.MAIL_SEAL_KEY, 'base64'));
   }
@@ -104,15 +106,21 @@ export class AuthController {
     body: SignInCodeRequest,
   ): Promise<ApiDataResponse<{ sent: true }>> {
     if ('email' in body) {
-      await requestEmailSignInCode(this.database.db, this.sealing, {
-        email: body.email,
-        secret: this.config.AUTH_CODE_SECRET,
-        codesPerHour: codesPerHourFor(body.email, {
-          releaseKind: this.config.RELEASE_KIND,
-          pretendDomains: this.config.MAIL_PRETEND_DOMAINS,
-          normal: this.config.RATE_LIMIT_CODES_PER_NUMBER_PER_HOUR,
-        }),
-      });
+      const { status, unowned } = await requestEmailSignInCode(
+        this.database.db,
+        this.sealing,
+        {
+          email: body.email,
+          secret: this.config.AUTH_CODE_SECRET,
+          codesPerHour: codesPerHourFor(body.email, {
+            releaseKind: this.config.RELEASE_KIND,
+            pretendDomains: this.config.MAIL_PRETEND_DOMAINS,
+            normal: this.config.RATE_LIMIT_CODES_PER_NUMBER_PER_HOUR,
+          }),
+        },
+      );
+      // Codes to addresses with no account, counted for staff's spike alert; never blocks.
+      if (status === 'sent' && unowned) await this.spikes.sentToNoAccount();
       return { data: { sent: true } };
     }
     await this.assertPhoneAllowed();

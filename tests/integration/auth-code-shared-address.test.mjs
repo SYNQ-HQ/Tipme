@@ -20,10 +20,10 @@ after(async () => {
 });
 
 /** A stack with its own rate-limit counters (a fresh prefix), ready to count. */
-async function readyStack() {
+async function readyStack(apiEnv = {}) {
   const started = await startStack({
     databaseUrl: database.url,
-    apiEnv: { WEB_ORIGIN: WEB },
+    apiEnv: { WEB_ORIGIN: WEB, ...apiEnv },
   });
   const deadline = Date.now() + 10_000;
   while ((await fetch(`${started.api}/health/ready`)).status !== 200) {
@@ -37,16 +37,18 @@ async function readyStack() {
   return started;
 }
 
-const call = async (api, path, body) => {
+const call = async (api, path, body, from) => {
   const response = await fetch(`${api}${path}`, {
     method: 'POST',
-    headers: browserHeaders(),
+    // `from`: the client address the edge proxy reports (stacks started with TRUST_PROXY_HOPS).
+    headers: browserHeaders(undefined, from ? { 'x-forwarded-for': from } : {}),
     body: JSON.stringify(body),
   });
   const json = await response.json().catch(() => null);
   return { status: response.status, code: json?.error?.code ?? null };
 };
-const askCode = (api, email) => call(api, '/v1/auth/code', { email });
+const askCode = (api, email, from) =>
+  call(api, '/v1/auth/code', { email }, from);
 const verify = (api, email, code) =>
   call(api, '/v1/auth/verify', { email, code, deviceLabel: 'Integration' });
 const newEmail = () => `drive-${randomUUID()}@shared-address.test`;
@@ -117,6 +119,139 @@ test('verifications from one address stay at 30 an hour', async () => {
     const refused = await verify(stack.api, newEmail(), '123456');
     assert.equal(refused.status, 429);
     assert.equal(refused.code, 'RATE_LIMITED');
+  } finally {
+    await stack.stop();
+  }
+});
+
+test('after 60 sign-in code requests, the address still has its 10 recovery code requests', async () => {
+  const stack = await readyStack();
+  try {
+    for (let n = 1; n <= 60; n++)
+      assert.equal((await askCode(stack.api, newEmail())).status, 202);
+    assert.equal((await askCode(stack.api, newEmail())).status, 429);
+    const start = () =>
+      call(stack.api, '/v1/auth/email-recovery/start', { email: newEmail() });
+    for (let n = 1; n <= 10; n++)
+      assert.equal((await start()).status, 202, `recovery ${n}`);
+    const refused = await start();
+    assert.equal(refused.status, 429);
+    assert.equal(refused.code, 'RATE_LIMITED');
+  } finally {
+    await stack.stop();
+  }
+});
+
+test('one Gmail inbox gets 3 sign-in codes an hour, however its address is written', async () => {
+  const stack = await readyStack({ TRUST_PROXY_HOPS: '1' });
+  try {
+    const name = `ada${randomUUID().slice(0, 8)}`;
+    const variants = [
+      `${name}+one@gmail.com`,
+      `${name.slice(0, 2)}.${name.slice(2)}@gmail.com`,
+      `${name}@googlemail.com`,
+      `${name.toUpperCase()}+two@gmail.com`,
+    ];
+    // From four different addresses, so no address limit is in play.
+    for (const [n, email] of variants.entries())
+      assert.equal(
+        (await askCode(stack.api, email, `198.51.100.${n + 1}`)).status,
+        202,
+        email,
+      );
+    const { rows } = await database.pool.query(
+      `SELECT email FROM email_codes WHERE purpose = 'sign_in' AND email = ANY($1) ORDER BY created_at`,
+      [variants.map((v) => v.toLowerCase())],
+    );
+    // The codes went to the addresses as typed, and only the first three were sent.
+    assert.deepEqual(
+      rows.map((row) => row.email),
+      variants.slice(0, 3),
+    );
+  } finally {
+    await stack.stop();
+  }
+});
+
+test('an IPv6 /48 gets 10 times the address limit across all its /64s; IPv4 is unchanged', async () => {
+  const stack = await readyStack({
+    TRUST_PROXY_HOPS: '1',
+    RATE_LIMIT_SIGN_IN_CODES_PER_HOUR: '3',
+  });
+  try {
+    const statuses = [];
+    // Eleven /64s in one /48, three requests each: 33 against a /48 allowance of 30.
+    for (let net = 0; net <= 10; net++)
+      for (let n = 0; n < 3; n++)
+        statuses.push(
+          (
+            await askCode(
+              stack.api,
+              newEmail(),
+              `2001:db8:abcd:${net.toString(16)}::${n + 1}`,
+            )
+          ).status,
+        );
+    assert.deepEqual(statuses.slice(0, 30), Array(30).fill(202));
+    assert.deepEqual(statuses.slice(30), [429, 429, 429]);
+    // Another /48 and an IPv4 address each keep their own allowance.
+    assert.equal(
+      (await askCode(stack.api, newEmail(), '2001:db8:abce::1')).status,
+      202,
+    );
+    for (let n = 1; n <= 3; n++)
+      assert.equal(
+        (await askCode(stack.api, newEmail(), '203.0.113.7')).status,
+        202,
+      );
+    assert.equal(
+      (await askCode(stack.api, newEmail(), '203.0.113.7')).status,
+      429,
+    );
+  } finally {
+    await stack.stop();
+  }
+});
+
+test('a spike of codes to addresses with no account opens one staff issue an hour, and blocks nothing', async () => {
+  const stack = await readyStack({
+    TRUST_PROXY_HOPS: '1',
+    SIGN_IN_CODE_SPIKE_PER_HOUR: '3',
+  });
+  try {
+    const spikes = async () =>
+      (
+        await database.pool.query(
+          `SELECT summary, severity, status FROM issues WHERE kind = 'sign_in_code_spike'`,
+        )
+      ).rows;
+    // An address that already has an account does not count.
+    const owned = newEmail();
+    await database.pool.query(
+      `INSERT INTO users (id, email, email_verified_at) VALUES (gen_random_uuid(), $1, now())`,
+      [owned],
+    );
+    for (let n = 1; n <= 4; n++)
+      assert.equal(
+        (await askCode(stack.api, owned, `198.51.100.${10 + n}`)).status,
+        202,
+      );
+    for (let n = 1; n <= 3; n++)
+      assert.equal(
+        (await askCode(stack.api, newEmail(), `198.51.100.${20 + n}`)).status,
+        202,
+      );
+    assert.equal((await spikes()).length, 0, 'at the threshold, no issue yet');
+    for (let n = 1; n <= 3; n++)
+      assert.equal(
+        (await askCode(stack.api, newEmail(), `198.51.100.${30 + n}`)).status,
+        202,
+        'never blocked',
+      );
+    const opened = await spikes();
+    assert.equal(opened.length, 1);
+    assert.equal(opened[0].status, 'open');
+    assert.equal(opened[0].severity, 'account');
   } finally {
     await stack.stop();
   }
