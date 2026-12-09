@@ -587,6 +587,19 @@ async function openPage(page: Page, url: string) {
   await page.evaluate(() => document.fonts.ready);
 }
 
+/**
+ * Skips the running test outside Chromium (the nightly WebKit run): the INP, CLS, zoom and
+ * throttling these probes measure come from the Chromium DevTools protocol (CPU throttling, device
+ * metrics) and from performance entries WebKit doesn't record the same way (Event Timing, Layout
+ * Instability), so a WebKit number would hold nothing to the budgets.
+ */
+function chromiumMeasuresOnly(page: Page) {
+  test.skip(
+    page.context().browser()?.browserType().name() !== 'chromium',
+    'INP, CLS, zoom and CPU throttling are measured through Chromium-only APIs',
+  );
+}
+
 /** CPU throttling (4x, a mid-range phone) for what `run` does, as tests/e2e-perf/lcp.spec.ts. */
 async function throttled<T>(page: Page, run: () => Promise<T>): Promise<T> {
   const cdp = await page.context().newCDPSession(page);
@@ -623,6 +636,7 @@ export async function interactionSamples(
     reset,
   }: { samples?: number; reset?: () => Promise<void> } = {},
 ): Promise<number[]> {
+  chromiumMeasuresOnly(page);
   const out: number[] = [];
   for (let i = 0; i < samples; i += 1) {
     if (i > 0 && reset) await reset();
@@ -1081,6 +1095,7 @@ export async function designTests(
   smoothness: string[];
   fluidity: string[];
 }> {
+  chromiumMeasuresOnly(page);
   const contrast: string[] = [];
   const visibility: string[] = [];
   const smoothness: string[] = [];

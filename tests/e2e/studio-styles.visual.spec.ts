@@ -4,6 +4,13 @@ import {
   STUDIO_TEMPLATE_IDS,
 } from '../../packages/contracts/src/studio-templates';
 
+// Every test here compares pixels with Chromium's baselines; WebKit draws text differently, so a
+// comparison there says nothing. Studio pages still run in WebKit in the other studio specs.
+test.skip(
+  ({ browserName }) => browserName === 'webkit',
+  'Screenshot baselines are Chromium’s; WebKit draws text differently',
+);
+
 /**
  * The header logo and "Powered by tipme" draw the same two mask PNGs at two sizes (40 and 14 px
  * tall), and the small one's pixels depend on whether the big one was drawn first: a race, so two

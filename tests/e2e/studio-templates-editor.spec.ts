@@ -847,7 +847,12 @@ test('cards at 320: names and descriptions at their caps fit and all cards share
 
 test('the selected card keeps a 2 px Highlight outline in forced colours', async ({
   page,
+  browserName,
 }, testInfo) => {
+  test.skip(
+    browserName === 'webkit',
+    'WebKit, like Safari, has no forced-colours mode: it never swaps in system colours',
+  );
   await proWith(page, testInfo, { ...MUSICIAN_DOC, blocks: [] });
   await page.emulateMedia({ forcedColors: 'active' });
   await openEditor(page);

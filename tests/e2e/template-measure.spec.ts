@@ -69,7 +69,8 @@ async function widthsIn(page: Page, selector: string, strings: string[]) {
         return w;
       });
       return {
-        font: `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily.split(',')[0]}`,
+        // Quoted as Chromium writes it; WebKit leaves the family name unquoted.
+        font: `${cs.fontWeight} ${cs.fontSize} "${cs.fontFamily.split(',')[0]!.trim().replace(/"/g, '')}"`,
         letterSpacing: cs.letterSpacing,
         figures: cs.fontVariantNumeric,
         widths,

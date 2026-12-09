@@ -39,7 +39,12 @@ async function loadShift(page: Page): Promise<number> {
 
 test('the Studio editor page holds still while it loads, on a phone and a desktop', async ({
   page,
+  browserName,
 }, testInfo) => {
+  test.skip(
+    browserName === 'webkit',
+    'WebKit records no layout-shift entries (Layout Instability API), so CLS reads 0 there',
+  );
   test.setTimeout(180_000);
   await signUpRecipient(page, testInfo, { live: true });
   await page.addInitScript(SHIFT_PROBE);

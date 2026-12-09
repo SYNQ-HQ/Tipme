@@ -2372,6 +2372,7 @@ for (const style of ['creator', 'professional'] as const) {
   const name = style === 'creator' ? 'Creator' : 'Professional';
   test(`${name}'s targets are at least 44 px, and its parts stay visible under forced colours`, async ({
     page,
+    browserName,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${OWN(style)}&links=8`);
@@ -2391,6 +2392,11 @@ for (const style of ['creator', 'professional'] as const) {
     expect(small).toEqual([]);
     const tip = await boxOf(page, '.studio-tip .composer-submit');
     expect(tip.height).toBeGreaterThanOrEqual(style === 'creator' ? 72 : 56);
+    // The targets above are checked in WebKit too; the rest is forced colours only.
+    test.skip(
+      browserName === 'webkit',
+      'WebKit, like Safari, has no forced-colours mode: it never swaps in system colours',
+    );
     await page.emulateMedia({ forcedColors: 'active' });
     await page.goto(`${OWN(style)}&links=8`);
     await ready(page);

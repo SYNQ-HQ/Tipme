@@ -487,7 +487,12 @@ test('pages that start on bg, Classic and pages without a style keep today’s h
 
 test('with reduced transparency asked for, the header past the hero is solid bg, not glass', async ({
   page,
+  browserName,
 }) => {
+  test.skip(
+    browserName === 'webkit',
+    'Asks for reduced transparency through the Chromium DevTools protocol',
+  );
   // Chromium has no Playwright switch for it yet: the media feature, set through the protocol.
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setEmulatedMedia', {

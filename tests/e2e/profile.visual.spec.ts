@@ -38,7 +38,13 @@ test('public profile photo falls back to initials when loading fails', async ({
   await expect(page.locator('.profile-photo')).toHaveText('AO');
 });
 
-test('public profile visual desktop', async ({ page }) => {
+// The baselines are Chromium's pixels; WebKit draws text differently, so a comparison there says
+// nothing. The layout tests above still run in WebKit.
+const CHROMIUM_BASELINES =
+  'Screenshot baselines are Chromium’s; WebKit draws text differently';
+
+test('public profile visual desktop', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', CHROMIUM_BASELINES);
   await expect(page).toHaveScreenshot('profile-desktop.png', {
     animations: 'disabled',
     caret: 'hide',
@@ -46,7 +52,8 @@ test('public profile visual desktop', async ({ page }) => {
   });
 });
 
-test('public profile visual mobile @mobile', async ({ page }) => {
+test('public profile visual mobile @mobile', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', CHROMIUM_BASELINES);
   await expect(page).toHaveScreenshot('profile-mobile.png', {
     animations: 'disabled',
     caret: 'hide',
