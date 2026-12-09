@@ -376,6 +376,8 @@ test('the nightly WebKit job runs on dev with WebKit, every test once, and keeps
     nightly,
     /uses: \.\/\.github\/actions\/e2e-setup\n\s+with:\n\s+browser: webkit\n/,
   );
+  // Its own job id: the setup saves the turbo cache under it, apart from ci.yml's `e2e`.
+  assert.doesNotMatch(nightly, /\n {2}e2e:\n/);
   // Pull request CI installs Chromium, as before.
   assert.doesNotMatch(ci, /browser: webkit/);
   // The numbered shards; `alone` runs the @alone stage on its own.

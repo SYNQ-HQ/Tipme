@@ -266,6 +266,7 @@ test('the line about choosing appears until a choice is made', async ({
 
 test('Settings fits at 360px and 320px, with the cover chooser in reach @mobile', async ({
   page,
+  browserName,
 }, testInfo) => {
   await signUpRecipient(page, testInfo);
   await page.goto('/dashboard/settings');
@@ -287,13 +288,15 @@ test('Settings fits at 360px and 320px, with the cover chooser in reach @mobile'
     );
     expect(clipped, `clipped at ${width}px`).toEqual([]);
     // Checked at the first width already, so check() won't scroll to them at the second. Chromium
-    // keeps the chooser in view as the window narrows (scroll anchoring); WebKit leaves it where
-    // the longer page puts it. So each choice is brought into view, and choosing must keep it.
+    // keeps the chooser in view as the window narrows (scroll anchoring), and that is checked
+    // there as before; WebKit has no scroll anchoring and leaves it where the longer page puts it,
+    // so there each choice is brought into view first, and choosing must keep it in view.
+    const webkit = browserName === 'webkit';
     const hearts = page.getByRole('radio', { name: 'Scattered hearts' });
-    await hearts.scrollIntoViewIfNeeded();
+    if (webkit) await hearts.scrollIntoViewIfNeeded();
     await hearts.check();
     const rose = page.getByRole('radio', { name: 'Rose' });
-    await rose.scrollIntoViewIfNeeded();
+    if (webkit) await rose.scrollIntoViewIfNeeded();
     await rose.check();
     await expect(rose).toBeInViewport();
     expect(await fitsViewport(page)).toBe(true);

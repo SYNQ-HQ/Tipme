@@ -70,7 +70,14 @@ test("every template fixture renders its template's style, accent and mode", asy
   }
 });
 
-test('designTests flags a deliberately broken page', async ({ page }) => {
+test('designTests flags a deliberately broken page', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(
+    browserName === 'webkit',
+    'Checks every part flags its fault; forced colours, 200% zoom and smoothness run in Chromium only, and the zoom fault (2dppx) would show at every width on WebKit’s 2x desktop',
+  );
   test.setTimeout(240_000);
   const url = '/dev/studio-lab?template=musician';
   // The page as it is: no fault is found, so what follows is the probe seeing the faults. (INP is

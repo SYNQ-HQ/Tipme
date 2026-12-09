@@ -16,7 +16,9 @@ concurrency:
   group: webkit-nightly
   cancel-in-progress: false
 jobs:
-  e2e:
+  # Not `e2e`: the setup's turbo cache is saved under the job id (turbo-<job>-<sha>), so a
+  # different id keeps it apart from pull request CI's e2e cache.
+  webkit:
     runs-on: ubuntu-latest
     # Shards are dealt by Chromium's recorded times (scripts/timings/e2e.json, the same project names);
     # pull request CI's ten Chromium shards each fit 20 minutes. WebKit runs slower (a whole local run,
