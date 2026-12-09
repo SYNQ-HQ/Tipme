@@ -797,6 +797,16 @@ test('logs carry no name or number', async () => {
   const written = JSON.stringify(logs);
   for (const secret of ['NWOSU', 'Adeyemi', OWN_NUMBER, '6789'])
     assert.ok(!written.includes(secret), `no ${secret} in the logs`);
+  // Nor in what the review leaves for staff to read: the audit reasons, the issues and their notes
+  // (final review T6). The names are on the review screen only, never copied beside it.
+  const kept = JSON.stringify([
+    await q(`SELECT reason FROM audit_events`),
+    await q(`SELECT summary, subject FROM issues`),
+    await q(`SELECT text FROM issue_notes`),
+  ]);
+  assert.ok(kept.includes('partial'), 'the review was audited');
+  for (const secret of ['NWOSU', 'Adeyemi', 'ADEYEMI', OWN_NUMBER, '6789'])
+    assert.ok(!kept.includes(secret), `no ${secret} in audits or issues`);
   assert.deepEqual(
     logs.filter((entry) => entry.event === 'collect_bank.name_check'),
     [{ event: 'collect_bank.name_check', outcome: 'partial', source: 'add' }],
