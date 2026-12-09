@@ -57,7 +57,8 @@ Both commands build `@tipme/payments` first. Then the real run:
    Q1-old first tries a ₦50 sweep back to TipMe while its `transfers` is not active (Q6b), then gets payouts and
    transfers asked for if its payout capability reads as missing, as TipMe's payout setup does (it asks only then). Q1-today gets them asked for only if `transfers` is not active.
    Then it sends ₦50 from TipMe's sandbox balance to each account and reads the balances again.
-4. Sweeps Q1-old's available balance, less ₦100, back to TipMe (Q6), and reads the closure check on it (Q8).
+4. Sweeps Q1-old's available balance, less ₦100, back to TipMe (Q6) once its `transfers` is active (after the request,
+   or from creation if none was needed), and reads the closure check on it (Q8).
 5. Prints a verdict per question and everything it made, and writes the result to the `tipme-notes` folder beside
    the repository (`--out-dir=<dir>` to change it): `sandbox-move-check-<time>.json`.
 
@@ -75,7 +76,8 @@ Both commands build `@tipme/payments` first. Then the real run:
   capability request), or a wrong result: a capability switched off, new due-now fields, anything newly restricting
   `transfers`, or balances moving other than by the ₦50.
 - **A new `payout_destination` on Q1-old is expected, not a failure.** Asking for payouts on an account with no bank
-  will likely make `payout_destination` (or the person's name) due now and restricting `payouts`. The sandbox account
+  will likely make `payout_destination` (or the person's name) due now and restricting `payouts`. Only those fields,
+  restricting only `payouts`, count as expected. The sandbox account
   has no bank; live old accounts already have one. Q1-old's line lists these as "expected for an account with no
   bank". Other new due-now fields, or anything restricting `transfers`, still fail.
 - **INCOMPLETE:** the sandbox did not answer. Causes: links not paid in time, no response, a timeout, a key or

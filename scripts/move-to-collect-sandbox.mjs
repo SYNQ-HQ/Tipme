@@ -1258,7 +1258,7 @@ async function askForTransfers(ctx, facts) {
       ...added(
         before.requirements.restricting,
         after.requirements.restricting,
-      ).filter((r) => PAYOUTS_ONLY.test(r)),
+      ).filter(expectedRestriction),
     ],
     transfersAfter: after.capabilities.transfers ?? null,
     balancesUnchanged: sameBalances(
@@ -1298,7 +1298,7 @@ function classifyQ1(facts) {
     ];
     const unexpectedDue = dueNow.filter((f) => !NAME_OR_DESTINATION.test(f));
     const unexpectedRestricting = request.newRestricting.filter(
-      (r) => !PAYOUTS_ONLY.test(r),
+      (r) => !expectedRestriction(r),
     );
     if (unexpectedDue.length)
       problems.push(
@@ -1428,8 +1428,14 @@ async function sameBankTwice(ctx, account) {
 /** Fields a receive-only person may owe: their name, and a payout destination (/connect/requirements). */
 const NAME_OR_DESTINATION =
   /^(payout_destination|persons\.[^.]+\.(name|first_name|last_name))$/;
-// A restricting entry (as accountFacts writes it) that restricts payouts and nothing else.
-const PAYOUTS_ONLY = /^[\w.:-]+ restricts payouts$/;
+/**
+ * A restricting entry (as accountFacts writes it, "<field> restricts <a+b>") that restricts payouts
+ * and nothing else, on a name or payout-destination field: what a bankless account is expected to show.
+ */
+function expectedRestriction(entry) {
+  const match = /^(\S+) restricts payouts$/.exec(entry);
+  return Boolean(match && NAME_OR_DESTINATION.test(match[1]));
+}
 const SWEEP_BUFFER_MINOR = 10_000n;
 
 /** Q5: an account made as You collect makes one today, and what it owes. */
@@ -1685,10 +1691,9 @@ function sweepWithoutTransfersVerdict(old) {
 /** Q6: the Q1-old account's available balance, less ₦100, back to TipMe as the account. */
 async function sweepBack(ctx, old) {
   const facts = {};
-  if (
-    !old.reads?.afterRequest ||
-    old.reads.afterRequest.capabilities.transfers !== 'active'
-  )
+  // The latest read: after the capability request, or after the payments when none was needed.
+  const latest = old.reads?.afterRequest ?? old.reads?.afterPayments;
+  if (latest?.capabilities.transfers !== 'active')
     return [
       'INCOMPLETE',
       `Q1-old did not reach an active transfers capability (${old.outcome?.[0] ?? 'not run'}); no sweep was sent`,

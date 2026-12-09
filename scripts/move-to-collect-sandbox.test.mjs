@@ -196,7 +196,7 @@ function fakeSandbox(options = {}) {
         if (options.requestAddsPayoutDestination) {
           account.requirements.currently_due.push('payout_destination');
           account.requirements.entries.push({
-            field: 'payout_destination',
+            field: options.requestRestrictingField ?? 'payout_destination',
             status: 'currently_due',
             restricts_capabilities: options.requestRestrictsTransfers
               ? ['payouts', 'transfers']
@@ -690,9 +690,14 @@ test('Q1-old reports a new payout_destination due and restricting payouts, witho
     /expected for an account with no bank: payout_destination \(due now\), payout_destination restricts payouts/,
   );
 
-  // Restricting transfers, or a due-now field beyond name and destination, still fails.
+  // Restricting transfers, restricting payouts on a field beyond name and destination, or a
+  // due-now field beyond them, still fails.
   for (const options of [
     { requestAddsPayoutDestination: true, requestRestrictsTransfers: true },
+    {
+      requestAddsPayoutDestination: true,
+      requestRestrictingField: 'individual.id_number',
+    },
     {
       requestAddsPayoutDestination: true,
       addsCurrentlyDue: ['individual.address'],
@@ -723,6 +728,26 @@ test('Q1-old asks for payouts and transfers only when the payout capability is m
     /Q1-old: payout capability active: no request \(as ensurePayoutSetup\)/,
   );
   assert.equal(old.outcome, 'PASS', old.summary);
+});
+
+test('Q6 sweeps and Q8 runs when the merchant-only account has transfers active from creation (no request made)', async () => {
+  const run = await runCheck({
+    sandbox: fakeSandbox({
+      merchantOnlyPayouts: 'active',
+      merchantOnlyTransfers: 'active',
+    }),
+  });
+  assert.equal(configurationPosts(run.sandbox.calls, OLD).length, 0);
+  assert.equal(question(run.result, 'Q6b').outcome, 'NOT TESTABLE');
+  const q6 = question(run.result, 'Q6');
+  assert.equal(q6.outcome, 'PASS', q6.summary);
+  assert.ok(q6.facts.transfer?.id);
+  const q8 = question(run.result, 'Q8');
+  assert.equal(q8.outcome, 'PASS', q8.summary);
+  assert.equal(
+    run.sandbox.calls.filter((c) => c.path.endsWith('/closure-check')).length,
+    1,
+  );
 });
 
 test('an unanswered capability request is incomplete, not failed', async () => {
