@@ -218,3 +218,72 @@ test.describe('on a published styled page', () => {
     await expect(page.locator('.site-header .site-nav')).toBeHidden();
   });
 });
+
+// Read at the moment the next page arrives, not a frame later. Safari (WebKit's slower frames on
+// CI) read the page left behind's header here: reduced motion's global rule gave every element a
+// 0.01 ms transition of every property, so the logo's size and the header's colours each started
+// a transition from the old page's value, and that is what the browser reported and drew first.
+test.describe('with reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  test('the header has the next page’s look the moment it arrives', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const onArrival = (to: string) =>
+      page.evaluate(
+        (to) =>
+          new Promise<{ logo: string; background: string; moving: string[] }>(
+            (done) => {
+              new MutationObserver((records, observer) => {
+                const arrived = records.some((r) =>
+                  [...r.addedNodes].some(
+                    (n) => n instanceof HTMLElement && n.tagName === 'MAIN',
+                  ),
+                );
+                if (!arrived) return;
+                observer.disconnect();
+                const h = document.querySelector('.site-header')!;
+                done({
+                  logo: getComputedStyle(h.querySelector('.brand__mark')!)
+                    .height,
+                  background: getComputedStyle(h).backgroundColor,
+                  moving: document
+                    .getAnimations()
+                    .filter((a) =>
+                      h.contains((a.effect as KeyframeEffect).target),
+                    )
+                    .map((a) => (a as CSSTransition).transitionProperty),
+                });
+              }).observe(document.body, { childList: true });
+              (
+                window as unknown as {
+                  next: { router: { push(h: string): void } };
+                }
+              ).next.router.push(to);
+            },
+          ),
+        to,
+      );
+
+    await page.goto('/@ada');
+    await page.locator('main.profile-page:not([style])').waitFor();
+    const pro = await onArrival('/pro');
+    expect(pro.moving, '/@ada → /pro: nothing in the header moves').toEqual([]);
+    expect(pro.logo, '/@ada → /pro: the full-size logo').toBe('40px');
+
+    await page.goto('/');
+    await page.locator('main.home-page:not([style])').waitFor();
+    const ada = await onArrival('/@ada');
+    expect(ada.moving, '/ → /@ada: nothing in the header moves').toEqual([]);
+    expect(ada.logo, "/ → /@ada: the profile's logo").toBe('30px');
+
+    await page.goto('/dev/studio-lab?style=stage&mode=light');
+    await page
+      .locator('main:not([style]) .studio[data-header="over"]')
+      .waitFor();
+    const home = await onArrival('/');
+    expect(home.moving, 'lab → /: nothing in the header moves').toEqual([]);
+    expect(home.background, 'lab → /: solid').toBe('rgb(243, 242, 238)');
+  });
+});
