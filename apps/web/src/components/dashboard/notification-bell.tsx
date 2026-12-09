@@ -218,6 +218,20 @@ export function NotificationBell() {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  // Escape closes the open panel wherever focus is, and focus goes back to the bell. Safari on a
+  // Mac doesn't focus a button that is clicked, so after a click on the bell focus is still on the
+  // page: a key handler around the bell never heard it.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      setOpen(false);
+      button.current?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
+
   const toggle = async () => {
     if (open) {
       setOpen(false);
@@ -237,15 +251,7 @@ export function NotificationBell() {
 
   const label = `Notifications, ${unread.length === 0 ? 'none' : unread.length} unread`;
   return (
-    <div
-      className="bell"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && open) {
-          setOpen(false);
-          button.current?.focus();
-        }
-      }}
-    >
+    <div className="bell">
       <Button
         ref={button}
         variant="quiet"
