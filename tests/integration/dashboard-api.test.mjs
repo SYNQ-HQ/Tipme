@@ -179,12 +179,11 @@ test('a withdrawal needs a key, respects the balance and is confirmed by reconci
   // Requested, or already processing: this file's worker relays payouts.start and may have
   // started it by now (as provider_reference above allows). packages/database's dashboard test
   // pins each status's state; this one checks the request shows on the person's activity.
-  assert.ok(
-    ['requested', 'processing'].includes(
-      (await (await get('/v1/me/activity', cookie)).json()).data.find(
-        (row) => row.id === payoutId,
-      ).state,
-    ),
+  assert.match(
+    (await (await get('/v1/me/activity', cookie)).json()).data.find(
+      (row) => row.id === payoutId,
+    ).state,
+    /^(requested|processing)$/,
   );
   const { markPayoutInitiated, reconcilePayouts } =
     await import('../../packages/database/dist/index.js');

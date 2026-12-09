@@ -14,7 +14,9 @@ async function load(t) {
   try {
     return await import('../tests/e2e/identity.ts');
   } catch (error) {
-    if (error.code !== 'ERR_UNKNOWN_FILE_EXTENSION') throw error;
+    // On CI a Node that can't load .ts would turn this test into a silent skip: fail there instead.
+    if (error.code !== 'ERR_UNKNOWN_FILE_EXTENSION' || process.env.CI)
+      throw error;
     t.skip('this Node cannot load .ts files');
     return null;
   }

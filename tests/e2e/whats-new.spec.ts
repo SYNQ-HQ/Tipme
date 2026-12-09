@@ -80,6 +80,12 @@ const slip = (page: Page) =>
  * lock from before it seeds until its entries are gone: one test at a time reads What's new.
  */
 const WHATS_NEW_LOCK = 'tipme.e2e.whats-new';
+/**
+ * The longest a test waits its turn. Waiters queue in order, each behind at most a test per other
+ * worker, so minutes means a holder is stuck: fail naming the lock rather than wait for the job's
+ * own timeout. Postgres's lock_timeout ends the wait (55P03) and keeps the queue's order.
+ */
+const WHATS_NEW_LOCK_WAIT = '5min';
 let held: { release: () => Promise<void> } | null = null;
 
 async function holdWhatsNew() {
@@ -87,12 +93,17 @@ async function holdWhatsNew() {
   const handle = ops.createDatabase(E2E_DATABASE_URL, { max: 1 });
   const client = await handle.pool.connect();
   try {
+    await client.query(`SET lock_timeout = '${WHATS_NEW_LOCK_WAIT}'`);
     await client.query('SELECT pg_advisory_lock(hashtext($1))', [
       WHATS_NEW_LOCK,
     ]);
   } catch (error) {
     client.release();
     await handle.close();
+    if ((error as { code?: string }).code === '55P03')
+      throw new Error(
+        `What's new: waited ${WHATS_NEW_LOCK_WAIT} for the advisory lock "${WHATS_NEW_LOCK}" (pg_locks, locktype advisory); another test still holds it`,
+      );
     throw error;
   }
   return {
@@ -111,6 +122,7 @@ async function holdWhatsNew() {
 
 test.beforeEach(async () => {
   // Waiting for another copy's test is not this test's time: its budget starts once it holds it.
+  // The wait has its own cap (WHATS_NEW_LOCK_WAIT).
   const testInfo = test.info();
   const budget = testInfo.timeout;
   testInfo.setTimeout(0);
