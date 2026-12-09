@@ -24,6 +24,7 @@ import {
   users,
 } from '../schema.js';
 import { mailOwner } from './account-mail.js';
+import { supersedeBankNameReviewIn } from './bank-name-reviews.js';
 import { recordAudit } from './audit.js';
 import { maskEmail, normaliseEmail } from './email-address.js';
 import { guarded, OperationError, type OperationErrorCode } from './errors.js';
@@ -157,8 +158,11 @@ export async function refuseWhileResetBlocked(
                     WHERE t.profile_id = ${profileId}
                       AND r.status IN ('REQUESTED', 'PROCESSING', 'UNKNOWN'))
         THEN 'HAS_BALANCE'
+      -- A bank-name hold never blocks: the reset replaces that bank and closes its review. (When a
+      -- used account keeps the bank, the review and its hold stay as they are.)
       WHEN EXISTS (SELECT 1 FROM withdrawal_holds h
-                    WHERE h.profile_id = ${profileId} AND h.released_at IS NULL)
+                    WHERE h.profile_id = ${profileId} AND h.released_at IS NULL
+                      AND h.reason <> 'bank_name')
         THEN 'WITHDRAWAL_HOLD'
       -- It may exist at the partner with no reference here yet.
       WHEN EXISTS (SELECT 1 FROM payment_accounts pa
@@ -250,6 +254,9 @@ export async function archiveUnusedPaymentSetup(
       )
       .returning({ id: payoutDestinations.id });
     for (const row of replaced) replacedDestinationIds.push(row.id);
+    // The bank an open name review was about is gone: close the review, its issue and its hold.
+    if (replaced.length > 0)
+      await supersedeBankNameReviewIn(tx, { profileId, now });
 
     const [setupIssue] = await tx
       .select({ id: issues.id })
