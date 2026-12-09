@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
+  allowClipboard,
   signOutOfDashboard,
   expectAccessible,
   fitsViewport,
@@ -276,9 +277,8 @@ const SIX = ['1', '2', '3', '4', '5', '6'];
 
 test('a code pasted with spaces or dashes still fills all six cells', async ({
   page,
-  context,
 }, testInfo) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await allowClipboard(page);
   const { email } = identity(testInfo);
   await page.goto('/sign-in');
   await page.getByLabel('Email address').fill(email);
@@ -300,9 +300,8 @@ test('a code pasted with spaces or dashes still fills all six cells', async ({
 
 test('a recovery code pasted with spaces or dashes still fills all six cells', async ({
   page,
-  context,
 }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await allowClipboard(page);
   await page.goto('/recover');
   await page.getByLabel('Your sign-in email').fill('nobody@example.com');
   await page.getByRole('button', { name: 'Send recovery code' }).click();

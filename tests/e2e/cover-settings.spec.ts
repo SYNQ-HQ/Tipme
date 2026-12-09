@@ -767,6 +767,14 @@ const sharpMeta = createRequire(resolve('apps/api/package.json'))('sharp') as (
   input: Buffer,
 ) => { metadata(): Promise<{ width?: number; height?: number }> };
 
+/**
+ * Why the tests that read a cover upload's bytes skip WebKit: Playwright's WebKit reports a Blob request
+ * body as null (and a FormData one without its file), so there is nothing to compare. The upload
+ * itself runs in WebKit in the other cover tests.
+ */
+const NO_UPLOAD_BYTES_IN_WEBKIT =
+  'WebKit gives Playwright no bytes for a picture upload (a Blob body reads as null)';
+
 function coverPuts(page: Page) {
   const sent: { url: string; body: Buffer }[] = [];
   page.on('request', (request) => {
@@ -796,7 +804,9 @@ const widePicture = async () => ({
 
 test('Try again resends the same picture and frames', async ({
   page,
+  browserName,
 }, testInfo) => {
+  test.skip(browserName === 'webkit', NO_UPLOAD_BYTES_IN_WEBKIT);
   await signUpRecipient(page, testInfo);
   await page.goto('/dashboard/settings');
   const puts = coverPuts(page);
@@ -829,7 +839,9 @@ test('Try again resends the same picture and frames', async ({
 
 test('an API that ignores frames gets the band again', async ({
   page,
+  browserName,
 }, testInfo) => {
+  test.skip(browserName === 'webkit', NO_UPLOAD_BYTES_IN_WEBKIT);
   await signUpRecipient(page, testInfo);
   await page.goto('/dashboard/settings');
   const puts = coverPuts(page);
@@ -865,7 +877,9 @@ test('an API that ignores frames gets the band again', async ({
 // tests), the cover step is today's: one wide frame, no hint naming styles, and one band upload.
 test('with Page Studio off, the cover step is one wide frame and sends only the band', async ({
   page,
+  browserName,
 }, testInfo) => {
+  test.skip(browserName === 'webkit', NO_UPLOAD_BYTES_IN_WEBKIT);
   await signUpRecipient(page, testInfo);
   let asked = 0;
   await page.route(`${API_ORIGIN}/v1/me/studio`, (route) => {

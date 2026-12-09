@@ -51,3 +51,26 @@ Only the browser runs in Docker. The test runner, web, API and worker run on the
 reaches them through Playwright's own connection (`PW_TEST_CONNECT_EXPOSE_NETWORK=<loopback>`), so
 `127.0.0.1` inside the browser is the Mac. That avoids `--network host` (not on Docker for Mac) and
 `host.docker.internal` rewrites. It needs Docker running; the first run pulls a large image.
+
+## WebKit (Safari's engine), nightly
+
+Pull requests run Chromium only. `.github/workflows/webkit-nightly.yml` runs the whole suite in WebKit on
+dev every night (and by hand from the Actions tab): `E2E_BROWSER=webkit` swaps each project for a WebKit
+twin of the same name, `desktop` as Desktop Safari and `mobile` as an iPhone 15 (393 wide, touch, iOS user
+agent), so `project.name === 'mobile'` checks keep working. Run it locally the same way:
+
+```sh
+E2E_LANE=4 E2E_BROWSER=webkit pnpm exec playwright test tests/e2e/my.spec.ts --workers=2
+```
+
+CI's WebKit is Linux's. A Mac's WebKit keeps Safari's default that Tab reaches only form fields (links
+and buttons need Option+Tab), so specs that walk the page with Tab fail on a Mac and pass in CI; check
+those with Linux WebKit (the Playwright Docker image, as `scripts/e2e-linux.sh` does for Chromium).
+Elsewhere WebKit differs from Chromium in ways a test must allow for: clicking a button does not focus
+it (on a Mac and an iPhone), a computed `font-family` may come back unquoted (match `/^"?Name"?,/`),
+clipboard permissions don't exist (use `allowClipboard` and `readClipboard` from `helpers.ts`), and a
+Blob request body reads as null.
+
+A test that cannot run in WebKit says why, next to the reason, never silently:
+`test.skip(browserName === 'webkit', 'why')`. Only test-side reasons qualify (DevTools protocol calls,
+Chromium's screenshot baselines); a real Safari bug is reported and fixed, not skipped.

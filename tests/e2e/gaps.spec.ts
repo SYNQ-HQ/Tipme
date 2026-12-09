@@ -1,7 +1,12 @@
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { expectAccessible, signUpRecipient, tipAsVisitor } from './helpers';
+import {
+  allowClipboard,
+  expectAccessible,
+  signUpRecipient,
+  tipAsVisitor,
+} from './helpers';
 import { enrolOwner } from './ops-helpers';
 import { API_ORIGIN } from './stack';
 import { chooseAndSave } from './image-picker-helpers';
@@ -128,9 +133,8 @@ async function pasteInto(page: Page, field: Locator, text: string) {
 // A maxlength of 6 cut a pasted "123 456" to "123 45" before the space was stripped.
 test('a code pasted with a space into the recovery email and new email fields keeps all six digits', async ({
   page,
-  context,
 }, testInfo) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await allowClipboard(page);
   const { handle } = await signUpRecipient(page, testInfo, { live: false });
   await page.goto('/dashboard/settings');
   await page
@@ -154,9 +158,8 @@ test('a code pasted with a space into the recovery email and new email fields ke
 
 test('a sign-in code pasted with a space to remove the recovery email keeps all six digits', async ({
   page,
-  context,
 }, testInfo) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await allowClipboard(page);
   await signUpRecipient(page, testInfo, { live: false });
   // A confirmed recovery email, and the code to the sign-in email sent: only the field is real.
   await page.route(`${API_ORIGIN}/v1/me/recovery-email`, (route) =>
@@ -186,6 +189,7 @@ const corsFor = (page: Page) => ({
 
 test('a report that doesn’t go through says so on its key, and Try again sends it', async ({
   page,
+  browserName,
 }) => {
   await page.goto('/@ada');
   await page.getByRole('button', { name: 'Report this page' }).click();
@@ -202,7 +206,14 @@ test('a report that doesn’t go through says so on its key, and Try again sends
       body: JSON.stringify({ data: { accepted: true } }),
     });
   });
-  await page.getByRole('button', { name: 'Send report' }).click();
+  const send = page.getByRole('button', { name: 'Send report' });
+  // The key keeps focus on Try again only if it had focus (packages/ui/src/result-key.tsx). Safari
+  // never focuses a button it clicks, on a Mac or an iPhone, so there it is pressed from the
+  // keyboard: the person the focus move is for.
+  if (browserName === 'webkit') {
+    await send.focus();
+    await page.keyboard.press('Enter');
+  } else await send.click();
   const key = page.locator('.report-page .tm-key-result--failed');
   await expect(key).toContainText('Not sent');
   await expect(page.locator('.report-page .tm-state-line')).toHaveText(
