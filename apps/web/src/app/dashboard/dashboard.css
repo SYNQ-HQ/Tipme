@@ -7240,6 +7240,8 @@ body > .coming-soon-page {
   display: flex;
   align-items: center;
   justify-content: center;
+  /* A flex row drops the space after "Tip"; the gap puts it back (UI-14). */
+  gap: 0.25em;
   min-height: 48px;
   border-radius: var(--radius-control);
   background: var(--text-primary);
