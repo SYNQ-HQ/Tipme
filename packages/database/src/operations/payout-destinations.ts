@@ -12,6 +12,12 @@ import {
   withdrawalHolds,
 } from '../schema.js';
 import { mailOwner } from './account-mail.js';
+import {
+  bankNameReviewOpen,
+  openBankNameReviewIn,
+  sealBankName,
+  supersedeBankNameReviewIn,
+} from './bank-name-reviews.js';
 import { flagSharedBankIn } from './collect-verification.js';
 import {
   checkEmailCode,
@@ -171,8 +177,26 @@ type DestinationInput = {
    * providers, and not checked on a business's save.
    */
   accountReference?: string;
+  /**
+   * TipMe's own bank-name check (spec 2026-12-09), You collect pages only: `matched`, or `review`
+   * when the bank's account name only partly matched the legal name. A review row is saved as
+   * `pending_review` whatever `status` says, and its withdrawals wait for staff.
+   */
+  nameCheck?: 'matched' | 'review';
+  /**
+   * With `nameCheck: 'review'`, what opens the staff review: the bank's account name (sealed, never
+   * logged) and the legal name's digest. Only the active provider's save of an add brings it; the
+   * other providers' saves of the same add pass `review` alone and join the review it opened.
+   */
+  nameReview?: {
+    outcome: 'partial';
+    legalNameDigest: string;
+    bankAccountName: string;
+  };
   now?: Date;
 };
+
+const NAME_CHECKS = new Set<string>(['matched', 'review']);
 
 /**
  * Makes this the account withdrawals go to. The profile lock serialises this with another change
@@ -204,7 +228,18 @@ export function setPayoutDestination(
     !/^\d{4}$/.test(input.last4) ||
     !STATUSES.has(input.status) ||
     (input.accountHash !== undefined &&
-      (!/^[0-9a-f]{64}$/.test(input.accountHash) || 'businessId' in input))
+      (!/^[0-9a-f]{64}$/.test(input.accountHash) || 'businessId' in input)) ||
+    // The name check is You collect's (a business's bank never has one). A partner refusal stands
+    // (spec §2 item 6): a review never turns a rejected bank into one waiting for staff.
+    (input.nameCheck !== undefined &&
+      (!NAME_CHECKS.has(input.nameCheck) ||
+        'businessId' in input ||
+        (input.nameCheck === 'review' && input.status === 'rejected'))) ||
+    (input.nameReview !== undefined &&
+      (input.nameCheck !== 'review' ||
+        input.nameReview.outcome !== 'partial' ||
+        !/^[0-9a-f]{64}$/.test(input.nameReview.legalNameDigest) ||
+        input.nameReview.bankAccountName.trim() === ''))
   )
     return Promise.reject(new OperationError('INVALID_INPUT'));
   const owner: MoneyOwner =
@@ -239,6 +274,8 @@ export function setPayoutDestination(
           .where(eq(profiles.id, input.profileId))
           .for('update');
         if (!profile) throw new OperationError('NO_PAGE');
+        if (input.nameCheck !== undefined && profile.mode !== 'collect')
+          throw new OperationError('INVALID_INPUT');
         if (input.accountReference !== undefined) {
           const [account] = await tx
             .select({ id: paymentAccounts.id })
@@ -304,6 +341,43 @@ export function setPayoutDestination(
         .for('update');
       const sameAccount =
         current?.destinationReference === input.destinationRef;
+      // The bank-name review (spec 2026-12-09 §3.3, BC-14, BC-17), before anything is written:
+      // - `review` without its details is a later provider's save of the add that opened the
+      //   profile's review, and joins it; with no open review there is nothing to join.
+      // - Every other save supersedes an open review (a new add brings its own check), except the
+      //   same account sent again with no check: it says nothing new about the name, so the review
+      //   stands and the row stays under it (below).
+      if ('profileId' in owner) {
+        if (input.nameCheck === 'review' && input.nameReview === undefined) {
+          if (!(await bankNameReviewOpen(tx, owner.profileId)))
+            throw new OperationError('INVALID_INPUT');
+        } else if (!(sameAccount && input.nameCheck === undefined))
+          await supersedeBankNameReviewIn(tx, {
+            profileId: owner.profileId,
+            now,
+          });
+      }
+      // A row under a name review waits for staff whatever the partner says. A save with no check
+      // keeps the row's own check, so it can't lift a review either.
+      const nameCheck =
+        input.nameCheck ?? (sameAccount ? current.nameCheck : null);
+      const status: PayoutDestinationStatus =
+        nameCheck === 'review' ? 'pending_review' : input.status;
+      const openReview = async () => {
+        if (!input.nameReview || !('profileId' in owner)) return;
+        await openBankNameReviewIn(tx, {
+          profileId: owner.profileId,
+          destinationRef: input.destinationRef,
+          source: 'add',
+          outcome: input.nameReview.outcome,
+          legalNameDigest: input.nameReview.legalNameDigest,
+          sealedBankName: sealBankName(
+            input.sealing,
+            input.nameReview.bankAccountName,
+          ),
+          now,
+        });
+      };
       // The same account sent again by a page saved before bank saves were hashed: its existing row
       // gets the hash first, so the check below counts that row as this page's first use of the
       // account, and a page that copied it meanwhile is the later one (spec 2026-12-05 §4.5).
@@ -341,14 +415,19 @@ export function setPayoutDestination(
       // The same account sent again: the provider's newest word on it, and nothing has changed.
       // Rejected is permanent (provider docs), so nothing raises a rejected row.
       if (sameAccount) {
-        if (current.status !== 'rejected')
+        if (current.status !== 'rejected') {
           await tx
             .update(payoutDestinations)
             .set({
-              status: input.status,
+              status,
+              ...(input.nameCheck !== undefined
+                ? { nameCheck: input.nameCheck }
+                : {}),
               ...(input.accountHash ? { accountHash: input.accountHash } : {}),
             })
             .where(eq(payoutDestinations.id, current.id));
+          await openReview();
+        }
         return { replaced: false, sharedBank };
       }
       // A refused number must not strand an account that works.
@@ -370,11 +449,13 @@ export function setPayoutDestination(
         bankCode: input.bankCode,
         bankName: input.bankName,
         accountLast4: input.last4,
-        status: input.status,
+        status,
         accountHash: input.accountHash ?? null,
         nameDigest: input.nameDigest ?? null,
+        nameCheck,
         createdAt,
       });
+      await openReview();
       if (current) {
         const data = {
           bankName: input.bankName,
