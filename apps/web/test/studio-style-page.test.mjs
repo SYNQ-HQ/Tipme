@@ -45,6 +45,7 @@ const STUBS = {
   './video-embed': './stub-video.mjs',
   './style-sheets': './stub-sheets.mjs',
   './parts': './parts.mjs',
+  './row-glyphs': './row-glyphs.mjs',
   './style-fonts': './style-fonts.mjs',
   './style-words': './style-words.mjs',
   './style-tokens': './style-tokens.mjs',
@@ -53,6 +54,10 @@ const STUBS = {
   '@/components/profile/standard-profile': './stub-standard-profile.mjs',
   '@/components/brand': './stub-brand.mjs',
   'next/link': './stub-link.mjs',
+  // The lab's template pages, which examples.ts imports.
+  './template-pages.ts': './template-pages.mjs',
+  // The owner's own cover paths (the editor preview's): plain TypeScript, loaded as it is.
+  '@/lib/own-cover': new URL('../src/lib/own-cover.ts', import.meta.url).href,
 };
 function build(name, from) {
   const file = new URL(from, src);
@@ -120,9 +125,11 @@ stub('stub-standard-profile.mjs', 'export const StandardProfile = () => null;');
 build('style-tokens.mjs', 'style-tokens.ts');
 build('style-fonts.mjs', 'style-fonts.ts');
 build('style-words.mjs', 'style-words.ts');
+build('row-glyphs.mjs', 'row-glyphs.tsx');
 build('parts.mjs', 'parts.tsx');
 build('style-page.mjs', 'style-page.tsx');
 const { StudioStylePage } = await import(new URL('style-page.mjs', out));
+const STYLE_TOKENS = await import(new URL('style-tokens.mjs', out));
 
 const IMG = '00000001-0000-4000-8000-000000000000';
 const LINKS = [
@@ -1964,14 +1971,19 @@ const headerOf = (html) =>
 
 test('the header sits over the cover only where the page starts with a full-bleed cover', () => {
   const art = { cover: null };
+  // [style, cover, profile, header, mode]: light unless a mode is given.
   const want = [
     ['stage', 'yours', {}, 'over'],
     ['stage', 'yours', art, 'over'], // no photo: Stage's deep gradient, dark at the top
     ['stage', 'gradient', {}, 'over'],
     ['stage', 'plain', {}, undefined],
     ['horizon', 'yours', {}, 'over'],
-    ['horizon', 'gradient', {}, undefined], // the name on card, no cover
-    ['horizon', 'plain', {}, undefined],
+    // The name on card at the top: in light the header blends into it (owner, 5 Dec 2026).
+    ['horizon', 'yours', art, 'blend'],
+    ['horizon', 'gradient', {}, 'blend'],
+    ['horizon', 'plain', {}, 'blend'],
+    ['horizon', 'gradient', {}, undefined, 'dark'],
+    ['horizon', 'gradient', {}, 'blend', 'auto'], // light visitors only (frame.css)
     ['sprint', 'yours', {}, 'over'],
     ['sprint', 'yours', art, 'over'],
     ['sprint', 'plain', {}, undefined],
@@ -1980,18 +1992,34 @@ test('the header sits over the cover only where the page starts with a full-blee
     ['signboard', 'plain', {}, 'band'], // the band is the cover
     ['clear', 'yours', {}, 'over'],
     ['clear', 'yours', art, 'over'],
-    ['clear', 'gradient', {}, undefined], // a pale tint beside bg: the bg header already blends
+    // A pale tint at the top: the header blends into it in light (owner, 5 Dec 2026).
+    ['clear', 'gradient', {}, 'blend'],
+    ['clear', 'gradient', {}, undefined, 'dark'],
+    ['clear', 'gradient', {}, 'blend', 'auto'], // light visitors only (frame.css)
     ['clear', 'plain', {}, undefined],
+    // Creator's and Professional's light gradients are pale: the header blends (owner, 5 Dec 2026).
+    ['creator', 'yours', {}, 'over'],
+    ['creator', 'yours', art, 'blend'], // no photo: Creator's gradient
+    ['creator', 'gradient', {}, 'blend'],
+    ['creator', 'gradient', {}, undefined, 'dark'],
+    ['creator', 'gradient', {}, 'blend', 'auto'], // light visitors only (frame.css)
+    ['creator', 'plain', {}, undefined],
+    ['professional', 'yours', {}, 'over'],
+    ['professional', 'yours', art, undefined], // today's cover art in a band: any colours
+    ['professional', 'gradient', {}, 'blend'],
+    ['professional', 'gradient', {}, undefined, 'dark'],
+    ['professional', 'gradient', {}, 'blend', 'auto'], // light visitors only (frame.css)
+    ['professional', 'plain', {}, undefined],
     // Their pages start on bg: Journal's top rule, Linen's framed cover, Tiles' identity.
     ['journal', 'yours', {}, undefined],
     ['linen', 'yours', {}, undefined],
     ['tiles', 'yours', {}, undefined],
   ];
-  for (const [style, cover, profile, mode] of want)
+  for (const [style, cover, profile, header, mode = 'light'] of want)
     assert.equal(
-      headerOf(over(style, { cover, profile })),
-      mode,
-      `${style} ${cover}${profile.cover === null ? ' (cover art)' : ''}`,
+      headerOf(over(style, { cover, profile, mode })),
+      header,
+      `${style} ${cover}${profile.cover === null ? ' (cover art)' : ''} ${mode}`,
     );
 });
 
@@ -2286,6 +2314,209 @@ test('past the hero the header is frosted glass, at the lowest bg opacity that k
   assert.doesNotMatch(flat, /\.site-header \{[^}]*backdrop-filter/);
 });
 
+// The header blends into a pale hero (owner, 5 Dec 2026). Creator's and Professional's light
+// gradients, Clear's light tint and Horizon's name-on-card hero are pale, so white words on a scrim
+// (`over`) would fail; but a tip page's header is the TipMe logo alone (19 Nov 2026) and the logo
+// has a dark ink. So in light mode the header is transparent at the top, the hero's colour runs up
+// behind it, the logo is in the page's ink (`fg`, purple "me"), with no scrim; past the hero it
+// turns to the same glass as `over`. Dark mode, auto and photo covers keep what they had.
+const BLEND = "html:has(.studio[data-style][data-header='blend'])";
+const flatFrame = () =>
+  supportsBlock(frameCss())
+    .inside.replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\s+/g, ' ');
+
+test("a blended header is the page's own ink over the hero, with no scrim, and the over-the-cover glass past it", () => {
+  const flat = flatFrame();
+  const rule = (sel) => {
+    const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const m = new RegExp(`(?:^|[{}]) ?${esc} \\{([^}]*)\\}`).exec(flat);
+    assert.ok(m, sel);
+    return m[1];
+  };
+  const head = rule(`${BLEND} .site-header`);
+  assert.match(head, /--studio-head-over: var\(--studio-fg\);/);
+  // The logo's "me" stays TipMe purple the whole way (it is purple on the glass too).
+  assert.match(head, /--studio-head-me: #7a32f9;/);
+  // No scrim: the dark shade is for words over a photo only.
+  assert.doesNotMatch(flat, /data-header='blend'\][^{]*\.site-header::before/);
+  assert.match(
+    rule(
+      "html:has(.studio[data-style][data-header='over']) .site-header::before",
+    ),
+    /linear-gradient/,
+  );
+  // The same sticky, transparent header and glass as `over` (the generic `[data-header]` rules).
+  assert.match(
+    rule('html:has(.studio[data-style][data-header]) .site-header'),
+    /position: sticky;[\s\S]*background: transparent;/,
+  );
+  // The hero the header leaves: the page's first block, the cover or Horizon's hero.
+  assert.match(
+    rule(`${BLEND} .studio-page > :is(.studio-cover, .studio-hero)`),
+    /view-timeline: --studio-hero block; view-timeline-inset: var\(--nav-height\) 0;/,
+  );
+});
+
+// Auto (owner's ruling via the controller, 5 Dec 2026): the page is marked `blend`, and a dark
+// visitor gets today's header back inside `prefers-color-scheme: dark`, with no script.
+const AUTO_BLEND =
+  "html:has(.studio[data-style][data-header='blend'][data-mode='auto'])";
+/** The body of the first `@media (prefers-color-scheme: dark)` block in `flat` CSS. */
+const darkBlock = (flat) => {
+  const at = flat.indexOf('@media (prefers-color-scheme: dark) {');
+  assert.ok(at >= 0, 'a prefers-color-scheme: dark block');
+  let depth = 0;
+  for (let i = flat.indexOf('{', at); i < flat.length; i += 1) {
+    if (flat[i] === '{') depth += 1;
+    else if (flat[i] === '}' && (depth -= 1) === 0)
+      return flat.slice(at, i + 1);
+  }
+  throw new Error('unclosed @media');
+};
+
+test("on Auto a dark visitor gets today's header back: solid, no glass, no lift", () => {
+  const dark = darkBlock(flatFrame());
+  const rule = (sel) => {
+    const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const m = new RegExp(`(?:^|[{}]) ?${esc} \\{([^}]*)\\}`).exec(dark);
+    assert.ok(m, sel);
+    return m[1];
+  };
+  const head = rule(`${AUTO_BLEND} .site-header`);
+  for (const decl of [
+    'position: relative;',
+    'margin-bottom: 0;',
+    'background: var(--canvas);',
+    'color: var(--studio-fg);',
+    'animation: none;',
+  ])
+    assert.ok(head.includes(decl), `${decl} in ${head}`);
+  assert.match(rule(`${AUTO_BLEND} .site-header::after`), /display: none;/);
+  assert.match(
+    rule(`${AUTO_BLEND} .site-header .nav-shell > .brand:focus-visible`),
+    /outline-color: var\(--brand-primary\);/,
+  );
+  // Each lifted hero drops its lift for a dark visitor.
+  for (const [style, selector] of [
+    [
+      'creator',
+      ".studio[data-style='creator'][data-header='blend'][data-mode='auto'] .studio-cover[data-cover='gradient']",
+    ],
+    [
+      'professional',
+      ".studio[data-style='professional'][data-header='blend'][data-mode='auto'] .studio-cover[data-cover='gradient']",
+    ],
+    [
+      'clear',
+      ".studio[data-style='clear'][data-header='blend'][data-mode='auto'] .studio-cover",
+    ],
+    [
+      'horizon',
+      ".studio[data-style='horizon'][data-header='blend'][data-mode='auto'] .studio-hero:not([data-cover='photo'])",
+    ],
+  ]) {
+    const flat = supportsBlock(sheet(style))
+      .inside.replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\s+/g, ' ');
+    const block = darkBlock(flat);
+    const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const m = new RegExp(`(?:^|[{}]) ?${esc} \\{([^}]*)\\}`).exec(block);
+    assert.ok(m, `${style}: ${selector}`);
+    assert.match(m[1], /padding-top: 0;/, style);
+  }
+});
+
+test('a blended header has the hero under it: each pale hero runs up under the header', () => {
+  const lifted = (style, selector) => {
+    const { inside } = supportsBlock(sheet(style));
+    const flat = inside.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
+    const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const m = new RegExp(`(?:^|[{},]) ?${esc}(?: ?,[^{]*)? \\{([^}]*)\\}`).exec(
+      flat,
+    );
+    assert.ok(m, `${style}: ${selector}`);
+    assert.match(m[1], /box-sizing: content-box;/, style);
+    assert.match(m[1], /padding-top: var\(--nav-height\);/, style);
+  };
+  lifted(
+    'creator',
+    ".studio[data-style='creator'][data-header='blend'] .studio-cover[data-cover='gradient']",
+  );
+  lifted(
+    'professional',
+    ".studio[data-style='professional'][data-header='blend'] .studio-cover[data-cover='gradient']",
+  );
+  // Clear lifts its cover under any header it has.
+  lifted('clear', ".studio[data-style='clear'][data-header] .studio-cover");
+  lifted(
+    'horizon',
+    ".studio[data-style='horizon'][data-header='blend'] .studio-hero:not([data-cover='photo'])",
+  );
+});
+
+test("the blended header's logo keeps 3:1 on the top of every pale hero, in every accent", () => {
+  const { modeTokens } = STYLE_TOKENS;
+  /** The colour a hero starts with at its top edge: its CSS's first stop, as the page resolves it. */
+  const topToken = (style, selector) => {
+    const d = declarations(sheet(style), selector);
+    const g = /linear-gradient\(\s*180deg,\s*var\(--studio-([a-zA-Z]+)\)/.exec(
+      d,
+    );
+    if (g) return g[1];
+    const flat = /background: var\(--studio-([a-zA-Z]+)\);/.exec(d);
+    assert.ok(flat, `${style}: a top colour in ${d}`);
+    return flat[1];
+  };
+  const heroes = [
+    [
+      'creator',
+      ".studio[data-style='creator'] .studio-cover[data-cover='gradient']",
+    ],
+    [
+      'professional',
+      ".studio[data-style='professional'] .studio-cover[data-cover='gradient']",
+    ],
+    [
+      'clear',
+      ".studio[data-style='clear'] .studio-cover[data-cover='gradient']",
+    ],
+    [
+      'horizon',
+      ".studio[data-style='horizon'] .studio-hero:not([data-cover='photo'])",
+    ],
+  ];
+  const accents = [null, ...STUDIO_ACCENT_IDS.filter((a) => a !== 'photo')];
+  let checked = 0;
+  for (const [style, selector] of heroes) {
+    const token = topToken(style, selector);
+    const palettes = accents.map((a) => [String(a), studioTokens(style, a)]);
+    // "From your photo": accents picked round the hue circle, as the photo picker makes them.
+    for (let h = 0; h < 360; h += 15) {
+      const photo = pickPhotoAccent([oklchToHex({ l: 0.55, c: 0.14, h })]);
+      if (!('failed' in photo))
+        palettes.push([`photo ${h}`, studioTokens(style, 'photo', photo)]);
+    }
+    for (const [name, palette] of palettes) {
+      const t = modeTokens(style, palette, 'light');
+      const top = t[token];
+      assert.ok(top, `${style} ${name}: --studio-${token}`);
+      for (const [part, ink] of [
+        ['ink', t.fg],
+        ['me', '#7a32f9'],
+      ]) {
+        const ratio = contrastRatio(ink, top);
+        assert.ok(
+          ratio >= 3,
+          `${style} ${name} ${part} on ${top}: ${ratio.toFixed(2)}`,
+        );
+      }
+      checked += 1;
+    }
+  }
+  assert.ok(checked > 40, `${checked} palettes`);
+});
+
 test('a full-bleed cover photo is offered for the box it is drawn in, header strip included', () => {
   const img = (html) =>
     /<img class="studio-cover__photo"[^>]*sizes="([^"]+)"/.exec(html)?.[1];
@@ -2346,13 +2577,18 @@ const MIXED = [
   { platform: 'linkedin', url: 'https://www.linkedin.com/in/kemisings' },
   { platform: 'spotify', url: 'https://open.spotify.com/artist/kemi' },
 ];
-const creator = ({ cover = 'yours', profile = {}, blocks } = {}) =>
+const creator = ({
+  cover = 'yours',
+  mode = 'dark',
+  profile = {},
+  blocks,
+} = {}) =>
   renderToStaticMarkup(
     createElement(StudioStylePage, {
       studio: {
         document: doc({
           style: 'creator',
-          mode: 'dark',
+          mode,
           cover,
           ...(blocks ? { blocks } : {}),
         }),
@@ -2447,7 +2683,7 @@ test('Creator splits links: follow sites in the icon row, the rest as rows, the 
   const nav = inside(html, /<nav class="studio-rows"/);
   for (const words of [
     'Follow on Instagram',
-    'Watch me on YouTube',
+    'YouTube',
     'Watch live on Twitch',
     'Visit my website',
     'Listen on Spotify',
@@ -2562,12 +2798,28 @@ test("Creator's cover box is Stage's", () => {
   );
 });
 
-test('Creator lays the header over a photo cover only', () => {
-  assert.equal(studioHeader('creator', 'photo'), 'over');
-  for (const kind of ['art', 'gradient', 'plain'])
-    assert.equal(studioHeader('creator', kind), undefined, kind);
+test('Creator lays the header over a photo cover, and blends it into its light or auto gradient', () => {
+  for (const mode of ['light', 'dark', 'auto'])
+    assert.equal(studioHeader('creator', 'photo', mode), 'over', mode);
+  // No photo (art) draws Creator's gradient too.
+  for (const kind of ['art', 'gradient']) {
+    // Auto blends for a light visitor only: frame.css gives a dark one today's header.
+    for (const mode of ['light', 'auto'])
+      assert.equal(studioHeader('creator', kind, mode), 'blend', kind);
+    assert.equal(studioHeader('creator', kind, 'dark'), undefined, kind);
+  }
+  for (const mode of ['light', 'dark', 'auto'])
+    assert.equal(studioHeader('creator', 'plain', mode), undefined, mode);
   assert.equal(headerOf(creator()), 'over');
-  assert.equal(headerOf(creator({ cover: 'gradient' })), undefined);
+  assert.equal(
+    headerOf(creator({ cover: 'gradient', mode: 'dark' })),
+    undefined,
+  );
+  assert.equal(
+    headerOf(creator({ cover: 'gradient', mode: 'light' })),
+    'blend',
+  );
+  assert.equal(headerOf(creator({ cover: 'gradient', mode: 'auto' })), 'blend');
 });
 
 test('Creator never sets text on the photo', () => {
@@ -2665,6 +2917,7 @@ test("Creator's Tip and the sticky bar's pill draw their 1 px edges in deepEdge 
 // The nine older styles render exactly as before Creator (addendum §9.6): their lab examples, with
 // a mixed set of links and a featured one, pinned before Creator's renderer landed.
 const LAB = await (async () => {
+  build('template-pages.mjs', '../../app/dev/studio-lab/template-pages.ts');
   build('examples.mjs', '../../app/dev/studio-lab/examples.ts');
   return import(new URL('examples.mjs', out));
 })();
@@ -2708,12 +2961,32 @@ const labMarkup = (style) =>
       coverArt: createElement('div', { id: 'the-art' }),
     }),
   );
-const PINNED_MARKUP = JSON.parse(
+// Crisp text (owner, 8 Dec 2026) darkened Classic's quiet inks to tokens.css's new values, after
+// these pins were recorded. That palette change, and nothing else, is applied to the pins.
+const CRISP_TEXT = [
+  ['--studio-fg2:#5d5a54', '--studio-fg2:#46433e'],
+  ['--studio-fg3:#6e6a63', '--studio-fg3:#5d5a54'],
+  ['--studio-fg2:#c9c4ba', '--studio-fg2:#dcd8cf'],
+];
+const crispText = (html) =>
+  CRISP_TEXT.reduce((out, [was, now]) => out.replaceAll(was, now), html);
+const PINNED_MARKUP_RAW = JSON.parse(
   readFileSync(
     new URL('./fixtures/studio-markup-before-creator.json', import.meta.url),
     'utf8',
   ),
 );
+const PINNED_MARKUP = Object.fromEntries(
+  Object.entries(PINNED_MARKUP_RAW).map(([style, html]) => [
+    style,
+    crispText(html),
+  ]),
+);
+
+test('the crisp-text palette change reaches only Classic’s pinned markup', () => {
+  for (const [style, html] of Object.entries(PINNED_MARKUP_RAW))
+    assert.equal(crispText(html) !== html, style === 'classic', style);
+});
 
 // Task 5b added the Tip's edge, hover and press tokens to the canvas nine (Classic excepted) and
 // raised Creator's edges to 3.25. Those tokens, and nothing else, may differ from the pins: each
@@ -2968,12 +3241,22 @@ test("Professional's cover box: 564 on a phone, 516 from 1024 px", () => {
   );
 });
 
-test('Professional lays the header over a photo cover only', () => {
-  assert.equal(studioHeader('professional', 'photo'), 'over');
-  for (const kind of ['art', 'gradient', 'plain'])
-    assert.equal(studioHeader('professional', kind), undefined, kind);
+test('Professional lays the header over a photo cover, and blends it into its light or auto gradient', () => {
+  for (const mode of ['light', 'dark', 'auto'])
+    assert.equal(studioHeader('professional', 'photo', mode), 'over', mode);
+  for (const mode of ['light', 'auto'])
+    assert.equal(studioHeader('professional', 'gradient', mode), 'blend');
+  assert.equal(studioHeader('professional', 'gradient', 'dark'), undefined);
+  // Its art is today's cover art in a band, in any colours: the header stays solid above it.
+  for (const kind of ['art', 'plain'])
+    for (const mode of ['light', 'dark', 'auto'])
+      assert.equal(studioHeader('professional', kind, mode), undefined, kind);
   assert.equal(headerOf(professional()), 'over');
-  assert.equal(headerOf(professional({ cover: 'gradient' })), undefined);
+  assert.equal(headerOf(professional({ cover: 'gradient' })), 'blend');
+  assert.equal(
+    headerOf(professional({ cover: 'gradient', mode: 'dark' })),
+    undefined,
+  );
   assert.equal(headerOf(professional({ cover: 'plain' })), undefined);
 });
 
@@ -3209,11 +3492,23 @@ const { PHOTO_LED_STYLES } =
   await import('../src/app/dashboard/studio/style-tab-model.ts');
 const uploadedMarkup = (style, tall) =>
   over(style, { profile: { cover: uploaded(tall) } });
-const PINNED_COVERS = JSON.parse(
-  readFileSync(
-    new URL('./fixtures/studio-cover-markup-before-tall.json', import.meta.url),
-    'utf8',
-  ),
+const PINNED_COVERS = Object.fromEntries(
+  Object.entries(
+    JSON.parse(
+      readFileSync(
+        new URL(
+          './fixtures/studio-cover-markup-before-tall.json',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    ),
+  ).map(([style, pins]) => [
+    style,
+    Object.fromEntries(
+      Object.entries(pins).map(([name, html]) => [name, crispText(html)]),
+    ),
+  ]),
 );
 
 test('a photo-led cover with tall crops is a <picture> serving them only where the box is 4:5 or taller', () => {
@@ -3282,6 +3577,68 @@ test('without tall crops, or in any other style, the cover is today’s <img> ex
     assert.equal(withTall, PINNED_COVERS[style].withTall, `${style} with tall`);
     assert.doesNotMatch(withTall, /<picture|<source|-tall-/, style);
   }
+});
+
+// The editor preview's cover (spec 2026-12-07-studio-cover-upload §4.4): the owner's own files, a
+// Studio draft cover's or the live cover's at its version, only the renditions listed.
+test('the owner’s own cover files, draft or live, only those listed, tall crops included', () => {
+  const at = 'https://api.tipme.example/v1/me/studio-cover/7';
+  const draft = over('stage', {
+    profile: {
+      cover: {
+        kind: 'photo',
+        path: '/v1/me/studio-cover/7/band',
+        widths: [640, 1080],
+        tall: [480],
+      },
+    },
+  });
+  const img = /<img class="studio-cover__photo"[^>]*>/.exec(draft)?.[0] ?? '';
+  assert.match(img, new RegExp(`src="${at}/wide-1080"`));
+  assert.match(
+    img,
+    new RegExp(
+      `srcSet="${at}/wide-640 640w, ${at}/wide-1080 1080w, ${at}/band 2240w"`,
+    ),
+  );
+  assert.match(
+    draft,
+    new RegExp(`<source type="image/webp"[^>]*srcSet="${at}/tall-480 480w"/>`),
+  );
+  assert.doesNotMatch(draft, /wide-1600|tall-720|\/v1\/covers\//);
+  const liveAt = 'https://api.tipme.example/v1/me/cover/3';
+  const live = over('stage', {
+    profile: {
+      cover: {
+        kind: 'photo',
+        path: '/v1/me/cover/3/band',
+        widths: [640],
+        tall: [480, 720],
+      },
+    },
+  });
+  const liveImg =
+    /<img class="studio-cover__photo"[^>]*>/.exec(live)?.[0] ?? '';
+  assert.match(
+    liveImg,
+    new RegExp(`srcSet="${liveAt}/wide-640 640w, ${liveAt}/band 2240w"`),
+  );
+  assert.match(
+    live,
+    new RegExp(
+      `<source type="image/webp"[^>]*srcSet="${liveAt}/tall-480 480w, ${liveAt}/tall-720 720w"/>`,
+    ),
+  );
+  // The unversioned route is no file the renderer draws.
+  const bare = over('stage', {
+    profile: { cover: { kind: 'photo', path: '/v1/me/cover' } },
+  });
+  assert.doesNotMatch(bare, /studio-cover__photo/);
+  // Any other /v1/me path is no cover photo: the style's own no-photo look.
+  const other = over('stage', {
+    profile: { cover: { kind: 'photo', path: '/v1/me/avatar' } },
+  });
+  assert.doesNotMatch(other, /studio-cover__photo/);
 });
 
 // Task 5b B.4: no Tip rule in any style's Studio CSS changes a filter or opacity on hover or press
@@ -3468,4 +3825,314 @@ test('only the preview tags blocks and gallery photos for the check, and draws a
       style,
     );
   }
+});
+
+// ---------------------------------------------------------------------------------------------
+// Page templates: labelled rows and row glyphs (templates spec §8.2, §8.3; plan Task 5, ruling
+// T8). A labelled row's title is the label's words, its badge slot the label's glyph in the badge
+// disc (or the site's badge). Like a C/P row it carries no aria-label: it is named by the words it
+// shows, then a hidden ", {Site}, opens in a new tab" (ruling T6-a, WCAG 2.5.3; replaces T8's
+// "{label}, {Site}{: handle}, …", whose site sat between the label and the handle). An unlabelled
+// row is the C/P row, byte for byte.
+const { StyleLinkRows } = await import(new URL('parts.mjs', out));
+const { RowGlyph, ROW_GLYPH_IDS } = await import(
+  new URL('row-glyphs.mjs', out)
+);
+const { linkKey } = await import('@tipme/contracts');
+const BOOK = { platform: 'website', url: 'https://kemisings.com/book' };
+const INSTA = {
+  platform: 'instagram',
+  url: 'https://www.instagram.com/kemisings',
+};
+const YOUTUBE = {
+  platform: 'youtube',
+  url: 'https://www.youtube.com/@kemisings',
+};
+const WHATSAPP_CHANNEL = {
+  platform: 'whatsapp',
+  url: 'https://whatsapp.com/channel/0029VaKemiSings',
+};
+const labelled = (entries) =>
+  new Map(entries.map(([l, label]) => [linkKey(l.url), label]));
+/** Each row's <li>, in order. */
+const rowItems = (html) =>
+  [...html.matchAll(/<li>.*?<\/li>/g)].map((m) => m[0]);
+
+test('a labelled row shows its label and glyph, and is named by its words, then ", {Site}, opens in a new tab"', () => {
+  const html = renderToStaticMarkup(
+    createElement(StyleLinkRows, {
+      links: [BOOK, INSTA],
+      labels: labelled([
+        [BOOK, 'book-a-call'],
+        [INSTA, 'follow-instagram'],
+      ]),
+    }),
+  );
+  const [book, insta] = rowItems(html);
+  assert.match(book, /<span class="studio-link__title">Book a call<\/span>/);
+  // No aria-label: the name is the words shown (a website's handle is its address, linkHandle,
+  // shown once), then the site and the new tab, hidden from sight, last, where a C/P row has its
+  // "(opens in a new tab)".
+  assert.match(
+    book,
+    /<a class="studio-link" data-label="book-a-call" href="https:\/\/kemisings\.com\/book"/,
+  );
+  assert.match(
+    book,
+    /class="studio-link__sub" data-truncate="">kemisings\.com<\/span>/,
+  );
+  assert.match(
+    book,
+    /<span class="sr-only">, Website, opens in a new tab<\/span><\/a>/,
+  );
+  // The glyph in the badge disc, in place of the site's badge.
+  assert.match(
+    book,
+    /<span class="link-badge" data-glyph="calendar" aria-hidden="true"><svg viewBox="0 0 24 24">/,
+  );
+  assert.equal(book.match(/class="link-badge"/g)?.length, 1);
+  // No glyph for this label: the site's badge.
+  assert.match(
+    insta,
+    /<span class="studio-link__title">Follow on Instagram<\/span>/,
+  );
+  assert.match(
+    insta,
+    /<span class="sr-only">, Instagram, opens in a new tab<\/span><\/a>/,
+  );
+  assert.doesNotMatch(insta, /data-glyph/);
+  assert.match(insta, /<span aria-hidden="true" class="link-badge"><\/span>/);
+  assert.match(insta, /class="studio-link__sub" data-truncate="">@kemisings</);
+  // Named from its content, as a C/P row: no aria-label, and no C/P "(opens in a new tab)".
+  assert.doesNotMatch(html, /<a [^>]*aria-label=/);
+  assert.doesNotMatch(html, /\(opens in a new tab\)/);
+  // With no handle shown, the name is the label, then the site.
+  const channel = renderToStaticMarkup(
+    createElement(StyleLinkRows, {
+      links: [WHATSAPP_CHANNEL],
+      labels: labelled([[WHATSAPP_CHANNEL, 'contact-support']]),
+    }),
+  );
+  assert.match(
+    channel,
+    /<span class="studio-link__title">Contact support<\/span><\/span><svg[^]*<span class="sr-only">, WhatsApp channel, opens in a new tab<\/span><\/a>/,
+  );
+  // Every glyph a label names is drawn, in a disc marked for the forced-colours probe.
+  for (const [label, glyph] of [
+    ['read-newsletter', 'pen'],
+    ['my-portfolio', 'grid'],
+    ['shop-all', 'bag'],
+    ['track-order', 'truck'],
+    ['contact-support', 'headset'],
+    ['say-hello', 'chat'],
+    ['my-photos', 'image'],
+    ['travel-diaries', 'plane'],
+    ['join-community', 'people'],
+  ]) {
+    const site = label === 'join-community' ? 'whatsapp' : 'website';
+    const l = {
+      platform: site,
+      url:
+        site === 'website'
+          ? `https://kemisings.com/${label}`
+          : 'https://whatsapp.com/channel/0029VaKemiSings',
+    };
+    const one = renderToStaticMarkup(
+      createElement(StyleLinkRows, {
+        links: [l],
+        labels: labelled([[l, label]]),
+      }),
+    );
+    assert.match(one, new RegExp(`data-glyph="${glyph}"`), label);
+  }
+});
+
+test("an unlabelled row's markup is unchanged", () => {
+  // The C/P row as built (Creator plan Task 3), pinned as text.
+  const CP_ROW =
+    '<li><a class="studio-link" href="https://www.youtube.com/@kemisings" rel="noopener noreferrer nofollow ugc" target="_blank"><span aria-hidden="true" class="link-badge"></span><span class="studio-link__words"><span class="studio-link__title">YouTube</span><span class="studio-link__sub" data-truncate="">@kemisings</span></span><svg class="studio-link__chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M9.5 6.5L15 12l-5.5 5.5"></path></svg><span class="sr-only"> (opens in a new tab)</span></a></li>';
+  const plain = renderToStaticMarkup(
+    createElement(StyleLinkRows, { links: [YOUTUBE] }),
+  );
+  assert.equal(
+    plain,
+    `<nav class="studio-rows" aria-label="Find me elsewhere"><ul class="studio-links__list">${CP_ROW}</ul></nav>`,
+  );
+  // With labels for other links, or none at all, the unlabelled row is the same text.
+  for (const labels of [
+    new Map(),
+    labelled([
+      [BOOK, 'book-a-call'],
+      [INSTA, 'follow-instagram'],
+    ]),
+  ]) {
+    const items = rowItems(
+      renderToStaticMarkup(
+        createElement(StyleLinkRows, {
+          links: [BOOK, YOUTUBE, INSTA],
+          labels,
+        }),
+      ),
+    );
+    assert.equal(items[1], CP_ROW);
+  }
+  // A label for a link that isn't shown changes nothing.
+  assert.equal(
+    renderToStaticMarkup(
+      createElement(StyleLinkRows, {
+        links: [YOUTUBE],
+        labels: labelled([[BOOK, 'book-a-call']]),
+      }),
+    ),
+    plain,
+  );
+});
+
+test("rows never carry the accent fill or the Tip's classes", () => {
+  const html = renderToStaticMarkup(
+    createElement(StyleLinkRows, {
+      links: [BOOK, INSTA, YOUTUBE],
+      labels: labelled([
+        [BOOK, 'book-a-call'],
+        [INSTA, 'follow-instagram'],
+      ]),
+    }),
+  );
+  assert.doesNotMatch(
+    html,
+    /composer-|tip-skin|studio-tip|tm-button|data-skin|--studio-acc|style=/,
+  );
+  // Each row is a plain link out with a chevron, as an unlabelled row.
+  assert.equal(html.match(/<a class="studio-link"/g)?.length, 3);
+  assert.equal(html.match(/class="studio-link__chevron"/g)?.length, 3);
+  assert.equal(html.match(/target="_blank"/g)?.length, 3);
+  // In both sheets, nothing a row or a glyph disc draws takes the accent.
+  for (const style of ['creator', 'professional']) {
+    const flat = sheet(style)
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\s+/g, ' ');
+    for (const [, selector, body] of flat.matchAll(/([^{}]+)\{([^{}]*)\}/g))
+      if (/studio-link|data-glyph/.test(selector))
+        assert.doesNotMatch(body, /--studio-acc/, `${style}: ${selector}`);
+  }
+});
+
+test('the eleven glyphs total at most 2 KB of markup', () => {
+  assert.deepEqual(ROW_GLYPH_IDS, [
+    'calendar',
+    'bag',
+    'chat',
+    'pen',
+    'grid',
+    'image',
+    'plane',
+    'people',
+    'truck',
+    'headset',
+    'menu',
+  ]);
+  const all = renderToStaticMarkup(
+    createElement(
+      'div',
+      null,
+      ROW_GLYPH_IDS.map((glyph) =>
+        createElement(RowGlyph, { key: glyph, glyph }),
+      ),
+    ),
+  ).slice('<div>'.length, -'</div>'.length);
+  assert.equal(all.match(/<svg /g)?.length, 11);
+  assert.ok(
+    Buffer.byteLength(all) <= 2048,
+    `${Buffer.byteLength(all)} bytes of glyph markup (budget 2048)`,
+  );
+});
+
+test('no glyph is named or focusable', () => {
+  for (const glyph of ROW_GLYPH_IDS) {
+    const svg = renderToStaticMarkup(createElement(RowGlyph, { glyph }));
+    assert.match(svg, /^<svg viewBox="0 0 24 24">/, glyph);
+    // No name of its own, no words, nothing to focus.
+    assert.doesNotMatch(
+      svg,
+      /<title|<desc|aria-label|aria-labelledby|role=|tabindex|focusable="true"|<a /,
+      glyph,
+    );
+    assert.equal(svg.replace(/<[^>]*>/g, ''), '', `${glyph} has no text`);
+  }
+  // On the page each sits in the badge disc, which is out of the accessibility tree.
+  const html = renderToStaticMarkup(
+    createElement(StyleLinkRows, {
+      links: [BOOK],
+      labels: labelled([[BOOK, 'book-a-call']]),
+    }),
+  );
+  assert.match(
+    html,
+    /<span class="link-badge" data-glyph="calendar" aria-hidden="true"><svg[^>]*>.*?<\/svg><\/span>/,
+  );
+});
+
+test('a labelled Instagram renders once, as a row, and the featured link stays first', () => {
+  const links = [
+    { platform: 'tiktok', url: 'https://www.tiktok.com/@kemisings' },
+    INSTA,
+    YOUTUBE,
+    { ...BOOK, featured: true },
+  ];
+  const html = renderToStaticMarkup(
+    createElement(StudioStylePage, {
+      studio: {
+        document: doc({ style: 'creator', mode: 'dark' }),
+        images: {},
+        palette: studioTokens('creator', null),
+        checkVersion: DESIGN_CHECK_VERSION,
+      },
+      profile: {
+        handle: 'studiolab',
+        displayName: 'Kemi Adeyinka',
+        links,
+        plan: 'pro',
+      },
+      rowLabels: labelled([
+        [INSTA, 'follow-instagram'],
+        [BOOK, 'book-a-call'],
+      ]),
+      tipBlock: createElement('form', { id: 'the-tip' }, 'TIP'),
+      footer: createElement('footer', { id: 'the-foot' }, 'FOOT'),
+      coverArt: createElement('div', { id: 'the-art' }),
+    }),
+  );
+  assert.deepEqual(hrefs(inside(html, /<ul class="studio-icons"/)), [
+    'https://www.tiktok.com/@kemisings',
+  ]);
+  assert.deepEqual(hrefs(inside(html, /<nav class="studio-rows"/)), [
+    BOOK.url,
+    INSTA.url,
+    YOUTUBE.url,
+  ]);
+  assert.equal(html.split(`href="${INSTA.url}"`).length - 1, 1);
+  // Without the view's rows (no template, or another style), Instagram is an icon again.
+  const plain = renderToStaticMarkup(
+    createElement(StudioStylePage, {
+      studio: {
+        document: doc({ style: 'creator', mode: 'dark' }),
+        images: {},
+        palette: studioTokens('creator', null),
+        checkVersion: DESIGN_CHECK_VERSION,
+      },
+      profile: {
+        handle: 'studiolab',
+        displayName: 'Kemi Adeyinka',
+        links,
+        plan: 'pro',
+      },
+      tipBlock: createElement('form', { id: 'the-tip' }, 'TIP'),
+      footer: createElement('footer', { id: 'the-foot' }, 'FOOT'),
+      coverArt: createElement('div', { id: 'the-art' }),
+    }),
+  );
+  assert.deepEqual(hrefs(inside(plain, /<ul class="studio-icons"/)), [
+    'https://www.tiktok.com/@kemisings',
+    INSTA.url,
+  ]);
 });

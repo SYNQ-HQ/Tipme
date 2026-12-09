@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   STUDIO_STYLE_IDS,
+  STUDIO_TEMPLATES,
+  STUDIO_TEMPLATE_IDS,
+  TEMPLATE_COPY,
   checkDesign,
   studioDocumentSchema,
 } from '@tipme/contracts';
@@ -10,11 +13,14 @@ import {
   freshId,
 } from '../src/app/dashboard/studio/blocks-model.ts';
 import {
-  starterLine,
+  STARTER_TITLE,
+  derivedStarterHints,
+  starterOffer,
   starterOffered,
   starterSize,
   withStarter,
 } from '../src/app/dashboard/studio/starter-layout.ts';
+import { applyTemplate } from '../src/app/dashboard/studio/template-model.ts';
 
 // "Start with this layout" (addendum 2026-11-27-studio-creator-professional §7.6; plan Task 7):
 // Creator and Professional offer their starter blocks to a Pro page with no blocks yet. Every
@@ -212,13 +218,80 @@ test('withStarter refuses a page with blocks and a Free account', () => {
   assert.equal(withStarter(once.doc, 'pro', counter()), null);
 });
 
-test('the line counts the blocks', () => {
-  assert.equal(
-    starterLine(5),
-    'Adds 5 empty blocks you can fill in or remove. Nothing on your page moves.',
+// Templates (templates design §9.2; plan Task 7, ruling P-7): a template on its own style offers its
+// own starter, titled for it, and its hints are derived from the blocks, so a reload keeps them.
+test("the starter offer uses the template's blocks and hints, and hints come back after a reload", () => {
+  const musician = applyTemplate(doc(), 'musician').doc;
+  assert.deepEqual(starterOffer(musician), {
+    title: 'Add the Musician blocks',
+    count: 5,
+  });
+  const made = withStarter(musician, 'pro', counter());
+  assert.ok(made);
+  assert.deepEqual(made.doc.blocks, [
+    { id: 'strt0001', kind: 'text', variant: 'heading', text: '' },
+    { id: 'strt0002', kind: 'gallery', images: [] },
+    { id: 'strt0003', kind: 'text', variant: 'heading', text: '' },
+    { id: 'strt0004', kind: 'events', items: [] },
+    { id: 'strt0005', kind: 'quote', text: '' },
+  ]);
+  // Hints stay text (ruling P-7) and are never in the document.
+  assert.deepEqual(made.hints, {
+    strt0001: 'e.g. My music',
+    strt0003: 'e.g. Upcoming shows',
+  });
+  assert.doesNotMatch(JSON.stringify(made.doc), /e\.g\./);
+  // The template fields ride along unchanged.
+  assert.equal(made.doc.template, 'musician');
+  // After a reload the session's hints are gone; the saved draft gives the same ones back.
+  const saved = JSON.parse(JSON.stringify(made.doc));
+  assert.deepEqual(derivedStarterHints(saved), made.hints);
+  // A filled heading loses its hint; a page that no longer starts with the starter has none.
+  const filled = structuredClone(saved);
+  filled.blocks[0].text = 'Songs';
+  assert.deepEqual(derivedStarterHints(filled), {
+    strt0003: 'e.g. Upcoming shows',
+  });
+  assert.deepEqual(
+    derivedStarterHints({ ...saved, blocks: saved.blocks.slice(1) }),
+    {},
   );
-  assert.equal(
-    starterLine(6),
-    'Adds 6 empty blocks you can fill in or remove. Nothing on your page moves.',
-  );
+
+  for (const id of STUDIO_TEMPLATE_IDS) {
+    const t = STUDIO_TEMPLATES[id];
+    const start = applyTemplate(doc(), id).doc;
+    assert.deepEqual(starterOffer(start), {
+      title: `Add the ${TEMPLATE_COPY.name[id]} blocks`,
+      count: t.starter.length,
+    });
+    const each = withStarter(start, 'pro', counter());
+    assert.deepEqual(
+      each.doc.blocks.map(shape),
+      t.starter.map((p) => p.variant ?? p.kind),
+      id,
+    );
+    assert.deepEqual(derivedStarterHints(each.doc), each.hints, id);
+    const parsed = studioDocumentSchema.safeParse(each.doc);
+    assert.ok(parsed.success, JSON.stringify(parsed.error?.issues));
+    const empty = checkDesign(each.doc, ctx).issues.filter(
+      (i) => i.rule === 'empty-block',
+    );
+    assert.equal(empty.length, each.doc.blocks.length, id);
+  }
+
+  // With the template hidden (another style), the style's own starter and title.
+  const hidden = { ...musician, style: 'professional' };
+  assert.deepEqual(starterOffer(hidden), {
+    title: STARTER_TITLE,
+    count: starterSize('professional'),
+  });
+  assert.equal(withStarter(hidden, 'pro', counter()).doc.blocks.length, 6);
+  assert.deepEqual(derivedStarterHints(hidden), {});
+  // No template: as built.
+  assert.deepEqual(starterOffer(doc()), {
+    title: STARTER_TITLE,
+    count: starterSize('creator'),
+  });
+  // Free never gets it.
+  assert.equal(withStarter(musician, 'free', counter()), null);
 });

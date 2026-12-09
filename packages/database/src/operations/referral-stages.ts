@@ -1,0 +1,230 @@
+import { sql, type SQL } from 'drizzle-orm';
+import type { Database } from '../client.js';
+import { guarded } from './errors.js';
+import { getReferralSettings } from './referral-admin.js';
+
+/*
+ * Referral stages (spec 2026-12-08-referral-links-design §6, §7): moves each referred account
+ * through signed up → page live → qualified, and raises the flags that need money, bank or business
+ * facts (`same_bank`, `refunded_after_qualify`, `joined_business`). The other flags are raised at
+ * sign-up (referrals.ts).
+ * No reward and no commission is computed anywhere: a stage is only the time it was first reached.
+ * Stages never go back, and an excluded referral never advances. Run by the daily job whatever the
+ * switches say; safe to repeat.
+ *
+ * "Owned business" is a `business_managers` row with role 'owner' and `removed_at IS NULL`. For
+ * the stages a business counts only from when the account joined it as an owner (that row's
+ * `created_at`): its page live is no earlier than joining, and only its tips from then on count. An
+ * account that joined a business already verified gets a `joined_business` flag (the co-owner route:
+ * one busy business must not qualify every account added to it).
+ * The qualifying rule reads tips as collect-trust.ts does: a tip counts when `status = 'SUCCEEDED'`
+ * and it has no `tip_refunds` row that is not FAILED (`tip_refunds_one_per_tip`) and no `disputes`
+ * row at all, whatever the dispute's outcome (`disputes_tip`).
+ */
+
+const DEVICE_MARK_BATCH = 1000;
+
+const at = (date: Date) => sql`${date.toISOString()}::timestamptz`;
+
+/** The pages and businesses an account owns, by the alias of its user id. */
+function ownedBy(user: string) {
+  const id = sql.raw(user);
+  return {
+    profiles: sql`(SELECT p.id FROM profiles p WHERE p.user_id = ${id})`,
+    businesses: sql`(SELECT m.business_id FROM business_managers m
+        WHERE m.user_id = ${id} AND m.role = 'owner' AND m.removed_at IS NULL)`,
+  };
+}
+
+/** A tip at, or for the team of, a location of a business `user` owns, made after they joined it. */
+function businessTips(
+  user: string,
+  column: 'business_location_id' | 'team_location_id',
+  extra: SQL,
+): SQL {
+  return sql`
+    SELECT t.id, t.completed_at, t.gross_minor FROM tips t
+      JOIN business_locations l ON l.id = t.${sql.raw(column)}
+      JOIN business_managers m ON m.business_id = l.business_id
+     WHERE m.user_id = ${sql.raw(user)} AND m.role = 'owner' AND m.removed_at IS NULL
+       AND t.completed_at >= m.created_at AND ${extra}`;
+}
+
+/**
+ * Tips of the account `user` owns: its pages, and tips at, or for the team of, its businesses'
+ * locations from when it joined each business as an owner.
+ */
+function tipsOf(user: string, extra: SQL): SQL {
+  const owned = ownedBy(user);
+  return sql`
+    SELECT t.id AS tip_id, t.completed_at, t.gross_minor FROM tips t
+     WHERE t.profile_id IN ${owned.profiles} AND ${extra}
+    UNION
+    ${businessTips(user, 'business_location_id', extra)}
+    UNION
+    ${businessTips(user, 'team_location_id', extra)}`;
+}
+
+const NO_REFUND_OR_DISPUTE = sql`
+  NOT EXISTS (SELECT 1 FROM tip_refunds r WHERE r.tip_id = t.id AND r.status <> 'FAILED')
+  AND NOT EXISTS (SELECT 1 FROM disputes d WHERE d.tip_id = t.id)`;
+
+/**
+ * Sets `page_live_at`, `qualified_at` and the two flags, for every referral that has not reached
+ * them yet (or one referrer's, when `referrerUserId` is given). Counts are of rows changed now.
+ */
+export function advanceReferralStages(
+  db: Database,
+  input: { now: Date; referrerUserId?: string },
+): Promise<{ pageLive: number; qualified: number; flagged: number }> {
+  const { now } = input;
+  const only = (alias: string) =>
+    input.referrerUserId
+      ? sql`AND ${sql.raw(alias)}.referrer_user_id = ${input.referrerUserId}::uuid`
+      : sql``;
+  return guarded(async () => {
+    const settings = await getReferralSettings(db);
+
+    // Page live: the earliest of the page's first publication and an owned business's verification,
+    // a business counting no earlier than when the account joined it as an owner.
+    const live = await db.execute(sql`
+      UPDATE referral_attributions a
+         SET page_live_at = found.at
+        FROM (
+          SELECT x.id, LEAST(
+            (SELECT min(p.first_published_at) FROM profiles p WHERE p.user_id = x.user_id),
+            (SELECT min(GREATEST(b.verified_at, m.created_at)) FROM business_managers m
+               JOIN businesses b ON b.id = m.business_id
+              WHERE m.user_id = x.user_id AND m.role = 'owner' AND m.removed_at IS NULL
+                AND b.verified_at IS NOT NULL)
+          ) AS at
+            FROM referral_attributions x
+           WHERE x.page_live_at IS NULL AND x.excluded_at IS NULL ${only('x')}
+        ) found
+       WHERE a.id = found.id AND found.at IS NOT NULL
+         AND a.page_live_at IS NULL AND a.excluded_at IS NULL
+      RETURNING a.id`);
+
+    // Qualified: the completed_at of the tip at which both thresholds were first met, counting each
+    // tip once (the UNION) however many ways the account owns it, inside the window from sign-up.
+    const qualified = await db.execute(sql`
+      WITH candidates AS (
+        SELECT x.id, x.user_id, x.created_at,
+               x.created_at + make_interval(days => ${settings.windowDays}::int) AS ends_at
+          FROM referral_attributions x
+         WHERE x.qualified_at IS NULL AND x.excluded_at IS NULL ${only('x')}
+      ), pool AS (
+        SELECT c.id AS attribution_id, t.tip_id, t.completed_at, t.gross_minor
+          FROM candidates c
+         CROSS JOIN LATERAL (${tipsOf(
+           'c.user_id',
+           sql`t.status = 'SUCCEEDED' AND t.completed_at >= c.created_at
+               AND t.completed_at <= c.ends_at AND t.completed_at <= ${at(now)}
+               AND ${NO_REFUND_OR_DISPUTE}`,
+         )}) t
+      ), running AS (
+        SELECT attribution_id, completed_at,
+               count(*) OVER w AS n, sum(gross_minor) OVER w AS total
+          FROM pool
+        WINDOW w AS (PARTITION BY attribution_id ORDER BY completed_at, tip_id)
+      ), reached AS (
+        SELECT attribution_id, min(completed_at) AS at FROM running
+         WHERE n >= ${settings.minTips} AND total >= ${String(settings.minTotalMinor)}::numeric
+         GROUP BY attribution_id
+      )
+      UPDATE referral_attributions a
+         SET qualified_at = reached.at
+        FROM reached
+       WHERE a.id = reached.attribution_id
+         AND a.qualified_at IS NULL AND a.excluded_at IS NULL
+      RETURNING a.id`);
+
+    // Same bank account on both sides (any account the person or a business they own ever saved).
+    const accountOf = (user: string) => {
+      const owned = ownedBy(user);
+      return sql`SELECT d.account_hash FROM payout_destinations d
+        WHERE d.account_hash IS NOT NULL
+          AND (d.profile_id IN ${owned.profiles} OR d.business_id IN ${owned.businesses})`;
+    };
+    const sameBank = await db.execute(sql`
+      INSERT INTO referral_flags (id, attribution_id, kind, created_at)
+      SELECT gen_random_uuid(), a.id, 'same_bank', ${at(now)}
+        FROM referral_attributions a
+       WHERE a.excluded_at IS NULL ${only('a')}
+         AND NOT EXISTS (SELECT 1 FROM referral_flags f
+                          WHERE f.attribution_id = a.id AND f.kind = 'same_bank')
+         AND EXISTS (
+           SELECT 1 FROM (${accountOf('a.user_id')}) referred
+             JOIN (${accountOf('a.referrer_user_id')}) referrer
+               ON referrer.account_hash = referred.account_hash)
+      ON CONFLICT DO NOTHING
+      RETURNING id`);
+
+    // A refund or dispute that arrived after the referral qualified: the stage stays, staff look.
+    const refunded = await db.execute(sql`
+      INSERT INTO referral_flags (id, attribution_id, kind, created_at)
+      SELECT gen_random_uuid(), a.id, 'refunded_after_qualify', ${at(now)}
+        FROM referral_attributions a
+       WHERE a.qualified_at IS NOT NULL AND a.excluded_at IS NULL ${only('a')}
+         AND NOT EXISTS (SELECT 1 FROM referral_flags f
+                          WHERE f.attribution_id = a.id AND f.kind = 'refunded_after_qualify')
+         AND EXISTS (
+           SELECT 1 FROM (${tipsOf(
+             'a.user_id',
+             sql`t.status = 'SUCCEEDED' AND t.completed_at >= a.created_at
+                 AND t.completed_at <= a.qualified_at`,
+           )}) t
+           WHERE EXISTS (SELECT 1 FROM tip_refunds r WHERE r.tip_id = t.tip_id
+                          AND r.status <> 'FAILED' AND r.created_at > a.qualified_at)
+              OR EXISTS (SELECT 1 FROM disputes d WHERE d.tip_id = t.tip_id
+                          AND d.created_at > a.qualified_at))
+      ON CONFLICT DO NOTHING
+      RETURNING id`);
+
+    // Joined a business that was already verified: the co-owner route, for staff to look at.
+    const joined = await db.execute(sql`
+      INSERT INTO referral_flags (id, attribution_id, kind, created_at)
+      SELECT gen_random_uuid(), a.id, 'joined_business', ${at(now)}
+        FROM referral_attributions a
+       WHERE a.excluded_at IS NULL ${only('a')}
+         AND NOT EXISTS (SELECT 1 FROM referral_flags f
+                          WHERE f.attribution_id = a.id AND f.kind = 'joined_business')
+         AND EXISTS (
+           SELECT 1 FROM business_managers m JOIN businesses b ON b.id = m.business_id
+            WHERE m.user_id = a.user_id AND m.role = 'owner' AND m.removed_at IS NULL
+              AND b.verified_at IS NOT NULL AND b.verified_at < m.created_at)
+      ON CONFLICT DO NOTHING
+      RETURNING id`);
+
+    return {
+      pageLive: live.rows.length,
+      qualified: qualified.rows.length,
+      flagged: sameBank.rows.length + refunded.rows.length + joined.rows.length,
+    };
+  });
+}
+
+/**
+ * Deletes device marks past their `expires_at`, 1,000 at a time (spec §10). Safe to repeat: a
+ * second run finds nothing. Runs whatever the switches say, like every retention job.
+ */
+export function purgeExpiredDeviceMarks(
+  db: Database,
+  input: { now: Date },
+): Promise<{ deleted: number }> {
+  return guarded(async () => {
+    let deleted = 0;
+    for (;;) {
+      const result = await db.execute(sql`
+        DELETE FROM referral_device_marks
+         WHERE id IN (
+           SELECT id FROM referral_device_marks
+            WHERE expires_at <= ${at(input.now)}
+            ORDER BY id
+            LIMIT ${DEVICE_MARK_BATCH})
+        RETURNING id`);
+      deleted += result.rows.length;
+      if (result.rows.length < DEVICE_MARK_BATCH) return { deleted };
+    }
+  });
+}

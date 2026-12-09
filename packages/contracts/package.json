@@ -13,6 +13,16 @@
       "types": "./dist/copy.d.ts",
       "import": "./dist/copy.js",
       "default": "./dist/copy.js"
+    },
+    "./template-copy": {
+      "types": "./dist/template-copy.d.ts",
+      "import": "./dist/template-copy.js",
+      "default": "./dist/template-copy.js"
+    },
+    "./tip-pill": {
+      "types": "./dist/tip-pill.d.ts",
+      "import": "./dist/tip-pill.js",
+      "default": "./dist/tip-pill.js"
     }
   },
   "scripts": {

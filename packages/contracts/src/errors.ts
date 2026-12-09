@@ -93,6 +93,8 @@ export const apiErrorCodes = [
   'CODE_ALREADY_USED',
   'STAFF_ADMIN_BUSY',
   'ISSUE_OWN_ALERT',
+  // Spec 2026-12-05 §4.5: a shared bank account is cleared only by the two-person action.
+  'ISSUE_SAME_BANK_CLEAR',
   'APPROVAL_OWN_REQUEST',
   'APPROVAL_NOT_YOURS',
   'APPROVAL_SUBJECT',
@@ -142,6 +144,8 @@ export const apiErrorCodes = [
   'TAKE_BACK_NOT_FOUND',
   'TAKE_BACK_CLOSED',
   'USERNAME_IN_HOLD',
+  'ALREADY_BRM',
+  'CODE_TAKEN',
   'HANDOVER_LINK_NOT_FOUND',
   'HANDOVER_ACCOUNT_UNAVAILABLE',
   'CLAIM_LINK_INVALID',
@@ -241,6 +245,19 @@ export const apiErrorCodes = [
   'GIVING_COLLECTION_NOT_CHOSEN',
   // Task 19: the total the giver saw is not what the gift costs now (a fee waiver changed; 409).
   'GIVING_TOTAL_CHANGED',
+  // Account reset (plan 2026-11-27, Task 2): the guard's refusals (409), staff resetting their own
+  // page (403), a bank save that met a reset (409), and a reset page not set up again yet (404).
+  'PAYMENT_IN_PROGRESS',
+  'PAYOUT_IN_PROGRESS',
+  'SHARE_IN_PROGRESS',
+  'PRO_PAYMENT_IN_PROGRESS',
+  'WITHDRAWAL_HOLD',
+  'PAYMENT_SETUP_IN_PROGRESS',
+  'BANK_CHANGE_IN_PROGRESS',
+  'RECOVERY_OPEN',
+  'CANNOT_RESET_SELF',
+  'ACCOUNT_CHANGED',
+  'PAGE_NOT_SET_UP',
   'INTERNAL_ERROR',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];

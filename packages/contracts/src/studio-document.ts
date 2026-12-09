@@ -43,6 +43,17 @@ import {
   type StudioTokenMap,
 } from './studio-styles.js';
 import { nearestCuratedAccent } from './studio-photo-accent.js';
+import { SOCIAL_URL_MAX, STORED_LINK_LIMIT } from './social-links.js';
+import {
+  LINK_LABELS,
+  STUDIO_TEMPLATE_IDS,
+  STUDIO_TEMPLATES,
+} from './studio-templates.js';
+import type {
+  LinkLabelId,
+  StudioTemplateId,
+  TipLabelId,
+} from './template-copy.js';
 
 // ---------------------------------------------------------------------------------------------
 // Types
@@ -118,6 +129,22 @@ export interface StudioDocument {
   cover: StudioCoverType;
   /** The order is the page order. */
   blocks: StudioBlock[];
+  /**
+   * The page template (templates design §7.4). Optional, and absent means exactly today's page.
+   * It shows only while `style` is the template's own and the page shows that style
+   * (`templateView`); otherwise it stays stored, unseen.
+   */
+  template?: StudioTemplateId | null;
+  /** The Tip wording, from the template's `tipLabels`; null or absent = the template's first. */
+  tipLabel?: TipLabelId | null;
+  /** A row's words by link (`link` = `linkKey(url)`), from the template's `linkLabels`. */
+  linkLabels?: StudioLinkLabel[];
+}
+
+/** One link's chosen row words (templates design §7.4): an id, never text. */
+export interface StudioLinkLabel {
+  link: string;
+  label: LinkLabelId;
 }
 
 /**
@@ -269,6 +296,12 @@ function countsOf(blocks: readonly StudioBlock[]): Counts {
 const oneOf = <T extends string>(list: readonly T[]) =>
   z.enum(list as unknown as [T, ...T[]]);
 
+/** Every Tip wording any template offers. */
+const TIP_LABEL_IDS = [
+  ...new Set(STUDIO_TEMPLATE_IDS.flatMap((t) => STUDIO_TEMPLATES[t].tipLabels)),
+];
+const LINK_LABEL_IDS = Object.keys(LINK_LABELS) as LinkLabelId[];
+
 const documentSchema = z
   .strictObject({
     v: z.literal(2),
@@ -277,12 +310,39 @@ const documentSchema = z
     mode: oneOf(STUDIO_MODES),
     cover: oneOf(STUDIO_COVER_TYPES),
     blocks: z.array(blockSchema).max(L.blocks),
+    template: oneOf(STUDIO_TEMPLATE_IDS).nullable().optional(),
+    tipLabel: oneOf(TIP_LABEL_IDS).nullable().optional(),
+    linkLabels: z
+      .array(
+        z.strictObject({
+          link: z.string().min(1).max(SOCIAL_URL_MAX),
+          label: oneOf(LINK_LABEL_IDS),
+        }),
+      )
+      .max(STORED_LINK_LIMIT)
+      .optional(),
   })
   .superRefine((doc, ctx) => {
     const fail = (path: (string | number)[], message: string) =>
       ctx.addIssue({ code: 'custom', path, message });
     if (!STUDIO_STYLES[doc.style].covers.includes(doc.cover))
       fail(['cover'], 'a cover type this style offers');
+    // Template fields (§7.4): labels only with a template, and only from its lists. Label-to-site
+    // fit is not checked here: links change in Settings without a Studio save (templateView).
+    const template = doc.template ? STUDIO_TEMPLATES[doc.template] : null;
+    if (doc.tipLabel != null && !template?.tipLabels.includes(doc.tipLabel))
+      fail(['tipLabel'], "a Tip wording from the template's list");
+    const links = new Set<string>();
+    doc.linkLabels?.forEach((entry, i) => {
+      if (!template?.linkLabels.includes(entry.label))
+        fail(
+          ['linkLabels', i, 'label'],
+          "a row label from the template's list",
+        );
+      if (links.has(entry.link))
+        fail(['linkLabels', i, 'link'], 'each link is labelled once');
+      links.add(entry.link);
+    });
     const ids = new Set<string>();
     doc.blocks.forEach((b, i) => {
       if (ids.has(b.id)) fail(['blocks', i], `id ${b.id} is used twice`);
@@ -325,6 +385,15 @@ export function isClassicDefault(doc: StudioDocument): boolean {
     doc.cover === 'yours' &&
     doc.blocks.length === 0
   );
+}
+
+/** The document without its template fields (§7.4), for the look alone. */
+export function withoutTemplateFields(doc: StudioDocument): StudioDocument {
+  const out = { ...doc };
+  delete out.template;
+  delete out.tipLabel;
+  delete out.linkLabels;
+  return out;
 }
 
 /** Every Studio photo the document uses: photo blocks and gallery photos. */
@@ -576,6 +645,47 @@ function withIds(blocks: StudioBlock[]): StudioBlock[] {
   return blocks.map((b, i) => (kept[i] ? b : { ...b, id: fresh() }));
 }
 
+/**
+ * The template fields as stored (§7.4), each only when present and valid, so absent stays absent:
+ * an unknown template goes with both other fields; a Tip wording or row label off the template's
+ * list goes; entries for the same link after the first, and past the limit, go.
+ */
+function templateFieldsOf(
+  o: Record<string, unknown>,
+): Pick<StudioDocument, 'template' | 'tipLabel' | 'linkLabels'> {
+  if (!('template' in o)) return {};
+  if (o['template'] === null) return { template: null };
+  const id = o['template'] as StudioTemplateId;
+  if (!STUDIO_TEMPLATE_IDS.includes(id)) return {};
+  const template = STUDIO_TEMPLATES[id];
+  const out: Pick<StudioDocument, 'template' | 'tipLabel' | 'linkLabels'> = {
+    template: id,
+  };
+  if (o['tipLabel'] === null) out.tipLabel = null;
+  else if (template.tipLabels.includes(o['tipLabel'] as TipLabelId))
+    out.tipLabel = o['tipLabel'] as TipLabelId;
+  if (Array.isArray(o['linkLabels'])) {
+    const seen = new Set<string>();
+    out.linkLabels = o['linkLabels']
+      .filter(isObj)
+      .flatMap((e): StudioLinkLabel[] => {
+        const { link, label } = e;
+        if (
+          typeof link !== 'string' ||
+          link.length === 0 ||
+          link.length > SOCIAL_URL_MAX ||
+          seen.has(link) ||
+          !template.linkLabels.includes(label as LinkLabelId)
+        )
+          return [];
+        seen.add(link);
+        return [{ link, label: label as LinkLabelId }];
+      })
+      .slice(0, STORED_LINK_LIMIT);
+  }
+  return out;
+}
+
 function resolveV2(o: Record<string, unknown>, today: string): StudioDocument {
   const style = pick(o['style'], STUDIO_STYLE_IDS, 'classic');
   const accent = STUDIO_ACCENT_IDS.includes(o['accent'] as StudioAccentId)
@@ -593,6 +703,7 @@ function resolveV2(o: Record<string, unknown>, today: string): StudioDocument {
     mode: pick(o['mode'], STUDIO_MODES, 'light'),
     cover,
     blocks: withIds(withinLimits(blocks)),
+    ...templateFieldsOf(o),
   };
 }
 

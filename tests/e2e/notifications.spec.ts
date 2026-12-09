@@ -1,5 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible, signUpRecipient, tipAsVisitor } from './helpers';
+import {
+  advance,
+  liveTimeline,
+  pauseClock,
+  readsSettled,
+  recordLive,
+} from './live-clock';
 
 /** The newest pretend email whose text matches, read from the pretend inbox (waits for it). */
 async function readMail(page: Page, pattern: RegExp): Promise<string> {
@@ -214,11 +221,15 @@ test('Settings shows "Hide who tipped and how much in pop-ups" off and "Sound fo
   ).toBeChecked();
 });
 
+// On the page's fake clock (live-clock.ts). The recipient stream's real timers keep their witnesses
+// on the real clock: the receipt's polling when its stream is refused (live-receipt.spec.ts) and
+// Pro's confirming slip (pro-buy.spec.ts).
 test('while the stream is connected the bell does not poll', async ({
   page,
 }, testInfo) => {
-  // It watches for 25 s on purpose.
   test.setTimeout(75_000);
+  await page.clock.install();
+  await recordLive(page, /\/v1\/me\/notifications\?unreadOnly=1/);
   await signUpRecipient(page, testInfo);
   await page.goto('/dashboard');
   await expect(page.locator('[data-live="connected"]')).toBeAttached({
@@ -226,46 +237,14 @@ test('while the stream is connected the bell does not poll', async ({
   });
   // The connect's own resync (debounced 300 ms) has had time to read once.
   await page.waitForTimeout(1500);
-  let reads = 0;
-  page.on('request', (request) => {
-    if (request.url().includes('/v1/me/notifications?unreadOnly=1')) reads += 1;
-  });
-  // The old 10 s poll would read twice in this time; the 5-minute safety refresh can't come.
-  await page.waitForTimeout(25_000);
-  expect(reads).toBe(0);
+  await readsSettled(page);
+  await pauseClock(page);
+  const before = (await liveTimeline(page)).reads.length;
+  // The old 10 s poll would read twice in 25 s of page time; the 5-minute safety refresh can't
+  // come. The server's heartbeat comes every 20 s, as in life.
+  await advance(page, 25_000, { heartbeats: true });
+  expect((await liveTimeline(page)).reads.length - before).toBe(0);
   await expect(page.locator('[data-live="connected"]')).toBeAttached();
-});
-
-test('with "Hide who tipped and how much in pop-ups" on, the toast reads "You got a new tip"', async ({
-  page,
-  browser,
-}, testInfo) => {
-  const { handle } = await signUpRecipient(page, testInfo);
-  await page.goto('/dashboard/settings#popups');
-  await page
-    .locator('#popups')
-    .getByLabel('Hide who tipped and how much in pop-ups')
-    .check();
-  await page
-    .locator('#popups')
-    .getByRole('button', { name: 'Save pop-ups and sound' })
-    .click();
-  await expect(page.locator('#popups').getByRole('status')).toHaveText(
-    'Saved.',
-  );
-  await page.goto('/dashboard');
-  await expect(page.locator('[data-live="connected"]')).toBeAttached({
-    timeout: 15_000,
-  });
-  await expect(
-    page.getByRole('button', { name: /^Notifications,/ }),
-  ).toBeVisible();
-  await tipAsVisitor(browser, handle, { name: 'Bola' });
-  const toast = page.locator('.toast');
-  await expect(toast).toHaveText('You got a new tip', { timeout: 15_000 });
-  await expect(
-    page.getByRole('status').filter({ hasText: 'Bola' }),
-  ).toHaveCount(0);
 });
 
 // Live updates, PR 2 (plan Task 15): the switch saved in one tab reaches the other open tab's

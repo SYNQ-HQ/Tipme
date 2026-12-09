@@ -836,32 +836,3 @@ export function resolveStudioV1(raw: unknown, today: string): StudioDocumentV1 {
     return structuredClone(EMPTY);
   }
 }
-
-/** A starter page that passes the design check: the bio and social links if there are any. */
-export function defaultStudioDocumentV1(profile: {
-  bio?: string | null;
-  links: number;
-}): StudioDocumentV1 {
-  const rows: StudioRowV1[] = [];
-  const row = (n: number, block: StudioBlockV1): StudioRowV1 => ({
-    id: `row0000${n}`,
-    columns: '1',
-    spacing: 'm',
-    background: 'page',
-    cells: [[block]],
-  });
-  if (profile.bio)
-    rows.push(row(1, { id: 'blk00001', kind: 'about', variant: 'plain' }));
-  if (profile.links > 0)
-    rows.push(row(2, { id: 'blk00002', kind: 'links', variant: 'buttons' }));
-  if (rows.length === 0)
-    rows.push(
-      row(3, {
-        id: 'blk00003',
-        kind: 'text',
-        variant: 'lead',
-        text: 'Thank you for visiting my page.',
-      }),
-    );
-  return { ...structuredClone(EMPTY), rows };
-}

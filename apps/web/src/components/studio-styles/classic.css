@@ -229,6 +229,7 @@
   margin: 0;
   max-width: 34em;
   color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
   font-size: 1rem;
   line-height: 1.6;
   text-wrap: pretty;
@@ -267,6 +268,7 @@
   figcaption {
   margin-top: var(--space-2);
   color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
   font-size: 0.875rem;
 }
 
@@ -311,6 +313,7 @@
 .profile-page--studio[data-style='classic'][data-mode] .studio-video__note,
 .profile-page--studio[data-style='classic'][data-mode] .studio-list__sub {
   color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
   font-size: 0.875rem;
 }
 
@@ -356,6 +359,7 @@
 .profile-page--studio[data-style='classic'][data-mode] .studio-fine {
   margin: var(--space-4) 0 0;
   color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
   font-size: 0.8125rem;
   line-height: 1.5;
 }
@@ -366,7 +370,7 @@
   justify-items: center;
   min-width: 3rem;
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   font-weight: 700;
   text-transform: uppercase;
 }

@@ -48,6 +48,7 @@ test('once indexing is on, marketing pages are listed and private areas are alwa
     `${origin}/`,
     `${origin}/for-creators`,
     `${origin}/pro`,
+    `${origin}/for-businesses`,
     `${origin}/careers`,
     ...openRoles(now).map((r) => `${origin}/careers/${r.slug}`),
   ]);

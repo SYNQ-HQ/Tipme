@@ -7,14 +7,16 @@ import { API_ORIGIN, WEB_ORIGIN } from './stack';
 
 // Phone cover framing (addendum 2026-11-27-studio-creator-professional, 28 Nov, A5 and A6; plan
 // Task 7b). On Stage, Horizon, Creator and Professional with Your cover, an uploaded cover whose
-// phone crop is the automatic one gets one line in the Style tab, "Add a phone framing for a
-// sharper cover", in place of "Change your cover in Settings.". A framed cover's public page
-// serves its tall crop on a phone and the band on a desktop. The `page_studio` switch is on in
-// the e2e stack.
+// phone crop is the automatic one gets one button under the Style tab's cover picker, "Add a phone
+// framing for a sharper cover", which opens the picker on its "On phones" frame (spec
+// 2026-12-07-studio-cover-upload §4.4; it linked to Settings before Studio uploaded covers). A
+// framed cover's public page serves its tall crop on a phone and the band on a desktop. The
+// `page_studio` switch is on in the e2e stack.
 
 const headers = { origin: WEB_ORIGIN, 'x-tipme-csrf': '1' };
 const NUDGE = 'Add a phone framing for a sharper cover';
-const USUAL = 'Change your cover in Settings.';
+/** The picker's own button, which shows with or without the nudge. */
+const PICKER = 'Change cover';
 const FRAMES = 'frames=1&wide=0,0.3214,1,0.3571&tall=0.2,0,0.6,1';
 
 // Sign-up, uploads and publishing take a while on a busy machine.
@@ -107,21 +109,19 @@ const styleCard = (page: Page, name: string) =>
     .getByRole('radiogroup', { name: 'Style', exact: true })
     .getByRole('radio', { name: new RegExp(`^${name},`) });
 
-test('a Stage page with an automatic crop shows "Add a phone framing for a sharper cover", linking to Settings#cover, in place of "Change your cover in Settings."', async ({
+test('a Stage page with an automatic crop shows "Add a phone framing for a sharper cover", which opens the picker on its "On phones" frame', async ({
   page,
 }, testInfo) => {
   await proWithCover(page, testInfo);
   expect((await savedStudio(page)).coverFraming).toBe('automatic');
   await openEditor(page);
-  const nudge = page.getByRole('link', { name: NUDGE, exact: true });
+  const nudge = page.getByRole('button', { name: NUDGE, exact: true });
   await expect(nudge).toBeVisible();
-  await expect(nudge).toHaveAttribute('href', '/dashboard/settings#cover');
-  await expect(page.getByRole('link', { name: USUAL })).toHaveCount(0);
-  // One link in the Cover section, and the check does not list it.
+  // No link in the Cover section (Settings is no longer the way), and the check does not list it.
   const section = page.locator('section', {
     has: page.getByRole('heading', { name: 'Cover', exact: true }),
   });
-  await expect(section.getByRole('link')).toHaveCount(1);
+  await expect(section.getByRole('link')).toHaveCount(0);
   await page.getByRole('tab', { name: /^Check/ }).click();
   await expect(page.getByText(NUDGE)).toHaveCount(0);
   // The other three photo-led styles show it too.
@@ -129,10 +129,28 @@ test('a Stage page with an automatic crop shows "Add a phone framing for a sharp
   for (const name of ['Horizon', 'Creator', 'Professional']) {
     await styleCard(page, name).click();
     await expect(
-      page.getByRole('link', { name: NUDGE, exact: true }),
+      page.getByRole('button', { name: NUDGE, exact: true }),
       name,
     ).toBeVisible();
   }
+  // Pressing it opens the file chooser; the picture chosen opens on the "On phones" frame.
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: NUDGE, exact: true }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: 'cover.jpg',
+    mimeType: 'image/jpeg',
+    buffer: await picture(),
+  });
+  await expect(
+    page
+      .getByRole('radiogroup', { name: 'Frame' })
+      .getByRole('radio', { name: 'On phones' }),
+  ).toHaveAttribute('aria-checked', 'true');
+  await expect(
+    page.getByRole('application', { name: 'Cover position on phones' }),
+  ).toBeFocused();
 });
 
 test('after a framed upload the nudge is gone without a reload', async ({
@@ -140,16 +158,16 @@ test('after a framed upload the nudge is gone without a reload', async ({
 }, testInfo) => {
   await proWithCover(page, testInfo);
   await openEditor(page);
-  await expect(page.getByRole('link', { name: NUDGE })).toBeVisible();
+  await expect(page.getByRole('button', { name: NUDGE })).toBeVisible();
   await page.evaluate(() => {
     (window as unknown as { __noReload: number }).__noReload = 1;
   });
   expect((await upload(page, true)).meta?.framed).toBe(true);
   // The live signal (profile.changed) reads the Studio's facts again.
-  await expect(page.getByRole('link', { name: NUDGE })).toHaveCount(0, {
+  await expect(page.getByRole('button', { name: NUDGE })).toHaveCount(0, {
     timeout: 15_000,
   });
-  await expect(page.getByRole('link', { name: USUAL })).toBeVisible();
+  await expect(page.getByRole('button', { name: PICKER })).toBeVisible();
   expect(
     await page.evaluate(
       () => (window as unknown as { __noReload?: number }).__noReload,
@@ -162,14 +180,16 @@ test('no nudge on Clear, on a design cover, or on Plain', async ({
 }, testInfo) => {
   await proWithCover(page, testInfo, { style: 'clear' });
   await openEditor(page);
-  await expect(page.getByRole('link', { name: USUAL })).toBeVisible();
-  await expect(page.getByRole('link', { name: NUDGE })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: PICKER })).toBeVisible();
+  await expect(page.getByRole('button', { name: NUDGE })).toHaveCount(0);
   // Stage on Plain or Gradient: the cover isn't drawn, so nothing to frame.
   await styleCard(page, 'Stage').click();
-  await expect(page.getByRole('link', { name: NUDGE })).toBeVisible();
+  await expect(page.getByRole('button', { name: NUDGE })).toBeVisible();
   for (const cover of ['Plain', 'Gradient']) {
     await choice(page, 'Cover', cover).click();
-    await expect(page.getByRole('link', { name: NUDGE }), cover).toHaveCount(0);
+    await expect(page.getByRole('button', { name: NUDGE }), cover).toHaveCount(
+      0,
+    );
   }
   // A design cover in Settings (the photo removed): no uploaded cover, no nudge.
   const removed = await page.request.delete(`${API_ORIGIN}/v1/me/cover`, {
@@ -179,8 +199,10 @@ test('no nudge on Clear, on a design cover, or on Plain', async ({
   expect((await savedStudio(page)).coverFraming).toBeNull();
   await openEditor(page);
   await choice(page, 'Cover', 'Your cover').click();
-  await expect(page.getByRole('link', { name: USUAL })).toBeVisible();
-  await expect(page.getByRole('link', { name: NUDGE })).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Upload a cover' }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: NUDGE })).toHaveCount(0);
 });
 
 // Horizon too (fix round 1): its LCP check leaves it out (Chromium skips a full-viewport photo),

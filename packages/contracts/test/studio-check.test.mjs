@@ -159,7 +159,7 @@ test('cover-photo is a notice for Stage and Horizon on Your cover without a phot
     [
       {
         rule: 'cover-photo',
-        message: 'Stage looks best with a cover photo. Add one in Settings.',
+        message: 'Stage looks best with a cover photo. Add one under Cover.',
         spot: 'cover',
       },
     ],
@@ -171,7 +171,7 @@ test('cover-photo is a notice for Stage and Horizon on Your cover without a phot
   });
   assert.equal(
     horizon.notices.find((n) => n.rule === 'cover-photo').message,
-    'Horizon looks best with a cover photo. Add one in Settings.',
+    'Horizon looks best with a cover photo. Add one under Cover.',
   );
   const quiet = (d, ctx) =>
     assert.ok(!noticeRules(checkDesign(d, ctx)).includes('cover-photo'));
@@ -443,7 +443,7 @@ test('cover-photo fires for Creator on Your cover without a photo, never for Pro
         {
           rule: 'cover-photo',
           message:
-            'Creator looks best with a cover photo. Add one in Settings.',
+            'Creator looks best with a cover photo. Add one under Cover.',
           spot: 'cover',
         },
       ],

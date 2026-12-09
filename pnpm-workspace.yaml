@@ -15,6 +15,9 @@ overrides:
   body-parser: 2.4.0
   # GHSA-q7qp-rjg7-q26m: denial of service via a pending async fileFilter (the API has no uploads).
   multer: 2.5.0
+  # GHSA-m6qr-m48x-3xhh and GHSA-ghv9-86vm-4v8m: cross-spawn argument injection on Windows; both
+  # patched in 7.1.0. Reached only through ESLint (typescript-eslint > eslint).
+  cross-spawn: ^7.1.0
 
 # Advisories the CI audit skips for now. Each one needs a reason and an end date in
 # scripts/audit-exceptions.test.mjs, which fails once the date has passed.
@@ -22,5 +25,3 @@ auditConfig:
   ignoreGhsas:
     # picomatch ReDoS: no patched release yet; build-time only (via @sentry/nextjs). Until 1 Jan 2027.
     - GHSA-fc5q-39xc-vjpf
-    # cross-spawn: Windows-only; reached only through ESLint. Fixed releases too new to trust yet. Until 15 Dec 2026.
-    - GHSA-ghv9-86vm-4v8m

@@ -265,6 +265,18 @@
   stroke-linejoin: round;
 }
 
+/* A template row's glyph (templates spec §8.3): 16 px in the badge disc, a 2-unit round stroke in
+   the disc's fg (currentColor). */
+.studio[data-style='professional'] .studio-link [data-glyph] svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* The shared fields and buttons move only by transform here (owner, 28 Nov). */
 .studio[data-style='professional'] :is(.tm-input, .tm-button) {
   transition: transform 180ms var(--ease);
@@ -290,10 +302,11 @@
   margin: 0;
 }
 
-/* Narrow phones: below 360 px four chips in the card leave a label less room than "₦10,000", and
-   the board's 156 px of row words can't hold "Watch me on YouTube" (158) or "My WhatsApp channel"
-   (161) on one line (ruling S-R3): the card's sides are 16, and the row's gap and sides 8 and 10,
-   giving the words 178, room for Linux's wider setting (164 held on a Mac, not in CI). */
+/* Narrow phones: below 360 px four chips in the card leave a label less room than "₦10,000". Before
+   3 Dec the board's 156 px of row words also couldn't hold "Watch me on YouTube" (158) or "My
+   WhatsApp channel" (161) on one line (ruling S-R3), so the card's sides are 16 and the row's gap
+   and sides 8 and 10, giving the words 178. The owner's shorter words (option A, 3 Dec) fit 152
+   px, but the rule stays: the chips still need it, and the C/P look doesn't move. */
 @media (max-width: 359px) {
   .studio[data-style='professional'] .studio-page > .studio-card {
     padding-inline: 16px;
@@ -506,7 +519,7 @@
   .studio-tip
   :is(.composer-disclaimer, .composer-trust, .composer-action__partner) {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 16px;
   text-align: center;
 }
@@ -539,7 +552,7 @@
   margin-top: 4px;
   padding: 0 8px;
   color: var(--studio-fg2);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 16px;
   text-decoration: none;
@@ -708,7 +721,7 @@
   align-items: center;
   width: 48px;
   color: var(--studio-fg2);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 14px;
   letter-spacing: 0.08em;
@@ -737,7 +750,7 @@
 .studio[data-style='professional'] .studio-foot .profile-foot {
   padding-top: 0;
   color: var(--studio-fg2);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 16px;
 }
@@ -892,7 +905,8 @@
   }
 }
 
-/* Forced colours drop fills and shadows: the selected chip keeps a mark beyond its weight. */
+/* Forced colours drop fills and shadows: the selected chip keeps a mark beyond its weight, and a
+   row's glyph disc a 1 px CanvasText edge (templates spec §8.3). */
 @media (forced-colors: active) {
   .studio[data-style='professional']
     .studio-tip
@@ -902,14 +916,32 @@
     outline: 3px solid Highlight;
     outline-offset: -4px;
   }
+
+  .studio[data-style='professional'] .link-badge[data-glyph] {
+    border-color: CanvasText;
+  }
 }
 
-/* The header over the cover (frame.css), over a photo only: the cover runs up under the header,
-   so the card and its words stay where they were. */
+/* The header over the cover (frame.css), over a photo, or blended into the light gradient: the
+   cover runs up under the header, so the card and its words stay where they were. */
 @supports (animation-timeline: view()) and (timeline-scope: none) {
   .studio[data-style='professional'][data-header]
     .studio-cover[data-cover='photo'] {
     box-sizing: content-box;
     padding-top: var(--nav-height);
+  }
+
+  .studio[data-style='professional'][data-header='blend']
+    .studio-cover[data-cover='gradient'] {
+    box-sizing: content-box;
+    padding-top: var(--nav-height);
+  }
+
+  /* Auto: a dark visitor keeps today's header (frame.css), so the hero keeps its place too. */
+  @media (prefers-color-scheme: dark) {
+    .studio[data-style='professional'][data-header='blend'][data-mode='auto']
+      .studio-cover[data-cover='gradient'] {
+      padding-top: 0;
+    }
   }
 }

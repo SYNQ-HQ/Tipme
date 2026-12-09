@@ -20,6 +20,8 @@ export function createSession(
     userId: string;
     deviceLabel: string;
     deviceHash?: string | null;
+    /** Keyed hash of the device signals; passed only while referrals and device matching are both on. */
+    deviceFingerprint?: string | null;
     now?: Date;
   },
 ): Promise<{ token: string; sessionId: string; expiresAt: Date }> {
@@ -34,6 +36,7 @@ export function createSession(
       tokenSha256: hashToken(token),
       deviceLabel: input.deviceLabel.slice(0, 80),
       deviceHash: input.deviceHash ?? null,
+      deviceFingerprint: input.deviceFingerprint ?? null,
       createdAt: now,
       lastSeenAt: now,
       expiresAt,

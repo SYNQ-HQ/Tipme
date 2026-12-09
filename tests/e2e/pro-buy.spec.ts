@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible, signInWithEmail, signUpRecipient } from './helpers';
+import { advance, pauseClock, readsSettled, recordLive } from './live-clock';
 import { API_ORIGIN } from './stack';
 
 // Paid Pro on the web (plan Tasks 7, 12, 13; ProPage and ProBadge boards). The e2e API runs with
@@ -679,6 +680,10 @@ test('confirming turns paid without polling while connected', async ({
   await signUpRecipient(page, testInfo);
   const reference = await openUnpaidPurchase(page);
   const reads = recordPurchaseReads(page);
+  // On the page's fake clock (live-clock.ts). The real timer's witness is 'with the stream
+  // refused, confirming polls as today' below, which stays on the real clock.
+  await page.clock.install();
+  await recordLive(page, PURCHASE_READ);
   await page.goto('/dashboard/settings#plan');
   await expect(confirmingSlip(page)).toBeVisible();
   await expect(page.locator('[data-live="connected"]')).toBeAttached({
@@ -686,11 +691,16 @@ test('confirming turns paid without polling while connected', async ({
   });
   // The stream's ready is a resync, which reads once (ruling L-R13); let it land.
   await page.waitForTimeout(1000);
+  await readsSettled(page);
   const atReady = reads.length;
-  // Polling would read every second here (ten checks), then every 2 s: none while connected.
-  await page.waitForTimeout(6000);
+  // Polling would read every second here (ten checks), then every 2 s: none while connected, in
+  // 6 s of page time.
+  await pauseClock(page);
+  await advance(page, 6000, { step: 500 });
   expect(reads.length).toBe(atReady);
   await expect(page.locator('[data-live="connected"]')).toBeAttached();
+  // The page's time flows again for the payment and its signal.
+  await page.clock.resume();
   const paidAt = Date.now();
   await payPurchase(page, reference);
   await expect(paidSlip(page)).toBeVisible({ timeout: 5000 });

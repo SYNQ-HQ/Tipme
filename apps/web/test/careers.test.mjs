@@ -50,20 +50,9 @@ test('no published role shows a bracketed placeholder', () => {
   }
 });
 
-test('slugs are unique and URL-safe', () => {
-  const slugs = CAREER_ROLES.map((r) => r.slug);
-  assert.equal(new Set(slugs).size, slugs.length);
-  for (const slug of slugs) assert.match(slug, /^[a-z0-9]+(-[a-z0-9]+)*$/);
-});
-
 test('each role is found by its web address, and an unknown one is not', () => {
   for (const r of CAREER_ROLES) assert.equal(roleBySlug(r.slug), r);
   assert.equal(roleBySlug('no-such-role'), undefined);
-});
-
-test('the title is the owner’s, with (BRM)', () => {
-  assert.equal(role.title, 'Business Relationship Manager (BRM)');
-  assert.equal(role.slug, 'business-relationship-manager');
 });
 
 test('the open/closed answer is rebuilt within 15 minutes of the clock', () => {

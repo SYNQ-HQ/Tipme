@@ -396,7 +396,7 @@
   .studio-tip
   :is(.composer-disclaimer, .composer-trust, .composer-action__partner) {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 16px;
   text-align: center;
 }
@@ -643,7 +643,7 @@
   justify-items: center;
   width: 44px;
   color: var(--studio-fg2);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 16px;
   text-transform: uppercase;
@@ -666,7 +666,7 @@
   justify-content: center;
   padding-top: 0;
   color: var(--studio-fg2);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 16px;
 }
@@ -856,6 +856,15 @@
 
   .studio[data-style='clear'][data-header] .studio-cover__fade {
     height: calc((100% - var(--nav-height)) * 0.6);
+  }
+
+  /* Auto over the tint: a dark visitor keeps today's header (frame.css), so the cover keeps its
+     place too. */
+  @media (prefers-color-scheme: dark) {
+    .studio[data-style='clear'][data-header='blend'][data-mode='auto']
+      .studio-cover {
+      padding-top: 0;
+    }
   }
 }
 

@@ -47,6 +47,7 @@ import { withdrawalInFlight } from '@/lib/quote-merge';
 import {
   belowMinimum,
   collectDelayLine,
+  collectDailyLine,
   collectWithdrawView,
   TOO_SMALL,
   withdrawableNow,
@@ -641,6 +642,11 @@ export default function WithdrawPage({
             {collectDelayLine(collect) && (
               <p className="withdraw__fine" data-testid="collect-delay">
                 {collectDelayLine(collect)}
+              </p>
+            )}
+            {collectDailyLine(collect) && (
+              <p className="withdraw__fine" data-testid="collect-daily-limit">
+                {collectDailyLine(collect)}
               </p>
             )}
             {collect?.firstWithdrawalCapMinor && (

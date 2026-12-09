@@ -302,6 +302,10 @@ export const ISSUE_KINDS = [
   // waivers are paused while TipMe's own partner balance reads low.
   'fee_waiver_ending',
   'fee_waivers_paused',
+  // You collect trust limits (spec 2026-12-05 §4.5; owner, 7 Dec 2026): a page that saved an account
+  // another page already used, where neither is held (the other page's row predates hashing). A
+  // notice for staff: it holds nothing, and one person closes it.
+  'same_bank_notice',
 ] as const;
 export type OpsIssueKind = (typeof ISSUE_KINDS)[number];
 /**
@@ -335,6 +339,13 @@ export interface OpsIssueSubject {
   attemptId?: string;
   payoutId?: string;
   profileId?: string;
+  /**
+   * You collect trust limits (spec 2026-12-05 §4.5): a `collect_same_bank` issue names the page it
+   * holds in `profileId` (the page that saved the account second) and the page it shares the bank account with here.
+   * A `same_bank_notice` names the later page in `profileId` and the page that had the account
+   * first here; it holds neither.
+   */
+  otherProfileId?: string;
   userId?: string;
   unmatchedId?: string;
   recoveryId?: string;

@@ -60,6 +60,7 @@ import {
   type StaffAccess,
   withAuditChange,
 } from './staff.js';
+import { endResetsOfStaffWithoutAccess } from './account-reset.js';
 import { endLinksOfStaffWithoutAccess } from './username-handovers.js';
 import { closePendingRequestsOf } from './serious-actions.js';
 
@@ -406,6 +407,12 @@ export function updateRole(
         trigger: 'staff.role_updated',
         now: new Date(),
       });
+      // So do open account resets whose requester no longer holds accounts.reset (spec §5.8).
+      await endResetsOfStaffWithoutAccess(tx, {
+        actorId: actor.id,
+        trigger: 'staff.role_updated',
+        now: new Date(),
+      });
       await alertStaffChange(tx, 'role_updated', actor.id, {
         targetId: input.roleId,
         roleName: name ?? role.name,
@@ -580,6 +587,12 @@ export function setPersonalAccess(
         trigger: 'staff.access_changed',
         now: new Date(),
       });
+      // So do open account resets whose requester no longer holds accounts.reset (spec §5.8).
+      await endResetsOfStaffWithoutAccess(tx, {
+        actorId: actor.id,
+        trigger: 'staff.access_changed',
+        now: new Date(),
+      });
       await alertStaffChange(tx, 'access_changed', actor.id, {
         targetId: target.id,
         roleName: target.access.roleId,
@@ -653,6 +666,12 @@ export function changeRole(
         input.roleId === 'owner' ? await clearOverrides(tx, userId) : {};
       // Claim links whose maker no longer manages usernames end, audited (security review).
       await endLinksOfStaffWithoutAccess(tx, {
+        actorId: actor.id,
+        trigger: 'staff.role_changed',
+        now: new Date(),
+      });
+      // So do open account resets whose requester no longer holds accounts.reset (spec §5.8).
+      await endResetsOfStaffWithoutAccess(tx, {
         actorId: actor.id,
         trigger: 'staff.role_changed',
         now: new Date(),
@@ -1139,6 +1158,12 @@ export function removeStaff(
       const cleared = await clearOverrides(tx, userId);
       // Claim links whose maker no longer manages usernames end, audited (security review).
       await endLinksOfStaffWithoutAccess(tx, {
+        actorId: actor.id,
+        trigger: 'staff.removed',
+        now,
+      });
+      // So do open account resets whose requester no longer holds accounts.reset (spec §5.8).
+      await endResetsOfStaffWithoutAccess(tx, {
         actorId: actor.id,
         trigger: 'staff.removed',
         now,

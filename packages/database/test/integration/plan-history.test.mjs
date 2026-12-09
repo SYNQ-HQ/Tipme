@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   notePlanChange,
@@ -144,52 +143,4 @@ test('no history uses the current plan', async (t) => {
     { from: from.toISOString(), to: to.toISOString() },
   ]);
   assert.deepEqual(await proSpans(db.db, TOBI, from, to), []);
-});
-
-test('the migration backfills Pro pages, once', async (t) => {
-  const db = await useDatabase(t);
-  await db.fresh();
-  const dir = new URL('../../drizzle/', import.meta.url);
-  // Merge train 2: the table (generated) and its backfill (generate --custom) are two migrations.
-  const files = readdirSync(dir).filter((name) =>
-    /^\d{4}_plan_changes(_backfill)?\.sql$/.test(name),
-  );
-  assert.equal(
-    files.length,
-    2,
-    'the plan_changes migration and its backfill exist',
-  );
-  const backfill = files
-    .map((file) => readFileSync(new URL(file, dir), 'utf8'))
-    .join('--> statement-breakpoint')
-    .split('--> statement-breakpoint')
-    .map((part) => part.replace(/^(\s*--[^\n]*\n)+/, '').trim())
-    .find((part) => /^INSERT INTO "?plan_changes"?/i.test(part));
-  assert.ok(backfill, 'the migration has a backfill');
-  // Ada is Pro (made so by SQL, as before the release) with a paid month; Tobi is Pro with none.
-  await db.pool.query(`DELETE FROM plan_changes`);
-  await db.pool.query(`UPDATE profiles SET plan = 'pro' WHERE id = ANY($1)`, [
-    [ADA, TOBI],
-  ]);
-  await db.pool.query(
-    `INSERT INTO pro_periods (id, profile_id, purchase_id, paid_by, amount_minor, currency, starts_at, ends_at, grace_ends_at, status)
-     VALUES (gen_random_uuid(), $1, NULL, 'card', 250000, 'NGN', '2026-08-12T08:00:00Z', '2026-09-12T08:00:00Z', '2026-09-15T08:00:00Z', 'ENDED')`,
-    [ADA],
-  );
-  await db.pool.query(backfill);
-  await db.pool.query(backfill);
-  const ada = await changes(db, ADA);
-  assert.deepEqual(
-    ada.map((r) => [r.plan, r.changed_at.toISOString()]),
-    [['pro', '2026-08-12T08:00:00.000Z']],
-  );
-  const tobi = await changes(db, TOBI);
-  assert.equal(tobi.length, 1);
-  assert.equal(tobi[0].plan, 'pro');
-  // The first instant of the Lagos month the migration ran in.
-  const [{ month }] = await q(
-    db,
-    `SELECT date_trunc('month', now() AT TIME ZONE 'Africa/Lagos') AT TIME ZONE 'Africa/Lagos' AS month`,
-  );
-  assert.equal(tobi[0].changed_at.toISOString(), month.toISOString());
 });

@@ -41,10 +41,12 @@ async function serviceThatFailsWith(t, error) {
     feeCollector: 'platform',
     requirementsDue: [],
   });
+  const calls = [];
   const bachs = {
     environment: 'sandbox',
     name: 'bachs',
-    async initializePayment() {
+    async initializePayment(input) {
+      calls.push(input);
       throw error;
     },
   };
@@ -71,7 +73,7 @@ async function serviceThatFailsWith(t, error) {
            FROM payment_attempts a JOIN tips t ON t.intent_id = a.intent_id`,
       )
     ).rows[0];
-  return { service, quoteId, statuses };
+  return { service, database, quoteId, statuses, calls };
 }
 
 test('a definite Bachs refusal fails the tip and says nothing was charged', async (t) => {
@@ -108,3 +110,45 @@ for (const [label, error] of [
     });
   });
 }
+
+// Account reset (plan 2026-11-27, Task 12): a reset's confirm archives a never-used account in the
+// page's profile lock. A direct start that read the account just before must not charge it: the
+// claim re-checks it under that lock and the supporter is told the page can't take tips yet.
+test('a direct start whose account was archived between read and claim answers PAYMENT_ACCOUNT_REQUIRED', async (t) => {
+  const { service, database, quoteId, statuses, calls } =
+    await serviceThatFailsWith(t, new Error('never called'));
+  // The confirm's place: Ada's profile row locked (as its UPDATE locks it: no key change, so a
+  // tip's own inserts still go ahead) and her account archived, not yet committed.
+  const confirm = await database.pool.connect();
+  t.after(() => confirm.release());
+  await confirm.query('BEGIN');
+  await confirm.query(
+    'SELECT id FROM profiles WHERE id = $1 FOR NO KEY UPDATE',
+    [ADA],
+  );
+  await confirm.query(
+    `DELETE FROM payment_accounts WHERE profile_id = $1 AND provider_account_reference = 'acct_ada123'`,
+    [ADA],
+  );
+  const starting = service.createIntent({ quoteId }, randomUUID());
+  starting.catch(() => {});
+  // The start has read the account (still committed) and now waits for the lock in its claim.
+  for (let tries = 0; tries < 50; tries++) {
+    const { rows } = await database.pool.query(
+      `SELECT count(*)::int AS n FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+    );
+    if (rows[0].n >= 1) break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  await confirm.query('COMMIT');
+  await assert.rejects(starting, {
+    status: 409,
+    code: 'PAYMENT_ACCOUNT_REQUIRED',
+  });
+  assert.deepEqual(calls, []);
+  assert.deepEqual(await statuses(), {
+    attempt: 'CREATED',
+    tip: 'AWAITING_PAYMENT',
+  });
+});

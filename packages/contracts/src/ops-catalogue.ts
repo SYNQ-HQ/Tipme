@@ -33,6 +33,9 @@ export const OPS_PERMISSIONS = [
   'collect.view',
   'collect.manage',
   'giving.manage',
+  'accounts.reset',
+  'referrals.view',
+  'referrals.manage',
 ] as const;
 export type OpsPermission = (typeof OPS_PERMISSIONS)[number];
 
@@ -64,6 +67,29 @@ export const OPS_CATALOGUE: Record<OpsPermission, OpsCatalogueEntry> = {
   'giving.manage': {
     description:
       'Verify, suspend and restore Giving organisations, with a reason',
+    group: 'people',
+    sensitive: true,
+  },
+  // Account reset (spec 2026-11-27 §6.3): sensitive, as it clears a person's page once they confirm.
+  // Only Owner holds it by default (R2); the owner grants it to whoever else needs it.
+  'accounts.reset': {
+    description:
+      "Reset a person's page so they can start again, once they confirm by email",
+    group: 'people',
+    sensitive: true,
+  },
+  // Referral links (spec 2026-12-08 §8): view is for staff who read the numbers; manage makes and
+  // ends BRMs, sets custom codes, switches codes off and clears flags. Excluding or moving a
+  // referral is a serious action: a second person approves it (`referral.exclude`, `referral.reassign`).
+  'referrals.view': {
+    description:
+      'See referral links, BRMs and their numbers, and the flag queue',
+    group: 'people',
+    sensitive: false,
+  },
+  'referrals.manage': {
+    description:
+      'Make and end BRMs, switch codes off, clear flags, change referral settings; exclude or move a referral with a second person',
     group: 'people',
     sensitive: true,
   },
@@ -260,6 +286,13 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     reason:
       'Says whether withdrawals are on, for whoever can stop them; changes nothing.',
   },
+  // Account reset (spec 2026-11-27 §5.8): the ops Pages screen's Reset card.
+  'OpsAccountResetController.card': {
+    verb: 'GET',
+    permission: 'accounts.reset',
+    reason:
+      'Says whether a reset is pending so none is started blindly; shows a masked address only.',
+  },
   'OpsAccessController.activity': {
     verb: 'GET',
     permission: 'audit.view',
@@ -424,6 +457,8 @@ export const OPS_PAGE_LOOKUP_PERMISSIONS: readonly OpsPermission[] = [
   'payouts.resolve',
   'recoveries.manage',
   'usernames.manage',
+  // The page card offers "Reset page" (account reset, Task 15).
+  'accounts.reset',
 ];
 
 /**
@@ -526,6 +561,9 @@ export const SERIOUS_ACTIONS = [
   'giving_pro_price.change',
   // Fee waivers (spec 2026-11-23 §6): who pays the tip or withdrawal fee, by kind or per account.
   'fee_waiver.set',
+  // Referral links (spec 2026-12-08 §8): a referral's count and who it is credited to.
+  'referral.exclude',
+  'referral.reassign',
 ] as const;
 export type SeriousAction = (typeof SERIOUS_ACTIONS)[number];
 
@@ -573,6 +611,8 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   'giving.verify': 'Verify a Giving organisation',
   'giving_pro_price.change': 'Change the Giving Pro price',
   'fee_waiver.set': 'Set who pays a fee',
+  'referral.exclude': 'Exclude a referral from the counts',
+  'referral.reassign': 'Change who a referral is credited to',
 };
 
 /** The permission each action needs, and so who can be the second person (spec 6.9). */
@@ -616,4 +656,6 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     'giving.verify': 'giving.manage',
     'giving_pro_price.change': 'pro.price',
     'fee_waiver.set': 'fees.manage',
+    'referral.exclude': 'referrals.manage',
+    'referral.reassign': 'referrals.manage',
   };

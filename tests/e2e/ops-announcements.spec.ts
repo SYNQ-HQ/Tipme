@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible, identity, signUpRecipient } from './helpers';
+import {
+  advance,
+  liveTimeline,
+  pauseClock,
+  readsSettled,
+  recordLive,
+} from './live-clock';
 import { E2E_DATABASE_URL } from './stack';
 import {
   codeFor,
@@ -286,39 +293,16 @@ const settle = (id: string) =>
     [id],
   );
 
-type Seen = { type: string; at: number };
+/** The list reads (`/v1/ops/announcements`, no sub-path). */
+const LIST_READ = /\/v1\/ops\/announcements(\?|$)/;
 
-/** Records each stream message with its page time, so a read a signal caused is told from a timed one. */
-async function recordStream(page: Page) {
-  await page.addInitScript(() => {
-    const w = window as unknown as { __live: Seen[] };
-    w.__live = [];
-    const Native = window.EventSource;
-    window.EventSource = class extends Native {
-      constructor(url: string | URL, init?: EventSourceInit) {
-        super(url, init);
-        this.addEventListener('message', (event) => {
-          try {
-            const type = (JSON.parse(String(event.data)) as { type: string })
-              .type;
-            w.__live.push({ type, at: performance.now() });
-          } catch {
-            // Not ours to judge: the client ignores it too.
-          }
-        });
-      }
-    };
-  });
-}
-
-/** Page times of the list reads (`/v1/ops/announcements`, no sub-path), and of the stream messages. */
+/** Page times of the list reads, on the real clock. */
 const timeline = (page: Page) =>
   page.evaluate(() => ({
     reads: performance
       .getEntriesByType('resource')
       .filter((entry) => /\/v1\/ops\/announcements(\?|$)/.test(entry.name))
       .map((entry) => entry.startTime),
-    live: (window as unknown as { __live?: Seen[] }).__live ?? [],
   }));
 
 test.describe('live progress', () => {
@@ -329,11 +313,14 @@ test.describe('live progress', () => {
     await revoke(takeGrantedOwners());
   });
 
+  // On the page's fake clock (live-clock.ts). The real 5 s timer's witness is 'with live off the
+  // page polls every 5 s while sending' below, which stays on the real clock.
   test('a sending count moves without the 5 s poll while connected', async ({
     page,
   }, testInfo) => {
     test.setTimeout(120_000);
-    await recordStream(page);
+    await page.clock.install();
+    await recordLive(page, LIST_READ);
     const owner = await enrolOwner(page, testInfo);
     const held = await holdSending(owner.email);
     try {
@@ -352,9 +339,13 @@ test.describe('live progress', () => {
         /^(Sending|Paused for the daily limit): 0 of 25/,
       );
 
-      await page.waitForTimeout(30_000);
+      // 30 s of page time (six ticks of the 5 s poll, were it running), with the server's
+      // heartbeat every 20 s as in life.
+      await readsSettled(page);
+      await pauseClock(page);
+      await advance(page, 30_000, { heartbeats: true });
       await expect(page.locator('[data-live="connected"]')).toBeAttached();
-      const { reads, live } = await timeline(page);
+      const { reads, live } = await liveTimeline(page);
       const ready = live.filter((m) => m.type === 'ready').map((m) => m.at);
       const signals = live
         .filter((m) => m.type === 'ops.announcements.changed')
@@ -368,6 +359,8 @@ test.describe('live progress', () => {
       );
       expect(timed).toEqual([]);
 
+      // The page's time flows again: the signal's 300 ms debounce runs as in life.
+      await page.clock.resume();
       // Let the worker have it: its next tick queues the batch, signals, and the text changes.
       await held.release();
       await expect

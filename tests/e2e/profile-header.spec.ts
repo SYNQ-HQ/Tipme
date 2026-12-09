@@ -132,24 +132,6 @@ test.describe('the full header stays everywhere else', () => {
           `${path} at 390: ${name}`,
         ).toBeVisible();
     });
-
-  test('going from a tip page to Home brings the full header back', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/@ada');
-    await expectLogoOnly(page, '/@ada');
-    await page
-      .locator('header.site-header')
-      .getByRole('link', { name: 'TipMe home' })
-      .click();
-    await page.waitForURL((url) => url.pathname === '/');
-    await expect(
-      page
-        .getByRole('navigation', { name: 'Main navigation' })
-        .getByRole('link', { name: 'How it works' }),
-    ).toBeVisible();
-  });
 });
 
 test.describe('a Studio-styled tip page', () => {

@@ -49,6 +49,8 @@ const CREDENTIALED_PATHS = [
   '/v1/dev/',
   '/v1/handles/',
   '/v1/ops/',
+  // Referral links: the web's /r page and sign-up form post with the referral cookie (Task 8).
+  '/v1/referrals/',
 ];
 
 export interface CreateAppOptions {

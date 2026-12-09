@@ -6,6 +6,7 @@ import {
   type OpsFeeWaivers,
   type OpsFeeWaiverSetRequest,
 } from '@tipme/contracts';
+import { COLLECT_SAME_BANK_WORDS } from '@tipme/contracts/copy';
 import { opsAct, opsFetch } from '@/lib/ops-staff-api';
 
 /** The signed-in staff member's role and permissions (the server checks them on every call). */
@@ -35,13 +36,7 @@ export function age(iso: string, now: number): string {
   return `${Math.round(hours / 24)} days ago`;
 }
 
-const dateTime = new Intl.DateTimeFormat('en-GB', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'Africa/Lagos',
-});
-/** Lagos time, as staff read it. */
-export const when = (iso: string) => dateTime.format(new Date(iso));
+export { when } from './ops-when.ts';
 
 /** A staff member as the money screens name them: the end of their id ("staff …a1b2c3"). */
 export const staffWord = (id: string | null) =>
@@ -122,7 +117,8 @@ export const ISSUE_KIND_LABELS: Record<string, string> = {
   collect_reserve_low: 'TipMe’s own money low',
   collect_auto_payout_on: 'Automatic payouts on for TipMe',
   collect_recon_mismatch: 'Held-money records don’t match',
-  collect_same_bank: 'Bank account shared by two recipients',
+  collect_same_bank: COLLECT_SAME_BANK_WORDS.listLabel,
+  same_bank_notice: COLLECT_SAME_BANK_WORDS.noticeLabel,
   dispute_opened: 'Dispute opened on a collected tip',
   dispute_deadline: 'Dispute deadline near',
   dispute_fee_unposted: 'Dispute fee not booked',

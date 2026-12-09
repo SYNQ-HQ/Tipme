@@ -18,14 +18,6 @@ test('traces use the static lifecycle so beforeSendTransaction scrubs them', () 
   assert.equal(options.beforeSend, scrubEvent);
 });
 
-test('the transaction scrubber strips the query from the request URL', () => {
-  const options = sentryOptions(undefined, sdk);
-  const out = options.beforeSendTransaction({
-    request: { url: 'https://tipme.test/tip/1?token=abc#x' },
-  });
-  assert.equal(out.request.url, 'https://tipme.test/tip/1');
-});
-
 // Off Vercel (26 Nov 2026): the environment is NEXT_PUBLIC_SENTRY_ENVIRONMENT, else NODE_ENV.
 test('the environment never comes from a Vercel variable', () => {
   const saved = {

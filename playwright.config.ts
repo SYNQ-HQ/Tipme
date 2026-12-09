@@ -26,7 +26,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
-  reporter: 'list',
+  // The shard reporter deals a --shard run's tests by recorded time and writes the ledger
+  // scripts/run-e2e.mjs checks; without --shard it only writes the ledger.
+  reporter: [['list'], ['./scripts/ci-shard-reporter.mjs']],
   globalSetup: './tests/e2e/global-setup.ts',
   use: {
     baseURL: WEB_ORIGIN,
@@ -145,6 +147,10 @@ export default defineConfig({
         // Staff "Refund tip" (owner, 14 Nov 2026): seeds the tip_refunds switch on the lane's fresh
         // database; off by default everywhere else, and in no deploy file.
         TIP_REFUNDS: 'on',
+        // Referral links (spec 2026-12-08-referral-links-design): seeds the referrals switch on the lane's
+        // fresh database; off by default everywhere else. Device matching stays off here: every test
+        // runs the same Chromium, so one test's device mark would credit another's sign-up.
+        REFERRALS: 'on',
         RATE_LIMIT_BUSINESS_PUBLIC_PER_MIN: '10000',
         RATE_LIMIT_BUSINESS_NOTE_PER_HOUR: '10000',
         // Every page opens a stream from 127.0.0.1.

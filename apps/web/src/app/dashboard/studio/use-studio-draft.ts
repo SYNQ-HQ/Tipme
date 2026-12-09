@@ -2,21 +2,41 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   STUDIO_STYLES,
+  STUDIO_TEMPLATES,
   applyStudioFix,
   checkDesign,
   type MyStudio,
+  type SocialLink,
   type StudioCheckResult,
   type StudioDocument,
   type StudioImage,
   type StudioIssue,
+  type StudioTemplateId,
 } from '@tipme/contracts';
+import type { PickerFraming } from '@/components/image-picker/image-picker';
+import type { PickerOutcome } from '@/lib/photo-errors';
 import { apiFetch } from '@/lib/session-client';
 import { freshId } from './blocks-model';
-import { STARTER_UNDO_LABEL, withStarter } from './starter-layout';
+import { coverFacts, coverWrites, type CoverFacts } from './studio-cover';
+import {
+  STARTER_UNDO_LABEL,
+  derivedStarterHints,
+  withStarter,
+} from './starter-layout';
+import {
+  TEMPLATE_UI,
+  applyTemplate as withTemplate,
+  clearTemplate,
+  hasNoTemplate,
+  openingNotice,
+  undoBase,
+  withoutStaleLabels,
+} from './template-model';
 import {
   checkShown,
   previewsPro,
   publishOutcome,
+  withHeldTemplate,
   withRefusal,
   type PublishOutcome,
   type SaveState,
@@ -31,6 +51,9 @@ import {
 
 /** Edits settle this long before the draft is saved (plan Task 9). */
 const SAVE_AFTER_MS = 800;
+
+/** The undo step a template application is named for (§9.1), even when it re-applies one. */
+export const TEMPLATE_UNDO_LABEL = 'template applied';
 
 export interface StudioDraft {
   draft: StudioDocument;
@@ -69,17 +92,45 @@ export interface StudioDraft {
    * Gone with the next change.
    */
   notice: string | null;
-  /** The server's facts: the plan, the cover set in Settings, whether there is a profile photo. */
+  /**
+   * The server's facts: the plan, the cover Publish would show (the draft cover, else the live
+   * one), whether there is a profile photo.
+   */
   context: MyStudio['context'];
   plan: MyStudio['plan'];
   photoAccent: MyStudio['photoAccent'];
-  /** How the uploaded cover's phone crop was made (the Style tab's framing nudge). */
+  /** How the cover Publish would show was framed for phones (the Style tab's framing nudge). */
   coverFraming: MyStudio['coverFraming'];
   /**
-   * Reads the server's facts again after the profile changed elsewhere (a cover framed in
-   * Settings): only `coverFraming` is taken, so nothing being edited here moves.
+   * The cover photo chosen in Studio and not yet published (spec 2026-12-07-studio-cover-upload
+   * §4.3): a change to publish or discard on its own.
    */
-  refreshCoverFraming(): Promise<void>;
+  draftCover: MyStudio['draftCover'];
+  /** When the live cover photo was last set or removed (Settings, staff, a publish). */
+  liveCoverChangedAt: MyStudio['liveCoverChangedAt'];
+  /**
+   * Reads the server's facts again after the profile changed elsewhere (a cover uploaded or
+   * framed in Settings, removed by staff): the cover facts and the check's context are taken, the
+   * draft being edited here never moves.
+   */
+  refreshCover(): Promise<void>;
+  /**
+   * The cover picker's writes (§4.4), one at a time for the whole editor (`coverWrites`, final
+   * review I2): a second is refused while one is on its way, wherever it comes from. Each
+   * answer's facts are taken at once, so `coverKind`, the framing nudge, the Check notice and
+   * Publish/Discard follow without a reload; an older answer arriving late is ignored. Undo
+   * doesn't cover them: the photo has "Keep my live cover", and Discard clears it.
+   */
+  cover: {
+    /** `PUT /v1/me/studio/cover`, as Settings sends a cover; the picker shows the outcome. */
+    upload(picture: Blob, framing?: PickerFraming): Promise<PickerOutcome>;
+    /** "Remove photo" (`POST /v1/me/studio/cover/remove`): false when it wasn't done, null refused. */
+    remove(): Promise<boolean | null>;
+    /** "Keep my live cover" (`DELETE /v1/me/studio/cover`): false when it wasn't done, null refused. */
+    keepLive(): Promise<boolean | null>;
+  };
+  /** A cover write on its way: Publish, Discard and the picker's buttons wait for it. */
+  coverBusy: boolean;
   /** The editor's own check on every change; the server's once a save has checked this draft. */
   check: StudioCheckResult;
   /** The page's Studio photos, including ones uploaded in this editor (the preview draws these). */
@@ -96,10 +147,25 @@ export interface StudioDraft {
    */
   startLayout(): void;
   /**
-   * The starter headings' placeholder hints, by block id, for this session only: never saved, and
-   * gone on reload, when the blocks are simply empty (ruling P5).
+   * The starter headings' placeholder hints, by block id: never saved. This session's, and a
+   * template's derived from the blocks, so they come back after a reload (templates §9.2).
    */
   starterHints: Record<string, string>;
+  /**
+   * Applies a template to the latest draft (templates design §9.1, §9.3), or with null removes it
+   * ("No template"), as one undo step, named "template applied" even when it re-applies the
+   * template a style switch hid. Does nothing when the latest draft already shows that template
+   * (or has none, for null), so a double tap, or a tap landing during a save, is one step.
+   */
+  applyTemplate(id: StudioTemplateId | null): void;
+  /** The template just applied, while that is the last change (the section's status line). */
+  templateApplied: StudioTemplateId | null;
+  /**
+   * The Templates section's sentence: how many link labels a template change dropped (§9.3), or,
+   * on opening, a link whose URL changed since its label was chosen (ruling T9). Gone with the next
+   * change.
+   */
+  templateNotice: string | null;
   /**
    * Uploads a photo (`POST /v1/me/studio/images`): the id of the new image, or the API's error
    * code. It isn't on the page until a block or row uses it.
@@ -135,7 +201,11 @@ export interface StudioDraft {
  * based on. Saving never needs a passing check; publishing does (§12.1). Undo (§12.2) is an
  * in-memory stack of earlier drafts; discard (§12.3) goes back to the published version.
  */
-export function useStudioDraft(initial: MyStudio): StudioDraft {
+export function useStudioDraft(
+  initial: MyStudio,
+  /** Every link the profile stores (stale labels are judged against all of them, ruling T9). */
+  links: readonly SocialLink[] = [],
+): StudioDraft {
   const [draft, setDraft] = useState(initial.draft);
   const [published, setPublished] = useState(initial.published);
   /** `published`, for the save loop (what a refused undo may restore from, §11). */
@@ -146,6 +216,10 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
   const planNow = useRef(initial.plan);
   const [photoAccent, setPhotoAccent] = useState(initial.photoAccent);
   const [coverFraming, setCoverFraming] = useState(initial.coverFraming);
+  const [draftCover, setDraftCover] = useState(initial.draftCover);
+  const [liveCoverChangedAt, setLiveCoverChangedAt] = useState(
+    initial.liveCoverChangedAt,
+  );
   const [images, setImages] = useState(initial.images);
   const imagesNow = useRef(initial.images);
   const [server, setServer] = useState<{
@@ -188,6 +262,17 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
   const [undoLabel, setUndoLabel] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [starterHints, setStarterHints] = useState<Record<string, string>>({});
+  const linksNow = useRef(links);
+  useEffect(() => {
+    linksNow.current = links;
+  }, [links]);
+  const [templateApplied, setTemplateApplied] =
+    useState<StudioTemplateId | null>(null);
+  // Ruling T9: shown once, on opening, where the pickers show; the next Pro save drops the stale
+  // labels (final review M-3: never on Free, where nothing can be chosen again).
+  const [templateNotice, setTemplateNotice] = useState<string | null>(() =>
+    openingNotice(initial.draft, links, initial.plan),
+  );
   /**
    * Set by an undo until a save that includes it is answered: a 403 STUDIO_PRO_REQUIRED for that
    * save is the undo refused (R4), not the read-only kind. A fresh object per undo.
@@ -201,20 +286,39 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
   const staleNow = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const adopt = useCallback((studio: MyStudio) => {
-    rev.current = studio.rev;
-    setShownRev(studio.rev);
-    setPublished(studio.published);
-    publishedNow.current = studio.published;
-    setContext(studio.context);
-    setPlan(studio.plan);
-    planNow.current = studio.plan;
-    setPhotoAccent(studio.photoAccent);
-    setCoverFraming(studio.coverFraming);
-    imagesNow.current = studio.images;
-    setImages(studio.images);
-    setServer({ doc: JSON.stringify(studio.draft), check: studio.check });
+  /** The server's facts from any answer (`coverFacts`): never the revision or the published page. */
+  const adoptFacts = useCallback((facts: CoverFacts) => {
+    setContext(facts.context);
+    setPlan(facts.plan);
+    planNow.current = facts.plan;
+    setPhotoAccent(facts.photoAccent);
+    setCoverFraming(facts.coverFraming);
+    setDraftCover(facts.draftCover);
+    setLiveCoverChangedAt(facts.liveCoverChangedAt);
+    imagesNow.current = facts.images;
+    setImages(facts.images);
+    setServer(facts.server);
   }, []);
+
+  /**
+   * The cover writes' one gate for this editor (final review I2): made once, so it outlives the
+   * Style tab's picker. `coverBusy` while a write is on its way.
+   */
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [coverWriter] = useState(() =>
+    coverWrites({ adopt: adoptFacts, setBusy: setCoverBusy }),
+  );
+
+  const adopt = useCallback(
+    (studio: MyStudio) => {
+      rev.current = studio.rev;
+      setShownRev(studio.rev);
+      setPublished(studio.published);
+      publishedNow.current = studio.published;
+      adoptFacts(coverFacts(studio));
+    },
+    [adoptFacts],
+  );
 
   /** Whether this draft is a Free preview of a Pro style, judged against what the server holds. */
   const isPreview = useCallback(
@@ -335,12 +439,33 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
 
   /** A change to the draft; `label` names its undo step when the usual words don't fit. */
   const apply = useCallback(
-    (next: StudioDocument, label?: string) => {
+    (change: StudioDocument, label?: string) => {
       if (blocked.current || discarding.current) return;
       setNotice(null);
+      setTemplateNotice(null);
+      setTemplateApplied(null);
+      let next = change;
+      if (!isPreview(next)) {
+        // Free, a preview ending on a page that doesn't show the template: its fields go back to
+        // what is held, silently (ruling P-3). Pro: labels whose link changed or went (T9).
+        next = withHeldTemplate(
+          next,
+          {
+            draft: JSON.parse(saved.current) as StudioDocument,
+            published: publishedNow.current,
+          },
+          planNow.current,
+        );
+        if (planNow.current === 'pro')
+          next = withoutStaleLabels(next, linksNow.current);
+      }
       latest.current = next;
       setDraft(next);
-      const described = describeChange(base.current, next);
+      // Described against, and undone to, the base without the labels this save drops (M-2).
+      const from = isPreview(next)
+        ? base.current
+        : undoBase(base.current, planNow.current, linksNow.current);
+      const described = describeChange(from, next);
       const step = described && label ? { label } : described;
       if (isPreview(next)) {
         // Kept in memory: no step, and nothing new to save (a save already waiting for the pause
@@ -353,7 +478,7 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
       markPreviewing(false);
       if (step)
         stack.current.push(
-          base.current,
+          from,
           step.label,
           'field' in step ? step.field : undefined,
         );
@@ -365,6 +490,25 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
   );
 
   const change = useCallback((next: StudioDocument) => apply(next), [apply]);
+
+  const applyTemplate = useCallback(
+    (id: StudioTemplateId | null) => {
+      if (blocked.current || discarding.current) return;
+      // From the latest draft, never what was last drawn: a second tap sees the first one.
+      const from = latest.current;
+      if (id === null) {
+        if (!hasNoTemplate(from)) apply(clearTemplate(from));
+        return;
+      }
+      if (from.template === id && from.style === STUDIO_TEMPLATES[id].style)
+        return;
+      const made = withTemplate(from, id);
+      apply(made.doc, TEMPLATE_UNDO_LABEL);
+      setTemplateApplied(id);
+      if (made.dropped) setTemplateNotice(TEMPLATE_UI.dropped(made.dropped));
+    },
+    [apply],
+  );
 
   const startLayout = useCallback(() => {
     if (blocked.current || discarding.current) return;
@@ -427,6 +571,8 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
       stack.current.clear();
       setUndoLabel(null);
       setNotice(null);
+      setTemplateNotice(null);
+      setTemplateApplied(null);
       setRefused(null);
       setStale(false);
       setProRequired(false);
@@ -449,6 +595,8 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
       // unless an edit from before the preview is still waiting.
       markPreviewing(false);
       setNotice(null);
+      setTemplateNotice(null);
+      setTemplateApplied(null);
       latest.current = base.current;
       setDraft(base.current);
       setUndoLabel(stack.current.peek()?.label ?? null);
@@ -462,6 +610,8 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
     setUndoLabel(stack.current.peek()?.label ?? null);
     if (!step) return;
     setNotice(null);
+    setTemplateNotice(null);
+    setTemplateApplied(null);
     undoing.current = {};
     latest.current = step.doc;
     base.current = step.doc;
@@ -473,7 +623,8 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
   }, [markPreviewing, schedule, send]);
 
   const discard = useCallback(async () => {
-    if (discarding.current) return false;
+    // Not while a cover write is on its way: its answer would bring a draft cover back.
+    if (discarding.current || coverWriter.busy()) return false;
     discarding.current = true;
     clearTimeout(timer.current);
     try {
@@ -496,7 +647,7 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
     } finally {
       discarding.current = false;
     }
-  }, [restart, send]);
+  }, [coverWriter, restart, send]);
 
   // Leaving with an edit not yet saved: save it now (another dashboard page, or closing the tab,
   // when the browser also asks first).
@@ -518,6 +669,8 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
   }, [send]);
 
   const publish = useCallback(async (): Promise<PublishOutcome> => {
+    // Not while a cover write is on its way: Publish would race it (the editor's bar is off too).
+    if (coverWriter.busy()) return { failed: 'other' };
     clearTimeout(timer.current);
     const unsaved = () =>
       blocked.current || saved.current !== JSON.stringify(latest.current);
@@ -545,14 +698,26 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
       setStale(true);
     }
     return outcome;
-  }, [adopt, send]);
+  }, [adopt, coverWriter, send]);
 
-  const refreshCoverFraming = useCallback(async () => {
-    const result = await apiFetch<MyStudio>('/v1/me/studio');
-    if (result.ok) setCoverFraming(result.data.coverFraming);
-  }, []);
+  const { refresh: refreshCover, cover } = useMemo(
+    () => ({
+      refresh: coverWriter.refresh,
+      cover: {
+        upload: coverWriter.upload,
+        remove: coverWriter.remove,
+        keepLive: coverWriter.keepLive,
+      },
+    }),
+    [coverWriter],
+  );
 
   const local = useMemo(() => checkDesign(draft, context), [draft, context]);
+  // A template's hints from the blocks (they come back after a reload), then this session's.
+  const hints = useMemo(
+    () => ({ ...derivedStarterHints(draft), ...starterHints }),
+    [draft, starterHints],
+  );
   return {
     draft,
     rev: shownRev,
@@ -569,7 +734,11 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
     plan,
     photoAccent,
     coverFraming,
-    refreshCoverFraming,
+    draftCover,
+    liveCoverChangedAt,
+    refreshCover,
+    cover,
+    coverBusy,
     check: withRefusal(draft, checkShown(draft, local, server), refused),
     images,
     upload,
@@ -577,7 +746,10 @@ export function useStudioDraft(initial: MyStudio): StudioDraft {
     update,
     fix,
     startLayout,
-    starterHints,
+    starterHints: hints,
+    applyTemplate,
+    templateApplied,
+    templateNotice,
     retry: () => void send(),
     reload,
     undo,

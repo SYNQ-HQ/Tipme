@@ -84,6 +84,7 @@ test('with no route it is logged and reported unrouted, not sent', async () => {
     ),
     'unrouted',
   );
+  assert.equal(entries.length, 1);
   assert.equal(entries[0].event, 'withdrawals.switch_alert_unrouted');
 });
 

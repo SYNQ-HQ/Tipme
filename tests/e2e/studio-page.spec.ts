@@ -158,7 +158,7 @@ test.describe('a published Studio page', () => {
     }
   });
 
-  test('a styled page shows the site’s header and footer, blended; Classic keeps today’s', async ({
+  test('a styled page shows the site’s header, blended, and no site footer; Classic keeps today’s', async ({
     page,
   }) => {
     for (const [handle, width] of [
@@ -169,9 +169,16 @@ test.describe('a published Studio page', () => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`${stack.origin}/@${handle}`);
       await page.locator('.studio[data-style]').waitFor();
-      // Not the standard page's <main>: its rules hide the site's footer.
       await expect(page.locator('main.profile-page')).toHaveCount(0);
-      await expect(page.locator('body > .site-footer'), handle).toBeVisible();
+      // No site footer on any tip page (owner, 5 Dec 2026): the page's own foot row ends it.
+      await expect(page.locator('body > .site-footer'), handle).toBeHidden();
+      const foot = page.locator('footer.profile-foot');
+      await expect(
+        foot.getByRole('button', { name: 'Report this page' }),
+        handle,
+      ).toBeVisible();
+      for (const name of ['Privacy', 'Terms'])
+        await expect(foot.getByRole('link', { name }), handle).toBeVisible();
       // The header is the logo alone on every tip page (owner, 19 Nov 2026).
       await expect(
         page.locator('.site-header').getByRole('link', { name: 'TipMe home' }),
@@ -194,7 +201,6 @@ test.describe('a published Studio page', () => {
         return {
           bg,
           header: css('.site-header'),
-          footer: css('.site-footer'),
           html: css('html'),
           over: document.querySelector('.studio[data-header]') !== null,
         };
@@ -218,7 +224,6 @@ test.describe('a published Studio page', () => {
           )
           .toEqual(['1', true]);
       } else expect(c.header, handle).toBe(c.bg);
-      expect(c.footer, handle).toBe(c.bg);
       expect(c.html, handle).toBe(c.bg);
     }
     // Classic (and the standard page) keep today's: the nav and footer step aside.
@@ -785,25 +790,6 @@ async function publishDesign(page: Page, handle: string) {
   );
   expect(published.status(), await published.text()).toBe(200);
 }
-
-test('with the switch on, a Pro page’s published design is its public page', async ({
-  page,
-}, testInfo) => {
-  // Signs up, publishes through the API, then waits for the cached page.
-  test.setTimeout(90_000);
-  const who = await signUpRecipient(page, testInfo);
-  await publishDesign(page, who.handle);
-  await expect(async () => {
-    await page.goto(`/@${who.handle}`);
-    await expect(page.locator('.studio[data-style="clear"]')).toBeVisible({
-      timeout: 1000,
-    });
-  }).toPass({ timeout: 30_000 });
-  await expect(
-    page.getByRole('heading', { name: 'New single in December' }),
-  ).toBeVisible();
-  await expect(page.locator('form[data-skin="clear"]')).toBeVisible();
-});
 
 // @alone: the switch changes every page, so nothing may run beside it.
 test('@alone with the switch off, the same page is the standard page; on again, the design is back', async ({

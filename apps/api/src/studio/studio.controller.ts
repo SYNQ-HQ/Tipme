@@ -15,6 +15,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  coverFramesFromQuery,
+  studioCoverFileName,
   studioDraftSchema,
   studioFocusSchema,
   studioImageFileName,
@@ -28,11 +30,15 @@ import {
 import {
   addStudioImage,
   discardStudioDraft,
+  forgetStudioDraftCover,
   getMyStudio,
+  markStudioCoverRemoval,
+  myStudioDraftCoverFile,
   myStudioImageFile,
   publishStudio,
   recordStudioVideoChecks,
   saveStudioDraft,
+  setStudioDraftCover,
   setStudioFocus,
   studioImageFile,
   studioImageMaster,
@@ -62,8 +68,16 @@ import {
   sendPrivateImage,
   withSlot,
 } from '../profiles/image-upload.js';
+import {
+  COVER_FRAMING,
+  COVER_RENDITIONS,
+  cutCover,
+  type CoverCutSteps,
+} from '../profiles/cover-renditions.js';
 import { PHOTO_STORE } from '../profiles/photo-store.provider.js';
 import { ProfileRevalidator } from '../profiles/revalidate.js';
+import type { Logger } from '@tipme/observability';
+import { LOGGER } from '../tokens.js';
 import { StudioPhotoAccent } from './photo-accent.js';
 import { masterOf, renditionsOf } from './studio-crops.js';
 import { StudioEnabledGuard } from './studio-switch.js';
@@ -86,6 +100,12 @@ const fileOf = (imageId: string, version: string, file: string) => {
     throw new CodedHttpException(404, 'NOT_FOUND');
   return { imageId, version: v, file };
 };
+/** A draft cover file's address (`<version>/<file>`, `STUDIO_COVER_FILES`), or 404. */
+const coverFileOf = (version: string, file: string) => {
+  if (!/^\d{1,9}$/.test(version) || !studioCoverFileName(file))
+    throw new CodedHttpException(404, 'NOT_FOUND');
+  return { version: Number(version), file };
+};
 
 @Controller('v1')
 @UseGuards(StudioEnabledGuard)
@@ -103,6 +123,15 @@ export class StudioController {
     @Optional()
     @Inject(LIVE_PUBLISHER)
     private readonly publishLive: PublishLive = async () => undefined,
+    @Optional()
+    @Inject(COVER_RENDITIONS)
+    private readonly renditionsOf: CoverCutSteps['renditionsOf'] = undefined,
+    @Optional()
+    @Inject(COVER_FRAMING)
+    private readonly framingOf: CoverCutSteps['framingOf'] = undefined,
+    @Optional()
+    @Inject(LOGGER)
+    private readonly logger: Pick<Logger, 'warn'> | null = null,
   ) {}
 
   private get store() {
@@ -268,6 +297,109 @@ export class StudioController {
       });
     }
     return { data: studio };
+  }
+
+  // The cover chosen here (spec 2026-12-07-studio-cover-upload §4.2): a draft until Publish, which
+  // already revalidates and announces the page. These writes change nothing public, so they do
+  // neither; the draft's files are served to their owner only, uncached.
+
+  /**
+   * Settings' cover upload (`PUT me/cover`), as a draft: the same body, `?frames=1&wide=…&tall=…`
+   * query, limits, cut (`cutCover`) and allowance. `meta.framed` says whether the frames were used.
+   */
+  @Put('me/studio/cover')
+  @UseGuards(SessionGuard, CsrfGuard)
+  @RateLimit('avatars')
+  async uploadCover(
+    @CurrentUser() auth: AuthContext,
+    @Req() request: Request,
+  ): Promise<ApiDataResponse<MyStudio> & { meta: { framed: boolean } }> {
+    const query = coverFramesFromQuery(
+      (request.query ?? {}) as Record<string, unknown>,
+    );
+    if (!query.ok) throw new CodedHttpException(400, 'VALIDATION_FAILED');
+    const upload = await readUpload(request);
+    const { webp, renditions, framed, sizedFailed } = await withSlot(() =>
+      cutCover(upload, query.frames, {
+        renditionsOf: this.renditionsOf,
+        framingOf: this.framingOf,
+      }),
+    );
+    const { studio, profileId } = await setStudioDraftCover(
+      this.database.db,
+      auth.userId,
+      { band: webp, renditions, phoneFramed: framed },
+      this.store,
+    );
+    // As Settings logs it (cover.controller.ts): the page id only, no handle, name or error text.
+    if (query.frames && !framed)
+      this.logger?.warn({
+        event: 'cover.framing_failed',
+        profileId,
+        source: 'studio',
+      });
+    else if (sizedFailed)
+      this.logger?.warn({
+        event: 'cover.renditions_failed',
+        profileId,
+        source: 'studio',
+      });
+    return { data: studio, meta: { framed } };
+  }
+
+  /**
+   * Publish removes the cover photo. With no live photo there is nothing to remove, and the draft
+   * cover is simply forgotten. Same allowance as discard: it locks the page and may remove files.
+   */
+  @Post('me/studio/cover/remove')
+  @HttpCode(200)
+  @UseGuards(SessionGuard, CsrfGuard)
+  @RateLimit('studio_drafts')
+  async removeCover(
+    @CurrentUser() auth: AuthContext,
+  ): Promise<ApiDataResponse<MyStudio>> {
+    return {
+      data: await markStudioCoverRemoval(
+        this.database.db,
+        auth.userId,
+        this.store,
+      ),
+    };
+  }
+
+  /** "Keep my live cover": forgets the draft cover; Publish leaves the live one as it is. */
+  @Delete('me/studio/cover')
+  @UseGuards(SessionGuard, CsrfGuard)
+  @RateLimit('studio_drafts')
+  async forgetCover(
+    @CurrentUser() auth: AuthContext,
+  ): Promise<ApiDataResponse<MyStudio>> {
+    return {
+      data: await forgetStudioDraftCover(
+        this.database.db,
+        auth.userId,
+        this.store,
+      ),
+    };
+  }
+
+  /** The owner's draft cover, for the editor: only the current version, never cached. */
+  @Get('me/studio-cover/:version/:file')
+  @UseGuards(SessionGuard)
+  @Header('X-Content-Type-Options', 'nosniff')
+  async ownCover(
+    @CurrentUser() auth: AuthContext,
+    @Param('version') version: string,
+    @Param('file') file: string,
+    @Res() response: Response,
+  ): Promise<void> {
+    const found = await myStudioDraftCoverFile(
+      this.database.db,
+      auth.userId,
+      coverFileOf(version, file),
+      this.store,
+    );
+    sendPrivateImage(response, found?.bytes ?? null);
   }
 
   /** The owner's crops, for the editor, whatever is published: never cached. */

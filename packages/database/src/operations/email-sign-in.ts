@@ -22,6 +22,7 @@ import {
   staff,
   users,
 } from '../schema.js';
+import { cancelResetsOnEmailChange } from './account-reset.js';
 import { recordAudit } from './audit.js';
 import {
   emailChangedAtFor,
@@ -32,6 +33,7 @@ import {
 import { guarded } from './errors.js';
 import { newId } from './ids.js';
 import { enqueueMail, type MailSealing } from './mail-queue.js';
+import { attachReferral, type ReferralAtCreation } from './referrals.js';
 import {
   dropOpsAccess,
   isActiveStaff,
@@ -260,6 +262,8 @@ export function verifyEmailSignInCode(
     deviceHash: string | null;
     deviceLabel?: string;
     webOrigin: string;
+    /** What the visitor arrived with; fixed for the new account in this same transaction. */
+    referral?: ReferralAtCreation;
     now?: Date;
   },
 ): Promise<EmailVerifyResult> {
@@ -335,6 +339,8 @@ export function verifyEmailSignInCode(
         dedupeKey: `welcome.${id}`,
         now,
       });
+      if (input.referral)
+        await attachReferral(tx, { userId: id, referral: input.referral, now });
       return { status: 'ok', userId: id, created: true };
     }),
   );
@@ -436,6 +442,13 @@ export function changeEmail(
             : {}),
         })
         .where(eq(users.id, input.userId));
+      // A real change of address ends the open reset: its link went to the old one (spec §5.8).
+      await cancelResetsOnEmailChange(tx, {
+        userId: input.userId,
+        from: me?.email ?? null,
+        to: email,
+        now,
+      });
       if (me?.email && me.verifiedAt && me.email !== email)
         await enqueueMail(tx, sealing, {
           type: 'email_changed_notice',
@@ -556,6 +569,12 @@ export function setAccountEmail(
           emailChangedAt: emailChangedAtFor(email, now),
         })
         .where(eq(users.id, page.userId));
+      await cancelResetsOnEmailChange(tx, {
+        userId: page.userId,
+        from: before?.email ?? null,
+        to: email,
+        now,
+      });
       if (isStaff) await voidEnrolments(tx, page.userId, now);
       const tell =
         input.sealing && before?.email && before.verifiedAt

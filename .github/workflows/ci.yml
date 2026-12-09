@@ -16,7 +16,10 @@ jobs:
   # Whether the slow suites need to run: a pull request that changes only documentation skips
   # integration, load and e2e. Pushes to dev/main and the staging deploy's own run test everything,
   # unless a pull request run already passed every job on exactly this file tree (`reused`): then
-  # every job is skipped, and the run still concludes success, which starts the staging deploy.
+  # every test job is skipped (security still runs on a push), and the run concludes success when
+  # it passes, which starts the staging deploy. `e2e_shards` is the e2e matrix: the Page Studio
+  # random pages (`studio`) join it only for Studio changes, main, release PRs and other runs
+  # (scripts/ci-studio.mjs); they also run nightly on dev (studio-nightly.yml).
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -27,9 +30,9 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
       reused: ${{ steps.reuse.outputs.reused }}
+      e2e_shards: ${{ steps.studio.outputs.e2e_shards }}
     steps:
       - uses: actions/checkout@v5
-        if: github.event_name == 'push'
         with:
           persist-credentials: false
       - id: reuse
@@ -50,6 +53,13 @@ jobs:
           else
             echo code=false >> "$GITHUB_OUTPUT"
           fi
+      - id: studio
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: node scripts/ci-studio.mjs decide
 
   static:
     needs: changes
@@ -126,9 +136,15 @@ jobs:
       - name: OpenAPI document is current
         run: pnpm api:openapi --check
 
+  # The dependency audit and the secret scan. A pull request is scanned for secrets in its own
+  # commits only: scanning every branch failed pull requests for another branch's finding. Every
+  # other run (pushes to dev and main, the staging deploy's own run) scans every branch's whole
+  # history, as all runs did before, and so does the weekly secret-scan.yml. On a push this job
+  # runs even when the pull request's run is reused, so each commit on dev and main is audited
+  # and scanned.
   security:
     needs: changes
-    if: needs.changes.outputs.reused != 'true'
+    if: github.event_name == 'push' || needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -145,27 +161,42 @@ jobs:
           package-manager-cache: false
       - name: Dependencies with known high or critical vulnerabilities (production only)
         run: pnpm audit --prod --audit-level=high
-      - name: Secrets in the repository history (gitleaks, pinned by digest)
-        # --redact: a finding names the rule, file and commit, never the value.
+      # --redact --verbose: a finding names the rule, file and commit, never the value.
+      - name: Secrets in this pull request's own commits (gitleaks, pinned by digest)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: >-
           docker run --rm -v "$PWD:/repo:ro"
           -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*'
           zricethezav/gitleaks:v8.24.3@sha256:e1b35e12a8c6fa8901f060459cfb6b2fc4c484d3afbe3b029733a3bbfab07055
-          git /repo --config /repo/.gitleaks.toml --redact --no-banner --log-opts=--all
+          git /repo --config /repo/.gitleaks.toml --redact --verbose --no-banner
+          --log-opts="$BASE_SHA..$HEAD_SHA"
+      - name: Secrets in every branch's whole history (gitleaks, pinned by digest)
+        if: github.event_name != 'pull_request'
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro"
+          -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*'
+          zricethezav/gitleaks:v8.24.3@sha256:e1b35e12a8c6fa8901f060459cfb6b2fc4c484d3afbe3b029733a3bbfab07055
+          git /repo --config /repo/.gitleaks.toml --redact --verbose --no-banner --log-opts=--all
 
   # Test files run in parallel, each in its own copy of a migrated template database
-  # (scripts/test-integration.mjs), split across three machines.
+  # (scripts/test-integration.mjs), split across four machines.
   integration:
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
     # 15: with TipMe Giving's suites a shard's tests take about 9 minutes, past the old 10 with setup.
+    # Four shards since 3 Dec 2026, when the repo was private and ran on 2-core runners; the public
+    # repo runs on 4-core runners again. Files are dealt to the shards by recorded time
+    # (scripts/timings/integration.json, docs/runbooks/ci-shard-timings.md), not by position:
+    # the slowest count-split shard ran about 561 s of tests (median, Dec 2026).
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        # them, and record-tested-tree needs it to pass like the rest.
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     env:
       NEXT_TELEMETRY_DISABLED: '1'
       TURBO_TELEMETRY_DISABLED: '1'
@@ -188,8 +219,18 @@ jobs:
           restore-keys: turbo-${{ github.job }}-
       - run: pnpm test:integration
         env:
-          TEST_SHARD: ${{ matrix.shard }}/3
+          TEST_SHARD: ${{ matrix.shard }}/4
           TEST_CONCURRENCY: '3'
+      # What this shard ran and how long each file took, for scripts/ci-timings.mjs. File names
+      # and durations only; anyone signed in to GitHub can download a public repo's artifacts.
+      - name: Upload the integration ledger
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-ledger-${{ matrix.shard }}
+          path: integration-ledger/
+          if-no-files-found: ignore
+          retention-days: 14
 
   load:
     needs: changes
@@ -225,15 +266,23 @@ jobs:
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
     # 20: TipMe Giving's specs (~120 tests) moved the shard boundaries; the shard holding the serial
-    # ops-staff file (19 tests) ran 211 tests and was cut off at 15 minutes with 186 done.
+    # ops-staff file (19 tests) ran 211 tests and was cut off at 15 minutes with 186 done. If the
+    # repo goes private again (2-core runners, 1 Playwright worker) a shard takes about 16 minutes.
+    # Ten numbered shards dealt by recorded time (Dec 2026), not twelve dealt by count: twelve
+    # count-split shards ran 4 to 6 minutes apart. scripts/ci-shard-reporter.mjs packs whole spec
+    # files by scripts/timings/e2e.json, and scripts/run-e2e.mjs checks each shard ran exactly its
+    # plan. Ten, alone, studio and the eight other first-wave jobs are the account's 20 concurrent
+    # jobs at most. docs/runbooks/ci-shard-timings.md.
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        # `alone` is the @alone tests: its own job and database, so a failure in a shard can't skip
-        # them, and record-tested-tree needs it to pass like the rest. `studio` is the Page Studio
-        # render property (@studio-lab, about 4 minutes), kept out of the six numbered shards.
-        shard: [1, 2, 3, 4, 5, 6, alone, studio]
+        # 1 to 10, `alone` and, when needed, `studio` (scripts/ci-studio.mjs). `alone` is the @alone
+        # tests: its own job and database, so a failure in a shard can't skip them, and
+        # record-tested-tree needs it to pass like the rest. `studio` is the Page Studio render
+        # property (@studio-lab, about 4 minutes), kept out of the ten numbered shards; as an entry
+        # of this job, it must pass for needs.e2e.result to be 'success' whenever it runs.
+        shard: ${{ fromJSON(needs.changes.outputs.e2e_shards) }}
     env:
       NEXT_TELEMETRY_DISABLED: '1'
       TURBO_TELEMETRY_DISABLED: '1'
@@ -245,7 +294,7 @@ jobs:
       # stylesheet without newer rules (PR #117, run 41991783296: unstyled bank sheet, header not
       # sticky). Every e2e build compiles the web app from scratch.
       - if: matrix.shard != 'alone' && matrix.shard != 'studio'
-        run: pnpm test:e2e --shard=${{ matrix.shard }}/6 --grep-invert @studio-lab
+        run: pnpm test:e2e --shard=${{ matrix.shard }}/10 --grep-invert @studio-lab
       - if: matrix.shard == 'studio'
         run: pnpm test:e2e tests/e2e/studio-styles-random.spec.ts --grep @studio-lab
       - if: matrix.shard == 'alone'
@@ -261,13 +310,25 @@ jobs:
             test-results/**/studio-snapshot.json
           if-no-files-found: ignore
           retention-days: 3
+      # What this shard planned and ran, with each test's time, for scripts/ci-timings.mjs. Test
+      # titles, file names and durations only; anyone signed in to GitHub can download them.
+      - name: Upload the e2e ledger
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-ledger-${{ matrix.shard }}
+          path: e2e-ledger/
+          if-no-files-found: ignore
+          retention-days: 14
 
   # Burn-in: the e2e spec files a pull request adds or changes, five times each with no retries,
   # so a test that passes only sometimes (timers, shared data, a slow runner) fails here instead
-  # of in a later pull request. All their tests run, @alone ones included (scripts/run-e2e.mjs).
-  # Passes at once when no spec file changed. The files are split over the fewest shards that
-  # keep each under its time limit (scripts/ci-burn-in.mjs: one per 8 files, at most 6), and
-  # `e2e-burn-in` gives the one result: a merge train changing 41 files ran out of time in one job.
+  # of in a later pull request. All their tests run, @alone ones included. Passes at once when no
+  # spec file changed. scripts/ci-burn-in.mjs plans entries by recorded time: numbered entries are
+  # shares of the suite (a heavy file split by test, each test's five repeats kept in one job),
+  # `alone-N` entries shares of the @alone tests, longest first. At most 4 on a normal pull
+  # request, the runners freed early under the 20-job limit; up to 12 for a merge train.
+  # `e2e-burn-in` gives the one result. docs/runbooks/ci-shard-timings.md.
   e2e-burn-in-plan:
     needs: changes
     if: >-
@@ -279,6 +340,8 @@ jobs:
       files: ${{ steps.specs.outputs.files }}
       count: ${{ steps.plan.outputs.count }}
       shards: ${{ steps.plan.outputs.shards }}
+      suite_shards: ${{ steps.plan.outputs.suite_shards }}
+      alone_shards: ${{ steps.plan.outputs.alone_shards }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -293,6 +356,9 @@ jobs:
           # Added, changed or renamed; a deleted file has nothing to run. (A pathspec `*` also
           # matches `/`, so this takes spec files in subfolders too.)
           specs=$(git diff --name-only --diff-filter=AMR "$base" HEAD -- 'tests/e2e/*.spec.ts' | tr '\n' ' ')
+          # A spec whose edit is only comments or whitespace runs as before: it is left out (and
+          # named in the summary). New, renamed and unsure files are burnt in.
+          specs=$(BASE="$base" SPECS="$specs" node scripts/ci-burn-in.mjs changed | tr '\n' ' ')
           echo "files=$specs" >> "$GITHUB_OUTPUT"
           if [ -z "${specs// }" ]; then
             echo "No e2e spec file added or changed: nothing to burn in." >> "$GITHUB_STEP_SUMMARY"
@@ -328,12 +394,17 @@ jobs:
       - env:
           SPECS: ${{ needs.e2e-burn-in-plan.outputs.files }}
           SHARD: ${{ matrix.shard }}
-          COUNT: ${{ needs.e2e-burn-in-plan.outputs.count }}
+          SUITE_SHARDS: ${{ needs.e2e-burn-in-plan.outputs.suite_shards }}
+          ALONE_SHARDS: ${{ needs.e2e-burn-in-plan.outputs.alone_shards }}
         run: |
-          # One argument per file: this shard's share of the changed files.
-          mapfile -t files < <(node scripts/ci-burn-in.mjs files "$SHARD" "$COUNT")
-          echo "Shard $SHARD of $COUNT: ${files[*]}" >> "$GITHUB_STEP_SUMMARY"
-          pnpm test:e2e "${files[@]}" --repeat-each=5 --retries=0
+          # One argument per file, every changed spec (checked by the script); the projects choose
+          # the tests, and the shard reporter this entry's share of them.
+          mapfile -t files < <(node scripts/ci-burn-in.mjs files)
+          echo "Entry $SHARD: ${files[*]}" >> "$GITHUB_STEP_SUMMARY"
+          case "$SHARD" in
+            alone-*) pnpm test:e2e --alone "${files[@]}" --repeat-each=5 --retries=0 --shard="${SHARD#alone-}/$ALONE_SHARDS" ;;
+            *)       pnpm test:e2e "${files[@]}" --repeat-each=5 --retries=0 --shard="$SHARD/$SUITE_SHARDS" ;;
+          esac
       - name: Upload Playwright PNG diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
@@ -345,6 +416,16 @@ jobs:
             test-results/**/studio-snapshot.json
           if-no-files-found: ignore
           retention-days: 3
+      # What this entry planned and ran (each test's five repeats). Titles, file names and
+      # durations only; anyone signed in to GitHub can download them.
+      - name: Upload the burn-in ledger
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-burn-in-ledger-${{ matrix.shard }}
+          path: e2e-ledger/
+          if-no-files-found: ignore
+          retention-days: 14
 
   # The burn-in's one result, which record-tested-tree and the merge-train runbook rely on: it
   # passes when the plan passed and every shard passed (or none was needed: no spec changed).
@@ -369,10 +450,22 @@ jobs:
   # A pull request run that passed every job, slow suites included, records the file tree it
   # tested on the PR's head commit, so the merge into dev or main can reuse this run.
   # Documentation-only runs (slow suites skipped) record nothing.
+  # Each needed job is checked for success by name. Without a status function GitHub's implied
+  # success() also counted the burn-in shards, which are skipped when no spec file changed, so
+  # this job was skipped on most green runs and their merges re-ran everything (8 of 14 full dev
+  # pushes in six days, Dec 2026). e2e-burn-in passes when no shard was needed; a needed job that
+  # failed, was cancelled or was skipped is never 'success', so nothing is recorded
+  # (scripts/ci-reuse.test.mjs evaluates this condition over every outcome).
   record-tested-tree:
     needs:
       [changes, static, unit, security, integration, load, e2e, e2e-burn-in]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.code == 'true'
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' &&
+      needs.changes.outputs.code == 'true' &&
+      needs.changes.result == 'success' && needs.static.result == 'success' &&
+      needs.unit.result == 'success' && needs.security.result == 'success' &&
+      needs.integration.result == 'success' && needs.load.result == 'success' &&
+      needs.e2e.result == 'success' && needs.e2e-burn-in.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

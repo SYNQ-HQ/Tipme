@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { afterEach, test } from 'node:test';
 import {
   STUDIO_COVER_TYPES,
   STUDIO_STYLE_IDS,
@@ -12,9 +12,12 @@ import {
   coverNeedsFraming,
 } from '../src/app/dashboard/studio/style-tab-model.ts';
 import { offersPhoneFrame } from '../src/app/dashboard/studio/studio-editor-model.ts';
+import { sendCover } from '../src/lib/cover-upload.ts';
 
 // Phone cover framing (addendum 28 Nov 2026, A3, A6): what the picker sends for its two frames,
-// and when the Style tab asks for a phone framing.
+// and when the Style tab asks for a phone framing. Since Page Studio uploads its own cover (spec
+// 2026-12-07-studio-cover-upload §4.4), the nudge opens the Style tab's picker on its "On phones"
+// frame, and Settings and Studio send a framed cover through the one `sendCover`.
 
 const WIDE = 2240 / 600;
 const PHONE = 4 / 5;
@@ -75,3 +78,58 @@ test('Settings offers the phone frame only when Page Studio is open to the perso
   assert.equal(offersPhoneFrame({ status: 200 }), false);
   assert.equal(offersPhoneFrame({ status: 200, access: 'edit' }), true);
 });
+
+const realFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+
+// The upload both pickers share: the whole picture with the frames to the caller's route, then,
+// when the answer isn't framed (an API from before framing), the band the person framed.
+for (const path of ['/v1/me/cover', '/v1/me/studio/cover'])
+  test(`a framed cover to ${path}: the whole picture with its frames, then the band if not framed`, async () => {
+    for (const [meta, sends] of [
+      [{ framed: true }, 1],
+      [{ framed: false }, 2],
+      [undefined, 2],
+    ]) {
+      const calls = [];
+      globalThis.fetch = async (url, init) => {
+        const at = new URL(url);
+        calls.push([init.method, at.pathname + at.search, init.body.size]);
+        return new Response(
+          JSON.stringify({
+            data: { n: calls.length },
+            ...(meta ? { meta } : {}),
+          }),
+          { status: 200 },
+        );
+      };
+      const band = new Blob([new Uint8Array(1000)], { type: 'image/jpeg' });
+      const original = new Blob([new Uint8Array(4000)], { type: 'image/jpeg' });
+      const sent = await sendCover(path, band, {
+        original,
+        frames: {
+          wide: { x: 0, y: 0.3214, w: 1, h: 0.3571 },
+          tall: { x: 0.2, y: 0, w: 0.6, h: 1 },
+        },
+      });
+      assert.deepEqual(
+        sent,
+        { ok: true, data: { n: sends } },
+        JSON.stringify(meta),
+      );
+      assert.deepEqual(
+        calls,
+        [
+          [
+            'PUT',
+            `${path}?frames=1&wide=0,0.3214,1,0.3571&tall=0.2,0,0.6,1`,
+            4000,
+          ],
+          ...(sends === 2 ? [['PUT', path, 1000]] : []),
+        ],
+        JSON.stringify(meta),
+      );
+    }
+  });

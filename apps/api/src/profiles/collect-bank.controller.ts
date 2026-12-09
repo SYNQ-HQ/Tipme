@@ -180,11 +180,10 @@ export class CollectBankController {
           status.firstWithdrawalCapMinor?.toString() ?? null,
         dailyLimitMinor: status.dailyLimitMinor?.toString() ?? null,
         newAccountDelay: status.newAccountDelay
-          ? {
-              hours: status.newAccountDelay.hours,
-              until: status.newAccountDelay.until.toISOString(),
-            }
+          ? { hours: status.newAccountDelay.hours }
           : null,
+        allowanceMinor: status.allowanceMinor.toString(),
+        allowanceLeftMinor: status.allowanceLeftMinor.toString(),
         bank: await collectBankView(this.database.db, {
           profileId,
           provider: this.provider.name,
@@ -297,7 +296,7 @@ export class CollectBankController {
         unreadStatus: (added) =>
           added.status === 'rejected' ? 'rejected' : 'pending_review',
         log: (entry) => this.logger.warn(entry),
-        save: async (provider, added, status, changeId) => {
+        save: async (provider, added, status, changeId, accountReference) => {
           const isActive = provider === this.provider;
           if (status === 'rejected') {
             // Nothing is saved: not the bank, and not the refused name.
@@ -333,6 +332,8 @@ export class CollectBankController {
             last4: body.accountNumber.slice(-4),
             status,
             changeId,
+            // A reset that archived this account meanwhile refuses the save (spec §4.6).
+            accountReference,
             accountHash,
             nameDigest: digest,
             now,

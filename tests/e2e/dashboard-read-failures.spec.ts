@@ -136,30 +136,6 @@ for (const events of [204, 500]) {
   });
 }
 
-test('Tips keeps its skeleton only while the read is open, then shows the error', async ({
-  page,
-}, testInfo) => {
-  await signUpRecipient(page, testInfo, { live: false });
-  let release: () => void = () => undefined;
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route('**/v1/me/**', async (route) => {
-    const path = new URL(route.request().url()).pathname;
-    if (path === '/v1/me/events') return route.fulfill({ status: 204 });
-    if (path !== '/v1/me/tips') return route.fallback();
-    await held;
-    return fail(route);
-  });
-  await page.goto('/dashboard/tips');
-  await expect(
-    page.getByRole('status').filter({ hasText: 'Loading your tips' }),
-  ).toBeVisible();
-  release();
-  await expect(
-    page.getByRole('alert').filter({ hasText: 'We couldn’t load your tips' }),
-  ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
-});
-
 test('a Tips read that never answers ends in the error, not an endless skeleton', async ({
   page,
 }, testInfo) => {

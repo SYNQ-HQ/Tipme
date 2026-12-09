@@ -43,7 +43,10 @@ function generalCard(): Promise<ArrayBuffer> {
 async function lookup(handle: string): Promise<PersonCardInput | null> {
   try {
     const profile = await getPublicProfile(handle);
-    return profile && !('movedTo' in profile) ? personCardInput(profile) : null;
+    // An old handle, or a reset page not set up yet, has no card of its own.
+    return profile && !('movedTo' in profile) && !('notSetUp' in profile)
+      ? personCardInput(profile)
+      : null;
   } catch {
     // Nothing personal is logged: the page itself reports a failed lookup.
     return null;

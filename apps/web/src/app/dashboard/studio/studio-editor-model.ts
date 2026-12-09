@@ -7,12 +7,15 @@ import {
   STUDIO_FIX_LINKS,
   STUDIO_FIX_NEEDS_INPUT,
   STUDIO_STYLES,
+  STUDIO_TEMPLATES,
   STUDIO_WEIGHT,
   defaultStudioDocument,
   studioKeepHeld,
   studioShown,
+  withoutTemplateFields,
   type StudioCheckResult,
   type StudioDocument,
+  type StudioDraftCover,
   type StudioFix,
   type StudioIssue,
   type StudioRuleId,
@@ -170,14 +173,17 @@ export function publishFailureWords(
 }
 
 /**
- * Whether "Discard changes" has anything to throw away (§12.3): the draft differs from the
- * published page, or, before any publish, from Classic with no blocks (what a discard leaves).
- * `published` as `saveWords` takes it.
+ * Whether "Discard changes" has anything to throw away (§12.3): a cover photo chosen in Studio
+ * (spec 2026-12-07-studio-cover-upload §4.3), or the draft differs from the published page, or,
+ * before any publish, from Classic with no blocks (what a discard leaves). `published` as
+ * `saveWords` takes it.
  */
 export function hasChangesToDiscard(
   draft: StudioDocument,
   published: boolean | 'same',
+  draftCover: StudioDraftCover = null,
 ): boolean {
+  if (draftCover) return true;
   if (published === 'same') return false;
   if (published) return true;
   return JSON.stringify(draft) !== JSON.stringify(defaultStudioDocument());
@@ -247,6 +253,30 @@ export function studioEntry(answer: {
   return answer.status === 200 && answer.access === 'edit' ? 'edit' : null;
 }
 
+/** The Settings cover card's note while Page Studio holds a cover photo not yet published. */
+export const STUDIO_COVER_WAITING =
+  'You have a new cover waiting in Page Studio. It goes live when you publish there.';
+
+/** The Settings cover card's note while Page Studio holds a removal of the cover photo not yet published. */
+export const STUDIO_COVER_REMOVAL_WAITING =
+  'Your cover photo will be removed when you publish in Page Studio.';
+
+/** What Page Studio holds for the cover, as Settings reads it: a new photo, a removal, or nothing. */
+export type StudioCoverNote = 'new' | 'removal' | null;
+
+/** The Settings cover card's note for what `GET /v1/me/studio` reported, or null for none. */
+export function studioCoverWaiting(
+  answer: {
+    status: number;
+    access?: 'edit';
+    coverNote?: StudioCoverNote;
+  } | null,
+): string | null {
+  if (answer?.coverNote === 'new') return STUDIO_COVER_WAITING;
+  if (answer?.coverNote === 'removal') return STUDIO_COVER_REMOVAL_WAITING;
+  return null;
+}
+
 /**
  * Whether Settings' cover step offers the "On phones" frame (final review I1, ruling 30 Nov 2026):
  * only where the same answer opens the editor. Off, failed or not yet answered, the cover step is
@@ -258,34 +288,71 @@ export function offersPhoneFrame(
   return answer !== null && studioEntry(answer) === 'edit';
 }
 
+/** Whether two documents hold the same template fields (absent and null alike). */
+const sameTemplateFields = (a: StudioDocument, b: StudioDocument) =>
+  (a.template ?? null) === (b.template ?? null) &&
+  (a.tipLabel ?? null) === (b.tipLabel ?? null) &&
+  JSON.stringify(a.linkLabels ?? []) === JSON.stringify(b.linkLabels ?? []);
+
+/** Whether the document shows its template: it is in that template's style (templates §7.4). */
+const showsTemplate = (doc: StudioDocument) =>
+  doc.template != null && STUDIO_TEMPLATES[doc.template]?.style === doc.style;
+
 /**
  * Whether this draft is a Free preview of a Pro style (§12.4): on Free, a Pro style that neither
- * the stored draft nor the published version holds. The server would refuse to save it (§11), so
- * the editor keeps it in memory and sends nothing. "Held" is the server's own definition
- * (contracts `studioKeepHeld`), so a lapsed draft that holds Stage saves its edits as usual.
+ * the stored draft nor the published version holds, or (templates ruling P-3) template fields no
+ * held version holds on a page that shows them (a lapsed Creator page trying another template).
+ * The server would refuse to save it (§11), so the editor keeps it in memory and sends nothing.
+ * "Held" is the server's own definition (contracts `studioKeepHeld`), so a lapsed draft that holds
+ * Stage saves its edits as usual.
  */
 export function previewsPro(
   doc: StudioDocument,
   held: { draft: StudioDocument | null; published: StudioDocument | null },
   plan: 'free' | 'pro',
 ): boolean {
-  return studioKeepHeld(doc, held, plan).style !== doc.style;
+  const kept = studioKeepHeld(doc, held, plan);
+  if (kept.style !== doc.style) return true;
+  return showsTemplate(doc) && !sameTemplateFields(kept, doc);
+}
+
+/**
+ * What a Free save keeps of the template fields (ruling P-3): when the preview ends on a page that
+ * doesn't show them (a free style after previewing Musician), the fields no held version holds go
+ * back to what is held, with no notice, so the save is one the server accepts. Everything else is
+ * left as it is (the server's refusal and its repair stay the usual path). The same object when
+ * nothing goes back.
+ */
+export function withHeldTemplate(
+  doc: StudioDocument,
+  held: { draft: StudioDocument | null; published: StudioDocument | null },
+  plan: 'free' | 'pro',
+): StudioDocument {
+  if (plan === 'pro') return doc;
+  const kept = studioKeepHeld(doc, held, plan);
+  if (sameTemplateFields(kept, doc)) return doc;
+  const out = withoutTemplateFields(doc);
+  if ('template' in kept) out.template = kept.template;
+  if ('tipLabel' in kept) out.tipLabel = kept.tipLabel;
+  if ('linkLabels' in kept) out.linkLabels = kept.linkLabels;
+  return out;
 }
 
 /**
  * The editor's banner when Pro has ended (§12.5), or null: on Free, when the published version uses
  * anything Pro. It names what visitors see (contracts `studioShown`): Classic in place of a Pro
- * style, or the free style without its Pro extras. Grace counts as Pro, so no banner then.
+ * style, or the free style without its Pro extras. Grace counts as Pro, so no banner then. Template
+ * fields alone don't count: a free style never shows them.
  */
 export function lapseBanner(
   plan: 'free' | 'pro',
   published: StudioDocument | null,
 ): string | null {
   if (plan === 'pro' || !published) return null;
-  if (
-    studioKeepHeld(published, { draft: null, published: null }, 'free') ===
-    published
-  )
+  // Template fields stay stored off their template's style and show only on it (a Pro style), so
+  // on their own they are no Pro extra (pre-flight ruling P-2).
+  const look = withoutTemplateFields(published);
+  if (studioKeepHeld(look, { draft: null, published: null }, 'free') === look)
     return null;
   // A Pro style at every default shows the standard page, which is Classic.
   const shown = studioShown(published, 'free')?.style ?? 'classic';
@@ -294,4 +361,36 @@ export function lapseBanner(
       ? `${STUDIO_STYLES[shown].name} without Pro extras`
       : STUDIO_STYLES[shown].name;
   return `Your Pro has ended. Your page shows ${what} until Pro is back. Your design is kept.`;
+}
+
+/**
+ * What a Studio answer holds for the cover, waiting for Publish: a draft 'replace' is a new photo,
+ * a draft 'remove' a removal. `draftCover` absent from an older API: nothing.
+ */
+export const studioCoverNote = (studio: {
+  draftCover?: { action?: string } | null;
+}): StudioCoverNote =>
+  studio.draftCover?.action === 'replace'
+    ? 'new'
+    : studio.draftCover?.action === 'remove'
+      ? 'removal'
+      : null;
+
+/**
+ * The bar's Publish and Discard (final review I2). While a cover write is on its way both are
+ * off (aria-disabled, focus kept) and a press does nothing: publishing or discarding then would
+ * race the write. Otherwise as before: issues leave Publish focusable and opening their list, and
+ * read-only it never opens (the banner says why).
+ */
+export function barHolds(state: {
+  issues: number;
+  readOnly: boolean;
+  canDiscard: boolean;
+  coverBusy: boolean;
+}): { publishOff: boolean; publishOpens: boolean; discardOff: boolean } {
+  return {
+    publishOff: state.issues > 0 || state.readOnly || state.coverBusy,
+    publishOpens: !state.readOnly && !state.coverBusy,
+    discardOff: !state.canDiscard || state.coverBusy,
+  };
 }

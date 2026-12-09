@@ -4,7 +4,7 @@ import type { OpsAuditEntry } from '@tipme/contracts';
 import { Button, EmptyWell, Skeleton } from '@tipme/ui';
 import { ReadFailureNotice } from '@/components/ops/read-failure-notice';
 import { readFailure, type ReadFailure } from '@/lib/ops-answers';
-import { auditWords } from '@/lib/ops-audit-words';
+import { auditActionWords, auditWords } from '@/lib/ops-audit-words';
 import { when } from '@/lib/ops-client';
 import { opsFetch } from '@/lib/ops-staff-api';
 
@@ -86,8 +86,8 @@ export default function AuditPage() {
                       ? `Staff …${row.staffUserId.slice(-6)}`
                       : 'System'}
                   </td>
-                  <td data-label="Action" className="ops-mono">
-                    {row.action}
+                  <td data-label="Action">
+                    <AuditAction row={row} />
                   </td>
                   <td data-label="Subject">
                     {row.subjectType
@@ -109,6 +109,17 @@ export default function AuditPage() {
         </Button>
       )}
     </section>
+  );
+}
+
+/** The action's name, and under it its words where it has some (referral links). */
+function AuditAction({ row }: { row: OpsAuditEntry }) {
+  const words = auditActionWords(row);
+  return (
+    <span>
+      <span className="ops-mono">{row.action}</span>
+      {words && <span className="ops-audit__detail">{words}</span>}
+    </span>
   );
 }
 

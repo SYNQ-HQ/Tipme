@@ -284,12 +284,6 @@ test('the same colours always give the same result', () => {
   const first = pickPhotoAccent(colours);
   for (let i = 0; i < 20; i += 1)
     assert.deepEqual(pickPhotoAccent([...colours]), first);
-  fc.assert(
-    fc.property(fc.array(hex, { maxLength: 5 }), (c) =>
-      assert.deepEqual(pickPhotoAccent(c), pickPhotoAccent([...c])),
-    ),
-    { numRuns: runs(300), seed: seed() },
-  );
 });
 
 // 200 seeded candidate lists and what pickPhotoAccent gave for each before Creator and

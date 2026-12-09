@@ -8,6 +8,8 @@ const PAGE_CARDS = [
   'recoveries.manage',
   // The page card offers "Take back this username".
   'usernames.manage',
+  // The page card offers "Reset page" (account reset).
+  'accounts.reset',
 ];
 
 /** The menu's groups, in the order the OpsShell board draws them; the first has no label. */
@@ -50,6 +52,14 @@ const LINKS: {
     label: 'People',
     group: 'Work',
     needs: ['search.view'],
+  },
+  {
+    // Referral links (spec 2026-12-08 §8): BRMs, any referrer's list, flags and the qualifying
+    // rule. Not tied to the referrals switch: staff set BRMs up before it goes on.
+    href: '/ops/referrals',
+    label: 'Referrals',
+    group: 'Work',
+    needs: ['referrals.view'],
   },
   { href: '/ops/pages', label: 'Pages', group: 'Work', needs: [...PAGE_CARDS] },
   {

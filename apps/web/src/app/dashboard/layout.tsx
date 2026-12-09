@@ -23,7 +23,9 @@ export default function DashboardLayout({
       fallback={
         <main id="main" tabIndex={-1} className="dashboard-page">
           <Container>
-            <Skeleton label="Loading your dashboard" />
+            <div className="dashboard-loading">
+              <Skeleton label="Loading your dashboard" />
+            </div>
           </Container>
         </main>
       }

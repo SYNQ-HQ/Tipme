@@ -36,3 +36,11 @@ test('a login with only a manager invitation goes to Work, where it is answered'
   );
   assert.equal(accountOnlyRoute('/dashboard/work', { manages: false }), null);
 });
+
+test('Referrals belongs to the login, so a login with no page keeps it (spec 2026-12-08 §8)', () => {
+  assert.equal(accountOnlyRoute('/dashboard/referrals'), null);
+  assert.equal(
+    accountOnlyRoute('/dashboard/referrals', { manages: false }),
+    null,
+  );
+});

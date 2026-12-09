@@ -1,5 +1,5 @@
 import { and, eq, gte, isNull, lte, sql } from 'drizzle-orm';
-import type { Database } from '../client.js';
+import type { Database, Tx } from '../client.js';
 import { issues, paymentAccounts, profiles, users } from '../schema.js';
 import { guarded, OperationError } from './errors.js';
 import { mailOwner } from './account-mail.js';
@@ -8,6 +8,7 @@ import { newId } from './ids.js';
 import { recordAudit } from './audit.js';
 import { OPAQUE_PROVIDER_ID } from './provider-ids.js';
 import { personOf } from './owner.js';
+import { isArchivedAccountReference } from './account-reset.js';
 import type { CollectionMode } from './collection-mode.js';
 
 export type PaymentAccountStatus =
@@ -188,6 +189,22 @@ export function beginPaymentAccountCreation(
 }
 
 /**
+ * A reference a reset archived (spec 2026-11-27 §4.3) is never bound to anyone again, its old
+ * owner included.
+ */
+async function refuseArchivedReference(
+  tx: Tx,
+  input: {
+    provider: string;
+    environment: PaymentAccountEnvironment;
+    reference: string;
+  },
+): Promise<void> {
+  if (await isArchivedAccountReference(tx, input))
+    throw new OperationError('INVALID_INPUT');
+}
+
+/**
  * Stores only normalized provider account state. External references are immutable after their
  * first successful write; a conflicting reference cannot silently remap a recipient.
  */
@@ -225,6 +242,11 @@ export function updatePaymentAccountStatus(
 
   return guarded(() =>
     db.transaction(async (tx) => {
+      await refuseArchivedReference(tx, {
+        provider: input.provider,
+        environment: input.environment,
+        reference: input.providerAccountReference,
+      });
       const [account] = await tx
         .select()
         .from(paymentAccounts)
@@ -337,6 +359,11 @@ export function recoverUnknownPaymentAccount(
 
   return guarded(() =>
     db.transaction(async (tx) => {
+      await refuseArchivedReference(tx, {
+        provider: 'bachs',
+        environment: bachsAccountEnvironment(input.environment),
+        reference: input.providerAccountReference,
+      });
       const [recipient] = await tx
         .select({ emailVerifiedAt: users.emailVerifiedAt })
         .from(profiles)

@@ -11,6 +11,8 @@ import {
   ANNOUNCEMENT_KINDS,
   ANNOUNCEMENT_STATUSES,
   OPS_PERMISSIONS,
+  REFERRAL_BASES,
+  REFERRAL_FLAG_KINDS,
   type OpsPermission,
   type OpsIssueKind as IssueKind,
   type OpsIssueSeverity as IssueSeverity,
@@ -255,6 +257,8 @@ export const sessions = pgTable(
     deviceLabel: text('device_label').notNull().default(''),
     // SHA-256 of a long-lived browser cookie, to notice sign-ins from a new device.
     deviceHash: text('device_hash'),
+    // Keyed hash of the device signals, written only while referral device matching is on.
+    deviceFingerprint: text('device_fingerprint'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
@@ -665,6 +669,9 @@ export const profiles = pgTable(
     coverMotion: text('cover_motion'),
     coverPath: text('cover_path'),
     coverVersion: integer('cover_version').notNull().default(0),
+    // When the live cover photo was last set or removed (spec 2026-12-07-studio-cover-upload:
+    // `MyStudio.liveCoverChangedAt`); removal deletes the profile_covers row, so it lives here.
+    coverChangedAt: timestamp('cover_changed_at', { withTimezone: true }),
     // When the page first went live (PR-013): `profile_published` is recorded once, ever.
     firstPublishedAt: timestamp('first_published_at', { withTimezone: true }),
     // Notification preferences (PR-013): what the recipient chose not to be told about.
@@ -857,6 +864,107 @@ export const paymentAccounts = pgTable(
     check(
       'payment_accounts_receive_only_business',
       sql`NOT receive_only OR business_id IS NOT NULL`,
+    ),
+  ],
+);
+
+/**
+ * A staff-started account reset (spec 2026-11-27 §5.2): staff send a link, the person confirms by
+ * email and the page starts over. States are derived as for handover links: open, expired (open
+ * past `expires_at`), confirmed, cancelled. Only the link's sha256 is stored.
+ */
+export const accountResets = pgTable(
+  'account_resets',
+  {
+    id: uuid('id').primaryKey(),
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => profiles.id),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    // The staff member who started it.
+    requestedBy: uuid('requested_by')
+      .notNull()
+      .references(() => users.id),
+    // Staff-only, never emailed.
+    reason: text('reason').notNull(),
+    // The normalised address the link went to.
+    email: text('email').notNull(),
+    tokenSha256: text('token_sha256').notNull().unique(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    // The reset ran.
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    // Null when the person or the system cancelled.
+    cancelledBy: uuid('cancelled_by').references(() => users.id),
+    cancelReason: text('cancel_reason'),
+    // The last confirm refusal code, for staff. A refused confirm doesn't use the link up.
+    lastRefusal: text('last_refusal'),
+    // The one free username change after a reset (§3.3).
+    freeRenameUsedAt: timestamp('free_rename_used_at', { withTimezone: true }),
+    // The page went live again after this reset (ruling R4): until then it "isn't set up yet".
+    liveAgainAt: timestamp('live_again_at', { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex('account_resets_open')
+      .on(table.profileId)
+      .where(sql`confirmed_at IS NULL AND cancelled_at IS NULL`),
+    check(
+      'account_resets_expiry',
+      sql`${table.expiresAt} > ${table.createdAt}`,
+    ),
+    check(
+      'account_resets_outcome',
+      sql`NOT (${table.confirmedAt} IS NOT NULL AND ${table.cancelledAt} IS NOT NULL)`,
+    ),
+    check(
+      'account_resets_cancel_reason',
+      sql`(${table.cancelledAt} IS NULL) = (${table.cancelReason} IS NULL)`,
+    ),
+    check(
+      'account_resets_free_rename',
+      sql`${table.freeRenameUsedAt} IS NULL OR ${table.confirmedAt} IS NOT NULL`,
+    ),
+    check(
+      'account_resets_live_again',
+      sql`${table.liveAgainAt} IS NULL OR ${table.confirmedAt} IS NOT NULL`,
+    ),
+  ],
+);
+
+/**
+ * A never-used payment account a reset moved out of `payment_accounts` (spec §4.3), so the unique
+ * key frees up, the next setup gets fresh partner keys, and the old reference stays on record and
+ * can't be bound to anyone again. `id` is the old `payment_accounts.id`; nothing references it.
+ */
+export const paymentAccountArchive = pgTable(
+  'payment_account_archive',
+  {
+    id: uuid('id').primaryKey(),
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => profiles.id),
+    provider: text('provider').notNull(),
+    environment: providerEnvironment('environment').notNull(),
+    // Null if it never got one.
+    providerAccountReference: text('provider_account_reference'),
+    // As it was when archived.
+    status: paymentAccountStatus('status').notNull(),
+    manualPayoutsAt: timestamp('manual_payouts_at', { withTimezone: true }),
+    // The account's own.
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    archivedAt: timestamp('archived_at', { withTimezone: true }).notNull(),
+    resetId: uuid('reset_id')
+      .notNull()
+      .references(() => accountResets.id),
+  },
+  (table) => [
+    unique('payment_account_archive_provider_environment_reference').on(
+      table.provider,
+      table.environment,
+      table.providerAccountReference,
     ),
   ],
 );
@@ -1362,6 +1470,11 @@ export const tips = pgTable(
       sql`purpose IS NULL OR purpose IN ('thank_you', 'great_service', 'helped_me', 'celebration', 'gift', 'other')`,
     ),
     index('tips_profile_created').on(table.profileId, table.createdAt),
+    // You collect trust limits (spec 2026-12-05 §4.2): a recipient's settled tips by when they
+    // completed, so counting their clean Lagos days reads one row per day (collect-trust.ts).
+    index('tips_profile_completed')
+      .on(table.profileId, table.completedAt)
+      .where(sql`status = 'SUCCEEDED'`),
   ],
 );
 
@@ -1616,7 +1729,7 @@ export const withdrawalHolds = pgTable(
   (table) => [
     check(
       'withdrawal_holds_reason',
-      sql`reason IN ('reversal', 'in_debt', 'unexpected_payout', 'account_takeover')`,
+      sql`reason IN ('reversal', 'in_debt', 'unexpected_payout', 'account_takeover', 'same_bank')`,
     ),
     check(
       'withdrawal_holds_release',
@@ -2144,7 +2257,14 @@ export const auditEvents = pgTable(
     traceId: text('trace_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   },
-  (table) => [uniqueIndex('audit_events_seq').on(table.seq)],
+  (table) => [
+    uniqueIndex('audit_events_seq').on(table.seq),
+    // You collect trust limits (spec 2026-12-05 §4.3): the two staff actions that are a
+    // recipient's bad events, by their subject (collect-trust.ts). Only those rows.
+    index('audit_events_trust')
+      .on(table.subjectId, table.createdAt)
+      .where(sql`action IN ('page.suspended', 'collect_transfer.held')`),
+  ],
 );
 
 // ---- Issues inbox (PR-009) ----
@@ -2193,6 +2313,14 @@ export const issues = pgTable(
       sql`(status = 'open') = (resolved_at IS NULL AND resolved_by IS NULL)`,
     ),
     index('issues_status_opened').on(table.status, table.openedAt),
+    // The same-bank list and its per-page lookup (collect trust): only that kind's rows.
+    index('issues_same_bank_profile')
+      .on(sql`(${table.subject}->>'profileId')`, table.openedAt)
+      .where(sql`kind = 'collect_same_bank'`),
+    // Partner refunds and chargebacks per page (collect trust §4.3): only that kind's rows.
+    index('issues_reversed_profile')
+      .on(sql`(${table.subject}->>'profileId')`, table.openedAt)
+      .where(sql`kind = 'payment_reversed'`),
   ],
 );
 
@@ -2375,6 +2503,62 @@ export const pageStudios = pgTable('page_studios', {
    */
   photoAccent: jsonb('photo_accent'),
 });
+
+/**
+ * A cover chosen in Page Studio and not yet published (spec 2026-12-07-studio-cover-upload §4.1):
+ * one per page. `replace` holds the new band like `profile_covers` does (in Postgres or in R2,
+ * exactly one of the two) and its renditions in `studio_draft_cover_renditions`; Publish makes
+ * those the live cover. `remove` holds nothing: Publish removes the live cover. Never served
+ * publicly. `version` is taken from the page's `cover_version` counter, so a draft's files never
+ * share an address with any other cover of the page, live or draft.
+ */
+export const studioDraftCovers = pgTable(
+  'studio_draft_covers',
+  {
+    profileId: uuid('profile_id')
+      .primaryKey()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    action: text('action').notNull(),
+    version: integer('version'),
+    bytes: bytea('bytes'),
+    objectKey: text('object_key'),
+    phoneFramed: boolean('phone_framed').notNull().default(false),
+    createdAt: createdAt(),
+  },
+  () => [
+    check(
+      'studio_draft_covers_action',
+      sql`(action = 'replace' AND version IS NOT NULL AND (bytes IS NULL) <> (object_key IS NULL)) OR (action = 'remove' AND version IS NULL AND bytes IS NULL AND object_key IS NULL AND NOT phone_framed)`,
+    ),
+  ],
+);
+
+/** A draft cover's renditions: the sizes and shapes of `profile_cover_renditions`, kept the same way. */
+export const studioDraftCoverRenditions = pgTable(
+  'studio_draft_cover_renditions',
+  {
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => studioDraftCovers.profileId, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    shape: text('shape').notNull(),
+    width: integer('width').notNull(),
+    bytes: bytea('bytes'),
+    objectKey: text('object_key'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.profileId, table.shape, table.width] }),
+    check(
+      'studio_draft_cover_renditions_one_place',
+      sql`(bytes IS NULL) <> (object_key IS NULL)`,
+    ),
+    check(
+      'studio_draft_cover_renditions_width',
+      sql`(shape = 'wide' AND width IN (640, 1080, 1600)) OR (shape = 'tall' AND width IN (480, 720, 960))`,
+    ),
+  ],
+);
 
 /**
  * A Page Studio photo: the size of its re-encoded master and the focal point every crop keeps.
@@ -4655,6 +4839,11 @@ export const collectSettings = pgTable(
     newDailyLimitDays: integer('new_daily_limit_days').notNull(),
     reserveWarningMinor: minor('reserve_warning_minor').notNull(),
     reserveCriticalMinor: minor('reserve_critical_minor').notNull(),
+    // The first tips a page receives that arrive with no wait (collect trust); the DEFAULT fills the
+    // rows written before it existed, as the table is append-only.
+    allowanceMinor: minor('allowance_minor')
+      .notNull()
+      .default(sql`5000000`),
     paused: boolean('paused').notNull().default(false),
     effectiveFrom: timestamp('effective_from', {
       withTimezone: true,
@@ -4694,6 +4883,10 @@ export const collectSettings = pgTable(
     check(
       'collect_settings_reserve',
       sql`reserve_critical_minor >= 0 AND reserve_critical_minor < reserve_warning_minor`,
+    ),
+    check(
+      'collect_settings_allowance',
+      sql`allowance_minor BETWEEN 0 AND 50000000`,
     ),
     check('collect_settings_reason', sql`char_length(reason) > 0`),
   ],
@@ -5420,5 +5613,163 @@ export const givingSettings = pgTable(
     ),
     check('giving_settings_reason', sql`char_length(reason) > 0`),
     index('giving_settings_effective_from').on(table.effectiveFrom),
+  ],
+);
+
+/**
+ * Referral links. One code per account at a time (a switched-off code is kept so a code never
+ * repeats); codes match without regard to case. No reward or commission lives here.
+ */
+export const referralCodes = pgTable(
+  'referral_codes',
+  {
+    id: uuid('id').primaryKey(),
+    code: text('code').notNull(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    custom: boolean('custom').notNull().default(false),
+    switchedOffAt: timestamp('switched_off_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex('referral_codes_code_upper').on(sql`upper(${table.code})`),
+    uniqueIndex('referral_codes_live_user')
+      .on(table.userId)
+      .where(sql`switched_off_at IS NULL`),
+  ],
+);
+
+/** Brand ambassador periods (3-month renewable); at most one open period per account. */
+export const referralBrms = pgTable(
+  'referral_brms',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    displayName: text('display_name').notNull(),
+    startsOn: date('starts_on', { mode: 'string' }).notNull(),
+    endsOn: date('ends_on', { mode: 'string' }),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex('referral_brms_open_user')
+      .on(table.userId)
+      .where(sql`ends_on IS NULL`),
+  ],
+);
+
+/** A keyed device hash that saw a referral link, so a later sign-up on that device can be matched. */
+export const referralDeviceMarks = pgTable(
+  'referral_device_marks',
+  {
+    id: uuid('id').primaryKey(),
+    deviceHash: text('device_hash').notNull(),
+    codeId: uuid('code_id')
+      .notNull()
+      .references(() => referralCodes.id),
+    firstSeenAt: timestamp('first_seen_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index('referral_device_marks_device').on(table.deviceHash, table.expiresAt),
+  ],
+);
+
+/** Who joined through whose link, fixed once when the account is created. Stages never go back. */
+export const referralAttributions = pgTable(
+  'referral_attributions',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .unique()
+      .references(() => users.id),
+    codeId: uuid('code_id')
+      .notNull()
+      .references(() => referralCodes.id),
+    referrerUserId: uuid('referrer_user_id')
+      .notNull()
+      .references(() => users.id),
+    basis: text('basis').notNull(),
+    browserHash: text('browser_hash'),
+    deviceHash: text('device_hash'),
+    createdAt: createdAt(),
+    pageLiveAt: timestamp('page_live_at', { withTimezone: true }),
+    qualifiedAt: timestamp('qualified_at', { withTimezone: true }),
+    excludedAt: timestamp('excluded_at', { withTimezone: true }),
+    excludedReason: text('excluded_reason'),
+  },
+  (table) => [
+    check(
+      'referral_attributions_basis',
+      sql`${table.basis} IN (${sqlList(REFERRAL_BASES)})`,
+    ),
+    index('referral_attributions_referrer').on(
+      table.referrerUserId,
+      table.createdAt,
+    ),
+    index('referral_attributions_code').on(table.codeId, table.createdAt),
+  ],
+);
+
+/** Signs staff review; a flag never blocks a referral on its own. `detail` holds no personal data. */
+export const referralFlags = pgTable(
+  'referral_flags',
+  {
+    id: uuid('id').primaryKey(),
+    attributionId: uuid('attribution_id')
+      .notNull()
+      .references(() => referralAttributions.id),
+    kind: text('kind').notNull(),
+    detail: text('detail'),
+    createdAt: createdAt(),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    resolution: text('resolution'),
+    resolvedBy: uuid('resolved_by').references(() => users.id),
+  },
+  (table) => [
+    check(
+      'referral_flags_kind',
+      sql`${table.kind} IN (${sqlList(REFERRAL_FLAG_KINDS)})`,
+    ),
+    check(
+      'referral_flags_resolution',
+      sql`${table.resolution} IS NULL OR ${table.resolution} IN ('cleared', 'excluded')`,
+    ),
+    unique('referral_flags_attribution_kind').on(
+      table.attributionId,
+      table.kind,
+    ),
+  ],
+);
+
+/** The one row of referral settings (staff-settable; defaults 2 tips, ₦2,000, 90 days). */
+export const referralSettings = pgTable(
+  'referral_settings',
+  {
+    id: smallint('id').primaryKey(),
+    minTips: integer('min_tips').notNull().default(2),
+    minTotalMinor: minor('min_total_minor')
+      .notNull()
+      .default(sql`200000`),
+    windowDays: integer('window_days').notNull().default(90),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedBy: uuid('updated_by').references(() => users.id),
+  },
+  (table) => [
+    check('referral_settings_single', sql`${table.id} = 1`),
+    check(
+      'referral_settings_positive',
+      sql`${table.minTips} > 0 AND ${table.minTotalMinor} >= 0 AND ${table.windowDays} > 0`,
+    ),
   ],
 );

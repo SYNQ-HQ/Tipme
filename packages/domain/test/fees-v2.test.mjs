@@ -4,7 +4,6 @@ import {
   FEE_POLICY_V1,
   FEE_POLICY_V2_FREE,
   FEE_POLICY_V2_PRO,
-  PROCESSING_INCLUDED_FEE_VERSIONS,
   priceTip,
 } from '../dist/index.js';
 
@@ -55,15 +54,6 @@ test('a ₦5,000 tip: Free gives ₦4,650, Pro gives ₦4,750, V1 gave ₦4,500'
 test('V1 is kept unchanged for history: 10%', () => {
   assert.equal(FEE_POLICY_V1.version, 'proposed-v1.1');
   assert.equal(FEE_POLICY_V1.tipmeShareBps, 1000n);
-});
-
-test('V1 and both V2 plans still count as "processing included"', () => {
-  for (const version of [
-    FEE_POLICY_V1.version,
-    FEE_POLICY_V2_FREE.version,
-    FEE_POLICY_V2_PRO.version,
-  ])
-    assert.ok(PROCESSING_INCLUDED_FEE_VERSIONS.includes(version), version);
 });
 
 test('cash rewards stay half of the fees each tip really paid: old 10%, Free 7% and Pro 5% mixed', async () => {

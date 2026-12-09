@@ -6,6 +6,8 @@ import type { PublicProfile } from '../../packages/contracts/src/profiles';
 import type { SocialLink } from '../../packages/contracts/src/social-links';
 import type { StudioDocument } from '../../packages/contracts/src/studio-document';
 import { STUDIO_STYLE_IDS } from '../../packages/contracts/src/studio-styles';
+import { STUDIO_TEMPLATE_IDS } from '../../packages/contracts/src/studio-templates';
+import { templatePage } from '../../apps/web/src/app/dev/studio-lab/template-pages';
 import { API_ORIGIN, E2E_REVALIDATE_SECRET } from './stack';
 
 // The e2e API runs one payment mode, and a web instance keeps its mode for a minute. So the page's
@@ -125,6 +127,15 @@ export const LINKS_OF: Record<LinkCase, SocialLink[]> = {
     at('spotify', 'https://open.spotify.com/artist/kemisings'),
   ],
 };
+
+/**
+ * Every page template (templates spec §6.1), in the catalogue's order, so a template added there is
+ * tested here with no list to edit. One published page each: /@tpl<id>.
+ */
+export const TEMPLATE_IDS = STUDIO_TEMPLATE_IDS;
+export const TEMPLATE_HANDLES = TEMPLATE_IDS.map((id) => `tpl${id}` as const);
+/** /@tplchanged's "Book a call" link after its address changed (its label keeps the old one). */
+export const CHANGED_URL = 'https://kemisings.com/calls';
 
 /** The Settings cover kinds "Your cover" draws (§13, §14.8), for /@cover<style><kind>. */
 export const COVER_KINDS = [
@@ -291,6 +302,49 @@ export async function studioFixtures() {
       ...extra,
     });
   for (const style of STYLE_IDS) docs[`style${style}`] = styleDocument(style);
+  // One page per template (plan Task 3): the lab's page (template-pages.ts, shared with
+  // `?template=<id>`), its style, accent and mode, its starter blocks filled with test words and
+  // the lab's photos, its suggested rows as real links with their labels, the last featured, and
+  // X with no label. Checked as the API would: a valid document and links on their own sites.
+  const templatePages = TEMPLATE_IDS.map((id) => {
+    const { document, links } = templatePage(contracts, id, [
+      labImage(1),
+      labImage(2),
+      labImage(3),
+    ]);
+    for (const link of links)
+      if (contracts.detectPlatform(link.url) !== link.platform)
+        throw new Error(`${link.url} is not a ${link.platform} link`);
+    contracts.studioDocumentSchema.parse(document);
+    return studioPage(`tpl${id}`, document, { links });
+  });
+  // Review Focus 2 (templates spec §8.2): /@tplchanged is Consultant's page after its owner edited
+  // the "Book a call" link's address (the stored label keeps the old one) and featured an OnlyFans
+  // link while the adult-links switch is off. Its links are as the API sends them: the stored list
+  // through `visibleLinks` with adult sites hidden, so the OnlyFans link isn't sent at all.
+  const changed = (() => {
+    const { document, links } = templatePage(contracts, 'consultant', [
+      labImage(1),
+      labImage(2),
+      labImage(3),
+    ]);
+    const stored: SocialLink[] = [
+      {
+        platform: 'onlyfans',
+        url: 'https://onlyfans.com/kemisings',
+        featured: true,
+      },
+      ...links.map(({ platform, url }) => ({
+        platform,
+        url: url === 'https://kemisings.com/book-a-call' ? CHANGED_URL : url,
+      })),
+    ];
+    contracts.socialLinksSchema.parse(stored);
+    contracts.studioDocumentSchema.parse(document);
+    return studioPage('tplchanged', document, {
+      links: contracts.visibleLinks(stored, 'pro', { adult: false }),
+    });
+  })();
   const settingsCovers = {
     photo: { kind: 'photo', path: LAB_COVER },
     upload: {
@@ -312,6 +366,8 @@ export async function studioFixtures() {
   >;
   const pages = [
     ...Object.entries(docs).map(([handle, doc]) => studioPage(handle, doc)),
+    ...templatePages,
+    changed,
     // A page with nothing on it but the person and the tip form, in each style: the shortest page
     // there is, for the footer-grounded spec (the footer rests at the bottom of the screen).
     ...STYLE_IDS.map((style) =>

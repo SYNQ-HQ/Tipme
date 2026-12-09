@@ -156,7 +156,12 @@ export const STAFF_ACTIVITY_WORDS: Record<string, string> = {
   'username.assigned': 'Gave a reserved username to an account',
 };
 
+/** Spec 2026-12-05 §4.5: a shared bank account closes only through the two-person clear. */
+export const SAME_BANK_CLEAR_POINTER =
+  'Clear this from You collect → Transfers. It needs a second person.';
+
 const REFUSALS: Record<string, string> = {
+  ISSUE_SAME_BANK_CLEAR: SAME_BANK_CLEAR_POINTER,
   FRESH_CODE_REQUIRED:
     'This needs a fresh authenticator code. Nothing changed.',
   FORBIDDEN: 'Your role doesn’t allow this. Nothing changed.',
@@ -180,6 +185,8 @@ const REFUSALS: Record<string, string> = {
   TAKE_BACK_OPEN: 'This username already has a take-back under way',
   USERNAME_IN_HOLD:
     'A deleted page’s hold on this username hasn’t ended yet. Nothing changed; try again after it ends.',
+  ALREADY_BRM: 'This account is a BRM already',
+  CODE_TAKEN: 'That code is taken (a code never repeats, even switched off)',
   HANDOVER_LINK_NOT_FOUND:
     'This username has no open claim link. Nothing changed.',
   HANDOVER_STAFF_ACCOUNT:

@@ -199,6 +199,8 @@ The dispute fee is priced in dollars. Whether it is taken from TipMe's NGN or US
 
 ## 8. Fraud guards
 
+> **Amended 5 Dec 2026.** The 7-day new-recipient delay and the 30-day daily limit in the two tables below are replaced by `docs/superpowers/specs/2026-12-05-collect-trust-design.md`: the first ₦50,000 of tips arrives with no wait, the wait then halves per clean Lagos tip day, the ₦200,000 daily limit applies to every You collect account until ID checks exist, and the same-bank check covers direct pages. The `delayForDays` and `newDailyLimitDays` settings are retired (columns kept). This text is kept as written on 19 Nov. Nothing in either spec is a regulatory approval: D-04, D-06, D-07 and D-11 stay open.
+
 The main new risk: someone signs up, takes tips with stolen cards, adds a bank account and withdraws before the disputes arrive. Under You collect TipMe pays for it. Guards (recommended, owner may change; all admin-settable):
 
 | Guard                               | Default                                                                                 |

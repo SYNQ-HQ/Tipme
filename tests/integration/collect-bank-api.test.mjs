@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
+import { ApiExceptionFilter } from '../../apps/api/dist/http/api-exception.filter.js';
 import { CollectBankController } from '../../apps/api/dist/profiles/collect-bank.controller.js';
 import { PayoutDestinationController } from '../../apps/api/dist/profiles/payout-destination.controller.js';
 import { WebhookService } from '../../apps/api/dist/webhooks/webhook.service.js';
@@ -1676,24 +1677,103 @@ test('M5: saving a bank already used by another recipient holds their waiting sh
     ).length,
     1,
   );
+  // Spec 2026-12-05 §4.5: a You collect page is held as before, with no withdrawal hold.
+  assert.deepEqual(
+    await q(`SELECT 1 FROM withdrawal_holds WHERE profile_id IN ($1, $2)`, [
+      ADA.id,
+      TOBI.id,
+    ]),
+    [],
+  );
+});
+
+// Spec 2026-12-05 §4.5, D10 (owner, 5 Dec, revised): the page saving the bank now is held, even
+// when it is the older one. Tobi (newer, on You collect, with a share waiting) has the account first;
+// Ada (older) adds it second. Ada is held; Tobi is untouched: no issue, no hold, the share keeps
+// waiting, and her clean days are not reset (no bad event).
+async function olderSavesTobisBank({ adaCollect }) {
+  await q(`UPDATE profiles SET created_at = $2 WHERE id = $1`, [
+    ADA.id,
+    ago(90 * DAY),
+  ]);
+  await collect(TOBI);
+  if (adaCollect) await collect(ADA);
+  const waiting = await paidTip(TOBI, ago(HOUR));
+  const { provider } = partner();
+  await addBank(controllerFor(provider), TOBI);
+  const [tobiBank] = await destinations(TOBI);
+  const before = (await shares(TOBI)).find((s) => s.id === waiting.rowId);
+  assert.equal(before.review_reason, null);
+  const saved = await ops.setPayoutDestination(database.db, {
+    sealing,
+    profileId: ADA.id,
+    provider: 'bachs',
+    destinationRef: 'dest_ada_shared',
+    bankCode: '058',
+    bankName: 'Pretend Guaranty Bank',
+    last4: tobiBank.account_last4,
+    status: 'usable',
+    accountHash: tobiBank.account_hash,
+    ...(adaCollect ? { nameDigest: ops.legalNameDigest(ADA_NAME) } : {}),
+  });
+  assert.equal(saved.sharedBank, true);
+  const issues = await q(
+    `SELECT subject FROM issues WHERE kind = 'collect_same_bank' AND status = 'open'`,
+  );
+  assert.deepEqual(
+    issues.map(({ subject }) => [subject.profileId, subject.otherProfileId]),
+    [[ADA.id, TOBI.id]],
+  );
+  // Tobi, whose bank it was first, is untouched.
+  const after = (await shares(TOBI)).find((s) => s.id === waiting.rowId);
+  assert.equal(after.status, before.status);
+  assert.equal(after.review_reason, null);
+  assert.equal(await ops.sameBankHoldOpen(database.db, TOBI.id), false);
+  assert.equal(
+    await ops.latestBadEventAt(database.db, TOBI.id, new Date()),
+    null,
+  );
+  assert.deepEqual(
+    await q(`SELECT 1 FROM withdrawal_holds WHERE profile_id = $1`, [TOBI.id]),
+    [],
+  );
+}
+
+test('D10: an older collect page saving a bank second is the one held; the newer page is untouched', async () => {
+  await olderSavesTobisBank({ adaCollect: true });
+  // A held You collect page is held as before: an open issue, no withdrawal hold.
+  assert.equal(await ops.sameBankHoldOpen(database.db, ADA.id), true);
+  assert.deepEqual(
+    await q(`SELECT 1 FROM withdrawal_holds WHERE profile_id = $1`, [ADA.id]),
+    [],
+  );
+});
+
+test('D10: an older direct page saving a bank second is the one held; the newer page is untouched', async () => {
+  await olderSavesTobisBank({ adaCollect: false });
+  // A held direct page has its withdrawals held.
+  assert.deepEqual(
+    await q(
+      `SELECT reason FROM withdrawal_holds WHERE profile_id = $1 AND released_at IS NULL`,
+      [ADA.id],
+    ),
+    [{ reason: 'same_bank' }],
+  );
 });
 
 test('the status says the new-account delay while it applies, from the settings in force (owner, 23 Nov 2026)', async () => {
   await collect(TOBI);
   const controller = controllerFor(partner().provider);
-  const delay = async () =>
-    (await controller.status({ userId: TOBI.userId })).data.newAccountDelay;
-  // Signed up 60 days ago (beforeEach): past the window.
-  assert.equal(await delay(), null);
-  const created = ago(2 * DAY);
-  await q(`UPDATE profiles SET created_at = $1 WHERE id = $2`, [
-    created,
-    TOBI.id,
-  ]);
-  assert.deepEqual(await delay(), {
-    hours: 24,
-    until: new Date(created.getTime() + 7 * DAY).toISOString(),
-  });
+  const read = async () =>
+    (await controller.status({ userId: TOBI.userId })).data;
+  // No tips yet: the allowance has room, so a tip arrives at once. No fixed end date (spec §4.6).
+  const status = await read();
+  assert.deepEqual(status.newAccountDelay, { hours: 0 });
+  assert.equal('until' in status.newAccountDelay, false);
+  // The allowance in force and what is left of it, and the daily limit in advance (spec §4.6).
+  assert.equal(status.allowanceMinor, '5000000');
+  assert.equal(status.allowanceLeftMinor, '5000000');
+  assert.equal(status.dailyLimitMinor, '20000000');
 });
 
 // Per-provider balances, Task 8 (spec §6): a You collect recipient's bank is registered at every
@@ -1804,4 +1884,253 @@ test('a C1b refusal at another provider leaves only that part needing action (Yo
     ).length,
     0,
   );
+});
+
+// Account reset (plan 2026-11-27, Task 13; spec §4.6): a bank save that spans a reset's confirm.
+// The guard refuses a confirm for 30 minutes after a bank code is spent; a save slower than that
+// is caught by the save itself, which names the account it added the bank on and is refused once
+// that account was archived. The provider add waits on a gate while the confirm runs.
+
+/** What the API's error filter answers for `error`: its status and code. */
+function answered(error) {
+  let sent;
+  const response = {
+    locals: {},
+    getHeader: () => undefined,
+    setHeader() {},
+    status(code) {
+      sent = { status: code };
+      return this;
+    },
+    json(body) {
+      sent.code = body.error.code;
+    },
+  };
+  const host = {
+    switchToHttp: () => ({
+      getResponse: () => response,
+      getRequest: () => ({ route: { path: '/v1/test' } }),
+    }),
+  };
+  new ApiExceptionFilter({ error() {}, warn() {}, info() {} }).catch(
+    error,
+    host,
+  );
+  return sent;
+}
+
+/** A reset of `profile` started by a staff member who may reset pages; answers the link's token. */
+async function startReset(profile) {
+  const staffId = randomUUID();
+  await q(
+    `INSERT INTO users (id, phone_e164, email, email_verified_at)
+     VALUES ($1, '+2348000000777', 'ops.lead@example.com', now())`,
+    [staffId],
+  );
+  await q(
+    `INSERT INTO roles (id, name) VALUES ('resetter', 'resetter') ON CONFLICT DO NOTHING`,
+  );
+  await q(
+    `INSERT INTO role_permissions (role_id, permission) VALUES ('resetter', 'accounts.reset')
+     ON CONFLICT DO NOTHING`,
+  );
+  await q(
+    `INSERT INTO staff (user_id, role_id, granted_at, enrolled_at)
+     VALUES ($1, 'resetter', now(), now())`,
+    [staffId],
+  );
+  const { resetId } = await ops.startAccountReset(database.db, {
+    profileId: profile.id,
+    staffUserId: staffId,
+    reason: 'They asked by email to start their page again',
+    sealing,
+  });
+  const [mail] = await q(
+    `SELECT data_sealed FROM mail_messages WHERE dedupe_key = $1`,
+    [`account_reset_confirm.${resetId}`],
+  );
+  return JSON.parse(ops.openSecret(sealing.key, mail.data_sealed)).token;
+}
+
+/** Holds the provider's bank add until `open()`; `reached` resolves once a call is waiting. */
+function gate(provider) {
+  let open;
+  let reach;
+  const opened = new Promise((resolve) => (open = resolve));
+  const reached = new Promise((resolve) => (reach = resolve));
+  const add = provider.addPayoutDestination;
+  provider.addPayoutDestination = async function (...args) {
+    reach();
+    await opened;
+    return add.apply(this, args);
+  };
+  return { reached, open };
+}
+
+/** The confirm, `afterCode` after the person's bank code was spent. */
+async function confirmAfterCode(profile, token, afterCode) {
+  const [code] = await q(
+    `SELECT consumed_at FROM email_codes WHERE purpose = 'payout_destination'
+      AND consumed_at IS NOT NULL ORDER BY consumed_at DESC LIMIT 1`,
+  );
+  assert.ok(code, 'the bank code was spent before the provider add');
+  return ops.confirmAccountReset(database.db, {
+    token,
+    userId: profile.userId,
+    sealing,
+    now: new Date(code.consumed_at.getTime() + afterCode),
+  });
+}
+
+const securityMails = async () =>
+  (
+    await q(
+      `SELECT count(*)::int AS n FROM mail_messages
+        WHERE dedupe_key LIKE 'payout_destination_changed.%'`,
+    )
+  )[0].n;
+
+/** Ada on direct, with an unused Bachs account and the bank she added on it a day ago. */
+async function directAda() {
+  await q(`UPDATE profiles SET collection_mode = 'direct' WHERE id = $1`, [
+    ADA.id,
+  ]);
+  await q(
+    `INSERT INTO payment_accounts (id, profile_id, provider, environment, provider_account_reference,
+       status, charges_enabled, payouts_enabled, manual_payouts_at)
+     VALUES ($1, $2, 'bachs', 'sandbox', 'acct_ada_old', 'ACTIVE', true, true, now())`,
+    [randomUUID(), ADA.id],
+  );
+  await q(
+    `INSERT INTO payout_destinations (id, profile_id, provider, destination_reference, bank_code,
+       bank_name, account_last4, status, created_at)
+     VALUES ($1, $2, 'bachs', 'dest_ada_first', '101', 'Pretend Providus Bank', '0001', 'usable', $3)`,
+    [randomUUID(), ADA.id, ago(DAY)],
+  );
+}
+
+function bankForm(provider) {
+  return new PayoutDestinationController(
+    config,
+    { db: database.db },
+    provider,
+    { info() {}, warn() {}, error() {} },
+    sealing,
+    partnerCache,
+  );
+}
+
+const changeAdaBank = async (controller) =>
+  controller.update(
+    { userId: ADA.userId },
+    {
+      bankCode: '058',
+      accountNumber: accountNumber(2),
+      accountName: 'ADA OKAFOR',
+      emailCode: await freshCode(ADA),
+    },
+  );
+
+const outcome = (work) =>
+  work.then(
+    (value) => ({ value }),
+    (error) => ({ error: answered(error) }),
+  );
+
+test('a bank change slower than the window is refused once the confirm archived its account', async () => {
+  await directAda();
+  const token = await startReset(ADA);
+  const { provider } = partner();
+  const held = gate(provider);
+  const saving = outcome(changeAdaBank(bankForm(provider)));
+  await held.reached;
+
+  const confirmed = await confirmAfterCode(ADA, token, 31 * MIN);
+  assert.equal(confirmed.state, 'done', confirmed.refusal);
+  assert.equal(confirmed.archived, true);
+  held.open();
+
+  assert.deepEqual(await saving, {
+    error: { status: 409, code: 'ACCOUNT_CHANGED' },
+  });
+  // Only the old bank, which the archive replaced; nothing new, and no security email.
+  assert.deepEqual(
+    (await destinations(ADA)).map((row) => [
+      row.account_last4,
+      row.replaced_at !== null,
+    ]),
+    [['0001', true]],
+  );
+  assert.equal(await securityMails(), 0);
+});
+
+test('a confirm inside the window is refused instead', async () => {
+  await directAda();
+  const token = await startReset(ADA);
+  const { provider } = partner();
+  const held = gate(provider);
+  const saving = outcome(changeAdaBank(bankForm(provider)));
+  await held.reached;
+
+  assert.deepEqual(await confirmAfterCode(ADA, token, MIN), {
+    state: 'refused',
+    refusal: 'BANK_CHANGE_IN_PROGRESS',
+    photoKeys: [],
+    archived: false,
+  });
+  held.open();
+
+  const saved = await saving;
+  assert.equal(saved.error, undefined);
+  assert.deepEqual(saved.value, {
+    data: {
+      status: 'usable',
+      bankName: 'Pretend Guaranty Bank',
+      last4: accountNumber(2).slice(-4),
+    },
+  });
+  assert.deepEqual(
+    (await destinations(ADA)).map((row) => [
+      row.account_last4,
+      row.replaced_at !== null,
+    ]),
+    [
+      ['0001', true],
+      [accountNumber(2).slice(-4), false],
+    ],
+  );
+  assert.equal(await securityMails(), 1);
+});
+
+test('a You collect bank add slower than the window is refused once the confirm archived its account', async () => {
+  await collect(TOBI);
+  const token = await startReset(TOBI);
+  const { provider } = partner();
+  const held = gate(provider);
+  const controller = controllerFor(provider);
+  // The add creates Tobi's partner account (unused), then waits in the bank add.
+  const adding = outcome(addBank(controller, TOBI));
+  await held.reached;
+  assert.equal(
+    (
+      await q(
+        `SELECT provider_account_reference AS ref FROM payment_accounts WHERE profile_id = $1`,
+        [TOBI.id],
+      )
+    )[0].ref,
+    'acct_person_1',
+  );
+
+  const confirmed = await confirmAfterCode(TOBI, token, 31 * MIN);
+  assert.equal(confirmed.state, 'done', confirmed.refusal);
+  assert.equal(confirmed.archived, true);
+  held.open();
+
+  assert.deepEqual(await adding, {
+    error: { status: 409, code: 'ACCOUNT_CHANGED' },
+  });
+  assert.deepEqual(await destinations(TOBI), []);
+  assert.equal(await securityMails(), 0);
+  // The name was never recorded against a bank that wasn't saved.
+  assert.equal((await profileRow(TOBI)).collect_legal_name, null);
 });

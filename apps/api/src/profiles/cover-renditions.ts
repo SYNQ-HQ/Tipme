@@ -193,6 +193,67 @@ export async function framedCoverOf(
   return { webp, tall };
 }
 
+/** The cover an upload is stored as: the band, its renditions, and how its phone crop was made. */
+export interface CoverCut {
+  webp: Buffer;
+  renditions: CoverRendition[];
+  /** The tall crops were cut at the person's region (`phone_framed`). */
+  framed: boolean;
+  /** The wide copies failed (a timeout under load): the cover is stored without them. */
+  sizedFailed: boolean;
+}
+
+/** The steps `cutCover` takes, injectable so a test can make one fail (`COVER_RENDITIONS`, `COVER_FRAMING`). */
+export interface CoverCutSteps {
+  renditionsOf?: (
+    cover: Buffer,
+    options?: { tall?: boolean },
+  ) => Promise<CoverRendition[]>;
+  framingOf?: typeof framedCoverOf;
+}
+
+/**
+ * An uploaded cover, cut as Settings' `PUT me/cover` and Studio's `PUT me/studio/cover` both store
+ * it. Without frames: the band, re-encoded, and its copies with the automatic tall crop. With
+ * frames: both crops from the whole picture at the person's regions. A bad shape or an undecodable
+ * picture is refused as any upload is; any other failure (a timeout under load) is never a reason
+ * to refuse a good photo: a framed cut falls back to the unframed one, and missing copies are left
+ * for the backfill or the next upload. The caller holds a re-encoding slot (`withSlot`).
+ */
+export async function cutCover(
+  upload: Buffer,
+  frames: CoverFrames | null,
+  steps: CoverCutSteps = {},
+): Promise<CoverCut> {
+  const renditionsOf = steps.renditionsOf ?? coverRenditionsOf;
+  const bandCut = async (): Promise<CoverCut> => {
+    const full = await toCover(upload);
+    const sized = await renditionsOf(full).catch(() => null);
+    return {
+      webp: full,
+      renditions: sized ?? [],
+      framed: false,
+      sizedFailed: !sized,
+    };
+  };
+  if (!frames) return bandCut();
+  let cut: Awaited<ReturnType<typeof framedCoverOf>>;
+  try {
+    cut = await (steps.framingOf ?? framedCoverOf)(upload, frames);
+  } catch (error) {
+    if (error instanceof CodedHttpException) throw error;
+    return bandCut();
+  }
+  const wide = await renditionsOf(cut.webp, { tall: false }).catch(() => null);
+  return {
+    webp: cut.webp,
+    // Without the wide copies the tall crops still go in: the backfill adds only what is missing.
+    renditions: [...(wide ?? []), ...cut.tall],
+    framed: true,
+    sizedFailed: !wide,
+  };
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**

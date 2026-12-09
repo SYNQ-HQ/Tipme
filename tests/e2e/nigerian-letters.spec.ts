@@ -89,14 +89,22 @@ for (const tag of ['', ' @mobile'])
     expect(style.family).toMatch(/^"?interMoney"?,/);
     expect(style.numeric).toContain('tabular-nums');
 
-    // The typed amount uses the same face; its hint is the darker #6e6a63 (4.59:1 on the recessed field).
+    // The typed amount uses the same face; its hint is the darker #5d5a54 (8 Dec 2026, was #6e6a63),
+    // at the money's own weight.
     const other = page.getByLabel(/^Other amount/);
     expect(
       await other.evaluate((el) => getComputedStyle(el).fontFamily),
     ).toMatch(/^"?interMoney"?,/);
     expect(
       await other.evaluate((el) => getComputedStyle(el, '::placeholder').color),
-    ).toBe('rgb(110, 106, 99)');
+    ).toBe('rgb(93, 90, 84)');
+    expect(
+      await other.evaluate(
+        (el) =>
+          getComputedStyle(el, '::placeholder').fontWeight ===
+          getComputedStyle(el).fontWeight,
+      ),
+    ).toBe(true);
 
     // Both Inter faces loaded: the money face, and the backup only because this page needs it.
     const loaded = await page.evaluate(() =>

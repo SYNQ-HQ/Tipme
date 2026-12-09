@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   OPS_CATALOGUE,
+  OPS_PAGE_LOOKUP_PERMISSIONS,
   OPS_PERMISSIONS,
   OPS_PERMISSION_GROUPS,
   SERIOUS_ACTIONS,
@@ -50,6 +51,41 @@ test('every catalogue entry has a description and group; money and private ones 
   }
 });
 
+// Account reset (plan 2026-11-27, Task 2; spec §6.3): staff start it from the person's page card, so
+// holding it alone is enough to find a page.
+test('accounts.reset is a sensitive people permission with a page card', () => {
+  assert.deepEqual(OPS_CATALOGUE['accounts.reset'], {
+    description:
+      "Reset a person's page so they can start again, once they confirm by email",
+    group: 'people',
+    sensitive: true,
+  });
+  assert.ok(OPS_PAGE_LOOKUP_PERMISSIONS.includes('accounts.reset'));
+});
+
+// The reset's refusals (Task 2): new codes join the API's list; the reused ones were there already.
+test('the account reset codes are API codes', () => {
+  for (const code of [
+    'PAYMENT_IN_PROGRESS',
+    'PAYOUT_IN_PROGRESS',
+    'SHARE_IN_PROGRESS',
+    'PRO_PAYMENT_IN_PROGRESS',
+    'WITHDRAWAL_HOLD',
+    'PAYMENT_SETUP_IN_PROGRESS',
+    'BANK_CHANGE_IN_PROGRESS',
+    'RECOVERY_OPEN',
+    'CANNOT_RESET_SELF',
+    'ACCOUNT_CHANGED',
+    'PAGE_NOT_SET_UP',
+    'HAS_BALANCE',
+    'PAGE_SUSPENDED',
+    'EMAIL_VERIFICATION_REQUIRED',
+    'PROFILE_NOT_FOUND',
+    'FORBIDDEN',
+  ])
+    assert.ok(apiErrorCodes.includes(code), code);
+});
+
 // Reserving and releasing usernames is staff work on people (username reservation spec, section 4).
 test('usernames.manage is a sensitive people permission', () => {
   assert.deepEqual(OPS_CATALOGUE['usernames.manage'], {
@@ -60,8 +96,8 @@ test('usernames.manage is a sensitive people permission', () => {
   });
 });
 
-test('the serious actions are the agreed thirty-eight', () => {
-  assert.equal(new Set(SERIOUS_ACTIONS).size, 38);
+test('the serious actions are the agreed forty', () => {
+  assert.equal(new Set(SERIOUS_ACTIONS).size, 40);
   // Fee waivers (spec 2026-11-23 §6) added `fee_waiver.set`; profit guards added `card_costs.change`.
   // TipMe Giving (Task 13): Giving Pro's price is changed as Business Pro's is.
   assert.equal(
@@ -184,8 +220,21 @@ test('changelog.edit is not sensitive; changelog.publish is, and names its serio
     sensitive: true,
   });
   // 24 before; switches.manage (#216) and announcements.send (#213); collect.view and
-  // collect.manage (You collect, Task 15); giving.manage (TipMe Giving, Task 5).
-  assert.equal(OPS_PERMISSIONS.length, 29);
+  // collect.manage (You collect, Task 15); giving.manage (TipMe Giving, Task 5); accounts.reset
+  // (account reset, Task 2); referrals.view and referrals.manage (referral links, Task 1).
+  assert.equal(OPS_PERMISSIONS.length, 32);
+  assert.deepEqual(OPS_CATALOGUE['referrals.view'], {
+    description:
+      'See referral links, BRMs and their numbers, and the flag queue',
+    group: 'people',
+    sensitive: false,
+  });
+  assert.deepEqual(OPS_CATALOGUE['referrals.manage'], {
+    description:
+      'Make and end BRMs, switch codes off, clear flags, change referral settings; exclude or move a referral with a second person',
+    group: 'people',
+    sensitive: true,
+  });
   assert.ok(SERIOUS_ACTIONS.includes('changelog.publish'));
   assert.equal(
     SERIOUS_ACTION_PERMISSIONS['changelog.publish'],
@@ -226,4 +275,22 @@ test('fee_waiver.set is a serious action on fees.manage, with its confirm error'
   assert.equal(SERIOUS_ACTION_WORDS['fee_waiver.set'], 'Set who pays a fee');
   assert.equal(OPS_CATALOGUE['fees.manage'].sensitive, true);
   assert.ok(apiErrorCodes.includes('FEE_WAIVER_CONFIRM_REQUIRED'));
+});
+
+// Referral links (spec 2026-12-08 §8): excluding a referral and changing its referrer move commission
+// numbers, so each needs a second person holding the sensitive referrals.manage.
+test('referral.exclude and referral.reassign are serious actions on referrals.manage', () => {
+  for (const name of ['referral.exclude', 'referral.reassign']) {
+    assert.ok(SERIOUS_ACTIONS.includes(name), name);
+    assert.equal(SERIOUS_ACTION_PERMISSIONS[name], 'referrals.manage', name);
+  }
+  assert.equal(
+    SERIOUS_ACTION_WORDS['referral.exclude'],
+    'Exclude a referral from the counts',
+  );
+  assert.equal(
+    SERIOUS_ACTION_WORDS['referral.reassign'],
+    'Change who a referral is credited to',
+  );
+  assert.equal(OPS_CATALOGUE['referrals.manage'].sensitive, true);
 });

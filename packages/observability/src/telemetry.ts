@@ -94,9 +94,12 @@ export function startTelemetry(options: TelemetryOptions): void {
           ],
     instrumentations: [
       new HttpInstrumentation({
-        // 30-minute stream requests would swamp the API's latency histogram and p95.
-        ignoreIncomingRequestHook: (request) =>
-          isLivePath(request.url?.split('?')[0] ?? ''),
+        // 30-minute stream requests would swamp the API's latency histogram and p95; a referral
+        // link's path holds its code, so it makes no trace at all.
+        ignoreIncomingRequestHook: (request) => {
+          const path = request.url?.split('?')[0] ?? '';
+          return isLivePath(path) || isReferralLinkPath(path);
+        },
       }),
       new ExpressInstrumentation(),
       new NestInstrumentation(),
@@ -129,6 +132,11 @@ const TIP_EVENTS_PATH = /^\/v1\/tips\/[^/]+\/events$/;
 /** A live stream's path: the two fixed ones, or a receipt's `/v1/tips/:tipId/events`. */
 export function isLivePath(path: string): boolean {
   return LIVE_PATHS.has(path) || TIP_EVENTS_PATH.test(path);
+}
+
+/** The referral link `/v1/referrals/r/<code>` (spec 2026-12-08 §4): never traced, so its code stays out. */
+export function isReferralLinkPath(path: string): boolean {
+  return path.startsWith('/v1/referrals/r/');
 }
 
 export function getMeter(name: string): Meter {

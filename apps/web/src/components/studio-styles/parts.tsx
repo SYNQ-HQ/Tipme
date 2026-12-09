@@ -1,19 +1,25 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import {
+  LINK_LABELS,
   RENDITION_WIDTHS,
   SOCIAL_PLATFORMS,
   STUDIO_STYLES,
   STUDIO_IMAGE_ASPECT,
   COVER_SIZE,
+  TEMPLATE_COPY,
   coverRenditionPath,
   coverTallPath,
   embedUrl,
   isEmptyStudioBlock,
   linkHandle,
+  linkKey,
   linkRowWords,
   parseVideoLink,
   studioSlotWidth,
+  type CoverRenditionWidth,
+  type CoverTallWidth,
+  type LinkLabelId,
   type PublicProfile,
   type PublicStudio,
   type SocialLink,
@@ -27,6 +33,8 @@ import { Wordmark } from '@/components/brand';
 import { LinkBadge } from '@/components/profile/link-badge';
 import { Money } from '@/components/money';
 import { API_ORIGIN } from '@/lib/avatar-source';
+import { isOwnCoverPath, ownCoverFile } from '@/lib/own-cover';
+import { RowGlyph } from './row-glyphs';
 import { needsInter } from './style-fonts';
 import { POWERED_BY } from './style-words';
 import { VideoEmbed } from './video-embed';
@@ -121,18 +129,28 @@ function coverPhoto(
   if (cover?.kind !== 'photo') return null;
   // An uploaded cover (the API's, or the lab's stand-in): one 2240 × 600 file, and its renditions
   // when the API lists them; without them, the one file, as before.
-  const api = API_COVER.test(cover.path);
+  // The owner's own files (the editor preview's, spec 2026-12-07-studio-cover-upload §4.4): a
+  // Studio draft cover's band and renditions, or the live band alone from /v1/me/cover.
+  const own = isOwnCoverPath(cover.path);
+  const api = own || API_COVER.test(cover.path);
   if (api || LAB_UPLOAD.test(cover.path)) {
     const at = (path: string) => (api ? `${API_ORIGIN}${path}` : path);
-    const widths = cover.widths ?? [];
+    const wide = (w: CoverRenditionWidth) =>
+      own
+        ? ownCoverFile(cover.path, 'wide', w)
+        : coverRenditionPath(cover.path, w);
+    const tallFile = (w: CoverTallWidth) =>
+      own ? ownCoverFile(cover.path, 'tall', w) : coverTallPath(cover.path, w);
+    // An own live band has no renditions (`ownCoverFile` is null): the one file.
+    const widths = (cover.widths ?? []).filter((w) => wide(w) !== null);
     if (widths.length === 0) return { src: at(cover.path) };
     const narrow = widths.filter((w) => w <= 1080).at(-1) ?? widths[0]!;
     const box = STYLE_COVER[style]?.tall;
-    const tall = cover.tall ?? [];
+    const tall = (cover.tall ?? []).filter((w) => tallFile(w) !== null);
     return {
-      src: at(coverRenditionPath(cover.path, narrow)),
+      src: at(wide(narrow)!),
       srcSet: [
-        ...widths.map((w) => `${at(coverRenditionPath(cover.path, w))} ${w}w`),
+        ...widths.map((w) => `${at(wide(w)!)} ${w}w`),
         `${at(cover.path)} ${COVER_SIZE.width}w`,
       ].join(', '),
       // Drawn at the band's own shape: a tall crop shows it far wider than the screen.
@@ -142,9 +160,7 @@ function coverPhoto(
             tall: {
               media: `(max-width: ${Math.floor(box * 0.8)}px)`,
               sizes: `${Math.ceil(box * 0.8)}px`,
-              srcSet: tall
-                .map((w) => `${at(coverTallPath(cover.path, w))} ${w}w`)
-                .join(', '),
+              srcSet: tall.map((w) => `${at(tallFile(w)!)} ${w}w`).join(', '),
             },
           }
         : {}),
@@ -631,25 +647,64 @@ export function StyleIconRow({ links }: { links: readonly SocialLink[] }) {
 }
 
 /**
+ * A labelled row's badge slot (templates spec §8.3): the label's glyph in the badge disc (C/P's
+ * 32 px circle, fg on el2), marked `data-glyph` for the forced-colours edge; the site's badge when
+ * the label has no glyph.
+ */
+function LabelBadge({ link, label }: { link: SocialLink; label: LinkLabelId }) {
+  const glyph = LINK_LABELS[label].glyph;
+  if (!glyph) return <LinkBadge platform={link.platform} small />;
+  return (
+    <span className="link-badge" data-glyph={glyph} aria-hidden="true">
+      <RowGlyph glyph={glyph} />
+    </span>
+  );
+}
+
+/**
  * Creator's and Professional's link rows (addendum §5.4, §7.1): the featured link first, then the
  * other row sites, each with its badge, its row words (ruling S-R3), the handle as sub and a
  * chevron. No visible title; the nav keeps §8's name for screen readers. Nothing without any.
+ *
+ * A page template's labelled row (templates spec §8.2, plan ruling T8; `labels` keyed by
+ * `linkKey(url)`, from the page's one template view) shows the label's words and its glyph. Like a
+ * C/P row it is named by what it shows, the label then the handle, followed by a hidden ", {Site},
+ * opens in a new tab", so the words never hide where it goes (ruling T6-a: the visible words lead
+ * the name, WCAG 2.5.3; the badge's letters and the glyph stay out of it). An unlabelled row is
+ * the C/P row, unchanged.
  */
-export function StyleLinkRows({ links }: { links: readonly SocialLink[] }) {
+export function StyleLinkRows({
+  links,
+  labels,
+}: {
+  links: readonly SocialLink[];
+  labels?: ReadonlyMap<string, LinkLabelId>;
+}) {
   if (!links.length) return null;
   return (
     <nav className="studio-rows" aria-label="Find me elsewhere">
       <ul className="studio-links__list">
         {links.map((link) => {
           const handle = linkHandle(link);
+          const label = labels?.get(linkKey(link.url));
+          const words = label
+            ? TEMPLATE_COPY.link[label]
+            : linkRowWords(link.platform);
           return (
             <li key={link.url}>
-              <a className="studio-link" href={link.url} {...external}>
-                <LinkBadge platform={link.platform} small />
+              <a
+                className="studio-link"
+                {...(label ? { 'data-label': label } : {})}
+                href={link.url}
+                {...external}
+              >
+                {label ? (
+                  <LabelBadge link={link} label={label} />
+                ) : (
+                  <LinkBadge platform={link.platform} small />
+                )}
                 <span className="studio-link__words">
-                  <span className="studio-link__title">
-                    {linkRowWords(link.platform)}
-                  </span>
+                  <span className="studio-link__title">{words}</span>
                   {handle && (
                     <span className="studio-link__sub" data-truncate="">
                       {handle}
@@ -666,7 +721,13 @@ export function StyleLinkRows({ links }: { links: readonly SocialLink[] }) {
                 >
                   <path d="M9.5 6.5L15 12l-5.5 5.5" />
                 </svg>
-                <span className="sr-only">{NEW_TAB}</span>
+                {/* Last, as on a C/P row. The browser puts a space before the comma ("…@kemisings
+                    , Instagram"), as it does at any hidden span's edge; screen readers don't voice it. */}
+                <span className="sr-only">
+                  {label
+                    ? `, ${SOCIAL_PLATFORMS[link.platform].label}, opens in a new tab`
+                    : NEW_TAB}
+                </span>
               </a>
             </li>
           );

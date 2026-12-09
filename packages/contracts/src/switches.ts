@@ -40,6 +40,9 @@ export const FEATURE_SWITCHES = [
   // churches and organisations. Built (plan Task 20) and off everywhere; never on in production in
   // this plan.
   'giving',
+  // Referral links (spec 2026-12-08-referral-links-design §9): links, codes and counts; no money.
+  'referrals',
+  'referral_device_match',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -231,6 +234,22 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     // the load test, and a two-person switch-on. The fee line and Giving fee waivers are built (plan
     // Task 19); the line shows only once O2 gives the giver a fee. The e2e stack seeds it on
     // (playwright.config.ts).
+  },
+  referrals: {
+    label: 'Referral links',
+    description:
+      'Every account gets a referral link and code, and the Referrals page shows who signed up, went live and qualified. Off, referral routes answer as if they did not exist and no link records anything.',
+    money: false,
+    default: false,
+    env: onOff('REFERRALS'),
+  },
+  referral_device_match: {
+    label: 'Referral device matching',
+    description:
+      'Also remember a referral by a hashed device mark, so a person who clears cookies is still credited. Off, no device script runs and no device hash is stored.',
+    money: false,
+    default: false,
+    env: onOff('REFERRAL_DEVICE_MATCH'),
   },
 };
 

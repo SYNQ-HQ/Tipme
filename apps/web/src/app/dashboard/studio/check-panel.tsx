@@ -41,6 +41,7 @@ export function CheckPanel({
   onFix,
   onInput,
   onShow,
+  onCoverPicker,
   shown,
   readOnly,
   preview,
@@ -54,6 +55,11 @@ export function CheckPanel({
   onInput(issue: StudioIssue, fixId: string): void;
   /** "Show me": the preview scrolls to the spot. */
   onShow(spot: PreviewSpot): void;
+  /**
+   * "Show me" on the cover-photo notice: opens the Style tab's cover picker, where the photo is
+   * added (spec 2026-12-07-studio-cover-upload §4.4). Without it, the preview's spot as usual.
+   */
+  onCoverPicker?(): void;
   /** The preview's answer to the last "Show me" (a new `round` each answer). */
   shown?: { n: number; found: SpotFound; round: number } | null;
   readOnly: boolean;
@@ -85,17 +91,33 @@ export function CheckPanel({
         </span>
       </span>
     );
-  const showMe = (found: NumberedFinding | null) =>
-    found && (
+  const showMe = (found: NumberedFinding | null, coverPhoto = false) => {
+    if (!found) return null;
+    if (!(coverPhoto && onCoverPicker))
+      return (
+        <Button
+          variant="quiet"
+          className="pst-show-me"
+          aria-label={`Show me spot ${found.n} on the preview`}
+          onClick={() => onShow(found.spot)}
+        >
+          Show me
+        </Button>
+      );
+    // Read-only, the cover picker can't be reached: no "Show me" for the cover photo (final
+    // review M-e).
+    if (readOnly) return null;
+    return (
       <Button
         variant="quiet"
         className="pst-show-me"
-        aria-label={`Show me spot ${found.n} on the preview`}
-        onClick={() => onShow(found.spot)}
+        aria-label="Show me where to add a cover photo"
+        onClick={onCoverPicker}
       >
         Show me
       </Button>
     );
+  };
   const apply = (issue: StudioIssue, fixId: string, label: string) => {
     onFix(issue, fixId);
     setSaid((last) => ({
@@ -196,7 +218,7 @@ export function CheckPanel({
                 >
                   {spot(found)}
                   <span>{notice.message}</span>
-                  {showMe(found)}
+                  {showMe(found, notice.rule === 'cover-photo')}
                 </li>
               );
             })}

@@ -1,7 +1,8 @@
 // Shared settings for the Page Studio property-based tests (fast-check).
 // CI runs `fallback` cases per property (2,000 by default); locally 200, or STUDIO_PBT_RUNS.
 // The seed comes from GITHUB_SHA, so a CI failure replays exactly on that commit; locally it
-// is STUDIO_PBT_SEED or random. fast-check prints the seed and the shrunk counterexample on
+// is STUDIO_PBT_SEED or random. STUDIO_PBT_SHA names the commit when it isn't GITHUB_SHA: the
+// nightly Studio run checks out dev, while a schedule's GITHUB_SHA is main's. fast-check prints the seed and the shrunk counterexample on
 // failure: add the counterexample to fixtures/studio-regressions.json and it replays every run.
 import { readFileSync } from 'node:fs';
 
@@ -12,7 +13,7 @@ export function runs(fallback = 2000) {
 }
 
 export function seed() {
-  const sha = process.env.GITHUB_SHA;
+  const sha = process.env.STUDIO_PBT_SHA || process.env.GITHUB_SHA;
   if (sha && /^[0-9a-f]{8}/i.test(sha))
     return Number.parseInt(sha.slice(0, 8), 16) | 0;
   const set = Number(process.env.STUDIO_PBT_SEED);

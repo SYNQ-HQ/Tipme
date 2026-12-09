@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import {
   DESIGN_CHECK_VERSION,
+  STUDIO_STYLE_IDS,
   resolveCover,
   resolveStudio,
   studioTokens,
@@ -12,16 +13,21 @@ import { ProfileCover } from '@/components/profile/cover';
 import { RecipientIdentity } from '@/components/profile/recipient-card';
 import { ReportPage } from '@/components/report-page';
 import { renderStyled } from '@/components/studio-styles/style-page';
+import { StyleSheet } from '@/components/studio-styles/style-sheets';
+import { templateViewFor, tipWordsFor } from '@/lib/public-studio';
 import {
   PREVIEW_GO,
   PREVIEW_MARKS,
   PREVIEW_READY,
   PREVIEW_SHOW,
+  coverFileMessage,
   isPreviewMessage,
+  showsCoverChange,
   shownMessage,
   type PreviewPayload,
   type PreviewSpot,
 } from './preview-message';
+import { CoverChange } from './cover-change';
 import { SpotMarks } from './spot-marks';
 
 /** The Lagos date, as the server reads a draft's events. */
@@ -35,8 +41,10 @@ const lagosToday = () =>
  * (`renderStyled`, the dispatcher the public page uses) from the draft the editor posts here. It
  * is its own document in a frame, so each style's layout follows the preview's width (phone or
  * desktop), not the editor's, and only the chosen style's sheet and fonts load in it. It is a
- * picture: inert, with nothing to focus or press, and it takes messages only from its own
- * origin's parent window.
+ * picture: inert, with nothing to focus or press but one thing, and it takes messages only from
+ * its own origin's parent window. That one thing, when the editor asks for it (`changeCover`), is
+ * a file input over the cover box (spec 2026-12-07-studio-cover-upload §4.4): the photo chosen
+ * there goes to the editor, which opens its cover picker on it.
  */
 export function PreviewFrame() {
   const [payload, setPayload] = useState<PreviewPayload | null>(null);
@@ -70,6 +78,10 @@ export function PreviewFrame() {
   const { profile, images, photoAccent, paymentMode } = payload;
   const document = resolveStudio(payload.document, lagosToday());
   const style = document.style;
+  // A template's Tip wording and row labels, only while the draft shows the template's style
+  // (§8.1, §8.2): one view for both, so they can't disagree (ruling P-11).
+  const view = templateViewFor({ document }, profile);
+  const tipWords = tipWordsFor(view);
   const firstName = profile.displayName.split(/\s+/)[0] ?? profile.displayName;
   const cover =
     profile.cover ??
@@ -80,6 +92,7 @@ export function PreviewFrame() {
       coverColour: null,
     });
   const styled = renderStyled({
+    ...(view ? { rowLabels: view.rows } : {}),
     // Blocks and gallery photos tagged for the marks, and empty blocks kept in place.
     spots: true,
     studio: {
@@ -101,6 +114,7 @@ export function PreviewFrame() {
         {...(profile.tipAmounts ? { tipAmounts: profile.tipAmounts } : {})}
         // Classic's tip form is today's: no skin.
         {...(style === 'classic' ? {} : { skin: style })}
+        {...(tipWords ? { tipWords } : {})}
       />
     ),
     footer: (
@@ -122,6 +136,12 @@ export function PreviewFrame() {
           {styled}
         </main>
       )}
+      {/* Sheets the editor asked for ahead of use (templates §13): each renders nothing. */}
+      {STUDIO_STYLE_IDS.filter(
+        (id) => Array.isArray(payload.preload) && payload.preload.includes(id),
+      ).map((id) => (
+        <StyleSheet key={id} styleId={id} />
+      ))}
       <SpotMarks
         spots={marks.spots}
         scale={marks.scale}
@@ -135,6 +155,18 @@ export function PreviewFrame() {
           )
         }
       />
+      {showsCoverChange(payload) && (
+        <CoverChange
+          version={payload}
+          k={marks.scale > 0 ? Math.min(4, 1 / marks.scale) : 1}
+          onFile={(file) =>
+            window.parent.postMessage(
+              coverFileMessage(file),
+              window.location.origin,
+            )
+          }
+        />
+      )}
     </div>
   );
 }

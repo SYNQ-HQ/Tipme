@@ -35,9 +35,12 @@ const STUBS = {
   '@/components/profile/standard-profile': './standard-profile.mjs',
   '@/components/money': './stub-money.mjs',
   '@/lib/avatar-source': './stub-avatar-source.mjs',
+  // The owner's own cover paths: plain TypeScript, loaded as it is.
+  '@/lib/own-cover': new URL('../src/lib/own-cover.ts', import.meta.url).href,
   './video-embed': './stub-video.mjs',
   './style-sheets': './stub-sheets.mjs',
   './parts': './parts.mjs',
+  './row-glyphs': './row-glyphs.mjs',
   './style-fonts': './style-fonts.mjs',
   './style-words': './style-words.mjs',
   './style-tokens': './style-tokens.mjs',
@@ -110,6 +113,7 @@ export const StyleSheet = (p) => createElement('i', { 'data-sheet': p.styleId })
 build('style-tokens.mjs', new URL('style-tokens.ts', dir));
 build('style-fonts.mjs', new URL('style-fonts.ts', dir));
 build('style-words.mjs', new URL('style-words.ts', dir));
+build('row-glyphs.mjs', new URL('row-glyphs.tsx', dir));
 build('parts.mjs', new URL('parts.tsx', dir));
 build('standard-profile.mjs', new URL('../profile/standard-profile.tsx', dir));
 build('classic-tokens.mjs', new URL('classic-tokens.ts', dir));
@@ -361,7 +365,8 @@ test('dark Classic has no shadows or gloss, and uses the canvas’s derived pale
     assert.equal(t.el2, '#2a2622');
     assert.equal(t.base, '#2a2622');
     assert.equal(t.fg, '#f3f2ee');
-    assert.equal(t.fg2, '#c9c4ba');
+    // tokens.css --text-on-night-quiet (8 Dec 2026, was #c9c4ba).
+    assert.equal(t.fg2, '#dcd8cf');
     assert.equal(t.fg3, '#a39e94');
     assert.equal(t.border, 'rgba(255,255,255,.14)');
     assert.equal(t.hair, 'rgba(255,255,255,.10)');

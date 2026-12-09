@@ -1,0 +1,53 @@
+name: Studio random pages (nightly)
+# The Page Studio render property with four times the pages, on dev's newest commit, every night
+# (owner-approved 8 Dec 2026). Pull requests run it only when they change a file it runs
+# (scripts/ci-studio.mjs); this catches what a shared piece (SHARED_PATHS: the tip form, the header,
+# money, the report form, the e2e helpers) or a rarer document breaks. A schedule runs from the
+# default branch's copy of this file, so it starts once this file reaches main. Run it by hand from
+# the Actions tab at any time.
+on:
+  schedule:
+    # 01:30 UTC, 02:30 in Lagos: no merges then.
+    - cron: '30 1 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: studio-nightly
+  cancel-in-progress: false
+jobs:
+  studio:
+    runs-on: ubuntu-latest
+    # 600 pages at about 1.6 s each is about 16 minutes; the property stops itself at 30 (the cap
+    # below) and setup takes about 3.
+    timeout-minutes: 45
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      TURBO_TELEMETRY_DISABLED: '1'
+      TURBO_CACHE_DIR: .turbo/cache
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: dev
+          persist-credentials: false
+      - id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/e2e-setup
+      - run: pnpm test:e2e tests/e2e/studio-styles-random.spec.ts --grep @studio-lab
+        env:
+          STUDIO_RENDER_RUNS: '600'
+          STUDIO_RENDER_LIMIT_MS: '1800000'
+          # The same seed rule as every CI run: from the commit under test (dev's, not the
+          # schedule's GITHUB_SHA, which is main's), so a failure replays on that commit.
+          STUDIO_PBT_SHA: ${{ steps.commit.outputs.sha }}
+      - name: Upload the counterexample and snapshot
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-nightly-diagnostics
+          path: |
+            test-results/**/*.png
+            test-results/**/studio-counterexample.json
+            test-results/**/studio-snapshot.json
+          if-no-files-found: ignore
+          retention-days: 7

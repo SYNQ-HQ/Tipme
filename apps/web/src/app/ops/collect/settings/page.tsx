@@ -1,9 +1,6 @@
 'use client';
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
-import type {
-  OpsCollectSettings,
-  OpsCollectSettingsValues,
-} from '@tipme/contracts';
+import type { OpsCollectSettings } from '@tipme/contracts';
 import {
   Button,
   Card,
@@ -23,6 +20,7 @@ import { LoadFailed } from '@/components/dashboard/load-failed';
 import { Money } from '@/components/money';
 import { refusalWords } from '@/lib/ops-answers';
 import { can, useOpsAccess, when } from '@/lib/ops-client';
+import { COLLECT_SETTING_FIELDS as FIELDS } from '@/lib/collect-settings-fields';
 import { opsAct, opsFetch } from '@/lib/ops-staff-api';
 
 const PATH = '/v1/ops/collect-settings';
@@ -34,61 +32,6 @@ const nairaToMinor = (text: string): string | null => {
   return /^(0|[1-9][0-9]{0,9})$/.test(clean) ? `${clean}00` : null;
 };
 const minorToNaira = (minor: string) => String(BigInt(minor) / BigInt(100));
-
-type Field = {
-  name: keyof OpsCollectSettingsValues;
-  label: string;
-  hint: string;
-  money?: true;
-};
-const FIELDS: Field[] = [
-  {
-    name: 'capMinor',
-    label: 'Holding cap (₦)',
-    hint: '₦10,000 to ₦500,000.',
-    money: true,
-  },
-  { name: 'capDays', label: 'Holding cap (days)', hint: '7 to 90.' },
-  {
-    name: 'delayHours',
-    label: 'New-recipient delay (hours)',
-    hint: '0 to 72.',
-  },
-  {
-    name: 'delayForDays',
-    label: 'Delay applies for (days after sign-up)',
-    hint: '0 to 30.',
-  },
-  {
-    name: 'firstWithdrawalCapMinor',
-    label: 'First withdrawal cap (₦)',
-    hint: 'At least the minimum withdrawal.',
-    money: true,
-  },
-  {
-    name: 'newDailyLimitMinor',
-    label: 'New-account daily limit (₦)',
-    hint: 'Per Lagos day.',
-    money: true,
-  },
-  {
-    name: 'newDailyLimitDays',
-    label: 'Daily limit applies for (days)',
-    hint: 'After sign-up.',
-  },
-  {
-    name: 'reserveWarningMinor',
-    label: 'Reserve warning level (₦)',
-    hint: 'TipMe’s own money.',
-    money: true,
-  },
-  {
-    name: 'reserveCriticalMinor',
-    label: 'Reserve critical level (₦)',
-    hint: 'Below the warning level.',
-    money: true,
-  },
-];
 
 /**
  * You collect's settings (spec §9), on the existing settings API (Task 12): reading and changing

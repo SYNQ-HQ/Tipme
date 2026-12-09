@@ -72,8 +72,27 @@ export const COLLECT_HELD_NOTE = {
 export const COLLECT_WITHDRAW_WORDS = {
   thenWithdraw: 'You can withdraw it once it arrives.',
   bank: (bank: string) => `Withdrawals go to ${bank}`,
-  newAccountDelay: (hours: string) =>
-    `New accounts’ tips arrive ${hours} after they’re received.`,
+  /**
+   * Said only while a tip would wait (spec §4.6, proposed words): the allowance is the setting in
+   * force and the hours what a tip arriving now would get, both already formatted.
+   */
+  waitLine: (allowance: string, hours: string) =>
+    `Your first ${allowance} in tips arrives straight away. After that, tips arrive ${hours} after they’re received while your account is new.`,
+  /** The wait line when the allowance in force is 0: no first sentence (ruling R6). */
+  waitLineNoAllowance: (hours: string) =>
+    `Tips arrive ${hours} after they’re received while your account is new.`,
+  /** The daily limit, in advance, for every collect account (spec §4.6). */
+  dailyLimit: (amount: string) => `You can withdraw up to ${amount} a day.`,
+} as const;
+
+/**
+ * Ops → You collect → Transfers (spec 2026-12-05 §4.5): the list of pages a shared bank account
+ * holds, direct pages and You collect pages alike. Staff words; the owner may change them.
+ */
+export const COLLECT_SAME_BANK_WORDS = {
+  listLabel: 'Bank account shared by two pages',
+  /** A `same_bank_notice` in the issues list: the pair reached staff, but nothing is held. */
+  noticeLabel: 'Bank account shared by two pages, nothing held',
 } as const;
 
 /**

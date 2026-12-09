@@ -72,18 +72,22 @@ async function verified(profile, { destination = 'usable' } = {}) {
   );
 }
 
-/** A paid collect tip: booked as held money with one waiting share (Task 7), settled at `settledAt`. */
-async function paidTip(profile, settledAt = T0) {
+/**
+ * A paid collect tip of `gross`: booked as held money with one waiting share (Task 7), settled at
+ * `settledAt`.
+ */
+async function paidTip(profile, settledAt = T0, gross = GROSS) {
   const { db } = database;
   await q(`UPDATE profiles SET collection_mode = 'collect' WHERE id = $1`, [
     profile.id,
   ]);
   const quote = await ops.createQuote(db, {
     handle: profile.handle,
-    tipMinor: GROSS,
+    tipMinor: gross,
     currency: 'NGN',
   });
   assert.equal(quote.collectionMode, 'collect');
+  const paidMinor = quote.breakdown.payerTotalMinor;
   const intent = await ops.createPaymentIntent(db, {
     quoteId: quote.quoteId,
     idempotencyKey: randomUUID(),
@@ -106,7 +110,7 @@ async function paidTip(profile, settledAt = T0) {
       async verifyTransaction() {
         return {
           status: 'succeeded',
-          amountMinor: GROSS,
+          amountMinor: paidMinor,
           currency: 'NGN',
           feeMinor: 20_000n,
           feePaidBy: 'platform',
@@ -332,6 +336,102 @@ test('a share is released only to a verified account with a usable bank, after i
   assert.equal(row.account_reference, ACCOUNTS[TOBI.id]);
   // Once.
   assert.equal(await release(at(2 * HOUR)), 0);
+});
+
+/*
+ * You collect trust limits (spec 2026-12-05 §4.1, §4.2): a recipient's first ₦50,000 of tips (what
+ * supporters tipped, every share counted whatever became of it) arrives at settlement; the tip that
+ * crosses the line and every one after waits `delayHours`, halved once per clean tip day. The wait is
+ * fixed when the tip settles (D5). The page signed up 30 days before T0 (beforeEach), so only tip
+ * days count, not the calendar.
+ */
+const NAIRA = 100n;
+const releaseAfterOf = async (tip) =>
+  (
+    await q(`SELECT release_after FROM collect_transfers WHERE id = $1`, [
+      tip.rowId,
+    ])
+  )[0].release_after;
+/** A settings row in force from well before the tips below, with these two values changed. */
+const trustSettings = ({ allowanceMinor = 5_000_000n, delayHours = 24 }) =>
+  q(
+    `INSERT INTO collect_settings (id, cap_minor, cap_days, reminder_days, delay_hours, delay_for_days,
+       first_withdrawal_cap_minor, new_daily_limit_minor, new_daily_limit_days, reserve_warning_minor,
+       reserve_critical_minor, allowance_minor, paused, effective_from, reason)
+     VALUES ($1, 5000000, 30, '{7,21,28}', $2, 7, 5000000, 20000000, 30, 50000000, 25000000, $3,
+             false, $4, 'Set by a test')`,
+    [randomUUID(), delayHours, allowanceMinor.toString(), at(-40 * DAY)],
+  );
+
+test('under the allowance: no wait', async () => {
+  await verified(TOBI);
+  const one = await paidTip(TOBI, T0, 40_000n * NAIRA);
+  const two = await paidTip(TOBI, at(MIN), 9_999n * NAIRA);
+  // ₦49,999 in all: both arrive when they settle.
+  assert.deepEqual(await releaseAfterOf(one), T0);
+  assert.deepEqual(await releaseAfterOf(two), at(MIN));
+});
+
+test('the crossing tip waits in full', async () => {
+  await verified(TOBI);
+  const one = await paidTip(TOBI, T0, 40_000n * NAIRA);
+  const two = await paidTip(TOBI, at(MIN), 20_000n * NAIRA);
+  assert.deepEqual(await releaseAfterOf(one), T0);
+  // ₦40,000 + ₦20,000 passes ₦50,000: the whole ₦20,000 waits the full 24 hours (no clean day yet).
+  assert.deepEqual(await releaseAfterOf(two), at(MIN + 24 * HOUR));
+});
+
+test('after the line the wait applies, halved per clean tip day', async () => {
+  await verified(TOBI);
+  // Exactly ₦50,000, two Lagos days before T0: inside the line, and that day becomes a clean day.
+  const first = await paidTip(TOBI, at(-2 * DAY), 50_000n * NAIRA);
+  assert.deepEqual(await releaseAfterOf(first), at(-2 * DAY));
+  const second = await paidTip(TOBI, T0, 2_000n * NAIRA);
+  const third = await paidTip(TOBI, at(MIN), 2_000n * NAIRA);
+  // Past the line, one clean day: 24 hours halved once.
+  assert.deepEqual(await releaseAfterOf(second), at(12 * HOUR));
+  assert.deepEqual(await releaseAfterOf(third), at(MIN + 12 * HOUR));
+});
+
+test('refunded shares still count', async () => {
+  await verified(TOBI);
+  const refunded = await paidTip(TOBI, T0, 40_000n * NAIRA);
+  assert.deepEqual(await releaseAfterOf(refunded), T0);
+  // Refunded before it was sent: the share is cancelled, as the refund path leaves it.
+  await q(`UPDATE collect_transfers SET status = 'cancelled' WHERE id = $1`, [
+    refunded.rowId,
+  ]);
+  // The refund doesn't refill the allowance: ₦40,000 is used, so ₦20,000 crosses and waits.
+  const next = await paidTip(TOBI, at(MIN), 20_000n * NAIRA);
+  assert.deepEqual(await releaseAfterOf(next), at(MIN + 24 * HOUR));
+});
+
+test('allowance 0 turns it off', async () => {
+  await trustSettings({ allowanceMinor: 0n });
+  await verified(TOBI);
+  const tip = await paidTip(TOBI, T0, 2_000n * NAIRA);
+  assert.deepEqual(await releaseAfterOf(tip), at(24 * HOUR));
+});
+
+test('delayHours 0 means no wait', async () => {
+  await trustSettings({ delayHours: 0 });
+  await verified(TOBI);
+  // Far past the allowance, and no clean day: still no wait.
+  const one = await paidTip(TOBI, T0, 60_000n * NAIRA);
+  const two = await paidTip(TOBI, at(MIN), 60_000n * NAIRA);
+  assert.deepEqual(await releaseAfterOf(one), T0);
+  assert.deepEqual(await releaseAfterOf(two), at(MIN));
+});
+
+test('a waiting tip keeps its time when a clean day passes', async () => {
+  await verified(TOBI);
+  // ₦60,000 crosses the line two days before T0: it waits 24 hours from then.
+  const waiting = await paidTip(TOBI, at(-2 * DAY), 60_000n * NAIRA);
+  assert.deepEqual(await releaseAfterOf(waiting), at(-DAY));
+  // That day is now a clean day, so a tip at T0 waits 12 hours; the first keeps its 24 (D5).
+  const later = await paidTip(TOBI, T0, 2_000n * NAIRA);
+  assert.deepEqual(await releaseAfterOf(later), at(12 * HOUR));
+  assert.deepEqual(await releaseAfterOf(waiting), at(-DAY));
 });
 
 test('exactly one transfer per tip under eight concurrent workers', async () => {
@@ -748,6 +848,8 @@ test('a crashed claim read back with another amount goes to review, with no post
 });
 
 test("a recipient's backlog moves oldest first, five per run", async () => {
+  // Seven ₦10,000 tips to one recipient: all inside a ₦500,000 allowance, so none waits.
+  await trustSettings({ allowanceMinor: 50_000_000n });
   await verified(TOBI);
   await verified(ADA);
   const backlog = [];

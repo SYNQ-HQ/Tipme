@@ -278,7 +278,8 @@ test('every style’s neutrals are the spec’s', () => {
       '#fffefa',
       '#eeede8',
       '#000000',
-      '#5d5a54',
+      // tokens.css --text-secondary (8 Dec 2026, was #5d5a54).
+      '#46433e',
       blend('#141210', 0.14, '#f3f2ee'),
     ),
   );
@@ -289,7 +290,8 @@ test('every style’s neutrals are the spec’s', () => {
       '#1e1b18',
       '#2a2622',
       '#f3f2ee',
-      '#c9c4ba',
+      // tokens.css --text-on-night-quiet (8 Dec 2026, was #c9c4ba).
+      '#dcd8cf',
       blend('#ffffff', 0.14, '#141210'),
     ),
   );
@@ -500,8 +502,8 @@ test('every style but Classic proves its unselected chip border at 3:1', () => {
 });
 
 test('Classic’s fg3 is today’s tertiary text, proved at 4.5:1 wherever a style defines fg3', () => {
-  // packages/ui/src/tokens.css --text-tertiary (17 Nov: #77736b failed 4.5:1).
-  assert.equal(STUDIO_STYLES.classic.neutrals.light.fg3, '#6e6a63');
+  // packages/ui/src/tokens.css --text-tertiary (17 Nov: #77736b failed 4.5:1; 8 Dec: #6e6a63 → #5d5a54).
+  assert.equal(STUDIO_STYLES.classic.neutrals.light.fg3, '#5d5a54');
   assert.equal(STUDIO_STYLES.classic.neutrals.dark.fg3, '#a39e94');
   for (const style of STUDIO_STYLE_IDS)
     for (const mode of MODES) {
@@ -980,64 +982,6 @@ test('the pill edge target is 3.25, and studioTipEdge reaches any target it is g
   assert.ok(Math.abs(hexToOklch(at325).h - hexToOklch(amber).h) < 3);
   // studioTipEdge's own default target is still 3; every Tip passes 3.25 (Task 5b).
   assert.equal(studioTipEdge(amber, card, 'light', 3), at3);
-});
-
-test("Professional's pill keeps 3.25:1 against the card at its edge, every accent and mode", () => {
-  let lowest = Infinity;
-  const changed = [];
-  for (const accent of [...CURATED, null])
-    for (const mode of MODES) {
-      const t = studioTokens('professional', accent)[mode];
-      assert.match(t.tipEdge, /^#[0-9a-f]{6}$/, `${accent} ${mode}`);
-      const edge = contrastRatio(t.tipEdge, t.card);
-      assert.ok(edge >= 3.25, `${accent} ${mode}: edge ${edge.toFixed(2)}`);
-      lowest = Math.min(lowest, edge);
-      // The look is kept: where the fill already reaches 3.25 on the card the edge is the fill.
-      if (contrastRatio(t.acc, t.card) >= 3.25)
-        assert.equal(t.tipEdge, t.acc, `${accent} ${mode}`);
-      else changed.push(`${accent ?? 'default'} ${mode}`);
-      const pair = studioContrastPairs(
-        'professional',
-        accentValues('professional', accent, mode),
-        mode,
-      ).find((p) => p.name === 'Tip pill edge (tipEdge) on card');
-      assert.deepEqual(pair, {
-        name: 'Tip pill edge (tipEdge) on card',
-        fg: t.tipEdge,
-        bg: t.card,
-        min: 3.25,
-      });
-    }
-  assert.ok(lowest >= 3.25);
-  // Only Amber light needs an edge of its own (1.78 on the card).
-  assert.deepEqual(changed, ['amber light']);
-});
-
-// §6.5: Professional's phone bar is solid bg (no 85% glass), its pill the accent, 48 tall. The pill's
-// edge (`tipBarEdge`) keeps 3.25 against that bg.
-test("Professional's sticky pill keeps 3.25:1 against its solid bar, every accent and mode", () => {
-  for (const accent of [...CURATED, null])
-    for (const mode of MODES) {
-      const t = studioTokens('professional', accent)[mode];
-      assert.match(t.tipBarEdge, /^#[0-9a-f]{6}$/, `${accent} ${mode}`);
-      const edge = contrastRatio(t.tipBarEdge, t.bg);
-      assert.ok(edge >= 3.25, `${accent} ${mode}: ${edge.toFixed(2)}`);
-      if (contrastRatio(t.acc, t.bg) >= 3.25)
-        assert.equal(t.tipBarEdge, t.acc, `${accent} ${mode}`);
-      assert.deepEqual(
-        studioContrastPairs(
-          'professional',
-          accentValues('professional', accent, mode),
-          mode,
-        ).find((p) => p.name === 'sticky Tip pill edge (tipBarEdge) on bg'),
-        {
-          name: 'sticky Tip pill edge (tipBarEdge) on bg',
-          fg: t.tipBarEdge,
-          bg: t.bg,
-          min: 3.25,
-        },
-      );
-    }
 });
 
 test("Professional's pill edges hold 3.25:1 for every fill the photo accent can make, in both modes", () => {

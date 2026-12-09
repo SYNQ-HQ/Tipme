@@ -2244,3 +2244,119 @@ test('replacing, removing, staff removal and account deletion take every tall co
   assert.equal(store.objects.size, 0, 'account deletion');
   assert.deepEqual(await renditionRows(profileId, 'tall'), []);
 });
+
+// The owner's own cover files, versioned (spec 2026-12-07-studio-cover-upload §4.4, Task 4 fix
+// round 1): the editor preview draws the live cover's band, renditions and tall crops from
+// `/v1/me/cover/<version>/<file>` whatever the page's state, so a page that isn't live still shows
+// the person's own "On phones" framing. Only the owner, only the current version, never cached,
+// and only while Page Studio is switched on.
+const ownFile = (cookie, version, file) =>
+  fetch(`${stack.api}/v1/me/cover/${version}/${file}`, {
+    headers: cookie ? browserHeaders(cookie) : {},
+  });
+test('the owner’s versioned cover files: band, renditions and tall crops, live or not, only with page_studio on', async (t) => {
+  const cookie = await livePage('+2348031290210', 'cover_ownfiles');
+  const first = (
+    await (await framedUpload(cookie, await wholePicture())).json()
+  ).data.cover;
+  assert.ok(first.widths?.length && first.tall?.length, 'framed: every cut');
+  const v1 = versionOf(first.path);
+  const files = [
+    'band',
+    ...first.widths.map((w) => `wide-${w}`),
+    ...first.tall.map((w) => `tall-${w}`),
+  ];
+  const check = async (label) => {
+    for (const file of files) {
+      const response = await ownFile(cookie, v1, file);
+      assert.equal(response.status, 200, `${label} ${file}`);
+      assert.equal(response.headers.get('content-type'), 'image/webp');
+      assert.equal(response.headers.get('cache-control'), 'private, no-store');
+      assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+      const { width } = await sharp(
+        Buffer.from(await response.arrayBuffer()),
+      ).metadata();
+      const want = file === 'band' ? 2240 : Number(file.split('-')[1]);
+      assert.equal(width, want, `${label} ${file} width`);
+    }
+  };
+  await check('live');
+  // Not live: the public files are gone, the owner's stay.
+  await fetch(`${stack.api}/v1/me/page/state`, {
+    method: 'PUT',
+    headers: browserHeaders(cookie),
+    body: JSON.stringify({ state: 'not_live' }),
+  });
+  assert.equal((await fetch(`${stack.api}${first.path}`)).status, 404);
+  await check('not live');
+  // Paused by TipMe: still the owner's.
+  await database.pool.query(
+    `UPDATE profiles SET status = 'suspended', suspended_reason = 'Under review' WHERE handle_lower = 'cover_ownfiles'`,
+  );
+  await check('paused');
+  await database.pool.query(
+    `UPDATE profiles SET status = 'active', suspended_reason = NULL WHERE handle_lower = 'cover_ownfiles'`,
+  );
+  // Only the Studio preview reads it, so it is behind the `page_studio` switch like the other
+  // new routes (final review M-a): off, every file is 404 exactly as an unknown path, signed out
+  // too.
+  await setSwitch(database.pool, 'page_studio', false);
+  t.after(() => setSwitch(database.pool, 'page_studio', true));
+  for (const file of files) {
+    const response = await ownFile(cookie, v1, file);
+    assert.equal(response.status, 404, `switch off ${file}`);
+    assert.equal((await response.json()).error.code, 'NOT_FOUND');
+  }
+  assert.equal(
+    (await ownFile(null, v1, 'band')).status,
+    404,
+    'switch off, signed out',
+  );
+  await setSwitch(database.pool, 'page_studio', true);
+  await check('switch on again');
+
+  // A new version: the old one's files are not found, the new one's are.
+  const second = (
+    await (await framedUpload(cookie, await wholePicture())).json()
+  ).data.cover;
+  const v2 = versionOf(second.path);
+  assert.ok(v2 > v1);
+  assert.equal((await ownFile(cookie, v1, 'band')).status, 404);
+  assert.equal(
+    (await ownFile(cookie, v1, `wide-${first.widths[0]}`)).status,
+    404,
+  );
+  assert.equal((await ownFile(cookie, v2, 'band')).status, 200);
+  assert.equal(
+    (await ownFile(cookie, v2, `tall-${second.tall[0]}`)).status,
+    200,
+  );
+
+  // Someone else, signed out, unknown files and bad versions: never this cover.
+  const other = await livePage('+2348031290211', 'cover_ownother');
+  const notFound = async (response, label) => {
+    assert.equal(response.status, 404, label);
+    assert.equal((await response.json()).error.code, 'NOT_FOUND', label);
+  };
+  await notFound(await ownFile(other, v2, 'band'), 'another person');
+  assert.equal((await ownFile(null, v2, 'band')).status, 401, 'signed out');
+  for (const [version, file] of [
+    [v2, 'master'],
+    [v2, 'wide-123'],
+    [v2, 'tall-640'],
+    [v2, 'band.webp'],
+    [v2, `${v2}.webp`],
+    ['x', 'band'],
+    ['1e3', 'band'],
+    ['99999999999', 'band'],
+    [-1, 'band'],
+  ])
+    await notFound(await ownFile(cookie, version, file), `${version}/${file}`);
+
+  // No cover: nothing to serve.
+  await fetch(`${stack.api}/v1/me/cover`, {
+    method: 'DELETE',
+    headers: browserHeaders(cookie),
+  });
+  await notFound(await ownFile(cookie, v2, 'band'), 'removed');
+});

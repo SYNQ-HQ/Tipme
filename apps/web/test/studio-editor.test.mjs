@@ -7,6 +7,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import {
   STUDIO_STYLES,
   STUDIO_STYLE_IDS,
+  STUDIO_TEMPLATES,
+  STUDIO_TEMPLATE_IDS,
+  TEMPLATE_COPY,
+  accentValues,
   checkDesign,
   studioDocumentSchema,
 } from '@tipme/contracts';
@@ -47,6 +51,7 @@ import {
   saveWords,
   staleBannerWords,
   studioEntry,
+  withHeldTemplate,
   withRefusal,
 } from '../src/app/dashboard/studio/studio-editor-model.ts';
 
@@ -218,11 +223,14 @@ async function loadStyleCards() {
       import.meta.url,
     ).href,
     './style-tab-model': new URL('style-tab-model.ts', studio).href,
+    './template-model': new URL('template-model.ts', studio).href,
     './segmented': './segmented.mjs',
+    './style-cards': './style-cards.mjs',
   };
   for (const [name, from] of [
     ['segmented.mjs', 'segmented.tsx'],
     ['style-cards.mjs', 'style-cards.tsx'],
+    ['template-cards.mjs', 'template-cards.tsx'],
   ]) {
     let js = ts.transpileModule(readFileSync(new URL(from, studio), 'utf8'), {
       compilerOptions: {
@@ -235,9 +243,14 @@ async function loadStyleCards() {
       js = js
         .replaceAll(`'${spec}'`, `'${to}'`)
         .replaceAll(`"${spec}"`, `"${to}"`);
+    // The cards' sheet is the bundler's to load, not Node's.
+    js = js.replace(/^import ['"]\.\/cards\.css['"];$/m, '');
     writeFileSync(new URL(name, out), js);
   }
-  return import(new URL('style-cards.mjs', out).href);
+  return {
+    ...(await import(new URL('style-cards.mjs', out).href)),
+    ...(await import(new URL('template-cards.mjs', out).href)),
+  };
 }
 
 /** Each card's miniature as the sequence of its parts' classes (its drawing, minus the colours). */
@@ -337,6 +350,138 @@ test('every style card draws its own miniature', async () => {
       'the pill sits on the card',
     );
   }
+});
+
+test('every template card has a name, a description and a miniature in its accent and mode', async () => {
+  const { TemplateCards } = await loadStyleCards();
+  for (const plan of ['free', 'pro']) {
+    const html = renderToStaticMarkup(
+      createElement(TemplateCards, {
+        doc: doc({ style: 'classic', accent: null }),
+        plan,
+        name: 'Kemi Adeyinka',
+        photoAccent: null,
+        labelledBy: 'templates-heading',
+        value: null,
+        onChange() {},
+      }),
+    );
+    // One radio group of native radios: "No template" first (checked here), then the six.
+    assert.match(
+      html,
+      /^<div role="radiogroup" aria-labelledby="templates-heading"/,
+    );
+    const radios = [...html.matchAll(/<input type="radio"[^>]*>/g)].map(
+      (m) => m[0],
+    );
+    assert.equal(radios.length, 1 + STUDIO_TEMPLATE_IDS.length);
+    assert.match(radios[0], /checked=""/);
+    assert.match(html, /class="pst-tcard__name">No template</);
+    const cards = html.split('<label class="pst-tcard"').slice(2);
+    assert.equal(cards.length, STUDIO_TEMPLATE_IDS.length);
+    for (const [i, id] of STUDIO_TEMPLATE_IDS.entries()) {
+      const card = cards[i];
+      const t = STUDIO_TEMPLATES[id];
+      const name = TEMPLATE_COPY.name[id];
+      const line = TEMPLATE_COPY.describe[id];
+      assert.ok(name.length > 0 && name.length <= 22, `${id} name`);
+      assert.ok(line.length > 0 && line.length <= 48, `${id} description`);
+      assert.match(card, new RegExp(`class="pst-tcard__name">${name}<`), id);
+      assert.match(card, new RegExp(`class="pst-tcard__line">${line}<`), id);
+      // The radio's name is the visible name; its description the visible line (P-16).
+      const nameId = /<span id="([^"]+)" class="pst-tcard__name"/.exec(card)[1];
+      const lineId = /<span id="([^"]+)" class="pst-tcard__line"/.exec(card)[1];
+      assert.match(card, new RegExp(`aria-labelledby="${nameId}"`), id);
+      assert.match(card, new RegExp(`aria-describedby="${lineId}"`), id);
+      // The miniature: the template's style, in its mode, drawn in its accent for that mode.
+      const mode =
+        t.mode === 'auto' ? STUDIO_STYLES[t.style].naturalMode : t.mode;
+      const acc = accentValues(t.style, t.accent, mode, null);
+      const mini =
+        /<span class="pst-mini" data-mini="([a-z]+)" data-mode="([a-z]+)" style="([^"]*)" aria-hidden="true"/.exec(
+          card,
+        );
+      assert.ok(mini, `${id} draws a miniature`);
+      assert.equal(mini[1], t.style, id);
+      assert.equal(mini[2], mode, id);
+      assert.match(mini[3], new RegExp(`--m-acc:${acc.fill}`, 'i'), id);
+      assert.match(mini[3], new RegExp(`--m-acc-label:${acc.label}`, 'i'), id);
+      // Free sees each one marked PRO (a preview); Pro doesn't.
+      assert.equal(card.includes('>PRO<'), plan === 'free', `${id} on ${plan}`);
+    }
+  }
+  // A template hidden on another style checks nothing; the shown one is checked.
+  const shown = renderToStaticMarkup(
+    createElement(TemplateCards, {
+      doc: doc({ style: 'creator', template: 'musician' }),
+      plan: 'pro',
+      name: 'Kemi',
+      photoAccent: null,
+      labelledBy: 'h',
+      value: 'musician',
+      onChange() {},
+    }),
+  );
+  const checked = [...shown.matchAll(/<input type="radio"[^>]*>/g)].filter(
+    (m) => m[0].includes('checked'),
+  );
+  assert.equal(checked.length, 1);
+  assert.match(checked[0][0], /value="musician"/);
+  const hidden = renderToStaticMarkup(
+    createElement(TemplateCards, {
+      doc: doc({ style: 'clear', template: 'musician' }),
+      plan: 'pro',
+      name: 'Kemi',
+      photoAccent: null,
+      labelledBy: 'h',
+      value: undefined,
+      onChange() {},
+    }),
+  );
+  assert.doesNotMatch(hidden, /checked=""/);
+});
+
+test('on Free, template fields no held version holds are a preview while the page shows them, and go back silently once it doesn\u2019t (ruling P-3)', () => {
+  const held = (draft, published = null) => ({ draft, published });
+  const personal = doc({
+    style: 'creator',
+    accent: 'green',
+    template: 'personal',
+    tipLabel: null,
+  });
+  // A lapsed Creator draft that holds Personal: its own edits save; swapping to Musician (also
+  // Creator) is a preview, nothing saved.
+  assert.equal(previewsPro(personal, held(personal), 'free'), false);
+  const musician = {
+    ...personal,
+    accent: 'rose',
+    mode: 'dark',
+    template: 'musician',
+    tipLabel: null,
+  };
+  assert.equal(previewsPro(musician, held(personal), 'free'), true);
+  // New Tip wording on the held template is a preview too; going back to the default is not.
+  assert.equal(
+    previewsPro(
+      { ...personal, tipLabel: 'say-thank-you' },
+      held(personal),
+      'free',
+    ),
+    true,
+  );
+  // Pro saves anything.
+  assert.equal(previewsPro(musician, held(personal), 'pro'), false);
+  // A Free person previews Musician on Clear, then picks Clear: not a preview (Clear doesn't show
+  // Musician), and what a save keeps has no template fields, so the save is accepted.
+  const onClear = { ...doc(), template: 'musician', tipLabel: null };
+  assert.equal(previewsPro(onClear, held(doc()), 'free'), false);
+  const kept = withHeldTemplate(onClear, held(doc()), 'free');
+  assert.deepEqual(kept, doc());
+  assert.equal(valid(kept), true);
+  // Held fields stay; nothing to take back gives the same object; Pro keeps everything.
+  const keptHeld = { ...doc(), template: 'personal', tipLabel: null };
+  assert.equal(withHeldTemplate(keptHeld, held(personal), 'free'), keptHeld);
+  assert.equal(withHeldTemplate(onClear, held(doc()), 'pro'), onClear);
 });
 
 test('the heading reads "4 of 11 free" on Free and "11 styles" on Pro', () => {
@@ -726,6 +871,29 @@ test('the lapse banner names what visitors see', () => {
   // A Pro style left at every default still shows Classic (the standard page) to visitors.
   assert.equal(
     lapseBanner('free', doc({ style: 'horizon', blocks: [] })),
+    'Your Pro has ended. Your page shows Classic until Pro is back. Your design is kept.',
+  );
+});
+
+// Pre-flight ruling P-2: template fields stay stored when a page leaves its template's style
+// (templates design §7.4), and a free style never shows them, so they are not a Pro extra.
+test('the lapse banner ignores template fields a free style does not show', () => {
+  const trio = {
+    template: 'musician',
+    tipLabel: 'support-my-music',
+    linkLabels: [
+      { link: 'https://open.spotify.com/artist/kemi', label: 'listen-spotify' },
+    ],
+  };
+  for (const style of ['journal', 'classic'])
+    assert.equal(lapseBanner('free', doc({ style, ...trio })), null, style);
+  // Anything else Pro still names what visitors see.
+  assert.equal(
+    lapseBanner('free', doc({ style: 'journal', accent: 'photo', ...trio })),
+    'Your Pro has ended. Your page shows Journal without Pro extras until Pro is back. Your design is kept.',
+  );
+  assert.equal(
+    lapseBanner('free', doc({ style: 'creator', ...trio })),
     'Your Pro has ended. Your page shows Classic until Pro is back. Your design is kept.',
   );
 });

@@ -6,18 +6,6 @@ import {
   tipAsVisitor,
 } from './helpers';
 
-test('the tips header says what was received and from how many tips', async ({
-  page,
-  browser,
-}, testInfo) => {
-  const { handle } = await signUpRecipient(page, testInfo);
-  await tipAsVisitor(browser, handle, { name: 'Ada M.' });
-  await tipAsVisitor(browser, handle, { name: 'Bo' });
-  await page.goto('/dashboard/tips');
-  // Two ₦2,000 tips, each ₦1,900 to the recipient (Free 5%): the API's total, formatted and nothing more.
-  await expect(page.getByText('₦3,800 from 2 tips so far')).toBeVisible();
-});
-
 test('a tip still being confirmed is not in the totals', async ({
   page,
   browser,

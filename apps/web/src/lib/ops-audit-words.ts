@@ -4,6 +4,7 @@
  * as a sentence per action, with a "name: value" list for any shape it doesn't know. Raw JSON never
  * reaches the screen. No React, so the rules can be tested alone.
  */
+import { FEATURE_SWITCH_CATALOGUE, isFeatureSwitch } from '@tipme/contracts';
 import { formatNaira } from './demo-amount.ts';
 import { STALE_WORDS } from './ops-answers.ts';
 
@@ -143,7 +144,10 @@ const cardCost = (value: unknown): string => {
   return `${pct(rateBps)} + ${naira(fixedMinor)}, margin ${naira(marginMinor)}`;
 };
 
-/** You collect's settings (Task 12): only those that moved, as staff read them. */
+/**
+ * You collect's settings (Task 12): only those that moved, as staff read them. The two retired day
+ * fields stay so that records written before they were retired still read.
+ */
 const COLLECT_SETTING_WORDS: [string, string, (v: unknown) => string][] = [
   ['capMinor', 'holding cap', naira],
   ['capDays', 'holding days', (v) => `${text(v)} days`],
@@ -153,6 +157,7 @@ const COLLECT_SETTING_WORDS: [string, string, (v: unknown) => string][] = [
   ['firstWithdrawalCapMinor', 'first withdrawal cap', naira],
   ['newDailyLimitMinor', 'new-account daily limit', naira],
   ['newDailyLimitDays', 'daily limit for', (v) => `${text(v)} days`],
+  ['allowanceMinor', 'allowance with no wait', naira],
   ['reserveWarningMinor', 'reserve warning', naira],
   ['reserveCriticalMinor', 'reserve critical', naira],
 ];
@@ -202,7 +207,9 @@ const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
 
   'username.released': (c) => `Was held for take-back ${short(c.takeBackId)}`,
   'username.free_change_used': (c) =>
-    `Free change @${text(c.from)} → @${text(c.to)} (take-back ${short(c.takeBackId)})`,
+    `Free change @${text(c.from)} → @${text(c.to)} (${
+      c.resetId ? 'after an account reset' : `take-back ${short(c.takeBackId)}`
+    })`,
   'username.take_back_started': (c) =>
     parts(
       `Take-back ${short(c.takeBackId)} of a ${words(text(c.kind))} name`,
@@ -250,6 +257,42 @@ const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
     ),
   'username.take_back_noticed': (c) =>
     `Take-back ${short(c.takeBackId)}: notice seen by ${words(text(c.via))}`,
+
+  'account_reset.requested': (c) =>
+    parts(
+      `Link valid until ${lagosDay(c.expiresAt)}`,
+      c.paymentSetup === 'keep'
+        ? 'payment setup will be kept, as it has received money'
+        : 'payment setup that was never used will be cleared',
+    ),
+  'account_reset.cancelled': (c) => {
+    if (typeof c.trigger !== 'string')
+      return 'Cancelled before the account owner answered';
+    const why: Record<string, string> = {
+      email_changed: 'the account’s email changed',
+      account_deleted: 'the account was deleted',
+      page_suspended: 'the page was paused',
+      staff_access: `${staff(c.requestedBy)}, who asked, lost access after ${
+        TRIGGER_WORDS[text(c.staffChange)] ?? words(text(c.staffChange))
+      } by ${staff(c.triggeredBy)}`,
+    };
+    return `Ended automatically: ${why[c.trigger] ?? words(c.trigger)}`;
+  },
+  'account_reset.declined': () =>
+    'They declined, so the page was left as it is',
+  'account_reset.completed': (c) => {
+    const archived = list(c.archivedAccountIds).length;
+    const banks = list(c.replacedDestinationIds).length;
+    return parts(
+      'The page started again',
+      c.paymentSetup === 'keep'
+        ? 'payment setup was kept, as it has received money'
+        : 'payment setup that was never used was cleared',
+      archived > 0 &&
+        `${archived} payment ${archived === 1 ? 'account' : 'accounts'} archived`,
+      banks > 0 && `${banks} saved ${banks === 1 ? 'bank' : 'banks'} replaced`,
+    );
+  },
 
   'announcement.created': (c) =>
     `Revision ${text(c.revision)}, for ${words(text(c.audience))}`,
@@ -443,4 +486,34 @@ export function auditWords(entry: {
     detail = fallback(record as Change);
   }
   return { reason, detail: detail || null };
+}
+
+/**
+ * Actions that write a plain reason and no change record (referral links, spec 2026-12-08 §8), in
+ * words for the log's Action column; the action's own name stays beside them.
+ */
+const ACTION_WORDS: Record<string, string> = {
+  'referral.brm_made': 'Made an account a BRM',
+  'referral.brm_ended': 'Ended a BRM period',
+  'referral.code_set': 'Gave an account a custom referral code',
+  'referral.code_off': 'Switched a referral code off',
+  'referral.flag_cleared': 'Cleared a referral flag',
+  'referral.settings_changed': 'Changed when a referral qualifies',
+  'referral.excluded': 'Excluded a referral from the counts',
+  'referral.reassigned': 'Changed who a referral is credited to',
+  'referral.exported': 'Downloaded a BRM’s referrals as a CSV',
+};
+
+/** An audit action in words, or null where its name is all there is (the column shows that). */
+export function auditActionWords(entry: {
+  action: string;
+  subjectId: string | null;
+}): string | null {
+  if (
+    entry.action === 'feature_switch.set' &&
+    entry.subjectId &&
+    isFeatureSwitch(entry.subjectId)
+  )
+    return `Set the “${FEATURE_SWITCH_CATALOGUE[entry.subjectId].label}” switch`;
+  return ACTION_WORDS[entry.action] ?? null;
 }

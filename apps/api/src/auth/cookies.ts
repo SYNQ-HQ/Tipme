@@ -5,6 +5,9 @@ export const SESSION_COOKIE = 'tipme_session';
 /** A long-lived random id per browser, to notice sign-ins from a new device. */
 export const DEVICE_COOKIE = 'tipme_device';
 const DEVICE_COOKIE_MS = 400 * 86_400_000;
+/** The signed referral code a visitor arrived with (spec §5): 30 days, the first code wins. */
+export const REFERRAL_COOKIE = 'tipme_ref';
+const REFERRAL_COOKIE_LIFE_MS = 30 * 86_400_000;
 
 /** Reads one cookie from the request header (no cookie-parser dependency). */
 export function readCookie(request: Request, name: string): string | null {
@@ -46,6 +49,20 @@ export function setDeviceCookie(
     path: '/',
     secure: !isLocalHttp(config),
     maxAge: DEVICE_COOKIE_MS,
+  });
+}
+
+export function setReferralCookie(
+  response: Response,
+  config: ApiConfig,
+  value: string,
+): void {
+  response.cookie(REFERRAL_COOKIE, value, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    secure: !isLocalHttp(config),
+    maxAge: REFERRAL_COOKIE_LIFE_MS,
   });
 }
 

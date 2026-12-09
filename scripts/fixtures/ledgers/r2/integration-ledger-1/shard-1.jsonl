@@ -1,0 +1,3 @@
+{"file":"tests/integration/x.test.mjs","name":"x0","ok":true,"ms":4000}
+{"file":"packages/database/test/integration/y.test.mjs","name":"y0","ok":true,"ms":12000}
+{"file":"tests/integration/gone.test.mjs","name":"old","ok":true,"ms":500}

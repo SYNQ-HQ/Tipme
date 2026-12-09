@@ -20,6 +20,13 @@ export const PREVIEW_MARKS = 'tipme:studio-preview:marks';
 export const PREVIEW_GO = 'tipme:studio-preview:go';
 /** The frame's answer to a "Show me": the spot, its block standing in, or not drawn. */
 export const PREVIEW_SHOWN = 'tipme:studio-preview:shown';
+/**
+ * A photo the person chose on the preview's cover (spec 2026-12-07-studio-cover-upload §4.4): the
+ * File itself (a structured clone). The frame holds a real file input over the cover box, since
+ * iPhone Safari opens a chooser only inside the person's own tap, never for a message; the editor
+ * opens its cover picker on the file.
+ */
+export const PREVIEW_COVER_FILE = 'tipme:studio-preview:cover-file';
 
 export type SpotFound = 'spot' | 'block' | 'none';
 
@@ -41,6 +48,17 @@ export interface PreviewPayload {
   images: PublicStudio['images'];
   photoAccent: PhotoAccentValues | PhotoAccentFailed | null;
   paymentMode: PaymentMode;
+  /**
+   * Style sheets to load before the draft uses them (templates design §13: the Templates section
+   * preloads Creator's and Professional's, so applying a template never waits on a sheet). The
+   * frame loads only ids it knows.
+   */
+  preload?: string[];
+  /**
+   * The editor can change the cover from the preview (an editable draft): the frame puts its file
+   * input over the cover box. Absent, the preview is a picture only.
+   */
+  changeCover?: boolean;
 }
 
 export type PreviewMessage =
@@ -49,7 +67,8 @@ export type PreviewMessage =
   /** `scale` is the frame's: the markers keep their size on screen at any preview size. */
   | { type: typeof PREVIEW_MARKS; spots: PreviewSpot[]; scale: number }
   | { type: typeof PREVIEW_GO; spot: PreviewSpot }
-  | { type: typeof PREVIEW_SHOWN; spot: PreviewSpot; found: SpotFound };
+  | { type: typeof PREVIEW_SHOWN; spot: PreviewSpot; found: SpotFound }
+  | { type: typeof PREVIEW_COVER_FILE; file: File };
 
 export const marksMessage = (
   spots: PreviewSpot[],
@@ -65,6 +84,34 @@ export const shownMessage = (
   spot: PreviewSpot,
   found: SpotFound,
 ): PreviewMessage => ({ type: PREVIEW_SHOWN, spot, found });
+
+export const coverFileMessage = (file: File): PreviewMessage => ({
+  type: PREVIEW_COVER_FILE,
+  file,
+});
+
+/** Whether the frame shows its cover file input: only when the editor asked for it. */
+export const showsCoverChange = (payload: PreviewPayload | null): boolean =>
+  payload?.changeCover === true;
+
+const isFile = (v: unknown): v is File =>
+  typeof File !== 'undefined' && v instanceof File;
+
+/**
+ * The editor's side: a file from its own frame (`frame`, the frame's window), on its own origin,
+ * that is a File; null for anything else.
+ */
+export function coverFileFrom(
+  event: { source: unknown; origin: string; data: unknown },
+  frame: unknown,
+  origin: string,
+): File | null {
+  if (!frame || event.source !== frame || event.origin !== origin) return null;
+  const data = event.data;
+  return isPreviewMessage(data) && data.type === PREVIEW_COVER_FILE
+    ? data.file
+    : null;
+}
 
 /** The first match the page draws (Signboard draws its first section twice, one hidden). */
 function drawn(els: Iterable<Element>): Element | null {
@@ -155,6 +202,8 @@ export const isPreviewMessage = (data: unknown): data is PreviewMessage => {
           data['found'] === 'block' ||
           data['found'] === 'none')
       );
+    case PREVIEW_COVER_FILE:
+      return isFile(data['file']);
     default:
       return false;
   }

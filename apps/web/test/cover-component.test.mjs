@@ -25,6 +25,8 @@ function build(name, from, rewrites = {}) {
   for (const [from, to] of Object.entries({
     '@/lib/avatar-source': './avatar-source.mjs',
     '@/lib/cover-view': './cover-view.mjs',
+    // The owner's own cover paths: plain TypeScript, loaded as it is.
+    './own-cover.ts': new URL('../src/lib/own-cover.ts', import.meta.url).href,
     './cover-image': './cover-image.mjs',
     'next/image': './next-image.mjs',
     ...rewrites,
@@ -195,10 +197,12 @@ test('a Pro colour replaces the palette; no colour uses the palette', () => {
   assert.match(own, /color:#3e5aa8/);
 });
 
-test('an unknown cover kind draws the automatic cover', () => {
-  const markup = animatedHtml({ kind: 'hologram' }, true);
-  assert.match(markup, /data-profile-cover="scattered"/);
-  assert.doesNotMatch(markup, /cover-fx/);
+test('an unknown cover kind or animation draws the automatic cover', () => {
+  for (const cover of [{ kind: 'hologram' }, { ...night, animation: 'gone' }]) {
+    const markup = animatedHtml(cover, true);
+    assert.match(markup, /data-profile-cover="scattered"/);
+    assert.doesNotMatch(markup, /cover-fx/);
+  }
 });
 
 test('the stylesheet animates only transform and opacity, and stills cover-fx under reduced motion, forced colours and print', () => {

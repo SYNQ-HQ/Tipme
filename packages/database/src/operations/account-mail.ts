@@ -38,6 +38,8 @@ export async function mailOwner(
     data: Record<string, unknown>;
     dedupeKey: string;
     now?: Date;
+    /** After this the message is no longer worth sending (a link that has lapsed). */
+    expiresAt?: Date;
   },
 ): Promise<{ id: string; created: boolean } | null> {
   const [owner] =
@@ -71,6 +73,7 @@ export async function mailOwner(
     data: input.data,
     dedupeKey: input.dedupeKey,
     ...(input.now ? { now: input.now } : {}),
+    ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
   });
   return { id, created };
 }

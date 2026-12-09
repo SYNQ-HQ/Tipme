@@ -311,7 +311,13 @@ export async function holdWithdrawals(
   tx: Tx,
   input: {
     profileId: string;
-    reason: 'reversal' | 'in_debt' | 'unexpected_payout' | 'account_takeover';
+    reason:
+      | 'reversal'
+      | 'in_debt'
+      | 'unexpected_payout'
+      | 'account_takeover'
+      // Spec 2026-12-05 §4.5: a direct page that saved a bank account another page already uses.
+      | 'same_bank';
     issueId: string;
   },
 ): Promise<void> {
@@ -1700,7 +1706,9 @@ async function activeHold(
     .limit(1);
   if (!hold) return null;
   // Whoever holds the account may be the one who took it: a freeze never says what it is about.
-  if (hold.reason === 'account_takeover') return 'review';
+  // Nor does a shared bank account (spec 2026-12-05 §4.5): the page sees today's paused words.
+  if (hold.reason === 'account_takeover' || hold.reason === 'same_bank')
+    return 'review';
   return hold.reason as 'reversal' | 'in_debt' | 'unexpected_payout';
 }
 
@@ -2409,7 +2417,7 @@ async function requestFor(
             : 'INSUFFICIENT_BALANCE',
         );
       // You collect (Task 12, spec §8): a collect recipient's first withdrawal is capped, and their
-      // Lagos day limited while the account is young, on the request's total. Under the profile
+      // Lagos day limited until ID checks exist, on the request's total. Under the profile
       // lock, so two at once can't both use the same room. A direct recipient and a business have
       // no such limits.
       if (!('businessId' in owner) && collecting)

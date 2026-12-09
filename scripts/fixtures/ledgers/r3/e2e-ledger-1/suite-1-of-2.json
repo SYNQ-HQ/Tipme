@@ -1,0 +1,38 @@
+{
+  "shard": "1/2",
+  "digest": "000000000000",
+  "units": 3,
+  "bins": 2,
+  "corpus": 2,
+  "planned": [
+    {
+      "id": "desktop|a.spec.ts|one#0",
+      "key": "desktop|a.spec.ts|one",
+      "repeat": 0
+    },
+    {
+      "id": "desktop|a.spec.ts|two#0",
+      "key": "desktop|a.spec.ts|two",
+      "repeat": 0
+    }
+  ],
+  "ended": ["desktop|a.spec.ts|one#0", "desktop|a.spec.ts|two#0"],
+  "results": [
+    {
+      "id": "desktop|a.spec.ts|one#0",
+      "key": "desktop|a.spec.ts|one",
+      "repeat": 0,
+      "retry": 0,
+      "status": "passed",
+      "ms": 1200
+    },
+    {
+      "id": "desktop|a.spec.ts|two#0",
+      "key": "desktop|a.spec.ts|two",
+      "repeat": 0,
+      "retry": 0,
+      "status": "passed",
+      "ms": 2000
+    }
+  ]
+}

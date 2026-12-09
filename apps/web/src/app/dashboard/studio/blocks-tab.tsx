@@ -259,7 +259,8 @@ export function BlocksTab({
           <p className="pst-note">No blocks yet. Add one below.</p>
           {starter && (
             <StarterCard
-              style={starter.style}
+              title={starter.title}
+              count={starter.count}
               onStart={() => {
                 guard.arm();
                 // Focus goes to the first new block once it is drawn.

@@ -439,7 +439,7 @@
   .studio-tip
   :is(.composer-disclaimer, .composer-trust, .composer-action__partner) {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 16px;
   text-align: center;
 }
@@ -692,7 +692,7 @@
   border-radius: 14px;
   background: var(--studio-el2);
   color: var(--studio-fg2);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 650;
   line-height: 14px;
   letter-spacing: 0.08em;
@@ -717,7 +717,7 @@
 .studio[data-style='tiles'] .studio-foot .profile-foot {
   padding-top: 0;
   color: var(--studio-fg2);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 16px;
 }

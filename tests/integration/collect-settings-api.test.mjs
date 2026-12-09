@@ -35,10 +35,9 @@ const DEFAULTS = {
   capDays: 30,
   reminderDays: [7, 21, 28],
   delayHours: 24,
-  delayForDays: 7,
   firstWithdrawalCapMinor: '5000000',
   newDailyLimitMinor: '20000000',
-  newDailyLimitDays: 30,
+  allowanceMinor: '5000000',
   reserveWarningMinor: '50000000',
   reserveCriticalMinor: '25000000',
 };
@@ -131,7 +130,9 @@ test('settings out of bounds, critical not below warning, or a reminder after th
     ['cap days below 7', { capDays: 6 }],
     ['cap days above 90', { capDays: 91 }],
     ['delay above 72 h', { delayHours: 73 }],
-    ['delay for more than 30 days', { delayForDays: 31 }],
+    ['an allowance above ₦500,000', { allowanceMinor: '50000001' }],
+    ['a negative allowance', { allowanceMinor: '-1' }],
+    ['a fractional allowance', { allowanceMinor: '5000000.5' }],
     ['critical equal to warning', { reserveCriticalMinor: '50000000' }],
     ['critical above warning', { reserveCriticalMinor: '60000000' }],
     ['a reminder on the cap day', { reminderDays: [7, 21, 30] }],
@@ -207,6 +208,31 @@ test('settings out of bounds, critical not below warning, or a reminder after th
     (await outbox('ops.acted_alone')).map((e) => e.payload.action),
     ['collect_settings.change'],
   );
+});
+
+test('the allowance with no wait: both ends allowed through the serious action, read by the approver, retired fields carried', async () => {
+  const lone = await person();
+  // The allowance's two ends are allowed, through the serious action, and the approver reads it.
+  assert.equal((await change(lone, { allowanceMinor: '0' })).state, 'ran');
+  assert.equal((await inForce()).allowanceMinor, 0n);
+  assert.equal(
+    (await change(lone, { allowanceMinor: '50000000' })).state,
+    'ran',
+  );
+  assert.equal((await inForce()).allowanceMinor, 50_000_000n);
+  assert.match(
+    ops.describeCollectSettingsChange(
+      { ...(await inForce()), allowanceMinor: 5_000_000n },
+      { ...(await inForce()), allowanceMinor: 0n },
+    ),
+    /Change the allowance with no wait from ₦50,000 to ₦0/,
+  );
+  // The retired fields are carried, never asked for: the new rows keep what was in force.
+  const [carried] = await q(
+    `SELECT delay_for_days, new_daily_limit_days FROM collect_settings ORDER BY created_at DESC LIMIT 1`,
+  );
+  assert.deepEqual(carried, { delay_for_days: 7, new_daily_limit_days: 30 });
+  await change(lone, { allowanceMinor: '5000000' });
 });
 
 test('reminder days are de-duplicated and sorted, and a stale request does not apply', async () => {
@@ -304,6 +330,9 @@ test('staff read the settings in force; only fees.manage reads or changes them, 
     source: 'default',
     effectiveFrom: null,
   });
+  assert.equal(data.current.allowanceMinor, '5000000');
+  assert.equal('delayForDays' in data.current, false);
+  assert.equal('newDailyLimitDays' in data.current, false);
   assert.deepEqual(data.history, []);
   assert.equal(data.minWithdrawalMinor, '200000');
   assert.equal(data.waitingRequestId, null);
@@ -319,6 +348,21 @@ test('staff read the settings in force; only fees.manage reads or changes them, 
   assert.equal(after.current.source, 'setting');
   assert.equal(after.actedAlone, true);
   assert.equal(after.history.length, 1);
+  // A body still carrying a retired field is refused, as is an allowance out of bounds.
+  for (const [edits] of [
+    [{ delayForDays: 7 }],
+    [{ newDailyLimitDays: 30 }],
+    [{ allowanceMinor: '50000001' }],
+  ]) {
+    const refused = await fetch(`${stack.api}/v1/ops/collect-settings`, {
+      method: 'POST',
+      headers: browserHeaders(session.cookie),
+      body: JSON.stringify({ ...DEFAULTS, ...edits, reason: REASON }),
+    });
+    assert.equal(refused.status, 400, JSON.stringify(edits));
+    // INVALID_INPUT inside, the API's one code for a request that is not valid outside.
+    assert.equal((await refused.json()).error?.code, 'VALIDATION_FAILED');
+  }
   // Bad input never reaches the serious action.
   const bad = await fetch(`${stack.api}/v1/ops/collect-settings`, {
     method: 'POST',

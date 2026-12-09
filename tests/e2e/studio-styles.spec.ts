@@ -2934,10 +2934,11 @@ test("with no photo and no bio, Professional keeps the avatar on the card's top 
 });
 
 // Ruling S-R3: every site's row words fit one line of Professional's narrower card rows at 320.
-// The board's 156 px held neither "Watch me on YouTube" (158) nor "My WhatsApp channel" (161), so
-// below 360 the card's sides are 16 and the row's gap and sides are 8 and 10: the words have 178.
-// Linux sets them wider than a Mac (164 held on a Mac and not in CI, PR #359), so on a Mac each one
-// keeps a 6% margin too.
+// Before 3 Dec the board's 156 px held neither "Watch me on YouTube" (158) nor "My WhatsApp
+// channel" (161), so below 360 the card's sides became 16 and the row's gap and sides 8 and 10:
+// the words have 178. The owner's shorter words (option A, 3 Dec) all fit 152 px now; the narrow
+// layout stays, so the C/P look doesn't move. Linux sets words wider than a Mac (164 held on a Mac
+// and not in CI, PR #359), so on a Mac each one keeps a 6% margin too.
 test("every site's row words fit one line of a Professional row at 320", async ({
   page,
 }) => {
@@ -2975,7 +2976,8 @@ test("every site's row words fit one line of a Professional row at 320", async (
     expect(f.lines, f.w).toBe(1);
     expect(f.fits, f.w).toBe(true);
     // The margin stands in for Linux on a Mac; on Linux the line count above is the measure. Linux
-    // headroom is thin: "Support me on Patreon" has about 7 px (4%) to spare in 178 (CI, 29 Nov).
+    // headroom was thin before the owner's shorter words (3 Dec): "Support me on Patreon" had
+    // about 7 px (4%) to spare in 178 (CI, 29 Nov).
     if (process.platform === 'darwin')
       expect(f.spare, f.w).toBeGreaterThanOrEqual(0);
   }

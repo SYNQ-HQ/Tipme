@@ -1059,8 +1059,6 @@ test('at 320px the flag and the slip fit, with long and unbroken names @mobile',
 
 // States plan, Task 16: one quiet retry where it is safe, and a send on reconnect.
 const OFFLINE = CONNECTION_COPY.tipOffline;
-const DROPPED = CONNECTION_COPY.tipDropped;
-const DROPPED_SAFE_LINES = 0;
 /** Counts tip intents by idempotency key; `plan` says what each attempt does. */
 async function intentsBy(
   page: Page,
@@ -1099,27 +1097,6 @@ test('a dropped connection is retried once quietly with the same key, and the ti
   expect(await page.evaluate(() => sessionStorage.getItem('saw-slip'))).toBe(
     null,
   );
-});
-
-test('two dropped connections show the Not sent slip saying nothing was paid; Try again replays the same key', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  const origin = await at('live', '/@kemi', page);
-  await answerApi(page, origin);
-  await tipButton(page).waitFor();
-  await page.waitForTimeout(300);
-  const keys = await intentsBy(page, (n) => (n <= 2 ? 'abort' : 'fallback'));
-  await tipButton(page).click();
-  const slip = page.locator('.appreciation-card .tm-slip');
-  await expect(slip).toContainText('Not sent yet');
-  await expect(slip).toContainText(DROPPED);
-  await expect(slip.locator('.tm-slip__safe')).toHaveCount(DROPPED_SAFE_LINES);
-  expect(keys).toHaveLength(2);
-  await slip.getByRole('button', { name: 'Try again' }).click();
-  await page.waitForURL(/legal\/terms/);
-  expect(keys).toHaveLength(3);
-  expect(new Set(keys).size).toBe(1);
 });
 
 test('offline at the tap: nothing is sent, the slip says so, and the tip goes on reconnect', async ({

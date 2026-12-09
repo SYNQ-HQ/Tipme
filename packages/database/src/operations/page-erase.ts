@@ -1,0 +1,100 @@
+import { eq, sql } from 'drizzle-orm';
+import type { Tx } from '../client.js';
+import {
+  campaigns,
+  monthlyRecaps,
+  profileAvatars,
+  profileCovers,
+  profiles,
+  supporters,
+} from '../schema.js';
+import { balanceIn, collectMoneyHeld } from './balance.js';
+import { OperationError } from './errors.js';
+import { deleteCoverRenditions } from './page-images.js';
+import { deleteStudioData } from './studio.js';
+
+/**
+ * Deletion's money guard, unchanged: HAS_BALANCE while available, confirming, kept, on its way or
+ * refund held is above zero, or collectMoneyHeld. A balance below zero (a debt) doesn't refuse.
+ */
+export async function refuseWhileMoneyIsTheirs(
+  tx: Tx,
+  profileId: string,
+): Promise<void> {
+  const balance = await balanceIn(tx, profileId);
+  if (
+    balance.availableMinor > 0n ||
+    balance.confirmingMinor > 0n ||
+    // You collect: money TipMe still holds for them is theirs too.
+    balance.keptMinor > 0n ||
+    balance.onItsWayMinor > 0n ||
+    balance.refundHeldMinor > 0n ||
+    // Final review M1: or held for a dispute on their tips (a win gives it back to them).
+    (await collectMoneyHeld(tx, profileId))
+  )
+    throw new OperationError('HAS_BALANCE');
+}
+
+/**
+ * Clears role, bio, craft, note, avatar_path, every cover_* column, links ([]), socials ({}),
+ * thanks_line/style (null), thanks_signed (false); deletes supporters, tip_campaigns of the page's
+ * campaigns, campaigns, monthly_recaps, profile_avatars, cover renditions, profile_covers and
+ * Studio data. Returns the object keys to remove after commit. Never touches handle,
+ * display_name, page_state or anything outside page content.
+ *
+ * The caller holds the page's row lock. Tips and money records stay: they reference ids only.
+ */
+export async function erasePageContent(
+  tx: Tx,
+  input: { profileId: string; now: Date },
+): Promise<string[]> {
+  const { profileId } = input;
+  const photoKeys: string[] = [];
+  await tx
+    .update(profiles)
+    .set({
+      role: null,
+      bio: null,
+      craft: null,
+      note: null,
+      avatarPath: null,
+      coverDesign: null,
+      coverColour: null,
+      coverAnimation: null,
+      coverMotion: null,
+      coverPath: null,
+      socials: {},
+      links: [],
+      thanksLine: null,
+      thanksStyle: null,
+      thanksSigned: false,
+    })
+    .where(eq(profiles.id, profileId));
+  // Opted-in supporters of this page go with it (their tip links cascade); the tips stay.
+  await tx.delete(supporters).where(eq(supporters.profileId, profileId));
+  // Pro insights: campaign names and recaps are the person's own; the tips stay.
+  await tx.execute(
+    sql`DELETE FROM tip_campaigns WHERE campaign_id IN (SELECT id FROM campaigns WHERE profile_id = ${profileId})`,
+  );
+  await tx.delete(campaigns).where(eq(campaigns.profileId, profileId));
+  await tx.delete(monthlyRecaps).where(eq(monthlyRecaps.profileId, profileId));
+  // The photo is personal data too: its bytes go with the page (PR-013).
+  await tx
+    .delete(profileAvatars)
+    .where(eq(profileAvatars.profileId, profileId))
+    .returning({ objectKey: profileAvatars.objectKey })
+    .then((removed) => {
+      for (const r of removed) if (r.objectKey) photoKeys.push(r.objectKey);
+    });
+  photoKeys.push(...(await deleteCoverRenditions(tx, profileId)));
+  await tx
+    .delete(profileCovers)
+    .where(eq(profileCovers.profileId, profileId))
+    .returning({ objectKey: profileCovers.objectKey })
+    .then((removed) => {
+      for (const r of removed) if (r.objectKey) photoKeys.push(r.objectKey);
+    });
+  // Page Studio: the designs and their photos are the person's own too.
+  photoKeys.push(...(await deleteStudioData(tx, profileId)));
+  return photoKeys;
+}

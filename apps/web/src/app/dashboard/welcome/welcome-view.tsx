@@ -9,7 +9,7 @@ import {
   useState,
 } from 'react';
 import type { FormEvent } from 'react';
-import type { MyProfile, ProfilePatch } from '@tipme/contracts';
+import type { MyProfile, MyStudio, ProfilePatch } from '@tipme/contracts';
 import {
   ActionLink,
   Button,
@@ -28,6 +28,9 @@ import { onReconnect, sendWithOneRetry } from '@/lib/connection';
 import { CONNECTION_COPY } from '@/lib/connection-copy';
 import { useSiteHost } from '@/lib/site-host';
 import { Money } from '@/components/money';
+import { studioEntry } from '../studio/studio-editor-model';
+import { TemplateLinkCards } from '../studio/template-link-cards';
+import { TEMPLATE_UI } from '../studio/template-model';
 
 type Step = 'hello' | 'about' | 'bio' | 'live' | 'done';
 const setupSteps = ['about', 'bio', 'live'] as const;
@@ -83,6 +86,31 @@ function PagePreview({
 }
 
 /**
+ * "What best describes you?" (templates design 2026-11-28 §10.2; ruling P-6): offered on the done
+ * screen only where Page Studio opens, from the same answer that opens it (`GET /v1/me/studio`,
+ * 404 while the `page_studio` switch is off). Null otherwise, and the done screen is as it was.
+ */
+function useTemplateOffer(): { plan: 'free' | 'pro' } | null {
+  const [offer, setOffer] = useState<{ plan: 'free' | 'pro' } | null>(null);
+  useEffect(() => {
+    let current = true;
+    void apiFetch<MyStudio>('/v1/me/studio').then((result) => {
+      if (
+        current &&
+        result.ok &&
+        studioEntry({ status: result.status, access: result.data.access }) ===
+          'edit'
+      )
+        setOffer({ plan: result.data.plan });
+    });
+    return () => {
+      current = false;
+    };
+  }, []);
+  return offer;
+}
+
+/**
  * The onboarding event after a handle is claimed: a welcome, three skippable steps that save as
  * they go, and the moment the page goes live. Nothing here is required to use TipMe.
  */
@@ -101,6 +129,9 @@ export function WelcomeView() {
   const [copied, setCopied] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
+  const offer = useTemplateOffer();
+  const [skipped, setSkipped] = useState(false);
+  const dashboardLink = useRef<HTMLAnchorElement>(null);
   // The claim moment plays over the hello step once, when the claim just left its marker. The
   // ref keeps a second effect run (React's development double-run) from reading it again.
   const [moment, setMoment] = useState(false);
@@ -331,6 +362,7 @@ export function WelcomeView() {
             {copied}
           </p>
           <ActionLink
+            ref={dashboardLink}
             variant="continue"
             className="welcome-continue"
             href="/dashboard"
@@ -338,6 +370,36 @@ export function WelcomeView() {
             Go to my dashboard <Arrow />
           </ActionLink>
         </Surface>
+        {/* Below the share card, so its arrival never moves what is already on screen. */}
+        {offer && !skipped && (
+          <section
+            className="welcome-templates"
+            aria-labelledby={`${id}-templates`}
+          >
+            <h2 id={`${id}-templates`} className="welcome-templates__title">
+              {TEMPLATE_UI.setupHeading}
+            </h2>
+            {/* Links into Page Studio (review T9-I1): choosing one leaves the page and stores
+                nothing; Tab moves card to card, Enter follows the link. */}
+            <TemplateLinkCards
+              plan={offer.plan}
+              name={profile.displayName}
+              labelledBy={`${id}-templates`}
+            />
+            {/* The setup's own quiet way past ("I’ll do this later"): nothing on it animates but
+                transform and opacity (the owner's smoothness test). */}
+            <button
+              type="button"
+              className="welcome-later welcome-templates__skip"
+              onClick={() => {
+                setSkipped(true);
+                dashboardLink.current?.focus();
+              }}
+            >
+              {TEMPLATE_UI.skip}
+            </button>
+          </section>
+        )}
       </section>
     );
 

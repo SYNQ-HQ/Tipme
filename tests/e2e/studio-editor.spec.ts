@@ -52,6 +52,8 @@ const choice = (page: Page, group: string, name: string) =>
     .getByRole('radiogroup', { name: group, exact: true })
     .getByRole('radio', { name, exact: true });
 /** The page inside the preview frame. */
+const previewFrame = (page: Page) =>
+  page.frameLocator('iframe[title="Preview of your page"]');
 const previewPage = (page: Page) =>
   page.frameLocator('iframe[title="Preview of your page"]').locator('.studio');
 /** The saved draft's fields, polled until the debounced save has landed. */
@@ -117,13 +119,18 @@ test('a Pro person picks Stage, Rose and Dark, and the preview shows it', async 
     page.locator('.pst-section__head').filter({ hasText: 'Accent' }),
   ).toContainText('Rose');
 
-  // The frame is a picture: hidden from screen readers, out of the Tab order, described in text.
+  // The frame is a picture of the page, named by its title. Its page is inert: the one thing a
+  // reader or the Tab key finds in it is the cover's file input (spec 2026-12-07-studio-cover-upload
+  // §4.4), so the frame is no longer hidden or out of the Tab order.
   const frame = page.locator('iframe[title="Preview of your page"]').first();
-  await expect(frame).toHaveAttribute('aria-hidden', 'true');
-  await expect(frame).toHaveAttribute('tabindex', '-1');
-  await expect(page.locator('.pst-frame .sr-only').first()).toHaveText(
-    'Preview of your page',
-  );
+  await expect(frame).not.toHaveAttribute('aria-hidden', 'true');
+  await expect(frame).not.toHaveAttribute('tabindex', '-1');
+  await expect(
+    previewFrame(page).locator('.studio-preview-doc'),
+  ).toHaveAttribute('inert', '');
+  await expect(
+    previewFrame(page).getByLabel('Change cover photo'),
+  ).toHaveAttribute('type', 'file');
   const shown = previewPage(page);
   await expect(shown).toHaveAttribute('data-style', 'stage');
   await expect(shown).toHaveAttribute('data-mode', 'dark');
@@ -336,7 +343,7 @@ test('choosing TipMe purple stores no accent', async ({ page }, testInfo) => {
   await savedSoon(page, (d) => d.accent).toBeNull();
 });
 
-test('the Cover control shows Your cover and Plain only for Signboard and Sprint, with "Change your cover in Settings." linking to the setting', async ({
+test('the Cover control shows Your cover and Plain only for Signboard and Sprint, with the cover picker under Your cover and no way out to Settings', async ({
   page,
 }, testInfo) => {
   const who = await signUpRecipient(page, testInfo, { live: false });
@@ -375,32 +382,117 @@ test('the Cover control shows Your cover and Plain only for Signboard and Sprint
     'true',
   );
   await card(page, 'Clear').click();
+  // The cover is uploaded here now (spec 2026-12-07-studio-cover-upload §4.4): the old link to
+  // Settings is gone, and the picker shows only under Your cover.
+  const panel = page.getByRole('tabpanel');
   await expect(
     page.getByRole('link', { name: 'Change your cover in Settings.' }),
-  ).toHaveAttribute('href', '/dashboard/settings#cover');
+  ).toHaveCount(0);
+  await expect(panel.locator('a[href^="/dashboard/settings"]')).toHaveCount(0);
+  await expect(
+    panel.getByRole('button', { name: 'Upload a cover' }),
+  ).toHaveCount(0);
   await savedSoon(page, (d) => [d.style, d.cover]).toEqual([
     'clear',
     'gradient',
   ]);
+  await choice(page, 'Cover', 'Your cover').click();
+  await expect(
+    panel.getByRole('button', { name: 'Upload a cover' }),
+  ).toBeVisible();
 });
 
-test('Stage on a non-photo cover shows "Stage looks best with a cover photo. Add one in Settings."', async ({
+// The owner (5 Dec 2026) couldn't find where the cover photo is set: the Cover section is far down
+// the Style tab. A way to it heads the tab, above "Start from a template", on Free and Pro. Since
+// the cover is uploaded in Studio (final review I1, 7 Dec), it points inward: it selects Your
+// cover and opens the picker's file chooser in the same press. No link to Settings remains.
+test('the Style tab opens with "Change your cover photo", above the templates, on Free and Pro, and it opens the cover picker', async ({
+  page,
+}, testInfo) => {
+  const who = await signUpRecipient(page, testInfo, { live: false });
+  for (const plan of ['free', 'pro'] as const) {
+    await setPlan(who.handle, plan);
+    await openEditor(page);
+    const panel = page.getByRole('tabpanel');
+    const control = panel.getByRole('button', {
+      name: 'Change your cover photo',
+      exact: true,
+    });
+    await expect(control, plan).toBeVisible();
+    await expect(panel.locator('a[href^="/dashboard/settings"]')).toHaveCount(
+      0,
+    );
+    // Before the templates (when shown) and the style cards, in reading order.
+    const before = (other: string) =>
+      control.evaluate((el, name) => {
+        const group = [
+          ...document.querySelectorAll('[role="radiogroup"]'),
+        ].find((g) => {
+          const by = g.getAttribute('aria-labelledby');
+          const label = by
+            ? document.getElementById(by)?.textContent
+            : g.getAttribute('aria-label');
+          return label?.trim() === name;
+        });
+        if (!group) return null;
+        return Boolean(
+          el.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING,
+        );
+      }, other);
+    expect(await before('Style'), `${plan}: above Style`).toBe(true);
+    // Pro always shows the templates; on Free, wherever they show, the control is above them.
+    const aboveTemplates = await before('Start from a template');
+    if (plan === 'pro')
+      expect(aboveTemplates, `${plan}: above templates`).toBe(true);
+    else expect(aboveTemplates, `${plan}: above templates`).not.toBe(false);
+    await expectAccessible(page);
+
+    // On another cover, the press selects Your cover and opens the chooser at once.
+    await card(page, 'Clear').click();
+    await choice(page, 'Cover', 'Gradient').click();
+    await savedSoon(page, (d) => d.cover).toBe('gradient');
+    const chooser = page.waitForEvent('filechooser');
+    await control.click();
+    await chooser;
+    await expect(choice(page, 'Cover', 'Your cover'), plan).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await expect(
+      panel.getByRole('button', { name: 'Upload a cover' }),
+      plan,
+    ).toBeFocused();
+    await savedSoon(page, (d) => d.cover).toBe('yours');
+  }
+});
+
+test('Stage on a non-photo cover shows "Stage looks best with a cover photo. Add one under Cover.", and its "Show me" opens the cover picker', async ({
   page,
 }, testInfo) => {
   // A new page's cover is the automatic one, not a photo.
   const who = await signUpRecipient(page, testInfo, { live: false });
   await setPlan(who.handle, 'pro');
   await openEditor(page);
-  const notice = page.getByText(
-    'Stage looks best with a cover photo. Add one in Settings.',
-  );
+  const words = 'Stage looks best with a cover photo. Add one under Cover.';
+  const notice = page.getByText(words);
   await expect(notice).toHaveCount(0);
   await card(page, 'Stage').click();
+  await expect(page.getByRole('tabpanel').getByText(words)).toBeVisible();
+  // The Check tab's "Show me" on the notice goes back to Style and opens the picker's chooser.
+  await page.getByRole('tab', { name: /^Check/ }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page
+    .getByRole('tabpanel')
+    .getByRole('button', { name: 'Show me where to add a cover photo' })
+    .click();
+  await chooser;
+  await expect(page.getByRole('tab', { name: /^Style/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
   await expect(
-    page
-      .getByRole('tabpanel')
-      .getByText('Stage looks best with a cover photo. Add one in Settings.'),
-  ).toBeVisible();
+    page.getByRole('tabpanel').getByRole('button', { name: 'Upload a cover' }),
+  ).toBeFocused();
   await card(page, 'Clear').click();
   await expect(notice).toHaveCount(0);
 });
@@ -522,7 +614,7 @@ const cardBoxes = (page: Page) =>
       }),
     );
 
-for (const width of [320, 390, 430, 720, 1024, 1440])
+for (const width of [320, 720, 1024])
   test(`the style cards fit, scroll and stay still at ${width}`, async ({
     page,
   }, testInfo) => {

@@ -32,7 +32,12 @@ import type { PaymentMode } from '@/lib/payment-mode';
 import { TippingOpensSoon } from './tipping-opens-soon';
 import { Arrow } from './brand';
 import { TipAction } from './tip-action';
-import { PROFESSIONAL_WORDS, skinTipLabel } from './tip-skin-label';
+import type { TipWords } from '@tipme/contracts/tip-pill';
+import {
+  PROFESSIONAL_WORDS,
+  aroundAmount,
+  skinTipLabel,
+} from './tip-skin-label';
 import { campaignFromPath } from '@/lib/campaign-link';
 import { Money } from '@/components/money';
 
@@ -101,6 +106,7 @@ export function AppreciationForm({
   recognition = false,
   business,
   skin,
+  tipWords,
 }: {
   /** This copy's payment mode, read by the page on the server. */
   paymentMode: PaymentMode;
@@ -144,6 +150,12 @@ export function AppreciationForm({
    * shows only once the in-page Tip button has scrolled away. No skin: today's form exactly.
    */
   skin?: TipSkin;
+  /**
+   * A page template's Tip wording (templates spec §8.1), resolved by the server (`tipWords`) only
+   * while the page shows the template's style: Creator's line 1, or Professional's pill. The form
+   * ships no word table (ruling T4-c). None: the skin's words.
+   */
+  tipWords?: TipWords;
 }) {
   const id = useId();
   const copy = paymentModeCopy(paymentMode);
@@ -226,8 +238,12 @@ export function AppreciationForm({
         null);
 
   // A skin's fixed Tip words (Creator's two lines, Professional's "Send a … tip"), with the amount
-  // in its name (§6.5).
-  const skinLabel = skin ? skinTipLabel(skin, amount) : null;
+  // in its name (§6.5), or a template's wording. Recomputed from the amount as it changes: pure
+  // arithmetic, no layout read (templates spec §8.1).
+  const skinLabel = skin ? skinTipLabel(skin, amount, tipWords) : null;
+  // A template's pill: its words either side of the amount, or (null) the label alone.
+  const pillAround =
+    skinLabel?.text === undefined ? null : aroundAmount(skinLabel.text, amount);
 
   const fetchQuote = async (minor: number) => {
     const request = ++latestQuote.current;
@@ -977,6 +993,16 @@ export function AppreciationForm({
             type="submit"
             disabled={busy}
             aria-busy={busy}
+            // A Tip carrying a template's wording: Creator drops its decorative chevron on a very
+            // narrow page so a long first word fits (ruling T4-a, creator.css).
+            {...(skinLabel && tipWords ? { 'data-tip-label': '' } : {})}
+            // A template pill showing its label alone still speaks the amount (plan ruling T8):
+            // "Support our brand, ₦2,000", the visible words first (label in name).
+            {...(!submitting &&
+            skinLabel?.text !== undefined &&
+            skinLabel.name !== skinLabel.text
+              ? { 'aria-label': skinLabel.name }
+              : {})}
           >
             {submitting ? (
               'Starting your tip…'
@@ -1025,21 +1051,42 @@ export function AppreciationForm({
               </>
             ) : skin === 'professional' && skinLabel ? (
               // Professional (addendum §6.5): "Send a ₦2,000 tip" ("Send a tip" with no valid
-              // amount), then a decorative heart. Named by the words it shows (ruling S-R5).
+              // amount), then a decorative heart. Named by the words it shows (ruling S-R5). A
+              // template's pill (§8.1): "label · amount" where it fits, else the label alone,
+              // with the amount drawn as C/P draws it (ruling P-13).
               <>
                 <span className="tip-skin__words">
-                  {PROFESSIONAL_WORDS[0]}{' '}
-                  {amount ? (
+                  {skinLabel.text !== undefined ? (
+                    pillAround && amount ? (
+                      <>
+                        {pillAround[0]}
+                        <Money
+                          minor={amount}
+                          code={!onProfile}
+                          className="tip-skin__amount"
+                          breakAtGroups
+                        />
+                        {pillAround[1]}
+                      </>
+                    ) : (
+                      skinLabel.text
+                    )
+                  ) : (
                     <>
-                      <Money
-                        minor={amount}
-                        code={!onProfile}
-                        className="tip-skin__amount"
-                        breakAtGroups
-                      />{' '}
+                      {PROFESSIONAL_WORDS[0]}{' '}
+                      {amount ? (
+                        <>
+                          <Money
+                            minor={amount}
+                            code={!onProfile}
+                            className="tip-skin__amount"
+                            breakAtGroups
+                          />{' '}
+                        </>
+                      ) : null}
+                      {PROFESSIONAL_WORDS[1]}
                     </>
-                  ) : null}
-                  {PROFESSIONAL_WORDS[1]}
+                  )}
                 </span>
                 <svg
                   className="tip-skin__heart"

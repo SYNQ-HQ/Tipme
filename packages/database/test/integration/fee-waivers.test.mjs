@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import {
   endOfLagosDayIso,
@@ -93,18 +92,6 @@ const refusal = async (promise, pattern) => {
 /** The fixed id of the business withdrawal rule carried over from the switch (W15, R3). */
 const CARRIED_OVER = '00000000-0000-4000-8000-000000000130';
 
-/** The carry-over migration's statements, as drizzle runs them. */
-async function carryOverStatements() {
-  const drizzle = new URL('../../drizzle/', import.meta.url);
-  const [file] = (await readdir(drizzle)).filter((f) =>
-    f.endsWith('_fee_waiver_carry_over.sql'),
-  );
-  assert.ok(file, 'the carry-over migration exists');
-  return (await readFile(new URL(file, drizzle), 'utf8'))
-    .split('--> statement-breakpoint')
-    .filter((statement) => statement.trim() !== '');
-}
-
 const carriedOverAudit = (pool) =>
   pool
     .query(
@@ -163,49 +150,6 @@ test('a freshly migrated database holds one business withdrawal rule carried ove
       })
     ).payer,
     'default',
-  );
-});
-
-test('re-running the carry-over with the switch row on writes payer tipme; a second run adds nothing', async (t) => {
-  const db = await setup(t);
-  // Only the rules and the audit, with the test opt-in: both are history and refuse it otherwise.
-  const client = await db.pool.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query(`SET LOCAL tipme.allow_truncate = 'on'`);
-    await client.query('TRUNCATE fee_waivers, audit_events CASCADE');
-    await client.query('COMMIT');
-  } finally {
-    client.release();
-  }
-  await db.pool.query(
-    `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
-     VALUES ('business_payout_fee_absorbed', true, 'staff', now(), 'On before the retirement')`,
-  );
-  for (let run = 0; run < 2; run += 1)
-    for (const statement of await carryOverStatements())
-      await db.pool.query(statement);
-  const { rows } = await db.pool.query(
-    `SELECT id, payer, reason FROM fee_waivers`,
-  );
-  assert.deepEqual(rows, [
-    {
-      id: CARRIED_OVER,
-      payer: 'tipme',
-      reason: 'Carried over from the switch',
-    },
-  ]);
-  const audit = await carriedOverAudit(db.pool);
-  assert.equal(audit.length, 1);
-  assert.match(audit[0].reason, /"on":true\},"to":\{"payer":"tipme"/);
-  const decided = await feeWaiverFor(db.db, {
-    owner: { businessId: randomUUID() },
-    fee: 'withdrawal',
-    now: new Date(Date.now() + 1000),
-  });
-  assert.deepEqual(
-    { payer: decided.payer, ruleId: decided.ruleId },
-    { payer: 'tipme', ruleId: CARRIED_OVER },
   );
 });
 

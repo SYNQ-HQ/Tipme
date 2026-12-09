@@ -49,13 +49,12 @@ import {
 } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
+  accountResets,
   emailTokens,
   handleAliases,
   handleHolds,
   handleReservations,
   handleTakeBacks,
-  profileAvatars,
-  profileCovers,
   emailRecoveries,
   mailPreferences,
   phoneRecoveries,
@@ -66,15 +65,19 @@ import {
   emailCodes,
   signInCodes,
   signInLockouts,
-  supporters,
-  campaigns,
-  monthlyRecaps,
   supportRequests,
   users,
 } from '../schema.js';
+import {
+  cancelResetsOnDeletion,
+  cancelResetsOnSuspension,
+  lockFreeRenameAfterReset,
+  markLiveAgainAfterReset,
+  myAfterReset,
+  useFreeRenameAfterReset,
+} from './account-reset.js';
 import { recordAudit } from './audit.js';
 import { isOpenReleaseRun } from './release-runs.js';
-import { balanceIn, collectMoneyHeld } from './balance.js';
 import { endBusinessRolesForDeletion } from './business-members.js';
 import { guarded, OperationError, sqlStateOf } from './errors.js';
 import {
@@ -87,11 +90,8 @@ import {
 import { mailOwner } from './account-mail.js';
 import { legacySocials } from './legacy-socials.js';
 import { proStatusOf, setStaffPro } from './pro-periods.js';
-import {
-  coverWidthsOf,
-  deleteCoverRenditions,
-  removeObjects,
-} from './page-images.js';
+import { coverWidthsOf, removeObjects } from './page-images.js';
+import { erasePageContent, refuseWhileMoneyIsTheirs } from './page-erase.js';
 
 import type { MailSealing } from './mail-queue.js';
 import type { PhotoStore } from '../photo-store.js';
@@ -102,11 +102,7 @@ import {
   myTakeBack,
 } from './username-take-backs.js';
 import { publicCelebration } from './moments.js';
-import {
-  deleteStudioData,
-  publicStudioFor,
-  studioPageFacts,
-} from './studio.js';
+import { publicStudioFor, studioPageFacts } from './studio.js';
 import { readyForNewTips, type TipReadiness } from './payment-accounts.js';
 import { signUpCollectionMode } from './collection-mode.js';
 
@@ -584,6 +580,7 @@ const toMine = async (
   }),
   usernameTakeBack: await myTakeBack(db, row.profile.id),
   usernameFreeChange: await myFreeChange(db, row.profile.id),
+  afterReset: await myAfterReset(db, row.profile.id),
 });
 
 export function getMyProfile(db: Database, userId: string): Promise<MyProfile> {
@@ -726,19 +723,26 @@ export function setPageState(
     // The first time a page goes live is remembered on the page itself (PR-013), so "first
     // published" stays true once ever, however long ago it was.
     const first = state === 'live' && row.profile.firstPublishedAt === null;
-    const updated = await db
-      .update(profiles)
-      .set({
-        pageState: state,
-        ...(first ? { firstPublishedAt: new Date() } : {}),
-      })
-      .where(
-        and(
-          eq(profiles.id, row.profile.id),
-          ...(first ? [isNull(profiles.firstPublishedAt)] : []),
-        ),
-      )
-      .returning({ id: profiles.id });
+    const now = new Date();
+    const updated = await db.transaction(async (tx) => {
+      const written = await tx
+        .update(profiles)
+        .set({
+          pageState: state,
+          ...(first ? { firstPublishedAt: now } : {}),
+        })
+        .where(
+          and(
+            eq(profiles.id, row.profile.id),
+            ...(first ? [isNull(profiles.firstPublishedAt)] : []),
+          ),
+        )
+        .returning({ id: profiles.id });
+      // Going live ends "after a reset" (plan R4): after the profile row, as the confirm locks.
+      if (state === 'live' && written.length > 0)
+        await markLiveAgainAfterReset(tx, row.profile.id, now);
+      return written;
+    });
     return {
       handle: row.profile.handle,
       profileId: row.profile.id,
@@ -757,6 +761,9 @@ export function setPageState(
  * While TipMe is taking the current handle back, any change (the take-back form or an ordinary one)
  * completes the take-back instead: any plan, not counted, and no alias for the taken name, whose
  * links stop working. An old handle under a take-back can't be switched back to.
+ *
+ * Free, uncounted changes otherwise: first the one after an assigned username, then the one after
+ * a reset (until the page goes live again).
  */
 export function renameHandle(
   db: Database,
@@ -815,8 +822,14 @@ export function renameHandle(
               .orderBy(desc(handleTakeBacks.doneAt))
               .limit(1)
               .for('update');
+        // After a reset (spec §3.3): one change, any plan, not counted, while the page hasn't
+        // gone live again. Only when neither take-back case applies, so theirs is used first.
+        const resetId =
+          takeBack || freeChange
+            ? null
+            : await lockFreeRenameAfterReset(tx, row.id);
         const { used, allowed } = handleChangesOf(row);
-        if (!takeBack && !freeChange) {
+        if (!takeBack && !freeChange && !resetId) {
           if (row.plan !== 'pro')
             throw new OperationError('HANDLE_CHANGE_PRO_REQUIRED');
           if (used >= allowed) throw new OperationError('HANDLE_CHANGE_LIMIT');
@@ -869,7 +882,7 @@ export function renameHandle(
           .set({
             handle: wanted,
             handleLower: wanted,
-            handleChangesUsed: freeChange ? used : used + 1,
+            handleChangesUsed: freeChange || resetId ? used : used + 1,
           })
           .where(eq(profiles.id, row.id));
         if (freeChange) {
@@ -893,6 +906,15 @@ export function renameHandle(
             now,
           });
         }
+        if (resetId)
+          await useFreeRenameAfterReset(tx, {
+            resetId,
+            profileId: row.id,
+            userId: input.userId,
+            from: row.handleLower,
+            to: wanted,
+            now,
+          });
         return { previous: row.handleLower, handle: wanted };
       });
     } catch (error) {
@@ -975,6 +997,51 @@ export function handleAliasTarget(
         ),
       );
     return row?.handle ?? null;
+  });
+}
+
+/**
+ * Whether `raw` names a page that was reset and isn't live again (spec §7.3, plan R13): active, not
+ * live, and its latest confirmed reset hasn't seen it go live since. Matched by its handle or one of
+ * its old ones. False for anything else, so a never-reset page that isn't live stays as unknown as
+ * before. A yes or no only: until the page goes live again an old handle must never learn the
+ * current one (owner decision 3 Dec 2026), so this answers nothing that could carry it.
+ */
+export function pageIsAwaitingSetup(
+  db: Database,
+  raw: string,
+): Promise<boolean> {
+  const handle = normaliseHandle(raw);
+  if (!handle) return Promise.resolve(false);
+  return guarded(async () => {
+    // True while the latest confirmed reset hasn't seen the page go live; null with no reset.
+    const awaitingSetup = db
+      .select({ awaiting: sql`${accountResets.liveAgainAt} IS NULL` })
+      .from(accountResets)
+      .where(
+        and(
+          eq(accountResets.profileId, profiles.id),
+          sql`${accountResets.confirmedAt} IS NOT NULL`,
+        ),
+      )
+      .orderBy(desc(accountResets.confirmedAt), desc(accountResets.id))
+      .limit(1);
+    const [row] = await db
+      .select({ found: sql<number>`1` })
+      .from(profiles)
+      .where(
+        and(
+          eq(profiles.status, 'active'),
+          eq(profiles.pageState, 'not_live'),
+          sql`(${profiles.handleLower} = ${handle} OR EXISTS (
+            SELECT 1 FROM ${handleAliases}
+             WHERE ${handleAliases.profileId} = ${profiles.id}
+               AND ${handleAliases.handleLower} = ${handle}))`,
+          sql`(${awaitingSetup}) IS TRUE`,
+        ),
+      )
+      .limit(1);
+    return row !== undefined;
   });
 }
 
@@ -1106,6 +1173,9 @@ export function deleteAccount(
         .from(profiles)
         .where(eq(profiles.userId, input.userId))
         .for('update');
+      // With the other pending links: an open account reset ends here, after the page lock and
+      // before anything else (spec §5.6, §5.8).
+      await cancelResetsOnDeletion(tx, { userId: input.userId, now });
       if (input.rehearsalCleanup && !row?.rehearsalRunId)
         throw new OperationError('INVALID_INPUT');
       // TipMe for businesses (M13): refused while the person is a verified business's only owner;
@@ -1127,19 +1197,10 @@ export function deleteAccount(
         });
       }
       if (row && row.pageState !== 'deleted') {
-        const balance = await balanceIn(tx, row.id);
-        if (
-          !input.rehearsalCleanup &&
-          (balance.availableMinor > 0n ||
-            balance.confirmingMinor > 0n ||
-            // You collect: money TipMe still holds for them is theirs too.
-            balance.keptMinor > 0n ||
-            balance.onItsWayMinor > 0n ||
-            balance.refundHeldMinor > 0n ||
-            // Final review M1: or held for a dispute on their tips (a win gives it back to them).
-            (await collectMoneyHeld(tx, row.id)))
-        )
-          throw new OperationError('HAS_BALANCE');
+        if (!input.rehearsalCleanup) await refuseWhileMoneyIsTheirs(tx, row.id);
+        photoKeys.push(
+          ...(await erasePageContent(tx, { profileId: row.id, now })),
+        );
         await tx
           .update(profiles)
           .set({
@@ -1147,58 +1208,14 @@ export function deleteAccount(
             handle: 'deleted',
             handleLower: `deleted:${row.id}`,
             displayName: 'Deleted page',
-            role: null,
-            bio: null,
-            craft: null,
-            note: null,
-            avatarPath: null,
-            coverDesign: null,
-            coverColour: null,
-            coverAnimation: null,
-            coverMotion: null,
-            coverPath: null,
-            socials: {},
-            links: [],
             phonePublic: false,
             emailPublic: false,
-            thanksLine: null,
-            thanksStyle: null,
-            thanksSigned: false,
           })
           .where(eq(profiles.id, row.id));
-        // Opted-in supporters of this page go with it (their tip links cascade); the tips stay.
-        await tx.delete(supporters).where(eq(supporters.profileId, row.id));
-        // Pro insights: campaign names, recaps and support words are the person's own; the tips stay.
-        await tx.execute(
-          sql`DELETE FROM tip_campaigns WHERE campaign_id IN (SELECT id FROM campaigns WHERE profile_id = ${row.id})`,
-        );
-        await tx.delete(campaigns).where(eq(campaigns.profileId, row.id));
-        await tx
-          .delete(monthlyRecaps)
-          .where(eq(monthlyRecaps.profileId, row.id));
+        // Deletion only: support words go with the account (a reset keeps them, spec §3.1).
         await tx
           .delete(supportRequests)
           .where(eq(supportRequests.userId, input.userId));
-        // The photo is personal data too: its bytes go with the page (PR-013).
-        await tx
-          .delete(profileAvatars)
-          .where(eq(profileAvatars.profileId, row.id))
-          .returning({ objectKey: profileAvatars.objectKey })
-          .then((removed) => {
-            for (const r of removed)
-              if (r.objectKey) photoKeys.push(r.objectKey);
-          });
-        photoKeys.push(...(await deleteCoverRenditions(tx, row.id)));
-        await tx
-          .delete(profileCovers)
-          .where(eq(profileCovers.profileId, row.id))
-          .returning({ objectKey: profileCovers.objectKey })
-          .then((removed) => {
-            for (const r of removed)
-              if (r.objectKey) photoKeys.push(r.objectKey);
-          });
-        // Page Studio: the designs and their photos are the person's own too.
-        photoKeys.push(...(await deleteStudioData(tx, row.id)));
         await tx
           .insert(handleHolds)
           .values({
@@ -1346,6 +1363,13 @@ export function setPageSuspension(
         )
         .returning({ handle: profiles.handle });
       if (!row) throw new OperationError('PROFILE_NOT_FOUND');
+      // A paused page is under review: an open account reset would wipe it (spec §5.8). Holding the
+      // profile lock, so this waits for a confirm holding the reset row (§5.6).
+      if (input.suspend)
+        await cancelResetsOnSuspension(tx, {
+          profileId: input.profileId,
+          now: new Date(),
+        });
       await recordAudit(tx, {
         staffUserId: input.staffUserId,
         action: input.suspend ? 'page.suspended' : 'page.unsuspended',

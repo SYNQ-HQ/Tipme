@@ -6,6 +6,7 @@ import {
   type CoverPlay,
   type ResolvedCover,
 } from '@tipme/contracts';
+import { isOwnCoverPath } from './own-cover.ts';
 
 // How a resolved cover is drawn (design spec §6): a photo and the eighteen pattern designs are
 // images; the six heart designs are inline SVG in the catalogue's colours, so they cost no
@@ -197,7 +198,11 @@ export function coverView(
     };
   }
   if (cover.kind === 'photo') {
-    if (/^\/v1\/covers\/[0-9a-f-]+\/\d+\.webp$/.test(cover.path))
+    // The API's public cover, or the owner's own (the editor preview's, `previewCover`).
+    if (
+      /^\/v1\/covers\/[0-9a-f-]+\/\d+\.webp$/.test(cover.path) ||
+      isOwnCoverPath(cover.path)
+    )
       return {
         kind: 'image',
         src: `${apiOrigin}${cover.path}`,

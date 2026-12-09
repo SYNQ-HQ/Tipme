@@ -1,0 +1,25 @@
+{
+  "shard": null,
+  "digest": "000000000000",
+  "units": 3,
+  "bins": 2,
+  "corpus": 1,
+  "planned": [
+    {
+      "id": "desktop-alone|c.spec.ts|lone @alone#0",
+      "key": "desktop-alone|c.spec.ts|lone @alone",
+      "repeat": 0
+    }
+  ],
+  "ended": ["desktop-alone|c.spec.ts|lone @alone#0"],
+  "results": [
+    {
+      "id": "desktop-alone|c.spec.ts|lone @alone#0",
+      "key": "desktop-alone|c.spec.ts|lone @alone",
+      "repeat": 0,
+      "retry": 0,
+      "status": "passed",
+      "ms": 8000
+    }
+  ]
+}

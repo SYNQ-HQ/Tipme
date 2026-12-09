@@ -18,7 +18,9 @@ import {
 // that, and add the saved counterexample to packages/contracts/test/fixtures/studio-regressions.json
 // ("render"; the lab migrates a v1 document, a v2 one is read as it is).
 //
-// CI runs 150 documents (STUDIO_RENDER_RUNS) on a shard of their own (tag @studio-lab). The time cap
+// CI runs 150 documents (STUDIO_RENDER_RUNS) on a shard of their own (tag @studio-lab) when a run
+// changes Studio code, on main and release runs (scripts/ci-studio.mjs), and more nightly on dev
+// (studio-nightly.yml). The time cap (STUDIO_RENDER_LIMIT_MS, 330 s unless the nightly raises it)
 // stops the property before the test's own timeout, so it can't quietly grow past 6 minutes. Run
 // with --repeat-each (CI's burn-in), each repeat takes its share of the documents with its own seed,
 // so a burn-in checks the same number of documents, not five times as many.
@@ -26,6 +28,7 @@ import {
 const RUNS = Number(
   process.env.STUDIO_RENDER_RUNS ?? (process.env.CI ? 150 : 30),
 );
+const LIMIT_MS = Number(process.env.STUDIO_RENDER_LIMIT_MS ?? 330_000);
 const WIDTHS = [320, 390, 768, 1024, 1440];
 const share = (runs: number) => {
   const { repeatEach } = test.info().project;
@@ -58,7 +61,7 @@ const ready = async (page: Page) => {
 test('random v2 documents render cleanly at 320–1440px, light and dark @studio-lab', async ({
   page,
 }, testInfo) => {
-  test.setTimeout(360_000);
+  test.setTimeout(LIMIT_MS + 30_000);
   const { arbitrary, pbt } = await studioModules();
   const { fc, studioDocumentArb } = arbitrary;
   const { seed, regressions } = pbt;
@@ -112,7 +115,7 @@ test('random v2 documents render cleanly at 320–1440px, light and dark @studio
     {
       numRuns: share(RUNS),
       seed: seedFor(seed()),
-      interruptAfterTimeLimit: 330_000,
+      interruptAfterTimeLimit: LIMIT_MS,
     },
   );
 });

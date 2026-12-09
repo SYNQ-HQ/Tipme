@@ -316,15 +316,39 @@ const hoursWord = (hours: number) =>
   hours === 1 ? '1 hour' : `${hours} hours`;
 
 /**
- * The new-account delay line (owner, 23 Nov 2026), from the settings in force: only while some money
- * is on its way and the delay applies. Today's screen says it too when part has already arrived.
+ * The wait line (spec §4.6), from the settings in force: only while some money is on its way and a
+ * tip arriving now would wait (hours above 0). Inside the allowance nothing waits, so nothing is
+ * said. Today's screen says it too when part has already arrived.
  */
 export function collectDelayLine(
-  collect: Pick<CollectStatusView, 'onItsWayMinor' | 'newAccountDelay'> | null,
+  collect: Pick<
+    CollectStatusView,
+    'onItsWayMinor' | 'newAccountDelay' | 'allowanceMinor'
+  > | null,
 ): string | null {
-  if (!collect?.newAccountDelay || collect.onItsWayMinor === '0') return null;
-  return COLLECT_WITHDRAW_WORDS.newAccountDelay(
-    hoursWord(collect.newAccountDelay.hours),
+  if (
+    !collect?.newAccountDelay ||
+    collect.newAccountDelay.hours <= 0 ||
+    collect.onItsWayMinor === '0'
+  )
+    return null;
+  const hours = hoursWord(collect.newAccountDelay.hours);
+  // No allowance (the setting is 0): nothing arrives straight away, so say only the wait (R6).
+  if (BigInt(collect.allowanceMinor) === BigInt(0))
+    return COLLECT_WITHDRAW_WORDS.waitLineNoAllowance(hours);
+  return COLLECT_WITHDRAW_WORDS.waitLine(
+    formatNaira(collect.allowanceMinor),
+    hours,
+  );
+}
+
+/** The daily limit, said in advance (spec §4.6): for every collect account, never a direct page. */
+export function collectDailyLine(
+  collect: Pick<CollectStatusView, 'dailyLimitMinor'> | null,
+): string | null {
+  if (!collect?.dailyLimitMinor) return null;
+  return COLLECT_WITHDRAW_WORDS.dailyLimit(
+    formatNaira(collect.dailyLimitMinor),
   );
 }
 
@@ -349,6 +373,8 @@ export function collectWithdrawView(input: {
     | 'refundHeldMinor'
     | 'disputeHeldMinor'
     | 'newAccountDelay'
+    | 'allowanceMinor'
+    | 'dailyLimitMinor'
   > | null;
   availableMinor: string;
   /** The quote, when it has been read: only a hold is taken from it. */
@@ -364,6 +390,8 @@ export function collectWithdrawView(input: {
   if (!coming) lines.push(NOTHING_YET);
   const delay = collectDelayLine(collect);
   if (delay) lines.push(delay);
+  const daily = collectDailyLine(collect);
+  if (daily) lines.push(daily);
   if (collect.refundHeldMinor !== '0')
     lines.push(
       COLLECT_HELD_NOTE.refundHeld(formatNaira(collect.refundHeldMinor)),

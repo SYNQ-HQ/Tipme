@@ -73,6 +73,13 @@ import {
   setFeeWaiver,
   type FeeWaiverSetPayload,
 } from './fee-waivers.js';
+import {
+  excludeReferral,
+  reassignReferral,
+  referralFacts,
+  referralLabel,
+} from './referral-admin.js';
+import { findLiveCode } from './referrals.js';
 import { alreadyReversed, reversalsOf, reverseTip } from './reversals.js';
 import { changelogPublishAction } from './changelog-admin.js';
 import { announcementSendAction } from './announcements.js';
@@ -856,6 +863,88 @@ const feeWaiverSet = acting<FeeWaiverSetPayload>({
 });
 
 /*
+ * Referral links (spec 2026-12-08 §8): taking a referral out of every count, and changing who it is
+ * credited to, move commission numbers, so a second person decides. Neither the referred account
+ * nor its referrer (nor, when moving it, the account it would go to) may decide. Pinned on the
+ * referral's own row, so a change made while this waited makes it stale. The destination code is
+ * `toCodeText`, not `toCode`: a payload key ending in "code" is refused as a possible secret.
+ */
+const referralStamp = async (tx: Tx, raw: { attributionId?: unknown }) => {
+  const facts = await referralFacts(tx, raw.attributionId);
+  return {
+    codeId: facts.codeId,
+    referrerUserId: facts.referrerUserId,
+    excludedAt: facts.excludedAt,
+  };
+};
+
+const referralTarget = (raw: { attributionId?: unknown }) =>
+  typeof raw?.attributionId === 'string'
+    ? `referral:${raw.attributionId}`
+    : 'referral:invalid';
+
+const referralExclude = acting<{ attributionId: string; reason: string }>({
+  name: 'referral.exclude',
+  permission: 'referrals.manage',
+  subjects: async (raw, db) => {
+    const facts = await referralFacts(db, raw?.attributionId).catch(() => null);
+    return facts ? [facts.userId, facts.referrerUserId] : [];
+  },
+  target: referralTarget,
+  current: (tx, raw) => referralStamp(tx, raw),
+  describe: async (tx, raw) => {
+    const facts = await referralFacts(tx, raw.attributionId);
+    return `Exclude the referral of ${await referralLabel(tx, facts.id)} from every count. Stages already reached are kept but no longer counted, and its open flags are closed.`;
+  },
+  act: (tx, raw, context) =>
+    excludeReferral(tx, {
+      attributionId: raw.attributionId,
+      reason: raw.reason,
+      actorId: context.actorId,
+      approverId: context.approverId ?? null,
+      now: context.now,
+    }),
+});
+
+const referralReassign = acting<{ attributionId: string; toCodeText: string }>({
+  name: 'referral.reassign',
+  permission: 'referrals.manage',
+  subjects: async (raw, db) => {
+    const facts = await referralFacts(db, raw?.attributionId).catch(() => null);
+    if (!facts) return [];
+    const target =
+      typeof raw.toCodeText === 'string'
+        ? await findLiveCode(db, raw.toCodeText)
+        : null;
+    return [
+      facts.userId,
+      facts.referrerUserId,
+      ...(target ? [target.userId] : []),
+    ];
+  },
+  target: referralTarget,
+  current: (tx, raw) => referralStamp(tx, raw),
+  describe: async (tx, raw) => {
+    const facts = await referralFacts(tx, raw.attributionId);
+    const code =
+      typeof raw.toCodeText === 'string'
+        ? raw.toCodeText.trim().toUpperCase()
+        : '';
+    return `Credit the referral of ${await referralLabel(tx, facts.id)} to code ${code} instead. The way it was recognised stays as it was.`;
+  },
+  act: (tx, raw, context) =>
+    reassignReferral(tx, {
+      attributionId: raw.attributionId,
+      toCode: raw.toCodeText,
+      // The reason the requester gave to the approval; the audit row carries it.
+      reason: context.reason,
+      actorId: context.actorId,
+      approverId: context.approverId ?? null,
+      now: context.now,
+    }),
+});
+
+/*
  * What a card payment costs TipMe (owner, 26 Nov 2026), as the plan fee rates: a money change (it
  * decides where card is offered), so a second person decides, or a lone admin acts alone with the
  * alert. Pinned on the cost in force, so a change made while this waited makes it stale. Nobody is
@@ -1378,7 +1467,7 @@ const collectSameBankClear = acting<{ profileId: string }>({
   target: ({ profileId }) => profileId,
   current: (tx, { profileId }) => sameBankStamp(tx, profileId),
   describe: async (tx, { profileId }) =>
-    `Clear the shared bank account hold on @${await handleOf(tx, profileId)}: staff checked the account, its issues are resolved and its held transfers go back to the queue`,
+    `Clear the shared bank account hold on @${await handleOf(tx, profileId)}: staff checked the account, its issues are resolved, its held transfers go back to the queue and a hold on its withdrawals for the shared account is lifted (any other hold stays)`,
   act: (tx, { profileId }, context) =>
     clearSameBankHold(tx, {
       profileId,
@@ -2022,6 +2111,8 @@ export function registerRealSeriousActions(): void {
   registerSeriousAction(tipRefundRecordPaid);
   registerSeriousAction(givingVerify);
   registerSeriousAction(feeWaiverSet);
+  registerSeriousAction(referralExclude);
+  registerSeriousAction(referralReassign);
 }
 
 /* Routes whose seriousness depends on what is being done */

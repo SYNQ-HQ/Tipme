@@ -11,6 +11,7 @@ import {
 } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { emailRecoveries, sessions, users } from '../schema.js';
+import { cancelResetsOnEmailChange } from './account-reset.js';
 import { recordAudit } from './audit.js';
 import {
   emailChangedAtFor,
@@ -588,6 +589,13 @@ export function completeDueRecoveries(
               : {}),
           })
           .where(eq(users.id, row.userId));
+        // A real change of address ends the open reset: its link went to the old one (spec §5.8).
+        await cancelResetsOnEmailChange(tx, {
+          userId: row.userId,
+          from: me?.email ?? null,
+          to: row.newEmail,
+          now,
+        });
         await tx
           .update(emailRecoveries)
           .set({ completedAt: now })

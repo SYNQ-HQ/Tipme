@@ -147,7 +147,9 @@ type DestinationInput = {
   /**
    * You collect (P13): the keyed hash of bank and number (`bankAccountHash`), never the number. A
    * `collect` recipient's bank is only ever set with it, through the bank-details route, which
-   * checks the name with our payment partner and looks for the same account on another page.
+   * checks the name with our payment partner and looks for the same account on another page. A
+   * direct page's bank route passes it too (spec 2026-12-05 §4.5), for the same look. A business's
+   * bank never has one (refused).
    */
   accountHash?: string;
   /**
@@ -161,6 +163,14 @@ type DestinationInput = {
    * of it passes the same id, and only the first that replaces a bank sends the security email.
    */
   changeId?: string;
+  /**
+   * Account reset (spec §4.6): the partner account the bank was added on. A person's save is
+   * refused (`ACCOUNT_CHANGED`) unless it is still one of theirs at `provider`, read under the
+   * profile lock a reset's confirm also takes: a confirm that archived it while the add was in
+   * flight wins, and the bank is added again on the new account. Left out by accountless (pretend)
+   * providers, and not checked on a business's save.
+   */
+  accountReference?: string;
   now?: Date;
 };
 
@@ -181,7 +191,10 @@ export function setPayoutDestination(
     ({ profileId: string } | { businessId: string; userId: string }),
 ): Promise<{
   replaced: boolean;
-  /** You collect (P13): the account is another recipient's too, and this one's shares now wait. */
+  /**
+   * The account is another page's too (P13; spec 2026-12-05 §4.5, D10): this page, the one saving
+   * it, is now held. The other pages are untouched.
+   */
   sharedBank: boolean;
 }> {
   const now = input.now ?? new Date();
@@ -191,7 +204,7 @@ export function setPayoutDestination(
     !/^\d{4}$/.test(input.last4) ||
     !STATUSES.has(input.status) ||
     (input.accountHash !== undefined &&
-      !/^[0-9a-f]{64}$/.test(input.accountHash))
+      (!/^[0-9a-f]{64}$/.test(input.accountHash) || 'businessId' in input))
   )
     return Promise.reject(new OperationError('INVALID_INPUT'));
   const owner: MoneyOwner =
@@ -226,6 +239,23 @@ export function setPayoutDestination(
           .where(eq(profiles.id, input.profileId))
           .for('update');
         if (!profile) throw new OperationError('NO_PAGE');
+        if (input.accountReference !== undefined) {
+          const [account] = await tx
+            .select({ id: paymentAccounts.id })
+            .from(paymentAccounts)
+            .where(
+              and(
+                eq(paymentAccounts.profileId, input.profileId),
+                eq(paymentAccounts.provider, input.provider),
+                eq(
+                  paymentAccounts.providerAccountReference,
+                  input.accountReference,
+                ),
+              ),
+            )
+            .limit(1);
+          if (!account) throw new OperationError('ACCOUNT_CHANGED');
+        }
         // The name lock (Task 13): a collect recipient's bank goes only through the route that has
         // our payment partner check it against their locked name.
         if (profile.mode === 'collect' && input.accountHash === undefined)
@@ -272,9 +302,25 @@ export function setPayoutDestination(
           ),
         )
         .for('update');
-      // Final review M5: a collect recipient's bank shared with another recipient holds their
-      // waiting shares in this transaction, before the bank is saved as usable, so no release
-      // between the two can send them first. Undone with everything else if the save is refused.
+      const sameAccount =
+        current?.destinationReference === input.destinationRef;
+      // The same account sent again by a page saved before bank saves were hashed: its existing row
+      // gets the hash first, so the check below counts that row as this page's first use of the
+      // account, and a page that copied it meanwhile is the later one (spec 2026-12-05 §4.5).
+      if (
+        sameAccount &&
+        current.status !== 'rejected' &&
+        current.accountHash === null &&
+        input.accountHash !== undefined
+      )
+        await tx
+          .update(payoutDestinations)
+          .set({ accountHash: input.accountHash })
+          .where(eq(payoutDestinations.id, current.id));
+      // Final review M5: a bank shared with another page holds this page, the one saving it, in this
+      // transaction (a collect page's waiting shares, a direct page's withdrawals), before the bank
+      // is saved as usable, so no release between the two can send anything first. Undone with
+      // everything else if the save is refused.
       const sharedBank =
         'profileId' in owner && input.accountHash !== undefined
           ? await flagSharedBankIn(tx, {
@@ -283,9 +329,18 @@ export function setPayoutDestination(
               now,
             })
           : false;
+      // `now` was read before the account lock the check took (and still holds). A new hashed row
+      // is stamped no earlier than every row of the account committed meanwhile, so the order of
+      // first uses is the order the saves really happened in.
+      const createdAt =
+        input.accountHash === undefined
+          ? now
+          : sql`GREATEST(${now.toISOString()}::timestamptz,
+                (SELECT max(d.created_at) + interval '1 microsecond' FROM payout_destinations d
+                  WHERE d.account_hash = ${input.accountHash}))`;
       // The same account sent again: the provider's newest word on it, and nothing has changed.
       // Rejected is permanent (provider docs), so nothing raises a rejected row.
-      if (current?.destinationReference === input.destinationRef) {
+      if (sameAccount) {
         if (current.status !== 'rejected')
           await tx
             .update(payoutDestinations)
@@ -318,7 +373,7 @@ export function setPayoutDestination(
         status: input.status,
         accountHash: input.accountHash ?? null,
         nameDigest: input.nameDigest ?? null,
-        createdAt: now,
+        createdAt,
       });
       if (current) {
         const data = {

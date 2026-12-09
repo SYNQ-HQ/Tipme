@@ -8,24 +8,42 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent,
 } from 'react';
 import {
   STUDIO_STYLES,
+  TEMPLATE_COPY,
   accentValues,
   resolveStudio,
+  visibleLinks,
+  type MyProfile,
   type MyStudio,
+  type SocialLink,
   type StudioIssue,
+  type StudioStyleId,
+  type StudioTemplateId,
 } from '@tipme/contracts';
 import { Button, EmptySlip, Skeleton, Slip } from '@tipme/ui';
+import { flushSync } from 'react-dom';
 import { useRecipient } from '@/components/account/recipient-context';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import type {
+  CoverShape,
+  ImagePickerHandle,
+} from '@/components/image-picker/image-picker';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { useLiveEvents } from '@/components/live/live-provider';
 import { apiFetch } from '@/lib/session-client';
 import { BlocksTab, type BlocksTarget } from './blocks-tab';
 import { fixTarget } from './blocks-model';
 import { CheckPanel } from './check-panel';
+import {
+  coverFromPreview as previewTakesCover,
+  openCoverPicker as reachCoverPicker,
+  takeCoverFile,
+  type CoverPickerReach,
+} from './cover-open';
 import { numberFindings } from './check-spots';
 import type {
   PreviewSpot,
@@ -35,6 +53,7 @@ import { ProPill, RadioGroup } from './segmented';
 import { PublishDialog } from './publish-dialog';
 import {
   RELOAD_FAILED,
+  barHolds,
   checkBadge,
   hasChangesToDiscard,
   lapseBanner,
@@ -46,7 +65,14 @@ import {
 } from './studio-editor-model';
 import { StudioPreview, type PreviewDevice } from './studio-preview';
 import { StyleTab, type Starter } from './style-tab';
-import { starterOffered } from './starter-layout';
+import { starterOffer, starterOffered } from './starter-layout';
+import { TemplateSection } from './template-section';
+import {
+  TEMPLATE_UI,
+  shownTemplate,
+  templateEntry,
+  templateFromQuery,
+} from './template-model';
 import { accentHeading, styleSummary } from './style-tab-model';
 import { useStudioDraft } from './use-studio-draft';
 import { undoButtonName } from './undo-stack';
@@ -54,6 +80,9 @@ import { editorFontFaces } from './editor-fonts';
 import './studio-editor.css';
 
 const MY_PAGE = '/dashboard/settings#page';
+
+/** Every template is on one of these two styles (templates design §7.1). */
+const TEMPLATE_SHEETS: readonly StudioStyleId[] = ['creator', 'professional'];
 
 /** The tabs, in the canvas's order. */
 const TABS = [
@@ -63,17 +92,27 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
 
-/** The editor's desktop layout (studio-editor.css): the preview area beside a 560 px panel. */
+/**
+ * The editor's desktop layout (studio-editor.css): the preview area beside a 560 px panel. Read on
+ * the first render: the editor only renders in the browser, after its data loads. Starting at
+ * false and correcting in an effect drew a phone layout first on a desktop, and the side panel
+ * then jumped a column (most of the desktop load shift, owner 3 Dec 2026). The server answer is
+ * false, for any render that isn't in a browser.
+ */
 function useMedia(query: string): boolean {
-  const [matches, setMatches] = useState(false);
-  useEffect(() => {
-    const list = window.matchMedia(query);
-    const update = () => setMatches(list.matches);
-    update();
-    list.addEventListener('change', update);
-    return () => list.removeEventListener('change', update);
-  }, [query]);
-  return matches;
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      const list = window.matchMedia(query);
+      list.addEventListener('change', changed);
+      return () => list.removeEventListener('change', changed);
+    },
+    [query],
+  );
+  return useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia(query).matches,
+    () => false,
+  );
 }
 
 /**
@@ -100,7 +139,11 @@ export function StudioEditorRoute() {
     void read();
   }, [read]);
   if (answer.state === 'loading')
-    return <Skeleton label="Loading Page Studio" />;
+    return (
+      <div className="dashboard-loading">
+        <Skeleton label="Loading Page Studio" />
+      </div>
+    );
   if (answer.state === 'failed')
     return (
       <div className="pst-gate">
@@ -157,14 +200,34 @@ const lagosToday = () =>
     new Date(),
   );
 
-/** A cover framed in Settings (another tab, or before coming back) refreshes the nudge. */
+/**
+ * A cover set, framed or removed outside the editor (Settings, staff) refreshes the cover facts:
+ * the nudge, the Check notice and the "live cover changed" line.
+ */
 const PROFILE_CHANGED = ['profile.changed'] as const;
+/**
+ * Drops setup's `?template=` from the address once it has been answered (ruling T10), so a reload
+ * neither applies the template again nor asks again.
+ */
+function dropTemplateQuery() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('template')) return;
+  url.searchParams.delete('template');
+  window.history.replaceState(
+    null,
+    '',
+    `${url.pathname}${url.search}${url.hash}`,
+  );
+}
+
+/** One empty list, so a profile without links doesn't hand the hook a new array each render. */
+const NO_LINKS: readonly SocialLink[] = [];
 
 function StudioEditor({ initial }: { initial: MyStudio }) {
   const id = useId();
-  const { profile } = useRecipient();
-  const studio = useStudioDraft(initial);
-  useLiveEvents(PROFILE_CHANGED, studio.refreshCoverFraming);
+  const { profile, setProfile } = useRecipient();
+  const studio = useStudioDraft(initial, profile.links ?? NO_LINKS);
+  useLiveEvents(PROFILE_CHANGED, studio.refreshCover);
   const wide = useMedia('(min-width: 1024px)');
   const [tab, setTab] = useState<Tab>('style');
   const [device, setDevice] = useState<PreviewDevice>('phone');
@@ -172,6 +235,18 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
   // The last cover type the person chose, outside the document: browsing styles that lack it
   // (Signboard, Sprint) shows Your cover, and the next style that offers it gets it back.
   const [coverChoice, setCoverChoice] = useState(initial.draft.cover);
+  /**
+   * The Style tab's cover picker (spec 2026-12-07-studio-cover-upload §4.4): `openCoverPicker`
+   * opens it from anywhere (the Check's "Show me"), and `takeCoverFile` hands it a photo chosen on
+   * the preview's cover. It exists only while the Style tab shows Your cover: both render that
+   * at once (`flushSync`), inside the press that asked.
+   */
+  const coverPickerRef = useRef<ImagePickerHandle | null>(null);
+  /**
+   * The cover picker itself positioning or saving a picture. With a cover write on its way
+   * (`studio.coverBusy`, the editor's one gate) the preview doesn't offer its file input.
+   */
+  const [coverPickerBusy, setCoverPickerBusy] = useState(false);
   /** "No thanks" on the starter offer: React state, so it lasts until the editor opens again. */
   const [starterDismissed, setStarterDismissed] = useState(false);
   const refs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
@@ -209,18 +284,79 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
     busy: boolean;
     failed: boolean;
   } | null>(null);
+  /**
+   * Setup's "What best describes you?" (templates design §10.2, ruling T10): `?template=<id>`
+   * applies at once on a new empty page (Pro to the draft, Free as a preview); any other page is
+   * asked first, and nothing changes until the person says yes. An id outside the catalogue opens
+   * the editor as usual. Read once, when the editor opens.
+   */
+  const [setupAsk, setSetupAsk] = useState<StudioTemplateId | null>(null);
+  const setupRead = useRef(false);
+  const applyTemplate = studio.applyTemplate;
+  useEffect(() => {
+    if (setupRead.current) return;
+    setupRead.current = true;
+    const query = new URLSearchParams(window.location.search);
+    if (!query.has('template')) return;
+    const chosen = templateFromQuery(query.get('template'));
+    // The template the page already shows: re-applying it would only reset its wording and look,
+    // so the editor opens as it is, with no question (review T9-M2).
+    if (chosen && shownTemplate(initial.draft)?.id === chosen) {
+      dropTemplateQuery();
+      return;
+    }
+    if (
+      chosen &&
+      templateEntry(initial.draft, initial.published) === 'confirm'
+    ) {
+      // The question stays until it is answered; the address is cleared with the answer.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSetupAsk(chosen);
+      return;
+    }
+    if (chosen) applyTemplate(chosen);
+    dropTemplateQuery();
+  }, [initial, applyTemplate]);
+  // Closing ("Not now") is stable: the dialog's leaving timer restarts whenever its onCancel changes.
+  const closeSetup = useCallback(() => {
+    setSetupAsk(null);
+    dropTemplateQuery();
+  }, []);
+  const acceptSetup = () => {
+    if (setupAsk) applyTemplate(setupAsk);
+    closeSetup();
+  };
   const cardsId = `${id}-cards`;
   const readOnly = studio.stale || studio.proRequired;
   const count = studio.check.issues.length;
   const { draft, plan, photoAccent } = studio;
+  // A cover photo chosen here and not yet published makes the page differ from the published one.
   const published =
     studio.published === null
       ? false
-      : JSON.stringify(studio.published) ===
-          JSON.stringify(resolveStudio(draft, lagosToday()))
+      : !studio.draftCover &&
+          JSON.stringify(studio.published) ===
+            JSON.stringify(resolveStudio(draft, lagosToday()))
         ? 'same'
         : true;
   const canUndo = studio.canUndo && !readOnly;
+  // The links the page shows, in saved order: the Templates section's rows (§10.1).
+  const shownLinks = useMemo(
+    () =>
+      visibleLinks(profile.links ?? NO_LINKS, plan, {
+        adult: profile.adultLinks !== false,
+      }),
+    [profile.links, profile.adultLinks, plan],
+  );
+  /**
+   * The Templates section mounted: the preview loads Creator's and Professional's sheets now, so
+   * applying a template draws the new style without waiting for its sheet (§13, INP 200 ms).
+   */
+  const [preload, setPreload] = useState<readonly StudioStyleId[]>([]);
+  const preloadTemplateSheets = useCallback(
+    () => setPreload(TEMPLATE_SHEETS),
+    [],
+  );
   // The design check's spots, marked on the preview; "Show me" asks the preview for one.
   const spots = useMemo(
     () => numberFindings(studio.check, draft).spots,
@@ -246,8 +382,17 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
       })),
     [],
   );
-  // Not while another tab's newer draft is unseen: a discard would throw that away too.
-  const canDiscard = !studio.stale && hasChangesToDiscard(draft, published);
+  // Not while another tab's newer draft is unseen: a discard would throw that away too. A cover
+  // photo chosen here is a change on its own (spec 2026-12-07-studio-cover-upload §4.3).
+  const canDiscard =
+    !studio.stale && hasChangesToDiscard(draft, published, studio.draftCover);
+  // While a cover write is on its way, Publish and Discard wait for it (final review I2).
+  const bar = barHolds({
+    issues: count,
+    readOnly,
+    canDiscard,
+    coverBusy: studio.coverBusy,
+  });
 
   /**
    * "Show the latest", from the banner or the dialog. If the latest can't be read, the banner
@@ -307,13 +452,21 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
     setGate(null);
   };
   const publish = async () => {
-    if (gate?.busy || readOnly) return;
+    if (gate?.busy || readOnly || studio.coverBusy) return;
     setGate({ busy: true, failure: null });
     const outcome = await studio.publish();
     // Published: the status line says so. Refused: the server's issues are now the check, and
     // the same dialog lists them. Failed: said in the dialog, which stays.
-    if (outcome === 'published') closeGate();
-    else
+    if (outcome === 'published') {
+      closeGate();
+      // The live cover may be the draft's now: the cover picker reads it from the profile, which
+      // otherwise waits for the live update (one that never arrives leaves "Remove photo" and
+      // "Keep my live cover" missing until a reload). A failed read changes nothing: the live
+      // update remains the fallback.
+      void apiFetch<MyProfile>('/v1/me/profile').then((read) => {
+        if (read.ok) setProfile(read.data);
+      });
+    } else
       setGate({
         busy: false,
         failure: 'failed' in outcome ? outcome.failed : null,
@@ -324,6 +477,27 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
     setTab(key);
     refs.current[key]?.focus();
   };
+  /**
+   * The cover picker, reached from elsewhere: the Style tab, Your cover selected if it wasn't,
+   * rendered at once so the picker is there in the same task. A browser opens a file chooser only
+   * inside the press that asked (iPhone Safari counts nothing later).
+   */
+  const coverReach: CoverPickerReach = {
+    readOnly,
+    draft,
+    flush: (update) => flushSync(update),
+    showStyle: () => setTab('style'),
+    chooseYours: (next) => {
+      setCoverChoice('yours');
+      studio.change(next);
+    },
+    picker: () => coverPickerRef.current,
+  };
+  /** Opens the cover picker's file chooser (`shape` 'phone': on the "On phones" frame). */
+  const openCoverPicker = (shape: CoverShape = 'wide') =>
+    reachCoverPicker(coverReach, shape);
+  /** A photo chosen on the preview's cover: the picker takes it (its checks, then framing). */
+  const onCoverFile = (file: File) => takeCoverFile(coverReach, file);
   // A fix that needs the person: the style cards ("Choose a free style"), or a block's form.
   const input = (issue: StudioIssue, fixId: string) => {
     if (fixId === 'choose-free-style') {
@@ -367,7 +541,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
   const starter: Starter | null =
     !readOnly && !starterDismissed && starterOffered(draft, plan)
       ? {
-          style: draft.style,
+          ...starterOffer(draft),
           onStart: studio.startLayout,
           onDismiss: () => setStarterDismissed(true),
         }
@@ -379,6 +553,14 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
   // is announced when it appears.
   const proStyle = plan !== 'pro' && style.plan === 'pro';
   const lapse = lapseBanner(plan, studio.published);
+  // The preview's cover input, only while the picker could take its file: not read-only, not
+  // behind one of the editor's modal dialogs (the page is inert then, so the frame goes back to
+  // being a picture, hidden from readers and the Tab order), not while the picker is busy.
+  const coverFromPreview = previewTakesCover({
+    readOnly,
+    dialogOpen: Boolean(gate || discardAsk || setupAsk),
+    pickerBusy: studio.coverBusy || coverPickerBusy,
+  });
   const preview = (frame: 'small' | 'phone' | 'desktop') => (
     <div className="pst-preview">
       <p
@@ -397,11 +579,14 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
         draft={draft}
         images={studio.images}
         profile={profile}
+        draftCover={studio.draftCover}
         photoAccent={photoAccent}
         frame={frame}
+        {...(coverFromPreview ? { onCoverFile } : {})}
         spots={spots}
         go={go}
         onShown={onShown}
+        preload={preload}
       />
     </div>
   );
@@ -468,9 +653,10 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
             variant="quiet"
             className="pst-bar__discard"
             aria-haspopup="dialog"
-            aria-disabled={!canDiscard || undefined}
+            aria-disabled={bar.discardOff || undefined}
             onClick={() => {
-              if (canDiscard) setDiscardAsk({ busy: false, failed: false });
+              if (!bar.discardOff)
+                setDiscardAsk({ busy: false, failed: false });
             }}
           >
             Discard changes
@@ -480,12 +666,14 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
             ref={publishRef}
             type="button"
             className="pst-publish-button"
-            aria-disabled={count > 0 || readOnly || undefined}
+            aria-disabled={bar.publishOff || undefined}
             aria-haspopup="dialog"
             onClick={() => {
-              // Read-only (another tab saved, or a save needed Pro): the banner says why.
+              // Read-only (another tab saved, or a save needed Pro): the banner says why. A cover
+              // write on its way: nothing until it settles.
               if (readOnly) bannerRef.current?.focus();
-              else setGate({ busy: false, failure: null });
+              else if (bar.publishOpens)
+                setGate({ busy: false, failure: null });
             }}
           >
             {publishLabel(count)}
@@ -495,7 +683,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
       {gate && (
         <PublishDialog
           check={studio.check}
-          summary={styleSummary(draft, draft.blocks.length)}
+          summary={styleSummary(draft, draft.blocks.length, studio.draftCover)}
           busy={gate.busy}
           failure={gate.failure}
           save={studio.save}
@@ -526,6 +714,17 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
               Your changes weren’t discarded. Try again in a moment.
             </p>
           )}
+        </ConfirmDialog>
+      )}
+      {setupAsk && (
+        <ConfirmDialog
+          title={TEMPLATE_UI.confirmTitle(TEMPLATE_COPY.name[setupAsk])}
+          confirm={TEMPLATE_UI.confirmYes}
+          cancel={TEMPLATE_UI.confirmNo}
+          onConfirm={acceptSetup}
+          onCancel={closeSetup}
+        >
+          <p>{TEMPLATE_UI.keeps}</p>
         </ConfirmDialog>
       )}
       {/* R4: an undo the server refused on Free. Always rendered, so the sentence is announced. */}
@@ -651,6 +850,22 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
                     coverChoice={coverChoice}
                     onCoverChoice={setCoverChoice}
                     coverFraming={studio.coverFraming}
+                    cover={{
+                      draftCover: studio.draftCover,
+                      liveHasPhoto: Boolean(profile.coverChoice?.hasPhoto),
+                      liveKey:
+                        profile.cover?.kind === 'photo'
+                          ? profile.cover.path
+                          : null,
+                      liveCoverChangedAt: studio.liveCoverChangedAt,
+                      upload: studio.cover.upload,
+                      remove: studio.cover.remove,
+                      keepLive: studio.cover.keepLive,
+                      busy: studio.coverBusy,
+                      handleRef: coverPickerRef,
+                      onBusy: setCoverPickerBusy,
+                    }}
+                    onCoverPhoto={() => openCoverPicker()}
                     {...(wide
                       ? {}
                       : {
@@ -664,6 +879,25 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
                     onBlocks={() => open('blocks')}
                     readOnly={readOnly}
                     starter={starter}
+                    templates={
+                      <TemplateSection
+                        draft={draft}
+                        plan={plan}
+                        previewing={studio.previewing}
+                        name={profile.displayName}
+                        photoAccent={photoAccent}
+                        links={shownLinks}
+                        readOnly={readOnly}
+                        applied={studio.templateApplied}
+                        notice={studio.templateNotice}
+                        onApply={studio.applyTemplate}
+                        onUpdate={studio.update}
+                        onUndo={() => {
+                          if (canUndo) studio.undo();
+                        }}
+                        onMount={preloadTemplateSheets}
+                      />
+                    }
                   />
                 ) : t.key === 'blocks' ? (
                   <BlocksTab
@@ -687,6 +921,7 @@ function StudioEditor({ initial }: { initial: MyStudio }) {
                     onFix={studio.fix}
                     onInput={input}
                     onShow={showSpot}
+                    onCoverPicker={() => openCoverPicker()}
                     shown={shown}
                     readOnly={readOnly}
                     {...(wide

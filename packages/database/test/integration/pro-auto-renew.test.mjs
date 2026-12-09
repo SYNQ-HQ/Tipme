@@ -15,7 +15,12 @@ import {
   turnOffProAutoRenew,
 } from '../../dist/index.js';
 import { UncertainProviderOutcomeError } from '../../../payments/dist/index.js';
-import { ADA, atLaunchProPrice, useDatabase } from './helpers.mjs';
+import {
+  ADA,
+  atLaunchProPrice,
+  proClockAfter,
+  useDatabase,
+} from './helpers.mjs';
 
 /*
  * Paid Pro, plan Task 10 (ruling 9, behind PRO_AUTO_RENEW): opted into on a card checkout, the
@@ -24,14 +29,15 @@ import { ADA, atLaunchProPrice, useDatabase } from './helpers.mjs';
  * always there. A pretend partner stands in: nothing here reaches the network.
  */
 const sealing = mailSealing(Buffer.alloc(32, 9));
-const NOW = new Date(Math.ceil(Date.now() / 1000) * 1000 + 60_000);
+// A minute after the Pro price takes effect; set again after each reset (proClockAfter).
+let NOW = proClockAfter(new Date());
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 async function setup(t) {
   const db = await useDatabase(t);
   await db.fresh();
-  await atLaunchProPrice(db);
+  NOW = proClockAfter(await atLaunchProPrice(db));
   await db.pool.query(
     `UPDATE users SET email = 'ada@example.com', email_verified_at = now()
        WHERE id = (SELECT user_id FROM profiles WHERE id = $1)`,

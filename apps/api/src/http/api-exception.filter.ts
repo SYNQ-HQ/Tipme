@@ -145,6 +145,8 @@ const messages: Record<ApiErrorCode, string> = {
     'That code has just been used. Wait for the next one in your app.',
   STAFF_ADMIN_BUSY:
     'Another staff change is in progress and nothing was changed. Please try again in a moment.',
+  ISSUE_SAME_BANK_CLEAR:
+    'Clear this from You collect → Transfers. It needs a second person.',
   ISSUE_OWN_ALERT:
     'Someone else has to close this one, because it records your own action. With nobody else, it closes by itself after 30 days.',
   PAYOUT_CHANGED:
@@ -220,6 +222,8 @@ const messages: Record<ApiErrorCode, string> = {
   TAKE_BACK_CLOSED: 'This take-back has already finished.',
   USERNAME_IN_HOLD:
     'A deleted page’s hold on this username hasn’t ended yet, so it can’t be handed over.',
+  ALREADY_BRM: 'This account is a BRM already.',
+  CODE_TAKEN: 'That code is taken. A code never repeats, even switched off.',
   HANDOVER_LINK_NOT_FOUND: 'This username has no open claim link.',
   HANDOVER_ACCOUNT_UNAVAILABLE: 'This account can’t take a username right now.',
   CLAIM_LINK_INVALID:
@@ -367,6 +371,21 @@ const messages: Record<ApiErrorCode, string> = {
     'The provider may have accepted the request. Do not retry; contact support.',
   COUNTRY_NOT_SUPPORTED:
     'Payment accounts can’t be set up in that country. Choose one from the list.',
+  // Account reset (plan 2026-11-27): staff meet these when starting a reset (the ops card shows its
+  // own words, Task 15); the person's confirm answers 200 with a state instead (R5).
+  PAYMENT_IN_PROGRESS: 'A tip to them is still being paid.',
+  PAYOUT_IN_PROGRESS: 'A withdrawal is on its way.',
+  SHARE_IN_PROGRESS: 'A business share is still moving.',
+  PRO_PAYMENT_IN_PROGRESS: 'A Pro payment isn’t settled yet.',
+  WITHDRAWAL_HOLD: 'Their withdrawals are on hold.',
+  PAYMENT_SETUP_IN_PROGRESS:
+    'Their payment setup is stuck mid-way. Resolve it first (payment repair), then start the reset again.',
+  BANK_CHANGE_IN_PROGRESS: 'They’re changing their bank details right now.',
+  RECOVERY_OPEN: 'An account recovery is open.',
+  CANNOT_RESET_SELF: 'You can’t reset your own page.',
+  ACCOUNT_CHANGED:
+    'Your payment setup changed while you were saving. Please add your bank details again.',
+  PAGE_NOT_SET_UP: 'This page isn’t set up yet.',
   INTERNAL_ERROR: 'Something went wrong.',
 };
 
@@ -499,6 +518,12 @@ const operationErrors: Partial<
   TAKE_BACK_NOT_FOUND: { status: 404, code: 'TAKE_BACK_NOT_FOUND' },
   TAKE_BACK_CLOSED: { status: 409, code: 'TAKE_BACK_CLOSED' },
   USERNAME_IN_HOLD: { status: 409, code: 'USERNAME_IN_HOLD' },
+  // Referral links (staff): the account, BRM period, referral, code or flag was not found.
+  ACCOUNT_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
+  BRM_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
+  REFERRAL_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
+  ALREADY_BRM: { status: 409, code: 'ALREADY_BRM' },
+  CODE_TAKEN: { status: 409, code: 'CODE_TAKEN' },
   HANDOVER_LINK_NOT_FOUND: { status: 404, code: 'HANDOVER_LINK_NOT_FOUND' },
   HANDOVER_ACCOUNT_UNAVAILABLE: {
     status: 409,
@@ -707,6 +732,21 @@ const operationErrors: Partial<
   CARD_NOT_FOUND: { status: 404, code: 'CARD_NOT_FOUND' },
   BALANCE_BELOW_ZERO: { status: 409, code: 'BALANCE_BELOW_ZERO' },
   TIP_NOT_REVERSIBLE: { status: 409, code: 'TIP_NOT_REVERSIBLE' },
+  // Account reset (plan 2026-11-27, Task 2; P-10: the codes it reuses keep their statuses).
+  PAYMENT_IN_PROGRESS: { status: 409, code: 'PAYMENT_IN_PROGRESS' },
+  PAYOUT_IN_PROGRESS: { status: 409, code: 'PAYOUT_IN_PROGRESS' },
+  SHARE_IN_PROGRESS: { status: 409, code: 'SHARE_IN_PROGRESS' },
+  PRO_PAYMENT_IN_PROGRESS: { status: 409, code: 'PRO_PAYMENT_IN_PROGRESS' },
+  WITHDRAWAL_HOLD: { status: 409, code: 'WITHDRAWAL_HOLD' },
+  PAYMENT_SETUP_IN_PROGRESS: {
+    status: 409,
+    code: 'PAYMENT_SETUP_IN_PROGRESS',
+  },
+  BANK_CHANGE_IN_PROGRESS: { status: 409, code: 'BANK_CHANGE_IN_PROGRESS' },
+  RECOVERY_OPEN: { status: 409, code: 'RECOVERY_OPEN' },
+  CANNOT_RESET_SELF: { status: 403, code: 'CANNOT_RESET_SELF' },
+  ACCOUNT_CHANGED: { status: 409, code: 'ACCOUNT_CHANGED' },
+  PAGE_NOT_SET_UP: { status: 404, code: 'PAGE_NOT_SET_UP' },
   NOTE_TEXT_REFUSED: {
     status: 400,
     code: 'VALIDATION_FAILED',
@@ -756,6 +796,13 @@ function classify(exception: unknown): {
   if (exception instanceof CodedHttpException)
     return { status: exception.getStatus(), code: exception.code };
   if (exception instanceof OperationError) {
+    // Spec 2026-12-05 §4.5: the one-person close refused for a shared bank account, said as its own
+    // answer so the Ops screen can point staff to the two-person clear.
+    if (
+      exception.code === 'INVALID_INPUT' &&
+      exception.detail === 'use_same_bank_clear'
+    )
+      return { status: 409, code: 'ISSUE_SAME_BANK_CLEAR' };
     const mapped = operationErrors[exception.code];
     if (mapped) return mapped;
     return { status: 500, code: 'INTERNAL_ERROR' };

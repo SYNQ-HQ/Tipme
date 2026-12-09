@@ -26,12 +26,16 @@ import { shrinkPhoto } from '@/lib/shrink-photo';
 import { useSiteHost } from '@/lib/site-host';
 import {
   offersPhoneFrame,
+  studioCoverNote,
+  studioCoverWaiting,
   studioEntry,
+  type StudioCoverNote,
 } from '../../studio/studio-editor-model';
 import { PagePreview } from './page-preview';
 import { YourLinks, linksDraftFrom } from './your-links';
 import { SettingsChapter } from './section';
 import { Money } from '@/components/money';
+import { freeUsernameChangeOffered } from '@/lib/reset-setup';
 
 // My page (ScreenSettings): whether the page is live, its photo, handle, amounts and words.
 
@@ -92,28 +96,48 @@ export function PageState() {
   );
 }
 
-/** The answer to `GET /v1/me/studio` (404 while the `page_studio` switch is off), or null until it comes. */
-type StudioAnswer = { status: number; access?: 'edit' } | null;
+/**
+ * The answer to `GET /v1/me/studio` (404 while the `page_studio` switch is off), or null until it
+ * comes. `coverNote`: what Studio holds for the cover, not yet published (a new photo or a removal).
+ */
+type StudioAnswer = {
+  status: number;
+  access?: 'edit';
+  coverNote?: StudioCoverNote;
+} | null;
 
-/** Asked once for the whole My page: the Studio entry and the cover's phone frame both follow it. */
+/**
+ * Asked once for the whole My page: the Studio entry, the cover's phone frame and the cover card's
+ * note about a cover waiting in Studio all follow it.
+ */
 function useStudioAnswer(): StudioAnswer {
   const { profile } = useRecipient();
   const [answer, setAnswer] = useState<StudioAnswer>(null);
+  // The live cover's path or kind: a publish in Studio changes it, and the waiting cover is gone.
+  const liveCover =
+    profile.cover?.kind === 'photo'
+      ? profile.cover.path
+      : (profile.cover?.kind ?? null);
   useEffect(() => {
     let current = true;
     void apiFetch<MyStudio>('/v1/me/studio').then((result) => {
       if (current)
         setAnswer(
           result.ok
-            ? { status: result.status, access: result.data.access }
+            ? {
+                status: result.status,
+                access: result.data.access,
+                coverNote: studioCoverNote(result.data),
+              }
             : { status: result.status },
         );
     });
     return () => {
       current = false;
     };
-    // Asked again when the plan changes (Pro bought, or ended, while this page is open).
-  }, [profile.plan]);
+    // Asked again when the plan changes (Pro bought, or ended, while this page is open), and when
+    // the live cover changes (a publish in Studio, an upload here).
+  }, [profile.plan, liveCover]);
   return answer;
 }
 
@@ -245,9 +269,10 @@ export function HandleChange() {
     profile.usernameTakeBack?.kind === 'current'
       ? profile.usernameTakeBack
       : null;
-  // After TipMe gave the page a username: one free change, any plan (owner answer 4).
-  const freeChange = takeBack ? null : (profile.usernameFreeChange ?? null);
-  const special = takeBack !== null || freeChange !== null;
+  // One free change, any plan: after TipMe gave the page a username (owner answer 4), or after a
+  // reset until it is used or the page goes live (spec 2026-11-27 §3.3).
+  const freeChange = freeUsernameChangeOffered(profile);
+  const special = takeBack !== null || freeChange;
   const [handle, setHandle] = useState(profile.handle);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -909,6 +934,7 @@ export function MyPageSection() {
         <CoverSettings
           onPreview={setCover}
           phoneFrame={offersPhoneFrame(studio)}
+          studioCoverWaiting={studioCoverWaiting(studio)}
         />
       </div>
       <PagePreview

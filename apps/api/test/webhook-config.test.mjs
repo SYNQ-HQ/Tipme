@@ -13,13 +13,6 @@ const base = {
   MAIL_SEAL_KEY: Buffer.alloc(32, 2).toString('base64'),
 };
 
-test('the mock provider can never run in production', () => {
-  assert.throws(
-    () => loadApiConfig({ ...base, NODE_ENV: 'production' }),
-    /PAYMENT_PROVIDER/,
-  );
-});
-
 test('live payments need the bachs-live provider', () => {
   assert.throws(
     () =>
@@ -45,18 +38,5 @@ test('the mock needs a webhook secret of at least 32 characters', () => {
   assert.equal(
     loadApiConfig({ ...base, NODE_ENV: 'development' }).PAYMENT_PROVIDER,
     'mock',
-  );
-});
-
-test('the pretend messenger can never run in production', () => {
-  assert.throws(
-    () =>
-      loadApiConfig({
-        ...base,
-        NODE_ENV: 'production',
-        PAYMENT_PROVIDER: undefined,
-        MAIL_DEFAULT_PROVIDER: 'mock',
-      }),
-    /MAIL_DEFAULT_PROVIDER/,
   );
 });

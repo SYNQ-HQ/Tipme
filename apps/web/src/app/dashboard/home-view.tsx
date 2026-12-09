@@ -37,7 +37,9 @@ import { isPaymentAttention } from '@/lib/owner-attention';
 import { withdrawableNow } from '@/lib/withdraw-state';
 import { tipsCoveredLine } from '@/lib/fee-waiver-recipient';
 import { Money } from '@/components/money';
+import { homeSetup, resetSetupSteps } from '@/lib/reset-setup';
 import { naira } from '@/lib/money';
+import { useReferralConfig } from '@/lib/referral-client';
 
 function Tile({
   label,
@@ -71,6 +73,8 @@ function Tile({
 export default function DashboardHome() {
   const { profile, attention, paymentsNeedSetup } = useRecipient();
   const copy = paymentModeCopy(usePaymentMode());
+  // Referral links: null while the switch is off, and then More has no Referrals link.
+  const referrals = useReferralConfig() !== null;
   // One loader per panel, each re-read on its live signals (and every resync or fallback poll).
   const balance = usePanel<DashboardSummary>('/v1/me/dashboard', {
     live: ['tips.changed', 'withdrawals.changed'],
@@ -204,6 +208,65 @@ export default function DashboardHome() {
     />
   );
 
+  // The setup steps both setup blocks share: going live, and payments as they stand.
+  const goLiveStep = (
+    <li>
+      <div>
+        <strong>Put your page online</strong>
+        <p>You can take it offline again whenever you want.</p>
+      </div>
+      {live ? (
+        <span className="recipient-setup__done">Live</span>
+      ) : (
+        <Link
+          className="tm-button tm-button--continue"
+          href="/dashboard/settings"
+        >
+          Go live
+        </Link>
+      )}
+    </li>
+  );
+  // Nothing until known, so the step never flips from one story to another. A recipient on You
+  // collect has nothing to set up: TipMe takes their tips.
+  const paymentStep =
+    collect ||
+    !collectKnown ||
+    paymentsNeedSetup === null ? null : paymentsNeedSetup ? (
+      <li>
+        <div>
+          <strong>Set up payments</strong>
+          <p>{paymentTodo ? paymentTodo.body : copy.dashboardPaymentStep}</p>
+        </div>
+        {paymentTodo ? (
+          paymentTodo.action ? (
+            <Link href={paymentTodo.action.href}>
+              {paymentTodo.action.label}
+            </Link>
+          ) : (
+            <span>
+              {paymentTodo.id === 'payments_checking' ? 'Checking' : 'To do'}
+            </span>
+          )
+        ) : (
+          <span className="recipient-setup__done">Done</span>
+        )}
+      </li>
+    ) : (
+      <li>
+        <div>
+          <strong>Set up payments and payouts</strong>
+          <p>
+            You can’t set this up yet. Real payments and payouts stay off until
+            TipMe opens them.
+          </p>
+        </div>
+        <span>Coming later</span>
+      </li>
+    );
+  const setup = homeSetup({ afterReset: profile.afterReset, firstDay });
+  const BalanceHeading = setup === 'reset' ? 'h2' : 'h1';
+
   const shareStatus = (
     <p role="status" className="tm-hint dashboard-share-status">
       {shared}
@@ -221,7 +284,34 @@ export default function DashboardHome() {
         {collectNotice}
         {disputeNotice}
         {feeWaiverNotice}
-        {firstDay ? (
+        {setup === 'reset' && (
+          <section
+            className="first-day recipient-setup"
+            aria-labelledby="next"
+            data-testid="reset-setup"
+          >
+            <div>
+              <h1 id="next">Your page isn&apos;t set up yet</h1>
+            </div>
+            <ol className="recipient-setup__steps">
+              {resetSetupSteps(profile).map((step) => (
+                <li key={step.id}>
+                  <div>
+                    <strong>{step.title}</strong>
+                  </div>
+                  {step.done ? (
+                    <span className="recipient-setup__done">Done</span>
+                  ) : (
+                    <Link href={step.href}>{step.action}</Link>
+                  )}
+                </li>
+              ))}
+              {paymentStep}
+              {goLiveStep}
+            </ol>
+          </section>
+        )}
+        {setup === 'reset' && firstDay ? null : setup === 'first-day' ? (
           <section className="first-day recipient-setup" aria-labelledby="next">
             <div>
               <h1 id="next">
@@ -250,64 +340,8 @@ export default function DashboardHome() {
                   <Link href="/dashboard/settings">Edit page</Link>
                 )}
               </li>
-              <li>
-                <div>
-                  <strong>Put your page online</strong>
-                  <p>You can take it offline again whenever you want.</p>
-                </div>
-                {live ? (
-                  <span className="recipient-setup__done">Live</span>
-                ) : (
-                  <Link
-                    className="tm-button tm-button--continue"
-                    href="/dashboard/settings"
-                  >
-                    Go live
-                  </Link>
-                )}
-              </li>
-              {/* Nothing until known, so the step never flips from one story to another. A
-                  recipient on You collect has nothing to set up: TipMe takes their tips. */}
-              {collect ||
-              !collectKnown ||
-              paymentsNeedSetup === null ? null : paymentsNeedSetup ? (
-                <li>
-                  <div>
-                    <strong>Set up payments</strong>
-                    <p>
-                      {paymentTodo
-                        ? paymentTodo.body
-                        : copy.dashboardPaymentStep}
-                    </p>
-                  </div>
-                  {paymentTodo ? (
-                    paymentTodo.action ? (
-                      <Link href={paymentTodo.action.href}>
-                        {paymentTodo.action.label}
-                      </Link>
-                    ) : (
-                      <span>
-                        {paymentTodo.id === 'payments_checking'
-                          ? 'Checking'
-                          : 'To do'}
-                      </span>
-                    )
-                  ) : (
-                    <span className="recipient-setup__done">Done</span>
-                  )}
-                </li>
-              ) : (
-                <li>
-                  <div>
-                    <strong>Set up payments and payouts</strong>
-                    <p>
-                      You can’t set this up yet. Real payments and payouts stay
-                      off until TipMe opens them.
-                    </p>
-                  </div>
-                  <span>Coming later</span>
-                </li>
-              )}
+              {goLiveStep}
+              {paymentStep}
               <li className={live ? undefined : 'recipient-setup__later'}>
                 <div>
                   <strong>Share your link or QR</strong>
@@ -329,9 +363,12 @@ export default function DashboardHome() {
             {/* The balance as an object, with the things you do with it inside. */}
             <section className="balance-card" aria-labelledby="balance-label">
               <div className="balance-card__figures">
-                <h1 id="balance-label" className="balance-card__label">
+                <BalanceHeading
+                  id="balance-label"
+                  className="balance-card__label"
+                >
                   Your balance
-                </h1>
+                </BalanceHeading>
                 {/* One element, never animated: a refetch must not imply money that is not confirmed.
                     A rise gets a 1 s highlight on the wrapper, never on the number. */}
                 <span
@@ -461,6 +498,8 @@ export default function DashboardHome() {
         <Moments />
         <nav className="dashboard-more" aria-label="More">
           <Link href="/dashboard/campaigns">Campaigns</Link>
+          {/* Phones reach Referrals from here: the tab bar keeps four items. */}
+          {referrals && <Link href="/dashboard/referrals">Referrals</Link>}
           <Link href="/dashboard/help">Get help</Link>
         </nav>
         <AddBusinessLink />

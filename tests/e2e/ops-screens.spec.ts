@@ -381,7 +381,14 @@ test('the authenticator step keeps the site header and stays centred', async ({
   const viewport = page.viewportSize()!;
   expect(Math.abs(step!.x + step!.width / 2 - viewport.width / 2)).toBeLessThan(
     2,
-  );
+  ); // The staff banner shows, and the card is narrower than it and centred under it (within 2px).
+  await expect(page.locator('.ops-banner')).toBeVisible();
+  const banner = await page.locator('.ops-banner').boundingBox();
+  if (!step || !banner) throw new Error('the card or the banner is missing');
+  expect(step.width).toBeLessThan(banner.width);
+  expect(
+    Math.abs(step.x + step.width / 2 - (banner.x + banner.width / 2)),
+  ).toBeLessThanOrEqual(2);
 });
 
 test('a report after the takeover closed: the card stops pointing at the closed issue, and leads to the new one', async ({
