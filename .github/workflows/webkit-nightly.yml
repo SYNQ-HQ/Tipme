@@ -10,10 +10,6 @@ on:
     # 02:30 UTC, 03:30 in Lagos: no merges then, and after the Studio nightly (01:30).
     - cron: '30 2 * * *'
   workflow_dispatch:
-  # TEMPORARY (PR #411 review): proves the run on GitHub's runners with this branch's tests.
-  # Removed in the next commit; the final file has only schedule and workflow_dispatch.
-  push:
-    branches: [ci/webkit-nightly]
 permissions:
   contents: read
 concurrency:
@@ -26,7 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     # Shards are dealt by Chromium's recorded times (scripts/timings/e2e.json, the same project names);
     # pull request CI's ten Chromium shards each fit 20 minutes. WebKit runs slower (a whole local run,
-    # 2 workers, took about 95 minutes), so six shards get 45 minutes each; tune after the first runs.
+    # 2 workers, took about 95 minutes), so six shards get 45 minutes each. On GitHub's runners the
+    # shards' tests took 15-31 minutes (4 proving runs, 9 Dec 2026).
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -42,8 +39,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          # TEMPORARY: a push run tests the pushed commit; otherwise dev.
-          ref: ${{ github.event_name == 'push' && github.sha || 'dev' }}
+          ref: dev
           persist-credentials: false
       - uses: ./.github/actions/e2e-setup
         with:
