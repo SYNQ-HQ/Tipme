@@ -502,19 +502,7 @@ test('every marker keeps 3:1 against the page on all 11 styles, light and dark',
     ]),
   );
   await page.setViewportSize({ width: 390, height: 844 });
-  // The preview listens once it has hydrated, and then says so (PREVIEW_READY, posted to itself
-  // when it is opened on its own); a draft sent before that is lost. WebKit can fire load first.
-  await page.addInitScript(() => {
-    addEventListener('message', (event) => {
-      if (event.data?.type === 'tipme:studio-preview:ready')
-        document.documentElement.dataset.e2ePreviewReady = '1';
-    });
-  });
-  await page.goto('/studio-preview');
-  await expect(page.locator('html')).toHaveAttribute(
-    'data-e2e-preview-ready',
-    '1',
-  );
+  await openPreviewAlone(page);
   const results: string[] = [];
   for (const style of STYLES)
     for (const mode of ['light', 'dark'] as const) {
@@ -783,6 +771,25 @@ const post = (page: Page, messages: unknown[]) =>
     for (const m of messages) window.postMessage(m, location.origin);
   }, messages);
 
+/**
+ * The preview document on its own, once it listens. It listens once it has hydrated and then says
+ * so (PREVIEW_READY, posted to itself when it has no editor around it); a message sent before
+ * that is lost, and WebKit on CI's runners can fire load well before then.
+ */
+async function openPreviewAlone(page: Page) {
+  await page.addInitScript(() => {
+    addEventListener('message', (event) => {
+      if (event.data?.type === 'tipme:studio-preview:ready')
+        document.documentElement.dataset.e2ePreviewReady = '1';
+    });
+  });
+  await page.goto('/studio-preview');
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-e2e-preview-ready',
+    '1',
+  );
+}
+
 async function standalonePreview(page: Page, photos: string[]) {
   const mine = await savedStudio(page);
   const images = Object.fromEntries(
@@ -792,7 +799,7 @@ async function standalonePreview(page: Page, photos: string[]) {
     ]),
   );
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/studio-preview');
+  await openPreviewAlone(page);
   // What the frame says back about each "Show me" (to its parent: itself here).
   await page.evaluate(() => {
     (window as unknown as { shown: unknown[] }).shown = [];

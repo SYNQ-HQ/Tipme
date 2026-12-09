@@ -285,7 +285,8 @@ const pillParts = (page: Page) =>
       })
       .map((el) => el.getAttribute('class') ?? el.tagName);
     return {
-      top: box.top,
+      // On the page, not the window: WebKit scrolls the field into view when typing starts.
+      top: box.top + window.scrollY,
       height: box.height,
       wordsHeight: w.height,
       lineHeight,

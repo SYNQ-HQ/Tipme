@@ -957,13 +957,15 @@ test('reduced motion: card selection does not animate', async ({
   expect(
     await page.evaluate(
       () =>
-        document
-          .getAnimations()
-          .filter((a) =>
+        document.getAnimations().filter(
+          (a) =>
             (a.effect as KeyframeEffect | null)?.target?.closest?.(
               '.pst-tcards',
-            ),
-          ).length,
+            ) &&
+            // Reduced motion's 0.01 ms transitions are no motion; WebKit lists them until
+            // they end on the next frame.
+            Number(a.effect?.getComputedTiming().duration) >= 1,
+        ).length,
     ),
   ).toBe(0);
 });
