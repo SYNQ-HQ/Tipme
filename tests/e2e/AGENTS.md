@@ -69,8 +69,12 @@ Safari on a Mac and an iPhone. So specs that walk the page with Tab, or press a 
 fail on a Mac and pass in CI; and a Safari bug of that kind (a key handler that needs the clicked button
 to have focus) shows only on a Mac. Check those with both. Elsewhere WebKit differs from Chromium in
 ways a test must allow for: a computed `font-family` may come back unquoted (match `/^"?Name"?,/`),
-clipboard permissions don't exist (use `allowClipboard` and `readClipboard` from `helpers.ts`), and a
-Blob request body reads as null.
+clipboard permissions don't exist (use `allowClipboard` and `readClipboard` from `helpers.ts`), a
+Blob request body reads as null, native radio groups stop at the ends where Chromium's wrap, a reload
+takes images from the memory cache (so a `page.route` set before it never sees them: use a fresh
+context), the window keeps no scroll anchoring when it narrows, `load` can come before hydration (wait
+for the page's own ready signal before posting to it), and its devices are 2x (desktop) and 3x (phone),
+so a screenshot read pixel by pixel takes `scale: 'css'`.
 
 A test that cannot run in WebKit says why, next to the reason, never silently:
 `test.skip(browserName === 'webkit', 'why')`. Only test-side reasons qualify (DevTools protocol calls,
