@@ -1,7 +1,7 @@
 # Referral notifications: design
 
-Date: 10 Dec 2026. Status: approved by the owner, 10 Dec ("Sure, let's go", after Claude's recommendation of a
-daily summary email). Builds on `2026-12-08-referral-links-design.md`. No rewards: nothing here mentions money,
+Date: 10 Dec 2026. Status: built (PR #434); approved by the owner, 10 Dec ("Sure, let's go", after Claude's
+recommendation of a daily summary email). Builds on `2026-12-08-referral-links-design.md`. No rewards: nothing here mentions money,
 commission or payouts. D-07 stays open.
 
 ## 1. Intent
