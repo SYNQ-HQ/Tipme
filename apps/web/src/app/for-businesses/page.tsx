@@ -15,8 +15,7 @@ import { ReleaseFlagsSlot } from '@/components/release-flags-slot';
 import { marketingMetadata } from '@/lib/metadata';
 import { BusinessInterestForm } from './business-interest-form';
 import { CreateBusiness } from './create-business';
-import '../marketing-v2.css';
-import './business.css';
+import { MarketingSheet } from '@/components/marketing/marketing-sheet';
 
 export const metadata = marketingMetadata(
   'For businesses',
@@ -446,6 +445,7 @@ function Product({ signup }: { signup: boolean }) {
 export default function ForBusinesses() {
   return (
     <main id="main" tabIndex={-1} className="v2-page biz-page marketing-page">
+      <MarketingSheet page="for-businesses" />
       <section
         className="v2-container business-hero"
         aria-labelledby="businesses-title"

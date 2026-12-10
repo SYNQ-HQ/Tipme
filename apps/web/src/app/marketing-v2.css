@@ -1,7 +1,8 @@
 /*
  * The marketing design system (9 Dec 2026, from the HomepageV2 board): the colours, the editorial
- * type, the page width, the focus ring and the entrance. Loaded by the pages built on it (home,
- * for-creators), never globally. A page opts in with `v2-page` on its <main>; buttons are the shared
+ * type, the page width, the focus ring and the entrance. Loaded by the pages built on it, through
+ * their <MarketingSheet> (components/marketing/marketing-sheet.tsx: never imported, so no prefetch
+ * preloads it), never globally. A page opts in with `v2-page` on its <main>; buttons are the shared
  * tm-button (packages/ui). Only transform and opacity move, and reduced motion stops the entrance.
  */
 

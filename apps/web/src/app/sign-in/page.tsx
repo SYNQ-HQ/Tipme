@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { V2AuthStage } from '@/components/account/v2-auth-stage';
+import { MarketingSheet } from '@/components/marketing/marketing-sheet';
 import { ReleaseFlagsSlot } from '@/components/release-flags-slot';
 import { SignInView } from './sign-in-view';
 
@@ -17,21 +18,24 @@ const PROMISES = [
 
 export default function SignInPage() {
   return (
-    <V2AuthStage
-      kicker="Sign in"
-      title={
-        <>
-          Welcome <em>back.</em>
-        </>
-      }
-      lede="Use the email you signed up with, and we’ll send you a code."
-      promises={PROMISES}
-    >
-      <Suspense>
-        <ReleaseFlagsSlot fallback={<SignInView />}>
-          {(flags) => <SignInView businessSignup={flags.businessSignup} />}
-        </ReleaseFlagsSlot>
-      </Suspense>
-    </V2AuthStage>
+    <>
+      <MarketingSheet page="sign-in" />
+      <V2AuthStage
+        kicker="Sign in"
+        title={
+          <>
+            Welcome <em>back.</em>
+          </>
+        }
+        lede="Use the email you signed up with, and we’ll send you a code."
+        promises={PROMISES}
+      >
+        <Suspense>
+          <ReleaseFlagsSlot fallback={<SignInView />}>
+            {(flags) => <SignInView businessSignup={flags.businessSignup} />}
+          </ReleaseFlagsSlot>
+        </Suspense>
+      </V2AuthStage>
+    </>
   );
 }

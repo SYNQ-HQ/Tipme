@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { STUDIO_STYLE_IDS } from '@tipme/contracts';
@@ -82,14 +82,23 @@ const homeHtml = new URL('server/app/index.html', built);
 // 27.9 KB when this was set (15 Nov 2026); 46.5 KB before the split.
 const HOME_CSS_BUDGET = 32 * 1024;
 
+/**
+ * The stylesheets a page's HTML links, in any attribute order: the route's own come as
+ * `<link rel="stylesheet" href>`, a next/dynamic sheet's as `<link href rel="stylesheet">`.
+ */
+const linkedSheets = (html) =>
+  [...html.matchAll(/<link\b[^>]*>/g)]
+    .map(([tag]) => tag)
+    .filter((tag) => /\brel="stylesheet"/.test(tag))
+    .map((tag) => /\bhref="\/_next\/([^"]+\.css)"/.exec(tag)?.[1])
+    .filter(Boolean);
+
 test(
   'the home page downloads at most 32 KB of stylesheet (gzip) before it can paint',
   { skip: !existsSync(homeHtml) && 'no production build (run pnpm build)' },
   () => {
     const html = readFileSync(homeHtml, 'utf8');
-    const sheets = [
-      ...html.matchAll(/<link rel="stylesheet" href="\/_next\/([^"]+\.css)"/g),
-    ].map((m) => m[1]);
+    const sheets = linkedSheets(html);
     assert.ok(sheets.length > 0, 'the home page links its stylesheets');
     const bytes = sheets.reduce(
       (sum, sheet) =>
@@ -117,9 +126,7 @@ test(
   { skip: !existsSync(homeHtml) && 'no production build (run pnpm build)' },
   () => {
     const html = readFileSync(homeHtml, 'utf8');
-    for (const [, sheet] of html.matchAll(
-      /<link rel="stylesheet" href="\/_next\/([^"]+\.css)"/g,
-    ))
+    for (const sheet of linkedSheets(html))
       assert.doesNotMatch(
         readFileSync(new URL(sheet, built), 'utf8'),
         /\.studio\[data-style|\.profile-page--studio/,
@@ -305,5 +312,112 @@ test(
         `a ${style} page downloads ${(bytes / 1024).toFixed(1)} KB gzip of Studio CSS (budget 12 KB)`,
       );
     }
+  },
+);
+
+// The same warning on every page (CI on the design rework, 10 Dec 2026): the marketing pages and
+// sign-in/sign-up imported their own sheets (app/marketing-v2.css and the page's), so each route
+// linked them with the route. The logo, the header and the pages' calls to action link to those
+// routes from everywhere, and each prefetch preloaded the route's sheets on pages that never use
+// them (/, /sign-in, /@username, /dashboard, /ops, every Studio page). The sheets load through
+// next/dynamic instead (components/marketing/marketing-sheet.tsx), as the Studio styles do: linked,
+// render-blocking, in the HTML of the page that renders them, and never by a prefetch.
+/** Route folder (under src/app; '' is the home page) → the sheet its page renders. */
+const MARKETING_SHEETS = {
+  '': 'home',
+  pro: 'pro',
+  'for-creators': 'for-creators',
+  'for-businesses': 'for-businesses',
+  'sign-in': 'sign-in',
+  'sign-up': 'sign-up',
+};
+const pageOf = (route) => (route ? `${route}/page` : 'page');
+const MARKETING_CSS =
+  /import '[^']*(?:marketing-v2|home|pro|creators|business|v2-auth|business-stage)\.css'/;
+const marketingDir = new URL('../src/components/marketing/', import.meta.url);
+
+/** Every .ts/.tsx file under a directory. */
+function sources(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const url = new URL(entry.name + (entry.isDirectory() ? '/' : ''), dir);
+    if (entry.isDirectory()) return sources(url);
+    return /\.tsx?$/.test(entry.name) ? [url] : [];
+  });
+}
+
+test('the marketing sheets load only through the dynamic sheets, and each page renders its own', () => {
+  const sheetsDir = new URL('sheets/', marketingDir);
+  for (const file of sources(new URL('../src/', import.meta.url)))
+    if (!file.href.startsWith(sheetsDir.href))
+      assert.doesNotMatch(
+        readFileSync(file, 'utf8'),
+        MARKETING_CSS,
+        `${file.pathname}: render <MarketingSheet>, don't import the CSS`,
+      );
+  const loader = readFileSync(
+    new URL('marketing-sheet.tsx', marketingDir),
+    'utf8',
+  );
+  for (const [route, sheet] of Object.entries(MARKETING_SHEETS)) {
+    assert.match(
+      loader,
+      new RegExp(`dynamic\\(\\(\\) => import\\('\\./sheets/${sheet}'\\)\\)`),
+      `${sheet}: a dynamic sheet`,
+    );
+    assert.match(
+      read(`${pageOf(route)}.tsx`),
+      new RegExp(`<MarketingSheet page="${sheet}" />`),
+      `${pageOf(route)}.tsx renders its sheet`,
+    );
+  }
+});
+
+/** The stylesheets a page links with its route (its client reference manifest), sorted. */
+function linkedWith(route) {
+  const scope = {};
+  new Function(
+    'globalThis',
+    readFileSync(
+      new URL(
+        `server/app/${pageOf(route)}_client-reference-manifest.js`,
+        built,
+      ),
+      'utf8',
+    ),
+  )(scope);
+  const manifest = Object.values(scope.__RSC_MANIFEST ?? {})[0];
+  const files = (key) =>
+    (manifest.entryCSSFiles[`[project]/apps/web/src/app/${key}`] ?? [])
+      .map((f) => f.path)
+      .sort();
+  return { page: files(pageOf(route)), layout: files('layout') };
+}
+
+test(
+  'a marketing or sign-in route links no stylesheet beyond the root layout, so a prefetch preloads none',
+  { skip: !existsSync(homeHtml) && 'no production build (run pnpm build)' },
+  () => {
+    for (const route of Object.keys(MARKETING_SHEETS)) {
+      const { page, layout } = linkedWith(route);
+      assert.ok(layout.length > 0, `/${route}: the root layout's stylesheets`);
+      assert.deepEqual(
+        page,
+        layout,
+        `/${route} links its own stylesheets with the route, so every prefetch of a link to it preloads them`,
+      );
+    }
+    // The home page's HTML still links its sheets, render-blocking, as before.
+    const html = readFileSync(homeHtml, 'utf8');
+    const linked = linkedSheets(html).map((sheet) =>
+      readFileSync(new URL(sheet, built), 'utf8'),
+    );
+    for (const [rule, sheet] of [
+      ['.home-stage', 'home.css'],
+      ['.v2-page', 'marketing-v2.css'],
+    ])
+      assert.ok(
+        linked.some((css) => css.includes(rule)),
+        `the home page's HTML links ${sheet}`,
+      );
   },
 );

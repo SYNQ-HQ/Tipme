@@ -12,8 +12,7 @@ import { formatNaira } from '@/lib/demo-amount';
 import { WITHDRAWAL_FEE_COPY, type PlanFeePercents } from '@/lib/fee-share';
 import { getPlanFees } from '@/lib/plan-fees-api';
 import { marketingMetadata } from '@/lib/metadata';
-import '../marketing-v2.css';
-import './pro.css';
+import { MarketingSheet } from '@/components/marketing/marketing-sheet';
 
 export const metadata = marketingMetadata(
   'Pro',
@@ -195,6 +194,7 @@ export default async function ProPage() {
   const fees = await getPlanFees();
   return (
     <main id="main" tabIndex={-1} className="v2-page pro-page marketing-page">
+      <MarketingSheet page="pro" />
       <section className="v2-container pro-hero" aria-labelledby="pro-title">
         <div className="pro-hero__copy">
           <p className="pro-hero__kicker v2-up" style={delay('0s')}>
