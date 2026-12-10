@@ -22,8 +22,8 @@ const usePdfViewer = () =>
 /**
  * One verification document as a preview (spec 2026-12-10), for staff in /ops and the owner in
  * /dashboard: a photo, the browser's own PDF viewer in a frame, or a PDF card where there is none.
- * The bytes live only in an object URL while the box is on screen. The box keeps a 3:4 space in
- * every state, so nothing moves when the document arrives.
+ * The bytes live only in an object URL while the box is on screen. The box keeps a 3:4 space and
+ * the Open full size row keeps its 44 px in every state, so nothing moves when the document arrives.
  */
 export function DocumentPreview({
   kindWords,
@@ -90,7 +90,7 @@ export function DocumentPreview({
   return (
     <figure className="doc-preview">
       <div className="doc-preview__box">{box}</div>
-      {shape && url && (
+      {shape && url ? (
         <a
           className="doc-preview__open"
           href={url}
@@ -100,6 +100,12 @@ export function DocumentPreview({
         >
           {COPY.openFullSize}
         </a>
+      ) : (
+        // The link's row, held empty until there is something to open, so the caption never moves.
+        <span
+          className="doc-preview__open doc-preview__open--held"
+          aria-hidden="true"
+        />
       )}
       {(caption || children) && (
         <figcaption className="doc-preview__caption">

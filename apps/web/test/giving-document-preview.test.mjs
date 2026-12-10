@@ -196,3 +196,27 @@ test('revealDetails: a failed open does not stop the next, and FRESH_CODE_REQUIR
     ['d2', answers.d2],
   ]);
 });
+
+test('revealDetails: once an open comes back FRESH_CODE_REQUIRED (the code prompt cancelled), the rest fail unopened', async () => {
+  const cancelled = { ok: false, status: 403, code: 'FRESH_CODE_REQUIRED' };
+  const three = [...docs, doc('d3', 'other', '2026-12-03T00:00:00Z')];
+  const opened = [];
+  const seen = [];
+  const result = await revealDetails(
+    {
+      reveal: async () => contact,
+      open: async (id) => (opened.push(id), id === 'd1' ? file : cancelled),
+    },
+    three,
+    'r',
+    (id, r) => seen.push([id, r]),
+  );
+  assert.equal(result, contact);
+  // d2's open prompted and was cancelled; d3 is never opened, so no second prompt shows.
+  assert.deepEqual(opened, ['d1', 'd2']);
+  assert.deepEqual(seen, [
+    ['d1', file],
+    ['d2', cancelled],
+    ['d3', cancelled],
+  ]);
+});

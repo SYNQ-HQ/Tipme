@@ -84,7 +84,9 @@ export function nextToLoad(
 /**
  * Staff's Reveal details: the contact first, then each document one after another (never in
  * parallel, so only one code prompt can show). A refused reveal opens nothing. A failed open is
- * reported through `onDocument` and doesn't stop the rest.
+ * reported through `onDocument` and doesn't stop the rest, except FRESH_CODE_REQUIRED: the code
+ * prompt was cancelled, so the rest are reported with it unopened (each has Try again) rather than
+ * prompting again for each.
  */
 export async function revealDetails(
   deps: {
@@ -97,8 +99,12 @@ export async function revealDetails(
 ): Promise<SessionResult<OpsGivingContact>> {
   const revealed = await deps.reveal(reason);
   if (!revealed.ok) return revealed;
+  let cancelled: FileResult | null = null;
   for (const document of documents) {
-    onDocument(document.id, await deps.open(document.id, reason));
+    const result: FileResult =
+      cancelled ?? (await deps.open(document.id, reason));
+    if (!result.ok && result.code === 'FRESH_CODE_REQUIRED') cancelled = result;
+    onDocument(document.id, result);
   }
   return revealed;
 }

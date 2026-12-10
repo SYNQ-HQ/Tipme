@@ -5887,6 +5887,11 @@ body:has(
   color: var(--text-primary);
 }
 
+/* The same row while there is nothing to open: its height, never seen, focused or announced. */
+.doc-preview__open--held {
+  visibility: hidden;
+}
+
 .doc-preview__caption {
   display: grid;
   justify-items: start;

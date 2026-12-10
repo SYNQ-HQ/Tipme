@@ -45,6 +45,7 @@ type FactRow = [string, React.ReactNode];
 /** A revealed document's preview: loading until its open answers. */
 type Preview = { state: 'loading' | 'ready' | 'failed'; blob: Blob | null };
 const LOADING: Preview = { state: 'loading', blob: null };
+const FAILED: Preview = { state: 'failed', blob: null };
 const KIND_WORDS = GIVING_COPY.setup.verification.documentKinds;
 
 function Section({
@@ -96,6 +97,9 @@ export default function OpsGivingOrganisationPage() {
   // The reveal's reason, kept so Try again re-opens a document with it (a new audit entry).
   const [reason, setReason] = useState('');
   const [previews, setPreviews] = useState<Record<string, Preview>>({});
+  // True while Reveal details opens documents. A document it never opened (one that arrived with a
+  // reload) then shows as failed, with Try again, not as loading for good.
+  const [revealing, setRevealing] = useState(false);
   const revealed = useRef<HTMLDivElement>(null);
   const [outcome, setOutcome] = useState<ActionOutcomeState | null>(null);
 
@@ -159,12 +163,11 @@ export default function OpsGivingOrganisationPage() {
       : null;
     setPreviews((now) => ({
       ...now,
-      [documentId]: blob
-        ? { state: 'ready', blob }
-        : { state: 'failed', blob: null },
+      [documentId]: blob ? { state: 'ready', blob } : FAILED,
     }));
   };
   const reveal = async (given: string) => {
+    setRevealing(true);
     const result = await revealDetails(
       {
         // The contact shows as soon as it is in; the documents fill in one after another.
@@ -183,7 +186,7 @@ export default function OpsGivingOrganisationPage() {
       shownDocuments.map(({ document }) => document),
       given,
       showDocument,
-    );
+    ).finally(() => setRevealing(false));
     return result.ok ? null : givingRefusal(result, 'see it');
   };
   const retry = async (documentId: string) => {
@@ -327,7 +330,8 @@ export default function OpsGivingOrganisationPage() {
             ) : (
               <div className="doc-previews">
                 {shownDocuments.map(({ kind, document }) => {
-                  const preview = previews[document.id] ?? LOADING;
+                  const preview =
+                    previews[document.id] ?? (revealing ? LOADING : FAILED);
                   return (
                     <DocumentPreview
                       key={document.id}
