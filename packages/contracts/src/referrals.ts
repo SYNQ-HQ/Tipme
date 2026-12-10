@@ -49,7 +49,6 @@ export function safeNextPath(next: string | null | undefined): string {
   if (typeof next !== 'string' || next === '') return '/';
   if (!next.startsWith('/')) return '/';
   if (next.includes('//') || next.includes('\\')) return '/';
-  // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f]/.test(next)) return '/';
   return next;
 }
