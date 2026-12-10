@@ -37,6 +37,7 @@ test('reads back the pretend provider’s gifts with the tick’s time, age and 
         status: 'succeeded',
         amountMinor: 500_000n,
         currency: 'NGN',
+        feeMinor: 0n,
         method: 'NGN_BANK_TRANSFER',
       });
       // The worker never starts a gift.
