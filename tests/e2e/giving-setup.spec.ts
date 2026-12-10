@@ -472,17 +472,16 @@ for (const viewport of [PHONE, DESKTOP]) {
         .getByLabel('Contact person', { exact: true })
         .fill('Church Office');
       const send = verification.getByRole('button', { name: 'Send to TipMe' });
-      // A wrong file is refused before it leaves the browser.
-      await pickDocument(page, verification, 'Registration certificate (CAC)', {
-        name: 'notes.txt',
-        mimeType: 'text/plain',
-        buffer: Buffer.from('not a certificate'),
-      });
-      await expect(
-        verification.getByText('Choose a PDF, PNG or JPEG file.'),
-      ).toBeVisible();
-      await expect(send).toBeDisabled();
-      // So is a file that says it is a PDF and is not: no preview is made of it.
+      // A file that says it is a PDF and is not is refused before it leaves the browser: the
+      // refusal is the first error here, nothing is sent, and no preview is made of it.
+      let certificateUploads = 0;
+      await page.route(
+        '**/verification/documents?kind=registration_certificate',
+        async (route) => {
+          certificateUploads += 1;
+          await route.continue();
+        },
+      );
       await pickDocument(page, verification, 'Registration certificate (CAC)', {
         name: 'fake.pdf',
         mimeType: 'application/pdf',
@@ -491,7 +490,22 @@ for (const viewport of [PHONE, DESKTOP]) {
       await expect(
         verification.getByText('Choose a PDF, PNG or JPEG file.'),
       ).toBeVisible();
+      expect(certificateUploads).toBe(0);
       await expect(verification.locator('img, iframe')).toHaveCount(0);
+      await expect(send).toBeDisabled();
+      // So is a file of the wrong type.
+      await pickDocument(page, verification, 'Registration certificate (CAC)', {
+        name: 'notes.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from('not a certificate'),
+      });
+      await expect(
+        verification.getByText('Choose a PDF, PNG or JPEG file.'),
+      ).toBeVisible();
+      expect(certificateUploads).toBe(0);
+      await page.unroute(
+        '**/verification/documents?kind=registration_certificate',
+      );
 
       // A picture shows as soon as it is picked, while its upload is held.
       let release!: () => void;
@@ -539,6 +553,10 @@ for (const viewport of [PHONE, DESKTOP]) {
           name: 'Replace file Registration certificate (CAC)',
         }),
       ).toBeVisible();
+
+      // Saved first: a reload keeps what was saved, not what was only typed.
+      await verification.getByRole('button', { name: 'Save details' }).click();
+      await expect(verification.getByText('Saved.')).toBeVisible();
 
       // After a reload the saved picture is fetched again from the owner's route, with no file name.
       await page.reload();

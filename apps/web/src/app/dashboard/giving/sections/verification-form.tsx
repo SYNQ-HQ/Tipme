@@ -239,7 +239,9 @@ export function VerificationForm({
       />
       <fieldset className="giving-verification__documents">
         <legend className="sr-only">{WORDS.documentsLegend}</legend>
-        <h3 className="sr-only">{WORDS.documentsLegend}</h3>
+        {(view.documents.length > 0 || Object.keys(pending).length > 0) && (
+          <h3 className="sr-only">{WORDS.documentsLegend}</h3>
+        )}
         <p className="tm-hint">{WORDS.documentsHint}</p>
         {view.requiredDocuments.map((kind) => {
           const latest = latestDocument(view, kind);
