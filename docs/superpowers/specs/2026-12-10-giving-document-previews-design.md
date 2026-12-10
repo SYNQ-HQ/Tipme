@@ -124,7 +124,7 @@ the caption, and the loading and failed states. A `useObjectUrl` hook creates ea
    - Each blob's type is set by us, from the allow-list, never taken from the response.
    - A response whose content type differs from the listed one is shown as failed.
    - The first bytes are checked at upload (server) and at pick (browser).
-   PDF frames aren't sandboxed: Chrome won't run its viewer in a sandboxed frame.
+     PDF frames aren't sandboxed: Chrome won't run its viewer in a sandboxed frame.
 7. **Staff see the latest document of each kind** (in `GIVING_DOCUMENT_KINDS` order), as the owner's form already does
    (`latestDocument`). Earlier re-sends aren't opened, so fewer files are opened and audited.
 8. **Placement.** **Reveal details** stays in the Contact section, where "Reveal contact" was. The Verification section

@@ -85,6 +85,7 @@ document from the moment the file is picked.
 ### Task 1: Contracts: the bytes check, and the words
 
 **Files:**
+
 - Modify: `packages/contracts/src/giving.ts` (after `GIVING_DOCUMENTS_PER_VERIFICATION`, ~:331).
 - Modify: `packages/contracts/src/copy.ts`:
   - Add `DOCUMENT_PREVIEW_COPY` and `OPS_GIVING_DETAILS_COPY` after `GIVING_COPY`.
@@ -93,6 +94,7 @@ document from the moment the file is picked.
 - Test: `packages/contracts/test/giving-documents.test.mjs` (new) and `packages/contracts/test/giving-copy.test.mjs`.
 
 **Interfaces:**
+
 - Produces:
   - `documentBytesMatch(type: GivingDocumentType, bytes: Uint8Array): boolean`, exported from `@tipme/contracts`.
     It is true when the bytes start with the type's signature: PDF `25 50 44 46 2D`, PNG `89 50 4E 47 0D 0A 1A 0A`,
@@ -137,14 +139,15 @@ document from the moment the file is picked.
       and `GIVING_COPY.setup.verification.caption('proof.pdf', '240 KB') === 'proof.pdf · 240 KB'`.
 - [ ] **Step 2: Run** `pnpm --filter @tipme/contracts build; node --test packages/contracts/test/giving-documents.test.mjs packages/contracts/test/giving-copy.test.mjs`. Expected: FAIL (the build fails on the missing exports, or the tests fail).
 - [ ] **Step 3: Implement** `documentBytesMatch` and the copy, as in Interfaces. In the API controller, replace
-  `looksLike(type, bytes)` with `documentBytesMatch(type, bytes)` (a `Buffer` is a `Uint8Array`) and delete `looksLike`.
+      `looksLike(type, bytes)` with `documentBytesMatch(type, bytes)` (a `Buffer` is a `Uint8Array`) and delete `looksLike`.
 - [ ] **Step 4: Run** Step 2 again, then `pnpm --filter @tipme/api typecheck && IT tests/integration/giving-ops-api.test.mjs`.
-  Expected: PASS. The existing upload refusals (`fix round 1 (M4)` and the wrong-bytes 400s) still pass.
+      Expected: PASS. The existing upload refusals (`fix round 1 (M4)` and the wrong-bytes 400s) still pass.
 - [ ] **Step 5: Commit** `feat(giving): shared document bytes check and preview words`.
 
 ### Task 2: API: the owner's document route, and one code for the whole reveal
 
 **Files:**
+
 - Create: `apps/api/src/giving/document-response.ts`.
 - Modify: `apps/api/src/ops/giving.controller.ts`:
   - `open()` (~:322) uses the helper.
@@ -158,6 +161,7 @@ document from the moment the file is picked.
 - Test: `packages/database/test/integration/giving-verification.test.mjs` and `tests/integration/giving-ops-api.test.mjs`.
 
 **Interfaces:**
+
 - Consumes: `GivingDocumentType` (contracts).
 - Produces:
   - `sendDocumentInline(response: Response, document: { contentType: GivingDocumentType; bytes: Buffer }): void`. It sets
@@ -171,7 +175,7 @@ document from the moment the file is picked.
     `docId` that isn't a UUID gets `404 GIVING_DOCUMENT_NOT_FOUND`.
 
 - [ ] **Step 1: Write the failing database test.** In `giving verification and staff review`, add subtest `the owner
-  reads their own document back as sent; no one else can, and nothing is audited`:
+reads their own document back as sent; no one else can, and nothing is audited`:
   - Ada adds a PDF. `givingDocumentForOwner` returns `{ contentType: 'application/pdf', bytes: PDF }`.
   - It does the same with the file's in-memory `store` (the bucket path).
   - An `hq_admin` seat gets `NOT_A_GIVING_ADMIN` (via `errorOf`).
@@ -191,25 +195,26 @@ document from the moment the file is picked.
       gives 3 rows: one `giving.reveal` and two `giving_document.open`, all with `REASON`.
     - Then `UPDATE ops_sessions SET last_totp_at = now() - interval '6 minutes' WHERE user_id = $1`, and the next open is
       403 `FRESH_CODE_REQUIRED`.
-  - Add `['GET', \`/v1/me/giving/organisations/${org.id}/verification/documents/${randomUUID()}\`, ada.cookie]` to the
-    `with giving off` route list.
+  - Add `['GET', \`/v1/me/giving/organisations/${org.id}/verification/documents/${randomUUID()}\`, ada.cookie]`to the`with giving off` route list.
 - [ ] **Step 3: Run** `IT packages/database/test/integration/giving-verification.test.mjs`, then
-  `IT tests/integration/giving-ops-api.test.mjs`. Expected: FAIL for the owner's route (404 unknown path) and the missing
-  function. The "one code" test should already PASS: it pins today's 5-minute window (spec §5) and needs no API change,
-  so record that result.
+      `IT tests/integration/giving-ops-api.test.mjs`. Expected: FAIL for the owner's route (404 unknown path) and the missing
+      function. The "one code" test should already PASS: it pins today's 5-minute window (spec §5) and needs no API change,
+      so record that result.
 - [ ] **Step 4: Implement** `givingDocumentForOwner`, `sendDocumentInline` and the route. Switch `open()` to the helper.
-  Update the comments and the runbook rows.
+      Update the comments and the runbook rows.
 - [ ] **Step 5: Run** Step 3 again, plus `pnpm --filter @tipme/api lint typecheck` and `pnpm api:openapi` (check the diff
-  shows only the new path). Expected: PASS.
+      shows only the new path). Expected: PASS.
 - [ ] **Step 6: Commit** `feat(giving): owner reads a saved verification document; one code covers a reveal`.
 
 ### Task 3: Web CSP: allow blob: frames
 
 **Files:**
+
 - Modify: `apps/web/src/lib/security-headers.ts` `contentSecurityPolicy`.
 - Test: `apps/web/test/security-headers.test.mjs`.
 
 **Interfaces:**
+
 - Produces: when `frames` is false, the policy has `frame-src 'self' blob:`. The public page keeps
   `frame-src <STUDIO_EMBED_ORIGINS>` unchanged. Every other directive is unchanged. Update the doc comment to cite spec §6.5.
 
@@ -226,6 +231,7 @@ document from the moment the file is picked.
 ### Task 4: Web lib: fetching files, the preview rules, and the reveal sequence
 
 **Files:**
+
 - Modify: `apps/web/src/lib/session-client.ts`: add `apiFetchFile`.
 - Modify: `apps/web/src/lib/ops-staff-api.ts`: add `opsFetchFile`.
 - Modify: `apps/web/src/lib/giving/ops-api.ts`: add `openOrganisationDocument`. Delete `revealOrganisationContact` and
@@ -235,6 +241,7 @@ document from the moment the file is picked.
 - Test: `apps/web/test/giving-document-preview.test.mjs` (new).
 
 **Interfaces:**
+
 - Consumes: `documentBytesMatch` and the copy (Task 1); `documentProblem` and `latestDocument` (`lib/giving/get-ready.ts`).
 - Produces:
   - `type FileResult = { ok: true; blob: Blob; contentType: string } | { ok: false; status: number; code: string }`.
@@ -295,13 +302,14 @@ document from the moment the file is picked.
       the reveal is not repeated.
 - [ ] **Step 2: Run** `cd apps/web && node --test test/giving-document-preview.test.mjs`. Expected: FAIL (module missing).
 - [ ] **Step 3: Implement** everything in Interfaces. Update the one caller of `revealOrganisationContact` (the ops page)
-  to `revealOrganisationDetails`, so the build stays green. Task 5 changes that screen.
+      to `revealOrganisationDetails`, so the build stays green. Task 5 changes that screen.
 - [ ] **Step 4: Run** Step 2 again, plus `pnpm --filter @tipme/web typecheck lint`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(web): fetch documents as files; preview rules and the reveal sequence`.
 
 ### Task 5: Staff screen: "Reveal details" with previews
 
 **Files:**
+
 - Create: `apps/web/src/components/giving/document-preview.tsx`.
 - Modify: `apps/web/src/app/globals.css`: add `.doc-preview*` rules, shared by `/ops` and `/dashboard`.
 - Modify: `apps/web/src/app/ops/giving/organisations/[organisationId]/page.tsx`: the Contact and Verification sections,
@@ -310,6 +318,7 @@ document from the moment the file is picked.
 - Test: `tests/e2e/giving-ops.spec.ts`.
 
 **Interfaces:**
+
 - Consumes: everything in Task 4; `DOCUMENT_PREVIEW_COPY`, `OPS_GIVING_DETAILS_COPY` and
   `GIVING_COPY.setup.verification.documentKinds`.
 - Produces:
@@ -344,9 +353,9 @@ document from the moment the file is picked.
       `givingRefusal(result, 'see it')`, as today.
 
 - [ ] **Step 1: Write the failing e2e test** in `giving-ops.spec.ts`, inside the viewport loop:
-  `staff reveal details once: contact, contact person, note and documents as previews, each opened document audited`.
+      `staff reveal details once: contact, contact person, note and documents as previews, each opened document audited`.
   - Seed with a new helper `sentOrganisationWithDocuments()`. It is `sentOrganisation()`, plus `contact_person = 'Grace
-    Nwosu'` and `authority_note = 'Church secretary, named in the minutes.'` on the verification, plus two
+Nwosu'` and `authority_note = 'Church secretary, named in the minutes.'` on the verification, plus two
     `giving_documents` rows (`bytes` set; `uploaded_by` = owner):
     - `registration_certificate`, `application/pdf`, a one-page PDF. Build it in the spec as the design's evidence script
       does, or store a small fixture under `tests/e2e/fixtures/`.
@@ -377,18 +386,19 @@ document from the moment the file is picked.
   - Then unroute and click Try again. The image shows, and there are now 2 `giving_document.open` rows for the PNG, both
     with REASON.
 - [ ] **Step 3: Adjust the existing test** `staff without giving.manage…`, or add a short one: a staffer with
-  `search.view` only sees `needsPermission` and no `Reveal details` button.
+      `search.view` only sees `needsPermission` and no `Reveal details` button.
 - [ ] **Step 4: Typecheck and lint the spec** (`pnpm exec tsc -p tsconfig.tools.json` and
-  `pnpm exec eslint tests/e2e/giving-ops.spec.ts`). Expected: the spec compiles. The new test would fail if run, because
-  the screen still says "Reveal contact".
+      `pnpm exec eslint tests/e2e/giving-ops.spec.ts`). Expected: the spec compiles. The new test would fail if run, because
+      the screen still says "Reveal contact".
 - [ ] **Step 5: Implement** `DocumentPreview`, the CSS and the screen changes.
 - [ ] **Step 6: Run** `pnpm --filter @tipme/web typecheck lint test`. Push the branch and let CI's `e2e-burn-in` run
-  `giving-ops.spec.ts` 5 times. Expected: PASS. Fix and repeat on the runners, never locally.
+      `giving-ops.spec.ts` 5 times. Expected: PASS. Fix and repeat on the runners, never locally.
 - [ ] **Step 7: Commit** `feat(ops): Reveal details shows what an organisation sent, documents as previews`.
 
 ### Task 6: Organisation screen: preview on pick, and after save
 
 **Files:**
+
 - Create: `apps/web/src/lib/giving/use-document-blobs.ts`.
 - Modify: `apps/web/src/app/dashboard/giving/sections/verification-form.tsx` (`upload`, ~:136; the document list,
   ~:213–295).
@@ -396,6 +406,7 @@ document from the moment the file is picked.
 - Test: `tests/e2e/giving-setup.spec.ts` and `apps/web/test/giving-document-preview.test.mjs`.
 
 **Interfaces:**
+
 - Consumes: `DocumentPreview` (Task 5); `checkPickedDocument`, `loadGivingDocument` and `previewBlob` (Task 4).
 - Produces:
   - `useDocumentBlobs(organisationId: string, documents: GivingVerificationDocument[]): { blobOf(id: string): Blob | null; stateOf(id: string): 'loading' | 'ready' | 'failed'; keep(id: string, blob: Blob, name?: string): void; nameOf(id: string): string | undefined; retry(id: string): void }`.
@@ -420,8 +431,8 @@ document from the moment the file is picked.
     this task.
 
 - [ ] **Step 1: Write the failing unit test**, `nextToLoad gives the next document without a preview, in display order`.
-  With certificate, proof and other, and a known set holding the certificate, it gives the proof's id. With all known,
-  it gives null.
+      With certificate, proof and other, and a known set holding the certificate, it gives the proof's id. With all known,
+      it gives null.
 - [ ] **Step 2: Write the failing e2e changes** in `the owner sends for verification, with a wrong file refused first`:
   - Pick `{ name: 'fake.pdf', mimeType: 'application/pdf', buffer: Buffer.from('<html>not a pdf</html>') }` for the
     certificate. Expected: `Choose a PDF, PNG or JPEG file.` and no `img` or `iframe` in the Verification region.
@@ -441,10 +452,10 @@ document from the moment the file is picked.
   - Pick a new PNG. Its preview shows while the upload is held.
   - When the 409 comes back, the error line shows, and the earlier certificate's preview (by its caption) is back.
 - [ ] **Step 4: Run** `cd apps/web && node --test test/giving-document-preview.test.mjs` (expected: FAIL), then lint and
-  typecheck the spec.
+      typecheck the spec.
 - [ ] **Step 5: Implement** the hook and the screen changes.
 - [ ] **Step 6: Run** the unit test (PASS) and `pnpm --filter @tipme/web typecheck lint test`. Push, and let CI burn in
-  `giving-setup.spec.ts`. Expected: PASS.
+      `giving-setup.spec.ts`. Expected: PASS.
 - [ ] **Step 7: Commit** `feat(giving): organisations see a preview of each document, before and after upload`.
 
 ### Task 7: Whole-branch checks, real browsers, screenshots (controller)
@@ -459,6 +470,7 @@ document from the moment the file is picked.
   - `IT packages/database/test/integration/giving-verification.test.mjs`.
 
   Expected: all PASS. Record each command and its result.
+
 - [ ] **Step 2: Manual browser check on staging or a local lane build**, with test data only. Record what each browser shows:
   - Desktop Chrome and Firefox: the PDF frame shows page 1, and Open full size opens a new tab.
   - Desktop Safari: the frame, or the card if `pdfViewerEnabled` is false.
@@ -466,6 +478,7 @@ document from the moment the file is picked.
   - Android Chrome: the card, and Open full size opens or downloads the file.
 
   If Safari shows an empty frame while `pdfViewerEnabled` is true, stop and report it. Don't add a library.
+
 - [ ] **Step 3: Screenshots (the controller, once).**
   - Ops organisation page after Reveal details.
   - The owner's form with one preview pending and one saved.
@@ -473,8 +486,9 @@ document from the moment the file is picked.
 
   Take each at 390 and 1440, with Ada Okafor, Tobi Adeyemi and Grace Nwosu only. Put them on the `pr-assets` branch under
   `pr-<n>/` and show them in the PR body.
+
 - [ ] **Step 4: Commit** any fixes from Steps 1–3 and open the PR to `dev`. Its body has the commands run, the manual
-  browser results, the screenshots, and "G-R41 lifted for viewing documents (owner, 10 Dec)".
+      browser results, the screenshots, and "G-R41 lifted for viewing documents (owner, 10 Dec)".
 
 ---
 
