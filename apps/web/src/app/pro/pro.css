@@ -99,6 +99,338 @@
   font-weight: 700;
 }
 
+/* ---- The hero's phones: three example pages on Pro (pro-phones.tsx) ------------------------- */
+
+/* Zainab in front, Ada and Tobi fanned behind; the side phones peek out on a phone. */
+.pro-hero__phones {
+  min-width: 0;
+}
+
+.pp-stage {
+  --pp-w: 16.5rem;
+  position: relative;
+  height: 37rem;
+}
+
+/* The side phones may reach past the column on a phone; the page clips them at its edge. */
+.pro-page {
+  overflow-x: clip;
+}
+
+.pp-slot {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: var(--pp-w);
+  margin-left: calc(var(--pp-w) / -2);
+}
+
+.pp-slot--zainab {
+  z-index: 3;
+  top: 0.5rem;
+}
+
+.pp-slot--ada {
+  z-index: 1;
+  transform: translate(-50%, 2.5rem) rotate(-8deg) scale(0.88);
+}
+
+.pp-slot--tobi {
+  z-index: 2;
+  transform: translate(50%, 2.5rem) rotate(8deg) scale(0.88);
+}
+
+.pp-hop {
+  animation: pp-hop 3.9s infinite;
+}
+
+.pp-slot--ada .pp-hop {
+  animation-delay: -1.3s;
+}
+
+.pp-slot--tobi .pp-hop {
+  animation-delay: -2.6s;
+}
+
+/* Still while it is being used, so nothing moves under a finger or the keyboard. */
+.pp-slot--zainab .pp-hop:hover,
+.pp-slot--zainab .pp-hop:focus-within {
+  animation-play-state: paused;
+}
+
+@keyframes pp-hop {
+  0%,
+  100% {
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+  }
+  14% {
+    translate: 0 -12px;
+    animation-timing-function: cubic-bezier(0.32, 0, 0.67, 0);
+  }
+  28% {
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+  }
+  36% {
+    translate: 0 -4px;
+    animation-timing-function: cubic-bezier(0.32, 0, 0.67, 0);
+  }
+  44% {
+    translate: 0 0;
+  }
+}
+
+/* The phone: a dark frame with a speaker slot, and the page inside. */
+.pp-phone {
+  position: relative;
+  padding: 9px;
+  border-radius: 42px;
+  background: var(--hp-ink);
+  box-shadow: 0 30px 60px rgb(30 10 70 / 22%);
+}
+
+.pp-phone::before {
+  position: absolute;
+  top: 17px;
+  left: 50%;
+  z-index: 2;
+  width: 5.5rem;
+  height: 1.375rem;
+  border-radius: 999px;
+  background: var(--hp-ink);
+  content: '';
+  translate: -50% 0;
+}
+
+.pp-slot--ada .pp-phone,
+.pp-slot--tobi .pp-phone {
+  box-shadow: 0 20px 44px rgb(30 10 70 / 16%);
+}
+
+.pp-screen {
+  display: flex;
+  min-height: 33rem;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  overflow: hidden;
+  padding: 0 0.875rem 1rem;
+  border-radius: 34px;
+  background: var(--hp-card);
+  text-align: center;
+}
+
+.pp-img {
+  object-fit: cover;
+}
+
+.pp-cover {
+  position: relative;
+  width: calc(100% + 1.75rem);
+  height: 8.5rem;
+  flex: none;
+  background: var(--hp-lilac);
+}
+
+.pp-photo {
+  position: relative;
+  z-index: 1;
+  width: 4.5rem;
+  height: 4.5rem;
+  flex: none;
+  margin-top: -2.75rem;
+  overflow: hidden;
+  border: 3px solid var(--hp-card);
+  border-radius: 50%;
+  background: var(--hp-lilac);
+}
+
+.pp-photo img {
+  width: 100%;
+  height: 100%;
+}
+
+.pp-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 400 1.375rem / 1.1 var(--font-editorial);
+}
+
+.pp-role {
+  margin-top: -0.25rem;
+  color: var(--hp-muted);
+  font-size: 0.8125rem;
+  font-weight: var(--weight-quiet);
+}
+
+/* The link keys: site letters in small dark discs (as link-badge.tsx draws them). */
+.pp-keys {
+  display: flex;
+  gap: 5px;
+  margin-block: 0.125rem 0.25rem;
+}
+
+.pp-keys i {
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--hp-ink);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-style: normal;
+  font-weight: var(--weight-quiet);
+}
+
+.pp-link {
+  display: flex;
+  width: 100%;
+  min-height: 2.5rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.875rem;
+  border: 1px solid var(--hp-border);
+  border-radius: 12px;
+  background: #fff;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.pp-link svg {
+  color: var(--hp-muted);
+}
+
+.pp-link--featured {
+  border-color: var(--hp-purple);
+  background: var(--hp-lilac);
+  color: var(--hp-purple);
+}
+
+.pp-link--featured svg {
+  color: var(--hp-purple);
+}
+
+.pp-amounts {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: auto;
+}
+
+.pp-amount {
+  display: grid;
+  min-height: 44px;
+  place-items: center;
+  border: 1px solid var(--hp-field-border);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--hp-ink);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease;
+}
+
+button.pp-amount {
+  cursor: pointer;
+}
+
+.pp-amount[data-on] {
+  border-color: var(--hp-purple);
+  background: var(--hp-purple);
+  color: #fff;
+}
+
+.pp-amount:focus-visible {
+  outline: 2px solid var(--hp-purple);
+  outline-offset: 2px;
+}
+
+.pp-tip {
+  display: grid;
+  width: 100%;
+  min-height: 48px;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--hp-ink);
+  color: #fff;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.v2-page .pp-screen .tm-button.pp-tip {
+  --btn-h: 48px;
+  --btn-fs: 15px;
+  width: 100%;
+}
+
+/* Between a phone and a wide window the fan closes a little, so Tobi stays on screen. */
+@media (min-width: 40.01rem) and (max-width: 84rem) {
+  .pp-slot--ada {
+    transform: translate(-40%, 2.5rem) rotate(-7deg) scale(0.86);
+  }
+
+  .pp-slot--tobi {
+    transform: translate(40%, 2.5rem) rotate(7deg) scale(0.86);
+  }
+}
+
+@media (max-width: 40rem) {
+  .pp-stage {
+    --pp-w: 15.5rem;
+    height: 34rem;
+  }
+
+  .pp-slot--ada {
+    transform: translate(-58%, 2.5rem) rotate(-8deg) scale(0.84);
+  }
+
+  .pp-slot--tobi {
+    transform: translate(58%, 2.5rem) rotate(8deg) scale(0.84);
+  }
+}
+
+/* ---- The price: the offer on the purple panel, just under the hero -------------------------- */
+
+.pro-price {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.5rem;
+  align-items: center;
+  padding-block: 1rem 5rem;
+}
+
+@media (min-width: 64rem) {
+  .pro-price {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  }
+}
+
+.pro-price__copy {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+}
+
+.pro-price__copy h2,
+.pro-price__copy p {
+  margin: 0;
+}
+
+.pro-price__copy p {
+  max-width: 28rem;
+  color: var(--hp-body);
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+
 /* The offer on the purple panel, with three features drifting around it. */
 .pro-stage {
   position: relative;
@@ -1086,6 +1418,9 @@
 @media (forced-colors: active) {
   .pro-offer,
   .pro-rate,
+  .pp-phone,
+  .pp-link,
+  .pp-amount,
   .pro-chip,
   .pro-group,
   .pro-q,
@@ -1096,6 +1431,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .pp-hop,
   .pro-chip,
   .pro-foot:not([hidden]),
   .pswitch__bars span,
@@ -1105,6 +1441,7 @@
     animation: none;
   }
 
+  .pp-amount,
   .pswitch__knob,
   .pswitch__badge,
   .pswitch__links li,

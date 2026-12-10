@@ -756,3 +756,18 @@ form, so there are no empty slots. Below 64rem it sits under the promises. The d
 The owner then found the demo too small for its column ("the card is not taking up enough space"): beside the form,
 from 64rem, it is 32rem wide (23rem on /for-businesses), with roomier rows and padding and a larger code tile kept
 inside the column. Phones and /for-businesses are unchanged.
+
+## 2026-12-10 — Pro: the hero shows Pro pages, in phones
+
+The owner wants /pro's hero to show what a page on Pro looks like, after mobile sketches sent to them (made with an
+image tool; their names and photos are not used). A visual decision, not a regulatory approval. The hero's right side is
+now three example pages in phones, fanned and bouncing like Home's cards (`components/marketing/pro-phones.tsx`): Zainab
+in front, Ada and Tobi behind, TipMe's own example people with their photos and covers. Each shows only what the Pro list
+says Pro adds: the Pro badge, a cover, link keys with one featured link (the site's own featured words, from
+`social-links.ts`) and others below, and the person's own amounts. No address is printed. Zainab's amounts choose and
+her Tip key shows a pretend "Tip sent"; the side phones are drawings, hidden from assistive technology. The words and
+the Free/Pro rates on the left are unchanged.
+The price moved out of the hero to a section right under it ("The price · One plan, one price."), the same offer on the
+same purple panel with its three feature chips; "See the price" at the foot leads there. On a phone the offer's foot key
+now waits until the price has been scrolled past (it used to show whenever the price was off screen, which with the
+price below the fold would have been at once).
