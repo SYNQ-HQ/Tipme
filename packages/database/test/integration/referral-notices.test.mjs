@@ -215,3 +215,32 @@ test('making a BRM again after an end is a new welcome', async (t) => {
   assert.equal((await notices(first.userId, 'referral_brm_made')).length, 2);
   assert.equal((await mails('referral_brm_made')).length, 2);
 });
+
+test('a welcome committing while endBrm waits is still followed by the ended notice', async (t) => {
+  const { database, db, staff, person, make, notices, mails } = await setup(t);
+  const made = await make(await person('Lola'));
+  // A welcome claim in flight: holds the row, not yet committed.
+  const client = await database.pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      `UPDATE referral_brms SET welcomed_at = $1 WHERE id = $2`,
+      [NOW, made.brmId],
+    );
+    const ending = endBrm(db, {
+      actorId: staff,
+      userId: made.userId,
+      endsOn: TODAY,
+      reason: REASON,
+      sealing,
+      now: NOW,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await client.query('COMMIT');
+    await ending;
+  } finally {
+    client.release();
+  }
+  assert.equal((await notices(made.userId, 'referral_brm_ended')).length, 1);
+  assert.equal((await mails('referral_brm_ended')).length, 1);
+});

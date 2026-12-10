@@ -159,7 +159,10 @@ export async function endBrm(
         .from(referralBrms)
         .where(
           and(eq(referralBrms.userId, userId), isNull(referralBrms.endsOn)),
-        );
+        )
+        // Row lock: a welcome claiming this row at the same moment commits first, so `welcomedAt`
+        // is never stale here (welcomeBrm's claim in turn re-checks `ends_on IS NULL`).
+        .for('update');
       if (!open) throw new OperationError('BRM_NOT_FOUND');
       if (endsOn < open.startsOn) throw new OperationError('INVALID_INPUT');
       await tx
