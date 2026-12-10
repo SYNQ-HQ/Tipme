@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { givingVerificationInputSchema } from '@tipme/contracts';
 import {
   canSend,
   documentProblem,
   getReadySteps,
   hashTarget,
   latestDocument,
+  verificationInput,
   verificationWait,
 } from '../src/lib/giving/get-ready.ts';
 
@@ -196,4 +198,45 @@ test('a hash names an element id, and a malformed one never throws', () => {
   assert.equal(hashTarget('#a%20b'), 'a b');
   assert.doesNotThrow(() => hashTarget('#%E0%A4%A'));
   assert.equal(hashTarget('#%E0%A4%A'), '%E0%A4%A');
+});
+
+test('the body Save and Send put leaves blank fields out, so the API takes it', () => {
+  const body = verificationInput({
+    registeredName: '  Grace Assembly Incorporated Trustees ',
+    registrationNumber: '',
+    contactPerson: 'Church Office',
+    authorityNote: '   ',
+  });
+  assert.deepEqual(body, {
+    registeredName: 'Grace Assembly Incorporated Trustees',
+    contactPerson: 'Church Office',
+  });
+  assert.equal(givingVerificationInputSchema.safeParse(body).success, true);
+});
+
+test('an empty form puts an empty body: the API reads every field as cleared', () => {
+  const body = verificationInput({
+    registeredName: '',
+    registrationNumber: ' ',
+    contactPerson: '',
+    authorityNote: '',
+  });
+  assert.deepEqual(body, {});
+  assert.equal(givingVerificationInputSchema.safeParse(body).success, true);
+});
+
+test('every field typed: all four go, trimmed', () => {
+  const body = verificationInput({
+    registeredName: 'Grace Assembly Incorporated Trustees',
+    registrationNumber: ' RC 123456 ',
+    contactPerson: 'Church Office',
+    authorityNote: 'The pastor signs for the trustees.',
+  });
+  assert.deepEqual(body, {
+    registeredName: 'Grace Assembly Incorporated Trustees',
+    registrationNumber: 'RC 123456',
+    contactPerson: 'Church Office',
+    authorityNote: 'The pastor signs for the trustees.',
+  });
+  assert.equal(givingVerificationInputSchema.safeParse(body).success, true);
 });

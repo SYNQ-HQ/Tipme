@@ -4,6 +4,7 @@ import {
   type GivingDocumentKind,
   type GivingOrganisationDetail,
   type GivingVerificationDocument,
+  type GivingVerificationInput,
   type GivingVerificationView,
 } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
@@ -70,6 +71,29 @@ export function canSend(
     draft.registeredName.trim() !== '' &&
     draft.contactPerson.trim() !== ''
   );
+}
+
+/** What the owner has typed into the verification form, as typed. */
+export type VerificationDraft = {
+  registeredName: string;
+  registrationNumber: string;
+  contactPerson: string;
+  authorityNote: string;
+};
+
+/**
+ * The body Save and Send put: each field trimmed, and a blank one left out. The API refuses an empty
+ * string, and its PUT replaces the details as a whole, so a field left out is a field cleared.
+ */
+export function verificationInput(
+  draft: VerificationDraft,
+): GivingVerificationInput {
+  const body: GivingVerificationInput = {};
+  for (const key of Object.keys(draft) as (keyof VerificationDraft)[]) {
+    const value = draft[key].trim();
+    if (value !== '') body[key] = value;
+  }
+  return body;
 }
 
 /** Why a chosen file can't be sent, checked before it leaves the browser (the server checks again). */

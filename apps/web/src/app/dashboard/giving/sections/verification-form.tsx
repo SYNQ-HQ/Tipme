@@ -3,7 +3,6 @@ import { useId, useState, type FormEvent } from 'react';
 import type {
   GivingDocumentKind,
   GivingOrganisationDetail,
-  GivingVerificationInput,
   GivingVerificationView,
 } from '@tipme/contracts';
 import { GIVING_DOCUMENT_TYPES } from '@tipme/contracts';
@@ -15,6 +14,8 @@ import {
   documentProblem,
   documentSize,
   latestDocument,
+  verificationInput,
+  type VerificationDraft,
 } from '@/lib/giving/get-ready';
 import {
   loadGivingVerification,
@@ -38,20 +39,11 @@ const FIELDS: Record<string, string> = {
   authorityNote: COPY.checkFields,
 };
 
-const draftOf = (view: GivingVerificationView) => ({
+const draftOf = (view: GivingVerificationView): VerificationDraft => ({
   registeredName: view.registeredName ?? '',
   registrationNumber: view.registrationNumber ?? '',
   contactPerson: view.contactPerson ?? '',
   authorityNote: view.authorityNote ?? '',
-});
-
-const inputOf = (
-  draft: ReturnType<typeof draftOf>,
-): GivingVerificationInput => ({
-  registeredName: draft.registeredName.trim(),
-  registrationNumber: draft.registrationNumber.trim(),
-  contactPerson: draft.contactPerson.trim(),
-  authorityNote: draft.authorityNote.trim(),
 });
 
 /**
@@ -98,7 +90,7 @@ export function VerificationForm({
   const save = async (): Promise<GivingVerificationView | null> => {
     const result = await saveGivingVerification(
       organisation.id,
-      inputOf(draft),
+      verificationInput(draft),
     );
     if (result.ok) return result.data;
     refuse(result);
