@@ -309,6 +309,9 @@ export const ISSUE_KINDS = [
   // Sign-in codes (owner, 9 Dec 2026): more codes than usual sent in an hour to addresses with no
   // account. An alert for staff (mail flooding, sender reputation); nothing is blocked.
   'sign_in_code_spike',
+  // You collect bank-name check (spec 2026-12-09): the bank's account name did not match the
+  // recipient's legal name; the recipient's withdrawals wait for a staff decision.
+  'collect_bank_name',
 ] as const;
 export type OpsIssueKind = (typeof ISSUE_KINDS)[number];
 /**

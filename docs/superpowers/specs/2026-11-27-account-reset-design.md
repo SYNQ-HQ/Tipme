@@ -240,9 +240,11 @@ The reset also refuses while anything is still moving through the person's payme
 | a `pro_purchases` row for the profile in `PENDING`, `COLLECTING`, `UNKNOWN` or `REVIEW` (my call: `REVIEW` is a payment staff haven't settled)                                                                                       | `PRO_PAYMENT_IN_PROGRESS`   |
 | a `collect_transfers` row for the profile in `sent`, `unknown` or `review`                                                                                                                                                           | `HAS_BALANCE`               |
 | an open `tip_refunds` row on the page's tips                                                                                                                                                                                         | `HAS_BALANCE`               |
-| an active `withdrawal_holds` row (reversal, debt, unexpected payout, account takeover)                                                                                                                                               | `WITHDRAWAL_HOLD`           |
+| an active `withdrawal_holds` row (reversal, debt, unexpected payout, account takeover), except a `bank_name` hold                                                                                                                    | `WITHDRAWAL_HOLD`           |
 | a current payment account in `CREATING` or `UNKNOWN` (my call: it may exist at the partner with no reference here yet)                                                                                                               | `PAYMENT_SETUP_IN_PROGRESS` |
 | a `payout_destination` email code for the person's address consumed in the last 30 minutes with no `payout_destinations` row for the profile created since (my call; builder sets the window from the bank route's provider timeout) | `BANK_CHANGE_IN_PROGRESS`   |
+
+**A `bank_name` hold never blocks (bank-name check, ruling R8).** The reset replaces the bank that review was about and closes the review with its issue and hold; a reset that keeps the bank (a used account) leaves them as they are. The hold protects nothing at that point, because the guard above already refuses while any money is theirs or in flight.
 
 **Share-transfer states, from the code (my call):**
 

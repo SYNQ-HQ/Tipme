@@ -411,6 +411,19 @@ export interface PayoutPort {
     accountRef: string,
     destinationRef: string,
   ): Promise<'usable' | 'pending_review' | 'rejected'>;
+  /**
+   * A destination's review status with the name and number the bank holds for it. The name is null
+   * when the partner has none (or it is blank). The number is for an in-memory check only: never
+   * stored, logged or returned to a browser. A failed read, including not found, throws.
+   */
+  payoutDestinationDetails(
+    accountRef: string,
+    destinationRef: string,
+  ): Promise<{
+    status: 'usable' | 'pending_review' | 'rejected';
+    accountName: string | null;
+    accountNumber: string | null;
+  }>;
   payoutBalance(
     accountRef: string,
     currency: 'NGN',

@@ -85,6 +85,32 @@ async function pickBank(page: Page, form: Locator) {
   await expect(sheet).toBeHidden();
 }
 
+/**
+ * The name the pretend partner's bank holds for this account number (as `bankNameIs` in
+ * you-collect.spec.ts): TipMe compares it with the typed legal name on add (spec 2026-12-09 §3.1).
+ */
+async function bankNameIs(accountNumber: string, name: string) {
+  const { Redis } = createRequire(
+    join(__dirname, '../../packages/payments/package.json'),
+  )('ioredis') as {
+    Redis: new (url: string) => {
+      set(key: string, value: string, px: 'PX', ms: number): Promise<unknown>;
+      disconnect(): void;
+    };
+  };
+  const redis = new Redis(E2E_REDIS_URL);
+  try {
+    await redis.set(
+      `mockprovider:${LANE.queuePrefix}:resolved-name:${accountNumber}`,
+      name,
+      'PX',
+      3_600_000,
+    );
+  } finally {
+    redis.disconnect();
+  }
+}
+
 /** The worker's collect transfer sweep, run once here against the lane's pretend partner. */
 async function sweepTransfers(db: TestDatabase) {
   // The worker's build has no type declarations: its two exports, typed here.
@@ -197,11 +223,11 @@ test('a new recipient takes a tip before verifying and withdraws after adding ba
     await form.getByLabel('Last name').fill('Okafor');
     await pickBank(page, form);
     const accountNumber = `5${String(Date.now()).slice(-8)}${testInfo.workerIndex % 10}`;
+    // The bank holds their name, so TipMe's own name check passes.
+    await bankNameIs(accountNumber, 'ADA OKAFOR');
     await form.getByLabel('Account number').fill(accountNumber);
     await form.getByRole('button', { name: 'Continue' }).click();
-    await expect(
-      form.getByText('Is this you? PRETEND ACCOUNT HOLDER'),
-    ).toBeVisible();
+    await expect(form.getByText('Is this you? ADA OKAFOR')).toBeVisible();
     await form.getByRole('button', { name: 'Confirm' }).click();
     await form.getByLabel('6-digit code').fill(await bankCode(page, email));
     await form.getByRole('button', { name: 'Add bank details' }).click();

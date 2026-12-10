@@ -132,7 +132,12 @@ export function referralWorld(database) {
     async tip(
       to,
       completedAt,
-      { gross = 100000, status = 'SUCCEEDED', locationId = null } = {},
+      {
+        gross = 100000,
+        status = 'SUCCEEDED',
+        locationId = null,
+        currency = 'NGN',
+      } = {},
     ) {
       const quoteId = randomUUID();
       const intentId = randomUUID();
@@ -143,8 +148,8 @@ export function referralWorld(database) {
         await q(
           `INSERT INTO tip_quotes (id, profile_id, team_location_id, currency, tip_minor, platform_fee_minor,
              provider_fee_minor, payer_total_minor, recipient_net_minor, fee_policy_version, expires_at)
-           VALUES ($1, $2, $3, 'NGN', $4, 0, 0, $4, $4, 'test', $5)`,
-          [quoteId, profileId, teamLocationId, gross, completedAt],
+           VALUES ($1, $2, $3, $6, $4, 0, 0, $4, $4, 'test', $5)`,
+          [quoteId, profileId, teamLocationId, gross, completedAt, currency],
         );
         await q(
           `INSERT INTO payment_intents (id, quote_id, profile_id, team_location_id, idempotency_key,
@@ -162,7 +167,7 @@ export function referralWorld(database) {
         await q(
           `INSERT INTO tips (id, intent_id, profile_id, team_location_id, currency, gross_minor, status,
              completed_at, created_at, business_location_id, business_member_id)
-           VALUES ($1, $2, $3, $4, 'NGN', $5, $6, $7, $7, $8, $9)`,
+           VALUES ($1, $2, $3, $4, $10, $5, $6, $7, $7, $8, $9)`,
           [
             tipId,
             intentId,
@@ -173,6 +178,7 @@ export function referralWorld(database) {
             completedAt,
             locationId,
             locationId ? randomUUID() : null,
+            currency,
           ],
         );
       });
@@ -265,9 +271,6 @@ export function referralWorld(database) {
       return rows(`SELECT * FROM audit_events WHERE action = $1 ORDER BY seq`, [
         action,
       ]);
-    },
-    async staff() {
-      return world.user();
     },
   };
   return world;

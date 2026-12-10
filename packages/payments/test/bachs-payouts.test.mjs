@@ -542,6 +542,75 @@ test('a not-found read is no answer: only a stated rejection rejects', async () 
   await assert.rejects(down.provider.payoutDestinationStatus(ACCOUNT, 'pd_1'));
 });
 
+test("reading a destination's details keeps the bank's name and number", async () => {
+  const { provider, calls } = fake(
+    jsonResponse({
+      id: 'pd_1',
+      status: 'approved',
+      is_usable: true,
+      account_name: 'TOBI ADEYEMI',
+      account_number: '0123456789',
+      bank_code: '058',
+    }),
+  );
+  assert.deepEqual(await provider.payoutDestinationDetails(ACCOUNT, 'pd_1'), {
+    status: 'usable',
+    accountName: 'TOBI ADEYEMI',
+    accountNumber: '0123456789',
+  });
+  assert.equal(calls[0].method, 'GET');
+  assert.equal(calls[0].path, '/v1/payouts/destinations/pd_1');
+  assert.equal(calls[0].headers['X-Account-Id'], ACCOUNT);
+});
+
+test('details missing from the answer read as null', async () => {
+  const { provider } = fake(
+    jsonResponse({ id: 'pd_1', status: 'pending_review', is_usable: false }),
+  );
+  assert.deepEqual(await provider.payoutDestinationDetails(ACCOUNT, 'pd_1'), {
+    status: 'pending_review',
+    accountName: null,
+    accountNumber: null,
+  });
+});
+
+test('a blank name reads as null', async () => {
+  const { provider } = fake(
+    jsonResponse({
+      id: 'pd_1',
+      status: 'approved',
+      is_usable: true,
+      account_name: '   ',
+      account_number: '0123456789',
+    }),
+  );
+  assert.equal(
+    (await provider.payoutDestinationDetails(ACCOUNT, 'pd_1')).accountName,
+    null,
+  );
+});
+
+test('a blank account number reads as null', async () => {
+  const { provider } = fake(
+    jsonResponse({
+      id: 'pd_1',
+      status: 'approved',
+      is_usable: true,
+      account_name: 'TOBI ADEYEMI',
+      account_number: '',
+    }),
+  );
+  assert.equal(
+    (await provider.payoutDestinationDetails(ACCOUNT, 'pd_1')).accountNumber,
+    null,
+  );
+});
+
+test('a not-found details read throws', async () => {
+  const gone = fake(jsonResponse({ detail: 'Not found' }, 404));
+  await assert.rejects(gone.provider.payoutDestinationDetails(ACCOUNT, 'pd_1'));
+});
+
 test('the bank list comes from the reference endpoint', async () => {
   const { provider, calls } = fake(
     jsonResponse({

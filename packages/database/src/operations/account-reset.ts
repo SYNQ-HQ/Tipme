@@ -24,6 +24,7 @@ import {
   users,
 } from '../schema.js';
 import { mailOwner } from './account-mail.js';
+import { supersedeBankNameReviewIn } from './bank-name-reviews.js';
 import { recordAudit } from './audit.js';
 import { maskEmail, normaliseEmail } from './email-address.js';
 import { guarded, OperationError, type OperationErrorCode } from './errors.js';
@@ -123,7 +124,9 @@ export const BANK_CHANGE_WINDOW_MS = 30 * 60 * 1000;
  *
  * The start and the confirm run it after the profile's row lock (§5.6), which conflicts with a new
  * intent's `FOR KEY SHARE`. Rows that are final (a `gap`, `done` or `cancelled` share transfer, a
- * released hold) or another page's never block, and a negative balance (a debt) doesn't either.
+ * released hold) or another page's never block, and a negative balance (a debt) doesn't either. Nor
+ * does a `bank_name` hold: the reset replaces that bank and closes its review, and the guard already
+ * refuses while any money is theirs or in flight (bank-name check, ruling R8).
  */
 export async function refuseWhileResetBlocked(
   tx: Tx,
@@ -157,8 +160,11 @@ export async function refuseWhileResetBlocked(
                     WHERE t.profile_id = ${profileId}
                       AND r.status IN ('REQUESTED', 'PROCESSING', 'UNKNOWN'))
         THEN 'HAS_BALANCE'
+      -- A bank-name hold never blocks: the reset replaces that bank and closes its review. (When a
+      -- used account keeps the bank, the review and its hold stay as they are.)
       WHEN EXISTS (SELECT 1 FROM withdrawal_holds h
-                    WHERE h.profile_id = ${profileId} AND h.released_at IS NULL)
+                    WHERE h.profile_id = ${profileId} AND h.released_at IS NULL
+                      AND h.reason <> 'bank_name')
         THEN 'WITHDRAWAL_HOLD'
       -- It may exist at the partner with no reference here yet.
       WHEN EXISTS (SELECT 1 FROM payment_accounts pa
@@ -248,8 +254,20 @@ export async function archiveUnusedPaymentSetup(
                              AND a.provider = ${account.provider})`,
         ),
       )
-      .returning({ id: payoutDestinations.id });
+      .returning({
+        id: payoutDestinations.id,
+        reference: payoutDestinations.destinationReference,
+      });
     for (const row of replaced) replacedDestinationIds.push(row.id);
+    // The bank an open name review was about is gone: close the review, its issue and its hold. Only
+    // when it is one of the banks just replaced: another provider's bank going leaves it alone.
+    if (replaced.length > 0)
+      await supersedeBankNameReviewIn(tx, {
+        profileId,
+        now,
+        replacedReferences: replaced.map((row) => row.reference),
+        reason: 'An account reset replaced the bank this review was about.',
+      });
 
     const [setupIssue] = await tx
       .select({ id: issues.id })

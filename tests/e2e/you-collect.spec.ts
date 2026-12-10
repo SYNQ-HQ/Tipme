@@ -8,7 +8,8 @@ import {
   signUpRecipient,
   tipAsVisitor,
 } from './helpers';
-import { API_ORIGIN, E2E_REDIS_URL, LANE, stackEnv } from './stack';
+import { secondOwner } from './ops-helpers';
+import { API_ORIGIN, E2E_REDIS_URL, LANE, WEB_ORIGIN, stackEnv } from './stack';
 import { tipFromProfile } from '../shared/tip-flow';
 
 /*
@@ -95,25 +96,69 @@ async function partnerAnswers(
   profileId: string,
   answer: 'destination-rejected' | 'destination-pending-review',
 ) {
+  await withPartnerRedis((redis) =>
+    redis.set(
+      `mockprovider:${LANE.queuePrefix}:collect-answer:${profileId}`,
+      answer,
+    ),
+  );
+}
+
+/**
+ * The name the pretend partner's bank holds for this account number (the mock's markResolvedName),
+ * read by "Is this you?" and by TipMe's own name check on add. Set before each add: the name is per
+ * number, for the whole lane, so a test never relies on a name another test left.
+ */
+async function bankNameIs(accountNumber: string, name: string) {
+  await withPartnerRedis((redis) =>
+    redis.set(
+      `mockprovider:${LANE.queuePrefix}:resolved-name:${accountNumber}`,
+      name,
+      'PX',
+      3_600_000,
+    ),
+  );
+}
+
+/** The lane's Redis, where the pretend partner reads what a test scripts. */
+async function withPartnerRedis(
+  task: (redis: {
+    set(
+      key: string,
+      value: string,
+      ...expiry: [string, number] | []
+    ): Promise<unknown>;
+  }) => Promise<unknown>,
+) {
   // ioredis is the payments package's own dependency, as scripts/mock-pay.mjs loads it.
   const { Redis } = createRequire(
     join(__dirname, '../../packages/payments/package.json'),
   )('ioredis') as {
     Redis: new (url: string) => {
-      set(key: string, value: string): Promise<unknown>;
+      set(
+        key: string,
+        value: string,
+        ...expiry: [string, number] | []
+      ): Promise<unknown>;
       disconnect(): void;
     };
   };
   const redis = new Redis(E2E_REDIS_URL);
   try {
-    await redis.set(
-      `mockprovider:${LANE.queuePrefix}:collect-answer:${profileId}`,
-      answer,
-    );
+    await task(redis);
   } finally {
     redis.disconnect();
   }
 }
+
+/**
+ * An account number of this add's own, ending in `last4` (the ••6789 the screens show). The pretend
+ * partner's names are per number and shared by every spec in the lane, and other specs read
+ * 0123456789's default name (PRETEND ACCOUNT HOLDER) at the same time, so a scripted name never goes
+ * on that one. Never ends 0000, which the pretend partner can't resolve.
+ */
+const freshNumber = (last4 = '6789') =>
+  `${String(Math.floor(Math.random() * 1_000_000)).padStart(6, '0')}${last4}`;
 
 const hintOf = (email: string) => {
   const [local = '', domain = ''] = email.toLowerCase().split('@');
@@ -179,24 +224,43 @@ async function pickBank(page: Page, form: Locator) {
   ).toHaveAccessibleName(`Bank ${BANK}`);
 }
 
-/** Fills the details step and asks for the bank's name. */
+/** A legal name as the person types it. */
+type Person = { first: string; last: string };
+const ADA: Person = { first: 'Ada', last: 'Okafor' };
+const TOBI: Person = { first: 'Tobi', last: 'Adeyemi' };
+
+/** A name as a bank writes it: upper case, first name then last. */
+const asBankHasIt = (who: Person) => `${who.first} ${who.last}`.toUpperCase();
+
+/**
+ * Fills the details step and asks for the bank's name. `bankHas`: the name the pretend partner's
+ * bank holds for the number, scripted first (by default the typed name, so TipMe's check passes).
+ * Returns the account number.
+ */
 async function enterDetails(
   page: Page,
   form: Locator,
-  accountNumber = '0123456789',
+  accountNumber = freshNumber(),
+  who: Person = ADA,
+  bankHas = asBankHasIt(who),
 ) {
-  await form.getByLabel('First name').fill('Ada');
-  await form.getByLabel('Last name').fill('Okafor');
+  await bankNameIs(accountNumber, bankHas);
+  await form.getByLabel('First name').fill(who.first);
+  await form.getByLabel('Last name').fill(who.last);
   await pickBank(page, form);
   await form.getByLabel('Account number').fill(accountNumber);
   await form.getByRole('button', { name: 'Continue' }).click();
+  return accountNumber;
 }
 
 /** From "Is this you?" to the code step, and the code from the inbox entered. */
-async function confirmAndEnterCode(page: Page, form: Locator, email: string) {
-  await expect(
-    form.getByText('Is this you? PRETEND ACCOUNT HOLDER'),
-  ).toBeVisible();
+async function confirmAndEnterCode(
+  page: Page,
+  form: Locator,
+  email: string,
+  bankHas = asBankHasIt(ADA),
+) {
+  await expect(form.getByText(`Is this you? ${bankHas}`)).toBeVisible();
   await form.getByRole('button', { name: 'Confirm' }).click();
   const code = form.getByLabel('6-digit code');
   await expect(code).toBeVisible();
@@ -317,7 +381,7 @@ for (const [label, viewport] of VIEWPORTS) {
         'Enter your last name.',
       );
 
-      await enterDetails(page, form);
+      const accountNumber = await enterDetails(page, form);
       await confirmAndEnterCode(page, form, email);
 
       // Hold the partner's answer, so the in-between state can be seen.
@@ -342,7 +406,7 @@ for (const [label, viewport] of VIEWPORTS) {
       await expect(page.getByLabel('Amount (NGN)')).toHaveCount(0);
       await expect(main.getByText(/New accounts can withdraw/)).toHaveCount(0);
       await expect(bankForm(page)).toHaveCount(0);
-      await expect(page.locator('body')).not.toContainText('0123456789');
+      await expect(page.locator('body')).not.toContainText(accountNumber);
       await expect(page.locator('body')).not.toContainText(/bachs/i);
       expect(await fitsViewport(page)).toBe(true);
     });
@@ -427,13 +491,14 @@ for (const [label, viewport] of VIEWPORTS) {
           await held;
           await route.continue();
         });
-        await form.getByLabel('Account number').fill('0123456789');
+        // Their own name at the bank, so it is the partner that refuses, after TipMe's check.
+        const own = freshNumber();
+        await bankNameIs(own, asBankHasIt(ADA));
+        await form.getByLabel('Account number').fill(own);
         await form.getByRole('button', { name: 'Continue' }).click();
         await expect(form.getByText('Finding your account…')).toBeVisible();
         release();
-        await expect(
-          form.getByText('Is this you? PRETEND ACCOUNT HOLDER'),
-        ).toBeVisible();
+        await expect(form.getByText('Is this you? ADA OKAFOR')).toBeVisible();
         await page.unroute('**/v1/me/collect/bank/lookup');
         await confirmAndEnterCode(page, form, email);
         await partnerAnswers(profileId, 'destination-rejected');
@@ -630,7 +695,9 @@ for (const [label, viewport] of VIEWPORTS) {
       await page.keyboard.press('Tab');
       const number = form.getByLabel('Account number');
       await expect(number).toBeFocused();
-      await page.keyboard.type('0123456789');
+      const own = freshNumber();
+      await bankNameIs(own, asBankHasIt(ADA));
+      await page.keyboard.type(own);
       await page.keyboard.press('Enter');
 
       // Each step's first key takes focus as it appears.
@@ -806,10 +873,8 @@ test('Get paid in Settings is the You collect form: add a bank, then a verified 
   // A verified recipient changes bank under the same (locked) name.
   await card.getByRole('button', { name: 'Change bank account' }).click();
   const change = card.getByRole('region', { name: 'Change bank account' });
-  await enterDetails(page, change, '0123456788');
-  await expect(
-    change.getByText('Is this you? PRETEND ACCOUNT HOLDER'),
-  ).toBeVisible();
+  await enterDetails(page, change, freshNumber('6788'));
+  await expect(change.getByText('Is this you? ADA OKAFOR')).toBeVisible();
   await change.getByRole('button', { name: 'Confirm' }).click();
   await change
     .getByLabel('6-digit code')
@@ -935,6 +1000,133 @@ test('fresh server state wins over the last answer: checking, then Check again s
   await expect(main.getByText(COPY.checking)).toHaveCount(0);
 });
 
+// Bank-name check (spec 2026-12-09 §3.1, BC-9): TipMe compares the bank's own name for the account
+// with the typed legal name before the partner sees it. No words in common is refused with nothing
+// saved; some words wait for staff, who may refuse.
+
+/** Tobi Adeyemi adds a bank the bank holds as TOBI NWOSU: one word in common, so staff check it. */
+async function addPartlyMatchingBank(page: Page, email: string) {
+  const form = bankForm(page);
+  await enterDetails(page, form, freshNumber(), TOBI, 'TOBI NWOSU');
+  await confirmAndEnterCode(page, form, email, 'TOBI NWOSU');
+  await form.getByRole('button', { name: 'Add bank details' }).click();
+}
+
+/** This page's open bank-name review, as staff see it in their queue. */
+async function openReviewOf(profileId: string): Promise<string[]> {
+  const db = await database();
+  try {
+    const { rows } = await db.pool.query<{ id: string }>(
+      `SELECT id FROM collect_bank_name_reviews
+        WHERE profile_id = $1 AND status = 'open'`,
+      [profileId],
+    );
+    return rows.map((row) => row.id);
+  } finally {
+    await db.close();
+  }
+}
+
+test('a bank in someone else’s name is refused at the account number', async ({
+  page,
+}, testInfo) => {
+  const { email, profileId } = await collectRecipient(page, testInfo);
+  await page.goto('/dashboard/withdraw');
+  const form = bankForm(page);
+  await enterDetails(page, form, freshNumber(), TOBI, 'GRACE NWOSU');
+  await confirmAndEnterCode(page, form, email, 'GRACE NWOSU');
+  await form.getByRole('button', { name: 'Add bank details' }).click();
+
+  // At the account number, tied to it, and nothing else said.
+  const number = form.getByLabel('Account number');
+  await expect(number).toHaveAttribute('aria-invalid', 'true');
+  await expect(number).toHaveAccessibleDescription(
+    new RegExp(COPY.mismatch.replace(/[.?]/g, '\\$&')),
+  );
+  await expect(shownTo(form, COPY.mismatch)).toBeVisible();
+  const main = page.getByRole('main');
+  await expect(main.getByText(COPY.manual)).toHaveCount(0);
+  await expect(main.getByText(COPY.verified)).toHaveCount(0);
+
+  // No bank: none saved, none shown, and no review for staff.
+  const status = await page.request.get(`${API_ORIGIN}/v1/me/collect`);
+  expect(status.ok()).toBe(true);
+  expect((await status.json()).data.bank).toBeNull();
+  expect(await openReviewOf(profileId)).toEqual([]);
+  await page.reload();
+  await expect(bankForm(page).getByLabel('Account number')).toHaveValue('');
+  await expect(main.getByText(/Pretend Guaranty Bank ••/)).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText(/bachs/i);
+});
+
+test('a partly matching bank waits for staff', async ({ page }, testInfo) => {
+  const { email, profileId } = await collectRecipient(page, testInfo);
+  await page.goto('/dashboard/withdraw');
+  await addPartlyMatchingBank(page, email);
+
+  const main = page.getByRole('main');
+  await expect(main.getByText(COPY.manual)).toBeVisible();
+  await page.reload();
+  await expect(main.getByText(COPY.manual)).toBeVisible();
+  // Nothing can be withdrawn while staff check it.
+  await expect(main.getByRole('button', { name: /^Withdraw/ })).toHaveCount(0);
+  await expect(page.getByLabel('Amount (NGN)')).toHaveCount(0);
+  await expect(main.getByText(COPY.verified)).toHaveCount(0);
+  expect(await openReviewOf(profileId)).toHaveLength(1);
+  // The bank's name is for staff only, and the partner is never named.
+  await expect(page.locator('body')).not.toContainText('TOBI NWOSU');
+  await expect(page.locator('body')).not.toContainText(/bachs/i);
+  expect(await fitsViewport(page)).toBe(true);
+});
+
+test('a refused review tells the person', async ({
+  page,
+  browser,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const { email, profileId } = await collectRecipient(page, testInfo);
+  await page.goto('/dashboard/withdraw');
+  await addPartlyMatchingBank(page, email);
+  await expect(page.getByRole('main').getByText(COPY.manual)).toBeVisible();
+  const [reviewId] = await openReviewOf(profileId);
+  expect(reviewId).toBeTruthy();
+
+  // Staff refuse it through the ops API, with a reason and the code they have just entered.
+  const staff = await secondOwner(browser, testInfo);
+  try {
+    const refused = await staff.page.request.post(
+      `${API_ORIGIN}/v1/ops/collect/bank-names/${reviewId}/refuse`,
+      {
+        headers: { origin: WEB_ORIGIN, 'x-tipme-csrf': '1' },
+        data: { reason: 'The bank account is in another person’s name.' },
+      },
+    );
+    expect(refused.status()).toBe(200);
+  } finally {
+    await staff.context.close();
+  }
+
+  await page.goto('/dashboard');
+  await page.getByRole('button', { name: /^Notifications, [1-9]/ }).click();
+  const panel = page.locator('#notification-list');
+  const notice = panel
+    .getByRole('listitem')
+    .filter({ hasText: 'Add a bank account in your name' });
+  await expect(notice).toContainText(
+    'We couldn’t match this bank account to your name, so we removed it. Add an account in your name to withdraw.',
+  );
+  await expect(
+    notice.getByRole('link', { name: 'Go to Get paid' }),
+  ).toHaveAttribute('href', '/dashboard/settings#get-paid');
+  await expect(panel).not.toContainText(/TOBI NWOSU|bachs/i);
+  await expectAccessible(page);
+
+  // The refused bank is gone: Withdraw asks for one in their name again.
+  await page.goto('/dashboard/withdraw');
+  await expect(bankForm(page).getByLabel('First name')).toBeVisible();
+  await expect(page.getByRole('main').getByText(COPY.manual)).toHaveCount(0);
+});
+
 test('the add form: the server’s words for an account it can’t check again, a wrong code, a dropped connection, and one request per tap', async ({
   page,
 }, testInfo) => {
@@ -953,13 +1145,13 @@ test('the add form: the server’s words for an account it can’t check again, 
   await form.getByLabel('First name').fill('Ada');
   await form.getByLabel('Last name').fill('Okafor');
   await pickBank(page, form);
-  await form.getByLabel('Account number').fill('0123456789');
+  const own = freshNumber();
+  await bankNameIs(own, asBankHasIt(ADA));
+  await form.getByLabel('Account number').fill(own);
 
   // A double tap on each key sends one request.
   await form.getByRole('button', { name: 'Continue' }).dblclick();
-  await expect(
-    form.getByText('Is this you? PRETEND ACCOUNT HOLDER'),
-  ).toBeVisible();
+  await expect(form.getByText('Is this you? ADA OKAFOR')).toBeVisible();
   expect(count('/v1/me/collect/bank/lookup')).toBe(1);
   await form.getByRole('button', { name: 'Confirm' }).dblclick();
   const code = form.getByLabel('6-digit code');
@@ -1479,6 +1671,8 @@ test('after a name change the recipient adds their bank again, and their held ti
     await form.getByLabel('First name').fill('Ada');
     await form.getByLabel('Last name').fill('Bello');
     await pickBank(page, form);
+    // The bank holds the new name too.
+    await bankNameIs(own, 'ADA BELLO');
     await form.getByLabel('Account number').fill(own);
     await form.getByRole('button', { name: 'Continue' }).click();
     await form.getByRole('button', { name: 'Confirm' }).click();
