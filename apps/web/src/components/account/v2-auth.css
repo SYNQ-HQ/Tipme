@@ -1,7 +1,8 @@
 /*
  * Sign-in and business sign-up, in the marketing design system (marketing-v2.css), matching the
- * home and /for-businesses. Loaded with V2AuthStage only, so the other auth screens keep the app's
- * own card. Flat fills; only transform and opacity move; reduced motion stops the entrance
+ * home and /for-businesses. Loaded through the sign-in and sign-up pages' <MarketingSheet>
+ * (components/marketing/sheets/), never imported, so no prefetch preloads it; the other auth screens
+ * keep the app's own card. Flat fills; only transform and opacity move; reduced motion stops the entrance
  * (the .v2-up rule). The form's fields and buttons keep their components; they are only dressed here.
  */
 
