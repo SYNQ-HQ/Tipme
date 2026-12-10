@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { expect, test, type Frame, type Page } from '@playwright/test';
-import { expectAccessible, signUpRecipient } from './helpers';
+import { expectAccessible, look, lookOnly, signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
 
@@ -347,7 +347,7 @@ test('the marker stays black and white in forced colours, and pulses only withou
   await previewDrawn(page);
   await expect(marks(page)).toHaveCount(2);
   const frame = await previewFrame(page);
-  const look = () =>
+  const marker = () =>
     frame.evaluate(() => {
       const mark = document.querySelector('.spot-mark[data-spot-mark="1"]')!;
       const badge = mark.querySelector('.spot-badge')!;
@@ -368,7 +368,7 @@ test('the marker stays black and white in forced colours, and pulses only withou
       .click();
 
   await page.emulateMedia({ forcedColors: 'active' });
-  const forced = await look();
+  const forced = await marker();
   // Black, white, black: the outer ring is the border, the white and inner black inset shadows.
   expect(forced.outer).toBe('solid rgb(0, 0, 0)');
   expect(forced.inner).toMatch(
@@ -382,11 +382,14 @@ test('the marker stays black and white in forced colours, and pulses only withou
 
   // The suite runs with reduced motion: "Show me" moves nothing.
   await showMe();
-  await expect.poll(async () => (await look()).go).toBe(true);
-  expect((await look()).animations).toBe(0);
+  await expect.poll(async () => (await marker()).go).toBe(true);
+  expect((await marker()).animations).toBe(0);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await showMe();
-  await expect.poll(async () => (await look()).animations).toBeGreaterThan(0);
+  // That it pulses when motion is allowed is look; no movement under reduced motion is not.
+  await look(() =>
+    expect.poll(async () => (await marker()).animations).toBeGreaterThan(0),
+  );
 });
 
 test('the public page of a Studio style has no marker hooks, styles or placeholders', async ({
@@ -488,6 +491,8 @@ test('every marker keeps 3:1 against the page on all 11 styles, light and dark',
   page,
   browserName,
 }, testInfo) => {
+  // Contrast measured from colours: the same family as axe's colour checks, off with them.
+  lookOnly();
   test.skip(
     browserName === 'webkit',
     'Reads the rings pixel by pixel where the layout puts them; in WebKit its full-page picture puts them a few px from there (the rings are drawn)',

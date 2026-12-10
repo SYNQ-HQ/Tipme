@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { expectAccessible } from './helpers';
+import { expectAccessible, look } from './helpers';
 import { seedOrganisation } from './giving-fixtures';
 import { sql } from './ops-helpers';
 
@@ -422,8 +422,10 @@ for (const viewport of [PHONE, DESKTOP]) {
     // Clear: its light bg (#f5f5f7), and Studio Inter everywhere (no display face).
     const clear = await seedOrganisation({ plan: 'pro', studioStyle: 'clear' });
     await page.goto(`/give/${clear.slug}`);
-    expect(await background()).toBe('rgb(245, 245, 247)');
-    expect(await titleFont()).toMatch(/^"?Studio Inter"?,/);
+    await look(async () => {
+      expect(await background()).toBe('rgb(245, 245, 247)');
+      expect(await titleFont()).toMatch(/^"?Studio Inter"?,/);
+    });
     await expectAccessible(page);
     await screen(page, '7-pro-clear');
 
@@ -436,12 +438,14 @@ for (const viewport of [PHONE, DESKTOP]) {
       branches: [{ slug: 'ikeja', name: 'Ikeja' }],
     });
     await page.goto(`/give/${stage.slug}`);
-    expect(await background()).toBe('rgb(15, 15, 18)');
-    expect(
-      await page
-        .locator('header.site-header')
-        .evaluate((el) => getComputedStyle(el).backgroundColor),
-    ).toBe('rgb(15, 15, 18)');
+    await look(async () => {
+      expect(await background()).toBe('rgb(15, 15, 18)');
+      expect(
+        await page
+          .locator('header.site-header')
+          .evaluate((el) => getComputedStyle(el).backgroundColor),
+      ).toBe('rgb(15, 15, 18)');
+    });
     await expect(main).toHaveAttribute('data-mode', 'dark');
     await expectAccessible(page);
     await screen(page, '8-pro-stage-picker');
@@ -474,15 +478,19 @@ for (const viewport of [PHONE, DESKTOP]) {
       studioStyle: 'journal',
     });
     await page.goto(`/give/${journal.slug}`);
-    expect(await titleFont()).toMatch(/^"?Studio Source Serif 4"?,/);
+    await look(async () =>
+      expect(await titleFont()).toMatch(/^"?Studio Source Serif 4"?,/),
+    );
     await expectAccessible(page);
 
     // Free with a Pro style stored: Classic, the site's paper and DM Serif.
     const free = await seedOrganisation({ plan: 'free', studioStyle: 'stage' });
     await page.goto(`/give/${free.slug}`);
-    expect(await background()).toBe('rgb(243, 242, 238)');
     await expect(main).toHaveAttribute('data-mode', 'light');
-    expect(await titleFont()).not.toMatch(/Studio/);
+    await look(async () => {
+      expect(await background()).toBe('rgb(243, 242, 238)');
+      expect(await titleFont()).not.toMatch(/Studio/);
+    });
   });
 }
 

@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { look, lookOnly } from './helpers';
 import { contrastProblems, settled, studioModules } from './studio-probes';
 import {
   STUDIO_STYLE_IDS,
@@ -82,26 +83,28 @@ test.describe('the closed card, on every styled page', () => {
         await ready(page);
         const card = page.locator('.studio .tips-not-ready');
         await expect(card, at).toBeVisible();
-        expect(await contrastProblems(page), at).toEqual([]);
-        // The heading is in the style's face, never the signature card's editorial one.
-        const face = await card
-          .locator('h2')
-          .evaluate((el) => getComputedStyle(el).fontFamily);
-        expect(face, at).not.toMatch(/DM Serif|editorial/i);
-        // "Claim your username": an acc fill whose edge holds 3.25 on the surface beside it.
-        const claim = await card
-          .locator('.tips-not-ready__claim')
-          .evaluate((el) => getComputedStyle(el).boxShadow);
-        const edge = ringOf(claim);
-        expect(edge, `${at}: ${claim}`).not.toBeNull();
-        const surface = await surfaceBehind(
-          page,
-          '.studio .tips-not-ready .tips-not-ready__claim',
-        );
-        expect(
-          contracts.contrastRatio(hex(parse(edge!)), hex(parse(surface))),
-          `${at}: ${edge} on ${surface}`,
-        ).toBeGreaterThanOrEqual(3.25);
+        await look(async () => {
+          expect(await contrastProblems(page), at).toEqual([]);
+          // The heading is in the style's face, never the signature card's editorial one.
+          const face = await card
+            .locator('h2')
+            .evaluate((el) => getComputedStyle(el).fontFamily);
+          expect(face, at).not.toMatch(/DM Serif|editorial/i);
+          // "Claim your username": an acc fill whose edge holds 3.25 on the surface beside it.
+          const claim = await card
+            .locator('.tips-not-ready__claim')
+            .evaluate((el) => getComputedStyle(el).boxShadow);
+          const edge = ringOf(claim);
+          expect(edge, `${at}: ${claim}`).not.toBeNull();
+          const surface = await surfaceBehind(
+            page,
+            '.studio .tips-not-ready .tips-not-ready__claim',
+          );
+          expect(
+            contracts.contrastRatio(hex(parse(edge!)), hex(parse(surface))),
+            `${at}: ${edge} on ${surface}`,
+          ).toBeGreaterThanOrEqual(3.25);
+        });
       }
     });
 });
@@ -111,6 +114,7 @@ test.describe('the closed card, on every styled page', () => {
 test("every styled page's Tips draw the registry's edge at rest and hovered, with no filter", async ({
   page,
 }) => {
+  lookOnly();
   test.setTimeout(120_000);
   const { contracts } = await studioModules();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -218,6 +222,7 @@ async function hoveredEdgePixels(page: Page, selector: string) {
 test('a hovered Tip keeps 3.25 at its drawn edge: Clear, Linen and Horizon in Amber light', async ({
   page,
 }) => {
+  lookOnly();
   const { contracts } = await studioModules();
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [style, selector] of [

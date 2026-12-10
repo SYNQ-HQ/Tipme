@@ -1,5 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
+import {
+  expectAccessible,
+  fitsViewport,
+  look,
+  signUpRecipient,
+} from './helpers';
 import { sql } from './ops-helpers';
 import { settled } from './studio-probes';
 import {
@@ -189,42 +194,44 @@ test.describe('a published Studio page', () => {
         page.getByRole('button', { name: 'Open menu' }),
         handle,
       ).toHaveCount(0);
-      const c = await page.evaluate(() => {
-        const studio = getComputedStyle(document.querySelector('.studio')!);
-        const probe = document.createElement('i');
-        probe.style.color = studio.getPropertyValue('--studio-bg');
-        document.body.append(probe);
-        const bg = getComputedStyle(probe).color;
-        probe.remove();
-        const css = (sel: string) =>
-          getComputedStyle(document.querySelector(sel)!).backgroundColor;
-        return {
-          bg,
-          header: css('.site-header'),
-          html: css('html'),
-          over: document.querySelector('.studio[data-header]') !== null,
-        };
+      await look(async () => {
+        const c = await page.evaluate(() => {
+          const studio = getComputedStyle(document.querySelector('.studio')!);
+          const probe = document.createElement('i');
+          probe.style.color = studio.getPropertyValue('--studio-bg');
+          document.body.append(probe);
+          const bg = getComputedStyle(probe).color;
+          probe.remove();
+          const css = (sel: string) =>
+            getComputedStyle(document.querySelector(sel)!).backgroundColor;
+          return {
+            bg,
+            header: css('.site-header'),
+            html: css('html'),
+            over: document.querySelector('.studio[data-header]') !== null,
+          };
+        });
+        // A page that starts with a full-bleed cover has the header over it, transparent, and
+        // frosted glass in the page's bg once the hero has scrolled past
+        // (studio-header-over-cover.spec.ts); the others run it on bg.
+        if (c.over) {
+          expect(c.header, handle).toBe('rgba(0, 0, 0, 0)');
+          await page.evaluate(() =>
+            window.scrollTo(0, document.documentElement.scrollHeight),
+          );
+          await expect
+            .poll(
+              () =>
+                page.locator('.site-header').evaluate((h) => {
+                  const g = getComputedStyle(h, '::after');
+                  return [g.opacity, /blur/.test(g.backdropFilter)];
+                }),
+              { message: handle },
+            )
+            .toEqual(['1', true]);
+        } else expect(c.header, handle).toBe(c.bg);
+        expect(c.html, handle).toBe(c.bg);
       });
-      // A page that starts with a full-bleed cover has the header over it, transparent, and
-      // frosted glass in the page's bg once the hero has scrolled past
-      // (studio-header-over-cover.spec.ts); the others run it on bg.
-      if (c.over) {
-        expect(c.header, handle).toBe('rgba(0, 0, 0, 0)');
-        await page.evaluate(() =>
-          window.scrollTo(0, document.documentElement.scrollHeight),
-        );
-        await expect
-          .poll(
-            () =>
-              page.locator('.site-header').evaluate((h) => {
-                const g = getComputedStyle(h, '::after');
-                return [g.opacity, /blur/.test(g.backdropFilter)];
-              }),
-            { message: handle },
-          )
-          .toEqual(['1', true]);
-      } else expect(c.header, handle).toBe(c.bg);
-      expect(c.html, handle).toBe(c.bg);
     }
     // Classic (and the standard page) keep today's: the nav and footer step aside.
     await page.setViewportSize({ width: 1440, height: 900 });

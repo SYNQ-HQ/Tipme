@@ -6,7 +6,14 @@ import {
   type Mode,
   type Stack,
 } from './profile-fixtures';
-import { DANGER_TEXT, PLAIN_TEXT, errorColour, hasRedEdge } from './helpers';
+import {
+  DANGER_TEXT,
+  PLAIN_TEXT,
+  errorColour,
+  hasRedEdge,
+  look,
+  withAxe,
+} from './helpers';
 import { CONNECTION_COPY } from '../../apps/web/src/lib/connection-copy';
 
 // The owner-approved compact tip card (2 Nov 2026), on the built web app against the stand-in API.
@@ -256,8 +263,10 @@ test('a typed amount: minimum rule, wording, focus, and the Tip label follow it 
   await expect(field).toBeFocused();
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   // The red is in the field's edge (the tip card's own input rules keep it); the line is black.
-  expect(await hasRedEdge(field)).toBe(true);
-  expect(await errorColour(page.getByText(/^Enter ₦/))).toBe(PLAIN_TEXT);
+  await look(async () => {
+    expect(await hasRedEdge(field)).toBe(true);
+    expect(await errorColour(page.getByText(/^Enter ₦/))).toBe(PLAIN_TEXT);
+  });
   await field.fill('12500');
   await expect(page.getByText(/Enter an amount/)).toHaveCount(0);
   await field.blur();
@@ -284,7 +293,7 @@ test('the disclosure is closed by default, opens in 240ms on opacity and transfo
   await summary(page).click();
   await expect(details).toHaveAttribute('open');
   const body = page.locator('.composer-extras__body');
-  await expect(body).toHaveCSS('animation-duration', '0.24s');
+  await look(() => expect(body).toHaveCSS('animation-duration', '0.24s'));
   const properties = await body.evaluate((el) =>
     el
       .getAnimations()
@@ -632,11 +641,13 @@ for (const width of [360, 1280])
     await page.setViewportSize({ width, height: 900 });
     await at('live', '/@eightkeys', page, { pilotNotice: true });
     const check = async (label: string) => {
-      await page.waitForTimeout(300);
-      const { violations } = await new AxeBuilder({ page })
-        .withTags(wcag)
-        .analyze();
-      expect(violations.map((v) => `${label} ${v.id}`)).toEqual([]);
+      await withAxe(async () => {
+        await page.waitForTimeout(300);
+        const { violations } = await new AxeBuilder({ page })
+          .withTags(wcag)
+          .analyze();
+        expect(violations.map((v) => `${label} ${v.id}`)).toEqual([]);
+      });
     };
     await check('closed');
     await summary(page).click();
@@ -768,9 +779,11 @@ test('a quote that fails on the tap offers a retry, and the retry pays once', as
     page.locator('.tip-quote').getByText(CONNECTION_COPY.tipDropped),
   ).toBeVisible();
   // No field edge beside this line, so it keeps its red until the public batch.
-  expect(
-    await errorColour(page.locator('.tip-quote .tm-field-error').first()),
-  ).toBe(DANGER_TEXT);
+  await look(async () =>
+    expect(
+      await errorColour(page.locator('.tip-quote .tm-field-error').first()),
+    ).toBe(DANGER_TEXT),
+  );
   expect(sent.intents).toEqual([]);
   await expect(tipButton(page)).toBeEnabled();
   fail = false;
@@ -909,10 +922,12 @@ test('a tip that could not reach TipMe shows the Not sent slip under Tip, keeps 
   const tipBox = await tipButton(page).boundingBox();
   expect(slipBox!.y).toBeGreaterThan(tipBox!.y);
   await expect(page.getByRole('radio', { name: '5,000 NGN' })).toBeChecked();
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  expect(violations.map((v) => v.id)).toEqual([]);
+  await withAxe(async () => {
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(violations.map((v) => v.id)).toEqual([]);
+  });
   // The first tap was tried twice (one quiet retry, Task 16), with one key.
   expect(keys).toHaveLength(2);
   fail = false;
@@ -974,7 +989,7 @@ test('below the minimum: a red edge and the reason beside the number, one plain 
   await expect(page.locator('.appreciation-card .tm-field-error')).toHaveText(
     /^Enter ₦2,000 or more/,
   );
-  expect(await hasRedEdge(field)).toBe(true);
+  await look(async () => expect(await hasRedEdge(field)).toBe(true));
   await expect(suggested).toHaveAttribute('data-suggested', 'true');
   // Only the key at the minimum lights up.
   await expect(
@@ -982,9 +997,11 @@ test('below the minimum: a red edge and the reason beside the number, one plain 
   ).toHaveCount(1);
   // No pink fill: the well keeps its own colour.
   await field.blur();
-  expect(
-    await field.evaluate((el) => getComputedStyle(el).backgroundColor),
-  ).toBe(resting);
+  await look(async () =>
+    expect(
+      await field.evaluate((el) => getComputedStyle(el).backgroundColor),
+    ).toBe(resting),
+  );
   expect(sent.intents).toEqual([]);
   // A mistyped amount is not "below" anything: the line shows, the flag and the light don't.
   await field.fill('12,34');
@@ -1186,7 +1203,7 @@ test('typing an amount under the minimum shows the rule as a hint after a pause,
   );
   await expect(field).toHaveAttribute('aria-invalid', 'false');
   await expect(card(page).getByRole('alert')).toHaveCount(0);
-  expect(await hasRedEdge(field)).toBe(false);
+  await look(async () => expect(await hasRedEdge(field)).toBe(false));
   // Fixing the amount takes the hint away.
   await field.pressSequentially('0');
   await expect(hint).toHaveCount(0);

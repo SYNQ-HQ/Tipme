@@ -9,6 +9,7 @@ import type {
   TipQuote,
   TipStatusView,
 } from '@tipme/contracts';
+import { PREVIEW_REQUIRED, previewRefused } from './preview-expired.ts';
 
 /** The TipMe API, called from the browser (CORS allows only this web app's origin). */
 const API_ORIGIN =
@@ -55,6 +56,10 @@ async function call<T>(path: string, init: RequestInit): Promise<ApiResult<T>> {
     data?: T;
     error?: { code?: string; giverTotalMinor?: unknown };
   } | null;
+  // Staging: the preview ticket ran out; the page is going to the password page, and the caller
+  // hears "couldn't reach TipMe" (status 0), as preview-expired.ts says.
+  if (previewRefused(response.status, body))
+    return { ok: false, status: 0, code: PREVIEW_REQUIRED };
   if (response.ok && body && 'data' in body)
     return { ok: true, data: body.data as T };
   const total = body?.error?.giverTotalMinor;
@@ -138,6 +143,8 @@ export async function stopRecognition(
   const body = (await response.json().catch(() => null)) as {
     error?: { code?: string };
   } | null;
+  if (previewRefused(response.status, body))
+    return { ok: false, status: 0, code: PREVIEW_REQUIRED };
   return {
     ok: false,
     status: response.status,

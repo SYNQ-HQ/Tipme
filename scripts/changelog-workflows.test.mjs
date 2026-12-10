@@ -107,7 +107,9 @@ test('the production sync runs after the release check, once the deploy step suc
   assert.equal(sync.step.continueOnError, 'true');
   assert.equal(sync.step.if, "always() && steps.ship.outcome == 'success'");
   // Production's speed check is report-only: network noise to the edge must not decide the deploy.
+  // Accessibility too, while the UI is redone (owner, 10 Dec 2026).
   assert.match(check.step.run, /--speed report/);
+  assert.match(check.step.run, /--a11y report/);
   assert.match(
     sync.step.run,
     /^node scripts\/changelog-sync\.mjs --environment production --version "\$VERSION"\n$/,
@@ -144,6 +146,10 @@ test('the staging sync runs after the release check and before the staging pass 
   assert.ok(
     sync.step.env.includes('CHANGELOG_API_URL: ${{ vars.CHANGELOG_API_URL }}'),
   );
+  // Speed and accessibility report without failing the deploy while the UI is redone
+  // (owner, 10 Dec 2026); every functional check still fails it.
+  assert.match(check.step.run, /pnpm release:check [^\n]*--speed report/);
+  assert.match(check.step.run, /pnpm release:check [^\n]*--a11y report/);
   // The record still reads the release check's own outcome.
   assert.equal(
     record.step.if,

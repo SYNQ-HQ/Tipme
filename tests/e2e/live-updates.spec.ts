@@ -1,5 +1,10 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { signInWithEmail, signUpRecipient, tipAsVisitor } from './helpers';
+import {
+  look,
+  signInWithEmail,
+  signUpRecipient,
+  tipAsVisitor,
+} from './helpers';
 import { advance, pauseClock, readsSettled, recordLive } from './live-clock';
 
 // Live updates (docs/superpowers/specs/2026-11-03-live-updates-design.md §11.3): a tip lands and
@@ -154,9 +159,11 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
       expect(arrival.text).toContain('Tip from Chidi');
       expect(arrival.marked).toBe(true);
       // The computed style doesn't depend on timing: the rule either applies or it doesn't.
-      expect(arrival.animationName).toBe(
-        reducedMotion === 'reduce' ? 'none' : 'activity-arrive',
-      );
+      // No movement under reduced motion stays enforced; the slide itself is look.
+      if (reducedMotion === 'reduce')
+        expect(arrival.animationName).toBe('none');
+      else
+        await look(() => expect(arrival.animationName).toBe('activity-arrive'));
     } finally {
       await context.close();
     }

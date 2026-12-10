@@ -7,10 +7,11 @@ import {
   startStack,
   type Stack,
 } from './profile-fixtures';
-import { expectAccessible } from './helpers';
+import { expectAccessible, look } from './helpers';
 import {
   contrastProblems,
   designTests,
+  expectDesignTestsClean,
   geometryProblems,
   glyphDiscProblems,
   interactionLatency,
@@ -83,7 +84,8 @@ test('designTests flags a deliberately broken page', async ({
   // The page as it is: no fault is found, so what follows is the probe seeing the faults. (INP is
   // not asserted here: it is timing, and this test is about the probe's wiring.)
   const clean = await designTests(page, url);
-  expect(clean.contrast).toEqual([]);
+  // The page's own contrast is look; the probe finding the faults below is not.
+  await look(() => expect(clean.contrast).toEqual([]));
   expect(clean.visibility).toEqual([]);
   expect(clean.fluidity).toEqual([]);
   expect(clean.smoothness.filter((p) => /^animates /.test(p))).toEqual([]);
@@ -232,7 +234,7 @@ test("contrast reads Creator's Tip over its gradient", async ({ page }) => {
   await page.locator('.studio-tip .composer-submit').waitFor();
   const tip = (problems: string[]) =>
     problems.filter((p) => p.includes('Support my work'));
-  expect(tip(await contrastProblems(page))).toEqual([]);
+  await look(async () => expect(tip(await contrastProblems(page))).toEqual([]));
   await page.addStyleTag({
     content:
       '.studio-tip .composer-submit, .studio-tip .composer-submit *{color:var(--studio-deep)!important}',
@@ -839,9 +841,11 @@ test('every template page labels its suggested rows; glyph discs keep a CanvasTe
         );
         for (const d of discs) {
           expect(d.hidden, where).toBe('true');
-          expect(d.size, where).toEqual([16, 16]);
-          // The glyph is drawn in the disc's own colour.
-          expect(d.stroke, where).toBe(d.colour);
+          await look(() => {
+            expect(d.size, where).toEqual([16, 16]);
+            // The glyph is drawn in the disc's own colour.
+            expect(d.stroke, where).toBe(d.colour);
+          });
           if (forcedColors === 'active')
             expect(d.edge, where).toBe(`solid 1px ${d.canvasText}`);
         }
@@ -896,13 +900,9 @@ for (const id of TEMPLATE_IDS)
     let stack: Stack | undefined;
     try {
       stack = await startStack('test');
-      const result = await designTests(page, `${stack.origin}/@tpl${id}`);
-      expect(result, JSON.stringify(result, null, 1)).toEqual({
-        contrast: [],
-        visibility: [],
-        smoothness: [],
-        fluidity: [],
-      });
+      await expectDesignTestsClean(
+        await designTests(page, `${stack.origin}/@tpl${id}`),
+      );
     } finally {
       await stack?.stop();
     }

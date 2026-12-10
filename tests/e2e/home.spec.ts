@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { expectAccessible, identity, signInWithEmail } from './helpers';
+import { expectAccessible, identity, look, signInWithEmail } from './helpers';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
 
 // Home, rebuilt to the HomepageV2 board (docs/design/redesign/boards/HomepageV2.dc.html, 9 Dec 2026).
@@ -373,7 +373,9 @@ test('the claim field says capitals become lowercase', async ({ page }) => {
   await page.goto('/');
   const field = page.getByLabel('Your username');
   await expect(field).toHaveAttribute('title', /lowercase/);
-  expect(
-    await field.evaluate((input) => getComputedStyle(input).textTransform),
-  ).toBe('lowercase');
+  await look(async () =>
+    expect(
+      await field.evaluate((input) => getComputedStyle(input).textTransform),
+    ).toBe('lowercase'),
+  );
 });

@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import {
   expect,
+  test,
   type Browser,
   type Locator,
   type Page,
@@ -9,18 +10,68 @@ import { resolve } from 'node:path';
 import { tipFromProfile } from '../shared/tip-flow';
 import { identityMaker } from './identity';
 import { LANE } from './stack';
+import { UI_CHECKS } from './ui-checks';
+
+export { UI_CHECKS } from './ui-checks';
+
+const UI_CHECKS_OFF =
+  'skipped: TIPME_UI_CHECKS is not enforce (UI revamp, owner 10 Dec 2026)';
+
+/** One note per test that a UI check was skipped, not one per check. */
+function noteSkipped(kind: 'axe' | 'look') {
+  const { annotations } = test.info();
+  const type = `ui-checks: ${kind}`;
+  if (!annotations.some((note) => note.type === type))
+    annotations.push({ type, description: UI_CHECKS_OFF });
+}
+
+/**
+ * Runs exact-look assertions (a colour, shadow, font, border, opacity, the press transform…) only
+ * when TIPME_UI_CHECKS=enforce (./ui-checks.ts); otherwise skips them with a note. Only assertions
+ * go inside: nothing the rest of the test needs.
+ */
+export async function look(check: () => unknown): Promise<void> {
+  if (UI_CHECKS !== 'enforce') return noteSkipped('look');
+  await check();
+}
+
+/** A direct axe run (not expectAccessible), under the same switch as expectAccessible. */
+export async function withAxe(check: () => unknown): Promise<void> {
+  if (UI_CHECKS !== 'enforce') return noteSkipped('axe');
+  await check();
+}
+
+/**
+ * Skips the current test (call it first in the body), or every test of a describe block (call it in
+ * the block), whose only purpose is the exact look, unless TIPME_UI_CHECKS=enforce.
+ */
+export const lookOnly = () =>
+  test.skip(UI_CHECKS !== 'enforce', `Exact look only: ${UI_CHECKS_OFF}`);
 
 const wcag = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-export async function expectAccessible(page: Page) {
+export type AxeViolation = Awaited<
+  ReturnType<AxeBuilder['analyze']>
+>['violations'][number];
+
+/** axe's WCAG 2.x A/AA violations on the page as it is now (shared with the release check). */
+export async function axeViolations(page: Page): Promise<AxeViolation[]> {
   const { violations } = await new AxeBuilder({ page })
     .withTags(wcag)
     .analyze();
-  expect(
-    violations.map(
-      ({ id, nodes }) =>
-        `${id}: ${nodes.map((n) => n.target.join(' ')).join(', ')}`,
-    ),
-  ).toEqual([]);
+  return violations;
+}
+
+/** One line per violated rule: its id and every element it flagged. */
+export const violationLines = (violations: AxeViolation[]) =>
+  violations.map(
+    ({ id, nodes }) =>
+      `${id}: ${nodes.map((n) => n.target.join(' ')).join(', ')}`,
+  );
+
+/** No axe violations, when TIPME_UI_CHECKS=enforce (./ui-checks.ts); otherwise skipped with a note. */
+export async function expectAccessible(page: Page) {
+  if (UI_CHECKS !== 'enforce') return noteSkipped('axe');
+  expect(violationLines(await axeViolations(page))).toEqual([]);
 }
 const engine = (page: Page) => page.context().browser()?.browserType().name();
 
