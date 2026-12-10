@@ -5,6 +5,7 @@
 - Next: the owner's answers on the placeholders (HANDOFF), CI, the Linux visual baselines (the Tip button and header buttons changed look), then review.
 - Also on this branch: `/for-creators` in the same design system (`app/marketing-v2.css` is the shared foundation, `app/for-creators/creators.css` the page). Local `.env` now uses `PAYMENT_PROVIDER=mock` (not committed).
 - Also on this branch: `/for-businesses` in the same system (interactive demos in `components/business-marketing/`). Locally, the `business` and `business_signup` switches were turned on in the Docker database to mirror production (not committed; staff can flip them in `/ops`).
+- Also on this branch: business sign-up (`/sign-up?for=business`) in the same system: `app/sign-up/business-stage.tsx`, `business-signup.css`; `sign-up-flow.tsx` uses the stage only on the business path (tipped path and sign-in keep `AuthStage`). Words unchanged.
 - Also on this branch: `/pro` in the same system (`app/pro/pro.css`, `components/marketing/pro-switch-demo.tsx`).
 
 # Current task: money in Inter and Inter as the backup letters (17 November 2026)

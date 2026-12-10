@@ -26,8 +26,11 @@ const BUSINESS_FIELDS: SetupField[] = ['name', 'slug'];
 
 export function BusinessSteps({
   onStepChange,
+  onDraft,
 }: {
   onStepChange: (step: 'business' | 'location') => void;
+  /** What is typed so far, for the stage's sketch of the page. */
+  onDraft?: (draft: { name: string; slug: string; location: string }) => void;
 }) {
   const id = useId();
   const router = useRouter();
@@ -65,6 +68,13 @@ export function BusinessSteps({
       if (result.ok) setAccount(result.data);
     });
   }, []);
+  useEffect(() => {
+    onDraft?.({
+      name: form.name,
+      slug: form.slug,
+      location: form.locationName,
+    });
+  }, [onDraft, form.name, form.slug, form.locationName]);
   // Each step starts at its first field; after a refusal, at the first field to fix.
   useEffect(() => {
     const first = fields.current?.querySelector<HTMLElement>(

@@ -10,6 +10,11 @@ import { takeJoinCode } from '@/lib/business/join-link';
 import { handleFromSearch } from '@/lib/handle-hint';
 import { apiFetch } from '@/lib/session-client';
 import { signUpPath } from '@/lib/sign-up-path';
+import {
+  BusinessStage,
+  EMPTY_DRAFT,
+  type BusinessDraft,
+} from './business-stage';
 import { BusinessSteps } from './business-steps';
 import { SignUpFork, type ForkChoice } from './fork';
 
@@ -50,6 +55,10 @@ export function SignUpFlow({
   const [signup, setSignup] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
+  const [draft, setDraft] = useState<BusinessDraft>(EMPTY_DRAFT);
+  const [host] = useState(() =>
+    typeof window === 'undefined' ? 'usetipme.xyz' : window.location.host,
+  );
   // Home's claim field sends the handle in the link. It is read once and kept in state, so it is
   // still here when the email and code steps are done and the handle step opens.
   const [hint] = useState(() =>
@@ -122,8 +131,8 @@ export function SignUpFlow({
         }
       : { title: 'Your page, in a minute.', lede: todayLede };
 
-  return (
-    <AuthStage title={intro.title} lede={intro.lede} promises={PROMISES}>
+  const content = (
+    <>
       {step === 'checking' ? (
         <Skeleton label="Checking whether you’re signed in" />
       ) : step === 'fork' ? (
@@ -142,7 +151,7 @@ export function SignUpFlow({
               onClaimed={() => router.replace('/dashboard/welcome')}
             />
           ) : step === 'business' || step === 'location' ? (
-            <BusinessSteps onStepChange={setStep} />
+            <BusinessSteps onStepChange={setStep} onDraft={setDraft} />
           ) : (
             <>
               <EmailCodeForm
@@ -161,6 +170,19 @@ export function SignUpFlow({
           )}
         </>
       )}
+    </>
+  );
+
+  if (business && step !== 'checking' && step !== 'fork')
+    return (
+      <BusinessStage promises={PROMISES} draft={draft} host={host}>
+        {content}
+      </BusinessStage>
+    );
+
+  return (
+    <AuthStage title={intro.title} lede={intro.lede} promises={PROMISES}>
+      {content}
     </AuthStage>
   );
 }

@@ -1,0 +1,306 @@
+/*
+ * Business sign-up (/sign-up?for=business), in the marketing design system (marketing-v2.css),
+ * matching /for-businesses. Loaded with the stage only, so the other sign-up paths and sign-in keep
+ * the app's own card. Flat fills; only transform and opacity move; reduced motion stops the entrance
+ * (the .v2-up rule). The form's fields and buttons keep their components; they are only dressed here.
+ */
+
+.bsu-page {
+  padding-block: 2.5rem 5rem;
+}
+
+@media (min-width: 64rem) {
+  .bsu-page {
+    padding-block: 5rem 6rem;
+  }
+}
+
+.bsu-stage {
+  display: grid;
+  width: min(1100px, 100% - 3rem);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.5rem;
+  /* Both columns start at the top, so the words stay put while the steps change height. */
+  align-items: start;
+  margin-inline: auto;
+}
+
+@media (min-width: 64rem) {
+  .bsu-stage {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 28rem);
+    gap: clamp(3rem, 6vw, 6rem);
+  }
+
+  .bsu-intro {
+    position: sticky;
+    top: calc(var(--nav-height, 76px) + 2rem);
+  }
+}
+
+/* ---- Left: the promise and the sketch --------------------------------------------------------- */
+
+.bsu-intro {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.25rem;
+}
+
+.bsu-title {
+  margin: 0;
+  font: 400 clamp(2.75rem, 1.2rem + 4.6vw, 4.5rem) / 0.98 var(--font-editorial);
+  letter-spacing: -1.5px;
+  text-wrap: balance;
+}
+
+.bsu-lede {
+  max-width: 28rem;
+  margin: 0;
+  color: var(--hp-body);
+  font-size: 1.125rem;
+  line-height: 1.55;
+}
+
+.bsu-promises {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.bsu-promises li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.bsu-promises svg {
+  box-sizing: content-box;
+  flex-shrink: 0;
+  padding: 4px;
+  border-radius: 50%;
+  background: var(--hp-lilac);
+  color: var(--hp-purple-deep);
+}
+
+/* The sketch of the page: it follows the form, so it is only a picture (aria-label on the group). */
+.bsu-sketch {
+  position: relative;
+  display: grid;
+  width: min(100%, 24rem);
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding: 1.25rem 7rem 1.25rem 1.25rem;
+  border: 1px solid var(--hp-border);
+  border-radius: 22px;
+  background: var(--hp-card);
+}
+
+.bsu-sketch__top {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.bsu-sketch__logo {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--hp-yellow);
+  color: var(--hp-ink);
+  font: 400 1.375rem / 1 var(--font-editorial);
+}
+
+.bsu-sketch__who {
+  display: grid;
+  min-width: 0;
+}
+
+.bsu-sketch__who strong,
+.bsu-sketch__who span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bsu-sketch__who strong {
+  font-size: 1rem;
+}
+
+.bsu-sketch__who span {
+  color: var(--hp-muted);
+  font-size: 0.875rem;
+}
+
+.bsu-sketch__who .is-empty {
+  color: var(--hp-hint);
+  font-weight: 500;
+}
+
+.bsu-sketch__address {
+  margin: 0;
+  overflow: hidden;
+  color: var(--hp-muted);
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bsu-sketch .bsu-sketch__qr {
+  position: absolute;
+  top: 50%;
+  right: 1rem;
+  width: 5.25rem;
+  height: 5.25rem;
+  border-radius: 10px;
+  transform: translateY(-50%) rotate(4deg);
+}
+
+/* ---- Right: the card ------------------------------------------------------------------------- */
+
+.bsu-card {
+  min-width: 0;
+  padding: clamp(1.25rem, 4vw, 2rem);
+  border: 1px solid var(--hp-border);
+  border-radius: 22px;
+  background: var(--hp-card);
+}
+
+.bsu-card .auth-form {
+  margin-top: 1.5rem;
+}
+
+.bsu-card .auth-form h2 {
+  font: 400 clamp(1.75rem, 1.4rem + 1.2vw, 2.125rem) / 1.08
+    var(--font-editorial);
+  letter-spacing: -0.5px;
+}
+
+.bsu-card .tm-hint,
+.bsu-card .auth-form > p[role='status'] {
+  color: var(--hp-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+/* Progress: done in ink, the current step in purple, the rest on a hairline. */
+.bsu-card .auth-progress {
+  color: var(--hp-hint);
+}
+
+.bsu-card .auth-progress li::before {
+  background: var(--hp-border);
+  box-shadow: none;
+  transition: background 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.bsu-card .auth-progress li.is-done {
+  color: var(--hp-body);
+}
+
+.bsu-card .auth-progress li.is-done::before {
+  background: var(--hp-ink);
+}
+
+.bsu-card .auth-progress li.is-current {
+  color: var(--hp-ink);
+}
+
+.bsu-card .auth-progress li.is-current::before {
+  background: var(--hp-purple);
+}
+
+/* Fields: white, a clear border, one calm purple ring (as the interest form on /for-businesses). */
+.bsu-card .tm-field label,
+.bsu-card legend {
+  color: var(--hp-ink);
+}
+
+.bsu-card .tm-input,
+.bsu-card input[type='file'] {
+  min-height: 3rem;
+  border: 1px solid var(--hp-field-border);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: none;
+  font-weight: 600;
+  transition:
+    border-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.bsu-card .tm-input::placeholder {
+  color: var(--hp-hint);
+}
+
+.bsu-card .tm-input:focus-visible {
+  border-color: var(--hp-purple);
+  background: #fff;
+  box-shadow: 0 0 0 4px rgb(122 50 249 / 18%);
+  outline: none;
+}
+
+.bsu-card input[type='file'] {
+  padding: 0.5rem;
+  color: var(--hp-body);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.bsu-card input[type='file']::file-selector-button {
+  min-height: 2rem;
+  margin-right: 0.75rem;
+  padding: 0 0.875rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--hp-lilac);
+  color: var(--hp-purple-deep);
+  cursor: pointer;
+  font: 700 0.875rem / 1 var(--font-interface);
+}
+
+.bsu-card .business-steps__group {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--hp-border);
+  border-radius: 16px;
+}
+
+.bsu-card .business-steps__group legend {
+  padding-inline: 0.375rem;
+}
+
+.bsu-card .business-steps__email {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.bsu-card .auth-switch {
+  margin: 1.5rem 0 0;
+  color: var(--hp-muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.bsu-card .auth-switch a {
+  color: var(--hp-ink);
+  font-weight: 700;
+}
+
+/* Under the wide layout the form must stay close to the title: the sketch is for wide windows. */
+@media (max-width: 63.99rem) {
+  .bsu-sketch {
+    display: none;
+  }
+}
