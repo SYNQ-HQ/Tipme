@@ -45,6 +45,7 @@ type RateLimitedRoute =
   | 'business_note'
   | 'business_apply'
   | 'giving_apply'
+  | 'giving_document_read'
   | 'changelog_ingest'
   | 'username_claims'
   | 'plan_fees'
@@ -69,6 +70,9 @@ const TIP_LIVE_CONNECT_WINDOW_MS = 900_000;
 const BUSINESS_APPLICATIONS_PER_USER_PER_HOUR = 10;
 // Registering a Giving organisation (Task 3), per signed-in person, for the same reason.
 const GIVING_REGISTRATIONS_PER_USER_PER_HOUR = 10;
+// An owner's own saved documents, read back as previews (final review, 10 Dec), per signed-in
+// person: each page load reads a few, so 120 an hour is far past real use and still stops a script.
+const GIVING_DOCUMENT_READS_PER_USER_PER_HOUR = 120;
 // A referral link's device marks per address per day (spec §5): a BRM's drive on one carrier
 // address needs far more than a household's 20 (owner, 9 Dec: 500), and a script inventing devices
 // to pre-claim referrals still stops here.
@@ -312,6 +316,11 @@ export class RateLimitGuard implements CanActivate {
         limit: this.config.RATE_LIMIT_QR_THUMBS_PER_HOUR,
         windowMs: 3_600_000,
       },
+      // Per person, as qr_thumb: carriers put many people behind one address.
+      giving_document_read: {
+        limit: GIVING_DOCUMENT_READS_PER_USER_PER_HOUR,
+        windowMs: 3_600_000,
+      },
       // Counted before the signature check, so a flood of unsigned calls stops here too.
       changelog_ingest: {
         limit: CHANGELOG_INGEST_PER_MIN,
@@ -349,12 +358,14 @@ export class RateLimitGuard implements CanActivate {
         windowMs: 3_600_000,
       },
     }[route];
-    // Counted per signed-in person: see ops_code, ops_request, ops_read, qr_thumb and referral_me.
+    // Counted per signed-in person: see ops_code, ops_request, ops_read, qr_thumb,
+    // giving_document_read and referral_me.
     const subject =
       (route === 'ops_code' ||
         route === 'ops_request' ||
         route === 'ops_read' ||
         route === 'qr_thumb' ||
+        route === 'giving_document_read' ||
         route === 'referral_me') &&
       request.auth
         ? `user:${request.auth.userId}`

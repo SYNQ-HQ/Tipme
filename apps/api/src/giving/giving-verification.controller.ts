@@ -49,7 +49,6 @@ import { PHOTO_STORE } from '../profiles/photo-store.provider.js';
 import { sendDocumentInline } from './document-response.js';
 import { GivingEnabledGuard } from './giving-enabled.guard.js';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DOCUMENT_TYPES: ReadonlySet<string> = new Set(GIVING_DOCUMENT_TYPES);
 
 /** One document from the request body (no parser handles these types), refused past 5 MB. */
@@ -155,17 +154,18 @@ export class GivingVerificationController {
 
   /**
    * One saved document, inline and as it was sent, for the owner to check it before sending; never
-   * cached. A `docId` that isn't a UUID, or isn't this organisation's, is an unknown document.
+   * cached. Anyone but the owner gets an unknown organisation, whatever the `docId`; for the owner a
+   * `docId` that isn't a UUID, or isn't this organisation's, is an unknown document. Counted per
+   * person (`giving_document_read`).
    */
   @Get('documents/:docId')
+  @RateLimit('giving_document_read')
   async document(
     @CurrentUser() auth: AuthContext,
     @Param('id') id: string,
     @Param('docId') docId: string,
     @Res() response: Response,
   ): Promise<void> {
-    if (!UUID.test(docId))
-      throw new CodedHttpException(404, 'GIVING_DOCUMENT_NOT_FOUND');
     sendDocumentInline(
       response,
       await givingDocumentForOwner(

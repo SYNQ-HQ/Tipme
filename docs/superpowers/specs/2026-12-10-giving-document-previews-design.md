@@ -113,6 +113,7 @@ the caption, and the loading and failed states. A `useObjectUrl` hook creates ea
 2. **One small API addition:** the owner's `GET …/verification/documents/:docId`. It is a GET (the owner needs no reason,
    and the CSRF guard covers only writes). The organisation's own owner reading their own file isn't audited, as reading
    their verification isn't. It has no rate-limit bucket, the same as `GET …/verification`.
+   Changed 10 Dec: per-person rate limit (`giving_document_read`, 120 an hour), see final review.
 3. **One header helper** in the API, `sendDocumentInline`. Both routes use it, so the two routes' headers can't drift.
 4. **The bytes check moves to `@tipme/contracts`** (`documentBytesMatch`), so the browser and the API check alike. That
    matters because the blob preview runs in our origin.

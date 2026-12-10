@@ -527,6 +527,17 @@ test('the owner reads a saved document inline, never cached; others get 404', as
   );
   assert.equal(refused.status, 404);
   assert.equal(refused.body.error.code, 'GIVING_ORGANISATION_NOT_FOUND');
+  // A malformed id is checked only after the owner check, so a stranger learns nothing from it.
+  const strangerMalformed = await call(
+    'GET',
+    `${base}/documents/not-a-uuid`,
+    stranger.cookie,
+  );
+  assert.equal(strangerMalformed.status, 404);
+  assert.equal(
+    strangerMalformed.body.error.code,
+    'GIVING_ORGANISATION_NOT_FOUND',
+  );
   const malformed = await call(
     'GET',
     `${base}/documents/not-a-uuid`,
@@ -534,6 +545,38 @@ test('the owner reads a saved document inline, never cached; others get 404', as
   );
   assert.equal(malformed.status, 404);
   assert.equal(malformed.body.error.code, 'GIVING_DOCUMENT_NOT_FOUND');
+});
+
+test('the owner document read is limited to 120 an hour per person, not per address (giving_document_read)', async () => {
+  const org = await sent();
+  const base = `/v1/me/giving/organisations/${org.id}/verification`;
+  const [{ id: docId }] = await q(
+    `SELECT d.id FROM giving_documents d JOIN giving_verifications v ON v.id = d.verification_id
+      WHERE v.organisation_id = $1 AND d.kind = 'registration_certificate'`,
+    [org.id],
+  );
+  // Every read counts, refused ones too: a stranger's 120 reads answer 404, the 121st 429.
+  const stranger = await signIn(stack.api, '+2348036600992');
+  for (let i = 0; i < 120; i += 1) {
+    const response = await call(
+      'GET',
+      `${base}/documents/${docId}`,
+      stranger.cookie,
+    );
+    assert.equal(response.status, 404, `read ${i + 1}`);
+  }
+  const limited = await call(
+    'GET',
+    `${base}/documents/${docId}`,
+    stranger.cookie,
+  );
+  assert.equal(limited.status, 429);
+  assert.equal(limited.body.error.code, 'RATE_LIMITED');
+  // The owner, on the same address, still reads it: the count is per person.
+  const owner = await fetch(`${stack.api}${base}/documents/${docId}`, {
+    headers: { cookie: ada.cookie },
+  });
+  assert.equal(owner.status, 200);
 });
 
 test('one fresh code covers the reveal and every document open; each open is its own audit entry with the same reason', async () => {

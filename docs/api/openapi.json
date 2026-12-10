@@ -8816,6 +8816,7 @@
           }
         },
         "x-tipme-access": "recipient",
+        "x-tipme-rate-limit": "giving_document_read",
         "security": [
           {
             "session": []
