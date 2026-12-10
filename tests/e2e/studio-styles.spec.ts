@@ -285,12 +285,13 @@ test('classic takes an accent, dark or auto, and a cover type', async ({
   // No shadow in dark (§9.1): the valid no-op, a transparent zero shadow, never a visible one.
   for (const selector of [
     '.profile-composer .appreciation-card',
-    '.composer-submit',
     '.tm-amount-choice input:checked + span',
   ])
     expect(await styleOf(selector, 'box-shadow'), selector).toMatch(
       /^(rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, )?)+$/,
     );
+  // The Tip key is a flat button (9 Dec 2026): no shadow at all, in either mode.
+  expect(await styleOf('.composer-submit', 'box-shadow')).toBe('none');
   await expectAccessible(page);
   // An error in dark (the canvas draws none): readable, the field's edge too.
   await page.getByLabel(/^Other amount/).fill('1,000');
