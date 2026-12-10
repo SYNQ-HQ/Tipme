@@ -103,3 +103,13 @@ export function documentSize(bytes: number): string {
     ? `${Math.max(1, Math.round(bytes / 1024))} KB`
     : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+/** The element id a `#hash` names. A malformed escape (`#%E0%A4%A`) is read as typed, never thrown. */
+export function hashTarget(hash: string): string {
+  const raw = hash.replace(/^#/, '');
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}

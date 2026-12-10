@@ -9,6 +9,7 @@ import NotFound from '@/app/not-found';
 import { BusinessLogoTile } from '@/components/business/business-logo-tile';
 import { clearJoinLink, takeJoinCode } from '@/lib/business/join-link';
 import { usePrivateLogo } from '@/lib/business/logo';
+import { hashTarget } from '@/lib/giving/get-ready';
 import { chooseOrganisation } from '@/lib/giving/dashboard-period';
 import {
   acceptGivingInvitation,
@@ -225,7 +226,7 @@ export function GivingShell() {
   const detailId = detail?.id;
   useEffect(() => {
     if (!detailId) return;
-    const target = decodeURIComponent(window.location.hash.slice(1));
+    const target = hashTarget(window.location.hash);
     if (target)
       document.getElementById(target)?.scrollIntoView({ block: 'start' });
   }, [detailId]);

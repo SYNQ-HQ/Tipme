@@ -4,6 +4,7 @@ import {
   canSend,
   documentProblem,
   getReadySteps,
+  hashTarget,
   latestDocument,
   verificationWait,
 } from '../src/lib/giving/get-ready.ts';
@@ -187,4 +188,12 @@ test('every place that waits on verification uses WaitsLine', async () => {
     await readFile(new URL('giving-shell.tsx', dir), 'utf8'),
     /<GetReadyChecklist/,
   );
+});
+
+test('a hash names an element id, and a malformed one never throws', () => {
+  assert.equal(hashTarget('#verification'), 'verification');
+  assert.equal(hashTarget(''), '');
+  assert.equal(hashTarget('#a%20b'), 'a b');
+  assert.doesNotThrow(() => hashTarget('#%E0%A4%A'));
+  assert.equal(hashTarget('#%E0%A4%A'), '%E0%A4%A');
 });
