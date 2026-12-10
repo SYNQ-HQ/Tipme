@@ -1,6 +1,6 @@
 'use client';
 import type { StudioIssue } from '@tipme/contracts';
-import { previewExpiredHold } from './preview-expired.ts';
+import { PREVIEW_REQUIRED, previewRefused } from './preview-expired.ts';
 import { hintFromAnswer, writeSignedInHint } from './signed-in-hint.ts';
 
 /** Calls the API as the signed-in recipient: the session cookie travels, never readable here. */
@@ -148,9 +148,9 @@ async function sendWith<T>(
           };
         } | null);
   // Staging: the preview ticket ran out. The page goes to the password page; this is not a
-  // sign-out, so neither the hint nor the caller hears it.
-  const hold = previewExpiredHold(response.status, body);
-  if (hold) return hold;
+  // sign-out, so the hint is untouched and the caller hears "couldn't reach TipMe" (status 0).
+  if (previewRefused(response.status, body))
+    return { ok: false, status: 0, code: PREVIEW_REQUIRED };
   const signedIn = hintFromAnswer(path, response.status);
   if (signedIn !== undefined) writeSignedInHint(signedIn);
   if (response.status === 204)
@@ -225,8 +225,8 @@ export async function apiDownload(
     const body = (await response.json().catch(() => null)) as {
       error?: { code?: string };
     } | null;
-    const hold = previewExpiredHold(response.status, body);
-    if (hold) return hold;
+    if (previewRefused(response.status, body))
+      return { ok: false, status: 0, code: PREVIEW_REQUIRED };
     return {
       ok: false,
       status: response.status,
