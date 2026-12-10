@@ -196,7 +196,7 @@ test('giving gifts', async (t) => {
       const org = await setUp({ plan: 'pro' });
       // Made a little while ago, so the repeat start doesn't wait for the first one's checkout.
       const now = new Date(Date.now() - 10_000);
-      const input = gift(org, { amountMinor: '1200000' });
+      const input = gift(org, { amountMinor: '1199800' });
       const collection = fakeCollection();
       const failing = {
         ...collection,
@@ -212,11 +212,9 @@ test('giving gifts', async (t) => {
       const rows = await gifts();
       assert.equal(rows.length, 1);
       assert.equal(rows[0].fee_bps, 250);
-      assert.equal(rows[0].fee_minor, '30000');
-      assert.deepEqual(collection.calls[0].paymentMethods, [
-        'bank_transfer',
-        'card',
-      ]);
+      assert.equal(rows[0].fee_minor, '29995');
+      // Pro's fee (29,995) is under the card cost (29,996); a reprice at Free (35,994) would offer card.
+      assert.deepEqual(collection.calls[0].paymentMethods, ['bank_transfer']);
     },
   );
 
