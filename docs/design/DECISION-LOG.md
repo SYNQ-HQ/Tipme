@@ -718,3 +718,17 @@ A visual decision, not a regulatory approval. Built in `components/business-mark
 - **Motion:** the card and the "One code per location" tile bounce with Home's hop (12px, a 4px second hop, a rest),
   the tile on its own beat; the card is still while pointed at or focused, and both are still under reduced motion.
   The tile sits under the card's lower right corner, below its buttons, on every screen of the demo.
+
+## 2026-12-10 — Business sign-up: the preview, simplified
+
+As with For businesses' demo the same day ("we also need simplicity"), the business sign-up's right-hand preview loses
+its purple panel, waves and phone frame. A visual decision, not a regulatory approval. Built in
+`app/sign-up/business-stage.tsx` and `.css`; the form, its steps and every word are unchanged.
+
+- **What stays:** the "What your customers will see" label (now lilac on the page), the preview filling in as the form
+  does (logo or initial, name, location, the address chips, "Waiting for TipMe's check", the empty team), the
+  location's code (now under the card's lower right corner, clear of every line), and the three things that happen
+  after sending, now a plain numbered list whose first number turns purple on the last step.
+- **Motion:** the card and the code bounce with Home's hop, each on its own beat, and are still under reduced motion.
+  The empty name and location no longer fade in and out: at their faintest they fell to 3.78:1 against the card
+  (axe, with motion on). The empty team tiles, which hold no words, still breathe.

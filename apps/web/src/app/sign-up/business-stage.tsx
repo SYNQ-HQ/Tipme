@@ -56,8 +56,9 @@ const NEXT = [
 
 /**
  * Business sign-up (/sign-up?for=business), in the marketing design system (10 Dec 2026). On the
- * left, the steps in one card. On the right, a purple panel with the page customers will see,
- * building as the form is filled in, and what happens after it is sent. The preview only repeats
+ * left, the steps in one card. On the right, the page customers will see as one plain card
+ * (simplified 10 Dec 2026: no panel or phone frame), building as the form is filled in, with the
+ * location's code under its corner, and what happens after it is sent. The preview only repeats
  * what the form holds; nothing in it is saved or sent. The form's own words are unchanged.
  * Its styles (business-stage.css) come with sign-up's <MarketingSheet page="sign-up">, rendered
  * by the page on every visit, so they are there before the business path is picked.
@@ -111,96 +112,75 @@ export function BusinessStage({
           style={delay('.2s')}
           aria-label="A preview of your business’s page, as you fill it in"
         >
-          <svg
-            className="bsu-panel__waves"
-            viewBox="0 0 400 500"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M-20 380 C80 300 160 440 260 340 S380 260 440 300"
-              fill="none"
-              stroke="#9B66FF"
-              strokeWidth="40"
-              strokeLinecap="round"
-            />
-            <path
-              d="M-20 120 C60 60 140 160 240 90 S380 40 440 80"
-              fill="none"
-              stroke="#8A4DFC"
-              strokeWidth="28"
-              strokeLinecap="round"
-            />
-          </svg>
-
           <p className="bsu-panel__label">
             <span className="bsu-panel__dot" aria-hidden="true" />
             What your customers will see
           </p>
 
           {/* The location page as customers meet it: the business header always on top. */}
-          <div className="bsu-phone" aria-hidden="true">
-            <div className="bsu-phone__notch" />
-            <div className="bsu-phone__head">
-              <span
-                className="bsu-phone__logo"
-                data-filled={name || draft.logo ? 'true' : undefined}
-              >
-                {draft.logo ? (
-                  // An object URL from the file the person chose; never leaves the browser.
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={draft.logo} alt="" />
-                ) : name ? (
-                  [...name][0]?.toUpperCase()
-                ) : null}
-              </span>
-              <div className="bsu-phone__who">
-                <strong data-empty={name ? undefined : 'true'}>
-                  {name || 'Your business'}
-                </strong>
-                <span data-empty={location ? undefined : 'true'}>
-                  {location || 'Your first location'}
+          <div className="bsu-stage">
+            <div className="bsu-preview" aria-hidden="true">
+              <div className="bsu-preview__head">
+                <span
+                  className="bsu-preview__logo"
+                  data-filled={name || draft.logo ? 'true' : undefined}
+                >
+                  {draft.logo ? (
+                    // An object URL from the file the person chose; never leaves the browser.
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={draft.logo} alt="" />
+                  ) : name ? (
+                    [...name][0]?.toUpperCase()
+                  ) : null}
                 </span>
+                <div className="bsu-preview__who">
+                  <strong data-empty={name ? undefined : 'true'}>
+                    {name || 'Your business'}
+                  </strong>
+                  <span data-empty={location ? undefined : 'true'}>
+                    {location || 'Your first location'}
+                  </span>
+                </div>
               </div>
+              <p className="bsu-preview__check">
+                <span aria-hidden="true" />
+                Waiting for TipMe’s check
+              </p>
+              {/* The address as chips, so the form's own hint stays the one place it is written. */}
+              <div className="bsu-preview__address">
+                <span>{shownHost}</span>
+                <i>›</i>
+                <span>b</span>
+                <i>›</i>
+                <span data-filled={draft.slug ? 'true' : undefined}>
+                  {draft.slug || 'your-business'}
+                </span>
+                {draft.locationSlug && (
+                  <>
+                    <i>›</i>
+                    <span data-filled="true">{draft.locationSlug}</span>
+                  </>
+                )}
+              </div>
+              <p className="bsu-preview__ask">Who served you?</p>
+              <ul className="bsu-preview__people">
+                {[0, 1, 2].map((i) => (
+                  <li key={i} style={delay(`${i * 0.15}s`)}>
+                    <span />
+                    <i />
+                  </li>
+                ))}
+              </ul>
+              <p className="bsu-preview__team">
+                Your team appears here once they join.
+              </p>
             </div>
-            <p className="bsu-phone__check">
-              <span aria-hidden="true" />
-              Waiting for TipMe’s check
-            </p>
-            {/* The address as chips, so the form's own hint stays the one place it is written. */}
-            <div className="bsu-phone__address">
-              <span>{shownHost}</span>
-              <i>›</i>
-              <span>b</span>
-              <i>›</i>
-              <span data-filled={draft.slug ? 'true' : undefined}>
-                {draft.slug || 'your-business'}
-              </span>
-              {draft.locationSlug && (
-                <>
-                  <i>›</i>
-                  <span data-filled="true">{draft.locationSlug}</span>
-                </>
-              )}
-            </div>
-            <p className="bsu-phone__ask">Who served you?</p>
-            <ul className="bsu-phone__people">
-              {[0, 1, 2].map((i) => (
-                <li key={i} style={delay(`${i * 0.15}s`)}>
-                  <span />
-                  <i />
-                </li>
-              ))}
-            </ul>
-            <p className="bsu-phone__team">
-              Your team appears here once they join.
-            </p>
-          </div>
 
-          <div className="bsu-qr" aria-hidden="true">
-            <div className="bsu-qr__bounce">
-              <IndigoQr className="bsu-qr__code" sizes="88px" />
-              <span>{location || 'First location'}</span>
+            <div className="bsu-qr" aria-hidden="true">
+              <div className="bsu-qr__bounce">
+                <IndigoQr className="bsu-qr__code" sizes="88px" />
+                <span>{location || 'First location'}</span>
+              </div>
             </div>
           </div>
 
