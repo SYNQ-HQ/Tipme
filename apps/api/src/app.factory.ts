@@ -80,10 +80,8 @@ export async function createApp(
     },
   );
   app.use(requestContext(logger));
-  // Staging/preview: nothing but health, release and signed webhooks without the password.
   const preview =
     config.DEPLOYMENT_MODE === 'preview' ? config.PREVIEW_PASSWORD : undefined;
-  if (preview) app.use(previewGate(preview));
   // Only with known proxies: otherwise any client could choose its own rate-limit identity.
   if (config.TRUST_PROXY_HOPS > 0)
     app.set('trust proxy', config.TRUST_PROXY_HOPS);
@@ -134,6 +132,10 @@ export async function createApp(
       credentials: credentialed,
     });
   });
+  // Staging/preview: nothing but health, release and signed webhooks without the password. After
+  // CORS, so the web app can read its 401 and send the person to the password page when the ticket
+  // has run out (10 Dec 2026); CORS answers preflights itself, so they still need no ticket.
+  if (preview) app.use(previewGate(preview));
   // After CORS (a 204 the browser can read ends EventSource for good) and before any guard.
   app.use(
     liveGate({
