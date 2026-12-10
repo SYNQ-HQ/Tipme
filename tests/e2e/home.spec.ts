@@ -168,6 +168,43 @@ const dragCard = async (page: Page, card: string, dx: number, dy: number) => {
     await page.mouse.move(at.x, at.y);
     await page.mouse.down();
     pressed = true;
+    // TEMPORARY diagnostic (remove once the CI drag failure is understood).
+    if ((await drag.getAttribute('data-dragging')) !== 'true')
+      console.log(
+        'drag-diag',
+        JSON.stringify(
+          await page.evaluate(
+            ([x, y, sel]) => {
+              const chain: string[] = [];
+              for (
+                let n = document.elementFromPoint(x!, y!);
+                n && chain.length < 8;
+                n = n.parentElement
+              )
+                chain.push(`${n.tagName}.${[...n.classList].join('.')}`);
+              const stage = document.querySelector('.home-stage');
+              const card = document.querySelector(sel as string);
+              return {
+                at: [x, y],
+                chain,
+                scrollY: window.scrollY,
+                hydrated: stage
+                  ? Object.keys(stage).some((k) => k.startsWith('__react'))
+                  : 'no stage',
+                cardRect: card?.getBoundingClientRect().toJSON(),
+                cardStyle: card
+                  ? {
+                      pe: getComputedStyle(card).pointerEvents,
+                      transform: getComputedStyle(card).transform,
+                      opacity: getComputedStyle(card).opacity,
+                    }
+                  : null,
+              };
+            },
+            [at.x, at.y, `.home-drag--${card}`] as const,
+          ),
+        ),
+      );
     await expect(drag).toHaveAttribute('data-dragging', 'true', {
       timeout: 1000,
     });
