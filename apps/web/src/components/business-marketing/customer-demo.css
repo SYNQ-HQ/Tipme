@@ -1,0 +1,438 @@
+/*
+ * The customer demo (customer-demo.tsx) and the location's code beside it: /for-businesses' hero
+ * and business sign-up's right side (10 Dec 2026). Moved out of business.css so both pages load
+ * the same rules through their marketing sheets. Flat fills; only transform, translate and opacity
+ * move; reduced motion stops every loop and entrance.
+ */
+
+/* The hero's second part: the card and the location's code, with no panel behind them
+   (simplified 10 Dec 2026). The code tucks under the card's lower right corner, below the people. */
+.biz-visual {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  place-items: center;
+  padding: 1.5rem 0 7rem;
+}
+
+.biz-visual__float {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 23rem);
+  animation: biz-hop 3.9s infinite;
+}
+
+/* Still while it is being used, so nothing moves under a finger or the keyboard. */
+.biz-visual__float:hover,
+.biz-visual__float:focus-within {
+  animation-play-state: paused;
+}
+
+.biz-visual__code {
+  position: absolute;
+  right: calc(50% - 14rem);
+  bottom: 0;
+  z-index: 2;
+  transform: rotate(5deg);
+}
+
+.biz-visual__bounce {
+  display: grid;
+  justify-items: center;
+  width: 6.75rem;
+  gap: 6px;
+  padding: 10px 8px 8px;
+  border-radius: 18px;
+  background: var(--hp-navy);
+  text-align: center;
+  box-shadow: 0 18px 40px rgb(30 10 70 / 26%);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.25;
+  animation: biz-hop 3.9s -1.6s infinite;
+}
+
+.biz-visual__qr {
+  width: 72px;
+  height: 72px;
+  border-radius: 10px;
+}
+
+/* In one column the code sits just under the card's lower right edge. */
+@media (max-width: 40rem) {
+  .biz-visual__code {
+    right: -0.25rem;
+    bottom: 0;
+  }
+
+  .biz-visual__bounce {
+    width: 5.75rem;
+  }
+
+  .biz-visual__qr {
+    width: 56px;
+    height: 56px;
+  }
+}
+
+/* Home's bounce: a hop, a small second one, then a rest. `translate`, so the tilt stays. */
+@keyframes biz-hop {
+  0%,
+  100% {
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+  }
+  14% {
+    translate: 0 -12px;
+    animation-timing-function: cubic-bezier(0.32, 0, 0.67, 0);
+  }
+  28% {
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+  }
+  36% {
+    translate: 0 -4px;
+    animation-timing-function: cubic-bezier(0.32, 0, 0.67, 0);
+  }
+  44% {
+    translate: 0 0;
+  }
+}
+
+.cd-card {
+  display: flex;
+  min-height: 29rem;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem;
+  border: 1px solid var(--hp-border);
+  border-radius: 28px;
+  background: var(--hp-card);
+  box-shadow: 0 30px 70px rgb(30 10 70 / 16%);
+}
+
+.cd-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0.625rem;
+  border: 1px solid var(--hp-border);
+  border-radius: 16px;
+  background: #fff;
+}
+
+.cd-head p {
+  margin: 0;
+}
+
+.cd-logo {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--hp-yellow);
+  color: var(--hp-ink);
+  font: 400 1.25rem / 1 var(--font-editorial);
+}
+
+.cd-biz {
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.cd-where {
+  color: var(--hp-muted);
+  font-size: 0.8125rem;
+  font-weight: var(--weight-quiet);
+}
+
+.cd-verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--hp-lilac);
+  color: var(--hp-purple-deep);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.cd-screen {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.625rem;
+  animation: cd-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes cd-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+
+.cd-title {
+  margin: 0;
+  font: 400 1.5rem / 1.15 var(--font-editorial);
+}
+
+.cd-title:focus {
+  outline: none;
+}
+
+.cd-people {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cd-person {
+  display: flex;
+  width: 100%;
+  min-height: 56px;
+  align-items: center;
+  gap: 12px;
+  padding: 0.625rem 0.875rem 0.625rem 0.625rem;
+  border: 1px solid var(--hp-border);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--hp-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 260ms cubic-bezier(0.3, 1.4, 0.5, 1),
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cd-person:hover {
+    border-color: var(--hp-purple);
+    box-shadow: 0 8px 20px rgb(122 50 249 / 14%);
+    transform: translateX(3px);
+  }
+
+  .cd-person:hover .cd-person__go {
+    color: var(--hp-purple);
+  }
+}
+
+.cd-person:active {
+  transform: scale(0.98);
+  transition-duration: 90ms;
+}
+
+.cd-person__text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.cd-person__name {
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.cd-person__role {
+  color: var(--hp-muted);
+  font-size: 0.8125rem;
+  font-weight: var(--weight-quiet);
+}
+
+.cd-shift {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--hp-purple-deep);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cd-shift::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--hp-purple);
+  content: '';
+}
+
+.cd-person__go {
+  flex: none;
+  color: var(--hp-hint);
+  transition: color 180ms ease;
+}
+
+.cd-face {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 50%;
+  font: 400 1.25rem / 1 var(--font-editorial);
+}
+
+.cd-face--big {
+  width: 76px;
+  height: 76px;
+  font-size: 2.25rem;
+}
+
+.cd-face[data-tone='0'] {
+  background: var(--hp-lilac);
+  color: var(--hp-purple-deep);
+}
+
+.cd-face[data-tone='1'] {
+  background: var(--hp-yellow);
+  color: var(--hp-ink);
+}
+
+.cd-face[data-tone='2'] {
+  background: var(--hp-pink);
+  color: var(--hp-ink);
+}
+
+.cd-face[data-tone='3'] {
+  background: var(--hp-navy);
+  color: #fff;
+}
+
+.cd-face[data-tone='4'] {
+  background: var(--hp-ink);
+  color: #fff;
+}
+
+.cd-center {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  text-align: center;
+}
+
+.cd-quiet {
+  margin: 0;
+  color: var(--hp-muted);
+  font-size: 0.875rem;
+  font-weight: var(--weight-quiet);
+  line-height: 1.45;
+}
+
+.cd-wide,
+.cd-grow {
+  width: 100%;
+}
+
+.cd-row {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+}
+
+.cd-grow {
+  flex: 1;
+  width: auto;
+}
+
+.cd-sent,
+.cd-heart {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--hp-lilac);
+  color: var(--hp-purple);
+  animation: cd-pop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+.cd-heart {
+  width: 72px;
+  height: 72px;
+  background: var(--hp-purple);
+  color: #fff;
+}
+
+@keyframes cd-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+.cd-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.cd-tag {
+  min-height: 40px;
+  padding: 0 0.875rem;
+  border: 1px solid var(--hp-border);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--hp-ink);
+  font: 700 0.875rem / 1 var(--font-interface);
+  cursor: pointer;
+  transition:
+    transform 260ms cubic-bezier(0.3, 1.6, 0.5, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease;
+}
+
+.cd-tag[aria-pressed='true'] {
+  border-color: var(--hp-purple);
+  background: var(--hp-purple);
+  color: #fff;
+  transform: scale(1.06);
+}
+
+/* ---- Forced colours and reduced motion ------------------------------------------------------ */
+
+@media (forced-colors: active) {
+  .cd-card,
+  .cd-person,
+  .cd-tag {
+    border: 1px solid CanvasText;
+  }
+
+  .cd-tag[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .biz-visual__float,
+  .biz-visual__bounce,
+  .cd-screen,
+  .cd-sent,
+  .cd-heart {
+    animation: none;
+  }
+
+  .cd-person,
+  .cd-tag {
+    transition: none;
+  }
+
+  .cd-person:hover,
+  .cd-person:active,
+  .cd-tag[aria-pressed='true'] {
+    transform: none;
+  }
+}

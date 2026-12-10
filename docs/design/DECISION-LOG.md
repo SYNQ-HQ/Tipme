@@ -741,3 +741,15 @@ approval. `/sign-up?for=business` is now one centred column, 40rem wide: the kic
 lede, the steps in one card and the promises. The form, its steps and every word are unchanged. With it went the
 "What your customers will see" card, the location code tile, the three after-sending steps, and the form's `onDraft`
 hand-off (`business-steps.tsx`) that fed the preview; the logo tile keeps its own preview of the chosen file.
+
+## 2026-12-10 — Business sign-up: the customer demo on the right
+
+Later again the owner asked for a right-hand side to come back, because one centred column stood apart from sign-in and
+the other sign-up pages (words and form on the left, a picture on the right), "but this time something that works". A
+visual decision, not a regulatory approval. `/sign-up?for=business` is two columns from 64rem: the kicker, title, lede,
+the steps' card and the promises on the left; on the right, "What your customers see. Try it." over /for-businesses'
+own customer demo (the made-up Ada's Kitchen, Lekki: pick a person, tip, add a kind word) with the location's code
+tucked under it, both bouncing. It is full of real example content and every press works; nothing in it follows the
+form, so there are no empty slots. Below 64rem it sits under the promises. The demo and its code are now one component
+(`components/business-marketing/business-visual.tsx`) and one stylesheet (`customer-demo.css`, moved out of
+`business.css`), loaded by both pages' marketing sheets; /for-businesses looks the same.

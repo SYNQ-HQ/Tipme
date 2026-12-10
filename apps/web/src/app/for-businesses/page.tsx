@@ -1,15 +1,17 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { BUSINESS_NOTE_TAGS } from '@tipme/contracts';
 import {
   SHARE_CAP_BPS,
   SHARE_NOTICE_DAYS,
   SHARE_OPTIONS_BPS,
 } from '@tipme/domain';
-import { CustomerDemo } from '@/components/business-marketing/customer-demo';
+import {
+  BusinessVisual,
+  SAMPLE_BUSINESS,
+  SAMPLE_TAGS,
+} from '@/components/business-marketing/business-visual';
 import { OnTodayDemo } from '@/components/business-marketing/on-today-demo';
 import { ShareDemo } from '@/components/business-marketing/share-demo';
 import { V2Tabs } from '@/components/marketing/v2-tabs';
-import { IndigoQr } from '@/components/marketing/indigo-qr';
 import { Arrow, Tick } from '@/components/marketing/v2-icons';
 import { ReleaseFlagsSlot } from '@/components/release-flags-slot';
 import { marketingMetadata } from '@/lib/metadata';
@@ -30,38 +32,16 @@ export const metadata = marketingMetadata(
  * Team tips and table cards are not built, so they are not mentioned.
  */
 
-// PLACEHOLDER (sample business, owner to approve): made up, used only inside the demos.
-const SAMPLE_BUSINESS = 'Ada’s Kitchen';
-const SAMPLE_LOCATION = 'Lekki';
 const SAMPLE_PERSON = 'Chioma';
 
 const delay = (d: string) => ({ '--d': d }) as CSSProperties;
-const TAGS = BUSINESS_NOTE_TAGS.map((tag) => tag.label);
+const TAGS = SAMPLE_TAGS;
 const SHARES = SHARE_OPTIONS_BPS.map((bps) => bps / 100);
 const SHARE_CAP = SHARE_CAP_BPS / 100;
 
-/**
- * The hero's second part: one card to press through, with the location's code tucked under its
- * corner (simplified 10 Dec 2026: no panel or phone frame). Both bounce, as Home's cards do.
- */
+/** The hero's second part: the customer demo and the location's code (business-visual.tsx). */
 function Visual() {
-  return (
-    <div className="biz-visual v2-up" style={delay('.2s')}>
-      <div className="biz-visual__float">
-        <CustomerDemo
-          business={SAMPLE_BUSINESS}
-          location={SAMPLE_LOCATION}
-          tags={TAGS}
-        />
-      </div>
-      <div className="biz-visual__code" aria-hidden="true">
-        <div className="biz-visual__bounce">
-          <IndigoQr className="biz-visual__qr" sizes="96px" />
-          <span>One code per location</span>
-        </div>
-      </div>
-    </div>
-  );
+  return <BusinessVisual delay=".2s" />;
 }
 
 /** While TipMe for businesses is off: interest only, no pricing and no date (PageBusinesses). */

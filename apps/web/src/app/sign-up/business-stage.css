@@ -1,7 +1,8 @@
 /*
  * Business sign-up (/sign-up?for=business), in the marketing design system (marketing-v2.css,
- * 10 Dec 2026). One column: the words, the steps in one card and the promises (the preview
- * beside it was removed the same day).
+ * 10 Dec 2026). The words, the steps in one card and the promises on the left; on the right,
+ * what customers see (business-visual.tsx, styled by customer-demo.css). One column on a phone,
+ * the demo under the promises.
  * Flat fills; only transform and opacity move; reduced motion stops every loop and entrance.
  * The form's fields and buttons keep their components; they are only dressed here.
  */
@@ -10,14 +11,49 @@
   padding-block: 2rem 5rem;
 }
 
-.v2-container.bsu-grid {
-  max-width: 40rem;
+.bsu-grid {
+  display: grid;
+  gap: 3rem;
+  align-items: start;
 }
 
 @media (min-width: 64rem) {
   .bsu-page {
     padding-block: 3rem 6rem;
   }
+
+  .bsu-grid {
+    grid-template-columns: minmax(0, 36rem) minmax(0, 1fr);
+    gap: clamp(2.5rem, 5vw, 5rem);
+  }
+
+  /* The demo stays in view while the steps scroll. */
+  .bsu-aside {
+    position: sticky;
+    top: 6rem;
+    padding-top: 2rem;
+  }
+}
+
+/* ---- Right: what customers see -------------------------------------------------------------- */
+
+.bsu-aside {
+  display: grid;
+  min-width: 0;
+  justify-items: center;
+}
+
+.bsu-aside__title {
+  margin: 0;
+  color: var(--hp-muted);
+  font-size: 0.9375rem;
+  font-weight: var(--weight-quiet);
+  text-align: center;
+}
+
+.bsu-aside__title span {
+  color: var(--hp-purple);
+  font-weight: 700;
 }
 
 /* ---- Left: the words and the card ---------------------------------------------------------- */

@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { BusinessVisual } from '@/components/business-marketing/business-visual';
 import { Tick } from '@/components/marketing/v2-icons';
 
 /** Where the person is in business sign-up. */
@@ -30,8 +31,9 @@ export function BusinessStepHeading({ step }: { step: BusinessStageStep }) {
 
 /**
  * Business sign-up (/sign-up?for=business), in the marketing design system (10 Dec 2026): the
- * words, the steps in one card and the promises, in one column. The preview of the customers'
- * page that stood beside it was removed the same day (owner: "just remove that right container").
+ * words, the steps in one card and the promises on the left, as on the other sign-up and sign-in
+ * pages. On the right, what customers will see: /for-businesses' demo, a real card to press
+ * through with a made-up business (it replaced a preview of empty placeholders the same day).
  * The form's own words are unchanged.
  * Its styles (business-stage.css) come with sign-up's <MarketingSheet page="sign-up">, rendered
  * by the page on every visit, so they are there before the business path is picked.
@@ -67,6 +69,16 @@ export function BusinessStage({
             ))}
           </ul>
         </div>
+        <aside className="bsu-aside" aria-labelledby="bsu-aside-title">
+          <p
+            className="bsu-aside__title v2-up"
+            id="bsu-aside-title"
+            style={delay('.2s')}
+          >
+            What your customers see. <span>Try it.</span>
+          </p>
+          <BusinessVisual delay=".28s" />
+        </aside>
       </div>
     </main>
   );
