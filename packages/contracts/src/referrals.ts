@@ -277,11 +277,3 @@ export const opsReassignReferralSchema = z
 export type OpsReassignReferralRequest = z.infer<
   typeof opsReassignReferralSchema
 >;
-
-// The notices' words live in copy.ts (no zod), so a client page can import them on their own.
-export {
-  REFERRAL_NOTICE_COPY,
-  REFERRAL_NOTIFICATION_KINDS,
-  referralWho,
-} from './copy.js';
-export type { ReferralNotificationKind } from './copy.js';
