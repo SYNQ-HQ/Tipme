@@ -151,20 +151,35 @@ test('the hero tip demo is a picture: Zainab’s amounts, a pretend Tip, no requ
 });
 
 /**
- * Drags a hero card by its cover (never a button) and returns the mouse. The cards are tilted, so
- * the corner of a card's bounding box is off the card (a press 12px in from it landed on the purple
- * panel, and nothing was dragged): the press goes 30px in from the left of the cover's box, at its
- * middle, which is on the cover and clear of the cards in front. A press before the page has
- * hydrated starts nothing, so it is pressed again until the card says it is held.
+ * Drags a hero card by its cover (never a button) and returns the mouse. The cards are tilted and
+ * overlap, and on a phone the cluster is scaled down and the new-tip card changes size as its text
+ * changes, so no fixed spot is sure to be on the card: the press goes to the first point of a grid
+ * over the cover's box that the page itself says is this card, and not one of its buttons. A press
+ * before the page has hydrated starts nothing, so it is pressed again until the card says it is held.
  */
 const dragCard = async (page: Page, card: string, dx: number, dy: number) => {
   const drag = page.locator(`.home-drag--${card}`);
   let at = { x: 0, y: 0 };
   let pressed = false;
+  // The mouse never scrolls the page itself, and a point off screen is never the card.
+  await drag.scrollIntoViewIfNeeded();
   await expect(async () => {
     if (pressed) await page.mouse.up();
-    const cover = (await drag.locator('.home-card__cover').boundingBox())!;
-    at = { x: cover.x + 30, y: cover.y + cover.height / 2 };
+    const point = await drag.evaluate((node) => {
+      const cover = node.querySelector('.home-card__cover')!;
+      const box = cover.getBoundingClientRect();
+      for (const fy of [0.5, 0.35, 0.65, 0.2, 0.8])
+        for (const fx of [0.2, 0.35, 0.5, 0.65, 0.8]) {
+          const x = box.left + box.width * fx;
+          const y = box.top + box.height * fy;
+          const hit = document.elementFromPoint(x, y);
+          if (hit?.closest('[data-card]') === node && !hit.closest('button'))
+            return { x, y };
+        }
+      return null;
+    });
+    expect(point, `a point on ${card}'s cover that is the card`).not.toBeNull();
+    at = point!;
     await page.mouse.move(at.x, at.y);
     await page.mouse.down();
     pressed = true;
