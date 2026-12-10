@@ -106,6 +106,12 @@ async function pickDocument(
   await (await chooser).setFiles(file);
 }
 
+/** A 1x1 PNG. */
+const PIXEL = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
 const unique = () => Math.random().toString(36).slice(2, 8);
 
 for (const viewport of [PHONE, DESKTOP]) {
@@ -476,29 +482,90 @@ for (const viewport of [PHONE, DESKTOP]) {
         verification.getByText('Choose a PDF, PNG or JPEG file.'),
       ).toBeVisible();
       await expect(send).toBeDisabled();
+      // So is a file that says it is a PDF and is not: no preview is made of it.
+      await pickDocument(page, verification, 'Registration certificate (CAC)', {
+        name: 'fake.pdf',
+        mimeType: 'application/pdf',
+        buffer: Buffer.from('<html>not a pdf</html>'),
+      });
+      await expect(
+        verification.getByText('Choose a PDF, PNG or JPEG file.'),
+      ).toBeVisible();
+      await expect(verification.locator('img, iframe')).toHaveCount(0);
 
-      // A real file of each required kind, one at a time (the form is busy while one is added).
-      for (const label of [
-        'Registration certificate (CAC)',
+      // A picture shows as soon as it is picked, while its upload is held.
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route(
+        '**/verification/documents?kind=proof_of_authority',
+        async (route) => {
+          await held;
+          await route.continue();
+        },
+      );
+      await pickDocument(
+        page,
+        verification,
         'Proof of authority to receive funds',
-      ]) {
-        await pickDocument(page, verification, label, {
-          name: 'document.pdf',
-          mimeType: 'application/pdf',
-          buffer: Buffer.from('%PDF-1.4\n%%EOF\n'),
-        });
-        await expect(
-          verification.getByText(
-            new RegExp(`^${label.replace(/[()]/g, '\\$&')}: `),
-          ),
-        ).toBeVisible();
-      }
+        {
+          name: 'proof.png',
+          mimeType: 'image/png',
+          buffer: PIXEL,
+        },
+      );
+      await expect(
+        verification.getByRole('img', {
+          name: 'Proof of authority to receive funds, preview',
+        }),
+      ).toBeVisible();
+      await expect(verification.getByText('proof.png · 1 KB')).toBeVisible();
+      release();
+      await expect(
+        verification.getByRole('button', {
+          name: 'Replace file Proof of authority to receive funds',
+        }),
+      ).toBeVisible();
+      await page.unroute('**/verification/documents?kind=proof_of_authority');
+
+      await pickDocument(page, verification, 'Registration certificate (CAC)', {
+        name: 'document.pdf',
+        mimeType: 'application/pdf',
+        buffer: Buffer.from('%PDF-1.4\n%%EOF\n'),
+      });
+      await expect(
+        verification.getByRole('button', {
+          name: 'Replace file Registration certificate (CAC)',
+        }),
+      ).toBeVisible();
+
+      // After a reload the saved picture is fetched again from the owner's route, with no file name.
+      await page.reload();
+      const proof = verification.getByRole('img', {
+        name: 'Proof of authority to receive funds, preview',
+      });
+      await expect(proof).toBeVisible();
+      await expect(
+        verification.getByText(
+          /^Proof of authority to receive funds · 1 KB · added /,
+        ),
+      ).toBeVisible();
       await expect(send).toBeEnabled();
       // Send saves what is typed first: no "Save details" needed.
       await send.click();
 
       await expect(verification).toContainText('TipMe is checking');
       await expect(verification.getByRole('textbox')).toHaveCount(0);
+      // What was sent shows as previews, and cannot be replaced now.
+      await expect(
+        verification.getByRole('img', {
+          name: 'Proof of authority to receive funds, preview',
+        }),
+      ).toBeVisible();
+      await expect(
+        verification.getByRole('button', { name: /^Replace file/ }),
+      ).toHaveCount(0);
       // The form is gone: focus lands on where the organisation now stands, so it is heard.
       await expect(
         verification.getByTestId('giving-verification'),
@@ -525,6 +592,56 @@ for (const viewport of [PHONE, DESKTOP]) {
           registered_name: 'Grace Assembly Incorporated Trustees',
         },
       ]);
+    });
+
+    test('an upload that fails takes its preview away and says why', async ({
+      page,
+    }, testInfo) => {
+      const who = await signUpRecipient(page, testInfo, { live: false });
+      const { userId } = await accountOf(who.email);
+      const { organisationId } = await seedOrganisation({
+        owner: userId,
+        status: 'pending',
+      });
+      await page.goto(`/dashboard/giving?org=${organisationId}`);
+      const verification = section(page, 'Verification');
+      const kind = 'Registration certificate (CAC)';
+      await pickDocument(page, verification, kind, {
+        name: 'first.png',
+        mimeType: 'image/png',
+        buffer: PIXEL,
+      });
+      const first = verification.getByText('first.png · 1 KB');
+      await expect(first).toBeVisible();
+
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route(
+        '**/verification/documents?kind=registration_certificate',
+        async (route) => {
+          await held;
+          await route.fulfill({
+            status: 409,
+            contentType: 'application/json',
+            body: '{"error":{"code":"GIVING_DOCUMENT_LIMIT"}}',
+          });
+        },
+      );
+      await pickDocument(page, verification, kind, {
+        name: 'second.png',
+        mimeType: 'image/png',
+        buffer: PIXEL,
+      });
+      await expect(verification.getByText('second.png · 1 KB')).toBeVisible();
+      release();
+      await expect(verification.getByText('second.png · 1 KB')).toHaveCount(0);
+      // The upload's refusal is told in the form's own line; the earlier document is back.
+      await expect(
+        verification.getByText('That didn’t save. Try again in a moment.'),
+      ).toBeVisible();
+      await expect(first).toBeVisible();
     });
 
     test('more needed: TipMe’s note comes first and the form opens again', async ({

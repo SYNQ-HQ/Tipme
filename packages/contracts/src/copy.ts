@@ -601,8 +601,6 @@ export const GIVING_COPY = {
       caption: (name: string, size: string) => `${name} · ${size}`,
       captionSaved: (kind: string, size: string, date: string) =>
         `${kind} · ${size} · added ${date}`,
-      uploaded: (kindWords: string, size: string, date: string) =>
-        `${kindWords}: ${size}, added ${date}`,
       uploading: 'Adding…',
       save: 'Save details',
       send: 'Send to TipMe',

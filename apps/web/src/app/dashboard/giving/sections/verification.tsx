@@ -5,9 +5,11 @@ import type { GivingVerificationView } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { Skeleton, Slip } from '@tipme/ui';
 import { LoadFailed } from '@/components/dashboard/load-failed';
+import { DocumentPreview } from '@/components/giving/document-preview';
 import { dateOf } from '@/lib/lagos-time';
 import { loadGivingVerification } from '@/lib/giving/setup-api';
 import { documentSize, latestDocument } from '@/lib/giving/get-ready';
+import { useDocumentBlobs } from '@/lib/giving/use-document-blobs';
 import type { SectionProps } from '../giving-shell';
 import { VerificationForm } from './verification-form';
 
@@ -73,6 +75,49 @@ export function VerificationSection(props: SectionProps) {
   );
 }
 
+/** What was sent, one preview per kind: a re-send replaces what staff look at. No Replace here. */
+function SentDocuments({
+  organisationId,
+  documents,
+  kinds,
+}: {
+  organisationId: string;
+  documents: GivingVerificationView['documents'];
+  kinds: GivingVerificationView['requiredDocuments'];
+}) {
+  const blobs = useDocumentBlobs(organisationId, documents);
+  const sent = kinds.flatMap((kind) => {
+    const document = latestDocument({ documents }, kind);
+    return document ? [{ kind, document }] : [];
+  });
+  return (
+    <div className="giving-verification__documents">
+      <h3 className="sr-only">{COPY.documentsLegend}</h3>
+      <div className="doc-previews">
+        {sent.map(({ kind, document: d }) => (
+          <DocumentPreview
+            key={d.id}
+            kindWords={COPY.documentKinds[kind]}
+            contentType={d.contentType}
+            blob={blobs.blobOf(d.id)}
+            state={blobs.stateOf(d.id)}
+            caption={
+              blobs.nameOf(d.id)
+                ? COPY.caption(blobs.nameOf(d.id)!, documentSize(d.sizeBytes))
+                : COPY.captionSaved(
+                    COPY.documentKinds[kind],
+                    documentSize(d.sizeBytes),
+                    dateOf(d.uploadedAt),
+                  )
+            }
+            onRetry={() => blobs.retry(d.id)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function OwnerVerification({ organisation, onChange }: SectionProps) {
   const [view, setView] = useState<GivingVerificationView | null | undefined>(
     undefined,
@@ -113,11 +158,6 @@ function OwnerVerification({ organisation, onChange }: SectionProps) {
       [COPY.contactPerson, view.contactPerson],
       [COPY.authorityNote, view.authorityNote],
     ];
-    // One line per kind: a re-send replaces what staff look at.
-    const sent = view.requiredDocuments.flatMap((kind) => {
-      const document = latestDocument(view, kind);
-      return document ? [{ kind, document }] : [];
-    });
     return (
       <div className="giving-verification">
         {view.state === 'approved' ? (
@@ -145,17 +185,11 @@ function OwnerVerification({ organisation, onChange }: SectionProps) {
               </div>
             ))}
         </dl>
-        <ul className="giving-verification__documents">
-          {sent.map(({ kind, document: d }) => (
-            <li key={kind}>
-              {COPY.uploaded(
-                COPY.documentKinds[kind],
-                documentSize(d.sizeBytes),
-                dateOf(d.uploadedAt),
-              )}
-            </li>
-          ))}
-        </ul>
+        <SentDocuments
+          organisationId={organisation.id}
+          documents={view.documents}
+          kinds={view.requiredDocuments}
+        />
       </div>
     );
   }

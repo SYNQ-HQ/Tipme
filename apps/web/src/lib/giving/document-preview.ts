@@ -71,6 +71,16 @@ export function documentsToShow(
   return shown;
 }
 
+/** The next document to fetch a preview for: the first shown one (display order) not yet known. */
+export function nextToLoad(
+  documents: GivingVerificationDocument[],
+  known: ReadonlySet<string>,
+): string | null {
+  for (const { document } of documentsToShow(documents))
+    if (!known.has(document.id)) return document.id;
+  return null;
+}
+
 /**
  * Staff's Reveal details: the contact first, then each document one after another (never in
  * parallel, so only one code prompt can show). A refused reveal opens nothing. A failed open is

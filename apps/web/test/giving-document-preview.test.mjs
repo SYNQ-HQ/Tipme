@@ -4,6 +4,7 @@ import {
   checkPickedDocument,
   documentsToShow,
   framedPdfSrc,
+  nextToLoad,
   previewBlob,
   previewShape,
   revealDetails,
@@ -102,6 +103,18 @@ test('documentsToShow: the latest of each kind present, in kind order', () => {
       ['other', 'o1'],
     ],
   );
+});
+
+test('nextToLoad gives the next document without a preview, in display order', () => {
+  const documents = [
+    doc('o1', 'other', '2026-12-01T00:00:00Z'),
+    doc('p1', 'proof_of_authority', '2026-12-02T00:00:00Z'),
+    doc('c1', 'registration_certificate', '2026-12-03T00:00:00Z'),
+  ];
+  assert.equal(nextToLoad(documents, new Set(['c1'])), 'p1');
+  assert.equal(nextToLoad(documents, new Set()), 'c1');
+  assert.equal(nextToLoad(documents, new Set(['c1', 'p1', 'o1'])), null);
+  assert.equal(nextToLoad([], new Set()), null);
 });
 
 const contact = {
