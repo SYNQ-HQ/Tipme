@@ -150,14 +150,29 @@ test('the hero tip demo is a picture: Zainab’s amounts, a pretend Tip, no requ
   await expect(tip).toHaveText(/Tip\s*₦1,000,000/, { timeout: 5000 });
 });
 
-/** Drags a hero card by its edge (never a button) and returns its offset. */
+/**
+ * Drags a hero card by its cover (never a button) and returns the mouse. The cards are tilted, so
+ * the corner of a card's bounding box is off the card (a press 12px in from it landed on the purple
+ * panel, and nothing was dragged): the press goes 30px in from the left of the cover's box, at its
+ * middle, which is on the cover and clear of the cards in front. A press before the page has
+ * hydrated starts nothing, so it is pressed again until the card says it is held.
+ */
 const dragCard = async (page: Page, card: string, dx: number, dy: number) => {
-  const box = (await page
-    .locator(`.home-drag--${card} .home-card`)
-    .boundingBox())!;
-  await page.mouse.move(box.x + 12, box.y + 12);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 12 + dx, box.y + 12 + dy, { steps: 6 });
+  const drag = page.locator(`.home-drag--${card}`);
+  let at = { x: 0, y: 0 };
+  let pressed = false;
+  await expect(async () => {
+    if (pressed) await page.mouse.up();
+    const cover = (await drag.locator('.home-card__cover').boundingBox())!;
+    at = { x: cover.x + 30, y: cover.y + cover.height / 2 };
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    pressed = true;
+    await expect(drag).toHaveAttribute('data-dragging', 'true', {
+      timeout: 1000,
+    });
+  }).toPass({ timeout: 15_000 });
+  await page.mouse.move(at.x + dx, at.y + dy, { steps: 6 });
   return page.mouse;
 };
 const offsetOf = (page: Page, card: string) =>
@@ -323,9 +338,44 @@ test('the built-for rows: each role once for a screen reader, tags that pause on
     });
   expect(await state(0)).toBe('home-marq normal running');
   expect(await state(1)).toBe('home-marq reverse running');
-  await page.locator('.home-chip').first().hover();
-  expect(await state(0)).toContain('paused');
+  // The tags never stand still, so locator.hover() (which waits for a stable element) can't reach
+  // one. The rows come into view with the mouse elsewhere (off screen they pause on their own), and
+  // the mouse goes to where a tag is now, as a person's would.
+  await page.mouse.move(1, 1);
+  await page.locator('.home-rows').scrollIntoViewIfNeeded();
+  await expect.poll(() => state(0)).toBe('home-marq normal running');
+  const tag = await page
+    .locator('.home-row')
+    .first()
+    .evaluate((row) => {
+      const width = document.documentElement.clientWidth;
+      for (const chip of row.querySelectorAll('.home-chip')) {
+        const box = chip.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        if (x > 150 && x < width - 150)
+          return { x, y: box.top + box.height / 2 };
+      }
+      return null;
+    });
+  expect(tag, 'a tag well inside the screen').not.toBeNull();
+  await page.mouse.move(tag!.x, tag!.y);
+  await expect.poll(() => state(0)).toContain('paused');
   expect(await state(1)).toContain('paused');
+  // Really still: the tag under the mouse is where it was a moment later.
+  const left = () =>
+    page
+      .locator('.home-row')
+      .first()
+      .evaluate(
+        (row) => row.querySelector('.home-marq')!.getBoundingClientRect().left,
+      );
+  const before = await left();
+  await page.waitForTimeout(500);
+  expect(await left()).toBe(before);
+  // And the mouse leaving lets them run again.
+  await page.mouse.move(1, 1);
+  await expect.poll(() => state(0)).toBe('home-marq normal running');
+  expect(await state(1)).toBe('home-marq reverse running');
 });
 
 test('with reduced motion nothing on home runs, and the roles are laid out to read', async ({
