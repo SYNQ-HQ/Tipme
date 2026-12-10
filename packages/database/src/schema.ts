@@ -992,6 +992,10 @@ export const notifications = pgTable(
       () => businessInvitations.id,
     ),
     businessId: uuid('business_id').references(() => businesses.id),
+    // TipMe Giving: the organisation a giving_verified or giving_more_needed notice is about.
+    givingOrganisationId: uuid('giving_organisation_id').references(
+      () => givingOrganisations.id,
+    ),
     title: text('title').notNull(),
     body: text('body').notNull(),
     readAt: timestamp('read_at', { withTimezone: true }),
@@ -1004,7 +1008,8 @@ export const notifications = pgTable(
       // a dispute holding part of the balance.
       // Bank-name check (spec 2026-12-09): the bank name is with staff, or staff decided it.
       // Fee waivers (spec 2026-11-23, W13): TipMe started or stopped paying an account's fees.
-      sql`kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', ${sql.raw(BUSINESS_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))})`,
+      // Giving get-ready (spec 2026-12-10): TipMe verified the organisation, or needs more.
+      sql`kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', 'giving_verified', 'giving_more_needed', ${sql.raw(BUSINESS_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))})`,
     ),
     // One notification per invitation, however often B3's write is retried.
     uniqueIndex('notifications_invitation_once')

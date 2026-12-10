@@ -230,6 +230,16 @@ export const GIVING_COPY = {
   notTakingGifts: (organisation: string) =>
     `${organisation} isn’t taking gifts yet.`,
   partner: 'our payment partner',
+  // Get ready (spec 2026-12-10): the owner's in-app notices when TipMe verifies, or needs more.
+  notices: {
+    verifiedTitle: (organisation: string) => `${organisation} is verified`,
+    verifiedBody:
+      'Your giving page takes gifts now. Your link and QR codes are ready.',
+    moreTitle: (organisation: string) => `TipMe needs more for ${organisation}`,
+    moreBody: (note: string) => `TipMe’s note: ${note}`,
+    verifiedLink: 'Open Giving',
+    moreLink: 'See what’s needed',
+  },
   // Task 9: the giver's pages (spec §6.1), from the branch picker to the summary. Amounts arrive
   // formatted (₦5,000). No phone field anywhere: receipts are email only (§9a, D-11).
   page: {

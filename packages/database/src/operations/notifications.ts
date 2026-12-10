@@ -119,6 +119,7 @@ export function listNotifications(
       momentId: row.momentId,
       reportId: row.reportId,
       invitationId: row.invitationId,
+      givingOrganisationId: row.givingOrganisationId,
       title: row.title,
       body: row.body,
       read: row.readAt !== null,

@@ -1044,6 +1044,13 @@
       "when": 1796819909807,
       "tag": "0148_bank_name_check",
       "breakpoints": true
+    },
+    {
+      "idx": 149,
+      "version": "7",
+      "when": 1796901859109,
+      "tag": "0149_giving_verification_notices",
+      "breakpoints": true
     }
   ]
 }

@@ -42,4 +42,9 @@ test('the strings the spec fixes are exact', () => {
     'Grace Assembly isn’t taking gifts yet.',
   );
   assert.equal(GIVING_COPY.partner, 'our payment partner');
+  assert.equal(
+    GIVING_COPY.notices.verifiedTitle(ORG),
+    'Grace Assembly is verified',
+  );
+  assert.equal(GIVING_COPY.notices.moreBody('x'), 'TipMe’s note: x');
 });
