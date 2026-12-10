@@ -166,3 +166,4 @@ export * from './operations/referrals.js';
 export * from './operations/referral-stages.js';
 export * from './operations/referral-admin.js';
 export * from './operations/referral-notices.js';
+export * from './operations/referral-summary.js';
