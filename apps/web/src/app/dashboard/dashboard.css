@@ -8645,25 +8645,6 @@ body:has(
   margin: 0 0 var(--space-1);
 }
 
-.sign-up-fork__choice {
-  display: flex;
-  gap: var(--space-3);
-  align-items: flex-start;
-  padding: var(--space-4);
-  border-radius: var(--radius-card);
-  background: var(--surface-raised);
-  border: 1px solid var(--border-control);
-  cursor: pointer;
-}
-
-.sign-up-fork__words {
-  display: grid;
-  gap: var(--space-1);
-  color: var(--text-secondary);
-  font-weight: var(--weight-quiet);
-  font-size: var(--text-sm);
-}
-
 .business-steps__group {
   display: grid;
   gap: var(--space-2);

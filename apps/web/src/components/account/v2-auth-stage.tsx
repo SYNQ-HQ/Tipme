@@ -22,7 +22,7 @@ export function V2AuthStage({
   kicker: string;
   /** The title; wrap the accent phrase in <em>. */
   title: ReactNode;
-  lede: string;
+  lede: ReactNode;
   promises: readonly string[];
   aside?: ReactNode;
   children: ReactNode;

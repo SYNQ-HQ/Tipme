@@ -253,3 +253,383 @@
 .v2a-card > .auth-form:first-child {
   margin-top: 0;
 }
+
+/* ---- Sign-up's question: two choice cards (fork.tsx, 10 Dec 2026) --------------------------- */
+
+.v2a-card .sign-up-fork__choices {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.v2a-card .sign-up-fork__choices h2 {
+  margin-bottom: 0.25rem;
+}
+
+.fork-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+  padding: 1.125rem 1.25rem;
+  border: 1.5px solid var(--hp-border);
+  border-radius: 20px;
+  background: #fff;
+  cursor: pointer;
+  transition:
+    border-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 260ms cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .fork-card:hover {
+    border-color: #cfcac0;
+    box-shadow: 0 10px 24px rgb(30 10 70 / 8%);
+    transform: translateY(-2px);
+  }
+}
+
+.fork-card:has(input:checked) {
+  border-color: var(--hp-purple);
+  background: #faf7ff;
+  box-shadow: 0 12px 28px rgb(122 50 249 / 14%);
+}
+
+/* The radio stays a real radio for the keyboard and assistive technology: an invisible layer over
+   the whole card, so a press anywhere on the card is a press on it, and the card shows its state. */
+.fork-card__input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: inherit;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.fork-card:has(input:focus-visible) {
+  border-color: var(--hp-purple);
+  box-shadow: 0 0 0 4px rgb(122 50 249 / 18%);
+}
+
+.fork-card__icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--hp-lilac);
+  color: var(--hp-purple);
+  transition:
+    background-color 180ms ease,
+    color 180ms ease;
+}
+
+.fork-card[data-value='business'] .fork-card__icon {
+  background: #fff4d8;
+  color: #75500b;
+}
+
+.fork-card:has(input:checked) .fork-card__icon {
+  background: var(--hp-purple);
+  color: #fff;
+}
+
+.fork-card__words {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  padding-right: 1.5rem;
+}
+
+.fork-card__words strong {
+  font: 400 1.375rem / 1.15 var(--font-editorial);
+}
+
+.fork-card__words > span:not(.fork-card__perks) {
+  color: var(--hp-muted);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.fork-card__perks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.fork-card__perks span {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--hp-bg);
+  color: var(--hp-body);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  transition:
+    background-color 180ms ease,
+    color 180ms ease;
+}
+
+.fork-card:has(input:checked) .fork-card__perks span {
+  background: var(--hp-lilac);
+  color: var(--hp-purple-deep);
+}
+
+.fork-card__check {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 1.5px solid #cfcac0;
+  border-radius: 50%;
+  color: transparent;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    transform 300ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.fork-card:has(input:checked) .fork-card__check {
+  border-color: var(--hp-purple);
+  background: var(--hp-purple);
+  color: #fff;
+  transform: scale(1.08);
+}
+
+/* ---- Sign-up's picture of the two paths (path-preview.tsx) --------------------------------- */
+
+.path-preview {
+  position: relative;
+  display: grid;
+  width: min(100%, 30rem);
+  height: 19rem;
+  margin-top: 1rem;
+  padding: 1.5rem;
+  overflow: hidden;
+  border-radius: 32px;
+  background: var(--hp-purple);
+}
+
+.path-card {
+  position: absolute;
+  width: 13rem;
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--hp-card);
+  box-shadow: 0 24px 50px rgb(30 10 70 / 30%);
+  transition:
+    transform 0.55s cubic-bezier(0.3, 1.25, 0.5, 1),
+    opacity 0.35s ease;
+}
+
+.path-card--tipped {
+  top: 1.5rem;
+  left: 1.5rem;
+  z-index: 2;
+  transform: rotate(-5deg);
+}
+
+.path-card--business {
+  top: 2.5rem;
+  right: 1.5rem;
+  z-index: 1;
+  padding: 0.875rem;
+  transform: rotate(5deg);
+}
+
+/* Picking one brings it forward and sends the other back. */
+.path-preview[data-picked='tipped'] .path-card--tipped {
+  z-index: 2;
+  transform: rotate(-2deg) scale(1.06);
+}
+
+.path-preview[data-picked='tipped'] .path-card--business {
+  opacity: 0.45;
+  transform: rotate(8deg) scale(0.9) translateX(12px);
+}
+
+.path-preview[data-picked='business'] .path-card--business {
+  z-index: 3;
+  transform: rotate(2deg) scale(1.06);
+}
+
+.path-preview[data-picked='business'] .path-card--tipped {
+  opacity: 0.45;
+  transform: rotate(-8deg) scale(0.9) translateX(-12px);
+}
+
+.path-card__cover {
+  height: 3.5rem;
+  background: var(--hp-yellow);
+}
+
+.path-card__body {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-top: -1.5rem;
+  padding: 0 0.875rem 0.875rem;
+}
+
+.path-card__avatar,
+.path-card__logo {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 3px solid var(--hp-card);
+  border-radius: 50%;
+  background: var(--hp-lilac);
+  color: var(--hp-purple-deep);
+  font: 400 1.25rem / 1 var(--font-editorial);
+}
+
+.path-card__logo {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--hp-yellow);
+  color: var(--hp-ink);
+}
+
+.path-card strong {
+  font: 400 1.125rem / 1.1 var(--font-editorial);
+}
+
+.path-card__chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--hp-bg);
+  color: var(--hp-muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.path-card__amounts {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.path-card__amounts span {
+  padding: 5px 0;
+  border: 1px solid var(--hp-border);
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.path-card__amounts span[data-on] {
+  border-color: var(--hp-purple);
+  background: var(--hp-purple);
+  color: #fff;
+}
+
+.path-card__tip {
+  width: 100%;
+  padding: 7px 0;
+  border-radius: 10px;
+  background: var(--hp-ink);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.path-card__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.path-card__head div {
+  display: grid;
+}
+
+.path-card__head span:not(.path-card__logo) {
+  color: var(--hp-muted);
+  font-size: 0.8125rem;
+  font-weight: var(--weight-quiet);
+}
+
+.path-card__ask {
+  display: block;
+  margin: 0.75rem 0 0.5rem;
+  font: 400 1rem / 1.2 var(--font-editorial);
+}
+
+.path-card__people {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.path-card__people span {
+  display: grid;
+  height: 3rem;
+  place-items: center;
+  border: 1.5px dashed #d6d2c9;
+  border-radius: 10px;
+}
+
+.path-card__people i {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #e8e5de;
+}
+
+.path-card__code {
+  display: block;
+  margin-top: 0.75rem;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: var(--hp-navy);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* One column (a phone, a narrow window): the form comes straight after the words, no picture. */
+@media (max-width: 63.99rem) {
+  .path-preview {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .fork-card,
+  .path-card {
+    border: 1px solid CanvasText;
+  }
+
+  .fork-card:has(input:checked) {
+    outline: 2px solid Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fork-card,
+  .fork-card__check,
+  .path-card {
+    transition: none;
+  }
+
+  .fork-card:hover,
+  .fork-card:has(input:checked) .fork-card__check {
+    transform: none;
+  }
+}

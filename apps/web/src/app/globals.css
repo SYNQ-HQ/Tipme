@@ -5764,35 +5764,6 @@ body:has(
 .sign-up-fork__choices h2 {
   margin: 0 0 var(--space-1);
 }
-.sign-up-fork__choice {
-  display: flex;
-  gap: var(--space-3);
-  align-items: flex-start;
-  padding: var(--space-4);
-  border-radius: var(--radius-card);
-  background: var(--surface-raised);
-  border: 1px solid var(--border-control);
-  cursor: pointer;
-}
-.sign-up-fork__choice:has(input:checked) {
-  border-color: var(--brand-primary);
-  box-shadow: 0 0 0 1px var(--brand-primary);
-}
-.sign-up-fork__choice input {
-  margin-top: 0.2em;
-  accent-color: var(--brand-primary);
-}
-.sign-up-fork__words {
-  display: grid;
-  gap: var(--space-1);
-  color: var(--text-secondary);
-  font-weight: var(--weight-quiet);
-  font-size: var(--text-sm);
-}
-.sign-up-fork__words strong {
-  color: var(--text-primary);
-  font-size: var(--text-base);
-}
 .business-steps__group {
   display: grid;
   gap: var(--space-2);

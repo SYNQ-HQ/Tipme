@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Skeleton } from '@tipme/ui';
-import { AuthProgress, AuthStage } from '@/components/account/auth-stage';
+import { AuthProgress } from '@/components/account/auth-stage';
+import { V2AuthStage } from '@/components/account/v2-auth-stage';
 import { HandleClaim } from '@/components/account/handle-claim';
 import { EmailCodeForm } from '@/components/account/email-code-form';
 import { takeJoinCode } from '@/lib/business/join-link';
@@ -18,6 +19,7 @@ import {
 } from './business-stage';
 import { BusinessSteps } from './business-steps';
 import { SignUpFork, type ForkChoice } from './fork';
+import { PathPreview } from './path-preview';
 
 const tippedSteps = ['Your email', 'The code', 'Your username'] as const;
 const businessSteps = [
@@ -53,6 +55,8 @@ export function SignUpFlow({
   const router = useRouter();
   const [step, setStep] = useState<Step>('checking');
   const [path, setPath] = useState<ForkChoice>('tipped');
+  // What the fork's cards show picked, for the preview (null until one is picked).
+  const [picked, setPicked] = useState<ForkChoice | null>(null);
   const [signup, setSignup] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
@@ -137,7 +141,7 @@ export function SignUpFlow({
       {step === 'checking' ? (
         <Skeleton label="Checking whether you’re signed in" />
       ) : step === 'fork' ? (
-        <SignUpFork onChoose={choose} />
+        <SignUpFork onChoose={choose} onPick={setPicked} />
       ) : (
         <>
           <AuthProgress
@@ -195,9 +199,25 @@ export function SignUpFlow({
       </BusinessStage>
     );
 
+  // Today's path (and the question before it) on the marketing stage, like sign-in. The preview
+  // follows the fork; once on the "Get tipped" steps it shows the personal page.
   return (
-    <AuthStage title={intro.title} lede={intro.lede} promises={PROMISES}>
+    <V2AuthStage
+      kicker="Get started"
+      title={
+        <>
+          Your page, <em>in a minute.</em>
+        </>
+      }
+      lede={intro.lede}
+      promises={PROMISES}
+      aside={
+        <PathPreview
+          picked={step === 'fork' || step === 'checking' ? picked : 'tipped'}
+        />
+      }
+    >
       {content}
-    </AuthStage>
+    </V2AuthStage>
   );
 }

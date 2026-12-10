@@ -671,3 +671,11 @@ location's QR card), marked "Waiting for TipMe's check" (it is not verified yet)
 (you send it, TipMe checks name, address and contact, codes go live). The address is drawn as chips so the form's own
 hint stays the one place it is written. The six code boxes are flat with one soft ring on the current box; the
 design system's focus ring is off on the code field's hidden input, so it no longer draws a second box (sign-in too).
+
+- **Plain sign-up joins it** (owner, 10 Dec 2026: "the card design is basic"). `/sign-up` (the question and the
+  "Get tipped" steps) now uses `V2AuthStage`, like sign-in. "What brings you to TipMe?" is two choice cards: an icon,
+  the same title and line, three short chips of what each path gives (words the site already uses), and a picked state
+  (purple edge, lilac fill, a check badge). The real radio is an invisible layer over each card, so keyboard, screen
+  readers and the tests (`check()` on the radio) work as before. On a wide screen a small picture under the promises
+  shows a personal page and a business page; picking one brings it forward. In one column there is no picture, so the
+  form follows the words. The question, the choices' words, the error and Continue are unchanged.

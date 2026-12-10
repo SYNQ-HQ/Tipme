@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { Skeleton } from '@tipme/ui';
-import { AuthStage } from '@/components/account/auth-stage';
+import { V2AuthStage } from '@/components/account/v2-auth-stage';
 import { ModeText } from '@/components/payment-mode-slot';
 import { ReleaseFlagsSlot } from '@/components/release-flags-slot';
 import { SignUpFlow } from './sign-up-flow';
@@ -17,9 +17,18 @@ export default function SignUpPage() {
   return (
     <ReleaseFlagsSlot
       fallback={
-        <AuthStage title="Your page, in a minute." lede={todayLede}>
+        <V2AuthStage
+          kicker="Get started"
+          title={
+            <>
+              Your page, <em>in a minute.</em>
+            </>
+          }
+          lede={todayLede}
+          promises={[]}
+        >
           <Skeleton label="Checking whether you’re signed in" />
-        </AuthStage>
+        </V2AuthStage>
       }
     >
       {(flags) => (
