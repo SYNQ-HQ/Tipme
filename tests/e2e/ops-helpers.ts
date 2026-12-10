@@ -4,6 +4,7 @@ import {
   type APIRequestContext,
   type Browser,
   type Page,
+  type Response,
 } from '@playwright/test';
 import { expectAccessible, identity, signInWithEmail } from './helpers';
 import { API_ORIGIN, E2E_DATABASE_URL, E2E_MAIL_SEAL_KEY } from './stack';
@@ -186,13 +187,14 @@ export async function secondOwner(
 /**
  * The second person decides a waiting request in Approvals: opens the page, finds the request by
  * its number (`#123`) or by words in its summary or reason, and approves it with their own code.
- * Returns once the approve request has been answered ok; the caller waits for what the approval does.
+ * Returns the answer to the approve request once it comes, ok or not (a stale or refused approval is
+ * a real outcome a test may expect); the caller asserts `.ok()` and waits for what the approval does.
  */
 export async function approveInApprovals(
   page: Page,
   person: { email: string; secret: string },
   match: number | string | RegExp,
-): Promise<void> {
+): Promise<Response> {
   await page.goto('/ops/approvals');
   const request = page
     .getByRole('article')
@@ -208,7 +210,7 @@ export async function approveInApprovals(
       /\/v1\/ops\/approvals\/[^/]+\/approve$/.test(new URL(r.url()).pathname),
   );
   await request.getByRole('button', { name: 'Approve and run' }).click();
-  expect((await answered).ok()).toBe(true);
+  return answered;
 }
 
 /** The enrolment code an invited person was emailed, read as they would from their inbox. */

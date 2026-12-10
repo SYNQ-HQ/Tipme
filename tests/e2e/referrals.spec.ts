@@ -226,16 +226,21 @@ test('with the feature off the sign-up form never shows or shifts a referral fie
       body: JSON.stringify({ error: { code: 'NOT_FOUND' } }),
     });
   });
-  await watchFormShift(page, false);
-  await reachSignUpEmailStep(page);
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-  });
-  await countFormShiftFromNow(page);
-  const answered = page.waitForResponse('**/v1/referrals/config');
-  config.release();
-  await answered;
-  await expect(page.getByLabel('Referral code')).toHaveCount(0);
+  try {
+    await watchFormShift(page, false);
+    await reachSignUpEmailStep(page);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+    await countFormShiftFromNow(page);
+    const answered = page.waitForResponse('**/v1/referrals/config');
+    config.release();
+    await answered;
+    await expect(page.getByLabel('Referral code')).toHaveCount(0);
+  } finally {
+    // Idempotent: a failed assertion must never leave the held route pending.
+    config.release();
+  }
   expect(await formShift(page)).toBe(0);
 });
 
@@ -1105,7 +1110,9 @@ test('excluding a referral and changing its referrer each need a second person',
   await first.getByRole('button', { name: 'Ask to exclude' }).click();
   await expect(waiting).toBeVisible();
   await expect(count(sourceRow, 'Signed up')).toHaveText('3');
-  await approveInApprovals(other.page, other, `@${source.handles[0]}`);
+  expect(
+    (await approveInApprovals(other.page, other, `@${source.handles[0]}`)).ok(),
+  ).toBe(true);
 
   // Read again: the referral no longer counts, and the list marks it.
   await page.reload();
@@ -1128,7 +1135,9 @@ test('excluding a referral and changing its referrer each need a second person',
   await second.getByRole('button', { name: 'Ask to change' }).click();
   await expect(waiting).toBeVisible();
   await expect(count(targetRow, 'Signed up')).toHaveText('3');
-  await approveInApprovals(other.page, other, `@${source.handles[1]}`);
+  expect(
+    (await approveInApprovals(other.page, other, `@${source.handles[1]}`)).ok(),
+  ).toBe(true);
 
   // The referral left the first BRM's list and joined the second's.
   await page.reload();
