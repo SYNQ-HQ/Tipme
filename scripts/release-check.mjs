@@ -24,17 +24,21 @@ const { values } = parseArgs({
     // Whether this copy should take real money (true|false): production passes its
     // PRODUCTION_PAYMENTS_LIVE. Without it the suite expects false, which fails on a live copy.
     'expect-live': { type: 'string' },
-    // Largest Contentful Paint budget: `enforce` (default) fails the check over 2000 ms;
-    // `report` measures, prints and writes it to the job summary, but never fails on it.
+    // Largest Contentful Paint budget: `enforce` fails the check over 2000 ms; `report` (the
+    // default while the UI is redone) measures, prints and writes it to the job summary, but
+    // never fails on it.
     // Production deploys first passed `report` because CDP throttling stacks on the real internet
     // path there (the same warm page measured 1140 to 3484 ms). Since 10 Dec 2026 both deploys pass
-    // it while the UI is redone (owner: suggest budgets, don't enforce them for now).
-    speed: { type: 'string', default: 'enforce' },
-    // Accessibility (axe, WCAG A/AA) on the public pages: `enforce` (default) fails on any
-    // violation; `report` lists them as warnings and in the job summary, but never fails on them.
+    // it while the UI is redone (owner: suggest budgets, don't enforce them for now). The default
+    // is `report` too, because staging's deploy runs main's workflow file (workflow_run), which
+    // passes no flag until dev is released to main. Back on: set both defaults to 'enforce'.
+    speed: { type: 'string', default: 'report' },
+    // Accessibility (axe, WCAG A/AA) on the public pages: `enforce` fails on any violation;
+    // `report` (the default while the UI is redone) lists them as warnings and in the job
+    // summary, but never fails on them.
     // Both deploys pass `report` while the UI is redone (owner, 10 Dec 2026). A page that does not
     // load, or never paints, still fails in both modes.
-    a11y: { type: 'string', default: 'enforce' },
+    a11y: { type: 'string', default: 'report' },
     // Local copies only: accept a self-signed certificate.
     insecure: { type: 'boolean', default: false },
   },
