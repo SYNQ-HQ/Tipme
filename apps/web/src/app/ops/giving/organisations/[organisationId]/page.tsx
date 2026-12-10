@@ -20,7 +20,7 @@ import {
   loadOrganisation,
   OPS_GIVING_STATUS_WORDS,
   OPS_GIVING_VERIFICATION_WORDS,
-  revealOrganisationContact,
+  revealOrganisationDetails,
 } from '@/lib/giving/ops-api';
 import { useWebOrigin } from '@/lib/business/codes-api';
 import { givingRefusal } from '@/lib/giving/ops-refusal';
@@ -210,7 +210,7 @@ export default function OpsGivingOrganisationPage() {
                 field="Why do you need the full contact?"
                 submit="Reveal"
                 onSubmit={async (reason) => {
-                  const result = await revealOrganisationContact(
+                  const result = await revealOrganisationDetails(
                     organisationId,
                     reason,
                   );
