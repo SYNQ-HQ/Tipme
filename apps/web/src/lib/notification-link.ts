@@ -1,4 +1,4 @@
-import { WITHDRAW_SPLIT_COPY } from '@tipme/contracts/copy';
+import { GIVING_COPY, WITHDRAW_SPLIT_COPY } from '@tipme/contracts/copy';
 
 /**
  * The one next step a notification leads to, by its kind; null when it asks nothing of the person.
@@ -7,6 +7,7 @@ import { WITHDRAW_SPLIT_COPY } from '@tipme/contracts/copy';
  */
 export function notificationLink(
   kind: string,
+  givingOrganisationId: string | null = null,
 ): { href: string; label: string } | null {
   switch (kind) {
     // A business invitation is answered on the Work page.
@@ -18,6 +19,21 @@ export function notificationLink(
         href: '/dashboard/settings#get-paid',
         label: WITHDRAW_SPLIT_COPY.bankLink,
       };
+    // Giving: the notice names the organisation, so the link opens that organisation's tab.
+    case 'giving_verified':
+      return givingOrganisationId
+        ? {
+            href: `/dashboard/giving?org=${encodeURIComponent(givingOrganisationId)}`,
+            label: GIVING_COPY.notices.verifiedLink,
+          }
+        : null;
+    case 'giving_more_needed':
+      return givingOrganisationId
+        ? {
+            href: `/dashboard/giving?org=${encodeURIComponent(givingOrganisationId)}#verification`,
+            label: GIVING_COPY.notices.moreLink,
+          }
+        : null;
     default:
       return null;
   }

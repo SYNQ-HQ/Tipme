@@ -267,6 +267,8 @@ export interface NotificationView {
   reportId: string | null;
   /** A business invitation (kind `business_invitation`): it is answered on the Work page. */
   invitationId: string | null;
+  /** A giving organisation (kinds `giving_verified`, `giving_more_needed`): the notice links to its Giving page. */
+  givingOrganisationId: string | null;
   title: string;
   body: string;
   read: boolean;

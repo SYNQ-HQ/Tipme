@@ -16,6 +16,7 @@ import { givingSignWords, type GivingCode } from '@/lib/giving/codes';
 import { givingImageSource } from '@/lib/giving/image-source';
 import { loadGivingCodes } from '@/lib/giving/setup-api';
 import type { SectionProps } from '../giving-shell';
+import { WaitsLine } from '../waits-on-verification';
 
 const WORDS = GIVING_COPY.setup.codes;
 const NIGHT = SIGN_STYLES[0]!;
@@ -107,7 +108,11 @@ export function CodesSection({ organisation }: SectionProps) {
   if (organisation.status === 'suspended')
     return <p className="tm-hint">{WORDS.paused(organisation.name)}</p>;
   if (!verified)
-    return <p className="tm-hint">{WORDS.notVerified(organisation.name)}</p>;
+    return (
+      <WaitsLine organisation={organisation}>
+        {WORDS.notVerified(organisation.name)}
+      </WaitsLine>
+    );
   const codes =
     loaded?.for === organisation && loaded.attempt === attempt
       ? loaded.codes

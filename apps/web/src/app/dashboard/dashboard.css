@@ -9786,11 +9786,6 @@ body:has(
   .giving-picks__row {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-
-  .giving-category {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-  }
 }
 /* The preview is a phone-width frame at every screen size: the giving page's phone layout, not the
    desktop pair its own wide-screen rules draw. */
@@ -9829,7 +9824,124 @@ body:has(
     padding: var(--space-5);
   }
 }
+
+/* giving:get-ready start — the Verification section: the state, the form that sends it, and what
+   was sent. Sits on business-details__form and business-standing. */
+.giving-verification {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 36rem;
+}
+
+.giving-verification p {
+  margin: 0;
+}
+
+.giving-verification__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.giving-verification__links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text-primary);
+}
+
+.giving-verification__documents {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+ul.giving-verification__documents {
+  list-style: none;
+  gap: var(--space-2);
+}
+
+.giving-verification__details {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.giving-verification__details dt {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-quiet);
+}
+
+.giving-verification__details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.giving-verification__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.giving-verification__form input[type='file'] {
+  max-width: 100%;
+}
+/* giving:get-ready end */
+
 /* giving:T10 end */
+
+/* giving:T12 start — TipMe Giving, the get-ready checklist (spec 2026-12-10): a short ordered list
+   of lamps and words above the money views; the lit lamp is the only colour. */
+.giving-ready__steps {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.giving-ready__steps > li {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.giving-ready__steps > li > .tm-lamp {
+  flex: none;
+  margin-top: 0.375rem;
+}
+
+.giving-ready__body {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.giving-ready__steps
+  > li[aria-current='step']
+  .giving-ready__body
+  > span:first-child {
+  font-weight: 700;
+}
+
+.giving-ready__steps
+  > li[data-state='waiting']
+  .giving-ready__body
+  > span:first-child {
+  color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
+}
+.giving-ready__body a {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+/* giving:T12 end */
 
 /* giving:T11 start — TipMe Giving, the organisation's dashboard (Task 11, spec §6.5): cards, then the
    trend, then the breakdowns, then recent gifts; transactions, a gift and the audit log. On the
@@ -10542,3 +10654,95 @@ body:has(
     font-weight: var(--weight-quiet);
   }
 }
+
+/* giving:T6 start — a category row is its name and hint, then Edit and More: beside the name when
+   there is room, on a line of their own under it on a phone, so the name gets the row and never
+   breaks inside a word. (The confirmation and the edit form take the full row below.) */
+.giving-category {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'who keys';
+  align-items: center;
+}
+
+.giving-category > .giving-category__who {
+  grid-area: who;
+}
+
+.giving-category > .business-location__keys {
+  grid-area: keys;
+}
+
+.giving-category > :not(.giving-category__who, .business-location__keys) {
+  grid-column: 1 / -1;
+}
+
+.giving-category .business-location__keys {
+  flex-wrap: nowrap;
+}
+
+.giving-category .business-location__text {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+@media (max-width: 30rem) {
+  .giving-category {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'who'
+      'keys';
+  }
+
+  .giving-category > .business-location__keys {
+    justify-self: end;
+  }
+}
+/* giving:T6 end */
+
+/* row-menu start — a row's "More" menu (components/dashboard/row-menu.tsx): one button, a popover
+   right-aligned under it. The width stops short of the screen's edge so it stays on a 390 screen. */
+.row-menu {
+  position: relative;
+}
+
+.row-menu__list {
+  position: absolute;
+  z-index: 30;
+  inset-inline-end: 0;
+  inset-block-start: calc(100% + var(--space-1));
+  display: grid;
+  gap: var(--space-1);
+  min-width: 10rem;
+  max-width: calc(100vw - 2 * var(--space-4));
+  padding: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-base);
+  box-shadow: var(--shadow-instrument);
+}
+
+.row-menu__item {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.row-menu__item:hover,
+.row-menu__item:focus-visible {
+  background: var(--surface-recessed);
+}
+
+.row-menu__item[aria-disabled='true'] {
+  color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
+  cursor: not-allowed;
+}
+/* row-menu end */

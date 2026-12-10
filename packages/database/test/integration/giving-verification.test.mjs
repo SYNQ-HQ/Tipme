@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { GIVING_COPY } from '@tipme/contracts/copy';
 import { newTotpSecret, totpAt } from '@tipme/domain';
 import {
   DEMO_PROFILES,
@@ -9,6 +10,7 @@ import {
   ensureOwnerRole,
   givingRequiredDocuments,
   givingSettingsInForce,
+  listNotifications,
   mailSealing,
   openGivingDocument,
   opsGivingOrganisation,
@@ -333,6 +335,88 @@ test('giving verification and staff review', async (t) => {
       );
     },
   );
+
+  const givingNotices = (userId, kind = 'giving_%') =>
+    q(
+      `SELECT kind, giving_organisation_id, title, body FROM notifications WHERE user_id = $1 AND kind LIKE $2 ORDER BY created_at, body`,
+      [userId, kind],
+    );
+
+  await t.test(
+    'verifying tells the owner in the app once, naming the organisation',
+    async () => {
+      const org = await submitted();
+      const requester = await staff();
+      const approver = await staff();
+      const outcome = await ask(requester, org.id);
+      await approve(outcome.requestId, approver);
+      const rows = await q(
+        `SELECT kind, giving_organisation_id, title, body FROM notifications WHERE user_id = $1 AND kind = 'giving_verified'`,
+        [ADA.userId],
+      );
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].giving_organisation_id, org.id);
+      assert.equal(rows[0].title, 'Grace Assembly is verified');
+      assert.equal(rows[0].body, GIVING_COPY.notices.verifiedBody);
+      const listed = (await listNotifications(db, ADA.userId, {})).find(
+        (n) => n.kind === 'giving_verified',
+      );
+      assert.equal(listed.givingOrganisationId, org.id);
+    },
+  );
+
+  await t.test(
+    'asking for more tells the owner in the app with TipMe’s note, once per round',
+    async () => {
+      const org = await submitted();
+      const requester = await staff();
+      await requestMoreVerification(db, {
+        organisationId: org.id,
+        staffUserId: requester,
+        note: 'Please send a clearer certificate.',
+        reason: REASON,
+        sealing,
+      });
+      let rows = await givingNotices(ADA.userId, 'giving_more_needed');
+      assert.equal(rows.length, 1);
+      assert.equal(
+        rows[0].body,
+        'TipMe’s note: Please send a clearer certificate.',
+      );
+      assert.equal(rows[0].giving_organisation_id, org.id);
+      assert.equal(rows[0].title, 'TipMe needs more for Grace Assembly');
+      await submitVerification(db, ADA.userId, org.id);
+      await requestMoreVerification(db, {
+        organisationId: org.id,
+        staffUserId: requester,
+        note: 'One more page, please.',
+        reason: REASON,
+        sealing,
+      });
+      rows = await givingNotices(ADA.userId, 'giving_more_needed');
+      assert.equal(rows.length, 2);
+      assert.deepEqual(rows.map((r) => r.body).sort(), [
+        'TipMe’s note: One more page, please.',
+        'TipMe’s note: Please send a clearer certificate.',
+      ]);
+    },
+  );
+
+  await t.test('only the owner gets the notice', async () => {
+    const org = await submitted();
+    const hq = randomUUID();
+    await q(`INSERT INTO users (id) VALUES ($1)`, [hq]);
+    await q(
+      `INSERT INTO giving_admins (id, organisation_id, user_id, role, added_by) VALUES (gen_random_uuid(), $1, $2, 'hq_admin', $3)`,
+      [org.id, hq, ADA.userId],
+    );
+    const requester = await staff();
+    const approver = await staff();
+    const outcome = await ask(requester, org.id);
+    await approve(outcome.requestId, approver);
+    assert.equal((await givingNotices(hq)).length, 0);
+    assert.equal((await givingNotices(ADA.userId)).length, 1);
+  });
 
   await t.test(
     'documents follow the settings in force and stop at the limit',

@@ -42,4 +42,24 @@ test('the strings the spec fixes are exact', () => {
     'Grace Assembly isn’t taking gifts yet.',
   );
   assert.equal(GIVING_COPY.partner, 'our payment partner');
+  assert.equal(
+    GIVING_COPY.notices.verifiedTitle(ORG),
+    'Grace Assembly is verified',
+  );
+  assert.equal(GIVING_COPY.notices.moreBody('x'), 'TipMe’s note: x');
+  const s = GIVING_COPY.setup;
+  assert.equal(s.getReady.title, 'Get ready to take gifts');
+  assert.equal(s.getReady.steps.created, 'Organisation created');
+  assert.equal(s.getReady.steps.categories, 'Your categories are ready');
+  assert.equal(s.getReady.steps.send, 'Send for verification');
+  assert.equal(s.getReady.steps.checking, 'TipMe is checking');
+  assert.equal(s.getReady.steps.verified, 'Verified');
+  assert.equal(s.verification.send, 'Send to TipMe');
+  assert.equal(s.verification.submittedTitle, 'TipMe is checking');
+  assert.equal(
+    s.verification.ownerSends,
+    'Your organisation’s owner sends it for verification.',
+  );
+  assert.equal(s.categories.more, 'More');
+  assert.equal(s.categories.moreLabel('Tithe'), 'More for Tithe');
 });

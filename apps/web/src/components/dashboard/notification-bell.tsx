@@ -299,7 +299,7 @@ export function NotificationBell() {
           ) : (
             <ul>
               {all.map((n) => {
-                const link = notificationLink(n.kind);
+                const link = notificationLink(n.kind, n.givingOrganisationId);
                 return (
                   <li key={n.id}>
                     <strong>{n.title}</strong>
