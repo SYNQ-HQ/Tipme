@@ -7,7 +7,7 @@ import type { MailSealing } from './mail-queue.js';
 import { KIND_SQL, NAME_SQL } from './referral-admin-shared.js';
 
 /*
- * The daily referral summary (spec 2026-12-10 §5): one email a day at most, for the Lagos day
+ * The daily referral summary (spec 2026-12-10 §6): one email a day at most, for the Lagos day
  * before the run, to a referrer whose referrals moved. Ordinary referrers read counts only; a BRM
  * covering that day also reads a handle or business name for each (at most 20, then "more").
  * Excluded referrals are neither counted nor named. A missed day is never sent later.
@@ -45,6 +45,13 @@ export function warnSummaryFailed(error: unknown): void {
  * Queues the summary for every referrer with a non-excluded referral that signed up, went live or
  * qualified in the covered day. Each referrer is queued in its own transaction, so one failure
  * leaves the others alone; the dedupe key makes a retried run queue nothing twice.
+ *
+ * Each email lapses at the end of the Lagos day after the one it covers, so an outbox held back
+ * (a mail outage, a paused provider) never sends a stale day later.
+ *
+ * A stage time that lands in a day already covered, through a threshold change or a late
+ * confirmation that backdates it, is never counted in any summary's "that day" figures (it still
+ * counts in later totals). The spec accepts this: a summary is never sent for a past day.
  */
 export async function sendReferralSummaries(
   db: Database,
@@ -54,6 +61,8 @@ export async function sendReferralSummaries(
   const { day, from, to } = referralSummaryDay(input.now);
   const start = from.toISOString();
   const end = to.toISOString();
+  // The end of the Lagos day after the covered one: the day the email is for.
+  const expiresAt = new Date(to.getTime() + DAY_MS);
   const active = await db.execute<{ referrer_user_id: string }>(sql`
     SELECT DISTINCT a.referrer_user_id
       FROM referral_attributions a
@@ -140,6 +149,7 @@ export async function sendReferralSummaries(
           data,
           dedupeKey: `referral_summary.${userId}.${day}`,
           now: input.now,
+          expiresAt,
         });
         return mail?.created === true;
       });

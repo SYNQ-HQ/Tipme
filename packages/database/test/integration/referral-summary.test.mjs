@@ -212,6 +212,19 @@ test('a missed day is not sent later', async (t) => {
   assert.equal(late.queued, 0);
 });
 
+test('the summary lapses at the end of the Lagos day after the covered day, so a held outbox never sends a stale day', async (t) => {
+  const { w, referrer, refer, run } = await setup(t);
+  const ada = await referrer();
+  await refer(ada);
+  assert.equal((await run()).queued, 1);
+  const [row] = await w.rows(
+    `SELECT expires_at FROM mail_messages WHERE type = 'referral_summary' AND user_id = $1`,
+    [ada],
+  );
+  // The covered day ends 2026-12-09T23:00Z; one Lagos day later is 2026-12-10T23:00Z.
+  assert.deepEqual(row.expires_at, new Date('2026-12-10T23:00:00Z'));
+});
+
 test('one referrer whose summary fails does not stop the run: failed is counted, the other is queued, the log has no personal data (R12)', async (t) => {
   const { w, referrer, refer, run, summaries } = await setup(t);
   const bad = await referrer();
