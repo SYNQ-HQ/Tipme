@@ -56,6 +56,43 @@
   font-weight: 700;
 }
 
+/* Beside the form the demo fills its column: wider and taller than on /for-businesses, with a
+   bigger code tile under its corner (owner: "the card is not taking up enough space"). */
+@media (min-width: 64rem) {
+  .bsu-aside .biz-visual {
+    width: 100%;
+    padding-bottom: 8rem;
+  }
+
+  .bsu-aside .biz-visual__float {
+    width: min(100%, 32rem);
+  }
+
+  .bsu-aside .cd-card {
+    min-height: 32rem;
+    gap: 1.25rem;
+    padding: 1.75rem;
+  }
+
+  .bsu-aside .cd-person {
+    min-height: 4.5rem;
+  }
+
+  .bsu-aside .biz-visual__code {
+    right: max(0.75rem, calc(50% - 18.5rem));
+  }
+
+  .bsu-aside .biz-visual__bounce {
+    width: 8rem;
+    font-size: 0.875rem;
+  }
+
+  .bsu-aside .biz-visual__qr {
+    width: 88px;
+    height: 88px;
+  }
+}
+
 /* ---- Left: the words and the card ---------------------------------------------------------- */
 
 .bsu-left {

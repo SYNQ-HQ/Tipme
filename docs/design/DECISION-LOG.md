@@ -753,3 +753,6 @@ tucked under it, both bouncing. It is full of real example content and every pre
 form, so there are no empty slots. Below 64rem it sits under the promises. The demo and its code are now one component
 (`components/business-marketing/business-visual.tsx`) and one stylesheet (`customer-demo.css`, moved out of
 `business.css`), loaded by both pages' marketing sheets; /for-businesses looks the same.
+The owner then found the demo too small for its column ("the card is not taking up enough space"): beside the form,
+from 64rem, it is 32rem wide (23rem on /for-businesses), with roomier rows and padding and a larger code tile kept
+inside the column. Phones and /for-businesses are unchanged.
