@@ -1,7 +1,7 @@
 /*
  * Sign-in and business sign-up, in the marketing design system (marketing-v2.css), matching the
  * home and /for-businesses. Loaded with V2AuthStage only, so the other auth screens keep the app's
- * own card. `.bsu-sketch` is business sign-up's live preview. Flat fills; only transform and opacity move; reduced motion stops the entrance
+ * own card. Flat fills; only transform and opacity move; reduced motion stops the entrance
  * (the .v2-up rule). The form's fields and buttons keep their components; they are only dressed here.
  */
 
@@ -85,83 +85,6 @@
   border-radius: 50%;
   background: var(--hp-lilac);
   color: var(--hp-purple-deep);
-}
-
-/* The sketch of the page: it follows the form, so it is only a picture (aria-label on the group). */
-.bsu-sketch {
-  position: relative;
-  display: grid;
-  width: min(100%, 24rem);
-  gap: 0.5rem;
-  margin-top: 0.75rem;
-  padding: 1.25rem 7rem 1.25rem 1.25rem;
-  border: 1px solid var(--hp-border);
-  border-radius: 22px;
-  background: var(--hp-card);
-}
-
-.bsu-sketch__top {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 0.875rem;
-}
-
-.bsu-sketch__logo {
-  display: grid;
-  width: 2.75rem;
-  height: 2.75rem;
-  flex-shrink: 0;
-  place-items: center;
-  border-radius: 12px;
-  background: var(--hp-yellow);
-  color: var(--hp-ink);
-  font: 400 1.375rem / 1 var(--font-editorial);
-}
-
-.bsu-sketch__who {
-  display: grid;
-  min-width: 0;
-}
-
-.bsu-sketch__who strong,
-.bsu-sketch__who span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.bsu-sketch__who strong {
-  font-size: 1rem;
-}
-
-.bsu-sketch__who span {
-  color: var(--hp-muted);
-  font-size: 0.875rem;
-}
-
-.bsu-sketch__who .is-empty {
-  color: var(--hp-hint);
-  font-weight: 500;
-}
-
-.bsu-sketch__address {
-  margin: 0;
-  overflow: hidden;
-  color: var(--hp-muted);
-  font-size: 0.8125rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.bsu-sketch .bsu-sketch__qr {
-  position: absolute;
-  top: 50%;
-  right: 1rem;
-  width: 5.25rem;
-  height: 5.25rem;
-  border-radius: 10px;
-  transform: translateY(-50%) rotate(4deg);
 }
 
 /* ---- Right: the card ------------------------------------------------------------------------- */
@@ -299,11 +222,6 @@
 }
 
 /* Under the wide layout the form must stay close to the title: the sketch is for wide windows. */
-@media (max-width: 63.99rem) {
-  .bsu-sketch {
-    display: none;
-  }
-}
 
 /* The code: six white cells like the fields. The marketing page's focus ring would draw a second
    box around the whole row (the real input sits over all six), so only the current cell shows focus. */

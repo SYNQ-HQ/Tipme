@@ -12,6 +12,7 @@ import { apiFetch } from '@/lib/session-client';
 import { signUpPath } from '@/lib/sign-up-path';
 import {
   BusinessStage,
+  BusinessStepHeading,
   EMPTY_DRAFT,
   type BusinessDraft,
 } from './business-stage';
@@ -154,6 +155,9 @@ export function SignUpFlow({
             <BusinessSteps onStepChange={setStep} onDraft={setDraft} />
           ) : (
             <>
+              {business && (
+                <BusinessStepHeading step={codeSent ? 'code' : 'email'} />
+              )}
               <EmailCodeForm
                 referralField
                 onStepChange={(next) => setCodeSent(next === 'code')}
@@ -175,7 +179,18 @@ export function SignUpFlow({
 
   if (business && step !== 'checking' && step !== 'fork')
     return (
-      <BusinessStage promises={PROMISES} draft={draft} host={host}>
+      <BusinessStage
+        promises={PROMISES}
+        draft={draft}
+        host={host}
+        step={
+          step === 'business' || step === 'location'
+            ? step
+            : codeSent
+              ? 'code'
+              : 'email'
+        }
+      >
         {content}
       </BusinessStage>
     );

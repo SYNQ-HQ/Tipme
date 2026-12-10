@@ -659,3 +659,15 @@ lists say: the Pro badge, a cover on a slow loop instead of once, 8 link slots w
 own amounts instead of the standard ones. What Pro adds is four cards (Personalise in purple, Support in ink across the
 foot); Free is a lilac panel; the answers open smoothly where the browser can animate a height (`::details-content`).
 The old `.pro-sell`, `.pro-offer` and `.pro-foot` rules left `globals.css`, `ops.css` and `dashboard.css`.
+
+## 2026-12-10 — Business sign-up gets a live preview
+
+`/sign-up?for=business` (owner, 10 Dec 2026: "too basic") keeps its four steps and every word of the form, on top of
+the shared `V2AuthStage` work already on the branch (sign-in uses it as is). The business path now has its own stage
+(`app/sign-up/business-stage.tsx` and `.css`): the steps in one card on the left, with a heading on the email step and
+a logo tile with a preview in place of the bare file input; on the right a sticky purple panel with the page customers
+will see, building as the form is filled in (logo or initial, name, first location, the address as chips, the
+location's QR card), marked "Waiting for TipMe's check" (it is not verified yet), and what happens after sending
+(you send it, TipMe checks name, address and contact, codes go live). The address is drawn as chips so the form's own
+hint stays the one place it is written. The six code boxes are flat with one soft ring on the current box; the
+design system's focus ring is off on the code field's hidden input, so it no longer draws a second box (sign-in too).

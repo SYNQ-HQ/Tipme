@@ -34,6 +34,12 @@
   outline-offset: 2px;
 }
 
+/* The code field's real input is invisible behind its six boxes, which show where focus is. The
+   ring above would draw a second box round the whole group, so it is off on that input only. */
+.v2-page .tm-code-field__input:focus-visible {
+  outline: none;
+}
+
 .v2-container {
   width: min(1240px, 100% - 3rem);
   margin-inline: auto;
