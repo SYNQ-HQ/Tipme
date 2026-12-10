@@ -10650,11 +10650,21 @@ ul.giving-verification__documents {
   }
 }
 
-/* giving:T6 start — a category row is its name and hint, then Edit and More, at every width: the keys
-   never wrap the name. (The confirmation and the edit form take the full row below.) */
+/* giving:T6 start — a category row is its name and hint, then Edit and More: beside the name when
+   there is room, on a line of their own under it on a phone, so the name gets the row and never
+   breaks inside a word. (The confirmation and the edit form take the full row below.) */
 .giving-category {
   grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'who keys';
   align-items: center;
+}
+
+.giving-category > .giving-category__who {
+  grid-area: who;
+}
+
+.giving-category > .business-location__keys {
+  grid-area: keys;
 }
 
 .giving-category > :not(.giving-category__who, .business-location__keys) {
@@ -10663,6 +10673,24 @@ ul.giving-verification__documents {
 
 .giving-category .business-location__keys {
   flex-wrap: nowrap;
+}
+
+.giving-category .business-location__text {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+@media (max-width: 30rem) {
+  .giving-category {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'who'
+      'keys';
+  }
+
+  .giving-category > .business-location__keys {
+    justify-self: end;
+  }
 }
 /* giving:T6 end */
 
