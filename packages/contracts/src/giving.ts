@@ -591,7 +591,7 @@ export interface PublicGivingPage {
     coverPath: string | null;
     /** Verified and in good standing: a suspended organisation reads false (no badge). */
     verified: boolean;
-    /** Verified and not suspended. TODO(O1): and settlement details set. */
+    /** Verified and this copy can collect gifts. TODO(O1): and settlement details set. */
     takingGifts: boolean;
     look: { style: StudioStyleId; accent: StudioAccentId | null };
   };

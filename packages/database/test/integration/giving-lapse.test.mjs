@@ -338,6 +338,7 @@ test('When Giving Pro ends', async (t) => {
         db,
         before.organisation.slug,
         ['ikeja'],
+        true,
         lapsedAt,
       );
       assert.ok(page);
@@ -351,6 +352,7 @@ test('When Giving Pro ends', async (t) => {
         db,
         before.organisation.slug,
         ['thanksgiving'],
+        true,
         lapsedAt,
       );
       assert.equal(keptPage.category?.slug ?? null, 'thanksgiving');
@@ -358,6 +360,7 @@ test('When Giving Pro ends', async (t) => {
         db,
         before.organisation.slug,
         ['offering'],
+        true,
         lapsedAt,
       );
       assert.equal(offering.category, null);
@@ -555,6 +558,7 @@ test('When Giving Pro ends', async (t) => {
         db,
         before.organisation.slug,
         ['ikeja'],
+        true,
         renewedAt,
       );
       assert.equal(page.branch?.slug, 'ikeja');

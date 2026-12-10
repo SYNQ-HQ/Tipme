@@ -429,6 +429,29 @@ test('giving gifts', async (t) => {
     },
   );
 
+  await t.test(
+    'an unverified organisation is "not taking gifts" whatever the collection',
+    async () => {
+      const unchosen = unchosenGiftCollection('bachs');
+      for (const status of ['pending', 'suspended']) {
+        const org = await setUp(status === 'pending' ? { status } : {});
+        if (status === 'suspended')
+          await q(
+            `UPDATE giving_organisations SET status = 'suspended', suspended_at = now(), suspended_reason = 'Test suspension' WHERE id = $1`,
+            [org.organisationId],
+          );
+        await refused(start(unchosen, gift(org)), 'GIVING_NOT_TAKING_GIFTS');
+        assert.equal((await gifts()).length, 0, status);
+      }
+      const verified = await setUp();
+      await refused(
+        start(unchosen, gift(verified)),
+        'GIVING_COLLECTION_NOT_CHOSEN',
+      );
+      assert.equal((await gifts()).length, 0);
+    },
+  );
+
   const startOne = async (org, extra = {}) => {
     const collection = fakeCollection();
     const started = await start(collection, gift(org, extra));

@@ -511,6 +511,26 @@ test('a copy wired to the real partner boots, and answers 503 GIVING_COLLECTION_
   t.after(() => app.close());
   const api = await app.getUrl();
   assert.equal((await realFetch(`${api}/health/live`)).status, 200);
+  // The page says so up front: verified, but this copy can't collect, so no form and no Give.
+  const pageResponse = await realFetch(`${api}/v1/give/grace`);
+  assert.equal(pageResponse.status, 200);
+  const page = await pageResponse.json();
+  assert.equal(page.data.organisation.takingGifts, false);
+  assert.equal(page.data.organisation.verified, true);
+  // An unverified organisation gets the "not taking gifts" answer, not the "not chosen" one.
+  const unverified = await seedOrganisation(database.pool, {
+    status: 'pending',
+    slug: 'grace-unverified',
+  });
+  const refusedGift = await realFetch(`${api}/v1/gifts`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body({ organisation: 'grace-unverified' })),
+  });
+  const refusedAnswer = await refusedGift.json();
+  assert.equal(refusedGift.status, 409, JSON.stringify(refusedAnswer));
+  assert.equal(refusedAnswer.error.code, 'GIVING_NOT_TAKING_GIFTS');
+  assert.equal((await giftsTo(unverified.organisationId)).length, 0);
   const before = (await giftsTo(org.organisationId)).length;
   const response = await realFetch(`${api}/v1/gifts`, {
     method: 'POST',

@@ -112,8 +112,6 @@ export async function startGift(
 ): Promise<GiftStarted> {
   const now = input.now ?? new Date();
   const origin = new URL(input.urls.webOrigin).origin;
-  if (!collectionChosen(collection))
-    throw new OperationError('GIVING_COLLECTION_NOT_CHOSEN');
 
   const resolved = await guarded(() =>
     resolveGivingAddress(
@@ -121,12 +119,17 @@ export async function startGift(
       input.organisation,
       input.branch ? [input.branch, input.category] : [input.category],
       now,
+      collectionChosen(collection),
     ),
   );
   if (!resolved) throw new OperationError('GIVING_ORGANISATION_NOT_FOUND');
   const { page } = resolved;
-  if (!page.organisation.takingGifts)
+  // Order: an unverified organisation is "not taking gifts" wherever the copy is wired; only then
+  // a copy with no collection says "not chosen". Nothing is stored and the partner is never asked.
+  if (!page.organisation.verified)
     throw new OperationError('GIVING_NOT_TAKING_GIFTS');
+  if (!collectionChosen(collection))
+    throw new OperationError('GIVING_COLLECTION_NOT_CHOSEN');
   if (
     resolved.categoryId === null ||
     page.category?.slug !== input.category.toLowerCase()

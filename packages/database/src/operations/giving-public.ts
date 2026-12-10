@@ -27,7 +27,7 @@ import { givingSettingsInForce } from './giving-settings.js';
 // category, a category of another branch, a branch-only category without its branch. The slug rows
 // are LEFT JOINed, so a slug whose branch or category is gone is a fallback, not an error (G-R33).
 // Null is only for an unknown organisation (G-R14): a pending or suspended one has its page, with
-// `takingGifts` false.
+// `takingGifts` false (as does any organisation on a copy that can't collect gifts).
 
 type Resolved = {
   branch: { id: string; slug: string; name: string; city: string } | null;
@@ -40,10 +40,18 @@ export function publicGivingPage(
   db: Database,
   orgSlug: string,
   path: string[],
+  /** Whether this copy can collect gifts (a chosen collection): false reads as not taking gifts. */
+  collectionReady: boolean,
   now: Date = new Date(),
 ): Promise<PublicGivingPage | null> {
   return guarded(async () => {
-    const resolved = await resolveGivingAddress(db, orgSlug, path, now);
+    const resolved = await resolveGivingAddress(
+      db,
+      orgSlug,
+      path,
+      now,
+      collectionReady,
+    );
     return resolved?.page ?? null;
   });
 }
@@ -65,7 +73,8 @@ export async function resolveGivingAddress(
   db: Database,
   orgSlug: string,
   path: string[],
-  now: Date = new Date(),
+  now: Date,
+  collectionReady: boolean,
 ): Promise<ResolvedGivingAddress | null> {
   const slug = orgSlug.toLowerCase();
   const [org] = await db
@@ -246,8 +255,10 @@ export async function resolveGivingAddress(
       logoPath: verified ? org.logoPath : null,
       coverPath: verified ? org.coverPath : null,
       verified,
+      // Verified, and this copy can collect gifts: where it can't (no collection chosen), the page
+      // says so up front instead of letting the giver type an amount and press Give.
       // TODO(O1): and settlement details set.
-      takingGifts: verified,
+      takingGifts: verified && collectionReady,
       // Free, or Pro lapsed, reads as Classic (spec §7.1, G-R11): the stored look waits for a renewal.
       look:
         org.plan === 'pro'

@@ -7,9 +7,14 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { ApiDataResponse, PublicGivingPage } from '@tipme/contracts';
-import { publicGivingPage } from '@tipme/database';
+import {
+  collectionChosen,
+  publicGivingPage,
+  type GiftCollection,
+} from '@tipme/database';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { DatabaseProvider } from '../infra/database.js';
+import { GIFT_COLLECTION } from './gift-collection.provider.js';
 import { GivingEnabledGuard } from './giving-enabled.guard.js';
 
 /**
@@ -17,13 +22,14 @@ import { GivingEnabledGuard } from './giving-enabled.guard.js';
  * `/give/<org>/<a>/<b>` on the web, which caches it (so `no-store` here, and no rate limit: a
  * Sunday rush is served from the web's cache). Only an unknown organisation is a 404; an address
  * that no longer resolves answers the organisation's page with `canonicalPath` naming what was
- * kept. With the `giving` switch off, every route here is an unknown path.
+ * kept. A copy that can't collect gifts reads every organisation as not taking them. With the `giving` switch off, every route here is an unknown path.
  */
 @Controller('v1/give')
 @UseGuards(GivingEnabledGuard)
 export class GivingPublicController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
+    @Inject(GIFT_COLLECTION) private readonly collection: GiftCollection,
   ) {}
 
   @Get(':org')
@@ -57,7 +63,12 @@ export class GivingPublicController {
     org: string,
     path: string[],
   ): Promise<ApiDataResponse<PublicGivingPage>> {
-    const page = await publicGivingPage(this.database.db, org, path);
+    const page = await publicGivingPage(
+      this.database.db,
+      org,
+      path,
+      collectionChosen(this.collection),
+    );
     // Its own code, unlike the switch's plain NOT_FOUND: the web page then shows "We can't find
     // that organisation." only while Giving is on, and the site's generic not-found otherwise.
     if (!page)
