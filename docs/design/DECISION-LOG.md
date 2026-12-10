@@ -700,3 +700,21 @@ asked for the cards to bounce. A visual decision, not a regulatory approval. Bui
   `transform` only and still under `prefers-reduced-motion: reduce`.
 - **Phones.** The drawing is 400px wide there (580px on a wide screen), so Zainab's card stays large with the side
   cards' edges showing behind it; it scales to the column and Zainab's buttons keep 44px on screen.
+
+## 2026-12-10 — For businesses: the customer demo, simplified
+
+The owner asked for the hero's right-hand demo to be simpler while keeping it interactive ("we also need simplicity").
+A visual decision, not a regulatory approval. Built in `components/business-marketing/customer-demo.tsx`,
+`app/for-businesses/page.tsx` and `business.css`.
+
+- **One plain card, no panel.** The purple panel and its waves, the phone frame and notch, and the Pick / Tip / Note /
+  Done bar are gone. The card keeps the business header above the people (Ada's Kitchen, Lekki, Verified), as the
+  QR-sticker ruling of 6 Nov requires.
+- **The people are one list of rows** (a face, name and role, a chevron), those on shift first and marked "On shift"
+  with a purple dot (the marketing palette has no green). Amaka is dropped to keep the list short; the "On shift" and
+  "Everyone else" headings are gone with the split.
+- **Still pressable end to end:** a person, "Tip …", the kind-word tags, Send or Skip, the thank-you and Start again,
+  with focus moving to each screen's heading. Nothing is paid or sent.
+- **Motion:** the card and the "One code per location" tile bounce with Home's hop (12px, a 4px second hop, a rest),
+  the tile on its own beat; the card is still while pointed at or focused, and both are still under reduced motion.
+  The tile sits under the card's lower right corner, below its buttons, on every screen of the demo.

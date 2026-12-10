@@ -40,43 +40,25 @@ const TAGS = BUSINESS_NOTE_TAGS.map((tag) => tag.label);
 const SHARES = SHARE_OPTIONS_BPS.map((bps) => bps / 100);
 const SHARE_CAP = SHARE_CAP_BPS / 100;
 
-/** The hero's second part: the phone to press through, with the location code beside it. */
+/**
+ * The hero's second part: one card to press through, with the location's code tucked under its
+ * corner (simplified 10 Dec 2026: no panel or phone frame). Both bounce, as Home's cards do.
+ */
 function Visual() {
   return (
     <div className="biz-visual v2-up" style={delay('.2s')}>
-      <svg
-        className="biz-visual__waves"
-        viewBox="0 0 400 500"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-      >
-        <path
-          d="M-20 380 C80 300 160 440 260 340 S380 260 440 300"
-          fill="none"
-          stroke="#9B66FF"
-          strokeWidth="40"
-          strokeLinecap="round"
-        />
-        <path
-          d="M-20 120 C60 60 140 160 240 90 S380 40 440 80"
-          fill="none"
-          stroke="#8A4DFC"
-          strokeWidth="28"
-          strokeLinecap="round"
-        />
-      </svg>
-      <div className="biz-visual__code" aria-hidden="true">
-        <div className="biz-visual__bounce">
-          <IndigoQr className="biz-visual__qr" sizes="120px" />
-          <span>One code per location</span>
-        </div>
-      </div>
       <div className="biz-visual__float">
         <CustomerDemo
           business={SAMPLE_BUSINESS}
           location={SAMPLE_LOCATION}
           tags={TAGS}
         />
+      </div>
+      <div className="biz-visual__code" aria-hidden="true">
+        <div className="biz-visual__bounce">
+          <IndigoQr className="biz-visual__qr" sizes="96px" />
+          <span>One code per location</span>
+        </div>
       </div>
     </div>
   );
