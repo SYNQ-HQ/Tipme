@@ -574,7 +574,8 @@ export function confirmGift(
     pendingGraceMs?: number;
     /**
      * The partner's reference for a gift whose start never got its answer (a payment webhook names
-     * it): stored as `provider_reference` only when the gift has none, never replacing one.
+     * it): stored as `provider_reference` only when the gift has none, never replacing one. A gift
+     * that already has another answers `still_pending`: the read was of another checkout.
      */
     adoptReference?: string;
   },
@@ -614,6 +615,14 @@ export function confirmGift(
         !(late && verified.status === 'succeeded')
       )
         return done('already');
+      // The caller read back the checkout it asked to adopt, but the gift already has another (its
+      // start's answer landed meanwhile): that read proves nothing about this gift, so it waits for
+      // its own checkout's read.
+      if (
+        input.adoptReference &&
+        row.providerReference !== input.adoptReference
+      )
+        return done('still_pending');
       const fail = async (
         failure: 'declined' | 'not_paid' | 'amount_mismatch',
       ) => {

@@ -81,11 +81,14 @@ test('reconciles gifts at every provider held, each by its recorded name, and su
       ['mock', reader('mock', reads)],
       [
         'bachs',
-        reader('bachs', reads, {
-          status: 'review',
-          collected: true,
-          chargeReference: 'ch_1',
-        }),
+        {
+          name: 'bachs-sandbox',
+          ...reader('bachs', reads, {
+            status: 'review',
+            collected: true,
+            chargeReference: 'ch_1',
+          }),
+        },
       ],
     ],
     sealing: { tag: 'sealing' },
@@ -118,6 +121,48 @@ test('reconciles gifts at every provider held, each by its recorded name, and su
     ['bachs', 'bachs_ref'],
   ]);
   assert.deepEqual(result, { checked: 5, successful: 2, failed: 1, errors: 1 });
+});
+
+test('a live copy never reads back gifts at the partner: only the pretend and sandbox adapters do', async () => {
+  const reads = [];
+  const calls = [];
+  const run = (providers) =>
+    handleGivingGifts({
+      db: { tag: 'db' },
+      providers,
+      sealing: { tag: 'sealing' },
+      now: NOW,
+      minAgeMs: 0,
+      givingOn: true,
+      reconcile: async (_db, input) => {
+        calls.push(input.collection.name);
+        await input.collection.verify('ref');
+        return { checked: 1, successful: 0, failed: 0, errors: 0 };
+      },
+    });
+  const live = { name: 'bachs-live', ...reader('bachs-live', reads) };
+  const sandbox = { name: 'bachs-sandbox', ...reader('bachs-sandbox', reads) };
+  const mock = { name: 'mock', ...reader('mock', reads) };
+  // A live copy: its Bachs adapter is recorded as 'bachs', and is never asked about a gift.
+  assert.deepEqual(
+    await run([
+      ['mock', mock],
+      ['bachs', live],
+    ]),
+    { checked: 1, successful: 0, failed: 0, errors: 0 },
+  );
+  assert.deepEqual(calls, ['mock']);
+  assert.deepEqual(reads, [['mock', 'ref']]);
+  // A Bachs adapter that doesn't say it is the sandbox's is treated as live.
+  calls.length = 0;
+  reads.length = 0;
+  await run([['bachs', reader('unnamed', reads)]]);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(reads, []);
+  // A sandbox copy reads its You collect gifts back.
+  await run([['bachs', sandbox]]);
+  assert.deepEqual(calls, ['bachs']);
+  assert.deepEqual(reads, [['bachs-sandbox', 'ref']]);
 });
 
 test('the payments reconciliation tick calls it, with no new schedule', () => {

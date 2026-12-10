@@ -1,3 +1,4 @@
+import { bachsEnvironment } from '@tipme/contracts';
 import {
   giftVerifiedOf,
   reconcileGifts,
@@ -15,13 +16,18 @@ import {
  * the partner's charge and "money taken" flag). A paid gift is recorded whatever the `giving` switch
  * says (the money was taken); the switch only stops the organisation's first-gift email
  * (confirmGift). The totals are summed.
+ *
+ * A live copy never reads a gift back at the partner (spec §13: production can't take a real gift;
+ * Task 4 gives `bachs-live` no gift collection, and this is the worker's side of that gate). Its Bachs
+ * adapter is recorded as `bachs` too, so a Bachs adapter takes part only when its own name says it
+ * is the sandbox's; any other is skipped.
  */
 export async function handleGivingGifts(deps: {
   db: Database;
   /** [recorded name, adapter] for every provider held. */
   providers: readonly (readonly [
     string,
-    Pick<CollectGiftProvider, 'verifyTransaction'>,
+    Pick<CollectGiftProvider, 'verifyTransaction'> & { name?: string },
   ])[];
   sealing: MailSealing;
   now: Date;
@@ -38,6 +44,11 @@ export async function handleGivingGifts(deps: {
 }> {
   const totals = { checked: 0, successful: 0, failed: 0, errors: 0 };
   for (const [name, provider] of deps.providers) {
+    if (
+      bachsEnvironment(provider.name ?? '') === 'live' ||
+      (name === 'bachs' && bachsEnvironment(provider.name ?? '') !== 'sandbox')
+    )
+      continue;
     const collection: GiftCollection = {
       name,
       // The worker only reads back; a gift starts in the API, on the giver's request.

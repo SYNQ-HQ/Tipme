@@ -296,12 +296,25 @@ test('confirming a You collect gift', async (t) => {
       await confirm(row.id, paid(), { adoptReference: 'platform:other' });
       assert.equal((await giftOf(row.id)).provider_reference, 'platform:chk_9');
       const second = await setUp();
-      await confirm(second.row.id, paid(), {
+      // A read-back of another checkout than the gift's own (its start's answer landed meanwhile)
+      // proves nothing about this gift: it waits for its own checkout's read.
+      const result = await confirm(second.row.id, paid(), {
         adoptReference: 'platform:other',
       });
+      assert.equal(result.outcome, 'still_pending');
+      const after = await giftOf(second.row.id);
+      assert.equal(after.provider_reference, second.row.provider_reference);
+      assert.equal(after.status, 'pending');
+      assert.equal(after.charge_reference, null);
+      assert.equal((await transactions()).length, 0);
+      // Naming its own checkout is not a mismatch.
       assert.equal(
-        (await giftOf(second.row.id)).provider_reference,
-        second.row.provider_reference,
+        (
+          await confirm(second.row.id, paid(), {
+            adoptReference: second.row.provider_reference,
+          })
+        ).outcome,
+        'successful',
       );
     },
   );
