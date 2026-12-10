@@ -1,5 +1,10 @@
 # Visual quality gate
 
+> **10 Dec 2026: screenshot specs removed.** While the UI is being redone, the owner removed the
+> Playwright screenshot comparisons (`design-system`, `profile` and `studio-styles` visual specs and
+> their baselines). Axe, keyboard, reflow, reduced-motion and forced-colors coverage and the
+> functional tests stay. The rest of this document applies if screenshot specs come back.
+
 High-fidelity completion requires both automated and human evidence.
 
 ## Automated

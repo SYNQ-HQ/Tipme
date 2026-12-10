@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { ActionLink, Button, Surface } from '@tipme/ui';
+import { ActionLink, Button } from '@tipme/ui';
 
 const businessContact = 'usetipme@gmail.com';
 
@@ -30,7 +30,7 @@ export function BusinessInterestForm() {
   };
 
   return (
-    <Surface material="instrument" className="business-card">
+    <div className="business-card">
       {draftUrl ? (
         <div
           className="business-card__done"
@@ -68,7 +68,7 @@ export function BusinessInterestForm() {
           </label>
           <input
             id="business-interest-email"
-            className="tm-well business-card__input"
+            className="business-card__input"
             type="email"
             autoComplete="email"
             placeholder="you@yourbusiness.com"
@@ -87,6 +87,6 @@ export function BusinessInterestForm() {
         businesses. Working for yourself?{' '}
         <Link href="/sign-up">You can start today</Link>.
       </p>
-    </Surface>
+    </div>
   );
 }

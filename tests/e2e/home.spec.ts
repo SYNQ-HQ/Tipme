@@ -1,93 +1,468 @@
-import { expect, test } from '@playwright/test';
-import { identity, signInWithEmail } from './helpers';
+import { expect, test, type Page } from '@playwright/test';
+import { expectAccessible, identity, signInWithEmail } from './helpers';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
 
-// Home, rebuilt to the ScreenHome board (docs/design/redesign/boards/ScreenHome.dc.html).
+// Home, rebuilt to the HomepageV2 board (docs/design/redesign/boards/HomepageV2.dc.html, 9 Dec 2026).
 
-test('home switches between getting tipped and tipping with one lever', async ({
+test('the headline and the three promises are the redesign’s words', async ({
   page,
 }) => {
   await page.goto('/');
-  const lever = page.getByRole('radiogroup', { name: 'Show the steps for' });
-  const tipped = lever.getByRole('radio', { name: 'If you get tipped' });
-  const tipping = lever.getByRole('radio', { name: 'If you’re tipping' });
-  await expect(tipped).toBeChecked();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Let people celebrate you for the things you do.',
+  );
+  await expect(
+    page.getByText('Receive tips in USD, EUR, GBP, NGN & stablecoins'),
+  ).toBeVisible();
+  for (const line of [
+    'Free to start',
+    'Ready in a minute',
+    'Withdraw to your bank',
+  ])
+    await expect(page.locator('.home-checks').getByText(line)).toBeVisible();
+});
+
+test('the header and footer keep the original logo, and the page ships no drawn copy of it', async ({
+  page,
+}) => {
+  await page.goto('/');
+  for (const place of ['.site-header', '.site-footer']) {
+    const mark = page.locator(`${place} .wordmark`).first();
+    await expect(mark).toBeVisible();
+    // The owner's two PNG masks (public/brand), exactly as the rest of the site draws it.
+    const masks = await mark.evaluate((node) => {
+      const read = (pseudo: string) =>
+        getComputedStyle(node, pseudo).maskImage || '';
+      return read('::before') + read('::after');
+    });
+    expect(masks).toContain('tipme-wordmark-ink.png');
+    expect(masks).toContain('tipme-wordmark-accent.png');
+  }
+  // The design export's traced SVG logo is a stand-in and must not be in the page.
+  await expect(page.locator('main svg[aria-label="TipMe"]')).toHaveCount(0);
+  await expect(
+    page.locator('main [role="img"][aria-label="TipMe"]'),
+  ).toHaveCount(0);
+});
+
+test('the steps are tabs: arrows, Home and End choose, and only the chosen tab is a tab stop', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const list = page.getByRole('tablist', { name: 'Choose your side' });
+  const tipped = list.getByRole('tab', { name: 'If you get tipped' });
+  const tipping = list.getByRole('tab', { name: 'If you’re tipping' });
+  await expect(tipped).toHaveAttribute('aria-selected', 'true');
+  await expect(tipped).toHaveAttribute('tabindex', '0');
+  await expect(tipping).toHaveAttribute('tabindex', '-1');
   const steps = page.locator('main');
   for (const step of ['Make it yours', 'Share it anywhere', 'Get your tips'])
-    await expect(steps.getByText(step, { exact: true })).toBeVisible();
+    await expect(steps.getByRole('heading', { name: step })).toBeVisible();
   await expect(steps.getByText('Scan or tap')).toBeHidden();
-  await expect(steps.getByText('Send your tip')).toBeHidden();
 
   await tipping.click();
-  await expect(tipping).toBeChecked();
-  for (const step of ['Scan or tap', 'Choose an amount', 'Send your tip'])
-    await expect(steps.getByText(step, { exact: true })).toBeVisible();
+  await expect(tipping).toHaveAttribute('aria-selected', 'true');
+  for (const step of ['Scan or tap', 'Pick an amount', 'Get a thank-you'])
+    await expect(steps.getByRole('heading', { name: step })).toBeVisible();
   await expect(steps.getByText('Make it yours')).toBeHidden();
   await expect(
     page.getByRole('heading', { name: 'Tip in three steps.' }),
   ).toBeVisible();
+  // The panel is labelled by its tab.
+  await expect(
+    page.getByRole('tabpanel', { name: 'If you’re tipping' }),
+  ).toBeVisible();
 
-  // One tab stop; the arrow keys move the choice with focus.
   await tipping.focus();
   await page.keyboard.press('ArrowLeft');
-  await expect(tipped).toBeChecked();
+  await expect(tipped).toHaveAttribute('aria-selected', 'true');
+  await expect(tipped).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(tipping).toBeFocused();
+  await page.keyboard.press('Home');
   await expect(tipped).toBeFocused();
   await expect(
     page.getByRole('heading', { name: 'Tipped in three steps.' }),
   ).toBeVisible();
 });
 
-test("the tipping steps' chosen amount reads as chosen on the grey well", async ({
+test('home states the fee and the minimum plainly, and its buttons go to real routes', async ({
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('radio', { name: 'If you’re tipping' }).click();
-  const chosen = page
-    .getByRole('list', { name: 'Steps if you’re tipping' })
-    .locator('.home-key[data-selected="true"]');
-  await expect(chosen).toHaveText(/₦5,000/);
-  // Its white figures need the purple behind them, not the plain keys' light face.
-  expect(
-    await chosen.evaluate((key) => getComputedStyle(key).backgroundColor),
-  ).not.toBe(
-    await page
-      .getByRole('list', { name: 'Steps if you’re tipping' })
-      .locator('.home-key:not([data-selected])')
-      .first()
-      .evaluate((key) => getComputedStyle(key).backgroundColor),
-  );
-});
-
-test('home states the fee and the minimum plainly', async ({ page }) => {
-  await page.goto('/');
+  const pricing = page.locator('#pricing');
   await expect(
-    page.getByText('TipMe keeps 5% of each tip on Free, or 3% on Pro', {
-      exact: false,
-    }),
+    pricing.getByRole('heading', { name: 'Honest, simple fees.' }),
   ).toBeVisible();
-  await expect(page.getByText('The smallest tip is ₦2,000.')).toBeVisible();
+  await expect(pricing.locator('.home-plan').first()).toContainText('5%');
+  await expect(pricing.locator('.home-plan--pro')).toContainText('3%');
+  await expect(pricing.getByText('The smallest tip is ₦2,000.')).toBeVisible();
   // Not the old ₦1,000 minimum; Zainab's ₦1,000,000 example is another amount.
   expect(await page.content()).not.toMatch(/₦1,000(?![,\d])/);
+  // No Pro price: the design shows none, and none has been decided.
+  await expect(pricing).not.toContainText(/per month|\/month|monthly price/i);
+  await expect(
+    pricing.getByRole('link', { name: 'Start free' }),
+  ).toHaveAttribute('href', '/sign-up');
+  await expect(pricing.getByRole('link', { name: 'Go Pro' })).toHaveAttribute(
+    'href',
+    '/pro',
+  );
 });
 
-test('home names global payments, as the owner decided', async ({ page }) => {
+test('the hero tip demo is a picture: Zainab’s amounts, a pretend Tip, no request, then it settles', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/');
-  await expect(page.locator('.home-lede')).toContainText(
-    'global payments (USD, EUR, GBP, NGN, Stablecoins)',
+  const zainab = page.getByRole('group', { name: /Zainab’s example tip page/ });
+  await expect(zainab.locator('.home-amount')).toHaveText([
+    '₦100k',
+    '₦500k',
+    '₦1M',
+  ]);
+  await expect(zainab.locator('.home-amount[aria-pressed="true"]')).toHaveText(
+    '₦500k',
   );
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'Let people celebrate you for the things you do.',
+  const tip = zainab.getByRole('button', { name: /^Tip/ });
+  await expect(tip).toHaveText(/Tip\s*₦500,000/);
+  await zainab.getByRole('button', { name: '₦1M' }).click();
+  await expect(zainab.getByRole('button', { name: '₦1M' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(tip).toHaveText(/Tip\s*₦1,000,000/);
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    // Home's own view beacon is page chrome too; WebKit can send it late (dev, b7bd8714).
+    if (request.postData()?.includes('"name":"landing_viewed"')) return;
+    requests.push(request.url());
+  });
+  await tip.click();
+  await expect(tip).toHaveText(/Tip sent/);
+  // Page chrome (link prefetches, the vitals beacon) may talk; nothing about a tip does.
+  expect(
+    requests.filter(
+      (url) => url.startsWith(API_ORIGIN) && !url.endsWith('/v1/vitals'),
+    ),
+  ).toEqual([]);
+  expect(page.url()).toBe(`${WEB_ORIGIN}/`);
+  await expect(tip).toHaveText(/Tip\s*₦1,000,000/, { timeout: 5000 });
+});
+
+/**
+ * Drags a hero card by its cover (never a button) and returns the mouse. The cards are tilted and
+ * overlap, and on a phone the cluster is scaled down and the new-tip card changes size as its text
+ * changes, so no fixed spot is sure to be on the card: the press goes to the first point of a grid
+ * over the cover's box that the page itself says is this card, and not one of its buttons. A press
+ * before the page has hydrated starts nothing, so it is pressed again until the card says it is held.
+ */
+const dragCard = async (page: Page, card: string, dx: number, dy: number) => {
+  const drag = page.locator(`.home-drag--${card}`);
+  let at = { x: 0, y: 0 };
+  let pressed = false;
+  // The mouse never scrolls the page itself, and a point off screen is never the card.
+  await drag.scrollIntoViewIfNeeded();
+  await expect(async () => {
+    if (pressed) await page.mouse.up();
+    const point = await drag.evaluate((node) => {
+      const cover = node.querySelector('.home-card__cover')!;
+      const box = cover.getBoundingClientRect();
+      for (const fy of [0.5, 0.35, 0.65, 0.2, 0.8])
+        for (const fx of [0.2, 0.35, 0.5, 0.65, 0.8]) {
+          const x = box.left + box.width * fx;
+          const y = box.top + box.height * fy;
+          const hit = document.elementFromPoint(x, y);
+          if (hit?.closest('[data-card]') === node && !hit.closest('button'))
+            return { x, y };
+        }
+      return null;
+    });
+    expect(point, `a point on ${card}'s cover that is the card`).not.toBeNull();
+    at = point!;
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    pressed = true;
+    await expect(drag).toHaveAttribute('data-dragging', 'true', {
+      timeout: 1000,
+    });
+  }).toPass({ timeout: 15_000 });
+  await page.mouse.move(at.x + dx, at.y + dy, { steps: 6 });
+  return page.mouse;
+};
+const offsetOf = (page: Page, card: string) =>
+  page
+    .locator(`.home-drag--${card}`)
+    .evaluate((node) => (node as HTMLElement).style.transform);
+
+test('the hero cards drag with a mouse, come to the front, spring on release and reset', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/');
+  await expect(page.locator('.home-drag--tobi')).toBeVisible();
+  const mouse = await dragCard(page, 'tobi', 70, 40);
+  // While held: lifted and not animating its own move.
+  await expect(page.locator('.home-drag--tobi')).toHaveAttribute(
+    'data-dragging',
+    'true',
+  );
+  expect(await offsetOf(page, 'tobi')).toMatch(
+    /translate\(70px, 40px\) scale\(1\.04\)/,
+  );
+  expect(
+    await page
+      .locator('.home-drag--tobi')
+      .evaluate((node) => getComputedStyle(node).cursor),
+  ).toBe('grabbing');
+  await mouse.up();
+  await expect(page.locator('.home-drag--tobi')).not.toHaveAttribute(
+    'data-dragging',
+    /.*/,
+  );
+  expect(await offsetOf(page, 'tobi')).toBe('translate(70px, 40px)');
+  // Grabbed last, so in front of all four.
+  const z = await page
+    .locator('.home-drag')
+    .evaluateAll((nodes) =>
+      nodes.map((node) => Number(getComputedStyle(node).zIndex)),
+    );
+  expect(Math.max(...z)).toBe(
+    Number(
+      await page
+        .locator('.home-drag--tobi')
+        .evaluate((n) => getComputedStyle(n).zIndex),
+    ),
+  );
+  // The pills and Tip are buttons: pressing one is not a drag. Tobi now lies over ₦100k, so the
+  // press goes to ₦1M, at the far side of Zainab's card.
+  const before = await offsetOf(page, 'zainab');
+  const million = page.getByRole('button', { name: '₦1M' });
+  await million.click();
+  await expect(million).toHaveAttribute('aria-pressed', 'true');
+  expect(await offsetOf(page, 'zainab')).toBe(before);
+  await page.getByRole('button', { name: 'Reset' }).click();
+  await expect.poll(() => offsetOf(page, 'tobi')).toBe('translate(0px, 0px)');
+});
+
+test('the hero cards: touch-action none on the cards only, an aria-labelled QR, a polite note', async ({
+  page,
+}) => {
+  await page.goto('/');
+  for (const card of ['tobi', 'zainab', 'toast', 'qr'])
+    expect(
+      await page
+        .locator(`.home-drag--${card}`)
+        .evaluate((n) => getComputedStyle(n).touchAction),
+    ).toBe('none');
+  expect(
+    await page.locator('main').evaluate((n) => getComputedStyle(n).touchAction),
+  ).not.toBe('none');
+  await expect(
+    page.getByRole('img', { name: 'Example TipMe QR code' }),
+  ).toBeVisible();
+  await expect(page.locator('.home-toast__text')).toHaveAttribute(
+    'aria-live',
+    'polite',
+  );
+  // The panel's waves, the equaliser and the heart are decoration.
+  await expect(page.locator('.home-panel svg')).toHaveAttribute(
+    'aria-hidden',
+    'true',
+  );
+  await expect(page.locator('.home-eq')).toHaveAttribute('aria-hidden', 'true');
+  await expect(page.locator('.home-cta__heart')).toHaveAttribute(
+    'aria-hidden',
+    'true',
   );
 });
 
-test('the hero tip demo uses the standard amounts', async ({ page }) => {
+test(
+  'on a phone the card cluster is scaled to fit, stays draggable, and its buttons keep 44px @mobile',
+  { tag: '@mobile' },
+  async ({ page }) => {
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/');
+      const stage = page.locator('.home-stage');
+      await expect(stage).toBeVisible();
+      const box = (await stage.boundingBox())!;
+      expect(box.width, `${width}px`).toBeLessThanOrEqual(width);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      // Scaled down: the whole 460px drawing fits the column.
+      await expect
+        .poll(() =>
+          stage.evaluate((n) =>
+            Number(getComputedStyle(n).getPropertyValue('--home-s')),
+          ),
+        )
+        .toBeLessThan(1);
+      for (const button of [
+        page.locator('.home-amount').first(),
+        page.locator('.home-tip'),
+        page.getByRole('button', { name: 'Reset' }),
+        page.getByRole('tab').first(),
+      ])
+        expect(
+          (await button.boundingBox())!.height,
+          `${width}px`,
+        ).toBeGreaterThanOrEqual(43.5);
+      // Still draggable: the offset follows the finger, in the drawing's own pixels.
+      await page.locator('.home-drag--tobi').scrollIntoViewIfNeeded();
+      const mouse = await dragCard(page, 'tobi', 40, 20);
+      await mouse.up();
+      const match = (await offsetOf(page, 'tobi')).match(
+        /translate\(([-\d.]+)px/,
+      );
+      expect(Number(match?.[1])).toBeGreaterThan(40);
+    }
+  },
+);
+
+test('the built-for rows: each role once for a screen reader, tags that pause on hover, rows that run opposite ways', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/');
-  // The example card is a picture of a tip page, so it is hidden from assistive technology.
-  const demo = page.locator('.home-demo__main');
-  for (const amount of ['₦2,000', '₦5,000', '₦10,000'])
-    await expect(demo.getByText(amount, { exact: true })).toBeVisible();
-  // The owner, 3 Nov 2026: "We need this off 'Examples, not real people.' the website."
-  await expect(page.getByText(/examples, not real people/i)).toHaveCount(0);
+  const lists = page.locator('.home-set');
+  // Two rows, the first copy read out and the other three hidden, each.
+  await expect(lists.locator(':scope[aria-hidden="true"]')).toHaveCount(6);
+  await expect(
+    page
+      .getByRole('list', { name: 'Who TipMe is built for, first row' })
+      .getByRole('listitem'),
+  ).toHaveCount(8);
+  for (const role of ['Streamers', 'DJs', 'Bartenders', 'Makeup artists'])
+    await expect(
+      page
+        .getByRole('listitem')
+        .filter({ hasText: new RegExp(`^${role}$`) })
+        .first(),
+    ).toBeAttached();
+  const marq = page.locator('.home-marq');
+  const state = (n: number) =>
+    marq.nth(n).evaluate((node) => {
+      const style = getComputedStyle(node);
+      return [
+        style.animationName,
+        style.animationDirection,
+        style.animationPlayState,
+      ].join(' ');
+    });
+  expect(await state(0)).toBe('home-marq normal running');
+  expect(await state(1)).toBe('home-marq reverse running');
+  // The tags never stand still, so locator.hover() (which waits for a stable element) can't reach
+  // one. The rows come into view with the mouse elsewhere (off screen they pause on their own), and
+  // the mouse goes to where a tag is now, as a person's would.
+  await page.mouse.move(1, 1);
+  await page.locator('.home-rows').scrollIntoViewIfNeeded();
+  await expect.poll(() => state(0)).toBe('home-marq normal running');
+  const tag = await page
+    .locator('.home-row')
+    .first()
+    .evaluate((row) => {
+      const width = document.documentElement.clientWidth;
+      for (const chip of row.querySelectorAll('.home-chip')) {
+        const box = chip.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        if (x > 150 && x < width - 150)
+          return { x, y: box.top + box.height / 2 };
+      }
+      return null;
+    });
+  expect(tag, 'a tag well inside the screen').not.toBeNull();
+  await page.mouse.move(tag!.x, tag!.y);
+  await expect.poll(() => state(0)).toContain('paused');
+  expect(await state(1)).toContain('paused');
+  // Really still: the tag under the mouse is where it was a moment later.
+  const left = () =>
+    page
+      .locator('.home-row')
+      .first()
+      .evaluate(
+        (row) => row.querySelector('.home-marq')!.getBoundingClientRect().left,
+      );
+  const before = await left();
+  await page.waitForTimeout(500);
+  expect(await left()).toBe(before);
+  // And the mouse leaving lets them run again.
+  await page.mouse.move(1, 1);
+  await expect.poll(() => state(0)).toBe('home-marq normal running');
+  expect(await state(1)).toBe('home-marq reverse running');
+});
+
+test('with reduced motion nothing on home runs, and the roles are laid out to read', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await expect(page.locator('.home-chip').first()).toBeVisible();
+  const running = await page.evaluate(
+    () =>
+      document
+        .getAnimations()
+        .filter(
+          (a) =>
+            a.playState === 'running' &&
+            (a.effect as KeyframeEffect | null)?.target?.closest('.home-page'),
+        ).length,
+  );
+  expect(running).toBe(0);
+  // The notification keeps its first sample tip.
+  const first = await page.locator('.home-toast__text').innerText();
+  await page.waitForTimeout(4200);
+  expect(await page.locator('.home-toast__text').innerText()).toBe(first);
+});
+
+test('with motion allowed the entrances, floats, bounce, heartbeat, equaliser and rows run', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        [
+          ...new Set(
+            document
+              .getAnimations()
+              .filter((a) =>
+                (a.effect as KeyframeEffect | null)?.target?.closest(
+                  '.home-page',
+                ),
+              )
+              .map((a) => (a as CSSAnimation).animationName),
+          ),
+        ].sort(),
+      ),
+    )
+    .toEqual(
+      expect.arrayContaining([
+        'home-beat',
+        'home-bounce',
+        'home-eq',
+        'home-float',
+        'home-marq',
+        'v2-up',
+      ]),
+    );
+});
+
+test('the page has no accessibility violations, at desktop and on a phone', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expectAccessible(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expectAccessible(page);
 });
 
 test('the handle typed on Home is waiting, lowercased, at the handle step of sign-up', async ({
@@ -128,399 +503,4 @@ test('the claim field says capitals become lowercase', async ({ page }) => {
   expect(
     await field.evaluate((input) => getComputedStyle(input).textTransform),
   ).toBe('lowercase');
-});
-
-// The hero's example cards: centred on a phone; alive, flippable and hiding a thank-you wherever
-// there is a mouse (the owner's easter egg, 3 Nov 2026). They stay decorative.
-
-test(
-  'the example card is centred on a phone @mobile',
-  { tag: '@mobile' },
-  async ({ page }) => {
-    for (const width of [390, 360]) {
-      await page.setViewportSize({ width, height: 800 });
-      await page.goto('/');
-      // Phones lead with Zainab, as wide screens do (the owner, 3 Nov 2026).
-      const shown = page.locator('.home-demo__stack .home-flip:visible');
-      await expect(shown).toHaveCount(1);
-      await expect(shown).toHaveClass(/home-demo__card--zainab/);
-      const box = await shown.boundingBox();
-      expect(box).not.toBeNull();
-      const centre = (box?.x ?? 0) + (box?.width ?? 0) / 2;
-      expect(Math.abs(centre - width / 2), `${width}px`).toBeLessThanOrEqual(2);
-    }
-  },
-);
-
-const ready = async (page: import('@playwright/test').Page) => {
-  await page.goto('/');
-  await expect(page.locator('.home-flip').first()).toHaveAttribute(
-    'data-ready',
-    'true',
-  );
-};
-
-test('pressing the example Tip says thank you for the chosen amount, makes no request, then settles', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await ready(page);
-  const requests: string[] = [];
-  page.on('request', (request) => {
-    // Home's own view beacon is page chrome too; WebKit can send it after `ready`.
-    if (request.postData()?.includes('"name":"landing_viewed"')) return;
-    requests.push(request.url());
-  });
-  const ada = page.locator('.home-demo__main');
-  await toCentre(page, ada);
-  await ada.getByText('₦10,000', { exact: true }).click();
-  await ada.getByText('Tip ₦10,000').click();
-  await expect(ada).toHaveAttribute('data-flipped', 'true');
-  await expect(ada.getByText('Thank you for the ₦10,000!')).toBeVisible();
-  // Page chrome (link prefetches, the page's own vitals beacon) may talk; nothing about a tip does.
-  expect(
-    requests.filter(
-      (url) => url.startsWith(API_ORIGIN) && !url.endsWith('/v1/vitals'),
-    ),
-  ).toEqual([]);
-  expect(page.url()).toBe(`${WEB_ORIGIN}/`);
-  await expect(ada).toHaveAttribute('data-flipped', 'false', {
-    timeout: 10_000,
-  });
-  await ada.getByText('Tip ₦10,000').click();
-  await expect(ada.getByText('Thank you for the ₦10,000!')).toBeVisible();
-});
-
-// The owner, 3 Nov 2026: "When a card is clicked, the carousel moves and that card becomes
-// centered, its only the center card that can flip."
-const slots = async (page: import('@playwright/test').Page) => ({
-  tobi: await page.locator('.home-demo__card--tobi').getAttribute('data-slot'),
-  ada: await page.locator('.home-demo__main').getAttribute('data-slot'),
-  zainab: await page
-    .locator('.home-demo__card--zainab')
-    .getAttribute('data-slot'),
-});
-
-/** Brings a card to the centre by clicking its edge that the centre card leaves clear. */
-const toCentre = async (
-  page: import('@playwright/test').Page,
-  card: import('@playwright/test').Locator,
-) => {
-  const slot = await card.getAttribute('data-slot');
-  if (slot === 'centre') return;
-  const box = (await card.boundingBox())!;
-  await page.mouse.click(
-    slot === 'left' ? box.x + 24 : box.x + box.width - 24,
-    box.y + box.height / 2,
-  );
-  await expect(card).toHaveAttribute('data-slot', 'centre');
-};
-
-test('clicking a side card turns the carousel to bring it to the centre, without turning it over', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await ready(page);
-  // Zainab is in the centre when the page opens (the owner, 3 Nov 2026).
-  expect(await slots(page)).toEqual({
-    ada: 'left',
-    zainab: 'centre',
-    tobi: 'right',
-  });
-  const tobi = page.locator('.home-demo__card--tobi');
-  await toCentre(page, tobi);
-  expect(await slots(page)).toEqual({
-    zainab: 'left',
-    tobi: 'centre',
-    ada: 'right',
-  });
-  await expect(tobi).toHaveAttribute('data-flipped', 'false');
-  await toCentre(page, page.locator('.home-demo__main'));
-  expect(await slots(page)).toEqual({
-    tobi: 'left',
-    ada: 'centre',
-    zainab: 'right',
-  });
-});
-
-test('a turned card is a postcard: a note from the person, their stamp, and their signature', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await ready(page);
-  const tobi = page.locator('.home-demo__card--tobi');
-  await toCentre(page, tobi);
-  await tobi.click();
-  await expect(tobi).toHaveAttribute('data-flipped', 'true');
-  const back = tobi.locator('.home-flip__back');
-  await expect(back.getByText('A note from Tobi')).toBeVisible();
-  await expect(back.getByText('DJ and producer')).toBeVisible();
-  const stamp = back.locator('.home-postcard__stamp');
-  await expect(stamp.locator('img')).toBeVisible();
-  // The stamp holds Tobi's own cover.
-  expect(await stamp.locator('img').getAttribute('src')).toContain('waveform');
-  await expect(back.locator('.home-postcard__signature')).toHaveText('Tobi');
-  await expect(back.getByText('usetipme.xyz/@tobi')).toBeVisible();
-  await expect(back.getByText('Example')).toHaveCount(0);
-});
-
-test('only the centre card turns over to its note, and it turns back when it leaves the centre', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await ready(page);
-  const tobi = page.locator('.home-demo__card--tobi');
-  await toCentre(page, tobi);
-  await tobi.click();
-  await expect(tobi).toHaveAttribute('data-flipped', 'true');
-  const back = tobi.locator('.home-flip__back');
-  await expect(back.getByText('A note from Tobi')).toBeVisible();
-  await expect(back).toContainText('Tobi');
-  await tobi.click();
-  await expect(tobi).toHaveAttribute('data-flipped', 'false');
-  await tobi.click();
-  await toCentre(page, page.locator('.home-demo__card--zainab'));
-  await expect(tobi).toHaveAttribute('data-flipped', 'false');
-  await expect(page.locator('.home-flip[data-flipped="true"]')).toHaveCount(0);
-});
-
-test("Ada's keys and Tip only bring her to the centre while she is to one side", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await ready(page);
-  const ada = page.locator('.home-demo__main');
-  expect((await slots(page)).ada).toBe('left');
-  await ada.getByText('₦10,000', { exact: true }).dispatchEvent('click');
-  expect((await slots(page)).ada).toBe('centre');
-  await expect(ada.locator('.home-key[data-selected]')).toHaveText(/₦5,000/);
-  await toCentre(page, page.locator('.home-demo__card--zainab'));
-  await ada.getByText('Tip ₦5,000').dispatchEvent('click');
-  expect((await slots(page)).ada).toBe('centre');
-  await expect(ada).toHaveAttribute('data-flipped', 'false');
-  await expect(ada.locator('.home-burst')).toHaveCount(0);
-});
-
-// The owner, 3 Nov 2026: "the one in the center should always be the biggest ... They should all
-// have amount buttons when in the middle ... and they should have the easter eggs too."
-test('the centre card is always the biggest, as the carousel turns', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await ready(page);
-  const cards = {
-    tobi: page.locator('.home-demo__card--tobi'),
-    ada: page.locator('.home-demo__main'),
-    zainab: page.locator('.home-demo__card--zainab'),
-  };
-  // Both ways: a card can be as wide yet shorter, and the owner saw exactly that.
-  const sizes = async () => {
-    const at = await slots(page);
-    const size = async (name: keyof typeof cards) => {
-      const { width, height } = await cards[name].evaluate((node) => {
-        const { width, height } = node.getBoundingClientRect();
-        return { width, height };
-      });
-      return { width, height };
-    };
-    const centre = (Object.keys(at) as (keyof typeof cards)[]).find(
-      (name) => at[name] === 'centre',
-    )!;
-    const others = (Object.keys(at) as (keyof typeof cards)[]).filter(
-      (name) => name !== centre,
-    );
-    return {
-      centre: await size(centre),
-      sides: await Promise.all(others.map(size)),
-    };
-  };
-  for (const turn of ['start', 'tobi', 'ada', 'zainab'] as const) {
-    if (turn !== 'start') await toCentre(page, cards[turn]);
-    const { centre, sides } = await sizes();
-    for (const side of sides) {
-      expect(centre.width, `${turn}: width`).toBeGreaterThan(side.width);
-      expect(centre.height, `${turn}: height`).toBeGreaterThan(side.height);
-    }
-  }
-});
-
-test('every card in the centre has amounts and a Tip, and says its own thank-you', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await ready(page);
-  const tobi = page.locator('.home-demo__card--tobi');
-  await toCentre(page, tobi);
-  for (const amount of ['₦2,000', '₦5,000', '₦10,000'])
-    await expect(tobi.getByText(amount, { exact: true })).toBeVisible();
-  await tobi.getByText('₦10,000', { exact: true }).click();
-  await tobi.getByText('Tip ₦10,000').click();
-  await expect(tobi).toHaveAttribute('data-flipped', 'true');
-  const back = tobi.locator('.home-flip__back');
-  await expect(back.getByText('Thank you for the ₦10,000!')).toBeVisible();
-  await expect(back).toContainText('Tobi');
-});
-
-test("Zainab's example page wears the Pro badge, and the others none", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await ready(page);
-  await expect(
-    page.locator('.home-demo__card--zainab .tm-pro-badge'),
-  ).toHaveText('Pro');
-  await expect(page.locator('.home-demo__stack .tm-pro-badge')).toHaveCount(1);
-});
-
-// The owner, 3 Nov 2026: "zainab's profile should be 100000, 500000, 1000000. You can use 100k,
-// 500k and 1M if it'd overflow the card."
-test("Zainab's keys are ₦100k, ₦500k and ₦1M, and her Tip and thank-you give the whole amount", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await ready(page);
-  const zainab = page.locator('.home-demo__card--zainab');
-  await toCentre(page, zainab);
-  await expect(zainab.locator('.home-key')).toHaveText([
-    '₦100k',
-    '₦500k',
-    '₦1M',
-  ]);
-  await expect(zainab.locator('.home-key[data-selected]')).toHaveText('₦500k');
-  await expect(zainab.getByText('Tip ₦500,000')).toBeVisible();
-  for (const key of await zainab.locator('.home-key').all())
-    expect(
-      await key.evaluate((node) => node.scrollWidth <= node.clientWidth),
-    ).toBe(true);
-  await zainab.getByText('₦1M', { exact: true }).click();
-  await zainab.getByText('Tip ₦1,000,000').click();
-  await expect(
-    zainab
-      .locator('.home-flip__back')
-      .getByText('Thank you for the ₦1,000,000!'),
-  ).toBeVisible();
-});
-
-test("Zainab's cover is her own photo, not one of TipMe's designs", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await ready(page);
-  const src = await page
-    .locator('.home-demo__card--zainab .home-demo__cover img')
-    .getAttribute('src');
-  expect(src).toContain('zainab-sunlit-wall');
-  // TipMe's own designs are the covers folder; hers comes from outside it.
-  expect(src).not.toContain('covers%2F');
-  expect(src).not.toContain('/covers/');
-});
-
-test("Zainab's avatar is her photo", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await ready(page);
-  const avatar = page.locator(
-    '.home-demo__card--zainab .home-demo__avatar img',
-  );
-  await expect(avatar).toHaveAttribute('src', /zainab\.webp/);
-  expect(
-    await avatar.evaluate((img: HTMLImageElement) => img.naturalWidth),
-  ).toBeGreaterThan(0);
-});
-
-// The owner looked in a laptop window narrower than the three-card spread (3 Nov 2026): the lone
-// card still answers a mouse there.
-test('in a narrower desktop window the lone example card still drifts and says thank you', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1024, height: 800 });
-  // The suite runs with reduced motion; the drift is only for those who welcome it.
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await ready(page);
-  // The lone card is the centre one: Zainab when the page opens.
-  const zainab = page.locator('.home-demo__card--zainab');
-  await expect(
-    page.locator('.home-demo__stack .home-flip:visible'),
-  ).toHaveCount(1);
-  await expect(zainab).toBeVisible();
-  expect(
-    await zainab.evaluate((node) => getComputedStyle(node).animationName),
-  ).toBe('home-drift');
-  // A drifting card never holds still for a test's click, so the Tip is pressed with it still.
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await zainab.getByText('Tip ₦500,000').click();
-  await expect(zainab).toHaveAttribute('data-flipped', 'true');
-  await expect(zainab.getByText('Thank you for the ₦500,000!')).toBeVisible();
-});
-
-test('with reduced motion the example cards have no running animation, and without it they do', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  const running = () =>
-    page.evaluate(
-      () =>
-        document
-          .getAnimations()
-          .filter(
-            (a) =>
-              a.playState === 'running' &&
-              (a.effect as KeyframeEffect | null)?.target?.closest(
-                '.home-demo',
-              ),
-          ).length,
-    );
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await ready(page);
-  expect(await running()).toBe(0);
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await expect.poll(running).toBeGreaterThan(0);
-});
-
-test('the example cards hold nothing to focus, so assistive technology skips them cleanly', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await ready(page);
-  await expect(page.locator('.home-demo__stack')).toHaveAttribute(
-    'aria-hidden',
-    'true',
-  );
-  await expect(
-    page
-      .locator('.home-demo__stack')
-      .locator(
-        'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]',
-      ),
-  ).toHaveCount(0);
-});
-
-// The owner, 3 Nov 2026: "We need some activity/animations on the top of this cards when hovered,
-// e.g the hearts could react or something."
-test("a step's picture moves while the step is hovered, and not otherwise", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto('/');
-  const steps = page.getByRole('list', { name: 'Steps if you get tipped' });
-  const moving = () =>
-    steps.evaluate(
-      (list) =>
-        list
-          .getAnimations({ subtree: true })
-          .filter((a) => a.playState === 'running').length,
-    );
-  expect(await moving()).toBe(0);
-  for (const step of await steps.locator('.home-step').all()) {
-    await step.hover();
-    await expect
-      .poll(moving, { message: await step.innerText() })
-      .toBeGreaterThan(0);
-    await page.mouse.move(0, 0);
-    await expect.poll(moving).toBe(0);
-  }
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await steps.locator('.home-step').first().hover();
-  await page.waitForTimeout(300);
-  expect(await moving()).toBe(0);
 });

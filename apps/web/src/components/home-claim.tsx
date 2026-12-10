@@ -9,12 +9,14 @@ import {
   ClaimChecker,
   claimCandidate,
   claimMessage,
+  sanitizeHandleInput,
   type ClaimState,
 } from '@/lib/claim-check';
 import { apiFetch } from '@/lib/session-client';
 
 /**
- * Home's claim field: a plain GET form to sign-up, so it works before (and without) JavaScript.
+ * Home's claim field (kept through the 9 Dec 2026 homepage redesign: only its styles changed, and the
+ * field now drops what the handle rule refuses as they type): a plain GET form to sign-up, so it works before (and without) JavaScript.
  * Once they stop typing, the name is checked (owner, 18 Nov 2026): a check and "@name is
  * available", or a short reason. An available name lights the button and nudges it once (again
  * once a few seconds later); with reduced motion it only lights. The button never waits for the
@@ -84,7 +86,22 @@ export function HomeClaim() {
           // Room for a leading @ and a stray space around a 30-letter name.
           maxLength={32}
           title={CLAIM_FORMAT_HINT}
-          onInput={(event) => checker.current?.input(event.currentTarget.value)}
+          onInput={(event) => {
+            const field = event.currentTarget;
+            const clean = sanitizeHandleInput(field.value);
+            if (clean !== field.value) {
+              // Keep the caret where it was among the letters that stayed.
+              const caret = sanitizeHandleInput(
+                field.value.slice(
+                  0,
+                  field.selectionStart ?? field.value.length,
+                ),
+              ).length;
+              field.value = clean;
+              field.setSelectionRange(caret, caret);
+            }
+            checker.current?.input(clean);
+          }}
         />
         {/* The words below say the same, so the marks stay out of the accessibility tree. */}
         <span className="home-claim__mark" aria-hidden="true">
@@ -101,6 +118,7 @@ export function HomeClaim() {
       <Button
         type="submit"
         variant="continue"
+        size="lg"
         className="home-claim__go"
         data-ready={available ? 'true' : undefined}
       >

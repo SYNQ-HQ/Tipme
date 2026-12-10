@@ -204,10 +204,6 @@
    "seconds": 2.7,
    "tests": 4
   },
-  "desktop|design-system.visual.spec.ts": {
-   "seconds": 2.4,
-   "tests": 2
-  },
   "desktop|dialogs.spec.ts": {
    "seconds": 15.4,
    "tests": 7
@@ -472,10 +468,6 @@
    "seconds": 64.7,
    "tests": 33
   },
-  "desktop|profile.visual.spec.ts": {
-   "seconds": 2.2,
-   "tests": 3
-  },
   "desktop|qr.spec.ts": {
    "seconds": 76.8,
    "tests": 9
@@ -595,10 +587,6 @@
   "desktop|studio-styles.spec.ts": {
    "seconds": 303,
    "tests": 107
-  },
-  "desktop|studio-styles.visual.spec.ts": {
-   "seconds": 45.9,
-   "tests": 36
   },
   "desktop|studio-templates-editor.spec.ts": {
    "seconds": 225.6,
@@ -720,10 +708,6 @@
    "seconds": 10.7,
    "tests": 2
   },
-  "mobile|design-system.visual.spec.ts": {
-   "seconds": 2.6,
-   "tests": 1
-  },
   "mobile|header.spec.ts": {
    "seconds": 0.6,
    "tests": 1
@@ -767,10 +751,6 @@
   "mobile|profile-page.spec.ts": {
    "seconds": 46.5,
    "tests": 29
-  },
-  "mobile|profile.visual.spec.ts": {
-   "seconds": 0.8,
-   "tests": 1
   },
   "mobile|qr.spec.ts": {
    "seconds": 16.2,

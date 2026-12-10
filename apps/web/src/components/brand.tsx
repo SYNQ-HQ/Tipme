@@ -49,7 +49,9 @@ export function Arrow({ diagonal = false }: { diagonal?: boolean }) {
       viewBox="0 0 24 24"
       fill="none"
       aria-hidden="true"
-      className={diagonal ? 'arrow-diagonal' : undefined}
+      // A straight arrow inside a button slides 3px on hover (tm-button__arrow); the diagonal one
+      // is turned by its own transform and keeps still.
+      className={diagonal ? 'arrow-diagonal' : 'tm-button__arrow'}
     >
       <path
         d="M4 12h15m-6-6 6 6-6 6"

@@ -15,7 +15,8 @@ Where a board and a newer owner decision disagree, the decision wins:
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | ₦1,000 keys, "withdraw from ₦1,000"                   | ₦2,000, ₦5,000 and ₦10,000; minimum tip and withdrawal ₦2,000 (2 Nov 2026)            |
 | "Tipping opens soon", "no bank details needed yet"    | Tipping is live for named pages (`LIVE_CHECKOUT_HANDLES`); copy follows payment mode  |
-| Home hero "global payments (USD, EUR, GBP, NGN, …)"   | Shipped as on the board: the owner's decision, 3 Nov 2026 (DECISION-LOG) |
+| Home hero "global payments (USD, EUR, GBP, NGN, …)"   | Superseded: Home is now built to `HomepageV2` (9 Dec 2026), whose pill says "Receive tips in USD, EUR, GBP, NGN & stablecoins" (DECISION-LOG) |
+| `ScreenHome`: three example cards, a carousel, postcards | Superseded for Home by `HomepageV2`: four draggable cards (Tobi, Zainab, a tip note, a QR). `ScreenHome` stays as the history |
 | `[PRICE SET BY STAFF]` on Pro                         | "Ask for Pro" with no amount until staff can set a price (a later plan)               |
 | Email boards: DM Serif Display and Manrope, a heart SVG | Georgia and the system sans; the heart is a text glyph; emails load nothing remote (DECISION-LOG, 5 Nov 2026) |
 | Email boards: the supporter's note on a slip, a code box in the staff invitation | No note text in any email; the invitation's code stays inside its one-time link (DECISION-LOG, 5 Nov 2026) |
@@ -24,8 +25,9 @@ Where a board and a newer owner decision disagree, the decision wins:
 | --------------------------- | ---------------------------------------------------------- |
 | `RedesignPlan`              | Every screen, its status and the order to build them in    |
 | `PhonePages`                | Home, menu, individuals and Pro on a phone                 |
-| `ScreenHome`                | Home                                                       |
-| `PageCreators`              | Who it's for: individuals (`/for-creators`)                |
+| `ScreenHome`                | Home, as built until 8 Dec 2026 (superseded by `HomepageV2`) |
+| `HomepageV2`                | Home, redesigned: draggable hero cards, built-for rows, steps as tabs, notes and currencies, businesses, pricing, call to action (9 Dec 2026) |
+| `PageCreators`              | Who it's for: individuals (`/for-creators`); its words still stand, its look follows `HomepageV2` since 9 Dec 2026 |
 | `PageBusinesses`            | Businesses, coming soon (`/for-businesses`)                |
 | `PagePro`                   | Pro and pricing (new `/pro`)                               |
 | `ScreenHowItWorks`          | How it works                                               |

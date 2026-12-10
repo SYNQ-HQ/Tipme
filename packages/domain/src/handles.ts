@@ -89,6 +89,8 @@ export const RESERVED_HANDLES = [
   'tipme',
   'tips',
   'tobi',
+  // The homepage's sample note is signed utee (9 Dec 2026), so the printed address stays unclaimable.
+  'utee',
   'verify',
   'wallet',
   'www',
