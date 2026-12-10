@@ -9179,6 +9179,9 @@
                   },
                   "newsEmails": {
                     "type": "boolean"
+                  },
+                  "referralSummaryEmails": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
