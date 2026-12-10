@@ -1198,14 +1198,15 @@ test('a person made a BRM finds the notice in the bell and follows it to Referra
       height: width === 390 ? 844 : 900,
     });
     await brmPage.goto('/dashboard/settings');
-    // The bell polls every 10 s, so the notice may take a poll to arrive.
     const bell = brmPage.getByRole('button', { name: /^Notifications, / });
-    await expect(bell).toHaveAccessibleName(
-      /^Notifications, [1-9]\d* unread$/,
-      {
-        timeout: 30_000,
-      },
-    );
+    // Opening the bell marks what it lists as read, and the list itself keeps read notices: so
+    // the unread count is awaited on the first pass only (the bell polls every 10 s), and the
+    // second pass finds the same notice by its title with the bell reading "none unread".
+    if (width === 390)
+      await expect(bell).toHaveAccessibleName(
+        /^Notifications, [1-9]\d* unread$/,
+        { timeout: 30_000 },
+      );
     await bell.click();
     const panel = brmPage.locator('#notification-list');
     const notice = panel
@@ -1213,6 +1214,8 @@ test('a person made a BRM finds the notice in the bell and follows it to Referra
       .filter({ hasText: REFERRAL_NOTICE_COPY.brmMadeTitle });
     await expect(notice).toBeVisible();
     await expect(notice).toContainText('shows on your Referrals page');
+    // No amount, email address or flag in the notice (the person's own @handle is not in it).
+    await expect(notice).not.toContainText(/₦|@\S+\.\S+|flag/i);
     await notice
       .getByRole('link', { name: REFERRAL_NOTICE_COPY.seeReferrals })
       .click();
