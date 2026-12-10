@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { and, eq, gt, ne, or, sql } from 'drizzle-orm';
 import {
+  DAY_MS,
   normaliseReferralCode,
   REFERRAL_CODE_ALPHABET,
   REFERRAL_CODE_LENGTH,
@@ -19,7 +20,6 @@ import {
 import { guarded, safeError } from './errors.js';
 import { newId } from './ids.js';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const CODE_TRIES = 5;
 /** More than this many sign-ups on one code from one device or browser hash in a day is a burst. */
 const BURST_LIMIT = 5;
