@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Puts the Ubuntu archive back into apt's sources when a CI runner has none, before
+# Adds a direct Ubuntu archive source to apt, unless one is already listed, before
 # `playwright install --with-deps` asks apt for the browser's system packages.
 #
-# Why: GitHub's ubuntu-26.04 runner image 20261207.23.1 listed only packages.microsoft.com, so apt
-# could not find fonts-unifont, xfonts-scalable and the rest, and the install stopped with exit 100
-# on every job that landed on that image. Runners that already have the archive are left alone.
+# Why: on 10 Dec some GitHub ubuntu-26.04 runners (image 20261207.23.1) had no working Ubuntu source;
+# apt fetched only packages.microsoft.com, could not find fonts-unifont, xfonts-scalable and the
+# rest, and the install stopped with exit 100. Other runners list the archive only through a mirror
+# list (mirror+file:/etc/apt/apt-mirrors.txt); there the direct source is a second route to the same
+# archive, which costs one extra index fetch.
 #
 # Settings (for tests; CI uses the defaults): APT_ETC, OS_RELEASE, UBUNTU_KEYRING, SUDO, APT_UPDATE.
 set -euo pipefail
@@ -17,11 +19,11 @@ apt_update="${APT_UPDATE:-apt-get update -q}"
 
 if grep -rqsE 'archive\.ubuntu\.com|ports\.ubuntu\.com' \
   "$apt_etc/sources.list" "$apt_etc/sources.list.d"; then
-  echo "apt sources: the Ubuntu archive is listed; nothing to do."
+  echo "apt sources: a direct Ubuntu archive source is listed; nothing to do."
   exit 0
 fi
 
-echo "apt sources: no Ubuntu archive source on this runner; adding it. Listed now:"
+echo "apt sources: no direct Ubuntu archive source on this runner; adding one. Listed now:"
 ls -1 "$apt_etc/sources.list.d" 2>/dev/null || true
 
 if [ ! -s "$keyring" ]; then

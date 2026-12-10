@@ -133,7 +133,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Some runner images list no Ubuntu archive, so the browser's packages are not found (10 Dec).
+      # Some runners have no working Ubuntu source, so the browser's packages are not found (10 Dec).
       - run: bash scripts/ci-apt-sources.sh
       - run: pnpm exec playwright install --with-deps chromium
 

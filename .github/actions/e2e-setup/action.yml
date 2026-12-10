@@ -36,7 +36,7 @@ runs:
         case "$BROWSER" in chromium | webkit) ;; *) echo "browser must be chromium or webkit, not $BROWSER"; exit 1 ;; esac
         mkdir -p ~/.cache/playwright-apt
         sudo cp ~/.cache/playwright-apt/*.deb /var/cache/apt/archives/ 2>/dev/null || true
-        # Some runner images list no Ubuntu archive, so the browser's packages are not found (10 Dec).
+        # Some runners have no working Ubuntu source, so the browser's packages are not found (10 Dec).
         bash scripts/ci-apt-sources.sh
         pnpm exec playwright install --with-deps "$BROWSER"
         cp /var/cache/apt/archives/*.deb ~/.cache/playwright-apt/ 2>/dev/null || true

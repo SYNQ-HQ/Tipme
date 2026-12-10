@@ -11,9 +11,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-// GitHub's ubuntu-26.04 runner image 20261207.23.1 came with no Ubuntu archive source, only
-// packages.microsoft.com, so `playwright install --with-deps` could not find its font packages
-// (apt exit 100) on any job that landed on it. The script puts the archive back when it is missing.
+// On 10 Dec some GitHub ubuntu-26.04 runners (image 20261207.23.1) had no working Ubuntu source: apt
+// fetched only packages.microsoft.com, so `playwright install --with-deps` could not find its font
+// packages (apt exit 100). Other runners of the same image list the archive only through a mirror
+// list (`mirror+file:/etc/apt/apt-mirrors.txt`). The script adds a direct archive source unless one
+// is already listed, so the install works either way.
 
 const SCRIPT = 'scripts/ci-apt-sources.sh';
 
@@ -65,10 +67,24 @@ test('a runner with no Ubuntu archive source gets main and universe for its rele
   assert.match(written, /^Suites: resolute-security$/m);
   assert.match(written, /^Components: main universe restricted multiverse$/m);
   assert.match(written, new RegExp(`^Signed-By: ${keyringFile}$`, 'm'));
-  assert.match(said, /no Ubuntu archive source/);
+  assert.match(said, /no direct Ubuntu archive source/);
 });
 
-test('a runner that already has the archive (deb822 or a list file) is left alone', () => {
+test('a runner that lists the archive only through a mirror list still gets the direct source', () => {
+  const { apt, run } = runner({
+    sources: {
+      'sources.list.d/ubuntu.sources':
+        'Types: deb\nURIs: mirror+file:/etc/apt/apt-mirrors.txt\nSuites: resolute resolute-updates\nComponents: main universe\n',
+    },
+  });
+  run();
+  assert.match(
+    readFileSync(join(apt, 'sources.list.d/ubuntu-archive.sources'), 'utf8'),
+    /^URIs: http:\/\/azure\.archive\.ubuntu\.com\/ubuntu\/$/m,
+  );
+});
+
+test('a runner that already lists the archive directly (deb822 or a list file) is left alone', () => {
   for (const sources of [
     {
       'sources.list.d/ubuntu.sources':
