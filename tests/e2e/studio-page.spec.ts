@@ -26,9 +26,12 @@ import { API_ORIGIN, WEB_ORIGIN } from './stack';
 // stand-in API (profile-fixtures: /@style<id>, the board's three pages converted to v2); the switch
 // itself runs on the full stack below.
 
-/** The public page's frame-src: the allow-listed video sites (STUDIO_EMBED_ORIGINS). */
+/**
+ * The public page's frame-src: the allow-listed video sites (STUDIO_EMBED_ORIGINS), then this site
+ * and blob: documents, as on every page (giving previews, spec §6.5).
+ */
 const FRAME_SRC =
-  'frame-src https://www.youtube-nocookie.com https://www.tiktok.com https://audiomack.com';
+  "frame-src https://www.youtube-nocookie.com https://www.tiktok.com https://audiomack.com 'self' blob:";
 const VIDEO_HOSTS = [
   'youtube.com',
   'youtube-nocookie.com',
@@ -576,14 +579,14 @@ test.describe('a published Studio page', () => {
       /^https:\/\/www\.youtube-nocookie\.com\/embed\//,
     );
     await expect.poll(() => seen.length).toBeGreaterThan(0);
-    // The public page may frame exactly the allow-listed sites; the rest of the site none.
+    // Only the public page may frame the allow-listed sites; every page frames itself and blob:.
     const csp = async (path: string) =>
       (await page.request.get(`${stack.origin}${path}`)).headers()[
         'content-security-policy'
       ] ?? '';
     expect(await csp('/@studiokemi')).toContain(`${FRAME_SRC};`);
     expect(FRAME_SRC).toBe(
-      `frame-src ${studio.contracts.STUDIO_EMBED_ORIGINS.join(' ')}`,
+      `frame-src ${studio.contracts.STUDIO_EMBED_ORIGINS.join(' ')} 'self' blob:`,
     );
     // The rest of the site frames only itself and blob: documents (giving previews, spec §6.5).
     for (const path of ['/', '/@studiokemi/lekki', '/legal/terms'])
