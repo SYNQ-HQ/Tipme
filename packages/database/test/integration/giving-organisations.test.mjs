@@ -82,6 +82,41 @@ test('giving organisations', async (t) => {
     );
 
   await t.test(
+    'registering with giving_collect off starts on direct; with it on, on You collect',
+    async () => {
+      await setUp();
+      const setSwitch = (enabled) =>
+        q(
+          `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
+           VALUES ('giving_collect', $1, 'staff', now(), 'Set by a test')
+           ON CONFLICT (key) DO UPDATE SET enabled = $1`,
+          [enabled],
+        );
+      const routeOf = async (id) =>
+        (
+          await q(
+            `SELECT giving_route FROM giving_organisations WHERE id = $1`,
+            [id],
+          )
+        )[0].giving_route;
+      await setSwitch(false);
+      const off = await registerOrganisation(
+        database.db,
+        ADA.userId,
+        registration(),
+      );
+      assert.equal(await routeOf(off.id), 'direct');
+      await setSwitch(true);
+      const on = await registerOrganisation(
+        database.db,
+        ADA.userId,
+        registration(),
+      );
+      assert.equal(await routeOf(on.id), 'collect');
+    },
+  );
+
+  await t.test(
     'registering makes a pending organisation, its owner, six default categories with slugs, default quick picks and one giving_waiting issue',
     async () => {
       await setUp();

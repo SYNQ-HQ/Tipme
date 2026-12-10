@@ -5,6 +5,7 @@ import {
   GIVING_DEFAULT_CATEGORIES,
   GIVING_DEFAULT_GRACE_DAYS,
   GIVING_DEFAULT_QUICK_PICKS_MINOR,
+  GIVING_DEFAULT_ROUTE,
   GIVING_FREE_ADMIN_LIMIT,
   GIVING_FREE_CATEGORY_LIMIT,
   GIVING_FREE_RANGE_DAYS,
@@ -14,6 +15,7 @@ import {
   GIVING_PRO_ROLES,
   GIVING_RECEIPT_EMAIL_DAYS,
   GIVING_ROLES,
+  GIVING_ROUTES,
   DEFAULT_CARD_COST,
   branchesInForce,
   checkoutMethodsFor,
@@ -334,4 +336,9 @@ test('a waived gift offers bank transfer only, at any amount', () => {
       ['bank_transfer'],
     );
   }
+});
+
+test('a gift is taken by one of two routes, and new organisations start on You collect', () => {
+  assert.deepEqual([...GIVING_ROUTES], ['direct', 'collect']);
+  assert.equal(GIVING_DEFAULT_ROUTE, 'collect');
 });

@@ -5178,6 +5178,8 @@ export const givingOrganisations = pgTable(
     quickPicksMinor: bigint('quick_picks_minor', { mode: 'bigint' })
       .array()
       .notNull(),
+    // How this organisation's gifts are taken (§5.2): straight to it, or through TipMe's account.
+    givingRoute: text('giving_route').notNull().default('direct'),
     studioStyle: text('studio_style').notNull().default('classic'),
     studioAccent: text('studio_accent'),
     weeklySummary: boolean('weekly_summary').notNull().default(false),
@@ -5190,6 +5192,10 @@ export const givingOrganisations = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
+    check(
+      'giving_organisations_route',
+      sql`giving_route IN ('direct', 'collect')`,
+    ),
     check(
       'giving_organisations_slug',
       sql`slug ~ ${sql.raw(GIVING_ORG_SLUG_RE)}`,
@@ -5571,11 +5577,32 @@ export const givingGifts = pgTable(
      * gift is made and never re-read (a repeat start keeps it). Null for every other gift.
      */
     feeWaiverId: uuid('fee_waiver_id').references(() => feeWaivers.id),
+    /** How this gift's money moves (§5.3): copied from the organisation when the gift starts; every later step reads this. */
+    route: text('route').notNull().default('direct'),
+    /** The organisation's fee on this gift, fixed when it starts: null together with the two amounts below (phase 1 rows). */
+    feeBps: integer('fee_bps'),
+    feeMinor: minor('fee_minor'),
+    organisationMinor: minor('organisation_minor'),
+    /** The partner's charge for a collect gift, the key a refund or dispute finds it by. */
+    chargeReference: text('charge_reference'),
+    lastReadAt: timestamp('last_read_at', { withTimezone: true }),
     createdAt: createdAt(),
     verifiedAt: timestamp('verified_at', { withTimezone: true }),
   },
   (table) => [
     check('giving_gifts_amount', sql`amount_minor > 0`),
+    check('giving_gifts_route', sql`route IN ('direct', 'collect')`),
+    check(
+      'giving_gifts_price',
+      sql`(fee_bps IS NULL AND fee_minor IS NULL AND organisation_minor IS NULL) OR (fee_bps IS NOT NULL AND fee_minor IS NOT NULL AND organisation_minor IS NOT NULL AND fee_bps BETWEEN 0 AND 1000 AND fee_minor >= 0 AND organisation_minor >= 0 AND fee_minor + organisation_minor = amount_minor)`,
+    ),
+    check(
+      'giving_gifts_collect_priced',
+      sql`route <> 'collect' OR fee_minor IS NOT NULL`,
+    ),
+    uniqueIndex('giving_gifts_charge_reference')
+      .on(table.chargeReference)
+      .where(sql`charge_reference IS NOT NULL`),
     foreignKey({
       name: 'giving_gifts_branch_org',
       columns: [table.branchId, table.organisationId],

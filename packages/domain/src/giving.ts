@@ -60,6 +60,10 @@ export const GIVING_DEFAULT_QUICK_PICKS_MINOR = [
   500_000n,
   1_000_000n,
 ] as const;
+/** How a gift's money reaches the organisation: straight to it, or through TipMe's own account (§5.2). */
+export const GIVING_ROUTES = ['direct', 'collect'] as const;
+export type GivingRoute = (typeof GIVING_ROUTES)[number];
+export const GIVING_DEFAULT_ROUTE: GivingRoute = 'collect';
 export const GIVING_DEFAULT_GRACE_DAYS = 14;
 /** A receipt email not shared with the organisation is deleted after this many days (§8). */
 export const GIVING_RECEIPT_EMAIL_DAYS = 180;

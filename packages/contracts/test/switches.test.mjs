@@ -27,6 +27,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'business_signup',
     'campaign_pages',
     'giving',
+    'giving_collect',
     'page_studio',
     'pro_auto_renew',
     'pro_billing',
@@ -55,6 +56,7 @@ test('money switches are exactly the owner’s list (and team tips), and none de
   assert.deepEqual(money, [
     'business_shares',
     'giving',
+    'giving_collect',
     'pro_auto_renew',
     'pro_billing',
     'pro_pay_from_balance',
@@ -355,10 +357,14 @@ test('tip_refunds is a money switch, off by default, seeded from TIP_REFUNDS (on
 
 // 16 Nov 2026: a switch with nothing built behind it stays registered (stored rows and old variables
 // stay valid) but is marked, so admin can't offer turning it on and the API refuses it.
-test('team_tips and business_owners are marked not built; every other switch is built', async () => {
+test('team_tips, business_owners and giving_collect are marked not built; every other switch is built', async () => {
   const { featureSwitchBuilt } = await import('../dist/index.js');
   const notBuilt = FEATURE_SWITCHES.filter((key) => !featureSwitchBuilt(key));
-  assert.deepEqual(notBuilt.sort(), ['business_owners', 'team_tips']);
+  assert.deepEqual(notBuilt.sort(), [
+    'business_owners',
+    'giving_collect',
+    'team_tips',
+  ]);
   for (const key of notBuilt) {
     assert.equal(FEATURE_SWITCH_CATALOGUE[key].notBuilt, true, key);
     assert.equal(FEATURE_SWITCH_CATALOGUE[key].default, false, key);
@@ -412,4 +418,16 @@ test('you_collect is a money switch, off by default, and staff can turn it on', 
   );
   // Users never see the partner's name, and staff read no wallet or custody words here.
   assert.doesNotMatch(entry.description, /bachs|wallet|protected|insured/i);
+});
+
+// TipMe Giving phase 2 slice 1 (Task 2): organisations on You collect take gifts through TipMe's account.
+test('giving_collect is a money switch, off by default, and not built yet', async () => {
+  const { featureSwitchBuilt } = await import('../dist/index.js');
+  const entry = FEATURE_SWITCH_CATALOGUE.giving_collect;
+  assert.equal(entry.money, true);
+  assert.equal(entry.default, false);
+  assert.equal(entry.env.name, 'GIVING_COLLECT');
+  assert.equal(featureSwitchBuilt('giving_collect'), false);
+  assert.equal(entry.label, 'You collect for Giving');
+  assert.doesNotMatch(entry.description, /bachs/i);
 });

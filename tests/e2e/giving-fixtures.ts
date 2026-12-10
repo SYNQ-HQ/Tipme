@@ -49,6 +49,7 @@ export async function seedOrganisation({
   quickPicksMinor = ['200000', '500000', '1000000'],
   studioStyle = 'classic',
   studioAccent = null,
+  route = 'direct',
 }: {
   owner?: string;
   status?: 'pending' | 'verified' | 'suspended';
@@ -63,6 +64,7 @@ export async function seedOrganisation({
   quickPicksMinor?: [string, string, string];
   studioStyle?: string;
   studioAccent?: string | null;
+  route?: 'direct' | 'collect';
 } = {}): Promise<{
   organisationId: string;
   slug: string;
@@ -75,12 +77,12 @@ export async function seedOrganisation({
   await sql(
     `INSERT INTO giving_organisations (id, slug, name, type, contact_name, contact_email, status,
        verified_at, verified_by, suspended_at, suspended_reason, plan, branches_on, ask_name,
-       other_asks_purpose, quick_picks_minor, studio_style, studio_accent, created_by)
+       other_asks_purpose, quick_picks_minor, studio_style, studio_accent, created_by, giving_route)
      VALUES ($1, $2, $3, 'church', 'Church Office', 'office@example.com', $4,
        CASE WHEN $4 <> 'pending' THEN now() END, CASE WHEN $4 <> 'pending' THEN $5::uuid END,
        CASE WHEN $4 = 'suspended' THEN now() END,
        CASE WHEN $4 = 'suspended' THEN 'Test suspension' END,
-       $6, $7, $8, $9, $10::bigint[], $11, $12, $5)`,
+       $6, $7, $8, $9, $10::bigint[], $11, $12, $5, $13)`,
     [
       organisationId,
       slug,
@@ -94,6 +96,7 @@ export async function seedOrganisation({
       quickPicksMinor,
       studioStyle,
       studioAccent,
+      route,
     ],
   );
   await sql(
@@ -180,6 +183,7 @@ export async function seedGift({
   method = null,
   source = 'link',
   createdAt = new Date(),
+  route = 'direct',
 }: {
   organisationId: string;
   categoryId: string;
@@ -191,17 +195,22 @@ export async function seedGift({
   method?: 'card' | 'bank_transfer' | null;
   source?: 'qr' | 'link';
   createdAt?: Date;
+  /** A collect gift carries its price snapshot (3%, the Pro rate), as the database requires. */
+  route?: 'direct' | 'collect';
 }): Promise<{ giftId: string; reference: string; link: string }> {
   const giftId = randomUUID();
   const reference = `GIFT-${giftId.slice(0, 6).toUpperCase()}`;
   await sql(
     `INSERT INTO giving_gifts (id, organisation_id, branch_id, category_id, reference, amount_minor,
        currency, status, failure, verified_at, source, giver_name, note, receipt_email_sealed,
-       receipt_email_hint, provider, idempotency_key, method, created_at)
+       receipt_email_hint, provider, idempotency_key, method, created_at, route, fee_bps, fee_minor,
+       organisation_minor)
      VALUES ($1, $2, $3, $4, $5, $6, 'NGN', $7, CASE WHEN $7 = 'failed' THEN 'declined' END,
        CASE WHEN $7 IN ('successful', 'refunded') THEN $12::timestamptz + interval '1 minute' END,
        $9, $10, 'Example private note', 'example-sealed-value', 'e***@example.com', 'mock', $8,
-       $11, $12)`,
+       $11, $12, $13, CASE WHEN $13 = 'collect' THEN 300 END,
+       CASE WHEN $13 = 'collect' THEN ($6::bigint * 300) / 10000 END,
+       CASE WHEN $13 = 'collect' THEN $6::bigint - ($6::bigint * 300) / 10000 END)`,
     [
       giftId,
       organisationId,
@@ -215,6 +224,7 @@ export async function seedGift({
       giverName,
       method,
       createdAt,
+      route,
     ],
   );
   return {
