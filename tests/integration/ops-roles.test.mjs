@@ -1466,3 +1466,27 @@ test('a body cannot name the actor or the target', async () => {
     assert.equal(response.status, 400, path);
   }
 });
+
+test('a role can be given bank_names.review', async () => {
+  const role = await createRole(database.db, {
+    actorId: ownerId,
+    name: uniqueName('Bank names'),
+    description: '',
+    permissions: ['bank_names.review'],
+    reason: REASON,
+  });
+  const rows = await database.pool.query(
+    `SELECT permission FROM role_permissions WHERE role_id = $1`,
+    [role.id],
+  );
+  assert.deepEqual(
+    rows.rows.map((row) => row.permission),
+    ['bank_names.review'],
+  );
+  assert.ok(OPS_PERMISSIONS.includes('bank_names.review'));
+  // The owner role holds it from the migration, not only from code.
+  const owner = await database.pool.query(
+    `SELECT 1 FROM role_permissions WHERE role_id = 'owner' AND permission = 'bank_names.review'`,
+  );
+  assert.equal(owner.rows.length, 1);
+});

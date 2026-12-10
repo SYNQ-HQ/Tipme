@@ -108,6 +108,26 @@ export const COLLECT_NAME_RECHECK_NOTICE = {
 } as const;
 
 /**
+ * TipMe's own bank-name check (spec 2026-12-09 §3.4–3.5): the person's in-app notices while staff
+ * check a bank whose name only partly matches their legal name, and after they decide. Never a
+ * provider's name, the bank's name or theirs.
+ */
+export const COLLECT_BANK_NAME_NOTICES = {
+  review: {
+    title: 'We’re checking your bank details',
+    body: 'We’re checking your bank details by hand. Withdrawals wait until we’re done. We’ll tell you when it’s done.',
+  },
+  approved: {
+    title: 'Your bank details are checked',
+    body: 'Your bank details are checked. You can withdraw again.',
+  },
+  refused: {
+    title: 'Add a bank account in your name',
+    body: 'We couldn’t match this bank account to your name, so we removed it. Add an account in your name to withdraw.',
+  },
+} as const;
+
+/**
  * One balance across providers (per-provider balances, spec §6): the words beside a usable
  * withdrawal form when part of the balance can't go now, and for a request paid as more than one
  * payment. Amounts and states only: never a provider's name, never the payment partner's.

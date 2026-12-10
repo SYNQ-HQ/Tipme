@@ -49,6 +49,7 @@ type RateLimitedRoute =
   | 'username_claims'
   | 'plan_fees'
   | 'referrals'
+  | 'referral_pending'
   | 'referral_config'
   | 'referral_visits'
   | 'referral_me'
@@ -72,8 +73,14 @@ const GIVING_REGISTRATIONS_PER_USER_PER_HOUR = 10;
 // address needs far more than a household's 20 (owner, 9 Dec: 500), and a script inventing devices
 // to pre-claim referrals still stops here.
 const REFERRAL_MARKS_PER_IP_PER_DAY = 500;
-// The sign-up form's pending and check calls, per address per minute.
+// The sign-up form's code check, per address per minute. It answers whether a code exists, a
+// guessing oracle, and is called only when someone types a code, so it stays small.
 const REFERRAL_ROUTE_LIMIT_PER_MIN = 120;
+// The sign-up form's remembered-code read, per address per minute. It returns only the caller's own
+// code (cookie, then device mark), so it reveals nothing about other codes. The web calls it every
+// time a sign-up form opens, so a drive on one carrier address (carrier-grade NAT) can pass 120 a
+// minute; it gets the visits' larger allowance.
+const REFERRAL_PENDING_PER_MIN = 600;
 // Opening a referral link, per address per minute. Mobile carriers in Nigeria put many people
 // behind one address (carrier-grade NAT), as a venue's wifi does, so a BRM's link opened by a
 // WhatsApp group or a room arrives from one address. The visit (or the link itself when the visit
@@ -313,10 +320,11 @@ export class RateLimitGuard implements CanActivate {
       // The public fee rates: the web app reads them for copy (cached a minute), so a real visitor
       // never asks often; a fixed allowance that still stops a script.
       plan_fees: { limit: 120, windowMs: 60_000 },
-      // The referral routes, per address (see REFERRAL_ROUTE_LIMIT_PER_MIN): pending and check here,
-      // the switch read and the visit apart. The counter key lives only in Redis and expires with
+      // The referral routes, per address (see REFERRAL_ROUTE_LIMIT_PER_MIN): the code check here,
+      // the remembered-code read, the switch read and the visit apart. The counter key lives only in Redis and expires with
       // its window; the address is kept with no referral record.
       referrals: { limit: REFERRAL_ROUTE_LIMIT_PER_MIN, windowMs: 60_000 },
+      referral_pending: { limit: REFERRAL_PENDING_PER_MIN, windowMs: 60_000 },
       referral_config: { limit: REFERRAL_CONFIG_PER_MIN, windowMs: 60_000 },
       referral_visits: { limit: REFERRAL_VISITS_PER_MIN, windowMs: 60_000 },
       // Per signed-in person (the session guard runs first), so a busy shared address never hides it.

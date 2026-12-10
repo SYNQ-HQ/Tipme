@@ -1,8 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Container } from '@tipme/ui';
 import { Tick } from '@/components/marketing/v2-icons';
-import '../../app/marketing-v2.css';
-import './v2-auth.css';
 
 const delay = (d: string) => ({ '--d': d }) as CSSProperties;
 
@@ -10,6 +8,8 @@ const delay = (d: string) => ({ '--d': d }) as CSSProperties;
  * Sign-in and business sign-up in the marketing design system (the home, /for-businesses): a
  * purple label, a serif title with one accent phrase, a lede and short true promises on the left,
  * the form in one cream card on the right. `aside` is an optional picture under the promises.
+ * Its styles (marketing-v2.css and v2-auth.css) come with the page's <MarketingSheet>: sign-in's
+ * and sign-up's pages render theirs, so a prefetch of either never preloads them.
  */
 export function V2AuthStage({
   kicker,

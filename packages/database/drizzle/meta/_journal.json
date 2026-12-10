@@ -1037,6 +1037,13 @@
       "when": 1796796370681,
       "tag": "0147_sign_in_code_inbox",
       "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1796819909807,
+      "tag": "0148_bank_name_check",
+      "breakpoints": true
     }
   ]
 }

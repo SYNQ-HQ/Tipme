@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { buttonInk } from './helpers';
 
 // The tip receipt (/tip/[tipId]) is one purple from the top of the screen to the bottom of the page
 // (owner, 22 Nov 2026): the site header is clear over it with white words and keys, and the footer
@@ -413,10 +414,11 @@ test.describe('the receipt, every other state', () => {
       'color',
       'rgb(0, 0, 0)',
     );
-    // Sign in keeps its dark words on the menu's canvas, not the header's white ghost key.
+    // Sign in keeps its dark words on the menu's canvas, not the header's white ghost key: the
+    // flat buttons' ink (9 Dec 2026).
     await expect(menu.getByRole('link', { name: 'Sign in' })).toHaveCSS(
       'color',
-      'rgb(0, 0, 0)',
+      await buttonInk(page),
     );
     // The menu's own logo keeps its colours.
     const fills = await menu

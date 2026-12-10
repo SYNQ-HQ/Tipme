@@ -10432,6 +10432,16 @@ body:has(
   overflow-wrap: anywhere;
 }
 
+.referrals__url--off {
+  color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
+}
+
+/* The slip's perforated top edge sits 5px above it: space above keeps it off the header. */
+.referrals .tm-slip {
+  margin-block-start: var(--space-3);
+}
+
 .referrals__actions {
   display: flex;
   flex-wrap: wrap;

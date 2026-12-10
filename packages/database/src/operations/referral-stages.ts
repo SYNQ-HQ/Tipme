@@ -47,18 +47,19 @@ function businessTips(
       JOIN business_locations l ON l.id = t.${sql.raw(column)}
       JOIN business_managers m ON m.business_id = l.business_id
      WHERE m.user_id = ${sql.raw(user)} AND m.role = 'owner' AND m.removed_at IS NULL
-       AND t.completed_at >= m.created_at AND ${extra}`;
+       AND t.currency = 'NGN' AND t.completed_at >= m.created_at AND ${extra}`;
 }
 
 /**
- * Tips of the account `user` owns: its pages, and tips at, or for the team of, its businesses'
- * locations from when it joined each business as an owner.
+ * Naira tips of the account `user` owns (the thresholds are kobo, so another currency can't be
+ * compared, and it doesn't count toward the number of tips either): its pages, and tips at, or for
+ * the team of, its businesses' locations from when it joined each business as an owner.
  */
 function tipsOf(user: string, extra: SQL): SQL {
   const owned = ownedBy(user);
   return sql`
     SELECT t.id AS tip_id, t.completed_at, t.gross_minor FROM tips t
-     WHERE t.profile_id IN ${owned.profiles} AND ${extra}
+     WHERE t.profile_id IN ${owned.profiles} AND t.currency = 'NGN' AND ${extra}
     UNION
     ${businessTips(user, 'business_location_id', extra)}
     UNION

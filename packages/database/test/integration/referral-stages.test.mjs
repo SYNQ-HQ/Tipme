@@ -148,6 +148,21 @@ test('qualified_at is the tip where both thresholds were first met, not the last
   );
 });
 
+test('a tip in another currency counts toward neither the number nor the total', async (t) => {
+  const { w, profileId, id, advance } = await setup(t);
+  await w.tip({ profileId }, later(1), { gross: 150000 });
+  await w.tip({ profileId }, later(2), { gross: 100000, currency: 'USD' });
+  assert.equal((await advance()).qualified, 0);
+  assert.equal((await w.attribution(id)).qualified_at, null);
+
+  await w.tip({ profileId }, later(3), { gross: 60000 });
+  assert.equal((await advance()).qualified, 1);
+  assert.equal(
+    (await w.attribution(id)).qualified_at.toISOString(),
+    later(3).toISOString(),
+  );
+});
+
 test('failed, cancelled and draft tips do not count', async (t) => {
   const { w, profileId, id, advance } = await setup(t);
   await w.tip({ profileId }, later(1), { gross: 100000 });
@@ -373,6 +388,27 @@ test('a team tip at an owned business location counts, and so does a tip made at
     (await other.w.attribution(other.id)).qualified_at.toISOString(),
     later(2).toISOString(),
   );
+});
+
+test('a tip in another currency at an owned business location counts toward neither the number nor the total', async (t) => {
+  const { w, referred, id, advance } = await setup(t);
+  const { locationId } = await w.business(referred);
+  const staffer = await w.user();
+  const staffProfile = await w.profile(staffer);
+  // One naira tip, then a large dollar tip made at the location and another for its team: were the
+  // naira filter missing they would be a second and third tip and far past the total.
+  await w.tip({ teamLocationId: locationId }, later(1), { gross: 100000 });
+  await w.tip({ profileId: staffProfile }, later(2), {
+    gross: 5000000,
+    locationId,
+    currency: 'USD',
+  });
+  await w.tip({ teamLocationId: locationId }, later(3), {
+    gross: 5000000,
+    currency: 'USD',
+  });
+  assert.equal((await advance()).qualified, 0);
+  assert.equal((await w.attribution(id)).qualified_at, null);
 });
 
 test('a team tip at a business they no longer own, or only manage, does not count', async (t) => {

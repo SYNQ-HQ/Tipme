@@ -247,6 +247,7 @@ export type OperationErrorCode =
   // code that exists (even switched off), no open BRM period, and a referral, code or flag not found.
   | 'ACCOUNT_NOT_FOUND'
   | 'ALREADY_BRM'
+  | 'BRM_ACCOUNT_NOT_FOUND'
   | 'CODE_TAKEN'
   | 'BRM_NOT_FOUND'
   | 'REFERRAL_NOT_FOUND';

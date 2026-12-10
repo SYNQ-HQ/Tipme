@@ -1,5 +1,6 @@
 /*
- * The homepage (redesign of 9 Dec 2026). Loaded by app/page.tsx only, so no other page downloads it.
+ * The homepage (redesign of 9 Dec 2026). Loaded by app/page.tsx only, through its <MarketingSheet>
+ * (components/marketing/sheets/home.tsx), so no other page downloads or preloads it.
  * The design is docs/design/redesign/boards/HomepageV2.dc.html; the values below are its own.
  *
  * Motion rules: only `transform` and `opacity` move, and every entrance and every loop stops under

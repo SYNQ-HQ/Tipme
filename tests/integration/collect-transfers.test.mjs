@@ -66,8 +66,8 @@ async function verified(profile, { destination = 'usable' } = {}) {
     [randomUUID(), profile.id, ACCOUNTS[profile.id]],
   );
   await q(
-    `INSERT INTO payout_destinations (id, profile_id, provider, destination_reference, bank_code, bank_name, account_last4, status)
-     VALUES ($1, $2, 'bachs', $3, '058', 'Pretend Guaranty Bank', '1234', $4)`,
+    `INSERT INTO payout_destinations (id, profile_id, provider, destination_reference, bank_code, bank_name, account_last4, status, name_check)
+     VALUES ($1, $2, 'bachs', $3, '058', 'Pretend Guaranty Bank', '1234', $4, 'matched')`,
     [randomUUID(), profile.id, `dest_${profile.handle}`, destination],
   );
 }
@@ -1200,8 +1200,8 @@ test('a share backing off in ready is not sent once its bank is replaced: it wai
     [TOBI.id, at(MIN)],
   );
   await q(
-    `INSERT INTO payout_destinations (id, profile_id, provider, destination_reference, bank_code, bank_name, account_last4, status)
-     VALUES ($1, $2, 'bachs', 'dest_tobi_new', '058', 'Pretend Guaranty Bank', '9876', 'pending_review')`,
+    `INSERT INTO payout_destinations (id, profile_id, provider, destination_reference, bank_code, bank_name, account_last4, status, name_check)
+     VALUES ($1, $2, 'bachs', 'dest_tobi_new', '058', 'Pretend Guaranty Bank', '9876', 'pending_review', 'matched')`,
     [randomUUID(), TOBI.id],
   );
   // Not sent. It was sent once, so it keeps its account until a read-back there settles it.

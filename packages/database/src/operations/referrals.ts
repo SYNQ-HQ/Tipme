@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { and, eq, gt, ne, or, sql } from 'drizzle-orm';
 import {
+  DAY_MS,
   normaliseReferralCode,
   REFERRAL_CODE_ALPHABET,
   REFERRAL_CODE_LENGTH,
@@ -19,7 +20,6 @@ import {
 import { guarded, safeError } from './errors.js';
 import { newId } from './ids.js';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const CODE_TRIES = 5;
 /** More than this many sign-ups on one code from one device or browser hash in a day is a burst. */
 const BURST_LIMIT = 5;
@@ -297,6 +297,13 @@ async function attachIn(
     : false;
   if (!chosen) return 'none';
 
+  // Other sign-ups on the same code wait here until this sign-up's transaction commits, so each
+  // sees the earlier ones' rows and parallel sign-ups cannot dodge the burst count or the
+  // mark_reused lookup. A single lock, so it cannot deadlock with recordDeviceMark's referral_mark.
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtext(${'referral_attach:' + chosen.id}))`,
+  );
+
   const attributionId = newId();
   await tx.insert(referralAttributions).values({
     id: attributionId,
@@ -341,6 +348,8 @@ async function attachIn(
     browserHash ? eq(referralAttributions.browserHash, browserHash) : null,
   ].filter((clause) => clause !== null);
   if (hashes.length > 0) {
+    // No upper bound on created_at: under the per-code lock every committed row was attached before
+    // this one, whatever `now` its caller read before waiting for the lock.
     const [counted] = await tx
       .select({ n: sql<number>`count(*)::int` })
       .from(referralAttributions)
@@ -348,7 +357,6 @@ async function attachIn(
         and(
           eq(referralAttributions.codeId, chosen.id),
           gt(referralAttributions.createdAt, new Date(now.getTime() - DAY_MS)),
-          sql`${referralAttributions.createdAt} <= ${now}`,
           or(...hashes),
         ),
       );

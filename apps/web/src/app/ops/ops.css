@@ -258,6 +258,25 @@
   overflow-wrap: anywhere;
 }
 
+/* Bank names (spec 2026-12-09 §3.3): the legal name and the bank's name in one type, one above the
+   other, so staff compare them letter by letter. */
+.ops-bank-name__names {
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-recessed);
+}
+
+.ops-bank-name__names dd {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ops-bank-name__names dd .tm-hint {
+  font-size: var(--text-base);
+  font-weight: var(--weight-quiet);
+}
+
 .ops-timeline {
   margin: 0;
   padding-left: var(--space-6);

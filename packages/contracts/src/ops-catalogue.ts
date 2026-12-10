@@ -36,6 +36,7 @@ export const OPS_PERMISSIONS = [
   'accounts.reset',
   'referrals.view',
   'referrals.manage',
+  'bank_names.review',
 ] as const;
 export type OpsPermission = (typeof OPS_PERMISSIONS)[number];
 
@@ -86,6 +87,12 @@ export const OPS_CATALOGUE: Record<OpsPermission, OpsCatalogueEntry> = {
       'See referral links, BRMs and their numbers, and the flag queue',
     group: 'people',
     sensitive: false,
+  },
+  'bank_names.review': {
+    description:
+      'See the bank names that need a staff decision on You collect, and approve or refuse them',
+    group: 'money',
+    sensitive: true,
   },
   'referrals.manage': {
     description:
@@ -564,6 +571,8 @@ export const SERIOUS_ACTIONS = [
   // Referral links (spec 2026-12-08 §8): a referral's count and who it is credited to.
   'referral.exclude',
   'referral.reassign',
+  // You collect bank-name check (spec 2026-12-09): approving a bank name that did not match.
+  'collect_bank_name.approve',
 ] as const;
 export type SeriousAction = (typeof SERIOUS_ACTIONS)[number];
 
@@ -613,6 +622,7 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   'fee_waiver.set': 'Set who pays a fee',
   'referral.exclude': 'Exclude a referral from the counts',
   'referral.reassign': 'Change who a referral is credited to',
+  'collect_bank_name.approve': 'Approve a bank name that didn’t match',
 };
 
 /** The permission each action needs, and so who can be the second person (spec 6.9). */
@@ -658,4 +668,5 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     'fee_waiver.set': 'fees.manage',
     'referral.exclude': 'referrals.manage',
     'referral.reassign': 'referrals.manage',
+    'collect_bank_name.approve': 'bank_names.review',
   };

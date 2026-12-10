@@ -56,7 +56,6 @@ import {
   renewProAutomatically,
   sendProRefunds,
   sendTipRefunds,
-  sweepPayoutSetup,
   runIssueDetectors,
   lagosDaysBefore,
   purgeAnalytics,
@@ -126,6 +125,7 @@ import {
 } from './handlers/collect-reserve.js';
 import { handleWithdrawalFreezeOpened } from './handlers/withdrawal-freeze.js';
 import { handlePayoutStart } from './handlers/payout-start.js';
+import { handlePayoutSetup } from './handlers/payout-setup.js';
 import { handleTraceProbe } from './handlers/trace-probe.js';
 import { startMailDelivery } from './mail-delivery-loop.js';
 import { mailHealthAlerter } from './handlers/mail-failover.js';
@@ -1219,9 +1219,15 @@ export async function startJobWorker(
                 key: `${config.QUEUE_PREFIX}:lock:${PAYOUT_SETUP_JOB}`,
                 ttlMs: PAYOUT_SETUP_LOCK_TTL_MS,
               },
-              () =>
-                sweepPayoutSetup(database.db, {
+              async () =>
+                handlePayoutSetup({
+                  db: database.db,
                   provider: payoutSetupProvider,
+                  sealing,
+                  bankNameBackfillOn: await featureOn(
+                    database.db,
+                    'bank_name_backfill',
+                  ),
                   log: (entry) => logger.warn({ ...entry, ...fields }),
                 }),
             );

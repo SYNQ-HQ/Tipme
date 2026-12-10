@@ -4,6 +4,7 @@ import {
   type APIRequestContext,
   type Browser,
   type Page,
+  type Response,
 } from '@playwright/test';
 import { expectAccessible, identity, signInWithEmail } from './helpers';
 import { API_ORIGIN, E2E_DATABASE_URL, E2E_MAIL_SEAL_KEY } from './stack';
@@ -181,6 +182,35 @@ export async function secondOwner(
   const page = await context.newPage();
   const person = await enrolOwner(page, testInfo);
   return { context, page, ...person };
+}
+
+/**
+ * The second person decides a waiting request in Approvals: opens the page, finds the request by
+ * its number (`#123`) or by words in its summary or reason, and approves it with their own code.
+ * Returns the answer to the approve request once it comes, ok or not (a stale or refused approval is
+ * a real outcome a test may expect); the caller asserts `.ok()` and waits for what the approval does.
+ */
+export async function approveInApprovals(
+  page: Page,
+  person: { email: string; secret: string },
+  match: number | string | RegExp,
+): Promise<Response> {
+  await page.goto('/ops/approvals');
+  const request = page
+    .getByRole('article')
+    .filter({ hasText: typeof match === 'number' ? `#${match}` : match })
+    .first();
+  await request.getByRole('button', { name: 'Approve…' }).click();
+  await request.getByLabel('Authenticator code').fill(await codeFor(person));
+  // Wait for the approve POST itself: the page's "Approved and done" words also sit in History, so
+  // they cannot say this click has been answered.
+  const answered = page.waitForResponse(
+    (r) =>
+      r.request().method() === 'POST' &&
+      /\/v1\/ops\/approvals\/[^/]+\/approve$/.test(new URL(r.url()).pathname),
+  );
+  await request.getByRole('button', { name: 'Approve and run' }).click();
+  return answered;
 }
 
 /** The enrolment code an invited person was emailed, read as they would from their inbox. */

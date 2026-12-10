@@ -19,8 +19,7 @@ import { ViewTracker } from '@/components/view-tracker';
 import { HOME_DESCRIPTION, SITE_DESCRIPTION } from '@/lib/payment-mode-copy';
 import { marketingMetadata, siteOrigin } from '@/lib/metadata';
 import { homeStructuredData, serializeJsonLd } from '@/lib/structured-data';
-import './marketing-v2.css';
-import './home.css';
+import { MarketingSheet } from '@/components/marketing/marketing-sheet';
 
 export const metadata = marketingMetadata(
   'TipMe — A little tip goes a long way',
@@ -46,6 +45,7 @@ const homeJsonLd = serializeJsonLd(
 export default function Home() {
   return (
     <main id="main" tabIndex={-1} className="home-page v2-page marketing-page">
+      <MarketingSheet page="home" />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: homeJsonLd }}

@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import {
   getDeviceSignals,
   referralApi,
-  useReferralConfig,
+  useReferralConfigState,
 } from '@/lib/referral-client';
 import {
   checkReferralCode,
@@ -30,9 +30,11 @@ export const NO_REFERRAL_FIELD: ReferralFieldState = {
 };
 
 /**
- * The referral code on sign-up's email step. Referrals off: nothing. A code waiting from a link
- * (or this device): read-only. Otherwise optional and editable, checked when they leave it; a code
- * we can't find is said so and sign-up goes on regardless.
+ * The referral code on sign-up's email step. Nothing until the config says referrals are on (so
+ * off never shows or shifts anything). Then, while the remembered code is on its way, the same
+ * frame, read-only and empty. A code waiting from a link (or this device): read-only. Otherwise
+ * optional and editable, checked when they leave it; a code we can't find is said so and sign-up
+ * goes on regardless.
  */
 export function ReferralField({
   id,
@@ -47,7 +49,7 @@ export function ReferralField({
       ReferralFieldState | ((now: ReferralFieldState) => ReferralFieldState),
   ) => void;
 }) {
-  const config = useReferralConfig();
+  const { config, ready } = useReferralConfigState();
   const asked = state.loaded;
   useEffect(() => {
     if (!config || asked) return;
@@ -66,10 +68,13 @@ export function ReferralField({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config, asked]);
 
-  if (!config) return null;
+  // Unknown, off or failed: nothing and no space, so a switched-off site never shifts. Once on,
+  // the frame stays at its final size until the remembered code settles.
+  if (!ready || !config) return null;
   return (
     <ReferralFieldView
       id={id}
+      loading={!state.loaded}
       locked={state.locked}
       value={state.code}
       error={state.error}

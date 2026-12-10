@@ -29,17 +29,31 @@ export function getDeviceSignals(): Promise<DeviceSignals> {
   return signals;
 }
 
-/** The referral switches; null until known and while referrals are off (no field, no signals). */
-export function useReferralConfig(): ReferralConfig | null {
-  const [value, setValue] = useState<ReferralConfig | null>(null);
+/**
+ * The referral switches with whether the answer is in: `ready` is false until the first read
+ * settles, so a field can hold its place meanwhile; `config` is null once settled as off or failed.
+ */
+export function useReferralConfigState(): {
+  config: ReferralConfig | null;
+  ready: boolean;
+} {
+  const [state, setState] = useState<{
+    config: ReferralConfig | null;
+    ready: boolean;
+  }>({ config: null, ready: false });
   useEffect(() => {
     let live = true;
-    void getReferralConfig().then((next) => {
-      if (live) setValue(next);
+    void getReferralConfig().then((config) => {
+      if (live) setState({ config, ready: true });
     });
     return () => {
       live = false;
     };
   }, []);
-  return value;
+  return state;
+}
+
+/** The referral switches; null until known and while referrals are off (no field, no signals). */
+export function useReferralConfig(): ReferralConfig | null {
+  return useReferralConfigState().config;
 }

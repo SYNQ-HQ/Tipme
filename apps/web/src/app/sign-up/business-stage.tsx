@@ -1,8 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Tick } from '@/components/marketing/v2-icons';
 import { IndigoQr } from '@/components/marketing/indigo-qr';
-import '../marketing-v2.css';
-import './business-stage.css';
 
 /** What the person has typed so far, drawn as the page their customers will see. */
 export type BusinessDraft = {
@@ -61,6 +59,8 @@ const NEXT = [
  * left, the steps in one card. On the right, a purple panel with the page customers will see,
  * building as the form is filled in, and what happens after it is sent. The preview only repeats
  * what the form holds; nothing in it is saved or sent. The form's own words are unchanged.
+ * Its styles (business-stage.css) come with sign-up's <MarketingSheet page="sign-up">, rendered
+ * by the page on every visit, so they are there before the business path is picked.
  */
 export function BusinessStage({
   promises,

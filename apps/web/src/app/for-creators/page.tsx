@@ -10,8 +10,7 @@ import {
   WITHDRAWAL_FEE_COPY,
 } from '@/lib/fee-share';
 import { marketingMetadata } from '@/lib/metadata';
-import '../marketing-v2.css';
-import './creators.css';
+import { MarketingSheet } from '@/components/marketing/marketing-sheet';
 
 export const metadata = marketingMetadata(
   'For individuals',
@@ -54,6 +53,7 @@ export default function ForCreators() {
       tabIndex={-1}
       className="v2-page creators-page marketing-page"
     >
+      <MarketingSheet page="for-creators" />
       <section
         className="v2-container creators-hero"
         aria-labelledby="creators-title"
