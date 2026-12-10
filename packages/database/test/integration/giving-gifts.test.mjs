@@ -325,6 +325,104 @@ test('giving gifts', async (t) => {
     },
   );
 
+  await t.test(
+    "a repeat start is judged on the gift's own route: a direct gift survives its organisation moving to collect with the switch off",
+    async () => {
+      const org = await setUp();
+      const now = new Date(Date.now() - 10_000);
+      const input = gift(org);
+      const direct = fakeCollection({ name: 'mock' });
+      const collect = fakeCollection({ name: 'mock' });
+      const failing = {
+        ...direct,
+        async start() {
+          throw new Error('lost answer');
+        },
+      };
+      await assert.rejects(
+        start({ direct: failing, collect }, input, now),
+        /lost answer/,
+      );
+      await q(
+        `UPDATE giving_organisations SET giving_route = 'collect' WHERE id = $1`,
+        [org.organisationId],
+      );
+      const started = await start(
+        { direct, collect },
+        input,
+        new Date(now.getTime() + 10 * MIN),
+        { collectOn: false },
+      );
+      assert.match(started.checkoutUrl, /fake_gift_/);
+      const rows = await gifts();
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].route, 'direct');
+      assert.equal(direct.calls.length, 1);
+      assert.equal(collect.calls.length, 0);
+      // A new gift is still the organisation's route now: collect, with the switch off.
+      await refused(
+        start({ direct, collect }, gift(org), undefined, {
+          collectOn: false,
+        }),
+        'GIVING_NOT_TAKING_GIFTS',
+      );
+    },
+  );
+
+  await t.test(
+    'a repeat start of a collect gift is refused on its own route after the organisation moves to direct',
+    async () => {
+      for (const [label, collectOn, collect, code] of [
+        [
+          'off',
+          false,
+          fakeCollection({ name: 'mock' }),
+          'GIVING_NOT_TAKING_GIFTS',
+        ],
+        [
+          'unwired',
+          true,
+          unchosenGiftCollection('mock'),
+          'GIVING_COLLECTION_NOT_CHOSEN',
+        ],
+      ]) {
+        const org = await setUp({ route: 'collect' });
+        const now = new Date(Date.now() - 10_000);
+        const input = gift(org);
+        const direct = fakeCollection({ name: 'mock' });
+        const live = fakeCollection({ name: 'mock' });
+        const failing = {
+          ...live,
+          async start() {
+            throw new Error('lost answer');
+          },
+        };
+        await assert.rejects(
+          start({ direct, collect: failing }, input, now),
+          /lost answer/,
+        );
+        await q(
+          `UPDATE giving_organisations SET giving_route = 'direct' WHERE id = $1`,
+          [org.organisationId],
+        );
+        await refused(
+          start(
+            { direct, collect },
+            input,
+            new Date(now.getTime() + 10 * MIN),
+            { collectOn },
+          ),
+          code,
+        );
+        assert.equal(direct.calls.length, 0, label);
+        assert.equal(collect.calls?.length ?? 0, 0, label);
+        const rows = await gifts();
+        assert.equal(rows.length, 1, label);
+        assert.equal(rows[0].provider_reference, null, label);
+      }
+    },
+  );
+
   await t.test('without an email nothing about one is kept', async () => {
     const org = await setUp();
     await start(fakeCollection(), gift(org));

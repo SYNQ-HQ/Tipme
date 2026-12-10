@@ -2,6 +2,7 @@ import {
   checkoutMethodsFor,
   newGiftReference,
   priceGift,
+  givingReadiness,
   type GivingRoute,
 } from '@tipme/domain';
 import {
@@ -126,15 +127,32 @@ export async function startGift(
   );
   if (!resolved) throw new OperationError('GIVING_ORGANISATION_NOT_FOUND');
   const { page } = resolved;
-  // Order (givingReadiness): an unverified organisation, or a You collect one while giving_collect is
-  // off, is "not taking gifts"; only then a route with no collection says "not chosen". Nothing is
-  // stored and the partner is never asked.
-  if (
-    resolved.notTakingReason === 'not_verified' ||
-    resolved.notTakingReason === 'collect_off'
-  )
+  // A repeat start is judged on the gift's own route, never the organisation's now (§5.3): the gift
+  // this key already made, if it is this organisation's, decides the route. Order (givingReadiness):
+  // an unverified organisation, or a You collect route while giving_collect is off, is "not taking
+  // gifts"; only then a route with no collection says "not chosen". Nothing is stored and the partner
+  // is never asked. (A key that made another organisation's gift is IDEMPOTENCY_CONFLICT below.)
+  const [made] = await guarded(() =>
+    db
+      .select({
+        route: givingGifts.route,
+        organisationId: givingGifts.organisationId,
+      })
+      .from(givingGifts)
+      .where(eq(givingGifts.idempotencyKey, input.idempotencyKey)),
+  );
+  const notTakingReason =
+    made && made.organisationId === resolved.organisationId
+      ? givingReadiness({
+          verified: page.organisation.verified,
+          route: made.route as GivingRoute,
+          wired: wiredRoutes(collections),
+          collectOn: input.collectOn,
+        }).reason
+      : resolved.notTakingReason;
+  if (notTakingReason === 'not_verified' || notTakingReason === 'collect_off')
     throw new OperationError('GIVING_NOT_TAKING_GIFTS');
-  if (resolved.notTakingReason === 'route_unavailable')
+  if (notTakingReason === 'route_unavailable')
     throw new OperationError('GIVING_COLLECTION_NOT_CHOSEN');
   if (
     resolved.categoryId === null ||
