@@ -5,6 +5,7 @@ import {
   LIVE_TIP_TYPES,
   type LiveEventType,
 } from '@tipme/contracts';
+import { PREVIEW_REQUIRED } from './preview-expired.ts';
 
 /**
  * The browser's live connection (spec §6), framework-free so every rule is unit-tested
@@ -15,9 +16,12 @@ import {
 export type LiveStatus =
   'idle' | 'connecting' | 'connected' | 'polling' | 'disabled';
 
-/** Why the stream failed, asked of the server (EventSource can't read a status code). */
+/**
+ * Why the stream failed, asked of the server (EventSource can't read a status code). `preview`:
+ * staging's preview ticket ran out (401 PREVIEW_REQUIRED); the page is going to the password page.
+ */
 export type LiveProbe =
-  'ok' | 'disabled' | 'unauthenticated' | 'refused' | 'error';
+  'ok' | 'disabled' | 'unauthenticated' | 'preview' | 'refused' | 'error';
 
 export interface EventSourceLike {
   readonly readyState: number;
@@ -103,10 +107,16 @@ const KNOWN: ReadonlySet<string> = new Set([
  * What a probe's status code means: 204 is "turned off", 401 signed out, 429/503 a refusal. The
  * staff stream answers 404 when the grant has ended (no session, no grant, or a lapsed code), which
  * is signed out of the admin area too: the shell then asks /v1/ops/me where this person stands.
+ * A 401 with `code` PREVIEW_REQUIRED is staging's preview gate, not a sign-out.
  */
-export function probeAnswer(status: number, stream: 'me' | 'ops'): LiveProbe {
+export function probeAnswer(
+  status: number,
+  stream: 'me' | 'ops',
+  code?: string,
+): LiveProbe {
   if (status === 204) return 'disabled';
-  if (status === 401) return 'unauthenticated';
+  if (status === 401)
+    return code === PREVIEW_REQUIRED ? 'preview' : 'unauthenticated';
   if (stream === 'ops' && status === 404) return 'unauthenticated';
   if (status === 429 || status === 503) return 'refused';
   return status >= 200 && status < 300 ? 'ok' : 'error';
@@ -297,6 +307,11 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
     if (!running) return 'handled';
     if (answer === 'unauthenticated') {
       end(true);
+      return 'handled';
+    }
+    if (answer === 'preview') {
+      // The page is leaving for the password page: stop for good, and it is not a sign-out.
+      end(false);
       return 'handled';
     }
     if (answer === 'disabled') {

@@ -217,6 +217,38 @@ test('after 2 failed connects the client probes; unauthenticated fires onSignedO
   assert.equal(h.sources.length, 2);
 });
 
+test('a preview refusal (staging ticket run out) stops the stream for good, without signing out', async () => {
+  // The provider's probe has sent the person to the password page: nothing may spin meanwhile.
+  const h = harness({ probe: 'preview', random: 0 });
+  h.client.start();
+  h.es.emitError(true);
+  await flush();
+  assert.deepEqual(h.probes, ['preview']);
+  assert.equal(h.signedOut, 0);
+  assert.equal(h.client.status, 'idle');
+  assert.equal(h.timers.count, 0);
+  await h.timers.advance(3_600_000);
+  h.client.online();
+  h.setVisible(false);
+  h.setVisible(true);
+  assert.equal(h.sources.length, 1);
+  assert.equal(h.resyncs.length, 0);
+});
+
+test('session.ended answered by a preview refusal stops quietly too', async () => {
+  const h = harness({ probe: 'preview' });
+  h.client.start();
+  await h.ready();
+  const resyncs = h.resyncs.length;
+  h.es.emitMessage({ type: 'session.ended' });
+  await flush();
+  assert.equal(h.signedOut, 0);
+  assert.equal(h.client.status, 'idle');
+  await h.timers.advance(3_600_000);
+  assert.equal(h.sources.length, 1);
+  assert.equal(h.resyncs.length, resyncs);
+});
+
 test('3 failures in a row switch to polling every 20 s ± 2 s while visible, and retry the stream every 60 s', async () => {
   const h = harness({ random: 0 });
   h.client.start();

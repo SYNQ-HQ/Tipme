@@ -293,6 +293,47 @@ test('in preview, browser calls to every API path are credentialed from the web 
   );
 });
 
+test('the preview refusal is readable by the web app: CORS headers for the web origin only', async () => {
+  // A dashboard tab left open past the ticket's 12 hours: the browser must be able to read the
+  // 401 to send the person to the password page (10 Dec 2026), on credentialed routes and others.
+  for (const path of ['/v1/me/profile', '/v1/me/events', '/v1/profiles/tobi']) {
+    const refused = await get(gated.api, path, { origin: WEB });
+    assert.equal(refused.status, 401, path);
+    assert.equal((await refused.json()).error.code, 'PREVIEW_REQUIRED', path);
+    assert.equal(refused.headers.get('access-control-allow-origin'), WEB, path);
+    assert.equal(
+      refused.headers.get('access-control-allow-credentials'),
+      'true',
+      path,
+    );
+  }
+  // An expired ticket is refused the same readable way.
+  const expired = await get(gated.api, '/v1/me/profile', {
+    origin: WEB,
+    cookie: `__Secure-tipme_preview=${issuePreviewTicket(PASSWORD, Date.now() - 13 * 3600_000)}`,
+  });
+  assert.equal(expired.status, 401);
+  assert.equal(expired.headers.get('access-control-allow-origin'), WEB);
+  // Another site still gets the refusal, but nothing that lets its page read it.
+  const foreign = await get(gated.api, '/v1/me/profile', {
+    origin: 'https://elsewhere.example.test',
+  });
+  assert.equal(foreign.status, 401);
+  assert.equal((await foreign.json()).error.code, 'PREVIEW_REQUIRED');
+  assert.equal(foreign.headers.get('access-control-allow-origin'), null);
+  // A preflight still needs no ticket.
+  const preflight = await fetch(`${gated.api}/v1/me/profile`, {
+    method: 'OPTIONS',
+    headers: {
+      origin: WEB,
+      'access-control-request-method': 'PATCH',
+      'access-control-request-headers': 'content-type,x-tipme-csrf',
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), WEB);
+});
+
 test('outside preview there is no gate and release info says live by default', async () => {
   assert.equal((await get(open.api, '/v1/profiles/tobi')).status, 200);
   const info = (await (await get(open.api, '/health/release')).json()).data;

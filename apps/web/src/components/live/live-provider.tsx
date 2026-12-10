@@ -29,6 +29,7 @@ import {
 import { firstReadPhase, type FirstReadPhase } from '@/lib/first-read';
 import { livePresence, type LivePresenceMember } from '@/lib/live-presence';
 import { apiUrl } from '@/lib/session-client';
+import { leaveIfPreviewRefused, PREVIEW_REQUIRED } from '@/lib/preview-expired';
 
 interface LiveContextValue {
   scheduler: RefetchScheduler;
@@ -69,8 +70,15 @@ async function probe(url: string, stream: 'me' | 'ops'): Promise<LiveProbe> {
       signal: abort.signal,
       headers: { accept: 'text/event-stream' },
     });
+    // A 401's small JSON is read first: staging's preview refusal sends the page to the
+    // password page, and the stream stops for good on 'preview' (live-client.ts).
+    const preview = await leaveIfPreviewRefused(response);
     abort.abort();
-    return probeAnswer(response.status, stream);
+    return probeAnswer(
+      response.status,
+      stream,
+      preview ? PREVIEW_REQUIRED : undefined,
+    );
   } catch {
     return 'error';
   } finally {

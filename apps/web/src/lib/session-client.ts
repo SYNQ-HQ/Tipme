@@ -1,5 +1,6 @@
 'use client';
 import type { StudioIssue } from '@tipme/contracts';
+import { PREVIEW_REQUIRED, previewRefused } from './preview-expired.ts';
 import { hintFromAnswer, writeSignedInHint } from './signed-in-hint.ts';
 
 /** Calls the API as the signed-in recipient: the session cookie travels, never readable here. */
@@ -131,22 +132,29 @@ async function sendWith<T>(
   } catch {
     return { ok: false, status: 0, code: 'NETWORK' };
   }
+  const body =
+    response.status === 204
+      ? null
+      : ((await response.json().catch(() => null)) as {
+          data?: T;
+          meta?: unknown;
+          error?: {
+            code?: string;
+            fields?: string[];
+            reason?: string;
+            message?: string;
+            issues?: StudioIssue[];
+            costEstimateMinor?: string;
+          };
+        } | null);
+  // Staging: the preview ticket ran out. The page goes to the password page; this is not a
+  // sign-out, so the hint is untouched and the caller hears "couldn't reach TipMe" (status 0).
+  if (previewRefused(response.status, body))
+    return { ok: false, status: 0, code: PREVIEW_REQUIRED };
   const signedIn = hintFromAnswer(path, response.status);
   if (signedIn !== undefined) writeSignedInHint(signedIn);
   if (response.status === 204)
     return { ok: true, status: 204, data: undefined as T };
-  const body = (await response.json().catch(() => null)) as {
-    data?: T;
-    meta?: unknown;
-    error?: {
-      code?: string;
-      fields?: string[];
-      reason?: string;
-      message?: string;
-      issues?: StudioIssue[];
-      costEstimateMinor?: string;
-    };
-  } | null;
   if (response.ok && body && 'data' in body)
     return {
       ok: true,
@@ -217,6 +225,8 @@ export async function apiDownload(
     const body = (await response.json().catch(() => null)) as {
       error?: { code?: string };
     } | null;
+    if (previewRefused(response.status, body))
+      return { ok: false, status: 0, code: PREVIEW_REQUIRED };
     return {
       ok: false,
       status: response.status,
