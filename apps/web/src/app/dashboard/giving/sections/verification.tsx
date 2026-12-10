@@ -7,7 +7,7 @@ import { Skeleton, Slip } from '@tipme/ui';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { dateOf } from '@/lib/lagos-time';
 import { loadGivingVerification } from '@/lib/giving/setup-api';
-import { documentSize } from '@/lib/giving/get-ready';
+import { documentSize, latestDocument } from '@/lib/giving/get-ready';
 import type { SectionProps } from '../giving-shell';
 import { VerificationForm } from './verification-form';
 
@@ -82,24 +82,29 @@ function OwnerVerification({ organisation, onChange }: SectionProps) {
       />
     );
 
-  if (view.state === 'submitted') {
+  if (view.state === 'submitted' || view.state === 'approved') {
     const rows: [string, string | null][] = [
       [COPY.registeredName, view.registeredName],
       [COPY.registrationNumber, view.registrationNumber],
       [COPY.contactPerson, view.contactPerson],
       [COPY.authorityNote, view.authorityNote],
     ];
+    // One line per kind: a re-send replaces what staff look at.
+    const sent = view.requiredDocuments.flatMap((kind) => {
+      const document = latestDocument(view, kind);
+      return document ? [{ kind, document }] : [];
+    });
     return (
       <div className="giving-verification">
-        <p className="business-standing" data-testid="giving-verification">
-          <strong>{COPY.submittedTitle}</strong>
-          <span>
-            {COPY.submittedBody(
-              organisation.name,
-              view.submittedAt ? dateOf(view.submittedAt) : '',
+        {view.state === 'approved'
+          ? standing(COPY.verifiedTitle, COPY.verifiedBody(organisation.name))
+          : standing(
+              COPY.submittedTitle,
+              COPY.submittedBody(
+                organisation.name,
+                view.submittedAt ? dateOf(view.submittedAt) : '',
+              ),
             )}
-          </span>
-        </p>
         <dl className="giving-verification__details">
           {rows
             .filter(([, value]) => value)
@@ -111,10 +116,10 @@ function OwnerVerification({ organisation, onChange }: SectionProps) {
             ))}
         </dl>
         <ul className="giving-verification__documents">
-          {view.documents.map((d) => (
-            <li key={d.id}>
+          {sent.map(({ kind, document: d }) => (
+            <li key={kind}>
               {COPY.uploaded(
-                COPY.documentKinds[d.kind],
+                COPY.documentKinds[kind],
                 documentSize(d.sizeBytes),
                 dateOf(d.uploadedAt),
               )}

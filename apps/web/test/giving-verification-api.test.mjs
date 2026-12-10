@@ -23,8 +23,18 @@ test('the verification section no longer carries the G-R38 ruling', () => {
 });
 
 test('only the owner reads the owner-only verification API', () => {
+  // The call sits inside OwnerVerification, and nothing else in the file calls it.
+  const calls = section.match(/loadGivingVerification\(/g) ?? [];
+  assert.equal(calls.length, 1, 'one call');
+  const start = section.indexOf('function OwnerVerification');
+  assert.ok(start > 0, 'OwnerVerification exists');
+  assert.ok(section.indexOf('loadGivingVerification(') > start, 'inside it');
+  // It is rendered only after the owner check, and only once.
+  const renders = section.match(/<OwnerVerification\b/g) ?? [];
+  assert.equal(renders.length, 1, 'rendered once');
   assert.match(
     section,
-    /role === 'owner'[\s\S]*loadGivingVerification|loadGivingVerification[\s\S]*role === 'owner'/,
+    /role === 'owner'\)?\s*return <OwnerVerification/,
+    'rendered only behind role === owner',
   );
 });
