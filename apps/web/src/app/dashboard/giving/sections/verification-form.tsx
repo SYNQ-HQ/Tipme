@@ -8,6 +8,7 @@ import type {
 import { GIVING_DOCUMENT_TYPES } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { Button, InputField, StateLine, TextareaField } from '@tipme/ui';
+import { LoadFailed } from '@/components/dashboard/load-failed';
 import { dateOf } from '@/lib/lagos-time';
 import {
   canSend,
@@ -69,6 +70,8 @@ export function VerificationForm({
   >({});
   const [line, setLine] = useState<Line>(quiet);
   const [busy, setBusy] = useState(false);
+  // An upload went through but reading the form again didn't: say so, with Try again.
+  const [rereadFailed, setRereadFailed] = useState(false);
 
   const sendable = canSend(view, draft);
   const needed = [
@@ -126,6 +129,12 @@ export function VerificationForm({
     }
   };
 
+  const reread = async () => {
+    const again = await loadGivingVerification(organisation.id);
+    setRereadFailed(!again.ok);
+    if (again.ok) onView(again.data);
+  };
+
   const upload = async (kind: GivingDocumentKind, file: File | undefined) => {
     if (!file || busy) return;
     const problem = documentProblem(file);
@@ -144,10 +153,9 @@ export function VerificationForm({
       setBusy(false);
       return refuse(sent);
     }
-    const again = await loadGivingVerification(organisation.id);
+    await reread();
     setBusy(false);
     setLine(quiet);
-    if (again.ok) onView(again.data);
   };
 
   const field = (
@@ -266,6 +274,9 @@ export function VerificationForm({
           <p className="tm-hint">{WORDS.stillNeeded(needed.join(', '))}</p>
         )}
         <StateLine tone={line.tone}>{line.text}</StateLine>
+        {rereadFailed && (
+          <LoadFailed title={COPY.loadFailed} onRetry={reread} />
+        )}
       </div>
     </form>
   );

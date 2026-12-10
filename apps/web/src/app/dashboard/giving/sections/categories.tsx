@@ -1,5 +1,12 @@
 'use client';
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
 import {
   GIVING_ICONS,
   type GivingBranchRow,
@@ -34,6 +41,8 @@ const FIELDS = {
 
 type Line = { tone: 'error' | 'status'; text: string };
 const quiet: Line = { tone: 'status', text: '' };
+/** Where keyboard focus goes once a row is archived or deleted: a row's key, or the Add form's Name. */
+type FocusTarget = { id: string; key: 'more' | 'remove' } | 'add' | null;
 
 function IconSelect({
   id,
@@ -74,7 +83,10 @@ function CategoryRow({
   last,
   onMove,
   onSaved,
+  onArchived,
   onGone,
+  focusKey,
+  onFocused,
 }: {
   organisationId: string;
   category: GivingCategoryRow;
@@ -85,7 +97,11 @@ function CategoryRow({
   last: boolean;
   onMove: (direction: -1 | 1) => Promise<Line>;
   onSaved: (row: GivingCategoryRow) => void;
-  onGone: (id: string) => void;
+  onArchived: (row: GivingCategoryRow) => void;
+  onGone: () => void;
+  /** Set when this row's key is to take focus (after another row's delete, or its own archive). */
+  focusKey: 'more' | 'remove' | null;
+  onFocused: () => void;
 }) {
   const id = useId();
   const [editing, setEditing] = useState(false);
@@ -121,6 +137,12 @@ function CategoryRow({
       more.current?.focus();
     }
   }, [busy]);
+  // Archive and Delete take the row away from under focus: the section says where it goes next.
+  useEffect(() => {
+    if (!focusKey) return;
+    (focusKey === 'more' ? more.current : removeKey.current)?.focus();
+    onFocused();
+  }, [focusKey, onFocused]);
 
   const act = async (work: () => Promise<Line | null>) => {
     setBusy(true);
@@ -169,9 +191,8 @@ function CategoryRow({
           : await deleteGivingCategory(organisationId, category.id);
       setConfirm(null);
       if (result.ok) {
-        if (kind === 'archive')
-          onSaved({ ...category, archived: true, hidden: category.hidden });
-        else onGone(category.id);
+        if (kind === 'archive') onArchived({ ...category, archived: true });
+        else onGone();
         return null;
       }
       return { tone: 'error', text: refusalOf(result).form };
@@ -379,6 +400,8 @@ function AddCategory({
   host,
   slugOf,
   onAdded,
+  focusName,
+  onFocused,
 }: {
   organisationId: string;
   /** The branches it may be added at; null when branches aren't in force. */
@@ -388,8 +411,16 @@ function AddCategory({
   host: string;
   slugOf: string;
   onAdded: (row: GivingCategoryRow) => void;
+  /** Set when the last row of a list was deleted: focus lands on Name. */
+  focusName: boolean;
+  onFocused: () => void;
 }) {
   const id = useId();
+  useEffect(() => {
+    if (!focusName) return;
+    document.getElementById(`${id}-name`)?.focus();
+    onFocused();
+  }, [focusName, onFocused, id]);
   const empty = {
     name: '',
     slug: '',
@@ -516,6 +547,8 @@ export function CategoriesSection({ organisation }: SectionProps) {
   );
   const [branches, setBranches] = useState<GivingBranchRow[]>([]);
   const [attempt, setAttempt] = useState(0);
+  const [focus, setFocus] = useState<FocusTarget>(null);
+  const focused = useCallback(() => setFocus(null), []);
   useEffect(() => {
     let live = true;
     void Promise.all([
@@ -556,6 +589,7 @@ export function CategoriesSection({ organisation }: SectionProps) {
   const archived = rows.filter((row) => row.archived);
   const showing = live.filter((row) => !row.hidden).length;
   const pending = organisation.status === 'pending';
+  const canAdd = !branchAdmin || Boolean(own);
 
   const replace = (row: GivingCategoryRow) =>
     setRows((current) =>
@@ -582,6 +616,16 @@ export function CategoriesSection({ organisation }: SectionProps) {
     return quiet;
   };
 
+  /** A deleted row hands focus to the next row's key, else the one before, else Add's Name. */
+  const gone = (of: GivingCategoryRow[], row: GivingCategoryRow) => {
+    const keyed = of.filter(editable);
+    const at = keyed.findIndex((entry) => entry.id === row.id);
+    const next = keyed[at + 1] ?? keyed[at - 1];
+    if (next) setFocus({ id: next.id, key: next.archived ? 'remove' : 'more' });
+    else setFocus(canAdd ? 'add' : null);
+    setRows((current) => (current ?? []).filter((e) => e.id !== row.id));
+  };
+
   const list = (of: GivingCategoryRow[]) => {
     const movable = of.filter(editable);
     return (
@@ -598,9 +642,17 @@ export function CategoriesSection({ organisation }: SectionProps) {
             last={movable[movable.length - 1]?.id === row.id}
             onMove={(direction) => move(row, direction)}
             onSaved={replace}
-            onGone={(id) =>
-              setRows((current) => (current ?? []).filter((e) => e.id !== id))
+            onArchived={(archivedRow) => {
+              replace(archivedRow);
+              setFocus({ id: archivedRow.id, key: 'remove' });
+            }}
+            onGone={() => gone(of, row)}
+            focusKey={
+              focus !== null && focus !== 'add' && focus.id === row.id
+                ? focus.key
+                : null
             }
+            onFocused={focused}
           />
         ))}
       </ul>
@@ -624,7 +676,7 @@ export function CategoriesSection({ organisation }: SectionProps) {
           {list(archived)}
         </>
       )}
-      {(!branchAdmin || own) && (
+      {canAdd && (
         <AddCategory
           organisationId={organisation.id}
           branches={inForce && !branchAdmin ? branches : null}
@@ -632,6 +684,8 @@ export function CategoriesSection({ organisation }: SectionProps) {
           host={host}
           slugOf={organisation.slug}
           onAdded={(row) => setRows((current) => [...(current ?? []), row])}
+          focusName={focus === 'add'}
+          onFocused={focused}
         />
       )}
     </div>
