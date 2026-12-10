@@ -469,8 +469,9 @@ test('500 gift starts from one address with distinct device keys all succeed; th
   assert.equal((await give(body())).status, 201);
 });
 
-test("a You collect gift starts on TipMe's own pretend checkout", async () => {
+test("a You collect gift starts on TipMe's own pretend checkout", async (t) => {
   await setSwitch(database.pool, 'giving_collect', true);
+  t.after(() => setSwitch(database.pool, 'giving_collect', false));
   const collect = await seedOrganisation(database.pool, {
     slug: 'grace-collect',
     route: 'collect',
@@ -502,7 +503,6 @@ test("a You collect gift starts on TipMe's own pretend checkout", async () => {
     recipientDisplayName: 'Grace Assembly',
     methods: ['bank_transfer', 'card'],
   });
-  await setSwitch(database.pool, 'giving_collect', false);
 });
 
 test('a copy wired to the real partner boots, and answers 503 GIVING_COLLECTION_NOT_CHOSEN for gifts (G-R20)', async (t) => {
@@ -610,6 +610,7 @@ test('a copy wired to the real partner boots, and answers 503 GIVING_COLLECTION_
   assert.deepEqual(partnerCalls, []);
   // A verified You collect organisation, with giving_collect on, starts on TipMe's own account.
   await setSwitch(database.pool, 'giving_collect', true);
+  t.after(() => setSwitch(database.pool, 'giving_collect', false));
   const collect = await seedOrganisation(database.pool, {
     slug: 'grace-collect-sandbox',
     route: 'collect',
@@ -653,5 +654,4 @@ test('a copy wired to the real partner boots, and answers 503 GIVING_COLLECTION_
   });
   assert.equal(refusedAgain.status, 503);
   assert.equal(partnerCalls.length, 1);
-  await setSwitch(database.pool, 'giving_collect', false);
 });

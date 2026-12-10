@@ -5,6 +5,7 @@ import type { IssueSubject } from '../schema.js';
 import { matchCollectAttempt } from './collect-transfers.js';
 import { moneyText } from './collect-reserve.js';
 import { guarded } from './errors.js';
+import { matchCollectGift } from './giving-gifts.js';
 import { openIssue } from './issues.js';
 
 /*
@@ -18,7 +19,8 @@ import { openIssue } from './issues.js';
  *    or currency (different), and a `tipme-collect-` transfer we have no row for, or one we hold as
  *    never moved (extra). Rows still in flight or in review are the read-back's and staff's.
  * 2. Disputes. The partner's disputes since then against `disputes`: one on a You collect payment we
- *    don't have (a lost webhook), or ours with another amount, currency or final status.
+ *    don't have (a lost webhook), or ours with another amount, currency or final status. Any on a
+ *    You collect gift's charge is raised too (gift disputes aren't modelled yet).
  * 3. TipMe's own balance against the ledger (P18). There is no partner balance-activity read in the
  *    adapter, so the activity is what the partner reported and TipMe stored: a refund the partner
  *    paid (`refunded_minor`) with no `collect_refund.<id>` booking (an unexpected `refund.paid`,
@@ -247,7 +249,32 @@ export function reconcileCollect(
               chargeReference: theirs.chargeReference,
             })
           : null;
-        if (!attemptId) continue;
+        if (!attemptId) {
+          // Giving phase 2 slice 1 (Task 8): a You collect gift's dispute isn't modelled, so any the
+          // partner has on a gift's charge is staff's to look at (its events were kept as gift_event).
+          const gift = theirs.chargeReference
+            ? await matchCollectGift(db, {
+                providerReference: null,
+                operationReference: null,
+                chargeReference: theirs.chargeReference,
+              })
+            : null;
+          if (!gift) continue;
+          checked += 1;
+          const [owner] = (
+            await db.execute<{ organisation_id: string }>(sql`
+              SELECT organisation_id FROM giving_gifts WHERE id = ${gift.giftId}`)
+          ).rows;
+          await raise(
+            `dispute.${theirs.partnerDisputeId}.gift`,
+            {
+              ...(owner ? { organisationId: owner.organisation_id } : {}),
+              giftId: gift.giftId,
+            },
+            `The partner has dispute ${theirs.partnerDisputeId} (${money(theirs.amountMinor, theirs.currency)}, ${theirs.status}) on You collect gift ${gift.giftId}. TipMe doesn't model gift disputes yet: nothing is held or booked.`,
+          );
+          continue;
+        }
         checked += 1;
         await raise(
           `dispute.${theirs.partnerDisputeId}.unknown`,

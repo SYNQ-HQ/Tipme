@@ -6,6 +6,7 @@ import {
   confirmGift,
   giftVerifiedOf,
   mailSealing,
+  matchCollectGift,
   openSecret,
   pretendGiftCollection,
   reconcileGifts,
@@ -1078,6 +1079,195 @@ test('giving gifts', async (t) => {
       errors: 1,
     });
   });
+
+  await t.test(
+    'reconciliation re-reads a not-paid gift for a day, at most hourly, and records a late payment',
+    async () => {
+      const org = await setUp();
+      const collection = fakeCollection();
+      const lateStatus = async (giftId) =>
+        (
+          await q(`SELECT status, failure FROM giving_gifts WHERE id = $1`, [
+            giftId,
+          ])
+        )[0];
+      const reads = [];
+      const counting = {
+        ...collection,
+        async verify(reference) {
+          reads.push(reference);
+          return collection.verify(reference);
+        },
+      };
+      const failedGift = async (createdAgo, lastReadAgo) => {
+        const started = await start(collection, gift(org));
+        await q(
+          `UPDATE giving_gifts SET status = 'failed', failure = 'not_paid',
+             created_at = now() - $2::float8 * interval '1 minute',
+             last_read_at = CASE WHEN $3::float8 IS NULL THEN NULL
+                                 ELSE now() - $3::float8 * interval '1 minute' END
+           WHERE id = $1`,
+          [started.giftId, createdAgo, lastReadAgo],
+        );
+        const [{ provider_reference: reference }] = await q(
+          `SELECT provider_reference FROM giving_gifts WHERE id = $1`,
+          [started.giftId],
+        );
+        // Every one of them was paid late, at the partner.
+        collection.answers.set(reference, paid());
+        return { giftId: started.giftId, reference };
+      };
+      const recent = await failedGift(120, null);
+      const stale = await failedGift(25 * 60, null);
+      const justRead = await failedGift(120, 10);
+      const result = await reconcileGifts(db, {
+        collection: counting,
+        sealing,
+        now: new Date(),
+        minAgeMs: 2 * MIN,
+      });
+      assert.deepEqual(reads, [recent.reference]);
+      assert.deepEqual(result, {
+        checked: 1,
+        successful: 1,
+        failed: 0,
+        errors: 0,
+      });
+      assert.deepEqual(await lateStatus(recent.giftId), {
+        status: 'successful',
+        failure: null,
+      });
+      assert.deepEqual(await lateStatus(stale.giftId), {
+        status: 'failed',
+        failure: 'not_paid',
+      });
+      assert.deepEqual(await lateStatus(justRead.giftId), {
+        status: 'failed',
+        failure: 'not_paid',
+      });
+      // A late read that is still unpaid records when it was read, so the next tick skips it.
+      const unpaid = await failedGift(120, null);
+      collection.answers.set(unpaid.reference, {
+        status: 'failed',
+        amountMinor: 0n,
+        currency: 'NGN',
+        feeMinor: 0n,
+      });
+      reads.length = 0;
+      for (let tick = 0; tick < 2; tick += 1)
+        await reconcileGifts(db, {
+          collection: counting,
+          sealing,
+          now: new Date(),
+          minAgeMs: 2 * MIN,
+        });
+      assert.deepEqual(reads, [unpaid.reference]);
+      const [{ read }] = await q(
+        `SELECT last_read_at > now() - interval '1 minute' AS read FROM giving_gifts WHERE id = $1`,
+        [unpaid.giftId],
+      );
+      assert.equal(read, true);
+      assert.deepEqual(await lateStatus(unpaid.giftId), {
+        status: 'failed',
+        failure: 'not_paid',
+      });
+    },
+  );
+
+  await t.test(
+    'a You collect gift on the partner is matched by its id, then its checkout, then its charge',
+    async () => {
+      const org = await setUp({ route: 'collect' });
+      const insert = async ({
+        reference,
+        charge = null,
+        route = 'collect',
+        provider = 'bachs',
+      }) => {
+        const id = randomUUID();
+        await q(
+          `INSERT INTO giving_gifts (id, organisation_id, category_id, reference, amount_minor,
+             currency, status, source, provider, provider_reference, idempotency_key, route,
+             fee_bps, fee_minor, organisation_minor, charge_reference)
+           VALUES ($1, $2, $3, $4, 600000, 'NGN', 'pending', 'link', $5, $6, $7, $8, 300, 18000,
+             582000, $9)`,
+          [
+            id,
+            org.organisationId,
+            org.categories.offering,
+            `TMG-${id.slice(0, 8).toUpperCase()}`,
+            provider,
+            reference,
+            randomUUID(),
+            route,
+            charge,
+          ],
+        );
+        return id;
+      };
+      const a = await insert({ reference: 'platform:cs_a', charge: 'ch_a' });
+      const b = await insert({ reference: 'platform:cs_b', charge: 'ch_b' });
+      const lost = await insert({ reference: null });
+      const direct = await insert({
+        reference: 'platform:cs_direct',
+        route: 'direct',
+      });
+      const pretend = await insert({
+        reference: 'platform:mock_collect_x',
+        provider: 'mock',
+      });
+      const match = (i) =>
+        matchCollectGift(db, {
+          providerReference: null,
+          operationReference: null,
+          chargeReference: null,
+          ...i,
+        });
+      assert.deepEqual(await match({ operationReference: a }), {
+        giftId: a,
+        providerReference: 'platform:cs_a',
+      });
+      assert.deepEqual(await match({ operationReference: lost }), {
+        giftId: lost,
+        providerReference: null,
+      });
+      // TipMe's own reference outranks another gift's checkout, which outranks another's charge.
+      assert.equal(
+        (
+          await match({
+            operationReference: a,
+            providerReference: 'platform:cs_b',
+          })
+        ).giftId,
+        a,
+      );
+      assert.equal(
+        (
+          await match({
+            providerReference: 'platform:cs_b',
+            chargeReference: 'ch_a',
+          })
+        ).giftId,
+        b,
+      );
+      assert.equal((await match({ chargeReference: 'ch_b' })).giftId, b);
+      // Only a You collect gift on the partner: never a direct or pretend one.
+      assert.equal(await match({ operationReference: direct }), null);
+      assert.equal(
+        await match({ providerReference: 'platform:cs_direct' }),
+        null,
+      );
+      assert.equal(await match({ operationReference: pretend }), null);
+      assert.equal(
+        await match({ providerReference: 'platform:mock_collect_x' }),
+        null,
+      );
+      // Nothing to match on, or a reference that isn't one: null.
+      assert.equal(await match({}), null);
+      assert.equal(await match({ operationReference: 'not-a-uuid' }), null);
+      assert.equal(await match({ chargeReference: 'ch_none' }), null);
+    },
+  );
 
   // Final review A, I-1: the real pretend provider answers `pending` for an unpaid checkout for as
   // long as it keeps it, never `not_found`. So "not paid" (G8) must also come from age alone.

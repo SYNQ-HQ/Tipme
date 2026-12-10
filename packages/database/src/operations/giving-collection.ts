@@ -2,11 +2,11 @@ import type { GivingRoute } from '@tipme/domain';
 import { recordedProviderName } from '@tipme/contracts';
 import { OperationError } from './errors.js';
 
-// TipMe Giving, Task 18 (spec §4.2): the collection boundary. How a gift's money is taken is open
-// (O1: option A, the organisation's own partner account; option B, TipMe's), so everything Giving
-// knows about a payment provider is this interface. Until the owner opens Giving to real money
-// (ruling G-R40) the only collection is the pretend provider's; a copy wired to the real partner gets
-// the "unchosen" one, which refuses every call with GIVING_COLLECTION_NOT_CHOSEN (ruling G-R20).
+// TipMe Giving, Task 18 (spec §4.2, §5.3): the collection boundary, one per route. Everything Giving
+// knows about a payment provider is this interface. The pretend provider takes gifts on both routes;
+// a sandbox copy takes You collect gifts on TipMe's own partner account (phase 2 slice 1). A route a
+// copy doesn't take gifts on gets the "unchosen" collection, which refuses every call with
+// GIVING_COLLECTION_NOT_CHOSEN (ruling G-R20).
 
 /** The payment methods a checkout may offer (profit guards' `CheckoutMethod`). */
 export type GiftCheckoutMethod = 'card' | 'bank_transfer';
@@ -162,9 +162,9 @@ export function collectGiftCollection(
 const UNCHOSEN = Symbol('giving.unchosen-collection');
 
 /**
- * A copy wired to the real partner (`bachs-sandbox`, `bachs-live`): no money flow is chosen (O1), so
- * every call is refused, 503 GIVING_COLLECTION_NOT_CHOSEN. Built without throwing, so the API still
- * starts (G-R20). TODO(O1): the chosen option's collection replaces this.
+ * A route a copy doesn't take gifts on (the direct route on the partner until slice 2, and both on a
+ * live copy until slice 3): every call is refused, 503 GIVING_COLLECTION_NOT_CHOSEN. Built without
+ * throwing, so the API still starts (G-R20).
  */
 export function unchosenGiftCollection(name: string): GiftCollection {
   const refuse = () =>

@@ -17,7 +17,11 @@ import {
   recordSavedCard,
   confirmProCheckout,
   confirmGift,
+  findGiftByReference,
+  giftVerifiedOf,
+  matchCollectGift,
   recordGiftEvent,
+  type GiftCollection,
   type GiftCollections,
   givingSlugOf,
   endProForReversal,
@@ -108,8 +112,13 @@ export class WebhookService {
    * its gift, then it only triggers a read-back, which decides (plan Review Focus 3). A failed read
    * throws, so the event comes again; reconciliation asks too. A paid gift is recorded even with the
    * `giving` switch off: the money was taken (confirmGift says what the switch still changes).
+   * `collection` is the gift's route's: the direct route's pretend checkouts (`mock_gift_`), or You
+   * collect's on TipMe's own pretend account (`platform:mock_collect_`, phase 2 Task 8).
    */
-  private async applyGiftEvent(event: MockWebhook): Promise<string> {
+  private async applyGiftEvent(
+    event: MockWebhook,
+    collection: GiftCollection | undefined,
+  ): Promise<string> {
     const { db } = this.database;
     const { giftId } = await recordGiftEvent(db, {
       provider: PROVIDER,
@@ -119,11 +128,9 @@ export class WebhookService {
       payload: event,
     });
     if (!giftId) return 'gift_unmatched';
-    // Only the pretend collection reads a pretend gift back (`mock_gift_` references are the direct
-    // route's); any other copy just keeps the event.
-    const pretend = this.giftCollections?.direct;
-    if (pretend?.name !== PROVIDER) return 'gift_stored';
-    const verified = await pretend.verify(event.data.reference);
+    // Only a pretend collection reads a pretend gift back; any other copy just keeps the event.
+    if (collection?.name !== PROVIDER) return 'gift_stored';
+    const verified = await collection.verify(event.data.reference);
     const result = await confirmGift(db, {
       giftId,
       verified,
@@ -296,7 +303,18 @@ export class WebhookService {
     const { reference } = event.data;
     // TipMe Giving: a pretend gift checkout (Task 18).
     if (reference.startsWith('mock_gift_') && event.type.startsWith('payment.'))
-      return this.applyGiftEvent(event);
+      return this.applyGiftEvent(event, this.giftCollections?.direct);
+    // A pretend You collect checkout (phase 2 Task 8): a gift's when a gift holds it (collect tips
+    // use the same prefix), read back on the gift's own route.
+    if (
+      reference.startsWith('platform:mock_collect_') &&
+      event.type.startsWith('payment.') &&
+      (await findGiftByReference(db, {
+        provider: PROVIDER,
+        providerReference: reference,
+      }))
+    )
+      return this.applyGiftEvent(event, this.giftCollections?.collect);
     // Paid Pro on pretend money: the same path as TipMe's own Bachs account.
     if (
       (reference.startsWith('mock_pro_') ||
@@ -371,10 +389,10 @@ export class WebhookService {
       >,
   ): Promise<string> {
     if (event.kind === 'ignored') return 'ignored';
-    // You collect (plan Task 7, R2, P6). TipMe's own account carries Pro purchases and collect tips.
-    // A refund TipMe asked for is matched by its own reference first, so it always reaches the tip
-    // refund and never a payment or Pro. Then a collect tip is matched; only an event that matches
-    // none goes to Pro billing, as before.
+    // You collect (plan Task 7, R2, P6). TipMe's own account carries Pro purchases, collect tips and
+    // You collect gifts. C11 (Giving phase 2 Task 8): a refund TipMe asked for is matched by its own
+    // reference first, so it always reaches the tip refund and never a payment or Pro. Then a collect
+    // tip is matched, then a collect gift; only an event that matches none goes to Pro billing.
     if (event.kind === 'reversal' && event.scope === 'platform') {
       const refunded = await this.applyTipRefund(event);
       if (refunded) return refunded;
@@ -390,6 +408,8 @@ export class WebhookService {
         });
         return `dispute_${outcome}`;
       }
+      // A You collect gift's dispute isn't modelled in slice 1: kept for staff, never Pro's.
+      if (await this.matchGift(event, bachs)) return this.storeGiftEvent(event);
       // Task 5 (P5): one that matches no tip reaches Pro billing in today's reversal shape. A lost
       // one ends Pro, as a `*.lost` event always did (Task 9 closes that gap).
       disputeLost = event.status === 'lost';
@@ -406,7 +426,8 @@ export class WebhookService {
       });
       return profileId ? 'pro_card_saved' : this.unmatchedBachs(event);
     }
-    // TipMe's own account: a collect tip's, or else paid Pro's; never a recipient's account.
+    // TipMe's own account: a collect tip's, a collect gift's, or else paid Pro's; never a
+    // recipient's account.
     if (
       (event.kind === 'payment' || event.kind === 'reversal') &&
       event.scope === 'platform'
@@ -417,6 +438,12 @@ export class WebhookService {
           ? this.applyCollectPayment(event, attemptId, bachs)
           : // A refund or dispute TipMe did not ask for (Tasks 9 and 10 model them): for staff.
             this.storeCollectEvent(event);
+      const gift = await this.matchGift(event, bachs);
+      if (gift)
+        return event.kind === 'payment'
+          ? this.applyCollectGift(event, gift, bachs)
+          : // Gift refunds and disputes aren't modelled in slice 1 (Review Focus 5): for staff.
+            this.storeGiftEvent(event);
       return this.applyProEvent(
         event,
         'bachs',
@@ -451,6 +478,98 @@ export class WebhookService {
       operationReference: event.operationReference,
       chargeReference: event.chargeReference ?? null,
     });
+  }
+
+  /**
+   * C11: the You collect gift a platform-scoped event is about. Never on a live adapter: no live gift
+   * can exist in this slice (a live copy has no gift collection), so a live event goes on as before.
+   */
+  private matchGift(
+    event: {
+      providerReference: string | null;
+      operationReference: string | null;
+      chargeReference?: string | null;
+    },
+    bachs: Pick<BachsProvider, 'environment'>,
+  ): Promise<{ giftId: string; providerReference: string | null } | null> {
+    if (bachs.environment === 'live') return Promise.resolve(null);
+    return matchCollectGift(this.database.db, {
+      providerReference: event.providerReference,
+      operationReference: event.operationReference,
+      chargeReference: event.chargeReference ?? null,
+    });
+  }
+
+  /**
+   * A payment event for a You collect gift (Giving phase 2 Task 8): stored once against the gift as
+   * the adapter's normalised event (never the partner's raw body), then only a trigger for a
+   * read-back, which decides (confirmGift). The gift's own checkout is read back; an event never
+   * supplies another one for a gift that has its own. A gift whose start never got its answer (no
+   * reference: Review Focus 3) adopts the `platform:` checkout the event names, unless another gift
+   * holds it (the column is unique, and that payment is the other gift's): that event is kept for
+   * staff instead. A failed read throws, so the event comes again; reconciliation asks too.
+   */
+  private async applyCollectGift(
+    event: Extract<NormalizedProviderEvent, { kind: 'payment' }>,
+    gift: { giftId: string; providerReference: string | null },
+    bachs: Pick<BachsProvider, 'environment'> &
+      Partial<Pick<BachsProvider, 'verifyTransaction'>>,
+  ): Promise<string> {
+    const { db } = this.database;
+    const named = event.providerReference?.startsWith('platform:')
+      ? event.providerReference
+      : null;
+    const reference = gift.providerReference ?? named;
+    const adopt = gift.providerReference === null;
+    if (!reference || !bachs.verifyTransaction)
+      return this.storeGiftEvent(event);
+    if (adopt) {
+      const holder = await findGiftByReference(db, {
+        provider: 'bachs',
+        providerReference: reference,
+      });
+      if (holder && holder.giftId !== gift.giftId)
+        return this.storeGiftEvent(event);
+    }
+    const record = () =>
+      recordGiftEvent(db, {
+        provider: 'bachs',
+        providerEventId: event.eventId,
+        eventType: event.eventType,
+        providerReference: reference,
+        payload: event,
+      });
+    // Matched by the gift's reference, so a lost start's event is stored once it has adopted one.
+    if (!adopt) await record();
+    const verified = giftVerifiedOf(await bachs.verifyTransaction(reference));
+    const result = await confirmGift(db, {
+      giftId: gift.giftId,
+      verified,
+      sealing: this.sealing,
+      now: new Date(),
+      givingOn: await featureOn(db, 'giving'),
+      ...(adopt ? { adoptReference: reference } : {}),
+    });
+    if (adopt) await record();
+    return `gift_${result.outcome}`;
+  }
+
+  /**
+   * An event on a You collect gift that TipMe doesn't apply: a refund or dispute (not modelled in
+   * slice 1), or a payment it can't read back for the gift. Kept for staff as `gift_event` (the issues
+   * inbox raises it), never sent to Pro billing; nothing is booked.
+   */
+  private async storeGiftEvent(
+    event: NormalizedProviderEvent,
+  ): Promise<string> {
+    await recordUnmatchedEvent(this.database.db, {
+      provider: 'bachs',
+      providerEventId: event.eventId,
+      eventType: event.eventType,
+      payload: event,
+      reason: 'gift_event',
+    });
+    return 'gift_event_stored';
   }
 
   /**
