@@ -139,6 +139,10 @@ for (const viewport of [PHONE, DESKTOP]) {
         'Verified',
       ].entries())
         await expect(steps.nth(at)).toContainText(name);
+      // The categories step keeps its name and links to the section on a line of its own.
+      await expect(
+        steps.nth(1).getByRole('link', { name: 'Review your categories' }),
+      ).toHaveAttribute('href', '#categories');
       await expect(steps.nth(2)).toHaveAttribute('aria-current', 'step');
       // The owner's form, not yet sendable.
       const verification = section(page, 'Verification');

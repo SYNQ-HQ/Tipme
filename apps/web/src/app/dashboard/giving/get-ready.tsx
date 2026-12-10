@@ -1,10 +1,34 @@
-import type { JSX } from 'react';
+import type { JSX, ReactNode } from 'react';
 import type { GivingOrganisationDetail } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { Lamp } from '@tipme/ui';
-import { getReadySteps } from '@/lib/giving/get-ready';
+import {
+  getReadySteps,
+  type GetReadyStepId,
+  type GetReadyStepState,
+} from '@/lib/giving/get-ready';
 
 const WORDS = GIVING_COPY.setup.getReady;
+const STATE_WORDS: Record<GetReadyStepState, string> = {
+  done: WORDS.done,
+  current: WORDS.next,
+  waiting: WORDS.notYet,
+};
+
+/** The line under a step's name: the categories link always, and what to do at the current step. */
+function hintOf(
+  id: GetReadyStepId,
+  state: GetReadyStepState,
+  verification: GivingOrganisationDetail['verification'],
+): ReactNode {
+  if (id === 'categories')
+    return <a href="#categories">{WORDS.categoriesLink}</a>;
+  if (state !== 'current') return null;
+  if (id === 'send')
+    return verification === 'more_needed' ? WORDS.moreHint : WORDS.sendHint;
+  if (id === 'checking') return WORDS.checkingHint;
+  return null;
+}
 
 /**
  * The owner's checklist while the organisation is pending (spec 2026-12-10): where they are on the
@@ -29,6 +53,7 @@ export function GetReadyChecklist({
       <ol aria-label={WORDS.title} className="giving-ready__steps">
         {steps.map(({ id, state }) => {
           const name = WORDS.steps[id];
+          const hint = hintOf(id, state, organisation.verification);
           return (
             <li
               key={id}
@@ -38,32 +63,14 @@ export function GetReadyChecklist({
               <Lamp tone={state === 'done' ? 'purple' : 'off'} />
               <span className="giving-ready__body">
                 <span>
-                  {id === 'categories' ? (
-                    <a href="#categories">{WORDS.categoriesLink}</a>
-                  ) : id === 'send' && state === 'current' ? (
+                  {id === 'send' && state === 'current' ? (
                     <a href="#verification">{name}</a>
                   ) : (
                     name
                   )}
-                  <span className="sr-only">
-                    {' '}
-                    {state === 'done'
-                      ? WORDS.done
-                      : state === 'current'
-                        ? WORDS.next
-                        : WORDS.notYet}
-                  </span>
+                  <span className="sr-only"> {STATE_WORDS[state]}</span>
                 </span>
-                {id === 'send' && state === 'current' && (
-                  <span className="tm-hint">
-                    {organisation.verification === 'more_needed'
-                      ? WORDS.moreHint
-                      : WORDS.sendHint}
-                  </span>
-                )}
-                {id === 'checking' && state === 'current' && (
-                  <span className="tm-hint">{WORDS.checkingHint}</span>
-                )}
+                {hint && <span className="tm-hint">{hint}</span>}
               </span>
             </li>
           );
