@@ -2,13 +2,18 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { REFERRAL_NOTICE_COPY } from '@tipme/contracts';
 import {
+  advanceReferralStages,
+  attachReferral,
+  clearFlag,
   endBrm,
+  excludeReferral,
   mailSealing,
   makeBrm,
+  reassignReferral,
   welcomeWaitingBrms,
 } from '../../dist/index.js';
 import { useDatabase } from './helpers.mjs';
-import { NOW, referralWorld } from './referral-fixtures.mjs';
+import { NOW, daysAfter, referralWorld } from './referral-fixtures.mjs';
 
 // Referral notifications, Task 4 (spec 2026-12-10 §5): telling a person they were made a BRM, or
 // that the role ended. Told once; a BRM ended before being told hears nothing, ever.
@@ -243,4 +248,251 @@ test('a welcome committing while endBrm waits is still followed by the ended not
   }
   assert.equal((await notices(made.userId, 'referral_brm_ended')).length, 1);
   assert.equal((await mails('referral_brm_ended')).length, 1);
+});
+
+// Task 5 (spec 2026-12-10 §5): in-app notices for a sign-up through a link and for a referral's
+// page going live or qualifying. Ordinary referrers never see a name; BRMs see a handle or business.
+
+const OUT = {
+  cookieCode: null,
+  deviceHash: null,
+  typedCode: null,
+  browserHash: null,
+};
+
+async function stageSetup(t) {
+  const s = await setup(t);
+  const attach = (userId, cookieCode) =>
+    s.db.transaction((tx) =>
+      attachReferral(tx, {
+        userId,
+        referral: { ...OUT, cookieCode },
+        now: NOW,
+      }),
+    );
+  const advance = (extra = {}) =>
+    advanceReferralStages(s.db, { now: NOW, ...extra });
+  const count = async () =>
+    Number(
+      (await s.w.rows(`SELECT count(*)::int AS n FROM notifications`))[0].n,
+    );
+  const brm = async (name, startsOn = TODAY) => {
+    const p = await s.person(name);
+    return s.make({ ...p, startsOn });
+  };
+  /** A referred person whose page went live a day ago, referred by `referrer`. */
+  const live = async (referrer, handle) => {
+    const referred = await s.w.user();
+    await s.w.profile(referred, { handle, publishedAt: daysAfter(NOW, -1) });
+    const id = await s.w.referral(referrer, referred, {
+      createdAt: daysAfter(NOW, -3),
+    });
+    return { referred, id };
+  };
+  return { ...s, attach, advance, count, brm, live };
+}
+
+test('a sign-up through a link gives the referrer one signed-up notice with no name, BRM or not', async (t) => {
+  const { w, db, staff, make, person, attach, notices } = await stageSetup(t);
+  void db;
+  void staff;
+  const ordinary = await w.user();
+  await w.code(ordinary, 'ADA2345');
+  const brm = await make(await person('Funke Adeyemi'));
+  for (const [referrer, code] of [
+    [ordinary, 'ADA2345'],
+    [brm.userId, brm.code],
+  ]) {
+    const referred = await w.user();
+    assert.equal(await attach(referred, code), 'attached');
+    const [note] = await notices(referrer, 'referral_signed_up');
+    assert.equal(note.title, REFERRAL_NOTICE_COPY.signedUpTitle);
+    assert.equal(note.body, REFERRAL_NOTICE_COPY.signedUpBody);
+    const [row] = await w.rows(
+      `SELECT n.referral_attribution_id, a.user_id FROM notifications n
+         JOIN referral_attributions a ON a.id = n.referral_attribution_id
+        WHERE n.user_id = $1 AND n.kind = 'referral_signed_up'`,
+      [referrer],
+    );
+    assert.equal(row.user_id, referred);
+  }
+});
+
+test("a notice that can't be written leaves the referral attached", async (t) => {
+  const { w, attach, notices } = await stageSetup(t);
+  const referrer = await w.user();
+  await w.code(referrer, 'BOLA234');
+  const referred = await w.user();
+  await w.query(
+    `ALTER TABLE notifications ADD CONSTRAINT t_block CHECK (kind <> 'referral_signed_up') NOT VALID`,
+  );
+  const warned = [];
+  const warn = console.warn;
+  console.warn = (line) => warned.push(String(line));
+  try {
+    assert.equal(await attach(referred, 'BOLA234'), 'attached');
+  } finally {
+    console.warn = warn;
+    await w.query(`ALTER TABLE notifications DROP CONSTRAINT t_block`);
+  }
+  assert.equal(warned.length, 1);
+  assert.match(warned[0], /referral\.notice_failed/);
+  assert.equal(
+    (
+      await w.rows(`SELECT 1 FROM referral_attributions WHERE user_id = $1`, [
+        referred,
+      ])
+    ).length,
+    1,
+  );
+  assert.equal((await notices(referrer, 'referral_signed_up')).length, 0);
+});
+
+test('a stage move with notices on tells the referrer once; run again, nothing new', async (t) => {
+  const { w, advance, notices, live } = await stageSetup(t);
+  const referrer = await w.user();
+  await live(referrer, 'tobi_adeyemi');
+  const first = await advance({ notices: true });
+  assert.deepEqual(first, {
+    pageLive: 1,
+    qualified: 0,
+    flagged: 0,
+    noticed: 1,
+  });
+  const told = await notices(referrer, 'referral_page_live');
+  assert.equal(told.length, 1);
+  assert.equal(told[0].title, 'Someone you referred is live on TipMe');
+  assert.equal(told[0].body, REFERRAL_NOTICE_COPY.pageLiveBody);
+  assert.deepEqual(await advance({ notices: true }), {
+    pageLive: 0,
+    qualified: 0,
+    flagged: 0,
+    noticed: 0,
+  });
+  assert.equal((await notices(referrer, 'referral_page_live')).length, 1);
+});
+
+test("a BRM's notice names the handle or business; an ordinary referrer's says Someone you referred", async (t) => {
+  const { w, advance, notices, live, brm } = await stageSetup(t);
+  const ada = await brm('Funke Adeyemi');
+  await live(ada.userId, 'ada_okafor');
+  // A business owner: page live from its verification, qualified from two team tips.
+  const grace = await w.user();
+  await w.referral(ada.userId, grace, { createdAt: daysAfter(NOW, -3) });
+  const { locationId } = await w.business(grace, {
+    name: 'Grace Bakes',
+    verifiedAt: daysAfter(NOW, -2),
+  });
+  await w.tip({ teamLocationId: locationId }, daysAfter(NOW, -2), {
+    gross: 100000,
+  });
+  await w.tip({ teamLocationId: locationId }, daysAfter(NOW, -1), {
+    gross: 100000,
+  });
+  // A BRM whose period starts tomorrow is not covering today: no name.
+  const tomorrow = await brm('Chi Obi', '2026-12-09');
+  await live(tomorrow.userId, 'dayo_eze');
+  const plain = await w.user();
+  await live(plain, 'eze_bello');
+  await advance({ notices: true });
+  const titles = async (user, kind) =>
+    (await notices(user, kind)).map((n) => n.title).sort();
+  assert.deepEqual(await titles(ada.userId, 'referral_page_live'), [
+    '@ada_okafor is live on TipMe',
+    'Grace Bakes is live on TipMe',
+  ]);
+  assert.deepEqual(await titles(ada.userId, 'referral_qualified'), [
+    'Grace Bakes reached qualified',
+  ]);
+  for (const user of [tomorrow.userId, plain])
+    assert.deepEqual(await titles(user, 'referral_page_live'), [
+      'Someone you referred is live on TipMe',
+    ]);
+});
+
+test('with notices off, stages still move and nobody is told', async (t) => {
+  const { w, advance, count, live, id } = await stageSetup(t).then(
+    async (s) => ({
+      ...s,
+      ...(await s.live(await s.w.user(), 'tobi_adeyemi')),
+    }),
+  );
+  const before = await count();
+  assert.deepEqual(await advance(), {
+    pageLive: 1,
+    qualified: 0,
+    flagged: 0,
+    noticed: 0,
+  });
+  assert.notEqual((await w.attribution(id)).page_live_at, null);
+  assert.equal(await count(), before);
+  void live;
+});
+
+test('an excluded referral gets no stage notice; flags, clearing, excluding and reassigning write no notification', async (t) => {
+  const { w, db, staff, advance, count, live } = await stageSetup(t);
+  const referrer = await w.user();
+  const { id } = await live(referrer, 'tobi_adeyemi');
+  await w.query(
+    `UPDATE referral_attributions SET excluded_at = $2, excluded_reason = 'test' WHERE id = $1`,
+    [id, NOW],
+  );
+  assert.equal((await advance({ notices: true })).noticed, 0);
+  assert.equal(await count(), 0);
+
+  // Staff actions and flag raising write nothing into the bell.
+  const other = await w.user();
+  const { id: second } = await live(await w.user(), 'grace_nwosu');
+  await w.query(
+    `INSERT INTO referral_flags (id, attribution_id, kind) VALUES (gen_random_uuid(), $1, 'burst')`,
+    [second],
+  );
+  const [flag] = await w.rows(
+    `SELECT id FROM referral_flags WHERE attribution_id = $1`,
+    [second],
+  );
+  const before = await count();
+  await clearFlag(db, {
+    actorId: staff,
+    flagId: flag.id,
+    reason: 'Checked with the person today',
+  });
+  await w.code(other, 'OTHER23');
+  await db.transaction((tx) =>
+    reassignReferral(tx, {
+      attributionId: second,
+      toCode: 'OTHER23',
+      reason: 'Checked with the person today',
+      actorId: staff,
+      now: NOW,
+    }),
+  );
+  await db.transaction((tx) =>
+    excludeReferral(tx, {
+      attributionId: second,
+      reason: 'Checked with the person today',
+      actorId: staff,
+      now: NOW,
+    }),
+  );
+  assert.equal(await count(), before);
+});
+
+test('no referral notice carries an email, an amount or a flag word', async (t) => {
+  const { w, advance, attach, live, brm, notices } = await stageSetup(t);
+  const ada = await brm('Funke Adeyemi');
+  await live(ada.userId, 'ada_okafor');
+  const referred = await w.user();
+  await attach(referred, ada.code);
+  await advance({ notices: true });
+  const all = await w.rows(
+    `SELECT title, body FROM notifications WHERE kind LIKE 'referral_%'`,
+  );
+  assert.equal(all.length, 2);
+  for (const n of all)
+    assert.doesNotMatch(
+      `${n.title} ${n.body}`,
+      /\S+@\S+\.\S+|₦|\d{3,}|same_bank|burst|flag/i,
+    );
+  void notices;
 });

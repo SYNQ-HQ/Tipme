@@ -19,6 +19,10 @@ import {
 } from '../schema.js';
 import { guarded, safeError } from './errors.js';
 import { newId } from './ids.js';
+import {
+  noticeReferralSignedUp,
+  warnNoticeFailed,
+} from './referral-notices.js';
 
 const CODE_TRIES = 5;
 /** More than this many sign-ups on one code from one device or browser hash in a day is a burst. */
@@ -383,5 +387,18 @@ async function attachIn(
       .insert(referralFlags)
       .values(flags.map((kind) => ({ id: newId(), attributionId, kind })))
       .onConflictDoNothing();
+  // Telling the referrer is best effort, in its own savepoint: a failed notice never loses the referral.
+  const referrerUserId = chosen.userId;
+  try {
+    await tx.transaction((sp) =>
+      noticeReferralSignedUp(sp, {
+        attributionId,
+        referrerUserId,
+        now,
+      }),
+    );
+  } catch (error) {
+    warnNoticeFailed(error);
+  }
   return 'attached';
 }

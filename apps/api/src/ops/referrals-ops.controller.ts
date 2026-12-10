@@ -120,7 +120,10 @@ export class OpsReferralsController {
     query: OpsReferralRangeQuery,
   ): Promise<ApiDataResponse<OpsBrmSummary[]>> {
     const { db } = this.database;
-    await advanceReferralStages(db, { now: new Date() });
+    await advanceReferralStages(db, {
+      now: new Date(),
+      notices: await featureOn(db, 'referrals'),
+    });
     return {
       data: await opsBrmSummaries(db, referralRange(query, new Date())),
     };
@@ -135,7 +138,11 @@ export class OpsReferralsController {
   ): Promise<ApiDataResponse<OpsReferralRow[]>> {
     const { db } = this.database;
     const referrerUserId = uuidParam(userId);
-    await advanceReferralStages(db, { now: new Date(), referrerUserId });
+    await advanceReferralStages(db, {
+      now: new Date(),
+      referrerUserId,
+      notices: await featureOn(db, 'referrals'),
+    });
     return { data: await opsReferralRows(db, { referrerUserId }) };
   }
 
@@ -171,7 +178,11 @@ export class OpsReferralsController {
   ): Promise<string> {
     const { db } = this.database;
     const brmId = uuidParam(userId);
-    await advanceReferralStages(db, { now: new Date(), referrerUserId: brmId });
+    await advanceReferralStages(db, {
+      now: new Date(),
+      referrerUserId: brmId,
+      notices: await featureOn(db, 'referrals'),
+    });
     const rows = await brmExportRows(db, { userId: brmId });
     await recordAudit(db, {
       staffUserId: ops.userId,

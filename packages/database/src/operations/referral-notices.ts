@@ -1,4 +1,4 @@
-import { REFERRAL_NOTICE_COPY } from '@tipme/contracts';
+import { REFERRAL_NOTICE_COPY, referralWho } from '@tipme/contracts';
 import { lagosDateOf, lagosDateWords } from '@tipme/domain';
 import { sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
@@ -7,6 +7,7 @@ import { mailOwner } from './account-mail.js';
 import { safeError } from './errors.js';
 import { newId } from './ids.js';
 import type { MailSealing } from './mail-queue.js';
+import { KIND_SQL, NAME_SQL } from './referral-admin-shared.js';
 import { ensureReferralCode } from './referrals.js';
 
 /*
@@ -159,4 +160,97 @@ export async function tellBrmEnded(
     dedupeKey: `referral_brm_ended.${input.brmId}`,
     now: input.now,
   });
+}
+
+/** Logs a notice that could not be written, without any personal data; the referral stays. */
+export function warnNoticeFailed(error: unknown): void {
+  console.warn(
+    JSON.stringify({
+      level: 'warn',
+      event: 'referral.notice_failed',
+      ...safeError(error),
+    }),
+  );
+}
+
+/**
+ * Tells a referrer someone signed up with their link, inside the caller's transaction. Never names
+ * the person (at sign-up they have no handle or business yet), for a BRM too. Written at most once
+ * per referral (the unique index on kind and referral). The caller wraps it in a savepoint.
+ */
+export async function noticeReferralSignedUp(
+  tx: Tx,
+  input: { attributionId: string; referrerUserId: string; now: Date },
+): Promise<void> {
+  await tx
+    .insert(notifications)
+    .values({
+      id: newId(),
+      userId: input.referrerUserId,
+      kind: 'referral_signed_up',
+      referralAttributionId: input.attributionId,
+      title: REFERRAL_NOTICE_COPY.signedUpTitle,
+      body: REFERRAL_NOTICE_COPY.signedUpBody,
+      createdAt: input.now,
+    })
+    .onConflictDoNothing();
+}
+
+/**
+ * Tells each referrer their referral's page went live, or qualified. A name is shown only to a BRM
+ * covering the Lagos day of `now` (handle or business name, nothing else); an ordinary referrer
+ * reads "Someone you referred". Excluded referrals are skipped. Returns how many were written; a
+ * notice already written is left alone, so a repeat tells nobody twice.
+ */
+export async function noticeStageMoves(
+  tx: Tx,
+  input: {
+    stage: 'page_live' | 'qualified';
+    attributionIds: string[];
+    now: Date;
+  },
+): Promise<number> {
+  if (input.attributionIds.length === 0) return 0;
+  const day = lagosDateOf(input.now);
+  const ids = sql.join(
+    input.attributionIds.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+  const found = await tx.execute<{
+    id: string;
+    referrer_user_id: string;
+    name: string | null;
+    kind: 'person' | 'business';
+    is_brm: boolean;
+  }>(sql`
+    SELECT a.id, a.referrer_user_id, ${NAME_SQL} AS name, ${KIND_SQL} AS kind,
+           EXISTS (SELECT 1 FROM referral_brms b
+                    WHERE b.user_id = a.referrer_user_id AND b.starts_on <= ${day}::date
+                      AND (b.ends_on IS NULL OR b.ends_on >= ${day}::date)) AS is_brm
+      FROM referral_attributions a
+     WHERE a.id IN (${ids}) AND a.excluded_at IS NULL`);
+  const page = input.stage === 'page_live';
+  let written = 0;
+  for (const row of found.rows) {
+    const who = referralWho(row.is_brm ? row.name : null, row.kind);
+    const inserted = await tx
+      .insert(notifications)
+      .values({
+        id: newId(),
+        userId: row.referrer_user_id,
+        kind: page ? 'referral_page_live' : 'referral_qualified',
+        referralAttributionId: row.id,
+        title: page
+          ? REFERRAL_NOTICE_COPY.pageLiveTitle(who)
+          : REFERRAL_NOTICE_COPY.qualifiedTitle(who),
+        body: page
+          ? REFERRAL_NOTICE_COPY.pageLiveBody
+          : REFERRAL_NOTICE_COPY.qualifiedBody,
+        createdAt: input.now,
+      })
+      .onConflictDoNothing()
+      .returning({ id: notifications.id });
+    written += inserted.length;
+  }
+  return written;
 }
