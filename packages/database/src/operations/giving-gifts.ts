@@ -24,6 +24,7 @@ import { cardCostAt } from './card-cost-settings.js';
 import { maskEmail } from './email-address.js';
 import { guarded, OperationError, sqlStateOf } from './errors.js';
 import { givingFeeWaiver } from './fee-waivers.js';
+import { bookGiftPayment } from './giving-money.js';
 import {
   wiredRoutes,
   type GiftCollection,
@@ -465,16 +466,21 @@ const methodOf = (verified: GiftVerified): 'card' | 'bank_transfer' | null =>
 
 /**
  * Applies a read-back to a gift, once, under its row lock. Succeeded with the gift's amount and
- * currency: `successful`, booked (Task 7 books it), the giver's receipt if they left an
+ * currency: `successful`, booked on the gift's own route (`bookGiftPayment`, in the same transaction
+ * as the status change, so the status is the once-only guard), the giver's receipt if they left an
  * email, and the organisation's first-gift email on its first. Succeeded with anything else: `failed`
- * (`amount_mismatch`) and a money issue for staff. Failed: `declined`, or `not_paid` once the
- * checkout's 30 minutes are over; not found after them is `not_paid` too, and so is pending once
- * the grace after them is over too; before, pending or not found proves nothing. A gift already decided answers `already`, except a late payment after
- * `declined` or `not_paid`: the money was taken, so it is recorded.
+ * (`amount_mismatch`) and a money issue for staff. A You collect gift whose partner fee is outside
+ * 0..amount books nothing: it stays pending with a money issue for staff. Failed: `declined`, or
+ * `not_paid` once the checkout's 30 minutes are over; not found after them is `not_paid` too, and so
+ * is pending once the grace after them is over too; before, pending or not found proves nothing.
+ * Pending with the money taken (`collected`) is never `not_paid`, whatever its age. A gift already
+ * decided answers `already`, except a late payment after `declined` or `not_paid`: the money was
+ * taken, so it is recorded.
  *
- * The giving switch off (`givingOn: false`) never stops a paid gift being recorded or receipted (the
- * money was taken; the email carries the whole receipt); only the organisation's first-gift email,
- * which points at a dashboard that is off, is not sent.
+ * Neither switch off (`givingOn: false`, `giving_collect`) nor a suspended organisation ever stops a
+ * paid gift being recorded, booked or receipted (the money was taken; the email carries the whole
+ * receipt); only the organisation's first-gift email, which points at a dashboard that is off, is not
+ * sent while `giving` is off.
  */
 export function confirmGift(
   db: Database,
@@ -486,6 +492,11 @@ export function confirmGift(
     givingOn?: boolean;
     /** Past the checkout's life, how long `pending` still proves nothing (GIFT_PENDING_GRACE_MS). */
     pendingGraceMs?: number;
+    /**
+     * The partner's reference for a gift whose start never got its answer (a payment webhook names
+     * it): stored as `provider_reference` only when the gift has none, never replacing one.
+     */
+    adoptReference?: string;
   },
 ): Promise<{
   outcome: 'successful' | 'failed' | 'still_pending' | 'already';
@@ -495,6 +506,13 @@ export function confirmGift(
   return guarded(() =>
     db.transaction(async (tx) => {
       const row = await lockGift(tx, input.giftId);
+      if (input.adoptReference && row.providerReference === null) {
+        await tx
+          .update(givingGifts)
+          .set({ providerReference: input.adoptReference })
+          .where(eq(givingGifts.id, row.id));
+        row.providerReference = input.adoptReference;
+      }
       const [organisation] = await tx
         .select({
           slug: givingOrganisations.slug,
@@ -537,14 +555,15 @@ export function confirmGift(
       const ageMs = now.getTime() - row.createdAt.getTime();
       const over = ageMs > GIFT_CHECKOUT_LIFE_MS;
       // Still pending well after its checkout's life: nobody paid it (an abandoned checkout). A late
-      // payment is still recorded by the `late` path above. TODO(O1): reconciliation never re-reads a
-      // failed gift, so a real partner's late bank transfer then counts only through its webhook.
+      // payment is still recorded by the `late` path above. The partner saying the money is taken
+      // but not settled (`collected`) is never "not paid", however long that takes.
       if (verified.status === 'pending')
-        return ageMs >
-          GIFT_CHECKOUT_LIFE_MS +
-            (input.pendingGraceMs ?? GIFT_PENDING_GRACE_MS)
-          ? fail('not_paid')
-          : done('still_pending');
+        return verified.collected ||
+          ageMs <=
+            GIFT_CHECKOUT_LIFE_MS +
+              (input.pendingGraceMs ?? GIFT_PENDING_GRACE_MS)
+          ? done('still_pending')
+          : fail('not_paid');
       if (verified.status === 'not_found')
         return over ? fail('not_paid') : done('still_pending');
       if (verified.status === 'failed')
@@ -564,6 +583,23 @@ export function confirmGift(
         });
         return fail('amount_mismatch');
       }
+      // A You collect gift is booked with what the partner took, so a fee it can't have taken (below
+      // nothing, or above the gift) is not booked: the gift waits, and staff look. A direct gift
+      // books nothing yet (slice 2), so its fee proves nothing either way.
+      const route = row.route as GivingRoute;
+      if (
+        route === 'collect' &&
+        (verified.feeMinor < 0n || verified.feeMinor > row.amountMinor)
+      ) {
+        await openIssue(tx, {
+          dedupeKey: `giving.gift_fee.${row.id}`,
+          kind: 'payment_mismatch',
+          subject: { organisationId: row.organisationId, giftId: row.id },
+          note: `The partner's fee read back was ${verified.feeMinor} kobo on a ${row.amountMinor} kobo gift.`,
+          now,
+        });
+        return done('still_pending');
+      }
       await tx
         .update(givingGifts)
         .set({
@@ -572,9 +608,11 @@ export function confirmGift(
           method: methodOf(verified),
           verifiedAt: now,
           receiptLinkSealed: null,
+          chargeReference: verified.chargeReference ?? null,
+          lastReadAt: now,
         })
         .where(eq(givingGifts.id, row.id));
-      // TODO(Task 7): book the gift with `bookGiftPayment(tx, row, verified.feeMinor)`.
+      await bookGiftPayment(tx, { ...row, route }, verified.feeMinor);
       if (row.receiptEmailSealed && row.receiptLinkSealed)
         await queueReceipt(
           tx,

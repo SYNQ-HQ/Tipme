@@ -41,7 +41,7 @@ export const FEATURE_SWITCHES = [
   // this plan.
   'giving',
   // TipMe Giving phase 2 slice 1 (spec 2026-12 §5.2): organisations on You collect take gifts through
-  // TipMe's own account. Not built until the gift flow lands (C7); off everywhere.
+  // TipMe's own account. Built once a confirmed gift is booked (plan Task 7, C7); off everywhere.
   'giving_collect',
   // Referral links (spec 2026-12-08-referral-links-design §9): links, codes and counts; no money.
   'referrals',
@@ -247,7 +247,6 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     money: true,
     default: false,
     env: onOff('GIVING_COLLECT'),
-    notBuilt: true,
   },
   referrals: {
     label: 'Referral links',
