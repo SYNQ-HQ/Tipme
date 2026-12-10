@@ -230,14 +230,19 @@ test('apiFetch: a preview refusal goes to the password page once for many calls,
   assert.equal(b.storage.get('tipme:signed-in'), '1');
 });
 
-test('a save after a preview refusal still answers: nothing waits forever (Studio stays usable after "Stay")', async () => {
-  installBrowser('/dashboard/studio', '', 401, previewRefusal());
-  const save = () =>
-    apiFetch('/v1/me/studio/draft', { method: 'PUT', body: { rev: 1 } });
-  assert.deepEqual(await save(), PREVIEW_FAILURE);
-  assert.deepEqual(await save(), PREVIEW_FAILURE);
-  assert.deepEqual(publishOutcome(await save()), { failed: 'network' });
-});
+// A timeout, so a hold that never settles fails here instead of hanging the run.
+test(
+  'a save after a preview refusal still answers: nothing waits forever (Studio stays usable after "Stay")',
+  { timeout: 2000 },
+  async () => {
+    installBrowser('/dashboard/studio', '', 401, previewRefusal());
+    const save = () =>
+      apiFetch('/v1/me/studio/draft', { method: 'PUT', body: { rev: 1 } });
+    assert.deepEqual(await save(), PREVIEW_FAILURE);
+    assert.deepEqual(await save(), PREVIEW_FAILURE);
+    assert.deepEqual(publishOutcome(await save()), { failed: 'network' });
+  },
+);
 
 test('no caller reads the preview failure as signed out', async () => {
   installBrowser('/dashboard', '', 401, previewRefusal());
