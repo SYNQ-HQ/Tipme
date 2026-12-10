@@ -1429,32 +1429,51 @@ export function setNotificationPrefs(
     // "News and announcements" is the marketing switch: set only when sent (older clients).
     const news =
       prefs.newsEmails === undefined ? {} : { marketing: prefs.newsEmails };
+    // The daily referral summary switch: also set only when sent.
+    const summary =
+      prefs.referralSummaryEmails === undefined
+        ? {}
+        : { referralSummary: prefs.referralSummaryEmails };
     await db
       .insert(mailPreferences)
-      .values({ userId, engagement: prefs.guideEmails, ...news })
+      .values({ userId, engagement: prefs.guideEmails, ...news, ...summary })
       .onConflictDoUpdate({
         target: mailPreferences.userId,
-        set: { engagement: prefs.guideEmails, ...news, updatedAt: new Date() },
+        set: {
+          engagement: prefs.guideEmails,
+          ...news,
+          ...summary,
+          updatedAt: new Date(),
+        },
       });
     return prefsOf(updated!, await switchesOf(db, userId));
   });
 }
 
-/** The guides switch (on unless turned off) and the news switch (off unless turned on). */
+/**
+ * The guides switch (on unless turned off), the news switch (off unless turned on) and the daily
+ * referral summary switch (on unless turned off).
+ */
 async function switchesOf(
   db: Database,
   userId: string,
-): Promise<{ guideEmails: boolean; newsEmails: boolean }> {
+): Promise<{
+  guideEmails: boolean;
+  newsEmails: boolean;
+  referralSummaryEmails: boolean;
+}> {
   const [row] = await db
     .select({
       engagement: mailPreferences.engagement,
       marketing: mailPreferences.marketing,
+      referralSummary: mailPreferences.referralSummary,
     })
     .from(mailPreferences)
     .where(eq(mailPreferences.userId, userId));
   return {
     guideEmails: row?.engagement ?? true,
     newsEmails: row?.marketing ?? false,
+    referralSummaryEmails: row?.referralSummary ?? true,
   };
 }
 
@@ -1466,13 +1485,18 @@ const prefsOf = (
     popupHideTipDetails: boolean;
     tipSound: boolean;
   },
-  switches: { guideEmails: boolean; newsEmails: boolean },
+  switches: {
+    guideEmails: boolean;
+    newsEmails: boolean;
+    referralSummaryEmails: boolean;
+  },
 ): NotificationPrefsView => ({
   tipEmails: profile.notifyTipEmails,
   weeklyReports: profile.notifyWeeklyReports,
   milestones: profile.notifyMilestones,
   guideEmails: switches.guideEmails,
   newsEmails: switches.newsEmails,
+  referralSummaryEmails: switches.referralSummaryEmails,
   hideTipDetailsInPopups: profile.popupHideTipDetails,
   tipSound: profile.tipSound,
 });

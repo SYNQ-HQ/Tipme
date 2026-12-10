@@ -272,6 +272,11 @@ export const notificationPrefsSchema = z
      * Optional, so an older client's PUT leaves it as it was.
      */
     newsEmails: z.boolean().optional(),
+    /**
+     * "Email me a daily referral summary". On by default; shown in Settings only while the
+     * `referrals` switch is on. Optional, so an older client's PUT leaves it as it was.
+     */
+    referralSummaryEmails: z.boolean().optional(),
   })
   .strict();
 export type NotificationPrefs = z.infer<typeof notificationPrefsSchema>;

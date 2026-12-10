@@ -9,6 +9,8 @@ import { Button, Card, Slip } from '@tipme/ui';
 import { ChangedElsewhere } from '@/components/dashboard/changed-elsewhere';
 import { useLiveForm } from '@/components/dashboard/use-live-form';
 import { useLiveEvents } from '@/components/live/live-provider';
+import { EMAIL_LABELS, emailPrefKeys } from '@/lib/notification-prefs';
+import { useReferralConfig } from '@/lib/referral-client';
 import { apiFetch } from '@/lib/session-client';
 import { SettingsChapter } from './section';
 
@@ -17,15 +19,6 @@ import { SettingsChapter } from './section';
 type PrefKey = keyof NotificationPrefsView;
 
 const ACCOUNT_CHANGED = ['account.changed'] as const;
-
-const EMAIL_LABELS = {
-  tipEmails: 'Email me about each tip (when my email is verified)',
-  weeklyReports: 'Tell me when my weekly report is ready',
-  milestones: 'Tell me about milestones and rewards',
-  guideEmails: 'Send me guides and suggestions for getting started',
-  // The owner, 14 Nov 2026: off until the person turns it on (marketing is opt-in).
-  newsEmails: 'News and announcements',
-} as const satisfies Partial<Record<PrefKey, string>>;
 
 // The owner's words (3 Nov 2026), exactly.
 const POPUP_LABELS = {
@@ -168,6 +161,8 @@ function PrefsForm<K extends PrefKey>({
  * pop-ups and sound card (#popups). Sign-in codes and security warnings always go.
  */
 export function NotificationsSection() {
+  // The daily referral summary switch shows only while referrals are on; hidden, it keeps its saved value.
+  const referralsOn = useReferralConfig() !== null;
   const [saved, setSaved] = useState<NotificationPrefsView | null>(null);
   const read = useCallback(
     () =>
@@ -187,10 +182,12 @@ export function NotificationsSection() {
       {saved && (
         <>
           <PrefsForm
+            // The draft starts from the keys: a late-arriving config starts the form again.
+            key={referralsOn ? 'with-referrals' : 'plain'}
             id="emails"
             title="Emails"
             intro="You always see your tips in TipMe. These emails always reach you: sign-in codes, security warnings, changes to your account and payment account, and withdrawals."
-            keys={Object.keys(EMAIL_LABELS) as (keyof typeof EMAIL_LABELS)[]}
+            keys={emailPrefKeys(referralsOn)}
             label={(key) => EMAIL_LABELS[key]}
             saveLabel="Save notifications"
             saved={saved}
