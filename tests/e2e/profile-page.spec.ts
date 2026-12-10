@@ -4,7 +4,10 @@ import {
   allowClipboard,
   buttonInk,
   readClipboard,
+  look,
+  lookOnly,
   signUpRecipient,
+  withAxe,
 } from './helpers';
 import { makePagePro } from './ops-helpers';
 import {
@@ -41,15 +44,17 @@ const both = (
 
 const wcag = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 async function expectAccessible(page: Page, label: string) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(wcag)
-    .analyze();
-  expect(
-    violations.map(
-      ({ id, nodes }) =>
-        `${label} ${id}: ${nodes.map((n) => n.target.join(' ')).join(', ')}`,
-    ),
-  ).toEqual([]);
+  await withAxe(async () => {
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(wcag)
+      .analyze();
+    expect(
+      violations.map(
+        ({ id, nodes }) =>
+          `${label} ${id}: ${nodes.map((n) => n.target.join(' ')).join(', ')}`,
+      ),
+    ).toEqual([]);
+  });
 }
 
 const box = async (page: Page, selector: string) => {
@@ -224,18 +229,20 @@ test.describe('the page in each payment state', () => {
       expect(photo.width).toBe(size);
       expect(photo.height).toBe(size);
       // The ring sits on any cover, so it is the solid canvas colour.
-      const ring = await page.locator('.profile-photo').evaluate((el) => {
-        const style = getComputedStyle(el);
-        return [
-          style.borderTopColor,
-          parseFloat(style.borderTopWidth),
-          getComputedStyle(document.querySelector('.profile-page')!)
-            .backgroundColor,
-        ] as const;
+      await look(async () => {
+        const ring = await page.locator('.profile-photo').evaluate((el) => {
+          const style = getComputedStyle(el);
+          return [
+            style.borderTopColor,
+            parseFloat(style.borderTopWidth),
+            getComputedStyle(document.querySelector('.profile-page')!)
+              .backgroundColor,
+          ] as const;
+        });
+        expect(ring[0]).toBe(ring[2]);
+        expect(ring[0]).toMatch(/^rgb\(/);
+        expect(ring[1]).toBeGreaterThanOrEqual(4);
       });
-      expect(ring[0]).toBe(ring[2]);
-      expect(ring[0]).toMatch(/^rgb\(/);
-      expect(ring[1]).toBeGreaterThanOrEqual(4);
     },
   );
 
@@ -615,9 +622,11 @@ test.describe('the page in each payment state', () => {
       .getByText(LIVE_LINE);
     await expect(line).toBeVisible();
     await expect(page.getByText(TRUST)).toHaveCount(0);
-    await expect(tipButton(page)).toHaveCSS(
-      'background-color',
-      await buttonInk(page),
+    await look(async () =>
+      expect(tipButton(page)).toHaveCSS(
+        'background-color',
+        await buttonInk(page),
+      ),
     );
     // Space for the live pilot notice: the wording stays directly under the button.
     const button = await tipButton(page).boundingBox();
@@ -630,6 +639,7 @@ test.describe('the page in each payment state', () => {
   test('the panel rises in, without moving the fixed Tip bar on a phone', async ({
     page,
   }) => {
+    lookOnly();
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await at('live', '/@kemi', page);
     await expect(page.locator('[data-tip-panel]')).toHaveCSS(
@@ -1213,11 +1223,14 @@ test('on a short screen the footer keeps its gap below the content', async ({
   await page.setViewportSize({ width: 1280, height: 500 });
   await page.goto('/@ada');
   const foot = page.locator('.profile-foot');
-  const padding = await foot.evaluate((el) => {
-    const style = getComputedStyle(el);
-    return parseFloat(style.paddingTop) + parseFloat(style.marginTop);
+  await expect(foot).toBeVisible();
+  await look(async () => {
+    const padding = await foot.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return parseFloat(style.paddingTop) + parseFloat(style.marginTop);
+    });
+    expect(padding).toBeGreaterThanOrEqual(40);
   });
-  expect(padding).toBeGreaterThanOrEqual(40);
 });
 
 /** Computed styles of the tip panel's parts (TipForm board materials). */
@@ -1268,23 +1281,25 @@ both(
       panel.getByRole('heading', { level: 2, name: 'Tip Ada' }),
     ).toBeVisible();
     const closed = await panelLook(page);
-    expect(closed.panelImage).toContain('linear-gradient');
-    expect(closed.panelShadow).not.toBe('none');
-    expect(closed.headingFont).toMatch(/dmSerif|DM Serif/);
-    expect(closed.headingWeight).toBe('400');
-    expect(closed.keyShadow).not.toBe('none');
-    expect(closed.keyImage).toContain('linear-gradient');
-    expect(closed.fieldBackground).toBe(closed.recessed);
-    expect(closed.fieldShadow).toContain('inset');
-    expect(Number.parseFloat(closed.submitHeight)).toBeGreaterThanOrEqual(56);
-    // Black through the flat buttons' ink (9 Dec 2026); the amount keys above stay raised.
-    expect(closed.submitColour).toBe(await buttonInk(page));
-    expect(closed.summaryBorder).toBe('solid');
+    await look(async () => {
+      expect(closed.panelImage).toContain('linear-gradient');
+      expect(closed.panelShadow).not.toBe('none');
+      expect(closed.headingFont).toMatch(/dmSerif|DM Serif/);
+      expect(closed.headingWeight).toBe('400');
+      expect(closed.keyShadow).not.toBe('none');
+      expect(closed.keyImage).toContain('linear-gradient');
+      expect(closed.fieldBackground).toBe(closed.recessed);
+      expect(closed.fieldShadow).toContain('inset');
+      expect(Number.parseFloat(closed.submitHeight)).toBeGreaterThanOrEqual(56);
+      // Black through the flat buttons' ink (9 Dec 2026); the amount keys above stay raised.
+      expect(closed.submitColour).toBe(await buttonInk(page));
+      expect(closed.summaryBorder).toBe('solid');
+    });
     await openDetails(page);
     await expect(panel.locator('.composer-extras')).toHaveAttribute('open', '');
     const open = await panelLook(page);
     // The chevron after the words turns when the drawer opens.
-    expect(open.chevron).not.toBe(closed.chevron);
+    await look(() => expect(open.chevron).not.toBe(closed.chevron));
   },
 );
 
@@ -1297,10 +1312,12 @@ test('the red edge still wins over the well on a refused amount', async ({
   await field.fill('1500');
   await tipButton(page).click();
   await expect(field).toHaveAttribute('aria-invalid', 'true');
-  const refused = await field.evaluate(
-    (el) => getComputedStyle(el).borderColor,
-  );
-  expect(refused).not.toBe(well);
+  await look(async () => {
+    const refused = await field.evaluate(
+      (el) => getComputedStyle(el).borderColor,
+    );
+    expect(refused).not.toBe(well);
+  });
 });
 
 test('the checkboxes keep their keyboard behaviour and a visible focus ring', async ({

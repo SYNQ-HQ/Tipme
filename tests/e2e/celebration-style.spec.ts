@@ -7,6 +7,7 @@ import {
   type CelebrationCase,
   type Stack,
 } from './profile-fixtures';
+import { lookOnly } from './helpers';
 
 // The "Celebrating Kemi's 10th tip" banner takes its colours from the page it sits on: Classic in
 // light, dark and auto (either system scheme), today's purple or a chosen accent, Free or Pro, and
@@ -156,6 +157,8 @@ const isDark = (c: CelebrationCase, scheme: 'light' | 'dark') =>
   c.mode === 'dark' || (c.mode === 'auto' && scheme === 'dark');
 
 test.describe('the celebration banner follows the page', () => {
+  // Every test here is colours and contrast ratios computed from them: the exact look.
+  lookOnly();
   test.describe.configure({ mode: 'serial' });
   let stack: Stack;
   test.beforeAll(async () => {

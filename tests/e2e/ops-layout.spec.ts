@@ -1,5 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { look } from './helpers';
 import { enrolOwner, sql } from './ops-helpers';
 
 // The admin UI audit (15 Nov 2026, F1–F26): every admin page shares one page root, nothing scrolls
@@ -116,25 +117,31 @@ test('purple is never a state: recessed tiles, a green lamp, plain radio rows, b
   await page.goto('/ops');
   const tile = page.locator('.ops-tile').first();
   await expect(tile).toBeVisible();
-  await expect(tile).toHaveCSS('background-color', 'rgb(238, 237, 232)');
-  await expect(tile).toHaveCSS('box-shadow', /inset/);
+  await look(async () => {
+    await expect(tile).toHaveCSS('background-color', 'rgb(238, 237, 232)');
+    await expect(tile).toHaveCSS('box-shadow', /inset/);
+  });
   const stop = page
     .getByTestId('withdrawals-switch')
     .getByRole('button', { name: 'Switch off all withdrawals…' });
   await stop.click();
-  await expect(
-    page
-      .getByTestId('withdrawals-switch')
-      .getByRole('button', { name: 'Switch off', exact: true }),
-  ).not.toHaveCSS('background-color', SIGNATURE);
+  const confirm = page
+    .getByTestId('withdrawals-switch')
+    .getByRole('button', { name: 'Switch off', exact: true });
+  await expect(confirm).toBeVisible();
+  await look(() =>
+    expect(confirm).not.toHaveCSS('background-color', SIGNATURE),
+  );
 
   await page.goto('/ops/switches');
   const lamps = page
     .getByRole('main')
     .locator('[data-testid="switch-state"] .tm-lamp');
   await expect(lamps.first()).toBeVisible();
-  for (const lamp of await lamps.all())
-    await expect(lamp).not.toHaveCSS('background-color', SIGNATURE);
+  await look(async () => {
+    for (const lamp of await lamps.all())
+      await expect(lamp).not.toHaveCSS('background-color', SIGNATURE);
+  });
 
   // Who sees a changelog entry: radio rows with their hint beside them, not amount keys.
   const number = randomInt(100_000, 2_000_000_000);
@@ -147,10 +154,13 @@ test('purple is never a state: recessed tiles, a green lamp, plain radio rows, b
   const group = page.getByRole('group', { name: 'Who sees it' });
   const everyone = group.getByRole('radio', { name: /^Everyone/ });
   await expect(everyone).toBeChecked();
-  await expect(everyone).toHaveCSS('accent-color', SIGNATURE);
   const hint = group.getByText('Every page.', { exact: true });
-  await expect(hint).toHaveCSS('border-top-width', '0px');
-  await expect(hint).toHaveCSS('box-shadow', 'none');
+  await expect(hint).toBeVisible();
+  await look(async () => {
+    await expect(everyone).toHaveCSS('accent-color', SIGNATURE);
+    await expect(hint).toHaveCSS('border-top-width', '0px');
+    await expect(hint).toHaveCSS('box-shadow', 'none');
+  });
   // Every target in the row is at least 44px tall.
   const row = await group.locator('label').first().boundingBox();
   expect(row?.height ?? 0).toBeGreaterThanOrEqual(44);

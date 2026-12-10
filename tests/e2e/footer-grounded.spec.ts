@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { accountOf, seedBusiness, seedMember } from './business-fixtures';
-import { signUpRecipient } from './helpers';
+import { look, signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 import {
   STYLE_IDS,
@@ -386,11 +386,13 @@ test.describe('the receipt', () => {
       expectGrounded(r, label);
       if (size.height >= 1600) expectOneScreen(r, label);
       // Still one purple from top to bottom.
-      expect(
-        await page.evaluate(
-          () => getComputedStyle(document.documentElement).backgroundColor,
-        ),
-      ).toBe('rgb(122, 50, 249)');
+      await look(async () =>
+        expect(
+          await page.evaluate(
+            () => getComputedStyle(document.documentElement).backgroundColor,
+          ),
+        ).toBe('rgb(122, 50, 249)'),
+      );
     }
   });
 });

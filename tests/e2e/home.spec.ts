@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible, identity, signInWithEmail } from './helpers';
+import { expectAccessible, identity, look, signInWithEmail } from './helpers';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
 
 // Home, rebuilt to the HomepageV2 board (docs/design/redesign/boards/HomepageV2.dc.html, 9 Dec 2026).
@@ -210,11 +210,13 @@ test('the hero cards drag with a mouse, come to the front, spring on release and
   expect(await offsetOf(page, 'tobi')).toMatch(
     /translate\(70px, 40px\) scale\(1\.04\)/,
   );
-  expect(
-    await page
-      .locator('.home-drag--tobi')
-      .evaluate((node) => getComputedStyle(node).cursor),
-  ).toBe('grabbing');
+  await look(async () =>
+    expect(
+      await page
+        .locator('.home-drag--tobi')
+        .evaluate((node) => getComputedStyle(node).cursor),
+    ).toBe('grabbing'),
+  );
   await mouse.up();
   await expect(page.locator('.home-drag--tobi')).not.toHaveAttribute(
     'data-dragging',
@@ -500,7 +502,9 @@ test('the claim field says capitals become lowercase', async ({ page }) => {
   await page.goto('/');
   const field = page.getByLabel('Your username');
   await expect(field).toHaveAttribute('title', /lowercase/);
-  expect(
-    await field.evaluate((input) => getComputedStyle(input).textTransform),
-  ).toBe('lowercase');
+  await look(async () =>
+    expect(
+      await field.evaluate((input) => getComputedStyle(input).textTransform),
+    ).toBe('lowercase'),
+  );
 });

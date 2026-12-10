@@ -5,12 +5,13 @@ import {
   expectAccessible,
   fitsViewport,
   identity,
+  look,
   passClaimMoment,
   signInWithEmail,
 } from './helpers';
 import { CONNECTION_COPY } from '../../apps/web/src/lib/connection-copy';
 import { API_ORIGIN } from './stack';
-import { designTests } from './studio-probes';
+import { designTests, expectDesignTestsClean } from './studio-probes';
 import { TEMPLATE_COPY } from '../../packages/contracts/src/template-copy';
 import { STUDIO_TEMPLATE_IDS } from '../../packages/contracts/src/studio-templates';
 
@@ -80,7 +81,7 @@ test('claiming a username celebrates once: "@username is yours." stays until Con
   const title = moment.getByRole('heading', { name: `@${handle} is yours.` });
   // Screen readers land on the heading, but it is not a control: no purple box around it.
   await expect(title).toBeFocused();
-  expect(await ring(title)).toBe('none');
+  await look(async () => expect(await ring(title)).toBe('none'));
   await expect(
     moment.getByText(
       'Welcome to TipMe. People can start tipping you the moment your page is online.',
@@ -99,11 +100,13 @@ test('claiming a username celebrates once: "@username is yours." stays until Con
     `/@${handle}`,
   );
   await expect(scene.locator('.claim-moment__heart')).toHaveCount(6);
-  expect(
-    await scene
-      .locator('.claim-moment__stamp')
-      .evaluate((el) => getComputedStyle(el).animationName),
-  ).not.toBe('none');
+  await look(async () =>
+    expect(
+      await scene
+        .locator('.claim-moment__stamp')
+        .evaluate((el) => getComputedStyle(el).animationName),
+    ).not.toBe('none'),
+  );
   // Axe runs on the moment in the still test: mid-animation text would read as low contrast here.
 
   // It stays: well past the old 1.6 s it is still there, whole, with focus where it was.
@@ -120,7 +123,7 @@ test('claiming a username celebrates once: "@username is yours." stays until Con
   const hello = page.getByRole('heading', { name: 'Welcome to TipMe.' });
   await expect(hello).toBeFocused();
   await expect(moment).toHaveCount(0);
-  expect(await ring(hello)).toBe('none');
+  await look(async () => expect(await ring(hello)).toBe('none'));
   expect(await buzzes(page)).toEqual([30]);
   await expectAccessible(page);
 
@@ -164,7 +167,7 @@ test('Tab moves focus inside the moment and never ends it or leaves it', async (
   // control.
   const title = moment.getByRole('heading', { name: `@${handle} is yours.` });
   await expect(title).toBeFocused();
-  expect(await ring(title)).toBe('none');
+  await look(async () => expect(await ring(title)).toBe('none'));
   await page.keyboard.press('Tab');
   await expect(next).toBeFocused();
   // Continue is the only control, so Tab and Shift+Tab come back round to it.
@@ -497,7 +500,7 @@ test('a welcome save that fails keeps its error line red', async ({
     .getByRole('alert')
     .filter({ hasText: CONNECTION_COPY.ourSide });
   await expect(line).toBeVisible();
-  expect(await errorColour(line)).toBe(DANGER_TEXT);
+  await look(async () => expect(await errorColour(line)).toBe(DANGER_TEXT));
 });
 
 // States plan, Task 16: the welcome PATCH is safe to repeat, so a dropped one is tried again.
@@ -760,10 +763,5 @@ test("designTests pass on the done screen's template offer", async ({
       },
     },
   });
-  expect(result).toEqual({
-    contrast: [],
-    visibility: [],
-    smoothness: [],
-    fluidity: [],
-  });
+  await expectDesignTestsClean(result);
 });

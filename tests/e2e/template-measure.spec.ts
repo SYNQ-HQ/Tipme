@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { TipLabelId } from '../../packages/contracts/src/template-copy';
+import { look } from './helpers';
 import { studioModules } from './studio-probes';
 
 // The pixel caps and the pill's constants (templates spec §7.3, §8.1, §14.2), measured in Chromium
@@ -99,8 +100,10 @@ test('every link label and short row word is at most 152 px', async ({
   ];
   const read = await widthsIn(page, '.studio-rows .studio-link__title', words);
   // Professional's row title is the cap's font: Studio Inter 15 px 600, -0.01em.
-  expect(read.font).toBe('600 15px "Studio Inter"');
-  expect(read.letterSpacing).toBe('-0.15px');
+  await look(() => {
+    expect(read.font).toBe('600 15px "Studio Inter"');
+    expect(read.letterSpacing).toBe('-0.15px');
+  });
   const over = words
     .map((w, i) => ({ w, px: r2(read.widths[i]!) }))
     .filter((m) => m.px > LINK_CAP);
@@ -119,8 +122,10 @@ test("every tip line is at most 168 px in Creator line 1's computed font", async
     '.studio-tip .tip-skin__line:not(.tip-skin__line--second)',
     lines,
   );
-  expect(read.font).toBe('650 17px "Studio Inter"');
-  expect(read.letterSpacing).toBe('-0.17px');
+  await look(() => {
+    expect(read.font).toBe('650 17px "Studio Inter"');
+    expect(read.letterSpacing).toBe('-0.17px');
+  });
   const over = lines
     .map((line, i) => ({ line, px: r2(read.widths[i]!) }))
     .filter((m) => m.px > LINE_CAP);

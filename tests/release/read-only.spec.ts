@@ -124,7 +124,8 @@ test('public pages load fast on a throttled phone and pass accessibility checks'
     } else {
       expect(lcp, `LCP ${path}`).toBeLessThanOrEqual(LCP_BUDGET_MS);
     }
-    // The same axe run as the e2e suite's expectAccessible; --a11y decides whether it fails.
+    // The same axe run as the e2e suite's expectAccessible; --a11y decides whether it fails, not
+    // the e2e suite's TIPME_UI_CHECKS switch.
     const violations = await axeViolations(page);
     if (env.a11yReportOnly) reportAccessibility(path, violations);
     else expect(violationLines(violations), `axe ${path}`).toEqual([]);

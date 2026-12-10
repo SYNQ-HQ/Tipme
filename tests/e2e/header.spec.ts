@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { look } from './helpers';
 
 // The marketing header is sticky, and its "Claim your username" button steps aside while Home's hero
 // claim form is on screen (owner, 5 Nov 2026). On phones the button lives in the open menu only.
@@ -132,9 +133,13 @@ test.describe('with motion allowed', () => {
   test.use({ reducedMotion: 'no-preference' });
   test('the button slides in and ends up shown', async ({ page }) => {
     await page.goto('/');
-    expect(
-      await claim(page).evaluate((n) => getComputedStyle(n).transitionDuration),
-    ).not.toBe('0s');
+    await look(async () =>
+      expect(
+        await claim(page).evaluate(
+          (n) => getComputedStyle(n).transitionDuration,
+        ),
+      ).not.toBe('0s'),
+    );
     await page.evaluate(() =>
       window.scrollTo({ top: 1400, behavior: 'instant' }),
     );

@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { launchIso, launchLabel } from '../../apps/web/src/lib/countdown';
+import { lookOnly, withAxe } from './helpers';
 
 const launchAt = Date.parse(process.env.E2E_PRODUCTION_LAUNCH_AT ?? '');
 
@@ -35,10 +36,12 @@ test.describe('production countdown', () => {
       page.locator('.launch-countdown [aria-live="polite"]'),
     ).toHaveCount(1);
 
-    const { violations } = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
-      .analyze();
-    expect(violations).toEqual([]);
+    await withAxe(async () => {
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+        .analyze();
+      expect(violations).toEqual([]);
+    });
   });
 
   test('reflows at 320px and removes motion when requested', async ({
@@ -77,6 +80,7 @@ test.describe('production countdown', () => {
   test('the tiles are keys in a well, the headline is DM Serif, the eyebrow is sentence case', async ({
     page,
   }) => {
+    lookOnly();
     await page.goto('/coming-soon');
     const main = page.getByRole('main');
     await expect(

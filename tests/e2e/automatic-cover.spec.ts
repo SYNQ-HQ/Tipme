@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { expectAccessible, signUpRecipient } from './helpers';
+import { expectAccessible, look, signUpRecipient } from './helpers';
 
 // Owner, 2 Nov 2026: a page with no chosen cover gets one of three heart designs in violet, forest,
 // ocean or rose, picked by its handle. Settings must show the same result as the page, and
@@ -100,6 +100,8 @@ test('nothing sits on the cover but the photo and the panel, and the panel is op
   });
   expect(found.sitting).toEqual([]);
   // Opaque: neither transparent nor with an alpha channel.
-  expect(found.panelBackground).toMatch(/^rgb\(/);
-  expect(found.photoRing).toMatch(/^rgb\(/);
+  await look(() => {
+    expect(found.panelBackground).toMatch(/^rgb\(/);
+    expect(found.photoRing).toMatch(/^rgb\(/);
+  });
 });

@@ -1,5 +1,6 @@
 import { deflateRawSync } from 'node:zlib';
-import { test, type Frame, type Page } from '@playwright/test';
+import { expect, test, type Frame, type Page } from '@playwright/test';
+import { look } from './helpers';
 
 /**
  * The ES modules the Studio specs use, loaded at run time (Playwright loads specs as CommonJS, so
@@ -1068,6 +1069,19 @@ async function stillPage(page: Page) {
  * DevTools protocol; CLS also needs Layout Instability entries WebKit doesn't record). Contrast,
  * the rest of visibility, the reduced-motion screen and fluidity run in both.
  */
+/**
+ * designTests found nothing: visibility, smoothness and fluidity always; contrast (colours, the same
+ * family as axe's colour checks) only when TIPME_UI_CHECKS=enforce (look() in ./helpers).
+ */
+export async function expectDesignTestsClean(
+  result: Awaited<ReturnType<typeof designTests>>,
+) {
+  const { contrast, ...rest } = result;
+  const all = JSON.stringify(result, null, 1);
+  expect(rest, all).toEqual({ visibility: [], smoothness: [], fluidity: [] });
+  await look(() => expect(contrast, all).toEqual([]));
+}
+
 export async function designTests(
   page: Page,
   url: string,

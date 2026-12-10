@@ -7,7 +7,7 @@ import {
 import type { Block, Inline } from '../../apps/web/src/lib/careers/markdown.ts';
 import { plainText } from '../../apps/web/src/lib/careers/markdown.ts';
 import { careerRoles } from '../../apps/web/src/lib/careers/roles.ts';
-import { expectAccessible } from './helpers';
+import { expectAccessible, look, lookOnly } from './helpers';
 
 // The careers pages (owner request, 1 Dec 2026): /careers lists open roles, /careers/<role> is one
 // role with an "Apply by email" link. No form and nothing stored about a candidate. Each role is a
@@ -195,9 +195,11 @@ test('the role page shows bullets, numbers and a gap between paragraphs', async 
         expect(m.type, `${selector} ${i}`).toBe(type);
         if (forced) expect(parse(m.colour)[3]).toBeGreaterThan(0);
         else
-          expect(
-            ratio(parse(m.colour), parse(m.ground)),
-          ).toBeGreaterThanOrEqual(4.5);
+          await look(() =>
+            expect(
+              ratio(parse(m.colour), parse(m.ground)),
+            ).toBeGreaterThanOrEqual(4.5),
+          );
       }
     }
   };
@@ -456,6 +458,8 @@ for (const path of BUTTON_PAGES)
   test(`${path}: text is at least 4.5:1 (3:1 large) and the Apply or View button stands out 3:1`, async ({
     page,
   }) => {
+    // Contrast measured from colours: the same family as axe's colour checks, off with them.
+    lookOnly();
     await page.goto(path);
     await expect(page.locator('main h1')).toBeVisible();
     const items = await textColours(page);
