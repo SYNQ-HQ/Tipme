@@ -172,3 +172,66 @@ test('the migration gives the owner role both referral permissions', async (t) =
     ['referrals.manage', 'referrals.view'],
   );
 });
+
+test('notifications take the five referral kinds, once per referral and kind', async (t) => {
+  const { code, query, ada, tobi } = await fresh(t);
+  const codeId = await code(ada, 'AAAA222');
+  const attributionId = await query(
+    `INSERT INTO referral_attributions (id, user_id, code_id, referrer_user_id, basis)
+     VALUES ($1, $2, $3, $4, 'cookie') RETURNING id`,
+    [randomUUID(), tobi, codeId, ada],
+  ).then((r) => r.rows[0].id);
+  const notice = (kind) =>
+    query(
+      `INSERT INTO notifications (id, user_id, kind, referral_attribution_id, title, body)
+       VALUES ($1, $2, $3, $4, 'Title', 'Body')`,
+      [randomUUID(), ada, kind, attributionId],
+    );
+  await notice('referral_signed_up');
+  await assert.rejects(notice('referral_signed_up'), { code: '23505' });
+  await notice('referral_page_live');
+  await assert.rejects(notice('referral_reward'), { code: '23514' });
+});
+
+test('the migration keeps every earlier notification kind', () => {
+  const kindsIn = (file) => {
+    const sql = readFileSync(
+      new URL(`../../drizzle/${file}`, import.meta.url),
+      'utf8',
+    );
+    const [, list] =
+      /ADD CONSTRAINT "notifications_kind" CHECK \(kind IN \(([^)]*)\)\)/.exec(
+        sql,
+      );
+    return list.match(/'[^']+'/g).map((k) => k.slice(1, -1));
+  };
+  const earlier = kindsIn('0148_bank_name_check.sql');
+  const now = kindsIn('0149_referral_notifications.sql');
+  assert.deepEqual(now, [
+    ...earlier,
+    'referral_brm_made',
+    'referral_brm_ended',
+    'referral_signed_up',
+    'referral_page_live',
+    'referral_qualified',
+  ]);
+});
+
+test('welcomed_at starts empty and referral_summary starts on', async (t) => {
+  const { rows, query, ada, tobi } = await fresh(t);
+  await query(
+    `INSERT INTO referral_brms (id, user_id, display_name, starts_on, created_by)
+     VALUES ($1, $2, 'Ada', '2026-01-01', $3)`,
+    [randomUUID(), ada, tobi],
+  );
+  await query(`INSERT INTO mail_preferences (user_id) VALUES ($1)`, [ada]);
+  assert.equal(
+    (await rows('SELECT welcomed_at FROM referral_brms'))[0].welcomed_at,
+    null,
+  );
+  assert.equal(
+    (await rows('SELECT referral_summary FROM mail_preferences'))[0]
+      .referral_summary,
+    true,
+  );
+});

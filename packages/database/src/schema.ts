@@ -12,6 +12,7 @@ import {
   ANNOUNCEMENT_STATUSES,
   OPS_PERMISSIONS,
   REFERRAL_BASES,
+  REFERRAL_NOTIFICATION_KINDS,
   REFERRAL_FLAG_KINDS,
   type OpsPermission,
   type OpsIssueKind as IssueKind,
@@ -463,6 +464,8 @@ export const mailPreferences = pgTable('mail_preferences', {
     .references(() => users.id),
   engagement: boolean('engagement').notNull().default(true),
   marketing: boolean('marketing').notNull().default(false),
+  // The weekly referral summary (spec 2026-12-10): on by default, a referrer can switch it off.
+  referralSummary: boolean('referral_summary').notNull().default(true),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -992,6 +995,10 @@ export const notifications = pgTable(
       () => businessInvitations.id,
     ),
     businessId: uuid('business_id').references(() => businesses.id),
+    // Referral notices (spec 2026-12-10): the referral the notice is about.
+    referralAttributionId: uuid('referral_attribution_id').references(
+      () => referralAttributions.id,
+    ),
     title: text('title').notNull(),
     body: text('body').notNull(),
     readAt: timestamp('read_at', { withTimezone: true }),
@@ -1004,7 +1011,8 @@ export const notifications = pgTable(
       // a dispute holding part of the balance.
       // Bank-name check (spec 2026-12-09): the bank name is with staff, or staff decided it.
       // Fee waivers (spec 2026-11-23, W13): TipMe started or stopped paying an account's fees.
-      sql`kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', ${sql.raw(BUSINESS_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))})`,
+      // Referral notices (spec 2026-12-10): a BRM made or ended, a sign-up, a page live, a qualified referral.
+      sql`kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', ${sql.raw(BUSINESS_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, ${sql.raw(REFERRAL_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))})`,
     ),
     // One notification per invitation, however often B3's write is retried.
     uniqueIndex('notifications_invitation_once')
@@ -1014,6 +1022,10 @@ export const notifications = pgTable(
     uniqueIndex('notifications_tip_once')
       .on(table.kind, table.tipId)
       .where(sql`tip_id IS NOT NULL`),
+    // One notice per referral and kind, however often the daily run or a retry writes it.
+    uniqueIndex('notifications_referral_once')
+      .on(table.kind, table.referralAttributionId)
+      .where(sql`referral_attribution_id IS NOT NULL`),
     index('notifications_user_created').on(table.userId, table.createdAt),
   ],
 );
@@ -5729,6 +5741,8 @@ export const referralBrms = pgTable(
       .notNull()
       .references(() => users.id),
     createdAt: createdAt(),
+    // When the BRM was told they were made one; a BRM is told they ended only if this is set.
+    welcomedAt: timestamp('welcomed_at', { withTimezone: true }),
   },
   (table) => [
     uniqueIndex('referral_brms_open_user')
