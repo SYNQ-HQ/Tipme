@@ -1,8 +1,9 @@
 /*
  * Ops → Referrals in words (spec 2026-12-08-referral-links-design §8): flags, bases and stages as
  * staff read them, the BRM date range, and every refusal the referral routes give. Imports only
- * the shared admin words, so the rules can be tested alone.
+ * the shared admin words and the shared day length, so the rules can be tested alone.
  */
+import { DAY_MS } from '@tipme/contracts';
 import { refusalWords } from './ops-answers.ts';
 
 /** Why a referral was flagged. A flag never blocks anyone; it asks staff to look closer. */
@@ -80,7 +81,6 @@ export function referralRefusal(
   return refusalWords(answer);
 }
 
-const DAY_MS = 86_400_000;
 /** The Lagos calendar day of an instant, as 2026-12-09. */
 const lagosDay = (at: Date) =>
   at.toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });

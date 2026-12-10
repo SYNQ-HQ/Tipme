@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { MyReferrals } from '@tipme/contracts';
 import { Button, Card, EmptyWell, Slip } from '@tipme/ui';
+import { stageDay } from '@/lib/referral-dates';
 
 type Person = NonNullable<MyReferrals['people']>[number];
 
@@ -8,17 +9,6 @@ const KIND_WORDS: Record<Person['kind'], string> = {
   person: 'Person',
   business: 'Business',
 };
-
-/** 2 Nov 2026, the Lagos date of a stage; "Not yet" until it is reached. */
-const day = (iso: string | null) =>
-  iso
-    ? new Date(iso).toLocaleDateString('en-GB', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        timeZone: 'Africa/Lagos',
-      })
-    : 'Not yet';
 
 /** A page's handle (@ada_bakes), a business's name, or that they haven't set one up. */
 const nameOf = (person: Person) =>
@@ -32,7 +22,7 @@ const nameOf = (person: Person) =>
  * Dashboard → Referrals (spec 2026-12-08-referral-links-design §8): the link with Copy, Share and
  * its QR code (none of them while staff have switched the link off), and three counts. A BRM also sees who they brought in: name, kind and the date of
  * each stage. Only the fields named here are drawn, so an amount or a flag never reaches the page
- * whatever an answer holds. No imports beyond the design system, so it can be rendered in tests.
+ * whatever an answer holds. No imports beyond the design system and the date helper, so it can be rendered in tests.
  */
 export function ReferralsPanel({
   data,
@@ -157,9 +147,15 @@ function People({ people }: { people: Person[] }) {
                       {nameOf(person)}
                     </th>
                     <td data-label="Kind">{KIND_WORDS[person.kind]}</td>
-                    <td data-label="Signed up">{day(person.signedUpAt)}</td>
-                    <td data-label="Page live">{day(person.pageLiveAt)}</td>
-                    <td data-label="Qualified">{day(person.qualifiedAt)}</td>
+                    <td data-label="Signed up">
+                      {stageDay(person.signedUpAt)}
+                    </td>
+                    <td data-label="Page live">
+                      {stageDay(person.pageLiveAt)}
+                    </td>
+                    <td data-label="Qualified">
+                      {stageDay(person.qualifiedAt)}
+                    </td>
                   </tr>
                 ))}
               </tbody>

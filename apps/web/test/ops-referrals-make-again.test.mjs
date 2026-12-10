@@ -6,7 +6,7 @@ import { referralRefusal } from '../src/lib/referral-ops-words.ts';
 // Ops → Referrals: "Make again…" re-makes a past BRM by their account id. Staff never retype an
 // email, and an account that is gone gets a plain refusal (source test, like the other ops pages).
 const page = readFileSync(
-  new URL('../src/app/ops/referrals/page.tsx', import.meta.url),
+  new URL('../src/app/ops/referrals/brms.tsx', import.meta.url),
   'utf8',
 );
 const make = page.slice(

@@ -15,24 +15,35 @@ const out = new URL(
   import.meta.url,
 );
 mkdirSync(out, { recursive: true });
+const transpile = (source) =>
+  ts.transpileModule(source, {
+    compilerOptions: {
+      jsx: ts.JsxEmit.ReactJSX,
+      module: ts.ModuleKind.ES2022,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+// The panel's one import beyond the design system is the shared date helper: transpiled beside it.
+writeFileSync(
+  new URL('referral-dates.mjs', out),
+  transpile(
+    readFileSync(
+      new URL('../src/lib/referral-dates.ts', import.meta.url),
+      'utf8',
+    ),
+  ),
+);
 writeFileSync(
   new URL('panel.mjs', out),
-  ts.transpileModule(
+  transpile(
     readFileSync(
       new URL(
         '../src/app/dashboard/referrals/referrals-panel.tsx',
         import.meta.url,
       ),
       'utf8',
-    ),
-    {
-      compilerOptions: {
-        jsx: ts.JsxEmit.ReactJSX,
-        module: ts.ModuleKind.ES2022,
-        target: ts.ScriptTarget.ES2022,
-      },
-    },
-  ).outputText,
+    ).replace("'@/lib/referral-dates'", "'./referral-dates.mjs'"),
+  ),
 );
 const { ReferralsPanel } = await import(new URL('panel.mjs', out));
 const { renderToStaticMarkup } = require('react-dom/server');
@@ -202,13 +213,25 @@ test('a person with no page reads "No page yet" on both screens', () => {
     }),
   );
   assert.match(people, /No page yet/);
-  const ops = readFileSync(
-    new URL('../src/app/ops/referrals/page.tsx', import.meta.url),
-    'utf8',
+  const opsFile = (name) =>
+    readFileSync(
+      new URL(`../src/app/ops/referrals/${name}`, import.meta.url),
+      'utf8',
+    );
+  const opsFiles = [
+    'page.tsx',
+    'brms.tsx',
+    'referrer-card.tsx',
+    'flags.tsx',
+    'rule.tsx',
+    'ops-referrals-helpers.ts',
+  ].map(opsFile);
+  assert.match(
+    opsFile('ops-referrals-helpers.ts'),
+    /row\.name === null\s*\?\s*'No page yet'/,
   );
-  assert.match(ops, /row\.name === null\s*\?\s*'No page yet'/);
   for (const source of [
-    ops,
+    ...opsFiles,
     readFileSync(
       new URL(
         '../src/app/dashboard/referrals/referrals-panel.tsx',
