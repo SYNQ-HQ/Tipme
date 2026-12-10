@@ -294,14 +294,22 @@ html:has(
   gap: var(--space-4);
 }
 
-/* Continue is the page's ink key, as it was before the flat buttons: on a dark look (Stage) that is the
-   light fg with the base as its label, not the site's ink, which would vanish into the dark page.
-   (.tm-button. so the variant's own --btn-* lose whatever order the sheets load in.) */
-.tm-button.give-continue {
-  --btn-bg: var(--text-primary);
-  --btn-bg-hover: var(--text-primary);
-  --btn-fg: var(--surface-base);
+.give-continue {
   width: 100%;
+}
+
+/* Continue is the flat buttons' ink key (--btn-ink and its hover) on a light look. On a dark look
+   (Stage) that ink would vanish into the dark page, so the key is the look's light fg with the base as
+   its label, as it was before the flat buttons, and the hover dims it a little toward the base.
+   (.tm-button. so the variant's own --btn-* lose whatever order the sheets load in.) */
+.giving-public[data-mode='dark'] .tm-button.give-continue {
+  --btn-bg: var(--text-primary);
+  --btn-bg-hover: color-mix(
+    in srgb,
+    var(--text-primary) 88%,
+    var(--surface-base)
+  );
+  --btn-fg: var(--surface-base);
 }
 
 /* ---- Branch picker ---- */
