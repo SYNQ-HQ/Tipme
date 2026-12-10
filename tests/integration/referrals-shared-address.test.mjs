@@ -190,10 +190,10 @@ test('code guessing is still limited per address: check past 120, visit and the 
         .status,
       429,
     );
-    // pending shares check's allowance: both are only for the sign-up form.
+    // pending has its own allowance: a full check bucket does not stop the sign-up form's read.
     assert.equal(
       (await post(stack.api, '/v1/referrals/pending', {})).status,
-      429,
+      200,
     );
     // Visits have their own, larger allowance (guesses made through them still stop).
     const visits = await burst(600, 20, async () =>
@@ -215,6 +215,50 @@ test('code guessing is still limited per address: check past 120, visit and the 
     );
     assert.equal(past.status, 302);
     assert.equal(hasRefCookie(past.setCookies), false);
+    sameWindow(window);
+  } finally {
+    await stack.stop();
+  }
+});
+
+test('a hundred and fifty sign-up forms opening on one address in a minute all get their remembered code', async () => {
+  const stack = await readyStack();
+  try {
+    await setSwitch(database.pool, 'referrals', true);
+    await setSwitch(database.pool, 'referral_device_match', false);
+    const window = await freshWindow();
+    // Each form that opens asks once; a drive on one carrier address opens more than 120 a minute.
+    const reads = await burst(150, 20, async () => {
+      const response = await post(stack.api, '/v1/referrals/pending', {});
+      await response.arrayBuffer();
+      return response.status;
+    });
+    sameWindow(window);
+    assert.deepEqual(new Set(reads), new Set([200]));
+  } finally {
+    await stack.stop();
+  }
+});
+
+test('code checks from one address are still capped at 120 a minute', async () => {
+  const stack = await readyStack();
+  try {
+    await setSwitch(database.pool, 'referrals', true);
+    await setSwitch(database.pool, 'referral_device_match', false);
+    const window = await freshWindow();
+    const checks = await burst(120, 20, async () => {
+      const response = await post(stack.api, '/v1/referrals/check', {
+        code: 'ABCD234',
+      });
+      await response.arrayBuffer();
+      return response.status;
+    });
+    assert.deepEqual(new Set(checks), new Set([200]));
+    assert.equal(
+      (await post(stack.api, '/v1/referrals/check', { code: 'ABCD234' }))
+        .status,
+      429,
+    );
     sameWindow(window);
   } finally {
     await stack.stop();
@@ -277,7 +321,7 @@ test('requests that are not a real visit do not use up a shared address’s link
     );
     assert.deepEqual(new Set(images), new Set([302]));
     // Cross-site form posts carry no CSRF header: refused, and not counted either (visit past its
-    // 600, pending and check past their shared 120).
+    // 600, pending past its 600 and check past 120).
     const forge = (path) => async () => {
       const response = await fetch(`${stack.api}/v1/referrals/${path}`, {
         method: 'POST',
@@ -292,7 +336,7 @@ test('requests that are not a real visit do not use up a shared address’s link
     };
     const forged = [
       ...(await burst(601, 20, forge('visit'))),
-      ...(await burst(61, 20, forge('pending'))),
+      ...(await burst(601, 20, forge('pending'))),
       ...(await burst(61, 20, forge('check'))),
     ];
     assert.deepEqual(new Set(forged), new Set([403]));

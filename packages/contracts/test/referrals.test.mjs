@@ -9,6 +9,7 @@ import {
   REFERRAL_WINDOW_DAYS,
   deviceSignalsSchema,
   normaliseReferralCode,
+  opsMakeBrmSchema,
   referralCheckSchema,
   referralPendingSchema,
   referralVisitSchema,
@@ -135,4 +136,24 @@ test('usableDeviceSignals: only a set with enough to tell devices apart is usabl
   }
   const { canvasHash: _no, ...noHash } = full;
   assert.equal(usableDeviceSignals({ ...noHash, platform: 'p' }), null);
+});
+
+test('opsMakeBrmSchema: exactly one of email or accountId', () => {
+  const rest = { displayName: 'Ada Brand', startsOn: '2026-01-01' };
+  const accountId = '8d1f6a52-3b0e-4c57-9d61-0a4c1f7e2b90';
+  assert.ok(
+    opsMakeBrmSchema.safeParse({ ...rest, email: 'a@b.example' }).success,
+  );
+  assert.ok(opsMakeBrmSchema.safeParse({ ...rest, accountId }).success);
+  assert.ok(
+    !opsMakeBrmSchema.safeParse({ ...rest, email: 'a@b.example', accountId })
+      .success,
+  );
+  assert.ok(!opsMakeBrmSchema.safeParse(rest).success);
+  assert.ok(
+    !opsMakeBrmSchema.safeParse({ ...rest, accountId: 'nope' }).success,
+  );
+  assert.ok(
+    !opsMakeBrmSchema.safeParse({ ...rest, accountId, extra: 1 }).success,
+  );
 });

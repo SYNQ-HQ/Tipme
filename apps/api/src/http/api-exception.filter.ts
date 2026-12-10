@@ -226,6 +226,8 @@ const messages: Record<ApiErrorCode, string> = {
     'A deleted page’s hold on this username hasn’t ended yet, so it can’t be handed over.',
   ALREADY_BRM: 'This account is a BRM already.',
   CODE_TAKEN: 'That code is taken. A code never repeats, even switched off.',
+  BRM_ACCOUNT_NOT_FOUND:
+    'That account no longer exists, so it can’t be made a BRM again.',
   HANDOVER_LINK_NOT_FOUND: 'This username has no open claim link.',
   HANDOVER_ACCOUNT_UNAVAILABLE: 'This account can’t take a username right now.',
   CLAIM_LINK_INVALID:
@@ -525,6 +527,7 @@ const operationErrors: Partial<
   BRM_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
   REFERRAL_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
   ALREADY_BRM: { status: 409, code: 'ALREADY_BRM' },
+  BRM_ACCOUNT_NOT_FOUND: { status: 404, code: 'BRM_ACCOUNT_NOT_FOUND' },
   CODE_TAKEN: { status: 409, code: 'CODE_TAKEN' },
   HANDOVER_LINK_NOT_FOUND: { status: 404, code: 'HANDOVER_LINK_NOT_FOUND' },
   HANDOVER_ACCOUNT_UNAVAILABLE: {

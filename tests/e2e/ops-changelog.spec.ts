@@ -2,6 +2,7 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { expectAccessible } from './helpers';
 import {
+  approveInApprovals,
   codeFor,
   codeWentStale,
   enrolOwner,
@@ -117,21 +118,6 @@ async function editor(
     [role!.id, person.email],
   );
   return { context, page, ...person };
-}
-
-async function approveInApprovals(
-  page: Page,
-  person: { email: string; secret: string },
-  number: number,
-) {
-  await page.goto('/ops/approvals');
-  const request = page
-    .getByRole('article')
-    .filter({ hasText: `#${number}` })
-    .first();
-  await request.getByRole('button', { name: 'Approve…' }).click();
-  await request.getByLabel('Authenticator code').fill(await codeFor(person));
-  await request.getByRole('button', { name: 'Approve and run' }).click();
 }
 
 test('the owner sees every merged PR and filters Drafts, For users and Staff only @mobile', async ({

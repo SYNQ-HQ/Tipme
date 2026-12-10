@@ -11,6 +11,7 @@ import {
   Res,
 } from '@nestjs/common';
 import {
+  DAY_MS,
   opsCustomCodeSchema,
   opsEndBrmSchema,
   opsMakeBrmSchema,
@@ -32,6 +33,7 @@ import {
   type OpsSeriousPending,
   type ReferralSettings,
 } from '@tipme/contracts';
+import { lagosDateOf } from '@tipme/domain';
 import {
   advanceReferralStages,
   brmExportRows,
@@ -60,11 +62,15 @@ import { CurrentOps, type OpsContext } from './ops.guard.js';
 import { OpsPermission } from './permission.decorator.js';
 import { pendingOr, SERIOUS_SERVICES } from './serious-services.js';
 
-const DAY_MS = 86_400_000;
+/** The ops range form starts this many days back when it is given no start (not the referral window). */
+const OPS_DEFAULT_RANGE_DAYS = 30;
 const FLAG_QUEUE_LIMIT = 200;
+/** Lagos is +01:00 all year (no daylight saving). */
+const LAGOS_OFFSET = '+01:00';
 
-/** A Lagos calendar day's first instant. Lagos is +01:00 all year (no daylight saving). */
-const lagosMidnight = (day: string) => new Date(`${day}T00:00:00+01:00`);
+/** A Lagos calendar day's first instant. */
+const lagosMidnight = (day: string) =>
+  new Date(`${day}T00:00:00${LAGOS_OFFSET}`);
 
 /**
  * The range asked for, as instants: the web picks Lagos days, and every stage date it shows is a
@@ -75,15 +81,13 @@ export function referralRange(
   query: OpsReferralRangeQuery,
   now: Date,
 ): { from: Date; to: Date } {
-  const lagosToday = new Date(now.getTime() + 3_600_000)
-    .toISOString()
-    .slice(0, 10);
+  const lagosToday = lagosDateOf(now);
   const to = query.to
     ? lagosMidnight(query.to)
     : new Date(lagosMidnight(lagosToday).getTime() + DAY_MS);
   const from = query.from
     ? lagosMidnight(query.from)
-    : new Date(to.getTime() - 30 * DAY_MS);
+    : new Date(to.getTime() - OPS_DEFAULT_RANGE_DAYS * DAY_MS);
   return { from, to };
 }
 

@@ -338,6 +338,78 @@ test('staff make a BRM, see it in the summary, give it a custom code, end it', a
   assert.equal((await errorOf(none)).code, 'NOT_FOUND');
 });
 
+test('making a past BRM again by account keeps their code and starts a new period', async () => {
+  const person = await newUser();
+  const made = await call('POST', `${BASE}/brms`, first.cookie, {
+    email: person.email,
+    displayName: 'Again Brand',
+    startsOn: '2026-01-01',
+  });
+  assert.equal(made.status, 201, await made.clone().text());
+  const code = (await data(made)).code;
+  const ended = await call(
+    'POST',
+    `${BASE}/brms/${person.id}/end`,
+    first.cookie,
+    { endsOn: TODAY, reason: REASON },
+  );
+  assert.equal(ended.status, 204, await ended.clone().text());
+  const again = await call('POST', `${BASE}/brms`, first.cookie, {
+    accountId: person.id,
+    displayName: 'Again Brand',
+    startsOn: TODAY,
+  });
+  assert.equal(again.status, 201, await again.clone().text());
+  assert.equal((await data(again)).userId, person.id);
+  const list = await data(
+    await call('GET', `${BASE}/brms?from=2026-12-01&to=2026-12-31`),
+  );
+  const rows = list.filter((brm) => brm.accountId === person.id);
+  assert.ok(rows.length >= 1);
+  for (const row of rows) assert.equal(row.code, code);
+  const periods = await q(`SELECT 1 FROM referral_brms WHERE user_id = $1`, [
+    person.id,
+  ]);
+  assert.equal(periods.length, 2);
+  // An open period is still refused by account.
+  const twice = await call('POST', `${BASE}/brms`, first.cookie, {
+    accountId: person.id,
+    displayName: 'Again Brand',
+    startsOn: TODAY,
+  });
+  assert.equal(twice.status, 409);
+  assert.equal((await errorOf(twice)).code, 'ALREADY_BRM');
+});
+
+test('making again an account that no longer exists, or is closed, is refused', async () => {
+  const body = { displayName: 'Gone Brand', startsOn: '2026-01-01' };
+  const unknown = await call('POST', `${BASE}/brms`, first.cookie, {
+    ...body,
+    accountId: randomUUID(),
+  });
+  assert.equal(unknown.status, 404);
+  assert.equal((await errorOf(unknown)).code, 'BRM_ACCOUNT_NOT_FOUND');
+  const closed = await newUser();
+  await q(`UPDATE users SET deleted_at = now() WHERE id = $1`, [closed.id]);
+  const refused = await call('POST', `${BASE}/brms`, first.cookie, {
+    ...body,
+    accountId: closed.id,
+  });
+  assert.equal(refused.status, 404);
+  assert.equal((await errorOf(refused)).code, 'BRM_ACCOUNT_NOT_FOUND');
+  assert.equal(
+    (await q(`SELECT 1 FROM referral_brms WHERE user_id = $1`, [closed.id]))
+      .length,
+    0,
+  );
+  const both = await call('POST', `${BASE}/brms`, first.cookie, {
+    ...body,
+    accountId: closed.id,
+    email: closed.email,
+  });
+  assert.equal(both.status, 400);
+});
+
 test('referrer rows carry ids, flags and excluded referrals for staff with referrals.view', async () => {
   const referrer = (await newUser()).id;
   const made = await refer(referrer, { handle: 'ops_rows', flag: 'same_bank' });
