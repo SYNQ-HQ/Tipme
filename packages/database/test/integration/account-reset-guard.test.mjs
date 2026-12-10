@@ -191,7 +191,7 @@ async function post(q, code, side, amountMinor) {
       await q(
         `INSERT INTO ledger_accounts (id, code, kind, currency, profile_id)
          VALUES (gen_random_uuid(), $1, 'liability', 'NGN', $2)
-         ON CONFLICT (code, currency, profile_id, business_id) DO UPDATE SET code = EXCLUDED.code
+         ON CONFLICT (code, currency, profile_id, business_id, organisation_id) DO UPDATE SET code = EXCLUDED.code
          RETURNING id`,
         [accountCode, profileId],
       )
