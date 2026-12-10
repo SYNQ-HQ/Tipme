@@ -460,9 +460,11 @@ test.describe('final fix wave', () => {
       status: 'successful',
     });
     await page.goto(`/dashboard/giving?org=${organisationId}`);
+    // A verified organisation shows the link twice: under its name, and as a next step (get-ready R1.5).
     const viewPage = page.getByRole('link', { name: 'View giving page' });
-    await expect(viewPage).toBeVisible();
-    expect(await heightOf(viewPage)).toBeGreaterThanOrEqual(44);
+    await expect(viewPage).toHaveCount(2);
+    for (const link of await viewPage.all())
+      expect(await heightOf(link)).toBeGreaterThanOrEqual(44);
 
     await page.goto(`/dashboard/giving/transactions?org=${organisationId}`);
     const back = page.getByRole('link', { name: 'Back to Giving' });
