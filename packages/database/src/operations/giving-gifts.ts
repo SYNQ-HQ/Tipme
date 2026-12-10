@@ -25,7 +25,6 @@ import { maskEmail } from './email-address.js';
 import { guarded, OperationError, sqlStateOf } from './errors.js';
 import { givingFeeWaiver } from './fee-waivers.js';
 import {
-  bookGift,
   wiredRoutes,
   type GiftCollection,
   type GiftCollections,
@@ -466,7 +465,7 @@ const methodOf = (verified: GiftVerified): 'card' | 'bank_transfer' | null =>
 
 /**
  * Applies a read-back to a gift, once, under its row lock. Succeeded with the gift's amount and
- * currency: `successful`, booked (`bookGift`, a no-op until O1), the giver's receipt if they left an
+ * currency: `successful`, booked (Task 7 books it), the giver's receipt if they left an
  * email, and the organisation's first-gift email on its first. Succeeded with anything else: `failed`
  * (`amount_mismatch`) and a money issue for staff. Failed: `declined`, or `not_paid` once the
  * checkout's 30 minutes are over; not found after them is `not_paid` too, and so is pending once
@@ -575,7 +574,7 @@ export function confirmGift(
           receiptLinkSealed: null,
         })
         .where(eq(givingGifts.id, row.id));
-      await bookGift(tx, row.id);
+      // TODO(Task 7): book the gift with `bookGiftPayment(tx, row, verified.feeMinor)`.
       if (row.receiptEmailSealed && row.receiptLinkSealed)
         await queueReceipt(
           tx,
@@ -724,7 +723,12 @@ export async function reconcileGifts(
       const verified: GiftVerified = row.providerReference
         ? await collection.verify(row.providerReference)
         : // Never reached the partner: nothing to read; it ends with its checkout's life.
-          { status: 'not_found', amountMinor: 0n, currency: 'XXX' };
+          {
+            status: 'not_found',
+            amountMinor: 0n,
+            currency: 'XXX',
+            feeMinor: 0n,
+          };
       const result = await confirmGift(db, {
         giftId: row.id,
         verified,

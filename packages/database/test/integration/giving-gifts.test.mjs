@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import {
   confirmGift,
+  giftVerifiedOf,
   mailSealing,
   openSecret,
   pretendGiftCollection,
@@ -1212,6 +1213,39 @@ test('giving gifts', async (t) => {
         [abandoned],
       );
       assert.equal(n, 51);
+    },
+  );
+
+  await t.test(
+    'a read-back of a collect checkout maps to the gift read: unknown statuses are pending, extras kept',
+    () => {
+      const read = {
+        amountMinor: 600_000n,
+        currency: 'NGN',
+        feeMinor: 9_000n,
+        method: 'NGN_CARD',
+        collected: true,
+        chargeReference: 'ch_1',
+      };
+      assert.deepEqual(giftVerifiedOf({ ...read, status: 'review' }), {
+        ...read,
+        status: 'pending',
+      });
+      assert.equal(
+        giftVerifiedOf({ ...read, status: 'unknown' }).status,
+        'pending',
+      );
+      for (const status of ['succeeded', 'failed', 'pending', 'not_found'])
+        assert.equal(giftVerifiedOf({ ...read, status }).status, status);
+      assert.deepEqual(
+        giftVerifiedOf({
+          status: 'succeeded',
+          amountMinor: 1n,
+          currency: 'NGN',
+          feeMinor: 0n,
+        }),
+        { status: 'succeeded', amountMinor: 1n, currency: 'NGN', feeMinor: 0n },
+      );
     },
   );
 });

@@ -1,5 +1,5 @@
 import type { GivingRoute } from '@tipme/domain';
-import type { Tx } from '../client.js';
+import { recordedProviderName } from '@tipme/contracts';
 import { OperationError } from './errors.js';
 
 // TipMe Giving, Task 18 (spec §4.2): the collection boundary. How a gift's money is taken is open
@@ -16,7 +16,13 @@ export interface GiftVerified {
   status: 'succeeded' | 'failed' | 'pending' | 'not_found';
   amountMinor: bigint;
   currency: string;
+  /** What the partner took for the payment (zero until it says). */
+  feeMinor: bigint;
   method?: 'NGN_CARD' | 'NGN_BANK_TRANSFER';
+  /** Pending, but the money is taken: the settlement evidence is not final yet. */
+  collected?: true;
+  /** TipMe's own account: the partner's charge, which a refund names. */
+  chargeReference?: string;
 }
 
 export interface GiftCollection {
@@ -38,16 +44,6 @@ export interface GiftCollection {
   verify(providerReference: string): Promise<GiftVerified>;
 }
 
-/**
- * TODO(O1): no-op until the money flow is chosen; then A or B books the gift here, and with it the
- * fee TipMe pays on a waived gift (`giving_gifts.fee_waiver_id`), at the cost O2 decides (TODO(O2)).
- */
-export async function bookGift(tx: Tx, giftId: string): Promise<void> {
-  // Nothing to book yet: no ledger posting until the money flow (and who holds the money) is chosen.
-  void tx;
-  void giftId;
-}
-
 /** The pretend provider's calls a gift needs (packages/payments `MockProvider`, by shape). */
 export interface PretendGiftProvider {
   initializeGiftCheckout(input: {
@@ -67,6 +63,7 @@ export interface PretendGiftProvider {
     status: 'succeeded' | 'failed' | 'pending' | 'not_found';
     amountMinor: bigint;
     currency: string;
+    feeMinor: bigint;
     method?: 'NGN_CARD' | 'NGN_BANK_TRANSFER';
   }>;
 }
@@ -84,8 +81,80 @@ export function pretendGiftCollection(
         status: read.status,
         amountMinor: read.amountMinor,
         currency: read.currency,
+        feeMinor: read.feeMinor,
         ...(read.method ? { method: read.method } : {}),
       };
+    },
+  };
+}
+
+/** The calls a You collect gift needs of a provider (`initializeCollectCheckout` and read-back). */
+export interface CollectGiftProvider {
+  name: string;
+  initializeCollectCheckout(input: {
+    attemptId: string;
+    amountMinor: bigint;
+    currency: 'NGN';
+    successUrl: string;
+    cancelUrl: string;
+    idempotencyKey: string;
+    paymentMethods?: readonly GiftCheckoutMethod[];
+  }): Promise<{
+    providerReference: `platform:${string}`;
+    checkoutUrl: string;
+    expiresAt: Date;
+  }>;
+  verifyTransaction(providerReference: string): Promise<{
+    status: string;
+    amountMinor: bigint;
+    currency: string;
+    feeMinor: bigint;
+    method?: 'NGN_CARD' | 'NGN_BANK_TRANSFER';
+    collected?: true;
+    chargeReference?: string;
+  }>;
+}
+
+const GIFT_STATUSES: ReadonlySet<string> = new Set([
+  'succeeded',
+  'failed',
+  'pending',
+  'not_found',
+]);
+
+/** A provider's read-back as a gift's: a status a gift doesn't know (`review`, ...) is still pending. */
+export function giftVerifiedOf(
+  read: Awaited<ReturnType<CollectGiftProvider['verifyTransaction']>>,
+): GiftVerified {
+  return {
+    status: GIFT_STATUSES.has(read.status)
+      ? (read.status as GiftVerified['status'])
+      : 'pending',
+    amountMinor: read.amountMinor,
+    currency: read.currency,
+    feeMinor: read.feeMinor,
+    ...(read.method ? { method: read.method } : {}),
+    ...(read.collected ? { collected: true as const } : {}),
+    ...(read.chargeReference ? { chargeReference: read.chargeReference } : {}),
+  };
+}
+
+/**
+ * You collect (spec §5.3): the gift is charged on TipMe's own account, the gift's id as the
+ * partner's reference. The collection's name is the one recorded on the gift (`bachs` for either
+ * partner environment, `mock` for the pretend one).
+ */
+export function collectGiftCollection(
+  provider: CollectGiftProvider,
+): GiftCollection {
+  return {
+    name: recordedProviderName(provider.name),
+    start: ({ giftId, ...rest }) =>
+      provider.initializeCollectCheckout({ attemptId: giftId, ...rest }),
+    async verify(providerReference) {
+      return giftVerifiedOf(
+        await provider.verifyTransaction(providerReference),
+      );
     },
   };
 }
