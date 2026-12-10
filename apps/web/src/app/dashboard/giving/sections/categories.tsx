@@ -99,17 +99,28 @@ function CategoryRow({
   const [line, setLine] = useState<Line>(quiet);
   const [busy, setBusy] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
+  const removeKey = useRef<HTMLButtonElement>(null);
+  // Set when a More action starts: the button is disabled while it runs, so focus is put back after.
+  const refocusMore = useRef(false);
   const confirmBox = useRef<HTMLDivElement>(null);
   const backToMore = useRef(false);
-  // The confirmation opens on its Yes key; Cancel hands focus back to the More button.
+  // The confirmation opens on its Yes key; Cancel hands focus back to the key that opened it: the
+  // More button, or the Delete button on an archived row (which has no menu).
   useEffect(() => {
     if (confirm) {
       confirmBox.current?.querySelector<HTMLElement>('button')?.focus();
     } else if (backToMore.current) {
       backToMore.current = false;
-      more.current?.focus();
+      (more.current ?? removeKey.current)?.focus();
     }
   }, [confirm]);
+  // After a More action finishes, keyboard focus returns to the row's More button.
+  useEffect(() => {
+    if (!busy && refocusMore.current) {
+      refocusMore.current = false;
+      more.current?.focus();
+    }
+  }, [busy]);
 
   const act = async (work: () => Promise<Line | null>) => {
     setBusy(true);
@@ -207,18 +218,27 @@ function CategoryRow({
                 id: 'up',
                 label: WORDS.up,
                 disabled: first,
-                onSelect: () => void act(() => onMove(-1)),
+                onSelect: () => {
+                  refocusMore.current = true;
+                  void act(() => onMove(-1));
+                },
               },
               {
                 id: 'down',
                 label: WORDS.down,
                 disabled: last,
-                onSelect: () => void act(() => onMove(1)),
+                onSelect: () => {
+                  refocusMore.current = true;
+                  void act(() => onMove(1));
+                },
               },
               {
                 id: 'hidden',
                 label: category.hidden ? WORDS.show : WORDS.hide,
-                onSelect: toggleHidden,
+                onSelect: () => {
+                  refocusMore.current = true;
+                  toggleHidden();
+                },
               },
               {
                 id: 'archive',
@@ -238,6 +258,7 @@ function CategoryRow({
         <div className="business-location__keys">
           <Button
             variant="quiet"
+            ref={removeKey}
             aria-label={WORDS.removeLabel(category.name)}
             disabled={busy}
             onClick={() => setConfirm('delete')}
