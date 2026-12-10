@@ -197,8 +197,8 @@ async function verified(profile, name = NAME) {
   );
   await q(
     `INSERT INTO payout_destinations (id, profile_id, provider, destination_reference, bank_code, bank_name,
-                                      account_last4, status, name_digest)
-     VALUES ($1, $2, 'bachs', $3, '058', 'Pretend Guaranty Bank', '1234', 'usable', $4)`,
+                                      account_last4, status, name_digest, name_check)
+     VALUES ($1, $2, 'bachs', $3, '058', 'Pretend Guaranty Bank', '1234', 'usable', $4, 'matched')`,
     [
       randomUUID(),
       profile.id,
@@ -675,8 +675,8 @@ test('a shared bank account holds transfers and the "on their way" notice until 
   );
   await q(
     `INSERT INTO payout_destinations (id, profile_id, provider, destination_reference, bank_code, bank_name,
-                                      account_last4, status, account_hash, name_digest)
-     VALUES (gen_random_uuid(), $1, 'bachs', 'dest_ada', '058', 'Pretend Guaranty Bank', '1234', 'usable', $2, $3)`,
+                                      account_last4, status, account_hash, name_digest, name_check)
+     VALUES (gen_random_uuid(), $1, 'bachs', 'dest_ada', '058', 'Pretend Guaranty Bank', '1234', 'usable', $2, $3, 'matched')`,
     [ADA.id, hash, ops.legalNameDigest(NAME)],
   );
   const now = new Date();
@@ -816,8 +816,8 @@ test('support changes a locked name through the route; nothing moves until the p
   );
   await q(
     `INSERT INTO payout_destinations (id, profile_id, provider, destination_reference, bank_code, bank_name,
-                                      account_last4, status, name_digest)
-     VALUES (gen_random_uuid(), $1, 'bachs', 'dest_ada_bello', '058', 'Pretend Guaranty Bank', '1234', 'usable', $2)`,
+                                      account_last4, status, name_digest, name_check)
+     VALUES (gen_random_uuid(), $1, 'bachs', 'dest_ada_bello', '058', 'Pretend Guaranty Bank', '1234', 'usable', $2, 'matched')`,
     [ADA.id, ops.legalNameDigest({ first: 'Ada', last: 'Bello' })],
   );
   assert.equal(

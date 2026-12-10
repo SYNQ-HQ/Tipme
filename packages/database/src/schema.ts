@@ -1002,8 +1002,9 @@ export const notifications = pgTable(
       'notifications_kind',
       // You collect (ADR-0016, proposed): a reminder to add bank details, the details verified, and
       // a dispute holding part of the balance.
+      // Bank-name check (spec 2026-12-09): the bank name is with staff, or staff decided it.
       // Fee waivers (spec 2026-11-23, W13): TipMe started or stopped paying an account's fees.
-      sql`kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_verified', 'collect_name_recheck', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', ${sql.raw(BUSINESS_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))})`,
+      sql`kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', ${sql.raw(BUSINESS_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))})`,
     ),
     // One notification per invitation, however often B3's write is retried.
     uniqueIndex('notifications_invitation_once')
@@ -1690,6 +1691,12 @@ export const payoutDestinations = pgTable(
     // You collect (Task 13 fix C1): the digest of the legal name the partner checked this bank
     // against. A recipient is verified only while it is their own name's.
     nameDigest: text('name_digest'),
+    // You collect bank-name check (spec 2026-12-09): TipMe's own check of the bank's account name
+    // against the recipient's legal name. NULL = not checked yet (older rows, or the check is off).
+    nameCheck: text('name_check'),
+    // How many times the one-off backfill failed to read this bank (a partner error, or nothing to
+    // check by). At 5 it goes to staff as unavailable. Not a person's tries.
+    nameCheckTries: smallint('name_check_tries').notNull().default(0),
     createdAt: createdAt(),
     replacedAt: timestamp('replaced_at', { withTimezone: true }),
   },
@@ -1701,6 +1708,11 @@ export const payoutDestinations = pgTable(
       'payout_destinations_status',
       sql`status IN ('usable', 'pending_review', 'rejected')`,
     ),
+    check(
+      'payout_destinations_name_check',
+      sql`name_check IS NULL OR name_check IN ('matched', 'review', 'approved')`,
+    ),
+    check('payout_destinations_name_check_tries', sql`name_check_tries >= 0`),
     check('payout_destinations_last4', sql`account_last4 ~ '^[0-9]{4}$'`),
     check('payout_destinations_provider', sql`provider ~ '^[a-z][a-z0-9_]*$'`),
     uniqueIndex('payout_destinations_active')
@@ -1713,6 +1725,62 @@ export const payoutDestinations = pgTable(
       'payout_destinations_owner',
       sql`(profile_id IS NULL) <> (business_id IS NULL)`,
     ),
+  ],
+);
+
+/**
+ * A bank name that did not match a You collect recipient's legal name and waits for staff (spec
+ * 2026-12-09). The bank's name is kept sealed while open and wiped on a decision; only a digest of
+ * the legal name stays, so staff can tell whether it changed. One open review per profile.
+ */
+export const collectBankNameReviews = pgTable(
+  'collect_bank_name_reviews',
+  {
+    id: uuid('id').primaryKey(),
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => profiles.id),
+    issueId: uuid('issue_id')
+      .notNull()
+      .references(() => issues.id),
+    destinationReference: text('destination_reference').notNull(),
+    source: text('source').notNull(),
+    outcome: text('outcome').notNull(),
+    legalNameDigest: text('legal_name_digest').notNull(),
+    bankNameSealed: text('bank_name_sealed'),
+    status: text('status').notNull().default('open'),
+    decidedBy: uuid('decided_by'),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'collect_bank_name_reviews_source',
+      sql`source IN ('add', 'backfill')`,
+    ),
+    check(
+      'collect_bank_name_reviews_outcome',
+      sql`outcome IN ('partial', 'none', 'unavailable')`,
+    ),
+    check(
+      'collect_bank_name_reviews_digest',
+      sql`legal_name_digest ~ '^[0-9a-f]{64}$'`,
+    ),
+    check(
+      'collect_bank_name_reviews_status',
+      sql`status IN ('open', 'approved', 'refused', 'superseded')`,
+    ),
+    check(
+      'collect_bank_name_reviews_sealed_open_only',
+      sql`status = 'open' OR bank_name_sealed IS NULL`,
+    ),
+    check(
+      'collect_bank_name_reviews_decided',
+      sql`(status = 'open') = (decided_at IS NULL)`,
+    ),
+    uniqueIndex('collect_bank_name_reviews_one_open')
+      .on(table.profileId)
+      .where(sql`status = 'open'`),
   ],
 );
 
@@ -1735,7 +1803,7 @@ export const withdrawalHolds = pgTable(
   (table) => [
     check(
       'withdrawal_holds_reason',
-      sql`reason IN ('reversal', 'in_debt', 'unexpected_payout', 'account_takeover', 'same_bank')`,
+      sql`reason IN ('reversal', 'in_debt', 'unexpected_payout', 'account_takeover', 'same_bank', 'bank_name')`,
     ),
     check(
       'withdrawal_holds_release',

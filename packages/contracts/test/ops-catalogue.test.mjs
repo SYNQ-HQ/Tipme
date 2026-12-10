@@ -96,8 +96,8 @@ test('usernames.manage is a sensitive people permission', () => {
   });
 });
 
-test('the serious actions are the agreed forty', () => {
-  assert.equal(new Set(SERIOUS_ACTIONS).size, 40);
+test('the serious actions are the agreed forty-one', () => {
+  assert.equal(new Set(SERIOUS_ACTIONS).size, 41);
   // Fee waivers (spec 2026-11-23 §6) added `fee_waiver.set`; profit guards added `card_costs.change`.
   // TipMe Giving (Task 13): Giving Pro's price is changed as Business Pro's is.
   assert.equal(
@@ -221,8 +221,9 @@ test('changelog.edit is not sensitive; changelog.publish is, and names its serio
   });
   // 24 before; switches.manage (#216) and announcements.send (#213); collect.view and
   // collect.manage (You collect, Task 15); giving.manage (TipMe Giving, Task 5); accounts.reset
-  // (account reset, Task 2); referrals.view and referrals.manage (referral links, Task 1).
-  assert.equal(OPS_PERMISSIONS.length, 32);
+  // (account reset, Task 2); referrals.view and referrals.manage (referral links, Task 1);
+  // bank_names.review (You collect bank-name check, Task 2).
+  assert.equal(OPS_PERMISSIONS.length, 33);
   assert.deepEqual(OPS_CATALOGUE['referrals.view'], {
     description:
       'See referral links, BRMs and their numbers, and the flag queue',
@@ -293,4 +294,21 @@ test('referral.exclude and referral.reassign are serious actions on referrals.ma
     'Change who a referral is credited to',
   );
   assert.equal(OPS_CATALOGUE['referrals.manage'].sensitive, true);
+});
+
+// You collect bank-name check (spec 2026-12-09): approving a bank name that did not match the legal
+// name is a money-adjacent decision, so it needs a second person holding the sensitive permission.
+test('collect_bank_name.approve is a serious action on bank_names.review', () => {
+  assert.ok(SERIOUS_ACTIONS.includes('collect_bank_name.approve'));
+  assert.equal(
+    SERIOUS_ACTION_PERMISSIONS['collect_bank_name.approve'],
+    'bank_names.review',
+  );
+  assert.ok(SERIOUS_ACTION_WORDS['collect_bank_name.approve'].length > 5);
+  assert.deepEqual(OPS_CATALOGUE['bank_names.review'], {
+    description:
+      'See the bank names that need a staff decision on You collect, and approve or refuse them',
+    group: 'money',
+    sensitive: true,
+  });
 });

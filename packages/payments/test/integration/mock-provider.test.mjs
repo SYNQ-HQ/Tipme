@@ -261,6 +261,80 @@ test('the pretend partner answers each collect scenario once, then pays', async 
   );
 });
 
+test('the pretend partner resolves a scripted name', async () => {
+  const mock = provider();
+  await mock.markResolvedName('0123456789', 'ADA OKAFOR');
+  assert.deepEqual(
+    await mock.resolveBankAccount({
+      accountNumber: '0123456789',
+      bankCode: '058',
+    }),
+    { accountName: 'ADA OKAFOR' },
+  );
+  assert.deepEqual(
+    await mock.resolveBankAccount({
+      accountNumber: '0123455555',
+      bankCode: '058',
+    }),
+    { accountName: 'PRETEND ACCOUNT HOLDER' },
+  );
+  assert.equal(
+    await mock.resolveBankAccount({
+      accountNumber: '0123450000',
+      bankCode: '058',
+    }),
+    null,
+  );
+  await mock.markResolvedName('0123456789', null);
+  assert.deepEqual(
+    await mock.resolveBankAccount({
+      accountNumber: '0123456789',
+      bankCode: '058',
+    }),
+    { accountName: 'PRETEND ACCOUNT HOLDER' },
+  );
+});
+
+test("the pretend partner's destination details carry the resolved name and the number", async () => {
+  const mock = provider();
+  const account = `mock_acct_${randomUUID().slice(0, 8)}`;
+  await mock.markResolvedName('0123456789', 'ADA OKAFOR');
+  const added = await mock.addPayoutDestination(account, {
+    accountNumber: '0123456789',
+    accountName: 'ADA OKAFOR',
+    bankCode: '058',
+  });
+  assert.deepEqual(
+    await mock.payoutDestinationDetails(account, added.destinationRef),
+    {
+      status: 'usable',
+      accountName: 'ADA OKAFOR',
+      accountNumber: '0123456789',
+    },
+  );
+  await mock.markResolvedName('0123456789', null);
+});
+
+test('the pretend partner name keys expire', async () => {
+  const prefix = `t-${randomUUID().slice(0, 8)}`;
+  const mock = createMockProvider({ redis, secret, prefix });
+  const account = `mock_acct_${randomUUID().slice(0, 8)}`;
+  await mock.markResolvedName('0123456789', 'ADA OKAFOR');
+  const added = await mock.addPayoutDestination(account, {
+    accountNumber: '0123456789',
+    accountName: 'ADA OKAFOR',
+    bankCode: '058',
+  });
+  assert.ok(
+    (await redis.pttl(`mockprovider:${prefix}:resolved-name:0123456789`)) > 0,
+  );
+  assert.ok(
+    (await redis.pttl(
+      `mockprovider:${prefix}:destination-details:${added.destinationRef}`,
+    )) > 0,
+  );
+});
+
 test('the pretend partner reviews or rejects a destination once, as told', async () => {
   const mock = provider();
   const bank = {

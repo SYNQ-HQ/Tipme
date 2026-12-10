@@ -245,6 +245,7 @@ test('staff see held money, a transfer in review, a dispute with its deadline, a
     'Reserve',
     'Unclaimed',
     'Settings',
+    'Bank names',
   ]);
   await expectAccessible(page);
   await shot(page, 'collect-overview');

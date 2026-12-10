@@ -136,6 +136,7 @@ export * from './operations/collect-transfers.js';
 export * from './operations/collect-guards.js';
 export * from './operations/collect-trust.js';
 export * from './operations/collect-verification.js';
+export * from './operations/bank-name-reviews.js';
 export * from './operations/collect-ops.js';
 export * from './operations/disputes.js';
 export * from './operations/feature-switches.js';

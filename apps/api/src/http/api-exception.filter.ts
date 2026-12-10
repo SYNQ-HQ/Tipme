@@ -147,6 +147,8 @@ const messages: Record<ApiErrorCode, string> = {
     'Another staff change is in progress and nothing was changed. Please try again in a moment.',
   ISSUE_SAME_BANK_CLEAR:
     'Clear this from You collect → Transfers. It needs a second person.',
+  ISSUE_BANK_NAME_DECIDE:
+    'Approve or refuse this from You collect → Bank names.',
   ISSUE_OWN_ALERT:
     'Someone else has to close this one, because it records your own action. With nobody else, it closes by itself after 30 days.',
   PAYOUT_CHANGED:
@@ -803,6 +805,12 @@ function classify(exception: unknown): {
       exception.detail === 'use_same_bank_clear'
     )
       return { status: 409, code: 'ISSUE_SAME_BANK_CLEAR' };
+    // Spec 2026-12-09 §3.4: likewise a bank-name review, decided only from You collect → Bank names.
+    if (
+      exception.code === 'INVALID_INPUT' &&
+      exception.detail === 'use_bank_name_decide'
+    )
+      return { status: 409, code: 'ISSUE_BANK_NAME_DECIDE' };
     const mapped = operationErrors[exception.code];
     if (mapped) return mapped;
     return { status: 500, code: 'INTERNAL_ERROR' };

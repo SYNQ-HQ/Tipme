@@ -95,6 +95,8 @@ export const apiErrorCodes = [
   'ISSUE_OWN_ALERT',
   // Spec 2026-12-05 §4.5: a shared bank account is cleared only by the two-person action.
   'ISSUE_SAME_BANK_CLEAR',
+  // Spec 2026-12-09 §3.4: a bank-name review closes only by staff approving or refusing it.
+  'ISSUE_BANK_NAME_DECIDE',
   'APPROVAL_OWN_REQUEST',
   'APPROVAL_NOT_YOURS',
   'APPROVAL_SUBJECT',

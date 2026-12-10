@@ -16879,6 +16879,184 @@
         "x-tipme-permission": "payments.repair"
       }
     },
+    "/v1/ops/collect/bank-names": {
+      "get": {
+        "operationId": "OpsCollect.bankNames",
+        "tags": [
+          "OpsCollect"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-rate-limit": "ops_read",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "bank_names.review"
+      }
+    },
+    "/v1/ops/collect/bank-names/{reviewId}/approve": {
+      "post": {
+        "operationId": "OpsCollect.approveBankName",
+        "tags": [
+          "OpsCollect"
+        ],
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "bank_names.review"
+      }
+    },
+    "/v1/ops/collect/bank-names/{reviewId}/refuse": {
+      "post": {
+        "operationId": "OpsCollect.refuseBankName",
+        "tags": [
+          "OpsCollect"
+        ],
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "bank_names.review"
+      }
+    },
     "/v1/ops/collect/disputes": {
       "get": {
         "operationId": "OpsCollect.disputes",
@@ -19967,7 +20145,8 @@
                 "fee_waiver_ending",
                 "fee_waivers_paused",
                 "same_bank_notice",
-                "sign_in_code_spike"
+                "sign_in_code_spike",
+                "collect_bank_name"
               ]
             }
           },
@@ -24594,7 +24773,7 @@
                   },
                   "permissions": {
                     "default": [],
-                    "maxItems": 32,
+                    "maxItems": 33,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -24630,7 +24809,8 @@
                         "giving.manage",
                         "accounts.reset",
                         "referrals.view",
-                        "referrals.manage"
+                        "referrals.manage",
+                        "bank_names.review"
                       ]
                     }
                   }
@@ -24714,7 +24894,7 @@
                     "maxLength": 300
                   },
                   "permissions": {
-                    "maxItems": 32,
+                    "maxItems": 33,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -24750,7 +24930,8 @@
                         "giving.manage",
                         "accounts.reset",
                         "referrals.view",
-                        "referrals.manage"
+                        "referrals.manage",
+                        "bank_names.review"
                       ]
                     }
                   }
@@ -24889,7 +25070,7 @@
                 "type": "object",
                 "properties": {
                   "permissions": {
-                    "maxItems": 32,
+                    "maxItems": 33,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -24925,7 +25106,8 @@
                         "giving.manage",
                         "accounts.reset",
                         "referrals.view",
-                        "referrals.manage"
+                        "referrals.manage",
+                        "bank_names.review"
                       ]
                     }
                   }
@@ -25044,7 +25226,7 @@
                     "maxLength": 500
                   },
                   "additions": {
-                    "maxItems": 32,
+                    "maxItems": 33,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -25080,12 +25262,13 @@
                         "giving.manage",
                         "accounts.reset",
                         "referrals.view",
-                        "referrals.manage"
+                        "referrals.manage",
+                        "bank_names.review"
                       ]
                     }
                   },
                   "removals": {
-                    "maxItems": 32,
+                    "maxItems": 33,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -25121,7 +25304,8 @@
                         "giving.manage",
                         "accounts.reset",
                         "referrals.view",
-                        "referrals.manage"
+                        "referrals.manage",
+                        "bank_names.review"
                       ]
                     }
                   }
@@ -28496,6 +28680,7 @@
                   "STAFF_ADMIN_BUSY",
                   "ISSUE_OWN_ALERT",
                   "ISSUE_SAME_BANK_CLEAR",
+                  "ISSUE_BANK_NAME_DECIDE",
                   "APPROVAL_OWN_REQUEST",
                   "APPROVAL_NOT_YOURS",
                   "APPROVAL_SUBJECT",

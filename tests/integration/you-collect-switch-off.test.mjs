@@ -283,8 +283,8 @@ test('switching off keeps existing collect recipients tipping and transferring',
     [randomUUID(), early.id],
   );
   await q(
-    `INSERT INTO payout_destinations (id, profile_id, provider, destination_reference, bank_code, bank_name, account_last4, status)
-     VALUES ($1, $2, 'bachs', 'dest_earlybird', '058', 'Pretend Guaranty Bank', '1234', 'usable')`,
+    `INSERT INTO payout_destinations (id, profile_id, provider, destination_reference, bank_code, bank_name, account_last4, status, name_check)
+     VALUES ($1, $2, 'bachs', 'dest_earlybird', '058', 'Pretend Guaranty Bank', '1234', 'usable', 'matched')`,
     [randomUUID(), early.id],
   );
   const partner = transfersPartner();
@@ -407,8 +407,8 @@ async function sharedCollectPage() {
     [randomUUID(), TOBI.id],
   );
   await q(
-    `INSERT INTO payout_destinations (id, profile_id, provider, destination_reference, bank_code, bank_name, account_last4, status)
-     VALUES ($1, $2, 'bachs', 'dest_tobi', '058', 'Pretend Guaranty Bank', '1234', 'usable')`,
+    `INSERT INTO payout_destinations (id, profile_id, provider, destination_reference, bank_code, bank_name, account_last4, status, name_check)
+     VALUES ($1, $2, 'bachs', 'dest_tobi', '058', 'Pretend Guaranty Bank', '1234', 'usable', 'matched')`,
     [randomUUID(), TOBI.id],
   );
   const { businessId, locations } = await seedBusiness(database);

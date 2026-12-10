@@ -14,6 +14,7 @@ import { Button, InputField, Slip, Surface } from '@tipme/ui';
 import { BankPicker } from '@/components/account/bank-picker';
 import { CodeField } from '@/components/account/code-field';
 import { messageFor } from '@/components/account/get-paid-card';
+import { addFailureWords } from '@/lib/collect-bank-add-words';
 import { apiFetch } from '@/lib/session-client';
 
 type Step =
@@ -289,6 +290,16 @@ export function CollectBankForm({
       onAdded(result.data.state);
       return;
     }
+    // Refused before the code was spent (the bank gave no name for the number): said at the number,
+    // as the lookup says it, and the code stays.
+    if (result.code === 'BANK_NAME_UNKNOWN') {
+      setStep({ kind: 'details' });
+      setFieldErrors({
+        number: result.message ?? COLLECT_COPY.accountNotFound,
+      });
+      setRefused((n) => n + 1);
+      return;
+    }
     setCode('');
     setResent(false);
     // A wrong code spends nothing: try it again here.
@@ -307,14 +318,10 @@ export function CollectBankForm({
     }
     // No answer: whether it was added is unknown, so the page reads where it stands.
     if (result.status === 0 || result.status >= 500) onAdded(null);
-    // The code is spent once it is right, so another try needs a new one. Not while the answer is
-    // still awaited: the details may already be added, so nothing invites another try.
-    setError(
-      SERVER_WORDS.has(result.code) ||
-        result.code === 'PROVIDER_OUTCOME_UNKNOWN'
-        ? words(result)
-        : `${words(result)} You’ll need a new code to try again.`,
-    );
+    // The code is spent once it is right, so another try needs a new one, except where it wasn't
+    // reached or can't be told (addFailureWords). Not while the answer is still awaited: the
+    // details may already be added, so nothing invites another try.
+    setError(addFailureWords(result.code, words(result)));
   });
 
   // Still waiting is no refusal: it may have been added, so the slip doesn't say "Not added".

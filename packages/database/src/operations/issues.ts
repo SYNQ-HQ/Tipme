@@ -139,6 +139,7 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
   fee_waivers_paused: 'money',
   same_bank_notice: 'account',
   sign_in_code_spike: 'account',
+  collect_bank_name: 'account',
 };
 
 /** Plain words for the inbox. Ids and the public handle only: never names, messages or numbers. */
@@ -280,6 +281,8 @@ function summaryOf(
       return "Fee waivers paused: TipMe's balance is low.";
     case 'sign_in_code_spike':
       return 'More sign-in codes than usual went this hour to email addresses with no TipMe account. Someone may be using sign-in to flood inboxes, which harms our sender reputation. Nothing was blocked: check the mail provider and the API logs.';
+    case 'collect_bank_name':
+      return `${page}'s bank account name didn't clearly match their legal name. Their withdrawals wait until staff approve or refuse it from You collect → Bank names.`;
     case 'support_request':
       return `A support request from ${page}. Reveal it to read their words and how to reach them.`;
   }
@@ -1116,6 +1119,10 @@ export function resolveIssue(
       // severity releases nothing, and a direct page's `same_bank` hold would be left with no way out.
       if (current.status === 'open' && current.kind === 'collect_same_bank')
         throw new OperationError('INVALID_INPUT', 'use_same_bank_clear');
+      // Spec 2026-12-09 §3.4: a bank-name review is decided only by staff approving it (a second
+      // person) or refusing it. Closed here, its `bank_name` hold would stay with no way out.
+      if (current.status === 'open' && current.kind === 'collect_bank_name')
+        throw new OperationError('INVALID_INPUT', 'use_bank_name_decide');
       // Releasing a freeze sends the next withdrawal to the current bank, which may be the thief's.
       const takeover = current.kind === 'account_takeover_reported';
       if (

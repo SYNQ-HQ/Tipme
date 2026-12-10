@@ -668,6 +668,9 @@ const PREVIOUS_SAMPLES = {
   collect_verified: { firstName: 'Ada' },
   // You collect (Task 15 fix round 1, I3): new in this release, so its first sample.
   collect_name_recheck: { firstName: 'Ada' },
+  // Bank-name check (plan Task 7): new in this release, so their first samples.
+  collect_bank_review: { firstName: 'Ada' },
+  collect_bank_refused: { firstName: 'Ada' },
   // You collect (plan Task 12): new in this release, so its first sample.
   collect_reminder: {
     firstName: 'Ada',
@@ -1468,4 +1471,39 @@ test('the dispute hold email says the spec’s words with the amount, and nothin
     /bachs|wallet|insured|protected/i,
   );
   assert.throws(() => renderMail('dispute_hold', { heldMinor: '0' }, ctx));
+});
+
+test('the bank-name emails say the notices’ words and name no provider, bank, number or name (bank-name check, Task 7)', () => {
+  const review = renderMail('collect_bank_review', { firstName: 'Ada' }, ctx);
+  assert.equal(review.subject, 'We’re checking your bank details');
+  assert.ok(
+    review.text.includes(
+      'We’re checking your bank details by hand. Withdrawals wait until we’re done. We’ll tell you when it’s done.',
+    ),
+    review.text,
+  );
+  const refused = renderMail('collect_bank_refused', { firstName: 'Ada' }, ctx);
+  assert.equal(refused.subject, 'Add a bank account in your name');
+  assert.ok(
+    refused.text.includes(
+      'We couldn’t match this bank account to your name, so we removed it. Add an account in your name to withdraw.',
+    ),
+    refused.text,
+  );
+  assert.match(
+    refused.text,
+    /https:\/\/usetipme\.xyz\/dashboard\?ml=collect_bank_refused/,
+  );
+  for (const out of [review, refused]) {
+    assert.ok(out.snapshot, 'kept as a snapshot: no secret in it');
+    assert.doesNotMatch(
+      `${out.subject} ${out.text} ${out.html}`,
+      /bachs|kyc|verified identity|licen[cs]e|regulat|wallet/i,
+    );
+    assert.equal(/[\u2013\u2014]/.test(out.subject), false);
+  }
+  for (const id of ['collect_bank_review', 'collect_bank_refused'])
+    assert.throws(() =>
+      renderMail(id, { firstName: 'Ada', bankAccountName: 'ADA OKAFOR' }, ctx),
+    );
 });
