@@ -535,6 +535,7 @@ for (const viewport of [PHONE, DESKTOP]) {
         }),
       ).toBeVisible();
       await expect(verification.getByText('proof.png · 1 KB')).toBeVisible();
+      await screen(page, 'giving-setup-previews');
       release();
       await expect(
         verification.getByRole('button', {
@@ -588,6 +589,11 @@ for (const viewport of [PHONE, DESKTOP]) {
       await expect(
         verification.getByTestId('giving-verification'),
       ).toBeFocused();
+      // Both previews are in (each has its Open full size link) before the review screenshot.
+      await expect(
+        verification.getByRole('link', { name: /^Open full size: / }),
+      ).toHaveCount(2);
+      await screen(page, 'giving-setup-sent');
       const ready = page.getByRole('region', {
         name: 'Get ready to take gifts',
       });
@@ -660,6 +666,9 @@ for (const viewport of [PHONE, DESKTOP]) {
         verification.getByText('That didn’t save. Try again in a moment.'),
       ).toBeVisible();
       await expect(first).toBeVisible();
+      await expect(
+        verification.getByRole('img', { name: `${kind}, preview` }),
+      ).toBeVisible();
     });
 
     test('more needed: TipMe’s note comes first and the form opens again', async ({

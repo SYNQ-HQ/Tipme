@@ -341,6 +341,12 @@ for (const viewport of [PHONE, DESKTOP]) {
         );
         await expect(verification).not.toContainText(CONTACT_PERSON);
 
+        // A blob frame the page's policy refused would show only in the console.
+        const refusals: string[] = [];
+        page.on('console', (message) => {
+          if (/Refused to frame|Content Security Policy/.test(message.text()))
+            refusals.push(message.text());
+        });
         await contact.getByRole('button', { name: 'Reveal details' }).click();
         await contact.getByLabel('Why do you need these details?').fill(REASON);
         await contact
@@ -395,6 +401,8 @@ for (const viewport of [PHONE, DESKTOP]) {
           await expect(link).toHaveAttribute('href', /^blob:/);
           expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
         }
+        expect(refusals).toEqual([]);
+        await screen(page, 'ops-giving-reveal-details');
         // From where Reveal was, Tab reaches the first Open full size.
         const first = links.first();
         for (let press = 0; press < 10; press += 1) {
