@@ -598,6 +598,9 @@ export const GIVING_COPY = {
       replaceFile: 'Replace file',
       wrongType: 'Choose a PDF, PNG or JPEG file.',
       tooBig: 'Each file can be 5 MB at most.',
+      caption: (name: string, size: string) => `${name} · ${size}`,
+      captionSaved: (kind: string, size: string, date: string) =>
+        `${kind} · ${size} · added ${date}`,
       uploaded: (kindWords: string, size: string, date: string) =>
         `${kindWords}: ${size}, added ${date}`,
       uploading: 'Adding…',
@@ -1087,6 +1090,34 @@ export const GIVING_COPY = {
     totalChanged:
       'The total for this gift changed. No money was taken. Check the new total, then give again.',
   },
+} as const;
+
+/** Document previews, on the owner's setup page and in ops (spec 2026-12-10 document previews). */
+export const DOCUMENT_PREVIEW_COPY = {
+  previewOf: (kind: string) => `${kind}, preview`,
+  openFullSize: 'Open full size',
+  openFullSizeOf: (kind: string) => `Open full size: ${kind}`,
+  pdfCard: 'PDF',
+  noViewer: 'This browser can’t show a PDF here. Open it full size to read it.',
+  loading: (kind: string) => `Loading ${kind}…`,
+  failed: 'Couldn’t show this document.',
+  tryAgain: 'Try again',
+} as const;
+
+/** Staff: Reveal details on a Giving verification in ops. */
+export const OPS_GIVING_DETAILS_COPY = {
+  reveal: 'Reveal details',
+  field: 'Why do you need these details?',
+  submit: 'Reveal',
+  hint: 'Shows the full contact, the contact person, the note on authority and the documents. Recorded in the audit log with your name, the time and your reason; each document opened is its own entry.',
+  shown: 'Shown because you gave a reason. Each is in the audit log.',
+  needsPermission: 'Hidden. Revealing it needs the private details permission.',
+  verificationHidden:
+    'The contact person, the note on authority and the documents show when you reveal details.',
+  contactPerson: 'Contact person',
+  authorityNote: 'Note on authority',
+  documents: 'Documents',
+  noDocuments: 'No documents sent.',
 } as const;
 
 /**

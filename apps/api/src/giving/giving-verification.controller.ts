@@ -17,6 +17,7 @@ import {
 import {
   GIVING_DOCUMENT_MAX_BYTES,
   GIVING_DOCUMENT_TYPES,
+  documentBytesMatch,
   givingDocumentUploadQuerySchema,
   givingVerificationInputSchema,
   type ApiDataResponse,
@@ -48,16 +49,6 @@ import { GivingEnabledGuard } from './giving-enabled.guard.js';
 
 const DOCUMENT_TYPES: ReadonlySet<string> = new Set(GIVING_DOCUMENT_TYPES);
 
-/** Whether the bytes start as the type says: a PDF, a PNG or a JPEG (as dispute evidence is checked). */
-function looksLike(type: GivingDocumentType, bytes: Buffer): boolean {
-  const starts = (signature: number[]) =>
-    signature.every((byte, i) => bytes[i] === byte);
-  if (type === 'application/pdf') return starts([0x25, 0x50, 0x44, 0x46, 0x2d]);
-  if (type === 'image/png')
-    return starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  return starts([0xff, 0xd8, 0xff]);
-}
-
 /** One document from the request body (no parser handles these types), refused past 5 MB. */
 async function readDocument(
   request: Request,
@@ -84,7 +75,10 @@ async function readDocument(
     chunks.push(chunk);
   }
   const bytes = Buffer.concat(chunks);
-  if (bytes.length === 0 || !looksLike(type as GivingDocumentType, bytes))
+  if (
+    bytes.length === 0 ||
+    !documentBytesMatch(type as GivingDocumentType, bytes)
+  )
     throw new CodedHttpException(400, 'VALIDATION_FAILED');
   return { bytes, type: type as GivingDocumentType };
 }
