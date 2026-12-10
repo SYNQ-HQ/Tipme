@@ -60,7 +60,7 @@ test('the first start wrote every switch, the old variable included, and logged 
   const rows = await q(
     `SELECT key, enabled, source FROM feature_switches ORDER BY key`,
   );
-  assert.equal(rows.length, 22);
+  assert.equal(rows.length, 23);
   assert.deepEqual(
     rows.find((r) => r.key === 'business'),
     {
@@ -103,8 +103,8 @@ test('an owner reads every switch with its state, default and history', async ()
   const response = await opsCall(session, 'GET', '/v1/ops/switches');
   assert.equal(response.status, 200);
   const { switches } = (await response.json()).data;
-  // 12 from #216, business_pro, business_signup, business_owners, campaign_pages (train 2), tip_refunds (#221), you_collect (19 Nov 2026; built 22 Nov 2026, off), and giving (26 Nov 2026; built in plan Task 20, off). business_payout_fee_absorbed (18 Nov 2026) was retired for fee waivers (spec 2026-11-23 §5). referrals and referral_device_match (spec 2026-12-08) make 21, and the bank-name check's `bank_name_backfill` (spec 2026-12-09) makes 22.
-  assert.equal(switches.length, 22);
+  // 12 from #216, business_pro, business_signup, business_owners, campaign_pages (train 2), tip_refunds (#221), you_collect (19 Nov 2026; built 22 Nov 2026, off), and giving (26 Nov 2026; built in plan Task 20, off). business_payout_fee_absorbed (18 Nov 2026) was retired for fee waivers (spec 2026-11-23 §5). referrals and referral_device_match (spec 2026-12-08) make 21, and the bank-name check's `bank_name_backfill` (spec 2026-12-09) makes 22, and `giving_collect` (phase 2 slice 1, not built) makes 23.
+  assert.equal(switches.length, 23);
   for (const key of ['referrals', 'referral_device_match']) {
     const entry = switches.find((s) => s.key === key);
     assert.equal(entry.on, false, key);
@@ -219,13 +219,13 @@ test('a switch with nothing built behind it is marked, and turning it on is refu
       .filter((s) => s.notBuilt)
       .map((s) => s.key)
       .sort(),
-    ['business_owners', 'team_tips'],
+    ['business_owners', 'giving_collect', 'team_tips'],
   );
   assert.ok(listed.every((s) => typeof s.notBuilt === 'boolean'));
   const before = await q(
     `SELECT count(*)::int AS n FROM approval_requests WHERE action = 'feature_switch.set'`,
   );
-  for (const key of ['team_tips', 'business_owners']) {
+  for (const key of ['team_tips', 'business_owners', 'giving_collect']) {
     const refused = await opsCall(session, 'POST', `/v1/ops/switches/${key}`, {
       on: true,
       reason: REASON,
