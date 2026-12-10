@@ -195,10 +195,9 @@ for (const viewport of [PHONE, DESKTOP]) {
         'Delete',
       ]);
       // Second row: it can go up.
-      await expect(menu.getByRole('menuitem', { name: 'Up' })).toHaveAttribute(
-        'aria-disabled',
-        'false',
-      );
+      await expect(
+        menu.getByRole('menuitem', { name: 'Up' }),
+      ).not.toHaveAttribute('aria-disabled', 'true');
       expect(await fits(page)).toBe(true);
       await page.keyboard.press('Escape');
       await expect(menu).toHaveCount(0);
