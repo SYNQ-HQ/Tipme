@@ -679,3 +679,24 @@ design system's focus ring is off on the code field's hidden input, so it no lon
   readers and the tests (`check()` on the radio) work as before. On a wide screen a small picture under the promises
   shows a personal page and a business page; picking one brings it forward. In one column there is no picture, so the
   form follows the words. The question, the choices' words, the error and Continue are unchanged.
+
+## 2026-12-10 — Home's hero, simplified to the live one
+
+The owner shared the live hero as the look to keep ("much simpler than what we have"), with the new flat buttons, and
+asked for the cards to bounce. A visual decision, not a regulatory approval. Built in `app/page.tsx`,
+`components/home/hero-cards.tsx` and `app/home.css`; the sections below the hero are unchanged.
+
+- **The copy is the live hero's.** The headline without the slanted "do."; the lede "Your personalized link and QR
+  code to receive global payments (USD, EUR, GBP, NGN, Stablecoins), so people can tip you in a few taps. They don't
+  need an account."; then the claim field, "Free to start." with the payment mode's notice, and the business line
+  "Signing up a business? Get one QR code for each place, and tips reach your staff. Start with your business →".
+  Gone: the "New" pill, the three ticks (so the "Ready in a minute" placeholder is gone too).
+- **The cards.** Three example pages fanned out and the QR, with no purple panel: Ada Okafor (sunburst cover) to the
+  left, Zainab in front (her sunlit-wall cover, Pro, ₦100k / ₦500k / ₦1M), Tobi (waveform cover) to the right, the QR
+  tucked under them at the right. Ada's and Tobi's cards show the standard Free amounts (₦2,000, ₦5,000, ₦10,000) and
+  are drawings, hidden from assistive technology. Only Zainab's card takes a press, as before: amounts choose, Tip
+  shows "Tip sent" for two seconds and makes no request. Gone: dragging, Reset, the tip-note card and its sample notes.
+- **The bounce.** Each card hops (14px, a 5px second hop, then a rest) on a 3.9 s loop, each on its own beat, moving
+  `transform` only and still under `prefers-reduced-motion: reduce`.
+- **Phones.** The drawing is 400px wide there (580px on a wide screen), so Zainab's card stays large with the side
+  cards' edges showing behind it; it scales to the column and Zainab's buttons keep 44px on screen.

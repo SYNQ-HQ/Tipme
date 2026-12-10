@@ -8,22 +8,16 @@ import {
 } from 'react';
 
 /**
- * The hero's four example cards on the purple panel (homepage redesign, 9 Dec 2026; the design is
- * docs/design/redesign/boards/HomepageV2.dc.html). They are a picture of what TipMe makes and can be
- * dragged about like objects on a desk. Nothing here is money: the amounts are pills, "Tip" shows a
- * pretend answer for two seconds, and no request is made.
+ * The hero's example cards (simplified 10 Dec 2026, after the owner's reference of the live hero):
+ * three example pages fanned out, Ada to the left, Zainab in front and Tobi to the right, with
+ * the QR code tucked under them. Each one bounces on its own beat. They are a picture of what
+ * TipMe makes. Only Zainab's card takes a press: her amounts choose, and "Tip" shows a pretend
+ * answer for two seconds. Nothing is money and no request is made.
  *
- * The photos and the QR are server-rendered and passed in as slots, so this island carries only
- * the behaviour. Dragging is applied straight to the element (no re-render per pointer move).
- * Each card is four nested boxes so the transforms never fight: the outer one takes the drag offset,
- * the next the entrance, the next the looping motion, and the card itself its tilt.
+ * The photos, covers and QR are server-rendered and passed in as slots, so this island carries
+ * only Zainab's buttons and the fit to the column. Each card is three nested boxes so the
+ * transforms never fight: the entrance, the bounce, then the card's own tilt.
  */
-
-type CardId = 'tobi' | 'zainab' | 'toast' | 'qr';
-const IDS: readonly CardId[] = ['tobi', 'zainab', 'toast', 'qr'];
-
-/** The stage is drawn 460px wide; a narrower column scales it down to fit. */
-const DESIGN_WIDTH = 460;
 
 /** Zainab sets her own amounts; the keys say them short so ₦1,000,000 fits (owner, 3 Nov 2026). */
 const AMOUNTS = [
@@ -32,88 +26,90 @@ const AMOUNTS = [
   { key: '₦1M', full: '₦1,000,000' },
 ] as const;
 
-// PLACEHOLDER (design sample copy, awaiting the owner's approval): the three sample tips the
-// notification cycles through.
-const NOTES = [
-  { amount: '₦5,000', text: '“Your stream got me through finals week.”' },
-  { amount: '₦10,000', text: '“Best set of the year. Pure vibes!”' },
-  { amount: '₦2,000', text: '“Thanks for the great service today.”' },
-] as const;
-
-const NOTE_EVERY_MS = 3600;
 const SENT_FOR_MS = 1800;
 
-// The equaliser behind Zainab's name: [x, y, height] of each bar in the 320 x 110 picture.
-const BARS = [
-  [20, 50, 40],
-  [34, 34, 56],
-  [48, 60, 30],
-  [62, 24, 66],
-  [76, 44, 46],
-  [90, 30, 60],
-  [104, 56, 34],
-  [118, 38, 52],
-  [132, 20, 70],
-  [146, 48, 42],
-  [160, 32, 58],
-  [174, 62, 28],
-  [188, 40, 50],
-  [202, 26, 64],
-  [216, 52, 38],
-  [230, 36, 54],
-  [244, 58, 32],
-  [258, 28, 62],
-  [272, 46, 44],
-  [286, 34, 56],
-] as const;
-
-type Offsets = Record<CardId, [number, number]>;
-const zero = (): Offsets => ({
-  tobi: [0, 0],
-  zainab: [0, 0],
-  toast: [0, 0],
-  qr: [0, 0],
-});
+/** A side card: the same page as Zainab's, drawn only. It holds nothing to press or read out. */
+function SideCard({
+  side,
+  name,
+  role,
+  cover,
+  photo,
+  amounts,
+}: {
+  side: 'ada' | 'tobi';
+  name: string;
+  role: string;
+  cover: ReactNode;
+  photo: ReactNode;
+  amounts: readonly string[];
+}) {
+  return (
+    <div className={`home-card home-card--side home-card--${side}`}>
+      <div className="home-card__cover">{cover}</div>
+      <div className="home-card__body">
+        <span className="home-avatar">{photo}</span>
+        <div>
+          <div className="home-card__name">{name}</div>
+          <div className="home-card__role">{role}</div>
+        </div>
+        <div className="home-amounts">
+          {amounts.map((amount, index) => (
+            <span
+              key={amount}
+              className="home-amount money"
+              data-chosen={index === 1 ? 'true' : undefined}
+            >
+              {amount}
+            </span>
+          ))}
+        </div>
+        <span className="home-tip-pill">
+          Tip <span className="money">{amounts[1]}</span>
+        </span>
+      </div>
+    </div>
+  );
+}
 
 export function HeroCards({
-  tobiPhoto,
+  adaPhoto,
+  adaCover,
   zainabPhoto,
+  zainabCover,
+  tobiPhoto,
+  tobiCover,
   qr,
+  amounts,
 }: {
-  tobiPhoto: ReactNode;
+  adaPhoto: ReactNode;
+  adaCover: ReactNode;
   zainabPhoto: ReactNode;
+  zainabCover: ReactNode;
+  tobiPhoto: ReactNode;
+  tobiCover: ReactNode;
   qr: ReactNode;
+  /** The standard amounts every Free page shows, written out, for the two side cards. */
+  amounts: readonly string[];
 }) {
   const stage = useRef<HTMLDivElement>(null);
-  const offsets = useRef<Offsets>(zero());
-  const scale = useRef(1);
-  const drag = useRef<{
-    id: CardId;
-    pointerId: number;
-    startX: number;
-    startY: number;
-    fromX: number;
-    fromY: number;
-  } | null>(null);
-  const front = useRef(IDS.length);
-
   const [amount, setAmount] = useState(1);
   const [sent, setSent] = useState(false);
   const sentTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
-  const [note, setNote] = useState(0);
-  const [visible, setVisible] = useState(true);
-  const [pointed, setPointed] = useState(false);
 
-  // Fit the drawing to its column, and tell the CSS (which also sizes the box around it).
+  // Fit the drawing to its column, and tell the CSS (which also sizes the box around it). The
+  // drawing's own width is in the CSS (--home-w), narrower on a phone so the cards stay big.
   useEffect(() => {
     const box = stage.current;
     if (!box) return;
     const fit = () => {
-      const next = Math.min(1, box.clientWidth / DESIGN_WIDTH);
-      scale.current = next;
-      box.style.setProperty('--home-s', String(next));
+      const drawn = Number(getComputedStyle(box).getPropertyValue('--home-w'));
+      box.style.setProperty(
+        '--home-s',
+        String(Math.min(1, box.clientWidth / (drawn || 580))),
+      );
     };
     fit();
     const observer = new ResizeObserver(fit);
@@ -121,113 +117,7 @@ export function HeroCards({
     return () => observer.disconnect();
   }, []);
 
-  // The notification changes text only while it can be seen, with motion welcome and no pointer on
-  // the cards: it is live-region text, and moving text should never run on unattended.
-  useEffect(() => {
-    const box = stage.current;
-    if (!box || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(([entry]) =>
-      setVisible(entry?.isIntersecting ?? true),
-    );
-    observer.observe(box);
-    return () => observer.disconnect();
-  }, []);
-  useEffect(() => {
-    const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
-    if (!motion.matches || !visible || pointed) return;
-    const timer = setInterval(
-      () => setNote((n) => (n + 1) % NOTES.length),
-      NOTE_EVERY_MS,
-    );
-    return () => clearInterval(timer);
-  }, [visible, pointed]);
-
   useEffect(() => () => clearTimeout(sentTimer.current), []);
-
-  // Dragging is one set of listeners on the stage (not one per card, and nothing read during
-  // render): a press on a card starts it, and pointer capture keeps the moves coming to the card.
-  useEffect(() => {
-    const box = stage.current;
-    if (!box) return;
-
-    const place = (card: HTMLElement, id: CardId, lifted: boolean) => {
-      const [x, y] = offsets.current[id];
-      card.style.transform = `translate(${x}px, ${y}px)${lifted ? ' scale(1.04)' : ''}`;
-    };
-    const cardOf = (target: EventTarget | null) => {
-      const card = (target as Element | null)?.closest<HTMLElement>(
-        '[data-card]',
-      );
-      return card && box.contains(card)
-        ? { card, id: card.dataset['card'] as CardId }
-        : null;
-    };
-
-    const down = (event: globalThis.PointerEvent) => {
-      if (event.pointerType === 'mouse' && event.button !== 0) return;
-      // The amount keys and Tip are real buttons: a press on one is a press, not a drag.
-      if ((event.target as Element).closest('button')) return;
-      const hit = cardOf(event.target);
-      if (!hit) return;
-      event.preventDefault();
-      hit.card.setPointerCapture(event.pointerId);
-      const [fromX, fromY] = offsets.current[hit.id];
-      drag.current = {
-        id: hit.id,
-        pointerId: event.pointerId,
-        startX: event.clientX,
-        startY: event.clientY,
-        fromX,
-        fromY,
-      };
-      front.current += 1;
-      hit.card.style.zIndex = String(front.current);
-      hit.card.dataset['dragging'] = 'true';
-      place(hit.card, hit.id, true);
-    };
-    const move = (event: globalThis.PointerEvent) => {
-      const d = drag.current;
-      if (!d || d.pointerId !== event.pointerId) return;
-      const hit = cardOf(event.target);
-      if (!hit || hit.id !== d.id) return;
-      // The drawing may be scaled down, and the offset is in its own pixels.
-      offsets.current[d.id] = [
-        d.fromX + (event.clientX - d.startX) / scale.current,
-        d.fromY + (event.clientY - d.startY) / scale.current,
-      ];
-      place(hit.card, d.id, true);
-    };
-    const up = (event: globalThis.PointerEvent) => {
-      const d = drag.current;
-      if (!d || d.pointerId !== event.pointerId) return;
-      drag.current = null;
-      const hit = cardOf(event.target);
-      if (!hit) return;
-      delete hit.card.dataset['dragging'];
-      place(hit.card, hit.id, false);
-    };
-
-    box.addEventListener('pointerdown', down);
-    box.addEventListener('pointermove', move);
-    box.addEventListener('pointerup', up);
-    // A cancelled touch (a call, a system gesture) ends the drag where it is.
-    box.addEventListener('pointercancel', up);
-    return () => {
-      box.removeEventListener('pointerdown', down);
-      box.removeEventListener('pointermove', move);
-      box.removeEventListener('pointerup', up);
-      box.removeEventListener('pointercancel', up);
-    };
-  }, []);
-
-  // Back to where they started: the cards spring home (the CSS transition on .home-drag).
-  const reset = () => {
-    offsets.current = zero();
-    for (const card of stage.current?.querySelectorAll<HTMLElement>(
-      '[data-card]',
-    ) ?? [])
-      card.style.transform = 'translate(0px, 0px)';
-  };
 
   const tip = () => {
     setSent(true);
@@ -235,98 +125,51 @@ export function HeroCards({
     sentTimer.current = setTimeout(() => setSent(false), SENT_FOR_MS);
   };
 
-  const current = NOTES[note] ?? NOTES[0];
   const chosen = AMOUNTS[amount] ?? AMOUNTS[1];
 
   return (
-    <div className="home-stagewrap">
-      <div
-        className="home-stage"
-        ref={stage}
-        role="group"
-        aria-label="Example TipMe cards: a page, a tip note and a QR code. They can be dragged."
-        onPointerEnter={() => setPointed(true)}
-        onPointerLeave={() => setPointed(false)}
-      >
-        <div className="home-stage__canvas">
-          <div
-            className="home-panel home-enter"
-            style={{ '--d': '.1s' } as CSSProperties}
-          >
-            <svg
-              width="100%"
-              height="100%"
-              viewBox="0 0 400 500"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M-20 380 C80 300 160 440 260 340 S380 260 440 300"
-                fill="none"
-                stroke="#9B66FF"
-                strokeWidth="40"
-                strokeLinecap="round"
+    <div className="home-stage" ref={stage}>
+      <div className="home-stage__canvas">
+        <div className="home-slot home-slot--ada" aria-hidden="true">
+          <div className="home-enter" style={{ '--d': '.3s' } as CSSProperties}>
+            <div className="home-hop" style={{ animationDelay: '-1.3s' }}>
+              <SideCard
+                side="ada"
+                name="Ada Okafor"
+                role="Content creator/Video editor"
+                cover={adaCover}
+                photo={adaPhoto}
+                amounts={amounts}
               />
-              <path
-                d="M-20 120 C60 60 140 160 240 90 S380 40 440 80"
-                fill="none"
-                stroke="#8A4DFC"
-                strokeWidth="28"
-                strokeLinecap="round"
-              />
-            </svg>
-          </div>
-
-          {/* Tobi: yellow cover, tilted back. */}
-          <div className="home-drag home-drag--tobi" data-card="tobi">
-            <div
-              className="home-enter"
-              style={{ '--d': '.3s' } as CSSProperties}
-            >
-              <div className="home-float" style={{ animationDelay: '-1.2s' }}>
-                <div className="home-card home-card--tobi">
-                  <div className="home-card__cover home-card__cover--yellow" />
-                  <div className="home-card__body home-card__body--small">
-                    <span className="home-avatar home-avatar--small">
-                      {tobiPhoto}
-                    </span>
-                    <span className="home-card__name home-card__name--small">
-                      Tobi
-                    </span>
-                    <span className="home-card__role">DJ and producer</span>
-                  </div>
-                </div>
-              </div>
             </div>
           </div>
+        </div>
 
-          {/* Zainab: the main card, with amounts that answer a press. */}
-          <div className="home-drag home-drag--zainab" data-card="zainab">
-            <div
-              className="home-enter"
-              style={{ '--d': '.2s' } as CSSProperties}
-            >
+        <div className="home-slot home-slot--tobi" aria-hidden="true">
+          <div className="home-enter" style={{ '--d': '.4s' } as CSSProperties}>
+            <div className="home-hop" style={{ animationDelay: '-2.6s' }}>
+              <SideCard
+                side="tobi"
+                name="Tobi"
+                role="DJ and producer"
+                cover={tobiCover}
+                photo={tobiPhoto}
+                amounts={amounts}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Zainab: in front, with amounts that answer a press. */}
+        <div className="home-slot home-slot--zainab">
+          <div className="home-enter" style={{ '--d': '.2s' } as CSSProperties}>
+            <div className="home-hop">
               <div
                 className="home-card home-card--zainab"
                 role="group"
                 aria-label="Zainab’s example tip page. Example only: no payment is made."
               >
-                <div className="home-card__cover home-card__cover--night">
-                  <svg
-                    className="home-eq"
-                    width="100%"
-                    height="110"
-                    viewBox="0 0 320 110"
-                    preserveAspectRatio="none"
-                    aria-hidden="true"
-                  >
-                    <g fill="#FF5C8A" opacity="0.9">
-                      {BARS.map(([x, y, h]) => (
-                        <rect key={x} x={x} y={y} width="6" height={h} />
-                      ))}
-                    </g>
-                  </svg>
-                </div>
+                <div className="home-card__cover">{zainabCover}</div>
                 <div className="home-card__body">
                   <span className="home-avatar">{zainabPhoto}</span>
                   <div>
@@ -347,9 +190,7 @@ export function HeroCards({
                         Pro
                       </span>
                     </div>
-                    <div className="home-card__role">
-                      Streamer · usetipme.xyz/@zainab
-                    </div>
+                    <div className="home-card__role">Streamer</div>
                   </div>
                   <div className="home-amounts">
                     {AMOUNTS.map((option, index) => (
@@ -405,78 +246,22 @@ export function HeroCards({
               </div>
             </div>
           </div>
+        </div>
 
-          {/* A tip note drifts in. Its text changes every few seconds while it is in view. */}
-          <div className="home-drag home-drag--toast" data-card="toast">
-            <div
-              className="home-enter"
-              style={{ '--d': '.9s' } as CSSProperties}
-            >
-              <div className="home-float" style={{ animationDelay: '-2.4s' }}>
-                <div className="home-card home-card--toast">
-                  <span className="home-beat" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 24 24">
-                      <path
-                        d="M12 21C5 16 2 12 2 8a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 4-3 8-10 13z"
-                        fill="#7A32F9"
-                      />
-                    </svg>
-                  </span>
-                  <div
-                    className="home-toast__text"
-                    aria-live="polite"
-                    aria-atomic="true"
-                  >
-                    <strong>
-                      New tip · <span className="money">{current.amount}</span>
-                    </strong>
-                    <div>{current.text}</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* The QR tile bounces now and then. */}
-          <div className="home-drag home-drag--qr" data-card="qr">
-            <div
-              className="home-enter"
-              style={{ '--d': '.6s' } as CSSProperties}
-            >
-              <div className="home-bounce">
-                <div
-                  className="home-card home-card--qr"
-                  role="img"
-                  aria-label="Example TipMe QR code"
-                >
-                  {qr}
-                </div>
+        {/* The QR, tucked under the cards to the right. */}
+        <div className="home-slot home-slot--qr">
+          <div className="home-enter" style={{ '--d': '.6s' } as CSSProperties}>
+            <div className="home-hop" style={{ animationDelay: '-0.7s' }}>
+              <div
+                className="home-card home-card--qr"
+                role="img"
+                aria-label="Example TipMe QR code"
+              >
+                {qr}
               </div>
             </div>
           </div>
         </div>
-      </div>
-
-      <div
-        className="home-hint home-enter"
-        style={{ '--d': '1.2s' } as CSSProperties}
-      >
-        <span className="home-hint__tag">
-          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          Drag the cards
-        </span>
-        <button type="button" className="home-reset" onClick={reset}>
-          Reset
-        </button>
       </div>
     </div>
   );
