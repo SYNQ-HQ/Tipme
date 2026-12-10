@@ -412,7 +412,9 @@ export function DashboardShell({
                   {newUpdates && newUpdatesDot}
                 </Link>
               )}
-              {profile && <NotificationBell />}
+              {/* Every login: notices belong to the account, so one with no page (a business
+                  owner or manager who refers, or a BRM) sees its referral notices too. */}
+              {signedIn && <NotificationBell />}
               {/* Business sign-up (Task D6): the account menu takes Sign out's place. */}
               {signedIn && account && flags?.businessSignup ? (
                 <HatSwitcher

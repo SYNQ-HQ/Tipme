@@ -121,6 +121,8 @@ test('preferences default to on, and only true/false for the four known ones are
     tipSound: true,
     // News and announcements (owner, 14 Nov 2026): off until the person turns it on.
     newsEmails: false,
+    // The daily referral summary email: on until the person turns it off.
+    referralSummaryEmails: true,
   });
   for (const body of [
     {
@@ -176,12 +178,14 @@ test('a PUT with both switches stores them', async () => {
     hideTipDetailsInPopups: true,
     tipSound: false,
     newsEmails: false,
+    referralSummaryEmails: true,
   });
   assert.deepEqual(await readPrefs(cookie), {
     ...FOUR,
     hideTipDetailsInPopups: true,
     tipSound: false,
     newsEmails: false,
+    referralSummaryEmails: true,
   });
 });
 
@@ -203,7 +207,81 @@ test('a PUT without the new keys (an older client) leaves them unchanged', async
     hideTipDetailsInPopups: true,
     tipSound: false,
     newsEmails: false,
+    referralSummaryEmails: true,
   });
+});
+
+test("referralSummaryEmails reads true by default; a PUT turns it off; an older client's PUT leaves it", async () => {
+  const { cookie } = await recipient('+2348031290015', 'prefs_summary');
+  assert.equal((await readPrefs(cookie)).referralSummaryEmails, true);
+  const off = await call('PUT', '/v1/me/notification-preferences', cookie, {
+    ...FOUR,
+    referralSummaryEmails: false,
+  });
+  assert.equal(off.status, 200);
+  assert.equal((await off.json()).data.referralSummaryEmails, false);
+  assert.equal((await readPrefs(cookie)).referralSummaryEmails, false);
+  // An older client does not send it: it stays off, and its other switches still save.
+  const older = await call('PUT', '/v1/me/notification-preferences', cookie, {
+    ...FOUR,
+    milestones: false,
+  });
+  assert.equal(older.status, 200);
+  const after = await readPrefs(cookie);
+  assert.equal(after.referralSummaryEmails, false);
+  assert.equal(after.milestones, false);
+  const on = await call('PUT', '/v1/me/notification-preferences', cookie, {
+    ...FOUR,
+    referralSummaryEmails: true,
+  });
+  assert.equal((await on.json()).data.referralSummaryEmails, true);
+  assert.equal(
+    (
+      await call('PUT', '/v1/me/notification-preferences', cookie, {
+        ...FOUR,
+        referralSummaryEmails: 'no',
+      })
+    ).status,
+    400,
+  );
+});
+
+test('a login with no page (a business owner, a BRM) reads the referral summary switch and turns it off', async () => {
+  const phone = '+2348031297716';
+  const { cookie } = await signIn(stack.api, phone);
+  const { rows } = await database.pool.query(
+    `SELECT id FROM users WHERE phone_e164 = $1`,
+    [phone],
+  );
+  const userId = rows[0].id;
+  assert.equal(
+    (
+      await database.pool.query('SELECT 1 FROM profiles WHERE user_id = $1', [
+        userId,
+      ])
+    ).rows.length,
+    0,
+  );
+  const read = await call('GET', '/v1/me/notification-preferences', cookie);
+  assert.equal(read.status, 200);
+  const before = (await read.json()).data;
+  assert.equal(before.referralSummaryEmails, true);
+  const off = await call('PUT', '/v1/me/notification-preferences', cookie, {
+    ...before,
+    referralSummaryEmails: false,
+  });
+  assert.equal(off.status, 200);
+  assert.equal((await off.json()).data.referralSummaryEmails, false);
+  assert.equal((await readPrefs(cookie)).referralSummaryEmails, false);
+  // Still no page: saving the switch never makes one.
+  assert.equal(
+    (
+      await database.pool.query('SELECT 1 FROM profiles WHERE user_id = $1', [
+        userId,
+      ])
+    ).rows.length,
+    0,
+  );
 });
 
 test('an unknown key is still refused 400', async () => {
@@ -245,6 +323,7 @@ test('turned off: no tip email, no milestone notice, no weekly-report notice or 
     hideTipDetailsInPopups: false,
     tipSound: true,
     newsEmails: false,
+    referralSummaryEmails: true,
   });
 
   await tip('prefs_quiet');

@@ -1090,6 +1090,52 @@ export const GIVING_COPY = {
 } as const;
 
 /**
+ * Referral notices (spec 2026-12-10 referral-notifications): the kinds, how a referred person is
+ * named, and the words. They follow the referral word rules in the plan's Global Constraints.
+ * An ordinary referrer is never shown a name ("Someone"); a BRM sees a handle or business name
+ * only; nobody sees amounts, emails or flags.
+ */
+export const REFERRAL_NOTIFICATION_KINDS = [
+  'referral_brm_made',
+  'referral_brm_ended',
+  'referral_signed_up',
+  'referral_page_live',
+  'referral_qualified',
+] as const;
+export type ReferralNotificationKind =
+  (typeof REFERRAL_NOTIFICATION_KINDS)[number];
+
+/** `@handle` for a person, the business name as it is, null when there is no name yet. */
+export function referralWho(
+  name: string | null,
+  kind: 'person' | 'business',
+): string | null {
+  if (name === null) return null;
+  return kind === 'person' ? `@${name}` : name;
+}
+
+export const REFERRAL_NOTICE_COPY = {
+  seeReferrals: 'See your referrals',
+  summaryPref: 'Email me a daily referral summary',
+  brmMadeTitle: 'You’re now a TipMe Business Relationship Manager',
+  brmMadeBody: (startsWords: string | null) =>
+    `${startsWords ? `From ${startsWords}, everyone` : 'Everyone'} you bring in with your link shows on your Referrals page.`,
+  brmEndedTitle: (ended: boolean, endsWords: string) =>
+    ended ? 'Your BRM role has ended' : `Your BRM role ends on ${endsWords}`,
+  brmEndedBody:
+    'Your link still works, and your Referrals page still shows your counts.',
+  signedUpTitle: 'Someone signed up with your link',
+  signedUpBody: 'They’re on your Referrals page.',
+  pageLiveTitle: (who: string | null) =>
+    `${who ?? 'Someone you referred'} is live on TipMe`,
+  pageLiveBody: 'Their page is live.',
+  qualifiedTitle: (who: string | null) =>
+    `${who ?? 'Someone you referred'} reached qualified`,
+  qualifiedBody: 'They reached the qualified stage.',
+  noName: 'Someone (no username yet)',
+} as const;
+
+/**
  * Fee waivers (spec 2026-11-23 §6, §7; W13, ruling R22): the in-app notices an account gets when TipMe
  * starts or stops paying one of its fees. An account waiver is told when it starts and when TipMe
  * stops paying that fee; a kind-wide waiver's start is told to nobody, and its end to each account

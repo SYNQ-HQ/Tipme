@@ -1051,6 +1051,13 @@
       "when": 1796901859109,
       "tag": "0149_giving_verification_notices",
       "breakpoints": true
+    },
+    {
+      "idx": 150,
+      "version": "7",
+      "when": 1796901923717,
+      "tag": "0150_referral_notifications",
+      "breakpoints": true
     }
   ]
 }

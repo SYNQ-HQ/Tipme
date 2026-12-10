@@ -32,7 +32,12 @@ async function setup(t) {
 
 test('page live is the page first_published_at, only once', async (t) => {
   const { w, referred, id, advance, database } = await setup(t);
-  assert.deepEqual(await advance(), { pageLive: 0, qualified: 0, flagged: 0 });
+  assert.deepEqual(await advance(), {
+    pageLive: 0,
+    qualified: 0,
+    flagged: 0,
+    noticed: 0,
+  });
   assert.equal((await w.attribution(id)).page_live_at, null);
 
   await w.query(
@@ -241,10 +246,20 @@ test('after qualifying, a dispute or refund leaves the stage and raises one flag
   const first = await w.tip({ profileId }, later(1), { gross: 100000 });
   await w.tip({ profileId }, later(2), { gross: 100000 });
   const qualifiedAt = later(2);
-  assert.deepEqual(await advance(), { pageLive: 0, qualified: 1, flagged: 0 });
+  assert.deepEqual(await advance(), {
+    pageLive: 0,
+    qualified: 1,
+    flagged: 0,
+    noticed: 0,
+  });
 
   await w.dispute(first, { createdAt: later(20) });
-  assert.deepEqual(await advance(), { pageLive: 0, qualified: 0, flagged: 1 });
+  assert.deepEqual(await advance(), {
+    pageLive: 0,
+    qualified: 0,
+    flagged: 1,
+    noticed: 0,
+  });
   const row = await w.attribution(id);
   assert.equal(row.qualified_at.toISOString(), qualifiedAt.toISOString());
   assert.deepEqual(
@@ -279,7 +294,12 @@ test('a refund that came before the stage does not raise the after-qualify flag'
   });
   await w.tip({ profileId }, later(2), { gross: 100000 });
   await w.tip({ profileId }, later(3), { gross: 100000 });
-  assert.deepEqual(await advance(), { pageLive: 0, qualified: 1, flagged: 0 });
+  assert.deepEqual(await advance(), {
+    pageLive: 0,
+    qualified: 1,
+    flagged: 0,
+    noticed: 0,
+  });
   assert.deepEqual(await w.flags(id), []);
 });
 
@@ -353,7 +373,12 @@ test('an excluded referral never advances: no stage, no flag', async (t) => {
     `UPDATE referral_attributions SET excluded_at = $2, excluded_reason = 'checked' WHERE id = $1`,
     [id, later(5)],
   );
-  assert.deepEqual(await advance(), { pageLive: 0, qualified: 0, flagged: 0 });
+  assert.deepEqual(await advance(), {
+    pageLive: 0,
+    qualified: 0,
+    flagged: 0,
+    noticed: 0,
+  });
   const row = await w.attribution(id);
   assert.equal(row.page_live_at, null);
   assert.equal(row.qualified_at, null);
@@ -683,6 +708,7 @@ test('a dispute before qualifying, or a refunded tip after it, raises no after-q
     pageLive: 0,
     qualified: 1,
     flagged: 0,
+    noticed: 0,
   });
   assert.deepEqual(await early.w.flags(early.id), []);
 
@@ -714,7 +740,12 @@ test('an excluded referral gets no after-qualify flag', async (t) => {
     [id, later(3)],
   );
   await w.dispute(first, { createdAt: later(20) });
-  assert.deepEqual(await advance(), { pageLive: 0, qualified: 0, flagged: 0 });
+  assert.deepEqual(await advance(), {
+    pageLive: 0,
+    qualified: 0,
+    flagged: 0,
+    noticed: 0,
+  });
   assert.deepEqual(await w.flags(id), []);
 });
 
@@ -758,12 +789,22 @@ test('co-owners who join a business verified before them: page live and its tips
     later(-200).toISOString(),
   );
   assert.deepEqual(await w.flags(founderReferral), []);
-  assert.deepEqual(first, { pageLive: 4, qualified: 0, flagged: 3 });
+  assert.deepEqual(first, {
+    pageLive: 4,
+    qualified: 0,
+    flagged: 3,
+    noticed: 0,
+  });
 
   // Tips after they joined count; the flag is raised once.
   await w.tip({ teamLocationId: locationId }, later(6), { gross: 100000 });
   await w.tip({ teamLocationId: locationId }, later(7), { gross: 100000 });
-  assert.deepEqual(await advance(), { pageLive: 0, qualified: 3, flagged: 0 });
+  assert.deepEqual(await advance(), {
+    pageLive: 0,
+    qualified: 3,
+    flagged: 0,
+    noticed: 0,
+  });
   for (const id of joiners)
     assert.equal(
       (await w.attribution(id)).qualified_at.toISOString(),

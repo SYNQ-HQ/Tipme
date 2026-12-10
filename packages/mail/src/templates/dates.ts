@@ -63,3 +63,25 @@ export function weekDays(isoWeek: string): string {
   const day = (d: Date) => `${d.getUTCDate()} ${LONG[d.getUTCMonth()]}`;
   return `${day(monday)} to ${day(sunday)}`;
 }
+
+const WEEKDAYS = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
+
+/** "15 Dec": a Lagos calendar day ("2026-12-15") as the emails print it, no year. */
+export function dayShort(day: string): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  return `${date.getUTCDate()} ${SHORT[date.getUTCMonth()]}`;
+}
+
+/** "Thursday 10 December": a Lagos calendar day with its weekday and the month in full. */
+export function dayLong(day: string): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  return `${WEEKDAYS[date.getUTCDay()]} ${date.getUTCDate()} ${LONG[date.getUTCMonth()]}`;
+}

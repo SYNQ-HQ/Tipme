@@ -5,10 +5,13 @@ import {
   REFERRAL_CODE_ALPHABET,
   REFERRAL_CODE_LENGTH,
   REFERRAL_FLAG_KINDS,
+  REFERRAL_NOTICE_COPY,
+  REFERRAL_NOTIFICATION_KINDS,
   REFERRAL_STAGES,
   REFERRAL_WINDOW_DAYS,
   deviceSignalsSchema,
   normaliseReferralCode,
+  referralWho,
   opsMakeBrmSchema,
   referralCheckSchema,
   referralPendingSchema,
@@ -156,4 +159,53 @@ test('opsMakeBrmSchema: exactly one of email or accountId', () => {
   assert.ok(
     !opsMakeBrmSchema.safeParse({ ...rest, accountId, extra: 1 }).success,
   );
+});
+
+test('five referral notice kinds, in order', () => {
+  assert.deepEqual(
+    [...REFERRAL_NOTIFICATION_KINDS],
+    [
+      'referral_brm_made',
+      'referral_brm_ended',
+      'referral_signed_up',
+      'referral_page_live',
+      'referral_qualified',
+    ],
+  );
+});
+
+test('referralWho puts @ before a handle only', () => {
+  assert.equal(referralWho('ada_okafor', 'person'), '@ada_okafor');
+  assert.equal(referralWho('Grace Bakes', 'business'), 'Grace Bakes');
+  assert.equal(referralWho(null, 'person'), null);
+});
+
+test('referral notice words name no reward, money, provider or flag', () => {
+  const strings = [];
+  for (const value of Object.values(REFERRAL_NOTICE_COPY)) {
+    if (typeof value === 'string') {
+      strings.push(value);
+      continue;
+    }
+    for (const args of [
+      [null],
+      ['@ada'],
+      ['12 Dec'],
+      [true, '12 Dec'],
+      [false, '12 Dec'],
+    ]) {
+      strings.push(value(...args));
+    }
+  }
+  assert.ok(strings.length > 10);
+  for (const text of strings) {
+    assert.ok(
+      !/reward|commission|payout|bonus|earn|paid|money|₦|naira|bachs|paystack|flutterwave|flag|exclud/i.test(
+        text,
+      ),
+      text,
+    );
+    assert.ok(!/[–—]/.test(text), text);
+    assert.ok(!text.includes("'"), text);
+  }
 });

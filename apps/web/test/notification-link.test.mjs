@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import {
   COLLECT_BANK_NAME_NOTICES,
   GIVING_COPY,
+  REFERRAL_NOTICE_COPY,
+  REFERRAL_NOTIFICATION_KINDS,
   WITHDRAW_SPLIT_COPY,
 } from '@tipme/contracts/copy';
 import { notificationLink } from '../src/lib/notification-link.ts';
@@ -32,6 +34,15 @@ test('a business invitation still leads to the Work page', () => {
     href: '/dashboard/work',
     label: 'See the invitation',
   });
+});
+
+test('every referral notice leads to Referrals', () => {
+  assert.equal(REFERRAL_NOTIFICATION_KINDS.length > 0, true);
+  for (const kind of REFERRAL_NOTIFICATION_KINDS)
+    assert.deepEqual(notificationLink(kind), {
+      href: '/dashboard/referrals',
+      label: REFERRAL_NOTICE_COPY.seeReferrals,
+    });
 });
 
 test('the bell takes its links from notificationLink, not its own kinds', () => {
