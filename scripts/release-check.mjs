@@ -26,9 +26,15 @@ const { values } = parseArgs({
     'expect-live': { type: 'string' },
     // Largest Contentful Paint budget: `enforce` (default) fails the check over 2000 ms;
     // `report` measures, prints and writes it to the job summary, but never fails on it.
-    // Production deploys pass `report`: CDP throttling stacks on the real internet path there,
-    // and the same warm page measured 1140 to 3484 ms. Accessibility checks fail in both modes.
+    // Production deploys first passed `report` because CDP throttling stacks on the real internet
+    // path there (the same warm page measured 1140 to 3484 ms). Since 10 Dec 2026 both deploys pass
+    // it while the UI is redone (owner: suggest budgets, don't enforce them for now).
     speed: { type: 'string', default: 'enforce' },
+    // Accessibility (axe, WCAG A/AA) on the public pages: `enforce` (default) fails on any
+    // violation; `report` lists them as warnings and in the job summary, but never fails on them.
+    // Both deploys pass `report` while the UI is redone (owner, 10 Dec 2026). A page that does not
+    // load, or never paints, still fails in both modes.
+    a11y: { type: 'string', default: 'enforce' },
     // Local copies only: accept a self-signed certificate.
     insecure: { type: 'boolean', default: false },
   },
@@ -54,6 +60,8 @@ const web = https(values.web, 'web');
 const api = https(values.api, 'api');
 if (!['enforce', 'report'].includes(values.speed))
   stop('--speed must be enforce or report.');
+if (!['enforce', 'report'].includes(values.a11y))
+  stop('--a11y must be enforce or report.');
 if (values.insecure) process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 
 // What the copy says it is decides what may run: a full check never touches a live copy.
@@ -161,6 +169,7 @@ const result = spawnSync(
       RELEASE_EXPECT_VERSION: values['expect-version'] ?? '',
       RELEASE_EXPECT_LIVE: expectLive ?? 'false',
       RELEASE_SPEED: values.speed,
+      RELEASE_A11Y: values.a11y,
       RELEASE_INSECURE: values.insecure ? '1' : '0',
       RELEASE_PAYMENT_PROVIDER: paymentProvider,
       RELEASE_BACHS_HANDLE: bachsHandle,

@@ -6,6 +6,7 @@ import {
   errorColour,
   expectAccessible,
   fitsViewport,
+  look,
   signUpRecipient,
 } from './helpers';
 import { sql } from './ops-helpers';
@@ -226,13 +227,15 @@ test('a bad file shows the same plain errors as photos', async ({
     }),
   ).toBeVisible();
   // An upload has no field edge, so its line keeps the red (PR A review I2).
-  expect(
-    await errorColour(
-      page.getByRole('alert').filter({
-        hasText: 'Please choose a JPEG, PNG or WebP photo.',
-      }),
-    ),
-  ).toBe(DANGER_TEXT);
+  await look(async () =>
+    expect(
+      await errorColour(
+        page.getByRole('alert').filter({
+          hasText: 'Please choose a JPEG, PNG or WebP photo.',
+        }),
+      ),
+    ).toBe(DANGER_TEXT),
+  );
 
   await chooseImage(page, cover, 'Upload a cover', {
     name: 'huge.jpg',
@@ -367,7 +370,7 @@ test('a photo that fails to save keeps its error line red', async ({
   const line = page.locator('#photo .tm-field-error');
   await expect(line).toBeVisible();
   // No field edge beside it, so it keeps the red until the settings batch (PR A review I2).
-  expect(await errorColour(line)).toBe(DANGER_TEXT);
+  await look(async () => expect(await errorColour(line)).toBe(DANGER_TEXT));
 });
 
 test('removing the page photo keeps focus in the Photo card', async ({

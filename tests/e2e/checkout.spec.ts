@@ -1,20 +1,23 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { look, withAxe } from './helpers';
 import { pauseClock } from './live-clock';
 import { enrolOwner } from './ops-helpers';
 import { CONNECTION_COPY } from '../../apps/web/src/lib/connection-copy';
 
 const wcag = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 async function expectAccessible(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(wcag)
-    .analyze();
-  expect(
-    violations.map(
-      ({ id, nodes }) =>
-        `${id}: ${nodes.map((node) => node.target.join(' ')).join(', ')}`,
-    ),
-  ).toEqual([]);
+  await withAxe(async () => {
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(wcag)
+      .analyze();
+    expect(
+      violations.map(
+        ({ id, nodes }) =>
+          `${id}: ${nodes.map((node) => node.target.join(' ')).join(', ')}`,
+      ),
+    ).toEqual([]);
+  });
 }
 // The receipt polls its status until it settles, and several tests here answer that poll with
 // route.fetch(). A poll still in a handler when the page closes reads a disposed response and fails
@@ -800,11 +803,13 @@ test('a payment that didn’t go through is a paper slip with a Not sent stamp t
   await expect(stamp).toHaveAttribute('aria-hidden', 'true');
   await expect(stamp).toHaveText(/Not\s*sent/);
   await expect(page.getByRole('status').first()).not.toContainText('Not sent');
-  expect(
-    await card.evaluate(
-      (element) => getComputedStyle(element, '::before').content,
-    ),
-  ).not.toBe('none');
+  await look(async () =>
+    expect(
+      await card.evaluate(
+        (element) => getComputedStyle(element, '::before').content,
+      ),
+    ).not.toBe('none'),
+  );
   await expect(page.getByRole('link', { name: 'Try again' })).toHaveAttribute(
     'href',
     '/@ada',

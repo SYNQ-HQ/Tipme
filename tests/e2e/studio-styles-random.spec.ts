@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible } from './helpers';
+import { expectAccessible, look, lookOnly } from './helpers';
 import {
   contrastProblems,
   encodeDoc,
@@ -79,10 +79,12 @@ test('random v2 documents render cleanly at 320–1440px, light and dark @studio
             `${mode} at ${width}px`,
           ).toEqual([]);
           if (width === 320 || width === 1440)
-            expect(
-              await contrastProblems(page, root),
-              `${mode} at ${width}px`,
-            ).toEqual([]);
+            await look(async () =>
+              expect(
+                await contrastProblems(page, root),
+                `${mode} at ${width}px`,
+              ).toEqual([]),
+            );
         }
       }
     } catch (error) {
@@ -153,26 +155,31 @@ test('the contrast probe reads the thumb under Clear’s selected amount, and st
     await ready(page);
     // What the old probe measured: the track behind the thumb is the first opaque background up
     // the tree from the checked chip, and the text misses 4.5:1 on it.
-    const onTrack = await page.evaluate(() => {
-      const chip = document.querySelector(
-        '.studio-tip .tm-amount-choice input:checked + span',
-      )!;
-      const track = getComputedStyle(chip.closest('.amount-options')!);
-      const lum = (c: string) =>
-        c
-          .match(/[\d.]+/g)!
-          .slice(0, 3)
-          .map((v) => Number(v) / 255)
-          .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
-          .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i]!, 0);
-      const [a, b] = [
-        lum(getComputedStyle(chip).color),
-        lum(track.backgroundColor),
-      ].sort((x, y) => y - x);
-      return (a! + 0.05) / (b! + 0.05);
+    // The premise and today's colours passing are look; the probe failing a real miss is not.
+    await look(async () => {
+      const onTrack = await page.evaluate(() => {
+        const chip = document.querySelector(
+          '.studio-tip .tm-amount-choice input:checked + span',
+        )!;
+        const track = getComputedStyle(chip.closest('.amount-options')!);
+        const lum = (c: string) =>
+          c
+            .match(/[\d.]+/g)!
+            .slice(0, 3)
+            .map((v) => Number(v) / 255)
+            .map((v) =>
+              v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4,
+            )
+            .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+        const [a, b] = [
+          lum(getComputedStyle(chip).color),
+          lum(track.backgroundColor),
+        ].sort((x, y) => y - x);
+        return (a! + 0.05) / (b! + 0.05);
+      });
+      expect(onTrack, `${accent} on the track`).toBeLessThan(4.5);
+      expect(await contrastProblems(page, '.studio'), accent).toEqual([]);
     });
-    expect(onTrack, `${accent} on the track`).toBeLessThan(4.5);
-    expect(await contrastProblems(page, '.studio'), accent).toEqual([]);
   }
   // A thumb that really is too close to the text still fails: the probe is not blind to it.
   await page.addStyleTag({
@@ -190,6 +197,8 @@ test('the contrast probe reads the thumb under Clear’s selected amount, and st
 test('the contrast probe ignores an invisible thumb when no amount is selected @studio-lab', async ({
   page,
 }) => {
+  // Its premise and the colour it expects are Clear's exact look today.
+  lookOnly();
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto('/dev/studio-lab?style=clear&mode=light');
   await ready(page);

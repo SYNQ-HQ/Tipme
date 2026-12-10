@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible, signUpRecipient } from './helpers';
+import { expectAccessible, look, lookOnly, signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 
 // The site's header on a styled page (owner, 17 Nov 2026, ruling P): it takes the page's own
@@ -49,11 +49,13 @@ for (const width of [390, 1440])
       // cover, a light gradient blends it: studio-header-over-cover.spec.ts).
       await page.goto(`/dev/studio-lab?style=clear&mode=${mode}&cover=plain`);
       await page.locator('.studio[data-style]').waitFor();
-      const c = await colours(page);
-      expect(c.header).toBe(c.bg);
-      expect(c.html).toBe(c.bg);
-      // The wordmark's "tip" is the page's text colour, so it reads in dark too.
-      expect(c.wordmark).toBe(c.fg);
+      await look(async () => {
+        const c = await colours(page);
+        expect(c.header).toBe(c.bg);
+        expect(c.html).toBe(c.bg);
+        // The wordmark's "tip" is the page's text colour, so it reads in dark too.
+        expect(c.wordmark).toBe(c.fg);
+      });
       // On a tip page (the lab stands in for one) the header is the logo alone (owner, 19 Nov
       // 2026): no menu, keys or phone menu button to colour.
       const header = page.locator('.site-header');
@@ -126,6 +128,7 @@ test('the Studio editor keeps the site footer', async ({ page }, testInfo) => {
 test('a page without a style keeps the site header and footer exactly', async ({
   page,
 }) => {
+  lookOnly();
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/legal/terms');
   // tokens.css: --canvas #f3f2ee, --surface-raised #fffefa, the wordmark's black.

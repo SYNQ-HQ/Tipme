@@ -182,13 +182,15 @@ jobs:
       # The release check runs from here, against the deployed copy. Read-only: it refuses
       # --full on a copy that takes real payments, and nothing here asks for it. The speed budget is
       # report-only here (--speed report): throttling stacks on the real path to the edge, and the
-      # same warm page measured 1140 to 3484 ms. Accessibility and every other check still fail it.
+      # same warm page measured 1140 to 3484 ms. Accessibility is report-only too (--a11y report)
+      # while the UI is redone (owner, 10 Dec 2026). Every functional check still fails it.
+      # Back on: --a11y enforce (docs/runbooks/production.md §7).
       - name: Release check (read-only)
         env:
           WEB: ${{ vars.PRODUCTION_WEB_URL }}
           API: ${{ vars.PRODUCTION_API_URL }}
           EXPECT_LIVE: ${{ vars.PRODUCTION_PAYMENTS_LIVE || 'false' }}
-        run: pnpm release:check --web "$WEB" --api "$API" --expect-version "$VERSION" --expect-provider bachs-live --expect-live "$EXPECT_LIVE" --speed report
+        run: pnpm release:check --web "$WEB" --api "$API" --expect-version "$VERSION" --expect-provider bachs-live --expect-live "$EXPECT_LIVE" --speed report --a11y report
       # Marks the changelog entries this version carries as live (scripts/changelog-sync.mjs). It can
       # never fail the deploy: a miss is caught up by the next deploy or the Changelog sync workflow.
       # It runs whenever the ship step succeeded, even if the release check failed: the version is

@@ -14,7 +14,7 @@
    4. wait until `/health/release` reports the new version;
    5. record it (`/srv/tipme/releases/current`, and `/srv/tipme/live` points at its files);
    6. keep only the last 5 versions;
-5. runs the release check against staging (full once the release-check staff exists).
+5. runs the release check against staging (full once the release-check staff exists). Since 10 Dec 2026 (owner, UI revamp) the speed budget and accessibility only report (`--speed report --a11y report`); every functional check still fails the deploy. See [production.md §7](production.md#7-deploy-roll-back-override) for how to switch back.
 
 **If the new version never becomes healthy, it puts the previous one back automatically and the workflow fails.**
 

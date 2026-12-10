@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible, identity, signUpRecipient } from './helpers';
+import { expectAccessible, identity, look, signUpRecipient } from './helpers';
 
 // Home's claim field (owner, 18 Nov 2026): the button says "Claim username"; once they stop
 // typing, the name is checked against the API's availability route; an available name gets a
@@ -152,9 +152,8 @@ test.describe('with reduced motion', () => {
     await expect(button(page)).toHaveAttribute('data-ready', 'true');
     expect(await animations(page)).toBe(0);
     // Lit: the brand purple, not the black of the resting button.
-    await expect(button(page)).toHaveCSS(
-      'background-color',
-      'rgb(122, 50, 249)',
+    await look(() =>
+      expect(button(page)).toHaveCSS('background-color', 'rgb(122, 50, 249)'),
     );
   });
 });

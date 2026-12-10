@@ -8,7 +8,11 @@ import {
 import { expectAccessible, signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
-import { designTests, interactionLatency } from './studio-probes';
+import {
+  designTests,
+  expectDesignTestsClean,
+  interactionLatency,
+} from './studio-probes';
 import { TEMPLATE_COPY } from '../../packages/contracts/src/template-copy';
 import { STUDIO_STYLES } from '../../packages/contracts/src/studio-styles';
 import { STUDIO_TEMPLATE_IDS } from '../../packages/contracts/src/studio-templates';
@@ -1019,12 +1023,7 @@ test('designTests pass on the Style tab with the Templates section open', async 
         ).click(),
     ],
   });
-  expect(result).toEqual({
-    contrast: [],
-    visibility: [],
-    smoothness: [],
-    fluidity: [],
-  });
+  await expectDesignTestsClean(result);
 });
 
 // From setup (templates design §10.2; plan Task 9, ruling T10): `?template=<id>` applies straight

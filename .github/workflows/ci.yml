@@ -287,6 +287,10 @@ jobs:
       NEXT_TELEMETRY_DISABLED: '1'
       TURBO_TELEMETRY_DISABLED: '1'
       TURBO_CACHE_DIR: .turbo/cache
+      # axe and the exact-look assertions are off while the UI is redone (owner, 10 Dec 2026):
+      # tests/e2e/ui-checks.ts. Uncomment to turn them back on; add the same line to the
+      # e2e-burn-in-shard job below, webkit-nightly.yml and studio-nightly.yml to match.
+      # TIPME_UI_CHECKS: enforce
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/e2e-setup

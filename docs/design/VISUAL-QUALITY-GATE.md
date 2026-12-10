@@ -4,6 +4,19 @@
 > Playwright screenshot comparisons (`design-system`, `profile` and `studio-styles` visual specs and
 > their baselines). Axe, keyboard, reflow, reduced-motion and forced-colors coverage and the
 > functional tests stay. The rest of this document applies if screenshot specs come back.
+>
+> **10 Dec 2026, later: axe and exact-look checks off too.** The owner: "We should ignore for now
+> even. We have no idea how the final ui would be yet." One switch, `TIPME_UI_CHECKS`
+> (`tests/e2e/ui-checks.ts`, default `ignore`), turns off in the e2e suite: every axe run
+> (`expectAccessible` and the direct `AxeBuilder` runs), the contrast probes computed from colours,
+> and the exact-look assertions (a colour, shadow, font, border, opacity, the press transform),
+> which go through `look()` or skip a look-only test with `lookOnly()` (`tests/e2e/helpers.ts`).
+> Skipped checks leave a `ui-checks` note on the test. Keyboard, focus visibility, reflow and
+> overflow, 44 px targets, reduced motion, forced colours and every functional test stay enforced.
+> The release check's accessibility follows its own `--a11y` flag (report-only on both deploys,
+> `docs/runbooks/production.md` §7). **To turn them back on:** uncomment `TIPME_UI_CHECKS: enforce`
+> in the e2e job of `.github/workflows/ci.yml` (and add it to the burn-in job, `webkit-nightly.yml`
+> and `studio-nightly.yml`), or run `TIPME_UI_CHECKS=enforce pnpm test:e2e` locally.
 
 High-fidelity completion requires both automated and human evidence.
 

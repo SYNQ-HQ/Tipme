@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { look } from './helpers';
 import { startStack, type Stack } from './profile-fixtures';
 
 // Moving on within the site keeps the page someone left mounted, hidden, for the way back (Next 16:
@@ -49,16 +50,18 @@ async function expectSiteHeader(page: Page, label: string) {
       .getByRole('link', { name: 'How it works' }),
     label,
   ).toBeVisible();
-  const h = await header(page);
-  // tokens.css --canvas; the wordmark at 2.5rem (globals.css .brand__mark).
-  expect(h.background, `${label}: solid`).toBe('rgb(243, 242, 238)');
-  expect(h.scrim, `${label}: no scrim over a cover`).toBe('none');
-  expect(h.glass, `${label}: no glass`).toBe('none');
-  expect(h.color, `${label}: today's words`).not.toBe('rgb(255, 255, 255)');
-  expect(h.logo, `${label}: the full-size logo`).toBe('40px');
-  expect(h.html, `${label}: the site's own page colour`).toBe(
-    'rgb(243, 242, 238)',
-  );
+  await look(async () => {
+    const h = await header(page);
+    // tokens.css --canvas; the wordmark at 2.5rem (globals.css .brand__mark).
+    expect(h.background, `${label}: solid`).toBe('rgb(243, 242, 238)');
+    expect(h.scrim, `${label}: no scrim over a cover`).toBe('none');
+    expect(h.glass, `${label}: no glass`).toBe('none');
+    expect(h.color, `${label}: today's words`).not.toBe('rgb(255, 255, 255)');
+    expect(h.logo, `${label}: the full-size logo`).toBe('40px');
+    expect(h.html, `${label}: the site's own page colour`).toBe(
+      'rgb(243, 242, 238)',
+    );
+  });
 }
 
 /** A styled page with a photo cover: the logo alone, over the cover, white on its scrim. */
@@ -69,20 +72,26 @@ async function expectOverCover(page: Page, label: string) {
     page.getByRole('button', { name: 'Open menu' }),
     label,
   ).toHaveCount(0);
-  const h = await header(page);
-  expect(h.background, `${label}: transparent`).toBe('rgba(0, 0, 0, 0)');
-  expect(h.color, `${label}: white over the cover`).toBe('rgb(255, 255, 255)');
-  expect(h.scrim, `${label}: the scrim`).not.toBe('none');
+  await look(async () => {
+    const h = await header(page);
+    expect(h.background, `${label}: transparent`).toBe('rgba(0, 0, 0, 0)');
+    expect(h.color, `${label}: white over the cover`).toBe(
+      'rgb(255, 255, 255)',
+    );
+    expect(h.scrim, `${label}: the scrim`).not.toBe('none');
+  });
 }
 
 /** The standard page's header: the logo alone, at the profile's size, solid. */
 async function expectStandardTipHeader(page: Page, label: string) {
   await page.locator('main.profile-page:not([style])').waitFor();
   await expect(page.locator('.site-header .site-nav'), label).toBeHidden();
-  const h = await header(page);
-  expect(h.background, `${label}: solid`).toBe('rgb(243, 242, 238)');
-  expect(h.scrim, `${label}: no scrim`).toBe('none');
-  expect(h.logo, `${label}: the profile's logo`).toBe('30px');
+  await look(async () => {
+    const h = await header(page);
+    expect(h.background, `${label}: solid`).toBe('rgb(243, 242, 238)');
+    expect(h.scrim, `${label}: no scrim`).toBe('none');
+    expect(h.logo, `${label}: the profile's logo`).toBe('30px');
+  });
 }
 
 test.describe('on the full stack', () => {
@@ -208,13 +217,14 @@ test.describe('on a published styled page', () => {
         .hasAttribute('data-header'),
     );
     if (clear) await expectOverCover(page, '/@stylestage → /@styleclear');
-    else {
-      const h = await header(page);
-      expect(h.background, 'clear: on its bg, not transparent').not.toBe(
-        'rgba(0, 0, 0, 0)',
-      );
-      expect(h.scrim, 'clear: no scrim').toBe('none');
-    }
+    else
+      await look(async () => {
+        const h = await header(page);
+        expect(h.background, 'clear: on its bg, not transparent').not.toBe(
+          'rgba(0, 0, 0, 0)',
+        );
+        expect(h.scrim, 'clear: no scrim').toBe('none');
+      });
     await expect(page.locator('.site-header .site-nav')).toBeHidden();
   });
 });
@@ -280,7 +290,9 @@ test.describe('with reduced motion', () => {
       pro.moving,
       '/@ada → /pro: no transition runs in the header',
     ).toEqual([]);
-    expect(pro.logo, '/@ada → /pro: the full-size logo').toBe('40px');
+    await look(() =>
+      expect(pro.logo, '/@ada → /pro: the full-size logo').toBe('40px'),
+    );
 
     await page.goto('/');
     await page.locator('main.home-page:not([style])').waitFor();
@@ -288,7 +300,9 @@ test.describe('with reduced motion', () => {
     expect(ada.moving, '/ → /@ada: no transition runs in the header').toEqual(
       [],
     );
-    expect(ada.logo, "/ → /@ada: the profile's logo").toBe('30px');
+    await look(() =>
+      expect(ada.logo, "/ → /@ada: the profile's logo").toBe('30px'),
+    );
 
     await page.goto('/dev/studio-lab?style=stage&mode=light');
     await page
@@ -298,6 +312,8 @@ test.describe('with reduced motion', () => {
     expect(home.moving, 'lab → /: no transition runs in the header').toEqual(
       [],
     );
-    expect(home.background, 'lab → /: solid').toBe('rgb(243, 242, 238)');
+    await look(() =>
+      expect(home.background, 'lab → /: solid').toBe('rgb(243, 242, 238)'),
+    );
   });
 });

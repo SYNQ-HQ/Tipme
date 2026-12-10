@@ -9,6 +9,7 @@ import {
   fitsViewport,
   signUpRecipient,
   tipAsVisitor,
+  look,
 } from './helpers';
 import { makePagePro } from './ops-helpers';
 import { API_ORIGIN } from './stack';
@@ -267,9 +268,11 @@ test('home on a desktop: the side column is at least 18rem and the week’s figu
   const figure = side.locator('.week-teaser__figure');
   await expect(figure).toHaveText(/^₦[\d,]+$/);
   expect((await side.boundingBox())!.width).toBeGreaterThanOrEqual(288);
-  expect(
-    await figure.evaluate((element) => getComputedStyle(element).fontFamily),
-  ).toMatch(/^"?interMoney"?,/);
+  await look(async () =>
+    expect(
+      await figure.evaluate((element) => getComputedStyle(element).fontFamily),
+    ).toMatch(/^"?interMoney"?,/),
+  );
   await expect(page.getByRole('link', { name: /Your week/ })).toBeVisible();
   await expectAccessible(page);
 });
