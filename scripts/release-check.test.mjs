@@ -140,7 +140,7 @@ async function liveCopy(info, t, { webhookStatus = 401 } = {}) {
   const record = join(dir, 'suite.json');
   writeFileSync(
     join(dir, 'pnpm'),
-    `#!/usr/bin/env bash\necho "{\\"full\\":\\"$RELEASE_FULL\\",\\"provider\\":\\"$RELEASE_PAYMENT_PROVIDER\\",\\"expectLive\\":\\"$RELEASE_EXPECT_LIVE\\",\\"speed\\":\\"$RELEASE_SPEED\\"}" > "${record}"\n`,
+    `#!/usr/bin/env bash\necho "{\\"full\\":\\"$RELEASE_FULL\\",\\"provider\\":\\"$RELEASE_PAYMENT_PROVIDER\\",\\"expectLive\\":\\"$RELEASE_EXPECT_LIVE\\",\\"speed\\":\\"$RELEASE_SPEED\\",\\"a11y\\":\\"$RELEASE_A11Y\\"}" > "${record}"\n`,
   );
   chmodSync(join(dir, 'pnpm'), 0o755);
   return {
@@ -261,4 +261,18 @@ test('the speed budget is enforced unless told to report only, and --speed is ha
   const bad = await check(copy, ['--speed', 'ignore']);
   assert.equal(bad.code, 2);
   assert.match(bad.stderr, /--speed must be enforce or report/);
+});
+
+test('accessibility is enforced unless told to report only, and --a11y is handed to the suite', async (t) => {
+  const copy = await liveCopy({}, t);
+  assert.equal((await check(copy)).code, 0);
+  assert.equal(copy.suite()?.a11y, 'enforce');
+  const report = await check(copy, ['--a11y', 'report']);
+  assert.equal(report.code, 0, report.stderr);
+  assert.equal(copy.suite()?.a11y, 'report');
+  // The two switches are independent.
+  assert.equal(copy.suite()?.speed, 'enforce');
+  const bad = await check(copy, ['--a11y', 'ignore']);
+  assert.equal(bad.code, 2);
+  assert.match(bad.stderr, /--a11y must be enforce or report/);
 });

@@ -1,7 +1,14 @@
 import { appendFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { expectAccessible } from '../e2e/helpers';
-import { apiCall, coldVisitor, env, newVisitor, throttledLcp } from './client';
+import { axeViolations, violationLines } from '../e2e/helpers';
+import {
+  apiCall,
+  coldVisitor,
+  env,
+  newVisitor,
+  reportAccessibility,
+  throttledLcp,
+} from './client';
 
 const LCP_BUDGET_MS = 2000;
 
@@ -68,6 +75,10 @@ test('a preview copy refuses the API without its password, including the pretend
   expect(inbox.status()).toBe(401);
 });
 
+// Speed (--speed) and accessibility (--a11y) each either fail the check or only report. Both deploys
+// pass `report` while the UI is redone (owner, 10 Dec 2026). In report mode nothing here stops early
+// for them, so every path is measured and checked; a page that never paints (or measured a warm
+// cache) is a soft failure: the test still fails, after the other paths are measured too.
 test('public pages load fast on a throttled phone and pass accessibility checks', async ({
   browser,
 }) => {
@@ -86,16 +97,16 @@ test('public pages load fast on a throttled phone and pass accessibility checks'
         path,
       );
       await visitor.close();
-      expect(fromCache, `LCP ${path} measured a warm cache`).toEqual([]);
+      expect.soft(fromCache, `LCP ${path} measured a warm cache`).toEqual([]);
       loads.push(ms);
     }
     const lcp = [...loads].sort((a, b) => a - b)[1]!;
     const line = `LCP ${path}: ${loads.map(Math.round).join(', ')} ms, median ${Math.round(lcp)} ms`;
     console.log(line);
     await page.goto(path, { waitUntil: 'load' });
-    expect(lcp, `LCP ${path}`).toBeGreaterThan(0);
+    expect.soft(lcp, `LCP ${path}`).toBeGreaterThan(0);
     if (env.speedReportOnly) {
-      // Production: report, never fail (see --speed in scripts/release-check.mjs).
+      // Report, never fail (see --speed in scripts/release-check.mjs).
       const over = lcp > LCP_BUDGET_MS;
       test.info().annotations.push({
         type: over ? 'warning' : 'lcp',
@@ -113,7 +124,10 @@ test('public pages load fast on a throttled phone and pass accessibility checks'
     } else {
       expect(lcp, `LCP ${path}`).toBeLessThanOrEqual(LCP_BUDGET_MS);
     }
-    await expectAccessible(page);
+    // The same axe run as the e2e suite's expectAccessible; --a11y decides whether it fails.
+    const violations = await axeViolations(page);
+    if (env.a11yReportOnly) reportAccessibility(path, violations);
+    else expect(violationLines(violations), `axe ${path}`).toEqual([]);
   }
   await context.close();
 });

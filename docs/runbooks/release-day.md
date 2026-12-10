@@ -12,6 +12,7 @@
 ## Release to staging
 
 - [ ] **API and worker:** the **Deploy staging** workflow succeeds (checks, build, ship, deploy, full release check).
+- [ ] **Speed and accessibility warnings read:** since 10 Dec 2026 (owner, UI revamp) the release check only reports the LCP budget and axe violations, on staging and production (`--speed report --a11y report`): read the job summary's warnings. Switching back: [production.md §7](production.md#7-deploy-roll-back-override).
 - [ ] **Web app:** `https://staging.<domain>/api/version` shows the same commit (the deploy waits for it).
 - [ ] **Read-only check:** `pnpm release:check --web … --api … --expect-version <sha>` passes.
 - [ ] **Full check:** `pnpm release:check … --full` passes. That proves the whole story:

@@ -11,16 +11,27 @@ import { identityMaker } from './identity';
 import { LANE } from './stack';
 
 const wcag = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-export async function expectAccessible(page: Page) {
+export type AxeViolation = Awaited<
+  ReturnType<AxeBuilder['analyze']>
+>['violations'][number];
+
+/** axe's WCAG 2.x A/AA violations on the page as it is now (shared with the release check). */
+export async function axeViolations(page: Page): Promise<AxeViolation[]> {
   const { violations } = await new AxeBuilder({ page })
     .withTags(wcag)
     .analyze();
-  expect(
-    violations.map(
-      ({ id, nodes }) =>
-        `${id}: ${nodes.map((n) => n.target.join(' ')).join(', ')}`,
-    ),
-  ).toEqual([]);
+  return violations;
+}
+
+/** One line per violated rule: its id and every element it flagged. */
+export const violationLines = (violations: AxeViolation[]) =>
+  violations.map(
+    ({ id, nodes }) =>
+      `${id}: ${nodes.map((n) => n.target.join(' ')).join(', ')}`,
+  );
+
+export async function expectAccessible(page: Page) {
+  expect(violationLines(await axeViolations(page))).toEqual([]);
 }
 const engine = (page: Page) => page.context().browser()?.browserType().name();
 
