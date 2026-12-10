@@ -1,5 +1,5 @@
 {
-  "id": "8351f794-2944-4cc8-abfb-546de1fcefa1",
+  "id": "701fe674-6a49-442d-ba8e-7ce94cf144dd",
   "prevId": "b1dfe163-0987-4fca-91c8-78adbf1ee06e",
   "version": "7",
   "dialect": "postgresql",
@@ -9304,13 +9304,6 @@
           "notNull": true,
           "default": false
         },
-        "referral_summary": {
-          "name": "referral_summary",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp with time zone",
@@ -9772,8 +9765,8 @@
           "primaryKey": false,
           "notNull": false
         },
-        "referral_attribution_id": {
-          "name": "referral_attribution_id",
+        "giving_organisation_id": {
+          "name": "giving_organisation_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -9849,28 +9842,6 @@
           "method": "btree",
           "with": {}
         },
-        "notifications_referral_once": {
-          "name": "notifications_referral_once",
-          "columns": [
-            {
-              "expression": "kind",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "referral_attribution_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "referral_attribution_id IS NOT NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "notifications_user_created": {
           "name": "notifications_user_created",
           "columns": [
@@ -9921,11 +9892,11 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "notifications_referral_attribution_id_referral_attributions_id_fk": {
-          "name": "notifications_referral_attribution_id_referral_attributions_id_fk",
+        "notifications_giving_organisation_id_giving_organisations_id_fk": {
+          "name": "notifications_giving_organisation_id_giving_organisations_id_fk",
           "tableFrom": "notifications",
-          "tableTo": "referral_attributions",
-          "columnsFrom": ["referral_attribution_id"],
+          "tableTo": "giving_organisations",
+          "columnsFrom": ["giving_organisation_id"],
           "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
@@ -9937,7 +9908,7 @@
       "checkConstraints": {
         "notifications_kind": {
           "name": "notifications_kind",
-          "value": "kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', 'business_invitation', 'business_verified', 'business_share_held_back', 'referral_brm_made', 'referral_brm_ended', 'referral_signed_up', 'referral_page_live', 'referral_qualified')"
+          "value": "kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', 'giving_verified', 'giving_more_needed', 'business_invitation', 'business_verified', 'business_share_held_back')"
         }
       },
       "isRLSEnabled": false
@@ -14626,12 +14597,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "welcomed_at": {
-          "name": "welcomed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {

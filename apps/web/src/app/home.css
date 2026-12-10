@@ -40,27 +40,6 @@
   min-width: 0;
 }
 
-.home-pill {
-  display: inline-flex;
-  align-items: center;
-  align-self: flex-start;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 6px 12px 6px 6px;
-  border: 1px solid var(--hp-border);
-  border-radius: 999px;
-  background: var(--hp-card);
-  font-size: 0.8125rem;
-  font-weight: 600;
-}
-
-.home-pill__new {
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--hp-lilac);
-  color: var(--hp-purple-deep);
-}
-
 .home-title {
   margin: 0;
   font: 400 clamp(2.75rem, 1rem + 5.2vw, 4.75rem) / 0.98 var(--font-editorial);
@@ -76,25 +55,12 @@
   line-height: 1.55;
 }
 
-.home-checks {
+/* The two quiet lines under the claim field: what it costs and the business path. */
+.home-notes {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
-  margin: 0;
-  padding: 0;
-  color: var(--hp-muted);
-  font-size: 0.875rem;
-  list-style: none;
-}
-
-.home-checks li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.home-checks svg {
-  color: var(--hp-purple);
+  flex-direction: column;
+  gap: 0.875rem;
+  margin-top: 0.5rem;
 }
 
 .home-mode,
@@ -106,8 +72,16 @@
 }
 
 .home-business-line a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
   color: var(--hp-ink);
   font-weight: 700;
+  text-decoration: none;
+}
+
+.home-business-line a:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -273,31 +247,31 @@
 
 /* ---- Hero cards ----------------------------------------------------------------------------- */
 
-.home-stagewrap {
-  position: relative;
-  /* Everything inside (the cards' z-index as they are grabbed, the hint) stays inside: it can never
-     rise above the sticky header as the page scrolls. */
-  isolation: isolate;
-  width: 100%;
-  max-width: 38.75rem;
-  margin-inline: auto;
-}
-
-/* The drawing is 460 x 580. hero-cards.tsx sets --home-s (at most 1) from the column's width, so a
-   narrow screen shows it scaled down, and this box takes the scaled height. */
+/* Three example pages fanned out and a QR, no panel behind them (simplified 10 Dec 2026). The
+   drawing is --home-w x --home-h pixels: 580 x 500 on a wide screen, 400 x 470 on a phone so the
+   cards stay big. hero-cards.tsx sets --home-s (at most 1) from the column's width, and this box
+   takes the scaled height. */
 .home-stage {
+  --home-w: 580;
+  --home-h: 500;
   --home-s: 1;
   position: relative;
+  /* The cards' stacking stays inside: none of them rises above the sticky header on scroll. */
+  isolation: isolate;
   width: 100%;
-  height: calc(580px * var(--home-s));
+  max-width: calc(var(--home-w) * 1px);
+  height: calc(var(--home-h) * 1px * var(--home-s));
+  margin-inline: auto;
   user-select: none;
   -webkit-user-select: none;
 }
 
 /* Before the script runs, a phone already gets about the right size (no jump). */
-@media (max-width: 30rem) {
+@media (max-width: 36rem) {
   .home-stage {
-    --home-s: 0.72;
+    --home-w: 400;
+    --home-h: 470;
+    --home-s: 0.9;
   }
 }
 
@@ -305,62 +279,40 @@
   position: absolute;
   top: 0;
   left: 0;
-  width: calc(100% / var(--home-s));
-  height: 580px;
+  width: calc(var(--home-w) * 1px);
+  height: calc(var(--home-h) * 1px);
   transform: scale(var(--home-s));
   transform-origin: 0 0;
 }
 
-.home-panel {
+/* Three boxes per card: the slot places it, then the entrance, the bounce and the card's own
+   tilt, so the transforms never fight. */
+.home-slot {
   position: absolute;
-  inset: 30px 10px 30px 40px;
-  overflow: hidden;
-  border-radius: 40px;
-  background: var(--hp-purple);
 }
 
-.home-panel svg {
-  display: block;
-}
-
-/* Four boxes per card: this one takes the drag offset (set by the script), then the entrance, the
-   loop and the card's own tilt, so the transforms never fight. */
-.home-drag {
-  position: absolute;
-  cursor: grab;
-  /* The cards only, so the rest of the page still scrolls under a finger. */
-  touch-action: none;
-  transition: transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1);
-}
-
-.home-drag[data-dragging] {
-  cursor: grabbing;
-  transition: none;
-}
-
-.home-drag--tobi {
-  top: 80px;
+.home-slot--ada {
+  top: 72px;
   left: 0;
   z-index: 1;
 }
 
-.home-drag--zainab {
-  top: 40px;
-  left: calc(50% - 140px);
+.home-slot--tobi {
+  top: 44px;
+  right: 0;
+  z-index: 1;
+}
+
+.home-slot--zainab {
+  top: 0;
+  left: calc(50% - 150px);
   z-index: 2;
 }
 
-.home-drag--toast {
-  right: 0;
-  /* The design has 130px; its note wraps to three lines in Manrope and then covers Zainab's Tip. */
-  bottom: 100px;
+.home-slot--qr {
+  top: 352px;
+  right: 18px;
   z-index: 3;
-}
-
-.home-drag--qr {
-  bottom: 10px;
-  left: 30px;
-  z-index: 4;
 }
 
 .home-card {
@@ -368,42 +320,35 @@
   background: var(--hp-card);
 }
 
-.home-drag[data-dragging] .home-card {
-  box-shadow: 0 36px 80px rgb(30 10 70 / 40%);
+.home-card--zainab {
+  width: 300px;
+  border-radius: 26px;
+  box-shadow: 0 30px 70px rgb(30 10 70 / 22%);
+}
+
+.home-card--side {
+  width: 250px;
+  border-radius: 22px;
+  box-shadow: 0 20px 50px rgb(30 10 70 / 14%);
+}
+
+.home-card--ada {
+  transform: rotate(-5deg);
 }
 
 .home-card--tobi {
-  width: 230px;
-  border-radius: 22px;
-  box-shadow: 0 20px 50px rgb(30 10 70 / 25%);
-  transform: rotate(-7deg);
-}
-
-.home-card--zainab {
-  width: 320px;
-  border-radius: 26px;
-  box-shadow: 0 30px 70px rgb(30 10 70 / 35%);
-}
-
-.home-card--toast {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  width: 260px;
-  padding: 14px 16px;
-  border-radius: 18px;
-  box-shadow: 0 18px 40px rgb(30 10 70 / 25%);
+  transform: rotate(6deg);
 }
 
 .home-card--qr {
   display: grid;
   place-items: center;
-  width: 150px;
-  height: 150px;
+  width: 140px;
+  height: 140px;
   border-radius: 22px;
   background: var(--hp-navy);
-  box-shadow: 0 18px 40px rgb(30 10 70 / 30%);
-  transform: rotate(5deg);
+  box-shadow: 0 18px 40px rgb(30 10 70 / 26%);
+  transform: rotate(-4deg);
 }
 
 .home-qr {
@@ -413,48 +358,46 @@
 }
 
 .home-card__cover {
-  height: 80px;
-}
-
-.home-card__cover--yellow {
-  background: var(--hp-yellow);
-}
-
-.home-card__cover--night {
-  height: 110px;
+  position: relative;
+  height: 118px;
+  overflow: hidden;
   background: var(--hp-night);
 }
 
+.home-card--side .home-card__cover {
+  height: 100px;
+}
+
 .home-card__body {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  margin-top: -40px;
+  margin-top: -44px;
   padding: 0 22px 22px;
 }
 
-.home-card__body--small {
-  gap: 6px;
-  margin-top: -28px;
-  padding: 0 18px 18px;
+.home-card--side .home-card__body {
+  gap: 12px;
+  margin-top: -36px;
+  padding: 0 18px 20px;
 }
 
 .home-avatar {
   display: block;
   flex: none;
-  width: 80px;
-  height: 80px;
+  width: 84px;
+  height: 84px;
   overflow: hidden;
   border: 4px solid var(--hp-card);
   border-radius: 50%;
   background: #d9cbef;
 }
 
-.home-avatar--small {
-  width: 56px;
-  height: 56px;
+.home-card--side .home-avatar {
+  width: 68px;
+  height: 68px;
   border-width: 3px;
-  background: #e9ddc4;
 }
 
 .home-photo {
@@ -474,19 +417,19 @@
   font: 400 2.125rem / 1 var(--font-editorial);
 }
 
-.home-card__name--small {
-  font-size: 1.5rem;
+.home-card--side .home-card__name {
+  overflow: hidden;
+  font-size: 1.625rem;
+  white-space: nowrap;
 }
 
 .home-card__role {
-  margin-top: 4px;
+  margin-top: 6px;
+  overflow: hidden;
   color: var(--hp-muted);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: var(--weight-quiet);
-}
-
-.home-card__body--small .home-card__role {
-  margin-top: 0;
+  white-space: nowrap;
 }
 
 .home-pro {
@@ -501,11 +444,6 @@
   font-weight: 700;
 }
 
-.home-eq {
-  display: block;
-  transform-origin: bottom;
-}
-
 .home-amounts {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -513,6 +451,8 @@
 }
 
 .home-amount {
+  display: grid;
+  place-items: center;
   /* 44px on the screen even when the drawing is scaled down (--home-s, set by hero-cards.tsx). */
   min-height: max(48px, calc(44px / var(--home-s, 1)));
   border: 1px solid var(--hp-border);
@@ -521,14 +461,26 @@
   color: var(--hp-ink);
   font-size: 0.9375rem;
   font-weight: 700;
-  cursor: pointer;
   transition: transform 150ms ease;
 }
 
-.home-amount[aria-pressed='true'] {
+button.home-amount {
+  cursor: pointer;
+}
+
+.home-card--side .home-amount {
+  min-height: 42px;
+  font-size: 0.875rem;
+}
+
+.home-amount[aria-pressed='true'],
+.home-amount[data-chosen] {
   border-color: var(--hp-purple);
   background: var(--hp-purple);
   color: #fff;
+}
+
+.home-amount[aria-pressed='true'] {
   transform: scale(1.04);
 }
 
@@ -540,89 +492,54 @@
   padding: 0;
 }
 
-.home-beat {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: var(--hp-lilac);
-}
-
-.home-toast__text {
-  font-size: 0.8125rem;
-  font-weight: var(--weight-quiet);
-  line-height: 1.4;
-}
-
-.home-toast__text div {
-  color: var(--hp-muted);
-}
-
-/* The hint sits over the panel's lower right on a wide screen, and under the cards on a phone. */
-.home-hint {
-  position: absolute;
-  right: 28px;
-  bottom: 50px;
-  z-index: 1;
+/* The side cards' Tip: a drawing of the button, not a button. */
+.home-tip-pill {
   display: flex;
   align-items: center;
-  gap: 8px;
-}
-
-.home-hint__tag {
-  display: flex;
-  align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 8px 12px;
-  border-radius: 999px;
-  background: rgb(11 11 11 / 35%);
+  height: 46px;
+  border-radius: var(--btn-radius-lg);
+  background: var(--hp-ink);
   color: #fff;
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
   font-weight: 700;
 }
 
-.home-reset {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 1rem;
-  border: 0;
-  border-radius: 999px;
-  background: var(--hp-card);
-  color: var(--hp-ink);
-  font: 700 0.8125rem / 1 var(--font-interface);
-  cursor: pointer;
-}
-
+/* On a phone the side cards tuck in behind Zainab and only their edges show. */
 @media (max-width: 36rem) {
-  .home-hint {
-    position: static;
-    justify-content: center;
-    margin-top: 0.75rem;
+  .home-slot--ada {
+    top: 64px;
   }
 
-  .home-hint__tag {
-    background: var(--hp-lilac);
-    color: var(--hp-purple-deep);
+  .home-slot--tobi {
+    top: 40px;
   }
 
-  .home-reset {
-    border: 1px solid var(--hp-border);
+  .home-slot--zainab {
+    left: calc(50% - 140px);
+  }
+
+  .home-slot--qr {
+    top: 360px;
+    right: 0;
+  }
+
+  .home-card--zainab {
+    width: 280px;
+  }
+
+  .home-card--side {
+    width: 210px;
+  }
+
+  .home-card--qr {
+    width: 112px;
+    height: 112px;
   }
 }
 
-@keyframes home-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-9px);
-  }
-}
-
-/* The pricing cards: the hero cards' 5s rhythm, at a little more than half the height. `translate`
+/* The pricing cards: a 5s rhythm, at a little more than half the height. `translate`
    (not `transform`) so the hover lift still works on top of it. */
 @keyframes home-float-soft {
   0%,
@@ -642,62 +559,33 @@
   animation-delay: -2.4s;
 }
 
-@keyframes home-bounce {
+/* The hero cards bounce: a hop, a small second one, then a rest, each card on its own beat. Only
+   transform moves. */
+@keyframes home-hop {
   0%,
   100% {
     transform: translateY(0);
+    animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
   }
-  20% {
-    transform: translateY(-12px);
+  14% {
+    transform: translateY(-14px);
+    animation-timing-function: cubic-bezier(0.32, 0, 0.67, 0);
   }
-  40% {
+  28% {
+    transform: translateY(0);
+    animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+  }
+  36% {
+    transform: translateY(-5px);
+    animation-timing-function: cubic-bezier(0.32, 0, 0.67, 0);
+  }
+  44% {
     transform: translateY(0);
   }
-  55% {
-    transform: translateY(-4px);
-  }
-  70% {
-    transform: translateY(0);
-  }
 }
 
-@keyframes home-beat {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  15% {
-    transform: scale(1.15);
-  }
-  30% {
-    transform: scale(1);
-  }
-}
-
-@keyframes home-eq {
-  0%,
-  100% {
-    transform: scaleY(1);
-  }
-  50% {
-    transform: scaleY(0.75);
-  }
-}
-
-.home-float {
-  animation: home-float 5s ease-in-out infinite;
-}
-
-.home-bounce {
-  animation: home-bounce 2.8s ease-in-out infinite;
-}
-
-.home-beat {
-  animation: home-beat 1.8s ease-in-out infinite;
-}
-
-.home-eq {
-  animation: home-eq 1.2s ease-in-out infinite;
+.home-hop {
+  animation: home-hop 3.9s infinite;
 }
 
 /* ---- Built for ------------------------------------------------------------------------------ */
@@ -1369,9 +1257,7 @@
   .home-note,
   .home-currency,
   .home-chip,
-  .home-pill,
   .home-amount,
-  .home-reset,
   .home-mock > * {
     border: 1px solid CanvasText;
   }
@@ -1405,16 +1291,12 @@
 
 @media (prefers-reduced-motion: reduce) {
   .home-enter,
-  .home-float,
-  .home-bounce,
-  .home-beat,
-  .home-eq,
+  .home-hop,
   .home-plan,
   .home-marq {
     animation: none;
   }
 
-  .home-drag,
   .home-chip,
   .home-step,
   .home-plan,

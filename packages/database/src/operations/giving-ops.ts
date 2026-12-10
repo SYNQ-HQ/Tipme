@@ -27,15 +27,18 @@ import {
   givingOrganisations,
   givingVerifications,
   issues,
+  notifications,
   users,
 } from '../schema.js';
 import { recordAudit } from './audit.js';
+import { idFromKey } from './collect-guards.js';
 import { mailOwner } from './account-mail.js';
 import { maskPhoneLast4 } from './business-ops.js';
 import { maskEmail } from './email-address.js';
 import { recordGivingAudit } from './giving-audit.js';
 import { verificationViewOf } from './giving-verification.js';
 import { guarded, OperationError } from './errors.js';
+import { GIVING_COPY } from '@tipme/contracts/copy';
 import { resolveIssue } from './issues.js';
 import { readMailboxes, sharesMailbox } from './staff.js';
 import type { MailSealing } from './mail-queue.js';
@@ -398,6 +401,33 @@ async function ownerOf(tx: Tx, organisationId: string) {
   return row?.userId ?? null;
 }
 
+/** The owner's in-app notice of the outcome, once per key (the mail's own dedupe suffix). */
+async function tellOwnerInApp(
+  tx: Tx,
+  input: {
+    userId: string;
+    kind: 'giving_verified' | 'giving_more_needed';
+    organisationId: string;
+    title: string;
+    body: string;
+    key: string;
+    now: Date;
+  },
+): Promise<void> {
+  await tx
+    .insert(notifications)
+    .values({
+      id: idFromKey(input.key),
+      userId: input.userId,
+      kind: input.kind,
+      givingOrganisationId: input.organisationId,
+      title: input.title,
+      body: input.body,
+      createdAt: input.now,
+    })
+    .onConflictDoNothing();
+}
+
 /**
  * The serious action's work (`giving.verify`), in the caller's transaction: a pending organisation
  * whose submission is waiting becomes verified (its slug, name and type lock: Task 3), the
@@ -462,7 +492,7 @@ export async function verifyGivingOrganisation(
       now: input.now,
     });
   const owner = await ownerOf(tx, input.organisationId);
-  if (owner)
+  if (owner) {
     await mailOwner(tx, input.sealing, {
       userId: owner,
       type: 'giving_verification_outcome',
@@ -474,6 +504,16 @@ export async function verifyGivingOrganisation(
       dedupeKey: `giving_verification_outcome.verified.${submission.id}`,
       now: input.now,
     });
+    await tellOwnerInApp(tx, {
+      userId: owner,
+      kind: 'giving_verified',
+      organisationId: input.organisationId,
+      title: GIVING_COPY.notices.verifiedTitle(org.name),
+      body: GIVING_COPY.notices.verifiedBody,
+      key: `giving_verified.${submission.id}`,
+      now: input.now,
+    });
+  }
   await recordAudit(tx, {
     staffUserId: input.staffUserId,
     action: 'giving.verified',
@@ -530,7 +570,8 @@ export function requestMoreVerification(
       });
       const owner = await ownerOf(tx, input.organisationId);
       // One email per round: each sending again has its own submitted time.
-      if (owner)
+      if (owner) {
+        const round = `${submission.id}.${submission.submittedAt?.getTime() ?? 0}`;
         await mailOwner(tx, input.sealing, {
           userId: owner,
           type: 'giving_verification_outcome',
@@ -539,9 +580,19 @@ export function requestMoreVerification(
             outcome: 'more_needed',
             staffRequest: input.note,
           },
-          dedupeKey: `giving_verification_outcome.more_needed.${submission.id}.${submission.submittedAt?.getTime() ?? 0}`,
+          dedupeKey: `giving_verification_outcome.more_needed.${round}`,
           now,
         });
+        await tellOwnerInApp(tx, {
+          userId: owner,
+          kind: 'giving_more_needed',
+          organisationId: input.organisationId,
+          title: GIVING_COPY.notices.moreTitle(org.name),
+          body: GIVING_COPY.notices.moreBody(input.note),
+          key: `giving_more_needed.${round}`,
+          now,
+        });
+      }
       await recordAudit(tx, {
         staffUserId: input.staffUserId,
         action: 'giving.more_requested',

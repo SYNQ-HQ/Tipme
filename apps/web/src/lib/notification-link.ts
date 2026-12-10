@@ -1,4 +1,5 @@
 import {
+  GIVING_COPY,
   REFERRAL_NOTICE_COPY,
   REFERRAL_NOTIFICATION_KINDS,
   WITHDRAW_SPLIT_COPY,
@@ -13,6 +14,7 @@ const REFERRAL_KINDS: readonly string[] = REFERRAL_NOTIFICATION_KINDS;
  */
 export function notificationLink(
   kind: string,
+  givingOrganisationId: string | null = null,
 ): { href: string; label: string } | null {
   // Every referral notice leads to the Referrals page.
   if (REFERRAL_KINDS.includes(kind))
@@ -30,6 +32,21 @@ export function notificationLink(
         href: '/dashboard/settings#get-paid',
         label: WITHDRAW_SPLIT_COPY.bankLink,
       };
+    // Giving: the notice names the organisation, so the link opens that organisation's tab.
+    case 'giving_verified':
+      return givingOrganisationId
+        ? {
+            href: `/dashboard/giving?org=${encodeURIComponent(givingOrganisationId)}`,
+            label: GIVING_COPY.notices.verifiedLink,
+          }
+        : null;
+    case 'giving_more_needed':
+      return givingOrganisationId
+        ? {
+            href: `/dashboard/giving?org=${encodeURIComponent(givingOrganisationId)}#verification`,
+            label: GIVING_COPY.notices.moreLink,
+          }
+        : null;
     default:
       return null;
   }

@@ -1,8 +1,9 @@
 /**
  * The homepage's sections (redesign of 9 Dec 2026; the design is
- * docs/design/redesign/boards/HomepageV2.dc.html). All server HTML: the headline, the claim field,
- * the steps and the prices never wait for client JavaScript. The three client islands are the hero
- * cards (hero-cards.tsx), the steps tabs (how-tabs.tsx) and the marquee's off-screen pause.
+ * docs/design/redesign/boards/HomepageV2.dc.html; the hero was simplified on 10 Dec 2026). All server
+ * HTML: the headline, the claim field, the steps and the prices never wait for client JavaScript.
+ * The three client islands are the hero cards (hero-cards.tsx), the steps tabs (how-tabs.tsx) and
+ * the marquee's off-screen pause.
  *
  * Copy is the design's, except where noted. Lines the owner still has to approve are marked
  * PLACEHOLDER; they are listed in docs/agent/HANDOFF.md.
@@ -10,7 +11,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { Suspense, type ReactNode } from 'react';
-import { CURRENT_FEE_POLICY } from '@tipme/domain';
+import { CURRENT_FEE_POLICY, STANDARD_TIP_PRESETS_MINOR } from '@tipme/domain';
 import { formatNaira } from '@/lib/demo-amount';
 import { DEFAULT_PLAN_FEE_PERCENTS } from '@/lib/fee-share';
 import { PlanFeePercent } from '@/components/plan-fee-percent';
@@ -58,32 +59,48 @@ function Spark({ size = 14 }: { size?: number }) {
 
 /* ---- Hero ----------------------------------------------------------------------------------- */
 
-/** The four draggable cards. Tobi and Zainab are TipMe's own example people, with their photos. */
+/** A round example photo for a hero card. Zainab's is on screen first, so it loads eagerly. */
+const photo = (who: string, eager = false) => (
+  <Image
+    src={`/portraits/${who}.webp`}
+    alt=""
+    width={92}
+    height={92}
+    sizes="80px"
+    className="home-photo"
+    {...(eager ? { loading: 'eager' as const } : {})}
+  />
+);
+
+/** A hero card's cover picture, filling the band above the photo. */
+const cover = (src: string, eager = false) => (
+  <Image
+    src={src}
+    alt=""
+    fill
+    sizes="300px"
+    className="home-photo"
+    {...(eager ? { loading: 'eager' as const } : {})}
+  />
+);
+
+/**
+ * The three example pages and the QR. Ada, Zainab and Tobi are TipMe's own example people, with
+ * their photos and covers; the side cards show the standard amounts every Free page has.
+ */
 export function HeroVisual() {
   return (
     <HeroCards
-      tobiPhoto={
-        <Image
-          src="/portraits/tobi.webp"
-          alt=""
-          width={92}
-          height={92}
-          sizes="56px"
-          className="home-photo"
-        />
-      }
-      zainabPhoto={
-        <Image
-          src="/portraits/zainab.webp"
-          alt=""
-          width={92}
-          height={92}
-          sizes="80px"
-          className="home-photo"
-          loading="eager"
-        />
-      }
+      adaPhoto={photo('ada')}
+      adaCover={cover('/covers/sunburst.webp')}
+      zainabPhoto={photo('zainab', true)}
+      zainabCover={cover('/illustrations/zainab-sunlit-wall.webp', true)}
+      tobiPhoto={photo('tobi')}
+      tobiCover={cover('/covers/waveform.webp')}
       qr={<IndigoQr className="home-qr" sizes="150px" />}
+      amounts={STANDARD_TIP_PRESETS_MINOR.map((minor) =>
+        formatNaira(Number(minor)),
+      )}
     />
   );
 }

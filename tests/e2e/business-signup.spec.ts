@@ -21,9 +21,11 @@ test('home line → For businesses → four steps → waiting on the business, w
   const who = identity(testInfo);
   const slug = `suya-${randomUUID().slice(0, 8)}`;
   await page.goto('/');
+  // The hero's business line comes first; the businesses band further down has the same link.
   await page
     .getByRole('main')
     .getByRole('link', { name: 'Start with your business' })
+    .first()
     .click();
   await page.waitForURL(/\/sign-up\?for=business$/);
   // The link picked the path: no question, the business's own four steps.

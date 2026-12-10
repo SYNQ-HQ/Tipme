@@ -25,8 +25,9 @@ test('every example handle in the marketing components is reserved', () => {
       for (const match of list[1].matchAll(/'([a-z0-9_]{3,30})'/g))
         found.add(match[1]);
   }
-  // Zainab's card and the sample note "from utee" print their addresses (HomepageV2 board, 9 Dec
-  // 2026); Tobi's card names no address, and ada and tobi stay reserved in the domain list.
+  // The Pro switch demo prints Zainab's address and the sample note "from utee" prints utee's
+  // (HomepageV2 board, 9 Dec 2026); the hero cards name no address since 10 Dec 2026, and ada and
+  // tobi stay reserved in the domain list.
   for (const handle of ['zainab', 'utee'])
     assert.ok(found.has(handle), `${handle} should be found in the examples`);
   for (const handle of found)

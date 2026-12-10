@@ -2,32 +2,24 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 /**
- * What a customer sees at a TipMe business, as a phone you can press through (for-businesses,
- * 9 Dec 2026): the location page with the business header and its verified line, the people on
- * shift first, the person's tip, then an optional kind word with the business's one-tap tags.
+ * What a customer sees at a TipMe business, as one card you can press through (for-businesses,
+ * 9 Dec 2026; simplified 10 Dec 2026 to one plain card, no phone frame and no step bar): the
+ * business header and its verified line, the people (those on shift first, marked), the person's
+ * tip, then an optional kind word with the business's one-tap tags.
  * An example only: the business and the people are made up, no amount is shown (the page states
  * no money), and nothing is sent anywhere.
  */
 
-type Person = { name: string; role: string; tone: number };
+type Person = { name: string; role: string; tone: number; onShift: boolean };
 type Step = 'pick' | 'tip' | 'note' | 'done';
 
 // PLACEHOLDER (sample people, owner to approve): first names and roles only, as the page shows them.
-const ON_SHIFT: Person[] = [
-  { name: 'Chioma', role: 'Server', tone: 0 },
-  { name: 'Musa', role: 'Barista', tone: 1 },
-  { name: 'Efe', role: 'Bartender', tone: 2 },
-];
-const EVERYONE_ELSE: Person[] = [
-  { name: 'Tunde', role: 'Chef', tone: 3 },
-  { name: 'Amaka', role: 'Host', tone: 4 },
-];
-
-const STEPS: { id: Step; label: string }[] = [
-  { id: 'pick', label: 'Pick' },
-  { id: 'tip', label: 'Tip' },
-  { id: 'note', label: 'Note' },
-  { id: 'done', label: 'Done' },
+// The people on shift come first, as the location page lists them.
+const PEOPLE: Person[] = [
+  { name: 'Chioma', role: 'Server', tone: 0, onShift: true },
+  { name: 'Musa', role: 'Barista', tone: 1, onShift: true },
+  { name: 'Efe', role: 'Bartender', tone: 2, onShift: true },
+  { name: 'Tunde', role: 'Chef', tone: 3, onShift: false },
 ];
 
 function Face({ person, big = false }: { person: Person; big?: boolean }) {
@@ -52,7 +44,7 @@ export function CustomerDemo({
   tags: readonly string[];
 }) {
   const [step, setStep] = useState<Step>('pick');
-  const [person, setPerson] = useState<Person>(ON_SHIFT[0]!);
+  const [person, setPerson] = useState<Person>(PEOPLE[0]!);
   const [chosen, setChosen] = useState<string[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
@@ -67,8 +59,6 @@ export function CustomerDemo({
     setStep(next);
   };
 
-  const at = STEPS.findIndex((s) => s.id === step);
-
   let screen: ReactNode;
   if (step === 'pick')
     screen = (
@@ -76,9 +66,8 @@ export function CustomerDemo({
         <h3 className="cd-title" ref={heading} tabIndex={-1}>
           Who served you?
         </h3>
-        <p className="cd-group">On shift</p>
         <ul className="cd-people">
-          {ON_SHIFT.map((p) => (
+          {PEOPLE.map((p) => (
             <li key={p.name}>
               <button
                 type="button"
@@ -89,27 +78,27 @@ export function CustomerDemo({
                 }}
               >
                 <Face person={p} />
-                <span className="cd-person__name">{p.name}</span>
-                <span className="cd-person__role">{p.role}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <p className="cd-group">Everyone else</p>
-        <ul className="cd-people cd-people--rest">
-          {EVERYONE_ELSE.map((p) => (
-            <li key={p.name}>
-              <button
-                type="button"
-                className="cd-person"
-                onClick={() => {
-                  setPerson(p);
-                  go('tip');
-                }}
-              >
-                <Face person={p} />
-                <span className="cd-person__name">{p.name}</span>
-                <span className="cd-person__role">{p.role}</span>
+                <span className="cd-person__text">
+                  <span className="cd-person__name">{p.name}</span>
+                  <span className="cd-person__role">{p.role}</span>
+                </span>
+                {p.onShift && <span className="cd-shift">On shift</span>}
+                <svg
+                  className="cd-person__go"
+                  viewBox="0 0 16 16"
+                  width="16"
+                  height="16"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M6 3.5L10.5 8 6 12.5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
               </button>
             </li>
           ))}
@@ -236,11 +225,10 @@ export function CustomerDemo({
 
   return (
     <div
-      className="cd-phone"
+      className="cd-card"
       role="group"
       aria-label={`Example: what a customer sees at ${business}. Nothing is paid.`}
     >
-      <div className="cd-notch" aria-hidden="true" />
       {/* The business header: always above the people (QR-sticker fraud, DECISION-LOG 6 Nov). */}
       <div className="cd-head">
         <span className="cd-logo" aria-hidden="true">
@@ -268,17 +256,6 @@ export function CustomerDemo({
           Verified
         </span>
       </div>
-      <ol className="cd-steps" aria-label="Steps">
-        {STEPS.map((s, index) => (
-          <li
-            key={s.id}
-            data-state={index < at ? 'done' : index === at ? 'now' : undefined}
-            aria-current={index === at ? 'step' : undefined}
-          >
-            {s.label}
-          </li>
-        ))}
-      </ol>
       <div className="cd-screen" key={step}>
         {screen}
       </div>

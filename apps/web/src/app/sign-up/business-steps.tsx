@@ -33,17 +33,8 @@ const BUSINESS_FIELDS: SetupField[] = ['name', 'slug'];
 
 export function BusinessSteps({
   onStepChange,
-  onDraft,
 }: {
   onStepChange: (step: 'business' | 'location') => void;
-  /** What is typed so far, for the stage's preview of the page. */
-  onDraft?: (draft: {
-    name: string;
-    slug: string;
-    location: string;
-    locationSlug: string;
-    logo: string | null;
-  }) => void;
 }) {
   const id = useId();
   const router = useRouter();
@@ -70,7 +61,7 @@ export function BusinessSteps({
     location: false,
   });
   const [logo, setLogo] = useState<File | null>(null);
-  // A preview of the chosen logo, for the tile and the stage; released when it changes.
+  // A preview of the chosen logo, for its tile; released when it changes.
   const logoUrl = useMemo(
     () => (logo ? URL.createObjectURL(logo) : null),
     [logo],
@@ -92,22 +83,6 @@ export function BusinessSteps({
       if (result.ok) setAccount(result.data);
     });
   }, []);
-  useEffect(() => {
-    onDraft?.({
-      name: form.name,
-      slug: form.slug,
-      location: form.locationName,
-      locationSlug: form.locationSlug,
-      logo: logoUrl,
-    });
-  }, [
-    onDraft,
-    form.name,
-    form.slug,
-    form.locationName,
-    form.locationSlug,
-    logoUrl,
-  ]);
   // Each step starts at its first field; after a refusal, at the first field to fix.
   useEffect(() => {
     const first = fields.current?.querySelector<HTMLElement>(

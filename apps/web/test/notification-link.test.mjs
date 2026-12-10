@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   COLLECT_BANK_NAME_NOTICES,
+  GIVING_COPY,
   REFERRAL_NOTICE_COPY,
   REFERRAL_NOTIFICATION_KINDS,
   WITHDRAW_SPLIT_COPY,
@@ -52,6 +53,27 @@ test('the bell takes its links from notificationLink, not its own kinds', () => 
     ),
     'utf8',
   );
-  assert.match(bell, /notificationLink\(n\.kind\)/);
+  assert.match(bell, /notificationLink\(n\.kind, n\.givingOrganisationId\)/);
   assert.doesNotMatch(bell, /n\.kind === 'business_invitation'/);
+});
+
+const ORG = '0b0e6a52-1c2d-4e3f-8a4b-5c6d7e8f9a0b';
+
+test('a verified organisation’s notice opens its Giving tab', () => {
+  assert.deepEqual(notificationLink('giving_verified', ORG), {
+    href: `/dashboard/giving?org=${ORG}`,
+    label: GIVING_COPY.notices.verifiedLink,
+  });
+});
+
+test('more needed opens the Verification section', () => {
+  assert.deepEqual(notificationLink('giving_more_needed', ORG), {
+    href: `/dashboard/giving?org=${ORG}#verification`,
+    label: GIVING_COPY.notices.moreLink,
+  });
+});
+
+test('a Giving notice with no organisation has no link', () => {
+  assert.equal(notificationLink('giving_verified', null), null);
+  assert.equal(notificationLink('giving_more_needed', null), null);
 });

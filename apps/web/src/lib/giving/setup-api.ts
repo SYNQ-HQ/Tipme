@@ -7,6 +7,7 @@ import type {
   GivingCategoryInput,
   GivingCategoryRow,
   GivingCategoryUpdate,
+  GivingDocumentKind,
   GivingInvitationAccepted,
   GivingInvitationCreated,
   GivingInvitationRequest,
@@ -18,6 +19,8 @@ import type {
   GivingOrganisationUpdate,
   GivingPro,
   GivingRegistration,
+  GivingVerificationInput,
+  GivingVerificationView,
   MyGivingRoles,
   ProPurchase,
 } from '@tipme/contracts';
@@ -235,6 +238,37 @@ export async function loadGivingCodes(
     (code) => code.path === prefix || code.path.startsWith(`${prefix}/`),
   );
 }
+
+// ---- Verification (the owner's alone; anyone else gets the unknown organisation's 404) ----
+
+export const loadGivingVerification = (id: string) =>
+  apiFetch<GivingVerificationView>(`${base(id)}/verification`);
+
+/** The details, replaced as a whole. */
+export const saveGivingVerification = (
+  id: string,
+  body: GivingVerificationInput,
+) =>
+  apiFetch<GivingVerificationView>(`${base(id)}/verification`, {
+    method: 'PUT',
+    body,
+  });
+
+export const uploadGivingDocument = (
+  id: string,
+  kind: GivingDocumentKind,
+  file: Blob,
+) =>
+  apiFetch<{ documentId: string }>(
+    `${base(id)}/verification/documents?kind=${kind}`,
+    { method: 'POST', file },
+  );
+
+export const submitGivingVerification = (id: string) =>
+  apiFetch<GivingVerificationView>(`${base(id)}/verification/submit`, {
+    method: 'POST',
+    body: {},
+  });
 
 // ---- What a refusal says ----
 
