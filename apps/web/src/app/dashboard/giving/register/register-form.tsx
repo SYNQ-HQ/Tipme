@@ -21,7 +21,7 @@ const WORDS = COPY.register;
 /**
  * Register an organisation (spec §6.2): signed in with a confirmed email, with the person's own
  * account. It is set up at once (six default categories) and opens in the dashboard; it takes no
- * gifts until TipMe has verified it, and nothing here says how or when that happens (G-R38).
+ * gifts until TipMe has verified it, and the Giving tab's checklist takes the owner to verification.
  */
 export function RegisterForm() {
   const id = useId();

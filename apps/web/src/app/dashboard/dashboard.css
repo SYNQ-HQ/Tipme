@@ -9829,6 +9829,73 @@ body:has(
     padding: var(--space-5);
   }
 }
+
+/* giving:get-ready start — the Verification section: the state, the form that sends it, and what
+   was sent. Sits on business-details__form and business-standing. */
+.giving-verification {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 36rem;
+}
+
+.giving-verification p {
+  margin: 0;
+}
+
+.giving-verification__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.giving-verification__links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text-primary);
+}
+
+.giving-verification__documents {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+ul.giving-verification__documents {
+  list-style: none;
+  gap: var(--space-2);
+}
+
+.giving-verification__details {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.giving-verification__details dt {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-quiet);
+}
+
+.giving-verification__details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.giving-verification__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.giving-verification__form input[type='file'] {
+  max-width: 100%;
+}
+/* giving:get-ready end */
+
 /* giving:T10 end */
 
 /* giving:T11 start — TipMe Giving, the organisation's dashboard (Task 11, spec §6.5): cards, then the

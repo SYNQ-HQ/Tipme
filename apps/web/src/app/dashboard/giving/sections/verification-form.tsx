@@ -1,0 +1,280 @@
+'use client';
+import { useId, useState, type FormEvent } from 'react';
+import type {
+  GivingDocumentKind,
+  GivingOrganisationDetail,
+  GivingVerificationInput,
+  GivingVerificationView,
+} from '@tipme/contracts';
+import { GIVING_DOCUMENT_TYPES } from '@tipme/contracts';
+import { GIVING_COPY } from '@tipme/contracts/copy';
+import { Button, InputField, StateLine, TextareaField } from '@tipme/ui';
+import { dateOf } from '@/lib/lagos-time';
+import {
+  canSend,
+  documentProblem,
+  documentSize,
+  latestDocument,
+} from '@/lib/giving/get-ready';
+import {
+  loadGivingVerification,
+  refusalOf,
+  saveGivingVerification,
+  submitGivingVerification,
+  uploadGivingDocument,
+} from '@/lib/giving/setup-api';
+
+const COPY = GIVING_COPY.setup;
+const WORDS = COPY.verification;
+const ACCEPT = GIVING_DOCUMENT_TYPES.join(',');
+type Line = { tone: 'error' | 'status'; text: string };
+const quiet: Line = { tone: 'status', text: '' };
+
+// The API's field names, with the words a refused one gets.
+const FIELDS: Record<string, string> = {
+  registeredName: COPY.checkFields,
+  registrationNumber: COPY.checkFields,
+  contactPerson: COPY.checkFields,
+  authorityNote: COPY.checkFields,
+};
+
+const draftOf = (view: GivingVerificationView) => ({
+  registeredName: view.registeredName ?? '',
+  registrationNumber: view.registrationNumber ?? '',
+  contactPerson: view.contactPerson ?? '',
+  authorityNote: view.authorityNote ?? '',
+});
+
+const inputOf = (
+  draft: ReturnType<typeof draftOf>,
+): GivingVerificationInput => ({
+  registeredName: draft.registeredName.trim(),
+  registrationNumber: draft.registrationNumber.trim(),
+  contactPerson: draft.contactPerson.trim(),
+  authorityNote: draft.authorityNote.trim(),
+});
+
+/**
+ * The details and documents an owner sends for verification (get-ready, 10 Dec). Send saves what is
+ * typed first and submits only if that save worked. Never "approved", "licensed" or "regulated".
+ */
+export function VerificationForm({
+  organisation,
+  view,
+  onView,
+  onSent,
+}: {
+  organisation: GivingOrganisationDetail;
+  view: GivingVerificationView;
+  onView: (next: GivingVerificationView) => void;
+  onSent: (next: GivingVerificationView) => void;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState(() => draftOf(view));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [fileErrors, setFileErrors] = useState<
+    Partial<Record<GivingDocumentKind, string>>
+  >({});
+  const [line, setLine] = useState<Line>(quiet);
+  const [busy, setBusy] = useState(false);
+
+  const sendable = canSend(view, draft);
+  const needed = [
+    ...(draft.registeredName.trim() === '' ? [WORDS.registeredName] : []),
+    ...(draft.contactPerson.trim() === '' ? [WORDS.contactPerson] : []),
+    ...view.missing.map((kind) => WORDS.documentKinds[kind]),
+  ];
+
+  const refuse = (result: Parameters<typeof refusalOf>[0]) => {
+    const refusal = refusalOf(result, FIELDS);
+    setErrors(refusal.fields);
+    setLine(
+      Object.keys(refusal.fields).length
+        ? quiet
+        : { tone: 'error', text: refusal.form },
+    );
+  };
+
+  const save = async (): Promise<GivingVerificationView | null> => {
+    const result = await saveGivingVerification(
+      organisation.id,
+      inputOf(draft),
+    );
+    if (result.ok) return result.data;
+    refuse(result);
+    return null;
+  };
+
+  const onSave = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setErrors({});
+    setLine(quiet);
+    const saved = await save();
+    setBusy(false);
+    if (!saved) return;
+    onView(saved);
+    setLine({ tone: 'status', text: COPY.saved });
+  };
+
+  const send = async () => {
+    if (busy || !sendable) return;
+    setBusy(true);
+    setErrors({});
+    setLine({ tone: 'status', text: WORDS.sending });
+    const saved = await save();
+    if (!saved) return setBusy(false);
+    const result = await submitGivingVerification(organisation.id);
+    setBusy(false);
+    if (result.ok) onSent(result.data);
+    else {
+      onView(saved);
+      refuse(result);
+    }
+  };
+
+  const upload = async (kind: GivingDocumentKind, file: File | undefined) => {
+    if (!file || busy) return;
+    const problem = documentProblem(file);
+    if (problem) {
+      setFileErrors((e) => ({
+        ...e,
+        [kind]: problem === 'type' ? WORDS.wrongType : WORDS.tooBig,
+      }));
+      return;
+    }
+    setFileErrors((e) => ({ ...e, [kind]: '' }));
+    setBusy(true);
+    setLine({ tone: 'status', text: WORDS.uploading });
+    const sent = await uploadGivingDocument(organisation.id, kind, file);
+    if (!sent.ok) {
+      setBusy(false);
+      return refuse(sent);
+    }
+    const again = await loadGivingVerification(organisation.id);
+    setBusy(false);
+    setLine(quiet);
+    if (again.ok) onView(again.data);
+  };
+
+  const field = (
+    key: keyof typeof draft,
+    label: string,
+    hint: string,
+    maxLength: number,
+  ) => ({
+    id: `${id}-${key}`,
+    label,
+    hint,
+    maxLength,
+    value: draft[key],
+    error: errors[key] || undefined,
+    disabled: busy,
+    onChange: (event: { target: { value: string } }) =>
+      setDraft((d) => ({ ...d, [key]: event.target.value })),
+  });
+
+  return (
+    <form
+      className="business-details__form giving-verification__form"
+      noValidate
+      onSubmit={(event) => void onSave(event)}
+    >
+      <InputField
+        {...field(
+          'registeredName',
+          WORDS.registeredName,
+          WORDS.registeredNameHint,
+          120,
+        )}
+      />
+      <InputField
+        {...field(
+          'registrationNumber',
+          WORDS.registrationNumber,
+          WORDS.registrationNumberHint,
+          40,
+        )}
+      />
+      <InputField
+        {...field(
+          'contactPerson',
+          WORDS.contactPerson,
+          WORDS.contactPersonHint,
+          80,
+        )}
+      />
+      <TextareaField
+        {...field(
+          'authorityNote',
+          WORDS.authorityNote,
+          WORDS.authorityNoteHint,
+          500,
+        )}
+      />
+      <fieldset className="giving-verification__documents">
+        <p className="tm-hint">{WORDS.documentsHint}</p>
+        {view.requiredDocuments.map((kind) => {
+          const latest = latestDocument(view, kind);
+          const inputId = `${id}-doc-${kind}`;
+          return (
+            <div className="tm-field" key={kind}>
+              <label htmlFor={inputId}>{WORDS.documentKinds[kind]}</label>
+              <input
+                id={inputId}
+                type="file"
+                accept={ACCEPT}
+                disabled={busy}
+                aria-invalid={Boolean(fileErrors[kind])}
+                aria-describedby={
+                  fileErrors[kind] ? `${inputId}-error` : undefined
+                }
+                onChange={(event) => {
+                  void upload(kind, event.target.files?.[0]);
+                  event.target.value = '';
+                }}
+              />
+              {fileErrors[kind] && (
+                <p
+                  id={`${inputId}-error`}
+                  className="tm-field-error"
+                  role="alert"
+                >
+                  {fileErrors[kind]}
+                </p>
+              )}
+              {latest && (
+                <p className="tm-hint">
+                  {WORDS.uploaded(
+                    WORDS.documentKinds[kind],
+                    documentSize(latest.sizeBytes),
+                    dateOf(latest.uploadedAt),
+                  )}
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </fieldset>
+      <div className="business-details__send">
+        <div className="giving-verification__buttons">
+          <Button type="submit" variant="secondary" disabled={busy}>
+            {WORDS.save}
+          </Button>
+          <Button
+            type="button"
+            disabled={busy || !sendable}
+            onClick={() => void send()}
+          >
+            {busy && line.text === WORDS.sending ? WORDS.sending : WORDS.send}
+          </Button>
+        </div>
+        {!sendable && needed.length > 0 && (
+          <p className="tm-hint">{WORDS.stillNeeded(needed.join(', '))}</p>
+        )}
+        <StateLine tone={line.tone}>{line.text}</StateLine>
+      </div>
+    </form>
+  );
+}
