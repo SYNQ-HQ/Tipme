@@ -28,7 +28,11 @@ export interface RenderedMail {
 
 /** A per-type switch on the recipient's profile, or null when the type has none. */
 export type MailPreference =
-  'notify_tip_emails' | 'notify_weekly_reports' | 'notify_milestones';
+  | 'notify_tip_emails'
+  | 'notify_weekly_reports'
+  | 'notify_milestones'
+  /** Kept in mail_preferences, not on the profile. */
+  | 'referral_summary';
 
 /**
  * Who an email comes from: a name on the mail domain (no inbox; replies go to support). New

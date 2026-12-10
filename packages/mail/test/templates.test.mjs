@@ -790,6 +790,10 @@ const PREVIOUS_SAMPLES = {
   // Account reset (Task 7): new types, so their first samples.
   account_reset_confirm: MAIL_TYPES.account_reset_confirm.sample,
   account_reset_done: MAIL_TYPES.account_reset_done.sample,
+  // Referral notifications (Task 3): new types.
+  referral_brm_made: MAIL_TYPES.referral_brm_made.sample,
+  referral_brm_ended: MAIL_TYPES.referral_brm_ended.sample,
+  referral_summary: MAIL_TYPES.referral_summary.sample,
 };
 
 const settingsCtx = {

@@ -186,3 +186,53 @@ test('fix: after deletion only security mail goes, so the goodbye really is the 
     'send',
   );
 });
+
+test('the referral summary switch: off skips the summary, no row sends it, and it never touches tip emails', async (t) => {
+  const { db, rows, pool } = await fresh(t);
+  const now = new Date();
+  // No mail_preferences row yet: send.
+  assert.equal(
+    await mailGate(db, sealing, claimed('referral_summary', 'engagement'), now),
+    'send',
+  );
+  await pool.query(
+    'INSERT INTO mail_preferences (user_id, referral_summary) VALUES ($1, false)',
+    [TOBI_USER],
+  );
+  assert.equal(
+    await mailGate(db, sealing, claimed('referral_summary', 'engagement'), now),
+    'skipped_preference',
+  );
+  assert.equal(
+    await mailGate(db, sealing, claimed('tip_received', 'transactional'), now),
+    'send',
+  );
+  // The guides switch is a different switch: it stays on.
+  assert.equal(
+    (await rows('SELECT engagement FROM mail_preferences'))[0].engagement,
+    true,
+  );
+  await pool.query(
+    'UPDATE mail_preferences SET referral_summary = true WHERE user_id = $1',
+    [TOBI_USER],
+  );
+  assert.equal(
+    await mailGate(db, sealing, claimed('referral_summary', 'engagement'), now),
+    'send',
+  );
+});
+
+test('one-click unsubscribe from a summary turns off referral_summary only', async (t) => {
+  const { db, rows } = await fresh(t);
+  assert.equal(
+    await applyUnsubscribe(db, { userId: TOBI_USER, type: 'referral_summary' }),
+    'done',
+  );
+  const [row] = await rows(
+    'SELECT referral_summary, engagement FROM mail_preferences WHERE user_id = $1',
+    [TOBI_USER],
+  );
+  assert.equal(row.referral_summary, false);
+  assert.equal(row.engagement, true);
+  assert.equal((await getNotificationPrefs(db, TOBI_USER)).tipEmails, true);
+});

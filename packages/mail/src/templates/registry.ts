@@ -84,6 +84,11 @@ import {
   usernameTakeBackReminder,
   usernameAssigned,
 } from './types/username-take-back.js';
+import {
+  referralBrmEnded,
+  referralBrmMade,
+  referralSummary,
+} from './types/referrals.js';
 import { weeklyReport } from './types/weekly-report.js';
 import { monthlyRecap } from './types/monthly-recap.js';
 import { announcement, serviceNotice } from './types/announcement.js';
@@ -162,6 +167,9 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     givingProReceipt,
     givingWeeklySummary,
     shareProposed,
+    referralBrmMade,
+    referralBrmEnded,
+    referralSummary,
     announcement,
     serviceNotice,
   ].map((type) => [type.id, type]),
