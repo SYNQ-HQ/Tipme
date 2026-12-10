@@ -1,6 +1,6 @@
 # Giving: get ready to take gifts: design
 
-Date: 10 Dec 2026. Status: built (PR pending). Approved by the owner, 10 Dec ("Sure, let's go", after Claude proposed the checklist and
+Date: 10 Dec 2026. Status: built (PR #432). Approved by the owner, 10 Dec ("Sure, let's go", after Claude proposed the checklist and
 recommended it over a required registration step). Builds on `2026-11-23-tipme-giving-design.md` §6.2 and §6.6.
 Not an approval of anything regulatory: never "approved", "licensed" or "regulated"; never the partner's name.
 
