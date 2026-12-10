@@ -1,4 +1,10 @@
-import { WITHDRAW_SPLIT_COPY } from '@tipme/contracts/copy';
+import {
+  REFERRAL_NOTICE_COPY,
+  REFERRAL_NOTIFICATION_KINDS,
+  WITHDRAW_SPLIT_COPY,
+} from '@tipme/contracts/copy';
+
+const REFERRAL_KINDS: readonly string[] = REFERRAL_NOTIFICATION_KINDS;
 
 /**
  * The one next step a notification leads to, by its kind; null when it asks nothing of the person.
@@ -8,6 +14,12 @@ import { WITHDRAW_SPLIT_COPY } from '@tipme/contracts/copy';
 export function notificationLink(
   kind: string,
 ): { href: string; label: string } | null {
+  // Every referral notice leads to the Referrals page.
+  if (REFERRAL_KINDS.includes(kind))
+    return {
+      href: '/dashboard/referrals',
+      label: REFERRAL_NOTICE_COPY.seeReferrals,
+    };
   switch (kind) {
     // A business invitation is answered on the Work page.
     case 'business_invitation':

@@ -6,6 +6,7 @@ import {
   type Page,
   type Route,
 } from '@playwright/test';
+import { REFERRAL_NOTICE_COPY } from '../../packages/contracts/src/copy';
 import { deviceSignalsSchema } from '../../packages/contracts/src/referrals';
 import {
   expectAccessible,
@@ -1154,4 +1155,100 @@ test('excluding a referral and changing its referrer each need a second person',
   await other.context.close();
   await sourceContext.close();
   await targetContext.close();
+});
+
+// ---- Referral notifications, Task 9: the bell and the Settings switch -------------------------
+
+test('a person made a BRM finds the notice in the bell and follows it to Referrals, at 390 and 1440', async ({
+  browser,
+  page,
+}, testInfo) => {
+  // The BRM-to-be, in their own browser, with a page (so the dashboard has its bell).
+  const context = await browser.newContext();
+  const brmPage = await context.newPage();
+  const brm = await signUpRecipient(brmPage, {
+    ...testInfo,
+    workerIndex: testInfo.workerIndex + 2,
+  });
+  // The ops pages and the bell answer through live updates; no stream is held open here.
+  await brmPage.route('**/v1/me/events', (route) =>
+    route.fulfill({ status: 204 }),
+  );
+
+  // Staff make them a BRM through Ops → Referrals, with the switch on.
+  await enrolOwner(page, testInfo);
+  await page.route('**/v1/ops/events', (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await openOpsLink(page, 'Referrals');
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'Make someone a BRM…' }).click();
+  const form = main.getByRole('form', { name: 'Make someone a BRM' });
+  await form.getByLabel('Their email address').fill(brm.email);
+  const name = `Ada Okafor ${randomUUID().slice(0, 4)}`;
+  await form.getByLabel('Name staff see').fill(name);
+  await form.getByRole('button', { name: 'Make BRM' }).click();
+  await expect(main.getByTestId('action-outcome')).toContainText(
+    `${name} is a BRM`,
+  );
+
+  for (const width of [390, 1440]) {
+    await brmPage.setViewportSize({
+      width,
+      height: width === 390 ? 844 : 900,
+    });
+    await brmPage.goto('/dashboard/settings');
+    // The bell polls every 10 s, so the notice may take a poll to arrive.
+    const bell = brmPage.getByRole('button', { name: /^Notifications, / });
+    await expect(bell).toHaveAccessibleName(
+      /^Notifications, [1-9]\d* unread$/,
+      {
+        timeout: 30_000,
+      },
+    );
+    await bell.click();
+    const panel = brmPage.locator('#notification-list');
+    const notice = panel
+      .getByRole('listitem')
+      .filter({ hasText: REFERRAL_NOTICE_COPY.brmMadeTitle });
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText('shows on your Referrals page');
+    await notice
+      .getByRole('link', { name: REFERRAL_NOTICE_COPY.seeReferrals })
+      .click();
+    await brmPage.waitForURL(/\/dashboard\/referrals$/);
+    await expect(
+      brmPage
+        .getByRole('main')
+        .getByRole('heading', { name: 'Referrals', level: 1, exact: true }),
+    ).toBeVisible();
+    await expect
+      .poll(() => sideways(brmPage), {
+        message: `/dashboard/referrals at ${width}px scrolls sideways`,
+      })
+      .toBe(0);
+  }
+  await context.close();
+});
+
+test('Settings shows the daily referral summary switch while referrals are on', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo, { live: false });
+  const config = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/config') && r.ok(),
+  );
+  await page.goto('/dashboard/settings#emails');
+  await config;
+  const section = page.locator('#emails');
+  const summary = section.getByLabel(REFERRAL_NOTICE_COPY.summaryPref);
+  await expect(summary).toBeVisible();
+  // Turned off, saved, and still off after a reload.
+  await summary.uncheck();
+  await section.getByRole('button', { name: /Save/ }).click();
+  await expect(section.getByRole('status')).toHaveText('Saved.');
+  await page.reload();
+  await expect(
+    page.locator('#emails').getByLabel(REFERRAL_NOTICE_COPY.summaryPref),
+  ).not.toBeChecked();
 });
