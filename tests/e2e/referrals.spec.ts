@@ -1254,3 +1254,27 @@ test('Settings shows the daily referral summary switch while referrals are on', 
     page.locator('#emails').getByLabel(REFERRAL_NOTICE_COPY.summaryPref),
   ).not.toBeChecked();
 });
+
+test('a login with only a business has the bell, and turns the daily referral summary off in Settings', async ({
+  page,
+}, testInfo) => {
+  // A business owner with no page can refer, so their notices and the summary switch reach them.
+  await businessOnlyOwner(page, testInfo);
+  await page.goto('/dashboard/settings#emails');
+  await expect(
+    page.getByRole('button', { name: /^Notifications, / }),
+  ).toBeVisible({ timeout: 20_000 });
+  const section = page.locator('#emails');
+  const summary = section.getByLabel(REFERRAL_NOTICE_COPY.summaryPref);
+  await expect(summary).toBeVisible();
+  await expect(summary).toBeChecked();
+  // Only the summary switch: the page's own switches don't apply with no page.
+  await expect(section.getByRole('checkbox')).toHaveCount(1);
+  await summary.uncheck();
+  await section.getByRole('button', { name: 'Save notifications' }).click();
+  await expect(section.getByRole('status')).toHaveText('Saved.');
+  await page.reload();
+  await expect(
+    page.locator('#emails').getByLabel(REFERRAL_NOTICE_COPY.summaryPref),
+  ).not.toBeChecked();
+});

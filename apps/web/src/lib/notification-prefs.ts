@@ -24,3 +24,16 @@ export function emailPrefKeys(referralsOn: boolean): readonly EmailPrefKey[] {
     (key) => key !== 'referralSummaryEmails' || referralsOn,
   );
 }
+
+/**
+ * The switches Settings lists for a login with no page (a business owner or manager, who can still
+ * refer or be a BRM). Only the referral summary one, and only while the `referrals` switch is on:
+ * the rest are about a page, or not asked for here.
+ */
+export function accountOnlyEmailPrefKeys(
+  referralsOn: boolean,
+): readonly EmailPrefKey[] {
+  return emailPrefKeys(referralsOn).filter(
+    (key) => key === 'referralSummaryEmails',
+  );
+}

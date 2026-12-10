@@ -9,7 +9,11 @@ import { Button, Card, Slip } from '@tipme/ui';
 import { ChangedElsewhere } from '@/components/dashboard/changed-elsewhere';
 import { useLiveForm } from '@/components/dashboard/use-live-form';
 import { useLiveEvents } from '@/components/live/live-provider';
-import { EMAIL_LABELS, emailPrefKeys } from '@/lib/notification-prefs';
+import {
+  accountOnlyEmailPrefKeys,
+  EMAIL_LABELS,
+  emailPrefKeys,
+} from '@/lib/notification-prefs';
 import { useReferralConfig } from '@/lib/referral-client';
 import { apiFetch } from '@/lib/session-client';
 import { SettingsChapter } from './section';
@@ -157,12 +161,10 @@ function PrefsForm<K extends PrefKey>({
 }
 
 /**
- * Notifications (ScreenSettings): the emails card (#emails, where unsubscribe pages link) and the
- * pop-ups and sound card (#popups). Sign-in codes and security warnings always go.
+ * The saved preferences, read on mount and again when they are saved on another tab or device (the
+ * forms follow, keeping any switch being changed here). Null until read, or if they can't be.
  */
-export function NotificationsSection() {
-  // The daily referral summary switch shows only while referrals are on; hidden, it keeps its saved value.
-  const referralsOn = useReferralConfig() !== null;
+function useSavedPrefs() {
   const [saved, setSaved] = useState<NotificationPrefsView | null>(null);
   const read = useCallback(
     () =>
@@ -174,8 +176,18 @@ export function NotificationsSection() {
     [],
   );
   useEffect(() => void read(), [read]);
-  // Saved on another tab or device: the forms follow, keeping any switch being changed here.
   useLiveEvents(ACCOUNT_CHANGED, read, { resync: false });
+  return [saved, setSaved] as const;
+}
+
+/**
+ * Notifications (ScreenSettings): the emails card (#emails, where unsubscribe pages link) and the
+ * pop-ups and sound card (#popups). Sign-in codes and security warnings always go.
+ */
+export function NotificationsSection() {
+  // The daily referral summary switch shows only while referrals are on; hidden, it keeps its saved value.
+  const referralsOn = useReferralConfig() !== null;
+  const [saved, setSaved] = useSavedPrefs();
   return (
     <SettingsChapter id="notifications">
       {/* An API older than PR-013 has no preferences: say nothing rather than show a broken form. */}
@@ -206,5 +218,29 @@ export function NotificationsSection() {
         </>
       )}
     </SettingsChapter>
+  );
+}
+
+/**
+ * Settings for a login with no page (a business owner or manager, who can still refer or be a
+ * BRM): the Emails card with the daily referral summary switch, only while referrals are on. The
+ * page switches don't apply, so they aren't listed; the save sends them back as read.
+ */
+export function AccountOnlyNotifications() {
+  const referralsOn = useReferralConfig() !== null;
+  const [saved, setSaved] = useSavedPrefs();
+  const keys = accountOnlyEmailPrefKeys(referralsOn);
+  if (!saved || keys.length === 0) return null;
+  return (
+    <PrefsForm
+      id="emails"
+      title="Emails"
+      intro="Sign-in codes, security warnings and changes to your account always reach you."
+      keys={keys}
+      label={(key) => EMAIL_LABELS[key]}
+      saveLabel="Save notifications"
+      saved={saved}
+      onSaved={setSaved}
+    />
   );
 }
