@@ -732,3 +732,12 @@ its purple panel, waves and phone frame. A visual decision, not a regulatory app
 - **Motion:** the card and the code bounce with Home's hop, each on its own beat, and are still under reduced motion.
   The empty name and location no longer fade in and out: at their faintest they fell to 3.78:1 against the card
   (axe, with motion on). The empty team tiles, which hold no words, still breathe.
+
+## 2026-12-10 — Business sign-up: the preview removed
+
+Later the same day the owner removed the business sign-up's right-hand preview altogether ("just remove that right
+container"), after first asking for its empty placeholders and address chips to go. A visual decision, not a regulatory
+approval. `/sign-up?for=business` is now one centred column, 40rem wide: the kicker, "Your business, on TipMe.", the
+lede, the steps in one card and the promises. The form, its steps and every word are unchanged. With it went the
+"What your customers will see" card, the location code tile, the three after-sending steps, and the form's `onDraft`
+hand-off (`business-steps.tsx`) that fed the preview; the logo tile keeps its own preview of the chosen file.
