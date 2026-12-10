@@ -161,6 +161,8 @@ const dragCard = async (page: Page, card: string, dx: number, dy: number) => {
   const drag = page.locator(`.home-drag--${card}`);
   let at = { x: 0, y: 0 };
   let pressed = false;
+  // The mouse never scrolls the page itself, and a point off screen is never the card.
+  await drag.scrollIntoViewIfNeeded();
   await expect(async () => {
     if (pressed) await page.mouse.up();
     const point = await drag.evaluate((node) => {
