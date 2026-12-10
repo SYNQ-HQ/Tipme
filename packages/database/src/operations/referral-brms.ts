@@ -10,6 +10,7 @@ import type { MailSealing } from './mail-queue.js';
 import { PERMISSION } from './referral-admin-shared.js';
 import {
   tellBrmEnded,
+  warnEndedNoticeFailed,
   warnWelcomeFailed,
   welcomeBrm,
 } from './referral-notices.js';
@@ -190,7 +191,7 @@ export async function endBrm(
               now,
             }),
           )
-          .catch(warnWelcomeFailed);
+          .catch(warnEndedNoticeFailed);
     }),
   );
 }

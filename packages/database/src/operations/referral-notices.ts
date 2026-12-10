@@ -38,6 +38,17 @@ export function warnWelcomeFailed(error: unknown): void {
   );
 }
 
+/** Logs a failed "your BRM role ended" telling without any personal data. The end itself stands. */
+export function warnEndedNoticeFailed(error: unknown): void {
+  console.warn(
+    JSON.stringify({
+      level: 'warn',
+      event: 'referral.ended_notice_failed',
+      ...safeError(error),
+    }),
+  );
+}
+
 /**
  * Tells one open BRM, once: claims `welcomed_at`, writes the in-app notice and queues the email in
  * the same transaction. False when nothing was claimed (already told, ended, or not found).

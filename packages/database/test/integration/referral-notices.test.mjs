@@ -183,6 +183,44 @@ test('endBrm tells a welcomed BRM once, in the app and by email', async (t) => {
   assert.match(future.title, /20 December 2026/);
 });
 
+test('an ended notice that cannot be written never undoes the end, and warns once as its own event with no personal data', async (t) => {
+  const { db, w, staff, person, make, notices } = await setup(t);
+  const grace = await person('Grace Nwosu');
+  const brm = await make(grace, { notify: { sealing } });
+  await w.query(
+    `ALTER TABLE notifications ADD CONSTRAINT t_block CHECK (kind <> 'referral_brm_ended') NOT VALID`,
+  );
+  const warned = [];
+  const warn = console.warn;
+  console.warn = (line) => warned.push(String(line));
+  try {
+    await endBrm(db, {
+      actorId: staff,
+      userId: brm.userId,
+      endsOn: TODAY,
+      reason: REASON,
+      sealing,
+      now: NOW,
+    });
+  } finally {
+    console.warn = warn;
+    await w.query(`ALTER TABLE notifications DROP CONSTRAINT t_block`);
+  }
+  const [row] = await w.rows(
+    `SELECT ends_on FROM referral_brms WHERE id = $1`,
+    [brm.brmId],
+  );
+  assert.ok(row.ends_on, 'the end still holds');
+  assert.equal((await notices(brm.userId, 'referral_brm_ended')).length, 0);
+  assert.equal(warned.length, 1);
+  assert.match(warned[0], /referral\.ended_notice_failed/);
+  for (const personal of [brm.userId, brm.brmId, grace.email, 'Grace'])
+    assert.ok(
+      !warned[0].includes(personal),
+      'the warn line has no personal data',
+    );
+});
+
 test('a start date after today is worded in the welcome; today’s is not', async (t) => {
   const { person, make, notices } = await setup(t);
   const soon = await person('Hauwa');
