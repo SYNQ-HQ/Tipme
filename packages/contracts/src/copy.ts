@@ -573,7 +573,6 @@ export const GIVING_COPY = {
         'TipMe needs a little more. Read its note below and send again.',
       checkingHint:
         'We have your details. You can keep setting up while TipMe checks them.',
-      verifiedHint: 'Your giving page takes gifts.',
       done: 'Done',
       next: 'Next',
       notYet: 'Not yet',
@@ -635,13 +634,9 @@ export const GIVING_COPY = {
       edit: 'Edit',
       editLabel: (name: string) => `Edit ${name}`,
       up: 'Up',
-      upLabel: (name: string) => `Move ${name} up`,
       down: 'Down',
-      downLabel: (name: string) => `Move ${name} down`,
       hide: 'Hide',
-      hideLabel: (name: string) => `Hide ${name}`,
       show: 'Show',
-      showLabel: (name: string) => `Show ${name}`,
       archive: 'Archive',
       archiveLabel: (name: string) => `Archive ${name}`,
       archiveConfirm: (name: string) =>

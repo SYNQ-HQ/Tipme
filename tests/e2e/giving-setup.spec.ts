@@ -263,6 +263,8 @@ for (const viewport of [PHONE, DESKTOP]) {
         name: 'Delete Other',
       });
       await expect(archivedDelete).toBeVisible();
+      // The row moved under Archived: focus went with it, onto its Delete button.
+      await expect(archivedDelete).toBeFocused();
       await expect(
         categories.getByRole('button', { name: 'More for Other' }),
       ).toHaveCount(0);
@@ -476,6 +478,10 @@ for (const viewport of [PHONE, DESKTOP]) {
 
       await expect(verification).toContainText('TipMe is checking');
       await expect(verification.getByRole('textbox')).toHaveCount(0);
+      // The form is gone: focus lands on where the organisation now stands, so it is heard.
+      await expect(
+        verification.getByTestId('giving-verification'),
+      ).toBeFocused();
       const ready = page.getByRole('region', {
         name: 'Get ready to take gifts',
       });
@@ -520,7 +526,7 @@ for (const viewport of [PHONE, DESKTOP]) {
       for (const kind of ['registration_certificate', 'proof_of_authority'])
         await sql(
           `INSERT INTO giving_documents (id, verification_id, kind, content_type, size_bytes, bytes, uploaded_by)
-           VALUES (gen_random_uuid(), $1, $2, 'application/pdf', 9, '\x255044462d312e34'::bytea, $3)`,
+           VALUES (gen_random_uuid(), $1, $2, 'application/pdf', 9, decode('255044462d312e340a', 'hex'), $3)`,
           [seeded!.id, kind, userId],
         );
       await page.goto(`/dashboard/giving?org=${organisationId}#verification`);
@@ -538,8 +544,10 @@ for (const viewport of [PHONE, DESKTOP]) {
       await expect(
         verification.getByRole('button', { name: 'Send to TipMe' }),
       ).toBeEnabled();
-      // The link from a wait line lands on the section.
-      await expect(verification).toBeInViewport();
+      // The link from a wait line lands on the section: its top is at the top of the window.
+      await expect
+        .poll(async () => (await verification.boundingBox())?.y ?? Infinity)
+        .toBeLessThan(160);
     });
   });
 }
