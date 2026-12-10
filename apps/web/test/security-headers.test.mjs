@@ -31,11 +31,11 @@ test('the CSP frames only the allow-listed embed origins, and only on the public
     'https://www.tiktok.com',
     'https://www.youtube-nocookie.com',
   ]);
-  // Everywhere else: no frame-src, so frames fall back to default-src 'self'.
+  // Everywhere else: this site and blob: frames only (document previews, spec §6.5).
   const elsewhere = directives(
     contentSecurityPolicy({ apiOrigin: API, dev: false, frames: false }),
   );
-  assert.equal(elsewhere.has('frame-src'), false);
+  assert.deepEqual(elsewhere.get('frame-src'), ["'self'", 'blob:']);
   assert.deepEqual(elsewhere.get('default-src'), ["'self'"]);
 });
 
@@ -47,6 +47,7 @@ test('framing changes nothing else in the policy', () => {
     contentSecurityPolicy({ apiOrigin: API, dev: false, frames: true }),
   );
   page.delete('frame-src');
+  base.delete('frame-src');
   assert.deepEqual(page, base);
   assert.deepEqual(base.get('frame-ancestors'), ["'none'"]);
   assert.deepEqual(base.get('object-src'), ["'none'"]);

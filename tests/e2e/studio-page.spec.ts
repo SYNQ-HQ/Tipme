@@ -585,8 +585,9 @@ test.describe('a published Studio page', () => {
     expect(FRAME_SRC).toBe(
       `frame-src ${studio.contracts.STUDIO_EMBED_ORIGINS.join(' ')}`,
     );
+    // The rest of the site frames only itself and blob: documents (giving previews, spec §6.5).
     for (const path of ['/', '/@studiokemi/lekki', '/legal/terms'])
-      expect(await csp(path), path).not.toContain('frame-src');
+      expect(await csp(path), path).toContain("frame-src 'self' blob:;");
   });
 
   test('a Studio page ships at most 3 KB more script than the standard page', async ({
