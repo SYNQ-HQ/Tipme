@@ -211,3 +211,38 @@ test('a missed day is not sent later', async (t) => {
   const late = await run(new Date('2026-12-11T01:00:00Z'));
   assert.equal(late.queued, 0);
 });
+
+test('one referrer whose summary fails does not stop the run: failed is counted, the other is queued, the log has no personal data (R12)', async (t) => {
+  const { w, referrer, refer, run, summaries } = await setup(t);
+  const bad = await referrer();
+  const good = await referrer();
+  await refer(bad, { handle: 'tobi_adeyemi' });
+  await refer(good);
+  // The queue refuses one referrer's mail only.
+  await w.query(
+    `ALTER TABLE mail_messages ADD CONSTRAINT t_block CHECK (user_id IS DISTINCT FROM '${bad}'::uuid) NOT VALID`,
+  );
+  const warned = [];
+  const warn = console.warn;
+  console.warn = (line) => warned.push(String(line));
+  let result;
+  try {
+    result = await run();
+  } finally {
+    console.warn = warn;
+    await w.query(`ALTER TABLE mail_messages DROP CONSTRAINT t_block`);
+  }
+  assert.deepEqual(result, { referrers: 2, queued: 1, failed: 1 });
+  const mails = await summaries();
+  assert.deepEqual(
+    mails.map((m) => m.userId),
+    [good],
+  );
+  assert.equal(warned.length, 1);
+  assert.match(warned[0], /referral\.summary_failed/);
+  for (const personal of [bad, good, 'tobi_adeyemi', '@'])
+    assert.ok(
+      !warned[0].includes(personal),
+      'the warn line has no personal data',
+    );
+});

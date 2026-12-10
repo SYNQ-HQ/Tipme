@@ -348,6 +348,40 @@ test("a notice that can't be written leaves the referral attached", async (t) =>
   assert.equal((await notices(referrer, 'referral_signed_up')).length, 0);
 });
 
+test('a stage notice that cannot be written never undoes the stage move, and warns once with no personal data', async (t) => {
+  const { w, advance, notices, live } = await stageSetup(t);
+  const referrer = await w.user();
+  const { referred, id } = await live(referrer, 'tobi_adeyemi');
+  await w.query(
+    `ALTER TABLE notifications ADD CONSTRAINT t_block CHECK (kind <> 'referral_page_live') NOT VALID`,
+  );
+  const warned = [];
+  const warn = console.warn;
+  console.warn = (line) => warned.push(String(line));
+  let result;
+  try {
+    result = await advance({ notices: true });
+  } finally {
+    console.warn = warn;
+    await w.query(`ALTER TABLE notifications DROP CONSTRAINT t_block`);
+  }
+  assert.equal(result.pageLive, 1);
+  assert.equal(result.noticed, 0);
+  const [row] = await w.rows(
+    `SELECT page_live_at FROM referral_attributions WHERE id = $1`,
+    [id],
+  );
+  assert.ok(row.page_live_at, 'the stage move still holds');
+  assert.equal((await notices(referrer, 'referral_page_live')).length, 0);
+  assert.equal(warned.length, 1);
+  assert.match(warned[0], /referral\.notice_failed/);
+  for (const personal of [referrer, referred, id, 'tobi_adeyemi'])
+    assert.ok(
+      !warned[0].includes(personal),
+      'the warn line has no personal data',
+    );
+});
+
 test('a stage move with notices on tells the referrer once; run again, nothing new', async (t) => {
   const { w, advance, notices, live } = await stageSetup(t);
   const referrer = await w.user();
