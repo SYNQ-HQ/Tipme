@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { ADA, TOBI, useDatabase } from './helpers.mjs';
 
@@ -194,27 +194,35 @@ test('notifications take the five referral kinds, once per referral and kind', a
 });
 
 test('the migration keeps every earlier notification kind', () => {
+  // Found by content, not by number, so a renumber or a union at merge time keeps this honest.
+  const dir = new URL('../../drizzle/', import.meta.url);
   const kindsIn = (file) => {
-    const sql = readFileSync(
-      new URL(`../../drizzle/${file}`, import.meta.url),
-      'utf8',
-    );
-    const [, list] =
+    const found =
       /ADD CONSTRAINT "notifications_kind" CHECK \(kind IN \(([^)]*)\)\)/.exec(
-        sql,
+        readFileSync(new URL(file, dir), 'utf8'),
       );
-    return list.match(/'[^']+'/g).map((k) => k.slice(1, -1));
+    return found ? found[1].match(/'[^']+'/g).map((k) => k.slice(1, -1)) : null;
   };
-  const earlier = kindsIn('0148_bank_name_check.sql');
-  const now = kindsIn('0149_referral_notifications.sql');
-  assert.deepEqual(now, [
-    ...earlier,
+  const withKinds = readdirSync(dir)
+    .filter((file) => /^\d{4}_.*\.sql$/.test(file))
+    .sort()
+    .map((file) => ({ file, kinds: kindsIn(file) }))
+    .filter(({ kinds }) => kinds !== null);
+  const at = withKinds.findIndex(({ kinds }) =>
+    kinds.includes('referral_brm_made'),
+  );
+  assert.ok(at > 0, 'a migration adds the referral kinds after an earlier one');
+  const earlier = withKinds[at - 1].kinds;
+  const now = withKinds[at].kinds;
+  const referral = [
     'referral_brm_made',
     'referral_brm_ended',
     'referral_signed_up',
     'referral_page_live',
     'referral_qualified',
-  ]);
+  ];
+  assert.deepEqual([...now].sort(), [...earlier, ...referral].sort());
+  assert.equal(new Set(now).size, now.length, 'no kind is listed twice');
 });
 
 test('welcomed_at starts empty and referral_summary starts on', async (t) => {
