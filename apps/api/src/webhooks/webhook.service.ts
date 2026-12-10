@@ -18,7 +18,7 @@ import {
   confirmProCheckout,
   confirmGift,
   recordGiftEvent,
-  type GiftCollection,
+  type GiftCollections,
   givingSlugOf,
   endProForReversal,
   findProPurchaseByReference,
@@ -55,7 +55,7 @@ import type { EventResult, MailSealing } from '@tipme/database';
 import { LIVE_PUBLISHER, type PublishLive } from '../live/live-publisher.js';
 import { ProfileRevalidator } from '../profiles/revalidate.js';
 import { PAYMENT_PROVIDER_TOKEN } from '../checkout/payment-provider.provider.js';
-import { GIFT_COLLECTION } from '../giving/gift-collection.provider.js';
+import { GIFT_COLLECTIONS } from '../giving/gift-collection.provider.js';
 import { AccountSetupInFlightError } from './retryable.js';
 
 const PROVIDER = 'mock';
@@ -99,8 +99,8 @@ export class WebhookService {
     } | null = null,
     // TipMe Giving (Task 18): the collection a gift is read back from. Optional, as above.
     @Optional()
-    @Inject(GIFT_COLLECTION)
-    private readonly giftCollection: GiftCollection | null = null,
+    @Inject(GIFT_COLLECTIONS)
+    private readonly giftCollections: GiftCollections | null = null,
   ) {}
 
   /**
@@ -119,9 +119,11 @@ export class WebhookService {
       payload: event,
     });
     if (!giftId) return 'gift_unmatched';
-    // Only the pretend collection reads a pretend gift back; any other copy just keeps the event.
-    if (this.giftCollection?.name !== PROVIDER) return 'gift_stored';
-    const verified = await this.giftCollection.verify(event.data.reference);
+    // Only the pretend collection reads a pretend gift back (`mock_gift_` references are the direct
+    // route's); any other copy just keeps the event.
+    const pretend = this.giftCollections?.direct;
+    if (pretend?.name !== PROVIDER) return 'gift_stored';
+    const verified = await pretend.verify(event.data.reference);
     const result = await confirmGift(db, {
       giftId,
       verified,

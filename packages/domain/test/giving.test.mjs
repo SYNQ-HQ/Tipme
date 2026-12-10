@@ -22,6 +22,7 @@ import {
   defaultKeptAdmin,
   defaultKeptCategories,
   givingMay,
+  givingReadiness,
   GIVING_FEE_DEFAULTS,
   priceGift,
   givingPathSlugProblem,
@@ -374,4 +375,64 @@ test('a waived gift offers bank transfer only, at any amount', () => {
 test('a gift is taken by one of two routes, and new organisations start on You collect', () => {
   assert.deepEqual([...GIVING_ROUTES], ['direct', 'collect']);
   assert.equal(GIVING_DEFAULT_ROUTE, 'collect');
+});
+
+test('givingReadiness: verified first, then the collect switch, then a wired route', () => {
+  const both = { direct: true, collect: true };
+  for (const verified of [true, false])
+    for (const route of GIVING_ROUTES)
+      for (const collectOn of [true, false]) {
+        const got = givingReadiness({
+          verified,
+          route,
+          wired: both,
+          collectOn,
+        });
+        const reason = !verified
+          ? 'not_verified'
+          : route === 'collect' && !collectOn
+            ? 'collect_off'
+            : null;
+        assert.deepEqual(got, { takingGifts: reason === null, reason });
+      }
+  // A route nobody wired is unavailable, even with the switch on.
+  assert.deepEqual(
+    givingReadiness({
+      verified: true,
+      route: 'collect',
+      wired: { direct: true, collect: false },
+      collectOn: true,
+    }),
+    { takingGifts: false, reason: 'route_unavailable' },
+  );
+  // The switch is judged before the wiring.
+  assert.equal(
+    givingReadiness({
+      verified: true,
+      route: 'collect',
+      wired: { direct: true, collect: false },
+      collectOn: false,
+    }).reason,
+    'collect_off',
+  );
+  // Unverified wins over every other reason.
+  assert.equal(
+    givingReadiness({
+      verified: false,
+      route: 'collect',
+      wired: { direct: false, collect: false },
+      collectOn: false,
+    }).reason,
+    'not_verified',
+  );
+  // Direct ignores the collect switch.
+  assert.deepEqual(
+    givingReadiness({
+      verified: true,
+      route: 'direct',
+      wired: { direct: true, collect: false },
+      collectOn: false,
+    }),
+    { takingGifts: true, reason: null },
+  );
 });

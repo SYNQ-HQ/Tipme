@@ -154,6 +154,8 @@ test('a guest starts a gift: no session, no-store, the pretend checkout and its 
   assert.equal(row.status, 'pending');
   assert.equal(row.source, 'qr');
   assert.equal(row.provider, 'mock');
+  // Copied from its organisation, which is on the default direct route here.
+  assert.equal(row.route, 'direct');
   assert.equal(row.provider_reference, referenceOf(checkoutUrl));
   assert.ok(!JSON.stringify(row).toLowerCase().includes('giver.example'));
   // The pretend checkout offers what the server chose: bank transfer only while TipMe takes nothing (G12).

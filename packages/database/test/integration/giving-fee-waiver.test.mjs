@@ -94,7 +94,8 @@ test('giving fee waivers', async (t) => {
     ...extra,
   });
   const start = (collection, input, now, extra = {}) =>
-    startGift(db, collection, sealing, {
+    startGift(db, { direct: collection, collect: collection }, sealing, {
+      collectOn: true,
       ...input,
       urls: { webOrigin: WEB },
       receiptTokenOf: tokenOf,

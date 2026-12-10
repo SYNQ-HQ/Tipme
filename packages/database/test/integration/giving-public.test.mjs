@@ -20,7 +20,10 @@ import { useDatabase } from './helpers.mjs';
 
 const [ADA] = DEMO_PROFILES;
 // The copy can collect gifts (a chosen collection); `false` is one that can't.
-const READY = true;
+const READY = {
+  wired: { direct: true, collect: true },
+  collectOn: true,
+};
 // Registering seeds six categories (GIVING_DEFAULT_CATEGORIES), in this order.
 const DEFAULTS = [
   'tithe',
@@ -335,11 +338,42 @@ test('public giving page', async (t) => {
     "a verified organisation whose copy can't collect gifts reads as not taking gifts",
     async () => {
       await setUp();
-      const cannot = await publicGivingPage(db, 'grace', [], false);
+      const cannot = await publicGivingPage(db, 'grace', [], {
+        wired: { direct: false, collect: true },
+        collectOn: true,
+      });
       assert.equal(cannot.organisation.verified, true);
       assert.equal(cannot.organisation.takingGifts, false);
-      const can = await publicGivingPage(db, 'grace', [], true);
+      const can = await publicGivingPage(db, 'grace', [], READY);
       assert.equal(can.organisation.takingGifts, true);
+    },
+  );
+
+  await t.test(
+    'a collect organisation takes gifts only once giving_collect is on',
+    async () => {
+      const { org } = await setUp();
+      await q(
+        `UPDATE giving_organisations SET giving_route = 'collect' WHERE id = $1`,
+        [org.id],
+      );
+      const off = await publicGivingPage(db, 'grace', [], {
+        ...READY,
+        collectOn: false,
+      });
+      assert.equal(off.organisation.takingGifts, false);
+      const on = await publicGivingPage(db, 'grace', [], READY);
+      assert.equal(on.organisation.takingGifts, true);
+      // A direct organisation ignores the collect switch.
+      await q(
+        `UPDATE giving_organisations SET giving_route = 'direct' WHERE id = $1`,
+        [org.id],
+      );
+      const direct = await publicGivingPage(db, 'grace', [], {
+        ...READY,
+        collectOn: false,
+      });
+      assert.equal(direct.organisation.takingGifts, true);
     },
   );
 

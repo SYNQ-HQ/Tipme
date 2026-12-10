@@ -1,4 +1,9 @@
-import { checkoutMethodsFor, newGiftReference, priceGift } from '@tipme/domain';
+import {
+  checkoutMethodsFor,
+  newGiftReference,
+  priceGift,
+  type GivingRoute,
+} from '@tipme/domain';
 import {
   purposeAsked,
   type GiftStart,
@@ -20,8 +25,9 @@ import { guarded, OperationError, sqlStateOf } from './errors.js';
 import { givingFeeWaiver } from './fee-waivers.js';
 import {
   bookGift,
-  collectionChosen,
+  wiredRoutes,
   type GiftCollection,
+  type GiftCollections,
   type GiftVerified,
 } from './giving-collection.js';
 import { resolveGivingAddress } from './giving-public.js';
@@ -93,9 +99,11 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 export async function startGift(
   db: Database,
-  collection: GiftCollection,
+  collections: GiftCollections,
   sealing: MailSealing,
   input: GiftStart & {
+    /** Whether `giving_collect` is on (the API reads it once per request). */
+    collectOn: boolean;
     now?: Date;
     urls: { webOrigin: string };
     /** The receipt's status token for a gift id (the API's secret; never stored plain). */
@@ -113,16 +121,20 @@ export async function startGift(
       input.organisation,
       input.branch ? [input.branch, input.category] : [input.category],
       now,
-      collectionChosen(collection),
+      { wired: wiredRoutes(collections), collectOn: input.collectOn },
     ),
   );
   if (!resolved) throw new OperationError('GIVING_ORGANISATION_NOT_FOUND');
   const { page } = resolved;
-  // Order: an unverified organisation is "not taking gifts" wherever the copy is wired; only then
-  // a copy with no collection says "not chosen". Nothing is stored and the partner is never asked.
-  if (!page.organisation.verified)
+  // Order (givingReadiness): an unverified organisation, or a You collect one while giving_collect is
+  // off, is "not taking gifts"; only then a route with no collection says "not chosen". Nothing is
+  // stored and the partner is never asked.
+  if (
+    resolved.notTakingReason === 'not_verified' ||
+    resolved.notTakingReason === 'collect_off'
+  )
     throw new OperationError('GIVING_NOT_TAKING_GIFTS');
-  if (!collectionChosen(collection))
+  if (resolved.notTakingReason === 'route_unavailable')
     throw new OperationError('GIVING_COLLECTION_NOT_CHOSEN');
   if (
     resolved.categoryId === null ||
@@ -190,7 +202,9 @@ export async function startGift(
       ? sealSecret(sealing.key, `/gift/${id}#t=${input.receiptTokenOf(id)}`)
       : null,
     shareContact: input.shareContact,
-    provider: collection.name,
+    // The gift's route is the organisation's now, and stays the gift's (§5.3).
+    route: resolved.route,
+    provider: collections[resolved.route].name,
     idempotencyKey: input.idempotencyKey,
     feeWaiverId: quoted.feeWaiverId,
     feeBps: Number(quoted.feeBps),
@@ -278,7 +292,7 @@ export async function startGift(
   const back = `${origin}/gift/${row.id}`;
   // Outside any transaction: a slow partner never holds a connection. A lost answer leaves the gift
   // pending with no reference; a retry with the same key asks again with the same idempotency key.
-  const created = await collection.start({
+  const created = await collections[row.route as GivingRoute].start({
     giftId: row.id,
     amountMinor: row.amountMinor,
     currency: 'NGN',

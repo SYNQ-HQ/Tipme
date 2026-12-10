@@ -1,3 +1,4 @@
+import type { GivingRoute } from '@tipme/domain';
 import type { Tx } from '../client.js';
 import { OperationError } from './errors.js';
 
@@ -108,3 +109,16 @@ export function unchosenGiftCollection(name: string): GiftCollection {
 /** True for the unchosen collection: a gift start refuses it before storing anything. */
 export const collectionChosen = (collection: GiftCollection): boolean =>
   !(UNCHOSEN in collection);
+
+/** One collection per route (§5.3): a gift is taken, and read back, by the collection of its own route. */
+export type GiftCollections = Readonly<Record<GivingRoute, GiftCollection>>;
+
+/** Which routes this copy can take a gift on: the ones whose collection is chosen. */
+export function wiredRoutes(
+  collections: GiftCollections,
+): Record<GivingRoute, boolean> {
+  return {
+    direct: collectionChosen(collections.direct),
+    collect: collectionChosen(collections.collect),
+  };
+}

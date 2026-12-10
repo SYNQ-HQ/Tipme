@@ -96,8 +96,15 @@ test('giving gifts', async (t) => {
     // The summary's total: the amount, as no gift has a giver fee until O2 (Task 19).
     totalMinor: extra.totalMinor ?? extra.amountMinor ?? '500000',
   });
-  const start = (collection, input, now) =>
-    startGift(db, collection, sealing, {
+  // One collection stands for both routes; a record of the two is passed as it is.
+  const routed = (collection) =>
+    typeof collection.start === 'function'
+      ? { direct: collection, collect: collection }
+      : collection;
+  const start = (collection, input, now, extra = {}) =>
+    startGift(db, routed(collection), sealing, {
+      collectOn: true,
+      ...extra,
       ...input,
       urls: { webOrigin: WEB },
       receiptTokenOf: tokenOf,
@@ -215,6 +222,106 @@ test('giving gifts', async (t) => {
       assert.equal(rows[0].fee_minor, '29995');
       // Pro's fee (29,995) is under the card cost (29,996); a reprice at Free (35,994) would offer card.
       assert.deepEqual(collection.calls[0].paymentMethods, ['bank_transfer']);
+    },
+  );
+
+  await t.test(
+    "a gift copies its organisation's route and starts on that route's collection",
+    async () => {
+      const org = await setUp({ route: 'collect' });
+      const direct = fakeCollection({ name: 'mock' });
+      const collect = fakeCollection({ name: 'mock' });
+      await start({ direct, collect }, gift(org));
+      const [row] = await gifts();
+      assert.equal(row.route, 'collect');
+      assert.equal(row.provider, 'mock');
+      assert.equal(collect.calls.length, 1);
+      assert.equal(direct.calls.length, 0);
+    },
+  );
+
+  await t.test(
+    'a direct organisation starts on the direct collection',
+    async () => {
+      const org = await setUp();
+      const direct = fakeCollection({ name: 'mock' });
+      const collect = fakeCollection({ name: 'other' });
+      await start({ direct, collect }, gift(org), undefined, {
+        collectOn: false,
+      });
+      const [row] = await gifts();
+      assert.equal(row.route, 'direct');
+      assert.equal(direct.calls.length, 1);
+      assert.equal(collect.calls.length, 0);
+    },
+  );
+
+  await t.test(
+    'a collect organisation takes no gifts while giving_collect is off',
+    async () => {
+      const org = await setUp({ route: 'collect' });
+      const collect = fakeCollection();
+      await refused(
+        start({ direct: fakeCollection(), collect }, gift(org), undefined, {
+          collectOn: false,
+        }),
+        'GIVING_NOT_TAKING_GIFTS',
+      );
+      assert.equal((await gifts()).length, 0);
+      assert.equal(collect.calls.length, 0);
+    },
+  );
+
+  await t.test(
+    'a route with no collection chosen refuses with 503 and stores nothing',
+    async () => {
+      const org = await setUp({ route: 'collect' });
+      await refused(
+        start(
+          {
+            direct: fakeCollection(),
+            collect: unchosenGiftCollection('mock'),
+          },
+          gift(org),
+        ),
+        'GIVING_COLLECTION_NOT_CHOSEN',
+      );
+      assert.equal((await gifts()).length, 0);
+    },
+  );
+
+  await t.test(
+    "a repeat start after the organisation's route changed keeps the gift's own route",
+    async () => {
+      const org = await setUp({ route: 'collect' });
+      const now = new Date(Date.now() - 10_000);
+      const input = gift(org);
+      const direct = fakeCollection({ name: 'mock' });
+      const collect = fakeCollection({ name: 'mock' });
+      const failing = {
+        ...collect,
+        async start() {
+          throw new Error('lost answer');
+        },
+      };
+      await assert.rejects(
+        start({ direct, collect: failing }, input, now),
+        /lost answer/,
+      );
+      await q(
+        `UPDATE giving_organisations SET giving_route = 'direct' WHERE id = $1`,
+        [org.organisationId],
+      );
+      await start(
+        { direct, collect },
+        input,
+        new Date(now.getTime() + 10 * MIN),
+      );
+      const rows = await gifts();
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].route, 'collect');
+      assert.equal(collect.calls.length, 1);
+      assert.equal(direct.calls.length, 0);
     },
   );
 

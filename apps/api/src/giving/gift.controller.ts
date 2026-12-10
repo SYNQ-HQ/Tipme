@@ -20,7 +20,7 @@ import {
   OperationError,
   PersistenceError,
   startGift,
-  type GiftCollection,
+  type GiftCollections,
   type MailSealing,
 } from '@tipme/database';
 import type { Request, Response } from 'express';
@@ -33,7 +33,8 @@ import {
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
-import { GIFT_COLLECTION } from './gift-collection.provider.js';
+import { GIFT_COLLECTIONS } from './gift-collection.provider.js';
+import { givingReadinessNow } from './giving-readiness.js';
 import { GiftRateLimit } from './gift-rate-limit.js';
 import { giftTokenOf } from './gift-token.js';
 import { GivingEnabledGuard } from './giving-enabled.guard.js';
@@ -52,7 +53,7 @@ export class GiftController {
     @Inject(API_CONFIG) private readonly config: ApiConfig,
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
     @Inject(MAIL_SEALING) private readonly sealing: MailSealing,
-    @Inject(GIFT_COLLECTION) private readonly collection: GiftCollection,
+    @Inject(GIFT_COLLECTIONS) private readonly collections: GiftCollections,
     @Inject(GiftRateLimit) private readonly limits: GiftRateLimit,
   ) {}
 
@@ -74,12 +75,20 @@ export class GiftController {
     });
     try {
       return {
-        data: await startGift(this.database.db, this.collection, this.sealing, {
-          ...body,
-          urls: { webOrigin: this.config.WEB_ORIGIN },
-          receiptTokenOf: (giftId) =>
-            giftTokenOf(this.config.STATUS_TOKEN_SECRET, giftId),
-        }),
+        data: await startGift(
+          this.database.db,
+          this.collections,
+          this.sealing,
+          {
+            ...body,
+            collectOn: (
+              await givingReadinessNow(this.database.db, this.collections)
+            ).collectOn,
+            urls: { webOrigin: this.config.WEB_ORIGIN },
+            receiptTokenOf: (giftId) =>
+              giftTokenOf(this.config.STATUS_TOKEN_SECRET, giftId),
+          },
+        ),
       };
     } catch (error) {
       const total = currentGiftTotalOf(error);

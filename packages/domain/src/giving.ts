@@ -65,6 +65,33 @@ export const GIVING_DEFAULT_QUICK_PICKS_MINOR = [
 export const GIVING_ROUTES = ['direct', 'collect'] as const;
 export type GivingRoute = (typeof GIVING_ROUTES)[number];
 export const GIVING_DEFAULT_ROUTE: GivingRoute = 'collect';
+
+export type GivingNotTakingReason =
+  'not_verified' | 'collect_off' | 'route_unavailable';
+
+/** What a copy of the API can do: which routes have a chosen collection, and the collect switch. */
+export interface GivingReadiness {
+  wired: Readonly<Record<GivingRoute, boolean>>;
+  collectOn: boolean;
+}
+
+/**
+ * Whether an organisation takes gifts now, and if not, why. The order is the refusal order: an
+ * unverified organisation first, then a You collect organisation while `giving_collect` is off, then
+ * a route this copy has no collection for.
+ */
+export function givingReadiness(
+  input: { verified: boolean; route: GivingRoute } & GivingReadiness,
+): { takingGifts: boolean; reason: GivingNotTakingReason | null } {
+  const reason: GivingNotTakingReason | null = !input.verified
+    ? 'not_verified'
+    : input.route === 'collect' && !input.collectOn
+      ? 'collect_off'
+      : !input.wired[input.route]
+        ? 'route_unavailable'
+        : null;
+  return { takingGifts: reason === null, reason };
+}
 export const GIVING_DEFAULT_GRACE_DAYS = 14;
 /** A receipt email not shared with the organisation is deleted after this many days (§8). */
 export const GIVING_RECEIPT_EMAIL_DAYS = 180;

@@ -28,6 +28,10 @@ import { useDatabase } from './helpers.mjs';
 // every other admin, Finance, Viewer and branch admin loses access. Nothing is deleted, and
 // renewing brings back exactly what the lapse marked.
 
+const READY = {
+  wired: { direct: true, collect: true },
+  collectOn: true,
+};
 const sealing = mailSealing(Buffer.alloc(32, 14));
 const DAY = 86_400_000;
 const MINUTE = 60_000;
@@ -338,7 +342,7 @@ test('When Giving Pro ends', async (t) => {
         db,
         before.organisation.slug,
         ['ikeja'],
-        true,
+        READY,
         lapsedAt,
       );
       assert.ok(page);
@@ -352,7 +356,7 @@ test('When Giving Pro ends', async (t) => {
         db,
         before.organisation.slug,
         ['thanksgiving'],
-        true,
+        READY,
         lapsedAt,
       );
       assert.equal(keptPage.category?.slug ?? null, 'thanksgiving');
@@ -360,7 +364,7 @@ test('When Giving Pro ends', async (t) => {
         db,
         before.organisation.slug,
         ['offering'],
-        true,
+        READY,
         lapsedAt,
       );
       assert.equal(offering.category, null);
@@ -558,7 +562,7 @@ test('When Giving Pro ends', async (t) => {
         db,
         before.organisation.slug,
         ['ikeja'],
-        true,
+        READY,
         renewedAt,
       );
       assert.equal(page.branch?.slug, 'ikeja');
