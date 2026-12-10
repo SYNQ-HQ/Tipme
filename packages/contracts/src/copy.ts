@@ -1021,9 +1021,9 @@ export const GIVING_COPY = {
 
 /**
  * Referral notices (spec 2026-12-10 referral-notifications): the kinds, how a referred person is
- * named, and the words. No reward, commission, payout or money words, and never the payment
- * partner's name. An ordinary referrer is never shown a name ("Someone"); a BRM sees a handle or
- * business name only; nobody sees amounts, emails or flags.
+ * named, and the words. They follow the referral word rules in the plan's Global Constraints.
+ * An ordinary referrer is never shown a name ("Someone"); a BRM sees a handle or business name
+ * only; nobody sees amounts, emails or flags.
  */
 export const REFERRAL_NOTIFICATION_KINDS = [
   'referral_brm_made',

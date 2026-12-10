@@ -464,7 +464,7 @@ export const mailPreferences = pgTable('mail_preferences', {
     .references(() => users.id),
   engagement: boolean('engagement').notNull().default(true),
   marketing: boolean('marketing').notNull().default(false),
-  // The weekly referral summary (spec 2026-12-10): on by default, a referrer can switch it off.
+  // The daily referral summary (spec 2026-12-10): on by default, a referrer can switch it off.
   referralSummary: boolean('referral_summary').notNull().default(true),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()

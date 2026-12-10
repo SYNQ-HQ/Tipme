@@ -4,10 +4,9 @@ import { dayLong, dayShort } from '../dates.js';
 import { letter } from '../layout.js';
 
 // Referral notifications (Task 3). The words live here, not in @tipme/contracts: this package
-// does not depend on it. They follow the same rule as the in-app notices: no reward, commission,
-// payout or money word, never the payment partner's name, and nobody sees an amount, an email
-// address or a flag. An ordinary referrer never sees a name; a BRM sees a handle or a business
-// name only.
+// does not depend on it. They follow the same referral word rules as the in-app notices (the
+// plan's Global Constraints), and nobody sees an amount, an email address or a flag. An ordinary
+// referrer never sees a name; a BRM sees a handle or a business name only.
 
 const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const firstName = z.string().min(1).max(80);

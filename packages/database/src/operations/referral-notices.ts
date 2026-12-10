@@ -12,8 +12,9 @@ import { ensureReferralCode } from './referrals.js';
 
 /*
  * Telling a person they were made a BRM, or that the role ended (spec 2026-12-10 §5). Words come
- * from REFERRAL_NOTICE_COPY (no reward or money word, never the payment partner). Both mails are
- * account mail, not a preference: they go to the verified address whatever the person's settings.
+ * from REFERRAL_NOTICE_COPY, which follows the referral word rules in the plan's Global
+ * Constraints. Both mails are account mail, not a preference: they go to the verified address
+ * whatever the person's settings.
  */
 
 const WELCOME_BATCH = 200;
