@@ -1,21 +1,21 @@
 /*
- * Business sign-up (/sign-up?for=business), in the marketing design system (marketing-v2.css),
- * matching /for-businesses. Loaded with the stage only, so the other sign-up paths and sign-in keep
- * the app's own card. Flat fills; only transform and opacity move; reduced motion stops the entrance
+ * Sign-in and business sign-up, in the marketing design system (marketing-v2.css), matching the
+ * home and /for-businesses. Loaded with V2AuthStage only, so the other auth screens keep the app's
+ * own card. `.bsu-sketch` is business sign-up's live preview. Flat fills; only transform and opacity move; reduced motion stops the entrance
  * (the .v2-up rule). The form's fields and buttons keep their components; they are only dressed here.
  */
 
-.bsu-page {
+.v2a-page {
   padding-block: 2.5rem 5rem;
 }
 
 @media (min-width: 64rem) {
-  .bsu-page {
+  .v2a-page {
     padding-block: 5rem 6rem;
   }
 }
 
-.bsu-stage {
+.v2a-stage {
   display: grid;
   width: min(1100px, 100% - 3rem);
   grid-template-columns: minmax(0, 1fr);
@@ -26,12 +26,12 @@
 }
 
 @media (min-width: 64rem) {
-  .bsu-stage {
+  .v2a-stage {
     grid-template-columns: minmax(0, 1fr) minmax(0, 28rem);
     gap: clamp(3rem, 6vw, 6rem);
   }
 
-  .bsu-intro {
+  .v2a-intro {
     position: sticky;
     top: calc(var(--nav-height, 76px) + 2rem);
   }
@@ -39,7 +39,7 @@
 
 /* ---- Left: the promise and the sketch --------------------------------------------------------- */
 
-.bsu-intro {
+.v2a-intro {
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -47,14 +47,14 @@
   gap: 1.25rem;
 }
 
-.bsu-title {
+.v2a-title {
   margin: 0;
   font: 400 clamp(2.75rem, 1.2rem + 4.6vw, 4.5rem) / 0.98 var(--font-editorial);
   letter-spacing: -1.5px;
   text-wrap: balance;
 }
 
-.bsu-lede {
+.v2a-lede {
   max-width: 28rem;
   margin: 0;
   color: var(--hp-body);
@@ -62,7 +62,7 @@
   line-height: 1.55;
 }
 
-.bsu-promises {
+.v2a-promises {
   display: grid;
   gap: 0.75rem;
   margin: 0.25rem 0 0;
@@ -72,13 +72,13 @@
   font-weight: 600;
 }
 
-.bsu-promises li {
+.v2a-promises li {
   display: flex;
   align-items: center;
   gap: 0.75rem;
 }
 
-.bsu-promises svg {
+.v2a-promises svg {
   box-sizing: content-box;
   flex-shrink: 0;
   padding: 4px;
@@ -166,7 +166,7 @@
 
 /* ---- Right: the card ------------------------------------------------------------------------- */
 
-.bsu-card {
+.v2a-card {
   min-width: 0;
   padding: clamp(1.25rem, 4vw, 2rem);
   border: 1px solid var(--hp-border);
@@ -174,58 +174,58 @@
   background: var(--hp-card);
 }
 
-.bsu-card .auth-form {
+.v2a-card .auth-form {
   margin-top: 1.5rem;
 }
 
-.bsu-card .auth-form h2 {
+.v2a-card .auth-form h2 {
   font: 400 clamp(1.75rem, 1.4rem + 1.2vw, 2.125rem) / 1.08
     var(--font-editorial);
   letter-spacing: -0.5px;
 }
 
-.bsu-card .tm-hint,
-.bsu-card .auth-form > p[role='status'] {
+.v2a-card .tm-hint,
+.v2a-card .auth-form > p[role='status'] {
   color: var(--hp-muted);
   font-size: 0.875rem;
   line-height: 1.5;
 }
 
 /* Progress: done in ink, the current step in purple, the rest on a hairline. */
-.bsu-card .auth-progress {
+.v2a-card .auth-progress {
   color: var(--hp-hint);
 }
 
-.bsu-card .auth-progress li::before {
+.v2a-card .auth-progress li::before {
   background: var(--hp-border);
   box-shadow: none;
   transition: background 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.bsu-card .auth-progress li.is-done {
+.v2a-card .auth-progress li.is-done {
   color: var(--hp-body);
 }
 
-.bsu-card .auth-progress li.is-done::before {
+.v2a-card .auth-progress li.is-done::before {
   background: var(--hp-ink);
 }
 
-.bsu-card .auth-progress li.is-current {
+.v2a-card .auth-progress li.is-current {
   color: var(--hp-ink);
 }
 
-.bsu-card .auth-progress li.is-current::before {
+.v2a-card .auth-progress li.is-current::before {
   background: var(--hp-purple);
 }
 
 /* Fields: white, a clear border, one calm purple ring (as the interest form on /for-businesses). */
-.bsu-card .tm-field label,
-.bsu-card legend {
+.v2a-card .tm-field label,
+.v2a-card legend {
   color: var(--hp-ink);
 }
 
-.bsu-card .tm-input,
-.bsu-card input[type='file'] {
+.v2a-card .tm-input,
+.v2a-card input[type='file'] {
   min-height: 3rem;
   border: 1px solid var(--hp-field-border);
   border-radius: 12px;
@@ -237,25 +237,25 @@
     box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.bsu-card .tm-input::placeholder {
+.v2a-card .tm-input::placeholder {
   color: var(--hp-hint);
 }
 
-.bsu-card .tm-input:focus-visible {
+.v2a-card .tm-input:focus-visible {
   border-color: var(--hp-purple);
   background: #fff;
   box-shadow: 0 0 0 4px rgb(122 50 249 / 18%);
   outline: none;
 }
 
-.bsu-card input[type='file'] {
+.v2a-card input[type='file'] {
   padding: 0.5rem;
   color: var(--hp-body);
   font-size: 0.875rem;
   font-weight: 500;
 }
 
-.bsu-card input[type='file']::file-selector-button {
+.v2a-card input[type='file']::file-selector-button {
   min-height: 2rem;
   margin-right: 0.75rem;
   padding: 0 0.875rem;
@@ -267,7 +267,7 @@
   font: 700 0.875rem / 1 var(--font-interface);
 }
 
-.bsu-card .business-steps__group {
+.v2a-card .business-steps__group {
   display: grid;
   gap: 0.75rem;
   margin: 0;
@@ -276,24 +276,24 @@
   border-radius: 16px;
 }
 
-.bsu-card .business-steps__group legend {
+.v2a-card .business-steps__group legend {
   padding-inline: 0.375rem;
 }
 
-.bsu-card .business-steps__email {
+.v2a-card .business-steps__email {
   margin: 0;
   overflow-wrap: anywhere;
   font-weight: 600;
 }
 
-.bsu-card .auth-switch {
+.v2a-card .auth-switch {
   margin: 1.5rem 0 0;
   color: var(--hp-muted);
   font-size: 0.875rem;
   text-align: center;
 }
 
-.bsu-card .auth-switch a {
+.v2a-card .auth-switch a {
   color: var(--hp-ink);
   font-weight: 700;
 }
@@ -303,4 +303,35 @@
   .bsu-sketch {
     display: none;
   }
+}
+
+/* The code: six white cells like the fields. The marketing page's focus ring would draw a second
+   box around the whole row (the real input sits over all six), so only the current cell shows focus. */
+.v2-page .v2a-card .tm-code-field__input:focus-visible {
+  outline: none;
+}
+
+.v2a-card .tm-code-cell {
+  border: 1px solid var(--hp-field-border);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: none;
+  transition:
+    border-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.v2a-card .tm-code-field__stage:focus-within .tm-code-cell.is-now {
+  border-color: var(--hp-purple);
+  box-shadow: 0 0 0 4px rgb(122 50 249 / 18%);
+}
+
+.v2a-card .tm-code-field__stage:has(input[aria-invalid='true']) .tm-code-cell {
+  border: 2px solid var(--state-danger);
+  background: var(--state-danger-soft);
+}
+
+/* A form with no progress row above it (sign-in) starts at the card's padding. */
+.v2a-card > .auth-form:first-child {
+  margin-top: 0;
 }
