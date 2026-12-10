@@ -679,3 +679,95 @@ design system's focus ring is off on the code field's hidden input, so it no lon
   readers and the tests (`check()` on the radio) work as before. On a wide screen a small picture under the promises
   shows a personal page and a business page; picking one brings it forward. In one column there is no picture, so the
   form follows the words. The question, the choices' words, the error and Continue are unchanged.
+
+## 2026-12-10 — Home's hero, simplified to the live one
+
+The owner shared the live hero as the look to keep ("much simpler than what we have"), with the new flat buttons, and
+asked for the cards to bounce. A visual decision, not a regulatory approval. Built in `app/page.tsx`,
+`components/home/hero-cards.tsx` and `app/home.css`; the sections below the hero are unchanged.
+
+- **The copy is the live hero's.** The headline without the slanted "do."; the lede "Your personalized link and QR
+  code to receive global payments (USD, EUR, GBP, NGN, Stablecoins), so people can tip you in a few taps. They don't
+  need an account."; then the claim field, "Free to start." with the payment mode's notice, and the business line
+  "Signing up a business? Get one QR code for each place, and tips reach your staff. Start with your business →".
+  Gone: the "New" pill, the three ticks (so the "Ready in a minute" placeholder is gone too).
+- **The cards.** Three example pages fanned out and the QR, with no purple panel: Ada Okafor (sunburst cover) to the
+  left, Zainab in front (her sunlit-wall cover, Pro, ₦100k / ₦500k / ₦1M), Tobi (waveform cover) to the right, the QR
+  tucked under them at the right. Ada's and Tobi's cards show the standard Free amounts (₦2,000, ₦5,000, ₦10,000) and
+  are drawings, hidden from assistive technology. Only Zainab's card takes a press, as before: amounts choose, Tip
+  shows "Tip sent" for two seconds and makes no request. Gone: dragging, Reset, the tip-note card and its sample notes.
+- **The bounce.** Each card hops (14px, a 5px second hop, then a rest) on a 3.9 s loop, each on its own beat, moving
+  `transform` only and still under `prefers-reduced-motion: reduce`.
+- **Phones.** The drawing is 400px wide there (580px on a wide screen), so Zainab's card stays large with the side
+  cards' edges showing behind it; it scales to the column and Zainab's buttons keep 44px on screen.
+
+## 2026-12-10 — For businesses: the customer demo, simplified
+
+The owner asked for the hero's right-hand demo to be simpler while keeping it interactive ("we also need simplicity").
+A visual decision, not a regulatory approval. Built in `components/business-marketing/customer-demo.tsx`,
+`app/for-businesses/page.tsx` and `business.css`.
+
+- **One plain card, no panel.** The purple panel and its waves, the phone frame and notch, and the Pick / Tip / Note /
+  Done bar are gone. The card keeps the business header above the people (Ada's Kitchen, Lekki, Verified), as the
+  QR-sticker ruling of 6 Nov requires.
+- **The people are one list of rows** (a face, name and role, a chevron), those on shift first and marked "On shift"
+  with a purple dot (the marketing palette has no green). Amaka is dropped to keep the list short; the "On shift" and
+  "Everyone else" headings are gone with the split.
+- **Still pressable end to end:** a person, "Tip …", the kind-word tags, Send or Skip, the thank-you and Start again,
+  with focus moving to each screen's heading. Nothing is paid or sent.
+- **Motion:** the card and the "One code per location" tile bounce with Home's hop (12px, a 4px second hop, a rest),
+  the tile on its own beat; the card is still while pointed at or focused, and both are still under reduced motion.
+  The tile sits under the card's lower right corner, below its buttons, on every screen of the demo.
+
+## 2026-12-10 — Business sign-up: the preview, simplified
+
+As with For businesses' demo the same day ("we also need simplicity"), the business sign-up's right-hand preview loses
+its purple panel, waves and phone frame. A visual decision, not a regulatory approval. Built in
+`app/sign-up/business-stage.tsx` and `.css`; the form, its steps and every word are unchanged.
+
+- **What stays:** the "What your customers will see" label (now lilac on the page), the preview filling in as the form
+  does (logo or initial, name, location, the address chips, "Waiting for TipMe's check", the empty team), the
+  location's code (now under the card's lower right corner, clear of every line), and the three things that happen
+  after sending, now a plain numbered list whose first number turns purple on the last step.
+- **Motion:** the card and the code bounce with Home's hop, each on its own beat, and are still under reduced motion.
+  The empty name and location no longer fade in and out: at their faintest they fell to 3.78:1 against the card
+  (axe, with motion on). The empty team tiles, which hold no words, still breathe.
+
+## 2026-12-10 — Business sign-up: the preview removed
+
+Later the same day the owner removed the business sign-up's right-hand preview altogether ("just remove that right
+container"), after first asking for its empty placeholders and address chips to go. A visual decision, not a regulatory
+approval. `/sign-up?for=business` is now one centred column, 40rem wide: the kicker, "Your business, on TipMe.", the
+lede, the steps in one card and the promises. The form, its steps and every word are unchanged. With it went the
+"What your customers will see" card, the location code tile, the three after-sending steps, and the form's `onDraft`
+hand-off (`business-steps.tsx`) that fed the preview; the logo tile keeps its own preview of the chosen file.
+
+## 2026-12-10 — Business sign-up: the customer demo on the right
+
+Later again the owner asked for a right-hand side to come back, because one centred column stood apart from sign-in and
+the other sign-up pages (words and form on the left, a picture on the right), "but this time something that works". A
+visual decision, not a regulatory approval. `/sign-up?for=business` is two columns from 64rem: the kicker, title, lede,
+the steps' card and the promises on the left; on the right, "What your customers see. Try it." over /for-businesses'
+own customer demo (the made-up Ada's Kitchen, Lekki: pick a person, tip, add a kind word) with the location's code
+tucked under it, both bouncing. It is full of real example content and every press works; nothing in it follows the
+form, so there are no empty slots. Below 64rem it sits under the promises. The demo and its code are now one component
+(`components/business-marketing/business-visual.tsx`) and one stylesheet (`customer-demo.css`, moved out of
+`business.css`), loaded by both pages' marketing sheets; /for-businesses looks the same.
+The owner then found the demo too small for its column ("the card is not taking up enough space"): beside the form,
+from 64rem, it is 32rem wide (23rem on /for-businesses), with roomier rows and padding and a larger code tile kept
+inside the column. Phones and /for-businesses are unchanged.
+
+## 2026-12-10 — Pro: the hero shows Pro pages, in phones
+
+The owner wants /pro's hero to show what a page on Pro looks like, after mobile sketches sent to them (made with an
+image tool; their names and photos are not used). A visual decision, not a regulatory approval. The hero's right side is
+now three example pages in phones, fanned and bouncing like Home's cards (`components/marketing/pro-phones.tsx`): Zainab
+in front, Ada and Tobi behind, TipMe's own example people with their photos and covers. Each shows only what the Pro list
+says Pro adds: the Pro badge, a cover, link keys with one featured link (the site's own featured words, from
+`social-links.ts`) and others below, and the person's own amounts. No address is printed. Zainab's amounts choose and
+her Tip key shows a pretend "Tip sent"; the side phones are drawings, hidden from assistive technology. The words and
+the Free/Pro rates on the left are unchanged.
+The price moved out of the hero to a section right under it ("The price · One plan, one price."), the same offer on the
+same purple panel with its three feature chips; "See the price" at the foot leads there. On a phone the offer's foot key
+now waits until the price has been scrolled past (it used to show whenever the price was off screen, which with the
+price below the fold would have been at once).

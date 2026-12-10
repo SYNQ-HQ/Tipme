@@ -11,12 +11,7 @@ import { takeJoinCode } from '@/lib/business/join-link';
 import { handleFromSearch } from '@/lib/handle-hint';
 import { apiFetch } from '@/lib/session-client';
 import { signUpPath } from '@/lib/sign-up-path';
-import {
-  BusinessStage,
-  BusinessStepHeading,
-  EMPTY_DRAFT,
-  type BusinessDraft,
-} from './business-stage';
+import { BusinessStage, BusinessStepHeading } from './business-stage';
 import { BusinessSteps } from './business-steps';
 import { SignUpFork, type ForkChoice } from './fork';
 import { PathPreview } from './path-preview';
@@ -60,10 +55,6 @@ export function SignUpFlow({
   const [signup, setSignup] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
-  const [draft, setDraft] = useState<BusinessDraft>(EMPTY_DRAFT);
-  const [host] = useState(() =>
-    typeof window === 'undefined' ? 'usetipme.xyz' : window.location.host,
-  );
   // Home's claim field sends the handle in the link. It is read once and kept in state, so it is
   // still here when the email and code steps are done and the handle step opens.
   const [hint] = useState(() =>
@@ -156,7 +147,7 @@ export function SignUpFlow({
               onClaimed={() => router.replace('/dashboard/welcome')}
             />
           ) : step === 'business' || step === 'location' ? (
-            <BusinessSteps onStepChange={setStep} onDraft={setDraft} />
+            <BusinessSteps onStepChange={setStep} />
           ) : (
             <>
               {business && (
@@ -182,22 +173,7 @@ export function SignUpFlow({
   );
 
   if (business && step !== 'checking' && step !== 'fork')
-    return (
-      <BusinessStage
-        promises={PROMISES}
-        draft={draft}
-        host={host}
-        step={
-          step === 'business' || step === 'location'
-            ? step
-            : codeSent
-              ? 'code'
-              : 'email'
-        }
-      >
-        {content}
-      </BusinessStage>
-    );
+    return <BusinessStage promises={PROMISES}>{content}</BusinessStage>;
 
   // Today's path (and the question before it) on the marketing stage, like sign-in. The preview
   // follows the fork; once on the "Get tipped" steps it shows the personal page.

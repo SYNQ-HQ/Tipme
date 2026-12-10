@@ -6,6 +6,7 @@ import {
 } from '@tipme/domain';
 import { ProBadge } from '@tipme/ui';
 import { ProOffer } from '@/components/marketing/pro-offer';
+import { ProPhones } from '@/components/marketing/pro-phones';
 import { ProSwitchDemo } from '@/components/marketing/pro-switch-demo';
 import { Arrow, Tick } from '@/components/marketing/v2-icons';
 import { formatNaira } from '@/lib/demo-amount';
@@ -229,7 +230,28 @@ export default async function ProPage() {
           </div>
         </div>
 
-        <div className="pro-stage v2-up" style={delay('.2s')}>
+        <div className="pro-hero__phones v2-up" style={delay('.2s')}>
+          <ProPhones own={OWN} />
+        </div>
+      </section>
+
+      {/* The price, just under the hero: the offer on the purple panel, as before (10 Dec 2026). */}
+      <section
+        className="v2-container pro-price"
+        id="pro-price"
+        aria-labelledby="pro-price-title"
+      >
+        <div className="pro-price__copy">
+          <span className="v2-kicker">The price</span>
+          <h2 id="pro-price-title" className="v2-h2">
+            One plan, <em>one price.</em>
+          </h2>
+          <p>
+            Paid monthly. Cancel any time, and Pro stays on until the end of the
+            month you paid for. Features still coming arrive at no extra cost.
+          </p>
+        </div>
+        <div className="pro-stage">
           <svg
             className="pro-stage__waves"
             viewBox="0 0 400 500"
@@ -386,7 +408,7 @@ export default async function ProPage() {
             </a>
             <a
               className="tm-button tm-button--quiet pro-cta__price"
-              href="#pro-title"
+              href="#pro-price"
             >
               See the price
             </a>

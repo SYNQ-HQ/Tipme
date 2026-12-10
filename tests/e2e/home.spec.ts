@@ -1,10 +1,10 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { expectAccessible, identity, look, signInWithEmail } from './helpers';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
 
 // Home, rebuilt to the HomepageV2 board (docs/design/redesign/boards/HomepageV2.dc.html, 9 Dec 2026).
 
-test('the headline and the three promises are the redesign’s words', async ({
+test('the hero is the headline, the currencies, the claim field and a free start', async ({
   page,
 }) => {
   await page.goto('/');
@@ -12,14 +12,9 @@ test('the headline and the three promises are the redesign’s words', async ({
     'Let people celebrate you for the things you do.',
   );
   await expect(
-    page.getByText('Receive tips in USD, EUR, GBP, NGN & stablecoins'),
+    page.getByText(/global payments \(USD, EUR, GBP, NGN, Stablecoins\)/),
   ).toBeVisible();
-  for (const line of [
-    'Free to start',
-    'Ready in a minute',
-    'Withdraw to your bank',
-  ])
-    await expect(page.locator('.home-checks').getByText(line)).toBeVisible();
+  await expect(page.locator('.home-mode')).toContainText(/^Free to start\./);
 });
 
 test('the header and footer keep the original logo, and the page ships no drawn copy of it', async ({
@@ -150,129 +145,27 @@ test('the hero tip demo is a picture: Zainab’s amounts, a pretend Tip, no requ
   await expect(tip).toHaveText(/Tip\s*₦1,000,000/, { timeout: 5000 });
 });
 
-/**
- * Drags a hero card by its cover (never a button) and returns the mouse. The cards are tilted and
- * overlap, and on a phone the cluster is scaled down and the new-tip card changes size as its text
- * changes, so no fixed spot is sure to be on the card: the press goes to the first point of a grid
- * over the cover's box that the page itself says is this card, and not one of its buttons. A press
- * before the page has hydrated starts nothing, so it is pressed again until the card says it is held.
- */
-const dragCard = async (page: Page, card: string, dx: number, dy: number) => {
-  const drag = page.locator(`.home-drag--${card}`);
-  let at = { x: 0, y: 0 };
-  let pressed = false;
-  // The mouse never scrolls the page itself, and a point off screen is never the card.
-  await drag.scrollIntoViewIfNeeded();
-  await expect(async () => {
-    if (pressed) await page.mouse.up();
-    const point = await drag.evaluate((node) => {
-      const cover = node.querySelector('.home-card__cover')!;
-      const box = cover.getBoundingClientRect();
-      for (const fy of [0.5, 0.35, 0.65, 0.2, 0.8])
-        for (const fx of [0.2, 0.35, 0.5, 0.65, 0.8]) {
-          const x = box.left + box.width * fx;
-          const y = box.top + box.height * fy;
-          const hit = document.elementFromPoint(x, y);
-          if (hit?.closest('[data-card]') === node && !hit.closest('button'))
-            return { x, y };
-        }
-      return null;
-    });
-    expect(point, `a point on ${card}'s cover that is the card`).not.toBeNull();
-    at = point!;
-    await page.mouse.move(at.x, at.y);
-    await page.mouse.down();
-    pressed = true;
-    await expect(drag).toHaveAttribute('data-dragging', 'true', {
-      timeout: 1000,
-    });
-  }).toPass({ timeout: 15_000 });
-  await page.mouse.move(at.x + dx, at.y + dy, { steps: 6 });
-  return page.mouse;
-};
-const offsetOf = (page: Page, card: string) =>
-  page
-    .locator(`.home-drag--${card}`)
-    .evaluate((node) => (node as HTMLElement).style.transform);
-
-test('the hero cards drag with a mouse, come to the front, spring on release and reset', async ({
+test('the hero cards: three pages and a QR, only Zainab’s read out, no panel and nothing to drag', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/');
-  await expect(page.locator('.home-drag--tobi')).toBeVisible();
-  const mouse = await dragCard(page, 'tobi', 70, 40);
-  // While held: lifted and not animating its own move.
-  await expect(page.locator('.home-drag--tobi')).toHaveAttribute(
-    'data-dragging',
-    'true',
-  );
-  expect(await offsetOf(page, 'tobi')).toMatch(
-    /translate\(70px, 40px\) scale\(1\.04\)/,
-  );
-  await look(async () =>
-    expect(
-      await page
-        .locator('.home-drag--tobi')
-        .evaluate((node) => getComputedStyle(node).cursor),
-    ).toBe('grabbing'),
-  );
-  await mouse.up();
-  await expect(page.locator('.home-drag--tobi')).not.toHaveAttribute(
-    'data-dragging',
-    /.*/,
-  );
-  expect(await offsetOf(page, 'tobi')).toBe('translate(70px, 40px)');
-  // Grabbed last, so in front of all four.
-  const z = await page
-    .locator('.home-drag')
-    .evaluateAll((nodes) =>
-      nodes.map((node) => Number(getComputedStyle(node).zIndex)),
+  for (const card of ['ada', 'zainab', 'tobi', 'qr'])
+    await expect(page.locator(`.home-slot--${card}`)).toBeVisible();
+  // Ada and Tobi are drawings: hidden from assistive technology, with nothing to press.
+  for (const card of ['ada', 'tobi']) {
+    await expect(page.locator(`.home-slot--${card}`)).toHaveAttribute(
+      'aria-hidden',
+      'true',
     );
-  expect(Math.max(...z)).toBe(
-    Number(
-      await page
-        .locator('.home-drag--tobi')
-        .evaluate((n) => getComputedStyle(n).zIndex),
-    ),
-  );
-  // The pills and Tip are buttons: pressing one is not a drag. Tobi now lies over ₦100k, so the
-  // press goes to ₦1M, at the far side of Zainab's card.
-  const before = await offsetOf(page, 'zainab');
-  const million = page.getByRole('button', { name: '₦1M' });
-  await million.click();
-  await expect(million).toHaveAttribute('aria-pressed', 'true');
-  expect(await offsetOf(page, 'zainab')).toBe(before);
-  await page.getByRole('button', { name: 'Reset' }).click();
-  await expect.poll(() => offsetOf(page, 'tobi')).toBe('translate(0px, 0px)');
-});
-
-test('the hero cards: touch-action none on the cards only, an aria-labelled QR, a polite note', async ({
-  page,
-}) => {
-  await page.goto('/');
-  for (const card of ['tobi', 'zainab', 'toast', 'qr'])
-    expect(
-      await page
-        .locator(`.home-drag--${card}`)
-        .evaluate((n) => getComputedStyle(n).touchAction),
-    ).toBe('none');
-  expect(
-    await page.locator('main').evaluate((n) => getComputedStyle(n).touchAction),
-  ).not.toBe('none');
+    await expect(
+      page.locator(`.home-slot--${card}`).locator('button, a, [tabindex]'),
+    ).toHaveCount(0);
+  }
   await expect(
     page.getByRole('img', { name: 'Example TipMe QR code' }),
   ).toBeVisible();
-  await expect(page.locator('.home-toast__text')).toHaveAttribute(
-    'aria-live',
-    'polite',
-  );
-  // The panel's waves, the equaliser and the heart are decoration.
-  await expect(page.locator('.home-panel svg')).toHaveAttribute(
-    'aria-hidden',
-    'true',
-  );
-  await expect(page.locator('.home-eq')).toHaveAttribute('aria-hidden', 'true');
+  await expect(page.locator('.home-panel, .home-drag')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Reset' })).toHaveCount(0);
   await expect(page.locator('.home-cta__heart')).toHaveAttribute(
     'aria-hidden',
     'true',
@@ -280,7 +173,7 @@ test('the hero cards: touch-action none on the cards only, an aria-labelled QR, 
 });
 
 test(
-  'on a phone the card cluster is scaled to fit, stays draggable, and its buttons keep 44px @mobile',
+  'on a phone the cards are scaled to fit and Zainab’s buttons keep 44px @mobile',
   { tag: '@mobile' },
   async ({ page }) => {
     for (const width of [390, 360]) {
@@ -295,7 +188,7 @@ test(
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       ).toBe(true);
-      // Scaled down: the whole 460px drawing fits the column.
+      // Scaled down: the whole drawing fits the column.
       await expect
         .poll(() =>
           stage.evaluate((n) =>
@@ -304,23 +197,14 @@ test(
         )
         .toBeLessThan(1);
       for (const button of [
-        page.locator('.home-amount').first(),
+        page.locator('button.home-amount').first(),
         page.locator('.home-tip'),
-        page.getByRole('button', { name: 'Reset' }),
         page.getByRole('tab').first(),
       ])
         expect(
           (await button.boundingBox())!.height,
           `${width}px`,
         ).toBeGreaterThanOrEqual(43.5);
-      // Still draggable: the offset follows the finger, in the drawing's own pixels.
-      await page.locator('.home-drag--tobi').scrollIntoViewIfNeeded();
-      const mouse = await dragCard(page, 'tobi', 40, 20);
-      await mouse.up();
-      const match = (await offsetOf(page, 'tobi')).match(
-        /translate\(([-\d.]+)px/,
-      );
-      expect(Number(match?.[1])).toBeGreaterThan(40);
     }
   },
 );
@@ -416,13 +300,9 @@ test('with reduced motion nothing on home runs, and the roles are laid out to re
         ).length,
   );
   expect(running).toBe(0);
-  // The notification keeps its first sample tip.
-  const first = await page.locator('.home-toast__text').innerText();
-  await page.waitForTimeout(4200);
-  expect(await page.locator('.home-toast__text').innerText()).toBe(first);
 });
 
-test('with motion allowed the entrances, floats, bounce, heartbeat, equaliser and rows run', async ({
+test('with motion allowed the entrances, the cards’ bounce and the rows run', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -445,16 +325,7 @@ test('with motion allowed the entrances, floats, bounce, heartbeat, equaliser an
         ].sort(),
       ),
     )
-    .toEqual(
-      expect.arrayContaining([
-        'home-beat',
-        'home-bounce',
-        'home-eq',
-        'home-float',
-        'home-marq',
-        'v2-up',
-      ]),
-    );
+    .toEqual(expect.arrayContaining(['home-hop', 'home-marq', 'v2-up']));
 });
 
 test('the page has no accessibility violations, at desktop and on a phone', async ({
