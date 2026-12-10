@@ -446,14 +446,17 @@
   transform: rotate(5deg);
 }
 
-/* Picking one brings it forward and sends the other back. */
+/* Picking one brings it forward and sends the other back. The card sent back fades only as far as
+   its words keep 4.5:1 on the purple behind it (axe checks this picture too, aria-hidden or not):
+   the business card's grey location line needs 0.68 (5.1:1 at 0.75), the tip page's white ₦5,000 on
+   its purple key needs 0.85 (4.9:1 at 0.9). At 0.45 every word on the faded card failed. */
 .path-preview[data-picked='tipped'] .path-card--tipped {
   z-index: 2;
   transform: rotate(-2deg) scale(1.06);
 }
 
 .path-preview[data-picked='tipped'] .path-card--business {
-  opacity: 0.45;
+  opacity: 0.75;
   transform: rotate(8deg) scale(0.9) translateX(12px);
 }
 
@@ -463,7 +466,7 @@
 }
 
 .path-preview[data-picked='business'] .path-card--tipped {
-  opacity: 0.45;
+  opacity: 0.9;
   transform: rotate(-8deg) scale(0.9) translateX(-12px);
 }
 

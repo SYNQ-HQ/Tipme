@@ -294,7 +294,13 @@ html:has(
   gap: var(--space-4);
 }
 
-.give-continue {
+/* Continue is the page's ink key, as it was before the flat buttons: on a dark look (Stage) that is the
+   light fg with the base as its label, not the site's ink, which would vanish into the dark page.
+   (.tm-button. so the variant's own --btn-* lose whatever order the sheets load in.) */
+.tm-button.give-continue {
+  --btn-bg: var(--text-primary);
+  --btn-bg-hover: var(--text-primary);
+  --btn-fg: var(--surface-base);
   width: 100%;
 }
 
@@ -616,11 +622,20 @@ html:has(
   letter-spacing: -0.01em;
 }
 
+/* The flat buttons (9 Dec 2026) fill from --btn-* and no longer read the page's tokens, so the Give key
+   takes the look's accent and its label here, as the raised key did through --surface-signature.
+   Without this a Stage page drew its dark accent label on the site purple (axe colour-contrast).
+   The hover keeps the accent: a deeper or lighter shade could lose the label's contrast. */
+.tm-button.give-summary__give {
+  --btn-bg: var(--surface-signature);
+  --btn-bg-hover: var(--surface-signature);
+  --btn-fg: var(--giving-on-accent);
+}
+
 .give-summary__give {
   width: 100%;
   min-height: 56px;
   border-radius: var(--radius-field);
-  color: var(--giving-on-accent);
   font-size: var(--text-base);
 }
 
