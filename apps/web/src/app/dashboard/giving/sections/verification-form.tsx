@@ -1,5 +1,5 @@
 'use client';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import type {
   GivingDocumentKind,
   GivingOrganisationDetail,
@@ -70,6 +70,7 @@ export function VerificationForm({
   >({});
   const [line, setLine] = useState<Line>(quiet);
   const [busy, setBusy] = useState(false);
+  const pickers = useRef<Partial<Record<string, HTMLInputElement | null>>>({});
   // An upload went through but reading the form again didn't: say so, with Try again.
   const [rereadFailed, setRereadFailed] = useState(false);
 
@@ -214,16 +215,25 @@ export function VerificationForm({
         )}
       />
       <fieldset className="giving-verification__documents">
+        <legend className="sr-only">{WORDS.documentsLegend}</legend>
         <p className="tm-hint">{WORDS.documentsHint}</p>
         {view.requiredDocuments.map((kind) => {
           const latest = latestDocument(view, kind);
           const inputId = `${id}-doc-${kind}`;
           return (
             <div className="tm-field" key={kind}>
-              <label htmlFor={inputId}>{WORDS.documentKinds[kind]}</label>
+              <label id={`${inputId}-label`} htmlFor={inputId}>
+                {WORDS.documentKinds[kind]}
+              </label>
+              {/* Visually hidden, never display:none; the button below opens it, as the image picker does. */}
               <input
+                ref={(node) => {
+                  pickers.current[kind] = node;
+                }}
                 id={inputId}
                 type="file"
+                className="sr-only"
+                tabIndex={-1}
                 accept={ACCEPT}
                 disabled={busy}
                 aria-invalid={Boolean(fileErrors[kind])}
@@ -235,6 +245,32 @@ export function VerificationForm({
                   event.target.value = '';
                 }}
               />
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={busy}
+                aria-labelledby={`${inputId}-button ${inputId}-label`}
+                id={`${inputId}-button`}
+                aria-describedby={
+                  fileErrors[kind] ? `${inputId}-error` : undefined
+                }
+                onClick={() => pickers.current[kind]?.click()}
+              >
+                <svg
+                  viewBox="0 0 16 16"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M8 11V3M4.5 6.5 8 3l3.5 3.5M3 13h10" />
+                </svg>
+                {latest ? WORDS.replaceFile : WORDS.chooseFile}
+              </Button>
               {fileErrors[kind] && (
                 <p
                   id={`${inputId}-error`}

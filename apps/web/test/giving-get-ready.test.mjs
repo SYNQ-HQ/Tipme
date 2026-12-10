@@ -240,3 +240,24 @@ test('every field typed: all four go, trimmed', () => {
   });
   assert.equal(givingVerificationInputSchema.safeParse(body).success, true);
 });
+
+test('verification documents: a hidden real input, opened by a Button with the new words', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(
+    new URL(
+      '../src/app/dashboard/giving/sections/verification-form.tsx',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  assert.match(source, /type="file"\s+className="sr-only"/);
+  assert.match(
+    source,
+    /<legend className="sr-only">\{WORDS\.documentsLegend\}/,
+  );
+  assert.match(
+    source,
+    /<Button[^>]*variant="secondary"[\s\S]*?WORDS\.replaceFile : WORDS\.chooseFile/,
+  );
+  assert.match(source, /aria-labelledby=/);
+});

@@ -592,7 +592,10 @@ export const GIVING_COPY = {
         proof_of_authority: 'Proof of authority to receive funds',
         other: 'Other document',
       },
+      documentsLegend: 'Documents',
       documentsHint: 'PDF, PNG or JPEG, 5 MB each.',
+      chooseFile: 'Choose a file',
+      replaceFile: 'Replace file',
       wrongType: 'Choose a PDF, PNG or JPEG file.',
       tooBig: 'Each file can be 5 MB at most.',
       uploaded: (kindWords: string, size: string, date: string) =>

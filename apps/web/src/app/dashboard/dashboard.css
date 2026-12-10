@@ -9936,6 +9936,11 @@ ul.giving-verification__documents {
   color: var(--text-secondary);
   font-weight: var(--weight-quiet);
 }
+.giving-ready__body a {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
 /* giving:T12 end */
 
 /* giving:T11 start — TipMe Giving, the organisation's dashboard (Task 11, spec §6.5): cards, then the
