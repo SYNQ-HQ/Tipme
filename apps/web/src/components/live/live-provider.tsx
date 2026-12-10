@@ -29,6 +29,11 @@ import {
 import { firstReadPhase, type FirstReadPhase } from '@/lib/first-read';
 import { livePresence, type LivePresenceMember } from '@/lib/live-presence';
 import { apiUrl } from '@/lib/session-client';
+import {
+  isPreviewRequired,
+  leaveForPreviewLogin,
+  PREVIEW_REQUIRED,
+} from '@/lib/preview-expired';
 
 interface LiveContextValue {
   scheduler: RefetchScheduler;
@@ -58,7 +63,8 @@ export const OPS_LIVE_TIMING = {
 
 /**
  * Why the stream failed. EventSource can't read a status code, so this asks the same URL with
- * fetch and drops the body at once; probeAnswer says what the status means.
+ * fetch and drops the body at once; probeAnswer says what the status means. A 401's small JSON is
+ * read first: staging's preview refusal sends the page to the password page (preview-expired.ts).
  */
 async function probe(url: string, stream: 'me' | 'ops'): Promise<LiveProbe> {
   const abort = new AbortController();
@@ -69,8 +75,19 @@ async function probe(url: string, stream: 'me' | 'ops'): Promise<LiveProbe> {
       signal: abort.signal,
       headers: { accept: 'text/event-stream' },
     });
+    const body =
+      response.status === 401
+        ? await response.json().catch(() => null)
+        : undefined;
     abort.abort();
-    return probeAnswer(response.status, stream);
+    const answer = probeAnswer(
+      response.status,
+      stream,
+      isPreviewRequired(response.status, body) ? PREVIEW_REQUIRED : undefined,
+    );
+    // The stream stops for good on 'preview' (live-client.ts); the page goes meanwhile.
+    if (answer === 'preview') leaveForPreviewLogin();
+    return answer;
   } catch {
     return 'error';
   } finally {
