@@ -99,7 +99,7 @@ test('a code we could not find is said once, as an alert, and does not disable t
   assert.doesNotMatch(markup, /disabled/);
 });
 
-test('ReferralField never returns null while the config loads', () => {
+test('ReferralField renders nothing until the config says on, then holds the frame while the code loads', () => {
   // While the config or the pending code is on its way the frame is there at its final size:
   // read-only, empty, one-line hint.
   const markup = html({ locked: true, loading: true, value: '' });

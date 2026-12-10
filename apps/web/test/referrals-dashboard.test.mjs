@@ -188,7 +188,7 @@ test('a switched-off link is muted and offers no Copy, Share or QR', () => {
   );
   const rule = /\.referrals__url--off\s*{([^}]*)}/.exec(css)?.[1] ?? '';
   assert.match(rule, /color:\s*var\(--text-secondary\)/);
-  assert.match(rule, /font-weight:\s*(400|normal|var\(--weight-quiet\))/);
+  assert.match(rule, /font-weight:\s*var\(--weight-quiet\)/);
   // The notice slip clears the header above it.
   assert.match(
     /\.referrals\s+\.tm-slip\s*{([^}]*)}/.exec(css)?.[1] ?? '',

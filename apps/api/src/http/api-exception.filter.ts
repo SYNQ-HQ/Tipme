@@ -225,7 +225,7 @@ const messages: Record<ApiErrorCode, string> = {
   ALREADY_BRM: 'This account is a BRM already.',
   CODE_TAKEN: 'That code is taken. A code never repeats, even switched off.',
   BRM_ACCOUNT_NOT_FOUND:
-    "That account no longer exists, so it can't be made a BRM again.",
+    'That account no longer exists, so it can’t be made a BRM again.',
   HANDOVER_LINK_NOT_FOUND: 'This username has no open claim link.',
   HANDOVER_ACCOUNT_UNAVAILABLE: 'This account can’t take a username right now.',
   CLAIM_LINK_INVALID:

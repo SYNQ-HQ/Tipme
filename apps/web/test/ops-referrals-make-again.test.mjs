@@ -25,6 +25,19 @@ test('again mode shows the name as fixed text and posts the account id, not an e
   );
 });
 
+test('again mode puts focus on the name field, since there is no email field to take it', () => {
+  assert.match(
+    make,
+    /Making \{displayName\} a BRM again\. They get a new period\./,
+  );
+  assert.doesNotMatch(make, /keep their\s+code/);
+  const name = make.slice(make.indexOf('id={`${id}-name`}'));
+  assert.match(
+    name.slice(0, name.indexOf('/>')),
+    /autoFocus=\{Boolean\(accountId\)\}/,
+  );
+});
+
 test('an account that no longer exists is refused in plain words', () => {
   const words = referralRefusal(
     { status: 404, code: 'BRM_ACCOUNT_NOT_FOUND' },
@@ -32,6 +45,6 @@ test('an account that no longer exists is refused in plain words', () => {
   );
   assert.equal(
     words,
-    "That account no longer exists, so it can't be made a BRM again.",
+    'That account no longer exists, so it can’t be made a BRM again.',
   );
 });

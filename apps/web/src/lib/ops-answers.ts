@@ -187,7 +187,7 @@ const REFUSALS: Record<string, string> = {
     'A deleted page’s hold on this username hasn’t ended yet. Nothing changed; try again after it ends.',
   ALREADY_BRM: 'This account is a BRM already',
   BRM_ACCOUNT_NOT_FOUND:
-    "That account no longer exists, so it can't be made a BRM again.",
+    'That account no longer exists, so it can’t be made a BRM again.',
   CODE_TAKEN: 'That code is taken (a code never repeats, even switched off)',
   HANDOVER_LINK_NOT_FOUND:
     'This username has no open claim link. Nothing changed.',

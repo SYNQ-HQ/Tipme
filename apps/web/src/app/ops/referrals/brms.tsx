@@ -225,10 +225,7 @@ function MakeBrm({
       onSubmit={(event) => void send(event)}
     >
       {accountId ? (
-        <p>
-          Making {displayName} a BRM again. They get a new period and keep their
-          code.
-        </p>
+        <p>Making {displayName} a BRM again. They get a new period.</p>
       ) : (
         <InputField
           id={`${id}-email`}
@@ -249,6 +246,7 @@ function MakeBrm({
         defaultValue={displayName}
         maxLength={80}
         required
+        autoFocus={Boolean(accountId)}
       />
       <InputField
         id={`${id}-starts`}
