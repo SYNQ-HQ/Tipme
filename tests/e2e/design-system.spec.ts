@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { buttonInk } from './helpers';
 
 test('the lever is one tab stop, and arrow keys move and select', async ({
   page,
@@ -18,7 +19,7 @@ test('the lever is one tab stop, and arrow keys move and select', async ({
 
 // The flat buttons (DECISION-LOG, 9 Dec 2026): a press goes in at once, a little smaller (scale .97)
 // with no shadow, in 90ms, and the release springs back. Reduced motion keeps the colour changes and
-// drops the movement. The suite runs with reduced motion, so the first press turns it off.
+// drops the movement. The suite runs with reduced motion, so the test turns it off first.
 test('pressing a button sinks it in at once, smaller and without a shadow, and not under reduced motion', async ({
   page,
 }) => {
@@ -34,8 +35,17 @@ test('pressing a button sinks it in at once, smaller and without a shadow, and n
         duration: style.transitionDuration,
       };
     });
+  // The ink is pinned here once (#0b0b0b, the approved primary key colour), so a token that drifts
+  // (back to pure black, say) fails; other tests read it through buttonInk().
+  expect(await buttonInk(page)).toBe('rgb(11, 11, 11)');
+  await expect(button).toHaveCSS('background-color', 'rgb(11, 11, 11)');
   const box = (await button.boundingBox())!;
+  // A real pointer hovers first: the key rises 2px with a shadow, so "no shadow" below is the press.
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect
+    .poll(async () => (await look()).transform)
+    .toBe('matrix(1, 0, 0, 1, 0, -2)');
+  expect((await look()).shadow).not.toBe('none');
   await page.mouse.down();
   await expect
     .poll(async () => (await look()).transform)
