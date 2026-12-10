@@ -1,0 +1,98 @@
+import {
+  GIVING_DOCUMENT_MAX_BYTES,
+  GIVING_DOCUMENT_TYPES,
+  type GivingDocumentKind,
+  type GivingOrganisationDetail,
+  type GivingVerificationDocument,
+  type GivingVerificationView,
+} from '@tipme/contracts';
+import { GIVING_COPY } from '@tipme/contracts/copy';
+
+// TipMe Giving, get-ready (spec 2026-12-10): the checklist an organisation's owner sees while it is
+// pending, and the small rules the verification form shares with the server. Pure, so unit tests
+// load it. The checklist is the owner's alone: suspended and verified organisations, and HQ admins,
+// get none.
+
+export type GetReadyStepId =
+  'created' | 'categories' | 'send' | 'checking' | 'verified';
+export type GetReadyStepState = 'done' | 'current' | 'waiting';
+
+type Standing = Pick<
+  GivingOrganisationDetail,
+  'role' | 'status' | 'verification'
+>;
+
+const STEP_IDS: GetReadyStepId[] = [
+  'created',
+  'categories',
+  'send',
+  'checking',
+  'verified',
+];
+
+/** Null unless the viewer owns a pending organisation. Creating one seeds its categories, so both are done. */
+export function getReadySteps(
+  o: Standing,
+): { id: GetReadyStepId; state: GetReadyStepState }[] | null {
+  if (o.role !== 'owner' || o.status !== 'pending') return null;
+  const current: GetReadyStepId =
+    o.verification === 'submitted' ? 'checking' : 'send';
+  const at = STEP_IDS.indexOf(current);
+  return STEP_IDS.map((id, i) => ({
+    id,
+    state: i < at ? 'done' : i === at ? 'current' : 'waiting',
+  }));
+}
+
+/** The line under the preview: where the owner stands, linked to the verification section. */
+export function verificationWait(
+  o: Standing,
+): { href: '#verification'; label: string } | null {
+  const steps = getReadySteps(o);
+  if (!steps) return null;
+  const next = steps.find((s) => s.state === 'current');
+  return {
+    href: '#verification',
+    label: GIVING_COPY.setup.getReady.steps[next?.id ?? 'send'],
+  };
+}
+
+/** Send to TipMe needs both names and every required document, and a form that is still open. */
+export function canSend(
+  view: Pick<GivingVerificationView, 'state' | 'missing'>,
+  draft: { registeredName: string; contactPerson: string },
+): boolean {
+  return (
+    (view.state === 'not_started' ||
+      view.state === 'draft' ||
+      view.state === 'more_needed') &&
+    view.missing.length === 0 &&
+    draft.registeredName.trim() !== '' &&
+    draft.contactPerson.trim() !== ''
+  );
+}
+
+/** Why a chosen file can't be sent, checked before it leaves the browser (the server checks again). */
+export function documentProblem(file: {
+  type: string;
+  size: number;
+}): 'type' | 'size' | null {
+  if (!(GIVING_DOCUMENT_TYPES as readonly string[]).includes(file.type))
+    return 'type';
+  if (file.size > GIVING_DOCUMENT_MAX_BYTES) return 'size';
+  return null;
+}
+
+/** The most recent upload of a kind: a re-send replaces what staff look at. */
+export function latestDocument(
+  view: Pick<GivingVerificationView, 'documents'>,
+  kind: GivingDocumentKind,
+): GivingVerificationDocument | null {
+  let latest: GivingVerificationDocument | null = null;
+  for (const d of view.documents) {
+    if (d.kind !== kind) continue;
+    if (!latest || Date.parse(d.uploadedAt) > Date.parse(latest.uploadedAt))
+      latest = d;
+  }
+  return latest;
+}

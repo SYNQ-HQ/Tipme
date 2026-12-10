@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  canSend,
+  documentProblem,
+  getReadySteps,
+  latestDocument,
+  verificationWait,
+} from '../src/lib/giving/get-ready.ts';
+
+// TipMe Giving, get-ready (spec 2026-12-10): the owner's checklist and its rules, pure.
+const IDS = ['created', 'categories', 'send', 'checking', 'verified'];
+const states = (steps) => steps.map((s) => s.state);
+
+test('an owner who has sent nothing: created and categories done, send is next', () => {
+  for (const verification of ['not_started', 'draft', 'more_needed']) {
+    const steps = getReadySteps({
+      role: 'owner',
+      status: 'pending',
+      verification,
+    });
+    assert.deepEqual(
+      steps.map((s) => s.id),
+      IDS,
+    );
+    assert.deepEqual(states(steps), [
+      'done',
+      'done',
+      'current',
+      'waiting',
+      'waiting',
+    ]);
+  }
+});
+
+test('sent: TipMe is checking is next', () => {
+  const steps = getReadySteps({
+    role: 'owner',
+    status: 'pending',
+    verification: 'submitted',
+  });
+  assert.deepEqual(states(steps), [
+    'done',
+    'done',
+    'done',
+    'current',
+    'waiting',
+  ]);
+});
+
+test('no checklist once verified, while suspended, or for anyone but the owner', () => {
+  assert.equal(
+    getReadySteps({
+      role: 'owner',
+      status: 'verified',
+      verification: 'approved',
+    }),
+    null,
+  );
+  assert.equal(
+    getReadySteps({
+      role: 'owner',
+      status: 'suspended',
+      verification: 'submitted',
+    }),
+    null,
+  );
+  assert.equal(
+    getReadySteps({
+      role: 'hq_admin',
+      status: 'pending',
+      verification: 'draft',
+    }),
+    null,
+  );
+});
+
+test('the wait line links to the step that is next', () => {
+  assert.deepEqual(
+    verificationWait({
+      role: 'owner',
+      status: 'pending',
+      verification: 'not_started',
+    }),
+    { href: '#verification', label: 'Send for verification' },
+  );
+  assert.equal(
+    verificationWait({
+      role: 'owner',
+      status: 'pending',
+      verification: 'submitted',
+    }).label,
+    'TipMe is checking',
+  );
+  assert.equal(
+    verificationWait({
+      role: 'owner',
+      status: 'verified',
+      verification: 'approved',
+    }),
+    null,
+  );
+  assert.equal(
+    verificationWait({
+      role: 'owner',
+      status: 'suspended',
+      verification: 'draft',
+    }),
+    null,
+  );
+  assert.equal(
+    verificationWait({
+      role: 'hq_admin',
+      status: 'pending',
+      verification: 'draft',
+    }),
+    null,
+  );
+});
+
+test('Send to TipMe needs every document and both names', () => {
+  const names = { registeredName: 'Grace Assembly', contactPerson: 'Ada' };
+  assert.equal(canSend({ state: 'draft', missing: [] }, names), true);
+  assert.equal(
+    canSend({ state: 'draft', missing: ['proof_of_authority'] }, names),
+    false,
+  );
+  assert.equal(
+    canSend(
+      { state: 'draft', missing: [] },
+      { ...names, registeredName: '   ' },
+    ),
+    false,
+  );
+  assert.equal(
+    canSend({ state: 'draft', missing: [] }, { ...names, contactPerson: '' }),
+    false,
+  );
+  assert.equal(canSend({ state: 'submitted', missing: [] }, names), false);
+  assert.equal(canSend({ state: 'approved', missing: [] }, names), false);
+  assert.equal(canSend({ state: 'more_needed', missing: [] }, names), true);
+});
+
+test('a document must be a PDF, PNG or JPEG of 5 MB at most', () => {
+  const MB5 = 5 * 1024 * 1024;
+  assert.equal(documentProblem({ type: 'text/plain', size: 10 }), 'type');
+  assert.equal(documentProblem({ type: 'application/pdf', size: MB5 }), null);
+  assert.equal(
+    documentProblem({ type: 'application/pdf', size: MB5 + 1 }),
+    'size',
+  );
+  assert.equal(documentProblem({ type: 'image/jpeg', size: 10 }), null);
+});
+
+test('the latest upload of a kind is the one shown', () => {
+  const doc = (id, kind, uploadedAt) => ({
+    id,
+    kind,
+    contentType: 'application/pdf',
+    sizeBytes: 1,
+    uploadedAt,
+  });
+  const view = {
+    documents: [
+      doc('b', 'registration_certificate', '2026-12-10T11:00:00.000Z'),
+      doc('a', 'registration_certificate', '2026-12-10T10:00:00.000Z'),
+    ],
+  };
+  assert.equal(latestDocument(view, 'registration_certificate').id, 'b');
+  assert.equal(latestDocument(view, 'other'), null);
+});

@@ -354,8 +354,9 @@ export const GIVING_COPY = {
     noScript:
       'Your receipt needs JavaScript to load. Please turn it on and reload this page.',
   },
-  // Task 10: the organisation's setup screens in the dashboard (spec §6.2–§6.4, §9a). Neutral about
-  // verification (ruling G-R38): the screens say where it stands, never how it will happen.
+  // Task 10: the organisation's setup screens in the dashboard (spec §6.2–§6.4, §9a). Get ready
+  // (spec 2026-12-10, replacing ruling G-R38): the owner sends the organisation for verification
+  // here; the words say where it stands, never how long TipMe takes.
   setup: {
     navLabel: 'Giving',
     hatGroup: 'Organisations',
@@ -553,7 +554,64 @@ export const GIVING_COPY = {
       ownerOnly: 'Only the owner can change the name, address and type.',
       save: 'Save profile',
     },
+    // The owner's checklist while the organisation is pending (spec 2026-12-10).
+    getReady: {
+      title: 'Get ready to take gifts',
+      lead: (organisation: string) =>
+        `${organisation} takes gifts once TipMe has verified it. Here is where you are.`,
+      steps: {
+        created: 'Organisation created',
+        categories: 'Your categories are ready',
+        send: 'Send for verification',
+        checking: 'TipMe is checking',
+        verified: 'Verified',
+      },
+      categoriesLink: 'Review your categories',
+      sendHint:
+        'Add your details and documents below, then send them to TipMe.',
+      moreHint:
+        'TipMe needs a little more. Read its note below and send again.',
+      checkingHint:
+        'We have your details. You can keep setting up while TipMe checks them.',
+      verifiedHint: 'Your giving page takes gifts.',
+      done: 'Done',
+      next: 'Next',
+      notYet: 'Not yet',
+    },
     verification: {
+      registeredName: 'Registered name',
+      registeredNameHint: 'The name your organisation is registered under.',
+      registrationNumber: 'Registration number (CAC)',
+      registrationNumberHint: 'As it appears on your registration certificate.',
+      contactPerson: 'Contact person',
+      contactPersonHint: 'Who at your organisation TipMe can write to.',
+      authorityNote: 'Note on authority (optional)',
+      authorityNoteHint:
+        'If the person sending this is not named on the certificate, say how they act for the organisation.',
+      documentKinds: {
+        registration_certificate: 'Registration certificate (CAC)',
+        proof_of_authority: 'Proof of authority to receive funds',
+        other: 'Other document',
+      },
+      documentsHint: 'PDF, PNG or JPEG, 5 MB each.',
+      wrongType: 'Choose a PDF, PNG or JPEG file.',
+      tooBig: 'Each file can be 5 MB at most.',
+      uploaded: (kindWords: string, size: string, date: string) =>
+        `${kindWords}: ${size}, added ${date}`,
+      uploading: 'Adding…',
+      save: 'Save details',
+      send: 'Send to TipMe',
+      sending: 'Sending…',
+      stillNeeded: (list: string) => `Still needed: ${list}.`,
+      submittedTitle: 'TipMe is checking',
+      submittedBody: (organisation: string, date: string) =>
+        `You sent ${organisation}’s details on ${date}. TipMe will tell you here and by email when it has checked them.`,
+      moreTitle: 'TipMe needs a little more',
+      moreLead: 'Add what TipMe asks for, then send your details again.',
+      verifiedNext:
+        'Your giving page takes gifts. Print your codes so givers can find it.',
+      codesLink: 'Go to your codes',
+      ownerSends: 'Your organisation’s owner sends it for verification.',
       pendingTitle: 'Not verified yet',
       pendingBody: (organisation: string) =>
         `You can set ${organisation} up and preview its giving page now. Until TipMe has verified it, the page shows “${organisation} isn’t taking gifts yet.” to everyone, you included.`,
@@ -565,6 +623,8 @@ export const GIVING_COPY = {
         `${organisation} can’t take gifts while TipMe has paused it. Contact TipMe.`,
     },
     categories: {
+      more: 'More',
+      moreLabel: (name: string) => `More for ${name}`,
       lead: 'Givers choose one of these on your giving page. Hidden ones stay set up but don’t show.',
       count: (shown: string) => `${shown} of 6 showing on Free.`,
       countPro: (shown: string) => `${shown} showing.`,
@@ -729,6 +789,8 @@ export const GIVING_COPY = {
       previewNote:
         'The top of your giving page as givers see it. Until TipMe has verified you, the public page shows it without your logo and cover.',
       save: 'Save look',
+      waits: (organisation: string) =>
+        `${organisation} isn’t taking gifts yet. Your giving page opens to givers once TipMe has verified it.`,
     },
     settings: {
       askName: 'Ask givers for their name',
