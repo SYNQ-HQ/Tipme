@@ -28,6 +28,7 @@ import {
 } from '@tipme/contracts';
 import {
   addVerificationDocument,
+  givingDocumentForOwner,
   givingVerificationOf,
   saveVerification,
   submitVerification,
@@ -45,8 +46,10 @@ import { CodedHttpException } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { PHOTO_STORE } from '../profiles/photo-store.provider.js';
+import { sendDocumentInline } from './document-response.js';
 import { GivingEnabledGuard } from './giving-enabled.guard.js';
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DOCUMENT_TYPES: ReadonlySet<string> = new Set(GIVING_DOCUMENT_TYPES);
 
 /** One document from the request body (no parser handles these types), refused past 5 MB. */
@@ -148,6 +151,29 @@ export class GivingVerificationController {
         this.store ?? undefined,
       ),
     };
+  }
+
+  /**
+   * One saved document, inline and as it was sent, for the owner to check it before sending; never
+   * cached. A `docId` that isn't a UUID, or isn't this organisation's, is an unknown document.
+   */
+  @Get('documents/:docId')
+  async document(
+    @CurrentUser() auth: AuthContext,
+    @Param('id') id: string,
+    @Param('docId') docId: string,
+    @Res() response: Response,
+  ): Promise<void> {
+    if (!UUID.test(docId))
+      throw new CodedHttpException(404, 'GIVING_DOCUMENT_NOT_FOUND');
+    sendDocumentInline(
+      response,
+      await givingDocumentForOwner(
+        this.database.db,
+        { userId: auth.userId, organisationId: id, documentId: docId },
+        this.store ?? undefined,
+      ),
+    );
   }
 
   /** Sends it to TipMe: every required document, the registered name and a contact person. */

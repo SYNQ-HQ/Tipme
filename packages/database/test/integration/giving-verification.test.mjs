@@ -9,6 +9,7 @@ import {
   approveRequest,
   ensureOwnerRole,
   givingRequiredDocuments,
+  givingDocumentForOwner,
   givingSettingsInForce,
   listNotifications,
   mailSealing,
@@ -1079,6 +1080,95 @@ test('giving verification and staff review', async (t) => {
         store,
       );
       assert.deepEqual(opened.bytes, PDF);
+    },
+  );
+
+  await t.test(
+    'the owner reads their own document back as sent; no one else can, and nothing is audited',
+    async () => {
+      const org = await setUp();
+      const objects = new Map();
+      const store = {
+        endpoint: 'https://r2.test',
+        put: async (k, bytes) => void objects.set(k, Buffer.from(bytes)),
+        get: async (k) => objects.get(k) ?? null,
+        remove: async (k) => void objects.delete(k),
+      };
+      const inPostgres = await addVerificationDocument(db, ADA.userId, org.id, {
+        kind: 'other',
+        contentType: 'application/pdf',
+        bytes: PDF,
+      });
+      const inBucket = await addVerificationDocument(
+        db,
+        ADA.userId,
+        org.id,
+        { kind: 'other', contentType: 'application/pdf', bytes: PDF },
+        store,
+      );
+      const audits = async () => [
+        (await q(`SELECT count(*)::int AS n FROM audit_events`))[0].n,
+        (await q(`SELECT count(*)::int AS n FROM giving_audit_events`))[0].n,
+      ];
+      const before = await audits();
+      assert.deepEqual(
+        await givingDocumentForOwner(db, {
+          userId: ADA.userId,
+          organisationId: org.id,
+          documentId: inPostgres.documentId,
+        }),
+        { contentType: 'application/pdf', bytes: PDF },
+      );
+      assert.deepEqual(
+        await givingDocumentForOwner(
+          db,
+          {
+            userId: ADA.userId,
+            organisationId: org.id,
+            documentId: inBucket.documentId,
+          },
+          store,
+        ),
+        { contentType: 'application/pdf', bytes: PDF },
+      );
+      const hq = randomUUID();
+      await q(`INSERT INTO users (id) VALUES ($1)`, [hq]);
+      await q(
+        `INSERT INTO giving_admins (id, organisation_id, user_id, role, added_by) VALUES (gen_random_uuid(), $1, $2, 'hq_admin', $3)`,
+        [org.id, hq, ADA.userId],
+      );
+      assert.equal(
+        await errorOf(
+          givingDocumentForOwner(db, {
+            userId: hq,
+            organisationId: org.id,
+            documentId: inPostgres.documentId,
+          }),
+        ),
+        'NOT_A_GIVING_ADMIN',
+      );
+      const other = await registerOrganisation(db, ADA.userId, registration());
+      assert.equal(
+        await errorOf(
+          givingDocumentForOwner(db, {
+            userId: ADA.userId,
+            organisationId: other.id,
+            documentId: inPostgres.documentId,
+          }),
+        ),
+        'GIVING_DOCUMENT_NOT_FOUND',
+      );
+      assert.equal(
+        await errorOf(
+          givingDocumentForOwner(db, {
+            userId: ADA.userId,
+            organisationId: org.id,
+            documentId: 'not-a-uuid',
+          }),
+        ),
+        'GIVING_DOCUMENT_NOT_FOUND',
+      );
+      assert.deepEqual(await audits(), before);
     },
   );
 

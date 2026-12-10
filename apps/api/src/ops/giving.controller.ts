@@ -59,6 +59,7 @@ import {
 } from '@tipme/database';
 import { CURRENT_FEE_POLICY } from '@tipme/domain';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
+import { sendDocumentInline } from '../giving/document-response.js';
 import { GivingEnabledGuard } from '../giving/giving-enabled.guard.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
@@ -84,7 +85,8 @@ type Detail = ApiDataResponse<OpsGivingOrganisationDetail>;
  * contacts masked (`search.view`); verifying is a serious action (`giving.verify`); asking for more,
  * suspending and restoring are one person with a fresh code and a reason (`giving.manage`); opening
  * a document, or revealing the contacts, is `private.view` with a fresh code and a reason, audited
- * (rulings G-R2, G-R28). Staff never act here on an organisation they run (G-R29). With the
+ * (rulings G-R2, G-R28). Ruling G-R41 is lifted for viewing (10 Dec): staff open the documents here,
+ * each open audited; the settings read stays without them. Staff never act here on an organisation they run (G-R29). With the
  * `giving` switch off, every route here is an unknown path. Refreshing the public page after a
  * change is Task 8's (ruling G-R17): the actions already return the slug for it. Task 16 adds the
  * overview, the organisations list and the gift lookup (`search.view`, masked) and the settings
@@ -141,8 +143,9 @@ export class OpsGivingController {
 
   /**
    * Task 16: the grace days and the largest gift, with their history. `fees.manage` without a
-   * fresh code (OPS_FRESH_CODE_EXEMPT): days, amounts, reasons and staff ids. TODO(O1): the
-   * documents an organisation sends are added here once O1 is answered (ruling G-R41).
+   * fresh code (OPS_FRESH_CODE_EXEMPT): days, amounts, reasons and staff ids. Ruling G-R41 is lifted
+   * for viewing (10 Dec): the documents an organisation sends are opened through `private.view`
+   * above, not here.
    */
   @Get('settings')
   @RateLimit('ops_read')
@@ -345,14 +348,7 @@ export class OpsGivingController {
       },
       this.store ?? undefined,
     );
-    response
-      .status(200)
-      .setHeader('Content-Type', document.contentType)
-      .setHeader('Content-Disposition', 'inline')
-      .setHeader('Cache-Control', 'private, no-store')
-      .setHeader('X-Content-Type-Options', 'nosniff')
-      .setHeader('Content-Security-Policy', "default-src 'none'")
-      .end(document.bytes);
+    sendDocumentInline(response, document);
   }
 
   private async readSettings(): Promise<OpsGivingSettings> {
