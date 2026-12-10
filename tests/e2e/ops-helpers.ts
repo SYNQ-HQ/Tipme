@@ -186,7 +186,7 @@ export async function secondOwner(
 /**
  * The second person decides a waiting request in Approvals: opens the page, finds the request by
  * its number (`#123`) or by words in its summary or reason, and approves it with their own code.
- * Returns once "Approve and run" is clicked; the caller waits for what the approval does.
+ * Returns once the approve request has been answered ok; the caller waits for what the approval does.
  */
 export async function approveInApprovals(
   page: Page,
@@ -200,7 +200,15 @@ export async function approveInApprovals(
     .first();
   await request.getByRole('button', { name: 'Approve…' }).click();
   await request.getByLabel('Authenticator code').fill(await codeFor(person));
+  // Wait for the approve POST itself: the page's "Approved and done" words also sit in History, so
+  // they cannot say this click has been answered.
+  const answered = page.waitForResponse(
+    (r) =>
+      r.request().method() === 'POST' &&
+      /\/v1\/ops\/approvals\/[^/]+\/approve$/.test(new URL(r.url()).pathname),
+  );
   await request.getByRole('button', { name: 'Approve and run' }).click();
+  expect((await answered).ok()).toBe(true);
 }
 
 /** The enrolment code an invited person was emailed, read as they would from their inbox. */

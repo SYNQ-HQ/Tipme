@@ -142,6 +142,7 @@ function hold() {
   const released = new Promise<void>((resolve) => (release = resolve));
   return {
     release,
+    released,
     handler: async (route: Route) => {
       await released;
       await route.continue();
@@ -210,8 +211,12 @@ test('the referral field holds its place while the remembered code arrives', asy
 test('with the feature off the sign-up form never shows or shifts a referral field', async ({
   page,
 }) => {
-  await page.route('**/v1/referrals/config', (route) =>
-    route.fulfill({
+  // The off answer is held until the form is on its email step and the fonts are in, so only
+  // what the answer itself could move is measured (not the font swap or the fork step).
+  const config = hold();
+  await page.route('**/v1/referrals/config', async (route) => {
+    await config.released;
+    await route.fulfill({
       status: 404,
       contentType: 'application/json',
       headers: {
@@ -219,13 +224,17 @@ test('with the feature off the sign-up form never shows or shifts a referral fie
         'access-control-allow-credentials': 'true',
       },
       body: JSON.stringify({ error: { code: 'NOT_FOUND' } }),
-    }),
-  );
-  await watchFormShift(page, true);
-  const answered = page.waitForResponse('**/v1/referrals/config');
+    });
+  });
+  await watchFormShift(page, false);
   await reachSignUpEmailStep(page);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  await countFormShiftFromNow(page);
+  const answered = page.waitForResponse('**/v1/referrals/config');
+  config.release();
   await answered;
-  await page.evaluate(() => document.fonts.ready);
   await expect(page.getByLabel('Referral code')).toHaveCount(0);
   expect(await formShift(page)).toBe(0);
 });
@@ -950,7 +959,7 @@ test('staff with referrals.manage give a BRM a custom code and end their period'
   await expect(row).toContainText(brm.code);
 
   // A code never repeats, so each run (and each of the burn-in repeats) draws its own: 8 + worker
-  // + 6 hex digits is at most 18 characters, inside 4 to 20 of letters, digits and hyphens.
+  // + 6 hex digits is at most 17 characters, inside 4 to 20 of letters, digits and hyphens.
   const code = `E2E-BRM-${testInfo.workerIndex}-${randomUUID().slice(0, 6).toUpperCase()}`;
   expect(code).toMatch(/^[A-Z0-9-]{4,20}$/);
   await row.getByRole('button', { name: 'Custom code…' }).click();
@@ -1000,7 +1009,7 @@ test('staff with referrals.manage give a BRM a custom code and end their period'
   await context.close();
 });
 
-/** The qualifying rule as this test found it, put back whatever happens. */
+/** The qualifying rule as this test found it, put back whatever happens; returns what it found. */
 async function withRuleRestored(run: () => Promise<void>) {
   const [before] = await sql<{
     min_tips: number;
@@ -1019,13 +1028,14 @@ async function withRuleRestored(run: () => Promise<void>) {
       );
     else await sql('DELETE FROM referral_settings WHERE id = 1');
   }
+  return before;
 }
 
 // @alone: the rule is one setting for every referral, so no other test may read it meanwhile.
 test('@alone staff with referrals.manage change the rule, and it is put back after', async ({
   page,
 }, testInfo) => {
-  await withRuleRestored(async () => {
+  const before = await withRuleRestored(async () => {
     await enrolOwner(page, testInfo);
     await openOpsLink(page, 'Referrals');
     const main = page.getByRole('main');
@@ -1042,11 +1052,12 @@ test('@alone staff with referrals.manage change the rule, and it is put back aft
     await expect(rule).toContainText('3 tips');
     await expect(rule).toContainText('₦3,000');
   });
-  // Back to what it was (the default, 2 tips and ₦2,000, unless something set another).
+  // Back to exactly what it was before the test.
   const [after] = await sql<{ min_tips: number; min_total_minor: string }>(
     'SELECT min_tips, min_total_minor FROM referral_settings WHERE id = 1',
   );
-  expect(after === undefined || after.min_tips !== 3).toBe(true);
+  expect(after?.min_tips).toBe(before?.min_tips);
+  expect(after?.min_total_minor).toBe(before?.min_total_minor);
 });
 
 test('excluding a referral and changing its referrer each need a second person', async ({
@@ -1095,7 +1106,6 @@ test('excluding a referral and changing its referrer each need a second person',
   await expect(waiting).toBeVisible();
   await expect(count(sourceRow, 'Signed up')).toHaveText('3');
   await approveInApprovals(other.page, other, `@${source.handles[0]}`);
-  await expect(other.page.getByText('Approved and done').first()).toBeVisible();
 
   // Read again: the referral no longer counts, and the list marks it.
   await page.reload();
@@ -1119,7 +1129,6 @@ test('excluding a referral and changing its referrer each need a second person',
   await expect(waiting).toBeVisible();
   await expect(count(targetRow, 'Signed up')).toHaveText('3');
   await approveInApprovals(other.page, other, `@${source.handles[1]}`);
-  await expect(other.page.getByText('Approved and done').first()).toBeVisible();
 
   // The referral left the first BRM's list and joined the second's.
   await page.reload();
