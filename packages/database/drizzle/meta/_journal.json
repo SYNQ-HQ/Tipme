@@ -1065,6 +1065,13 @@
       "when": 1796923065332,
       "tag": "0151_giving_collect_gifts",
       "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "7",
+      "when": 1796941253281,
+      "tag": "0152_giving_ledger",
+      "breakpoints": true
     }
   ]
 }

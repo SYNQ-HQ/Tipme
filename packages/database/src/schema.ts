@@ -125,6 +125,9 @@ export const operationType = pgEnum('operation_type', [
   // TipMe pays from its own money. Nothing posts these until the later You collect PRs.
   'collect_transfer',
   'dispute_fee',
+  // Giving phase 2 (slice 1, C2): a You collect gift booked as held for, and owed to, its
+  // organisation. Names its gift (`gift_id`), never a tip.
+  'gift_payment',
 ]);
 
 /** Auth subject and contact details arrive with ADR-0003. */
@@ -1924,23 +1927,40 @@ export const ledgerAccounts = pgTable(
     profileId: uuid('profile_id').references(() => profiles.id),
     // Business release 2: a business's own payable (`business_payable`), never a person's.
     businessId: uuid('business_id').references(() => businesses.id),
+    // Giving phase 2 (C1, C2): an organisation's own payable (`organisation_payable`) and the gifts
+    // TipMe holds for it (an organisation owner on `held_for_recipients`).
+    organisationId: uuid('organisation_id').references(
+      (): AnyPgColumn => givingOrganisations.id,
+    ),
   },
   (table) => [
     currencyCheck('ledger_accounts'),
-    // NULLS NOT DISTINCT: global accounts (no profile, no business) are unique per code and
-    // currency too. Adding business_id keeps every existing row's identity (it is null on them).
+    // NULLS NOT DISTINCT: global accounts (no owner) are unique per code and currency too. Adding
+    // business_id, then organisation_id, keeps every existing row's identity (null on them).
     unique('ledger_accounts_identity')
-      .on(table.code, table.currency, table.profileId, table.businessId)
+      .on(
+        table.code,
+        table.currency,
+        table.profileId,
+        table.businessId,
+        table.organisationId,
+      )
       .nullsNotDistinct(),
     check(
       'ledger_accounts_one_owner',
-      sql`profile_id IS NULL OR business_id IS NULL`,
+      sql`num_nonnulls(profile_id, business_id, organisation_id) <= 1`,
     ),
     // A business_payable always has a business. A business holds only that and (You collect,
     // ruling R3) the share TipMe holds for it, `held_for_recipients`.
     check(
       'ledger_accounts_business_payable',
       sql`(code <> 'business_payable' OR business_id IS NOT NULL) AND (business_id IS NULL OR code IN ('business_payable', 'held_for_recipients'))`,
+    ),
+    // The same for an organisation: an organisation_payable always has one, and an organisation
+    // holds only that and the gifts TipMe holds for it.
+    check(
+      'ledger_accounts_organisation',
+      sql`(code <> 'organisation_payable' OR organisation_id IS NOT NULL) AND (organisation_id IS NULL OR code IN ('organisation_payable', 'held_for_recipients'))`,
     ),
   ],
 );
@@ -1967,6 +1987,8 @@ export const ledgerTransactions = pgTable(
     reversesTransactionId: uuid('reverses_transaction_id').references(
       (): AnyPgColumn => ledgerTransactions.id,
     ),
+    // Giving phase 2 (C2): the gift a `gift_payment` books.
+    giftId: uuid('gift_id').references((): AnyPgColumn => givingGifts.id),
     traceId: text('trace_id'),
     postedAt: timestamp('posted_at', { withTimezone: true })
       .notNull()
@@ -1984,6 +2006,13 @@ export const ledgerTransactions = pgTable(
     check(
       'ledger_transactions_reversal',
       sql`(operation_type::text = 'reversal') = (reverses_transaction_id IS NOT NULL)`,
+    ),
+    index('ledger_transactions_gift').on(table.giftId),
+    // A gift payment names its gift and no tip. Cast to text: the enum value is new in this
+    // migration (0152).
+    check(
+      'ledger_transactions_gift',
+      sql`operation_type::text <> 'gift_payment' OR (gift_id IS NOT NULL AND tip_id IS NULL)`,
     ),
   ],
 );
@@ -2003,6 +2032,9 @@ export const ledgerEntries = pgTable(
     // Business release 2: the business of a business_payable entry, as profile_id is the person's.
     // The database checks it matches the account.
     businessId: uuid('business_id'),
+    // Giving phase 2: the organisation of an organisation entry; the database checks it matches the
+    // account (trigger ledger_entries_organisation, migration 0152).
+    organisationId: uuid('organisation_id'),
     side: ledgerSide('side').notNull(),
     amountMinor: minor('amount_minor').notNull(),
     currency: currency(),
