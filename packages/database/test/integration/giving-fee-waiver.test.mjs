@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { priceGift } from '@tipme/domain';
 import {
   checkedFeeWaiverPayload,
   currentGiftTotalOf,
@@ -87,7 +86,7 @@ test('giving fee waivers', async (t) => {
     organisation: org.slug,
     category: 'offering',
     amountMinor: '500000',
-    // What the summary showed: the amount, as no gift has a giver fee until O2.
+    // What the summary showed: the amount, as the organisation pays the fee (P2-5).
     totalMinor: '500000',
     shareContact: false,
     source: 'link',
@@ -162,6 +161,26 @@ test('giving fee waivers', async (t) => {
       assert.equal(collection.calls.length, 1);
       assert.equal(collection.calls[0].amountMinor, 500_000n);
       // TipMe keeps nothing on a waived gift, so card is never offered (profit guards).
+      assert.deepEqual(collection.calls[0].paymentMethods, ['bank_transfer']);
+    },
+  );
+
+  await t.test(
+    'a waived gift stores no fee and is offered bank transfer only, even at ₦12,000',
+    async () => {
+      const org = await setUp();
+      const now = new Date();
+      await rule({ startsAt: new Date(now - HOUR) });
+      const collection = fakeCollection();
+      await start(
+        collection,
+        gift(org, { amountMinor: '1200000', totalMinor: '1200000' }),
+        now,
+      );
+      const [row] = await gifts();
+      assert.equal(row.fee_bps, 0);
+      assert.equal(row.fee_minor, '0');
+      assert.equal(row.organisation_minor, '1200000');
       assert.deepEqual(collection.calls[0].paymentMethods, ['bank_transfer']);
     },
   );
@@ -243,29 +262,6 @@ test('giving fee waivers', async (t) => {
         );
         assert.equal(collection.calls.length, 0, totalMinor);
       }
-      assert.equal((await gifts()).length, 0);
-    },
-  );
-
-  // Review I1: until O2 stores and charges a giver total, the partner is asked for the gift's amount,
-  // so a price whose giver total isn't the amount must never reach a checkout (or be stored).
-  await t.test(
-    'a giver fee (forced, as O2 might set one) is refused before anything is stored or the partner asked',
-    async () => {
-      const org = await setUp();
-      const withFee = (input) => ({
-        ...priceGift(input),
-        giverFeeMinor: 7_500n,
-        giverTotalMinor: input.amountMinor + 7_500n,
-      });
-      const collection = fakeCollection();
-      await refused(
-        start(collection, gift(org, { totalMinor: '507500' }), new Date(), {
-          priceOf: withFee,
-        }),
-        'GIVING_GIVER_TOTAL_NOT_CHARGED',
-      );
-      assert.equal(collection.calls.length, 0);
       assert.equal((await gifts()).length, 0);
     },
   );

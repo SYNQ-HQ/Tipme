@@ -159,6 +159,67 @@ test('giving gifts', async (t) => {
     },
   );
 
+  await t.test('a gift stores its price snapshot when it starts', async () => {
+    const org = await setUp();
+    await start(fakeCollection(), gift(org, { amountMinor: '600000' }));
+    const [row] = await gifts();
+    assert.equal(row.fee_bps, 300);
+    assert.equal(row.fee_minor, '18000');
+    assert.equal(row.organisation_minor, '582000');
+  });
+
+  await t.test(
+    'card is offered only when the fee covers the card cost (P2-11)',
+    async () => {
+      const methodsFor = async (plan, amountMinor) => {
+        const org = await setUp({ plan });
+        const collection = fakeCollection();
+        await start(collection, gift(org, { amountMinor }));
+        return collection.calls[0].paymentMethods;
+      };
+      assert.deepEqual(await methodsFor('free', '599900'), ['bank_transfer']);
+      assert.deepEqual(await methodsFor('free', '600000'), [
+        'bank_transfer',
+        'card',
+      ]);
+      assert.deepEqual(await methodsFor('pro', '1199800'), ['bank_transfer']);
+      assert.deepEqual(await methodsFor('pro', '1200000'), [
+        'bank_transfer',
+        'card',
+      ]);
+    },
+  );
+
+  await t.test(
+    'a repeat start keeps the snapshot it was made with',
+    async () => {
+      const org = await setUp({ plan: 'pro' });
+      // Made a little while ago, so the repeat start doesn't wait for the first one's checkout.
+      const now = new Date(Date.now() - 10_000);
+      const input = gift(org, { amountMinor: '1200000' });
+      const collection = fakeCollection();
+      const failing = {
+        ...collection,
+        async start() {
+          throw new Error('lost answer');
+        },
+      };
+      await assert.rejects(start(failing, input, now), /lost answer/);
+      await q(`UPDATE giving_organisations SET plan = 'free' WHERE id = $1`, [
+        org.organisationId,
+      ]);
+      await start(collection, input, new Date(now.getTime() + 10 * MIN));
+      const rows = await gifts();
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].fee_bps, 250);
+      assert.equal(rows[0].fee_minor, '30000');
+      assert.deepEqual(collection.calls[0].paymentMethods, [
+        'bank_transfer',
+        'card',
+      ]);
+    },
+  );
+
   await t.test('without an email nothing about one is kept', async () => {
     const org = await setUp();
     await start(fakeCollection(), gift(org));

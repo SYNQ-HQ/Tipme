@@ -209,8 +209,8 @@ export async function seedGift({
        CASE WHEN $7 IN ('successful', 'refunded') THEN $12::timestamptz + interval '1 minute' END,
        $9, $10, 'Example private note', 'example-sealed-value', 'e***@example.com', 'mock', $8,
        $11, $12, $13, CASE WHEN $13 = 'collect' THEN 300 END,
-       CASE WHEN $13 = 'collect' THEN ($6::bigint * 300) / 10000 END,
-       CASE WHEN $13 = 'collect' THEN $6::bigint - ($6::bigint * 300) / 10000 END)`,
+       CASE WHEN $13 = 'collect' THEN ($6::bigint * 300 + 5000) / 10000 END,
+       CASE WHEN $13 = 'collect' THEN $6::bigint - ($6::bigint * 300 + 5000) / 10000 END)`,
     [
       giftId,
       organisationId,
