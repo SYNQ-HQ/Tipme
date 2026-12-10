@@ -141,6 +141,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Some runners have no working Ubuntu source, so the browser's packages are not found (10 Dec).
+      - run: bash scripts/ci-apt-sources.sh
       - run: pnpm exec playwright install --with-deps chromium
       # Full once the release-check staff account exists (runbook step 6); read-only before that.
       # Speed and accessibility report without failing (--speed report --a11y report) while the UI
