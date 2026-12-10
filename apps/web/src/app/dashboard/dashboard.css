@@ -9898,6 +9898,51 @@ ul.giving-verification__documents {
 
 /* giving:T10 end */
 
+/* giving:T12 start — TipMe Giving, the get-ready checklist (spec 2026-12-10): a short ordered list
+   of lamps and words above the money views; the lit lamp is the only colour. */
+.giving-ready__steps {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.giving-ready__steps > li {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.giving-ready__steps > li > .tm-lamp {
+  flex: none;
+  margin-top: 0.375rem;
+}
+
+.giving-ready__body {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.giving-ready__steps
+  > li[aria-current='step']
+  .giving-ready__body
+  > span:first-child {
+  font-weight: 700;
+}
+
+.giving-ready__steps
+  > li[data-state='waiting']
+  .giving-ready__body
+  > span:first-child {
+  color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
+}
+/* giving:T12 end */
+
 /* giving:T11 start — TipMe Giving, the organisation's dashboard (Task 11, spec §6.5): cards, then the
    trend, then the breakdowns, then recent gifts; transactions, a gift and the audit log. On the
    Business page's rhythm; purple only on the largest ring segment and the lit bar. */

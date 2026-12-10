@@ -18,6 +18,7 @@ import {
   loadGivingOrganisation,
   loadGivingRoles,
 } from '@/lib/giving/setup-api';
+import { GetReadyChecklist } from './get-ready';
 import { GivingOverviewSection } from './overview';
 import { AdminsSection } from './sections/admins';
 import { BranchesSection } from './sections/branches';
@@ -218,6 +219,16 @@ export function GivingShell() {
   }, [chosen, attempt]);
   const current = loaded?.id === chosen ? loaded : null;
   const detail = current?.detail ?? null;
+  // A notice's `#verification` link opens before the organisation has loaded, so the browser has
+  // nothing to scroll to. Once a detail renders, go to what the address names. No smooth scroll:
+  // reduced motion holds.
+  const detailId = detail?.id;
+  useEffect(() => {
+    if (!detailId) return;
+    const target = decodeURIComponent(window.location.hash.slice(1));
+    if (target)
+      document.getElementById(target)?.scrollIntoView({ block: 'start' });
+  }, [detailId]);
   const logo = usePrivateLogo(
     detail ? givingImagePreviewPath(detail.id, 'logo') : '',
     detail?.logoPath,
@@ -307,6 +318,7 @@ export function GivingShell() {
       ) : (
         <>
           {/* Task 11: the money views come first, for every role (a branch admin's are their branch's). */}
+          <GetReadyChecklist organisation={detail} />
           <GivingOverviewSection key={detail.id} organisation={detail} />
           <GivingSections
             organisation={detail}

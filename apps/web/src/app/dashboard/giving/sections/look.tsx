@@ -28,6 +28,7 @@ import {
   updateGivingLook,
 } from '@/lib/giving/setup-api';
 import type { SectionProps } from '../giving-shell';
+import { WaitsLine } from '../waits-on-verification';
 import '@/components/giving/giving.css';
 
 const COPY = GIVING_COPY.setup;
@@ -261,6 +262,11 @@ export function LookSection({ organisation, onChange }: SectionProps) {
         branches={branches}
         look={choice}
       />
+      {organisation.status === 'pending' && (
+        <WaitsLine organisation={organisation}>
+          {WORDS.waits(organisation.name)}
+        </WaitsLine>
+      )}
       <div className="business-details__send">
         <Button
           variant="secondary"

@@ -169,3 +169,22 @@ test('the latest upload of a kind is the one shown', () => {
   assert.equal(latestDocument(view, 'registration_certificate').id, 'b');
   assert.equal(latestDocument(view, 'other'), null);
 });
+
+test('every place that waits on verification uses WaitsLine', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const dir = new URL('../src/app/dashboard/giving/', import.meta.url);
+  for (const file of [
+    'sections/codes.tsx',
+    'sections/plan.tsx',
+    'sections/look.tsx',
+  ])
+    assert.match(
+      await readFile(new URL(file, dir), 'utf8'),
+      /<WaitsLine/,
+      file,
+    );
+  assert.match(
+    await readFile(new URL('giving-shell.tsx', dir), 'utf8'),
+    /<GetReadyChecklist/,
+  );
+});

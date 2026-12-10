@@ -21,6 +21,7 @@ import {
 } from '@/lib/giving/setup-api';
 import { dateOf } from '@/lib/lagos-time';
 import type { SectionProps } from '../giving-shell';
+import { WaitsLine } from '../waits-on-verification';
 
 const COPY = GIVING_COPY.setup;
 const WORDS = COPY.plan;
@@ -138,7 +139,9 @@ export function PlanSection({ organisation, onChange }: SectionProps) {
                   <Money minor={view.priceMinor} /> {WORDS.perMonth}
                 </strong>
               </p>
-              <p className="tm-hint">{WORDS.notVerified}</p>
+              <WaitsLine organisation={organisation}>
+                {WORDS.notVerified}
+              </WaitsLine>
               {state.lapsedAt && (
                 <PausedLine organisationId={organisation.id} />
               )}
