@@ -672,3 +672,81 @@ test('the BRM range is in Lagos days: 00:30 Lagos on the first day counts in tha
   assert.equal(await signedUp('from=2026-11-01&to=2026-11-02'), 1);
   assert.equal(await signedUp('from=2026-10-31&to=2026-11-01'), 0);
 });
+
+const mailsOf = (type, userId) =>
+  q(`SELECT dedupe_key FROM mail_messages WHERE type = $1 AND user_id = $2`, [
+    type,
+    userId,
+  ]);
+
+test('making a BRM with referrals on queues their welcome; with it off, nothing until the daily run', async () => {
+  try {
+    await setSwitch(database.pool, 'referrals', false);
+    const quiet = await newUser();
+    const off = await call('POST', `${BASE}/brms`, first.cookie, {
+      email: quiet.email,
+      displayName: 'Quiet Person',
+      startsOn: TODAY,
+    });
+    assert.equal(off.status, 201, await off.clone().text());
+    // The answer is still just the account and the code.
+    assert.deepEqual(Object.keys(await data(off)).sort(), ['code', 'userId']);
+    assert.equal((await mailsOf('referral_brm_made', quiet.id)).length, 0);
+    assert.equal(
+      (await q(`SELECT 1 FROM notifications WHERE user_id = $1`, [quiet.id]))
+        .length,
+      0,
+    );
+    // With the switch on, the next BRM is told at once.
+    await setSwitch(database.pool, 'referrals', true);
+    const loud = await newUser();
+    const on = await call('POST', `${BASE}/brms`, first.cookie, {
+      email: loud.email,
+      displayName: 'Loud Person',
+      startsOn: TODAY,
+    });
+    assert.equal(on.status, 201, await on.clone().text());
+    assert.equal((await mailsOf('referral_brm_made', loud.id)).length, 1);
+    assert.equal(
+      (
+        await q(
+          `SELECT 1 FROM notifications WHERE user_id = $1 AND kind = 'referral_brm_made'`,
+          [loud.id],
+        )
+      ).length,
+      1,
+    );
+    assert.deepEqual(Object.keys(await data(on)).sort(), ['code', 'userId']);
+  } finally {
+    await setSwitch(database.pool, 'referrals', false);
+  }
+});
+
+test('ending a welcomed BRM tells them, even with referrals off', async () => {
+  try {
+    await setSwitch(database.pool, 'referrals', true);
+    const person = await newUser();
+    const made = await call('POST', `${BASE}/brms`, first.cookie, {
+      email: person.email,
+      displayName: 'Told Person',
+      startsOn: TODAY,
+    });
+    assert.equal(made.status, 201, await made.clone().text());
+    await setSwitch(database.pool, 'referrals', false);
+    const ended = await call(
+      'POST',
+      `${BASE}/brms/${person.id}/end`,
+      first.cookie,
+      { endsOn: TODAY, reason: REASON },
+    );
+    assert.equal(ended.status, 204, await ended.clone().text());
+    assert.equal((await mailsOf('referral_brm_ended', person.id)).length, 1);
+    const [notice] = await q(
+      `SELECT title FROM notifications WHERE user_id = $1 AND kind = 'referral_brm_ended'`,
+      [person.id],
+    );
+    assert.equal(notice.title, 'Your BRM role has ended');
+  } finally {
+    await setSwitch(database.pool, 'referrals', false);
+  }
+});

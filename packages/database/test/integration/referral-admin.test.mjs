@@ -8,6 +8,7 @@ import {
   excludeReferral,
   getReferralSettings,
   makeBrm,
+  mailSealing,
   myReferrals,
   opsBrmSummaries,
   opsOpenFlags,
@@ -24,6 +25,7 @@ import { DAY, NOW, referralWorld } from './referral-fixtures.mjs';
 // Referral links, Task 4 (spec 2026-12-08 §8): staff actions, each audited once; the two serious
 // actions' work; and the read models that never show a BRM an amount or a flag.
 
+const sealing = mailSealing(Buffer.alloc(32, 7));
 const REASON = 'Checked with the person on a call today';
 const refuses = (code) => (error) =>
   error instanceof OperationError && error.code === code;
@@ -145,6 +147,7 @@ test('makeBrm: an exact verified email, one open period, a new period after one 
   await assert.rejects(make('funke.brm@example.com'), refuses('ALREADY_BRM'));
 
   await endBrm(db, {
+    sealing,
     actorId: staff,
     userId: person,
     endsOn: '2026-12-05',
@@ -205,6 +208,7 @@ test('endBrm closes the open period, keeps the code live and the referrals, and 
 
   await assert.rejects(
     endBrm(db, {
+      sealing,
       actorId: staff,
       userId: person,
       endsOn: '2026-11-30',
@@ -213,6 +217,7 @@ test('endBrm closes the open period, keeps the code live and the referrals, and 
     refuses('INVALID_INPUT'),
   );
   await endBrm(db, {
+    sealing,
     actorId: staff,
     userId: person,
     endsOn: '2026-12-31',
@@ -220,6 +225,7 @@ test('endBrm closes the open period, keeps the code live and the referrals, and 
   });
   await assert.rejects(
     endBrm(db, {
+      sealing,
       actorId: staff,
       userId: person,
       endsOn: '2026-12-31',
@@ -229,6 +235,7 @@ test('endBrm closes the open period, keeps the code live and the referrals, and 
   );
   await assert.rejects(
     endBrm(db, {
+      sealing,
       actorId: staff,
       userId: await w.user(),
       endsOn: '2026-12-31',
@@ -592,6 +599,7 @@ test('myReferrals: counts without names for most; excluded ones vanish; a BRM se
 
   // After the period ends the people list goes; counts stay.
   await endBrm(db, {
+    sealing,
     actorId: staff,
     userId: referrer,
     endsOn: '2026-12-05',
@@ -630,6 +638,7 @@ test('opsBrmSummaries: one row per BRM account, stage events counted inside the 
     startsOn: '2026-11-01',
   });
   await endBrm(db, {
+    sealing,
     actorId: staff,
     userId: person,
     endsOn: '2026-11-30',
@@ -668,6 +677,7 @@ test('opsBrmSummaries: one row per BRM account, stage events counted inside the 
     startsOn: '2026-01-01',
   });
   await endBrm(db, {
+    sealing,
     actorId: staff,
     userId: other,
     endsOn: '2026-02-01',
@@ -852,6 +862,7 @@ test('opsBrmSummaries: a BRM who renewed after a gap still shows in a past month
     });
   await brm('2026-01-01');
   await endBrm(db, {
+    sealing,
     actorId: staff,
     userId: person,
     endsOn: '2026-03-31',
@@ -918,6 +929,7 @@ test('every staff change that takes a reason refuses a missing or too short one 
   for (const reason of ['', 'short', undefined, '   ']) {
     await assert.rejects(
       endBrm(db, {
+        sealing,
         actorId: staff,
         userId: person,
         endsOn: '2026-12-31',

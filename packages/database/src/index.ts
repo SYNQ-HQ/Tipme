@@ -165,3 +165,4 @@ export * from './operations/giving-gifts.js';
 export * from './operations/referrals.js';
 export * from './operations/referral-stages.js';
 export * from './operations/referral-admin.js';
+export * from './operations/referral-notices.js';

@@ -39,7 +39,9 @@ import {
   brmExportRows,
   clearFlag,
   endBrm,
+  featureOn,
   getReferralSettings,
+  type MailSealing,
   makeBrm,
   opsBrmSummaries,
   opsOpenFlags,
@@ -55,6 +57,7 @@ import type { Response } from 'express';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
+import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
 import { uuidParam } from './actions.controller.js';
 import { csv } from './email-console.controller.js';
 import { FreshCode } from './fresh-code.guard.js';
@@ -105,6 +108,7 @@ export class OpsReferralsController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
     @Inject(SERIOUS_SERVICES) private readonly services: SeriousActionServices,
+    @Inject(MAIL_SEALING) private readonly sealing: MailSealing,
   ) {}
 
   @Get('brms')
@@ -203,9 +207,15 @@ export class OpsReferralsController {
     @CurrentOps() ops: OpsContext,
     @Body(new ZodValidationPipe(opsMakeBrmSchema)) body: OpsMakeBrmRequest,
   ): Promise<ApiDataResponse<{ userId: string; code: string | null }>> {
-    return {
-      data: await makeBrm(this.database.db, { actorId: ops.userId, ...body }),
-    };
+    // With the `referrals` switch off nobody is told yet; the daily run tells them once it is on.
+    const made = await makeBrm(this.database.db, {
+      actorId: ops.userId,
+      ...body,
+      notify: (await featureOn(this.database.db, 'referrals'))
+        ? { sealing: this.sealing }
+        : null,
+    });
+    return { data: { userId: made.userId, code: made.code } };
   }
 
   @Post('brms/:userId/end')
@@ -222,6 +232,7 @@ export class OpsReferralsController {
       actorId: ops.userId,
       userId: uuidParam(userId),
       ...body,
+      sealing: this.sealing,
     });
   }
 

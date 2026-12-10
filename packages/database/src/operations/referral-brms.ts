@@ -6,7 +6,13 @@ import { recordAudit } from './audit.js';
 import { normaliseEmail } from './email-address.js';
 import { guarded, OperationError, sqlStateOf } from './errors.js';
 import { newId } from './ids.js';
+import type { MailSealing } from './mail-queue.js';
 import { PERMISSION } from './referral-admin-shared.js';
+import {
+  tellBrmEnded,
+  warnWelcomeFailed,
+  welcomeBrm,
+} from './referral-notices.js';
 import { ensureReferralCode } from './referrals.js';
 import { canonicalId, checkedReason } from './staff.js';
 
@@ -40,10 +46,12 @@ export async function makeBrm(
     displayName: string;
     startsOn: string;
     now?: Date;
+    /** When given, the person is told at once (the `referrals` switch is on); else the daily run tells them. */
+    notify?: { sealing: MailSealing } | null;
   } & (
     { email: string; accountId?: never } | { accountId: string; email?: never }
   ),
-): Promise<{ userId: string; code: string | null }> {
+): Promise<{ userId: string; brmId: string; code: string | null }> {
   // By email for a new BRM; by account for "Make again", where an account that is gone or closed
   // (deleted_at set) is refused as BRM_ACCOUNT_NOT_FOUND, never made a BRM on some other account.
   const byAccount = input.accountId !== undefined;
@@ -61,7 +69,7 @@ export async function makeBrm(
   const startsOn = checkedDay(input.startsOn);
   const now = input.now ?? new Date();
   return guarded(async () => {
-    const userId = await db.transaction(async (tx) => {
+    const made = await db.transaction(async (tx) => {
       const [user] = await tx
         .select({ id: users.id })
         .from(users)
@@ -89,8 +97,9 @@ export async function makeBrm(
           and(eq(referralBrms.userId, user.id), isNull(referralBrms.endsOn)),
         );
       if (open) throw new OperationError('ALREADY_BRM');
+      const brmId = newId();
       await tx.insert(referralBrms).values({
-        id: newId(),
+        id: brmId,
         userId: user.id,
         displayName,
         startsOn,
@@ -106,11 +115,17 @@ export async function makeBrm(
         reason: `Made a BRM from ${startsOn}`,
         now,
       });
-      return user.id;
+      return { userId: user.id, brmId };
     });
+    const { userId, brmId } = made;
     // A BRM needs a link to hand out. Not part of the change: the code is also made on first open.
     const code = await ensureReferralCode(db, userId).catch(() => null);
-    return { userId, code: code?.code ?? null };
+    if (input.notify)
+      // After the commit, and never a reason to fail: the daily run tells anyone left untold.
+      await welcomeBrm(db, input.notify.sealing, { brmId, now }).catch(
+        warnWelcomeFailed,
+      );
+    return { userId, brmId, code: code?.code ?? null };
   });
 }
 
@@ -122,6 +137,7 @@ export async function endBrm(
     userId: string;
     endsOn: string;
     reason: string;
+    sealing: MailSealing;
     now?: Date;
   },
 ): Promise<void> {
@@ -134,7 +150,12 @@ export async function endBrm(
       if (!userId) throw new OperationError('BRM_NOT_FOUND');
       await lockUser(tx, userId);
       const [open] = await tx
-        .select({ id: referralBrms.id, startsOn: referralBrms.startsOn })
+        .select({
+          id: referralBrms.id,
+          startsOn: referralBrms.startsOn,
+          displayName: referralBrms.displayName,
+          welcomedAt: referralBrms.welcomedAt,
+        })
         .from(referralBrms)
         .where(
           and(eq(referralBrms.userId, userId), isNull(referralBrms.endsOn)),
@@ -154,6 +175,19 @@ export async function endBrm(
         reason: `${reason} (BRM period ended ${endsOn})`,
         now,
       });
+      // Told only if they were told they were made one. A failure to tell never undoes the end.
+      if (open.welcomedAt)
+        await tx
+          .transaction((sp) =>
+            tellBrmEnded(sp, input.sealing, {
+              brmId: open.id,
+              userId,
+              displayName: open.displayName,
+              endsOn,
+              now,
+            }),
+          )
+          .catch(warnWelcomeFailed);
     }),
   );
 }
