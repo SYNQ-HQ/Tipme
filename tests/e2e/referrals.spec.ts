@@ -1238,11 +1238,10 @@ test('Settings shows the daily referral summary switch while referrals are on', 
   page,
 }, testInfo) => {
   await signUpRecipient(page, testInfo, { live: false });
-  const config = page.waitForResponse(
-    (r) => r.url().endsWith('/v1/referrals/config') && r.ok(),
-  );
+  // signUpRecipient already ends on /dashboard/settings, so this is a hash
+  // move in the same page and the cached referral config is not fetched
+  // again. The visible switch is the signal that the config has loaded.
   await page.goto('/dashboard/settings#emails');
-  await config;
   const section = page.locator('#emails');
   const summary = section.getByLabel(REFERRAL_NOTICE_COPY.summaryPref);
   await expect(summary).toBeVisible();
