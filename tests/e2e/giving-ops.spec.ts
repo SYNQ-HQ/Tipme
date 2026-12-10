@@ -3,12 +3,20 @@ import { mkdirSync } from 'node:fs';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { expectAccessible } from './helpers';
 import { seedGift, seedOrganisation, seedOwner } from './giving-fixtures';
-import { enrolOwner, noOtherStaff, openOpsLink, sql } from './ops-helpers';
+import {
+  codeFor,
+  codeWentStale,
+  enrolOwner,
+  noOtherStaff,
+  openOpsLink,
+  sql,
+} from './ops-helpers';
 
 // TipMe Giving, Task 16 (spec §6.7, ruling G-R41): the staff Giving screens. Staff open the
 // verifications, verify an organisation (a lone admin acts alone), look a gift up by its reference
-// (masked: never the giver's name, email or note) and read the settings. No document review until
-// O1 is answered. The e2e stack runs with the `giving` switch on.
+// (masked: never the giver's name, email or note) and read the settings. Reveal details (spec
+// 2026-12-10) shows an organisation's contact, contact person, note and documents as previews, for
+// one reason and one code. The e2e stack runs with the `giving` switch on.
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -52,14 +60,91 @@ async function sentOrganisation() {
     status: 'pending',
     name,
   });
+  const verificationId = randomUUID();
   await sql(
     `INSERT INTO giving_verifications (id, organisation_id, state, registered_name, registration_number,
        submitted_by, submitted_at)
      VALUES ($1, $2, 'submitted', 'Example Giving Trust Ltd', 'IT-000000', $3, now())`,
-    [randomUUID(), org.organisationId, org.ownerId],
+    [verificationId, org.organisationId, org.ownerId],
   );
-  return { ...org, name };
+  return { ...org, name, verificationId };
 }
+
+const CONTACT_PERSON = 'Grace Nwosu';
+const AUTHORITY_NOTE = 'Church secretary, named in the minutes.';
+
+/** The 1×1 PNG from the contracts' bytes check (plan Task 1). */
+const ONE_PIXEL_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+/** A one-page PDF of plain text bytes, with a cross-reference table the browser's viewer accepts. */
+function onePagePdf(): Buffer {
+  const text = 'BT /F1 18 Tf 40 340 Td (Registration certificate) Tj ET';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  let body = '%PDF-1.4\n';
+  const offsets: number[] = [];
+  objects.forEach((object, i) => {
+    offsets.push(body.length);
+    body += `${i + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  const xref = body.length;
+  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets)
+    body += `${String(offset).padStart(10, '0')} 00000 n \n`;
+  body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(body, 'latin1');
+}
+
+/**
+ * A sent organisation with what Reveal details shows: a contact person, a note on authority, and
+ * two documents kept in Postgres (a PDF certificate and a PNG proof of authority).
+ */
+async function sentOrganisationWithDocuments() {
+  const org = await sentOrganisation();
+  await sql(
+    `UPDATE giving_verifications SET contact_person = $2, authority_note = $3 WHERE id = $1`,
+    [org.verificationId, CONTACT_PERSON, AUTHORITY_NOTE],
+  );
+  const pdfId = randomUUID();
+  const pngId = randomUUID();
+  const pdf = onePagePdf();
+  for (const [id, kind, type, bytes] of [
+    [pdfId, 'registration_certificate', 'application/pdf', pdf],
+    [pngId, 'proof_of_authority', 'image/png', ONE_PIXEL_PNG],
+  ] as const)
+    await sql(
+      `INSERT INTO giving_documents (id, verification_id, kind, content_type, size_bytes, bytes, uploaded_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [id, org.verificationId, kind, type, bytes.length, bytes, org.ownerId],
+    );
+  return { ...org, pdfId, pngId };
+}
+
+/** As a browser with (or without) its own PDF viewer: read once the page has mounted. */
+const pdfViewer = (page: Page, enabled: boolean) =>
+  page.addInitScript((on) => {
+    Object.defineProperty(navigator, 'pdfViewerEnabled', {
+      configurable: true,
+      get: () => on,
+    });
+  }, enabled);
+
+/** The audit rows of one organisation's reveal and its document opens. */
+const revealAudit = (organisationId: string, documentIds: string[]) =>
+  sql<{ action: string; subject_id: string; reason: string }>(
+    `SELECT action, subject_id, reason FROM audit_events
+      WHERE (action = 'giving.reveal' AND subject_id = $1)
+         OR (action = 'giving_document.open' AND subject_id = ANY($2::text[]))`,
+    [organisationId, documentIds],
+  );
 
 /**
  * Takes a test's sent submission out of the shared queue when the test ends, so the queue (oldest
@@ -219,9 +304,214 @@ for (const viewport of [PHONE, DESKTOP]) {
       await expect(
         main.getByRole('heading', { name: 'Verify', exact: true }),
       ).toHaveCount(0);
+      // Without private.view the contact stays masked and nothing offers to reveal it.
+      await expect(
+        main
+          .getByRole('region', { name: 'Contact' })
+          .getByText(
+            'Hidden. Revealing it needs the private details permission.',
+          ),
+      ).toBeVisible();
+      await expect(
+        main.getByRole('button', { name: 'Reveal details' }),
+      ).toHaveCount(0);
       await expectAccessible(page);
       await leaveQueue(org.organisationId);
     });
+
+    test('staff reveal details once: contact, contact person, note and documents as previews, each opened document audited', async ({
+      page,
+    }, testInfo) => {
+      const desktop = viewport === DESKTOP;
+      // A phone browser without its own PDF viewer (Android Chrome), a desktop one with it.
+      await pdfViewer(page, desktop);
+      const owner = await enrolOwner(page, testInfo);
+      const org = await sentOrganisationWithDocuments();
+      try {
+        // An unattended laptop: the reveal asks for a code, and that one code covers the opens.
+        await codeWentStale(owner);
+        await page.goto(`/ops/giving/organisations/${org.organisationId}`);
+        const main = page.getByRole('main');
+        const contact = main.getByRole('region', { name: 'Contact' });
+        const verification = main.getByRole('region', {
+          name: 'Verification',
+        });
+        await expect(verification).toContainText(
+          'The contact person, the note on authority and the documents show when you reveal details.',
+        );
+        await expect(verification).not.toContainText(CONTACT_PERSON);
+
+        await contact.getByRole('button', { name: 'Reveal details' }).click();
+        await contact.getByLabel('Why do you need these details?').fill(REASON);
+        await contact
+          .getByRole('button', { name: 'Reveal', exact: true })
+          .click();
+        const prompt = page.getByRole('dialog', { name: 'Enter a fresh code' });
+        await expect(prompt).toBeVisible();
+        await prompt
+          .getByLabel('Authenticator code')
+          .fill(await codeFor(owner));
+        await prompt.getByRole('button', { name: 'Continue' }).click();
+        await expect(prompt).toHaveCount(0);
+
+        await expect(contact).toContainText('office@example.com');
+        await expect(contact).toContainText(
+          'Shown because you gave a reason. Each is in the audit log.',
+        );
+        // The contact person moved to Verification, beside the note and the documents.
+        await expect(contact).not.toContainText(CONTACT_PERSON);
+        await expect(verification).toContainText(CONTACT_PERSON);
+        await expect(verification).toContainText(AUTHORITY_NOTE);
+        await expect(
+          verification.getByRole('heading', { name: 'Documents', level: 3 }),
+        ).toBeVisible();
+
+        const image = verification.getByRole('img', {
+          name: 'Proof of authority to receive funds, preview',
+        });
+        await expect(image).toBeVisible();
+        await expect
+          .poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth))
+          .toBeGreaterThan(0);
+        const frame = verification.locator(
+          'iframe[title="Registration certificate (CAC), preview"]',
+        );
+        if (desktop) {
+          await expect(frame).toHaveAttribute('src', /^blob:.*#toolbar=0/);
+        } else {
+          await expect(verification).toContainText(
+            'This browser can’t show a PDF here. Open it full size to read it.',
+          );
+          await expect(frame).toHaveCount(0);
+        }
+        // Both previews are in, and no second prompt came for the opens.
+        await expect(prompt).toHaveCount(0);
+
+        const links = verification.getByRole('link', {
+          name: /^Open full size: /,
+        });
+        await expect(links).toHaveCount(2);
+        for (const link of await links.all()) {
+          await expect(link).toHaveAttribute('href', /^blob:/);
+          expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+        }
+        // From where Reveal was, Tab reaches the first Open full size.
+        const first = links.first();
+        for (let press = 0; press < 10; press += 1) {
+          if (await first.evaluate((el) => el === document.activeElement))
+            break;
+          await page.keyboard.press('Tab');
+        }
+        await expect(first).toBeFocused();
+        expect(await fits(page)).toBe(true);
+        await expectAccessible(page);
+
+        const audit = await revealAudit(org.organisationId, [
+          org.pdfId,
+          org.pngId,
+        ]);
+        expect(audit.map((row) => row.action).sort()).toEqual([
+          'giving.reveal',
+          'giving_document.open',
+          'giving_document.open',
+        ]);
+        expect(audit.every((row) => row.reason === REASON)).toBe(true);
+        expect(
+          audit
+            .filter((row) => row.action === 'giving_document.open')
+            .map((row) => row.subject_id)
+            .sort(),
+        ).toEqual([org.pdfId, org.pngId].sort());
+      } finally {
+        await leaveQueue(org.organisationId);
+      }
+    });
+
+    // Phone only: a failed box and its retry don't depend on the width.
+    if (viewport === PHONE) {
+      test("one document that can't be opened says so; the rest still show", async ({
+        page,
+      }, testInfo) => {
+        await pdfViewer(page, false);
+        await page.route('**/v1/ops/events', (route) =>
+          route.fulfill({ status: 204 }),
+        );
+        const documentOpens = `**/v1/ops/giving/organisations/*/documents/*/open`;
+        const org = await sentOrganisationWithDocuments();
+        // The open reaches the server (and is audited), and its answer is lost on the way back.
+        const refuse = async (route: Route) => {
+          if (!route.request().url().includes(org.pngId))
+            return route.fallback();
+          await route.fetch();
+          return route.fulfill({
+            status: 404,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              error: { code: 'GIVING_DOCUMENT_NOT_FOUND' },
+            }),
+          });
+        };
+        await page.route(documentOpens, refuse);
+        await enrolOwner(page, testInfo);
+        try {
+          await page.goto(`/ops/giving/organisations/${org.organisationId}`);
+          const main = page.getByRole('main');
+          const contact = main.getByRole('region', { name: 'Contact' });
+          const verification = main.getByRole('region', {
+            name: 'Verification',
+          });
+          await contact.getByRole('button', { name: 'Reveal details' }).click();
+          await contact
+            .getByLabel('Why do you need these details?')
+            .fill(REASON);
+          await contact
+            .getByRole('button', { name: 'Reveal', exact: true })
+            .click();
+
+          await expect(contact).toContainText('office@example.com');
+          await expect(
+            verification.getByRole('link', {
+              name: 'Open full size: Registration certificate (CAC)',
+            }),
+          ).toHaveAttribute('href', /^blob:/);
+          const failed = verification
+            .getByRole('figure')
+            .filter({ hasText: 'Proof of authority to receive funds' });
+          await expect(failed).toContainText('Couldn’t show this document.');
+          const again = failed.getByRole('button', { name: 'Try again' });
+          await expect(again).toBeVisible();
+          await expect(
+            verification.getByRole('img', {
+              name: 'Proof of authority to receive funds, preview',
+            }),
+          ).toHaveCount(0);
+          await expectAccessible(page);
+
+          await page.unroute(documentOpens, refuse);
+          await again.click();
+          const image = verification.getByRole('img', {
+            name: 'Proof of authority to receive funds, preview',
+          });
+          await expect(image).toBeVisible();
+          await expect
+            .poll(() =>
+              image.evaluate((el: HTMLImageElement) => el.naturalWidth),
+            )
+            .toBeGreaterThan(0);
+          await expect(failed).not.toContainText(
+            'Couldn’t show this document.',
+          );
+          // The retry is its own audited open, with the reason kept from the reveal.
+          const opens = (
+            await revealAudit(org.organisationId, [org.pngId])
+          ).filter((row) => row.action === 'giving_document.open');
+          expect(opens).toHaveLength(2);
+          expect(opens.every((row) => row.reason === REASON)).toBe(true);
+        } finally {
+          await leaveQueue(org.organisationId);
+        }
+      });
+    }
 
     test('staff with giving.manage ask an organisation for more from its page; it then waits on the organisation', async ({
       page,
