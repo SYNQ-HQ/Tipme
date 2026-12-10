@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   GIVING_ICONS,
   type GivingBranchRow,
@@ -9,6 +9,7 @@ import {
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { branchesInForce } from '@tipme/domain';
 import { Button, InputField, Skeleton, StateLine } from '@tipme/ui';
+import { RowMenu } from '@/components/dashboard/row-menu';
 import { CategoryIcon } from '@/components/giving/category-grid';
 import { suggestSlug } from '@/lib/business/setup-form';
 import {
@@ -97,6 +98,18 @@ function CategoryRow({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [line, setLine] = useState<Line>(quiet);
   const [busy, setBusy] = useState(false);
+  const more = useRef<HTMLButtonElement>(null);
+  const confirmBox = useRef<HTMLDivElement>(null);
+  const backToMore = useRef(false);
+  // The confirmation opens on its Yes key; Cancel hands focus back to the More button.
+  useEffect(() => {
+    if (confirm) {
+      confirmBox.current?.querySelector<HTMLElement>('button')?.focus();
+    } else if (backToMore.current) {
+      backToMore.current = false;
+      more.current?.focus();
+    }
+  }, [confirm]);
 
   const act = async (work: () => Promise<Line | null>) => {
     setBusy(true);
@@ -184,50 +197,41 @@ function CategoryRow({
           >
             {WORDS.edit}
           </Button>
-          <Button
-            variant="quiet"
-            aria-label={WORDS.upLabel(category.name)}
-            disabled={busy || first}
-            onClick={() => void act(() => onMove(-1))}
-          >
-            {WORDS.up}
-          </Button>
-          <Button
-            variant="quiet"
-            aria-label={WORDS.downLabel(category.name)}
-            disabled={busy || last}
-            onClick={() => void act(() => onMove(1))}
-          >
-            {WORDS.down}
-          </Button>
-          <Button
-            variant="quiet"
-            aria-label={
-              category.hidden
-                ? WORDS.showLabel(category.name)
-                : WORDS.hideLabel(category.name)
-            }
+          <RowMenu
+            text={WORDS.more}
+            label={WORDS.moreLabel(category.name)}
             disabled={busy}
-            onClick={toggleHidden}
-          >
-            {category.hidden ? WORDS.show : WORDS.hide}
-          </Button>
-          <Button
-            variant="quiet"
-            aria-label={WORDS.archiveLabel(category.name)}
-            disabled={busy}
-            onClick={() => setConfirm('archive')}
-          >
-            {WORDS.archive}
-          </Button>
-          <Button
-            variant="quiet"
-            aria-label={WORDS.removeLabel(category.name)}
-            disabled={busy}
-            onClick={() => setConfirm('delete')}
-          >
-            {WORDS.remove}
-          </Button>
+            buttonRef={more}
+            items={[
+              {
+                id: 'up',
+                label: WORDS.up,
+                disabled: first,
+                onSelect: () => void act(() => onMove(-1)),
+              },
+              {
+                id: 'down',
+                label: WORDS.down,
+                disabled: last,
+                onSelect: () => void act(() => onMove(1)),
+              },
+              {
+                id: 'hidden',
+                label: category.hidden ? WORDS.show : WORDS.hide,
+                onSelect: toggleHidden,
+              },
+              {
+                id: 'archive',
+                label: WORDS.archive,
+                onSelect: () => setConfirm('archive'),
+              },
+              {
+                id: 'remove',
+                label: WORDS.remove,
+                onSelect: () => setConfirm('delete'),
+              },
+            ]}
+          />
         </div>
       )}
       {editable && category.archived && !confirm && (
@@ -244,6 +248,7 @@ function CategoryRow({
       )}
       {confirm && (
         <div
+          ref={confirmBox}
           className="business-location__confirm"
           role="group"
           aria-label={
@@ -268,7 +273,10 @@ function CategoryRow({
             <Button
               variant="quiet"
               disabled={busy}
-              onClick={() => setConfirm(null)}
+              onClick={() => {
+                backToMore.current = true;
+                setConfirm(null);
+              }}
             >
               {COPY.cancel}
             </Button>

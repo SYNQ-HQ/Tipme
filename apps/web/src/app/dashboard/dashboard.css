@@ -9786,11 +9786,6 @@ body:has(
   .giving-picks__row {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-
-  .giving-category {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-  }
 }
 /* The preview is a phone-width frame at every screen size: the giving page's phone layout, not the
    desktop pair its own wide-screen rules draw. */
@@ -10654,3 +10649,67 @@ ul.giving-verification__documents {
     font-weight: var(--weight-quiet);
   }
 }
+
+/* giving:T6 start — a category row is its name and hint, then Edit and More, at every width: the keys
+   never wrap the name. (The confirmation and the edit form take the full row below.) */
+.giving-category {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.giving-category > :not(.giving-category__who, .business-location__keys) {
+  grid-column: 1 / -1;
+}
+
+.giving-category .business-location__keys {
+  flex-wrap: nowrap;
+}
+/* giving:T6 end */
+
+/* row-menu start — a row's "More" menu (components/dashboard/row-menu.tsx): one button, a popover
+   right-aligned under it. The width stops short of the screen's edge so it stays on a 390 screen. */
+.row-menu {
+  position: relative;
+}
+
+.row-menu__list {
+  position: absolute;
+  z-index: 30;
+  inset-inline-end: 0;
+  inset-block-start: calc(100% + var(--space-1));
+  display: grid;
+  gap: var(--space-1);
+  min-width: 10rem;
+  max-width: calc(100vw - 2 * var(--space-4));
+  padding: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-base);
+  box-shadow: var(--shadow-instrument);
+}
+
+.row-menu__item {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.row-menu__item:hover,
+.row-menu__item:focus-visible {
+  background: var(--surface-recessed);
+}
+
+.row-menu__item[aria-disabled='true'] {
+  color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
+  cursor: not-allowed;
+}
+/* row-menu end */
