@@ -259,5 +259,12 @@ test('verification documents: a hidden real input, opened by a Button with the n
     source,
     /<Button[^>]*variant="secondary"[\s\S]*?WORDS\.replaceFile : WORDS\.chooseFile/,
   );
-  assert.match(source, /aria-labelledby=/);
+  assert.match(
+    source,
+    /className="sr-only"\s+tabIndex=\{-1\}\s+aria-hidden="true"/,
+  );
+  assert.match(
+    source,
+    /aria-labelledby=[\s\S]*?aria-invalid=\{Boolean\(fileErrors\[kind\]\)\}[\s\S]*?onClick=/,
+  );
 });

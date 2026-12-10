@@ -86,6 +86,26 @@ const fits = (page: Page) =>
 const section = (page: Page, name: string) =>
   page.getByRole('region', { name, exact: true });
 
+/** A document's one control: its button, named by what it does and which document it is. */
+const documentButton = (scope: Locator, kind: string) =>
+  scope.getByRole('button', {
+    name: new RegExp(
+      `^(Choose a file|Replace file) ${kind.replace(/[()]/g, '\\$&')}$`,
+    ),
+  });
+
+/** Picks a file the way a person does: press the button, hand the file chooser the file. */
+async function pickDocument(
+  page: Page,
+  scope: Locator,
+  kind: string,
+  file: { name: string; mimeType: string; buffer: Buffer },
+) {
+  const chooser = page.waitForEvent('filechooser');
+  await documentButton(scope, kind).click();
+  await (await chooser).setFiles(file);
+}
+
 const unique = () => Math.random().toString(36).slice(2, 8);
 
 for (const viewport of [PHONE, DESKTOP]) {
@@ -153,10 +173,13 @@ for (const viewport of [PHONE, DESKTOP]) {
         'Registered name',
         'Registration number (CAC)',
         'Contact person',
+      ])
+        await expect(verification.getByLabel(label)).toBeVisible();
+      for (const kind of [
         'Registration certificate (CAC)',
         'Proof of authority to receive funds',
       ])
-        await expect(verification.getByLabel(label)).toBeVisible();
+        await expect(documentButton(verification, kind)).toBeVisible();
       await expect(
         verification.getByRole('button', { name: 'Send to TipMe' }),
       ).toBeDisabled();
@@ -444,13 +467,11 @@ for (const viewport of [PHONE, DESKTOP]) {
         .fill('Church Office');
       const send = verification.getByRole('button', { name: 'Send to TipMe' });
       // A wrong file is refused before it leaves the browser.
-      await verification
-        .getByLabel('Registration certificate (CAC)')
-        .setInputFiles({
-          name: 'notes.txt',
-          mimeType: 'text/plain',
-          buffer: Buffer.from('not a certificate'),
-        });
+      await pickDocument(page, verification, 'Registration certificate (CAC)', {
+        name: 'notes.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from('not a certificate'),
+      });
       await expect(
         verification.getByText('Choose a PDF, PNG or JPEG file.'),
       ).toBeVisible();
@@ -461,7 +482,7 @@ for (const viewport of [PHONE, DESKTOP]) {
         'Registration certificate (CAC)',
         'Proof of authority to receive funds',
       ]) {
-        await verification.getByLabel(label).setInputFiles({
+        await pickDocument(page, verification, label, {
           name: 'document.pdf',
           mimeType: 'application/pdf',
           buffer: Buffer.from('%PDF-1.4\n%%EOF\n'),

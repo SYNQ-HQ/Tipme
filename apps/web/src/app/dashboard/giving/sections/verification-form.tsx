@@ -234,6 +234,7 @@ export function VerificationForm({
                 type="file"
                 className="sr-only"
                 tabIndex={-1}
+                aria-hidden="true"
                 accept={ACCEPT}
                 disabled={busy}
                 aria-invalid={Boolean(fileErrors[kind])}
@@ -251,6 +252,7 @@ export function VerificationForm({
                 disabled={busy}
                 aria-labelledby={`${inputId}-button ${inputId}-label`}
                 id={`${inputId}-button`}
+                aria-invalid={Boolean(fileErrors[kind])}
                 aria-describedby={
                   fileErrors[kind] ? `${inputId}-error` : undefined
                 }
