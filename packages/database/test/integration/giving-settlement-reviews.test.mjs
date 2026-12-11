@@ -205,7 +205,46 @@ test('an organisation’s bank name check', async (t) => {
       refused,
     );
     assert.equal((await notices(org, 'giving_bank_refused')).length, 1);
+    // Staff's own trail, as a page's refusal writes: ids only, never a name or the staff's words.
+    const audit = await q(
+      `SELECT * FROM audit_events WHERE action = 'giving_bank_name.refused' AND subject_id = $1`,
+      [org.organisationId],
+    );
+    assert.equal(audit.length, 1);
+    assert.equal(audit[0].staff_user_id, org.staffId);
+    assert.equal(audit[0].permission, 'bank_names.review');
+    assert.equal(audit[0].subject_type, 'giving_organisation');
+    assert.deepEqual(JSON.parse(audit[0].reason), {
+      reviewId: org.reviewId,
+      organisationId: org.organisationId,
+    });
+    assert.doesNotMatch(
+      JSON.stringify(audit),
+      /GRACE ASSEMBLY LEKKI|Grace Assembly Ltd|person’s/,
+    );
   });
+
+  await t.test(
+    'a newer submission waiting for a check doesn’t change the name a bank is checked against',
+    async () => {
+      const org = await setUp();
+      org.staffId = await seedUser(pool);
+      // The organisation resubmits with another name; TipMe hasn't checked it yet.
+      await q(
+        `INSERT INTO giving_verifications (id, organisation_id, state, registered_name)
+         VALUES ($1, $2, 'submitted', 'Grace Assembly Church')`,
+        [randomUUID(), org.organisationId],
+      );
+      // The queue shows the approved name the bank was compared with...
+      const [row] = (await bankNameReviewsForStaff(db, { sealing })).filter(
+        (r) => r.kind === 'organisation',
+      );
+      assert.equal(row.registeredName, REGISTERED);
+      // ...and approving it is not refused as "the name changed".
+      await approve(org.reviewId, org);
+      assert.equal((await reviewRow(org.reviewId)).status, 'approved');
+    },
+  );
 
   await t.test('a newer bank supersedes an open review', async () => {
     const org = await setUp();

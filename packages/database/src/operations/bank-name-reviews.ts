@@ -617,7 +617,7 @@ async function pageBankNameRows(
   }));
 }
 
-/** An organisation's open reviews: its registered name now on record, beside the bank's name. */
+/** An organisation's open reviews: its approved registered name, beside the bank's name. */
 async function organisationBankNameRows(
   db: Database,
   sealing: MailSealing,
@@ -628,11 +628,13 @@ async function organisationBankNameRows(
       reviewId: collectBankNameReviews.id,
       organisationId: givingOrganisations.id,
       organisationName: givingOrganisations.name,
+      // The approved name, as registeredNameOf reads it: the one the bank was checked against,
+      // never a submission still waiting for its check.
       registeredName: sql<
         string | null
       >`(SELECT v.registered_name FROM ${givingVerifications} v
-           WHERE v.organisation_id = ${givingOrganisations.id}
-           ORDER BY (v.state <> 'approved') DESC, v.decided_at DESC NULLS FIRST
+           WHERE v.organisation_id = ${givingOrganisations.id} AND v.state = 'approved'
+           ORDER BY v.decided_at DESC NULLS LAST
            LIMIT 1)`,
       sealed: collectBankNameReviews.bankNameSealed,
       bankName: payoutDestinations.bankName,

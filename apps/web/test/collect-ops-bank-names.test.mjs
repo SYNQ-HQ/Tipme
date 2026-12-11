@@ -148,6 +148,14 @@ const ROWS = [
     },
     'Refused the bank account on review …00c3d4 (page …00a1b2)',
   ],
+  [
+    {
+      action: 'giving_bank_name.refused',
+      subjectId: A,
+      reason: JSON.stringify({ reviewId: B, organisationId: A }),
+    },
+    'Refused the organisation’s bank account on review …00c3d4 (organisation …00a1b2)',
+  ],
 ];
 
 for (const [row, expected] of ROWS)
@@ -188,6 +196,7 @@ test('audit words name no provider', () => {
     'collect_bank_name.viewed',
     'collect_bank_name.review_opened',
     'collect_bank_name.refused',
+    'giving_bank_name.refused',
   ];
   for (const action of actions) {
     const words = auditActionWords({ action, subjectId: A });

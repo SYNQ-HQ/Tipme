@@ -1,17 +1,18 @@
 import { createHash } from 'node:crypto';
 import { GIVING_SETTLEMENT_COPY } from '@tipme/contracts';
 import { compareOrganisationBankName, nameWords } from '@tipme/domain';
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   collectBankNameReviews,
   givingAdmins,
   givingOrganisations,
-  givingVerifications,
   notifications,
   payoutDestinations,
 } from '../schema.js';
+import { recordAudit } from './audit.js';
 import { sealBankName } from './bank-name-reviews.js';
+import { registeredNameOf } from './giving-settlement-bank.js';
 import { recordGivingAudit } from './giving-audit.js';
 import { idFromKey } from './collect-guards.js';
 import { guarded, OperationError } from './errors.js';
@@ -26,23 +27,6 @@ import type { MailSealing } from './mail-queue.js';
 
 /** The serious action that approves an organisation's bank-name review. */
 export const GIVING_BANK_NAME_APPROVE_ACTION = 'giving_bank_name.approve';
-
-/** The registered name an organisation's bank is checked against: the open submission's, else the last approved one's. */
-export async function organisationRegisteredName(
-  tx: Database | Tx,
-  organisationId: string,
-): Promise<string | null> {
-  const [row] = await tx
-    .select({ name: givingVerifications.registeredName })
-    .from(givingVerifications)
-    .where(eq(givingVerifications.organisationId, organisationId))
-    .orderBy(
-      desc(sql`${givingVerifications.state} <> 'approved'`),
-      sql`${givingVerifications.decidedAt} DESC NULLS FIRST`,
-    )
-    .limit(1);
-  return row?.name?.trim() ? row.name : null;
-}
 
 /** Only this stays of the registered name a bank was checked against, so staff can tell whether it changed. */
 export const registeredNameDigest = (name: string): string =>
@@ -299,7 +283,9 @@ export async function approveOrganisationBankNameReview(
     !(await bankStillCurrent(tx, organisationId, review.destinationReference))
   )
     throw REFUSED('bank_changed');
-  const registered = await organisationRegisteredName(tx, organisationId);
+  // The approved name, the one the bank was saved against (a newer submission waiting for its check
+  // changes nothing until TipMe approves it).
+  const registered = await registeredNameOf(tx, organisationId);
   if (
     !registered ||
     registeredNameDigest(registered) !== review.legalNameDigest
@@ -366,6 +352,17 @@ export function refuseOrganisationBankNameReview(
         kind: 'giving_bank_refused',
         organisationId,
         reviewId: review.id,
+        now,
+      });
+      // Staff's own trail, as a page's refusal (`collect_bank_name.refused`) writes: ids only, never
+      // a name, a number or the staff member's words (those are the issue's resolution reason).
+      await recordAudit(tx, {
+        staffUserId: input.staffUserId,
+        action: 'giving_bank_name.refused',
+        permission: 'bank_names.review',
+        subjectType: 'giving_organisation',
+        subjectId: organisationId,
+        reason: JSON.stringify({ reviewId: review.id, organisationId }),
         now,
       });
     }),
