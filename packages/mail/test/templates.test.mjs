@@ -995,6 +995,21 @@ test('the bank change email strikes through the old account', () => {
   assert.doesNotMatch(preheaderOf(out.html), /Bank|\d{4}/);
 });
 
+test('the bank change email names the organisation when it is an organisation’s bank', () => {
+  const out = renderMail(
+    'payout_destination_changed',
+    {
+      ...MAIL_TYPES.payout_destination_changed.sample,
+      organisationName: 'Grace Assembly',
+    },
+    ctx,
+  );
+  assert.equal(out.subject, 'Your organisation’s TipMe bank account changed');
+  assert.match(out.text, /Organisation: Grace Assembly\n/);
+  assert.match(out.text, /24 hour wait/);
+  assert.doesNotMatch(out.text, /business/i);
+});
+
 test('the number change and deleted account emails read as the board', () => {
   const phone = renderMail(
     'phone_change_warning',

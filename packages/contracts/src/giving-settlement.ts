@@ -2,6 +2,7 @@
 // giving-settlement-copy.ts, which may not import zod.
 import { z } from 'zod';
 import { opsReasonSchema } from './ops.js';
+import { payoutDestinationUpdateSchema } from './payment-accounts.js';
 
 /** The bounds of a Giving gift fee, in basis points (the table and `givingFeeBpsProblem` agree). */
 export const GIVING_FEE_MIN_BPS = 150;
@@ -158,4 +159,28 @@ export interface OpsOrganisationMoney {
   /** `organisation_payable`: what TipMe owes the organisation. */
   owedMinor: string;
   waitHoursNow: number;
+}
+
+/**
+ * `PUT /v1/giving/organisations/:organisationId/settlement/bank` (owner only): the organisation's
+ * bank, in the shape a person's bank takes: the account's bank and number, the name the owner saw
+ * resolved, and the code sent to the owner's own address. The bank's name is read again by TipMe,
+ * never taken from this body.
+ */
+export const organisationBankUpdateSchema = payoutDestinationUpdateSchema;
+export type OrganisationBankUpdateRequest = z.infer<
+  typeof organisationBankUpdateSchema
+>;
+
+/**
+ * All the owner sees of the organisation's bank: never the number or a partner reference.
+ * `nameCheck` is TipMe's own check of the account's name against the registered name: `review`
+ * means TipMe is looking at it and withdrawals wait. `heldUntil` is when withdrawals to a bank
+ * that replaced another begin (24 hours after it was saved); null for a first bank or once past.
+ */
+export interface OrganisationBankView {
+  bankName: string;
+  last4: string;
+  nameCheck: 'matched' | 'review' | 'approved';
+  heldUntil: string | null;
 }

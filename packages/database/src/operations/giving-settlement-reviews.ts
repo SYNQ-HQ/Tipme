@@ -99,8 +99,9 @@ export async function supersedeOrganisationBankNameReviewIn(
  * Opens a bank-name review for staff, in the caller's transaction: any open review is superseded,
  * the organisation's current bank rows wait on the review (`name_check` review: withdrawals wait for
  * it), an issue is opened and the bank's account name is kept sealed until staff decide. Only the
- * registered name's digest stays. A full match needs no review and a refusal is the save's own, so
- * anything but `partial` or `none` is INVALID_INPUT.
+ * registered name's digest stays. Only a `partial` match opens a review: `none` is
+ * GIVING_BANK_NAME_MISMATCH and a full match is INVALID_INPUT, both before anything is written, and
+ * so is a `destinationRef` that is not one of the organisation's current banks.
  */
 export async function openOrganisationBankNameReviewIn(
   tx: Tx,
@@ -117,8 +118,14 @@ export async function openOrganisationBankNameReviewIn(
     input.registeredName,
     input.bankAccountName,
   );
-  if (outcome === 'match') throw new OperationError('INVALID_INPUT');
+  // Only a partial match goes to staff. No words in common is the save's refusal, and a full match
+  // needs no review: both are refused before anything is written.
+  if (outcome === 'none') throw new OperationError('GIVING_BANK_NAME_MISMATCH');
+  if (outcome !== 'partial') throw new OperationError('INVALID_INPUT');
   await lockOrganisation(tx, input.organisationId);
+  // The review is about a bank the organisation holds now: the reference must be one of its rows.
+  if (!(await bankStillCurrent(tx, input.organisationId, input.destinationRef)))
+    throw new OperationError('INVALID_INPUT');
   await supersedeOrganisationBankNameReviewIn(tx, input);
   await tx
     .update(payoutDestinations)

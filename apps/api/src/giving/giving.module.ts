@@ -22,6 +22,7 @@ import { GivingProController } from './giving-pro.controller.js';
 import { GivingPublicController } from './giving-public.controller.js';
 import { GivingReportsController } from './giving-reports.controller.js';
 import { GivingRolesController } from './giving-roles.controller.js';
+import { GivingSettlementController } from './giving-settlement.controller.js';
 import { GivingVerificationController } from './giving-verification.controller.js';
 
 /**
@@ -47,6 +48,8 @@ import { GivingVerificationController } from './giving-verification.controller.j
     GivingDashboardController,
     GivingProController,
     GivingReportsController,
+    // Slice 3a: an organisation's bank and receive-only account.
+    GivingSettlementController,
   ],
   providers: [
     GivingEnabledGuard,

@@ -19,6 +19,8 @@ export const payoutDestinationChanged = defineMailType({
       previousLast4: last4,
       /** A business's own bank (R2-B), told to each of its owners. In the body only. */
       businessName: z.string().min(1).max(80).optional(),
+      /** A Giving organisation's bank, told to its owner. In the body only. */
+      organisationName: z.string().min(1).max(80).optional(),
     })
     .strict(),
   sample: {
@@ -32,10 +34,14 @@ export const payoutDestinationChanged = defineMailType({
       {
         subject: data.businessName
           ? 'Your business’s TipMe bank account changed'
-          : 'Your TipMe bank account changed',
+          : data.organisationName
+            ? 'Your organisation’s TipMe bank account changed'
+            : 'Your TipMe bank account changed',
         heading: data.businessName
           ? 'The business’s bank account changed'
-          : 'Your bank account changed',
+          : data.organisationName
+            ? 'The organisation’s bank account changed'
+            : 'Your bank account changed',
         tag: 'safety',
         blocks: [
           {
@@ -43,13 +49,18 @@ export const payoutDestinationChanged = defineMailType({
             // The first text is the preview line: the business's name stays in the facts below.
             text: data.businessName
               ? 'The business’s next withdrawal goes to the new account. One already under way still goes to the account it started with.'
-              : 'Your next withdrawal goes to the new account. One already under way still goes to the account it started with.',
+              : data.organisationName
+                ? 'The organisation’s next withdrawal goes to the new account, once the 24 hour wait after a change has passed. One already under way still goes to the account it started with.'
+                : 'Your next withdrawal goes to the new account. One already under way still goes to the account it started with.',
           },
           {
             kind: 'facts',
             rows: [
               ...(data.businessName
                 ? [{ label: 'Business', value: data.businessName }]
+                : []),
+              ...(data.organisationName
+                ? [{ label: 'Organisation', value: data.organisationName }]
                 : []),
               { label: 'Now', value: `${data.bankName} ••${data.last4}` },
               {
@@ -67,7 +78,9 @@ export const payoutDestinationChanged = defineMailType({
         ],
         reason: data.businessName
           ? 'You get this email whenever the bank account of a business you own on TipMe changes.'
-          : 'You get this email whenever the bank account on your TipMe page changes.',
+          : data.organisationName
+            ? 'You get this email whenever the bank account of an organisation you own on TipMe changes.'
+            : 'You get this email whenever the bank account on your TipMe page changes.',
       },
       ctx,
     ),
