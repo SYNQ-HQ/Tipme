@@ -27,7 +27,11 @@ import type {
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { branchesInForce } from '@tipme/domain';
 import { newUuid } from '@/lib/random-id';
-import { apiFetch, type SessionResult } from '@/lib/session-client';
+import {
+  apiFetch,
+  apiFetchFile,
+  type SessionResult,
+} from '@/lib/session-client';
 import { givingCodes, type GivingCode } from './codes';
 
 // TipMe Giving, Task 10: the setup screens' calls (Tasks 3, 4, 6, 7 and the look). Every one is under
@@ -60,6 +64,15 @@ export const registerGivingOrganisation = (body: GivingRegistration) =>
 
 export const loadGivingOrganisation = (id: string) =>
   apiFetch<GivingOrganisationDetail>(base(id));
+
+/** The owner's own saved verification document, as a file (never cached; the bytes stay in memory). */
+export const loadGivingDocument = (
+  organisationId: string,
+  documentId: string,
+) =>
+  apiFetchFile(
+    `${base(organisationId)}/verification/documents/${encodeURIComponent(documentId)}`,
+  );
 
 export const updateGivingOrganisation = (
   id: string,

@@ -206,6 +206,69 @@ export function deviceLabel(): string {
   return `${browser} on ${os}`;
 }
 
+/** An error answer's fixed code, read the same way for every file call. */
+async function refusalOf(
+  response: Response,
+): Promise<{ ok: false; status: number; code: string }> {
+  const body = (await response.json().catch(() => null)) as {
+    error?: { code?: string };
+  } | null;
+  if (previewRefused(response.status, body))
+    return { ok: false, status: 0, code: PREVIEW_REQUIRED };
+  return {
+    ok: false,
+    status: response.status,
+    code: body?.error?.code ?? 'INTERNAL_ERROR',
+  };
+}
+
+/** A file the API answered with, or why it didn't. */
+export type FileResult =
+  | { ok: true; blob: Blob; contentType: string }
+  | { ok: false; status: number; code: string };
+
+/**
+ * Reads a file from the API as the signed-in user (a verification document). The bytes stay in
+ * memory; the caller decides the type it trusts, never this call.
+ */
+export async function apiFetchFile(
+  path: string,
+  init: { method?: 'GET' | 'POST'; body?: unknown } = {},
+): Promise<FileResult> {
+  const method = init.method ?? 'GET';
+  let response: Response;
+  try {
+    response = await fetch(`${API_ORIGIN}${path}`, {
+      method,
+      credentials: 'include',
+      cache: 'no-store',
+      ...(method === 'POST'
+        ? {
+            headers: {
+              'content-type': 'application/json',
+              'x-tipme-csrf': '1',
+            },
+            ...(init.body === undefined
+              ? {}
+              : { body: JSON.stringify(init.body) }),
+          }
+        : {}),
+    });
+  } catch {
+    return { ok: false, status: 0, code: 'NETWORK' };
+  }
+  if (!response.ok) return refusalOf(response);
+  try {
+    return {
+      ok: true,
+      blob: await response.blob(),
+      contentType: response.headers.get('content-type') ?? '',
+    };
+  } catch {
+    return { ok: false, status: 0, code: 'NETWORK' };
+  }
+}
+
 /** Downloads a file the signed-in recipient owns (the session cookie travels, as above). */
 export async function apiDownload(
   path: string,
@@ -220,19 +283,8 @@ export async function apiDownload(
   } catch {
     return { ok: false, status: 0, code: 'NETWORK' };
   }
-  if (!response.ok) {
-    // The code, so a caller can tell "needs a fresh code" from a failed export.
-    const body = (await response.json().catch(() => null)) as {
-      error?: { code?: string };
-    } | null;
-    if (previewRefused(response.status, body))
-      return { ok: false, status: 0, code: PREVIEW_REQUIRED };
-    return {
-      ok: false,
-      status: response.status,
-      code: body?.error?.code ?? 'INTERNAL_ERROR',
-    };
-  }
+  // The code, so a caller can tell "needs a fresh code" from a failed export.
+  if (!response.ok) return refusalOf(response);
   const link = document.createElement('a');
   link.href = URL.createObjectURL(await response.blob());
   link.download = filename;

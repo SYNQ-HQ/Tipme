@@ -498,6 +498,127 @@ test('a lone admin verifies at once and is told so', async () => {
   assert.ok(revalidations.some((body) => body.giving === slug));
 });
 
+test('the owner reads a saved document inline, never cached; others get 404', async () => {
+  const org = await sent();
+  const base = `/v1/me/giving/organisations/${org.id}/verification`;
+  const [{ id: docId }] = await q(
+    `SELECT d.id FROM giving_documents d JOIN giving_verifications v ON v.id = d.verification_id
+      WHERE v.organisation_id = $1 AND d.kind = 'registration_certificate'`,
+    [org.id],
+  );
+  const response = await fetch(`${stack.api}${base}/documents/${docId}`, {
+    headers: { cookie: ada.cookie },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/pdf');
+  assert.match(response.headers.get('cache-control'), /no-store/);
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(
+    response.headers.get('content-security-policy'),
+    "default-src 'none'",
+  );
+  assert.match(response.headers.get('content-disposition'), /^inline/);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), PDF);
+  const stranger = await signIn(stack.api, '+2348036600991');
+  const refused = await call(
+    'GET',
+    `${base}/documents/${docId}`,
+    stranger.cookie,
+  );
+  assert.equal(refused.status, 404);
+  assert.equal(refused.body.error.code, 'GIVING_ORGANISATION_NOT_FOUND');
+  // A malformed id is checked only after the owner check, so a stranger learns nothing from it.
+  const strangerMalformed = await call(
+    'GET',
+    `${base}/documents/not-a-uuid`,
+    stranger.cookie,
+  );
+  assert.equal(strangerMalformed.status, 404);
+  assert.equal(
+    strangerMalformed.body.error.code,
+    'GIVING_ORGANISATION_NOT_FOUND',
+  );
+  const malformed = await call(
+    'GET',
+    `${base}/documents/not-a-uuid`,
+    ada.cookie,
+  );
+  assert.equal(malformed.status, 404);
+  assert.equal(malformed.body.error.code, 'GIVING_DOCUMENT_NOT_FOUND');
+});
+
+test('the owner document read is limited to 120 an hour per person, not per address (giving_document_read)', async () => {
+  const org = await sent();
+  const base = `/v1/me/giving/organisations/${org.id}/verification`;
+  const [{ id: docId }] = await q(
+    `SELECT d.id FROM giving_documents d JOIN giving_verifications v ON v.id = d.verification_id
+      WHERE v.organisation_id = $1 AND d.kind = 'registration_certificate'`,
+    [org.id],
+  );
+  // Every read counts, refused ones too: a stranger's 120 reads answer 404, the 121st 429.
+  const stranger = await signIn(stack.api, '+2348036600992');
+  for (let i = 0; i < 120; i += 1) {
+    const response = await call(
+      'GET',
+      `${base}/documents/${docId}`,
+      stranger.cookie,
+    );
+    assert.equal(response.status, 404, `read ${i + 1}`);
+  }
+  const limited = await call(
+    'GET',
+    `${base}/documents/${docId}`,
+    stranger.cookie,
+  );
+  assert.equal(limited.status, 429);
+  assert.equal(limited.body.error.code, 'RATE_LIMITED');
+  // The owner, on the same address, still reads it: the count is per person.
+  const owner = await fetch(`${stack.api}${base}/documents/${docId}`, {
+    headers: { cookie: ada.cookie },
+  });
+  assert.equal(owner.status, 200);
+});
+
+test('one fresh code covers the reveal and every document open; each open is its own audit entry with the same reason', async () => {
+  const org = await sent();
+  const viewer = await staffWith(['private.view']);
+  const docs = await q(
+    `SELECT d.id FROM giving_documents d JOIN giving_verifications v ON v.id = d.verification_id
+      WHERE v.organisation_id = $1 ORDER BY d.id`,
+    [org.id],
+  );
+  assert.equal(docs.length, 2);
+  const base = `/v1/ops/giving/organisations/${org.id}`;
+  const reveal = await call('POST', `${base}/reveal`, viewer.cookie, {
+    reason: REASON,
+  });
+  assert.equal(reveal.status, 200, reveal.text);
+  const open = (id) =>
+    call('POST', `${base}/documents/${id}/open`, viewer.cookie, {
+      reason: REASON,
+    });
+  for (const { id } of docs) assert.equal((await open(id)).status, 200);
+  const rows = await q(
+    `SELECT action, reason FROM audit_events
+      WHERE action IN ('giving.reveal','giving_document.open') AND staff_user_id = $1
+      ORDER BY created_at`,
+    [viewer.id],
+  );
+  assert.deepEqual(rows.map((row) => row.action).sort(), [
+    'giving.reveal',
+    'giving_document.open',
+    'giving_document.open',
+  ]);
+  assert.ok(rows.every((row) => row.reason === REASON));
+  await q(
+    `UPDATE ops_sessions SET last_totp_at = now() - interval '6 minutes' WHERE user_id = $1`,
+    [viewer.id],
+  );
+  const stale = await open(docs[0].id);
+  assert.equal(stale.status, 403);
+  assert.equal(stale.body.error.code, 'FRESH_CODE_REQUIRED');
+});
+
 test('fix round 1 (I2): the contact person is behind a private.view reveal with a reason, audited', async () => {
   const org = await sent();
   const reader = await staffWith(['search.view']);
@@ -954,6 +1075,11 @@ test('with giving off, the ops and verification routes answer as an unknown path
       ['GET', '/v1/ops/giving/settings', reader.cookie],
       ['POST', '/v1/ops/giving/settings', reader.cookie],
       ['GET', `/v1/me/giving/organisations/${org.id}/verification`, ada.cookie],
+      [
+        'GET',
+        `/v1/me/giving/organisations/${org.id}/verification/documents/${randomUUID()}`,
+        ada.cookie,
+      ],
       [
         'POST',
         `/v1/me/giving/organisations/${org.id}/verification/submit`,

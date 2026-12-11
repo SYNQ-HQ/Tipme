@@ -1,13 +1,17 @@
 'use client';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type {
   OpsGivingContact,
   OpsGivingOrganisationDetail,
 } from '@tipme/contracts';
-import { GIVING_COPY } from '@tipme/contracts/copy';
+import {
+  GIVING_COPY,
+  OPS_GIVING_DETAILS_COPY as DETAILS,
+} from '@tipme/contracts/copy';
 import { Badge, Card, EmptyWell, Skeleton, Slip } from '@tipme/ui';
+import { DocumentPreview } from '@/components/giving/document-preview';
 import {
   ActionOutcome,
   outcomeOf,
@@ -18,16 +22,31 @@ import { ReasonAction } from '@/components/ops/reason-action';
 import {
   changeOrganisation,
   loadOrganisation,
+  openOrganisationDocument,
   OPS_GIVING_STATUS_WORDS,
   OPS_GIVING_VERIFICATION_WORDS,
-  revealOrganisationContact,
+  revealOrganisationDetails,
 } from '@/lib/giving/ops-api';
 import { useWebOrigin } from '@/lib/business/codes-api';
+import {
+  documentsToShow,
+  previewBlob,
+  revealDetails,
+} from '@/lib/giving/document-preview';
+import { documentSize } from '@/lib/giving/get-ready';
 import { givingRefusal } from '@/lib/giving/ops-refusal';
+import { dateOf } from '@/lib/lagos-time';
 import { can, useOpsAccess, when } from '@/lib/ops-client';
 import { outcomeIsUnknown } from '@/lib/ops-answers';
+import type { FileResult } from '@/lib/session-client';
 
 type FactRow = [string, React.ReactNode];
+
+/** A revealed document's preview: loading until its open answers. */
+type Preview = { state: 'loading' | 'ready' | 'failed'; blob: Blob | null };
+const LOADING: Preview = { state: 'loading', blob: null };
+const FAILED: Preview = { state: 'failed', blob: null };
+const KIND_WORDS = GIVING_COPY.setup.verification.documentKinds;
 
 function Section({
   title,
@@ -70,7 +89,9 @@ const NOT_TAKING_WORDS = {
 /**
  * One Giving organisation for staff (Task 16, spec §6.7): masked facts, a reveal with a reason,
  * where its verification stands, its branches and admins, and Task 5's changes (verify, pause,
- * restore), each with a reason and audited. Follows `/ops/businesses/[businessId]`.
+ * restore), each with a reason and audited. Follows `/ops/businesses/[businessId]`. Reveal details
+ * (spec 2026-12-10) shows, for one reason and one fresh code, the full contact, the contact person,
+ * the note on authority and each document as a preview; every document opened is its own audit.
  */
 export default function OpsGivingOrganisationPage() {
   const { organisationId } = useParams<{ organisationId: string }>();
@@ -80,6 +101,13 @@ export default function OpsGivingOrganisationPage() {
   const [org, setOrg] = useState<OpsGivingOrganisationDetail | null>(null);
   const [missing, setMissing] = useState<'not_found' | 'failed' | null>(null);
   const [contact, setContact] = useState<OpsGivingContact | null>(null);
+  // The reveal's reason, kept so Try again re-opens a document with it (a new audit entry).
+  const [reason, setReason] = useState('');
+  const [previews, setPreviews] = useState<Record<string, Preview>>({});
+  // True while Reveal details opens documents. A document it never opened (one that arrived with a
+  // reload) then shows as failed, with Try again, not as loading for good.
+  const [revealing, setRevealing] = useState(false);
+  const revealed = useRef<HTMLDivElement>(null);
   const [outcome, setOutcome] = useState<ActionOutcomeState | null>(null);
 
   const show = useCallback(
@@ -124,6 +152,56 @@ export default function OpsGivingOrganisationPage() {
       ),
     );
     return null;
+  };
+
+  // Reveal details takes its own button away: keyboard and screen-reader users land on what it showed.
+  const shownContact = contact !== null;
+  useEffect(() => {
+    if (shownContact) revealed.current?.focus();
+  }, [shownContact]);
+
+  const shownDocuments = documentsToShow(org?.verification?.documents ?? []);
+  const showDocument = (documentId: string, result: FileResult) => {
+    const listed = shownDocuments.find(
+      ({ document }) => document.id === documentId,
+    );
+    const blob = listed
+      ? previewBlob(result, listed.document.contentType)
+      : null;
+    setPreviews((now) => ({
+      ...now,
+      [documentId]: blob ? { state: 'ready', blob } : FAILED,
+    }));
+  };
+  const reveal = async (given: string) => {
+    setRevealing(true);
+    const result = await revealDetails(
+      {
+        // The contact shows as soon as it is in; the documents fill in one after another.
+        reveal: async (why) => {
+          const answer = await revealOrganisationDetails(organisationId, why);
+          if (answer.ok) {
+            setReason(why);
+            setPreviews({});
+            setContact(answer.data);
+          }
+          return answer;
+        },
+        open: (documentId, why) =>
+          openOrganisationDocument(organisationId, documentId, why),
+      },
+      shownDocuments.map(({ document }) => document),
+      given,
+      showDocument,
+    ).finally(() => setRevealing(false));
+    return result.ok ? null : givingRefusal(result, 'see it');
+  };
+  const retry = async (documentId: string) => {
+    setPreviews((now) => ({ ...now, [documentId]: LOADING }));
+    showDocument(
+      documentId,
+      await openOrganisationDocument(organisationId, documentId, reason),
+    );
   };
 
   if (missing === 'not_found')
@@ -195,19 +273,16 @@ export default function OpsGivingOrganisationPage() {
 
       <Section title="Contact">
         {contact ? (
-          <>
+          <div ref={revealed} tabIndex={-1} className="ops-revealed">
             <Facts
               rows={[
                 ['Name', contact.contactName],
                 ['Email', contact.contactEmail],
                 ['Phone', contact.contactPhone ?? null],
-                ['Contact person', contact.contactPerson],
               ]}
             />
-            <p className="tm-hint">
-              Shown because you gave a reason. It is in the audit log.
-            </p>
-          </>
+            <p className="tm-hint">{DETAILS.shown}</p>
+          </div>
         ) : (
           <>
             <Facts
@@ -223,31 +298,22 @@ export default function OpsGivingOrganisationPage() {
             />
             {can(access, 'private.view') ? (
               <ReasonAction
-                open="Reveal contact"
-                field="Why do you need the full contact?"
-                submit="Reveal"
-                onSubmit={async (reason) => {
-                  const result = await revealOrganisationContact(
-                    organisationId,
-                    reason,
-                  );
-                  if (!result.ok) return givingRefusal(result, 'see it');
-                  setContact(result.data);
-                  return null;
-                }}
+                open={DETAILS.reveal}
+                field={DETAILS.field}
+                submit={DETAILS.submit}
+                hint={DETAILS.hint}
+                onSubmit={reveal}
               />
             ) : (
-              <p className="tm-hint">
-                Hidden. Revealing it needs the private details permission.
-              </p>
+              <p className="tm-hint">{DETAILS.needsPermission}</p>
             )}
           </>
         )}
       </Section>
 
       <Section title="Verification">
-        {/* TODO(O1): how verification happens decides what staff check here, and whether
-            documents are listed and opened (ruling G-R41: no document review for now). */}
+        {/* TODO(O1): how verification happens decides what staff check here. Documents show
+            only after Reveal details: a person's details, behind private.view (spec 2026-12-10). */}
         <Facts
           rows={[
             [
@@ -265,8 +331,46 @@ export default function OpsGivingOrganisationPage() {
             ...(verification?.staffNote
               ? ([['Asked for', verification.staffNote]] as FactRow[])
               : []),
+            ...(contact
+              ? ([
+                  [DETAILS.contactPerson, contact.contactPerson],
+                  [DETAILS.authorityNote, contact.authorityNote],
+                ] as FactRow[])
+              : []),
           ]}
         />
+        {contact ? (
+          <>
+            <h3>{DETAILS.documents}</h3>
+            {shownDocuments.length === 0 ? (
+              <p className="tm-hint">{DETAILS.noDocuments}</p>
+            ) : (
+              <div className="doc-previews">
+                {shownDocuments.map(({ kind, document }) => {
+                  const preview =
+                    previews[document.id] ?? (revealing ? LOADING : FAILED);
+                  return (
+                    <DocumentPreview
+                      key={document.id}
+                      kindWords={KIND_WORDS[kind]}
+                      contentType={document.contentType}
+                      blob={preview.blob}
+                      state={preview.state}
+                      caption={GIVING_COPY.setup.verification.captionSaved(
+                        KIND_WORDS[kind],
+                        documentSize(document.sizeBytes),
+                        dateOf(document.uploadedAt),
+                      )}
+                      onRetry={() => void retry(document.id)}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="tm-hint">{DETAILS.verificationHidden}</p>
+        )}
       </Section>
 
       <Section title="Branches">

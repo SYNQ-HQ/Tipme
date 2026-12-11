@@ -2759,6 +2759,13 @@ a.ops-people__card:hover {
   margin: var(--space-2) 0 0;
 }
 
+/* What a reveal showed: one block (focus lands on it once its button is gone), spaced as the
+   section's own rows. */
+.ops-revealed {
+  display: grid;
+  gap: var(--space-3);
+}
+
 /* A page's Pro payments (16 Nov 2026): a paid month is a success state, a refunded one recessed;
    never purple. A row's reason it can't be refunded sits under its refund state. */
 .ops-pay-state--paid {

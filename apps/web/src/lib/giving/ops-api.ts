@@ -12,7 +12,7 @@ import {
   type OpsGivingQueueRow,
   type OpsGivingSettings,
 } from '@tipme/contracts';
-import { opsAct, opsFetch } from '@/lib/ops-staff-api';
+import { opsAct, opsFetch, opsFetchFile } from '@/lib/ops-staff-api';
 
 // TipMe Giving, Task 16 (spec §6.7): the staff Giving screens' calls and words. Every call goes
 // through the admin client, so a fresh code is asked for when the server needs one. Staff words
@@ -94,7 +94,7 @@ const path = (organisationId: string, action = '') =>
 export const loadOrganisation = (organisationId: string) =>
   opsFetch<OpsGivingOrganisationDetail>(path(organisationId));
 
-export const revealOrganisationContact = (
+export const revealOrganisationDetails = (
   organisationId: string,
   reason: string,
 ) =>
@@ -102,6 +102,17 @@ export const revealOrganisationContact = (
     method: 'POST',
     body: { reason },
   });
+
+/** Opens one verification document as a file; audited with the reason, and needs a fresh code. */
+export const openOrganisationDocument = (
+  organisationId: string,
+  documentId: string,
+  reason: string,
+) =>
+  opsFetchFile(
+    path(organisationId, `/documents/${encodeURIComponent(documentId)}/open`),
+    { method: 'POST', body: { reason } },
+  );
 
 /** Verify waits for a second person when one qualifies; suspend and restore apply at once. */
 export const changeOrganisation = (

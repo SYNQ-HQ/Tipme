@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GIVING_COPY } from '../dist/copy.js';
+import {
+  DOCUMENT_PREVIEW_COPY,
+  GIVING_COPY,
+  OPS_GIVING_DETAILS_COPY,
+} from '../dist/copy.js';
 
 const ORG = 'Grace Assembly';
 const banned = /bachs|wallet|licen[cs]ed|regulated|approved|insured|protected/i;
@@ -62,4 +66,23 @@ test('the strings the spec fixes are exact', () => {
   );
   assert.equal(s.categories.more, 'More');
   assert.equal(s.categories.moreLabel('Tithe'), 'More for Tithe');
+});
+
+test('the document preview and Reveal details words are clean and exact', () => {
+  for (const copy of [DOCUMENT_PREVIEW_COPY, OPS_GIVING_DETAILS_COPY])
+    for (const word of everyString(copy))
+      assert.doesNotMatch(word, banned, word);
+  assert.equal(OPS_GIVING_DETAILS_COPY.reveal, 'Reveal details');
+  assert.equal(
+    DOCUMENT_PREVIEW_COPY.openFullSizeOf('Registration certificate (CAC)'),
+    'Open full size: Registration certificate (CAC)',
+  );
+  assert.equal(
+    GIVING_COPY.setup.verification.caption('proof.pdf', '240 KB'),
+    'proof.pdf · 240 KB',
+  );
+  assert.equal(
+    GIVING_COPY.setup.verification.captionSaved('PDF', '240 KB', '3 Dec'),
+    'PDF · 240 KB · added 3 Dec',
+  );
 });

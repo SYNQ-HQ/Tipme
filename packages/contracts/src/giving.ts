@@ -330,6 +330,24 @@ export const GIVING_DOCUMENT_MAX_BYTES = 5 * 1024 * 1024;
 /** Documents on one submission, at most: room for a few re-sends, not a file store. */
 export const GIVING_DOCUMENTS_PER_VERIFICATION = 10;
 
+/** The first bytes each document type starts with. */
+const DOCUMENT_SIGNATURES: Record<GivingDocumentType, readonly number[]> = {
+  'application/pdf': [0x25, 0x50, 0x44, 0x46, 0x2d],
+  'image/png': [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+  'image/jpeg': [0xff, 0xd8, 0xff],
+};
+
+/**
+ * Whether the bytes start as the type says: a PDF, a PNG or a JPEG. Shared by the API (on upload)
+ * and the browser (before it shows a preview), so it takes a plain `Uint8Array`, never a Node `Buffer`.
+ */
+export function documentBytesMatch(
+  type: GivingDocumentType,
+  bytes: Uint8Array,
+): boolean {
+  return DOCUMENT_SIGNATURES[type].every((byte, i) => bytes[i] === byte);
+}
+
 /**
  * The details an owner sends with the documents (§6.2's default list for option B: the registered
  * name, a contact person, and the registration number and proof of authority). A PUT replaces them

@@ -20,8 +20,10 @@ export const STUDIO_PREVIEW_SOURCE = '/studio-preview';
  * class is restricted, and the browser may reach only this site and the configured API origin.
  *
  * `frames`: the public page only. A Page Studio video is a frame from one of STUDIO_EMBED_ORIGINS,
- * loaded when the visitor taps play (plan Task 8). Everywhere else frame-src is absent, so it falls
- * back to default-src 'self'.
+ * loaded when the visitor taps play (plan Task 8). Every page, the public one too, frames this
+ * site's own pages plus `blob:` documents, so a giving document preview can show in an iframe
+ * (spec §6.5); Next.js keeps the first page's policy across client navigations, so a person who
+ * came in through a public page still sees one.
  */
 export function contentSecurityPolicy({
   apiOrigin,
@@ -47,7 +49,7 @@ export function contentSecurityPolicy({
     "media-src 'self'",
     "manifest-src 'self'",
     "worker-src 'self' blob:",
-    ...(frames ? [`frame-src ${STUDIO_EMBED_ORIGINS.join(' ')}`] : []),
+    `frame-src ${frames ? `${STUDIO_EMBED_ORIGINS.join(' ')} ` : ''}'self' blob:`,
     `frame-ancestors ${framedBySelf ? "'self'" : "'none'"}`,
     "base-uri 'self'",
     "form-action 'self'",

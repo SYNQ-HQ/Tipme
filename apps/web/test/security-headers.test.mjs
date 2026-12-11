@@ -10,7 +10,8 @@ import {
 } from '../src/lib/security-headers.ts';
 
 // The Content-Security-Policy (threat model X1). Page Studio videos (plan Task 8) open in a frame
-// after the visitor taps play; only the public page may frame, and only the allow-listed sites.
+// after the visitor taps play; only the public page may frame them. Every page frames this site and
+// blob: documents (giving previews, spec §6.5).
 
 const API = 'https://api.tipme.example';
 const directives = (csp) =>
@@ -21,21 +22,27 @@ const directives = (csp) =>
     }),
   );
 
-test('the CSP frames only the allow-listed embed origins, and only on the public page', () => {
+test('the CSP frames the allow-listed embed origins only on the public page', () => {
   const page = directives(
     contentSecurityPolicy({ apiOrigin: API, dev: false, frames: true }),
   );
-  assert.deepEqual(page.get('frame-src'), [...STUDIO_EMBED_ORIGINS]);
+  // Plus this site and blob: documents: Next.js keeps the first page's policy across client
+  // navigations, so an in-app link from a public page must still frame a giving preview.
+  assert.deepEqual(page.get('frame-src'), [
+    ...STUDIO_EMBED_ORIGINS,
+    "'self'",
+    'blob:',
+  ]);
   assert.deepEqual([...STUDIO_EMBED_ORIGINS].sort(), [
     'https://audiomack.com',
     'https://www.tiktok.com',
     'https://www.youtube-nocookie.com',
   ]);
-  // Everywhere else: no frame-src, so frames fall back to default-src 'self'.
+  // Everywhere else: this site and blob: frames only (document previews, spec §6.5).
   const elsewhere = directives(
     contentSecurityPolicy({ apiOrigin: API, dev: false, frames: false }),
   );
-  assert.equal(elsewhere.has('frame-src'), false);
+  assert.deepEqual(elsewhere.get('frame-src'), ["'self'", 'blob:']);
   assert.deepEqual(elsewhere.get('default-src'), ["'self'"]);
 });
 
@@ -47,6 +54,7 @@ test('framing changes nothing else in the policy', () => {
     contentSecurityPolicy({ apiOrigin: API, dev: false, frames: true }),
   );
   page.delete('frame-src');
+  base.delete('frame-src');
   assert.deepEqual(page, base);
   assert.deepEqual(base.get('frame-ancestors'), ["'none'"]);
   assert.deepEqual(base.get('object-src'), ["'none'"]);

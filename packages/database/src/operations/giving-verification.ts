@@ -31,6 +31,7 @@ import { removeObjects } from './page-images.js';
 // staff check it, and once verified, nothing about it changes (GIVING_VERIFICATION_CLOSED).
 
 const NEED = { action: 'manage_verification_plan' } as const;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type VerificationRow = typeof givingVerifications.$inferSelect;
 
@@ -245,6 +246,47 @@ export function addVerificationDocument(
       throw error;
     }
     return { documentId };
+  });
+}
+
+/**
+ * One saved document of the organisation, as sent, for its owner (`manage_verification_plan`).
+ * Any of the organisation's verifications; from Postgres or the private bucket. A malformed id, a
+ * document of another organisation or missing bytes read as not found. Writes no audit row: it is
+ * the owner's own file (staff opens are audited in giving-ops.ts).
+ */
+export function givingDocumentForOwner(
+  db: Database,
+  input: { userId: string; organisationId: string; documentId: string },
+  store?: PhotoStore,
+): Promise<{ contentType: GivingDocumentType; bytes: Buffer }> {
+  return guarded(async () => {
+    await givingAdminOf(db, input.userId, input.organisationId, NEED);
+    if (!UUID.test(input.documentId))
+      throw new OperationError('GIVING_DOCUMENT_NOT_FOUND');
+    const [doc] = await db
+      .select({
+        contentType: givingDocuments.contentType,
+        bytes: givingDocuments.bytes,
+        objectKey: givingDocuments.objectKey,
+      })
+      .from(givingDocuments)
+      .innerJoin(
+        givingVerifications,
+        eq(givingVerifications.id, givingDocuments.verificationId),
+      )
+      .where(
+        and(
+          eq(givingDocuments.id, input.documentId),
+          eq(givingVerifications.organisationId, input.organisationId),
+        ),
+      );
+    if (!doc) throw new OperationError('GIVING_DOCUMENT_NOT_FOUND');
+    const bytes =
+      doc.bytes ??
+      (doc.objectKey && store ? await store.get(doc.objectKey) : null);
+    if (!bytes) throw new OperationError('GIVING_DOCUMENT_NOT_FOUND');
+    return { contentType: doc.contentType as GivingDocumentType, bytes };
   });
 }
 

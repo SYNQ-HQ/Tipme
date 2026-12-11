@@ -4,6 +4,8 @@ import { answerOf, withFreshCode, type OpsAnswer } from '@/lib/ops-answers';
 import {
   apiDownload,
   apiFetch,
+  apiFetchFile,
+  type FileResult,
   type SessionResult,
 } from '@/lib/session-client';
 
@@ -30,6 +32,27 @@ export async function opsFetch<T>(
   let asked = false;
   const result = await withFreshCode(
     () => apiFetch<T>(path, init),
+    () => {
+      asked = true;
+      return askForCode?.() ?? Promise.resolve(false);
+    },
+  );
+  if (asked && from instanceof HTMLElement)
+    requestAnimationFrame(() => {
+      if (from.isConnected) from.focus();
+    });
+  return result;
+}
+
+/** A file from a code-protected route (a verification document): the same code prompt and focus as `opsFetch`. */
+export async function opsFetchFile(
+  path: string,
+  init?: Parameters<typeof apiFetchFile>[1],
+): Promise<FileResult> {
+  const from = document.activeElement;
+  let asked = false;
+  const result = await withFreshCode(
+    () => apiFetchFile(path, init),
     () => {
       asked = true;
       return askForCode?.() ?? Promise.resolve(false);
