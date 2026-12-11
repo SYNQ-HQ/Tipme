@@ -64,6 +64,8 @@ test('what the handle rule refuses is dropped as they type', async ({
 test('the typed name is remembered and the page uses it', async ({ page }) => {
   await open(page);
   await field(page).fill('Remembered_Name');
+  // Cleaned (so stored) before the reload.
+  await expect(field(page)).toHaveValue('remembered_name');
   await page.reload();
   await expect(form(page)).toHaveAttribute('data-ready', 'true');
   await expect(field(page)).toHaveValue('remembered_name');
