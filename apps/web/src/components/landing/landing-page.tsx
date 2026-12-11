@@ -4,6 +4,7 @@ import { BusinessCtaLink } from './business-cta';
 import { CreatorStrip } from './creator-strip';
 import { ClaimForm } from './claim-form';
 import { Faq } from './faq';
+import { FinalCta } from './final-cta';
 import { Footer } from './footer';
 import { Hero } from './hero';
 import { HeroStage } from './hero-stage';
@@ -26,7 +27,7 @@ const businessCta = (label: string) => <BusinessCtaLink label={label} />;
  * The home page (the approved prototype, ported). The head script comes first so the theme, time
  * of day and lite mode are on <html> before first paint. One .lp wrapper holds the nav, <main
  * id="main"> (the shared skip link's target) and the footer, so the landmarks stay right. Section
- * order follows DESIGN §8; the final CTA slots in at the marked gap in a later task.
+ * order follows DESIGN §8, ending with the final CTA.
  */
 export function LandingPage() {
   return (
@@ -52,7 +53,7 @@ export function LandingPage() {
           <BusinessBand businessCta={businessCta} />
           <Pricing businessCta={businessCta} />
           <Faq />
-          {/* Final CTA (14) */}
+          <FinalCta />
         </main>
         <Footer />
         <Wordmark />

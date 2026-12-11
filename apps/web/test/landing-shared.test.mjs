@@ -220,3 +220,14 @@ test('scroll bus: frames reach subscribers with the change in position, and stop
     [150, -10],
   ]);
 });
+
+test('claimSubmit: empty shakes, short hints, a good name goes with its href', async () => {
+  const { claimSubmit } = await import('../src/lib/landing/handle.ts');
+  assert.deepEqual(claimSubmit(''), { kind: 'empty' });
+  assert.deepEqual(claimSubmit('  @ '), { kind: 'empty' });
+  assert.deepEqual(claimSubmit('ab'), { kind: 'short' });
+  assert.deepEqual(claimSubmit('@Ada_9'), {
+    kind: 'go',
+    href: '/sign-up?handle=ada_9',
+  });
+});

@@ -146,17 +146,6 @@
   font-weight: 600;
   color: var(--sub);
 }
-.lp .stage .nogl {
-  position: absolute;
-  inset: 0;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 30px;
-  color: var(--sub);
-  font-weight: 600;
-}
 @media (max-width: 860px) {
   .lp .hero {
     grid-template-columns: 1fr;
@@ -936,4 +925,131 @@ html[data-special='festive'] .lp .spec [data-for='festive'],
 html[data-special='valentine'] .lp .spec [data-for='valentine'],
 html[data-special='independence'] .lp .spec [data-for='independence'] {
   display: inline;
+}
+
+/* Final CTA: "Get your link." over the smoke shader, with four coins to throw. The heading, button and line sit above the coins (z-index 4 against 1, 3 while held). */
+.lp .final {
+  position: relative;
+  overflow: hidden;
+  background: var(--block);
+  color: var(--blockfg);
+  border-radius: 40px;
+  padding: clamp(56px, 9vw, 120px) 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+  text-align: center;
+}
+.lp .final .h2 {
+  font-size: clamp(46px, 7vw, 100px);
+  letter-spacing: -0.055em;
+}
+.lp .final .small {
+  color: var(--blocksub);
+}
+.lp #final .h2,
+.lp #finalCta,
+.lp #final .small {
+  position: relative;
+  z-index: 4;
+}
+.lp .finalcta {
+  height: 58px;
+  padding: 0 34px;
+  font-size: 17px;
+}
+.lp .orb {
+  position: absolute;
+  width: clamp(70px, 10vw, 140px);
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 32% 28%,
+    #b58cff 0 14%,
+    #7a32f9 46%,
+    #4a16b5 100%
+  );
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 800;
+  font-size: clamp(28px, 4vw, 56px);
+  animation: lp-bob 5s ease-in-out infinite alternate;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 1;
+  transition:
+    scale 0.3s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.3s ease;
+}
+@keyframes lp-bob {
+  to {
+    transform: translateY(-14px) rotate(8deg);
+  }
+}
+.lp .orb.free {
+  animation: none;
+}
+.lp .orb.held {
+  cursor: grabbing;
+  scale: 1.14;
+  z-index: 3;
+  box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.7);
+}
+@media (max-width: 600px) {
+  .lp #final {
+    padding: 150px 20px;
+    gap: 22px;
+  }
+  .lp #final .orb {
+    width: 62px;
+    font-size: 24px;
+  }
+  .lp #final .orb.o1:not(.free) {
+    left: 6% !important;
+    top: 5% !important;
+    right: auto !important;
+    bottom: auto !important;
+  }
+  .lp #final .orb.o2:not(.free) {
+    right: 8% !important;
+    top: 7% !important;
+    left: auto !important;
+    bottom: auto !important;
+  }
+  .lp #final .orb.o3:not(.free) {
+    right: 12% !important;
+    bottom: 5% !important;
+    top: auto !important;
+    left: auto !important;
+  }
+  .lp #final .orb.o4:not(.free) {
+    left: 10% !important;
+    bottom: 7% !important;
+    top: auto !important;
+    right: auto !important;
+  }
+  .lp #final .orb:not(.free) {
+    translate: none !important;
+  }
+}
+/* Lite mode and no WebGL: the shader is not drawn; a still purple gradient stands in. */
+html.lite .lp #fx {
+  display: none;
+}
+html.lite .lp .final,
+.lp .final[data-fx='off'] {
+  background: radial-gradient(
+    120% 90% at 30% 15%,
+    #4a16b5 0,
+    #1a0b3d 38%,
+    #0b0b0b 70%
+  );
+}
+.lp .final[data-fx='off'] #fx {
+  display: none;
 }

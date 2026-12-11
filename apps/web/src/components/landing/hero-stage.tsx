@@ -14,6 +14,9 @@ const SPARKS: [number, number, number, number][] = [
   [4, 44, 12, 1.3],
 ];
 
+const NOGL_NOTE =
+  'Your browser couldn’t start 3D graphics, so the floating objects aren’t shown here.';
+
 const QUERY = '(prefers-reduced-motion: reduce)';
 const readCalm = () => window.matchMedia(QUERY).matches;
 const subscribeCalm = (cb: () => void) => {
@@ -55,17 +58,28 @@ export function HeroStage() {
         sym: '₦',
         special: null,
       };
-      const { mountHero } = await import('./hero-scene');
-      if (off) return;
-      stop = mountHero(stage, {
-        ctx: c,
-        reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-        theme: () =>
-          document.documentElement.dataset.theme === 'light' ? 'light' : 'dark',
-        hint,
-        onFirstFrame: () =>
-          document.getElementById('poster')?.classList.add('gone'),
-      });
+      try {
+        const { mountHero } = await import('./hero-scene');
+        if (off) return;
+        stop = mountHero(stage, {
+          ctx: c,
+          reduced: window.matchMedia('(prefers-reduced-motion: reduce)')
+            .matches,
+          theme: () =>
+            document.documentElement.dataset.theme === 'light'
+              ? 'light'
+              : 'dark',
+          hint,
+          onFirstFrame: () =>
+            document.getElementById('poster')?.classList.add('gone'),
+        });
+      } catch {
+        // The import or the mount failed (mountHero frees what it made before it throws): the
+        // poster stays and the hint stops promising interaction.
+        stop?.();
+        stop = undefined;
+        hint.textContent = NOGL_NOTE;
+      }
     };
     const whenIdle = () => {
       if ('requestIdleCallback' in window)

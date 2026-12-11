@@ -74,6 +74,9 @@ const FILES = [
   'floating-cards',
   'live-tips',
   'who-carousel',
+  'final-link',
+  'final-fx',
+  'final-cta',
 ];
 for (const f of FILES) build(`${f}.mjs`, `components/landing/${f}.tsx`);
 const load = (f) => import(new URL(`${f}.mjs`, out));
@@ -99,5 +102,6 @@ export const { PlayBento } = await load('play-bento');
 export const { LiveTips } = await load('live-tips');
 export const { PhoneMock } = await load('phone-mock');
 export const { WhoCarousel } = await load('who-carousel');
+export const { FinalCta } = await load('final-cta');
 export const { renderToStaticMarkup } = require('react-dom/server');
 export const { createElement } = require('react');

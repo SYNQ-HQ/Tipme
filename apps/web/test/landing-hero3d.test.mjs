@@ -116,3 +116,18 @@ test('hero-scene resolves the real font family and hard-codes no bare Manrope', 
   assert.doesNotMatch(sc, /\d+px\s+Manrope/);
   assert.doesNotMatch(sc, /['"`][^'"`\n]*\bManrope\b[^'"`\n]*['"`]/);
 });
+
+test('hero: honest no-WebGL note, guarded start, strict cleanup, known currency symbol', () => {
+  const sc = read('src/components/landing/hero-scene.ts');
+  assert.match(sc, /couldn’t start 3D graphics/);
+  assert.match(sc, /forceContextLoss\(\)/);
+  for (const ev of ['tm-theme', 'pointermove', 'pointerup', 'pointerdown'])
+    assert.match(sc, new RegExp(`removeEventListener\\(\\s*'${ev}'`), ev);
+  assert.match(sc, /SYMS\.includes\(/);
+  const st = read('src/components/landing/hero-stage.tsx');
+  assert.match(st, /try \{[^]*await import[^]*\} catch/);
+  // Sparkles: festive date AND not reduced motion.
+  assert.match(st, /special === 'festive' && !calm/);
+  const css = read('src/components/landing/styles/sections.css');
+  assert.doesNotMatch(css, /\.nogl/);
+});

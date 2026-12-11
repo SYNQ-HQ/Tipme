@@ -14,6 +14,16 @@ export function claimHref(raw: string): string | null {
   return h.length < 3 ? null : `/sign-up?handle=${h}`;
 }
 
+export type ClaimDecision =
+  { kind: 'empty' } | { kind: 'short' } | { kind: 'go'; href: string };
+
+/** What submitting the claim form does: nothing typed shakes, under 3 characters shows the hint, else go. */
+export function claimSubmit(raw: string): ClaimDecision {
+  if (!cleanHandle(raw)) return { kind: 'empty' };
+  const href = claimHref(raw);
+  return href ? { kind: 'go', href } : { kind: 'short' };
+}
+
 let current: string | null = null;
 const listeners = new Set<() => void>();
 

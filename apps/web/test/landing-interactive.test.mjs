@@ -90,11 +90,14 @@ test('claim form: GET /sign-up, handle field, hint present but hidden until need
     html,
     /Free to start\. Type a name and watch the page become yours\./,
   );
-  assert.match(html, /id="claimShort"[^>]*hidden/);
-  assert.match(html, /Use at least 3 letters, numbers or underscores/);
+  // The live region is always rendered (its text is swapped), never hidden or unmounted.
+  assert.match(html, /id="claimShort"[^>]*role="status"/);
+  assert.doesNotMatch(html, /id="claimShort"[^>]*hidden/);
+  assert.doesNotMatch(html, /Use at least 3 letters, numbers or underscores/);
   assert.doesNotMatch(html, /https?:\/\//);
   const src = read('../src/components/landing/claim-form.tsx');
-  assert.match(src, /claimHref\(/);
+  assert.match(src, /claimSubmit\(/);
+  assert.doesNotMatch(src, /claimHref\(/);
   assert.match(src, /setHandle\(/);
   assert.match(src, /shake/);
 });
@@ -374,4 +377,12 @@ test('carry-over copy: the proof pill uses the withdrawal line', () => {
   );
   assert.match(text(render(Hero, { claimSlot: h(ClaimForm) })), /Claim it/);
   void [Statement, CreatorStrip, BusinessBand, Pricing, Faq, text];
+});
+
+test('hold-to-tip cancels an in-progress hold when the currency changes', () => {
+  const hold = read('../src/components/landing/hold-to-tip.tsx');
+  assert.match(
+    hold,
+    /useEffect\(\(\) => \{[^]*?holding = false[^]*?cancelAnimationFrame[^]*?\}, \[cur\]\)/,
+  );
 });

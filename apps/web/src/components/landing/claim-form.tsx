@@ -7,7 +7,7 @@ import {
   type FormEvent,
 } from 'react';
 import {
-  claimHref,
+  claimSubmit,
   cleanHandle,
   getHandle,
   setHandle,
@@ -58,20 +58,14 @@ export function ClaimForm() {
 
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!value) {
-      setShort(false);
-      shake();
-      input.current?.focus();
+    const d = claimSubmit(value);
+    if (d.kind === 'go') {
+      window.location.assign(d.href);
       return;
     }
-    const href = claimHref(value);
-    if (!href) {
-      setShort(true);
-      shake();
-      input.current?.focus();
-      return;
-    }
-    window.location.assign(href);
+    setShort(d.kind === 'short');
+    shake();
+    input.current?.focus();
   };
 
   const hint = value
@@ -116,13 +110,8 @@ export function ClaimForm() {
       <div className="small" id="claimHint">
         {hint}
       </div>
-      <div
-        className="small claimshort"
-        id="claimShort"
-        role="status"
-        hidden={!short}
-      >
-        Use at least 3 letters, numbers or underscores.
+      <div className="small claimshort" id="claimShort" role="status">
+        {short ? 'Use at least 3 letters, numbers or underscores.' : ''}
       </div>
     </>
   );

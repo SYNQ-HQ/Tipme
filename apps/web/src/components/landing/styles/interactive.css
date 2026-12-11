@@ -1293,6 +1293,14 @@ html[data-theme='dark'] .lp .phone .go:disabled {
 .lp .claimshort {
   color: var(--fg);
 }
+/* The live region stays in the page when empty (so a screen reader announces the swapped text); it just takes no room. */
+.lp .claimshort:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 @media (max-width: 700px) {
   .lp #live .fc.chart,
   .lp #live .fc.usd {

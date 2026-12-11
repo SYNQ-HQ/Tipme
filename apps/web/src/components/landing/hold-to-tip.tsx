@@ -56,6 +56,14 @@ export function HoldToTip() {
     };
   }, []);
 
+  // Changing currency mid-hold cancels the hold: no tip is sent and the bar resets.
+  useEffect(() => {
+    const r = run.current;
+    r.holding = false;
+    cancelAnimationFrame(r.raf);
+    btn.current?.style.setProperty('--h', '0');
+  }, [cur]);
+
   const burst = (sym: string) => {
     const c = canvas.current;
     const ctx = c?.getContext('2d');
