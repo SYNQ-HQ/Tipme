@@ -8,8 +8,10 @@ import { AccountSetupInFlightError } from '../../apps/api/dist/webhooks/retryabl
 import { WebhookService } from '../../apps/api/dist/webhooks/webhook.service.js';
 import {
   archiveUnusedPaymentSetup,
+  bankAccountHash,
   beginPaymentAccountCreation,
   DEMO_PROFILES,
+  legalNameDigest,
   mailSealing,
   paymentSetupUsed,
   runIssueDetectors,
@@ -720,6 +722,101 @@ test('a failed read-back leaves the bank pending for the sweep and still answers
   assert.ok(
     logs.some((entry) => entry.event === 'payout_destination.read_failed'),
   );
+  assert.ok(!JSON.stringify(logs).includes('acct_'));
+});
+
+/** Ada on You collect, not yet verified, with a name-matched bank under the partner's review. */
+async function unverifiedCollect(t) {
+  const database = await activeAccount(t);
+  const legalName = { first: 'Ada', last: 'Okafor' };
+  await database.pool.query(
+    `UPDATE profiles SET collection_mode = 'collect', collect_legal_name = $2 WHERE id = $1`,
+    [ADA, JSON.stringify(legalName)],
+  );
+  // As the bank-details route saves it: the keyed hash, the checked name, the name check.
+  await setPayoutDestination(database.db, {
+    sealing: SEALING,
+    profileId: ADA,
+    provider: 'bachs',
+    destinationRef: 'pd_9xY',
+    bankCode: '058',
+    bankName: 'Guaranty Trust Bank',
+    last4: '6789',
+    status: 'pending_review',
+    accountHash: bankAccountHash(SEALING, '058', '0123456789'),
+    nameDigest: legalNameDigest(legalName),
+    nameCheck: 'matched',
+  });
+  return database;
+}
+
+async function collectVerified(database) {
+  return (
+    await database.pool.query(
+      `SELECT collect_verified_at FROM profiles WHERE id = $1`,
+      [ADA],
+    )
+  ).rows[0].collect_verified_at;
+}
+
+async function verifiedNotices(database) {
+  return (
+    await database.pool.query(
+      `SELECT count(*)::int AS n FROM notifications WHERE kind = 'collect_verified'`,
+    )
+  ).rows[0].n;
+}
+
+test("an approved bank finishes an unverified You collect person's check, as an account event does", async (t) => {
+  const database = await unverifiedCollect(t);
+  const webhooks = new WebhookService(
+    { db: database.db },
+    SEALING,
+    quietLogger(),
+  );
+  const { reads, bachs } = destinationReader('usable');
+  bachs.payoutCapability = async () => ({ status: 'active' });
+  assert.equal(await collectVerified(database), null);
+  assert.equal(
+    await webhooks.applyBachs(
+      {
+        ...destinationEvent('evt_pd_ok'),
+        eventType: 'payout_destination.approved',
+      },
+      bachs,
+    ),
+    'destination_refreshed',
+  );
+  assert.equal(reads.length, 1);
+  assert.equal(await destinationStatus(database), 'usable');
+  assert.ok(await collectVerified(database));
+  assert.equal(await verifiedNotices(database), 1);
+});
+
+test('a failure finishing the You collect check never fails the delivery', async (t) => {
+  const database = await unverifiedCollect(t);
+  const logs = [];
+  const webhooks = new WebhookService(
+    { db: database.db },
+    SEALING,
+    quietLogger(logs),
+  );
+  const { bachs } = destinationReader('usable');
+  bachs.payoutCapability = async () => {
+    throw new Error('partner down');
+  };
+  assert.equal(
+    await webhooks.applyBachs(
+      {
+        ...destinationEvent('evt_pd_ok2'),
+        eventType: 'payout_destination.approved',
+      },
+      bachs,
+    ),
+    'destination_refreshed',
+  );
+  assert.equal(await destinationStatus(database), 'usable');
+  assert.equal(await collectVerified(database), null);
   assert.ok(!JSON.stringify(logs).includes('acct_'));
 });
 

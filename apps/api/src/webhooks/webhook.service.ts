@@ -392,6 +392,7 @@ export class WebhookService {
           | 'fetchPayoutStatus'
           | 'name'
           | 'payoutDestinationStatus'
+          | 'payoutCapability'
         >
       >,
   ): Promise<string> {
@@ -929,7 +930,12 @@ export class WebhookService {
   private async refreshBachsDestination(
     event: Extract<NormalizedProviderEvent, { kind: 'payout_destination' }>,
     bachs: Pick<BachsProvider, 'environment'> &
-      Partial<Pick<BachsProvider, 'name' | 'payoutDestinationStatus'>>,
+      Partial<
+        Pick<
+          BachsProvider,
+          'name' | 'payoutDestinationStatus' | 'payoutCapability'
+        >
+      >,
   ): Promise<string> {
     const { db } = this.database;
     const { environment } = bachs;
@@ -975,6 +981,9 @@ export class WebhookService {
         log: (entry) => this.logger?.warn(entry),
       },
     );
+    // An approved bank may be the last step of a You collect check, as on an account event. Its
+    // failures are logged and left for the sweep (settleCollect never throws).
+    await this.settleCollect(known.profileId, event.accountReference, bachs);
     void this.publishLive({
       to: { profile: known.profileId },
       type: 'payments.changed',

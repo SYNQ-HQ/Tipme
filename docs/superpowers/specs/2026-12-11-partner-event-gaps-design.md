@@ -34,7 +34,7 @@ The partner sends two events that TipMe ignores today (see `docs/runbooks/partne
 
 - **`payout_destination.approved|rejected`** becomes a new kind, `payout_destination`, with fields `{ eventId, eventType, accountReference, destinationReference }`.
   - `destinationReference` comes from `data.destination_id` and must pass `partnerId()`.
-  - The account comes from the usual scope rule. If there is no account reference, the event is ignored. No status or reason is carried.
+  - The account comes from the usual scope rule. An event without a usable account reference or `destination_id` is malformed: it is answered 400 and not retried, as `account.updated` is. No status or reason is carried.
 - **`app.deauthorized`** becomes a new kind, `app_deauthorized`, with fields `{ eventId, authorizationReference: string | null, accountReference: string | null, reason }`.
   - `authorizationReference` comes from `data.id`, and `accountReference` from `data.account_id` or the top-level `account`. Both must pass `partnerId()`, otherwise they are null.
   - `reason` is allow-listed to `merchant|app|expired|deleted|suspended`, and anything else becomes `other`.
