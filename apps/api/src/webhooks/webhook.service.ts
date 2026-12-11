@@ -20,6 +20,8 @@ import {
   findGiftByReference,
   giftVerifiedOf,
   matchCollectGift,
+  matchDirectGift,
+  organisationPaymentAccounts,
   recordGiftEvent,
   type GiftCollection,
   type GiftCollections,
@@ -63,6 +65,7 @@ import { LIVE_PUBLISHER, type PublishLive } from '../live/live-publisher.js';
 import { ProfileRevalidator } from '../profiles/revalidate.js';
 import { PAYMENT_PROVIDER_TOKEN } from '../checkout/payment-provider.provider.js';
 import { GIFT_COLLECTIONS } from '../giving/gift-collection.provider.js';
+import { refreshDirectAccount } from '../giving/giving-direct-refresh.js';
 import { AccountSetupInFlightError } from './retryable.js';
 
 const PROVIDER = 'mock';
@@ -388,6 +391,7 @@ export class WebhookService {
         Pick<
           BachsProvider,
           | 'getRecipientAccount'
+          | 'holdLocalCurrency'
           | 'verifyTransaction'
           | 'fetchPayoutStatus'
           | 'name'
@@ -472,6 +476,30 @@ export class WebhookService {
     if (event.kind === 'payout') return this.applyBachsPayout(event, bachs);
     const { environment } = bachs;
     if (event.kind === 'account') return this.refreshBachsAccount(event, bachs);
+    // Giving phase 2, slice 2 (S18): an event on an organisation's account is looked up first. On a
+    // live adapter none is (no live organisation account exists in this slice), so it goes on as before.
+    if (
+      (event.kind === 'payment' || event.kind === 'reversal') &&
+      event.accountReference &&
+      environment !== 'live'
+    ) {
+      const known = await findPaymentAccountByReference(this.database.db, {
+        provider: 'bachs',
+        environment,
+        providerAccountReference: event.accountReference,
+      });
+      if (known?.organisationId) {
+        if (event.kind === 'payment')
+          return this.applyDirectGift(event, known.organisationId);
+        // A refund or dispute on a direct gift isn't modelled yet (S15): kept for staff.
+        const gift = await matchDirectGift(this.database.db, {
+          organisationId: known.organisationId,
+          providerReference: event.providerReference,
+          operationReference: event.operationReference,
+        });
+        return gift ? this.storeGiftEvent(event) : this.unmatchedBachs(event);
+      }
+    }
     if (event.kind === 'reversal')
       return this.flagBachsReversal(event, environment);
     const { providerReference } = event;
@@ -563,6 +591,82 @@ export class WebhookService {
       givingOn: await featureOn(db, 'giving'),
       ...(adopt ? { adoptReference: reference } : {}),
     });
+    if (adopt) await record();
+    return `gift_${result.outcome}`;
+  }
+
+  /**
+   * A payment event on an organisation's own merchant account (slice 2, S18): mirrors
+   * applyCollectGift. The gift is matched through the organisation (never by an id the event claims
+   * for another), stored once as the adapter's normalised event, then read back through the direct
+   * collection, which decides (confirmGift). A gift whose start never got its answer adopts the
+   * event's reference only when it is scoped to that organisation's merchant account and no other
+   * gift holds it; any other event is kept for staff. A failed read throws, so the event comes
+   * again; reconciliation asks too. Never reached on a live adapter.
+   */
+  private async applyDirectGift(
+    event: Extract<NormalizedProviderEvent, { kind: 'payment' }>,
+    organisationId: string,
+  ): Promise<string> {
+    const { db } = this.database;
+    const gift = await matchDirectGift(db, {
+      organisationId,
+      providerReference: event.providerReference,
+      operationReference: event.operationReference,
+    });
+    if (!gift) return this.unmatchedBachs(event);
+    const collection = this.giftCollections?.direct;
+    // Only the partner's direct collection reads a gift back (a pretend one never gets this event).
+    if (!collection || collection.name !== 'bachs')
+      return this.storeGiftEvent(event);
+    const { merchant } = await organisationPaymentAccounts(db, {
+      organisationId,
+      provider: 'bachs',
+    });
+    const scope = merchant?.providerAccountReference
+      ? `${merchant.providerAccountReference}:`
+      : null;
+    const named =
+      scope &&
+      event.accountReference === merchant?.providerAccountReference &&
+      event.providerReference?.startsWith(scope)
+        ? event.providerReference
+        : null;
+    const reference = gift.providerReference ?? named;
+    const adopt = gift.providerReference === null;
+    if (!reference) return this.storeGiftEvent(event);
+    if (adopt) {
+      const holder = await findGiftByReference(db, {
+        provider: 'bachs',
+        providerReference: reference,
+      });
+      if (holder && holder.giftId !== gift.giftId)
+        return this.storeGiftEvent(event);
+    }
+    const record = () =>
+      recordGiftEvent(db, {
+        provider: 'bachs',
+        providerEventId: event.eventId,
+        eventType: event.eventType,
+        providerReference: reference,
+        payload: event,
+      });
+    if (!adopt) await record();
+    const givingOn = await featureOn(db, 'giving');
+    const confirm = async () =>
+      confirmGift(db, {
+        giftId: gift.giftId,
+        verified: await collection.verify(reference),
+        sealing: this.sealing,
+        now: new Date(),
+        givingOn,
+        ...(adopt ? { adoptReference: reference } : {}),
+      });
+    let result = await confirm();
+    // The read-back finds the gift's fee snapshot by its reference, which a lost start's gift had
+    // not stored until the first confirm adopted it: with the fee unknown the partner's money
+    // reads as not yet verified, so it is read once more now that the gift holds the reference.
+    if (adopt && result.outcome === 'still_pending') result = await confirm();
     if (adopt) await record();
     return `gift_${result.outcome}`;
   }
@@ -841,6 +945,7 @@ export class WebhookService {
         Pick<
           BachsProvider,
           | 'getRecipientAccount'
+          | 'holdLocalCurrency'
           | 'name'
           | 'setManualPayouts'
           | 'payoutCapability'
@@ -873,8 +978,12 @@ export class WebhookService {
     }
     // An organisation's account: never a person's, and not parked as unknown (so checked before
     // the read guard below).
-    // SEAM(slice 2): refresh a merchant account's readiness
-    if (known.organisationId !== null) return 'ignored';
+    if (known.organisationId !== null)
+      return this.refreshOrganisationAccount(
+        event.accountReference,
+        known.organisationId,
+        accounts,
+      );
     if (!accounts.getRecipientAccount) return this.unmatchedBachs(event);
     // A business's receive-only account: re-read when its owner opens the Money section.
     if (known.profileId === null) return 'ignored';
@@ -924,6 +1033,68 @@ export class WebhookService {
       type: 'payments.changed',
     });
     return 'account_refreshed';
+  }
+
+  /**
+   * An organisation's merchant account event (slice 2): only a trigger, as for a person's. The
+   * account is read back and recorded through the same steps as the owner's own refresh, then the
+   * giving page is told. A receive-only reference (F8), a live adapter or a handle that cannot read
+   * accounts is ignored. A failed read throws, so the partner retries the delivery.
+   */
+  private async refreshOrganisationAccount(
+    reference: string,
+    organisationId: string,
+    accounts: Pick<BachsProvider, 'environment'> &
+      Partial<
+        Pick<
+          BachsProvider,
+          | 'getRecipientAccount'
+          | 'holdLocalCurrency'
+          | 'setManualPayouts'
+          | 'payoutCapability'
+          | 'requestPayoutCapabilities'
+        >
+      >,
+  ): Promise<string> {
+    const { db } = this.database;
+    const {
+      getRecipientAccount,
+      holdLocalCurrency,
+      setManualPayouts,
+      payoutCapability,
+      requestPayoutCapabilities,
+    } = accounts;
+    if (
+      accounts.environment === 'live' ||
+      !getRecipientAccount ||
+      !holdLocalCurrency ||
+      !setManualPayouts ||
+      !payoutCapability ||
+      !requestPayoutCapabilities
+    )
+      return 'ignored';
+    const { merchant } = await organisationPaymentAccounts(db, {
+      organisationId,
+      provider: 'bachs',
+    });
+    if (merchant?.providerAccountReference !== reference) return 'ignored';
+    await refreshDirectAccount({
+      db,
+      port: {
+        getRecipientAccount: (ref) => getRecipientAccount.call(accounts, ref),
+        holdLocalCurrency: (ref) => holdLocalCurrency.call(accounts, ref),
+        setManualPayouts: (ref) => setManualPayouts.call(accounts, ref),
+        payoutCapability: (ref) => payoutCapability.call(accounts, ref),
+        requestPayoutCapabilities: (ref) =>
+          requestPayoutCapabilities.call(accounts, ref),
+      },
+      accountId: merchant.id,
+      reference,
+      now: new Date(),
+      log: (entry) => this.logger?.warn(entry),
+    });
+    this.refreshGiving(organisationId);
+    return 'giving_account_refreshed';
   }
 
   /**

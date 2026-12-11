@@ -28,6 +28,16 @@ export interface DirectAccountPort {
   requestPayoutCapabilities(ref: string): Promise<void>;
 }
 
+/** What a refresh asks of the partner: a subset of the port, so a webhook's adapter handle fits. */
+export type DirectRefreshPort = Pick<
+  DirectAccountPort,
+  | 'getRecipientAccount'
+  | 'holdLocalCurrency'
+  | 'setManualPayouts'
+  | 'payoutCapability'
+  | 'requestPayoutCapabilities'
+>;
+
 /** The database functions a refresh uses; a test passes fakes. */
 export interface DirectAccountOps {
   setupOf: typeof directAccountSetupOf;
@@ -54,7 +64,7 @@ type Account = BachsRecipientAccount;
  */
 export async function refreshDirectAccount(deps: {
   db: Database;
-  port: DirectAccountPort;
+  port: DirectRefreshPort;
   accountId: string;
   reference: string;
   now: Date;
