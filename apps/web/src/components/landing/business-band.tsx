@@ -48,14 +48,12 @@ export function BusinessBand({
             <li>Printed QR codes</li>
           </ul>
           <div className="bizprice">
-            Now <span>{naira(PRICES.business.now)}</span> a month{' '}
-            <del>
-              <span className="sr">was </span>
-              {naira(PRICES.business.was)}
-            </del>{' '}
-            <span className="off">
-              <span className="sr">, </span>
-              {`${percentOff(PRICES.business.was, PRICES.business.now)}% off`}
+            {/* Read aloud in the pricing cards' order: was, the discount, now. */}
+            <span className="sr">{`Was ${naira(PRICES.business.was)}, ${percentOff(PRICES.business.was, PRICES.business.now)}% off, now ${naira(PRICES.business.now)} a month`}</span>
+            <span aria-hidden="true">
+              Now <span>{naira(PRICES.business.now)}</span> a month{' '}
+              <del>{naira(PRICES.business.was)}</del>{' '}
+              <span className="off">{`${percentOff(PRICES.business.was, PRICES.business.now)}% off`}</span>
             </span>
           </div>
           {businessCta('Start with your business →')}

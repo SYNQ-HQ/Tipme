@@ -72,9 +72,10 @@ test('pricing: each struck price has its discount beside it, read as "Was, % off
       ),
     );
   const band = render(BusinessBand);
+  // Read aloud in the pricing cards' order: was, the discount, now.
   assert.match(
     band,
-    /<del><span class="sr">was <\/span>₦10,000<\/del> <span class="off"><span class="sr">, <\/span>50% off<\/span>/,
+    /<div class="bizprice"><span class="sr">Was ₦10,000, 50% off, now ₦5,000 a month<\/span><span aria-hidden="true">Now <span>₦5,000<\/span> a month <del>₦10,000<\/del> <span class="off">50% off<\/span><\/span><\/div>/,
   );
   const faq = render(Faq);
   assert.match(faq, /Pro is now ₦3,000 a month, down 40% from ₦5,000\./);
@@ -131,7 +132,7 @@ test('business buttons: the info page by default, the fork when the page passes 
   }
   const band = render(BusinessBand);
   assert.match(band, /Start with your business →/);
-  assert.match(band, /<span class="sr">was <\/span>₦10,000/);
+  assert.match(band, /<span class="sr">Was ₦10,000, /);
   assert.match(band, /Now <span>₦5,000<\/span> a month/);
 });
 
