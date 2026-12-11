@@ -1,15 +1,75 @@
+import { recordedProviderName } from '@tipme/contracts';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
+import {
+  collectBankNameReviews,
+  paymentAccounts,
+  payoutDestinations,
+} from '../schema.js';
 
 /**
- * Whether an organisation is ready to be paid through TipMe's own account (§5.2: You collect): its
- * receive-only partner account and its bank.
- * SEAM(slice 3); slice 1 Q1: slice 3 replaces this body. Until then every organisation answers
- * ready, and slice 1's staging-only "You collect without a bank" keeps holding.
+ * Whether an organisation is ready to be paid through TipMe's own account (§5.2: You collect), on
+ * the provider its collection uses. Its verification is `givingReadiness`'s; this is the rest:
+ * - on a partner with connected accounts, its receive-only account is `ACTIVE` and set to pay out
+ *   by hand (so only TipMe's withdrawals spend it);
+ * - it has a current bank on that account (on the pretend provider, which has no accounts, the
+ *   current bank at the provider) that the partner calls usable and whose name TipMe has checked
+ *   (`matched`, or `approved` by staff). A destination stays `usable` while its name is under
+ *   review, so the name check is read apart from the status;
+ * - no bank-name review of the organisation's is open.
  */
-/* eslint-disable @typescript-eslint/no-unused-vars -- a stub: the slice that fills it in reads both */
 export async function collectAccountReady(
-  _db: Database | Tx,
-  _input: { organisationId: string; provider: string },
+  db: Database | Tx,
+  input: { organisationId: string; provider: string },
 ): Promise<boolean> {
-  return true;
+  const provider = recordedProviderName(input.provider);
+  let accountId: string | null = null;
+  if (provider !== 'mock') {
+    const [account] = await db
+      .select({
+        id: paymentAccounts.id,
+        status: paymentAccounts.status,
+        manualPayoutsAt: paymentAccounts.manualPayoutsAt,
+      })
+      .from(paymentAccounts)
+      .where(
+        and(
+          eq(paymentAccounts.organisationId, input.organisationId),
+          eq(paymentAccounts.provider, provider),
+          eq(paymentAccounts.receiveOnly, true),
+        ),
+      )
+      .limit(1);
+    if (!account || account.status !== 'ACTIVE' || !account.manualPayoutsAt)
+      return false;
+    accountId = account.id;
+  }
+  const [bank] = await db
+    .select({ id: payoutDestinations.id })
+    .from(payoutDestinations)
+    .where(
+      and(
+        eq(payoutDestinations.organisationId, input.organisationId),
+        eq(payoutDestinations.provider, provider),
+        accountId === null
+          ? undefined
+          : eq(payoutDestinations.paymentAccountId, accountId),
+        isNull(payoutDestinations.replacedAt),
+        eq(payoutDestinations.status, 'usable'),
+        inArray(payoutDestinations.nameCheck, ['matched', 'approved']),
+      ),
+    )
+    .limit(1);
+  if (!bank) return false;
+  const [open] = await db
+    .select({ id: collectBankNameReviews.id })
+    .from(collectBankNameReviews)
+    .where(
+      and(
+        eq(collectBankNameReviews.organisationId, input.organisationId),
+        eq(collectBankNameReviews.status, 'open'),
+      ),
+    )
+    .limit(1);
+  return !open;
 }

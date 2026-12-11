@@ -12,6 +12,10 @@ import { usePrivateLogo } from '@/lib/business/logo';
 import { hashTarget } from '@/lib/giving/get-ready';
 import { chooseOrganisation } from '@/lib/giving/dashboard-period';
 import {
+  useOrganisationBank,
+  type BankHandle,
+} from '@/lib/giving/giving-settlement-api';
+import {
   acceptGivingInvitation,
   announceGivingRolesChanged,
   declineGivingInvitation,
@@ -29,6 +33,7 @@ import { LookSection } from './sections/look';
 import { PlanSection } from './sections/plan';
 import { ProfileSection } from './sections/profile';
 import { SettingsSection } from './sections/settings';
+import { SettlementBankSection } from './sections/settlement-bank';
 import { VerificationSection } from './sections/verification';
 
 const COPY = GIVING_COPY.setup;
@@ -39,6 +44,9 @@ export type SectionProps = {
   onChange: (next: GivingOrganisationDetail) => void;
 };
 
+/** What every section is given: the owner's bank, read once and shared with the checklist. */
+export type SectionHandles = SectionProps & { bank: BankHandle };
+
 /**
  * The setup sections (spec §3's table), each shown only to the roles that may use it: the owner and
  * HQ admins set up the organisation; a branch admin sees only their branch's categories and code;
@@ -47,7 +55,7 @@ export type SectionProps = {
  */
 const SECTIONS: readonly {
   id: keyof typeof COPY.sections;
-  Card: (props: SectionProps) => JSX.Element;
+  Card: (props: SectionHandles) => JSX.Element;
   shows: (organisation: GivingOrganisationDetail) => boolean;
 }[] = [
   {
@@ -59,6 +67,12 @@ const SECTIONS: readonly {
     id: 'plan',
     Card: PlanSection,
     shows: (o) => givingMay(o.role, 'manage_verification_plan'),
+  },
+  {
+    id: 'bank',
+    Card: SettlementBankSection,
+    // The owner's: it is checked against the registered name TipMe verified, so only once verified.
+    shows: (o) => o.role === 'owner' && o.status === 'verified',
   },
   {
     id: 'profile',
@@ -230,6 +244,11 @@ export function GivingShell() {
     if (target)
       document.getElementById(target)?.scrollIntoView({ block: 'start' });
   }, [detailId]);
+  // Only a verified organisation's owner reads a bank (anyone else's read is refused).
+  const bank = useOrganisationBank(
+    detail?.id ?? '',
+    detail?.role === 'owner' && detail.status === 'verified',
+  );
   const logo = usePrivateLogo(
     detail ? givingImagePreviewPath(detail.id, 'logo') : '',
     detail?.logoPath,
@@ -319,10 +338,11 @@ export function GivingShell() {
       ) : (
         <>
           {/* Task 11: the money views come first, for every role (a branch admin's are their branch's). */}
-          <GetReadyChecklist organisation={detail} />
+          <GetReadyChecklist organisation={detail} bank={bank} />
           <GivingOverviewSection key={detail.id} organisation={detail} />
           <GivingSections
             organisation={detail}
+            bank={bank}
             onChange={(next) =>
               setLoaded({ id: next.id, attempt, detail: next })
             }
@@ -333,7 +353,7 @@ export function GivingShell() {
   );
 }
 
-function GivingSections({ organisation, onChange }: SectionProps) {
+function GivingSections({ organisation, onChange, bank }: SectionHandles) {
   const shown = SECTIONS.filter((section) => section.shows(organisation));
   if (shown.length === 0) return <p className="tm-hint">{COPY.readOnlyRole}</p>;
   return (
@@ -346,7 +366,7 @@ function GivingSections({ organisation, onChange }: SectionProps) {
           className="business-section giving-section"
         >
           <h2 id={`${id}-title`}>{COPY.sections[id]}</h2>
-          <Card organisation={organisation} onChange={onChange} />
+          <Card organisation={organisation} onChange={onChange} bank={bank} />
         </section>
       ))}
     </>

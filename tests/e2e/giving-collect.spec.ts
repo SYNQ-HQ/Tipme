@@ -3,7 +3,11 @@ import { mkdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible, signUpRecipient } from './helpers';
 import { accountOf } from './business-fixtures';
-import { giftsOf, seedOrganisation } from './giving-fixtures';
+import {
+  giftsOf,
+  seedOrganisation,
+  seedOrganisationBank,
+} from './giving-fixtures';
 import { enrolOwner } from './ops-helpers';
 
 // TipMe Giving phase 2, slice 1 (plan Task 10): a giver's You collect gift end to end on the pretend
@@ -55,6 +59,8 @@ for (const viewport of [PHONE, DESKTOP]) {
       const who = await signUpRecipient(owner, testInfo, { live: false });
       const { userId } = await accountOf(who.email);
       const org = await seedOrganisation({ owner: userId, route: 'collect' });
+      // You collect takes gifts only with a checked bank.
+      await seedOrganisationBank(org.organisationId);
 
       // The giver: a guest, ₦6,000 typed on the Offering page.
       const main = await toGive(page, org.slug, '6,000');
@@ -119,6 +125,7 @@ for (const viewport of [PHONE, DESKTOP]) {
       // lane's held money is this test's alone.
       const name = `Grace Assembly ${randomUUID().slice(0, 6)}`;
       const org = await seedOrganisation({ route: 'collect', name });
+      await seedOrganisationBank(org.organisationId);
 
       // A giver, a guest in a window of their own, pays ₦6,000 by card: the gift is booked on the
       // receipt's read-back.
@@ -196,6 +203,7 @@ for (const viewport of [PHONE, DESKTOP]) {
       page,
     }) => {
       const org = await seedOrganisation({ route: 'collect' });
+      await seedOrganisationBank(org.organisationId);
       const main = await toGive(page, org.slug, '5,000');
       await main.getByRole('button', { name: 'Continue' }).click();
       await main.getByRole('button', { name: 'Continue' }).click();

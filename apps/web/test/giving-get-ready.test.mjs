@@ -12,7 +12,7 @@ import {
 } from '../src/lib/giving/get-ready.ts';
 
 // TipMe Giving, get-ready (spec 2026-12-10): the owner's checklist and its rules, pure.
-const IDS = ['created', 'categories', 'send', 'checking', 'verified'];
+const IDS = ['created', 'categories', 'send', 'checking', 'verified', 'bank'];
 const states = (steps) => steps.map((s) => s.state);
 
 test('an owner who has sent nothing: created and categories done, send is next', () => {
@@ -32,6 +32,7 @@ test('an owner who has sent nothing: created and categories done, send is next',
       'current',
       'waiting',
       'waiting',
+      'waiting',
     ]);
   }
 });
@@ -48,7 +49,53 @@ test('sent: TipMe is checking is next', () => {
     'done',
     'current',
     'waiting',
+    'waiting',
   ]);
+});
+
+test('a verified owner without a bank: every earlier step is done and the bank is next', () => {
+  const steps = getReadySteps({
+    role: 'owner',
+    status: 'verified',
+    verification: 'approved',
+    bank: null,
+  });
+  assert.deepEqual(
+    steps.map((s) => s.id),
+    IDS,
+  );
+  assert.deepEqual(states(steps), [
+    'done',
+    'done',
+    'done',
+    'done',
+    'done',
+    'current',
+  ]);
+});
+
+test('a bank TipMe is still checking is still the next step', () => {
+  const steps = getReadySteps({
+    role: 'owner',
+    status: 'verified',
+    verification: 'approved',
+    bank: { nameCheck: 'review' },
+  });
+  assert.equal(steps.at(-1).state, 'current');
+});
+
+test('a verified owner with a checked bank, one not yet read, an HQ admin, or another role has no checklist', () => {
+  const verified = { status: 'verified', verification: 'approved' };
+  for (const nameCheck of ['matched', 'approved'])
+    assert.equal(
+      getReadySteps({ role: 'owner', ...verified, bank: { nameCheck } }),
+      null,
+      nameCheck,
+    );
+  // Not read yet: no flash of a step the owner may have done.
+  assert.equal(getReadySteps({ role: 'owner', ...verified }), null);
+  for (const role of ['hq_admin', 'finance', 'viewer', 'branch_admin'])
+    assert.equal(getReadySteps({ role, ...verified, bank: null }), null, role);
 });
 
 test('no checklist once verified, while suspended, or for anyone but the owner', () => {
@@ -100,6 +147,7 @@ test('the wait line links to the step that is next', () => {
       role: 'owner',
       status: 'verified',
       verification: 'approved',
+      bank: null,
     }),
     null,
   );

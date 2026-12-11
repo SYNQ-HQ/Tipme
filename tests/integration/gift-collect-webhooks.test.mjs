@@ -11,7 +11,10 @@ import {
   signWebhook,
   SIGNATURE_HEADER,
 } from '../../packages/payments/dist/index.js';
-import { seedOrganisation } from '../../packages/database/test/integration/giving-fixtures.mjs';
+import {
+  seedOrganisation,
+  seedOrganisationBank,
+} from '../../packages/database/test/integration/giving-fixtures.mjs';
 import {
   REDIS_URL,
   Redis,
@@ -60,6 +63,7 @@ beforeEach(async () => {
   await ops.seedDemoProfiles(database.db);
   await setSwitch(database.pool, 'you_collect', true);
   org = await seedOrganisation(database.pool, { route: 'collect' });
+  await seedOrganisationBank(database.pool, org.organisationId);
 });
 
 /** A You collect gift on the partner, as startGift leaves it (`reference: null`: its start's answer was lost). */
@@ -357,7 +361,11 @@ test('mock: a signed payment for a pretend You collect gift reaches the gift, re
     prefix: stack.prefix,
   });
   const slug = `grace-${short()}`;
-  await seedOrganisation(database.pool, { slug, route: 'collect' });
+  const other = await seedOrganisation(database.pool, {
+    slug,
+    route: 'collect',
+  });
+  await seedOrganisationBank(database.pool, other.organisationId);
   const started = await fetch(`${stack.api}/v1/gifts`, {
     method: 'POST',
     headers: {

@@ -88,4 +88,96 @@ export const GIVING_SETTLEMENT_COPY = {
       body: 'We couldn’t match the name on this bank account to your registered name, so we removed it. Add an account in your registered name to withdraw.',
     },
   },
+  // The get-ready step for the organisation's bank (the owner's checklist, after "Verified").
+  getReady: {
+    bank: 'Add your organisation’s bank account',
+    bankHint:
+      'Gifts are paid out to this account. Use one in your registered name: we check the name.',
+    bankCheckingHint:
+      'We’re checking this bank’s name. You can keep setting up while we do.',
+    bankLink: 'Go to your bank account',
+  },
+  // The owner's "Your organisation's bank" card (spec 2026-12-09 §8). No partner name, and nothing
+  // that says a check is more than it is.
+  bank: {
+    title: 'Your organisation’s bank',
+    lead: 'The account your organisation’s gifts are paid out to. The name on it should match your registered name.',
+    loading: 'Loading your bank account',
+    loadFailed: 'Your bank account didn’t load.',
+    tryAgain: 'Try again',
+    // The five states.
+    none: {
+      title: 'No bank account yet',
+      body: 'Add an account in your registered name. Until you do, your giving page can’t take gifts.',
+    },
+    checking: {
+      title: 'We’re checking this bank’s name',
+      body: 'The name on this account is close to your registered name, so we’re taking a closer look. Withdrawals wait until we’re done. We’ll tell you here and by email.',
+    },
+    ready: {
+      title: 'Ready',
+      body: 'The name on this account matches your registered name.',
+    },
+    held: {
+      title: 'Withdrawals start soon',
+      body: (until: string) =>
+        `A new bank account waits 24 hours before withdrawals go to it, in case it wasn’t you who changed it. Withdrawals to it start ${until}. Your gifts keep coming in.`,
+    },
+    refused: {
+      title: 'That bank account wasn’t added',
+      body: 'The name on that account didn’t match your registered name. Try another account in your registered name.',
+    },
+    account: (bankName: string, last4: string) => `${bankName} ••${last4}`,
+    // The form.
+    change: 'Change bank account',
+    cancel: 'Cancel',
+    bankLabel: 'Bank',
+    numberLabel: 'Account number',
+    numberShort: 'Enter the 10-digit account number.',
+    numberCount: (typed: number) => `${typed} of 10`,
+    chooseBank: 'Choose the bank.',
+    nameLabel: 'Name on the account',
+    checkingName: 'Checking the name at the bank…',
+    notFound:
+      'We couldn’t find a name for this account. Check the bank and number.',
+    sendCode: 'Email me a code',
+    sendingCode: 'Sending…',
+    codeSent:
+      'We’ve sent a code to your email. Enter it to save this bank account.',
+    codeLabel: '6-digit code',
+    newCode: 'We’ve sent a new code.',
+    sendNewCode: 'Send a new code',
+    save: 'Save bank account',
+    saving: 'Saving…',
+    notSaved: 'Not saved',
+    needNewCode: 'You’ll need a new code to try again.',
+    checkAgain: 'Check again',
+    // A refusal, by its code.
+    refusals: {
+      GIVING_BANK_NAME_MISMATCH:
+        'The name on that account didn’t match your registered name. Try another account in your registered name.',
+      GIVING_REGISTERED_NAME_MISSING:
+        'Your registered name isn’t on file yet. You can add a bank once your details are verified.',
+      GIVING_NOT_VERIFIED:
+        'Your organisation needs to be verified before you add a bank account.',
+      GIVING_SETTLEMENT_NOT_ALLOWED:
+        'Only the owner can add or change the bank account.',
+      WITHDRAWALS_PAUSED:
+        'Your page is paused for a security check, so the bank account can’t be changed yet. Please contact TipMe.',
+      BANK_NAME_UNKNOWN:
+        'The bank didn’t give a name for this account. Check the bank and number.',
+      CODE_INVALID:
+        'That code isn’t right or has expired. Check it, or ask for a new one.',
+      SIGN_IN_LOCKED: 'Too many wrong codes. Wait 15 minutes and try again.',
+      TOO_MANY_CODES: 'Too many codes asked for. Wait a while and try again.',
+      RATE_LIMITED: 'Too many tries. Wait a while and try again.',
+      EMAIL_VERIFICATION_REQUIRED:
+        'Confirm your email first: we send a code there before saving a bank account.',
+      BANK_CHANGE_HELD:
+        'Your sign-in email changed recently, so the bank account can’t be changed yet.',
+      PAYOUT_DESTINATION_REFUSED:
+        'We couldn’t accept this bank account. Check the details, or try another.',
+      fallback: 'We couldn’t save that just now. Please try again in a moment.',
+    },
+  },
 } as const;

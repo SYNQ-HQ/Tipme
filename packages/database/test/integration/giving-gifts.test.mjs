@@ -14,7 +14,11 @@ import {
   startGift,
   unchosenGiftCollection,
 } from '../../dist/index.js';
-import { seedOrganisation, seedUser } from './giving-fixtures.mjs';
+import {
+  seedOrganisation,
+  seedOrganisationBank,
+  seedUser,
+} from './giving-fixtures.mjs';
 import { useDatabase } from './helpers.mjs';
 
 const { createMockProvider } = await import('../../../payments/dist/index.js');
@@ -81,6 +85,8 @@ test('giving gifts', async (t) => {
       [ownerId],
     );
     const org = await seedOrganisation(database.pool, { ownerId, ...options });
+    // A checked bank, so an organisation that is or becomes You collect takes gifts.
+    await seedOrganisationBank(database.pool, org.organisationId);
     const [{ slug }] = await q(
       `SELECT slug FROM giving_organisations WHERE id = $1`,
       [org.organisationId],

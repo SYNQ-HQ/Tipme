@@ -8,7 +8,10 @@
 
 // Giving phase 2: each slice's own words and lists (no third-party imports, so still dependency-free).
 import { GIVING_ROUTE_AUDIT_WORDS } from './giving-route-copy.js';
-import { GIVING_SETTLEMENT_AUDIT_WORDS } from './giving-settlement-copy.js';
+import {
+  GIVING_SETTLEMENT_AUDIT_WORDS,
+  GIVING_SETTLEMENT_COPY,
+} from './giving-settlement-copy.js';
 export * from './giving-route-copy.js';
 export * from './giving-settlement-copy.js';
 
@@ -422,6 +425,7 @@ export const GIVING_COPY = {
       look: 'Look',
       settings: 'Giving page settings',
       plan: 'Plan',
+      bank: GIVING_SETTLEMENT_COPY.bank.title,
     },
     // Task 13 (spec §7): Giving Pro, for the owner. Amounts arrive formatted (₦7,000), dates in
     // words. Paid only through our payment partner, never from gifts (§9a).
@@ -582,6 +586,7 @@ export const GIVING_COPY = {
         send: 'Send for verification',
         checking: 'TipMe is checking',
         verified: 'Verified',
+        bank: GIVING_SETTLEMENT_COPY.getReady.bank,
       },
       categoriesLink: 'Review your categories',
       sendHint:
@@ -590,6 +595,9 @@ export const GIVING_COPY = {
         'TipMe needs a little more. Read its note below and send again.',
       checkingHint:
         'We have your details. You can keep setting up while TipMe checks them.',
+      bankHint: GIVING_SETTLEMENT_COPY.getReady.bankHint,
+      bankCheckingHint: GIVING_SETTLEMENT_COPY.getReady.bankCheckingHint,
+      bankLink: GIVING_SETTLEMENT_COPY.getReady.bankLink,
       done: 'Done',
       next: 'Next',
       notYet: 'Not yet',

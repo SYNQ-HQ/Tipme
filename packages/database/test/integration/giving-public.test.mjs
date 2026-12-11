@@ -7,12 +7,20 @@ import {
   archiveGivingCategory,
   closeGivingBranch,
   deleteGivingCategory,
+  givingReadinessFor,
+  mailSealing,
+  openOrganisationBankNameReviewIn,
   publicGivingPage,
   routeAccountReady,
   registerOrganisation,
   updateGivingCategory,
 } from '../../dist/index.js';
-import { seedOrganisation, seedUser } from './giving-fixtures.mjs';
+import {
+  seedOrganisation,
+  seedOrganisationAccount,
+  seedOrganisationBank,
+  seedUser,
+} from './giving-fixtures.mjs';
 import { useDatabase } from './helpers.mjs';
 
 // TipMe Giving, Task 8 (spec §6.1, §6.3): the public page's read and the address resolution. A path
@@ -387,6 +395,7 @@ test('public giving page', async (t) => {
         `UPDATE giving_organisations SET giving_route = 'collect' WHERE id = $1`,
         [org.id],
       );
+      await seedOrganisationBank(database.pool, org.id);
       const off = await publicGivingPage(db, 'grace', [], {
         ...READY,
         collectOn: false,
@@ -404,6 +413,191 @@ test('public giving page', async (t) => {
         collectOn: false,
       });
       assert.equal(direct.organisation.takingGifts, true);
+    },
+  );
+
+  await t.test(
+    "a You collect organisation without a checked bank isn't taking gifts",
+    async () => {
+      const { org } = await setUp();
+      await q(
+        `UPDATE giving_organisations SET giving_route = 'collect' WHERE id = $1`,
+        [org.id],
+      );
+      const taking = async () =>
+        (await publicGivingPage(db, 'grace', [], READY)).organisation
+          .takingGifts;
+      // No bank at all.
+      assert.equal(await taking(), false);
+      // A bank under review (the partner called it usable; TipMe is still checking its name).
+      await seedOrganisationBank(database.pool, org.id, {
+        nameCheck: 'review',
+      });
+      assert.equal(await taking(), false);
+      // A bank that was never checked.
+      await q(`DELETE FROM payout_destinations WHERE organisation_id = $1`, [
+        org.id,
+      ]);
+      await seedOrganisationBank(database.pool, org.id, { nameCheck: null });
+      assert.equal(await taking(), false);
+      // A matched bank, and one staff approved.
+      for (const nameCheck of ['matched', 'approved']) {
+        await q(`DELETE FROM payout_destinations WHERE organisation_id = $1`, [
+          org.id,
+        ]);
+        await seedOrganisationBank(database.pool, org.id, { nameCheck });
+        assert.equal(await taking(), true, nameCheck);
+      }
+      // A direct organisation never needs this bank.
+      await q(`DELETE FROM payout_destinations WHERE organisation_id = $1`, [
+        org.id,
+      ]);
+      await q(
+        `UPDATE giving_organisations SET giving_route = 'direct' WHERE id = $1`,
+        [org.id],
+      );
+      assert.equal(await taking(), true);
+    },
+  );
+
+  await t.test(
+    'a You collect organisation reads account_not_ready without a checked bank',
+    async () => {
+      const { org } = await setUp();
+      await q(
+        `UPDATE giving_organisations SET giving_route = 'collect' WHERE id = $1`,
+        [org.id],
+      );
+      const ask = () =>
+        routeAccountReady(db, {
+          organisationId: org.id,
+          route: 'collect',
+          provider: 'mock',
+        });
+      assert.equal(await ask(), false);
+      const readiness = await givingReadinessFor(db, {
+        organisationId: org.id,
+        verified: true,
+        route: 'collect',
+        readiness: READY,
+      });
+      assert.deepEqual(readiness, {
+        takingGifts: false,
+        reason: 'account_not_ready',
+      });
+      await seedOrganisationBank(database.pool, org.id);
+      assert.equal(await ask(), true);
+    },
+  );
+
+  await t.test(
+    'a destination the partner refused, a replaced one or another provider’s is no bank',
+    async () => {
+      const { org } = await setUp();
+      const ask = () =>
+        routeAccountReady(db, {
+          organisationId: org.id,
+          route: 'collect',
+          provider: 'mock',
+        });
+      await seedOrganisationBank(database.pool, org.id, {
+        status: 'rejected',
+      });
+      assert.equal(await ask(), false, 'rejected');
+      await q(`DELETE FROM payout_destinations WHERE organisation_id = $1`, [
+        org.id,
+      ]);
+      await seedOrganisationBank(database.pool, org.id, {
+        status: 'pending_review',
+      });
+      assert.equal(await ask(), false, 'pending_review');
+      await q(`DELETE FROM payout_destinations WHERE organisation_id = $1`, [
+        org.id,
+      ]);
+      await seedOrganisationBank(database.pool, org.id, { provider: 'bachs' });
+      assert.equal(await ask(), false, 'another provider');
+      await q(
+        `UPDATE payout_destinations SET provider = 'mock', replaced_at = now() WHERE organisation_id = $1`,
+        [org.id],
+      );
+      assert.equal(await ask(), false, 'replaced');
+    },
+  );
+
+  await t.test(
+    'an open bank-name review stops a matched bank taking gifts',
+    async () => {
+      const { org } = await setUp();
+      const ref = await seedOrganisationBank(database.pool, org.id);
+      const ask = () =>
+        routeAccountReady(db, {
+          organisationId: org.id,
+          route: 'collect',
+          provider: 'mock',
+        });
+      assert.equal(await ask(), true);
+      await db.transaction((tx) =>
+        openOrganisationBankNameReviewIn(tx, {
+          organisationId: org.id,
+          destinationRef: ref,
+          registeredName: 'Grace Assembly Ltd',
+          bankAccountName: 'GRACE ASSEMBLY LEKKI',
+          sealing: mailSealing(Buffer.alloc(32, 7)),
+          now: new Date(),
+        }),
+      );
+      // Opening a review also marks the bank `review`; put it back to isolate the open review.
+      await q(
+        `UPDATE payout_destinations SET name_check = 'matched' WHERE organisation_id = $1`,
+        [org.id],
+      );
+      assert.equal(await ask(), false);
+    },
+  );
+
+  await t.test(
+    'on a partner with accounts the receive-only account must be active with manual payouts',
+    async () => {
+      const { org } = await setUp();
+      const ask = () =>
+        routeAccountReady(db, {
+          organisationId: org.id,
+          route: 'collect',
+          provider: 'bachs',
+        });
+      const account = await seedOrganisationAccount(database.pool, org.id, {
+        receiveOnly: true,
+        provider: 'bachs',
+        status: 'CREATING',
+      });
+      await seedOrganisationBank(database.pool, org.id, {
+        provider: 'bachs',
+        paymentAccountId: account,
+      });
+      assert.equal(await ask(), false, 'not active');
+      await q(`UPDATE payment_accounts SET status = 'ACTIVE' WHERE id = $1`, [
+        account,
+      ]);
+      await q(
+        `UPDATE payment_accounts SET manual_payouts_at = NULL WHERE id = $1`,
+        [account],
+      );
+      assert.equal(await ask(), false, 'payouts not manual');
+      await q(
+        `UPDATE payment_accounts SET manual_payouts_at = now() WHERE id = $1`,
+        [account],
+      );
+      assert.equal(await ask(), true);
+      // A merchant account does not stand in for the receive-only one.
+      await q(`DELETE FROM payout_destinations WHERE organisation_id = $1`, [
+        org.id,
+      ]);
+      await q(`DELETE FROM payment_accounts WHERE id = $1`, [account]);
+      await seedOrganisationAccount(database.pool, org.id, {
+        provider: 'bachs',
+      });
+      await seedOrganisationBank(database.pool, org.id, { provider: 'bachs' });
+      assert.equal(await ask(), false, 'merchant only');
     },
   );
 
@@ -597,7 +791,7 @@ test('public giving page', async (t) => {
   });
 });
 
-test('the route checks answer ready until a slice fills them in', async (t) => {
+test('the direct route check answers ready until slice 2 fills it in', async (t) => {
   const database = await useDatabase(t);
   await database.fresh();
   const ownerId = await seedUser(database.pool);
@@ -605,14 +799,12 @@ test('the route checks answer ready until a slice fills them in', async (t) => {
     ownerId,
     merchantAccount: false,
   });
-  for (const route of ['direct', 'collect'])
-    assert.equal(
-      await routeAccountReady(database.db, {
-        organisationId: org.organisationId,
-        route,
-        provider: 'mock',
-      }),
-      true,
-      route,
-    );
+  assert.equal(
+    await routeAccountReady(database.db, {
+      organisationId: org.organisationId,
+      route: 'direct',
+      provider: 'mock',
+    }),
+    true,
+  );
 });

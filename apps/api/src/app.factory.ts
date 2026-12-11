@@ -52,6 +52,9 @@ const CREDENTIALED_PATHS = [
   '/v1/dev/',
   '/v1/handles/',
   '/v1/ops/',
+  // An organisation's bank (Giving slice 3a): the owner's dashboard reads and saves it from the
+  // browser, with the session cookie. (Gift checkout, `/v1/gifts`, never carries one.)
+  '/v1/giving/organisations/',
   // Referral links: the web's /r page and sign-up form post with the referral cookie (Task 8).
   '/v1/referrals/',
 ];

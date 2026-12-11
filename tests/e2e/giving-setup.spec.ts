@@ -156,13 +156,14 @@ for (const viewport of [PHONE, DESKTOP]) {
       });
       await expect(ready).toBeVisible();
       const steps = ready.getByRole('listitem');
-      await expect(steps).toHaveCount(5);
+      await expect(steps).toHaveCount(6);
       for (const [at, name] of [
         'Organisation created',
         'Your categories are ready',
         'Send for verification',
         'TipMe is checking',
         'Verified',
+        'Add your organisation’s bank account',
       ].entries())
         await expect(steps.nth(at)).toContainText(name);
       // The categories step keeps its name and links to the section on a line of its own.

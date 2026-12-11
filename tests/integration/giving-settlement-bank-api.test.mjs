@@ -504,6 +504,35 @@ test('the first bank makes the receive-only account once, and the bank goes on e
   assert.deepEqual(unstubbed, []);
 });
 
+test('the web app may call the bank routes from the browser, with its session', async () => {
+  const org = await organisation();
+  for (const method of ['GET', 'PUT']) {
+    // The browser asks first; the answer lets the web origin send its cookie.
+    const preflight = await fetch(`${pretend.api}${base(org)}/bank`, {
+      method: 'OPTIONS',
+      headers: {
+        origin: pretend.origin,
+        'access-control-request-method': method,
+        'access-control-request-headers': 'content-type,x-tipme-csrf',
+      },
+    });
+    assert.equal(
+      preflight.headers.get('access-control-allow-origin'),
+      pretend.origin,
+      method,
+    );
+    assert.equal(
+      preflight.headers.get('access-control-allow-credentials'),
+      'true',
+      method,
+    );
+    assert.match(
+      preflight.headers.get('access-control-allow-methods') ?? '',
+      new RegExp(method),
+    );
+  }
+});
+
 test('no request ever reached a partner host unanswered', () => {
   assert.deepEqual(unstubbed, []);
   assert.ok(partner.every((c) => c.host === 'sandbox-api.bachs.io'));

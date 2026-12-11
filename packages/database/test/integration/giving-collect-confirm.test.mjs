@@ -7,7 +7,11 @@ import {
   organisationHeld,
   startGift,
 } from '../../dist/index.js';
-import { seedOrganisation, seedUser } from './giving-fixtures.mjs';
+import {
+  seedOrganisation,
+  seedOrganisationBank,
+  seedUser,
+} from './giving-fixtures.mjs';
 import { useDatabase } from './helpers.mjs';
 
 // Giving phase 2, slice 1 (plan Task 7): confirming a You collect gift books it once, in the same
@@ -68,6 +72,9 @@ test('confirming a You collect gift', async (t) => {
       route,
       plan: 'free',
     });
+    // A You collect organisation takes gifts only with a checked bank.
+    if (route === 'collect')
+      await seedOrganisationBank(database.pool, org.organisationId);
     const [{ slug }] = await q(
       `SELECT slug FROM giving_organisations WHERE id = $1`,
       [org.organisationId],
@@ -211,6 +218,19 @@ test('confirming a You collect gift', async (t) => {
       await q(
         `UPDATE giving_organisations SET status = 'suspended', suspended_at = now(), suspended_reason = 'Set by a test'
           WHERE id = $1`,
+        [org.organisationId],
+      );
+      assert.equal((await confirm(row.id, paid())).outcome, 'successful');
+      assert.equal((await transactions()).length, 1);
+    },
+  );
+
+  await t.test(
+    'a gift started before the bank went to review is still booked',
+    async () => {
+      const { org, row } = await setUp();
+      await q(
+        `UPDATE payout_destinations SET name_check = 'review' WHERE organisation_id = $1`,
         [org.organisationId],
       );
       assert.equal((await confirm(row.id, paid())).outcome, 'successful');

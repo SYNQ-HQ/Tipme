@@ -117,3 +117,36 @@ test('every settlement audit action has words', () => {
     assert.ok(GIVING_SETTLEMENT_AUDIT_WORDS[action]?.length > 0, action);
   }
 });
+
+test('the owner’s bank words: the step, the card and its states are clean and exact', () => {
+  const words = GIVING_SETTLEMENT_COPY.bank;
+  assert.equal(
+    GIVING_COPY.setup.getReady.steps.bank,
+    GIVING_SETTLEMENT_COPY.getReady.bank,
+  );
+  assert.equal(GIVING_COPY.setup.sections.bank, 'Your organisation’s bank');
+  assert.equal(words.checking.title, 'We’re checking this bank’s name');
+  assert.equal(
+    words.account('Guaranty Trust Bank', '6789'),
+    'Guaranty Trust Bank ••6789',
+  );
+  assert.match(words.held.body('12 Dec, 10:30'), /12 Dec, 10:30/);
+  // No refusal, state or step line names the partner or promises approval, licence or safety.
+  for (const word of [
+    ...everyString(words),
+    ...everyString(GIVING_SETTLEMENT_COPY.getReady),
+    ...everyString(GIVING_COPY.setup.getReady),
+  ])
+    assert.doesNotMatch(word, banned, word);
+  // Every refusal the owner's bank routes can answer has its words.
+  for (const code of [
+    'GIVING_BANK_NAME_MISMATCH',
+    'GIVING_REGISTERED_NAME_MISSING',
+    'GIVING_SETTLEMENT_NOT_ALLOWED',
+    'WITHDRAWALS_PAUSED',
+    'BANK_NAME_UNKNOWN',
+    'CODE_INVALID',
+    'TOO_MANY_CODES',
+  ])
+    assert.equal(typeof words.refusals[code], 'string', code);
+});

@@ -9,7 +9,10 @@ import {
   organisationHeld,
   seedDemoProfiles,
 } from '../../packages/database/dist/index.js';
-import { seedOrganisation } from '../../packages/database/test/integration/giving-fixtures.mjs';
+import {
+  seedOrganisation,
+  seedOrganisationBank,
+} from '../../packages/database/test/integration/giving-fixtures.mjs';
 import { WEB, browserHeaders, signIn, startStack } from './helpers.mjs';
 
 // TipMe Giving phase 2, slice 1 (plan Task 10): the giver's journey end to end over HTTP, on the
@@ -47,6 +50,7 @@ before(async () => {
     slug: 'grace-collect',
     route: 'collect',
   });
+  await seedOrganisationBank(database.pool, org.organisationId);
 });
 after(async () => {
   await stack.stop();
