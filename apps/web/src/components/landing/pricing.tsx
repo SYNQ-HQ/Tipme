@@ -63,10 +63,8 @@ export function Pricing({
             <div className="fee">{fees.freePercent}% of each tip</div>
             <ul>
               <li>Your own handle, link and QR code</li>
-              <li>
-                Tips from <span>₦2,000</span>, in naira, dollars, euros or
-                pounds
-              </li>
+              {/* One text run: the li is a flex box, so an element in it is its own column. */}
+              <li>Tips from ₦2,000, in naira, dollars, euros or pounds</li>
               <li>Every tip and note in one place</li>
               <li>Withdraw to your bank</li>
             </ul>
@@ -96,7 +94,8 @@ export function Pricing({
               <li>The Pro badge, and new features first</li>
             </ul>
             <Pill href="/pro" variant="purple">
-              Go Pro for <span>{naira(PRICES.pro.now)}</span>
+              {/* One string: the pill is a flex box, which trims the space before an element. */}
+              {`Go Pro for ${naira(PRICES.pro.now)}`}
             </Pill>
           </div>
           <div className="plan bz rr" style={delay('.24s')}>

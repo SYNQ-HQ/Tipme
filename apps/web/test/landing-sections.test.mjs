@@ -74,7 +74,13 @@ test('pricing: Was/Now text, plan links, no absolute site links', () => {
   assert.match(html, /<span class="sr">Was <\/span>₦10,000/);
   assert.match(html, /<span class="sr">Now <\/span>₦5,000/);
   assert.match(html, /<ins>₦0<\/ins>/);
-  assert.match(html, /href="\/pro"[^>]*>Go Pro for <span>₦3,000<\/span></);
+  // One run of text in each flex box: an element inside a flex <li> or pill becomes its own
+  // flex item, splitting the line into columns and trimming the space before the amount.
+  assert.match(html, /href="\/pro"[^>]*>Go Pro for ₦3,000<\/a>/);
+  assert.match(
+    html,
+    /<li>Tips from ₦2,000, in naira, dollars, euros or pounds<\/li>/,
+  );
   assert.match(html, /href="\/sign-up"[^>]*>Start free</);
   assert.match(html, /5% of each tip/);
   assert.match(html, /3% of each tip/);
@@ -361,5 +367,13 @@ test('claim field: a visible focus ring on the pill (its input drops its own out
   assert.match(
     css,
     /\.lp \.field:focus-within \{\s*outline: 3px solid var\(--p\);\s*outline-offset: 3px;\s*\}/,
+  );
+});
+
+test('money journey: the footnote is the reference div.small, not a p caught by .journey p', () => {
+  const html = render(MoneyJourney);
+  assert.match(
+    html,
+    /<div class="small journeynote">Illustration\. Some payouts wait for an identity check first\.<\/div>/,
   );
 });

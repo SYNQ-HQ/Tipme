@@ -498,9 +498,10 @@ export function MoneyJourney() {
             Real people handle disputes
           </li>
         </ul>
-        <p className="small journeynote">
+        {/* A div, as in the prototype: a <p> here would take .journey p's 18px and 500. */}
+        <div className="small journeynote">
           Illustration. Some payouts wait for an identity check first.
-        </p>
+        </div>
       </section>
     </div>
   );
