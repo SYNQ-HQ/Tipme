@@ -269,7 +269,11 @@ function normalizeEvent(
       eventId: event.id,
       eventType: 'app.deauthorized',
       authorizationReference: partnerId(data['id']),
-      accountReference: partnerId(data['account_id']),
+      // data.account_id, else a connected event's top-level account (design: "or the top-level
+      // account"); TipMe's own scope has none.
+      accountReference:
+        partnerId(data['account_id']) ??
+        (platform ? null : partnerId(accountReference)),
       reason: DEAUTHORIZED_REASONS.has(stated ?? '')
         ? (stated as DeauthorizedReason)
         : 'other',

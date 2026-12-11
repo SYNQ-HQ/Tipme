@@ -33,7 +33,10 @@ import {
   ensurePayoutSetup,
   featureOn,
   findPaymentAccountByReference,
+  getPayoutDestination,
   isArchivedAccountReference,
+  openIssue,
+  refreshPendingDestination,
   paymentAccountSetupInFlight,
   updatePaymentAccountStatus,
   findBachsAttemptByReference,
@@ -384,17 +387,20 @@ export class WebhookService {
       Partial<
         Pick<
           BachsProvider,
-          'getRecipientAccount' | 'verifyTransaction' | 'fetchPayoutStatus'
+          | 'getRecipientAccount'
+          | 'verifyTransaction'
+          | 'fetchPayoutStatus'
+          | 'name'
+          | 'payoutDestinationStatus'
         >
       >,
   ): Promise<string> {
     if (event.kind === 'ignored') return 'ignored';
-    // Task 3 of the partner event gaps routes these two; until then they are not acted on.
-    if (
-      event.kind === 'payout_destination' ||
-      event.kind === 'app_deauthorized'
-    )
-      return 'ignored';
+    // Partner event gaps (spec 2026-12-11): neither is about money, so neither reaches the matching below.
+    if (event.kind === 'payout_destination')
+      return this.refreshBachsDestination(event, bachs);
+    if (event.kind === 'app_deauthorized')
+      return this.flagAppDeauthorized(event, bachs.environment);
     // You collect (plan Task 7, R2, P6). TipMe's own account carries Pro purchases, collect tips and
     // You collect gifts. C11 (Giving phase 2 Task 8): a refund TipMe asked for is matched by its own
     // reference first, so it always reaches the tip refund and never a payment or Pro. Then a collect
@@ -916,6 +922,102 @@ export class WebhookService {
   }
 
   /**
+   * A payout destination review (spec 2026-12-11) is only a trigger: the partner's read-back
+   * decides, through the same settle path as the sweep, so a repeat or a race tells nobody twice.
+   * A failed read is logged there and left for the sweep, so the delivery is still answered 200.
+   */
+  private async refreshBachsDestination(
+    event: Extract<NormalizedProviderEvent, { kind: 'payout_destination' }>,
+    bachs: Pick<BachsProvider, 'environment'> &
+      Partial<Pick<BachsProvider, 'name' | 'payoutDestinationStatus'>>,
+  ): Promise<string> {
+    const { db } = this.database;
+    const { environment } = bachs;
+    const known = await findPaymentAccountByReference(db, {
+      provider: 'bachs',
+      environment,
+      providerAccountReference: event.accountReference,
+    });
+    if (!known) {
+      if (
+        await isArchivedAccountReference(db, {
+          provider: 'bachs',
+          environment,
+          reference: event.accountReference,
+        })
+      ) {
+        this.logger?.warn({ event: 'payment_account.archived_event' });
+        return 'ignored';
+      }
+      return this.unknownBachsAccount(event, environment);
+    }
+    // Business destinations are not read back today (spec non-goal): re-read from the Money section.
+    if (known.profileId === null) return 'ignored';
+    if (!bachs.name || !bachs.payoutDestinationStatus)
+      return this.unmatchedBachs(event);
+    const current = await getPayoutDestination(db, {
+      provider: 'bachs',
+      profileId: known.profileId,
+    });
+    // A stale event, or the bank was replaced since: only the current bank is read back.
+    if (current?.destinationRef !== event.destinationReference)
+      return 'ignored';
+    await refreshPendingDestination(
+      db,
+      {
+        name: bachs.name,
+        payoutDestinationStatus: (accountRef, destinationRef) =>
+          bachs.payoutDestinationStatus!(accountRef, destinationRef),
+      },
+      {
+        profileId: known.profileId,
+        accountReference: event.accountReference,
+        log: (entry) => this.logger?.warn(entry),
+      },
+    );
+    void this.publishLive({
+      to: { profile: known.profileId },
+      type: 'payments.changed',
+    });
+    return 'destination_refreshed';
+  }
+
+  /**
+   * The partner documents `app.deauthorized` for app connections TipMe doesn't use, so staff look
+   * at one if it ever comes (spec 2026-12-11). One issue per authorization; the log has ids only.
+   */
+  private async flagAppDeauthorized(
+    event: Extract<NormalizedProviderEvent, { kind: 'app_deauthorized' }>,
+    environment: BachsProvider['environment'],
+  ): Promise<string> {
+    const { db } = this.database;
+    const known = event.accountReference
+      ? await findPaymentAccountByReference(db, {
+          provider: 'bachs',
+          environment,
+          providerAccountReference: event.accountReference,
+        })
+      : null;
+    await openIssue(db, {
+      dedupeKey: `partner_app_deauthorized.${event.authorizationReference ?? event.eventId}`,
+      kind: 'partner_app_deauthorized',
+      subject: known?.profileId
+        ? { profileId: known.profileId }
+        : known?.businessId
+          ? { businessId: known.businessId }
+          : {},
+      now: new Date(),
+    });
+    this.logger?.warn({
+      event: 'webhook.app_deauthorized',
+      provider: 'bachs',
+      eventId: event.eventId,
+      reason: event.reason,
+    });
+    return 'issue_opened';
+  }
+
+  /**
    * You collect (plan Task 13, P12): a recipient whose bank check hasn't finished is checked again
    * (a bank under review read, the capability read), and verified once both say so, which releases
    * their shares. Anyone else goes on as Task 8 has it. A failure is left for the next event or
@@ -1011,7 +1113,10 @@ export class WebhookService {
    * read-back and there is nothing for a person to do.
    */
   private async unknownBachsAccount(
-    event: Extract<NormalizedProviderEvent, { kind: 'account' }>,
+    event: Extract<
+      NormalizedProviderEvent,
+      { kind: 'account' } | { kind: 'payout_destination' }
+    >,
     environment: BachsProvider['environment'],
   ): Promise<string> {
     const { db } = this.database;

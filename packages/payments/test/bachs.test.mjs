@@ -1922,3 +1922,47 @@ test('app.deauthorized on the platform scope is parsed, with odd values made saf
   assert.equal(bad.ok, true);
   assert.equal(bad.event.authorizationReference, null);
 });
+
+test('app.deauthorized takes the account from data.account_id, else the top-level account, else null', () => {
+  const platform = makeProvider(noNetwork, {
+    platformOrganizationId: PLATFORM_ORG,
+  });
+  const body = (data, extra = {}) => ({
+    id: 'evt_deauth_2',
+    type: 'app.deauthorized',
+    organization_id: PLATFORM_ORG,
+    data: {
+      object: 'app_authorization',
+      id: 'cag_7Hq',
+      reason: 'app',
+      ...data,
+    },
+    ...extra,
+  });
+  // TipMe's own scope with a bad account_id: no account at all.
+  const bad = signedEvent(platform, body({ account_id: 'bad id!' }));
+  assert.equal(bad.ok, true);
+  assert.equal(bad.event.kind, 'app_deauthorized');
+  assert.equal(bad.event.accountReference, null);
+  // A connected account's event: data.account_id first, then the top-level account.
+  const connected = signedEvent(
+    platform,
+    body({ account_id: 'acct_ada123' }, { account: 'acct_other' }),
+  );
+  assert.deepEqual(connected, {
+    ok: true,
+    event: {
+      kind: 'app_deauthorized',
+      eventId: 'evt_deauth_2',
+      eventType: 'app.deauthorized',
+      authorizationReference: 'cag_7Hq',
+      accountReference: 'acct_ada123',
+      reason: 'app',
+    },
+  });
+  const topLevel = signedEvent(
+    platform,
+    body({ account_id: undefined }, { account: 'acct_ada123' }),
+  );
+  assert.equal(topLevel.event.accountReference, 'acct_ada123');
+});
