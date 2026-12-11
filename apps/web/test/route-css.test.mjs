@@ -83,7 +83,10 @@ const homeHtml = new URL('server/app/index.html', built);
 // 11 Dec: the landing's own sheet is ~9.3 KB gzip; the rest is the root globals.css and @tipme/ui
 // sheets, which carry other pages' rules (checkout, profile, auth). Back to 32 KB once globals.css
 // is split into route sheets.
-const HOME_CSS_BUDGET = 34 * 1024;
+// 12 Dec: +10 KB for the nav logo's two masks carried in the landing sheet (~9.4 KB gzip), so the
+// logo is in the first frame on a slow phone (it painted empty until the PNGs arrived), and the
+// phone menu (~0.6 KB). A vector logo would bring this back down to about 36 KB.
+const HOME_CSS_BUDGET = 44 * 1024;
 
 /**
  * The stylesheets a page's HTML links, in any attribute order: the route's own come as

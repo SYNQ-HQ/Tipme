@@ -71,7 +71,8 @@ test('the tab icon is the heart on a white tile, at 32 and 48 px', async ({
   page,
   request,
 }) => {
-  await page.goto('/');
+  // Home wears the prototype's purple heart instead (owner, 11 Dec; app/page.tsx), checked below.
+  await page.goto('/for-creators');
   const icons = await page
     .locator('link[rel="icon"]')
     .evaluateAll((links) =>
@@ -87,6 +88,11 @@ test('the tab icon is the heart on a white tile, at 32 and 48 px', async ({
   ]);
   // The old drawn icon is gone.
   expect((await request.get('/icon.svg')).status()).toBe(404);
+  await page.goto('/');
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute(
+    'href',
+    '/icons/heart.svg',
+  );
 });
 
 test('/favicon.ico is the heart tile, at 32 and 48 px', async ({ request }) => {
@@ -110,7 +116,8 @@ test('the logo masks are preloaded, and each is fetched once', async ({
     if (r.url().includes('/brand/tipme-wordmark-'))
       fetched.push(new URL(r.url()).pathname);
   });
-  await page.goto('/');
+  // The shared header's logo (Home's nav carries its masks in its own sheet: home-menu.spec.ts).
+  await page.goto('/for-creators');
   for (const part of ['ink', 'accent'])
     await expect(
       page.locator(

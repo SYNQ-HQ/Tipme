@@ -63,7 +63,8 @@ test('home footer → Careers → each open role → Apply opens an email with t
   page,
 }) => {
   await page.goto('/');
-  const footer = page.getByRole('navigation', { name: 'Footer navigation' });
+  // Home has its own footer (components/landing/footer.tsx), with the same links.
+  const footer = page.getByRole('navigation', { name: 'Footer', exact: true });
   await footer.getByRole('link', { name: 'Careers' }).click();
   await expect(page).toHaveURL(/\/careers$/);
   await expect(
@@ -346,7 +347,7 @@ test('the site footer links to Careers on marketing pages only', async ({
   const link = page
     .getByRole('navigation', { name: 'Footer navigation', includeHidden: true })
     .getByRole('link', { name: 'Careers', includeHidden: true });
-  for (const path of ['/', '/for-creators', '/legal/privacy']) {
+  for (const path of ['/for-creators', '/legal/privacy']) {
     await page.goto(path);
     await expect(link, path).toBeVisible();
   }

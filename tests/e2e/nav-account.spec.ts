@@ -4,6 +4,7 @@ import { accountOf, seedBusiness } from './business-fixtures';
 
 // The owner, 6 Nov 2026: signed in, the header's "Sign in" and "Claim your username" give way to
 // "Go to my dashboard", plus "Business" for someone who runs one. Built without a board (owner: "Build it").
+// Home has its own nav (components/landing), so the shared header is checked on another page.
 
 const nav = (page: Page) =>
   page.getByRole('navigation', { name: 'Main navigation' });
@@ -58,7 +59,7 @@ test('someone who runs a business also gets a Business link', async ({
   const who = await signUpRecipient(page, testInfo, { live: false });
   const { userId } = await accountOf(who.email);
   await seedBusiness({ owner: userId, name: 'Kemi’s Kitchen' });
-  await page.goto('/');
+  await page.goto('/for-creators');
   await openMenu(page, testInfo.project.name);
   const business = nav(page).getByRole('link', { name: 'Business' });
   await expect(business).toBeVisible();
@@ -72,7 +73,7 @@ test('a visitor who never signed in makes no account request and sees Sign in', 
   page.on('request', (request) => {
     if (request.url().includes('/v1/me/')) asked.push(request.url());
   });
-  await page.goto('/');
+  await page.goto('/for-creators');
   await openMenu(page, testInfo.project.name);
   await expect(nav(page).getByRole('link', { name: 'Sign in' })).toBeVisible();
   await expect(
@@ -105,7 +106,7 @@ test('signing out puts Sign in back', async ({ page }, testInfo) => {
   // Business sign-up is on in the e2e stack: Sign out sits in the account menu.
   await signOutOfDashboard(page);
   await page.waitForURL(/\/sign-in/);
-  await page.goto('/');
+  await page.goto('/for-creators');
   await expect(nav(page).getByRole('link', { name: 'Sign in' })).toBeVisible();
   await expect(
     nav(page).getByRole('link', { name: 'Go to my dashboard' }),

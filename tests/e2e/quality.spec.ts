@@ -69,13 +69,13 @@ test('homepage makes creating a recipient page a clear next step', async ({
   page,
 }) => {
   await page.goto('/');
-  // The claim field starts sign-up with the handle; the closing band is a plain link to it.
+  // The hero's claim form starts sign-up with the handle; the closing band is a plain link to it.
+  await expect(page.locator('form#claim')).toHaveAttribute(
+    'action',
+    '/sign-up',
+  );
   await expect(
-    page.getByRole('form', { name: 'Claim your link' }),
-  ).toHaveAttribute('action', '/sign-up');
-  await expect(
-    // Business sign-up is on in the e2e stack: "Get tipped".
-    page.getByRole('main').getByRole('link', { name: 'Get tipped' }),
+    page.locator('#final').getByRole('link', { name: /^Claim @/ }),
   ).toHaveAttribute('href', '/sign-up');
   await expect(
     page.getByText(/Payments are in test mode/).last(),
@@ -159,7 +159,8 @@ test(
       testInfo.project.name !== 'mobile',
       'Disclosure is only shown on narrow viewports.',
     );
-    await page.goto('/');
+    // Home has its own nav and phone menu (home-menu.spec.ts); the shared header is checked here.
+    await page.goto('/for-creators');
     const toggle = page.getByRole('button', { name: 'Menu' });
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await toggle.click();
@@ -325,7 +326,8 @@ test('legal pages say they are coming soon, linked from every page', async ({
     await expect(page).toHaveTitle(new RegExp(title));
   }
   await page.goto('/');
-  const footer = page.getByRole('navigation', { name: 'Footer navigation' });
+  // Home has its own footer (components/landing/footer.tsx), with the same links.
+  const footer = page.getByRole('navigation', { name: 'Footer', exact: true });
   await footer.getByRole('link', { name: 'Privacy' }).click();
   await expect(page).toHaveURL(/\/legal\/privacy$/);
 });
@@ -367,7 +369,7 @@ test('the old How it works address lands on the steps on Home', async ({
   page,
 }) => {
   await page.goto('/how-it-works');
-  await expect(page).toHaveURL(/\/#how-it-works$/);
+  await expect(page).toHaveURL(/\/#how$/);
   await expect(
     page.getByRole('heading', { name: /in three steps\./ }),
   ).toBeInViewport();
@@ -384,13 +386,14 @@ test('the creator page exists as a PRD marketing route', async ({ page }) => {
 test('main navigation points to the marketing pages', async ({
   page,
 }, testInfo) => {
-  await page.goto('/');
+  // Home has its own nav (components/landing); the shared header is checked on another page.
+  await page.goto('/for-creators');
   if (testInfo.project.name === 'mobile')
     await page.getByRole('button', { name: 'Menu' }).click();
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
   await expect(nav.getByRole('link', { name: 'How it works' })).toHaveAttribute(
     'href',
-    '/#how-it-works',
+    '/#how',
   );
   await expect(
     nav.getByRole('link', { name: 'Pro', exact: true }),
@@ -411,8 +414,13 @@ test('How it works in the header glides down Home to the steps', async ({
 }, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/');
+  // Home's own nav (components/landing): on a phone its links are in the menu dialog.
+  const links =
+    testInfo.project.name === 'mobile'
+      ? page.getByRole('dialog', { name: 'Menu' })
+      : page.getByRole('navigation', { name: 'Main' });
   if (testInfo.project.name === 'mobile')
-    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
   // Every frame's scroll position from the press on: a jump has one step, a glide many.
   await page.evaluate(() => {
     const seen: number[] = [];
@@ -423,11 +431,8 @@ test('How it works in the header glides down Home to the steps', async ({
     };
     requestAnimationFrame(frame);
   });
-  await page
-    .getByRole('navigation', { name: 'Main navigation' })
-    .getByRole('link', { name: 'How it works' })
-    .click();
-  await expect(page).toHaveURL(/\/#how-it-works$/);
+  await links.getByRole('link', { name: 'How it works' }).click();
+  await expect(page).toHaveURL(/\/#how$/);
   await expect(
     page.getByRole('heading', { name: /in three steps\./ }),
   ).toBeInViewport();
