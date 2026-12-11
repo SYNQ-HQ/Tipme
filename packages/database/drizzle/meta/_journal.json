@@ -1079,6 +1079,13 @@
       "when": 1796983824272,
       "tag": "0153_partner_event_gaps",
       "breakpoints": true
+    },
+    {
+      "idx": 154,
+      "version": "7",
+      "when": 1796999121805,
+      "tag": "0154_giving_org_accounts",
+      "breakpoints": true
     }
   ]
 }

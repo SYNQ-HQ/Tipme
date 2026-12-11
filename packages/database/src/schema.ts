@@ -806,9 +806,13 @@ export const paymentAccounts = pgTable(
   'payment_accounts',
   {
     id: uuid('id').primaryKey(),
-    // A person's account, or (business release 2, R2-B) a business's: exactly one of the two.
+    // A person's account, a business's (business release 2, R2-B) or an organisation's (Giving
+    // phase 2, §5.1): exactly one of the three.
     profileId: uuid('profile_id').references(() => profiles.id),
     businessId: uuid('business_id').references(() => businesses.id),
+    organisationId: uuid('organisation_id').references(
+      () => givingOrganisations.id,
+    ),
     provider: text('provider').notNull(),
     environment: providerEnvironment('environment').notNull(),
     providerAccountReference: text('provider_account_reference'),
@@ -836,7 +840,8 @@ export const paymentAccounts = pgTable(
     }),
     // Business release 2, option B: a business's account only receives (payouts and transfers,
     // the partner's recipient persona) and never takes card payments, so it is ACTIVE without
-    // charges_enabled. Only a business's account can be one.
+    // charges_enabled. Only a business's or an organisation's account can be one (§5.2: an
+    // organisation may hold a merchant account and a receive-only one).
     receiveOnly: boolean('receive_only').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
@@ -854,9 +859,17 @@ export const paymentAccounts = pgTable(
       table.provider,
       table.environment,
     ),
+    // An organisation may hold one merchant and one receive-only account (§5.2); people and
+    // businesses keep one account per provider and environment.
+    unique('payment_accounts_organisation_provider_environment_kind').on(
+      table.organisationId,
+      table.provider,
+      table.environment,
+      table.receiveOnly,
+    ),
     check(
       'payment_accounts_owner',
-      sql`(profile_id IS NULL) <> (business_id IS NULL)`,
+      sql`num_nonnulls(profile_id, business_id, organisation_id) = 1`,
     ),
     unique('payment_accounts_provider_environment_reference').on(
       table.provider,
@@ -876,8 +889,8 @@ export const paymentAccounts = pgTable(
       sql`status <> 'ACTIVE' OR charges_enabled OR receive_only`,
     ),
     check(
-      'payment_accounts_receive_only_business',
-      sql`NOT receive_only OR business_id IS NOT NULL`,
+      'payment_accounts_receive_only_owner',
+      sql`NOT receive_only OR business_id IS NOT NULL OR organisation_id IS NOT NULL`,
     ),
   ],
 );

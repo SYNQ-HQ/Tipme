@@ -25,6 +25,29 @@ import {
 
 const opsDir = new URL('../../../apps/api/src/ops/', import.meta.url);
 
+const BASE_GIVING_AUDIT_ACTIONS = [
+  'category.add',
+  'category.change',
+  'category.archive',
+  'category.delete',
+  'branch.add',
+  'branch.change',
+  'branch.close',
+  'branches.on',
+  'branches.off',
+  'admin.invite',
+  'admin.join',
+  'admin.remove',
+  'profile.change',
+  'verification.submit',
+  'verification.decided',
+  'plan.change',
+  'export.csv',
+  'export.report',
+  'look.change',
+  'settings.change',
+];
+
 test('every route names a permission in the catalogue', () => {
   let routes = 0;
   for (const file of readdirSync(opsDir).filter((f) => f.endsWith('.ts'))) {
@@ -361,9 +384,15 @@ test('the slice homes are wired into the shared lists, and add nothing yet', () 
     ...GIVING_SETTLEMENT_AUDIT_ACTIONS,
   ])
     assert.ok(GIVING_AUDIT_ACTIONS.includes(action), action);
-  // Foundation state: the homes are empty, so the shared lists are exactly the old ones.
-  assert.equal(GIVING_NOTIFICATION_KINDS.length, 2);
-  assert.equal(GIVING_AUDIT_ACTIONS.length, 20);
+  // The shared lists start with the base values, in order; slices append after them.
+  assert.deepEqual(GIVING_NOTIFICATION_KINDS.slice(0, 2), [
+    'giving_verified',
+    'giving_more_needed',
+  ]);
+  assert.deepEqual(
+    GIVING_AUDIT_ACTIONS.slice(0, 20),
+    BASE_GIVING_AUDIT_ACTIONS,
+  );
   const sliceKinds = [
     ...GIVING_ROUTE_ISSUE_KINDS,
     ...GIVING_SETTLEMENT_ISSUE_KINDS,
