@@ -41,6 +41,8 @@ import { can, useOpsAccess, when } from '@/lib/ops-client';
 import { outcomeIsUnknown } from '@/lib/ops-answers';
 import type { FileResult } from '@/lib/session-client';
 
+import { OrgRoutePanel } from './org-route-panel';
+
 type FactRow = [string, React.ReactNode];
 
 /** A revealed document's preview: loading until its open answers. */
@@ -273,6 +275,8 @@ export default function OpsGivingOrganisationPage() {
           ]}
         />
       </Section>
+
+      <OrgRoutePanel organisationId={organisationId} />
 
       <Section title="Contact">
         {contact ? (

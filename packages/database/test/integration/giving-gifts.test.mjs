@@ -16,6 +16,7 @@ import {
 } from '../../dist/index.js';
 import {
   seedOrganisation,
+  seedOrganisationAccount,
   seedOrganisationBank,
   seedUser,
 } from './giving-fixtures.mjs';
@@ -59,13 +60,15 @@ function fakeCollection({ name = 'fake' } = {}) {
       };
     },
     async verify(reference) {
-      return (
-        answers.get(reference) ?? {
+      // A read-back always carries what the partner took (a paid direct gift is booked with it).
+      return {
+        feeMinor: 0n,
+        ...(answers.get(reference) ?? {
           status: 'pending',
           amountMinor: 0n,
           currency: 'NGN',
-        }
-      );
+        }),
+      };
     },
     started: () => n,
   };
@@ -85,6 +88,12 @@ test('giving gifts', async (t) => {
       [ownerId],
     );
     const org = await seedOrganisation(database.pool, { ownerId, ...options });
+    // The suite's stand-in collection is named 'fake': a direct organisation needs a ready account
+    // at that provider too (slice 2's readiness check).
+    if (options.merchantAccount !== false)
+      await seedOrganisationAccount(database.pool, org.organisationId, {
+        provider: 'fake',
+      });
     // A checked bank, so an organisation that is or becomes You collect takes gifts.
     await seedOrganisationBank(database.pool, org.organisationId);
     const [{ slug }] = await q(
@@ -813,6 +822,8 @@ test('giving gifts', async (t) => {
     status: 'succeeded',
     amountMinor,
     currency: 'NGN',
+    // What the partner took: a paid direct gift is booked with it.
+    feeMinor: 0n,
     method: 'NGN_BANK_TRANSFER',
     ...extra,
   });

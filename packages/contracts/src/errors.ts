@@ -248,6 +248,11 @@ export const apiErrorCodes = [
   'GIVING_COLLECTION_NOT_CHOSEN',
   // Task 19: the total the giver saw is not what the gift costs now (a fee waiver changed; 409).
   'GIVING_TOTAL_CHANGED',
+  // Giving slice 2: route switching and the direct account (all 409).
+  'GIVING_ROUTE_UNCHANGED',
+  'GIVING_ROUTE_UNAVAILABLE',
+  'GIVING_ROUTE_NOT_READY',
+  'GIVING_ROUTE_SWITCH_PENDING',
   // Account reset (plan 2026-11-27, Task 2): the guard's refusals (409), staff resetting their own
   // page (403), a bank save that met a reset (409), and a reset page not set up again yet (404).
   'PAYMENT_IN_PROGRESS',

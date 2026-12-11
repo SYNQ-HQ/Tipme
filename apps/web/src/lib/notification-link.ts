@@ -1,5 +1,6 @@
 import {
   GIVING_COPY,
+  GIVING_ROUTE_COPY,
   GIVING_SETTLEMENT_COPY,
   REFERRAL_NOTICE_COPY,
   REFERRAL_NOTIFICATION_KINDS,
@@ -48,6 +49,16 @@ export function notificationLink(
         ? {
             href: `/dashboard/giving?org=${encodeURIComponent(givingOrganisationId)}#verification`,
             label: GIVING_COPY.notices.moreLink,
+          }
+        : null;
+    // Giving phase 2, slice 2: the route notices lead to How gifts reach you.
+    case 'giving_route_switched':
+    case 'giving_direct_account_ready':
+    case 'giving_direct_account_action_needed':
+      return givingOrganisationId
+        ? {
+            href: `/dashboard/giving?org=${encodeURIComponent(givingOrganisationId)}#route`,
+            label: GIVING_ROUTE_COPY.dashboard.title,
           }
         : null;
     // Giving settlement: staff decided the bank's name check, so the owner opens the bank section.

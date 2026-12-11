@@ -12,6 +12,7 @@ import {
   mailSealing,
   openOrganisationBankNameReviewIn,
   publicGivingPage,
+  givingReadinessFor,
   routeAccountReady,
   registerOrganisation,
   updateGivingCategory,
@@ -87,6 +88,8 @@ test('public giving page', async (t) => {
         slug,
         city,
       });
+    // A direct organisation takes gifts only with a ready account of its own (slice 2).
+    await seedOrganisationAccount(database.pool, org.id);
     const verify = () =>
       q(
         `UPDATE giving_organisations SET status = 'verified', verified_at = now() WHERE id = $1`,
@@ -829,20 +832,53 @@ test('public giving page', async (t) => {
   });
 });
 
-test('the direct route check answers ready until slice 2 fills it in', async (t) => {
+test("a direct organisation without a ready account isn't taking gifts", async (t) => {
   const database = await useDatabase(t);
   await database.fresh();
   const ownerId = await seedUser(database.pool);
-  const org = await seedOrganisation(database.pool, {
+  const direct = await seedOrganisation(database.pool, {
     ownerId,
+    slug: 'direct-none',
     merchantAccount: false,
   });
+  const page = await publicGivingPage(database.db, 'direct-none', [], READY);
+  assert.equal(page.organisation.takingGifts, false);
+  const verdict = await givingReadinessFor(database.db, {
+    organisationId: direct.organisationId,
+    verified: true,
+    route: 'direct',
+    readiness: READY,
+  });
+  assert.equal(verdict.reason, 'account_not_ready');
   assert.equal(
     await routeAccountReady(database.db, {
-      organisationId: org.organisationId,
+      organisationId: direct.organisationId,
       route: 'direct',
       provider: 'mock',
     }),
-    true,
+    false,
   );
+  const withAccount = await seedOrganisation(database.pool, {
+    ownerId,
+    slug: 'direct-ready',
+  });
+  const ready = await publicGivingPage(database.db, 'direct-ready', [], READY);
+  assert.equal(ready.organisation.takingGifts, true);
+  // You collect asks slice 3's own check (a checked bank), not a merchant account.
+  const collect = await seedOrganisation(database.pool, {
+    ownerId,
+    slug: 'collect-none',
+    route: 'collect',
+    merchantAccount: false,
+  });
+  const collectReady = () =>
+    routeAccountReady(database.db, {
+      organisationId: collect.organisationId,
+      route: 'collect',
+      provider: 'mock',
+    });
+  assert.equal(await collectReady(), false);
+  await seedOrganisationBank(database.pool, collect.organisationId);
+  assert.equal(await collectReady(), true);
+  void withAccount;
 });

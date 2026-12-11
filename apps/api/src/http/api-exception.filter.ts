@@ -18,7 +18,7 @@ import {
   type DatabaseFailure,
   type OperationErrorCode,
 } from '@tipme/database';
-import { GIVING_COPY } from '@tipme/contracts/copy';
+import { GIVING_COPY, GIVING_ROUTE_COPY } from '@tipme/contracts/copy';
 import { CURRENT_FEE_POLICY, withdrawalMinimumMinor } from '@tipme/domain';
 import type { ErrorReporter, Logger } from '@tipme/observability';
 import { WITHDRAW_FEE_COPY } from '@tipme/contracts/copy';
@@ -391,6 +391,13 @@ const messages: Record<ApiErrorCode, string> = {
     'Your payment setup changed while you were saving. Please add your bank details again.',
   PAGE_NOT_SET_UP: 'This page isn’t set up yet.',
   INTERNAL_ERROR: 'Something went wrong.',
+  // Giving slice 2
+  GIVING_ROUTE_UNCHANGED: 'The organisation already receives gifts this way.',
+  GIVING_ROUTE_UNAVAILABLE: GIVING_ROUTE_COPY.errors.routeUnavailable,
+  GIVING_ROUTE_NOT_READY:
+    'The organisation’s account with our payment partner isn’t ready for gifts yet.',
+  GIVING_ROUTE_SWITCH_PENDING:
+    'A change to how gifts reach this organisation is already waiting for approval.',
   // Giving slice 3.
   GIVING_BANK_NAME_MISMATCH:
     'The name on this bank account doesn’t match your organisation’s registered name. Check the account number, or use an account in your organisation’s name.',
@@ -800,6 +807,14 @@ const operationErrors: Partial<
     status: 400,
     code: 'VALIDATION_FAILED',
     fields: ['line'],
+  },
+  // Giving slice 2
+  GIVING_ROUTE_UNCHANGED: { status: 409, code: 'GIVING_ROUTE_UNCHANGED' },
+  GIVING_ROUTE_UNAVAILABLE: { status: 409, code: 'GIVING_ROUTE_UNAVAILABLE' },
+  GIVING_ROUTE_NOT_READY: { status: 409, code: 'GIVING_ROUTE_NOT_READY' },
+  GIVING_ROUTE_SWITCH_PENDING: {
+    status: 409,
+    code: 'GIVING_ROUTE_SWITCH_PENDING',
   },
   // Giving slice 3: a bank or withdrawal state to fix (409), or a role that may not (403).
   GIVING_BANK_NAME_MISMATCH: { status: 409, code: 'GIVING_BANK_NAME_MISMATCH' },

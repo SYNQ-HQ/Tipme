@@ -30,7 +30,7 @@ const tokenOf = (giftId) => `token-for-${giftId}-padded-to-twenty`;
 function fakeCollection() {
   const calls = [];
   return {
-    name: 'fake',
+    name: 'mock',
     calls,
     async start(input) {
       calls.push(input);

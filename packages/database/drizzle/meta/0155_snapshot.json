@@ -1,5 +1,5 @@
 {
-  "id": "0ddcc905-9606-43f5-9f75-a5557ea6de11",
+  "id": "d2e97ed2-5656-4d33-b93f-7298a8d23b2c",
   "prevId": "6a85a03d-42a9-438c-893a-25c9db02c787",
   "version": "7",
   "dialect": "postgresql",
@@ -3007,13 +3007,7 @@
           "name": "profile_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
-        },
-        "organisation_id": {
-          "name": "organisation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "issue_id": {
           "name": "issue_id",
@@ -3094,22 +3088,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "collect_bank_name_reviews_organisation_open": {
-          "name": "collect_bank_name_reviews_organisation_open",
-          "columns": [
-            {
-              "expression": "organisation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "status = 'open' AND organisation_id IS NOT NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -3118,15 +3096,6 @@
           "tableFrom": "collect_bank_name_reviews",
           "tableTo": "profiles",
           "columnsFrom": ["profile_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "collect_bank_name_reviews_organisation_id_giving_organisations_id_fk": {
-          "name": "collect_bank_name_reviews_organisation_id_giving_organisations_id_fk",
-          "tableFrom": "collect_bank_name_reviews",
-          "tableTo": "giving_organisations",
-          "columnsFrom": ["organisation_id"],
           "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
@@ -3168,10 +3137,6 @@
         "collect_bank_name_reviews_decided": {
           "name": "collect_bank_name_reviews_decided",
           "value": "(status = 'open') = (decided_at IS NULL)"
-        },
-        "collect_bank_name_reviews_owner": {
-          "name": "collect_bank_name_reviews_owner",
-          "value": "num_nonnulls(profile_id, organisation_id) = 1"
         }
       },
       "isRLSEnabled": false
@@ -3640,28 +3605,16 @@
           "name": "tip_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "profile_id": {
           "name": "profile_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "business_id": {
           "name": "business_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "gift_id": {
-          "name": "gift_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "organisation_id": {
-          "name": "organisation_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -3830,22 +3783,6 @@
           "method": "btree",
           "with": {}
         },
-        "collect_transfers_one_gift_share": {
-          "name": "collect_transfers_one_gift_share",
-          "columns": [
-            {
-              "expression": "gift_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "kind = 'share' AND gift_id IS NOT NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "collect_transfers_profile": {
           "name": "collect_transfers_profile",
           "columns": [
@@ -3863,28 +3800,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "collect_transfers_organisation": {
-          "name": "collect_transfers_organisation",
-          "columns": [
-            {
-              "expression": "organisation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "organisation_id IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -3914,24 +3829,6 @@
           "tableFrom": "collect_transfers",
           "tableTo": "businesses",
           "columnsFrom": ["business_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "collect_transfers_gift_id_giving_gifts_id_fk": {
-          "name": "collect_transfers_gift_id_giving_gifts_id_fk",
-          "tableFrom": "collect_transfers",
-          "tableTo": "giving_gifts",
-          "columnsFrom": ["gift_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "collect_transfers_organisation_id_giving_organisations_id_fk": {
-          "name": "collect_transfers_organisation_id_giving_organisations_id_fk",
-          "tableFrom": "collect_transfers",
-          "tableTo": "giving_organisations",
-          "columnsFrom": ["organisation_id"],
           "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
@@ -3995,11 +3892,7 @@
         },
         "collect_transfers_key": {
           "name": "collect_transfers_key",
-          "value": "(kind = 'share' AND tip_id IS NOT NULL AND idempotency_key = 'tipme-collect-' || tip_id::text)\n        OR (kind = 'back' AND tip_id IS NOT NULL AND idempotency_key = 'tipme-collect-back-' || coalesce(refund_id, dispute_id)::text)\n        OR (kind = 'return' AND tip_id IS NOT NULL AND idempotency_key = 'tipme-collect-return-' || refund_id::text)\n        OR (kind = 'share' AND gift_id IS NOT NULL AND idempotency_key = 'tipme-gift-transfer-' || gift_id::text)"
-        },
-        "collect_transfers_owner": {
-          "name": "collect_transfers_owner",
-          "value": "(tip_id IS NOT NULL AND profile_id IS NOT NULL AND gift_id IS NULL AND organisation_id IS NULL)\n        OR (kind = 'share' AND gift_id IS NOT NULL AND organisation_id IS NOT NULL AND tip_id IS NULL AND profile_id IS NULL AND business_id IS NULL)"
+          "value": "(kind = 'share' AND idempotency_key = 'tipme-collect-' || tip_id::text)\n        OR (kind = 'back' AND idempotency_key = 'tipme-collect-back-' || coalesce(refund_id, dispute_id)::text)\n        OR (kind = 'return' AND idempotency_key = 'tipme-collect-return-' || refund_id::text)"
         },
         "collect_transfers_review_reason": {
           "name": "collect_transfers_review_reason",
@@ -5705,7 +5598,7 @@
       "checkConstraints": {
         "giving_audit_events_action": {
           "name": "giving_audit_events_action",
-          "value": "action IN ('category.add', 'category.change', 'category.archive', 'category.delete', 'branch.add', 'branch.change', 'branch.close', 'branches.on', 'branches.off', 'admin.invite', 'admin.join', 'admin.remove', 'profile.change', 'verification.submit', 'verification.decided', 'plan.change', 'export.csv', 'export.report', 'look.change', 'settings.change', 'giving.bank_saved', 'giving.bank_review_decided', 'giving.withdrawal_requested', 'giving.may_withdraw_changed')"
+          "value": "action IN ('category.add', 'category.change', 'category.archive', 'category.delete', 'branch.add', 'branch.change', 'branch.close', 'branches.on', 'branches.off', 'admin.invite', 'admin.join', 'admin.remove', 'profile.change', 'verification.submit', 'verification.decided', 'plan.change', 'export.csv', 'export.report', 'look.change', 'settings.change', 'route.switched', 'direct_account.started')"
         }
       },
       "isRLSEnabled": false
@@ -6078,116 +5971,6 @@
         "giving_documents_one_place": {
           "name": "giving_documents_one_place",
           "value": "(bytes IS NULL) <> (object_key IS NULL)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.giving_fee_rates": {
-      "name": "giving_fee_rates",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "free_bps": {
-          "name": "free_bps",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "pro_bps": {
-          "name": "pro_bps",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "effective_from": {
-          "name": "effective_from",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "staff_user_id": {
-          "name": "staff_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "approved_by": {
-          "name": "approved_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "giving_fee_rates_effective_from": {
-          "name": "giving_fee_rates_effective_from",
-          "columns": [
-            {
-              "expression": "effective_from",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "giving_fee_rates_staff_user_id_users_id_fk": {
-          "name": "giving_fee_rates_staff_user_id_users_id_fk",
-          "tableFrom": "giving_fee_rates",
-          "tableTo": "users",
-          "columnsFrom": ["staff_user_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "giving_fee_rates_approved_by_users_id_fk": {
-          "name": "giving_fee_rates_approved_by_users_id_fk",
-          "tableFrom": "giving_fee_rates",
-          "tableTo": "users",
-          "columnsFrom": ["approved_by"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "giving_fee_rates_free_bps": {
-          "name": "giving_fee_rates_free_bps",
-          "value": "\"giving_fee_rates\".\"free_bps\" BETWEEN 150 AND 1000"
-        },
-        "giving_fee_rates_pro_bps": {
-          "name": "giving_fee_rates_pro_bps",
-          "value": "\"giving_fee_rates\".\"pro_bps\" BETWEEN 150 AND 1000"
-        },
-        "giving_fee_rates_reason": {
-          "name": "giving_fee_rates_reason",
-          "value": "char_length(\"giving_fee_rates\".\"reason\") > 0"
         }
       },
       "isRLSEnabled": false
@@ -6937,136 +6720,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.giving_limit_settings": {
-      "name": "giving_limit_settings",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "daily_limit_minor": {
-          "name": "daily_limit_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "first_withdrawal_cap_minor": {
-          "name": "first_withdrawal_cap_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "allowance_minor": {
-          "name": "allowance_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "delay_hours": {
-          "name": "delay_hours",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "effective_from": {
-          "name": "effective_from",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "staff_user_id": {
-          "name": "staff_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "approved_by": {
-          "name": "approved_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "giving_limit_settings_effective_from": {
-          "name": "giving_limit_settings_effective_from",
-          "columns": [
-            {
-              "expression": "effective_from",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "giving_limit_settings_staff_user_id_users_id_fk": {
-          "name": "giving_limit_settings_staff_user_id_users_id_fk",
-          "tableFrom": "giving_limit_settings",
-          "tableTo": "users",
-          "columnsFrom": ["staff_user_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "giving_limit_settings_approved_by_users_id_fk": {
-          "name": "giving_limit_settings_approved_by_users_id_fk",
-          "tableFrom": "giving_limit_settings",
-          "tableTo": "users",
-          "columnsFrom": ["approved_by"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "giving_limit_settings_daily": {
-          "name": "giving_limit_settings_daily",
-          "value": "\"giving_limit_settings\".\"daily_limit_minor\" BETWEEN 1000000 AND 5000000000"
-        },
-        "giving_limit_settings_first_withdrawal_cap": {
-          "name": "giving_limit_settings_first_withdrawal_cap",
-          "value": "\"giving_limit_settings\".\"first_withdrawal_cap_minor\" > 0 AND \"giving_limit_settings\".\"first_withdrawal_cap_minor\" <= \"giving_limit_settings\".\"daily_limit_minor\""
-        },
-        "giving_limit_settings_allowance": {
-          "name": "giving_limit_settings_allowance",
-          "value": "\"giving_limit_settings\".\"allowance_minor\" BETWEEN 0 AND 5000000000"
-        },
-        "giving_limit_settings_delay": {
-          "name": "giving_limit_settings_delay",
-          "value": "\"giving_limit_settings\".\"delay_hours\" BETWEEN 0 AND 168"
-        },
-        "giving_limit_settings_reason": {
-          "name": "giving_limit_settings_reason",
-          "value": "char_length(\"giving_limit_settings\".\"reason\") > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.giving_organisations": {
       "name": "giving_organisations",
       "schema": "",
@@ -7157,12 +6810,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "last_suspended_at": {
-          "name": "last_suspended_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "logo_path": {
           "name": "logo_path",
           "type": "text",
@@ -7235,12 +6882,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'direct'"
-        },
-        "custom_fee_bps": {
-          "name": "custom_fee_bps",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
         },
         "studio_style": {
           "name": "studio_style",
@@ -7400,13 +7041,145 @@
           "name": "giving_organisations_plan",
           "value": "plan IN ('free', 'pro')"
         },
-        "giving_organisations_custom_fee": {
-          "name": "giving_organisations_custom_fee",
-          "value": "custom_fee_bps IS NULL OR custom_fee_bps BETWEEN 150 AND 1000"
-        },
         "giving_organisations_quick_picks": {
           "name": "giving_organisations_quick_picks",
           "value": "cardinality(quick_picks_minor) = 3"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.giving_route_switches": {
+      "name": "giving_route_switches",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organisation_id": {
+          "name": "organisation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "from_route": {
+          "name": "from_route",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "to_route": {
+          "name": "to_route",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "requested_by": {
+          "name": "requested_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "approved_by": {
+          "name": "approved_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "approval_request_id": {
+          "name": "approval_request_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "giving_route_switches_organisation": {
+          "name": "giving_route_switches_organisation",
+          "columns": [
+            {
+              "expression": "organisation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "giving_route_switches_organisation_id_giving_organisations_id_fk": {
+          "name": "giving_route_switches_organisation_id_giving_organisations_id_fk",
+          "tableFrom": "giving_route_switches",
+          "tableTo": "giving_organisations",
+          "columnsFrom": ["organisation_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "giving_route_switches_requested_by_users_id_fk": {
+          "name": "giving_route_switches_requested_by_users_id_fk",
+          "tableFrom": "giving_route_switches",
+          "tableTo": "users",
+          "columnsFrom": ["requested_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "giving_route_switches_approved_by_users_id_fk": {
+          "name": "giving_route_switches_approved_by_users_id_fk",
+          "tableFrom": "giving_route_switches",
+          "tableTo": "users",
+          "columnsFrom": ["approved_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "giving_route_switches_approval_request_id_approval_requests_id_fk": {
+          "name": "giving_route_switches_approval_request_id_approval_requests_id_fk",
+          "tableFrom": "giving_route_switches",
+          "tableTo": "approval_requests",
+          "columnsFrom": ["approval_request_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "giving_route_switches_routes": {
+          "name": "giving_route_switches_routes",
+          "value": "from_route IN ('direct', 'collect') AND to_route IN ('direct', 'collect') AND from_route <> to_route"
+        },
+        "giving_route_switches_reason": {
+          "name": "giving_route_switches_reason",
+          "value": "char_length(reason) > 0"
         }
       },
       "isRLSEnabled": false
@@ -7456,6 +7229,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "default_route": {
+          "name": "default_route",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'collect'"
         },
         "created_at": {
           "name": "created_at",
@@ -7508,6 +7288,10 @@
         "giving_settings_reason": {
           "name": "giving_settings_reason",
           "value": "char_length(reason) > 0"
+        },
+        "giving_settings_default_route": {
+          "name": "giving_settings_default_route",
+          "value": "default_route IN ('direct', 'collect')"
         }
       },
       "isRLSEnabled": false
@@ -8702,7 +8486,7 @@
       "checkConstraints": {
         "issues_kind": {
           "name": "issues_kind",
-          "value": "kind IN ('payment_mismatch', 'payment_conflict', 'payment_unresolved', 'payment_attempt_unresolved', 'payment_account_unresolved', 'payment_account_setup_failed', 'payment_reversed', 'payment_settlement_currency', 'payout_failed', 'payout_conflict', 'payout_unexpected', 'payout_unresolved', 'payout_fee_short', 'payout_fee_adjusted', 'payout_held', 'provider_in_debt', 'provider_event_conflict', 'stuck_tip', 'unmatched_event', 'pending_recovery', 'message_reported', 'profile_reported', 'account_takeover_reported', 'reserve_empty', 'provider_key_refused', 'staff_acted_alone', 'staff_approval_pending', 'staff_last_approver_removed', 'username_take_back_unnoticed', 'username_take_back_overdue', 'business_waiting', 'business_note_reported', 'share_report', 'balance_below_zero', 'pro_amount_mismatch', 'pro_late_payment', 'pro_conflict', 'pro_reversed', 'support_request', 'pro_collect_unknown', 'pro_refund_failed', 'share_transfer_stuck', 'tip_refund_failed', 'collect_transfer_stuck', 'collect_transfer_review', 'collect_in_debt', 'collect_invariant_broken', 'collect_reserve_low', 'collect_auto_payout_on', 'collect_recon_mismatch', 'collect_same_bank', 'dispute_opened', 'dispute_deadline', 'dispute_fee_unposted', 'collect_refund_gap', 'collect_own_money_wait', 'provider_split_short', 'provider_unconnected_money', 'giving_waiting', 'fee_waiver_ending', 'fee_waivers_paused', 'same_bank_notice', 'sign_in_code_spike', 'collect_bank_name', 'partner_app_deauthorized', 'giving_bank_name')"
+          "value": "kind IN ('payment_mismatch', 'payment_conflict', 'payment_unresolved', 'payment_attempt_unresolved', 'payment_account_unresolved', 'payment_account_setup_failed', 'payment_reversed', 'payment_settlement_currency', 'payout_failed', 'payout_conflict', 'payout_unexpected', 'payout_unresolved', 'payout_fee_short', 'payout_fee_adjusted', 'payout_held', 'provider_in_debt', 'provider_event_conflict', 'stuck_tip', 'unmatched_event', 'pending_recovery', 'message_reported', 'profile_reported', 'account_takeover_reported', 'reserve_empty', 'provider_key_refused', 'staff_acted_alone', 'staff_approval_pending', 'staff_last_approver_removed', 'username_take_back_unnoticed', 'username_take_back_overdue', 'business_waiting', 'business_note_reported', 'share_report', 'balance_below_zero', 'pro_amount_mismatch', 'pro_late_payment', 'pro_conflict', 'pro_reversed', 'support_request', 'pro_collect_unknown', 'pro_refund_failed', 'share_transfer_stuck', 'tip_refund_failed', 'collect_transfer_stuck', 'collect_transfer_review', 'collect_in_debt', 'collect_invariant_broken', 'collect_reserve_low', 'collect_auto_payout_on', 'collect_recon_mismatch', 'collect_same_bank', 'dispute_opened', 'dispute_deadline', 'dispute_fee_unposted', 'collect_refund_gap', 'collect_own_money_wait', 'provider_split_short', 'provider_unconnected_money', 'giving_waiting', 'fee_waiver_ending', 'fee_waivers_paused', 'same_bank_notice', 'sign_in_code_spike', 'collect_bank_name', 'partner_app_deauthorized')"
         },
         "issues_severity": {
           "name": "issues_severity",
@@ -10456,7 +10240,7 @@
       "checkConstraints": {
         "notifications_kind": {
           "name": "notifications_kind",
-          "value": "kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', 'giving_verified', 'giving_more_needed', 'giving_withdrawal_paid', 'giving_withdrawal_failed', 'giving_bank_approved', 'giving_bank_refused', 'payout_bank_rejected', 'business_invitation', 'business_verified', 'business_share_held_back', 'referral_brm_made', 'referral_brm_ended', 'referral_signed_up', 'referral_page_live', 'referral_qualified')"
+          "value": "kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', 'giving_verified', 'giving_more_needed', 'giving_route_switched', 'giving_direct_account_ready', 'giving_direct_account_action_needed', 'payout_bank_rejected', 'business_invitation', 'business_verified', 'business_share_held_back', 'referral_brm_made', 'referral_brm_ended', 'referral_signed_up', 'referral_page_live', 'referral_qualified')"
         }
       },
       "isRLSEnabled": false
@@ -11520,18 +11304,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "organisation_id": {
-          "name": "organisation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "payment_account_id": {
-          "name": "payment_account_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "provider": {
           "name": "provider",
           "type": "text",
@@ -11667,44 +11439,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "payout_destinations_organisation_account_active": {
-          "name": "payout_destinations_organisation_account_active",
-          "columns": [
-            {
-              "expression": "payment_account_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "replaced_at IS NULL AND payment_account_id IS NOT NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "payout_destinations_organisation_accountless_active": {
-          "name": "payout_destinations_organisation_accountless_active",
-          "columns": [
-            {
-              "expression": "organisation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "provider",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "replaced_at IS NULL AND organisation_id IS NOT NULL AND payment_account_id IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -11722,24 +11456,6 @@
           "tableFrom": "payout_destinations",
           "tableTo": "businesses",
           "columnsFrom": ["business_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "payout_destinations_organisation_id_giving_organisations_id_fk": {
-          "name": "payout_destinations_organisation_id_giving_organisations_id_fk",
-          "tableFrom": "payout_destinations",
-          "tableTo": "giving_organisations",
-          "columnsFrom": ["organisation_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "payout_destinations_payment_account_id_payment_accounts_id_fk": {
-          "name": "payout_destinations_payment_account_id_payment_accounts_id_fk",
-          "tableFrom": "payout_destinations",
-          "tableTo": "payment_accounts",
-          "columnsFrom": ["payment_account_id"],
           "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
@@ -11771,11 +11487,7 @@
         },
         "payout_destinations_owner": {
           "name": "payout_destinations_owner",
-          "value": "num_nonnulls(profile_id, business_id, organisation_id) = 1"
-        },
-        "payout_destinations_account_owner": {
-          "name": "payout_destinations_account_owner",
-          "value": "payment_account_id IS NULL OR organisation_id IS NOT NULL"
+          "value": "(profile_id IS NULL) <> (business_id IS NULL)"
         }
       },
       "isRLSEnabled": false

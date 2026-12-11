@@ -179,6 +179,11 @@ export type OperationErrorCode =
   | 'GIVING_COLLECTION_NOT_CHOSEN'
   // Task 19: the summary's total is not the gift's price now (409, as WITHDRAWAL_FEE_CHANGED).
   | 'GIVING_TOTAL_CHANGED'
+  // Giving slice 2
+  | 'GIVING_ROUTE_UNCHANGED'
+  | 'GIVING_ROUTE_UNAVAILABLE'
+  | 'GIVING_ROUTE_NOT_READY'
+  | 'GIVING_ROUTE_SWITCH_PENDING'
   | 'GIFT_NOT_FOUND'
   | 'OWNER_REQUIRED'
   | 'INVITATION_INVALID'

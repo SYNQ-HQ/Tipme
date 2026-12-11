@@ -121,6 +121,8 @@ export function classicTokens(
     subtle: light ? '#f7f6f2' : (base.card ?? '#1e1b18'),
     // tokens.css --border-subtle (8 Dec 2026, was #dfded8).
     lineSoft: light ? '#cfcdc6' : (base.rule ?? 'rgba(255,255,255,.12)'),
+    // The resting field edge, 3:1 or better on the page, card and field fill (tokens.css --border-field).
+    fieldLine: light ? '#85817a' : '#7d776f',
     boxLine: light
       ? 'rgba(20,18,16,.20)'
       : (base.border ?? 'rgba(255,255,255,.14)'),

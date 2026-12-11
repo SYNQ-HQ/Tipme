@@ -155,12 +155,16 @@ for (const viewport of [PHONE, DESKTOP]) {
       // The organisation: how it takes gifts.
       await page.goto(`/ops/giving/organisations/${org.organisationId}`);
       await expect(ops.getByRole('heading', { name, level: 1 })).toBeVisible();
-      await expect(ops.getByText('You collect', { exact: true })).toBeVisible();
+      // The Details section; the Gift route panel below repeats both facts for giving.manage holders.
+      const details = ops.getByRole('region', { name: 'Details' });
       await expect(
-        ops.getByText('Taking gifts', { exact: true }),
+        details.getByText('You collect', { exact: true }),
       ).toBeVisible();
       await expect(
-        ops
+        details.getByText('Taking gifts', { exact: true }),
+      ).toBeVisible();
+      await expect(
+        details
           .locator('dl div')
           .filter({ hasText: 'Taking gifts' })
           .getByText('Yes', { exact: true }),

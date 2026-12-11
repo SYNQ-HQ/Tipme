@@ -412,6 +412,19 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     reason:
       'The Giving grace days and largest gift and their history: days, amounts, reasons and staff ids, nobody’s private details.',
   },
+  // Giving slice 2: the default route card on the settings screen and an organisation's route panel.
+  'OpsGivingRouteController.defaultRoute': {
+    verb: 'GET',
+    permission: 'giving.manage',
+    reason:
+      'The route new organisations start on and its history: routes, dates and reasons, nobody’s private details; changes nothing.',
+  },
+  'OpsGivingRouteController.panel': {
+    verb: 'GET',
+    permission: 'giving.manage',
+    reason:
+      'An organisation’s route, account statuses and counts, and its switches with masked staff ids: no contact, card or bank details; changes nothing.',
+  },
   // TipMe Giving slice 3 (Task 2): the gift fee rates, read on every visit.
   'OpsGivingFeeSettingsController.state': {
     verb: 'GET',

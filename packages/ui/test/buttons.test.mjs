@@ -24,8 +24,8 @@ test('the variants use the design colours, defined once as tokens', () => {
     ['btn-ink', '#0b0b0b'],
     ['btn-ink-hover', '#1c1b19'],
     ['btn-paper', '#fffefa'],
-    ['btn-line', '#e4e1da'],
-    ['btn-line-hover', '#cfcac0'],
+    ['btn-line', '#85817a'],
+    ['btn-line-hover', '#6f6b64'],
     ['btn-focus', '#7a32f9'],
     ['btn-focus-on-dark', '#b48cff'],
   ])

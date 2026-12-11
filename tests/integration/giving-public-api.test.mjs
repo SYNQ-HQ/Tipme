@@ -4,6 +4,7 @@ import { after, before, test } from 'node:test';
 import { startTelemetry } from '../../packages/observability/dist/index.js';
 import { InMemorySpanExporter } from '../../packages/observability/dist/testing.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
+import { seedOrganisationAccount } from '../../packages/database/test/integration/giving-fixtures.mjs';
 import * as ops from '../../packages/database/dist/index.js';
 import {
   WEB,
@@ -75,6 +76,8 @@ before(async () => {
     `UPDATE giving_organisations SET plan = 'pro', branches_on = true, status = 'verified', verified_at = now() WHERE id = $1`,
     [orgId],
   );
+  // With giving_collect off it is on direct, which takes gifts only with a ready account (slice 2).
+  await seedOrganisationAccount(database.pool, orgId);
 });
 after(async () => {
   await stack.stop();

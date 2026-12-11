@@ -23,6 +23,7 @@ import { OpsBusinessNotesController } from './business-notes.controller.js';
 import { BusinessEnabledGuard } from '../business/business-enabled.guard.js';
 import { giftCollectionProvider } from '../giving/gift-collection.provider.js';
 import { GivingEnabledGuard } from '../giving/giving-enabled.guard.js';
+import { GivingModule } from '../giving/giving.module.js';
 import { OpsGivingController } from './giving.controller.js';
 import { OpsChangelogController } from './changelog.controller.js';
 import { OpsProPaymentsController } from './pro-payments.controller.js';
@@ -37,6 +38,7 @@ import { OpsSwitchesController } from './switches.controller.js';
 import { OpsSplitAccountsController } from './split-accounts.controller.js';
 import { OpsBusinessProPriceController } from './business-pro-price.controller.js';
 import { OpsGivingProPriceController } from './giving-pro-price.controller.js';
+import { OpsGivingRouteController } from './giving-route.controller.js';
 import { OpsGivingFeeSettingsController } from './giving-fee-settings.controller.js';
 import { OpsGivingLimitSettingsController } from './giving-limit-settings.controller.js';
 import { OpsGivingSettlementOpsController } from './giving-settlement-ops.controller.js';
@@ -52,7 +54,7 @@ import { seriousServicesProvider } from './serious-services.js';
 
 /** The staff admin area (PR-009). */
 @Module({
-  imports: [CheckoutModule, ProfilesModule, MailModule],
+  imports: [CheckoutModule, ProfilesModule, MailModule, GivingModule],
   controllers: [
     OpsAccessController,
     OpsIssuesController,
@@ -92,6 +94,7 @@ import { seriousServicesProvider } from './serious-services.js';
     OpsGivingController,
     // TipMe Giving (Task 13): the Giving Pro price, behind the `giving` switch.
     OpsGivingProPriceController,
+    OpsGivingRouteController,
     // Referral links (plan 2026-12-08, Task 7): BRMs, flags and the rule; works while the switch is off.
     OpsReferralsController,
     // TipMe Giving slice 3 (Task 2): the gift fee rates and an organisation's own fee, behind the `giving` switch.
