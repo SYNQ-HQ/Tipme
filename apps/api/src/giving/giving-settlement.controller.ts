@@ -27,6 +27,7 @@ import {
   assertSettlementNotFrozen,
   claimOrganisationReceiveOnlyAccount,
   givingSettlementOwner,
+  givingSettlementSight,
   OperationError,
   organisationBankView,
   organisationPaymentAccounts,
@@ -84,7 +85,7 @@ type SettlementProvider = Pick<
 
 /**
  * Giving phase 2, slice 3a (spec §8): an organisation's bank and its receive-only partner account,
- * for its owner only. Anyone with another seat gets 403 GIVING_SETTLEMENT_NOT_ALLOWED and anyone
+ * for its owner, who alone changes it (HQ admins, Finance and Viewers may read the bank). Anyone with another seat gets 403 GIVING_SETTLEMENT_NOT_ALLOWED and anyone
  * with none reads an unknown organisation (404), as everywhere in Giving. The bank's account name
  * is read by TipMe itself and checked against the organisation's approved registered name: no
  * words in common is refused with nothing written (here or at the partner), some words go to staff
@@ -107,14 +108,17 @@ export class GivingSettlementController {
     private readonly bachs: BachsProvider | null,
   ) {}
 
-  /** The bank with its name check and the 24 hours after a change, or null before one is added. */
+  /**
+   * The bank with its name check and the 24 hours after a change, or null before one is added.
+   * The owner, HQ admins, Finance and Viewers read it; the rest of the routes are the owner's.
+   */
   @Get('bank')
   @Header('Cache-Control', 'private, no-store')
   async bank(
     @CurrentUser() auth: AuthContext,
     @Param('organisationId') organisationId: string,
   ): Promise<ApiDataResponse<OrganisationBankView | null>> {
-    await this.owner(auth, organisationId);
+    await givingSettlementSight(this.database.db, auth.userId, organisationId);
     return { data: await this.view(organisationId) };
   }
 

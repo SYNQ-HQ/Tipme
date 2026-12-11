@@ -313,16 +313,73 @@ test('without a session every route is 401, and only the owner passes', async ()
     `INSERT INTO giving_admins (id, organisation_id, user_id, role) VALUES ($1, $2, $3, 'hq_admin')`,
     [randomUUID(), org.organisationId, hqUser],
   );
-  const refused = await call(pretend, 'GET', `${base(org)}/bank`, {
-    cookie: hqPretend.cookie,
-  });
-  assert.equal(refused.status, 403);
-  assert.equal(refused.body.error.code, 'GIVING_SETTLEMENT_NOT_ALLOWED');
+  // HQ admin, Finance and Viewer may look at the bank; only the owner changes it. A branch admin
+  // has no sight of it.
+  await mock.markResolvedName('0123456789', 'GRACE ASSEMBLY');
+  await putBank(pretend, adaPretend, org, '0123456789');
+  for (const role of ['hq_admin', 'finance', 'viewer', 'branch_admin']) {
+    await q(
+      `UPDATE giving_admins SET role = $3, branch_id = NULL WHERE organisation_id = $1 AND user_id = $2`,
+      [org.organisationId, hqUser, role],
+    ).catch(async () => {
+      const [{ id: branch }] = await q(
+        `INSERT INTO giving_branches (id, organisation_id, slug, name, city)
+         VALUES ($1, $2, $3, 'Lekki', 'Lagos') RETURNING id`,
+        [randomUUID(), org.organisationId, `lekki-${randomUUID().slice(0, 6)}`],
+      );
+      await q(
+        `UPDATE giving_admins SET role = $3, branch_id = $4 WHERE organisation_id = $1 AND user_id = $2`,
+        [org.organisationId, hqUser, role, branch],
+      );
+    });
+    const read = await call(pretend, 'GET', `${base(org)}/bank`, {
+      cookie: hqPretend.cookie,
+    });
+    if (role === 'branch_admin') {
+      assert.equal(read.status, 403, role);
+      assert.equal(read.body.error.code, 'GIVING_SETTLEMENT_NOT_ALLOWED');
+    } else {
+      assert.equal(read.status, 200, role);
+      // The same view the owner has: the bank, last four, check and hold; never a name or number.
+      assert.deepEqual(read.body.data, {
+        bankName: 'Pretend Guaranty Bank',
+        last4: '6789',
+        nameCheck: 'matched',
+        heldUntil: null,
+      });
+      assert.doesNotMatch(JSON.stringify(read.body), /0123456789|GRACE/);
+    }
+    for (const [method, path, body] of [
+      [
+        'POST',
+        '/bank/resolve',
+        { bankCode: '058', accountNumber: '0123456789' },
+      ],
+      ['POST', '/bank/code', undefined],
+      [
+        'PUT',
+        '/bank',
+        {
+          bankCode: '058',
+          accountNumber: '0123456789',
+          accountName: 'X',
+          emailCode: '123456',
+        },
+      ],
+    ]) {
+      const refused = await call(pretend, method, `${base(org)}${path}`, {
+        cookie: hqPretend.cookie,
+        body: body ?? {},
+      });
+      assert.equal(refused.status, 403, `${role} ${method} ${path}`);
+      assert.equal(refused.body.error.code, 'GIVING_SETTLEMENT_NOT_ALLOWED');
+    }
+  }
   const owner = await call(pretend, 'GET', `${base(org)}/bank`, {
     cookie: adaPretend.cookie,
   });
   assert.equal(owner.status, 200);
-  assert.equal(owner.body.data, null);
+  assert.equal(owner.body.data.last4, '6789');
 });
 
 test('an unverified organisation can’t add a bank', async () => {

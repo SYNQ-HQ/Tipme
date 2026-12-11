@@ -10,6 +10,7 @@ import { BusinessLogoTile } from '@/components/business/business-logo-tile';
 import { clearJoinLink, takeJoinCode } from '@/lib/business/join-link';
 import { usePrivateLogo } from '@/lib/business/logo';
 import { hashTarget } from '@/lib/giving/get-ready';
+import { mayReadBank } from '@/lib/giving/settlement-bank';
 import { chooseOrganisation } from '@/lib/giving/dashboard-period';
 import {
   useOrganisationBank,
@@ -71,8 +72,9 @@ const SECTIONS: readonly {
   {
     id: 'bank',
     Card: SettlementBankSection,
-    // The owner's: it is checked against the registered name TipMe verified, so only once verified.
-    shows: (o) => o.role === 'owner' && o.status === 'verified',
+    // Checked against the registered name TipMe verified, so only once verified. The owner changes
+    // it; HQ admins, Finance and Viewers see it.
+    shows: (o) => mayReadBank(o.role) && o.status === 'verified',
   },
   {
     id: 'profile',
@@ -244,10 +246,10 @@ export function GivingShell() {
     if (target)
       document.getElementById(target)?.scrollIntoView({ block: 'start' });
   }, [detailId]);
-  // Only a verified organisation's owner reads a bank (anyone else's read is refused).
+  // Only the seats that may see a verified organisation's bank read it (the rest are refused).
   const bank = useOrganisationBank(
     detail?.id ?? '',
-    detail?.role === 'owner' && detail.status === 'verified',
+    detail !== null && mayReadBank(detail.role) && detail.status === 'verified',
   );
   const logo = usePrivateLogo(
     detail ? givingImagePreviewPath(detail.id, 'logo') : '',

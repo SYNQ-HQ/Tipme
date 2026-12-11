@@ -74,6 +74,21 @@ export async function givingSettlementOwner(
 }
 
 /**
+ * The seats that may see the organisation's bank (spec §8): owner, HQ admin, Finance and Viewer.
+ * No seat reads as an unknown organisation (NOT_A_GIVING_ADMIN); a branch admin is
+ * GIVING_SETTLEMENT_NOT_ALLOWED.
+ */
+export async function givingSettlementSight(
+  db: Database | Tx,
+  userId: string,
+  organisationId: string,
+): Promise<void> {
+  const seat = await givingSeatOf(db, userId, organisationId);
+  if (seat.role === 'branch_admin')
+    throw new OperationError('GIVING_SETTLEMENT_NOT_ALLOWED');
+}
+
+/**
  * What a bank is checked against, read before the owner's code is spent: the approved registered
  * name. GIVING_REGISTERED_NAME_MISSING when none is on file (an organisation not yet verified has
  * none), GIVING_NOT_VERIFIED when it is not verified now (suspended).

@@ -48,3 +48,13 @@ export const isNameRefusal = (code: string): boolean =>
  */
 export const spentCode = (code: string): boolean =>
   code !== 'CODE_INVALID' && code !== 'SIGN_IN_LOCKED';
+
+/** Spec §8: the owner, HQ admins, Finance and Viewers see the bank; branch admins do not. */
+export const mayReadBank = (role: string): boolean =>
+  role === 'owner' ||
+  role === 'hq_admin' ||
+  role === 'finance' ||
+  role === 'viewer';
+
+/** Only the owner adds or changes it. */
+export const mayChangeBank = (role: string): boolean => role === 'owner';

@@ -108,7 +108,7 @@ export const GIVING_SETTLEMENT_COPY = {
     // The five states.
     none: {
       title: 'No bank account yet',
-      body: 'Add an account in your registered name. Until you do, your giving page can’t take gifts.',
+      body: 'Add an account in your registered name. Gifts are paid out to it.',
     },
     checking: {
       title: 'We’re checking this bank’s name',
@@ -126,6 +126,11 @@ export const GIVING_SETTLEMENT_COPY = {
     refused: {
       title: 'That bank account wasn’t added',
       body: 'The name on that account didn’t match your registered name. Try another account in your registered name.',
+    },
+    // The roles that may look but not change (HQ admin, Finance, Viewer).
+    readOnly: {
+      none: 'No bank account has been added yet.',
+      ownerOnly: 'Only the owner can add or change the bank account.',
     },
     account: (bankName: string, last4: string) => `${bankName} ••${last4}`,
     // The form.

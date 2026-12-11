@@ -4,6 +4,8 @@ import {
   bankCardState,
   bankRefusal,
   isNameRefusal,
+  mayChangeBank,
+  mayReadBank,
   spentCode,
 } from '../src/lib/giving/settlement-bank.ts';
 
@@ -67,4 +69,13 @@ test('a wrong code or a lock-out leaves the code unspent; any other refusal spen
   assert.equal(spentCode('SIGN_IN_LOCKED'), false);
   assert.equal(spentCode('GIVING_BANK_NAME_MISMATCH'), true);
   assert.equal(spentCode('PAYOUT_DESTINATION_REFUSED'), true);
+});
+
+test('the owner, HQ admins, Finance and Viewers read the bank; only the owner changes it', () => {
+  for (const role of ['owner', 'hq_admin', 'finance', 'viewer'])
+    assert.equal(mayReadBank(role), true, role);
+  assert.equal(mayReadBank('branch_admin'), false);
+  for (const role of ['hq_admin', 'finance', 'viewer', 'branch_admin'])
+    assert.equal(mayChangeBank(role), false, role);
+  assert.equal(mayChangeBank('owner'), true);
 });

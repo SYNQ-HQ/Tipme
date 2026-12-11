@@ -17,6 +17,7 @@ import {
   bankCardState,
   bankRefusal,
   isNameRefusal,
+  mayChangeBank,
   spentCode,
 } from '@/lib/giving/settlement-bank';
 import { NameChecks, nameCheckKey } from '@/lib/name-check';
@@ -83,7 +84,9 @@ export function SettlementBankSection({ organisation, bank }: SectionHandles) {
     read.kind === 'ready'
       ? bankCardState(read.bank)
       : { kind: 'none' as const };
-  const formOpen = read.kind === 'ready' && (state.kind === 'none' || changing);
+  const mayChange = mayChangeBank(organisation.role);
+  const formOpen =
+    mayChange && read.kind === 'ready' && (state.kind === 'none' || changing);
   // The list of banks loads when the form first opens.
   useEffect(() => {
     if (!formOpen || banks) return;
@@ -185,7 +188,7 @@ export function SettlementBankSection({ organisation, bank }: SectionHandles) {
       <p className="tm-hint">{WORDS.lead}</p>
       {state.kind === 'none' && !refused && (
         <Slip tone="neutral" title={WORDS.none.title}>
-          {WORDS.none.body}
+          {mayChange ? WORDS.none.body : WORDS.readOnly.none}
         </Slip>
       )}
       {refused && (
@@ -211,7 +214,7 @@ export function SettlementBankSection({ organisation, bank }: SectionHandles) {
           {WORDS.held.body(dateTimeOf(state.until))}
         </Slip>
       )}
-      {state.kind !== 'none' && !changing && (
+      {mayChange && state.kind !== 'none' && !changing && (
         <Button
           variant="secondary"
           onClick={() => {
@@ -222,6 +225,7 @@ export function SettlementBankSection({ organisation, bank }: SectionHandles) {
           {WORDS.change}
         </Button>
       )}
+      {!mayChange && <p className="tm-hint">{WORDS.readOnly.ownerOnly}</p>}
       {formOpen && (
         <form onSubmit={save} className="settings-form" noValidate>
           {step === 'details' && (

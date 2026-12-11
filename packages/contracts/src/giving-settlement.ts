@@ -173,7 +173,7 @@ export type OrganisationBankUpdateRequest = z.infer<
 >;
 
 /**
- * All the owner sees of the organisation's bank: never the number or a partner reference.
+ * All anyone sees of the organisation's bank (the owner, HQ admins, Finance and Viewers): never the number or a partner reference.
  * `nameCheck` is TipMe's own check of the account's name against the registered name: `review`
  * means TipMe is looking at it and withdrawals wait. `heldUntil` is when withdrawals to a bank
  * that replaced another begin (24 hours after it was saved); null for a first bank or once past.
