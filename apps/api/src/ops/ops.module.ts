@@ -21,6 +21,7 @@ import { OpsUsernamesController } from './usernames.controller.js';
 import { OpsBusinessesController } from './businesses.controller.js';
 import { OpsBusinessNotesController } from './business-notes.controller.js';
 import { BusinessEnabledGuard } from '../business/business-enabled.guard.js';
+import { giftCollectionProvider } from '../giving/gift-collection.provider.js';
 import { GivingEnabledGuard } from '../giving/giving-enabled.guard.js';
 import { OpsGivingController } from './giving.controller.js';
 import { OpsChangelogController } from './changelog.controller.js';
@@ -100,6 +101,8 @@ import { seriousServicesProvider } from './serious-services.js';
     seriousServicesProvider,
     BusinessEnabledGuard,
     GivingEnabledGuard,
+    // Stateless: staff read what this copy can take gifts on (Giving's module has another).
+    giftCollectionProvider,
   ],
 })
 export class OpsModule {}

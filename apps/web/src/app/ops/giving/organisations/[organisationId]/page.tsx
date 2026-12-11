@@ -60,6 +60,13 @@ function Facts({ rows }: { rows: FactRow[] }) {
   );
 }
 
+/** Why this copy isn't taking an organisation's gifts, in staff words. */
+const NOT_TAKING_WORDS = {
+  not_verified: 'Not verified',
+  collect_off: 'The giving_collect switch is off',
+  route_unavailable: 'This copy can’t collect gifts on this route yet',
+} as const;
+
 /**
  * One Giving organisation for staff (Task 16, spec §6.7): masked facts, a reveal with a reason,
  * where its verification stands, its branches and admins, and Task 5's changes (verify, pause,
@@ -167,6 +174,16 @@ export default function OpsGivingOrganisationPage() {
           rows={[
             ['Type', GIVING_COPY.setup.types[org.type]],
             ['Plan', org.plan === 'pro' ? 'Giving Pro' : 'Free'],
+            [
+              'Gift route',
+              org.route === 'collect' ? 'You collect' : 'Account collects',
+            ],
+            [
+              'Taking gifts',
+              org.takingGifts
+                ? 'Yes'
+                : `No: ${NOT_TAKING_WORDS[org.notTakingReason ?? 'route_unavailable']}`,
+            ],
             ['Registered', when(org.createdAt)],
             ['Verified', org.verifiedAt ? when(org.verifiedAt) : 'Not yet'],
             ...(org.suspendedReason

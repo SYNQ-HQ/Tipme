@@ -54,6 +54,7 @@ import {
   revealGivingContact,
   setGivingSettings,
   suspendGivingOrganisation,
+  type GiftCollections,
   type PhotoStore,
   type SeriousActionServices,
 } from '@tipme/database';
@@ -63,6 +64,8 @@ import { GivingEnabledGuard } from '../giving/giving-enabled.guard.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
+import { GIFT_COLLECTIONS } from '../giving/gift-collection.provider.js';
+import { givingReadinessNow } from '../giving/giving-readiness.js';
 import { PHOTO_STORE } from '../profiles/photo-store.provider.js';
 import { ProfileRevalidator } from '../profiles/revalidate.js';
 import { FreshCode } from './fresh-code.guard.js';
@@ -98,6 +101,7 @@ export class OpsGivingController {
     @Inject(SERIOUS_SERVICES) private readonly services: SeriousActionServices,
     @Inject(ProfileRevalidator)
     private readonly revalidator: ProfileRevalidator,
+    @Inject(GIFT_COLLECTIONS) private readonly collections: GiftCollections,
     @Optional()
     @Inject(PHOTO_STORE)
     private readonly store: PhotoStore | null = null,
@@ -191,7 +195,7 @@ export class OpsGivingController {
   @Header('Cache-Control', 'private, no-store')
   async detail(@Param('id') id: string): Promise<Detail> {
     return {
-      data: await opsGivingOrganisation(this.database.db, organisationIdOf(id)),
+      data: await this.organisation(organisationIdOf(id)),
     };
   }
 
@@ -252,7 +256,7 @@ export class OpsGivingController {
     this.revalidator.revalidateGiving(answer.result.revalidateGiving);
     return {
       data: {
-        ...(await opsGivingOrganisation(this.database.db, organisationId)),
+        ...(await this.organisation(organisationId)),
         ...(answer.result.actedAlone ? { actedAlone: true as const } : {}),
       },
     };
@@ -277,9 +281,7 @@ export class OpsGivingController {
       reason: body.reason,
       sealing: this.services.sealing,
     });
-    return {
-      data: await opsGivingOrganisation(this.database.db, organisationId),
-    };
+    return { data: await this.organisation(organisationId) };
   }
 
   @Post('organisations/:id/suspend')
@@ -355,6 +357,17 @@ export class OpsGivingController {
       .end(document.bytes);
   }
 
+  /** The organisation as staff see it, with what this copy can take gifts on right now. */
+  private async organisation(
+    organisationId: string,
+  ): Promise<OpsGivingOrganisationDetail> {
+    return opsGivingOrganisation(
+      this.database.db,
+      organisationId,
+      await givingReadinessNow(this.database.db, this.collections),
+    );
+  }
+
   private async readSettings(): Promise<OpsGivingSettings> {
     const db = this.database.db;
     const [current, history] = await Promise.all([
@@ -385,10 +398,7 @@ export class OpsGivingController {
 
   /** The organisation as staff see it, after its public page was refreshed (suspend, restore). */
   private async refreshed(organisationId: string): Promise<Detail> {
-    const detail = await opsGivingOrganisation(
-      this.database.db,
-      organisationId,
-    );
+    const detail = await this.organisation(organisationId);
     this.revalidator.revalidateGiving(detail.slug);
     return { data: detail };
   }

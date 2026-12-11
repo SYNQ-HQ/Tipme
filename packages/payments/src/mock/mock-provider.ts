@@ -377,7 +377,14 @@ export function createMockProvider(options: {
      * You collect: a pretend tip checkout on TipMe's own account, `platform:mock_collect_<uuid>`,
      * one per attempt (found by the attempt id, like a tip's). TipMe bears the fee; card unless set.
      */
-    async initializeCollectCheckout({ attemptId, amountMinor, currency }) {
+    async initializeCollectCheckout({
+      attemptId,
+      amountMinor,
+      currency,
+      paymentMethods,
+    }) {
+      // A gift names the methods the server chose; a tip names none (and so stays card).
+      const methods = paymentMethods ? giftMethods(paymentMethods) : null;
       const reference = `platform:mock_collect_${randomUUID()}` as const;
       const claimed = await redis.set(
         attemptKey(prefix, attemptId),
@@ -398,7 +405,10 @@ export function createMockProvider(options: {
           feeMinor: mockProviderFee(amountMinor).toString(),
           scenario: 'succeed',
           status: 'pending',
-          method: 'NGN_CARD',
+          ...(methods ? { methods: methods.join(',') } : {}),
+          // The payer picks on a gift's checkout page; until then the first offered.
+          method:
+            methods?.[0] === 'bank_transfer' ? 'NGN_BANK_TRANSFER' : 'NGN_CARD',
         });
       return {
         providerReference,

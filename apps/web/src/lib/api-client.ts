@@ -34,8 +34,6 @@ export type ApiFailure = {
   ok: false;
   status: number;
   code: string;
-  /** GIVING_TOTAL_CHANGED only: what the gift costs the giver now (minor units, digits). */
-  giverTotalMinor?: string;
 };
 export type ApiResult<T> = { ok: true; data: T } | ApiFailure;
 
@@ -54,7 +52,7 @@ async function call<T>(path: string, init: RequestInit): Promise<ApiResult<T>> {
   }
   const body = (await response.json().catch(() => null)) as {
     data?: T;
-    error?: { code?: string; giverTotalMinor?: unknown };
+    error?: { code?: string };
   } | null;
   // Staging: the preview ticket ran out; the page is going to the password page, and the caller
   // hears "couldn't reach TipMe" (status 0), as preview-expired.ts says.
@@ -62,14 +60,10 @@ async function call<T>(path: string, init: RequestInit): Promise<ApiResult<T>> {
     return { ok: false, status: 0, code: PREVIEW_REQUIRED };
   if (response.ok && body && 'data' in body)
     return { ok: true, data: body.data as T };
-  const total = body?.error?.giverTotalMinor;
   return {
     ok: false,
     status: response.status,
     code: body?.error?.code ?? 'INTERNAL_ERROR',
-    ...(typeof total === 'string' && /^\d{1,15}$/.test(total)
-      ? { giverTotalMinor: total }
-      : {}),
   };
 }
 

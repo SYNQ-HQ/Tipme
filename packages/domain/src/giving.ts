@@ -1,3 +1,4 @@
+import { basisPointsOf } from './fees.js';
 import { isReservedHandle } from './handles.js';
 import {
   businessSlugProblem,
@@ -60,6 +61,37 @@ export const GIVING_DEFAULT_QUICK_PICKS_MINOR = [
   500_000n,
   1_000_000n,
 ] as const;
+/** How a gift's money reaches the organisation: straight to it, or through TipMe's own account (§5.2). */
+export const GIVING_ROUTES = ['direct', 'collect'] as const;
+export type GivingRoute = (typeof GIVING_ROUTES)[number];
+export const GIVING_DEFAULT_ROUTE: GivingRoute = 'collect';
+
+export type GivingNotTakingReason =
+  'not_verified' | 'collect_off' | 'route_unavailable';
+
+/** What a copy of the API can do: which routes have a chosen collection, and the collect switch. */
+export interface GivingReadiness {
+  wired: Readonly<Record<GivingRoute, boolean>>;
+  collectOn: boolean;
+}
+
+/**
+ * Whether an organisation takes gifts now, and if not, why. The order is the refusal order: an
+ * unverified organisation first, then a You collect organisation while `giving_collect` is off, then
+ * a route this copy has no collection for.
+ */
+export function givingReadiness(
+  input: { verified: boolean; route: GivingRoute } & GivingReadiness,
+): { takingGifts: boolean; reason: GivingNotTakingReason | null } {
+  const reason: GivingNotTakingReason | null = !input.verified
+    ? 'not_verified'
+    : input.route === 'collect' && !input.collectOn
+      ? 'collect_off'
+      : !input.wired[input.route]
+        ? 'route_unavailable'
+        : null;
+  return { takingGifts: reason === null, reason };
+}
 export const GIVING_DEFAULT_GRACE_DAYS = 14;
 /** A receipt email not shared with the organisation is deleted after this many days (§8). */
 export const GIVING_RECEIPT_EMAIL_DAYS = 180;
@@ -235,53 +267,60 @@ export function newGiftReference(random?: Uint8Array): string {
 }
 
 /**
- * What a gift costs the giver and what TipMe keeps (Task 18). Both are open: who pays the fee (O2)
- * and TipMe's share (O5), so this is a seam, never a guess. Until they are decided the giver pays the
- * amount and nothing more, and TipMe's share is unknown (`null`). A caller that needs a share (the
- * checkout methods, G12) treats unknown as none, which offers bank transfer only.
+ * The organisation's all-in fee on a gift, by plan (P2-6): Free 3%, Pro 2.5%, in basis points. The
+ * fee covers everything, card cost included; the giver pays exactly the amount they chose (P2-5).
+ */
+export const GIVING_FEE_DEFAULTS: { freeBps: bigint; proBps: bigint } = {
+  freeBps: 300n,
+  proBps: 250n,
+};
+
+/**
+ * What a gift costs and who gets what (P2-5): the giver pays the amount, the organisation pays the
+ * fee out of it, so `feeMinor + organisationMinor` is the amount. `feeMinor` is also TipMe's share,
+ * which the checkout methods read (card only where it covers the card cost).
  *
- * Under a Giving fee waiver (Task 19, fee waivers W1) TipMe pays the fee: the giver still pays the
- * amount, TipMe keeps nothing on the gift (`0n`, so bank transfer only, profit guards 27 Nov 2026),
- * and `feeWaiverId` names the rule, which the gift records.
+ * Under a Giving fee waiver (Task 19, fee waivers W1) TipMe pays the fee: it is `0n` at `0n` bps (so
+ * bank transfer only, profit guards 27 Nov 2026), and `feeWaiverId` names the rule, which the gift
+ * records.
  */
 export interface GiftPrice {
-  giverFeeMinor: bigint;
   giverTotalMinor: bigint;
-  tipmeShareMinor: bigint | null;
+  feeBps: bigint;
+  feeMinor: bigint;
+  organisationMinor: bigint;
   /** The fee waiver rule TipMe pays the fee under, or null. */
   feeWaiverId: string | null;
-  decided: false;
-  openDecision: 'O2';
 }
 
-// TODO(O2): who pays the fee (the giver, the organisation, or TipMe) and the giver's fee line; also
-// what a waived gift costs TipMe. TODO(O1): how that cost is booked.
-// TODO(O5): TipMe's share of a gift, by plan.
 export function priceGift(input: {
   amountMinor: bigint;
   plan: 'free' | 'pro';
   /** Who pays the gift fee now (`givingFeeWaiver`): `tipme` under a rule, else `default`. */
   waiver: { payer: 'tipme' | 'default'; ruleId: string | null };
+  /** The rates in force; the defaults when absent. */
+  rates?: { freeBps: bigint; proBps: bigint };
 }): GiftPrice {
-  const { waiver } = input;
+  const { waiver, amountMinor } = input;
   if (waiver.payer === 'tipme') {
     if (waiver.ruleId === null)
       throw new RangeError('a TipMe-pays waiver names its rule');
     return {
-      giverFeeMinor: 0n,
-      giverTotalMinor: input.amountMinor,
-      tipmeShareMinor: 0n,
+      giverTotalMinor: amountMinor,
+      feeBps: 0n,
+      feeMinor: 0n,
+      organisationMinor: amountMinor,
       feeWaiverId: waiver.ruleId,
-      decided: false,
-      openDecision: 'O2',
     };
   }
+  const rates = input.rates ?? GIVING_FEE_DEFAULTS;
+  const feeBps = input.plan === 'pro' ? rates.proBps : rates.freeBps;
+  const feeMinor = basisPointsOf(amountMinor, feeBps);
   return {
-    giverFeeMinor: 0n,
-    giverTotalMinor: input.amountMinor,
-    tipmeShareMinor: null,
+    giverTotalMinor: amountMinor,
+    feeBps,
+    feeMinor,
+    organisationMinor: amountMinor - feeMinor,
     feeWaiverId: null,
-    decided: false,
-    openDecision: 'O2',
   };
 }

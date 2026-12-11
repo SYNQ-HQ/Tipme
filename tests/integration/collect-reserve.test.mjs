@@ -7,6 +7,7 @@ import {
   PlatformRefusalError,
   UnlistedNegativeBalanceError,
 } from '../../packages/payments/dist/index.js';
+import { seedOrganisation } from '../../packages/database/test/integration/giving-fixtures.mjs';
 import { setSwitch } from './helpers.mjs';
 import { casesOf } from './collect-direct-cases.mjs';
 
@@ -45,12 +46,14 @@ before(async () => {
 });
 after(async () => {
   await setSwitch(database.pool, 'you_collect', false);
+  await setSwitch(database.pool, 'giving_collect', false);
   await database.close();
 });
 beforeEach(async () => {
   await database.reset();
   await ops.seedDemoProfiles(database.db);
   await setSwitch(database.pool, 'you_collect', true);
+  await setSwitch(database.pool, 'giving_collect', false);
   await q(`UPDATE profiles SET created_at = $1`, [at(-30 * DAY)]);
 });
 
@@ -889,6 +892,70 @@ test('m7: a reading dated in the future is not trusted', async () => {
     }),
     false,
   );
+});
+
+/** A You collect gift of ₦6,000 booked for an organisation: ₦5,820 held for it (Task 5). */
+async function bookedGift() {
+  const org = await seedOrganisation(database.pool, { route: 'collect' });
+  const giftId = randomUUID();
+  await q(
+    `INSERT INTO giving_gifts (id, organisation_id, category_id, reference, amount_minor, currency, status,
+       source, provider, idempotency_key, route, fee_bps, fee_minor, organisation_minor, verified_at)
+     VALUES ($1, $2, $3, 'TMG-RSRV-EDAB', 600000, 'NGN', 'successful', 'link', 'bachs',
+       gen_random_uuid()::text, 'collect', 300, 18000, 582000, now())`,
+    [giftId, org.organisationId, org.categories.offering],
+  );
+  await database.db.transaction((tx) =>
+    ops.bookGiftPayment(
+      tx,
+      {
+        id: giftId,
+        organisationId: org.organisationId,
+        route: 'collect',
+        amountMinor: 600_000n,
+        currency: 'NGN',
+        feeMinor: 18_000n,
+        organisationMinor: 582_000n,
+      },
+      9_000n,
+    ),
+  );
+}
+
+test('money held for an organisation counts in the reserve check', async () => {
+  await setSwitch(database.pool, 'you_collect', false);
+  await bookedGift();
+  // The balance is below what is held for the organisation: the rule is broken.
+  const result = await check(platform([['NGN', 500_000n]]).provider, told());
+  assert.equal(ngn(result).heldMinor, 582_000n);
+  assert.equal(ngn(result).level, 'broken');
+});
+
+test('money held for an organisation alone puts You collect in use: the own-money levels apply', async () => {
+  await setSwitch(database.pool, 'you_collect', false);
+  await bookedGift();
+  // ₦100,000 available, ₦5,820 held: own money is below the critical line (₦250,000).
+  const result = await check(platform([['NGN', 10_000_000n]]).provider, told());
+  assert.equal(ngn(result).level, 'critical');
+});
+
+test('giving_collect on with nothing held puts You collect in use', async () => {
+  const levelWith = async (switchKey) => {
+    await setSwitch(database.pool, 'you_collect', false);
+    await setSwitch(database.pool, 'giving_collect', false);
+    await setSwitch(database.pool, switchKey, true);
+    const { provider, state } = platform([['NGN', 10_000_000n]]);
+    const result = await check(provider, told());
+    return { level: ngn(result).level, scheduleReads: state.scheduleReads };
+  };
+  const viaTips = await levelWith('you_collect');
+  const viaGifts = await levelWith('giving_collect');
+  assert.equal(viaGifts.level, viaTips.level);
+  assert.equal(viaGifts.level, 'critical');
+  assert.equal(viaGifts.scheduleReads, 1);
+  assert.equal(viaTips.scheduleReads, 1);
+  await setSwitch(database.pool, 'giving_collect', false);
+  await setSwitch(database.pool, 'you_collect', true);
 });
 
 test('m9: with You collect not in use, the payout schedule is not asked for', async () => {

@@ -35,6 +35,7 @@ import {
   approvalRequests,
   businesses,
   feeWaivers,
+  givingGifts,
   paymentIntents,
   payouts,
   profiles,
@@ -501,8 +502,11 @@ const DAY_MS = 86_400_000;
  * figure is still the live one when the code is entered. For the tip fee, the fees (platform +
  * provider) of SUCCEEDED tips completed then; for the withdrawal fee, the user fees of that kind's
  * non-FAILED withdrawals asked for then (for individuals, each request once, and one TipMe paid
- * without a waiver at today's partner fee: spec addendum 27–28 Nov 2026). Giving is 0 until O2
- * gives a gift a fee. Team tips count too: their fee is charged like a person's tip. A withdrawal TipMe already
+ * without a waiver at today's partner fee: spec addendum 27–28 Nov 2026). For Giving's gift fee,
+ * the fee of each successful gift confirmed then (all-in: the partner's fee comes out of it, so it
+ * is what a waiver gives up), and for a gift TipMe already covered (no fee stored, and what it
+ * would have charged isn't kept), the partner's fee TipMe paid, from the gift's `gift_payment`
+ * posting; Giving has no withdrawal fee yet, so 0. Team tips count too: their fee is charged like a person's tip. A withdrawal TipMe already
  * covered counts the fee it would have charged (`waived_fee_minor`) instead of its user fee, which
  * is then 0 (W8), and a tip it covered counts `waived_platform_fee_minor` (R23), so each counts
  * once and renewing a waiver doesn't read as free.
@@ -514,8 +518,31 @@ export async function estimateFeeWaiverMonthlyCost(
   const { kind, fee, now } = input;
   const until = lagosDayStart(now);
   const since = new Date(until.getTime() - ESTIMATE_DAYS * DAY_MS);
-  // TODO(O2): what a waived gift costs TipMe is open (no gift has a fee yet), so Giving is 0.
-  if (kind === 'giving') return 0n;
+  if (kind === 'giving') {
+    if (fee !== 'tip') return 0n;
+    // The partner's fee a gift's posting records (`buildGiftCollectPosting`): read only for a
+    // waived gift, whose own fee is 0. A gift not booked (the direct route) has none to count.
+    const partnerFee = sql`(SELECT coalesce(sum(e.amount_minor), 0)
+        FROM ledger_transactions t
+        JOIN ledger_entries e ON e.transaction_id = t.id
+        JOIN ledger_accounts a ON a.id = e.account_id
+       WHERE t.gift_id = ${givingGifts.id} AND t.operation_type = 'gift_payment'
+         AND a.code = 'provider_fee_expense' AND e.side = 'debit')`;
+    const [row] = await db
+      .select({
+        total: sql<string>`coalesce(sum(CASE WHEN ${givingGifts.feeWaiverId} IS NOT NULL
+          THEN ${partnerFee} ELSE coalesce(${givingGifts.feeMinor}, 0) END), 0)::text`,
+      })
+      .from(givingGifts)
+      .where(
+        and(
+          eq(givingGifts.status, 'successful'),
+          gte(givingGifts.verifiedAt, since),
+          lt(givingGifts.verifiedAt, until),
+        ),
+      );
+    return BigInt(row?.total ?? '0');
+  }
   if (fee === 'tip') {
     if (kind !== 'individual') return 0n;
     const [row] = await db

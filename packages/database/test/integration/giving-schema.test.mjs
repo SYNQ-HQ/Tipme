@@ -314,6 +314,76 @@ test('giving schema', async (t) => {
     );
   });
 
+  await t.test(
+    'gift route and money snapshot: priced together, collect gifts priced, one charge reference',
+    async () => {
+      await database.fresh();
+      const organisationId = await organisation();
+      const categoryId = randomUUID();
+      await q(
+        `INSERT INTO giving_categories (id, organisation_id, slug, name, icon, position) VALUES ($1, $2, 'tithe', 'Tithe', 'coins', 0)`,
+        [categoryId, organisationId],
+      );
+      const gift = (values = {}) =>
+        q(
+          `INSERT INTO giving_gifts (id, organisation_id, category_id, reference, amount_minor, currency, source, provider, idempotency_key, route, fee_bps, fee_minor, organisation_minor, charge_reference)
+           VALUES ($1, $2, $3, $4, $5, 'NGN', 'qr', 'mock', $6, $7, $8, $9, $10, $11)`,
+          [
+            randomUUID(),
+            organisationId,
+            categoryId,
+            randomUUID(),
+            values.amount ?? 100000,
+            randomUUID(),
+            values.route ?? 'direct',
+            values.feeBps ?? null,
+            values.fee ?? null,
+            values.organisation ?? null,
+            values.chargeReference ?? null,
+          ],
+        );
+      // A phase 1 row: direct, no snapshot.
+      await gift();
+      await gift({
+        route: 'collect',
+        feeBps: 300,
+        fee: 3000,
+        organisation: 97000,
+      });
+      await refused(gift({ route: 'collect' }), /giving_gifts_collect_priced/);
+      await refused(
+        gift({ feeBps: 300, fee: 3000, organisation: 96000 }),
+        /giving_gifts_price/,
+      );
+      await refused(gift({ fee: 3000 }), /giving_gifts_price/);
+      await refused(gift({ route: 'other' }), /giving_gifts_route/);
+      await gift({ chargeReference: 'charge-1' });
+      await refused(
+        gift({ chargeReference: 'charge-1' }),
+        /giving_gifts_charge_reference/,
+      );
+      await gift();
+    },
+  );
+
+  await t.test('an organisation route is direct or collect', async () => {
+    await database.fresh();
+    const organisationId = await organisation();
+    const [{ giving_route: route }] = (
+      await q(`SELECT giving_route FROM giving_organisations WHERE id = $1`, [
+        organisationId,
+      ])
+    ).rows;
+    assert.equal(route, 'direct');
+    await refused(
+      q(
+        `UPDATE giving_organisations SET giving_route = 'other' WHERE id = $1`,
+        [organisationId],
+      ),
+      /giving_organisations_route/,
+    );
+  });
+
   await t.test('audit events accept only the listed actions', async () => {
     await database.fresh();
     const organisationId = await organisation();

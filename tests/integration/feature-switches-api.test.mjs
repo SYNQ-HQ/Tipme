@@ -60,7 +60,7 @@ test('the first start wrote every switch, the old variable included, and logged 
   const rows = await q(
     `SELECT key, enabled, source FROM feature_switches ORDER BY key`,
   );
-  assert.equal(rows.length, 22);
+  assert.equal(rows.length, 23);
   assert.deepEqual(
     rows.find((r) => r.key === 'business'),
     {
@@ -103,8 +103,8 @@ test('an owner reads every switch with its state, default and history', async ()
   const response = await opsCall(session, 'GET', '/v1/ops/switches');
   assert.equal(response.status, 200);
   const { switches } = (await response.json()).data;
-  // 12 from #216, business_pro, business_signup, business_owners, campaign_pages (train 2), tip_refunds (#221), you_collect (19 Nov 2026; built 22 Nov 2026, off), and giving (26 Nov 2026; built in plan Task 20, off). business_payout_fee_absorbed (18 Nov 2026) was retired for fee waivers (spec 2026-11-23 §5). referrals and referral_device_match (spec 2026-12-08) make 21, and the bank-name check's `bank_name_backfill` (spec 2026-12-09) makes 22.
-  assert.equal(switches.length, 22);
+  // 12 from #216, business_pro, business_signup, business_owners, campaign_pages (train 2), tip_refunds (#221), you_collect (19 Nov 2026; built 22 Nov 2026, off), and giving (26 Nov 2026; built in plan Task 20, off). business_payout_fee_absorbed (18 Nov 2026) was retired for fee waivers (spec 2026-11-23 §5). referrals and referral_device_match (spec 2026-12-08) make 21, and the bank-name check's `bank_name_backfill` (spec 2026-12-09) makes 22, and `giving_collect` (phase 2 slice 1; built in plan Task 7, off) makes 23.
+  assert.equal(switches.length, 23);
   for (const key of ['referrals', 'referral_device_match']) {
     const entry = switches.find((s) => s.key === key);
     assert.equal(entry.on, false, key);
@@ -208,7 +208,8 @@ test('a non-money switch changes at once with a reason, is audited, and gates it
 
 // 16 Nov 2026: team_tips (no routes) and business_owners (read by no screen) have nothing built
 // behind them. They stay registered, marked, and can't be turned on; off always works. You collect
-// was marked too until its last task (plan Task 16) built it, and giving until plan Task 20.
+// was marked too until its last task (plan Task 16) built it, giving until plan Task 20, and
+// giving_collect until Giving phase 2 plan Task 7.
 test('a switch with nothing built behind it is marked, and turning it on is refused before any approval', async () => {
   const session = await opsSignIn(stack.api, database.db, phone());
   const listed = (

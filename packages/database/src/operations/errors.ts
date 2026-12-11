@@ -179,9 +179,6 @@ export type OperationErrorCode =
   | 'GIVING_COLLECTION_NOT_CHOSEN'
   // Task 19: the summary's total is not the gift's price now (409, as WITHDRAWAL_FEE_CHANGED).
   | 'GIVING_TOTAL_CHANGED'
-  // Review I1: a price whose giver total isn't the gift's amount (a giver fee) can't be charged until
-  // O2 stores and charges the giver total. Ours, not the giver's: unmapped, so 500 INTERNAL_ERROR.
-  | 'GIVING_GIVER_TOTAL_NOT_CHARGED'
   | 'GIFT_NOT_FOUND'
   | 'OWNER_REQUIRED'
   | 'INVITATION_INVALID'

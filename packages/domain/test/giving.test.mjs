@@ -5,6 +5,7 @@ import {
   GIVING_DEFAULT_CATEGORIES,
   GIVING_DEFAULT_GRACE_DAYS,
   GIVING_DEFAULT_QUICK_PICKS_MINOR,
+  GIVING_DEFAULT_ROUTE,
   GIVING_FREE_ADMIN_LIMIT,
   GIVING_FREE_CATEGORY_LIMIT,
   GIVING_FREE_RANGE_DAYS,
@@ -14,12 +15,15 @@ import {
   GIVING_PRO_ROLES,
   GIVING_RECEIPT_EMAIL_DAYS,
   GIVING_ROLES,
+  GIVING_ROUTES,
   DEFAULT_CARD_COST,
   branchesInForce,
   checkoutMethodsFor,
   defaultKeptAdmin,
   defaultKeptCategories,
   givingMay,
+  givingReadiness,
+  GIVING_FEE_DEFAULTS,
   priceGift,
   givingPathSlugProblem,
   isReservedHandle,
@@ -252,53 +256,85 @@ test('on a lapse the default kept admin is the longest-serving', () => {
   );
 });
 
-// Task 18: the pricing seam. Who pays the fee and TipMe's share are open (O2, O5), so the giver pays
-// the amount and nothing more, and the share is unknown (null), never a guess.
+// Giving phase 2 (P2-5): the organisation pays TipMe's fee all-in, out of the gift, so the giver pays
+// the amount and nothing more; a TipMe-pays Giving waiver makes the fee 0.
 const NO_WAIVER = { payer: 'default', ruleId: null };
 const RULE = '0b0b0b0b-0000-4000-8000-000000000019';
 
-test('priceGift: no giver fee, the total is the amount, the share is unknown until O2', () => {
+test('the Giving fee defaults are 3% on Free and 2.5% on Pro', () => {
+  assert.deepEqual(GIVING_FEE_DEFAULTS, { freeBps: 300n, proBps: 250n });
+});
+
+test('priceGift: the organisation pays the fee all-in, the giver pays the amount', () => {
   assert.deepEqual(
-    priceGift({ amountMinor: 1_000_000n, plan: 'free', waiver: NO_WAIVER }),
+    priceGift({ amountMinor: 600_000n, plan: 'free', waiver: NO_WAIVER }),
     {
-      giverFeeMinor: 0n,
-      giverTotalMinor: 1_000_000n,
-      tipmeShareMinor: null,
+      giverTotalMinor: 600_000n,
+      feeBps: 300n,
+      feeMinor: 18_000n,
+      organisationMinor: 582_000n,
       feeWaiverId: null,
-      decided: false,
-      openDecision: 'O2',
     },
   );
   assert.deepEqual(
-    priceGift({ amountMinor: 200_000n, plan: 'pro', waiver: NO_WAIVER }),
+    priceGift({ amountMinor: 600_000n, plan: 'pro', waiver: NO_WAIVER }),
     {
-      giverFeeMinor: 0n,
-      giverTotalMinor: 200_000n,
-      tipmeShareMinor: null,
+      giverTotalMinor: 600_000n,
+      feeBps: 250n,
+      feeMinor: 15_000n,
+      organisationMinor: 585_000n,
       feeWaiverId: null,
-      decided: false,
-      openDecision: 'O2',
     },
   );
 });
 
-// Task 19: a Giving fee waiver (fee waivers W1, kind rules only). TipMe pays the fee, so the giver's
-// total is the amount, TipMe keeps nothing on the gift, and the gift carries the rule's id.
-test('priceGift with a TipMe-pays waiver: no giver fee, total = amount, TipMe keeps 0, the rule is named', () => {
+test('priceGift rounds the fee half up, as every quote does', () => {
+  // 3% of 100_050 is 3001.5 kobo, so 3002.
+  const price = priceGift({
+    amountMinor: 100_050n,
+    plan: 'free',
+    waiver: NO_WAIVER,
+  });
+  assert.equal(price.feeMinor, 3_002n);
+  assert.equal(price.organisationMinor, 97_048n);
+});
+
+test('priceGift with rates uses them instead of the defaults', () => {
+  const price = priceGift({
+    amountMinor: 1_000_000n,
+    plan: 'free',
+    waiver: NO_WAIVER,
+    rates: { freeBps: 500n, proBps: 100n },
+  });
+  assert.equal(price.feeBps, 500n);
+  assert.equal(price.feeMinor, 50_000n);
+  assert.equal(
+    priceGift({
+      amountMinor: 1_000_000n,
+      plan: 'pro',
+      waiver: NO_WAIVER,
+      rates: { freeBps: 500n, proBps: 100n },
+    }).feeMinor,
+    10_000n,
+  );
+});
+
+// Task 19: a Giving fee waiver (fee waivers W1, kind rules only). TipMe pays the fee, so the fee is
+// 0 at 0 bps, the organisation gets the whole gift, and the gift carries the rule's id.
+test('priceGift with a TipMe-pays waiver: no fee, the organisation gets the whole gift, the rule is named', () => {
   for (const plan of ['free', 'pro']) {
     assert.deepEqual(
       priceGift({
-        amountMinor: 750_000n,
+        amountMinor: 600_000n,
         plan,
         waiver: { payer: 'tipme', ruleId: RULE },
       }),
       {
-        giverFeeMinor: 0n,
-        giverTotalMinor: 750_000n,
-        tipmeShareMinor: 0n,
+        giverTotalMinor: 600_000n,
+        feeBps: 0n,
+        feeMinor: 0n,
+        organisationMinor: 600_000n,
         feeWaiverId: RULE,
-        decided: false,
-        openDecision: 'O2',
       },
     );
   }
@@ -316,7 +352,7 @@ test('priceGift refuses a TipMe-pays waiver that names no rule: a waived gift al
   );
 });
 
-// Profit guards (owner, 27 Nov 2026): card only where TipMe's share covers it. A waived gift's share
+// Profit guards (owner, 27 Nov 2026): card only where TipMe's share covers it. A waived gift's fee
 // is 0, so even the largest gift offers bank transfer only.
 test('a waived gift offers bank transfer only, at any amount', () => {
   for (const amountMinor of [200_000n, 100_000_000n, 999_999_999_999n]) {
@@ -328,10 +364,75 @@ test('a waived gift offers bank transfer only, at any amount', () => {
     assert.deepEqual(
       checkoutMethodsFor({
         amountMinor: price.giverTotalMinor,
-        tipmeShareMinor: price.tipmeShareMinor,
+        tipmeShareMinor: price.feeMinor,
         card: DEFAULT_CARD_COST,
       }),
       ['bank_transfer'],
     );
   }
+});
+
+test('a gift is taken by one of two routes, and new organisations start on You collect', () => {
+  assert.deepEqual([...GIVING_ROUTES], ['direct', 'collect']);
+  assert.equal(GIVING_DEFAULT_ROUTE, 'collect');
+});
+
+test('givingReadiness: verified first, then the collect switch, then a wired route', () => {
+  const both = { direct: true, collect: true };
+  for (const verified of [true, false])
+    for (const route of GIVING_ROUTES)
+      for (const collectOn of [true, false]) {
+        const got = givingReadiness({
+          verified,
+          route,
+          wired: both,
+          collectOn,
+        });
+        const reason = !verified
+          ? 'not_verified'
+          : route === 'collect' && !collectOn
+            ? 'collect_off'
+            : null;
+        assert.deepEqual(got, { takingGifts: reason === null, reason });
+      }
+  // A route nobody wired is unavailable, even with the switch on.
+  assert.deepEqual(
+    givingReadiness({
+      verified: true,
+      route: 'collect',
+      wired: { direct: true, collect: false },
+      collectOn: true,
+    }),
+    { takingGifts: false, reason: 'route_unavailable' },
+  );
+  // The switch is judged before the wiring.
+  assert.equal(
+    givingReadiness({
+      verified: true,
+      route: 'collect',
+      wired: { direct: true, collect: false },
+      collectOn: false,
+    }).reason,
+    'collect_off',
+  );
+  // Unverified wins over every other reason.
+  assert.equal(
+    givingReadiness({
+      verified: false,
+      route: 'collect',
+      wired: { direct: false, collect: false },
+      collectOn: false,
+    }).reason,
+    'not_verified',
+  );
+  // Direct ignores the collect switch.
+  assert.deepEqual(
+    givingReadiness({
+      verified: true,
+      route: 'direct',
+      wired: { direct: true, collect: false },
+      collectOn: false,
+    }),
+    { takingGifts: true, reason: null },
+  );
 });

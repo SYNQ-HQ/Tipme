@@ -108,6 +108,28 @@ export default function GivingGiftLookupPage() {
                     'Paid by',
                     gift.method ? OPS_GIFT_METHOD_WORDS[gift.method] : null,
                   ],
+                  [
+                    'Route',
+                    gift.route === 'collect'
+                      ? 'You collect'
+                      : 'Account collects',
+                  ],
+                  [
+                    'Fee',
+                    gift.feeMinor === null ? null : (
+                      <Money key="fee" minor={gift.feeMinor} />
+                    ),
+                  ],
+                  [
+                    'To the organisation',
+                    gift.organisationMinor === null ? null : (
+                      <Money
+                        key="to-organisation"
+                        minor={gift.organisationMinor}
+                      />
+                    ),
+                  ],
+                  ['Booked', gift.booked ? 'Booked' : 'Not booked'],
                   ['Started', when(gift.createdAt)],
                   [
                     'Payment read back',

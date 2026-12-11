@@ -276,7 +276,6 @@ export const GIVING_COPY = {
     purposeLabel: 'What is this gift for? (optional)',
     summaryQuestion: 'Check your gift',
     amountLine: 'Amount',
-    feeLine: 'Fee',
     totalLine: 'Total',
     giveNotOpen: 'Paying online opens here soon.',
     // Task 18: starting the gift. Nothing is taken until our payment partner's page is paid.

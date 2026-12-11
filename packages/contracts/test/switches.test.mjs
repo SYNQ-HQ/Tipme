@@ -27,6 +27,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'business_signup',
     'campaign_pages',
     'giving',
+    'giving_collect',
     'page_studio',
     'pro_auto_renew',
     'pro_billing',
@@ -55,6 +56,7 @@ test('money switches are exactly the owner’s list (and team tips), and none de
   assert.deepEqual(money, [
     'business_shares',
     'giving',
+    'giving_collect',
     'pro_auto_renew',
     'pro_billing',
     'pro_pay_from_balance',
@@ -412,4 +414,18 @@ test('you_collect is a money switch, off by default, and staff can turn it on', 
   );
   // Users never see the partner's name, and staff read no wallet or custody words here.
   assert.doesNotMatch(entry.description, /bachs|wallet|protected|insured/i);
+});
+
+// TipMe Giving phase 2 slice 1 (Task 2): organisations on You collect take gifts through TipMe's account.
+// Task 7 removed the not-built mark (C7) once a confirmed gift is booked.
+test('giving_collect is a money switch, off by default, and built', async () => {
+  const { featureSwitchBuilt } = await import('../dist/index.js');
+  const entry = FEATURE_SWITCH_CATALOGUE.giving_collect;
+  assert.equal(entry.money, true);
+  assert.equal(entry.default, false);
+  assert.equal(entry.env.name, 'GIVING_COLLECT');
+  assert.equal(entry.notBuilt, undefined);
+  assert.equal(featureSwitchBuilt('giving_collect'), true);
+  assert.equal(entry.label, 'You collect for Giving');
+  assert.doesNotMatch(entry.description, /bachs/i);
 });

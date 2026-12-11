@@ -2,14 +2,28 @@ import {
   checkoutMethodsFor,
   newGiftReference,
   priceGift,
-  type GiftPrice,
+  givingReadiness,
+  type GivingRoute,
 } from '@tipme/domain';
 import {
   purposeAsked,
   type GiftStart,
   type GiftStarted,
 } from '@tipme/contracts';
-import { and, asc, count, eq, isNull, lte, ne } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   givingAdmins,
@@ -23,10 +37,11 @@ import { cardCostAt } from './card-cost-settings.js';
 import { maskEmail } from './email-address.js';
 import { guarded, OperationError, sqlStateOf } from './errors.js';
 import { givingFeeWaiver } from './fee-waivers.js';
+import { bookGiftPayment } from './giving-money.js';
 import {
-  bookGift,
-  collectionChosen,
+  wiredRoutes,
   type GiftCollection,
+  type GiftCollections,
   type GiftVerified,
 } from './giving-collection.js';
 import { resolveGivingAddress } from './giving-public.js';
@@ -85,35 +100,34 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * (platform minimum, staff maximum), then what the giver typed (a name only if asked for, a purpose
  * only for Other with the question on). Nothing is stored and the partner is never asked when any
  * check fails, nor while no money flow is chosen. The receipt email and link are sealed before the
- * insert (G-R19). The checkout offers what `checkoutMethodsFor` allows on TipMe's share, which is
- * unknown until O2: bank transfer only (G12).
+ * insert (G-R19). The organisation pays the fee, all-in (P2-5): the giver pays the amount, and the
+ * gift stores its price snapshot (`fee_bps`, `fee_minor`, `organisation_minor`) as it starts. The
+ * checkout offers what `checkoutMethodsFor` allows on that fee: card only when it covers the card
+ * cost (P2-11), else bank transfer only.
  *
  * Fee waivers (Task 19): who pays the gift fee is the Giving rule in force when the gift is made
  * (`givingFeeWaiver`), recorded on the gift (`fee_waiver_id`) and kept by every repeat start. A
- * waived gift leaves TipMe nothing, so bank transfer only. `totalMinor` must be what `priceGift`
- * charges the giver at the start, else GIVING_TOTAL_CHANGED and nothing is stored (as Ruling R6's
- * WITHDRAWAL_FEE_CHANGED): a waiver that starts or ends after the summary is refused only if it
- * changes the total the giver saw, which it can't until O2 gives the giver a fee.
+ * waived gift has no fee, so bank transfer only. `totalMinor` must be what the giver is charged, the
+ * amount, else GIVING_TOTAL_CHANGED and nothing is stored (as Ruling R6's WITHDRAWAL_FEE_CHANGED).
+ * A repeat start is priced from the snapshot the gift was made with, never today's plan or rates.
  */
 export async function startGift(
   db: Database,
-  collection: GiftCollection,
+  collections: GiftCollections,
   sealing: MailSealing,
   input: GiftStart & {
+    /** Whether `giving_collect` is on (the API reads it once per request). */
+    collectOn: boolean;
     now?: Date;
     urls: { webOrigin: string };
     /** The receipt's status token for a gift id (the API's secret; never stored plain). */
     receiptTokenOf: (giftId: string) => string;
     /** For tests only: draws the gift's reference (newGiftReference otherwise). */
     newReference?: () => string;
-    /** For tests only: prices the gift (priceGift otherwise), so a test can force a giver fee. */
-    priceOf?: typeof priceGift;
   },
 ): Promise<GiftStarted> {
   const now = input.now ?? new Date();
   const origin = new URL(input.urls.webOrigin).origin;
-  if (!collectionChosen(collection))
-    throw new OperationError('GIVING_COLLECTION_NOT_CHOSEN');
 
   const resolved = await guarded(() =>
     resolveGivingAddress(
@@ -121,12 +135,38 @@ export async function startGift(
       input.organisation,
       input.branch ? [input.branch, input.category] : [input.category],
       now,
+      { wired: wiredRoutes(collections), collectOn: input.collectOn },
     ),
   );
   if (!resolved) throw new OperationError('GIVING_ORGANISATION_NOT_FOUND');
   const { page } = resolved;
-  if (!page.organisation.takingGifts)
+  // A repeat start is judged on the gift's own route, never the organisation's now (§5.3): the gift
+  // this key already made, if it is this organisation's, decides the route. Order (givingReadiness):
+  // an unverified organisation, or a You collect route while giving_collect is off, is "not taking
+  // gifts"; only then a route with no collection says "not chosen". Nothing is stored and the partner
+  // is never asked. (A key that made another organisation's gift is IDEMPOTENCY_CONFLICT below.)
+  const [made] = await guarded(() =>
+    db
+      .select({
+        route: givingGifts.route,
+        organisationId: givingGifts.organisationId,
+      })
+      .from(givingGifts)
+      .where(eq(givingGifts.idempotencyKey, input.idempotencyKey)),
+  );
+  const notTakingReason =
+    made && made.organisationId === resolved.organisationId
+      ? givingReadiness({
+          verified: page.organisation.verified,
+          route: made.route as GivingRoute,
+          wired: wiredRoutes(collections),
+          collectOn: input.collectOn,
+        }).reason
+      : resolved.notTakingReason;
+  if (notTakingReason === 'not_verified' || notTakingReason === 'collect_off')
     throw new OperationError('GIVING_NOT_TAKING_GIFTS');
+  if (notTakingReason === 'route_unavailable')
+    throw new OperationError('GIVING_COLLECTION_NOT_CHOSEN');
   if (
     resolved.categoryId === null ||
     page.category?.slug !== input.category.toLowerCase()
@@ -148,32 +188,28 @@ export async function startGift(
   )
     throw new OperationError('GIVING_PURPOSE_NOT_ASKED');
 
-  // Priced before anything is stored: a total the giver didn't see stores nothing. A repeat start
-  // of a gift already made is held to that gift's own price instead (below), never today's.
-  const pricer = input.priceOf ?? priceGift;
-  const quoted = pricer({
+  // Priced before anything is stored: a total the giver didn't see stores nothing. The giver pays
+  // the amount (P2-5), so the total they saw is the amount.
+  const quoted = priceGift({
     amountMinor,
     plan: resolved.plan,
     waiver: await guarded(() => givingFeeWaiver(db, { fee: 'tip', now })),
   });
-  const seen = BigInt(input.totalMinor);
-  const requireSeenTotal = (price: GiftPrice) => {
-    // Carries the total charged now, so the giver's summary can show it (`currentGiftTotalOf`).
-    if (seen !== price.giverTotalMinor)
-      throw new OperationError(
-        'GIVING_TOTAL_CHANGED',
-        price.giverTotalMinor.toString(),
-      );
+  const requireSeenTotal = (totalMinor: bigint) => {
+    // Carries the total charged, so the giver's summary can show it (`currentGiftTotalOf`).
+    if (BigInt(input.totalMinor) !== totalMinor)
+      throw new OperationError('GIVING_TOTAL_CHANGED', totalMinor.toString());
   };
-  if (seen !== quoted.giverTotalMinor) {
+  if (BigInt(input.totalMinor) !== quoted.giverTotalMinor) {
+    // A key already used is judged below against the gift it made (same gift or a conflict).
     const [made] = await guarded(() =>
       db
         .select({ id: givingGifts.id })
         .from(givingGifts)
         .where(eq(givingGifts.idempotencyKey, input.idempotencyKey)),
     );
-    if (!made) requireSeenTotal(quoted);
-  } else requireChargeable(quoted, amountMinor);
+    if (!made) requireSeenTotal(quoted.giverTotalMinor);
+  }
 
   const id = newId();
   const email = input.email;
@@ -197,9 +233,14 @@ export async function startGift(
       ? sealSecret(sealing.key, `/gift/${id}#t=${input.receiptTokenOf(id)}`)
       : null,
     shareContact: input.shareContact,
-    provider: collection.name,
+    // The gift's route is the organisation's now, and stays the gift's (§5.3).
+    route: resolved.route,
+    provider: collections[resolved.route].name,
     idempotencyKey: input.idempotencyKey,
     feeWaiverId: quoted.feeWaiverId,
+    feeBps: Number(quoted.feeBps),
+    feeMinor: quoted.feeMinor,
+    organisationMinor: quoted.organisationMinor,
     createdAt: now,
   };
   const draw = input.newReference ?? newGiftReference;
@@ -249,35 +290,40 @@ export async function startGift(
     receiptToken: input.receiptTokenOf(row.id),
     checkoutUrl: new URL(checkoutUrl, origin).toString(),
   });
-  // As the gift was made: every start of it, a repeat one included (whether or not it already has a
-  // checkout, or is decided), is held to the total the gift was priced at, with the waiver it
-  // recorded, whatever is in force now. TODO(O5): the plan is today's; it doesn't change the price yet.
-  // TODO(O2): the giver's fee and TipMe's share are open; unknown is none, so bank transfer only.
-  const price = pricer({
-    amountMinor: row.amountMinor,
-    plan: resolved.plan,
-    waiver: row.feeWaiverId
-      ? { payer: 'tipme', ruleId: row.feeWaiverId }
-      : { payer: 'default', ruleId: null },
-  });
-  requireSeenTotal(price);
+  // As the gift was made: every start of it, a repeat one included, is held to the total the gift
+  // was priced at, and a checkout is offered the methods its stored fee allows, whatever the plan,
+  // rates or waiver are now. A gift made before snapshots existed is priced from its own waiver.
+  const price =
+    row.feeBps !== null &&
+    row.feeMinor !== null &&
+    row.organisationMinor !== null
+      ? {
+          giverTotalMinor: row.amountMinor,
+          feeMinor: row.feeMinor,
+        }
+      : priceGift({
+          amountMinor: row.amountMinor,
+          plan: resolved.plan,
+          waiver: row.feeWaiverId
+            ? { payer: 'tipme', ruleId: row.feeWaiverId }
+            : { payer: 'default', ruleId: null },
+        });
+  requireSeenTotal(price.giverTotalMinor);
   // A gift already decided (a double submit after a decline, a retry after paying): its checkout is
   // closed, so the answer is its receipt, which says what happened (and offers to give again), as the
   // pretend checkout does for a decided gift. Never the closed checkout.
   if (row.status !== 'pending') return started(`/gift/${row.id}`);
   if (row.checkoutUrl) return started(row.checkoutUrl);
-  // The partner is asked for the gift's amount: never for a price that charges the giver otherwise.
-  requireChargeable(price, row.amountMinor);
   const paymentMethods = checkoutMethodsFor({
     amountMinor: price.giverTotalMinor,
-    tipmeShareMinor: price.tipmeShareMinor ?? 0n,
+    tipmeShareMinor: price.feeMinor,
     // As the gift was made, so every start of it sends the same list (the key doesn't include it).
     card: await guarded(() => cardCostAt(db, row.createdAt)),
   });
   const back = `${origin}/gift/${row.id}`;
   // Outside any transaction: a slow partner never holds a connection. A lost answer leaves the gift
   // pending with no reference; a retry with the same key asks again with the same idempotency key.
-  const created = await collection.start({
+  const created = await collections[row.route as GivingRoute].start({
     giftId: row.id,
     amountMinor: row.amountMinor,
     currency: 'NGN',
@@ -304,17 +350,6 @@ export async function startGift(
     }),
   );
   return started(created.checkoutUrl);
-}
-
-/**
- * The checkout and the read-back (`confirmGift`) both use the gift's amount: no giver total is stored.
- * So a price whose giver total isn't the amount (a giver fee) is refused, ours not the giver's, before
- * anything is stored or the partner is asked. TODO(O2): store and charge the giver total (the checkout
- * amount and confirmGift's match with it), then drop this.
- */
-function requireChargeable(price: GiftPrice, amountMinor: bigint): void {
-  if (price.giverTotalMinor !== amountMinor)
-    throw new OperationError('GIVING_GIVER_TOTAL_NOT_CHARGED');
 }
 
 /** The total a GIVING_TOTAL_CHANGED refusal says the gift costs now, for the summary; else null. */
@@ -398,6 +433,74 @@ export function recordGiftEvent(
   });
 }
 
+const PLATFORM_CHECKOUT = /^platform:[^:]+$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * C11: the You collect gift a platform-scoped (TipMe's own account) partner event is about, or null.
+ * Ranked as matchCollectAttempt ranks a collect tip: TipMe's own reference (the gift id, which the
+ * gift's checkout sends), then the checkout (`platform:<checkout_id>`, the gift's provider reference),
+ * then the partner's charge recorded when it was paid. Only a `collect` gift on the partner (`bachs`)
+ * can match: a pretend gift's events come through the pretend webhook. Two at one rank give null.
+ * `providerReference` is the gift's own, null when its start never got an answer.
+ */
+export function matchCollectGift(
+  db: Database,
+  i: {
+    providerReference: string | null;
+    operationReference: string | null;
+    chargeReference: string | null;
+  },
+): Promise<{ giftId: string; providerReference: string | null } | null> {
+  return guarded(async () => {
+    const byOperation =
+      i.operationReference && UUID.test(i.operationReference)
+        ? i.operationReference.toLowerCase()
+        : null;
+    const byCheckout =
+      i.providerReference && PLATFORM_CHECKOUT.test(i.providerReference)
+        ? i.providerReference
+        : null;
+    const byCharge = i.chargeReference || null;
+    if (!byOperation && !byCheckout && !byCharge) return null;
+    const rank = sql<number>`CASE
+      WHEN ${givingGifts.id} = ${byOperation}::uuid THEN 1
+      WHEN ${givingGifts.providerReference} = ${byCheckout} THEN 2
+      ELSE 3 END`;
+    const rows = await db
+      .select({
+        giftId: givingGifts.id,
+        providerReference: givingGifts.providerReference,
+        rank,
+      })
+      .from(givingGifts)
+      .where(
+        and(
+          eq(givingGifts.route, 'collect'),
+          eq(givingGifts.provider, 'bachs'),
+          or(
+            // A uuid (checked above), compared as one so the primary key's index is used.
+            byOperation
+              ? sql`${givingGifts.id} = ${byOperation}::uuid`
+              : undefined,
+            byCheckout
+              ? eq(givingGifts.providerReference, byCheckout)
+              : undefined,
+            byCharge ? eq(givingGifts.chargeReference, byCharge) : undefined,
+          ),
+        ),
+      )
+      .orderBy(rank, givingGifts.id)
+      .limit(2);
+    const [first, second] = rows;
+    if (!first || (second && second.rank === first.rank)) return null;
+    return {
+      giftId: first.giftId,
+      providerReference: first.providerReference,
+    };
+  });
+}
+
 /** A gift by the provider's reference (the pretend checkout page), or null. */
 export function findGiftByReference(
   db: Database,
@@ -444,16 +547,21 @@ const methodOf = (verified: GiftVerified): 'card' | 'bank_transfer' | null =>
 
 /**
  * Applies a read-back to a gift, once, under its row lock. Succeeded with the gift's amount and
- * currency: `successful`, booked (`bookGift`, a no-op until O1), the giver's receipt if they left an
+ * currency: `successful`, booked on the gift's own route (`bookGiftPayment`, in the same transaction
+ * as the status change, so the status is the once-only guard), the giver's receipt if they left an
  * email, and the organisation's first-gift email on its first. Succeeded with anything else: `failed`
- * (`amount_mismatch`) and a money issue for staff. Failed: `declined`, or `not_paid` once the
- * checkout's 30 minutes are over; not found after them is `not_paid` too, and so is pending once
- * the grace after them is over too; before, pending or not found proves nothing. A gift already decided answers `already`, except a late payment after
- * `declined` or `not_paid`: the money was taken, so it is recorded.
+ * (`amount_mismatch`) and a money issue for staff. A You collect gift whose partner fee is outside
+ * 0..amount books nothing: it stays pending with a money issue for staff. Failed: `declined`, or
+ * `not_paid` once the checkout's 30 minutes are over; not found after them is `not_paid` too, and so
+ * is pending once the grace after them is over too; before, pending or not found proves nothing.
+ * Pending with the money taken (`collected`) is never `not_paid`, whatever its age. A gift already
+ * decided answers `already`, except a late payment after `declined` or `not_paid`: the money was
+ * taken, so it is recorded.
  *
- * The giving switch off (`givingOn: false`) never stops a paid gift being recorded or receipted (the
- * money was taken; the email carries the whole receipt); only the organisation's first-gift email,
- * which points at a dashboard that is off, is not sent.
+ * Neither switch off (`givingOn: false`, `giving_collect`) nor a suspended organisation ever stops a
+ * paid gift being recorded, booked or receipted (the money was taken; the email carries the whole
+ * receipt); only the organisation's first-gift email, which points at a dashboard that is off, is not
+ * sent while `giving` is off.
  */
 export function confirmGift(
   db: Database,
@@ -465,6 +573,12 @@ export function confirmGift(
     givingOn?: boolean;
     /** Past the checkout's life, how long `pending` still proves nothing (GIFT_PENDING_GRACE_MS). */
     pendingGraceMs?: number;
+    /**
+     * The partner's reference for a gift whose start never got its answer (a payment webhook names
+     * it): stored as `provider_reference` only when the gift has none, never replacing one. A gift
+     * that already has another answers `still_pending`: the read was of another checkout.
+     */
+    adoptReference?: string;
   },
 ): Promise<{
   outcome: 'successful' | 'failed' | 'still_pending' | 'already';
@@ -474,6 +588,13 @@ export function confirmGift(
   return guarded(() =>
     db.transaction(async (tx) => {
       const row = await lockGift(tx, input.giftId);
+      if (input.adoptReference && row.providerReference === null) {
+        await tx
+          .update(givingGifts)
+          .set({ providerReference: input.adoptReference })
+          .where(eq(givingGifts.id, row.id));
+        row.providerReference = input.adoptReference;
+      }
       const [organisation] = await tx
         .select({
           slug: givingOrganisations.slug,
@@ -495,6 +616,14 @@ export function confirmGift(
         !(late && verified.status === 'succeeded')
       )
         return done('already');
+      // The caller read back the checkout it asked to adopt, but the gift already has another (its
+      // start's answer landed meanwhile): that read proves nothing about this gift, so it waits for
+      // its own checkout's read.
+      if (
+        input.adoptReference &&
+        row.providerReference !== input.adoptReference
+      )
+        return done('still_pending');
       const fail = async (
         failure: 'declined' | 'not_paid' | 'amount_mismatch',
       ) => {
@@ -516,21 +645,22 @@ export function confirmGift(
       const ageMs = now.getTime() - row.createdAt.getTime();
       const over = ageMs > GIFT_CHECKOUT_LIFE_MS;
       // Still pending well after its checkout's life: nobody paid it (an abandoned checkout). A late
-      // payment is still recorded by the `late` path above. TODO(O1): reconciliation never re-reads a
-      // failed gift, so a real partner's late bank transfer then counts only through its webhook.
+      // payment is still recorded by the `late` path above. The partner saying the money is taken
+      // but not settled (`collected`) is never "not paid", however long that takes.
       if (verified.status === 'pending')
-        return ageMs >
-          GIFT_CHECKOUT_LIFE_MS +
-            (input.pendingGraceMs ?? GIFT_PENDING_GRACE_MS)
-          ? fail('not_paid')
-          : done('still_pending');
+        return verified.collected ||
+          ageMs <=
+            GIFT_CHECKOUT_LIFE_MS +
+              (input.pendingGraceMs ?? GIFT_PENDING_GRACE_MS)
+          ? done('still_pending')
+          : fail('not_paid');
       if (verified.status === 'not_found')
         return over ? fail('not_paid') : done('still_pending');
       if (verified.status === 'failed')
         return fail(over ? 'not_paid' : 'declined');
       // Succeeded: the money was taken. Only an exact match is a gift. The checkout asked for the
-      // gift's amount, which is also the giver's total (startGift refuses any other price:
-      // requireChargeable). TODO(O2): match the stored giver total once a giver can pay a fee.
+      // gift's amount, which is also the giver's total: the organisation pays
+      // the fee out of it (P2-5), so the giver is never charged more.
       if (
         verified.amountMinor !== row.amountMinor ||
         verified.currency !== row.currency
@@ -543,6 +673,23 @@ export function confirmGift(
         });
         return fail('amount_mismatch');
       }
+      // A You collect gift is booked with what the partner took, so a fee it can't have taken (below
+      // nothing, or above the gift) is not booked: the gift waits, and staff look. A direct gift
+      // books nothing yet (slice 2), so its fee proves nothing either way.
+      const route = row.route as GivingRoute;
+      if (
+        route === 'collect' &&
+        (verified.feeMinor < 0n || verified.feeMinor > row.amountMinor)
+      ) {
+        await openIssue(tx, {
+          dedupeKey: `giving.gift_fee.${row.id}`,
+          kind: 'payment_mismatch',
+          subject: { organisationId: row.organisationId, giftId: row.id },
+          note: `The partner's fee read back was ${verified.feeMinor} kobo on a ${row.amountMinor} kobo gift.`,
+          now,
+        });
+        return done('still_pending');
+      }
       await tx
         .update(givingGifts)
         .set({
@@ -551,9 +698,11 @@ export function confirmGift(
           method: methodOf(verified),
           verifiedAt: now,
           receiptLinkSealed: null,
+          chargeReference: verified.chargeReference ?? null,
+          lastReadAt: now,
         })
         .where(eq(givingGifts.id, row.id));
-      await bookGift(tx, row.id);
+      await bookGiftPayment(tx, { ...row, route }, verified.feeMinor);
       if (row.receiptEmailSealed && row.receiptLinkSealed)
         await queueReceipt(
           tx,
@@ -653,12 +802,24 @@ async function mailFirstGift(
   });
 }
 
+/** C8: how long after it was made a failed gift is still read back for a late payment. */
+export const GIFT_LATE_WINDOW_MS = 24 * 3_600_000;
+/** C8: how often, at most, one failed gift is read back. */
+export const GIFT_LATE_EVERY_MS = 3_600_000;
+
 /**
  * Reconciliation (in the worker's payments tick): reads back every pending gift of this collection
  * older than `minAgeMs` and applies it with `confirmGift`. A gift whose start never got an answer
  * (no reference) is `not_paid` once its 30 minutes are over, and one still `pending` once they and
- * `minAgeMs` are, so abandoned gifts leave the oldest-first window instead of filling it. One gift's
- * trouble never stops the others; it is asked again next run.
+ * `minAgeMs` are, so abandoned gifts leave the window instead of filling it. The window is the
+ * least recently read first (never read before all, then oldest), so a gift that stays pending
+ * however often it is read never keeps another from being read.
+ *
+ * C8 (late payments, §10): it also reads back `failed` gifts (`not_paid` or `declined`) that have a
+ * reference, for `lateWindowMs` after they were made and at most once every `lateEveryMs`
+ * (`last_read_at`, set on every read), `lateLimit` a run: a bank transfer that lands after the
+ * checkout closed is still recorded (confirmGift's late path). One gift's trouble never stops the
+ * others; it is asked again next run.
  */
 export async function reconcileGifts(
   db: Database,
@@ -669,6 +830,9 @@ export async function reconcileGifts(
     minAgeMs: number;
     givingOn?: boolean;
     limit?: number;
+    lateWindowMs?: number;
+    lateEveryMs?: number;
+    lateLimit?: number;
   },
 ): Promise<{
   checked: number;
@@ -678,13 +842,14 @@ export async function reconcileGifts(
 }> {
   const { now, collection } = input;
   const before = new Date(now.getTime() - input.minAgeMs);
-  const rows = await guarded(() =>
+  const columns = {
+    id: givingGifts.id,
+    providerReference: givingGifts.providerReference,
+  };
+  // Both lists are taken before any read, so a gift this run fails isn't read again as a late one.
+  const pending = await guarded(() =>
     db
-      .select({
-        id: givingGifts.id,
-        providerReference: givingGifts.providerReference,
-        createdAt: givingGifts.createdAt,
-      })
+      .select(columns)
       .from(givingGifts)
       .where(
         and(
@@ -693,16 +858,63 @@ export async function reconcileGifts(
           lte(givingGifts.createdAt, before),
         ),
       )
-      .orderBy(asc(givingGifts.createdAt))
+      // Least recently read first, never read before all: a gift that stays pending however often
+      // it is read (a read-back that always throws, a fee out of range) can't hold the window.
+      .orderBy(
+        sql`${givingGifts.lastReadAt} ASC NULLS FIRST`,
+        asc(givingGifts.createdAt),
+      )
       .limit(input.limit ?? 50),
   );
+  const madeSince = new Date(
+    now.getTime() - (input.lateWindowMs ?? GIFT_LATE_WINDOW_MS),
+  );
+  const readBefore = new Date(
+    now.getTime() - (input.lateEveryMs ?? GIFT_LATE_EVERY_MS),
+  );
+  const late = await guarded(() =>
+    db
+      .select(columns)
+      .from(givingGifts)
+      .where(
+        and(
+          eq(givingGifts.status, 'failed'),
+          inArray(givingGifts.failure, ['not_paid', 'declined']),
+          eq(givingGifts.provider, collection.name),
+          isNotNull(givingGifts.providerReference),
+          gt(givingGifts.createdAt, madeSince),
+          or(
+            isNull(givingGifts.lastReadAt),
+            lte(givingGifts.lastReadAt, readBefore),
+          ),
+        ),
+      )
+      .orderBy(asc(givingGifts.createdAt))
+      .limit(input.lateLimit ?? 20),
+  );
+  const rows = [...pending, ...late];
   const totals = { checked: rows.length, successful: 0, failed: 0, errors: 0 };
   for (const row of rows) {
     try {
-      const verified: GiftVerified = row.providerReference
-        ? await collection.verify(row.providerReference)
-        : // Never reached the partner: nothing to read; it ends with its checkout's life.
-          { status: 'not_found', amountMinor: 0n, currency: 'XXX' };
+      let verified: GiftVerified;
+      if (row.providerReference) {
+        // Marked before the read: a failed gift the partner can't read back now waits its hour too.
+        await guarded(() =>
+          db
+            .update(givingGifts)
+            .set({ lastReadAt: now })
+            .where(eq(givingGifts.id, row.id)),
+        );
+        verified = await collection.verify(row.providerReference);
+      } else {
+        // Never reached the partner: nothing to read; it ends with its checkout's life.
+        verified = {
+          status: 'not_found',
+          amountMinor: 0n,
+          currency: 'XXX',
+          feeMinor: 0n,
+        };
+      }
       const result = await confirmGift(db, {
         giftId: row.id,
         verified,

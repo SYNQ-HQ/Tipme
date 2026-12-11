@@ -122,9 +122,13 @@ export const operationType = pgEnum('operation_type', [
   'pro_refund',
   // You collect (ADR-0016, proposed): money TipMe holds for a recipient moved to or from their own
   // partner account (`provider_clearing` against `held_for_recipients`), and a dispute's fee, which
-  // TipMe pays from its own money. Nothing posts these until the later You collect PRs.
+  // TipMe pays from its own money. Transfers and disputes post these; gift payments post
+  // `held_for_recipients` too (`gift_payment`, below).
   'collect_transfer',
   'dispute_fee',
+  // Giving phase 2 (slice 1, C2): a You collect gift booked as held for, and owed to, its
+  // organisation. Names its gift (`gift_id`), never a tip.
+  'gift_payment',
 ]);
 
 /** Auth subject and contact details arrive with ADR-0003. */
@@ -1924,23 +1928,40 @@ export const ledgerAccounts = pgTable(
     profileId: uuid('profile_id').references(() => profiles.id),
     // Business release 2: a business's own payable (`business_payable`), never a person's.
     businessId: uuid('business_id').references(() => businesses.id),
+    // Giving phase 2 (C1, C2): an organisation's own payable (`organisation_payable`) and the gifts
+    // TipMe holds for it (an organisation owner on `held_for_recipients`).
+    organisationId: uuid('organisation_id').references(
+      (): AnyPgColumn => givingOrganisations.id,
+    ),
   },
   (table) => [
     currencyCheck('ledger_accounts'),
-    // NULLS NOT DISTINCT: global accounts (no profile, no business) are unique per code and
-    // currency too. Adding business_id keeps every existing row's identity (it is null on them).
+    // NULLS NOT DISTINCT: global accounts (no owner) are unique per code and currency too. Adding
+    // business_id, then organisation_id, keeps every existing row's identity (null on them).
     unique('ledger_accounts_identity')
-      .on(table.code, table.currency, table.profileId, table.businessId)
+      .on(
+        table.code,
+        table.currency,
+        table.profileId,
+        table.businessId,
+        table.organisationId,
+      )
       .nullsNotDistinct(),
     check(
       'ledger_accounts_one_owner',
-      sql`profile_id IS NULL OR business_id IS NULL`,
+      sql`num_nonnulls(profile_id, business_id, organisation_id) <= 1`,
     ),
     // A business_payable always has a business. A business holds only that and (You collect,
     // ruling R3) the share TipMe holds for it, `held_for_recipients`.
     check(
       'ledger_accounts_business_payable',
       sql`(code <> 'business_payable' OR business_id IS NOT NULL) AND (business_id IS NULL OR code IN ('business_payable', 'held_for_recipients'))`,
+    ),
+    // The same for an organisation: an organisation_payable always has one, and an organisation
+    // holds only that and the gifts TipMe holds for it.
+    check(
+      'ledger_accounts_organisation',
+      sql`(code <> 'organisation_payable' OR organisation_id IS NOT NULL) AND (organisation_id IS NULL OR code IN ('organisation_payable', 'held_for_recipients'))`,
     ),
   ],
 );
@@ -1967,6 +1988,8 @@ export const ledgerTransactions = pgTable(
     reversesTransactionId: uuid('reverses_transaction_id').references(
       (): AnyPgColumn => ledgerTransactions.id,
     ),
+    // Giving phase 2 (C2): the gift a `gift_payment` books.
+    giftId: uuid('gift_id').references((): AnyPgColumn => givingGifts.id),
     traceId: text('trace_id'),
     postedAt: timestamp('posted_at', { withTimezone: true })
       .notNull()
@@ -1984,6 +2007,13 @@ export const ledgerTransactions = pgTable(
     check(
       'ledger_transactions_reversal',
       sql`(operation_type::text = 'reversal') = (reverses_transaction_id IS NOT NULL)`,
+    ),
+    index('ledger_transactions_gift').on(table.giftId),
+    // A gift payment names its gift and no tip. Cast to text: the enum value is new in this
+    // migration (0152).
+    check(
+      'ledger_transactions_gift',
+      sql`operation_type::text <> 'gift_payment' OR (gift_id IS NOT NULL AND tip_id IS NULL)`,
     ),
   ],
 );
@@ -2003,6 +2033,9 @@ export const ledgerEntries = pgTable(
     // Business release 2: the business of a business_payable entry, as profile_id is the person's.
     // The database checks it matches the account.
     businessId: uuid('business_id'),
+    // Giving phase 2: the organisation of an organisation entry; the database checks it matches the
+    // account (trigger ledger_entries_organisation, migration 0152).
+    organisationId: uuid('organisation_id'),
     side: ledgerSide('side').notNull(),
     amountMinor: minor('amount_minor').notNull(),
     currency: currency(),
@@ -5178,6 +5211,8 @@ export const givingOrganisations = pgTable(
     quickPicksMinor: bigint('quick_picks_minor', { mode: 'bigint' })
       .array()
       .notNull(),
+    // How this organisation's gifts are taken (§5.2): straight to it, or through TipMe's account.
+    givingRoute: text('giving_route').notNull().default('direct'),
     studioStyle: text('studio_style').notNull().default('classic'),
     studioAccent: text('studio_accent'),
     weeklySummary: boolean('weekly_summary').notNull().default(false),
@@ -5190,6 +5225,10 @@ export const givingOrganisations = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
+    check(
+      'giving_organisations_route',
+      sql`giving_route IN ('direct', 'collect')`,
+    ),
     check(
       'giving_organisations_slug',
       sql`slug ~ ${sql.raw(GIVING_ORG_SLUG_RE)}`,
@@ -5571,11 +5610,32 @@ export const givingGifts = pgTable(
      * gift is made and never re-read (a repeat start keeps it). Null for every other gift.
      */
     feeWaiverId: uuid('fee_waiver_id').references(() => feeWaivers.id),
+    /** How this gift's money moves (§5.3): copied from the organisation when the gift starts; every later step reads this. */
+    route: text('route').notNull().default('direct'),
+    /** The organisation's fee on this gift, fixed when it starts: null together with the two amounts below (phase 1 rows). */
+    feeBps: integer('fee_bps'),
+    feeMinor: minor('fee_minor'),
+    organisationMinor: minor('organisation_minor'),
+    /** The partner's charge for a collect gift, the key a refund or dispute finds it by. */
+    chargeReference: text('charge_reference'),
+    lastReadAt: timestamp('last_read_at', { withTimezone: true }),
     createdAt: createdAt(),
     verifiedAt: timestamp('verified_at', { withTimezone: true }),
   },
   (table) => [
     check('giving_gifts_amount', sql`amount_minor > 0`),
+    check('giving_gifts_route', sql`route IN ('direct', 'collect')`),
+    check(
+      'giving_gifts_price',
+      sql`(fee_bps IS NULL AND fee_minor IS NULL AND organisation_minor IS NULL) OR (fee_bps IS NOT NULL AND fee_minor IS NOT NULL AND organisation_minor IS NOT NULL AND fee_bps BETWEEN 0 AND 1000 AND fee_minor >= 0 AND organisation_minor >= 0 AND fee_minor + organisation_minor = amount_minor)`,
+    ),
+    check(
+      'giving_gifts_collect_priced',
+      sql`route <> 'collect' OR fee_minor IS NOT NULL`,
+    ),
+    uniqueIndex('giving_gifts_charge_reference')
+      .on(table.chargeReference)
+      .where(sql`charge_reference IS NOT NULL`),
     foreignKey({
       name: 'giving_gifts_branch_org',
       columns: [table.branchId, table.organisationId],

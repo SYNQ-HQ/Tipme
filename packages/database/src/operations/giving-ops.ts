@@ -16,6 +16,11 @@ import {
   type OpsGivingOverview,
   type OpsGivingQueueRow,
 } from '@tipme/contracts';
+import {
+  givingReadiness,
+  type GivingReadiness,
+  type GivingRoute,
+} from '@tipme/domain';
 import { createHash } from 'node:crypto';
 import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
@@ -156,6 +161,7 @@ async function refuseOwnOrganisation(
 export function opsGivingOrganisation(
   db: Database | Tx,
   organisationId: string,
+  readiness: GivingReadiness,
 ): Promise<OpsGivingOrganisationDetail> {
   return guarded(async () => {
     const id = idOf(organisationId);
@@ -195,7 +201,16 @@ export function opsGivingOrganisation(
     const last4 = org.contactPhone
       ? maskPhoneLast4(org.contactPhone)
       : undefined;
+    const route = org.givingRoute as GivingRoute;
+    const taking = givingReadiness({
+      verified: org.status === 'verified',
+      route,
+      ...readiness,
+    });
     return {
+      route,
+      takingGifts: taking.takingGifts,
+      notTakingReason: taking.reason,
       id: org.id,
       slug: org.slug,
       name: org.name,
@@ -889,6 +904,10 @@ type GiftSql = {
   created_at: Date | string;
   verified_at: Date | string | null;
   receipt_email_hint: string | null;
+  route: GivingRoute;
+  fee_minor: string | null;
+  organisation_minor: string | null;
+  booked: boolean;
 };
 
 /**
@@ -906,7 +925,10 @@ export function opsGiftByReference(
       SELECT g.reference, o.id AS organisation_id, o.slug AS organisation_slug,
              o.name AS organisation_name, b.name AS branch, c.name AS category,
              g.amount_minor::text AS amount_minor, g.status, g.method, g.created_at, g.verified_at,
-             g.receipt_email_hint
+             g.receipt_email_hint, g.route, g.fee_minor::text AS fee_minor,
+             g.organisation_minor::text AS organisation_minor,
+             EXISTS (SELECT 1 FROM ledger_transactions t
+                      WHERE t.gift_id = g.id AND t.operation_type = 'gift_payment') AS booked
         FROM giving_gifts g
         JOIN giving_organisations o ON o.id = g.organisation_id
         JOIN giving_categories c ON c.id = g.category_id
@@ -930,6 +952,10 @@ export function opsGiftByReference(
       createdAt: iso(row.created_at),
       verifiedAt: row.verified_at ? iso(row.verified_at) : null,
       emailHint: row.receipt_email_hint,
+      route: row.route,
+      feeMinor: row.fee_minor,
+      organisationMinor: row.organisation_minor,
+      booked: row.booked,
     };
   });
 }

@@ -35,16 +35,17 @@ export async function seedOrganisation(
     branches = [],
     name = 'Grace Assembly',
     slug = `grace-${randomUUID().slice(0, 8)}`,
+    route = 'direct',
   } = {},
 ) {
   const owner = ownerId ?? (await seedUser(pool));
   const organisationId = randomUUID();
   await pool.query(
     `INSERT INTO giving_organisations (id, slug, name, type, contact_name, contact_email, status,
-       verified_at, plan, branches_on, quick_picks_minor, created_by)
+       verified_at, plan, branches_on, quick_picks_minor, created_by, giving_route)
      VALUES ($1, $2, $3, 'church', 'Church Office', 'office@example.com', $4,
-       CASE WHEN $4 <> 'pending' THEN now() END, $5, $6, '{200000,500000,1000000}', $7)`,
-    [organisationId, slug, name, status, plan, branchesOn, owner],
+       CASE WHEN $4 <> 'pending' THEN now() END, $5, $6, '{200000,500000,1000000}', $7, $8)`,
+    [organisationId, slug, name, status, plan, branchesOn, owner, route],
   );
   await pool.query(
     `INSERT INTO giving_admins (id, organisation_id, user_id, role) VALUES ($1, $2, $3, 'owner')`,

@@ -952,10 +952,11 @@ export async function startJobWorker(
             // Paid Pro (ADR-0015): open purchases on TipMe's own account, read back from the same
             // provider that made them. A page whose plan changed is revalidated and signalled.
             const pro = await reconcileProEverywhere(now);
-            // TipMe Giving (Task 18): open pretend gifts, read back (no schedule of its own).
+            // TipMe Giving (Task 18; phase 2 Task 8): open gifts at every provider held, each by its
+            // recorded name, read back (no schedule of its own).
             const gifts = await handleGivingGifts({
               db: database.db,
-              mock: mockProvider,
+              providers,
               sealing,
               now,
               minAgeMs: config.RECONCILE_MIN_AGE_MS,

@@ -17,6 +17,7 @@ import {
 } from '../../packages/database/test/integration/giving-fixtures.mjs';
 import {
   REDIS_URL,
+  setSwitch,
   Redis,
   STATUS_TOKEN_SECRET,
   WEB,
@@ -82,7 +83,7 @@ const body = (extra = {}) => ({
   source: 'qr',
   idempotencyKey: randomUUID(),
   ...extra,
-  // The summary's total: the amount, as no gift has a giver fee until O2 (Task 19).
+  // The summary's total: the amount, as the giver pays no fee (P2-5).
   totalMinor: extra.totalMinor ?? extra.amountMinor ?? '500000',
 });
 const give = async (payload, headers = {}) => {
@@ -154,6 +155,8 @@ test('a guest starts a gift: no session, no-store, the pretend checkout and its 
   assert.equal(row.status, 'pending');
   assert.equal(row.source, 'qr');
   assert.equal(row.provider, 'mock');
+  // Copied from its organisation, which is on the default direct route here.
+  assert.equal(row.route, 'direct');
   assert.equal(row.provider_reference, referenceOf(checkoutUrl));
   assert.ok(!JSON.stringify(row).toLowerCase().includes('giver.example'));
   // The pretend checkout offers what the server chose: bank transfer only while TipMe takes nothing (G12).
@@ -466,16 +469,78 @@ test('500 gift starts from one address with distinct device keys all succeed; th
   assert.equal((await give(body())).status, 201);
 });
 
+test("a You collect gift starts on TipMe's own pretend checkout", async (t) => {
+  await setSwitch(database.pool, 'giving_collect', true);
+  t.after(() => setSwitch(database.pool, 'giving_collect', false));
+  const collect = await seedOrganisation(database.pool, {
+    slug: 'grace-collect',
+    route: 'collect',
+  });
+  const answer = await give(
+    body({
+      organisation: 'grace-collect',
+      amountMinor: '600000',
+      totalMinor: '600000',
+    }),
+  );
+  assert.equal(answer.status, 201, answer.text);
+  const { giftId, checkoutUrl } = answer.body.data;
+  assert.match(
+    decodeURIComponent(checkoutUrl),
+    new RegExp(`^${WEB}/mock-checkout/platform:mock_collect_[0-9a-f-]{36}$`),
+  );
+  const [row] = await q(`SELECT * FROM giving_gifts WHERE id = $1`, [giftId]);
+  assert.equal(row.organisation_id, collect.organisationId);
+  assert.equal(row.route, 'collect');
+  assert.equal(row.provider, 'mock');
+  assert.equal(row.provider_reference, referenceOf(checkoutUrl));
+  const summary = await fetch(
+    `${stack.api}/v1/mock-provider/checkout/${encodeURIComponent(row.provider_reference)}`,
+  ).then((r) => r.json());
+  assert.deepEqual(summary.data, {
+    amountMinor: '600000',
+    currency: 'NGN',
+    recipientDisplayName: 'Grace Assembly',
+    methods: ['bank_transfer', 'card'],
+  });
+});
+
 test('a copy wired to the real partner boots, and answers 503 GIVING_COLLECTION_NOT_CHOSEN for gifts (G-R20)', async (t) => {
   // The no-real-provider stand-in: Bachs sandbox settings with made-up keys. Any call to the
   // partner's hosts fails this test (none may be made).
+  // The stub answers one request only: a You collect gift's checkout (the fixture is copied from
+  // packages/payments/test/bachs-collect.test.mjs). Every other partner URL fails, and nothing
+  // falls through to the real fetch.
   const partnerCalls = [];
+  const partnerRequests = [];
   const realFetch = globalThis.fetch;
   globalThis.fetch = (input, init) => {
     const url = String(input instanceof Request ? input.url : input);
     if (/bachs\.io/.test(url)) {
       partnerCalls.push(url);
-      return Promise.reject(new Error('the partner must not be called'));
+      if (
+        url === 'https://sandbox-api.bachs.io/v1/checkout-sessions' &&
+        init?.method === 'POST'
+      ) {
+        partnerRequests.push({
+          headers: init.headers,
+          body: JSON.parse(init.body),
+        });
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              checkout_id: 'cs_collect_7f2a',
+              checkout_url: 'https://checkout.bachs.io/session/cs_collect_7f2a',
+              status: 'open',
+              expires_at: '2026-11-19T21:45:00Z',
+            }),
+            { status: 201, headers: { 'content-type': 'application/json' } },
+          ),
+        );
+      }
+      return Promise.reject(
+        new Error(`the partner must not be called: ${url}`),
+      );
     }
     return realFetch(input, init);
   };
@@ -511,6 +576,26 @@ test('a copy wired to the real partner boots, and answers 503 GIVING_COLLECTION_
   t.after(() => app.close());
   const api = await app.getUrl();
   assert.equal((await realFetch(`${api}/health/live`)).status, 200);
+  // The page says so up front: verified, but this copy can't collect, so no form and no Give.
+  const pageResponse = await realFetch(`${api}/v1/give/grace`);
+  assert.equal(pageResponse.status, 200);
+  const page = await pageResponse.json();
+  assert.equal(page.data.organisation.takingGifts, false);
+  assert.equal(page.data.organisation.verified, true);
+  // An unverified organisation gets the "not taking gifts" answer, not the "not chosen" one.
+  const unverified = await seedOrganisation(database.pool, {
+    status: 'pending',
+    slug: 'grace-unverified',
+  });
+  const refusedGift = await realFetch(`${api}/v1/gifts`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body({ organisation: 'grace-unverified' })),
+  });
+  const refusedAnswer = await refusedGift.json();
+  assert.equal(refusedGift.status, 409, JSON.stringify(refusedAnswer));
+  assert.equal(refusedAnswer.error.code, 'GIVING_NOT_TAKING_GIFTS');
+  assert.equal((await giftsTo(unverified.organisationId)).length, 0);
   const before = (await giftsTo(org.organisationId)).length;
   const response = await realFetch(`${api}/v1/gifts`, {
     method: 'POST',
@@ -521,5 +606,52 @@ test('a copy wired to the real partner boots, and answers 503 GIVING_COLLECTION_
   assert.equal(response.status, 503, JSON.stringify(answer));
   assert.equal(answer.error.code, 'GIVING_COLLECTION_NOT_CHOSEN');
   assert.equal((await giftsTo(org.organisationId)).length, before);
+  // A direct organisation on this copy takes no gift: nothing was sent to the partner.
   assert.deepEqual(partnerCalls, []);
+  // A verified You collect organisation, with giving_collect on, starts on TipMe's own account.
+  await setSwitch(database.pool, 'giving_collect', true);
+  t.after(() => setSwitch(database.pool, 'giving_collect', false));
+  const collect = await seedOrganisation(database.pool, {
+    slug: 'grace-collect-sandbox',
+    route: 'collect',
+  });
+  const started = await realFetch(`${api}/v1/gifts`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(
+      body({
+        organisation: 'grace-collect-sandbox',
+        amountMinor: '600000',
+        totalMinor: '600000',
+      }),
+    ),
+  });
+  const startedAnswer = await started.json();
+  assert.equal(started.status, 201, JSON.stringify(startedAnswer));
+  assert.equal(partnerRequests.length, 1);
+  assert.deepEqual(partnerCalls, [
+    'https://sandbox-api.bachs.io/v1/checkout-sessions',
+  ]);
+  const [{ headers, body: sent }] = partnerRequests;
+  const [row] = await giftsTo(collect.organisationId);
+  assert.equal(headers['Idempotency-Key'], `tipme-gift-${row.id}`);
+  assert.equal(Object.hasOwn(headers, 'X-Account-Id'), false);
+  assert.equal(sent.reference, row.id);
+  assert.equal(sent.pricing.amount, '6000.00');
+  assert.deepEqual(sent.payment_method_types, [
+    'NGN_BANK_TRANSFER',
+    'NGN_CARD',
+  ]);
+  assert.equal(sent.customer_bears_fee, false);
+  assert.equal(row.route, 'collect');
+  assert.equal(row.provider, 'bachs');
+  assert.equal(row.provider_reference, 'platform:cs_collect_7f2a');
+  // The direct organisation still answers not chosen, with no further partner call.
+  const refusedAgain = await realFetch(`${api}/v1/gifts`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body()),
+  });
+  assert.equal(refusedAgain.status, 503);
+  assert.equal(partnerCalls.length, 1);
 });

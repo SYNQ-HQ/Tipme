@@ -5,7 +5,14 @@ import type {
   StudioAccentId,
   StudioStyleId,
 } from '@tipme/contracts';
-import { branchesInForce, CURRENT_FEE_POLICY } from '@tipme/domain';
+import {
+  branchesInForce,
+  CURRENT_FEE_POLICY,
+  givingReadiness,
+  type GivingNotTakingReason,
+  type GivingReadiness,
+  type GivingRoute,
+} from '@tipme/domain';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Database } from '../client.js';
 import {
@@ -27,7 +34,7 @@ import { givingSettingsInForce } from './giving-settings.js';
 // category, a category of another branch, a branch-only category without its branch. The slug rows
 // are LEFT JOINed, so a slug whose branch or category is gone is a fallback, not an error (G-R33).
 // Null is only for an unknown organisation (G-R14): a pending or suspended one has its page, with
-// `takingGifts` false.
+// `takingGifts` false (as does any organisation on a copy that can't collect gifts).
 
 type Resolved = {
   branch: { id: string; slug: string; name: string; city: string } | null;
@@ -40,10 +47,18 @@ export function publicGivingPage(
   db: Database,
   orgSlug: string,
   path: string[],
+  /** What this copy can collect (a chosen collection per route, the collect switch). */
+  readiness: GivingReadiness,
   now: Date = new Date(),
 ): Promise<PublicGivingPage | null> {
   return guarded(async () => {
-    const resolved = await resolveGivingAddress(db, orgSlug, path, now);
+    const resolved = await resolveGivingAddress(
+      db,
+      orgSlug,
+      path,
+      now,
+      readiness,
+    );
     return resolved?.page ?? null;
   });
 }
@@ -59,13 +74,18 @@ export interface ResolvedGivingAddress {
   plan: 'free' | 'pro';
   branchId: string | null;
   categoryId: string | null;
+  /** The organisation's route now: a gift copies it when it starts. */
+  route: GivingRoute;
+  /** Why the organisation takes no gifts now, or null when it does. */
+  notTakingReason: GivingNotTakingReason | null;
 }
 
 export async function resolveGivingAddress(
   db: Database,
   orgSlug: string,
   path: string[],
-  now: Date = new Date(),
+  now: Date,
+  readiness: GivingReadiness,
 ): Promise<ResolvedGivingAddress | null> {
   const slug = orgSlug.toLowerCase();
   const [org] = await db
@@ -75,6 +95,7 @@ export async function resolveGivingAddress(
       name: givingOrganisations.name,
       status: givingOrganisations.status,
       plan: givingOrganisations.plan,
+      route: givingOrganisations.givingRoute,
       branchesOn: givingOrganisations.branchesOn,
       logoPath: givingOrganisations.logoPath,
       coverPath: givingOrganisations.coverPath,
@@ -237,6 +258,12 @@ export async function resolveGivingAddress(
       icon: row.icon as GivingIcon,
     }));
   const verified = org.status === 'verified';
+  const route = org.route as GivingRoute;
+  const { takingGifts, reason } = givingReadiness({
+    verified,
+    route,
+    ...readiness,
+  });
 
   const page: PublicGivingPage = {
     organisation: {
@@ -246,8 +273,10 @@ export async function resolveGivingAddress(
       logoPath: verified ? org.logoPath : null,
       coverPath: verified ? org.coverPath : null,
       verified,
-      // TODO(O1): and settlement details set.
-      takingGifts: verified,
+      // Verified, and this copy can take gifts on the organisation's route (its collection is chosen,
+      // and for You collect the switch is on): where it can't, the page says so up front instead of
+      // letting the giver type an amount and press Give.
+      takingGifts,
       // Free, or Pro lapsed, reads as Classic (spec §7.1, G-R11): the stored look waits for a renewal.
       look:
         org.plan === 'pro'
@@ -289,6 +318,8 @@ export async function resolveGivingAddress(
     plan: org.plan as 'free' | 'pro',
     branchId: resolved.branch?.id ?? null,
     categoryId: resolved.category?.id ?? null,
+    route,
+    notTakingReason: reason,
   };
 }
 

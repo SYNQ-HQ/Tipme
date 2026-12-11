@@ -4,6 +4,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import * as ops from '../../packages/database/dist/index.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import { UncertainProviderOutcomeError } from '../../packages/payments/dist/index.js';
+import { seedOrganisation } from '../../packages/database/test/integration/giving-fixtures.mjs';
 import { setSwitch } from './helpers.mjs';
 
 /*
@@ -470,4 +471,52 @@ test('I3, m2: a dispute opened weeks ago is still compared, and a ruling TipMe m
   state.disputes[0].amountMinor = GROSS - 100n;
   assert.equal((await recon(provider)).mismatches, 2);
   assert.equal((await mismatches()).length, 2);
+});
+
+test("a partner dispute on a You collect gift's charge is raised for staff, once", async () => {
+  const { provider, state } = partner();
+  const org = await seedOrganisation(database.pool, { route: 'collect' });
+  const giftId = randomUUID();
+  const chargeReference = `ch_${randomUUID().slice(0, 8)}`;
+  await q(
+    `INSERT INTO giving_gifts (id, organisation_id, category_id, reference, amount_minor, currency,
+       status, method, source, provider, provider_reference, idempotency_key, route, fee_bps,
+       fee_minor, organisation_minor, charge_reference, verified_at)
+     VALUES ($1, $2, $3, $4, 600000, 'NGN', 'successful', 'card', 'link', 'bachs', $5, $6,
+       'collect', 300, 18000, 582000, $7, now())`,
+    [
+      giftId,
+      org.organisationId,
+      org.categories.offering,
+      `TMG-${giftId.slice(0, 8).toUpperCase()}`,
+      `platform:cs_${randomUUID().slice(0, 8)}`,
+      randomUUID(),
+      chargeReference,
+    ],
+  );
+  const partnerDisputeId = `dp_${randomUUID().slice(0, 10)}`;
+  state.disputes = [
+    {
+      partnerDisputeId,
+      status: 'open',
+      amountMinor: 600_000n,
+      currency: 'NGN',
+      chargeReference,
+    },
+  ];
+  for (let run = 0; run < 2; run += 1)
+    assert.equal((await recon(provider)).mismatches, 1);
+  const raised = await mismatches();
+  assert.equal(raised.length, 1);
+  assert.equal(
+    raised[0].dedupe_key,
+    `collect_recon.dispute.${partnerDisputeId}.gift`,
+  );
+  assert.deepEqual(raised[0].subject, {
+    organisationId: org.organisationId,
+    giftId,
+  });
+  assert.match(raised[0].summary, new RegExp(partnerDisputeId));
+  // Nothing is held or booked for it.
+  assert.equal((await q(`SELECT 1 FROM disputes`)).length, 0);
 });

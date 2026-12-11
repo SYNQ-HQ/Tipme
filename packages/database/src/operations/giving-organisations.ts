@@ -12,6 +12,7 @@ import {
   CURRENT_FEE_POLICY,
   GIVING_DEFAULT_CATEGORIES,
   GIVING_DEFAULT_QUICK_PICKS_MINOR,
+  GIVING_DEFAULT_ROUTE,
   givingMay,
   organisationSlugProblem,
   type GivingRole,
@@ -26,6 +27,7 @@ import {
   givingVerifications,
   users,
 } from '../schema.js';
+import { readFeatureSwitch } from './feature-switches.js';
 import { givingAdminOf, givingSeatOf } from './giving-access.js';
 import { recordGivingAudit } from './giving-audit.js';
 import { guarded, OperationError, sqlStateOf } from './errors.js';
@@ -85,6 +87,10 @@ export function registerOrganisation(
           contactEmail: input.contactEmail,
           contactPhone: input.contactPhone ?? null,
           quickPicksMinor: [...GIVING_DEFAULT_QUICK_PICKS_MINOR],
+          // §5.2; TODO(slice 2): the default route becomes a staff setting (P2-2).
+          givingRoute: (await readFeatureSwitch(tx, 'giving_collect'))
+            ? GIVING_DEFAULT_ROUTE
+            : 'direct',
           createdBy: userId,
           createdAt: now,
         })

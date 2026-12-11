@@ -158,6 +158,9 @@ export default defineConfig({
         BUSINESS_ENABLED: 'true',
         // TipMe Giving: the e2e stack tests it on (built in plan Task 20; off by default everywhere else).
         GIVING: 'on',
+        // You collect for Giving (slice 1): only organisations registered through the UI, or seeded
+        // with `route: 'collect'`, use it; seeded organisations stay on the direct route.
+        GIVING_COLLECT: 'on',
         // Business release 2 (R2-C1's share agreement, R2-B's Money section: only shares fill a
         // business's own balance), also off by default everywhere else.
         BUSINESS_SHARES_ENABLED: 'true',

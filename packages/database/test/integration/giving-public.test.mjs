@@ -19,6 +19,11 @@ import { useDatabase } from './helpers.mjs';
 // a slug whose branch or category is gone never errors (G-R33).
 
 const [ADA] = DEMO_PROFILES;
+// The copy can collect gifts (a chosen collection); `false` is one that can't.
+const READY = {
+  wired: { direct: true, collect: true },
+  collectOn: true,
+};
 // Registering seeds six categories (GIVING_DEFAULT_CATEGORIES), in this order.
 const DEFAULTS = [
   'tithe',
@@ -90,7 +95,7 @@ test('public giving page', async (t) => {
       const { category, branch } = await setUp();
       await branch('ikeja');
       await branch('yaba', 'Yaba');
-      const page = await publicGivingPage(db, 'grace', []);
+      const page = await publicGivingPage(db, 'grace', [], READY);
       assert.equal(page.organisation.slug, 'grace');
       assert.equal(page.branch, null);
       assert.deepEqual(page.branches, [
@@ -109,12 +114,18 @@ test('public giving page', async (t) => {
       `UPDATE giving_organisations SET branches_on = false WHERE id = $1`,
       [org.id],
     );
-    assert.equal((await publicGivingPage(db, 'grace', [])).branches, null);
+    assert.equal(
+      (await publicGivingPage(db, 'grace', [], READY)).branches,
+      null,
+    );
     await q(
       `UPDATE giving_organisations SET branches_on = true, plan = 'free' WHERE id = $1`,
       [org.id],
     );
-    assert.equal((await publicGivingPage(db, 'grace', [])).branches, null);
+    assert.equal(
+      (await publicGivingPage(db, 'grace', [], READY)).branches,
+      null,
+    );
   });
 
   await t.test('a closed branch is not in the picker', async () => {
@@ -122,7 +133,7 @@ test('public giving page', async (t) => {
     const ikeja = await branch('ikeja');
     await branch('yaba');
     await closeGivingBranch(db, ADA.userId, org.id, ikeja.id);
-    const page = await publicGivingPage(db, 'grace', []);
+    const page = await publicGivingPage(db, 'grace', [], READY);
     assert.deepEqual(
       page.branches.map((b) => b.slug),
       ['yaba'],
@@ -133,21 +144,26 @@ test('public giving page', async (t) => {
     const { category, branch } = await setUp();
     const ikeja = await branch('ikeja');
     await category('youth', { branchId: ikeja.id });
-    const atBranch = await publicGivingPage(db, 'grace', ['ikeja']);
+    const atBranch = await publicGivingPage(db, 'grace', ['ikeja'], READY);
     assert.equal(atBranch.branch.slug, 'ikeja');
     assert.equal(atBranch.branches, null);
     assert.equal(atBranch.category, null);
     assert.equal(atBranch.canonicalPath, '/give/grace/ikeja');
-    const atCategory = await publicGivingPage(db, 'grace', ['offering']);
+    const atCategory = await publicGivingPage(db, 'grace', ['offering'], READY);
     assert.equal(atCategory.category.slug, 'offering');
     assert.equal(atCategory.branch, null);
     assert.equal(atCategory.canonicalPath, '/give/grace/offering');
-    const both = await publicGivingPage(db, 'grace', ['ikeja', 'youth']);
+    const both = await publicGivingPage(db, 'grace', ['ikeja', 'youth'], READY);
     assert.equal(both.branch.slug, 'ikeja');
     assert.equal(both.category.slug, 'youth');
     assert.equal(both.canonicalPath, '/give/grace/ikeja/youth');
     // An organisation-wide category under a branch.
-    const wide = await publicGivingPage(db, 'grace', ['ikeja', 'offering']);
+    const wide = await publicGivingPage(
+      db,
+      'grace',
+      ['ikeja', 'offering'],
+      READY,
+    );
     assert.equal(wide.category.slug, 'offering');
     assert.equal(wide.branch.slug, 'ikeja');
   });
@@ -155,7 +171,12 @@ test('public giving page', async (t) => {
   await t.test('category then branch falls back to the category', async () => {
     const { branch } = await setUp();
     await branch('ikeja');
-    const page = await publicGivingPage(db, 'grace', ['offering', 'ikeja']);
+    const page = await publicGivingPage(
+      db,
+      'grace',
+      ['offering', 'ikeja'],
+      READY,
+    );
     assert.equal(page.category.slug, 'offering');
     assert.equal(page.branch, null);
     assert.equal(page.canonicalPath, '/give/grace/offering');
@@ -169,7 +190,7 @@ test('public giving page', async (t) => {
       await q(`UPDATE giving_organisations SET plan = 'free' WHERE id = $1`, [
         org.id,
       ]);
-      const page = await publicGivingPage(db, 'grace', ['ikeja']);
+      const page = await publicGivingPage(db, 'grace', ['ikeja'], READY);
       assert.equal(page.branch, null);
       assert.equal(page.branches, null);
       assert.equal(page.canonicalPath, '/give/grace');
@@ -181,7 +202,7 @@ test('public giving page', async (t) => {
     const ikeja = await branch('ikeja');
     await branch('yaba');
     await closeGivingBranch(db, ADA.userId, org.id, ikeja.id);
-    const page = await publicGivingPage(db, 'grace', ['ikeja']);
+    const page = await publicGivingPage(db, 'grace', ['ikeja'], READY);
     assert.equal(page.branch, null);
     assert.equal(page.canonicalPath, '/give/grace');
     assert.deepEqual(
@@ -200,7 +221,7 @@ test('public giving page', async (t) => {
         [org.id],
       );
       await archiveGivingCategory(db, ADA.userId, org.id, welfare.id);
-      const page = await publicGivingPage(db, 'grace', ['welfare']);
+      const page = await publicGivingPage(db, 'grace', ['welfare'], READY);
       assert.equal(page.category, null);
       assert.equal(page.categories.length, 5);
       assert.equal(page.branches.length, 1);
@@ -224,13 +245,13 @@ test('public giving page', async (t) => {
       `UPDATE giving_categories SET lapse_archived_at = now() WHERE id = $1`,
       [await idOf('welfare')],
     );
-    const page = await publicGivingPage(db, 'grace', []);
+    const page = await publicGivingPage(db, 'grace', [], READY);
     assert.deepEqual(
       page.categories.map((c) => c.slug),
       ['offering', 'thanksgiving', 'building-project', 'other'],
     );
     for (const slug of ['tithe', 'welfare']) {
-      const link = await publicGivingPage(db, 'grace', [slug]);
+      const link = await publicGivingPage(db, 'grace', [slug], READY);
       assert.equal(link.category, null, slug);
       assert.equal(link.canonicalPath, '/give/grace', slug);
     }
@@ -252,13 +273,13 @@ test('public giving page', async (t) => {
       await q(
         `UPDATE giving_categories SET position = 2 WHERE slug = 'offering'`,
       );
-      const main = await publicGivingPage(db, 'grace', []);
+      const main = await publicGivingPage(db, 'grace', [], READY);
       assert.deepEqual(main.categories.map((c) => c.slug).slice(0, 2), [
         'tithe',
         'offering',
       ]);
       assert.equal(main.categories.length, 6);
-      const atIkeja = await publicGivingPage(db, 'grace', ['ikeja']);
+      const atIkeja = await publicGivingPage(db, 'grace', ['ikeja'], READY);
       assert.deepEqual(atIkeja.categories.map((c) => c.slug).slice(0, 3), [
         'tithe',
         'ikeja-only',
@@ -266,11 +287,16 @@ test('public giving page', async (t) => {
       ]);
       assert.equal(atIkeja.categories.length, 7);
       // Another branch's category isn't reachable here: back to the branch's page.
-      const other = await publicGivingPage(db, 'grace', ['ikeja', 'yaba-only']);
+      const other = await publicGivingPage(
+        db,
+        'grace',
+        ['ikeja', 'yaba-only'],
+        READY,
+      );
       assert.equal(other.category, null);
       assert.equal(other.canonicalPath, '/give/grace/ikeja');
       // A branch-only category has no page without its branch.
-      const bare = await publicGivingPage(db, 'grace', ['ikeja-only']);
+      const bare = await publicGivingPage(db, 'grace', ['ikeja-only'], READY);
       assert.equal(bare.category, null);
       assert.equal(bare.canonicalPath, '/give/grace');
     },
@@ -289,17 +315,65 @@ test('public giving page', async (t) => {
         [org.id],
       );
       assert.equal(rows.length, 1);
-      const page = await publicGivingPage(db, 'grace', ['gone']);
+      const page = await publicGivingPage(db, 'grace', ['gone'], READY);
       assert.equal(page.category, null);
       assert.equal(page.canonicalPath, '/give/grace');
       assert.deepEqual(
         page.categories.map((c) => c.slug),
         DEFAULTS,
       );
-      const never = await publicGivingPage(db, 'grace', ['never-was']);
+      const never = await publicGivingPage(db, 'grace', ['never-was'], READY);
       assert.equal(never.canonicalPath, '/give/grace');
-      const deep = await publicGivingPage(db, 'grace', ['gone', 'offering']);
+      const deep = await publicGivingPage(
+        db,
+        'grace',
+        ['gone', 'offering'],
+        READY,
+      );
       assert.equal(deep.canonicalPath, '/give/grace');
+    },
+  );
+
+  await t.test(
+    "a verified organisation whose copy can't collect gifts reads as not taking gifts",
+    async () => {
+      await setUp();
+      const cannot = await publicGivingPage(db, 'grace', [], {
+        wired: { direct: false, collect: true },
+        collectOn: true,
+      });
+      assert.equal(cannot.organisation.verified, true);
+      assert.equal(cannot.organisation.takingGifts, false);
+      const can = await publicGivingPage(db, 'grace', [], READY);
+      assert.equal(can.organisation.takingGifts, true);
+    },
+  );
+
+  await t.test(
+    'a collect organisation takes gifts only once giving_collect is on',
+    async () => {
+      const { org } = await setUp();
+      await q(
+        `UPDATE giving_organisations SET giving_route = 'collect' WHERE id = $1`,
+        [org.id],
+      );
+      const off = await publicGivingPage(db, 'grace', [], {
+        ...READY,
+        collectOn: false,
+      });
+      assert.equal(off.organisation.takingGifts, false);
+      const on = await publicGivingPage(db, 'grace', [], READY);
+      assert.equal(on.organisation.takingGifts, true);
+      // A direct organisation ignores the collect switch.
+      await q(
+        `UPDATE giving_organisations SET giving_route = 'direct' WHERE id = $1`,
+        [org.id],
+      );
+      const direct = await publicGivingPage(db, 'grace', [], {
+        ...READY,
+        collectOn: false,
+      });
+      assert.equal(direct.organisation.takingGifts, true);
     },
   );
 
@@ -307,16 +381,16 @@ test('public giving page', async (t) => {
     'pending and suspended organisations take no gifts',
     async () => {
       await setUp({ status: 'pending' });
-      const pending = await publicGivingPage(db, 'grace', []);
+      const pending = await publicGivingPage(db, 'grace', [], READY);
       assert.equal(pending.organisation.verified, false);
       assert.equal(pending.organisation.takingGifts, false);
       assert.equal(pending.organisation.logoPath, null);
       assert.equal(pending.organisation.coverPath, null);
       await setUp({ status: 'suspended' });
-      const suspended = await publicGivingPage(db, 'grace', []);
+      const suspended = await publicGivingPage(db, 'grace', [], READY);
       assert.equal(suspended.organisation.takingGifts, false);
       await setUp();
-      const open = await publicGivingPage(db, 'grace', []);
+      const open = await publicGivingPage(db, 'grace', [], READY);
       assert.equal(open.organisation.verified, true);
       assert.equal(open.organisation.takingGifts, true);
     },
@@ -328,11 +402,11 @@ test('public giving page', async (t) => {
       `UPDATE giving_organisations SET logo_path = '/v1/giving-images/x/logo/1.webp', cover_path = '/v1/giving-images/x/cover/1.webp' WHERE id = $1`,
       [org.id],
     );
-    const before = await publicGivingPage(db, 'grace', []);
+    const before = await publicGivingPage(db, 'grace', [], READY);
     assert.equal(before.organisation.logoPath, null);
     assert.equal(before.organisation.coverPath, null);
     await verify();
-    const after = await publicGivingPage(db, 'grace', []);
+    const after = await publicGivingPage(db, 'grace', [], READY);
     assert.equal(
       after.organisation.logoPath,
       '/v1/giving-images/x/logo/1.webp',
@@ -345,13 +419,16 @@ test('public giving page', async (t) => {
 
   await t.test('an unknown organisation is null', async () => {
     await setUp();
-    assert.equal(await publicGivingPage(db, 'nobody-here', []), null);
-    assert.equal(await publicGivingPage(db, 'nobody-here', ['a', 'b']), null);
+    assert.equal(await publicGivingPage(db, 'nobody-here', [], READY), null);
+    assert.equal(
+      await publicGivingPage(db, 'nobody-here', ['a', 'b'], READY),
+      null,
+    );
   });
 
   await t.test('settings: minimum, maximum, quick picks, look', async () => {
     const { org } = await setUp();
-    const page = await publicGivingPage(db, 'grace', []);
+    const page = await publicGivingPage(db, 'grace', [], READY);
     assert.equal(page.minMinor, '200000');
     assert.equal(page.maxMinor, null);
     assert.equal(page.askName, false);
@@ -370,7 +447,7 @@ test('public giving page', async (t) => {
       `UPDATE giving_organisations SET ask_name = true, other_asks_purpose = true WHERE id = $1`,
       [org.id],
     );
-    const next = await publicGivingPage(db, 'grace', []);
+    const next = await publicGivingPage(db, 'grace', [], READY);
     assert.equal(next.askName, true);
     assert.equal(next.asksPurpose, true);
     assert.equal(next.maxMinor, '500000000');
@@ -384,7 +461,7 @@ test('public giving page', async (t) => {
         `UPDATE giving_organisations SET studio_style = 'journal', studio_accent = 'blue' WHERE id = $1`,
         [org.id],
       );
-      const pro = await publicGivingPage(db, 'grace', []);
+      const pro = await publicGivingPage(db, 'grace', [], READY);
       assert.deepEqual(pro.organisation.look, {
         style: 'journal',
         accent: 'blue',
@@ -392,7 +469,7 @@ test('public giving page', async (t) => {
       await q(`UPDATE giving_organisations SET plan = 'free' WHERE id = $1`, [
         org.id,
       ]);
-      const lapsed = await publicGivingPage(db, 'grace', []);
+      const lapsed = await publicGivingPage(db, 'grace', [], READY);
       assert.deepEqual(lapsed.organisation.look, {
         style: 'classic',
         accent: null,
@@ -408,18 +485,33 @@ test('public giving page', async (t) => {
       await category('youth', { branchId: ikeja.id });
       // Closed branch: the organisation-wide Tithe still resolves; the branch-only one doesn't.
       await closeGivingBranch(db, ADA.userId, org.id, ikeja.id);
-      const kept = await publicGivingPage(db, 'grace', ['ikeja', 'tithe']);
+      const kept = await publicGivingPage(
+        db,
+        'grace',
+        ['ikeja', 'tithe'],
+        READY,
+      );
       assert.equal(kept.branch, null);
       assert.equal(kept.category.slug, 'tithe');
       assert.equal(kept.canonicalPath, '/give/grace/tithe');
-      const gone = await publicGivingPage(db, 'grace', ['ikeja', 'youth']);
+      const gone = await publicGivingPage(
+        db,
+        'grace',
+        ['ikeja', 'youth'],
+        READY,
+      );
       assert.equal(gone.category, null);
       assert.equal(gone.canonicalPath, '/give/grace');
       // Branches not in force (a lapse) behave the same.
       await q(`UPDATE giving_organisations SET plan = 'free' WHERE id = $1`, [
         org.id,
       ]);
-      const lapsed = await publicGivingPage(db, 'grace', ['ikeja', 'tithe']);
+      const lapsed = await publicGivingPage(
+        db,
+        'grace',
+        ['ikeja', 'tithe'],
+        READY,
+      );
       assert.equal(lapsed.category.slug, 'tithe');
       assert.equal(lapsed.canonicalPath, '/give/grace/tithe');
     },
@@ -428,7 +520,12 @@ test('public giving page', async (t) => {
   await t.test('the answer holds no contact, admin or gift data', async () => {
     const { branch } = await setUp();
     await branch('ikeja');
-    const page = await publicGivingPage(db, 'grace', ['ikeja', 'offering']);
+    const page = await publicGivingPage(
+      db,
+      'grace',
+      ['ikeja', 'offering'],
+      READY,
+    );
     assert.deepEqual(Object.keys(page).sort(), [
       'askName',
       'asksPurpose',
