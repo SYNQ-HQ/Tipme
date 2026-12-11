@@ -165,6 +165,7 @@ export * from './operations/giving-fee-rates.js';
 export * from './operations/giving-fee-settings.js';
 export * from './operations/giving-limit-settings.js';
 export * from './operations/giving-limit-trust.js';
+export * from './operations/giving-settlement-ops.js';
 export * from './operations/giving-gifts.js';
 export * from './operations/giving-money.js';
 export * from './operations/giving-accounts.js';

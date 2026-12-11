@@ -39,6 +39,7 @@ import { OpsBusinessProPriceController } from './business-pro-price.controller.j
 import { OpsGivingProPriceController } from './giving-pro-price.controller.js';
 import { OpsGivingFeeSettingsController } from './giving-fee-settings.controller.js';
 import { OpsGivingLimitSettingsController } from './giving-limit-settings.controller.js';
+import { OpsGivingSettlementOpsController } from './giving-settlement-ops.controller.js';
 import { OpsAnnouncementsController } from './announcements.controller.js';
 import { OpsAccountResetController } from './account-reset.controller.js';
 import { OpsReferralsController } from './referrals-ops.controller.js';
@@ -97,6 +98,8 @@ import { seriousServicesProvider } from './serious-services.js';
     OpsGivingFeeSettingsController,
     // TipMe Giving slice 3 (Task 3): the organisation limits and release wait, behind the `giving` switch.
     OpsGivingLimitSettingsController,
+    // TipMe Giving slice 3 (Task 4): one organisation's money for staff, behind the `giving` switch.
+    OpsGivingSettlementOpsController,
   ],
   providers: [
     CsrfGuard,

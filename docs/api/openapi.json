@@ -20142,6 +20142,54 @@
         "x-tipme-permission": "giving.fees"
       }
     },
+    "/v1/ops/giving/organisations/{organisationId}/money": {
+      "get": {
+        "operationId": "OpsGivingSettlementOps.money",
+        "tags": [
+          "OpsGivingSettlementOps"
+        ],
+        "parameters": [
+          {
+            "name": "organisationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-rate-limit": "ops_read",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "giving.manage"
+      }
+    },
     "/v1/ops/giving/overview": {
       "get": {
         "operationId": "OpsGiving.overview",

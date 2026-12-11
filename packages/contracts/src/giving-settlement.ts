@@ -123,3 +123,39 @@ export const givingLimitsChangeSchema = opsReasonSchema
 export type GivingLimitsChangeRequest = z.infer<
   typeof givingLimitsChangeSchema
 >;
+
+/**
+ * `GET /v1/ops/giving/organisations/:organisationId/money` (`giving.manage`): one organisation's
+ * money for staff. The fee in force (its own, or its plan's), each partner account apart with its
+ * balance read live (null when the read fails or no provider is set), its bank, what TipMe holds
+ * and owes it, and the release wait a gift settling now would get. Amounts are integer strings of
+ * kobo; fees are basis points.
+ */
+export interface OpsOrganisationMoney {
+  fee: {
+    /** What a new gift pays now: the organisation's own fee, else its plan's rate. */
+    inForceBps: number;
+    /** Its own fee in basis points as a string, or null for the plan rate. */
+    customBps: string | null;
+    freeBps: number;
+    proBps: number;
+  };
+  accounts: {
+    kind: 'receive_only' | 'merchant';
+    status: string;
+    /** The last six characters of the partner's reference. */
+    referenceEnd: string | null;
+    balanceMinor: string | null;
+  }[];
+  bank: {
+    bankName: string;
+    last4: string;
+    /** TipMe's own name check: matched, review, approved; null when not checked. */
+    nameCheck: string | null;
+  } | null;
+  /** `held_for_recipients`: what TipMe holds for the organisation. */
+  heldMinor: string;
+  /** `organisation_payable`: what TipMe owes the organisation. */
+  owedMinor: string;
+  waitHoursNow: number;
+}

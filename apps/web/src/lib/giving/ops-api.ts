@@ -72,6 +72,8 @@ export const OPS_GIVING_TABS: { href: string; label: string; needs: string }[] =
     },
     { href: '/ops/giving/gifts', label: 'Gift lookup', needs: 'search.view' },
     { href: '/ops/giving/settings', label: 'Settings', needs: 'fees.manage' },
+    { href: '/ops/giving/fees', label: 'Fees', needs: 'giving.fees' },
+    { href: '/ops/giving/limits', label: 'Limits', needs: 'giving.fees' },
     { href: '/ops/giving/pro-price', label: 'Pro price', needs: 'pro.price' },
   ];
 
