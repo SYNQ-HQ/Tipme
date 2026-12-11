@@ -294,7 +294,6 @@ export function FinalFx() {
           inset: 0,
           width: '100%',
           height: '100%',
-          display: 'block',
         }}
       />
       {COINS.map((c, i) => (

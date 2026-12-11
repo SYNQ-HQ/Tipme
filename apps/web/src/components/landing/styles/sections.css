@@ -980,6 +980,10 @@ html[data-special='independence'] .lp .spec [data-for='independence'] {
     translate: none !important;
   }
 }
+/* Not inline, so the lite and no-WebGL rules below can hide it. */
+.lp #fx {
+  display: block;
+}
 /* Lite mode and no WebGL: the shader is not drawn; a still purple gradient stands in. */
 html.lite .lp #fx {
   display: none;
