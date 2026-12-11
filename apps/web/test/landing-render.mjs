@@ -38,16 +38,45 @@ function build(name, from) {
       JSON.stringify(new URL(`lib/landing/${file}.ts`, src).href),
     )
     .replace(/'@\/components\/landing\/([a-z-]+)'/g, "'./$1.mjs'")
+    .replace(/'\.\/([a-z-]+)'/g, "'./$1.mjs'")
     .replaceAll("'next/link'", "'./next-link.mjs'");
   writeFileSync(new URL(name, out), js);
 }
 
-for (const f of ['sticker', 'pill', 'styled-qr', 'handle-text'])
-  build(`${f}.mjs`, `components/landing/${f}.tsx`);
+const FILES = [
+  'sticker',
+  'pill',
+  'styled-qr',
+  'handle-text',
+  'hero-poster',
+  'hero',
+  'statement',
+  'money-journey',
+  'creator-strip',
+  'business-band',
+  'pricing',
+  'faq',
+  'footer',
+  'wordmark',
+  'theme-toggle',
+  'nav',
+];
+for (const f of FILES) build(`${f}.mjs`, `components/landing/${f}.tsx`);
+const load = (f) => import(new URL(`${f}.mjs`, out));
 
-export const { Sticker } = await import(new URL('sticker.mjs', out));
-export const { Pill } = await import(new URL('pill.mjs', out));
-export const { StyledQr } = await import(new URL('styled-qr.mjs', out));
-export const { HandleText } = await import(new URL('handle-text.mjs', out));
+export const { Sticker } = await load('sticker');
+export const { Pill } = await load('pill');
+export const { StyledQr } = await load('styled-qr');
+export const { HandleText } = await load('handle-text');
+export const { Hero } = await load('hero');
+export const { Statement } = await load('statement');
+export const { MoneyJourney } = await load('money-journey');
+export const { CreatorStrip, CreatorCard } = await load('creator-strip');
+export const { BusinessBand } = await load('business-band');
+export const { Pricing } = await load('pricing');
+export const { Faq } = await load('faq');
+export const { Footer } = await load('footer');
+export const { Wordmark } = await load('wordmark');
+export const { Nav } = await load('nav');
 export const { renderToStaticMarkup } = require('react-dom/server');
 export const { createElement } = require('react');

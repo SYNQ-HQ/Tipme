@@ -1,0 +1,39 @@
+import Link from 'next/link';
+import { Pill } from './pill';
+import { ThemeToggle } from './theme-toggle';
+
+/** The home page's own nav (the shared site header is hidden on this page only). */
+export function Nav() {
+  return (
+    <header>
+      <div className="wrap">
+        <nav className="nav" aria-label="Main">
+          <a className="logo" href="#top">
+            tip<span>me</span>
+          </a>
+          <div className="links">
+            <a className="hide-s" href="#how">
+              How it works
+            </a>
+            <a className="hide-s" href="#pricing">
+              Pricing
+            </a>
+            <a className="hide-s" href="#faq">
+              FAQ
+            </a>
+            <a className="hide-s" href="#business">
+              Business
+            </a>
+            <Link className="hide-s" href="/sign-in">
+              Sign in
+            </Link>
+            <ThemeToggle />
+            <Pill href="#claim" variant="purple" className="pill-sm">
+              Claim your handle →
+            </Pill>
+          </div>
+        </nav>
+      </div>
+    </header>
+  );
+}

@@ -1,0 +1,123 @@
+import type { CSSProperties } from 'react';
+import { naira, PRICES } from '@/lib/landing/copy';
+import { defaultBusinessCta, type BusinessCta } from './business-band';
+import { Pill } from './pill';
+import { Sticker } from './sticker';
+
+function Was({ n }: { n: number }) {
+  return (
+    <del className="money">
+      <span className="sr">Was </span>
+      {naira(n)}
+    </del>
+  );
+}
+
+function Now({ n }: { n: number }) {
+  return (
+    <ins className="money">
+      <span className="sr">Now </span>
+      {naira(n)}
+    </ins>
+  );
+}
+
+const delay = (s: string) => ({ '--d': s }) as CSSProperties;
+
+/** Free, Pro and Business. Prices are display-only (lib/landing/copy.ts). */
+export function Pricing({
+  businessCta = defaultBusinessCta,
+}: {
+  businessCta?: BusinessCta;
+}) {
+  return (
+    <div className="wrap">
+      <section
+        className="sec"
+        id="pricing"
+        data-scene="base"
+        aria-labelledby="priceH"
+      >
+        <div className="head">
+          <h2 className="h2 rl" id="priceH">
+            Simple pricing. Now lower.
+          </h2>
+          <p className="small rr pricenote">
+            We’ve cut the price of Pro and Business. The fee per tip stays the
+            same.
+          </p>
+        </div>
+        <div className="plans" id="plans">
+          <div className="plan rl" style={delay('0s')}>
+            <div className="pname">Free</div>
+            <div className="price">
+              <ins className="money">{naira(PRICES.free.now)}</ins>
+              <span className="per">a month</span>
+            </div>
+            <div className="fee">5% of each tip</div>
+            <ul>
+              <li>Your own handle, link and QR code</li>
+              <li>
+                Tips from <span className="money">₦2,000</span>, in naira,
+                dollars, euros or pounds
+              </li>
+              <li>Every tip and note in one place</li>
+              <li>Withdraw to your bank</li>
+            </ul>
+            <Pill href="/sign-up" variant="ink">
+              Start free
+            </Pill>
+          </div>
+          <div className="plan pro rv" style={delay('.12s')}>
+            <Sticker
+              kind="heart"
+              style={{ top: -30, right: 20, '--sr': '-14deg' } as CSSProperties}
+            />
+            <div className="drop">Price drop</div>
+            <div className="pname">Pro · for individuals</div>
+            <div className="price">
+              <Was n={PRICES.pro.was} />
+              <Now n={PRICES.pro.now} />
+              <span className="per">a month</span>
+            </div>
+            <div className="fee">3% of each tip</div>
+            <ul>
+              <li>Set your own minimum tip</li>
+              <li>More ways to customise your tip page</li>
+              <li>Arrange your page like a link-in-bio</li>
+              <li>Lots of QR code styles</li>
+              <li>More charts and insights on your tips</li>
+              <li>The Pro badge, and new features first</li>
+            </ul>
+            <Pill href="/pro" variant="purple">
+              Go Pro for <span className="money">{naira(PRICES.pro.now)}</span>
+            </Pill>
+          </div>
+          <div className="plan bz rr" style={delay('.24s')}>
+            <div className="drop">Price drop</div>
+            <div className="pname">Business</div>
+            <div className="price">
+              <Was n={PRICES.business.was} />
+              <Now n={PRICES.business.now} />
+              <span className="per">a month</span>
+            </div>
+            <div className="fee">
+              For restaurants, salons, hotels and venues
+            </div>
+            <ul>
+              <li>Branches and locations</li>
+              <li>One QR code for each place</li>
+              <li>A tip page for every staff member</li>
+              <li>Split tips across staff</li>
+              <li>Printed QR codes</li>
+            </ul>
+            {businessCta('Start with your business')}
+          </div>
+        </div>
+        <div className="swipe" aria-hidden="true">
+          Swipe to compare plans →
+        </div>
+      </section>
+    </div>
+  );
+}

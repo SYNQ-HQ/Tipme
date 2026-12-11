@@ -117,6 +117,29 @@ test('setHandle notifies subscribers even when storage throws', () => {
   }
 });
 
+test('setHandle with an empty name forgets the remembered one', () => {
+  const store = new Map([['tm-handle', 'ada']]);
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => void store.set(k, v),
+      removeItem: (k) => void store.delete(k),
+    },
+  });
+  try {
+    setHandle('Grace');
+    assert.equal(store.get('tm-handle'), 'grace');
+    setHandle('  @ ');
+    assert.equal(getHandle(), '');
+    assert.equal(store.has('tm-handle'), false);
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'localStorage', had);
+    else delete globalThis.localStorage;
+  }
+});
+
 test('styledQr is deterministic and every style has three finder patterns', () => {
   const styles = [
     'plain',
@@ -171,7 +194,13 @@ test('Pill renders a link or a button; HandleText falls back to the default', ()
     renderToStaticMarkup(createElement(HandleText, { kind: 'i' })),
     /^Y$/,
   );
+});
+
+test('resolveTheme: a saved choice wins, otherwise the system setting', () => {
   assert.equal(resolveTheme(null, false), 'dark');
+  assert.equal(resolveTheme(null, true), 'light');
+  assert.equal(resolveTheme('light', false), 'light');
+  assert.equal(resolveTheme('bogus', true), 'light');
 });
 
 test('scroll bus: frames reach subscribers with the change in position, and stop after unsubscribe', async () => {

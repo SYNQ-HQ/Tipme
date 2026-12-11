@@ -1,7 +1,7 @@
 // The visitor's chosen username: cleaned like sign-up cleans it, remembered in localStorage
 // (tm-handle) and shared by everything on the page through a tiny store.
 import { sanitizeHandleInput } from '../claim-check.ts';
-import { HANDLE_KEY, safeGet, safeSet } from './theme.ts';
+import { HANDLE_KEY, safeGet, safeRemove, safeSet } from './theme.ts';
 
 /** Trim, drop a leading @, lowercase, keep [a-z0-9_], cut to 30. */
 export function cleanHandle(raw: string): string {
@@ -23,10 +23,11 @@ export function getHandle(): string {
   return current;
 }
 
-/** Cleans, remembers (when storage allows) and tells every subscriber. */
+/** Cleans, remembers (when storage allows; an empty name forgets the saved one) and tells every subscriber. */
 export function setHandle(raw: string): void {
   current = cleanHandle(raw);
-  safeSet(HANDLE_KEY, current);
+  if (current) safeSet(HANDLE_KEY, current);
+  else safeRemove(HANDLE_KEY);
   listeners.forEach((fn) => fn());
 }
 

@@ -34,3 +34,11 @@ export function safeSet(key: string, value: string): void {
     /* storage is blocked: the choice just isn't remembered */
   }
 }
+
+export function safeRemove(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    /* storage is blocked: nothing to forget */
+  }
+}

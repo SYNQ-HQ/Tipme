@@ -1,0 +1,327 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import {
+  FAQ,
+  PRICES,
+  STATEMENT_WORDS,
+  WITHDRAWAL_LINE,
+  businessHref,
+  naira,
+} from '../src/lib/landing/copy.ts';
+import { CREATORS, isPlaceholder } from '../src/lib/landing/creators.ts';
+import {
+  renderToStaticMarkup,
+  createElement as h,
+  Hero,
+  Statement,
+  MoneyJourney,
+  CreatorStrip,
+  CreatorCard,
+  BusinessBand,
+  Pricing,
+  Faq,
+  Footer,
+  Wordmark,
+  Nav,
+} from './landing-render.mjs';
+
+const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const render = (C, props) => renderToStaticMarkup(h(C, props));
+const text = (html) =>
+  html
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+const scenes = (html) =>
+  [...html.matchAll(/data-scene="([a-z]+)"/g)].map((m) => m[1]);
+
+test('copy: prices, withdrawal line, helpers', () => {
+  assert.deepEqual(PRICES, {
+    free: { now: 0 },
+    pro: { now: 3000, was: 5000 },
+    business: { now: 5000, was: 10000 },
+  });
+  assert.equal(WITHDRAWAL_LINE, 'Withdrawals usually within about 30 minutes');
+  assert.equal(naira(10000), '₦10,000');
+  assert.equal(businessHref(true), '/sign-up?for=business');
+  assert.equal(businessHref(false), '/for-businesses');
+  assert.equal(FAQ.length, 8);
+});
+
+test('pricing: Was/Now text, plan links, no absolute site links', () => {
+  const html = render(Pricing);
+  assert.match(html, /<span class="sr">Was <\/span>₦5,000/);
+  assert.match(html, /<span class="sr">Now <\/span>₦3,000/);
+  assert.match(html, /<span class="sr">Was <\/span>₦10,000/);
+  assert.match(html, /<span class="sr">Now <\/span>₦5,000/);
+  assert.match(html, /<ins class="money">₦0<\/ins>/);
+  assert.match(
+    html,
+    /href="\/pro"[^>]*>Go Pro for <span class="money">₦3,000<\/span></,
+  );
+  assert.match(html, /href="\/sign-up"[^>]*>Start free</);
+  assert.match(html, /5% of each tip/);
+  assert.match(html, /3% of each tip/);
+  assert.doesNotMatch(html, /https?:\/\//);
+});
+
+test('business buttons: the info page by default, the fork when the page passes it', () => {
+  for (const C of [BusinessBand, Pricing]) {
+    const off = render(C);
+    assert.match(off, /href="\/for-businesses"/);
+    assert.doesNotMatch(off, /for=business/);
+    const on = render(C, {
+      businessCta: (label) =>
+        h('a', { className: 'pill', href: businessHref(true) }, label),
+    });
+    assert.match(on, /href="\/sign-up\?for=business"/);
+    assert.doesNotMatch(on, /for-businesses/);
+  }
+  const band = render(BusinessBand);
+  assert.match(band, /Start with your business →/);
+  assert.match(band, /<span class="sr">was <\/span>₦10,000/);
+  assert.match(band, /Now <span class="money">₦5,000<\/span> a month/);
+});
+
+test('faq: eight details, the first open, the Pro answer keeps its list', () => {
+  const html = render(Faq);
+  assert.equal((html.match(/<details/g) ?? []).length, 8);
+  assert.equal((html.match(/<details open/g) ?? []).length, 1);
+  assert.match(html, /How fast are withdrawals\?/);
+  assert.equal((html.match(/<li>/g) ?? []).length, 6);
+});
+
+test('footer: the four relative links and no absolute site link', () => {
+  const html = render(Footer);
+  for (const href of [
+    '/#our-promise',
+    '/careers',
+    '/legal/privacy',
+    '/legal/terms',
+  ])
+    assert.match(html, new RegExp(`href="${href}"`));
+  assert.equal((html.match(/<a /g) ?? []).length, 4);
+  assert.doesNotMatch(html, /https?:\/\//);
+});
+
+test('money journey: the withdrawal line, labelled illustrations, decorative sticker', () => {
+  const html = render(MoneyJourney);
+  assert.ok(html.includes(WITHDRAWAL_LINE));
+  assert.match(html, /Illustration: tips in pounds from London/);
+  assert.match(
+    html,
+    /Illustration\. Some payouts wait for an identity check first/,
+  );
+  assert.match(html, /data-scene="ink"/);
+  assert.match(html, /id="jsvg"/);
+  assert.match(html, /id="jsvgm"/);
+  assert.equal((html.match(/<li>/g) ?? []).length, 4);
+});
+
+test('creator strip: placeholder cards and the reference caption', () => {
+  assert.ok(CREATORS.every(isPlaceholder), 'no real creators are shipped yet');
+  const html = render(CreatorStrip);
+  assert.match(html, /class="person empty"/);
+  assert.equal((html.match(/class="person empty/g) ?? []).length, 16);
+  assert.match(
+    html,
+    /Placeholder photos and names, until real TipMe creators are added\./,
+  );
+  assert.match(html, /Creator name/);
+  assert.doesNotMatch(html, /<a /, 'a placeholder is not a link');
+  // the loop's second copy is hidden from screen readers
+  assert.equal(
+    (html.match(/class="person empty dup" aria-hidden="true"/g) ?? []).length,
+    8,
+  );
+});
+
+test('isPlaceholder and a real creator card', () => {
+  const real = {
+    name: 'Ada',
+    handle: 'ada',
+    role: 'Barber',
+    city: 'Uyo',
+    photo: '/a.jpg',
+  };
+  assert.equal(isPlaceholder(real), false);
+  for (const k of ['name', 'handle', 'photo'])
+    assert.equal(isPlaceholder({ ...real, [k]: '' }), true);
+  const html = renderToStaticMarkup(h(CreatorCard, { c: real, dup: false }));
+  assert.match(html, /<a href="\/@ada" class="person"/);
+  assert.match(html, /alt="Ada"/);
+  assert.match(html, /Barber · Uyo/);
+  const dup = renderToStaticMarkup(h(CreatorCard, { c: real, dup: true }));
+  assert.match(dup, /aria-hidden="true"/);
+  assert.match(dup, /tabindex="-1"/);
+});
+
+test('hero: server h1 and lede, slots optional, poster inside #stage', () => {
+  const bare = render(Hero);
+  assert.match(bare, /<h1 id="h1">A little tip goes a long way\.<\/h1>/);
+  assert.match(bare, /with no app and no account/);
+  assert.match(bare, /id="stage"[^>]*>.*id="poster"/s);
+  assert.doesNotMatch(bare, /id="claim"/);
+  const full = render(Hero, {
+    claimSlot: h('form', { id: 'claim' }),
+    noteSlot: h('p', { id: 'note' }, 'Test mode'),
+    stageSlot: h('canvas', { id: 'scene' }),
+  });
+  assert.match(full, /id="claim"/);
+  assert.match(full, /id="note"/);
+  assert.match(full, /id="stage".*id="scene"/s);
+  assert.match(bare, /data-for="festive"/);
+});
+
+test('hero: the special-date chip is CSS-driven, never a guessed date', () => {
+  const css = read('../src/components/landing/styles/sections.css');
+  assert.match(css, /html\[data-special\] \.lp \.spec/);
+  assert.match(css, /\[data-for='festive'\]/);
+  assert.doesNotMatch(
+    read('../src/components/landing/hero.tsx'),
+    /new Date|Date\.now/,
+  );
+});
+
+test('statement: every word server-rendered, highlight word marked, none lit', () => {
+  const html = render(Statement);
+  assert.equal(
+    (html.match(/class="w"/g) ?? []).length,
+    STATEMENT_WORDS.length - 1,
+  );
+  assert.match(html, /<span class="w p">taps\.<\/span>/);
+  assert.doesNotMatch(html, /class="w on"|class="w p on"/);
+  assert.match(html, /<p id="stmt" aria-hidden="true">/);
+  assert.equal(
+    text(html).replace(/\s/g, ''),
+    'Theymadeyourday.Tellthemintwotaps.',
+  );
+});
+
+test('wordmark: slide rows and the five letters carry the driver attributes', () => {
+  const html = render(Wordmark);
+  assert.match(html, /data-slide="0.35"/);
+  assert.match(html, /data-slide="-0.35"/);
+  assert.equal((html.match(/data-end=/g) ?? []).length, 5);
+  assert.match(html, /aria-hidden="true"/);
+});
+
+test('nav: the links, sign-in route, claim target and a neutral theme button', () => {
+  const html = render(Nav);
+  for (const l of [
+    '#how',
+    '#pricing',
+    '#faq',
+    '#business',
+    '/sign-in',
+    '#claim',
+  ])
+    assert.match(html, new RegExp(`href="${l}"`));
+  assert.match(html, />Claim your handle →</);
+  assert.match(html, /<header>/);
+  assert.match(html, /aria-label="Switch theme"/);
+  assert.doesNotMatch(html, /https?:\/\//);
+});
+
+test('theme toggle source: saves tm-theme and labels both states', () => {
+  const src = read('../src/components/landing/theme-toggle.tsx');
+  assert.match(src, /THEME_KEY/);
+  assert.match(
+    src,
+    /Switch to \$\{theme === 'dark' \? 'light' : 'dark'\} theme/,
+  );
+  assert.match(src, /aria-pressed/);
+});
+
+test('scene order: each rendered section carries the reference scene', () => {
+  const want = [
+    [Statement, 'purple'],
+    [MoneyJourney, 'ink'],
+    [CreatorStrip, 'base'],
+    [BusinessBand, 'base'],
+    [Pricing, 'base'],
+    [Faq, 'base'],
+  ];
+  for (const [C, scene] of want) assert.deepEqual(scenes(render(C)), [scene]);
+  // DESIGN §2 order across the sections this page renders so far: purple, ink, then base runs.
+  const page = read('../src/components/landing/landing-page.tsx');
+  const order = [
+    'Statement',
+    'MoneyJourney',
+    'CreatorStrip',
+    'BusinessBand',
+    'Pricing',
+    'Faq',
+  ];
+  const at = order.map((n) => page.indexOf(`<${n}`));
+  assert.ok(at.every((i) => i > 0));
+  assert.deepEqual(
+    [...at].sort((a, b) => a - b),
+    at,
+  );
+});
+
+test('page shell: nav and footer outside <main>, one .lp wrapper, hero before the rest', () => {
+  const page = read('../src/components/landing/landing-page.tsx');
+  assert.doesNotMatch(page, /<main[^>]*className="lp"/);
+  const i = (s) => page.indexOf(s);
+  assert.ok(i('<div className="lp">') > 0);
+  assert.ok(i('<Nav') > i('<div className="lp">'));
+  assert.ok(i('<main id="main" tabIndex={-1}>') > i('<Nav'));
+  assert.ok(i('<Hero') > i('<main'));
+  assert.ok(i('</main>') > i('<Faq'));
+  assert.ok(i('<Footer') > i('</main>'));
+  assert.ok(i('<Wordmark') > i('<Footer'));
+});
+
+test('copy: no exclamation marks in any section text', () => {
+  for (const C of [
+    Hero,
+    Statement,
+    MoneyJourney,
+    CreatorStrip,
+    BusinessBand,
+    Pricing,
+    Faq,
+    Footer,
+    Nav,
+  ])
+    assert.doesNotMatch(text(render(C)), /!/);
+  assert.ok(FAQ.every((f) => !/!/.test(f.q + f.a + (f.items ?? []).join(''))));
+});
+
+test('sections.css: every rule is scoped under .lp, none reads the page with :has', () => {
+  const css = read('../src/components/landing/styles/sections.css').replace(
+    /\/\*[\s\S]*?\*\//g,
+    '',
+  );
+  assert.doesNotMatch(css, /:has\(/);
+  const sels = [...css.matchAll(/([^{}]+)\{/g)]
+    .map((m) => m[1].trim())
+    .filter(
+      (s) =>
+        !s.startsWith('@') &&
+        !/^(from|to|[\d.]+%)(\s*,\s*(from|to|[\d.]+%))*$/.test(s),
+    );
+  const bad = sels
+    .flatMap((s) => s.split(','))
+    .map((s) => s.trim())
+    .filter((s) => !/^(html[^\s]*\s+)?\.lp(\s|$|[.:#[])/.test(s));
+  assert.deepEqual(bad, []);
+});
+
+test('driver: per-element timers and queries scoped to .lp', () => {
+  const src = read('../src/components/landing/landing-driver.tsx');
+  assert.match(src, /new WeakMap/);
+  assert.match(src, /clearTimeout/);
+  assert.doesNotMatch(src, /document\.querySelectorAll/);
+  assert.match(src, /querySelector<HTMLElement>\('\.lp'\)/);
+});
+
+test('home sheet loads the sections stylesheet', () => {
+  assert.match(
+    read('../src/components/marketing/sheets/home.tsx'),
+    /landing\/styles\/sections\.css/,
+  );
+});

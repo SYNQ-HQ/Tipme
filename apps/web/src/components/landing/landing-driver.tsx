@@ -15,8 +15,10 @@ const PRESS = '.pill,.tabs button,.cur button,.arrows button,.theme,.sw';
 const BUZZ =
   '.pill, .stk, .orb, #hold, .cur button, .tabs button, .arrows button, .theme, .sw';
 
+// Every query is scoped to the landing's own root, so nothing outside the page is touched.
+const lpRoot = () => document.querySelector<HTMLElement>('.lp');
 const all = <T extends Element = HTMLElement>(sel: string) =>
-  Array.from(document.querySelectorAll<T>(sel));
+  Array.from(lpRoot()?.querySelectorAll<T>(sel) ?? []);
 
 /**
  * The home page's one client root. It owns every document-level effect: the <html> state (theme,
@@ -60,6 +62,7 @@ export function LandingDriver() {
 
     undo.push(applyLandingRoot(window));
     const root = document.documentElement;
+    const lp = lpRoot();
     const reduced = window.matchMedia(
       '(prefers-reduced-motion: reduce)',
     ).matches;
@@ -120,7 +123,7 @@ export function LandingDriver() {
     if (!reduced) {
       onDoc('pointerdown', (e) => {
         const b = (e.target as Element | null)?.closest<HTMLElement>(PRESS);
-        if (!b || b.classList.contains('sw')) return;
+        if (!b || !lp?.contains(b) || b.classList.contains('sw')) return;
         const r = b.getBoundingClientRect();
         const s = Math.max(r.width, r.height) * 2.2;
         const k = document.createElement('span');
@@ -130,22 +133,32 @@ export function LandingDriver() {
         b.appendChild(k);
         k.addEventListener('animationend', () => k.remove());
       });
+      // One timer per element and class: a second click restarts it instead of being cut short
+      // by the first click's timer.
+      const classTimers = new WeakMap<Element, Record<string, number>>();
+      const restart = (el: HTMLElement, cls: string, ms: number) => {
+        const t = classTimers.get(el) ?? {};
+        classTimers.set(el, t);
+        if (t[cls]) {
+          window.clearTimeout(t[cls]);
+          timers.delete(t[cls]);
+        }
+        el.classList.remove(cls);
+        void el.offsetWidth;
+        el.classList.add(cls);
+        const id = window.setTimeout(() => {
+          timers.delete(id);
+          el.classList.remove(cls);
+        }, ms);
+        timers.add(id);
+        t[cls] = id;
+      };
       onDoc('click', (e) => {
         const t = e.target as Element | null;
         const b = t?.closest<HTMLElement>(PRESS);
-        if (b) {
-          b.classList.remove('pop');
-          void b.offsetWidth;
-          b.classList.add('pop');
-          later(() => b.classList.remove('pop'), 650);
-        }
+        if (b && lp?.contains(b)) restart(b, 'pop', 650);
         const s = t?.closest<HTMLElement>('.stk');
-        if (s) {
-          s.classList.remove('spin');
-          void s.offsetWidth;
-          s.classList.add('spin');
-          later(() => s.classList.remove('spin'), 750);
-        }
+        if (s && lp?.contains(s)) restart(s, 'spin', 750);
       });
       undo.push(() => {
         all('.ripple').forEach((k) => k.remove());
