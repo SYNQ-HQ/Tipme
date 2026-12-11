@@ -93,6 +93,20 @@
 .lp .note.p b {
   color: #fff;
 }
+/* Dark theme: the prototype's own dark highlight, so the amount reads on the dark card (the brand purple is 3.1:1 there). */
+html[data-theme='dark']:has(
+    .lp:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+  )
+  .lp
+  .note:not(.p):not(.k)
+  b {
+  color: #b58cff;
+}
 .lp .mockqr {
   display: block;
   width: 100%;

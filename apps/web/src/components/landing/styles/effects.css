@@ -22,7 +22,7 @@ html[data-scene='purple']:has(
   ) {
   --bg: #7a32f9;
   --fg: #ffffff;
-  --sub: rgba(255, 255, 255, 0.84);
+  --sub: rgba(255, 255, 255, 0.86);
   --card: #0b0b0b;
   --block: #0b0b0b;
   --blockfg: #ffffff;

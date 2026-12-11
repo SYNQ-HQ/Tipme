@@ -119,7 +119,7 @@
   font-weight: 500;
   font-size: 18px;
   max-width: 440px;
-  opacity: 0.82;
+  opacity: 0.86;
 }
 .lp .step {
   transform: perspective(1400px) rotateX(var(--rx, 0deg))
