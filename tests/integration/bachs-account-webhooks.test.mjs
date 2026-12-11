@@ -111,6 +111,13 @@ test("an organisation's account event is ignored, not parked or treated as a per
     provider: 'bachs',
     reference: 'acct_org77',
   });
+  const accountRow = () =>
+    database.pool
+      .query(`SELECT * FROM payment_accounts WHERE organisation_id = $1`, [
+        organisationId,
+      ])
+      .then((result) => result.rows);
+  const before = await accountRow();
   let reads = 0;
   const webhooks = new WebhookService(
     { db: database.db },
@@ -129,6 +136,16 @@ test("an organisation's account event is ignored, not parked or treated as a per
   );
   assert.equal(reads, 0);
   assert.deepEqual(await unmatchedRows(database), []);
+  assert.deepEqual(await accountRow(), before);
+  // A provider handle that cannot read accounts is ignored too, never parked as unmatched.
+  assert.equal(
+    await webhooks.applyBachs(event('evt_org_2', 'acct_org77'), {
+      environment: 'sandbox',
+    }),
+    'ignored',
+  );
+  assert.deepEqual(await unmatchedRows(database), []);
+  assert.deepEqual(await accountRow(), before);
 });
 
 test('an event for an account TipMe does not know is kept as unmatched and reads nothing', async (t) => {
