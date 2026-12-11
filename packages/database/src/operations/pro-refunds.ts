@@ -321,8 +321,15 @@ export async function sendProRefunds(
     // A month bought before TipMe read the partner's method (PR #438) is stored as paid by card,
     // whatever it was. Ask the partner again: a bank transfer can't be refunded through it, so it
     // is refused here with no refund call. Unreadable now: the partner's own refusal still decides.
+    // First send only: a resend (an answer lost, the partner may already have it) goes to the
+    // partner with the same key, which returns that refund or the partner's own refusal.
+    const firstSend = row.sentAt === null && row.status === 'REQUESTED';
     let bankTransfer = false;
-    if (input.provider.verifyTransaction && purchase.providerReference) {
+    if (
+      firstSend &&
+      input.provider.verifyTransaction &&
+      purchase.providerReference
+    ) {
       try {
         const read = await input.provider.verifyTransaction(
           purchase.providerReference,
@@ -361,6 +368,13 @@ export async function sendProRefunds(
         if (!locked) return;
         if (locked.status !== 'REQUESTED' && locked.status !== 'UNKNOWN')
           return;
+        if (bankTransfer)
+          // Stored as card before the method was read: correct it, so asking again is refused
+          // up front with the right words.
+          await tx
+            .update(proPeriods)
+            .set({ paidBy: 'bank_transfer' })
+            .where(eq(proPeriods.purchaseId, locked.purchaseId));
         if (
           outcome.kind === 'refused' ||
           (outcome.kind === 'answered' && outcome.status === 'failed')
