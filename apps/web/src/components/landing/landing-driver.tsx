@@ -30,6 +30,9 @@ const all = <T extends Element = HTMLElement>(sel: string) =>
  */
 export function LandingDriver() {
   useEffect(() => {
+    // The styles for states only the page's scripts set (scenes, ripple, pop, …) are their own
+    // sheet (effects.ts), fetched now instead of holding up the first paint.
+    void import('./effects').catch(() => undefined);
     const undo: (() => void)[] = [];
     const on = <K extends keyof WindowEventMap>(
       type: K,

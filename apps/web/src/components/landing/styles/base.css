@@ -48,67 +48,8 @@ html[data-theme='dark']:has(
   --chip: #262626;
 }
 
-/* Scenes: the section crossing the middle of the viewport sets html[data-scene]. After dark, so
-   a scene wins over the theme. */
-html[data-scene='purple']:has(
-    .lp:not(
-      [style*='display: none'],
-      [style*='display:none'],
-      [style*='display: none'] *,
-      [style*='display:none'] *
-    )
-  ) {
-  --bg: #7a32f9;
-  --fg: #ffffff;
-  --sub: rgba(255, 255, 255, 0.84);
-  --card: #0b0b0b;
-  --block: #0b0b0b;
-  --blockfg: #ffffff;
-  --blocksub: #c9c6c0;
-  --line: rgba(255, 255, 255, 0.3);
-  --chip: rgba(255, 255, 255, 0.18);
-  --hl: #0b0b0b;
-}
-
-html[data-scene='lilac']:has(
-    .lp:not(
-      [style*='display: none'],
-      [style*='display:none'],
-      [style*='display: none'] *,
-      [style*='display:none'] *
-    )
-  ) {
-  --bg: #e9ddff;
-  --fg: #0b0b0b;
-  --sub: #3d2f5c;
-  --card: #ffffff;
-  --block: #0b0b0b;
-  --blockfg: #ffffff;
-  --blocksub: #c9c6c0;
-  --line: rgba(11, 11, 11, 0.14);
-  --chip: rgba(11, 11, 11, 0.08);
-  --hl: #7a32f9;
-}
-
-html[data-scene='ink']:has(
-    .lp:not(
-      [style*='display: none'],
-      [style*='display:none'],
-      [style*='display: none'] *,
-      [style*='display:none'] *
-    )
-  ) {
-  --bg: #0b0b0b;
-  --fg: #ffffff;
-  --sub: #c9c6c0;
-  --card: #171717;
-  --block: #171717;
-  --blockfg: #ffffff;
-  --blocksub: #c9c6c0;
-  --line: rgba(255, 255, 255, 0.16);
-  --chip: #262626;
-  --hl: #b58cff;
-}
+/* Scenes (html[data-scene], set by the driver while scrolling) are in effects.css, which loads
+   after this sheet, so a scene still wins over the theme. */
 
 /* The page takes the document: smooth scrolling, no sideways scroll at 390px, and the scene
    colour on the body, cross-fading in 0.7s. */

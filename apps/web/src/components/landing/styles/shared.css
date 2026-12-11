@@ -1,4 +1,4 @@
-/* Shared pieces: ripple, pop, shake, stickers, notes, paper props, placeholder QR, pill colours. Ported from the prototype and scoped under .lp. */
+/* Shared pieces: press targets, stickers, notes, paper props, placeholder QR, pill colours. The ripple, pop, shake and spin a script adds are in effects.css. Ported from the prototype and scoped under .lp. */
 .lp .pill,
 .lp .tabs button,
 .lp .cur button,
@@ -7,63 +7,6 @@
   position: relative;
   overflow: hidden;
   isolation: isolate;
-}
-.lp .ripple {
-  position: absolute;
-  border-radius: 50%;
-  pointer-events: none;
-  background: currentColor;
-  opacity: 0.3;
-  transform: scale(0);
-  z-index: -1;
-  animation: rip 0.65s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
-}
-@keyframes rip {
-  to {
-    transform: scale(1);
-    opacity: 0;
-  }
-}
-.lp .pop:not(.sw) {
-  animation: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.lp .sw.pop .t {
-  animation: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.lp .theme.pop svg {
-  animation: spinq 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-@keyframes pop {
-  0% {
-    transform: scale(0.9);
-  }
-  55% {
-    transform: scale(1.07);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-@keyframes spinq {
-  from {
-    transform: rotate(-120deg) scale(0.6);
-  }
-  to {
-    transform: none;
-  }
-}
-.lp .shake {
-  animation: shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97);
-}
-@keyframes shake {
-  20%,
-  60% {
-    transform: translateX(-8px);
-  }
-  40%,
-  80% {
-    transform: translateX(8px);
-  }
 }
 .lp .stk {
   position: absolute;
@@ -85,20 +28,6 @@
 }
 .lp .stk:hover {
   transform: rotate(calc(var(--sr, -10deg) * -1)) scale(1.12);
-}
-.lp .stk.spin {
-  animation: stkspin 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-@keyframes stkspin {
-  from {
-    transform: rotate(var(--sr, -10deg)) scale(1);
-  }
-  50% {
-    transform: rotate(200deg) scale(1.2);
-  }
-  to {
-    transform: rotate(calc(var(--sr, -10deg) + 360deg)) scale(1);
-  }
 }
 .lp .note {
   white-space: nowrap;
@@ -229,13 +158,6 @@
   filter: none;
   background: conic-gradient(from 135deg at top, #fbfaf6 90deg, #0000 0) 0
     0/16px 8px repeat-x;
-}
-html[data-scene='purple'] .lp .note.p {
-  background: #ffffff;
-  color: #0b0b0b;
-}
-html[data-scene='purple'] .lp .note.p b {
-  color: #7a32f9;
 }
 .lp .pill-purple {
   background: var(--p);

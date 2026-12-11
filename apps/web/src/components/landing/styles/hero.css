@@ -1,0 +1,18 @@
+/* The 3D hero's canvas and the poster's fade: they matter only once the 3D scene module runs (it
+   imports this sheet, so import() resolves after the sheet has loaded). Before that, and in lite
+   mode or without JavaScript, the canvas is an empty, transparent box under the poster. */
+.lp .stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: pan-y;
+  cursor: grab;
+}
+.lp .stage canvas:active {
+  cursor: grabbing;
+}
+.lp .poster.gone {
+  opacity: 0;
+}

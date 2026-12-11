@@ -1,0 +1,259 @@
+/*
+ * The home page's effect styles: rules for states only a script sets (colour scenes, press
+ * ripple/pop/shake/spin, grabbed coins, flipped QR, the Pro switch on, the phone's typed inputs
+ * and send states, note drag, ticker cheers, lit statement words, festive sparkles). Nothing here
+ * applies before the page's scripts run, so it is not in the first stylesheet: effects.ts imports
+ * it and the driver loads that with import() on mount (Turbopack appends it after the home sheet,
+ * so these rules keep their place in the cascade). Without JavaScript none of these states occur.
+ * Every rule that reads the page from the document carries the shown-page guard
+ * (test/shown-page.test.mjs).
+ */
+
+/* Scenes: the section crossing the middle of the viewport sets html[data-scene]. This sheet
+   loads after base.css, so a scene wins over the theme. */
+
+html[data-scene='purple']:has(
+    .lp:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+  ) {
+  --bg: #7a32f9;
+  --fg: #ffffff;
+  --sub: rgba(255, 255, 255, 0.84);
+  --card: #0b0b0b;
+  --block: #0b0b0b;
+  --blockfg: #ffffff;
+  --blocksub: #c9c6c0;
+  --line: rgba(255, 255, 255, 0.3);
+  --chip: rgba(255, 255, 255, 0.18);
+  --hl: #0b0b0b;
+}
+
+html[data-scene='lilac']:has(
+    .lp:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+  ) {
+  --bg: #e9ddff;
+  --fg: #0b0b0b;
+  --sub: #3d2f5c;
+  --card: #ffffff;
+  --block: #0b0b0b;
+  --blockfg: #ffffff;
+  --blocksub: #c9c6c0;
+  --line: rgba(11, 11, 11, 0.14);
+  --chip: rgba(11, 11, 11, 0.08);
+  --hl: #7a32f9;
+}
+
+html[data-scene='ink']:has(
+    .lp:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+  ) {
+  --bg: #0b0b0b;
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --card: #171717;
+  --block: #171717;
+  --blockfg: #ffffff;
+  --blocksub: #c9c6c0;
+  --line: rgba(255, 255, 255, 0.16);
+  --chip: #262626;
+  --hl: #b58cff;
+}
+.lp .ripple {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  background: currentColor;
+  opacity: 0.3;
+  transform: scale(0);
+  z-index: -1;
+  animation: rip 0.65s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+}
+@keyframes rip {
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+.lp .pop:not(.sw) {
+  animation: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.lp .sw.pop .t {
+  animation: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.lp .theme.pop svg {
+  animation: spinq 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes pop {
+  0% {
+    transform: scale(0.9);
+  }
+  55% {
+    transform: scale(1.07);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes spinq {
+  from {
+    transform: rotate(-120deg) scale(0.6);
+  }
+  to {
+    transform: none;
+  }
+}
+.lp .shake {
+  animation: shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+@keyframes shake {
+  20%,
+  60% {
+    transform: translateX(-8px);
+  }
+  40%,
+  80% {
+    transform: translateX(8px);
+  }
+}
+.lp .stk.spin {
+  animation: stkspin 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes stkspin {
+  from {
+    transform: rotate(var(--sr, -10deg)) scale(1);
+  }
+  50% {
+    transform: rotate(200deg) scale(1.2);
+  }
+  to {
+    transform: rotate(calc(var(--sr, -10deg) + 360deg)) scale(1);
+  }
+}
+html[data-scene='purple'] .lp .note.p {
+  background: #ffffff;
+  color: #0b0b0b;
+}
+html[data-scene='purple'] .lp .note.p b {
+  color: #7a32f9;
+}
+.lp .spark {
+  position: absolute;
+  width: var(--s, 14px);
+  height: var(--s, 14px);
+  color: #ffd27a;
+  opacity: 0;
+  animation: twk var(--t, 3.2s) ease-in-out infinite;
+  animation-delay: var(--dl, 0s);
+  pointer-events: none;
+  z-index: 1;
+}
+@keyframes twk {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.4) rotate(0);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1) rotate(45deg);
+  }
+}
+.lp .stmt .w.on {
+  opacity: 1;
+  transform: none;
+}
+.lp .orb.free {
+  animation: none;
+}
+.lp .orb.free.pop {
+  animation: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.lp .orb.held {
+  cursor: grabbing;
+  scale: 1.14;
+  z-index: 3;
+  box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.7);
+}
+.lp .cheer {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  font-weight: 800;
+  line-height: 1;
+}
+.lp .sw[aria-checked='true'] .t {
+  background: var(--p);
+}
+.lp .sw[aria-checked='true'] .t::after {
+  transform: translateX(26px);
+  background: #fff;
+}
+.lp .flip[aria-pressed='true'] .card3 {
+  transform: rotateY(180deg);
+}
+.lp .ncard.drag {
+  transition: none;
+  cursor: grabbing;
+}
+.lp .phone .phin {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #7a32f9;
+  background: #fff;
+  color: #0b0b0b;
+  font-weight: 700;
+  font-size: 13px;
+  text-align: center;
+  outline: none;
+}
+.lp .phone .msgin {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 14px;
+  border: 1.5px solid #7a32f9;
+  background: #efece6;
+  color: #0b0b0b;
+  font-weight: 600;
+  font-size: 13px;
+  outline: none;
+}
+.lp .phone .go.wait {
+  background: #5b5852;
+}
+.lp .phone .go.done {
+  background: #0b0b0b;
+}
+html[data-theme='dark'] .lp .phone .phin,
+html[data-theme='dark'] .lp .phone .msgin {
+  background: #262626;
+  color: #fff;
+}
+html[data-theme='dark'] .lp .phone .go.done {
+  background: #fff;
+  color: #0b0b0b;
+}
+.lp .fc .tick.swap {
+  opacity: 0;
+  transform: translateY(8px);
+}
+html[data-scene='purple'] .lp .scene.pp {
+  background: #0b0b0b !important;
+}
+html[data-scene='purple'] .lp .get {
+  color: #b58cff;
+}

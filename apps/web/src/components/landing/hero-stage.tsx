@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { TmContext } from '@/lib/landing/context';
 import { useTmContext } from '@/lib/landing/use-tm-context';
 
@@ -30,13 +30,28 @@ const subscribeCalm = (cb: () => void) => {
  * render: after the page's `load` and an idle moment the scene module is fetched with import()
  * (so three.js is never in the first bundle) and mounted; never in lite mode (then the hint says
  * so and the poster stays). The poster fades when the first frame is drawn. Festive sparkles
- * are drawn after mount only on the festive dates and never with reduced motion.
+ * are drawn after mount (once the effect styles are in) only on the festive dates and never with
+ * reduced motion.
  */
 export function HeroStage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hintRef = useRef<HTMLDivElement>(null);
   const ctx = useTmContext();
   const calm = useSyncExternalStore(subscribeCalm, readCalm, () => true);
+  // The sparkles' rules are in the effect styles (styles/effects.css): draw them once it is in.
+  const [fx, setFx] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void import('./effects').then(
+      () => {
+        if (live) setFx(true);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
 
   useEffect(() => {
     const hint = hintRef.current;
@@ -106,7 +121,7 @@ export function HeroStage() {
         id="scene"
         aria-label="Floating 3D objects: a heart, currency coins, a padlock, a QR block and a service bell. Drag to turn them; click the big coin to change currency."
       />
-      {ctx?.special === 'festive' && !calm
+      {ctx?.special === 'festive' && !calm && fx
         ? SPARKS.map(([l, t, s, d]) => (
             <div
               key={`${l}-${t}`}

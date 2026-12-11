@@ -7,6 +7,8 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { TmContext } from '@/lib/landing/context';
 import { lightFor } from '@/lib/landing/hero-light';
 import { styledQr } from '@/lib/landing/qr';
+// The canvas and poster-fade rules load with this module, not in the home page's first sheet.
+import './styles/hero.css';
 
 export interface HeroOptions {
   ctx: TmContext;
