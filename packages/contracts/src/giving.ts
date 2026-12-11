@@ -404,6 +404,11 @@ export interface OpsGivingQueueRow {
 
 /** One organisation as staff see it: contacts masked; the verification as sent. */
 export interface OpsGivingOrganisationDetail {
+  /** How its gifts' money reaches it: through TipMe's account (collect) or its own (direct). */
+  route: 'direct' | 'collect';
+  /** Whether this copy takes gifts for it now, and if not, why (staff only). */
+  takingGifts: boolean;
+  notTakingReason: 'not_verified' | 'collect_off' | 'route_unavailable' | null;
   id: string;
   slug: string;
   name: string;
@@ -925,6 +930,14 @@ export interface OpsGiftRow {
   /** When TipMe read the payment back; null until then. */
   verifiedAt: string | null;
   emailHint: string | null;
+  /** The route the gift was made on (never the organisation's route now). */
+  route: 'direct' | 'collect';
+  /** The fee taken from the organisation, kobo; null for a gift with no price snapshot. */
+  feeMinor: string | null;
+  /** What the organisation gets, kobo; null for a gift with no price snapshot. */
+  organisationMinor: string | null;
+  /** Whether the gift's money is booked in TipMe's ledger (a `gift_payment` transaction exists). */
+  booked: boolean;
 }
 
 /**

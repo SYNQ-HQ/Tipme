@@ -243,11 +243,20 @@ export interface OpsCollectHeldBusiness {
   currency: string;
 }
 
+/** An organisation's gifts TipMe holds (You collect gifts), by name only. */
+export interface OpsCollectHeldOrganisation {
+  organisationId: string;
+  name: string;
+  heldMinor: string;
+  currency: string;
+}
+
 /** `GET /v1/ops/collect/held`: per currency, the total is the ledger's own sum. */
 export interface OpsCollectHeld {
   totals: { currency: string; heldMinor: string }[];
   recipients: OpsCollectHeldRecipient[];
   businesses: OpsCollectHeldBusiness[];
+  organisations: OpsCollectHeldOrganisation[];
 }
 
 export const OPS_COLLECT_TRANSFER_STATUSES = [

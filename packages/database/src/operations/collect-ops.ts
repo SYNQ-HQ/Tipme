@@ -47,7 +47,7 @@ const remindersSql = sql`(SELECT count(*)::int FROM notifications n
    WHERE n.user_id = p.user_id AND n.kind = 'collect_reminder')`;
 
 /**
- * Money TipMe holds for recipients, from the ledger (`held_for_recipients`): per currency the total
+ * Money TipMe holds for recipients (people, businesses and organisations), from the ledger (`held_for_recipients`): per currency the total
  * is the ledger's own sum, so it always matches it; per recipient their amount, oldest tip, days
  * left before the holding cap pauses their page, reminders sent and whether it is paused.
  */
@@ -97,6 +97,22 @@ export function collectHeldMoney(
        WHERE h.held <> 0
        ORDER BY h.held DESC, h.business_id
        LIMIT ${LIST_LIMIT}`);
+    const organisations = await db.execute<{
+      organisation_id: string;
+      name: string | null;
+      currency: string;
+      held: string;
+    }>(sql`
+      SELECT h.organisation_id, o.name, h.currency, h.held::text AS held
+        FROM (SELECT a.organisation_id, a.currency,
+                     SUM(CASE WHEN e.side = 'debit' THEN e.amount_minor ELSE -e.amount_minor END) AS held
+                FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
+               WHERE a.code = 'held_for_recipients' AND a.organisation_id IS NOT NULL
+               GROUP BY a.organisation_id, a.currency) h
+        LEFT JOIN giving_organisations o ON o.id = h.organisation_id
+       WHERE h.held <> 0
+       ORDER BY h.held DESC, h.organisation_id
+       LIMIT ${LIST_LIMIT}`);
     const recipients = [];
     for (const row of people.rows) {
       const status = await collectStatus(db, row.profile_id, now);
@@ -132,6 +148,12 @@ export function collectHeldMoney(
         name: b.name,
         heldMinor: b.held,
         currency: b.currency,
+      })),
+      organisations: organisations.rows.map((o) => ({
+        organisationId: o.organisation_id,
+        name: o.name ?? '',
+        heldMinor: o.held,
+        currency: o.currency,
       })),
     };
   });

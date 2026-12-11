@@ -35,6 +35,8 @@ import { useDatabase } from './helpers.mjs';
 // details and documents; staff verify it (a serious action, `giving.verify`), ask for more,
 // suspend or restore it, and open a document (`private.view`, a reason, audited: ruling G-R2).
 
+/** What a copy can take gifts on, as the API reads it for staff. */
+const READY = { wired: { direct: true, collect: true }, collectOn: true };
 const sealing = mailSealing(Buffer.alloc(32, 7));
 const key = Buffer.alloc(32, 9);
 const [ADA] = DEMO_PROFILES;
@@ -668,8 +670,8 @@ test('giving verification and staff review', async (t) => {
     async () => {
       const org = await submitted();
       await staff(ADA.userId);
-      const certificate = (await opsGivingOrganisation(db, org.id)).verification
-        .documents[0];
+      const certificate = (await opsGivingOrganisation(db, org.id, READY))
+        .verification.documents[0];
       assert.equal(
         await errorOf(
           requestMoreVerification(db, {
@@ -766,7 +768,7 @@ test('giving verification and staff review', async (t) => {
     async () => {
       const org = await submitted();
       const staffer = await staff();
-      const detail = await opsGivingOrganisation(db, org.id);
+      const detail = await opsGivingOrganisation(db, org.id, READY);
       assert.equal(detail.verification.registeredName, details.registeredName);
       assert.equal(
         detail.verification.registrationNumber,
@@ -992,7 +994,7 @@ test('giving verification and staff review', async (t) => {
     async () => {
       const org = await submitted();
       const staffer = await staff();
-      const detail = await opsGivingOrganisation(db, org.id);
+      const detail = await opsGivingOrganisation(db, org.id, READY);
       const certificate = detail.verification.documents.find(
         (doc) => doc.kind === 'registration_certificate',
       );
@@ -1102,7 +1104,7 @@ test('giving verification and staff review', async (t) => {
         }),
         [],
       );
-      const detail = await opsGivingOrganisation(db, org.id);
+      const detail = await opsGivingOrganisation(db, org.id, READY);
       assert.equal(detail.status, 'pending');
       assert.equal(detail.verification.state, 'submitted');
       assert.equal(detail.verification.registeredName, details.registeredName);

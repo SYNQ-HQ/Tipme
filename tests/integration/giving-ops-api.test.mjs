@@ -866,6 +866,79 @@ test('Task 16: the settings read is fees.manage without a fresh code; a change n
   assert.equal(page.body.data.maxMinor, '50000000');
 });
 
+test('phase 2 (Task 9): staff see an organisation\u2019s route and whether it takes gifts, and a gift\u2019s price and booking', async () => {
+  const org = await registered();
+  await q(
+    `UPDATE giving_organisations SET giving_route = 'collect', status = 'pending', verified_at = NULL WHERE id = $1`,
+    [org.id],
+  );
+  const reader = await staffWith(['search.view']);
+  const path = `/v1/ops/giving/organisations/${org.id}`;
+  const read = async () => (await call('GET', path, reader.cookie)).body.data;
+  await setSwitch(database.pool, 'giving_collect', false);
+  // Not verified comes before the switch.
+  let detail = await read();
+  assert.equal(detail.route, 'collect');
+  assert.equal(detail.takingGifts, false);
+  assert.equal(detail.notTakingReason, 'not_verified');
+  await q(
+    `UPDATE giving_organisations SET status = 'verified', verified_at = now() WHERE id = $1`,
+    [org.id],
+  );
+  detail = await read();
+  assert.equal(detail.route, 'collect');
+  assert.equal(detail.takingGifts, false);
+  assert.equal(detail.notTakingReason, 'collect_off');
+  await setSwitch(database.pool, 'giving_collect', true);
+  detail = await read();
+  assert.equal(detail.takingGifts, true);
+  assert.equal(detail.notTakingReason, null);
+
+  // A booked collect gift: the price snapshot and the booking.
+  const [category] = await q(
+    `SELECT id FROM giving_categories WHERE organisation_id = $1 AND slug = 'offering'`,
+    [org.id],
+  );
+  const giftId = randomUUID();
+  await q(
+    `INSERT INTO giving_gifts (id, organisation_id, category_id, reference, amount_minor, currency, status,
+       verified_at, method, source, provider, idempotency_key, route, fee_bps, fee_minor, organisation_minor)
+     VALUES ($1, $2, $3, 'TMG-BKDG-EDAB', 600000, 'NGN', 'successful', now(), 'card', 'link', 'mock',
+       gen_random_uuid()::text, 'collect', 300, 18000, 582000)`,
+    [giftId, org.id, category.id],
+  );
+  const lookup = async () =>
+    (
+      await call(
+        'GET',
+        '/v1/ops/giving/gifts?reference=TMG-BKDG-EDAB',
+        reader.cookie,
+      )
+    ).body.data;
+  assert.equal((await lookup()).booked, false);
+  await database.db.transaction((tx) =>
+    ops.bookGiftPayment(
+      tx,
+      {
+        id: giftId,
+        organisationId: org.id,
+        route: 'collect',
+        amountMinor: 600_000n,
+        currency: 'NGN',
+        feeMinor: 18_000n,
+        organisationMinor: 582_000n,
+      },
+      9_000n,
+    ),
+  );
+  const gift = await lookup();
+  assert.equal(gift.route, 'collect');
+  assert.equal(gift.feeMinor, '18000');
+  assert.equal(gift.organisationMinor, '582000');
+  assert.equal(gift.booked, true);
+  await setSwitch(database.pool, 'giving_collect', false);
+});
+
 test('with giving off, the ops and verification routes answer as an unknown path', async () => {
   const org = await registered();
   const reader = await staffWith();

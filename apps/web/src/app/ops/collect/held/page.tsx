@@ -147,6 +147,18 @@ export default function CollectHeldPage() {
               </ul>
             </Card>
           )}
+          {state.organisations.length > 0 && (
+            <Card className="settings-section">
+              <h2>Organisations</h2>
+              <ul className="ops-list" data-testid="held-organisations">
+                {state.organisations.map((row) => (
+                  <li key={row.organisationId}>
+                    {row.name} · <Money minor={row.heldMinor} />
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
         </>
       )}
     </section>

@@ -6,6 +6,7 @@ import {
   queuedMail,
 } from '../../packages/database/dist/test-support.js';
 import * as ops from '../../packages/database/dist/index.js';
+import { seedOrganisation } from '../../packages/database/test/integration/giving-fixtures.mjs';
 import { newTotpSecret, totpAt } from '../../packages/domain/dist/index.js';
 import {
   MAIL_SEAL_KEY,
@@ -355,6 +356,51 @@ test('held money totals match the ledger', async () => {
   assert.equal(ada.daysLeft, 30);
   assert.equal(ada.remindersSent, 0);
   assert.equal(ada.paused, false);
+});
+
+test('held money lists organisations, and the totals are the sum of people, businesses and organisations', async () => {
+  await paidTip(ADA);
+  const org = await seedOrganisation(database.pool, { route: 'collect' });
+  const giftId = randomUUID();
+  await q(
+    `INSERT INTO giving_gifts (id, organisation_id, category_id, reference, amount_minor, currency, status,
+       source, provider, idempotency_key, route, fee_bps, fee_minor, organisation_minor, verified_at)
+     VALUES ($1, $2, $3, 'TMG-HELD-EDAB', 600000, 'NGN', 'successful', 'link', 'bachs',
+       gen_random_uuid()::text, 'collect', 300, 18000, 582000, now())`,
+    [giftId, org.organisationId, org.categories.offering],
+  );
+  await database.db.transaction((tx) =>
+    ops.bookGiftPayment(
+      tx,
+      {
+        id: giftId,
+        organisationId: org.organisationId,
+        route: 'collect',
+        amountMinor: 600_000n,
+        currency: 'NGN',
+        feeMinor: 18_000n,
+        organisationMinor: 582_000n,
+      },
+      9_000n,
+    ),
+  );
+  const cookie = await staffWith(null);
+  const held = (
+    await (await call('GET', '/v1/ops/collect/held', cookie)).json()
+  ).data;
+  assert.equal(held.organisations.length, 1);
+  assert.deepEqual(
+    [held.organisations[0].name, held.organisations[0].heldMinor],
+    ['Grace Assembly', '582000'],
+  );
+  const sum = [
+    ...held.recipients,
+    ...held.businesses,
+    ...held.organisations,
+  ].reduce((s, r) => s + BigInt(r.heldMinor), 0n);
+  const total = held.totals.find((t) => t.currency === 'NGN');
+  assert.equal(String(sum), total.heldMinor);
+  assert.equal(total.heldMinor, String(NET + 582_000n));
 });
 
 test('recipients past the holding cap are listed as unclaimed, and nothing happens to them', async () => {

@@ -193,14 +193,18 @@ test('giving settings and staff reads', async (t) => {
       assert.ok(gift);
       assert.deepEqual(Object.keys(gift).sort(), [
         'amountMinor',
+        'booked',
         'branch',
         'category',
         'createdAt',
         'currency',
         'emailHint',
+        'feeMinor',
         'method',
         'organisation',
+        'organisationMinor',
         'reference',
+        'route',
         'status',
         'verifiedAt',
       ]);
