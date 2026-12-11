@@ -95,6 +95,11 @@ test.describe('Ops organisation route panel', () => {
       );
       await page.goto(`/mock-onboarding/${account!.reference}`);
       await page.getByRole('button', { name: /Finish set-up/ }).click();
+      // The page saves the choice and only then goes back to the Giving dashboard on its own: a goto
+      // before that lands is aborted by it, or the save is not in yet.
+      await page.waitForURL((url) => url.pathname === '/dashboard/giving', {
+        waitUntil: 'load',
+      });
 
       // Switch to Direct: it waits for the second person.
       await page.goto(`/ops/giving/organisations/${org.organisationId}`);
