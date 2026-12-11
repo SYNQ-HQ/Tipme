@@ -81,7 +81,17 @@ Without it, the release check stops in seconds and names the page; `RELEASE_BACH
 ### Bachs sandbox webhook endpoint
 
 1. In the Bachs sandbox Dashboard, add a webhook endpoint `https://<api-host>/v1/webhooks/bachs`. Its `event_source` is one of `account` (TipMe's own account only), `connect` (connected accounts only) or `all`; there is no `connect/all`. Tips are direct charges on recipients' connected accounts, so it needs `connect` at least; paid Pro needs `all`, because Pro is bought on TipMe's own account (ADR-0015).
-   - **Order matters for `all`:** first deploy the release that routes own-account events to Pro billing and set `BACHS_PLATFORM_ORGANIZATION_ID` to TipMe's own sandbox organization (`acct_stWbI4933A4WVqkc` as of 9 Nov 2026; `GET /v1/balances` names it), then switch the endpoint to `all`. Switched first, TipMe's own events would be read as a connected account's and land unmatched in the tip path.
+   - **Order matters for `all`:** first deploy the release that routes own-account events to Pro billing and set `BACHS_PLATFORM_ORGANIZATION_ID` to TipMe's own sandbox organization, then switch the endpoint to `all`. Switched first, TipMe's own events would be read as a connected account's and land unmatched in the tip path.
+   - **Which id:** the `organization_id` on any delivered event for one of TipMe's own checkouts (a You collect gift or tip, or Pro), which has no top-level `account` field. It was `acct_stWbI4933A4WVqkc` on 9 Nov 2026 and `acct_acTHyNBra8ecoKEA` on 11 Dec 2026, so check it again after any change of sandbox key or account.
+   - **Symptom when it is empty or wrong:** You collect gifts and tips, and Pro, confirm only 2–3 minutes after payment (the worker's read-back), although the partner's dashboard shows the event delivered with 200. The API stores those events as unmatched. On 11 Dec 2026 the setting was empty on staging.
+   - **To set it** on the server, as `deploy`: back up and edit `/srv/tipme/staging.env`, then recreate the API so it reads the file again (a plain `restart` does not):
+     ```
+     cp /srv/tipme/staging.env /srv/tipme/staging.env.bak-$(date +%Y%m%d%H%M)
+     nano /srv/tipme/staging.env        # BACHS_PLATFORM_ORGANIZATION_ID=acct_...
+     /srv/tipme/live/scripts/compose.sh up -d api
+     curl -sf https://api.staging.usetipme.xyz/health/ready && echo OK
+     ```
+     A new gift's receipt should then turn successful within seconds. Every event type and what TipMe does with it: [partner-webhook-events.md](partner-webhook-events.md).
    - Own-account events have no top-level `account` field; connected-account events do. Own-account `account.updated` and payout events are ignored.
 2. Subscribe to `checkout.completed`, `collection.succeeded`, `collection.failed`, `collection.underpaid`, `account.updated`, `capability.updated`, and every refund, dispute and chargeback event Bachs offers. Refunds and disputes are not modelled yet: each one opens a "Refund or dispute reported" money issue and changes no balance.
 3. Copy the endpoint's signing secret into `BACHS_WEBHOOK_SECRET` and redeploy the API.
