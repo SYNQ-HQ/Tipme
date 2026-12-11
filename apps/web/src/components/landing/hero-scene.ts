@@ -702,27 +702,71 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
       const w = el.clientWidth,
         h = el.clientHeight;
       if (!w || !h) return;
-      // The canvas reaches `bleed` past both sides of the stage, so an object that swings out is
-      // not cut off at the stage's edge. The camera keeps the stage's framing (the distance is
-      // the prototype's fit for the stage alone); only the aspect widens with the canvas, which
-      // keeps every object at the same place and size.
+      // The canvas reaches past each side of the stage by that side's own room, so an object that
+      // swings out is not cut off at the stage's edge. The camera keeps the stage's framing (the
+      // distance is the prototype's fit for the stage alone): it frames a canvas wide enough for the
+      // larger side on both sides, and draws only the part this canvas covers, so every object is
+      // at the same place and size as with an even bleed.
       const box = el.getBoundingClientRect();
-      const bleed = heroBleed(
+      const { left, right } = heroBleed(
         box.left,
         w,
         document.documentElement.clientWidth,
       );
-      canvas.style.left = `${-bleed}px`;
+      const side = Math.max(left, right);
+      canvas.style.left = `${-left}px`;
       // The stage's exact (fractional) width, as the canvas's old width: 100% was.
-      canvas.style.width = `${box.width + 2 * bleed}px`;
-      renderer.setSize(w + 2 * bleed, h, false);
-      camera.aspect = (w + 2 * bleed) / h;
+      canvas.style.width = `${box.width + left + right}px`;
+      renderer.setSize(w + left + right, h, false);
+      camera.aspect = (w + 2 * side) / h;
+      camera.setViewOffset(
+        w + 2 * side,
+        h,
+        side - left,
+        0,
+        w + left + right,
+        h,
+      );
       const t = Math.tan(THREE.MathUtils.degToRad(16));
       camera.position.set(0, 0, Math.max(4.5 / t, 4.7 / (t * (w / h))));
       camera.updateProjectionMatrix();
       draw();
     }
     setHint('');
+    // e2e only (tests/e2e/home-hero-canvas.spec.ts sets window.__tmHeroProbe before load): where
+    // the objects can reach on screen, over every yaw a drag can give, the pitch limits and the bob.
+    if ((win as unknown as { __tmHeroProbe?: boolean }).__tmHeroProbe)
+      (el as unknown as { tmHeroProbe: () => object }).tmHeroProbe = () => {
+        const r = canvas.getBoundingClientRect();
+        const toX = (v: THREE.Vector3) =>
+          r.left + ((v.project(camera).x + 1) / 2) * r.width;
+        let min = Infinity,
+          max = -Infinity;
+        const e = new THREE.Euler();
+        for (const obj of items) {
+          const u = data(obj);
+          const sphere = new THREE.Box3()
+            .setFromObject(obj)
+            .getBoundingSphere(new THREE.Sphere());
+          const wp = obj.getWorldPosition(new THREE.Vector3());
+          const radius = sphere.radius + sphere.center.distanceTo(wp);
+          for (let i = 0; i < 72; i++)
+            for (const pitch of [-0.7, 0, 0.7])
+              for (const bob of [-0.22, 0.22]) {
+                e.set(pitch, (i / 72) * Math.PI * 2, 0);
+                const c = u.home
+                  .clone()
+                  .setY(u.home.y + bob)
+                  .applyEuler(e);
+                for (const dx of [-radius, radius]) {
+                  const x = toX(new THREE.Vector3(c.x + dx, c.y, c.z + radius));
+                  min = Math.min(min, x);
+                  max = Math.max(max, x);
+                }
+              }
+        }
+        return { min, max, left: r.left, right: r.right };
+      };
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     // The room beside the stage changes with the window even when the stage does not.
