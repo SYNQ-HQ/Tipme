@@ -380,10 +380,16 @@ async function move(
  */
 export function releaseWaitingTransfers(
   db: Database,
-  i: { profileId?: string; now: Date },
+  i: { profileId?: string; organisationId?: string; now: Date },
 ): Promise<number> {
   return guarded(async () => {
     const now = i.now.toISOString();
+    // A named profile or organisation has just been read as able to receive, so its backoff is skipped.
+    const scope = i.profileId
+      ? sql`w.profile_id = ${i.profileId}`
+      : i.organisationId
+        ? sql`w.organisation_id = ${i.organisationId}`
+        : sql`w.next_try_at <= ${now}::timestamptz`;
     const result = await db.execute<{ id: string }>(sql`
       UPDATE collect_transfers c
          SET status = 'ready',
@@ -395,8 +401,12 @@ export function releaseWaitingTransfers(
           SELECT w.id, ${currentAccount('w')} AS reference
             FROM collect_transfers w
            WHERE w.status = 'waiting' AND w.kind = 'share'
-             AND (w.release_after IS NULL OR w.release_after <= ${now}::timestamptz)
-             AND ${i.profileId ? sql`w.profile_id = ${i.profileId}` : sql`w.next_try_at <= ${now}::timestamptz`}
+             AND (w.release_after IS NULL OR w.release_after <= ${now}::timestamptz
+                  -- F1: an organisation that has switched to direct no longer waits (read now, no stamp).
+                  OR (w.gift_id IS NOT NULL AND EXISTS (
+                        SELECT 1 FROM giving_organisations go
+                         WHERE go.id = w.organisation_id AND go.giving_route = 'direct')))
+             AND ${scope}
              AND ${canReceive('w')}
         ) a
        WHERE c.id = a.id AND c.status = 'waiting' AND a.reference IS NOT NULL
@@ -408,15 +418,22 @@ export function releaseWaitingTransfers(
 
 /**
  * The recipient's account now, for a collect transfer row aliased `alias`: their payment account
- * for its provider and environment (the pretend provider's is the profile id).
+ * for its provider and environment (the pretend provider's is the profile id). A gift's recipient
+ * is its organisation: its receive-only account for the row's provider and environment (the
+ * pretend provider's is the organisation's id).
  */
 function currentAccount(alias: string): SQL {
   const c = sql.raw(alias);
-  return sql`COALESCE(
+  return sql`CASE WHEN ${c}.gift_id IS NOT NULL THEN COALESCE(
+    (SELECT pa.provider_account_reference FROM payment_accounts pa
+      WHERE pa.organisation_id = ${c}.organisation_id AND pa.provider = ${c}.provider
+        AND pa.environment = ${c}.environment AND pa.receive_only),
+    CASE WHEN ${c}.provider = ${PRETEND_PROVIDER} THEN ${c}.organisation_id::text END)
+  ELSE COALESCE(
     (SELECT pa.provider_account_reference FROM payment_accounts pa
       WHERE pa.profile_id = ${c}.profile_id AND pa.provider = ${c}.provider
         AND pa.environment = ${c}.environment),
-    CASE WHEN ${c}.provider = ${PRETEND_PROVIDER} THEN ${c}.profile_id::text END)`;
+    CASE WHEN ${c}.provider = ${PRETEND_PROVIDER} THEN ${c}.profile_id::text END) END`;
 }
 
 /**
@@ -427,6 +444,41 @@ function currentAccount(alias: string): SQL {
  * to be sent.
  */
 function canReceive(alias: string): SQL {
+  const c = sql.raw(alias);
+  return sql`((${c}.gift_id IS NULL AND ${tipCanReceive(alias)})
+    OR (${c}.gift_id IS NOT NULL AND ${giftCanReceive(alias)}))`;
+}
+
+/**
+ * A gift's organisation can receive it (Giving slice 3, §5.2): Task 7's `collectAccountReady`
+ * (`giving-collect-account.ts`) in SQL, for the row's provider and environment, and the organisation
+ * is `verified`: a suspended organisation's money waits (call S12).
+ */
+function giftCanReceive(alias: string): SQL {
+  const c = sql.raw(alias);
+  const bank = (account: SQL) => sql`EXISTS (
+      SELECT 1 FROM payout_destinations d
+       WHERE d.organisation_id = ${c}.organisation_id AND d.provider = ${c}.provider
+         ${account}
+         AND d.replaced_at IS NULL AND d.status = 'usable'
+         AND d.name_check IN ('matched', 'approved'))`;
+  return sql`EXISTS (
+      SELECT 1 FROM giving_organisations o
+       WHERE o.id = ${c}.organisation_id AND o.status = 'verified')
+    AND (
+      (${c}.provider = ${PRETEND_PROVIDER} AND ${bank(sql``)})
+      OR EXISTS (
+        SELECT 1 FROM payment_accounts pa
+         WHERE pa.organisation_id = ${c}.organisation_id AND pa.provider = ${c}.provider
+           AND pa.environment = ${c}.environment AND pa.receive_only
+           AND pa.status = 'ACTIVE' AND pa.manual_payouts_at IS NOT NULL
+           AND ${bank(sql`AND d.payment_account_id = pa.id`)}))
+    AND NOT EXISTS (
+      SELECT 1 FROM collect_bank_name_reviews r
+       WHERE r.organisation_id = ${c}.organisation_id AND r.status = 'open')`;
+}
+
+function tipCanReceive(alias: string): SQL {
   const c = sql.raw(alias);
   // Task 15: a legal name support changed is checked by our payment partner again first.
   return sql`EXISTS (
