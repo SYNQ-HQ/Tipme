@@ -11,7 +11,7 @@ const SUN =
  * it is read after mount; until then the button has a neutral label. Saves tm-theme (when
  * storage allows) and announces the change to the rest of the page with a "tm-theme" event.
  */
-export function ThemeToggle() {
+export function ThemeToggle({ id = 'themeBtn' }: { id?: string }) {
   const [theme, setTheme] = useState<Theme | null>(null);
 
   useEffect(() => {
@@ -35,7 +35,7 @@ export function ThemeToggle() {
   return (
     <button
       className="theme"
-      id="themeBtn"
+      id={id}
       type="button"
       aria-label={
         theme === null

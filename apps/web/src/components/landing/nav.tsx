@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Wordmark } from '@/components/brand';
+import { MobileMenu } from './mobile-menu';
 import { Pill } from './pill';
 import { ThemeToggle } from './theme-toggle';
 
@@ -32,6 +33,7 @@ export function Nav() {
             <Pill href="#claim" variant="purple" className="pill-sm">
               Claim your handle →
             </Pill>
+            <MobileMenu />
           </div>
         </nav>
       </div>

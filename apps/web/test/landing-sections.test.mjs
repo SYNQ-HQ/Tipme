@@ -323,6 +323,70 @@ test('faq: the questions sit in the shell; only answer text waits for the live r
   assert.match(html, /5% of each tip on Free, or 3% on Pro/);
 });
 
+test('nav: phones get a menu button that opens a labelled dialog with every nav item', () => {
+  const html = render(Nav);
+  // The button names the panel it controls and says whether it is open.
+  assert.match(
+    html,
+    /<button[^>]*class="menub"[^>]*aria-expanded="false"[^>]*aria-controls="lp-menu"|<button[^>]*aria-controls="lp-menu"[^>]*aria-expanded="false"[^>]*class="menub"/,
+  );
+  const panel = html.slice(html.indexOf('id="lp-menu"') - 200);
+  assert.match(panel, /role="dialog"/);
+  assert.match(panel, /aria-modal="true"/);
+  assert.match(panel, /aria-label="Menu"/);
+  const t = text(panel);
+  for (const item of [
+    'How it works',
+    'Pricing',
+    'FAQ',
+    'Business',
+    'Sign in',
+    'Claim your handle →',
+  ]) {
+    assert.ok(t.includes(item), item);
+  }
+  for (const href of [
+    '#how',
+    '#pricing',
+    '#faq',
+    '#business',
+    '/sign-in',
+    '#claim',
+  ]) {
+    assert.ok(panel.includes(`href="${href}"`), href);
+  }
+  assert.match(panel, /aria-label="Close menu"/);
+  // Its theme toggle is the same control with its own id (ids stay unique).
+  assert.equal((html.match(/id="themeBtn"/g) ?? []).length, 1);
+  assert.match(panel, /class="theme"/);
+});
+
+test('nav menu: slides in with transform only, springless ease; reduced motion fades', () => {
+  const css = read('../src/components/landing/styles/sections.css');
+  const rule = css.match(/\.lp \.menu \{[^}]*\}/)?.[0] ?? '';
+  assert.match(rule, /transform: translateX\(100%\)/);
+  assert.match(
+    rule,
+    /transition:[^;]*transform[^;]*cubic-bezier\(0\.2, 0\.7, 0\.2, 1\)/,
+  );
+  assert.doesNotMatch(rule, /transition:[^;]*\b(left|right|width)\b/);
+  assert.match(
+    css,
+    /prefers-reduced-motion: reduce\)[^{]*\{[^@]*\.lp \.menu \{[^}]*transform: none/,
+  );
+  // Phones only: the button is hidden where the links show.
+  assert.match(css, /\.lp \.menub \{[^}]*display: none/);
+  const src = read('../src/components/landing/mobile-menu.tsx');
+  assert.match(src, /Escape/);
+  // Scroll lock: the menu marks <html>, and the page sheet stops the scroll while it is set.
+  assert.match(src, /classList\.add\('menu-open'\)/);
+  assert.match(
+    read('../src/components/landing/styles/base.css'),
+    /html\.menu-open:has\(\s*\.lp:not\([^{]*\{[^}]*overflow: hidden/,
+  );
+  assert.match(src, /\.focus\(\)/);
+});
+
 test('theme toggle source: saves tm-theme and labels both states', () => {
   const src = read('../src/components/landing/theme-toggle.tsx');
   assert.match(src, /THEME_KEY/);

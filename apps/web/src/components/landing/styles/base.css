@@ -65,6 +65,18 @@ html:has(
   overflow-x: clip;
 }
 
+/* The phone menu is open (mobile-menu.tsx): the page behind it does not scroll. */
+html.menu-open:has(
+    .lp:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+  ) {
+  overflow: hidden;
+}
+
 body:has(
   .lp:not(
     [style*='display: none'],

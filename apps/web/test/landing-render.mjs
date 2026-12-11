@@ -66,6 +66,7 @@ const FILES = [
   'footer',
   'wordmark',
   'theme-toggle',
+  'mobile-menu',
   'nav',
   'claim-form',
   'note-ticker',
