@@ -1,6 +1,6 @@
 // Pure geometry and physics for the final CTA's throwable coins (the prototype's orbs). A coin is
 // positioned by its top-left corner (x, y) and is a circle of diameter 2r. Everything the browser
-// does (pointer, rAF, DOM) lives in components/landing/final-fx.tsx.
+// does (pointer, rAF, DOM) lives in components/landing/final-fx.tsx, apart from keepCoinSpot.
 
 export interface CoinBody {
   x: number;
@@ -126,4 +126,29 @@ export function separateCoins(
       b.vy -= rel * ny * 0.9;
     }
   }
+}
+
+/** The parts of a coin's element that throwing changes (an HTMLElement fits). */
+export interface CoinEl {
+  style: Record<'left' | 'top' | 'right' | 'bottom' | 'translate', string>;
+  classList: { remove(...c: string[]): void };
+  getAttribute(n: string): string | null;
+  setAttribute(n: string, v: string): void;
+  removeAttribute(n: string): void;
+}
+
+/**
+ * Notes where a coin rests now (its inline spot, its parallax strength) and returns what puts it
+ * back: not free, held or popping, on that spot, with that parallax. The final CTA's cleanup runs
+ * it, so a page Next shows again after a hide starts with the coins in their CSS spots.
+ */
+export function keepCoinSpot(el: CoinEl): () => void {
+  const { left, top, right, bottom, translate } = el.style;
+  const par = el.getAttribute('data-par');
+  return () => {
+    el.classList.remove('free', 'held', 'pop');
+    Object.assign(el.style, { left, top, right, bottom, translate });
+    if (par === null) el.removeAttribute('data-par');
+    else el.setAttribute('data-par', par);
+  };
 }

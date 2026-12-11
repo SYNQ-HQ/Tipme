@@ -2,6 +2,7 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import {
   coinHomes,
+  keepCoinSpot,
   separateCoins,
   stepCoin,
   type CoinBody,
@@ -45,24 +46,27 @@ const PHONE_MAX = 600;
 interface Coin extends CoinBody {
   el: HTMLElement;
   free: boolean;
+  restore: () => void;
 }
 
 /**
- * The final CTA's backdrop and toys: the `#fx` canvas (smoke shader) and four coins you can grab
- * and throw. Server-rendered as plain markup; after mount, the coins get pointer physics (the
- * shared stepCoin/separateCoins) and, after `load` and an idle moment, the shader module is
- * fetched with import() (never in lite mode). No WebGL or lite shows the CSS gradient instead; the
- * shader draws only while the section is on screen; reduced motion draws one still frame and
- * throws no coins. It adds no scroll listener (the page's driver owns that).
+ * The final CTA's backdrop and toys: the `#fx` box (the smoke shader draws on a canvas it puts in
+ * there) and four coins you can grab and throw. Server-rendered as plain markup; after mount, the
+ * coins get pointer physics (the shared stepCoin/separateCoins) and, after `load` and an idle
+ * moment, the shader module is fetched with import() (never in lite mode). No WebGL or lite shows
+ * the CSS gradient instead; the shader draws only while the section is on screen; reduced motion
+ * draws one still frame and throws no coins. It adds no scroll listener (the page's driver owns
+ * that). Cleanup leaves the markup as the server sent it (coins in their spots, no canvas): Next
+ * hides the page in React's Activity and runs this again when it is shown.
  */
 export function FinalFx() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
   const coinsRef = useRef<(HTMLDivElement | null)[]>([]);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const fin = canvas?.parentElement;
-    if (!canvas || !fin) return;
+    const box = boxRef.current;
+    const fin = box?.parentElement;
+    if (!box || !fin) return;
     const reduced = window.matchMedia(
       '(prefers-reduced-motion: reduce)',
     ).matches;
@@ -72,6 +76,7 @@ export function FinalFx() {
       .filter((el): el is HTMLDivElement => !!el)
       .map((el) => ({
         el,
+        restore: keepCoinSpot(el),
         x: 0,
         y: 0,
         vx: 0,
@@ -247,7 +252,7 @@ export function FinalFx() {
       try {
         const { mountFinalShader } = await import('./final-shader');
         if (off) return;
-        const stop = mountFinalShader(fin, canvas, reduced);
+        const stop = mountFinalShader(fin, box, reduced);
         if (stop) stopShader = stop;
         else fallback();
       } catch {
@@ -278,6 +283,7 @@ export function FinalFx() {
       timers.forEach(clearTimeout);
       cancelAnimationFrame(raf);
       undo.forEach((fn) => fn());
+      coins.forEach((c) => c.restore());
       stopShader?.();
       delete fin.dataset.fx;
     };
@@ -285,8 +291,8 @@ export function FinalFx() {
 
   return (
     <>
-      <canvas
-        ref={canvasRef}
+      <div
+        ref={boxRef}
         id="fx"
         aria-hidden="true"
         style={{

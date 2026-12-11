@@ -121,12 +121,13 @@ test('separateCoins pushes two overlapping coins apart', () => {
   assert.deepEqual(far, before);
 });
 
-test('FinalCta renders the heading, the link to /sign-up, the canvas and four decorative coins', () => {
+test('FinalCta renders the heading, the link to /sign-up, the shader box (no canvas: the shader makes its own) and four decorative coins', () => {
   const html = renderToStaticMarkup(createElement(FinalCta));
   assert.match(html, /<h2[^>]*id="finH"[^>]*>Get your link\.<\/h2>/);
   assert.match(html, /<section[^>]*id="final"/);
   assert.match(html, /aria-labelledby="finH"/);
-  assert.match(html, /<canvas[^>]*id="fx"[^>]*aria-hidden="true"/);
+  assert.match(html, /<div[^>]*id="fx"[^>]*aria-hidden="true"[^>]*><\/div>/);
+  assert.doesNotMatch(html, /<canvas/);
   assert.match(html, /<a[^>]*href="\/sign-up(\?[^"]*)?"[^>]*id="finalCta"/);
   assert.match(html, /Claim @yourname/);
   assert.equal((html.match(/class="orb o\d"/g) ?? []).length, 4);
@@ -171,4 +172,200 @@ test('landing page mounts the final CTA after the FAQ', () => {
   const page = read('src/components/landing/landing-page.tsx');
   assert.match(page, /<FinalCta\s*\/>/);
   assert.ok(page.indexOf('<Faq fees={fees} />') < page.indexOf('<FinalCta />'));
+});
+
+// ---- the shader and the coins across a hide and show (Next keeps "/" hidden in React's Activity:
+// effects clean up on hide and run again on show) ----
+
+/** A fake browser just big enough for mountFinalShader: WebGL calls are no-ops that record a lost context. */
+function fakeBrowser() {
+  const frames = new Map();
+  let nextFrame = 1;
+  const winListeners = {};
+  let io;
+  const makeCanvas = () => {
+    const canvas = {
+      tagName: 'CANVAS',
+      style: {},
+      width: 0,
+      height: 0,
+      lost: false,
+      parent: null,
+      getBoundingClientRect: () => ({
+        left: 0,
+        top: 0,
+        width: 800,
+        height: 400,
+      }),
+      remove() {
+        if (!canvas.parent) return;
+        canvas.parent.children.splice(
+          canvas.parent.children.indexOf(canvas),
+          1,
+        );
+        canvas.parent = null;
+      },
+      getContext() {
+        if (canvas.lost) return null;
+        const gl = new Proxy(
+          {
+            getShaderParameter: () => true,
+            getProgramParameter: () => true,
+            createProgram: () => ({}),
+            createShader: () => ({}),
+            createBuffer: () => ({}),
+            getAttribLocation: () => 0,
+            getUniformLocation: () => ({}),
+            getExtension: (n) =>
+              n === 'WEBGL_lose_context'
+                ? { loseContext: () => (canvas.lost = true) }
+                : null,
+          },
+          {
+            get: (t, k) =>
+              k in t
+                ? t[k]
+                : typeof k === 'string' && /^[A-Z_]+$/.test(k)
+                  ? 1
+                  : () => undefined,
+          },
+        );
+        return gl;
+      },
+    };
+    return canvas;
+  };
+  const host = {
+    children: [],
+    appendChild(c) {
+      c.parent = host;
+      host.children.push(c);
+      return c;
+    },
+  };
+  const fin = {
+    addEventListener() {},
+    removeEventListener() {},
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 400 }),
+  };
+  const globals = {
+    document: { createElement: (t) => (t === 'canvas' ? makeCanvas() : {}) },
+    window: {
+      devicePixelRatio: 1,
+      addEventListener: (n, f) => (winListeners[n] ??= new Set()).add(f),
+      removeEventListener: (n, f) => winListeners[n]?.delete(f),
+    },
+    requestAnimationFrame: (f) => {
+      frames.set(nextFrame, f);
+      return nextFrame++;
+    },
+    cancelAnimationFrame: (id) => frames.delete(id),
+    IntersectionObserver: class {
+      constructor(cb) {
+        io = cb;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  };
+  const saved = {};
+  for (const k of Object.keys(globals)) {
+    saved[k] = Object.getOwnPropertyDescriptor(globalThis, k);
+    Object.defineProperty(globalThis, k, {
+      value: globals[k],
+      configurable: true,
+      writable: true,
+    });
+  }
+  return {
+    fin,
+    host,
+    frames,
+    intersect: (on) => io([{ isIntersecting: on }]),
+    resize: () => winListeners.resize?.forEach((f) => f()),
+    restore() {
+      for (const [k, d] of Object.entries(saved))
+        if (d) Object.defineProperty(globalThis, k, d);
+        else delete globalThis[k];
+    },
+  };
+}
+
+test('the shader draws on a canvas of its own inside the host, so a show after a hide starts clean', async () => {
+  const { mountFinalShader } =
+    await import('../src/components/landing/final-shader.ts');
+  const b = fakeBrowser();
+  try {
+    const stop = mountFinalShader(b.fin, b.host, false);
+    assert.equal(typeof stop, 'function', 'WebGL started');
+    assert.equal(b.host.children.length, 1, 'one canvas, made by the shader');
+    const first = b.host.children[0];
+    assert.equal(first.tagName, 'CANVAS');
+    stop();
+    assert.equal(b.host.children.length, 0, 'cleanup takes its canvas away');
+    assert.equal(first.lost, true, 'and gives its context back');
+    // Shown again: a fresh canvas with a live context, not the lost one.
+    const again = mountFinalShader(b.fin, b.host, false);
+    assert.equal(typeof again, 'function', 'WebGL starts again after a hide');
+    assert.equal(b.host.children.length, 1);
+    assert.notEqual(b.host.children[0], first);
+    again();
+  } finally {
+    b.restore();
+  }
+});
+
+test('the shader keeps one frame chain through a resize', async () => {
+  const { mountFinalShader } =
+    await import('../src/components/landing/final-shader.ts');
+  const b = fakeBrowser();
+  try {
+    const stop = mountFinalShader(b.fin, b.host, false);
+    b.intersect(true);
+    assert.equal(b.frames.size, 1, 'on screen: one frame pending');
+    b.resize();
+    b.resize();
+    assert.equal(b.frames.size, 1, 'a resize does not start a second chain');
+    stop();
+    assert.equal(b.frames.size, 0);
+  } finally {
+    b.restore();
+  }
+});
+
+test('a thrown coin goes back to its CSS spot when the effect cleans up', async () => {
+  const { keepCoinSpot } = await import('../src/lib/landing/coins.ts');
+  const classes = new Set(['orb', 'o2']);
+  const attrs = new Map([['data-par', '-0.25']]);
+  const el = {
+    style: {
+      left: '',
+      top: '22%',
+      right: '9%',
+      bottom: '',
+      translate: '0px 12px',
+    },
+    classList: {
+      add: (...c) => c.forEach((x) => classes.add(x)),
+      remove: (...c) => c.forEach((x) => classes.delete(x)),
+    },
+    getAttribute: (n) => attrs.get(n) ?? null,
+    setAttribute: (n, v) => attrs.set(n, String(v)),
+    removeAttribute: (n) => attrs.delete(n),
+  };
+  const restore = keepCoinSpot(el);
+  // What freeing and throwing does to it (final-fx.tsx freeAll, pointer handlers).
+  el.removeAttribute('data-par');
+  el.style.translate = '';
+  el.classList.add('free', 'held', 'pop');
+  el.style.right = el.style.bottom = 'auto';
+  el.style.left = '310.0px';
+  el.style.top = '48.5px';
+  restore();
+  assert.deepEqual([...classes].sort(), ['o2', 'orb']);
+  assert.equal(attrs.get('data-par'), '-0.25');
+  assert.deepEqual(
+    { ...el.style },
+    { left: '', top: '22%', right: '9%', bottom: '', translate: '0px 12px' },
+  );
 });

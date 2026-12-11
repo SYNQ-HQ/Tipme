@@ -11,6 +11,8 @@ import { styledQr } from '@/lib/landing/qr';
 import './styles/hero.css';
 
 export interface HeroOptions {
+  /** An empty element in the stage: the scene puts its canvas in here and takes it away again. */
+  host: HTMLElement;
   ctx: TmContext;
   reduced: boolean;
   theme: () => 'light' | 'dark';
@@ -37,6 +39,9 @@ const SYMS = ['₦', '$', '€', '£'];
 const NOGL_NOTE =
   'Your browser couldn’t start 3D graphics, so the floating objects aren’t shown here.';
 const FIN_ORDER: Finish[] = ['Mixed', 'Gloss', 'Clay', 'Holo'];
+// On the canvas only while the scene runs: lite mode and no WebGL have no canvas to describe.
+const LABEL =
+  'Floating 3D objects: a heart, currency coins, a padlock, a QR block and a service bell. Drag to turn them; click the big coin to change currency.';
 
 /** The QR block's face: the placeholder QR (seed 11) drawn onto a rounded white square. */
 function qrCanvas(): HTMLCanvasElement {
@@ -58,9 +63,17 @@ function qrCanvas(): HTMLCanvasElement {
   return c;
 }
 
+/**
+ * Starts the scene in the stage `el` on a canvas of its own (in `o.host`); returns the cleanup,
+ * which disposes everything, gives the context back and removes the canvas. The canvas is never
+ * React's: Next keeps "/" hidden in React's Activity after a soft nav, so this runs again on the way
+ * back, and a canvas whose context was given back cannot start WebGL again.
+ */
 export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
-  const canvas = el.querySelector('canvas');
-  if (!canvas) return () => {};
+  const canvas = document.createElement('canvas');
+  canvas.id = 'scene';
+  canvas.setAttribute('aria-label', LABEL);
+  o.host.appendChild(canvas);
   const still = o.reduced;
   const win = window;
 
@@ -73,6 +86,7 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
     });
   } catch {
     // No WebGL: the poster stays, and the hint stops promising interaction.
+    canvas.remove();
     o.hint.textContent = NOGL_NOTE;
     return () => {};
   }
@@ -783,11 +797,13 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
       for (const g of Object.values(glyphs)) g.tex?.dispose();
       disposables.forEach((d) => d.dispose());
       renderer.forceContextLoss();
+      canvas.remove();
     };
   } catch (e) {
     // Something failed part-way: free what was made, give the context back, let the caller keep the poster.
     disposables.forEach((d) => d.dispose());
     renderer.forceContextLoss();
+    canvas.remove();
     throw e;
   }
 }

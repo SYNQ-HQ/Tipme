@@ -16,6 +16,8 @@ const SPARKS: [number, number, number, number][] = [
 
 const NOGL_NOTE =
   'Your browser couldn’t start 3D graphics, so the floating objects aren’t shown here.';
+// The hint as the server sends it; the scene changes it while it runs.
+const HINT = 'Drag to turn. Tap the coin or the heart.';
 
 const QUERY = '(prefers-reduced-motion: reduce)';
 const readCalm = () => window.matchMedia(QUERY).matches;
@@ -26,15 +28,18 @@ const subscribeCalm = (cb: () => void) => {
 };
 
 /**
- * The 3D hero's canvas and hint, rendered inside the stage over the poster. Nothing loads during
+ * The 3D hero's host and hint, rendered inside the stage over the poster. Nothing loads during
  * render: after the page's `load` and an idle moment the scene module is fetched with import()
- * (so three.js is never in the first bundle) and mounted; never in lite mode (then the hint says
- * so and the poster stays). The poster fades when the first frame is drawn. Festive sparkles
- * are drawn after mount (once the effect styles are in) only on the festive dates and never with
+ * (so three.js is never in the first bundle) and mounted; it puts its own labelled canvas in the
+ * host (never React's: Next keeps "/" hidden in React's Activity after a soft nav and runs this
+ * effect again on the way back, and a canvas whose context was given back cannot draw again).
+ * Never in lite mode (then the hint says so and the poster stays). The poster fades when the
+ * first frame is drawn; hiding the page puts the poster and the hint back. Festive sparkles are
+ * drawn after mount (once the effect styles are in) only on the festive dates and never with
  * reduced motion.
  */
 export function HeroStage() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLDivElement>(null);
   const ctx = useTmContext();
   const calm = useSyncExternalStore(subscribeCalm, readCalm, () => true);
@@ -55,8 +60,9 @@ export function HeroStage() {
 
   useEffect(() => {
     const hint = hintRef.current;
-    const stage = canvasRef.current?.parentElement;
-    if (!hint || !stage) return;
+    const host = hostRef.current;
+    const stage = host?.parentElement;
+    if (!hint || !host || !stage) return;
     if (window.tmLite) {
       hint.textContent = 'Lite view, to save your data and battery.';
       return;
@@ -77,6 +83,7 @@ export function HeroStage() {
         const { mountHero } = await import('./hero-scene');
         if (off) return;
         stop = mountHero(stage, {
+          host,
           ctx: c,
           reduced: window.matchMedia('(prefers-reduced-motion: reduce)')
             .matches,
@@ -111,16 +118,15 @@ export function HeroStage() {
       if (idle !== undefined) window.cancelIdleCallback(idle);
       if (timer !== undefined) clearTimeout(timer);
       stop?.();
+      // Back to the server's markup, so the next mount (or the poster alone) starts clean.
+      document.getElementById('poster')?.classList.remove('gone');
+      hint.textContent = HINT;
     };
   }, []);
 
   return (
     <>
-      <canvas
-        ref={canvasRef}
-        id="scene"
-        aria-label="Floating 3D objects: a heart, currency coins, a padlock, a QR block and a service bell. Drag to turn them; click the big coin to change currency."
-      />
+      <div ref={hostRef} />
       {ctx?.special === 'festive' && !calm && fx
         ? SPARKS.map(([l, t, s, d]) => (
             <div
@@ -146,7 +152,7 @@ export function HeroStage() {
           ))
         : null}
       <div className="hint" id="stageHint" ref={hintRef}>
-        Drag to turn. Tap the coin or the heart.
+        {HINT}
       </div>
     </>
   );

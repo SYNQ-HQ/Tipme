@@ -131,3 +131,40 @@ test('hero: honest no-WebGL note, guarded start, strict cleanup, known currency 
   const css = read('src/components/landing/styles/sections.css');
   assert.doesNotMatch(css, /\.nogl/);
 });
+
+// Next keeps "/" hidden in React's Activity on a soft nav away: the stage's effect cleans up on
+// hide and runs again on show. A canvas whose context was given back (forceContextLoss) cannot
+// start WebGL again, so the scene makes its own canvas each time and takes it away on cleanup.
+test('hero: the scene owns its canvas; the stage renders only an empty host', () => {
+  const st = read('src/components/landing/hero-stage.tsx');
+  assert.doesNotMatch(st, /<canvas/, 'React does not own the 3D canvas');
+  const sc = read('src/components/landing/hero-scene.ts');
+  const mount = sc.slice(sc.indexOf('export function mountHero'));
+  assert.match(mount, /document\.createElement\('canvas'\)/);
+  assert.match(mount, /appendChild\(canvas\)/);
+  // Removed on cleanup, on the no-WebGL path and on a part-way failure.
+  assert.ok((mount.match(/canvas\.remove\(\)/g) ?? []).length >= 3);
+});
+
+test('hero: the interaction label exists only while the scene runs', () => {
+  const st = read('src/components/landing/hero-stage.tsx');
+  assert.doesNotMatch(st, /aria-label/);
+  assert.doesNotMatch(st, /Drag to turn them/);
+  const sc = read('src/components/landing/hero-scene.ts');
+  assert.match(
+    sc,
+    /setAttribute\(\s*'aria-label',[^)]*\)|canvas\.ariaLabel\s*=/,
+  );
+  assert.match(
+    sc,
+    /Drag to turn them; click the big coin to change currency\./,
+  );
+});
+
+test('hero: hiding the page puts the poster and the hint back', () => {
+  const st = read('src/components/landing/hero-stage.tsx');
+  const cleanup = st.slice(st.lastIndexOf('return () => {'));
+  assert.match(cleanup, /classList\.remove\('gone'\)/);
+  assert.match(cleanup, /hint\.textContent = HINT/);
+  assert.match(st, /const HINT = 'Drag to turn\. Tap the coin or the heart\.'/);
+});

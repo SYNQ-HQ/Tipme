@@ -18,20 +18,30 @@ const FS =
   'gl_FragColor=vec4(c,1.);}';
 
 /**
- * Starts the shader on `canvas` (which fills `host`). It follows the pointer over `host`, draws
- * only while `host` is on screen, and with `reduced` motion draws one still frame. Returns the
- * cleanup, or null when WebGL cannot run.
+ * Starts the shader on a canvas of its own, put inside `box` (an empty element that fills the
+ * section `host`). It follows the pointer over `host`, draws only while `host` is on screen, and
+ * with `reduced` motion draws one still frame. Returns the cleanup, which takes the canvas away
+ * again, or null when WebGL cannot run. The canvas is never React's: Next keeps the page hidden in
+ * React's Activity, so this runs again on the way back, and a canvas whose context was given
+ * back cannot draw again.
  */
 export function mountFinalShader(
   host: HTMLElement,
-  canvas: HTMLCanvasElement,
+  box: HTMLElement,
   reduced: boolean,
 ): (() => void) | null {
+  const canvas = document.createElement('canvas');
+  canvas.style.display = 'block';
+  canvas.style.width = canvas.style.height = '100%';
+  box.appendChild(canvas);
   const gl = canvas.getContext('webgl', {
     antialias: false,
     premultipliedAlpha: false,
   });
-  if (!gl) return null;
+  if (!gl) {
+    canvas.remove();
+    return null;
+  }
 
   const program = gl.createProgram();
   const shaders: WebGLShader[] = [];
@@ -41,6 +51,7 @@ export function mountFinalShader(
     if (program) gl.deleteProgram(program);
     if (buffer) gl.deleteBuffer(buffer);
     gl.getExtension('WEBGL_lose_context')?.loseContext();
+    canvas.remove();
   };
   const compile = (type: number, src: string) => {
     const s = gl.createShader(type);
@@ -110,6 +121,8 @@ export function mountFinalShader(
   };
   const onResize = () => {
     size();
+    // draw() asks for the next frame while live: drop the pending one so there is one chain.
+    cancelAnimationFrame(raf);
     draw(performance.now());
   };
   const io = new IntersectionObserver((en) => {
