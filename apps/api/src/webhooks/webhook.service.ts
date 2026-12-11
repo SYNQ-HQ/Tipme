@@ -25,6 +25,7 @@ import {
   recordGiftEvent,
   type GiftCollection,
   type GiftCollections,
+  type GiftVerified,
   givingSlugOf,
   endProForReversal,
   findProPurchaseByReference,
@@ -556,14 +557,36 @@ export class WebhookService {
     bachs: Pick<BachsProvider, 'environment'> &
       Partial<Pick<BachsProvider, 'verifyTransaction'>>,
   ): Promise<string> {
-    const { db } = this.database;
     const named = event.providerReference?.startsWith('platform:')
       ? event.providerReference
       : null;
+    if (!bachs.verifyTransaction) return this.storeGiftEvent(event);
+    const { verifyTransaction } = bachs;
+    return this.confirmGiftFromEvent(event, gift, named, (reference) =>
+      Promise.resolve(verifyTransaction.call(bachs, reference)).then(
+        giftVerifiedOf,
+      ),
+    );
+  }
+
+  /**
+   * The exactly-once steps both routes' payment events share. The gift's own checkout is read back
+   * (`named`, the one the event names, is adopted only by a gift that has none, unless another gift
+   * holds it: that event is kept for staff); the event is stored against the gift; `verify` reads
+   * the payment back and confirmGift decides. `rereadAfterAdopting`: a read that cannot yet find
+   * the gift's fee by its reference (a lost start's gift) is repeated once the reference is stored.
+   */
+  private async confirmGiftFromEvent(
+    event: Extract<NormalizedProviderEvent, { kind: 'payment' }>,
+    gift: { giftId: string; providerReference: string | null },
+    named: string | null,
+    verify: (reference: string) => Promise<GiftVerified>,
+    rereadAfterAdopting = false,
+  ): Promise<string> {
+    const { db } = this.database;
     const reference = gift.providerReference ?? named;
     const adopt = gift.providerReference === null;
-    if (!reference || !bachs.verifyTransaction)
-      return this.storeGiftEvent(event);
+    if (!reference) return this.storeGiftEvent(event);
     if (adopt) {
       const holder = await findGiftByReference(db, {
         provider: 'bachs',
@@ -582,22 +605,26 @@ export class WebhookService {
       });
     // Matched by the gift's reference, so a lost start's event is stored once it has adopted one.
     if (!adopt) await record();
-    const verified = giftVerifiedOf(await bachs.verifyTransaction(reference));
-    const result = await confirmGift(db, {
-      giftId: gift.giftId,
-      verified,
-      sealing: this.sealing,
-      now: new Date(),
-      givingOn: await featureOn(db, 'giving'),
-      ...(adopt ? { adoptReference: reference } : {}),
-    });
+    const givingOn = await featureOn(db, 'giving');
+    const confirm = async () =>
+      confirmGift(db, {
+        giftId: gift.giftId,
+        verified: await verify(reference),
+        sealing: this.sealing,
+        now: new Date(),
+        givingOn,
+        ...(adopt ? { adoptReference: reference } : {}),
+      });
+    let result = await confirm();
+    if (adopt && rereadAfterAdopting && result.outcome === 'still_pending')
+      result = await confirm();
     if (adopt) await record();
     return `gift_${result.outcome}`;
   }
 
   /**
-   * A payment event on an organisation's own merchant account (slice 2, S18): mirrors
-   * applyCollectGift. The gift is matched through the organisation (never by an id the event claims
+   * A payment event on an organisation's own merchant account (slice 2, S18): shares
+   * applyCollectGift's steps (confirmGiftFromEvent). The gift is matched through the organisation (never by an id the event claims
    * for another), stored once as the adapter's normalised event, then read back through the direct
    * collection, which decides (confirmGift). A gift whose start never got its answer adopts the
    * event's reference only when it is scoped to that organisation's merchant account and no other
@@ -632,43 +659,15 @@ export class WebhookService {
       event.providerReference?.startsWith(scope)
         ? event.providerReference
         : null;
-    const reference = gift.providerReference ?? named;
-    const adopt = gift.providerReference === null;
-    if (!reference) return this.storeGiftEvent(event);
-    if (adopt) {
-      const holder = await findGiftByReference(db, {
-        provider: 'bachs',
-        providerReference: reference,
-      });
-      if (holder && holder.giftId !== gift.giftId)
-        return this.storeGiftEvent(event);
-    }
-    const record = () =>
-      recordGiftEvent(db, {
-        provider: 'bachs',
-        providerEventId: event.eventId,
-        eventType: event.eventType,
-        providerReference: reference,
-        payload: event,
-      });
-    if (!adopt) await record();
-    const givingOn = await featureOn(db, 'giving');
-    const confirm = async () =>
-      confirmGift(db, {
-        giftId: gift.giftId,
-        verified: await collection.verify(reference),
-        sealing: this.sealing,
-        now: new Date(),
-        givingOn,
-        ...(adopt ? { adoptReference: reference } : {}),
-      });
-    let result = await confirm();
     // The read-back finds the gift's fee snapshot by its reference, which a lost start's gift had
-    // not stored until the first confirm adopted it: with the fee unknown the partner's money
-    // reads as not yet verified, so it is read once more now that the gift holds the reference.
-    if (adopt && result.outcome === 'still_pending') result = await confirm();
-    if (adopt) await record();
-    return `gift_${result.outcome}`;
+    // not stored until the first confirm adopted it: it is read once more after adopting.
+    return this.confirmGiftFromEvent(
+      event,
+      gift,
+      named,
+      (reference) => collection.verify(reference),
+      true,
+    );
   }
 
   /**

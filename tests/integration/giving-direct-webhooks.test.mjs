@@ -179,6 +179,13 @@ test("a direct gift's payment event books it once", async (t) => {
     1,
     'one event stored for two deliveries',
   );
+  assert.deepEqual(
+    await s.q(
+      `SELECT dedupe_key FROM mail_messages WHERE type = 'gift_receipt'`,
+    ),
+    [{ dedupe_key: `gift_receipt:${giftId}` }],
+    'one receipt for two deliveries',
+  );
   assert.deepEqual(await s.q(`SELECT 1 FROM unmatched_provider_events`), []);
 });
 
