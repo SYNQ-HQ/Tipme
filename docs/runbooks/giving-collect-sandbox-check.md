@@ -70,7 +70,9 @@ On staging, with the sandbox key:
 2. With the switch on, register an organisation through the UI (it takes the You collect route only if the switch is on
    when it is registered), then verify it in **Ops → Giving**. Open it there. The details show **Gift route: `You collect`** and
    **`Taking gifts`: Yes**. If it says No, read the reason.
-3. Wait up to 5 minutes. Giving pages are cached, so the public page may lag the switch.
+3. Wait up to 5 minutes. Giving pages are cached, so after `giving_collect` is turned on or off they can take up to
+   5 minutes to follow: until then a page may not offer Give yet, or (after turning it off) offer it and a gift
+   started is refused at Give.
 4. Give ₦6,000 by test card from `/give/<slug>`.
 5. Note the gift reference. It looks like `TMG-7K2Q-9XJD` and is shown on the giver's receipt (the `/gift/<id>` page
    after paying) and on the gift in the organisation's Giving dashboard.
@@ -84,7 +86,8 @@ On staging, with the sandbox key:
 ## Part C: turning it off, and what to send back
 
 - Turn `giving_collect` off in **Ops → Switches**. That stops new gifts. Gifts already paid are still recorded and
-  still show in Ops, and the money stays held.
+  still show in Ops, and the money stays held. Giving pages can take up to 5 minutes to follow the switch, and a gift
+  started in that time is refused at Give.
 - Send back: the JSON file from Part A, the `== Verdicts` block from the terminal (six lines: G1 to G6), and the gift
   reference from Part B.
 - If any line is INCOMPLETE, send that run too, then run it again.
