@@ -37,7 +37,13 @@ function fakeSandbox({
   paid = true,
   paidPlatformFee = '300.00',
   linkRefusedAsSeller = false,
+  // A fresh sandbox account holds only USD and has not asked for payouts yet.
+  holdsNgn = false,
+  payoutsRequested = false,
+  holdRefused = false,
 } = {}) {
+  const held = new Set(holdsNgn ? ['USD', 'NGN'] : ['USD']);
+  let payouts = payoutsRequested;
   const calls = [];
   const accountsByKey = new Map();
   const checkoutsByKey = new Map();
@@ -46,10 +52,16 @@ function fakeSandbox({
     id,
     country: 'NG',
     is_active: ready,
-    balance_currencies: ['USD', 'NGN'],
+    balance_currencies: [...held],
     capabilities: {
       ngn_card_payments: { status: ready ? 'active' : 'pending' },
       ngn_bank_transfer_payments: { status: ready ? 'active' : 'pending' },
+      ...(payouts
+        ? {
+            payouts: { status: 'active' },
+            platform_transfers: { status: 'active' },
+          }
+        : {}),
     },
     responsibilities: { fees: { collector: 'platform' } },
     requirements: { currently_due: ready ? [] : ['business_details'] },
@@ -82,6 +94,13 @@ function fakeSandbox({
       const account = /^\/v1\/accounts\/([^/]+)$/.exec(u.pathname);
       if (method === 'GET' && account)
         return json(200, accountBody(account[1]));
+      if (method === 'POST' && account) {
+        if (body.balance_currencies) {
+          if (holdRefused) return json(400, { error_code: 'invalid_request' });
+          held.add('NGN');
+        } else payouts = true;
+        return json(200, accountBody(account[1]));
+      }
       if (method === 'POST' && u.pathname === '/v1/balance_settings')
         return json(200, {
           schedule_by_currency: { NGN: { interval: 'manual' } },
@@ -227,6 +246,7 @@ test('--dry-run prints every request and sends none', async () => {
       'POST /v1/accounts/acct_DRYRUN_1/account-links',
       'GET /v1/accounts/acct_DRYRUN_1',
       'POST /v1/balance_settings',
+      'balance_currencies',
       'POST /v1/checkout-sessions',
       'GET /v1/checkout-sessions/',
     ])
@@ -268,6 +288,54 @@ test('a full run gives PASS on D1 to D6 with the brief’s exact requests', asyn
   assert.equal(d6.facts.amountMinor, '1000000');
   assert.equal(d6.facts.platformFeeMinor, '30000');
   assert.equal(d6.facts.feePaidBy, 'platform');
+});
+
+test('D4 holds naira and asks for payouts before setting them manual, as the app does', async () => {
+  const run = await runCheck();
+  const order = run.sandbox.calls
+    .filter((c) => /^\/v1\/(accounts\/[^/]+$|balance_settings)/.test(c.path))
+    .map(
+      (c) =>
+        `${c.method} ${c.path.split('/')[2] === 'balance_settings' ? 'balance_settings' : c.body?.balance_currencies ? 'hold' : c.method === 'POST' ? 'capabilities' : 'read'}`,
+    );
+  const holdAt = order.indexOf('POST hold');
+  const capsAt = order.indexOf('POST capabilities');
+  const manualAt = order.indexOf('POST balance_settings');
+  assert.ok(holdAt >= 0, order.join(', '));
+  assert.ok(capsAt > holdAt, order.join(', '));
+  assert.ok(manualAt > capsAt, order.join(', '));
+  const hold = run.sandbox.calls.find((c) => c.body?.balance_currencies);
+  assert.deepEqual(hold.body, { balance_currencies: { NGN: true } });
+  const d4 = check(run.result, 'D4');
+  assert.equal(d4.outcome, 'PASS', d4.summary);
+  assert.equal(d4.facts.localCurrencyHeld, true);
+  assert.equal(d4.facts.localCurrencyHeldBefore, false);
+  assert.equal(d4.facts.payoutCapability, 'missing');
+  assert.equal(d4.facts.payoutCapabilitiesRequested, true);
+});
+
+test('D4 asks for nothing when naira is held and payouts are already requested', async () => {
+  const sandbox = fakeSandbox({ holdsNgn: true, payoutsRequested: true });
+  const run = await runCheck({ sandbox });
+  assert.ok(!sandbox.calls.some((c) => c.body?.balance_currencies));
+  assert.ok(
+    !sandbox.calls.some(
+      (c) => c.method === 'POST' && /^\/v1\/accounts\/[^/]+$/.test(c.path),
+    ),
+  );
+  const d4 = check(run.result, 'D4');
+  assert.equal(d4.outcome, 'PASS', d4.summary);
+  assert.equal(d4.facts.localCurrencyHeldBefore, true);
+  assert.equal(d4.facts.payoutCapability, 'active');
+  assert.equal(d4.facts.payoutCapabilitiesRequested, false);
+});
+
+test('D4 reports a refused naira hold instead of going on to a gift that cannot confirm', async () => {
+  const run = await runCheck({ sandbox: fakeSandbox({ holdRefused: true }) });
+  const d4 = check(run.result, 'D4');
+  assert.notEqual(d4.outcome, 'PASS');
+  assert.equal(d4.facts.localCurrencyHeld, false);
+  assert.ok(!run.sandbox.calls.some((c) => c.path === '/v1/balance_settings'));
 });
 
 test('D1 and D5 replay under the same key', async () => {

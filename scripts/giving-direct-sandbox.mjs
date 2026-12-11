@@ -27,7 +27,8 @@
 //       (not `payout_destination`).
 //   D3  you finish the hosted set-up by hand: organisationMerchantReadiness(getRecipientAccount) is
 //       ACTIVE, card and bank transfer both active, the fee collector the platform.
-//   D4  setManualPayouts succeeds.
+//   D4  as the app does before a gift: holdLocalCurrency when the account holds only USD, a payout
+//       capability request when they are missing, then setManualPayouts succeeds.
 //   D5  a ₦10,000 checkout on that account with TipMe's share ₦300 (platform_fee "300.00"); the same
 //       key gives the same checkout.
 //   D6  you pay D5 by test card: verifyTransaction(ref, { platformFeeMinor: 30000n }) is succeeded,
@@ -200,6 +201,9 @@ function redacted(value) {
 function dryRunTransport(print) {
   const accounts = new Map();
   const sessions = new Map();
+  // A new account holds only USD and has not asked for payouts, as a real one starts.
+  const held = new Set(['USD']);
+  let payouts = false;
   const reply = (status, body) =>
     new Response(JSON.stringify(body), {
       status,
@@ -209,10 +213,16 @@ function dryRunTransport(print) {
     id,
     country: 'NG',
     is_active: true,
-    balance_currencies: ['USD', 'NGN'],
+    balance_currencies: [...held],
     capabilities: {
       ngn_card_payments: { status: 'active' },
       ngn_bank_transfer_payments: { status: 'active' },
+      ...(payouts
+        ? {
+            payouts: { status: 'active' },
+            platform_transfers: { status: 'active' },
+          }
+        : {}),
     },
     responsibilities: { fees: { collector: 'platform' } },
     requirements: { currently_due: [] },
@@ -237,6 +247,11 @@ function dryRunTransport(print) {
       return reply(201, { url: `https://connect.bachs.io/set-up/${link[1]}` });
     const account = /^\/v1\/accounts\/([^/]+)$/.exec(u.pathname);
     if (method === 'GET' && account) return reply(200, accountBody(account[1]));
+    if (method === 'POST' && account) {
+      if (body?.balance_currencies) held.add('NGN');
+      else payouts = true;
+      return reply(200, accountBody(account[1]));
+    }
     if (method === 'POST' && u.pathname === '/v1/balance_settings')
       return reply(200, {
         schedule_by_currency: { NGN: { interval: 'manual' } },
@@ -449,6 +464,7 @@ export async function main({
   const D3 = 'after the hosted set-up the account is ready for gifts';
   step('D3: you finish the hosted set-up');
   let ready = false;
+  let latestAccount = null;
   if (!account) verdict('D3', D3, 'INCOMPLETE', 'D1 made no account to set up');
   else {
     if (linkUrl) {
@@ -470,6 +486,7 @@ export async function main({
       }
       if (n < polls - 1) await wait(POLL_MS);
     }
+    latestAccount = latest;
     if (!latest) failed('D3', D3, readError);
     else {
       const readiness = payments.organisationMerchantReadiness(latest);
@@ -513,18 +530,43 @@ export async function main({
     }
   }
 
-  // D4
-  const D4 = 'payouts can be set to manual (TipMe-controlled)';
-  step('D4: manual payouts');
+  // D4: what the app does before it takes a gift (giving-direct-refresh.ts): hold naira when the
+  // account holds only USD, ask for the payout capabilities, then set payouts to manual.
+  const D4 = 'naira is held, payouts are requested and set to manual';
+  step('D4: hold naira, payout capabilities, manual payouts');
   if (!account) verdict('D4', D4, 'INCOMPLETE', 'D1 made no account');
   else {
+    const facts = { accountReference: account.accountReference };
     try {
+      // A new account holds only USD, and a naira gift to it would be converted.
+      const held = latestAccount?.holdsLocalCurrency !== false;
+      facts.localCurrencyHeldBefore = held;
+      facts.localCurrencyHeld = held;
+      if (!held) {
+        const after = await provider.holdLocalCurrency(
+          account.accountReference,
+        );
+        facts.localCurrencyHeld = after.holdsLocalCurrency !== false;
+        if (!facts.localCurrencyHeld)
+          throw new Error('the account still holds no naira after the request');
+      }
+      const { status } = await provider.payoutCapability(
+        account.accountReference,
+      );
+      facts.payoutCapability = identifier(status);
+      facts.payoutCapabilitiesRequested = status === 'missing';
+      if (status === 'missing')
+        await provider.requestPayoutCapabilities(account.accountReference);
       await provider.setManualPayouts(account.accountReference);
-      verdict('D4', D4, 'PASS', 'manual payouts set', {
-        accountReference: account.accountReference,
-      });
+      verdict(
+        'D4',
+        D4,
+        'PASS',
+        'naira held, payout capabilities in place, manual payouts set',
+        facts,
+      );
     } catch (error) {
-      failed('D4', D4, error, { accountReference: account.accountReference });
+      failed('D4', D4, error, facts);
     }
   }
 
