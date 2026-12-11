@@ -45,7 +45,7 @@ export function FeeCalc({
           <span>Pro</span>
         </button>
       </div>
-      <div className="big money" id="tipText">
+      <div className="big" id="tipText">
         {fmtMoney(amount, cur)}
       </div>
       <label htmlFor="amt" className="mut sr">
@@ -64,12 +64,12 @@ export function FeeCalc({
       <div className="tilefoot">
         <div>
           <div className="lbl quiet">You get</div>
-          <div className="get money" id="getText">
+          <div className="get" id="getText">
             {fmtMoney(keep, cur)}
           </div>
         </div>
         <div className="mut right" id="keeps">
-          TipMe keeps <span className="money">{fmtMoney(fee, cur)}</span> (
+          TipMe keeps <span>{fmtMoney(fee, cur)}</span> (
           {feePercent(plan, fees)}%).
           <br />
           {cur === 'NGN' ? (
@@ -77,7 +77,7 @@ export function FeeCalc({
               'On Pro you set your own minimum.'
             ) : (
               <>
-                The smallest tip is <span className="money">₦2,000</span>.
+                The smallest tip is <span>₦2,000</span>.
               </>
             )
           ) : (

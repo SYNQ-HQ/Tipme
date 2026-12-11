@@ -164,7 +164,7 @@ export function PhoneMock({ feed = '₦5,000' }: { feed?: string }) {
               <button
                 key={t}
                 type="button"
-                className={on === i ? 'ch on money' : 'ch money'}
+                className={on === i ? 'ch on' : 'ch'}
                 onClick={() => pickChip(i)}
               >
                 {t}
@@ -243,11 +243,7 @@ export function PhoneMock({ feed = '₦5,000' }: { feed?: string }) {
               'Sent. Thank you.'
             ) : (
               <>
-                Send a{' '}
-                <span id="phAmt" className="money">
-                  {amount}
-                </span>{' '}
-                tip
+                Send a <span id="phAmt">{amount}</span> tip
               </>
             )}
           </button>
@@ -256,8 +252,7 @@ export function PhoneMock({ feed = '₦5,000' }: { feed?: string }) {
               'Demo only. No money moved.'
             ) : tooSmall ? (
               <>
-                The smallest tip is{' '}
-                <span className="money">{fmtWithSymbol(min, sym)}</span>
+                The smallest tip is <span>{fmtWithSymbol(min, sym)}</span>
               </>
             ) : (
               'You pay exactly this'

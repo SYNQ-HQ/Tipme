@@ -194,7 +194,7 @@ export function HoldToTip() {
         <span id="holdLbl">{sent ? 'Sent' : 'Hold'}</span>
       </button>
       <div className="holdinfo">
-        <div className="big money holdamt" id="holdAmt">
+        <div className="big holdamt" id="holdAmt">
           {fmtMoney(s.amt, cur)}
         </div>
         <div className="mut" id="holdHint">

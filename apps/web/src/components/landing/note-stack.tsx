@@ -142,7 +142,7 @@ export function NoteStack() {
                     {why} · {when}
                   </i>
                 </span>
-                <span className="nstamp money">{STACK_AMOUNTS[cur][i]}</span>
+                <span className="nstamp">{STACK_AMOUNTS[cur][i]}</span>
               </span>
               <q>{words}</q>
               <span className="nft">

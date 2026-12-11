@@ -73,11 +73,8 @@ test('pricing: Was/Now text, plan links, no absolute site links', () => {
   assert.match(html, /<span class="sr">Now <\/span>₦3,000/);
   assert.match(html, /<span class="sr">Was <\/span>₦10,000/);
   assert.match(html, /<span class="sr">Now <\/span>₦5,000/);
-  assert.match(html, /<ins class="money">₦0<\/ins>/);
-  assert.match(
-    html,
-    /href="\/pro"[^>]*>Go Pro for <span class="money">₦3,000<\/span></,
-  );
+  assert.match(html, /<ins>₦0<\/ins>/);
+  assert.match(html, /href="\/pro"[^>]*>Go Pro for <span>₦3,000<\/span></);
   assert.match(html, /href="\/sign-up"[^>]*>Start free</);
   assert.match(html, /5% of each tip/);
   assert.match(html, /3% of each tip/);
@@ -99,7 +96,7 @@ test('business buttons: the info page by default, the fork when the page passes 
   const band = render(BusinessBand);
   assert.match(band, /Start with your business →/);
   assert.match(band, /<span class="sr">was <\/span>₦10,000/);
-  assert.match(band, /Now <span class="money">₦5,000<\/span> a month/);
+  assert.match(band, /Now <span>₦5,000<\/span> a month/);
 });
 
 test('faq: eight details, the first open, the Pro answer keeps its list', () => {

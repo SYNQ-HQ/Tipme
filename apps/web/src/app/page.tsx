@@ -14,6 +14,16 @@ const SHARE_DESCRIPTION =
 const base = marketingMetadata(TITLE, HOME_DESCRIPTION, '/');
 export const metadata = {
   ...base,
+  // Owner, 11 Dec: the home page wears the prototype's purple heart. A page-level icons key
+  // replaces the layout's, so the touch icon is named again; other pages keep the PNG set.
+  icons: {
+    icon: [{ url: '/icons/heart.svg', type: 'image/svg+xml' }],
+    apple: {
+      url: '/icons/apple-touch-icon.png',
+      sizes: '180x180',
+      type: 'image/png',
+    },
+  },
   openGraph: { ...base.openGraph, description: SHARE_DESCRIPTION },
   twitter: {
     ...base.twitter,

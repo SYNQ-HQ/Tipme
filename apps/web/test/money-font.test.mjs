@@ -117,10 +117,16 @@ function inMoneyElement(node, sourceFile) {
   return false;
 }
 
+// The one exemption: the marketing home page sets its amounts in the prototype's own font, not
+// Inter (owner 11 Dec: home follows reference/index.html exactly). Every other page stays in the
+// money face.
+const LANDING_HOME = 'components/landing/';
+
 /** Every place a page writes an amount as text outside the money face: "file:line text". */
 function moneyOutsideTheFace() {
   const found = [];
   for (const url of files(src)) {
+    if (url.pathname.includes(`/src/${LANDING_HOME}`)) continue;
     const text = readFileSync(url, 'utf8');
     const sourceFile = ts.createSourceFile(
       url.pathname,

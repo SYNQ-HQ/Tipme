@@ -148,8 +148,8 @@ test('play: the bento tiles, controls and the base values for naira', () => {
   assert.match(html, /step="500"/);
   assert.match(html, />₦5,000</);
   assert.match(html, />₦4,750</);
-  assert.match(html, /TipMe keeps <span class="money">₦250<\/span> \(5%\)/);
-  assert.match(html, /The smallest tip is <span class="money">₦2,000<\/span>/);
+  assert.match(html, /TipMe keeps <span>₦250<\/span> \(5%\)/);
+  assert.match(html, /The smallest tip is <span>₦2,000<\/span>/);
   assert.match(html, /id="hold"/);
   assert.match(html, /Tap for the smallest tip\. Hold for more\./);
   assert.match(html, /id="burst"[^>]*aria-hidden="true"/);
@@ -179,10 +179,7 @@ test('live tips: example label, phone, cards, withdrawal wording', () => {
   assert.match(html, /data-par="0\.16"/);
   assert.match(html, /\+1 supporter/);
   assert.match(html, /You pay exactly this/);
-  assert.match(
-    html,
-    /Send a <span id="phAmt" class="money">₦5,000<\/span> tip/,
-  );
+  assert.match(html, /Send a <span id="phAmt">₦5,000<\/span> tip/);
   assert.match(html, /aria-label="Custom tip amount"/);
   assert.match(html, /<input[^>]*id="phCus"[^>]*hidden/);
   assert.match(html, /<input[^>]*id="phMsg"[^>]*hidden/);
@@ -192,7 +189,7 @@ test('phone mock renders on its own with the feed amount', () => {
   const html = render(PhoneMock, { feed: '$10' });
   assert.match(html, />\$5</);
   assert.match(html, />\$20</);
-  assert.match(html, /Send a <span id="phAmt" class="money">\$10<\/span> tip/);
+  assert.match(html, /Send a <span id="phAmt">\$10<\/span> tip/);
 });
 
 test('who carousel: the markup the driver reads, four slides, arrows', () => {

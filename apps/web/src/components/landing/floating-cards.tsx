@@ -47,7 +47,7 @@ export function FloatingCards({
         </div>
         <div className={swap ? 'tick swap' : 'tick'} id="feed">
           <b id="feedAmt">
-            <span className="money">{amount}</span> tip received
+            <span>{amount}</span> tip received
           </b>
           <small id="feedFrom">{from} · just now</small>
         </div>
@@ -58,11 +58,11 @@ export function FloatingCards({
         style={at({ left: '12%', top: '40%', '--fd': '-3s' })}
       >
         <div className="ic" style={{ background: '#0b0b0b' }}>
-          <span className="money">$</span>
+          <span>$</span>
         </div>
         <div>
           <b>
-            <span className="money">$10</span> from London
+            <span>$10</span> from London
           </b>
           <small>Paid in their currency</small>
         </div>
@@ -98,7 +98,7 @@ export function FloatingCards({
         <div>
           <b>Withdrawn to your bank</b>
           <small>
-            <span className="money">₦4,750</span> · usually within about 30 min
+            <span>₦4,750</span> · usually within about 30 min
           </small>
         </div>
       </div>

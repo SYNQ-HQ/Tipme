@@ -98,13 +98,7 @@ export function MoneyJourney() {
               rx="22"
               fill="#7A32F9"
             ></rect>
-            <text
-              className="money"
-              x="105"
-              y="344"
-              textAnchor="middle"
-              fill="#ffffff"
-            >
+            <text x="105" y="344" textAnchor="middle" fill="#ffffff">
               Lagos · ₦
             </text>
           </g>
@@ -164,7 +158,7 @@ export function MoneyJourney() {
                 stroke="#ffffff"
                 strokeWidth="2"
               ></circle>
-              <text className="money" y="6" fill="#ffffff">
+              <text y="6" fill="#ffffff">
                 ₦
               </text>
               <animateMotion
@@ -385,7 +379,7 @@ export function MoneyJourney() {
                 stroke="#ffffff"
                 strokeWidth="2"
               ></circle>
-              <text className="money" y="5" fill="#ffffff">
+              <text y="5" fill="#ffffff">
                 ₦
               </text>
               <animateMotion

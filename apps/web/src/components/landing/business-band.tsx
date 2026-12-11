@@ -48,9 +48,8 @@ export function BusinessBand({
             <li>Printed QR codes</li>
           </ul>
           <div className="bizprice">
-            Now <span className="money">{naira(PRICES.business.now)}</span> a
-            month{' '}
-            <del className="money">
+            Now <span>{naira(PRICES.business.now)}</span> a month{' '}
+            <del>
               <span className="sr">was </span>
               {naira(PRICES.business.was)}
             </del>

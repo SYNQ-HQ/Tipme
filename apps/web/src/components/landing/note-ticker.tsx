@@ -49,7 +49,7 @@ function Band({
             className={tone ? `note ${tone}` : 'note'}
             aria-hidden={k > 0 || hideFirst ? true : undefined}
           >
-            <b className="money">{amount}</b>
+            <b>{amount}</b>
             {words}
           </div>
         )),

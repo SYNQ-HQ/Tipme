@@ -53,7 +53,6 @@ export function HeroPoster() {
             strokeWidth="2"
           />
           <text
-            className="money"
             x="458"
             y="107.1"
             textAnchor="middle"

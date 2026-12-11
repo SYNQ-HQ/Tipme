@@ -16,7 +16,7 @@ const mini: CSSProperties = {
   textAlign: 'center',
   background: '#262626',
   borderRadius: 999,
-  fontSize: 13,
+  fontSize: 12,
   fontWeight: 700,
 };
 const row: CSSProperties = { display: 'flex', justifyContent: 'space-between' };
@@ -111,7 +111,7 @@ export function WhoCarousel() {
                     >
                       <StyledQr style="dot-t" seed={11} label={QR} />
                     </div>
-                    <span style={{ fontSize: 13, fontWeight: 700 }}>
+                    <span style={{ fontSize: 12, fontWeight: 700 }}>
                       usetipme.xyz/
                       <HandleText kind="h" />
                     </span>
@@ -172,7 +172,7 @@ export function WhoCarousel() {
                       </b>
                       <span
                         style={{
-                          fontSize: 13,
+                          fontSize: 12,
                           fontWeight: 700,
                           color: '#7A32F9',
                           overflow: 'hidden',
@@ -259,7 +259,7 @@ export function WhoCarousel() {
                       display: 'flex',
                       flexDirection: 'column',
                       gap: 8,
-                      fontSize: 13,
+                      fontSize: 12,
                       fontWeight: 700,
                       fontFamily: "ui-monospace,'Courier New',monospace",
                     }}
@@ -267,11 +267,11 @@ export function WhoCarousel() {
                     <b style={{ fontSize: 15 }}>Table 7</b>
                     <div style={row}>
                       <span>Jollof rice</span>
-                      <span className="money">₦4,500</span>
+                      <span>₦4,500</span>
                     </div>
                     <div style={row}>
                       <span>Grilled fish</span>
-                      <span className="money">₦9,000</span>
+                      <span>₦9,000</span>
                     </div>
                     <div
                       style={{

@@ -1,4 +1,4 @@
-/* The home page's interactive sections: ticker, how it works, play, live tips and the who carousel. Ported from the prototype, every rule scoped under .lp. Amounts carry the money class in the markup (Inter); labels the prototype set at 11 to 12.5px are 13px here. */
+/* The home page's interactive sections: ticker, how it works, play, live tips and the who carousel. Ported from the prototype, every rule scoped under .lp. Label sizes and amount fonts are the prototype's own (owner 11 Dec: home follows reference/index.html exactly). */
 /* Ticker */
 .lp .ticker {
   position: relative;
@@ -33,7 +33,7 @@
   justify-content: space-between;
   gap: 6px 12px;
   padding: 20px 20px 0;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--sub);
 }
@@ -396,7 +396,6 @@
 .lp .face.b small {
   color: #b58cff;
   font-size: 13px;
-  font-weight: 700;
 }
 .lp .stack {
   flex: 1;
@@ -472,7 +471,7 @@
 }
 .lp .nwho i {
   font-style: normal;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   color: #5b5852;
   white-space: nowrap;
@@ -506,7 +505,7 @@
   gap: 10px;
   padding-top: 10px;
   border-top: 1.5px dashed rgba(11, 11, 11, 0.18);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   color: #5b5852;
 }
@@ -633,7 +632,7 @@
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
   color: #b9b6b0;
-  font-size: 13px;
+  font-size: 11.5px;
   font-weight: 600;
   margin: 2px 0 6px;
 }
@@ -725,7 +724,7 @@
   text-overflow: ellipsis;
 }
 .lp .phone .bio {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   color: #5b5852;
   margin-top: -6px;
@@ -741,7 +740,7 @@
   background: #efece6;
   color: #45423d;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 11.5px;
   text-align: left;
 }
 .lp .phone .msg b {
@@ -749,7 +748,7 @@
   color: #0b0b0b;
 }
 .lp .phone .pay {
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 600;
   color: #5b5852;
 }
@@ -781,7 +780,7 @@
   color: #0b0b0b;
   border: 1.5px solid rgba(11, 11, 11, 0.16);
   font-weight: 700;
-  font-size: 13px;
+  font-size: 12.5px;
   cursor: pointer;
   transition:
     border-color 0.25s ease,
@@ -913,7 +912,7 @@ html[data-theme='dark'] .lp .phone .go:disabled {
 }
 .lp .fc small {
   display: block;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--sub);
 }
@@ -990,7 +989,7 @@ html[data-theme='dark'] .lp .phone .go:disabled {
   position: absolute;
   right: 0;
   bottom: -6px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--sub);
 }
@@ -1204,7 +1203,7 @@ html[data-theme='dark'] .lp .phone .go:disabled {
   border-radius: 999px;
   background: #7a32f9;
   color: #fff;
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 700;
 }
 .lp .claimshort {

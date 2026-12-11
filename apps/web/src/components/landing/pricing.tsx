@@ -10,7 +10,7 @@ import { Sticker } from './sticker';
 
 function Was({ n }: { n: number }) {
   return (
-    <del className="money">
+    <del>
       <span className="sr">Was </span>
       {naira(n)}
     </del>
@@ -19,7 +19,7 @@ function Was({ n }: { n: number }) {
 
 function Now({ n }: { n: number }) {
   return (
-    <ins className="money">
+    <ins>
       <span className="sr">Now </span>
       {naira(n)}
     </ins>
@@ -57,15 +57,15 @@ export function Pricing({
           <div className="plan rl" style={delay('0s')}>
             <div className="pname">Free</div>
             <div className="price">
-              <ins className="money">{naira(PRICES.free.now)}</ins>
+              <ins>{naira(PRICES.free.now)}</ins>
               <span className="per">a month</span>
             </div>
             <div className="fee">{fees.freePercent}% of each tip</div>
             <ul>
               <li>Your own handle, link and QR code</li>
               <li>
-                Tips from <span className="money">₦2,000</span>, in naira,
-                dollars, euros or pounds
+                Tips from <span>₦2,000</span>, in naira, dollars, euros or
+                pounds
               </li>
               <li>Every tip and note in one place</li>
               <li>Withdraw to your bank</li>
@@ -96,7 +96,7 @@ export function Pricing({
               <li>The Pro badge, and new features first</li>
             </ul>
             <Pill href="/pro" variant="purple">
-              Go Pro for <span className="money">{naira(PRICES.pro.now)}</span>
+              Go Pro for <span>{naira(PRICES.pro.now)}</span>
             </Pill>
           </div>
           <div className="plan bz rr" style={delay('.24s')}>
