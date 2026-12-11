@@ -109,7 +109,7 @@ const heroSettled = (page: Page, label: string) =>
         const w = await webgl(page);
         return (w.posterGone && w.scenes === 1) || w.hint === NOGL;
       },
-      { message: label, timeout: 20_000 },
+      { message: label, timeout: 45_000 },
     )
     .toBe(true);
 
@@ -226,6 +226,9 @@ test.describe('on the full stack', () => {
   test('from Home to /pro: the shared header returns and the landing leaves nothing on <html>', async ({
     page,
   }) => {
+    // The 3D scene starts after load and an idle moment: three.js and the first frame take ~8 s
+    // on an idle machine and much longer on a busy one, and it happens twice here.
+    test.setTimeout(150_000);
     await page.goto('/');
     await expectLanding(page, '/');
     await heroSettled(page, '/: the 3D hero starts');
@@ -253,7 +256,7 @@ test.describe('on the full stack', () => {
       await expect
         .poll(async () => (await webgl(page)).shaders, {
           message: 'the shader draws again on a canvas of its own',
-          timeout: 20_000,
+          timeout: 45_000,
         })
         .toBe(1);
       expect((await webgl(page)).fxOff, 'no fallback to the gradient').toBe(
