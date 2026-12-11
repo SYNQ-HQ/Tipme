@@ -164,6 +164,8 @@ serious action `feature_switch.set` (a reason, a fresh code and a second person 
 in production: staging only until O1 is answered in writing. The launch gates still open are O1 in writing, O2, the
 load test and a two-person switch-on. Nothing here is an approval: D-04, D-06, D-07 and D-11 stay open.
 
+- **Name a second holder of `giving.route`** (a second staff member) before `giving` or `giving_collect` goes on in production, so a route switch always has a second approver (owner, 11 Dec 2026).
+
 **You collect for Giving (`giving_collect`, phase 2 slice 1).** A money switch, off by default, **staging only**: in
 production it also needs the partner's written agreement on file (P2-9), and nothing in this slice turns it on there.
 It is built (plan Task 7 removed the not-built mark), so staff can turn it on with a second person. It needs `giving` on. An organisation
@@ -215,6 +217,39 @@ for a gift TipMe already covered, the partner's fee TipMe paid on it (`estimateF
 **Turning it off again** stops the API routes and the jobs above within 15 seconds (the switch is cached that long, like every switch).
 The public pages may take up to about 5 minutes to follow, because the public page cache keeps a page 30 seconds
 before revalidating and expires it after 300 seconds. It deletes nothing: organisations, gifts and settings stay in the database.
+
+#### Giving routes
+
+Phase 2 slice 2. Staff-only. Nothing here is a regulatory approval, and production stays off.
+
+- **The default route.** New organisations start on the default route. Ops → Giving → Settings shows it. Changing it
+  needs `giving.route`, a fresh code and a reason, and is audited. It is not a serious action (no second person): it
+  moves no money and touches only organisations registered afterwards. While `giving_collect` is off, the card says so,
+  and new organisations take the direct route.
+- **An organisation's own account.** The direct route needs the organisation's own account with the payment partner. Staff with
+  `giving.route` can open it from the organisation's route panel in Ops → Giving, with a reason, so a You collect
+  organisation can get ready before a switch. The owner of the organisation finishes the partner's hosted set-up from
+  the dashboard (**How gifts reach you**). HQ admins see its state and can press "Check again". The panel shows each
+  route's account apart. Ready to take direct gifts means: the account is active, card and NGN bank transfer are both
+  active, fees are collected by TipMe, and payouts are set to TipMe-controlled (manual). A live copy offers neither set-up nor
+  direct gifts (`GIVING_ROUTE_UNAVAILABLE`).
+- **Switching.** On the organisation's route panel, **Switch to direct** or **Switch to You collect** (`giving_route.switch`,
+  `giving.route`, a reason, a fresh code) is a serious action: a second approver confirms it, the organisation's
+  admins are told by email and in the app, and the history keeps every switch. A gift copies its route when it starts,
+  so gifts already started finish on the route they began on.
+- **The refusals**, all `409`, in this order: `GIVING_ROUTE_UNCHANGED` (already on that route), `GIVING_ROUTE_UNAVAILABLE`
+  (that route is not wired or switched on here), `GIVING_ROUTE_NOT_READY` (the organisation is not verified, or the new
+  route's account is not ready), `GIVING_ROUTE_SWITCH_PENDING` (a switch is already waiting for its approver). A pending
+  organisation cannot be switched: verify it first.
+- **A lone holder acts alone, with the alert** (S12, owner decision, 11 Dec 2026). The serious-action rule stands: while
+  `giving.route` is held by the owner role only, the owner switches alone, and the usual alert goes out. That is accepted
+  on staging. Before `giving` or `giving_collect` goes on in production a second staff member must hold `giving.route`
+  (the production checklist under "Giving: turning it on and off").
+- **Money already held.** Switching to direct does not move money. Money TipMe holds for an organisation from You collect gifts
+  is released by slice 3's rule (a held gift of an organisation on the direct route waits no longer), not by the
+  switch itself. Direct gifts book the organisation's share as payable to it on the same ledger, and slice 3's
+  withdrawals pay it out.
+- **The owner's check.** `docs/runbooks/giving-direct-sandbox-check.md` (staging, the partner's sandbox, test money).
 
 ### Release day and after
 
