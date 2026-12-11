@@ -120,13 +120,16 @@ export interface GivingSettingsHistoryRow {
   reason: string;
 }
 
-/** Every change, newest first (the screen's history). Reasons and staff ids, nobody's details. */
+/**
+ * Every grace or largest-gift change, newest first (the screen's history). A row that only changed
+ * the default route (P2-2) is left out: it has its own history. Reasons and staff ids, nobody's details.
+ */
 export function givingSettingsHistory(
   db: Database | Tx,
   limit = 50,
 ): Promise<GivingSettingsHistoryRow[]> {
-  return guarded(() =>
-    db
+  return guarded(async () => {
+    const rows = await db
       .select({
         id: givingSettings.id,
         graceDays: givingSettings.graceDays,
@@ -134,14 +137,29 @@ export function givingSettingsHistory(
         effectiveFrom: givingSettings.effectiveFrom,
         setBy: givingSettings.setBy,
         reason: givingSettings.reason,
+        defaultRoute: givingSettings.defaultRoute,
       })
       .from(givingSettings)
       .orderBy(
         desc(givingSettings.effectiveFrom),
         desc(givingSettings.createdAt),
-      )
-      .limit(limit),
-  );
+      );
+    // Oldest to newest (the first compared with the coded defaults). A row is a default-route
+    // change, and left out, when it changed the route and neither the grace nor the largest gift.
+    let graceDays = GIVING_SETTINGS_DEFAULTS.graceDays;
+    let maxGiftMinor = GIVING_SETTINGS_DEFAULTS.maxGiftMinor;
+    let route = GIVING_DEFAULT_ROUTE as string;
+    const changes: GivingSettingsHistoryRow[] = [];
+    for (const { defaultRoute, ...row } of [...rows].reverse()) {
+      const sameValues =
+        row.graceDays === graceDays && row.maxGiftMinor === maxGiftMinor;
+      if (!(sameValues && defaultRoute !== route)) changes.push(row);
+      graceDays = row.graceDays;
+      maxGiftMinor = row.maxGiftMinor;
+      route = defaultRoute;
+    }
+    return changes.reverse().slice(0, limit);
+  });
 }
 
 /**

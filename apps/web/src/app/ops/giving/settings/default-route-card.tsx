@@ -90,8 +90,7 @@ export function DefaultRouteCard() {
     const reason = String(
       new FormData(event.currentTarget).get('reason') ?? '',
     ).trim();
-    if (reason.length < 10)
-      return setError('Please write a reason of at least 10 characters.');
+    if (reason.length < 1) return setError('Please write a reason.');
     setBusy(true);
     setError('');
     const result = await changeDefaultRoute({ route: selected, reason });

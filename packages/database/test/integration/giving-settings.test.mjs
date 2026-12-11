@@ -380,4 +380,35 @@ test('giving settings and staff reads', async (t) => {
         'INVALID_INPUT',
       );
   });
+  await t.test(
+    'a default-route change does not appear in the grace and largest-gift history',
+    async () => {
+      await database.fresh();
+      await q(`DELETE FROM giving_settings`);
+      const staffId = await seedUser(pool);
+      await setGivingDefaultRoute(db, {
+        route: 'direct',
+        staffUserId: staffId,
+        reason: REASON,
+        now: new Date(Date.now() - 3000),
+      });
+      assert.deepEqual(await givingSettingsHistory(db), []);
+      await setGivingSettings(db, {
+        graceDays: 30,
+        maxGiftMinor: null,
+        staffUserId: staffId,
+        reason: REASON,
+        now: new Date(Date.now() - 2000),
+      });
+      await setGivingDefaultRoute(db, {
+        route: 'collect',
+        staffUserId: staffId,
+        reason: REASON,
+        now: new Date(Date.now() - 1000),
+      });
+      const history = await givingSettingsHistory(db);
+      assert.equal(history.length, 1);
+      assert.equal(history[0].graceDays, 30);
+    },
+  );
 });
