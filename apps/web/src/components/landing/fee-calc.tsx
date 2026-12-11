@@ -1,14 +1,22 @@
 'use client';
 import { useState } from 'react';
+import {
+  DEFAULT_PLAN_FEE_PERCENTS,
+  type PlanFeePercents,
+} from '@/lib/fee-share';
 import { CUR, feePercent, feeSplit, fmtMoney } from '@/lib/landing/money';
 import { usePlayCurrency } from './play-state';
 
 /**
  * "If someone tips you": a slider for the tip, a Free / Pro switch, and what you get. Display
- * only. Free keeps 5%, Pro 3%. The amount resets to the currency's starting value when the
+ * only. The rates come from the server (the live plan rates). The amount resets to the currency's starting value when the
  * currency changes; non-naira amounts are examples.
  */
-export function FeeCalc() {
+export function FeeCalc({
+  fees = DEFAULT_PLAN_FEE_PERCENTS,
+}: {
+  fees?: PlanFeePercents;
+}) {
   const { cur } = usePlayCurrency();
   const [pro, setPro] = useState(false);
   const [picked, setPicked] = useState<{ cur: typeof cur; amount: number }>({
@@ -18,7 +26,7 @@ export function FeeCalc() {
   const C = CUR[cur];
   const amount = picked.cur === cur ? picked.amount : C.def;
   const plan = pro ? 'pro' : 'free';
-  const { fee, keep } = feeSplit(amount, plan);
+  const { fee, keep } = feeSplit(amount, plan, fees);
 
   return (
     <div className="tile w2 rl">
@@ -62,7 +70,7 @@ export function FeeCalc() {
         </div>
         <div className="mut right" id="keeps">
           TipMe keeps <span className="money">{fmtMoney(fee, cur)}</span> (
-          {feePercent(plan)}%).
+          {feePercent(plan, fees)}%).
           <br />
           {cur === 'NGN' ? (
             pro ? (

@@ -53,6 +53,20 @@ test('copy: prices, withdrawal line, helpers', () => {
   assert.equal(FAQ.length, 8);
 });
 
+test('the fee lines follow the plan rates passed in, and the starting rates otherwise', () => {
+  const live = { freePercent: 8, proPercent: 2.5 };
+  const plans = render(Pricing, { fees: live });
+  assert.match(plans, /8% of each tip/);
+  assert.match(plans, /2\.5% of each tip/);
+  assert.doesNotMatch(plans, />5% of each tip|>3% of each tip/);
+  const faq = render(Faq, { fees: live });
+  assert.match(faq, /8% of each tip on Free, or 2\.5% on Pro/);
+  assert.match(faq, /a lower fee of 2\.5% per tip/);
+  assert.match(render(Pricing), /5% of each tip/);
+  assert.match(render(Pricing), /3% of each tip/);
+  assert.match(render(Faq), /5% of each tip on Free, or 3% on Pro/);
+});
+
 test('pricing: Was/Now text, plan links, no absolute site links', () => {
   const html = render(Pricing);
   assert.match(html, /<span class="sr">Was <\/span>₦5,000/);

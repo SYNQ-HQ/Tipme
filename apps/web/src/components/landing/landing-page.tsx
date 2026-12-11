@@ -1,3 +1,4 @@
+import { getPlanFees } from '@/lib/plan-fees-api';
 import { LANDING_HEAD_SCRIPT } from '@/lib/landing/head-script';
 import { BusinessBand } from './business-band';
 import { BusinessCtaLink } from './business-cta';
@@ -29,7 +30,10 @@ const businessCta = (label: string) => <BusinessCtaLink label={label} />;
  * id="main"> (the shared skip link's target) and the footer, so the landmarks stay right. Section
  * order follows DESIGN §8, ending with the final CTA.
  */
-export function LandingPage() {
+export async function LandingPage() {
+  // The live plan rates (a cached server read that falls back to the starting rates): the fee
+  // lines and the calculator state them; nothing is fetched in the browser.
+  const fees = await getPlanFees();
   return (
     <>
       <script dangerouslySetInnerHTML={{ __html: LANDING_HEAD_SCRIPT }} />
@@ -45,14 +49,14 @@ export function LandingPage() {
           <NoteTicker />
           <Statement />
           <HowItWorks />
-          <PlayBento />
+          <PlayBento fees={fees} />
           <LiveTips />
           <MoneyJourney />
           <WhoCarousel />
           <CreatorStrip />
           <BusinessBand businessCta={businessCta} />
-          <Pricing businessCta={businessCta} />
-          <Faq />
+          <Pricing businessCta={businessCta} fees={fees} />
+          <Faq fees={fees} />
           <FinalCta />
         </main>
         <Footer />

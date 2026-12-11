@@ -1,6 +1,10 @@
 // The play section's money: the four example currencies, how an amount is written, and the
 // fee illustration. Display only: no tip is ever made here, and the non-naira amounts are
 // examples. Port of the reference's CUR / fmt / calc.
+import {
+  DEFAULT_PLAN_FEE_PERCENTS,
+  type PlanFeePercents,
+} from '../fee-share.ts';
 import type { Cur } from './context.ts';
 
 export interface CurInfo {
@@ -54,17 +58,21 @@ export function fmtWithSymbol(n: number, symbol: string): string {
   return symbol + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
-/** What TipMe keeps and what the person gets, for the illustration: Free 5%, Pro 3%. */
+/** What TipMe keeps and what the person gets, for the illustration, at the plan's live rate. */
 export function feeSplit(
   amount: number,
   plan: 'free' | 'pro',
+  fees: PlanFeePercents = DEFAULT_PLAN_FEE_PERCENTS,
 ): { fee: number; keep: number } {
-  const pct = plan === 'pro' ? 3 : 5;
+  const pct = feePercent(plan, fees);
   const keep = (amount * (100 - pct)) / 100;
   return { fee: amount - keep, keep };
 }
 
-/** The share TipMe keeps, as a whole percent. */
-export function feePercent(plan: 'free' | 'pro'): number {
-  return plan === 'pro' ? 3 : 5;
+/** The share TipMe keeps, as a percent (the starting rates unless the live ones are passed). */
+export function feePercent(
+  plan: 'free' | 'pro',
+  fees: PlanFeePercents = DEFAULT_PLAN_FEE_PERCENTS,
+): number {
+  return plan === 'pro' ? fees.proPercent : fees.freePercent;
 }

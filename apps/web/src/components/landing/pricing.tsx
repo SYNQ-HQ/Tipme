@@ -1,4 +1,8 @@
 import type { CSSProperties } from 'react';
+import {
+  DEFAULT_PLAN_FEE_PERCENTS,
+  type PlanFeePercents,
+} from '@/lib/fee-share';
 import { naira, PRICES } from '@/lib/landing/copy';
 import { defaultBusinessCta, type BusinessCta } from './business-band';
 import { Pill } from './pill';
@@ -27,8 +31,10 @@ const delay = (s: string) => ({ '--d': s }) as CSSProperties;
 /** Free, Pro and Business. Prices are display-only (lib/landing/copy.ts). */
 export function Pricing({
   businessCta = defaultBusinessCta,
+  fees = DEFAULT_PLAN_FEE_PERCENTS,
 }: {
   businessCta?: BusinessCta;
+  fees?: PlanFeePercents;
 }) {
   return (
     <div className="wrap">
@@ -54,7 +60,7 @@ export function Pricing({
               <ins className="money">{naira(PRICES.free.now)}</ins>
               <span className="per">a month</span>
             </div>
-            <div className="fee">5% of each tip</div>
+            <div className="fee">{fees.freePercent}% of each tip</div>
             <ul>
               <li>Your own handle, link and QR code</li>
               <li>
@@ -80,7 +86,7 @@ export function Pricing({
               <Now n={PRICES.pro.now} />
               <span className="per">a month</span>
             </div>
-            <div className="fee">3% of each tip</div>
+            <div className="fee">{fees.proPercent}% of each tip</div>
             <ul>
               <li>Set your own minimum tip</li>
               <li>More ways to customise your tip page</li>

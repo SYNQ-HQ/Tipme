@@ -1,3 +1,7 @@
+import {
+  DEFAULT_PLAN_FEE_PERCENTS,
+  type PlanFeePercents,
+} from '@/lib/fee-share';
 import { FeeCalc } from './fee-calc';
 import { HoldToTip } from './hold-to-tip';
 import { NoteStack } from './note-stack';
@@ -9,7 +13,11 @@ import { QrFlip } from './qr-flip';
  * four tiles to play with (fee calculator, hold to tip, QR flip, note stack). The heading is
  * server HTML; the tiles are small client islands sharing the chosen currency.
  */
-export function PlayBento() {
+export function PlayBento({
+  fees = DEFAULT_PLAN_FEE_PERCENTS,
+}: {
+  fees?: PlanFeePercents;
+}) {
   return (
     <PlayState>
       <div className="wrap">
@@ -26,7 +34,7 @@ export function PlayBento() {
             <CurrencySwitch />
           </div>
           <div className="bento">
-            <FeeCalc />
+            <FeeCalc fees={fees} />
             <HoldToTip />
             <QrFlip />
             <NoteStack />

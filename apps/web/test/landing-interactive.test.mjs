@@ -52,6 +52,10 @@ test('money: fmtMoney, feeSplit and the currency table follow the reference', ()
   assert.equal(fmtMoney(5, 'GBP'), '£5');
   assert.deepEqual(feeSplit(10000, 'free'), { fee: 500, keep: 9500 });
   assert.deepEqual(feeSplit(10000, 'pro'), { fee: 300, keep: 9700 });
+  // The rates are a parameter (staff can change them): a changed rate moves the split.
+  const live = { freePercent: 8, proPercent: 2.5 };
+  assert.deepEqual(feeSplit(10000, 'free', live), { fee: 800, keep: 9200 });
+  assert.deepEqual(feeSplit(10000, 'pro', live), { fee: 250, keep: 9750 });
   assert.equal(CUR.NGN.min, 2000);
   assert.deepEqual(CUR.NGN, {
     s: '₦',

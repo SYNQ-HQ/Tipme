@@ -170,5 +170,5 @@ test('final CTA styles: corners on phones, lite gradient, coins sit under the te
 test('landing page mounts the final CTA after the FAQ', () => {
   const page = read('src/components/landing/landing-page.tsx');
   assert.match(page, /<FinalCta\s*\/>/);
-  assert.ok(page.indexOf('<Faq />') < page.indexOf('<FinalCta />'));
+  assert.ok(page.indexOf('<Faq fees={fees} />') < page.indexOf('<FinalCta />'));
 });

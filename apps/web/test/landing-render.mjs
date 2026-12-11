@@ -37,6 +37,10 @@ function build(name, from) {
     .replace(/'@\/lib\/landing\/([a-z-]+)'/g, (_, file) =>
       JSON.stringify(new URL(`lib/landing/${file}.ts`, src).href),
     )
+    .replace(
+      /'@\/lib\/fee-share'/g,
+      JSON.stringify(new URL('lib/fee-share.ts', src).href),
+    )
     .replace(/'@\/components\/landing\/([a-z-]+)'/g, "'./$1.mjs'")
     .replace(/'\.\/([a-z-]+)'/g, "'./$1.mjs'")
     .replaceAll("'next/link'", "'./next-link.mjs'");

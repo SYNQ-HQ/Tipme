@@ -1,7 +1,15 @@
-import { FAQ } from '@/lib/landing/copy';
+import {
+  DEFAULT_PLAN_FEE_PERCENTS,
+  type PlanFeePercents,
+} from '@/lib/fee-share';
+import { faqFor } from '@/lib/landing/copy';
 
 /** Eight questions as native <details> (keyboard and screen-reader friendly, no script). */
-export function Faq() {
+export function Faq({
+  fees = DEFAULT_PLAN_FEE_PERCENTS,
+}: {
+  fees?: PlanFeePercents;
+}) {
   return (
     <div className="wrap">
       <section
@@ -20,7 +28,7 @@ export function Faq() {
             </p>
           </div>
           <div className="faq">
-            {FAQ.map((f, i) => (
+            {faqFor(fees).map((f, i) => (
               <details key={f.q} open={i === 0}>
                 <summary>{f.q}</summary>
                 <div className="a">
