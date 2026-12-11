@@ -22,21 +22,38 @@ export const GIVING_SETTLEMENT_SERIOUS_ACTION_PERMISSIONS =
     OpsPermission
   >;
 
-// SEAM(slice 3): audit actions for an organisation's trail, with the words staff and admins read.
-export const GIVING_SETTLEMENT_AUDIT_ACTIONS = [] as const;
-export const GIVING_SETTLEMENT_AUDIT_WORDS = {} as const satisfies Record<
+// Audit actions for an organisation's trail, with the words staff and admins read.
+export const GIVING_SETTLEMENT_AUDIT_ACTIONS = [
+  'giving.bank_saved',
+  'giving.bank_review_decided',
+  'giving.withdrawal_requested',
+  'giving.may_withdraw_changed',
+] as const;
+export const GIVING_SETTLEMENT_AUDIT_WORDS = {
+  'giving.bank_saved': 'Saved the organisation’s bank account',
+  'giving.bank_review_decided': 'A bank name check was decided',
+  'giving.withdrawal_requested': 'Asked to withdraw',
+  'giving.may_withdraw_changed': 'Changed who may withdraw',
+} as const satisfies Record<
   (typeof GIVING_SETTLEMENT_AUDIT_ACTIONS)[number],
   string
 >;
 
-// SEAM(slice 3): notification kinds (these join the notifications table's kind check).
-export const GIVING_SETTLEMENT_NOTIFICATION_KINDS = [] as const;
+// Notification kinds (these join the notifications table's kind check).
+export const GIVING_SETTLEMENT_NOTIFICATION_KINDS = [
+  'giving_withdrawal_paid',
+  'giving_withdrawal_failed',
+  'giving_bank_approved',
+  'giving_bank_refused',
+] as const;
 
-// SEAM(slice 3): ops issue kinds (their severities live in the database package).
-export const GIVING_SETTLEMENT_ISSUE_KINDS = [] as const;
-// SEAM(slice 3): the inbox label for each issue kind above. Web spreads this into
+// Ops issue kinds (their severities live in the database package).
+export const GIVING_SETTLEMENT_ISSUE_KINDS = ['giving_bank_name'] as const;
+// The inbox label for each issue kind above. Web spreads this into
 // ISSUE_KIND_LABELS; a kind without a label fails typecheck. Plain words only: no names, messages or numbers.
-export const GIVING_SETTLEMENT_ISSUE_LABELS = {} as const satisfies Record<
+export const GIVING_SETTLEMENT_ISSUE_LABELS = {
+  giving_bank_name: 'An organisation’s bank name needs a check',
+} as const satisfies Record<
   (typeof GIVING_SETTLEMENT_ISSUE_KINDS)[number],
   string
 >;

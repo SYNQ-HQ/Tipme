@@ -247,7 +247,13 @@ export type OperationErrorCode =
   | 'BRM_ACCOUNT_NOT_FOUND'
   | 'CODE_TAKEN'
   | 'BRM_NOT_FOUND'
-  | 'REFERRAL_NOT_FOUND';
+  | 'REFERRAL_NOT_FOUND'
+  // Giving slice 3: an organisation's bank and withdrawals (the statuses are in api-exception.filter).
+  | 'GIVING_BANK_NAME_MISMATCH'
+  | 'GIVING_REGISTERED_NAME_MISSING'
+  | 'GIVING_BANK_NEEDED'
+  | 'GIVING_WITHDRAW_NOT_ALLOWED'
+  | 'GIVING_SETTLEMENT_NOT_ALLOWED';
 
 /**
  * Expected business outcomes callers map to responses; never carries request values. `detail` is

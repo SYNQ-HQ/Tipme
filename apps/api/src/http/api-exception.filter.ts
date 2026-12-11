@@ -391,6 +391,16 @@ const messages: Record<ApiErrorCode, string> = {
     'Your payment setup changed while you were saving. Please add your bank details again.',
   PAGE_NOT_SET_UP: 'This page isn’t set up yet.',
   INTERNAL_ERROR: 'Something went wrong.',
+  // Giving slice 3.
+  GIVING_BANK_NAME_MISMATCH:
+    'The name on this bank account doesn’t match your organisation’s registered name. Check the account number, or use an account in your organisation’s name.',
+  GIVING_REGISTERED_NAME_MISSING:
+    'Your organisation’s registered name isn’t on file yet, so the bank can’t be checked. Add it to your verification first.',
+  GIVING_BANK_NEEDED: 'Add your organisation’s bank account first.',
+  GIVING_WITHDRAW_NOT_ALLOWED:
+    'You can’t withdraw for this organisation. Ask an owner.',
+  GIVING_SETTLEMENT_NOT_ALLOWED:
+    'You can’t change how this organisation is paid. Ask an owner.',
 };
 
 /** Body-parser errors use the `http-errors` shape: a numeric status plus `expose` for client errors. */
@@ -790,6 +800,21 @@ const operationErrors: Partial<
     status: 400,
     code: 'VALIDATION_FAILED',
     fields: ['line'],
+  },
+  // Giving slice 3: a bank or withdrawal state to fix (409), or a role that may not (403).
+  GIVING_BANK_NAME_MISMATCH: { status: 409, code: 'GIVING_BANK_NAME_MISMATCH' },
+  GIVING_REGISTERED_NAME_MISSING: {
+    status: 409,
+    code: 'GIVING_REGISTERED_NAME_MISSING',
+  },
+  GIVING_BANK_NEEDED: { status: 409, code: 'GIVING_BANK_NEEDED' },
+  GIVING_WITHDRAW_NOT_ALLOWED: {
+    status: 403,
+    code: 'GIVING_WITHDRAW_NOT_ALLOWED',
+  },
+  GIVING_SETTLEMENT_NOT_ALLOWED: {
+    status: 403,
+    code: 'GIVING_SETTLEMENT_NOT_ALLOWED',
   },
 };
 

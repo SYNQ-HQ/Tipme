@@ -282,7 +282,20 @@ export interface CollectTransferRun {
   stopped?: 'paused' | 'in_debt' | 'platform';
 }
 
-type Row = typeof collectTransfers.$inferSelect;
+type StoredRow = typeof collectTransfers.$inferSelect;
+/**
+ * A tip's transfer: it names its tip and profile. A gift's transfer (Giving slice 3) names neither,
+ * and the machine's gift path arrives with its own task; until then reading one here is a bug.
+ */
+type Row = Omit<StoredRow, 'tipId' | 'profileId'> & {
+  tipId: string;
+  profileId: string;
+};
+function tipTransfer(row: StoredRow): Row {
+  if (row.tipId === null || row.profileId === null)
+    throw new Error('a tip transfer needs its tip');
+  return { ...row, tipId: row.tipId, profileId: row.profileId };
+}
 type Insert = typeof collectTransfers.$inferInsert;
 /** Columns to set: a value, or SQL computed from the row itself. */
 type RowSet = { [K in keyof Insert]?: Insert[K] | SQL };
@@ -352,7 +365,7 @@ async function move(
       ),
     )
     .returning();
-  return moved ?? null;
+  return moved ? tipTransfer(moved) : null;
 }
 
 /**
@@ -607,8 +620,10 @@ export async function recordReviewTransferPaid(
     .select({ tipId: collectTransfers.tipId })
     .from(collectTransfers)
     .where(eq(collectTransfers.id, i.transferId));
+  if (found && found.tipId === null)
+    throw new Error('a tip transfer needs its tip');
   // The tip first (tip → dispute → transfer), as finishPaid.
-  if (found) await lockTipOf(tx, found.tipId);
+  if (found?.tipId) await lockTipOf(tx, found.tipId);
   const [row] = await tx
     .select()
     .from(collectTransfers)
@@ -616,7 +631,7 @@ export async function recordReviewTransferPaid(
     .for('update');
   if (!row || row.status !== 'review' || row.reviewReason !== 'provider')
     throw new OperationError('COLLECT_ACTION_REFUSED', 'not_in_review');
-  if (!(await bookPaid(tx, row, 'review', i.transferRef, i.now)))
+  if (!(await bookPaid(tx, tipTransfer(row), 'review', i.transferRef, i.now)))
     throw new OperationError('COLLECT_ACTION_REFUSED', 'moved');
   // Fix round 1 (minor 1): the review it was in is settled, so its issue is too.
   const [issue] = await tx
@@ -650,7 +665,7 @@ export async function collectTransferForStaff(
     .select()
     .from(collectTransfers)
     .where(eq(collectTransfers.id, transferId));
-  return row ?? null;
+  return row ? tipTransfer(row) : null;
 }
 
 /** A person needs to look (P13 `provider`): TipMe may hold money it could not send. Nothing is sent. */
@@ -1168,11 +1183,14 @@ async function raiseStuck(
     .limit(RUN_LIMIT);
   const [oldest] = stuck;
   if (!oldest) return;
+  const { tipId, profileId } = oldest;
+  if (tipId === null || profileId === null)
+    throw new Error('a tip transfer needs its tip');
   await db.transaction((tx) =>
     openOnce(tx, {
       prefix: STUCK_PREFIX,
       kind: 'collect_transfer_stuck',
-      subject: { tipId: oldest.tipId, profileId: oldest.profileId },
+      subject: { tipId, profileId },
       note: `${stuck.length >= RUN_LIMIT ? `${RUN_LIMIT} or more` : stuck.length} share(s) are waiting; the oldest is transfer ${oldest.id}.`,
       now,
     }),
@@ -1266,10 +1284,13 @@ export async function runCollectTransfers(
     : [];
   const byId = new Map(readyRows.map((row) => [row.id, row]));
   const work: { row: Row; step: 'resolve' | 'send' }[] = [
-    ...inFlight.map((row) => ({ row, step: 'resolve' as const })),
+    ...inFlight.map((row) => ({
+      row: tipTransfer(row),
+      step: 'resolve' as const,
+    })),
     ...readyIds.flatMap((id) => {
       const row = byId.get(id);
-      return row ? [{ row, step: 'send' as const }] : [];
+      return row ? [{ row: tipTransfer(row), step: 'send' as const }] : [];
     }),
   ];
   for (const [index, { row, step }] of work.entries()) {
@@ -1418,17 +1439,18 @@ export async function sharePosition(
       ),
     );
   if (!row) return { state: 'gone', row: null };
-  if (row.status === 'paid') return { state: 'moved', row };
-  if (row.status === 'cancelled') return { state: 'gone', row };
+  const share = tipTransfer(row);
+  if (share.status === 'paid') return { state: 'moved', row: share };
+  if (share.status === 'cancelled') return { state: 'gone', row: share };
   if (
-    (row.sentAt === null &&
-      (row.status === 'waiting' ||
-        row.status === 'ready' ||
-        row.status === 'review')) ||
-    (row.status === 'review' && row.refusedAt !== null)
+    (share.sentAt === null &&
+      (share.status === 'waiting' ||
+        share.status === 'ready' ||
+        share.status === 'review')) ||
+    (share.status === 'review' && share.refusedAt !== null)
   )
-    return { state: 'held', row };
-  return { state: 'in_flight', row };
+    return { state: 'held', row: share };
+  return { state: 'in_flight', row: share };
 }
 
 /**

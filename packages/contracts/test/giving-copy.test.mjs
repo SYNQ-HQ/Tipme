@@ -9,7 +9,10 @@ import {
   GIVING_SETTLEMENT_COPY,
   OPS_GIVING_DETAILS_COPY,
 } from '../dist/copy.js';
-import { GIVING_AUDIT_ACTIONS } from '../dist/index.js';
+import {
+  GIVING_AUDIT_ACTIONS,
+  GIVING_SETTLEMENT_AUDIT_ACTIONS,
+} from '../dist/index.js';
 
 const ORG = 'Grace Assembly';
 const banned = /bachs|wallet|licen[cs]ed|regulated|approved|insured|protected/i;
@@ -106,4 +109,11 @@ test('the document preview and Reveal details words are clean and exact', () => 
     GIVING_COPY.setup.verification.captionSaved('PDF', '240 KB', '3 Dec'),
     'PDF · 240 KB · added 3 Dec',
   );
+});
+
+test('every settlement audit action has words', () => {
+  assert.ok(GIVING_SETTLEMENT_AUDIT_ACTIONS.length >= 4);
+  for (const action of GIVING_SETTLEMENT_AUDIT_ACTIONS) {
+    assert.ok(GIVING_SETTLEMENT_AUDIT_WORDS[action]?.length > 0, action);
+  }
 });

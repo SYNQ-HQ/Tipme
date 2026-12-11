@@ -271,7 +271,11 @@ async function lockedReview(tx: Tx, reviewId: string) {
     .select()
     .from(collectBankNameReviews)
     .where(eq(collectBankNameReviews.id, reviewId));
-  return profile && review ? { profile, review } : null;
+  if (!profile || !review) return null;
+  // An organisation's review has no page to lock: its own path arrives with Giving slice 3's staff screen.
+  if (review.profileId === null)
+    throw new Error('a person’s bank review needs its profile');
+  return { profile, review: { ...review, profileId: review.profileId } };
 }
 
 /** What an approval is pinned on: the review's state and the bank it is about. */
@@ -540,7 +544,7 @@ export function bankNameReviewsForStaff(
     const rows = await db
       .select({
         reviewId: collectBankNameReviews.id,
-        profileId: collectBankNameReviews.profileId,
+        profileId: profiles.id,
         handle: profiles.handle,
         legalName: profiles.collectLegalName,
         sealed: collectBankNameReviews.bankNameSealed,

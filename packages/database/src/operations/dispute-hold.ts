@@ -169,6 +169,8 @@ export async function creditDisputeHolds(
         ),
       );
     if (!share) continue;
+    if (share.profileId === null)
+      throw new Error('a tip transfer needs its tip');
     // The tip's parts exactly as the balance reads them (disputeHeldSql's first part).
     const [parts] = (
       await tx.execute<{ held: string; paid: string; reserved: string }>(sql`
