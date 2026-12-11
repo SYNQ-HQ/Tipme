@@ -258,6 +258,25 @@ export class OpsGivingRouteController {
   }
 
   /**
+   * Staff read the organisation's account back from the partner (R18): moves no money, so it needs
+   * `giving.manage` and no fresh code. For an account whose events never arrived.
+   */
+  @Post('organisations/:id/route/direct-account/refresh')
+  @HttpCode(200)
+  @RateLimit('ops_request')
+  @OpsPermission('giving.manage')
+  @Header('Cache-Control', 'private, no-store')
+  async refreshDirectAccount(
+    @Param('id') id: string,
+  ): Promise<ApiDataResponse<OpsGivingRoutePanel>> {
+    const organisationId = organisationIdOf(id);
+    // Not found answers 404 before anything is asked of the partner.
+    await this.readPanel(organisationId);
+    await this.directAccounts.refresh(organisationId);
+    return { data: await this.readPanel(organisationId) };
+  }
+
+  /**
    * Staff open the organisation's own account for it (S14): the same set-up its owner would do, with
    * no link handed to staff. One person with a reason; audited, and the owner is told in-app.
    */

@@ -403,6 +403,50 @@ test('staff can open an organisation’s own account from ops', async () => {
   );
 });
 
+test('staff check an organisation’s account again, and only with giving.manage', async () => {
+  const router = await staffWith(routers);
+  const org = await seedVerified({ merchantAccount: false });
+  const opened = await call(
+    'POST',
+    `${base(org.organisationId)}/direct-account`,
+    router.cookie,
+    { reason: REASON },
+  );
+  assert.equal(opened.status, 200, opened.text);
+  assert.equal(opened.body.data.ready.direct, false);
+  const [account] = await q(
+    `SELECT provider_account_reference AS reference FROM payment_accounts WHERE organisation_id = $1`,
+    [org.organisationId],
+  );
+  const finished = await fetch(
+    `${stack.api}/v1/mock-provider/accounts/${account.reference}`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ outcome: 'finish' }),
+    },
+  );
+  assert.equal(finished.status, 200);
+  const stranger = await staffWith(['search.view']);
+  const denied = await call(
+    'POST',
+    `${base(org.organisationId)}/direct-account/refresh`,
+    stranger.cookie,
+    {},
+  );
+  assert.equal(denied.status, 403);
+  const manager = await staffWith(['giving.manage']);
+  const checked = await call(
+    'POST',
+    `${base(org.organisationId)}/direct-account/refresh`,
+    manager.cookie,
+    {},
+  );
+  assert.equal(checked.status, 200, checked.text);
+  assert.equal(checked.body.data.accounts.merchant.status, 'ACTIVE');
+  assert.equal(checked.body.data.ready.direct, true);
+});
+
 test('staff without giving.route can see the panel but not switch', async () => {
   const manager = await staffWith(['giving.manage']);
   const org = await seedVerified();

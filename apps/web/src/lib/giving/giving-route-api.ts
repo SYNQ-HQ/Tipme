@@ -54,6 +54,13 @@ export const openOrganisationDirectAccount = (
     { method: 'POST', body: { reason } },
   );
 
+/** Staff read the organisation's account back (no money moves, no fresh code). */
+export const checkOrganisationDirectAccount = (organisationId: string) =>
+  opsFetch<OpsGivingRoutePanel>(
+    organisationRoutePath(organisationId, '/direct-account/refresh'),
+    { method: 'POST' },
+  );
+
 // The organisation's own (owner-side) calls: under `/v1/me/`, credentialed.
 const ownRoutePath = (organisationId: string, tail = '') =>
   `/v1/me/giving/organisations/${encodeURIComponent(organisationId)}/route${tail}`;

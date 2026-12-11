@@ -20167,6 +20167,55 @@
         "x-tipme-permission": "giving.route"
       }
     },
+    "/v1/ops/giving/organisations/{id}/route/direct-account/refresh": {
+      "post": {
+        "operationId": "OpsGivingRoute.refreshDirectAccount",
+        "tags": [
+          "OpsGivingRoute"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "giving.manage"
+      }
+    },
     "/v1/ops/giving/organisations/{id}/route/switch": {
       "post": {
         "operationId": "OpsGivingRoute.switchRoute",

@@ -88,6 +88,12 @@ test.describe('Ops organisation route panel', () => {
       // Switch to Direct: it waits for the second person.
       await page.goto(`/ops/giving/organisations/${org.organisationId}`);
       await expect(panel).toBeVisible({ timeout: 15_000 });
+      // Nothing re-read the account yet: staff check again, and the account turns active.
+      await panel.getByRole('button', { name: 'Check again' }).click();
+      await expect(panel.getByText('ACTIVE')).toBeVisible();
+      await expect(
+        panel.getByRole('button', { name: 'Check again' }),
+      ).toHaveCount(0);
       await panel.getByRole('button', { name: 'Switch to Direct…' }).click();
       const reason = `Its own account is ready ${unique}`;
       await panel.getByLabel('Why switch to Direct?').fill(reason);

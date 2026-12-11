@@ -10,6 +10,7 @@ import {
 } from '@/components/ops/action-outcome';
 import { ReasonAction } from '@/components/ops/reason-action';
 import {
+  checkOrganisationDirectAccount,
   loadOrganisationRoute,
   openOrganisationDirectAccount,
   switchOrganisationRoute,
@@ -63,6 +64,8 @@ export function OrgRoutePanel({ organisationId }: { organisationId: string }) {
   const [failed, setFailed] = useState(false);
   const [outcome, setOutcome] = useState<ActionOutcomeState | null>(null);
   const [opened, setOpened] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [checkWords, setCheckWords] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const result = await loadOrganisationRoute(organisationId);
@@ -110,6 +113,18 @@ export function OrgRoutePanel({ organisationId }: { organisationId: string }) {
     setPanel(result.data);
     setOpened(true);
     return null;
+  };
+  const checkAgain = async () => {
+    setChecking(true);
+    setCheckWords(null);
+    const result = await checkOrganisationDirectAccount(organisationId);
+    setChecking(false);
+    if (!result.ok) {
+      if (outcomeIsUnknown(result)) await load();
+      setCheckWords(refusalWords(result));
+      return;
+    }
+    setPanel(result.data);
   };
   const switchRoute = async (reason: string) => {
     const answer = await switchOrganisationRoute(organisationId, {
@@ -178,6 +193,18 @@ export function OrgRoutePanel({ organisationId }: { organisationId: string }) {
         <Slip dense tone="done" title="Account opened">
           Its owner was told in the app and finishes the set-up.
         </Slip>
+      )}
+      {panel.accounts.merchant && !panel.ready.direct && (
+        <>
+          <Button variant="secondary" disabled={checking} onClick={checkAgain}>
+            Check again
+          </Button>
+          {checkWords && (
+            <p className="tm-hint" role="alert">
+              {checkWords}
+            </p>
+          )}
+        </>
       )}
       {!panel.accounts.merchant &&
         (mayAct ? (
