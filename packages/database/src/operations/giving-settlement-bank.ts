@@ -8,6 +8,7 @@ import {
   givingOrganisations,
   givingVerifications,
   payoutDestinations,
+  profiles,
 } from '../schema.js';
 import { OperationError, guarded } from './errors.js';
 import { givingSeatOf } from './giving-access.js';
@@ -17,6 +18,7 @@ import {
   supersedeOrganisationBankNameReviewIn,
 } from './giving-settlement-reviews.js';
 import type { MailSealing } from './mail-queue.js';
+import { withdrawalsFrozen } from './payouts.js';
 import {
   savePayoutDestinationIn,
   type PayoutDestinationStatus,
@@ -90,6 +92,22 @@ export async function settlementRegisteredName(
   if (organisation?.status !== 'verified')
     throw new OperationError('GIVING_NOT_VERIFIED');
   return registeredName;
+}
+
+/**
+ * WITHDRAWALS_PAUSED when the acting owner's own page is frozen as a suspected takeover: the save
+ * refuses it too, this lets a route refuse before the code is spent or the partner is written to.
+ */
+export async function assertSettlementNotFrozen(
+  db: Database | Tx,
+  userId: string,
+): Promise<void> {
+  const [page] = await db
+    .select({ id: profiles.id })
+    .from(profiles)
+    .where(eq(profiles.userId, userId));
+  if (page && (await withdrawalsFrozen(db, { profileId: page.id })))
+    throw new OperationError('WITHDRAWALS_PAUSED');
 }
 
 export interface SetOrganisationBankInput {

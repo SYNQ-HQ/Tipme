@@ -294,7 +294,14 @@ export async function savePayoutDestinationIn(
         : { profileId: input.profileId };
   let actingUserId: string | null;
   if ('organisationId' in input) {
-    // The organisation's row lock is the caller's (setOrganisationBank takes it first).
+    // The organisation's row lock is the caller's (setOrganisationBank takes it first). As for a
+    // business, an owner whose own page is frozen as a suspected takeover may not move the bank.
+    const [ownPage] = await tx
+      .select({ id: profiles.id })
+      .from(profiles)
+      .where(eq(profiles.userId, input.userId));
+    if (ownPage && (await withdrawalsFrozen(tx, { profileId: ownPage.id })))
+      throw new OperationError('WITHDRAWALS_PAUSED');
     actingUserId = input.userId;
   } else if ('businessId' in input) {
     const [business] = await tx

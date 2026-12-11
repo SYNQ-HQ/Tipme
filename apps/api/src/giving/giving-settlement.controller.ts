@@ -24,6 +24,7 @@ import {
   recordedProviderName,
 } from '@tipme/contracts';
 import {
+  assertSettlementNotFrozen,
   claimOrganisationReceiveOnlyAccount,
   givingSettlementOwner,
   OperationError,
@@ -191,6 +192,7 @@ export class GivingSettlementController {
   ): Promise<ApiDataResponse<OrganisationBankView | null>> {
     const { db } = this.database;
     await this.owner(auth, organisationId);
+    await assertSettlementNotFrozen(db, auth.userId);
     const registeredName = await settlementRegisteredName(db, organisationId);
     const bank = (await this.listBanks()).find(
       ({ code }) => code === body.bankCode,

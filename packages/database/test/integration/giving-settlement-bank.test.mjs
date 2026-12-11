@@ -5,6 +5,7 @@ import {
   GIVING_BANK_CHANGE_HOLD_MS,
   mailSealing,
   OperationError,
+  openIssue,
   openOrganisationBankNameReviewIn,
   organisationBankView,
   registeredNameOf,
@@ -17,7 +18,7 @@ import {
   seedOrganisationAccount,
   seedUser,
 } from './giving-fixtures.mjs';
-import { useDatabase } from './helpers.mjs';
+import { ADA, useDatabase } from './helpers.mjs';
 
 // TipMe Giving slice 3a, Task 6: an organisation's bank, saved on every account it has at a
 // provider, checked against its registered name. Made-up names only.
@@ -449,6 +450,61 @@ test('an organisation’s bank', async (t) => {
       );
       assert.deepEqual(await reviews(org), []);
       assert.equal((await open()).reviewId.length > 0, true);
+    },
+  );
+  await t.test(
+    'an owner whose own page is frozen as a suspected takeover cannot move the bank',
+    async () => {
+      await database.fresh();
+      const [{ user_id: ownerId }] = await q(
+        `SELECT user_id FROM profiles WHERE id = $1`,
+        [ADA],
+      );
+      await q(
+        `UPDATE users SET email = 'owner@example.com', email_verified_at = now() WHERE id = $1`,
+        [ownerId],
+      );
+      const org = await seedOrganisation(pool, {
+        ownerId,
+        merchantAccount: false,
+      });
+      await q(
+        `INSERT INTO giving_verifications (id, organisation_id, state, registered_name, decided_at)
+         VALUES ($1, $2, 'approved', $3, $4)`,
+        [randomUUID(), org.organisationId, REGISTERED, T0],
+      );
+      const receiveOnly = await seedOrganisationAccount(
+        pool,
+        org.organisationId,
+        { receiveOnly: true },
+      );
+      const full = { ...org, ownerId, receiveOnly };
+      await save(full, { destinationRef: 'dest_before' });
+      const issue = await db.transaction((tx) =>
+        openIssue(tx, {
+          kind: 'account_takeover_reported',
+          subject: { profileId: ADA },
+          dedupeKey: `takeover.${randomUUID()}`,
+          note: 'Reported by the owner',
+          now: T0,
+        }),
+      );
+      await q(
+        `INSERT INTO withdrawal_holds (id, profile_id, reason, issue_id)
+         VALUES (gen_random_uuid(), $1, 'account_takeover', $2)`,
+        [ADA, issue.id],
+      );
+      await assert.rejects(
+        save(full, { destinationRef: 'dest_after', now: hours(1) }),
+        codeIs('WITHDRAWALS_PAUSED'),
+      );
+      assert.deepEqual(
+        (await current(full)).map((row) => row.destination_reference),
+        ['dest_before'],
+      );
+      // Released, the owner can change it again.
+      await q(`UPDATE withdrawal_holds SET released_at = now()`);
+      await save(full, { destinationRef: 'dest_after', now: hours(2) });
     },
   );
 });
