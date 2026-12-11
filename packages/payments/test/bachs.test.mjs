@@ -1908,6 +1908,7 @@ test('app.deauthorized on the platform scope is parsed, with odd values made saf
     event: {
       kind: 'app_deauthorized',
       eventId: 'evt_deauth_1',
+      eventType: 'app.deauthorized',
       authorizationReference: 'cag_7Hq',
       accountReference: 'acct_biz42',
       reason: 'merchant',

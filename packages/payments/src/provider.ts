@@ -60,6 +60,7 @@ export type NormalizedProviderEvent =
       /** A merchant (or the partner) ended TipMe's access to a connected account. */
       kind: 'app_deauthorized';
       eventId: string;
+      eventType: 'app.deauthorized';
       authorizationReference: string | null;
       accountReference: string | null;
       reason:

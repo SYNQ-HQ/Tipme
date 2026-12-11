@@ -267,6 +267,7 @@ function normalizeEvent(
     return {
       kind: 'app_deauthorized',
       eventId: event.id,
+      eventType: 'app.deauthorized',
       authorizationReference: partnerId(data['id']),
       accountReference: partnerId(data['account_id']),
       reason: DEAUTHORIZED_REASONS.has(stated ?? '')
