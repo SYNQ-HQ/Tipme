@@ -312,6 +312,9 @@ export const ISSUE_KINDS = [
   // You collect bank-name check (spec 2026-12-09): the bank's account name did not match the
   // recipient's legal name; the recipient's withdrawals wait for a staff decision.
   'collect_bank_name',
+  // Partner event gaps (spec 2026-12-11): the partner said an app connection was disconnected.
+  // TipMe uses none, so staff look into it.
+  'partner_app_deauthorized',
 ] as const;
 export type OpsIssueKind = (typeof ISSUE_KINDS)[number];
 /**

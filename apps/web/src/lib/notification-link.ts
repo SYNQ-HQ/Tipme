@@ -28,6 +28,8 @@ export function notificationLink(
       return { href: '/dashboard/work', label: 'See the invitation' };
     // Bank-name check (spec 2026-12-09 BC-9): staff refused the bank, so they add one in their name.
     case 'collect_bank_refused':
+    // Partner event gaps (spec 2026-12-11): the partner rejected the bank, so they add another.
+    case 'payout_bank_rejected':
       return {
         href: '/dashboard/settings#get-paid',
         label: WITHDRAW_SPLIT_COPY.bankLink,

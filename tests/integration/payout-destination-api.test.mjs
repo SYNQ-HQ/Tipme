@@ -30,6 +30,7 @@ import {
   ADA,
   TOBI,
 } from '../../packages/database/test/integration/helpers.mjs';
+import { seedBusiness } from '../../packages/database/test/integration/business-fixtures.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { browserHeaders, startStack, uniquePrefix } from './helpers.mjs';
 
@@ -816,6 +817,181 @@ test('a read never brings a replaced or rejected account back', async (t) => {
   await sweepPayoutSetup(database.db, { provider });
   const { data } = await controllerFor(database, provider).current(auth);
   assert.equal(data.destination.status, 'rejected');
+});
+
+/** A bank under the partner's review on Tobi's page, as the add card leaves it. */
+async function pendingBank(database) {
+  await setPayoutDestination(database.db, {
+    sealing,
+    profileId: TOBI,
+    provider: 'bachs',
+    destinationRef: 'pd_1',
+    bankCode: '058',
+    bankName: 'Guaranty Trust Bank',
+    last4: '6789',
+    status: 'pending_review',
+  });
+  const [row] = await database.rows(
+    `SELECT id FROM payout_destinations WHERE profile_id = $1 AND replaced_at IS NULL`,
+    [TOBI],
+  );
+  return row.id;
+}
+
+const rejectedNotices = ({ rows }) =>
+  rows(
+    `SELECT user_id, title, body FROM notifications WHERE kind = 'payout_bank_rejected'`,
+  );
+const rejectedEvents = ({ rows }) =>
+  rows(
+    `SELECT aggregate_id, payload, dedupe_key FROM outbox_events
+      WHERE event_type = 'payout_destination.rejected'`,
+  );
+const rejectedMail = async (database) =>
+  (await queuedMail(database.db, sealing, { limit: 50 })).filter(
+    (mail) => mail.type === 'payout_bank_rejected',
+  );
+
+test('a bank the partner rejects tells the person once, in the app and by email', async (t) => {
+  const database = await setUp(t);
+  const destinationId = await pendingBank(database);
+  const provider = fakeBachs({
+    payoutDestinationStatus: async () => 'rejected',
+  });
+
+  await sweepPayoutSetup(database.db, { provider });
+  assert.equal(
+    (await controllerFor(database, provider).current(auth)).data.destination
+      .status,
+    'rejected',
+  );
+  assert.deepEqual(await rejectedNotices(database), [
+    {
+      user_id: TOBI_USER,
+      title: 'Your bank account wasn’t accepted',
+      body: 'Our payment partner can’t pay to this account. Please add another.',
+    },
+  ]);
+  const events = await rejectedEvents(database);
+  assert.equal(events.length, 1);
+  assert.deepEqual(events[0].payload, { profileId: TOBI, destinationId });
+  assert.doesNotMatch(JSON.stringify(events), /bachs|pd_1|6789|Guaranty/i);
+
+  // The worker's step for this event: no helper runs the outbox in this suite.
+  for (let i = 0; i < 2; i += 1)
+    await ops.mailForDomainEvent(
+      database.db,
+      sealing,
+      'payout_destination.rejected',
+      events[0].payload,
+      events[0].dedupe_key,
+    );
+  const mail = await rejectedMail(database);
+  assert.equal(mail.length, 1);
+  assert.equal(mail[0].to, EMAIL);
+  assert.deepEqual(mail[0].data, { firstName: 'Tobi' });
+
+  // Every later read finds it settled: nothing more is written.
+  await sweepPayoutSetup(database.db, { provider });
+  assert.equal(
+    await ops.refreshPendingDestination(database.db, provider, {
+      profileId: TOBI,
+      accountReference: ACCOUNT,
+    }),
+    false,
+  );
+  assert.equal(
+    await ops.settlePendingPayoutDestination(database.db, {
+      id: destinationId,
+      status: 'rejected',
+    }),
+    false,
+  );
+  assert.equal((await rejectedNotices(database)).length, 1);
+  assert.equal((await rejectedEvents(database)).length, 1);
+  assert.equal((await rejectedMail(database)).length, 1);
+});
+
+test('two reads that settle the same rejection at once tell the person once', async (t) => {
+  const database = await setUp(t);
+  const id = await pendingBank(database);
+  const settled = await Promise.all([
+    ops.settlePendingPayoutDestination(database.db, { id, status: 'rejected' }),
+    ops.settlePendingPayoutDestination(database.db, { id, status: 'rejected' }),
+  ]);
+  assert.deepEqual(settled.sort(), [false, true]);
+  assert.equal((await rejectedNotices(database)).length, 1);
+  assert.equal((await rejectedEvents(database)).length, 1);
+});
+
+test('a bank the partner accepts writes no notice', async (t) => {
+  const database = await setUp(t);
+  await pendingBank(database);
+  const provider = fakeBachs({ payoutDestinationStatus: async () => 'usable' });
+  await sweepPayoutSetup(database.db, { provider });
+  assert.equal(
+    (await controllerFor(database, provider).current(auth)).data.destination
+      .status,
+    'usable',
+  );
+  assert.deepEqual(await rejectedNotices(database), []);
+  assert.deepEqual(await rejectedEvents(database), []);
+});
+
+test("a business's bank under review is left to its own path, and never tells a person", async (t) => {
+  const database = await setUp(t);
+  const owner = ops.DEMO_PROFILES[0].userId;
+  const { businessId } = await seedBusiness(database.db, { owner });
+  await setPayoutDestination(database.db, {
+    sealing,
+    businessId,
+    userId: owner,
+    provider: 'bachs',
+    destinationRef: 'pd_business',
+    bankCode: '058',
+    bankName: 'Guaranty Trust Bank',
+    last4: '0001',
+    status: 'pending_review',
+  });
+  const provider = fakeBachs({
+    payoutDestinationStatus: async () => 'rejected',
+  });
+  await sweepPayoutSetup(database.db, { provider });
+  const [row] = await database.rows(
+    `SELECT id, status FROM payout_destinations WHERE business_id = $1`,
+    [businessId],
+  );
+  assert.equal(row.status, 'pending_review');
+  assert.equal(provider.named('payoutDestinationStatus').length, 0);
+  // Settled directly, a business's row has no person's page to tell.
+  assert.equal(
+    await ops.settlePendingPayoutDestination(database.db, {
+      id: row.id,
+      status: 'rejected',
+    }),
+    true,
+  );
+  assert.deepEqual(await rejectedNotices(database), []);
+  assert.deepEqual(await rejectedEvents(database), []);
+});
+
+test('a partner app disconnect opens an account issue whose summary names no page', async (t) => {
+  const database = await setUp(t);
+  const opened = await ops.openIssue(database.db, {
+    dedupeKey: 'partner_app_deauthorized.evt_1',
+    kind: 'partner_app_deauthorized',
+    subject: { profileId: TOBI },
+    now: new Date(),
+  });
+  assert.equal(opened.opened, true);
+  const [issue] = await database.rows(
+    `SELECT kind, severity, summary FROM issues WHERE id = $1`,
+    [opened.id],
+  );
+  assert.equal(issue.kind, 'partner_app_deauthorized');
+  assert.equal(issue.severity, 'account');
+  assert.match(issue.summary, /app connection/);
+  assert.doesNotMatch(issue.summary, /@tobi|Tobi|acct_/);
 });
 
 test("a bank added on the provider's hosted page is not usable: only this card makes one", async (t) => {

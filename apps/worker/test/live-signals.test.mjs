@@ -454,3 +454,13 @@ test('an alert that fails still signals, and the failure still reaches the break
   );
   assert.deepEqual(published, [[PROVIDERS]]);
 });
+
+test("a rejected payout bank's notice makes the person's bell re-read (partner event gaps)", () => {
+  assert.deepEqual(
+    liveSignalFor('payout_destination.rejected', {
+      profileId: PROFILE,
+      destinationId: TIP,
+    }),
+    [{ to: { profile: PROFILE }, type: 'notifications.changed' }],
+  );
+});

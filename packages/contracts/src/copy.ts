@@ -128,6 +128,16 @@ export const COLLECT_BANK_NAME_NOTICES = {
 } as const;
 
 /**
+ * Partner event gaps (spec 2026-12-11): the payment partner refused the person's payout bank account,
+ * by any path that learns it. The in-app notice and its email say this. Never the partner's name or
+ * its reason, nor the bank's name or number.
+ */
+export const PAYOUT_BANK_REJECTED_NOTICE = {
+  title: 'Your bank account wasn’t accepted',
+  body: 'Our payment partner can’t pay to this account. Please add another.',
+} as const;
+
+/**
  * One balance across providers (per-provider balances, spec §6): the words beside a usable
  * withdrawal form when part of the balance can't go now, and for a request paid as more than one
  * payment. Amounts and states only: never a provider's name, never the payment partner's.

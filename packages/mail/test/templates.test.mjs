@@ -794,6 +794,8 @@ const PREVIOUS_SAMPLES = {
   referral_brm_made: MAIL_TYPES.referral_brm_made.sample,
   referral_brm_ended: MAIL_TYPES.referral_brm_ended.sample,
   referral_summary: MAIL_TYPES.referral_summary.sample,
+  // Partner event gaps (spec 2026-12-11): a new type.
+  payout_bank_rejected: MAIL_TYPES.payout_bank_rejected.sample,
 };
 
 const settingsCtx = {
@@ -1475,6 +1477,37 @@ test('the dispute hold email says the spec’s words with the amount, and nothin
     /bachs|wallet|insured|protected/i,
   );
   assert.throws(() => renderMail('dispute_hold', { heldMinor: '0' }, ctx));
+});
+
+test('the rejected-bank email says the notice’s words, links to Get paid and names no partner (partner event gaps)', () => {
+  assert.deepEqual(MAIL_TYPES.payout_bank_rejected.sample, {
+    firstName: 'Ada',
+  });
+  assert.equal(MAIL_TYPES.payout_bank_rejected.category, 'account');
+  assert.equal(MAIL_TYPES.payout_bank_rejected.preference, null);
+  const out = renderMail('payout_bank_rejected', { firstName: 'Ada' }, ctx);
+  assert.equal(out.subject, 'Your bank account wasn’t accepted');
+  assert.ok(
+    out.text.includes(
+      'Our payment partner can’t pay to this account. Please add another.',
+    ),
+    out.text,
+  );
+  assert.ok(out.text.includes('Add another account'), out.text);
+  assert.match(
+    out.text,
+    /https:\/\/usetipme\.xyz\/dashboard\/settings\?ml=payout_bank_rejected#get-paid/,
+  );
+  assert.ok(out.snapshot, 'kept as a snapshot: no secret in it');
+  assert.doesNotMatch(`${out.subject} ${out.text} ${out.html}`, /bachs/i);
+  assert.equal(/[\u2013\u2014]/.test(out.subject), false);
+  assert.throws(() =>
+    renderMail(
+      'payout_bank_rejected',
+      { firstName: 'Ada', bankName: 'Guaranty Trust Bank' },
+      ctx,
+    ),
+  );
 });
 
 test('the bank-name emails say the notices’ words and name no provider, bank, number or name (bank-name check, Task 7)', () => {
