@@ -18,6 +18,13 @@ import {
   BachsTransportError,
   UncertainProviderOutcomeError,
 } from './errors.js';
+import {
+  CAPABILITY_NAMES,
+  NEW_PAYOUT_CAPABILITIES,
+  capabilityStatusOf,
+  newConnectKey,
+  withNewConnectFallback,
+} from './connect.js';
 import { decimalToMinor, isIsoCurrency, minorToDecimal } from './money.js';
 
 // Bachs charges a flat fee on top of an NGN payout, and nothing states it before the payout exists:
@@ -38,8 +45,12 @@ const identifierSchema = z
   .regex(/^[^\s:]+$/);
 
 // Paying out draws on two `recipient` capabilities, and no configuration is ever applied by
-// itself: https://docs.bachs.io/connect/capabilities.md
-const PAYOUT_CAPABILITIES = ['payouts', 'transfers'] as const;
+// itself: https://docs.bachs.io/connect/capabilities.md. Each is read under its new-Connect name
+// or its old one (platform_transfers was transfers).
+const PAYOUT_CAPABILITIES = [
+  CAPABILITY_NAMES.payouts,
+  CAPABILITY_NAMES.transfers,
+] as const;
 export const PAYOUT_CONFIGURATION = {
   recipient: {
     capabilities: {
@@ -422,8 +433,8 @@ function payoutRequirements(
     .filter(
       (entry) =>
         (entry.status === 'currently_due' || entry.status === 'past_due') &&
-        PAYOUT_CAPABILITIES.some((name) =>
-          entry.restricts_capabilities?.includes(name),
+        PAYOUT_CAPABILITIES.some((names) =>
+          names.some((name) => entry.restricts_capabilities?.includes(name)),
         ),
     )
     .map((entry) => entry.field);
@@ -560,14 +571,9 @@ export function createBachsPayouts(
           return { status: 'missing', requirementsDue: [] };
         throw error;
       }
-      const statuses = PAYOUT_CAPABILITIES.map((name) => {
-        const capability = account.capabilities?.[name];
-        return typeof capability === 'object' &&
-          capability !== null &&
-          'status' in capability
-          ? capability.status
-          : undefined;
-      });
+      const statuses = PAYOUT_CAPABILITIES.map((names) =>
+        capabilityStatusOf(account.capabilities, names),
+      );
       return {
         status: statuses.some(
           (status) => status === undefined || status === 'unrequested',
@@ -585,14 +591,24 @@ export function createBachsPayouts(
     async requestPayoutCapabilities(accountRef) {
       checkedIdentifier(accountRef, 'account reference');
       const operation = `payout-capabilities.${accountRef}`;
-      await client.request({
-        method: 'POST',
-        path: `/v1/accounts/${encodeURIComponent(accountRef)}`,
-        idempotencyKey: operation,
-        operationReference: operation,
-        body: { configuration: PAYOUT_CONFIGURATION },
-        schema: accountCapabilitySchema,
-      });
+      const send = (key: string, body: object) =>
+        client.request({
+          method: 'POST',
+          path: `/v1/accounts/${encodeURIComponent(accountRef)}`,
+          idempotencyKey: key,
+          operationReference: key,
+          body,
+          schema: accountCapabilitySchema,
+        });
+      await withNewConnectFallback(
+        'payout_capabilities',
+        () => send(operation, { configuration: PAYOUT_CONFIGURATION }),
+        () =>
+          send(newConnectKey(operation), {
+            capabilities: NEW_PAYOUT_CAPABILITIES,
+          }),
+        onNote,
+      );
     },
 
     // GET /v1/reference/banks: https://docs.bachs.io/api-reference/reference/list-banks.md
