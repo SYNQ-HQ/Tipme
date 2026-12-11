@@ -78,11 +78,37 @@ test('pricing "a month" (15px) is AA', () => {
 test('ticker amount in the dark theme is AA on the dark card', () => {
   const text = css('shared.css');
   const m =
-    /html\[data-theme='dark'\]:has\([\s\S]*?\)\s*\.lp\s+\.note:not\(\.p\):not\(\.k\)\s+b\s*\{([^}]*)\}/.exec(
+    /html\[data-theme='dark'\][^{]*?:has\([\s\S]*?\)\s*\.lp\s+\.note:not\(\.p\):not\(\.k\)\s+b\s*\{([^}]*)\}/.exec(
       text,
     );
   assert.ok(m, 'no dark-theme ticker amount rule');
   const fg = hex(/color:\s*(#[0-9a-f]{6})/i.exec(m[1])[1]);
   assert.ok(ratio(fg, hex('#171717')) >= AA);
   assert.match(m[0], /display: none'\] \*,/, 'keeps the shown-page guard');
+});
+
+test('ticker amount on the purple and ink scenes is AA on their dark card, in any theme', () => {
+  const text = css('effects.css');
+  for (const [scene, card] of [
+    ['purple', '#0b0b0b'],
+    ['ink', '#171717'],
+  ]) {
+    const m = new RegExp(
+      `html\\[data-scene='${scene}'\\]:has\\([\\s\\S]*?\\)\\s*\\.lp\\s+\\.note:not\\(\\.p\\):not\\(\\.k\\)\\s+b\\s*\\{([^}]*)\\}`,
+    ).exec(text);
+    assert.ok(m, `no ${scene}-scene ticker amount rule`);
+    assert.match(m[0], /display: none'\] \*,/, 'keeps the shown-page guard');
+    const fg = hex(/color:\s*(#[0-9a-f]{6})/i.exec(m[1])[1]);
+    assert.ok(ratio(fg, hex(card)) >= AA);
+  }
+  // The brand purple stays where the card is white (light base, lilac scene).
+  assert.ok(ratio(PURPLE, WHITE) >= AA);
+});
+
+test('the dark-theme ticker amount rule leaves the white lilac card alone', () => {
+  const text = css('shared.css');
+  assert.match(
+    text,
+    /html\[data-theme='dark'\]:not\(\[data-scene='lilac'\]\):has\(/,
+  );
 });

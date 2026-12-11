@@ -149,6 +149,34 @@ html[data-scene='purple'] .lp .note.p {
 html[data-scene='purple'] .lp .note.p b {
   color: #7a32f9;
 }
+/* The note card is dark on this scene, so the amount takes the prototype's dark highlight (the brand purple is 3.4:1 on #0b0b0b). */
+html[data-scene='purple']:has(
+    .lp:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+  )
+  .lp
+  .note:not(.p):not(.k)
+  b {
+  color: #b58cff;
+}
+/* The note card is dark on this scene, so the amount takes the prototype's dark highlight (the brand purple is 3.4:1 on #0b0b0b). */
+html[data-scene='ink']:has(
+    .lp:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+  )
+  .lp
+  .note:not(.p):not(.k)
+  b {
+  color: #b58cff;
+}
 .lp .spark {
   position: absolute;
   width: var(--s, 14px);
