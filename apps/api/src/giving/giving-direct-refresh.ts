@@ -48,7 +48,8 @@ type Account = BachsRecipientAccount;
  * each setup step stands alone and is marked only once the partner has answered, so a failure
  * leaves it for the next refresh (both calls are safe to repeat). A failed manual-payouts call
  * leaves `manualPayouts` false and the account not ready, and the owner is not told it is ready:
- * an account the partner calls active is recorded as still onboarding until payouts are TipMe's.
+ * an account the partner calls active is recorded as still onboarding until payouts are TipMe's
+ * and it holds naira (a failed hold is the same, tried again next refresh).
  * A failed read throws; the caller answers for it. Logs carry error names only.
  */
 export async function refreshDirectAccount(deps: {
@@ -107,7 +108,11 @@ export async function refreshDirectAccount(deps: {
   }
 
   const readiness = organisationMerchantReadiness(remote);
-  const held = readiness.status === 'ACTIVE' && !manualPayouts;
+  // Not ready until payouts are TipMe's and the account holds naira: a USD-only account never
+  // confirms a naira gift. Both are retried on the next refresh.
+  const held =
+    readiness.status === 'ACTIVE' &&
+    (!manualPayouts || remote.holdsLocalCurrency === false);
   const recorded = await ops.record(db, {
     accountId,
     providerAccountReference: remote.accountReference,

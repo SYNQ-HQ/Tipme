@@ -124,7 +124,9 @@ test('an account holding only USD is asked to hold naira', async () => {
   });
   await run(parts);
   assert.ok(parts.calls.includes('hold'), parts.calls.join(' > '));
-  // A failed hold is logged and does not stop the refresh.
+  assert.equal(parts.recorded[0].status, 'ACTIVE');
+  // A failed hold is logged by name, and the account is not ready: a USD-only account never
+  // confirms naira gifts, so it is recorded as onboarding (and the owner not told) until it holds naira.
   const failing = fakes({
     account: activeAccount({ holdsLocalCurrency: false }),
   });
@@ -133,8 +135,10 @@ test('an account holding only USD is asked to hold naira', async () => {
   };
   const logs = [];
   const answer = await run(failing, { log: (entry) => logs.push(entry) });
-  assert.equal(answer.status, 'ACTIVE');
   assert.equal(logs[0].error, 'RangeError');
+  assert.notEqual(failing.recorded[0].status, 'ACTIVE');
+  assert.equal(failing.recorded[0].chargesEnabled, false);
+  assert.equal(answer.becameReady, false);
 });
 
 test('steps the partner already answered are not asked again', async () => {
