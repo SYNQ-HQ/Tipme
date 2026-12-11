@@ -180,7 +180,7 @@ export function Navigation({
             </Button>
           </div>
           {/* The steps live on Home (the owner, 3 Nov 2026); on Home the page glides down to them. */}
-          <NavLink href="/#how-it-works" onClick={close}>
+          <NavLink href="/#how" onClick={close}>
             How it works
           </NavLink>
           <div
