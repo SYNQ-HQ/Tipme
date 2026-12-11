@@ -111,8 +111,11 @@ Two permissions are added, and each slice gets its own files to add list values 
   - `GIVING_AUDIT_ACTIONS` ends `...GIVING_ROUTE_AUDIT_ACTIONS, ...GIVING_SETTLEMENT_AUDIT_ACTIONS`.
   - New `GIVING_NOTIFICATION_KINDS = ['giving_verified', 'giving_more_needed', ...GIVING_ROUTE_NOTIFICATION_KINDS, ...GIVING_SETTLEMENT_NOTIFICATION_KINDS] as const`.
 - Modify: `packages/contracts/src/ops.ts`. `ISSUE_KINDS` ends with the two `..._ISSUE_KINDS` spreads.
+- Modify: `packages/database/src/operations/issues.ts`, `SEVERITY: Record<IssueKind, IssueSeverity>` (~:77). It ends with `...GIVING_ROUTE_ISSUE_SEVERITY, ...GIVING_SETTLEMENT_ISSUE_SEVERITY`, at the same fixed point as the kind spreads. Without this the record no longer covers `IssueKind` once a slice adds a kind, and typecheck fails.
+- Create: `packages/database/src/operations/giving-route-issues.ts` and `giving-settlement-issues.ts`. Each exports an empty `GIVING_<S>_ISSUE_SEVERITY = {} satisfies Record<(typeof GIVING_<S>_ISSUE_KINDS)[number], IssueSeverity>`, with a SEAM marker. The severity type lives in the database package, so these records can't sit in contracts.
 - Modify: `packages/contracts/src/copy.ts`. The Giving audit words record (~line 945) spreads `GIVING_ROUTE_AUDIT_WORDS` and `GIVING_SETTLEMENT_AUDIT_WORDS`.
 - Modify: `packages/database/src/schema.ts:1024`. Replace the inline `'giving_verified', 'giving_more_needed'` with `${sql.raw(GIVING_NOTIFICATION_KINDS…)}`, in the same position, so the generated SQL is unchanged.
+- Create: `packages/database/src/operations/serious-actions-acting.ts`. Move `servicesOf`, `DryRunDone`, `dryRun` and `acting` (`serious-actions-registered.ts` ~:189–235) here unchanged and export them. `serious-actions-registered.ts` imports them from here. The per-slice files below import them from here too: importing from `serious-actions-registered.ts` would be a cycle, because that file imports the per-slice files.
 - Create: `packages/database/src/operations/serious-actions-giving-route.ts` and `serious-actions-giving-settlement.ts`.
   - They export `registerGivingRouteActions(): void` and `registerGivingSettlementActions(): void`, with empty bodies and a SEAM marker.
   - Call both at the end of `registerRealSeriousActions` (`serious-actions-registered.ts`).
@@ -129,6 +132,8 @@ Two permissions are added, and each slice gets its own files to add list values 
   - `OpsPermission` gains `'giving.route' | 'giving.fees'`.
   - The sixteen exports above, which are the only place slices 2 and 3 add list values and words.
   - `GIVING_NOTIFICATION_KINDS`.
+  - `GIVING_ROUTE_ISSUE_SEVERITY` and `GIVING_SETTLEMENT_ISSUE_SEVERITY` (`@tipme/database`).
+  - `servicesOf`, `dryRun` and `acting` from `serious-actions-acting.ts`, with their current signatures.
   - `registerGivingRouteActions` and `registerGivingSettlementActions`.
   - `givingRouteWired` and `givingSettlementWired`.
 
@@ -206,7 +211,10 @@ Two permissions are added, and each slice gets its own files to add list values 
 - Modify: `packages/database/src/operations/payment-accounts.ts`, `findPaymentAccountByReference` (~:689).
 - Modify: `apps/api/src/webhooks/webhook.service.ts`, the account-event path (~:841). An organisation's account is `'ignored'`, with `// SEAM(slice 2): refresh a merchant account's readiness`. The payout path (~:682) needs only the type change.
 - Modify: `packages/database/src/operations/provider-split.ts` (~:143) and `packages/database/src/operations/issues.ts`, both the unknown-account detector (~:557) and its resolver (~:843). Each scan adds `organisation_id IS NULL`, with `// SEAM(slice 2): organisation accounts' own issues`.
-- Modify: `packages/database/test/integration/giving-fixtures.mjs`. Add `seedOrganisationAccount`.
+- Modify: `packages/database/test/integration/giving-fixtures.mjs` and `tests/e2e/giving-fixtures.ts`:
+  - Add `seedOrganisationAccount` to both.
+  - `seedOrganisation` in both gains `merchantAccount = status === 'verified'`. When true, it seeds a ready `mock` merchant account (`ACTIVE`, charges and payouts enabled, `manual_payouts_at` set). Then slice 2's real `directAccountReady` keeps the phase 1 and slice 1 suites passing, and neither slice edits `seedOrganisation`.
+  - Below `seedOrganisationAccount`, leave the marker comment `// Slice 3: seedOrganisationBank goes here.` Slice 3 adds its bank fixture at that spot only, in both files.
 - Test: `packages/database/test/integration/giving-accounts.test.mjs` (new), `packages/database/test/integration/provider-split.test.mjs`, `packages/database/test/integration/issues.test.mjs`, `tests/integration/bachs-account-webhooks.test.mjs`
 
 **Interfaces:**
@@ -239,7 +247,8 @@ Two permissions are added, and each slice gets its own files to add list values 
   ```js
   export async function seedOrganisationAccount(pool, organisationId,
     { receiveOnly = false, status = 'ACTIVE', provider = 'mock', environment = 'sandbox',
-      reference = `acct_${randomUUID().slice(0, 8)}`, chargesEnabled = !receiveOnly } = {}) // → account id
+      reference = `acct_${randomUUID().slice(0, 8)}`, chargesEnabled = !receiveOnly,
+      manualPayouts = true } = {}) // → account id; manualPayouts sets manual_payouts_at = now()
   ```
 
 - [ ] **Step 1: Write the failing tests**
@@ -247,6 +256,7 @@ Two permissions are added, and each slice gets its own files to add list values 
     - `an organisation with no accounts has neither`: returns `{ merchant: null, receiveOnly: null }`.
     - `an organisation's merchant and receive-only accounts are read apart`: after two `seedOrganisationAccount` calls, each kind comes back with its own reference, and `manualPayouts` reflects `manual_payouts_at`.
     - `findPaymentAccountByReference names the organisation`: returns `{ organisationId, profileId: null, businessId: null }`. A person's and a business's rows still return their own owner.
+  - `giving-accounts.test.mjs`: `a verified organisation is seeded with a ready mock merchant account, a pending one with none`. `seedOrganisation()` gives `merchant.status 'ACTIVE'` and `manualPayouts true`. `seedOrganisation({ status: 'pending' })` and `seedOrganisation({ merchantAccount: false })` give `merchant: null`.
   - `provider-split.test.mjs`: `an organisation's account changes no person's or business's split`. Seed an organisation account on an old provider; the split results equal those of the same run without it.
   - `issues.test.mjs`: `an organisation's unknown account opens no person's issue`. An organisation row with status `UNKNOWN` and no reference opens no `payment_account_unresolved` issue.
   - The webhook test: `an organisation's account event is ignored, not parked or treated as a person's`. A Bachs `account` event naming an organisation's reference answers `'ignored'`, records no unmatched event, and never calls `getRecipientAccount`.
@@ -272,6 +282,9 @@ Today an organisation takes gifts when it is verified, its route is wired, and (
 - Create: `packages/database/src/operations/giving-direct-account.ts` (`// SEAM(slice 2)`) and `packages/database/src/operations/giving-collect-account.ts` (`// SEAM(slice 3); slice 1 Q1`).
 - Modify: `packages/database/src/operations/giving-public.ts` (`resolveGivingAddress` ~:83 and the readiness call ~:262) and `packages/database/src/operations/giving-gifts.ts` (`startGift` ~:115–170). Both use `givingRefusalCode` instead of the inline mapping.
 - Modify: `apps/api/src/giving/giving-readiness.ts`. `givingReadinessNow` fills `providers` from `collections[route].name`.
+- Modify: `packages/database/src/operations/giving-ops.ts` (~:205). The ops organisation detail also calls `givingReadiness`. It passes `accountReady` from `routeAccountReady`, the same way `resolveGivingAddress` does, so staff see the same answer the page gives.
+- Modify: `packages/contracts/src/giving.ts` (~:429). `OpsGivingOrganisationDetail.notTakingReason` gains `'account_not_ready'`.
+- Modify: `apps/web/src/app/ops/giving/organisations/[organisationId]/page.tsx` (~:83). `NOT_TAKING_WORDS` gains `account_not_ready: 'Its partner account or bank isn’t ready for this route yet'` (staff-only words, inline as the others). Without these two changes, the foundation's own typecheck fails.
 - Export the three new files from `packages/database/src/index.ts`.
 - Test: `packages/domain/test/giving.test.mjs`, `packages/database/test/integration/giving-public.test.mjs`, `packages/database/test/integration/giving-gifts.test.mjs`, `packages/database/test/integration/giving-collect-confirm.test.mjs`
 
