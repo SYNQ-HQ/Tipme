@@ -188,11 +188,11 @@ test('Pill renders a link or a button; HandleText falls back to the default', ()
   );
   assert.match(
     renderToStaticMarkup(createElement(HandleText, { kind: 'h' })),
-    /@yourname/,
+    /^@utee$/,
   );
   assert.match(
     renderToStaticMarkup(createElement(HandleText, { kind: 'i' })),
-    /^Y$/,
+    /^U$/,
   );
 });
 

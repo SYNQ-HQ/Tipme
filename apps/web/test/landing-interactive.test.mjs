@@ -393,9 +393,23 @@ test('hold-to-tip cancels an in-progress hold when the currency changes', () => 
   );
 });
 
-test('claim field: the placeholder reads usetipme.xyz/@utee (the final CTA keeps Claim @yourname)', () => {
+test('claim field: the placeholder is the default name, usetipme.xyz/@utee, as everywhere the name shows', () => {
   const html = render(ClaimForm);
   assert.match(html, /<input[^>]*id="handle"[^>]*placeholder="utee"/);
   assert.doesNotMatch(html, /placeholder="yourname"/);
   assert.match(html, /<label for="handle">usetipme\.xyz\/@<\/label>/);
+});
+
+test('the default name is utee on every personalised spot, and nowhere yourname', () => {
+  const src = read('../src/lib/landing/handle.ts');
+  assert.match(src, /export const DEFAULT_HANDLE = 'utee';/);
+  for (const f of ['handle-text', 'claim-form'])
+    assert.match(
+      read(`../src/components/landing/${f}.tsx`),
+      /DEFAULT_HANDLE/,
+      `${f} uses the one default`,
+    );
+  for (const C of [ClaimForm, PhoneMock, WhoCarousel])
+    assert.doesNotMatch(render(C), /yourname/);
+  assert.match(text(render(PhoneMock)), /@utee/);
 });

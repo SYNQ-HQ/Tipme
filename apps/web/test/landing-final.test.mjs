@@ -157,7 +157,10 @@ test('FinalCta renders the heading, the link to /sign-up, the shader box (no can
   assert.match(html, /<div[^>]*id="fx"[^>]*aria-hidden="true"[^>]*><\/div>/);
   assert.doesNotMatch(html, /<canvas/);
   assert.match(html, /<a[^>]*href="\/sign-up(\?[^"]*)?"[^>]*id="finalCta"/);
-  assert.match(html, /Claim @yourname/);
+  // The default name is for show only: with nothing typed the link claims no handle.
+  assert.match(html, /Claim @utee/);
+  assert.match(html, /<a[^>]*href="\/sign-up"[^>]*id="finalCta"/);
+  assert.doesNotMatch(html, /yourname/);
   assert.equal((html.match(/class="orb o\d"/g) ?? []).length, 5);
   assert.equal(
     (html.match(/class="orb o\d"[^>]*aria-hidden="true"/g) ?? []).length,

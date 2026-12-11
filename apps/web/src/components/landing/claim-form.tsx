@@ -9,6 +9,7 @@ import {
 import {
   claimSubmit,
   cleanHandle,
+  DEFAULT_HANDLE,
   getHandle,
   setHandle,
   subscribeHandle,
@@ -94,7 +95,7 @@ export function ClaimForm() {
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
-            placeholder="utee"
+            placeholder={DEFAULT_HANDLE}
             maxLength={30}
             pattern="[A-Za-z0-9_]{3,30}"
             value={value}

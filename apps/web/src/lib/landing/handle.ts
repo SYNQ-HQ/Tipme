@@ -3,6 +3,12 @@
 import { sanitizeHandleInput } from '../claim-check.ts';
 import { HANDLE_KEY, safeGet, safeRemove, safeSet } from './theme.ts';
 
+/**
+ * The name the page shows until the visitor types one: the claim field's placeholder and every
+ * personalised spot (@utee, initial U). For show only: it is never put in a sign-up link.
+ */
+export const DEFAULT_HANDLE = 'utee';
+
 /** Trim, drop a leading @, lowercase, keep [a-z0-9_], cut to 30. */
 export function cleanHandle(raw: string): string {
   return sanitizeHandleInput(raw.trim().replace(/^@+/, '')).slice(0, 30);
