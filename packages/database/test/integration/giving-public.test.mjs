@@ -8,9 +8,11 @@ import {
   closeGivingBranch,
   deleteGivingCategory,
   publicGivingPage,
+  routeAccountReady,
   registerOrganisation,
   updateGivingCategory,
 } from '../../dist/index.js';
+import { seedOrganisation, seedUser } from './giving-fixtures.mjs';
 import { useDatabase } from './helpers.mjs';
 
 // TipMe Giving, Task 8 (spec §6.1, §6.3): the public page's read and the address resolution. A path
@@ -23,6 +25,7 @@ const [ADA] = DEMO_PROFILES;
 const READY = {
   wired: { direct: true, collect: true },
   collectOn: true,
+  providers: { direct: 'mock', collect: 'mock' },
 };
 // Registering seeds six categories (GIVING_DEFAULT_CATEGORIES), in this order.
 const DEFAULTS = [
@@ -350,6 +353,33 @@ test('public giving page', async (t) => {
   );
 
   await t.test(
+    "a page whose route account isn't ready isn't taking gifts",
+    async () => {
+      await setUp();
+      const notReady = await publicGivingPage(db, 'grace', [], {
+        ...READY,
+        accountCheck: async () => false,
+      });
+      assert.equal(notReady.organisation.verified, true);
+      assert.equal(notReady.organisation.takingGifts, false);
+      // Without a check the default answers ready, as before.
+      const ready = await publicGivingPage(db, 'grace', [], READY);
+      assert.equal(ready.organisation.takingGifts, true);
+      // A page that is already refused costs no account query.
+      let asked = 0;
+      await publicGivingPage(db, 'grace', [], {
+        ...READY,
+        wired: { direct: false, collect: false },
+        accountCheck: async () => {
+          asked += 1;
+          return true;
+        },
+      });
+      assert.equal(asked, 0);
+    },
+  );
+
+  await t.test(
     'a collect organisation takes gifts only once giving_collect is on',
     async () => {
       const { org } = await setUp();
@@ -565,4 +595,24 @@ test('public giving page', async (t) => {
     ])
       assert.ok(!text.includes(secret), secret);
   });
+});
+
+test('the route checks answer ready until a slice fills them in', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const ownerId = await seedUser(database.pool);
+  const org = await seedOrganisation(database.pool, {
+    ownerId,
+    merchantAccount: false,
+  });
+  for (const route of ['direct', 'collect'])
+    assert.equal(
+      await routeAccountReady(database.db, {
+        organisationId: org.organisationId,
+        route,
+        provider: 'mock',
+      }),
+      true,
+      route,
+    );
 });

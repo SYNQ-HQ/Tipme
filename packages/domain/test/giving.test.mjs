@@ -23,6 +23,7 @@ import {
   defaultKeptCategories,
   givingMay,
   givingReadiness,
+  givingRefusalCode,
   GIVING_FEE_DEFAULTS,
   priceGift,
   givingPathSlugProblem,
@@ -379,6 +380,7 @@ test('a gift is taken by one of two routes, and new organisations start on You c
 
 test('givingReadiness: verified first, then the collect switch, then a wired route', () => {
   const both = { direct: true, collect: true };
+  const providers = { direct: 'mock', collect: 'mock' };
   for (const verified of [true, false])
     for (const route of GIVING_ROUTES)
       for (const collectOn of [true, false]) {
@@ -387,6 +389,8 @@ test('givingReadiness: verified first, then the collect switch, then a wired rou
           route,
           wired: both,
           collectOn,
+          providers,
+          accountReady: true,
         });
         const reason = !verified
           ? 'not_verified'
@@ -402,6 +406,8 @@ test('givingReadiness: verified first, then the collect switch, then a wired rou
       route: 'collect',
       wired: { direct: true, collect: false },
       collectOn: true,
+      providers,
+      accountReady: true,
     }),
     { takingGifts: false, reason: 'route_unavailable' },
   );
@@ -412,6 +418,8 @@ test('givingReadiness: verified first, then the collect switch, then a wired rou
       route: 'collect',
       wired: { direct: true, collect: false },
       collectOn: false,
+      providers,
+      accountReady: true,
     }).reason,
     'collect_off',
   );
@@ -422,6 +430,8 @@ test('givingReadiness: verified first, then the collect switch, then a wired rou
       route: 'collect',
       wired: { direct: false, collect: false },
       collectOn: false,
+      providers,
+      accountReady: true,
     }).reason,
     'not_verified',
   );
@@ -432,7 +442,56 @@ test('givingReadiness: verified first, then the collect switch, then a wired rou
       route: 'direct',
       wired: { direct: true, collect: false },
       collectOn: false,
+      providers,
+      accountReady: true,
     }),
     { takingGifts: true, reason: null },
   );
+});
+
+test('givingReadiness: a route account that is not ready comes last', () => {
+  const base = {
+    verified: true,
+    route: 'collect',
+    wired: { direct: true, collect: true },
+    collectOn: true,
+    providers: { direct: 'mock', collect: 'mock' },
+  };
+  assert.deepEqual(givingReadiness({ ...base, accountReady: false }), {
+    takingGifts: false,
+    reason: 'account_not_ready',
+  });
+  assert.deepEqual(givingReadiness({ ...base, accountReady: true }), {
+    takingGifts: true,
+    reason: null,
+  });
+  // Every earlier reason still wins over it.
+  const early = { ...base, accountReady: false };
+  assert.equal(
+    givingReadiness({ ...early, verified: false }).reason,
+    'not_verified',
+  );
+  assert.equal(
+    givingReadiness({ ...early, collectOn: false }).reason,
+    'collect_off',
+  );
+  assert.equal(
+    givingReadiness({ ...early, wired: { direct: true, collect: false } })
+      .reason,
+    'route_unavailable',
+  );
+});
+
+test('givingRefusalCode maps each reason to the error a refused gift answers', () => {
+  assert.equal(givingRefusalCode('not_verified'), 'GIVING_NOT_TAKING_GIFTS');
+  assert.equal(givingRefusalCode('collect_off'), 'GIVING_NOT_TAKING_GIFTS');
+  assert.equal(
+    givingRefusalCode('account_not_ready'),
+    'GIVING_NOT_TAKING_GIFTS',
+  );
+  assert.equal(
+    givingRefusalCode('route_unavailable'),
+    'GIVING_COLLECTION_NOT_CHOSEN',
+  );
+  assert.equal(givingRefusalCode(null), null);
 });

@@ -446,7 +446,12 @@ export interface OpsGivingOrganisationDetail {
   route: 'direct' | 'collect';
   /** Whether this copy takes gifts for it now, and if not, why (staff only). */
   takingGifts: boolean;
-  notTakingReason: 'not_verified' | 'collect_off' | 'route_unavailable' | null;
+  notTakingReason:
+    | 'not_verified'
+    | 'collect_off'
+    | 'route_unavailable'
+    | 'account_not_ready'
+    | null;
   id: string;
   slug: string;
   name: string;

@@ -2,7 +2,7 @@ import {
   checkoutMethodsFor,
   newGiftReference,
   priceGift,
-  givingReadiness,
+  givingRefusalCode,
   type GivingRoute,
 } from '@tipme/domain';
 import {
@@ -37,8 +37,13 @@ import { cardCostAt } from './card-cost-settings.js';
 import { maskEmail } from './email-address.js';
 import { guarded, OperationError, sqlStateOf } from './errors.js';
 import { givingFeeWaiver } from './fee-waivers.js';
+import {
+  givingReadinessFor,
+  type RouteAccountCheck,
+} from './giving-account-readiness.js';
 import { bookGiftPayment } from './giving-money.js';
 import {
+  providersOf,
   wiredRoutes,
   type GiftCollection,
   type GiftCollections,
@@ -118,6 +123,8 @@ export async function startGift(
   input: GiftStart & {
     /** Whether `giving_collect` is on (the API reads it once per request). */
     collectOn: boolean;
+    /** For tests only: the route account check (routeAccountReady otherwise). */
+    accountCheck?: RouteAccountCheck;
     now?: Date;
     urls: { webOrigin: string };
     /** The receipt's status token for a gift id (the API's secret; never stored plain). */
@@ -135,7 +142,12 @@ export async function startGift(
       input.organisation,
       input.branch ? [input.branch, input.category] : [input.category],
       now,
-      { wired: wiredRoutes(collections), collectOn: input.collectOn },
+      {
+        wired: wiredRoutes(collections),
+        collectOn: input.collectOn,
+        providers: providersOf(collections),
+        ...(input.accountCheck ? { accountCheck: input.accountCheck } : {}),
+      },
     ),
   );
   if (!resolved) throw new OperationError('GIVING_ORGANISATION_NOT_FOUND');
@@ -156,17 +168,22 @@ export async function startGift(
   );
   const notTakingReason =
     made && made.organisationId === resolved.organisationId
-      ? givingReadiness({
-          verified: page.organisation.verified,
-          route: made.route as GivingRoute,
-          wired: wiredRoutes(collections),
-          collectOn: input.collectOn,
-        }).reason
+      ? (
+          await givingReadinessFor(db, {
+            organisationId: resolved.organisationId,
+            verified: page.organisation.verified,
+            route: made.route as GivingRoute,
+            readiness: {
+              wired: wiredRoutes(collections),
+              collectOn: input.collectOn,
+              providers: providersOf(collections),
+            },
+            accountCheck: input.accountCheck,
+          })
+        ).reason
       : resolved.notTakingReason;
-  if (notTakingReason === 'not_verified' || notTakingReason === 'collect_off')
-    throw new OperationError('GIVING_NOT_TAKING_GIFTS');
-  if (notTakingReason === 'route_unavailable')
-    throw new OperationError('GIVING_COLLECTION_NOT_CHOSEN');
+  const refusal = givingRefusalCode(notTakingReason);
+  if (refusal) throw new OperationError(refusal);
   if (
     resolved.categoryId === null ||
     page.category?.slug !== input.category.toLowerCase()

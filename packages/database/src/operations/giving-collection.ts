@@ -182,6 +182,16 @@ export const collectionChosen = (collection: GiftCollection): boolean =>
 /** One collection per route (§5.3): a gift is taken, and read back, by the collection of its own route. */
 export type GiftCollections = Readonly<Record<GivingRoute, GiftCollection>>;
 
+/** The provider each route's collection is on. */
+export function providersOf(
+  collections: GiftCollections,
+): Record<GivingRoute, string> {
+  return {
+    direct: collections.direct.name,
+    collect: collections.collect.name,
+  };
+}
+
 /** Which routes this copy can take a gift on: the ones whose collection is chosen. */
 export function wiredRoutes(
   collections: GiftCollections,

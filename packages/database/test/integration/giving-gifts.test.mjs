@@ -168,6 +168,34 @@ test('giving gifts', async (t) => {
     },
   );
 
+  await t.test(
+    "an organisation whose route account isn't ready takes no new gift, and a repeat start is refused too",
+    async () => {
+      const org = await setUp();
+      const collection = fakeCollection();
+      const notReady = async () => false;
+      // A gift started while the account was ready.
+      const first = gift(org);
+      await start(collection, first);
+      assert.equal(collection.started(), 1);
+      // A new gift: refused, nothing stored, the partner never asked.
+      await refused(
+        start(collection, gift(org), undefined, { accountCheck: notReady }),
+        'GIVING_NOT_TAKING_GIFTS',
+      );
+      // A repeat start of the first gift is judged on the gift's own route, and refused too.
+      await refused(
+        start(collection, first, undefined, { accountCheck: notReady }),
+        'GIVING_NOT_TAKING_GIFTS',
+      );
+      assert.equal((await gifts()).length, 1);
+      assert.equal(collection.started(), 1);
+      // The default check answers ready: the repeat start is answered as before.
+      const again = await start(collection, first);
+      assert.equal(again.giftId, (await gifts())[0].id);
+    },
+  );
+
   await t.test('a gift stores its price snapshot when it starts', async () => {
     const org = await setUp();
     await start(fakeCollection(), gift(org, { amountMinor: '600000' }));
