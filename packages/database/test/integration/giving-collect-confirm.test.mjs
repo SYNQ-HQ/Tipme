@@ -7,7 +7,11 @@ import {
   organisationHeld,
   startGift,
 } from '../../dist/index.js';
-import { seedOrganisation, seedUser } from './giving-fixtures.mjs';
+import {
+  seedOrganisation,
+  seedOrganisationAccount,
+  seedUser,
+} from './giving-fixtures.mjs';
 import { useDatabase } from './helpers.mjs';
 
 // Giving phase 2, slice 1 (plan Task 7): confirming a You collect gift books it once, in the same
@@ -67,6 +71,10 @@ test('confirming a You collect gift', async (t) => {
       ownerId,
       route,
       plan: 'free',
+    });
+    // The direct stand-in collection is named 'fake': a ready account at that provider too.
+    await seedOrganisationAccount(database.pool, org.organisationId, {
+      provider: 'fake',
     });
     const [{ slug }] = await q(
       `SELECT slug FROM giving_organisations WHERE id = $1`,

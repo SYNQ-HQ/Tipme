@@ -14,7 +14,11 @@ import {
   startGift,
   unchosenGiftCollection,
 } from '../../dist/index.js';
-import { seedOrganisation, seedUser } from './giving-fixtures.mjs';
+import {
+  seedOrganisation,
+  seedOrganisationAccount,
+  seedUser,
+} from './giving-fixtures.mjs';
 import { useDatabase } from './helpers.mjs';
 
 const { createMockProvider } = await import('../../../payments/dist/index.js');
@@ -81,6 +85,12 @@ test('giving gifts', async (t) => {
       [ownerId],
     );
     const org = await seedOrganisation(database.pool, { ownerId, ...options });
+    // The suite's stand-in collection is named 'fake': a direct organisation needs a ready account
+    // at that provider too (slice 2's readiness check).
+    if (options.merchantAccount !== false)
+      await seedOrganisationAccount(database.pool, org.organisationId, {
+        provider: 'fake',
+      });
     const [{ slug }] = await q(
       `SELECT slug FROM giving_organisations WHERE id = $1`,
       [org.organisationId],

@@ -164,6 +164,7 @@ export * from './operations/giving-collection.js';
 export * from './operations/giving-fee-rates.js';
 export * from './operations/giving-gifts.js';
 export * from './operations/giving-money.js';
+export * from './operations/giving-direct-accounts.js';
 export * from './operations/giving-accounts.js';
 export * from './operations/giving-account-readiness.js';
 export * from './operations/giving-direct-account.js';
