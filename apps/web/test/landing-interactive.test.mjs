@@ -221,7 +221,9 @@ test('ticker: example notes, two bands, copies hidden from screen readers, refer
   assert.match(html, /aria-label="Example tip notes"/);
   assert.match(html, /id="track"/);
   assert.match(html, /id="track2"/);
-  assert.match(html, /Tap a note to cheer it on\./);
+  // No hint under the ribbon (owner, 11 Dec); tapping a note still cheers it.
+  assert.doesNotMatch(html, /Tap a note/);
+  assert.match(html, /<span id="love"><\/span>/);
   assert.match(html, /Example notes/);
   // three copies on band one (only the first is read), all of band two is hidden
   assert.equal(

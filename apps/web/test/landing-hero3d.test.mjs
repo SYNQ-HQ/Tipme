@@ -168,3 +168,10 @@ test('hero: hiding the page puts the poster and the hint back', () => {
   assert.match(cleanup, /hint\.textContent = HINT/);
   assert.match(st, /const HINT = 'Drag to turn\. Tap the coin or the heart\.'/);
 });
+
+test('hero: the running caption is the same at every hour (the lighting still follows the hour)', () => {
+  const sc = read('src/components/landing/hero-scene.ts');
+  assert.doesNotMatch(sc, /Lit for your/);
+  assert.match(sc, /const baseHint = 'Tap the coin or the heart\.';/);
+  assert.match(sc, /lightFor\(o\.ctx\.period, o\.ctx\.special\)/);
+});

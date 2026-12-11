@@ -24,7 +24,6 @@ const noopSubscribe = () => () => {};
 const clientShuffle = () => (shuffleDraw ??= Math.random());
 const serverShuffle = () => 0;
 
-const IDLE = 'Tap a note to cheer it on.';
 const COLOURS = ['#7A32F9', '#b58cff', '#ff5fd2', 'currentColor'];
 
 function Band({
@@ -255,8 +254,9 @@ export function NoteTicker() {
       </div>
       <div className="tickrow">
         <span id="love">
+          {/* No hint before the first tap (owner, 11 Dec); a tap still cheers. */}
           {cheers === 0
-            ? IDLE
+            ? null
             : `${cheers} ${cheers === 1 ? 'cheer' : 'cheers'} sent. Keep tapping.`}
         </span>
         <span id="tickcap">{caption}</span>

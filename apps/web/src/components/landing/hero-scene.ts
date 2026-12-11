@@ -629,10 +629,8 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
     };
     const ray = new THREE.Raycaster();
     const timers = new Set<ReturnType<typeof setTimeout>>();
-    const baseHint =
-      'Lit for your ' +
-      (o.ctx.period || 'day') +
-      '. Tap the coin or the heart.';
+    // The same at every hour (owner, 11 Dec): the light follows the time of day, the caption does not.
+    const baseHint = 'Tap the coin or the heart.';
     const setHint = (t: string) => {
       o.hint.textContent = t || baseHint;
     };
