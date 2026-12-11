@@ -122,7 +122,8 @@ export const operationType = pgEnum('operation_type', [
   'pro_refund',
   // You collect (ADR-0016, proposed): money TipMe holds for a recipient moved to or from their own
   // partner account (`provider_clearing` against `held_for_recipients`), and a dispute's fee, which
-  // TipMe pays from its own money. Nothing posts these until the later You collect PRs.
+  // TipMe pays from its own money. Transfers and disputes post these; gift payments post
+  // `held_for_recipients` too (`gift_payment`, below).
   'collect_transfer',
   'dispute_fee',
   // Giving phase 2 (slice 1, C2): a You collect gift booked as held for, and owed to, its

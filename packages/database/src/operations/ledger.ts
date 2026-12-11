@@ -24,7 +24,7 @@ const KIND: Record<AccountCode, 'asset' | 'liability' | 'revenue' | 'expense'> =
     subscription_revenue: 'revenue',
     platform_clearing: 'asset',
     // You collect (ADR-0016; codes illustrative pending finance sign-off): money held on TipMe's
-    // own partner account for recipients, debited when a tip arrives. Nothing posts these yet.
+    // own partner account for recipients, debited when a You collect tip or gift payment arrives.
     held_for_recipients: 'asset',
     // Giving phase 2 (C2): what TipMe owes an organisation, on the organisation's own account.
     organisation_payable: 'liability',
