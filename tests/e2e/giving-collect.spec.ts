@@ -64,7 +64,9 @@ test.describe('a You collect gift', () => {
     await expect(
       checkout.getByRole('button', { name: /^Pay by card/ }),
     ).toBeVisible();
-    await expect(checkout.getByText('NGN 6,000.00')).toBeVisible();
+    await expect(checkout.locator('.mock-provider__amount')).toContainText(
+      'NGN 6,000.00',
+    );
     await expectAccessible(page);
     await screen(page, 'collect-checkout');
 
@@ -116,6 +118,8 @@ test.describe('a You collect gift', () => {
     await expect(
       checkout.getByRole('button', { name: /^Pay by card/ }),
     ).toHaveCount(0);
-    await expect(checkout.getByText('NGN 5,000.00')).toBeVisible();
+    await expect(checkout.locator('.mock-provider__amount')).toContainText(
+      'NGN 5,000.00',
+    );
   });
 });

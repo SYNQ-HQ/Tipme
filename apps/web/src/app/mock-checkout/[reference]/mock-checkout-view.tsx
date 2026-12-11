@@ -4,6 +4,7 @@ import { useParams } from 'next/navigation';
 import { Skeleton, Slip } from '@tipme/ui';
 import { mockCheckoutPay, mockCheckoutSummary } from '@/lib/api-client';
 import { Money } from '@/components/money';
+import { mockCheckoutKind } from '@/lib/mock-checkout-kind';
 
 const outcomes = [
   { outcome: 'succeed', label: 'Pay', hint: 'The payment succeeds.' },
@@ -105,8 +106,9 @@ export function MockCheckoutView() {
     });
   }, [reference, loads]);
 
-  const pro = reference.startsWith('mock_pro_');
-  const gift = reference.startsWith('mock_gift_');
+  const kind = mockCheckoutKind(reference, summary);
+  const pro = kind === 'pro';
+  const gift = kind === 'gift';
   const pay = async (outcome: string, method?: 'card' | 'bank_transfer') => {
     setPaying(true);
     const result = await mockCheckoutPay(reference, outcome, method);
