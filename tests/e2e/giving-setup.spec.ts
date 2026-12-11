@@ -750,7 +750,7 @@ test('an HQ admin and a suspended organisation see no checklist', async ({
   ).toHaveCount(0);
 });
 
-test('Finance sees no setup sections; the account menu lists the organisation', async ({
+test('Finance sees the setup note and only the bank, read-only; the account menu lists the organisation', async ({
   page,
 }, testInfo) => {
   const who = await signUpRecipient(page, testInfo, { live: false });
@@ -769,13 +769,21 @@ test('Finance sees no setup sections; the account menu lists the organisation', 
       exact: false,
     }),
   ).toBeVisible();
-  // Task 11: Finance sees the money views, and no setup section.
+  // Task 11: Finance sees the money views, and no setup section: only the organisation's bank,
+  // which Finance may read (slice 3a, spec §8) and never change.
   await expect(
     page.getByRole('region', { name: 'Giving', exact: true }),
   ).toBeVisible();
   await expect(
     page.locator('section.giving-section:not(#overview)'),
-  ).toHaveCount(0);
+  ).toHaveCount(1);
+  const bankSection = page.locator('section.giving-section#bank');
+  await expect(bankSection.getByTestId('giving-bank')).toBeVisible();
+  await expect(
+    bankSection.getByText('Only the owner can add or change the bank account.'),
+  ).toBeVisible();
+  await expect(bankSection.locator('form')).toHaveCount(0);
+  await expect(bankSection.getByRole('button')).toHaveCount(0);
   await page.getByRole('button', { name: /^Account:/ }).click();
   await expect(
     page

@@ -357,9 +357,12 @@ export function GivingShell() {
 
 function GivingSections({ organisation, onChange, bank }: SectionHandles) {
   const shown = SECTIONS.filter((section) => section.shows(organisation));
-  if (shown.length === 0) return <p className="tm-hint">{COPY.readOnlyRole}</p>;
+  // Finance and Viewers set nothing up, even where they read the bank card (spec §8): they are
+  // still told setup is the owner's and admins'.
+  const setsUp = shown.some(({ id }) => id !== 'bank');
   return (
     <>
+      {!setsUp && <p className="tm-hint">{COPY.readOnlyRole}</p>}
       {shown.map(({ id, Card }) => (
         <section
           key={`${organisation.id}-${id}`}
