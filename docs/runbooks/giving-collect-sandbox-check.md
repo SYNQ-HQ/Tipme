@@ -67,18 +67,19 @@ On staging, with the sandbox key:
 
 1. Confirm `giving` is on, then turn `giving_collect` ("You collect for Giving") on in **Ops → Switches**. It is a
    money switch: a second person approves, or a lone admin saves it alone with the alert.
-2. Open the organisation in **Ops → Giving**. The details show **Gift route: `You collect`** and
+2. With the switch on, register an organisation through the UI (it takes the You collect route only if the switch is on
+   when it is registered), then verify it in **Ops → Giving**. Open it there. The details show **Gift route: `You collect`** and
    **`Taking gifts`: Yes**. If it says No, read the reason.
 3. Wait up to 5 minutes. Giving pages are cached, so the public page may lag the switch.
 4. Give ₦6,000 by test card from `/give/<slug>`.
-5. Check:
+5. Note the gift reference. It looks like `TMG-7K2Q-9XJD` and is shown on the giver's receipt (the `/gift/<id>` page
+   after paying) and on the gift in the organisation's Giving dashboard.
+6. Check:
    - the receipt turns successful, and the receipt email arrives;
    - the gift shows on the organisation's Giving dashboard;
-   - **Ops → Giving → Gifts** shows the gift with route `You collect`, `Fee ₦180`, `To the organisation ₦5,820` and
-     `Booked`;
-   - **Ops → You collect → Held** lists the organisation, with the ₦5,820 held for it.
-
-Note the gift reference from the receipt or the Gifts list.
+   - **Ops → Giving → Gift lookup**: type the reference and press Find gift. It shows route `You collect`,
+     `Fee ₦180`, `To the organisation ₦5,820` and `Booked`;
+   - **Ops → You collect → Held money** lists the organisation, with the ₦5,820 held for it.
 
 ## Part C: turning it off, and what to send back
 
