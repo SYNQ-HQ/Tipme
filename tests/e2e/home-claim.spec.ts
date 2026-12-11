@@ -11,10 +11,17 @@ const button = (page: Page) =>
   form(page).getByRole('button', { name: 'Claim it' });
 const short = (page: Page) => page.locator('#claimShort');
 
+/** Home, once the claim form has hydrated: before that a click is the plain GET and typing is
+ * replaced by the hydrated (empty) field, which made these flaky under repeat. */
+async function open(page: Page) {
+  await page.goto('/');
+  await expect(form(page)).toHaveAttribute('data-ready', 'true');
+}
+
 test('an empty submit shakes the field and stays on the page', async ({
   page,
 }) => {
-  await page.goto('/');
+  await open(page);
   await button(page).click();
   await expect(form(page).locator('.field')).toHaveClass(/\bshake\b/);
   await expect(field(page)).toBeFocused();
@@ -24,7 +31,7 @@ test('an empty submit shakes the field and stays on the page', async ({
 test('two characters show the hint and stay on the page; three clear it', async ({
   page,
 }) => {
-  await page.goto('/');
+  await open(page);
   await field(page).fill('ab');
   await button(page).click();
   await expect(short(page)).toHaveText(
@@ -39,7 +46,7 @@ test('two characters show the hint and stay on the page; three clear it', async 
 });
 
 test('Chidi_Cuts goes to sign-up as chidi_cuts', async ({ page }) => {
-  await page.goto('/');
+  await open(page);
   await field(page).fill('Chidi_Cuts');
   await expect(field(page)).toHaveValue('chidi_cuts');
   await button(page).click();
@@ -49,15 +56,16 @@ test('Chidi_Cuts goes to sign-up as chidi_cuts', async ({ page }) => {
 test('what the handle rule refuses is dropped as they type', async ({
   page,
 }) => {
-  await page.goto('/');
+  await open(page);
   await field(page).pressSequentially('@Ki-m b!e_2', { delay: 10 });
   await expect(field(page)).toHaveValue('kimbe_2');
 });
 
 test('the typed name is remembered and the page uses it', async ({ page }) => {
-  await page.goto('/');
+  await open(page);
   await field(page).fill('Remembered_Name');
   await page.reload();
+  await expect(form(page)).toHaveAttribute('data-ready', 'true');
   await expect(field(page)).toHaveValue('remembered_name');
   await expect(page.locator('#claimHint')).toContainText(
     'Welcome back, @remembered_name',
@@ -72,7 +80,7 @@ test('typing makes no availability request: that check stays on sign-up', async 
     if (/handle|username|available/i.test(new URL(request.url()).pathname))
       checks.push(request.url());
   });
-  await page.goto('/');
+  await open(page);
   await field(page).pressSequentially('chidi', { delay: 20 });
   await page.waitForTimeout(800);
   expect(checks).toEqual([]);
@@ -110,7 +118,7 @@ test('on a phone the field, the hint and the button stay on the screen @mobile',
 test('the claim form has no accessibility violations, with the hint shown', async ({
   page,
 }) => {
-  await page.goto('/');
+  await open(page);
   await field(page).fill('ab');
   await button(page).click();
   await expect(short(page)).not.toBeEmpty();

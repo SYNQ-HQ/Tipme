@@ -35,8 +35,13 @@ export function ClaimForm() {
   const field = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const shakeTimer = useRef(0);
+  // Set once hydrated: until then a submit is the plain GET above (tests wait for it).
+  const [ready, setReady] = useState(false);
 
-  useEffect(() => () => window.clearTimeout(shakeTimer.current), []);
+  useEffect(() => {
+    setReady(true);
+    return () => window.clearTimeout(shakeTimer.current);
+  }, []);
 
   const onChange = (raw: string) => {
     setHandle(raw);
@@ -83,6 +88,7 @@ export function ClaimForm() {
         action="/sign-up"
         method="get"
         noValidate
+        data-ready={ready || undefined}
         onSubmit={onSubmit}
       >
         <div className="field" ref={field}>

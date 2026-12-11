@@ -106,6 +106,8 @@ test('the handle typed on Home is waiting, lowercased, at the handle step of sig
   const who = identity(testInfo);
   // Capitals typed on Home: the form lowercases them, as the handle rule requires.
   await page.goto('/');
+  // Typed before hydration, the name would be replaced by the hydrated (empty) field.
+  await expect(claim(page)).toHaveAttribute('data-ready', 'true');
   await handle(page).fill(who.handle.toUpperCase());
   await claim(page).getByRole('button', { name: 'Claim it' }).click();
   await expect(page).toHaveURL(/\/sign-up\?handle=/);
