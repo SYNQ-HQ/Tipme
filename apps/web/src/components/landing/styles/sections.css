@@ -994,6 +994,11 @@ html[data-special='independence'] .lp .spec [data-for='independence'] {
 .lp .orb.free {
   animation: none;
 }
+/* A tap on a free coin pops it: the float stops, the shared pop plays (same timing as .pop).
+   Reduced motion stays static through the global rule in base.css. */
+.lp .orb.free.pop {
+  animation: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
 .lp .orb.held {
   cursor: grabbing;
   scale: 1.14;

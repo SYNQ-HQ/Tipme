@@ -46,11 +46,10 @@ test('the live rates are read from the API answer, and a bad answer is refused',
     assert.equal(planFeePercentsOf(bad), null, JSON.stringify(bad));
 });
 
-test('the home, creators, Pro, settings and ops copy read the live rates, never the old constants', async () => {
+test('the creators, Pro, settings and ops copy read the live rates, never the old constants', async () => {
   const live = {
-    // The home's copy is in components/home/sections.tsx (the page composes the sections).
-    'components/home/sections.tsx':
-      /<PlanFeePercent plan="free" \/>(\s*<\/Suspense>)?\s*%[\s\S]*<PlanFeePercent plan="pro" \/>(\s*<\/Suspense>)?\s*%/,
+    // The home page is outside this list: the approved prototype states 5% and 3% as fixed
+    // copy (lib/landing/copy.ts, components/landing/pricing.tsx), pinned by landing tests.
     'app/for-creators/page.tsx':
       /<PlanFeePercent plan="free" \/>(\s*<\/Suspense>)?\s*%/,
     'app/pro/page.tsx': /await getPlanFees\(\)/,
@@ -77,7 +76,7 @@ test('the copy says payment processing is included, and each withdrawal costs th
     WITHDRAWAL_FEE_COPY,
     'Each withdrawal costs ₦50, charged by our payment partner.',
   );
-  const home = await source('components/home/sections.tsx');
+  const home = await source('lib/landing/copy.ts');
   assert.match(home, /payment\s+processing/);
   assert.doesNotMatch(home, /withdrawal\s+fees/);
   const creators = await source('app/for-creators/page.tsx');

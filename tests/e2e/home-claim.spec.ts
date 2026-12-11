@@ -1,238 +1,118 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible, identity, look, signUpRecipient } from './helpers';
+import { expectAccessible } from './helpers';
 
-// Home's claim field (owner, 18 Nov 2026): the button says "Claim username"; once they stop
-// typing, the name is checked against the API's availability route; an available name gets a
-// check, words and a lit button that nudges once. The header keeps "Get tipped".
+// The home page's claim form (components/landing/claim-form.tsx). It makes no availability check:
+// it cleans the name as they type, shakes on an empty submit, shows a hint under three
+// characters, and otherwise goes to /sign-up?handle=<name>, where the live check happens.
 
-const form = (page: Page) =>
-  page.getByRole('form', { name: 'Claim your link' });
-const field = (page: Page) => form(page).getByLabel('Your username');
+const form = (page: Page) => page.locator('form#claim');
+const field = (page: Page) => form(page).locator('#handle');
 const button = (page: Page) =>
-  form(page).getByRole('button', { name: 'Claim username' });
-const status = (page: Page) => form(page).locator('.home-claim__status');
-const check = (page: Page) => form(page).locator('.home-claim__check');
+  form(page).getByRole('button', { name: 'Claim it' });
+const short = (page: Page) => page.locator('#claimShort');
 
-/** The animations running on the button and its glow. */
-const animations = (page: Page) =>
-  button(page).evaluate(
-    (node) =>
-      node.getAnimations({ subtree: true }).filter(
-        (a) =>
-          a.playState !== 'finished' &&
-          // Reduced motion's 0.01 ms transitions are no motion; WebKit lists them until
-          // they end on the next frame.
-          Number(a.effect?.getComputedTiming().duration) >= 1,
-      ).length,
-  );
-
-test('an available name shows a check, the words and a lit button that stays still', async ({
+test('an empty submit shakes the field and stays on the page', async ({
   page,
-}, testInfo) => {
-  const { handle } = identity(testInfo);
-  // The suite runs with reduced motion; this test sees the motion.
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
+}) => {
   await page.goto('/');
-  await expect(button(page)).toBeVisible();
-  await expect(check(page)).toHaveCount(0);
-  // Capitals typed: the words say the lowercased name, as the hint promises.
-  await field(page).pressSequentially(handle.toUpperCase(), { delay: 20 });
-  await expect(status(page)).toHaveText(`@${handle} is available`);
-  await expect(status(page)).toHaveAttribute('aria-live', 'polite');
-  await expect(check(page)).toBeVisible();
-  await expect(button(page)).toHaveAttribute('data-ready', 'true');
-  // The colour eases in; the button never moves or pulses on its own (the button rules, 9 Dec 2026).
-  expect(await animations(page)).toBe(0);
-  // The words carry the meaning; the mark is hidden from assistive technology.
-  await expect(form(page).locator('.home-claim__mark')).toHaveAttribute(
-    'aria-hidden',
-    'true',
-  );
-  // Focus never moves.
+  await button(page).click();
+  await expect(form(page).locator('.field')).toHaveClass(/\bshake\b/);
   await expect(field(page)).toBeFocused();
-  const box = await button(page).boundingBox();
-  expect(box!.height).toBeGreaterThanOrEqual(44);
-  expect(box!.width).toBeGreaterThanOrEqual(44);
-  await expectAccessible(page);
-});
-
-test('the header keeps "Get tipped"; only the claim form says "Claim username"', async ({
-  page,
-}) => {
-  await page.goto('/');
-  await expect(button(page)).toBeVisible();
-  await expect(page.locator('.site-header .nav-claim')).toHaveText(
-    /Get tipped/,
-  );
-});
-
-test('typing asks once, after the pause, and never flashes an error', async ({
-  page,
-}, testInfo) => {
-  const { handle } = identity(testInfo);
-  const asked: string[] = [];
-  page.on('request', (request) => {
-    if (request.url().includes('/availability')) asked.push(request.url());
-  });
-  await page.goto('/');
-  await field(page).pressSequentially(handle, { delay: 30 });
-  await expect(status(page)).toHaveText(`@${handle} is available`);
-  expect(asked).toHaveLength(1);
-  expect(asked[0]).toContain(`/v1/handles/${handle}/availability`);
-});
-
-test('a taken name says so', async ({ page, browser }, testInfo) => {
-  // Someone else has this name: a recipient signed up in their own browser.
-  const other = await browser.newContext();
-  const theirs = await other.newPage();
-  const { handle } = await signUpRecipient(theirs, testInfo, { live: false });
-  await other.close();
-
-  await page.goto('/');
-  await field(page).fill(handle);
-  await expect(status(page)).toHaveText('That username is taken.');
-  await expect(check(page)).toHaveCount(0);
-  await expect(button(page)).not.toHaveAttribute('data-ready', 'true');
-  await expect(button(page)).toBeEnabled();
-});
-
-test('a reserved name gets the neutral words, never why', async ({ page }) => {
-  await page.goto('/');
-  // One of TipMe's own example people: reserved.
-  await field(page).fill('tobi');
-  await expect(status(page)).toHaveText('That username isn’t available.');
-  await expect(form(page)).not.toContainText(/reserv/i);
-  await expect(check(page)).toHaveCount(0);
-});
-
-test('a name that breaks the rule shows the format hint, without asking', async ({
-  page,
-}) => {
-  const asked: string[] = [];
-  page.on('request', (request) => {
-    if (request.url().includes('/availability')) asked.push(request.url());
-  });
-  await page.goto('/');
-  await field(page).fill('ab');
-  // A short hint on screen; the field's title keeps the whole rule.
-  await expect(status(page)).toHaveText('3–30 letters, numbers or underscores');
-  await expect(field(page)).toHaveAttribute(
-    'title',
-    '3 to 30 letters, numbers or underscores. Capitals become lowercase.',
-  );
-  // Submitting it stays here, with the hint, rather than the browser's own bubble.
-  await button(page).click();
   await expect(page).toHaveURL(/\/$/);
-  expect(asked).toHaveLength(0);
 });
 
-test('a failed check says nothing and the button still goes to sign-up', async ({
+test('two characters show the hint and stay on the page; three clear it', async ({
   page,
-}, testInfo) => {
-  const { handle } = identity(testInfo);
-  await page.route('**/v1/handles/*/availability', (route) => route.abort());
+}) => {
   await page.goto('/');
-  await field(page).fill(handle);
-  // The request was made and failed: still nothing alarming.
-  await expect(status(page)).toHaveAttribute('data-state', 'unknown');
-  await expect(status(page)).toHaveText('');
-  await expect(check(page)).toHaveCount(0);
-  await button(page).click();
-  await expect(page).toHaveURL(new RegExp(`/sign-up\\?handle=${handle}`));
-});
-
-test.describe('with reduced motion', () => {
-  test.use({ contextOptions: { reducedMotion: 'reduce' } });
-
-  test('the button is lit, with no movement', async ({ page }, testInfo) => {
-    const { handle } = identity(testInfo);
-    await page.goto('/');
-    await field(page).fill(handle);
-    await expect(status(page)).toHaveText(`@${handle} is available`);
-    await expect(button(page)).toHaveAttribute('data-ready', 'true');
-    expect(await animations(page)).toBe(0);
-    // Lit: the brand purple, not the black of the resting button.
-    await look(() =>
-      expect(button(page)).toHaveCSS('background-color', 'rgb(122, 50, 249)'),
-    );
-  });
-});
-
-test('on a phone the field, the words and the button stay on the screen', async ({
-  page,
-}, testInfo) => {
-  const { handle } = identity(testInfo);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
-  await field(page).fill(handle);
-  await expect(status(page)).toHaveText(`@${handle} is available`);
-  const width = await page.evaluate(() => document.documentElement.clientWidth);
-  for (const part of [
-    form(page).locator('.home-claim__field'),
-    status(page),
-    button(page),
-  ]) {
-    const box = (await part.boundingBox())!;
-    expect(box.x + box.width).toBeLessThanOrEqual(width);
-  }
-  // The words sit between the field and the button.
-  const words = (await status(page).boundingBox())!;
-  const go = (await button(page).boundingBox())!;
-  expect(words.y).toBeLessThan(go.y);
-});
-
-for (const [label, typed] of [
-  ['a leading @', (handle: string) => `@${handle}`],
-  ['spaces around it', (handle: string) => ` ${handle} `],
-] as const) {
-  test(`a name with ${label} is checked and sent to sign-up cleaned`, async ({
-    page,
-  }, testInfo) => {
-    const { handle } = identity(testInfo);
-    await page.goto('/');
-    await field(page).fill(typed(handle));
-    await expect(status(page)).toHaveText(`@${handle} is available`);
-    await button(page).click();
-    await expect(page).toHaveURL(new RegExp(`/sign-up\\?handle=${handle}$`));
-    await expect(page.getByLabel('Email address')).toBeVisible();
-  });
-}
-
-test('on a phone the hint never moves the button', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
-  const before = (await button(page).boundingBox())!.y;
   await field(page).fill('ab');
-  await expect(status(page)).toHaveText('3–30 letters, numbers or underscores');
-  expect((await button(page).boundingBox())!.y).toBe(before);
+  await button(page).click();
+  await expect(short(page)).toHaveText(
+    'Use at least 3 letters, numbers or underscores.',
+  );
+  await expect(short(page)).toHaveAttribute('role', 'status');
+  await expect(field(page)).toHaveAttribute('aria-invalid', 'true');
+  await expect(page).toHaveURL(/\/$/);
+  await field(page).fill('abc');
+  await expect(short(page)).toBeEmpty();
+  await expect(field(page)).not.toHaveAttribute('aria-invalid', 'true');
 });
 
-test('a name typed before the page is ready is still checked', async ({
-  page,
-}, testInfo) => {
-  const { handle } = identity(testInfo);
-  // Hold the page's scripts, type, then let them run.
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route('**/_next/static/**/*.js', async (route) => {
-    await held;
-    await route.continue();
-  });
-  await page.goto('/', { waitUntil: 'commit' });
-  await field(page).fill(handle);
-  release();
-  await expect(status(page)).toHaveText(`@${handle} is available`);
-});
-
-test('what the handle rule refuses is dropped as they type, and the name is still checked', async ({
-  page,
-}, testInfo) => {
-  const { handle } = identity(testInfo);
+test('Chidi_Cuts goes to sign-up as chidi_cuts', async ({ page }) => {
   await page.goto('/');
-  // Capitals, a dash, a dot, a space and an @ between the letters: only the rule's characters stay.
-  await field(page).pressSequentially(`${handle.toUpperCase()}-. @`, {
-    delay: 15,
+  await field(page).fill('Chidi_Cuts');
+  await expect(field(page)).toHaveValue('chidi_cuts');
+  await button(page).click();
+  await expect(page).toHaveURL(/\/sign-up\?handle=chidi_cuts$/);
+});
+
+test('what the handle rule refuses is dropped as they type', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await field(page).pressSequentially('@Ki-m b!e_2', { delay: 10 });
+  await expect(field(page)).toHaveValue('kimbe_2');
+});
+
+test('the typed name is remembered and the page uses it', async ({ page }) => {
+  await page.goto('/');
+  await field(page).fill('Remembered_Name');
+  await page.reload();
+  await expect(field(page)).toHaveValue('remembered_name');
+  await expect(page.locator('#claimHint')).toContainText(
+    'Welcome back, @remembered_name',
+  );
+});
+
+test('typing makes no availability request: that check stays on sign-up', async ({
+  page,
+}) => {
+  const checks: string[] = [];
+  page.on('request', (request) => {
+    if (/handle|username|available/i.test(new URL(request.url()).pathname))
+      checks.push(request.url());
   });
-  await expect(field(page)).toHaveValue(handle);
-  await expect(status(page)).toHaveText(`@${handle} is available`);
+  await page.goto('/');
+  await field(page).pressSequentially('chidi', { delay: 20 });
+  await page.waitForTimeout(800);
+  expect(checks).toEqual([]);
+});
+
+test.describe('without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+  test('the form is a plain GET to sign-up with the typed name', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await field(page).fill('plain_name');
+    await button(page).click();
+    await expect(page).toHaveURL(/\/sign-up\?handle=plain_name$/);
+  });
+});
+
+test('on a phone the field, the hint and the button stay on the screen @mobile', async ({
+  page,
+}) => {
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    for (const part of [field(page), button(page)]) {
+      const box = (await part.boundingBox())!;
+      expect(box.x, `${width}px`).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, `${width}px`).toBeLessThanOrEqual(width);
+    }
+    expect((await button(page).boundingBox())!.height).toBeGreaterThanOrEqual(
+      44,
+    );
+  }
+});
+
+test('the claim form has no accessibility violations, with the hint shown', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await field(page).fill('ab');
+  await button(page).click();
+  await expect(short(page)).not.toBeEmpty();
+  await expectAccessible(page);
 });

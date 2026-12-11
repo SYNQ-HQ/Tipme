@@ -23,7 +23,10 @@ const push = async (page: Page, href: string) => {
 /** The way it was left: the old page is still in the document, hidden. */
 const expectKeptHidden = async (page: Page, label: string) =>
   expect(
-    page.locator('body > main[style*="display: none"]'),
+    // Most pages are a <main>; Home is a .lp wrapper that holds its own nav, <main> and footer.
+    page.locator(
+      'body > main[style*="display: none"], body > .lp[style*="display: none"]',
+    ),
     `${label}: Next keeps the page left behind, hidden`,
   ).not.toHaveCount(0);
 
@@ -62,6 +65,39 @@ async function expectSiteHeader(page: Page, label: string) {
       'rgb(243, 242, 238)',
     );
   });
+}
+
+/** Home: its own nav and footer, the shared header out of sight, the landing's root state set. */
+async function expectLanding(page: Page, label: string) {
+  await page.locator('.lp:not([style])').waitFor();
+  await expect(
+    page.getByRole('navigation', { name: 'Main', exact: true }),
+    label,
+  ).toBeVisible();
+  await expect(page.locator('.site-header'), label).toBeHidden();
+  await expect(page.locator('.site-footer'), label).toBeHidden();
+  await expect(page.locator('html'), label).toHaveClass(/\btm-landing\b/);
+}
+
+/** Everything the landing puts on <html> is gone once another page is on screen. */
+async function expectLandingRootCleared(page: Page, label: string) {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const root = document.documentElement;
+          return {
+            attrs: ['data-theme', 'data-scene', 'data-period', 'data-special']
+              .filter((a) => root.hasAttribute(a))
+              .join(),
+            classes: ['lite', 'js', 'tm-landing']
+              .filter((c) => root.classList.contains(c))
+              .join(),
+          };
+        }),
+      label,
+    )
+    .toEqual({ attrs: '', classes: '' });
 }
 
 /** A styled page with a photo cover: the logo alone, over the cover, white on its scrim. */
@@ -110,7 +146,7 @@ test.describe('on the full stack', () => {
       .click();
     await page.waitForURL((url) => url.pathname === '/');
     await expectKeptHidden(page, '/@ada → /');
-    await expectSiteHeader(page, '/@ada → /');
+    await expectLanding(page, '/@ada → /');
 
     await page.goto('/@ada');
     await page.getByRole('main').waitFor();
@@ -137,7 +173,7 @@ test.describe('on the full stack', () => {
       .click();
     await page.waitForURL((url) => url.pathname === '/');
     await expectKeptHidden(page, 'lab → /');
-    await expectSiteHeader(page, 'lab → /');
+    await expectLanding(page, 'lab → /');
 
     await page.goto(lab);
     await expectOverCover(page, 'the lab');
@@ -153,21 +189,32 @@ test.describe('on the full stack', () => {
     await expectStandardTipHeader(page, 'lab → /@ada');
   });
 
+  test('from Home to /pro: the shared header returns and the landing leaves nothing on <html>', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expectLanding(page, '/');
+    await push(page, '/pro');
+    await expectKeptHidden(page, '/ → /pro');
+    await expectSiteHeader(page, '/ → /pro');
+    await expectLandingRootCleared(page, '/ → /pro');
+    // And back: the landing sets its state again.
+    await push(page, '/');
+    await expectLanding(page, '/ → /pro → /');
+  });
+
   test('from Home to the standard tip page and to a styled page', async ({
     page,
   }) => {
     await page.goto('/');
-    await expectSiteHeader(page, '/');
-    await page
-      .locator('.site-footer')
-      .getByRole('link', { name: 'Try the demo' })
-      .click();
-    await page.waitForURL((url) => url.pathname === '/@ada');
+    await expectLanding(page, '/');
+    await push(page, '/@ada');
     await expectKeptHidden(page, '/ → /@ada');
     await expectStandardTipHeader(page, '/ → /@ada');
+    await expectLandingRootCleared(page, '/ → /@ada');
 
     await page.goto('/');
-    await expectSiteHeader(page, '/');
+    await expectLanding(page, '/');
     await page.evaluate(() =>
       (
         window as unknown as { next: { router: { push(h: string): void } } }
@@ -175,6 +222,7 @@ test.describe('on the full stack', () => {
     );
     await page.waitForURL(/\/dev\/studio-lab/);
     await expectOverCover(page, '/ → the lab');
+    await expectLandingRootCleared(page, '/ → the lab');
   });
 });
 
@@ -201,7 +249,7 @@ test.describe('on a published styled page', () => {
       .click();
     await page.waitForURL((url) => url.pathname === '/');
     await expectKeptHidden(page, '/@stylestage → /');
-    await expectSiteHeader(page, '/@stylestage → /');
+    await expectLanding(page, '/@stylestage → /');
 
     // Stage to Clear on a gradient: Clear starts on its own bg, so the header is solid there.
     await page.goto(`${stack.origin}/@stylestage`);
@@ -248,7 +296,9 @@ test.describe('with reduced motion', () => {
               new MutationObserver((records, observer) => {
                 const arrived = records.some((r) =>
                   [...r.addedNodes].some(
-                    (n) => n instanceof HTMLElement && n.tagName === 'MAIN',
+                    (n) =>
+                      n instanceof HTMLElement &&
+                      (n.tagName === 'MAIN' || n.classList.contains('lp')),
                   ),
                 );
                 if (!arrived) return;
@@ -295,7 +345,7 @@ test.describe('with reduced motion', () => {
     );
 
     await page.goto('/');
-    await page.locator('main.home-page:not([style])').waitFor();
+    await page.locator('.lp:not([style])').waitFor();
     const ada = await onArrival('/@ada');
     expect(ada.moving, '/ → /@ada: no transition runs in the header').toEqual(
       [],
@@ -312,8 +362,7 @@ test.describe('with reduced motion', () => {
     expect(home.moving, 'lab → /: no transition runs in the header').toEqual(
       [],
     );
-    await look(() =>
-      expect(home.background, 'lab → /: solid').toBe('rgb(243, 242, 238)'),
-    );
+    // Home has its own nav; the shared header is out of sight.
+    await expectLanding(page, 'lab → /');
   });
 });

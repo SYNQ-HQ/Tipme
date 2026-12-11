@@ -185,7 +185,7 @@ test('the first-day checklist and the activity list use plain words', () => {
 test('the descriptions say what TipMe does', () => {
   assert.equal(
     HOME_DESCRIPTION,
-    'Get tipped with a link or QR code. TipMe lets people and teams receive tips from the people who appreciate them.',
+    'Get tipped with a link or QR code. People tip you in naira, dollars, euros or pounds, from their phone, with no app and no account.',
   );
   assert.equal(
     SITE_DESCRIPTION,

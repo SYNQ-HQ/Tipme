@@ -383,6 +383,6 @@ test('hold-to-tip cancels an in-progress hold when the currency changes', () => 
   const hold = read('../src/components/landing/hold-to-tip.tsx');
   assert.match(
     hold,
-    /useEffect\(\(\) => \{[^]*?holding = false[^]*?cancelAnimationFrame[^]*?\}, \[cur\]\)/,
+    /useEffect\(\(\) => \{(?:(?!useEffect)[^])*?holding = false(?:(?!useEffect)[^])*?cancelAnimationFrame(?:(?!useEffect)[^])*?\}, \[cur\]\)/,
   );
 });

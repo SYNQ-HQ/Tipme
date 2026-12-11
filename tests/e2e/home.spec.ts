@@ -1,354 +1,101 @@
-import { expect, test } from '@playwright/test';
-import { expectAccessible, identity, look, signInWithEmail } from './helpers';
-import { API_ORIGIN, WEB_ORIGIN } from './stack';
+import { expect, test, type Page } from '@playwright/test';
+import { expectAccessible, identity, signInWithEmail } from './helpers';
 
-// Home, rebuilt to the HomepageV2 board (docs/design/redesign/boards/HomepageV2.dc.html, 9 Dec 2026).
+// The home page is the approved landing prototype (apps/web/src/components/landing, spec in
+// .claude/skills/tipme-landing). It has its own nav and footer; every other page keeps the shared
+// header and footer. The release flag for business sign-up is not assumed: a Business button goes
+// to /sign-up?for=business when it is on and to /for-businesses when it is off.
 
-test('the hero is the headline, the currencies, the claim field and a free start', async ({
+const BUSINESS_ROUTE = /^\/(sign-up\?for=business|for-businesses)$/;
+
+const claim = (page: Page) => page.locator('form#claim');
+const handle = (page: Page) => claim(page).locator('#handle');
+
+test('the hero is the headline, the claim form and a free start', async ({
   page,
 }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'Let people celebrate you for the things you do.',
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(claim(page)).toHaveAttribute('action', '/sign-up');
+  await expect(claim(page).getByRole('button')).toHaveText('Claim it');
+  await expect(page.locator('#claimHint')).toContainText(/^Free to start\./);
+});
+
+test('the home page has its own nav and footer, and the shared ones stay out of sight', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('.site-header')).toBeHidden();
+  await expect(page.locator('.site-footer')).toBeHidden();
+  const nav = page.getByRole('navigation', { name: 'Main', exact: true });
+  await expect(nav).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+    'href',
+    '/sign-in',
   );
-  await expect(
-    page.getByText(/global payments \(USD, EUR, GBP, NGN, Stablecoins\)/),
-  ).toBeVisible();
-  await expect(page.locator('.home-mode')).toContainText(/^Free to start\./);
+  for (const [name, href] of [
+    ['How it works', '#how'],
+    ['Pricing', '#pricing'],
+    ['FAQ', '#faq'],
+    ['Business', '#business'],
+  ] as const)
+    await expect(nav.getByRole('link', { name })).toHaveAttribute('href', href);
+  const footer = page.getByRole('navigation', { name: 'Footer' });
+  for (const [name, href] of [
+    ['Our promise', '/#our-promise'],
+    ['Careers', '/careers'],
+    ['Privacy', '/legal/privacy'],
+    ['Terms', '/legal/terms'],
+  ] as const)
+    await expect(footer.getByRole('link', { name })).toHaveAttribute(
+      'href',
+      href,
+    );
+  // The shared skip link still has a target.
+  await expect(page.locator('main#main')).toHaveCount(1);
 });
 
-test('the header and footer keep the original logo, and the page ships no drawn copy of it', async ({
-  page,
-}) => {
-  await page.goto('/');
-  for (const place of ['.site-header', '.site-footer']) {
-    const mark = page.locator(`${place} .wordmark`).first();
-    await expect(mark).toBeVisible();
-    // The owner's two PNG masks (public/brand), exactly as the rest of the site draws it.
-    const masks = await mark.evaluate((node) => {
-      const read = (pseudo: string) =>
-        getComputedStyle(node, pseudo).maskImage || '';
-      return read('::before') + read('::after');
-    });
-    expect(masks).toContain('tipme-wordmark-ink.png');
-    expect(masks).toContain('tipme-wordmark-accent.png');
-  }
-  // The design export's traced SVG logo is a stand-in and must not be in the page.
-  await expect(page.locator('main svg[aria-label="TipMe"]')).toHaveCount(0);
-  await expect(
-    page.locator('main [role="img"][aria-label="TipMe"]'),
-  ).toHaveCount(0);
-});
-
-test('the steps are tabs: arrows, Home and End choose, and only the chosen tab is a tab stop', async ({
-  page,
-}) => {
-  await page.goto('/');
-  const list = page.getByRole('tablist', { name: 'Choose your side' });
-  const tipped = list.getByRole('tab', { name: 'If you get tipped' });
-  const tipping = list.getByRole('tab', { name: 'If you’re tipping' });
-  await expect(tipped).toHaveAttribute('aria-selected', 'true');
-  await expect(tipped).toHaveAttribute('tabindex', '0');
-  await expect(tipping).toHaveAttribute('tabindex', '-1');
-  const steps = page.locator('main');
-  for (const step of ['Make it yours', 'Share it anywhere', 'Get your tips'])
-    await expect(steps.getByRole('heading', { name: step })).toBeVisible();
-  await expect(steps.getByText('Scan or tap')).toBeHidden();
-
-  await tipping.click();
-  await expect(tipping).toHaveAttribute('aria-selected', 'true');
-  for (const step of ['Scan or tap', 'Pick an amount', 'Get a thank-you'])
-    await expect(steps.getByRole('heading', { name: step })).toBeVisible();
-  await expect(steps.getByText('Make it yours')).toBeHidden();
-  await expect(
-    page.getByRole('heading', { name: 'Tip in three steps.' }),
-  ).toBeVisible();
-  // The panel is labelled by its tab.
-  await expect(
-    page.getByRole('tabpanel', { name: 'If you’re tipping' }),
-  ).toBeVisible();
-
-  await tipping.focus();
-  await page.keyboard.press('ArrowLeft');
-  await expect(tipped).toHaveAttribute('aria-selected', 'true');
-  await expect(tipped).toBeFocused();
-  await page.keyboard.press('End');
-  await expect(tipping).toBeFocused();
-  await page.keyboard.press('Home');
-  await expect(tipped).toBeFocused();
-  await expect(
-    page.getByRole('heading', { name: 'Tipped in three steps.' }),
-  ).toBeVisible();
-});
-
-test('home states the fee and the minimum plainly, and its buttons go to real routes', async ({
+test('pricing: Free, Pro and Business with the Was and Now prices and real routes', async ({
   page,
 }) => {
   await page.goto('/');
   const pricing = page.locator('#pricing');
-  await expect(
-    pricing.getByRole('heading', { name: 'Honest, simple fees.' }),
-  ).toBeVisible();
-  await expect(pricing.locator('.home-plan').first()).toContainText('5%');
-  await expect(pricing.locator('.home-plan--pro')).toContainText('3%');
-  await expect(pricing.getByText('The smallest tip is ₦2,000.')).toBeVisible();
-  // Not the old ₦1,000 minimum; Zainab's ₦1,000,000 example is another amount.
-  expect(await page.content()).not.toMatch(/₦1,000(?![,\d])/);
-  // No Pro price: the design shows none, and none has been decided.
-  await expect(pricing).not.toContainText(/per month|\/month|monthly price/i);
+  await expect(pricing.locator('.plan')).toHaveCount(3);
+  await expect(pricing.locator('.plan').first()).toContainText('5%');
+  const pro = pricing.locator('.plan.pro');
+  await expect(pro).toContainText('3%');
+  await expect(pro.locator('del')).toHaveText('Was ₦5,000');
+  await expect(pro.locator('ins')).toHaveText('Now ₦3,000');
+  const business = pricing.locator('.plan.bz');
+  await expect(business.locator('del')).toHaveText('Was ₦10,000');
+  await expect(business.locator('ins')).toHaveText('Now ₦5,000');
+  await expect(pricing.getByText('₦2,000').first()).toBeVisible();
   await expect(
     pricing.getByRole('link', { name: 'Start free' }),
   ).toHaveAttribute('href', '/sign-up');
-  await expect(pricing.getByRole('link', { name: 'Go Pro' })).toHaveAttribute(
-    'href',
-    '/pro',
-  );
-});
-
-test('the hero tip demo is a picture: Zainab’s amounts, a pretend Tip, no request, then it settles', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/');
-  const zainab = page.getByRole('group', { name: /Zainab’s example tip page/ });
-  await expect(zainab.locator('.home-amount')).toHaveText([
-    '₦100k',
-    '₦500k',
-    '₦1M',
-  ]);
-  await expect(zainab.locator('.home-amount[aria-pressed="true"]')).toHaveText(
-    '₦500k',
-  );
-  const tip = zainab.getByRole('button', { name: /^Tip/ });
-  await expect(tip).toHaveText(/Tip\s*₦500,000/);
-  await zainab.getByRole('button', { name: '₦1M' }).click();
-  await expect(zainab.getByRole('button', { name: '₦1M' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await expect(tip).toHaveText(/Tip\s*₦1,000,000/);
-  const requests: string[] = [];
-  page.on('request', (request) => {
-    // Home's own view beacon is page chrome too; WebKit can send it late (dev, b7bd8714).
-    if (request.postData()?.includes('"name":"landing_viewed"')) return;
-    requests.push(request.url());
-  });
-  await tip.click();
-  await expect(tip).toHaveText(/Tip sent/);
-  // Page chrome (link prefetches, the vitals beacon) may talk; nothing about a tip does.
-  expect(
-    requests.filter(
-      (url) => url.startsWith(API_ORIGIN) && !url.endsWith('/v1/vitals'),
-    ),
-  ).toEqual([]);
-  expect(page.url()).toBe(`${WEB_ORIGIN}/`);
-  await expect(tip).toHaveText(/Tip\s*₦1,000,000/, { timeout: 5000 });
-});
-
-test('the hero cards: three pages and a QR, only Zainab’s read out, no panel and nothing to drag', async ({
-  page,
-}) => {
-  await page.goto('/');
-  for (const card of ['ada', 'zainab', 'tobi', 'qr'])
-    await expect(page.locator(`.home-slot--${card}`)).toBeVisible();
-  // Ada and Tobi are drawings: hidden from assistive technology, with nothing to press.
-  for (const card of ['ada', 'tobi']) {
-    await expect(page.locator(`.home-slot--${card}`)).toHaveAttribute(
-      'aria-hidden',
-      'true',
-    );
-    await expect(
-      page.locator(`.home-slot--${card}`).locator('button, a, [tabindex]'),
-    ).toHaveCount(0);
-  }
   await expect(
-    page.getByRole('img', { name: 'Example TipMe QR code' }),
-  ).toBeVisible();
-  await expect(page.locator('.home-panel, .home-drag')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Reset' })).toHaveCount(0);
-  await expect(page.locator('.home-cta__heart')).toHaveAttribute(
-    'aria-hidden',
-    'true',
-  );
-});
-
-test(
-  'on a phone the cards are scaled to fit and Zainab’s buttons keep 44px @mobile',
-  { tag: '@mobile' },
-  async ({ page }) => {
-    for (const width of [390, 360]) {
-      await page.setViewportSize({ width, height: 800 });
-      await page.goto('/');
-      const stage = page.locator('.home-stage');
-      await expect(stage).toBeVisible();
-      const box = (await stage.boundingBox())!;
-      expect(box.width, `${width}px`).toBeLessThanOrEqual(width);
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
-      ).toBe(true);
-      // Scaled down: the whole drawing fits the column.
-      await expect
-        .poll(() =>
-          stage.evaluate((n) =>
-            Number(getComputedStyle(n).getPropertyValue('--home-s')),
-          ),
-        )
-        .toBeLessThan(1);
-      for (const button of [
-        page.locator('button.home-amount').first(),
-        page.locator('.home-tip'),
-        page.getByRole('tab').first(),
-      ])
-        expect(
-          (await button.boundingBox())!.height,
-          `${width}px`,
-        ).toBeGreaterThanOrEqual(43.5);
-    }
-  },
-);
-
-test('the built-for rows: each role once for a screen reader, tags that pause on hover, rows that run opposite ways', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto('/');
-  const lists = page.locator('.home-set');
-  // Two rows, the first copy read out and the other three hidden, each.
-  await expect(lists.locator(':scope[aria-hidden="true"]')).toHaveCount(6);
+    pricing.getByRole('link', { name: /^Go Pro for/ }),
+  ).toHaveAttribute('href', '/pro');
   await expect(
-    page
-      .getByRole('list', { name: 'Who TipMe is built for, first row' })
-      .getByRole('listitem'),
-  ).toHaveCount(8);
-  for (const role of ['Streamers', 'DJs', 'Bartenders', 'Makeup artists'])
-    await expect(
-      page
-        .getByRole('listitem')
-        .filter({ hasText: new RegExp(`^${role}$`) })
-        .first(),
-    ).toBeAttached();
-  const marq = page.locator('.home-marq');
-  const state = (n: number) =>
-    marq.nth(n).evaluate((node) => {
-      const style = getComputedStyle(node);
-      return [
-        style.animationName,
-        style.animationDirection,
-        style.animationPlayState,
-      ].join(' ');
-    });
-  expect(await state(0)).toBe('home-marq normal running');
-  expect(await state(1)).toBe('home-marq reverse running');
-  // The tags never stand still, so locator.hover() (which waits for a stable element) can't reach
-  // one. The rows come into view with the mouse elsewhere (off screen they pause on their own), and
-  // the mouse goes to where a tag is now, as a person's would.
-  await page.mouse.move(1, 1);
-  await page.locator('.home-rows').scrollIntoViewIfNeeded();
-  await expect.poll(() => state(0)).toBe('home-marq normal running');
-  const tag = await page
-    .locator('.home-row')
-    .first()
-    .evaluate((row) => {
-      const width = document.documentElement.clientWidth;
-      for (const chip of row.querySelectorAll('.home-chip')) {
-        const box = chip.getBoundingClientRect();
-        const x = box.left + box.width / 2;
-        if (x > 150 && x < width - 150)
-          return { x, y: box.top + box.height / 2 };
-      }
-      return null;
-    });
-  expect(tag, 'a tag well inside the screen').not.toBeNull();
-  await page.mouse.move(tag!.x, tag!.y);
-  await expect.poll(() => state(0)).toContain('paused');
-  expect(await state(1)).toContain('paused');
-  // Really still: the tag under the mouse is where it was a moment later.
-  const left = () =>
-    page
-      .locator('.home-row')
-      .first()
-      .evaluate(
-        (row) => row.querySelector('.home-marq')!.getBoundingClientRect().left,
-      );
-  const before = await left();
-  await page.waitForTimeout(500);
-  expect(await left()).toBe(before);
-  // And the mouse leaving lets them run again.
-  await page.mouse.move(1, 1);
-  await expect.poll(() => state(0)).toBe('home-marq normal running');
-  expect(await state(1)).toBe('home-marq reverse running');
+    business.getByRole('link', { name: 'Start with your business' }),
+  ).toHaveAttribute('href', BUSINESS_ROUTE);
 });
 
-test('with reduced motion nothing on home runs, and the roles are laid out to read', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+test('the page states the withdrawal time plainly', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('.home-chip').first()).toBeVisible();
-  const running = await page.evaluate(
-    () =>
-      document
-        .getAnimations()
-        .filter(
-          (a) =>
-            a.playState === 'running' &&
-            (a.effect as KeyframeEffect | null)?.target?.closest('.home-page'),
-        ).length,
+  await expect(page.locator('.lp')).toContainText(
+    'Withdrawals usually within about 30 minutes',
   );
-  expect(running).toBe(0);
-});
-
-test('with motion allowed the entrances, the cards’ bounce and the rows run', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto('/');
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        [
-          ...new Set(
-            document
-              .getAnimations()
-              .filter((a) =>
-                (a.effect as KeyframeEffect | null)?.target?.closest(
-                  '.home-page',
-                ),
-              )
-              .map((a) => (a as CSSAnimation).animationName),
-          ),
-        ].sort(),
-      ),
-    )
-    .toEqual(expect.arrayContaining(['home-hop', 'home-marq', 'v2-up']));
-});
-
-test('the page has no accessibility violations, at desktop and on a phone', async ({
-  page,
-}) => {
-  await page.goto('/');
-  await expectAccessible(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
-  await expectAccessible(page);
 });
 
 test('the handle typed on Home is waiting, lowercased, at the handle step of sign-up', async ({
   page,
 }, testInfo) => {
   const who = identity(testInfo);
-  // Capitals typed on Home: sign-up lowercases them, as the handle rule requires.
-  const typed = who.handle.toUpperCase();
+  // Capitals typed on Home: the form lowercases them, as the handle rule requires.
   await page.goto('/');
-  const form = page.getByRole('form', { name: 'Claim your link' });
-  await form.getByLabel('Your username').fill(typed);
-  // The claim form's button reads "Claim username" (owner, 18 Nov 2026); the nav keeps "Get tipped".
-  await form.getByRole('button', { name: 'Claim username' }).click();
+  await handle(page).fill(who.handle.toUpperCase());
+  await claim(page).getByRole('button', { name: 'Claim it' }).click();
   await expect(page).toHaveURL(/\/sign-up\?handle=/);
   // Through the email and the code (the handle must survive both) to the handle step.
   await signInWithEmail(page, who.email, page.url());
@@ -369,13 +116,86 @@ test('a handle in the sign-up link that breaks the handle rule prefills nothing'
   await expect(page.getByLabel('Username')).toHaveValue('');
 });
 
-test('the claim field says capitals become lowercase', async ({ page }) => {
+test('the FAQ opens from the keyboard', async ({ page }) => {
   await page.goto('/');
-  const field = page.getByLabel('Your username');
-  await expect(field).toHaveAttribute('title', /lowercase/);
-  await look(async () =>
-    expect(
-      await field.evaluate((input) => getComputedStyle(input).textTransform),
-    ).toBe('lowercase'),
-  );
+  const second = page.locator('#faq details').nth(1);
+  await expect(second).not.toHaveAttribute('open', '');
+  await second.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(second).toHaveAttribute('open', '');
 });
+
+test('with reduced motion everything is visible and nothing loops', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  // Reveal elements show at once, without scrolling to them.
+  const hidden = await page.evaluate(
+    () =>
+      [...document.querySelectorAll('.lp .rv, .lp .rl, .lp .rr, .lp .rs')]
+        .filter((n) => Number(getComputedStyle(n).opacity) < 1)
+        .map((n) => n.className).length,
+  );
+  expect(hidden).toBe(0);
+  const looping = await page.evaluate(
+    () =>
+      document
+        .getAnimations()
+        .filter(
+          (a) =>
+            a.playState === 'running' &&
+            a.effect?.getComputedTiming().iterations === Infinity &&
+            (a.effect as KeyframeEffect | null)?.target?.closest('.lp'),
+        ).length,
+  );
+  expect(looping).toBe(0);
+});
+
+test('lite mode (?lite=1) loads no three.js and keeps the poster', async ({
+  page,
+}) => {
+  const scripts: Promise<string>[] = [];
+  page.on('response', (response) => {
+    if (response.request().resourceType() === 'script')
+      scripts.push(response.text().catch(() => ''));
+  });
+  await page.goto('/?lite=1');
+  await page.waitForLoadState('load');
+  // Past the idle moment the 3D scene would otherwise start in.
+  await page.waitForTimeout(3000);
+  await expect(page.locator('html')).toHaveClass(/\blite\b/);
+  await expect(page.locator('#poster')).toBeVisible();
+  await expect(page.locator('#poster')).not.toHaveClass(/\bgone\b/);
+  await expect(page.locator('.lp canvas')).toHaveCount(0);
+  const bodies = await Promise.all(scripts);
+  expect(bodies.some((text) => text.includes('WebGLRenderer'))).toBe(false);
+});
+
+test('the page has no accessibility violations, at desktop and on a phone', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expectAccessible(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expectAccessible(page);
+});
+
+test(
+  'on a phone there is no sideways scroll',
+  { tag: '@mobile' },
+  async ({ page }) => {
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/');
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        `${width}px`,
+      ).toBe(true);
+    }
+  },
+);
