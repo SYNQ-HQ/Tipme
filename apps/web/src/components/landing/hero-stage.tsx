@@ -1,0 +1,124 @@
+'use client';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+import type { TmContext } from '@/lib/landing/context';
+import { useTmContext } from '@/lib/landing/use-tm-context';
+
+// [left %, top %, size px, delay s]: the reference's festive sparkle positions.
+const SPARKS: [number, number, number, number][] = [
+  [8, 12, 16, 0],
+  [86, 8, 12, 1.1],
+  [18, 70, 10, 2],
+  [92, 62, 18, 0.6],
+  [50, 4, 12, 1.7],
+  [70, 86, 14, 2.4],
+  [4, 44, 12, 1.3],
+];
+
+const QUERY = '(prefers-reduced-motion: reduce)';
+const readCalm = () => window.matchMedia(QUERY).matches;
+const subscribeCalm = (cb: () => void) => {
+  const mq = window.matchMedia(QUERY);
+  mq.addEventListener('change', cb);
+  return () => mq.removeEventListener('change', cb);
+};
+
+/**
+ * The 3D hero's canvas and hint, rendered inside the stage over the poster. Nothing loads during
+ * render: after the page's `load` and an idle moment the scene module is fetched with import()
+ * (so three.js is never in the first bundle) and mounted; never in lite mode (then the hint says
+ * so and the poster stays). The poster fades when the first frame is drawn. Festive sparkles
+ * are drawn after mount only on the festive dates and never with reduced motion.
+ */
+export function HeroStage() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const hintRef = useRef<HTMLDivElement>(null);
+  const ctx = useTmContext();
+  const calm = useSyncExternalStore(subscribeCalm, readCalm, () => true);
+
+  useEffect(() => {
+    const hint = hintRef.current;
+    const stage = canvasRef.current?.parentElement;
+    if (!hint || !stage) return;
+    if (window.tmLite) {
+      hint.textContent = 'Lite view, to save your data and battery.';
+      return;
+    }
+    let off = false;
+    let stop: (() => void) | undefined;
+    let idle: number | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const start = async () => {
+      if (off) return;
+      const c: TmContext = window.tmContext ?? {
+        period: 'afternoon',
+        local: 'NGN',
+        sym: '₦',
+        special: null,
+      };
+      const { mountHero } = await import('./hero-scene');
+      if (off) return;
+      stop = mountHero(stage, {
+        ctx: c,
+        reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        theme: () =>
+          document.documentElement.dataset.theme === 'light' ? 'light' : 'dark',
+        hint,
+        onFirstFrame: () =>
+          document.getElementById('poster')?.classList.add('gone'),
+      });
+    };
+    const whenIdle = () => {
+      if ('requestIdleCallback' in window)
+        idle = window.requestIdleCallback(() => void start(), {
+          timeout: 1200,
+        });
+      else timer = setTimeout(() => void start(), 300);
+    };
+    if (document.readyState === 'complete') whenIdle();
+    else window.addEventListener('load', whenIdle, { once: true });
+    return () => {
+      off = true;
+      window.removeEventListener('load', whenIdle);
+      if (idle !== undefined) window.cancelIdleCallback(idle);
+      if (timer !== undefined) clearTimeout(timer);
+      stop?.();
+    };
+  }, []);
+
+  return (
+    <>
+      <canvas
+        ref={canvasRef}
+        id="scene"
+        aria-label="Floating 3D objects: a heart, currency coins, a padlock, a QR block and a service bell. Drag to turn them; click the big coin to change currency."
+      />
+      {ctx?.special === 'festive' && !calm
+        ? SPARKS.map(([l, t, s, d]) => (
+            <div
+              key={`${l}-${t}`}
+              className="spark"
+              aria-hidden="true"
+              style={
+                {
+                  left: `${l}%`,
+                  top: `${t}%`,
+                  '--s': `${s}px`,
+                  '--dl': `${d}s`,
+                } as React.CSSProperties
+              }
+            >
+              <svg viewBox="0 0 24 24" width="100%" height="100%">
+                <path
+                  fill="currentColor"
+                  d="M12 0l2.6 9.4L24 12l-9.4 2.6L12 24l-2.6-9.4L0 12l9.4-2.6z"
+                />
+              </svg>
+            </div>
+          ))
+        : null}
+      <div className="hint" id="stageHint" ref={hintRef}>
+        Drag to turn. Tap the coin or the heart.
+      </div>
+    </>
+  );
+}

@@ -6,6 +6,7 @@ import { ClaimForm } from './claim-form';
 import { Faq } from './faq';
 import { Footer } from './footer';
 import { Hero } from './hero';
+import { HeroStage } from './hero-stage';
 import { HowItWorks } from './how-it-works';
 import { LandingDriver } from './landing-driver';
 import { LiveTips } from './live-tips';
@@ -35,7 +36,11 @@ export function LandingPage() {
         <LandingDriver />
         <Nav />
         <main id="main" tabIndex={-1}>
-          <Hero claimSlot={<ClaimForm />} noteSlot={<RecipientNote />} />
+          <Hero
+            claimSlot={<ClaimForm />}
+            noteSlot={<RecipientNote />}
+            stageSlot={<HeroStage />}
+          />
           <NoteTicker />
           <Statement />
           <HowItWorks />

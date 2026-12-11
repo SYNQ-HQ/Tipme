@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { LIGHT, lightFor } from '../src/lib/landing/hero-light.ts';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const read = (p) => readFileSync(join(root, p), 'utf8');
+function walk(dir, out = []) {
+  for (const n of readdirSync(join(root, dir))) {
+    const p = `${dir}/${n}`;
+    if (statSync(join(root, p)).isDirectory()) walk(p, out);
+    else if (/\.(ts|tsx|css|mjs)$/.test(n)) out.push(p);
+  }
+  return out;
+}
+const SRC = walk('src');
+
+test('LIGHT is the DESIGN section 5 table', () => {
+  const pick = (p) => ({
+    key: LIGHT[p].key,
+    amb: LIGHT[p].amb,
+    rim: LIGHT[p].rim,
+    exp: LIGHT[p].exp,
+  });
+  assert.deepEqual(pick('morning'), {
+    key: '#ffffff',
+    amb: 0.42,
+    rim: '#bfe6ff',
+    exp: 1.05,
+  });
+  assert.deepEqual(pick('afternoon'), {
+    key: '#ffd7a1',
+    amb: 0.36,
+    rim: '#ffb36b',
+    exp: 1.08,
+  });
+  assert.deepEqual(pick('evening'), {
+    key: '#ffd0ee',
+    amb: 0.3,
+    rim: '#ff5fd2',
+    exp: 1.0,
+  });
+  assert.deepEqual(pick('night'), {
+    key: '#c9b8ff',
+    amb: 0.22,
+    rim: '#7a32f9',
+    exp: 0.95,
+  });
+});
+
+test('special dates override the rim light, other days do not', () => {
+  assert.deepEqual(
+    [lightFor('night', 'festive').rim, lightFor('night', 'festive').ri],
+    ['#ffc46b', 2.6],
+  );
+  assert.deepEqual(
+    [lightFor('night', 'valentine').rim, lightFor('night', 'valentine').ri],
+    ['#ff5fd2', 2.8],
+  );
+  assert.deepEqual(lightFor('evening', null), LIGHT.evening);
+  assert.deepEqual(lightFor('evening', 'independence'), LIGHT.evening);
+});
+
+test('three is imported only by hero-scene.ts', () => {
+  const importers = SRC.filter((f) =>
+    /(from\s+|import\s*\(\s*)['"]three(\/|['"])/.test(read(f)),
+  );
+  assert.deepEqual(importers, ['src/components/landing/hero-scene.ts']);
+});
+
+test('hero-scene is reached only through import() in hero-stage.tsx', () => {
+  const refs = SRC.filter(
+    (f) =>
+      f !== 'src/components/landing/hero-scene.ts' &&
+      /hero-scene/.test(read(f)),
+  );
+  assert.deepEqual(refs, ['src/components/landing/hero-stage.tsx']);
+  const stage = read('src/components/landing/hero-stage.tsx');
+  assert.match(stage, /import\(\s*['"]\.\/hero-scene['"]\s*\)/);
+  assert.doesNotMatch(stage, /^\s*import[^(\n]*hero-scene/m);
+});
+
+test('no CDN script and no importmap in src', () => {
+  for (const f of SRC) {
+    const s = read(f);
+    assert.doesNotMatch(s, /cdn\.jsdelivr/, f);
+    assert.doesNotMatch(s, /importmap/i, f);
+  }
+});
+
+test('three is pinned exactly in package.json', () => {
+  const pkg = JSON.parse(read('package.json'));
+  assert.equal(pkg.dependencies.three, '0.160.0');
+  assert.equal(pkg.devDependencies['@types/three'], '0.160.0');
+});
+
+test('the stage is lite-aware, idle-loaded, and sparkles are festive only', () => {
+  const s = read('src/components/landing/hero-stage.tsx');
+  assert.match(s, /tmLite/);
+  assert.match(s, /Lite view, to save your data and battery\./);
+  assert.match(s, /requestIdleCallback/);
+  assert.match(s, /'load'/);
+  assert.match(s, /special === 'festive'/);
+  assert.match(s, /prefers-reduced-motion/);
+  const sc = read('src/components/landing/hero-scene.ts');
+  assert.match(sc, /dispose\(\)/);
+  assert.match(sc, /cancelAnimationFrame/);
+  assert.doesNotMatch(sc, /tmBurst/);
+});
