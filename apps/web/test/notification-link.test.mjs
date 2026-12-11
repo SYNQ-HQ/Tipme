@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   COLLECT_BANK_NAME_NOTICES,
   GIVING_COPY,
+  PAYOUT_BANK_REJECTED_NOTICE,
   REFERRAL_NOTICE_COPY,
   REFERRAL_NOTIFICATION_KINDS,
   WITHDRAW_SPLIT_COPY,
@@ -21,6 +22,23 @@ test('a refused bank leads to Get paid, in the words Withdraw already uses', () 
   });
   // The notice itself asks for that step.
   assert.match(COLLECT_BANK_NAME_NOTICES.refused.body, /Add an account/);
+});
+
+// Partner event gaps (spec 2026-12-11): the partner refused the person's payout bank, so they add another.
+test('a bank the partner rejected leads to Get paid, in the words Withdraw already uses', () => {
+  assert.deepEqual(notificationLink('payout_bank_rejected'), {
+    href: '/dashboard/settings#get-paid',
+    label: 'Go to Get paid',
+  });
+  assert.equal(WITHDRAW_SPLIT_COPY.bankLink, 'Go to Get paid');
+  assert.deepEqual(PAYOUT_BANK_REJECTED_NOTICE, {
+    title: 'Your bank account wasn’t accepted',
+    body: 'Our payment partner can’t pay to this account. Please add another.',
+  });
+  assert.doesNotMatch(
+    `${PAYOUT_BANK_REJECTED_NOTICE.title} ${PAYOUT_BANK_REJECTED_NOTICE.body}`,
+    /bachs/i,
+  );
 });
 
 test('a review or an approval asks nothing of the person, so it has no link', () => {

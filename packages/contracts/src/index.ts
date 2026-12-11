@@ -53,9 +53,10 @@ export * from './template-copy.js';
 export * from './tip-pill.js';
 export * from './studio-templates.js';
 export * from './referrals.js';
-// The referral notices' words live in copy.ts (no zod), so a client page can import them on their
+// The referral notices' (and the rejected-bank notice's) words live in copy.ts (no zod), so a client page can import them on their
 // own. They are re-exported here rather than from referrals.ts, which source-importing tests load.
 export {
+  PAYOUT_BANK_REJECTED_NOTICE,
   REFERRAL_NOTICE_COPY,
   REFERRAL_NOTIFICATION_KINDS,
   referralWho,

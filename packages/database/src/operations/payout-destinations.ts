@@ -1,10 +1,15 @@
-import { recordedProviderName } from '@tipme/contracts';
+import {
+  PAYOUT_BANK_REJECTED_NOTICE,
+  PAYOUT_DESTINATION_REJECTED_EVENT,
+  recordedProviderName,
+} from '@tipme/contracts';
 import { and, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
-import type { Database } from '../client.js';
+import type { Database, Tx } from '../client.js';
 import {
   businesses,
   businessManagers,
   issues,
+  notifications,
   paymentAccounts,
   payoutDestinations,
   profiles,
@@ -18,6 +23,7 @@ import {
   sealBankName,
   supersedeBankNameReviewIn,
 } from './bank-name-reviews.js';
+import { idFromKey } from './collect-guards.js';
 import { flagSharedBankIn } from './collect-verification.js';
 import {
   checkEmailCode,
@@ -27,6 +33,7 @@ import {
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { markResolved, openIssue } from './issues.js';
+import { enqueueOutbox } from './outbox.js';
 import { managerOf } from './business-access.js';
 import { holdsOf, withdrawalsFrozen } from './payouts.js';
 import type { MoneyOwner } from './owner.js';
@@ -551,6 +558,10 @@ export function getPayoutDestination(
 /**
  * Records the end of a review. Only a pending, current row moves: a read revives nothing. A row
  * under TipMe's own name review stays put: the partner's read says nothing about the name.
+ *
+ * A person's bank that moves to rejected is told to them here (spec 2026-12-11), in the same
+ * transaction: every path that settles a bank (the sweep, a Settings read, an event) comes through
+ * this, and only the call whose update moved the row writes, so a repeat or a race tells nobody twice.
  */
 export function settlePendingPayoutDestination(
   db: Database,
@@ -559,20 +570,66 @@ export function settlePendingPayoutDestination(
   if (!STATUSES.has(input.status))
     return Promise.reject(new OperationError('INVALID_INPUT'));
   if (input.status === 'pending_review') return Promise.resolve(false);
-  return guarded(async () => {
-    const updated = await db
-      .update(payoutDestinations)
-      .set({ status: input.status })
-      .where(
-        and(
-          eq(payoutDestinations.id, input.id),
-          eq(payoutDestinations.status, 'pending_review'),
-          sql`${payoutDestinations.nameCheck} IS DISTINCT FROM 'review'`,
-          isNull(payoutDestinations.replacedAt),
-        ),
-      )
-      .returning({ id: payoutDestinations.id });
-    return updated.length > 0;
+  return guarded(() =>
+    db.transaction(async (tx) => {
+      const [moved] = await tx
+        .update(payoutDestinations)
+        .set({ status: input.status })
+        .where(
+          and(
+            eq(payoutDestinations.id, input.id),
+            eq(payoutDestinations.status, 'pending_review'),
+            sql`${payoutDestinations.nameCheck} IS DISTINCT FROM 'review'`,
+            isNull(payoutDestinations.replacedAt),
+          ),
+        )
+        .returning({
+          id: payoutDestinations.id,
+          profileId: payoutDestinations.profileId,
+        });
+      if (!moved) return false;
+      // A business's bank (R2-B) has no person's page to tell.
+      if (input.status === 'rejected' && moved.profileId !== null)
+        await tellBankRejected(tx, {
+          destinationId: moved.id,
+          profileId: moved.profileId,
+        });
+      return true;
+    }),
+  );
+}
+
+/**
+ * The in-app notice now, and the email through the outbox (the dispute-hold pattern). Both are keyed
+ * by the bank's row, so this bank is told once. Ids only: never the bank, its number or the partner's
+ * reason.
+ */
+async function tellBankRejected(
+  tx: Tx,
+  input: { destinationId: string; profileId: string },
+): Promise<void> {
+  const [owner] = await tx
+    .select({ userId: profiles.userId })
+    .from(profiles)
+    .where(eq(profiles.id, input.profileId));
+  if (owner?.userId)
+    await tx
+      .insert(notifications)
+      .values({
+        id: idFromKey(`payout_bank_rejected.${input.destinationId}`),
+        userId: owner.userId,
+        kind: 'payout_bank_rejected',
+        title: PAYOUT_BANK_REJECTED_NOTICE.title,
+        body: PAYOUT_BANK_REJECTED_NOTICE.body,
+      })
+      .onConflictDoNothing();
+  await enqueueOutbox(tx, {
+    eventType: PAYOUT_DESTINATION_REJECTED_EVENT,
+    aggregateId: input.destinationId,
+    payload: {
+      profileId: input.profileId,
+      destinationId: input.destinationId,
+    },
   });
 }
 

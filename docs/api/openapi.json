@@ -20204,7 +20204,8 @@
                 "fee_waivers_paused",
                 "same_bank_notice",
                 "sign_in_code_spike",
-                "collect_bank_name"
+                "collect_bank_name",
+                "partner_app_deauthorized"
               ]
             }
           },

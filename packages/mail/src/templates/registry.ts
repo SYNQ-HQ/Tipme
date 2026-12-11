@@ -77,6 +77,7 @@ import { collectReserveAlert } from './types/collect-reserve.js';
 import { collectNameRecheck } from './types/collect-name-recheck.js';
 import { collectBankReview } from './types/collect-bank-review.js';
 import { collectBankRefused } from './types/collect-bank-refused.js';
+import { payoutBankRejected } from './types/payout-bank-rejected.js';
 import {
   usernameTakeBackCancelled,
   usernameTakeBackDone,
@@ -104,6 +105,7 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     collectNameRecheck,
     collectBankReview,
     collectBankRefused,
+    payoutBankRejected,
     proRenewalReminder,
     proGraceStarted,
     proEnded,

@@ -140,6 +140,7 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
   same_bank_notice: 'account',
   sign_in_code_spike: 'account',
   collect_bank_name: 'account',
+  partner_app_deauthorized: 'account',
 };
 
 /** Plain words for the inbox. Ids and the public handle only: never names, messages or numbers. */
@@ -285,6 +286,9 @@ function summaryOf(
       return `${page}'s bank account name didn't clearly match their legal name. Their withdrawals wait until staff approve or refuse it from You collect → Bank names.`;
     case 'support_request':
       return `A support request from ${page}. Reveal it to read their words and how to reach them.`;
+    case 'partner_app_deauthorized':
+      // Ids only (spec 2026-12-11): the subject holds the account, the API log the event id.
+      return 'Our payment partner said an app connection to TipMe was disconnected. TipMe uses no app connections, so check the partner dashboard, and the API log webhook.app_deauthorized for the event id.';
   }
 }
 

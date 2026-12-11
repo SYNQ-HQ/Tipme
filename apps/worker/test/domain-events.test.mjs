@@ -7,3 +7,7 @@ test('fix: every event that opens an issue reaches the worker', () => {
   for (const name of ISSUE_EVENT_NAMES)
     assert.ok(DOMAIN_EVENT_NAMES.has(name), `${name} is routed`);
 });
+
+test('a rejected payout bank reaches the worker, so its email is queued (partner event gaps)', () => {
+  assert.ok(DOMAIN_EVENT_NAMES.has('payout_destination.rejected'));
+});
