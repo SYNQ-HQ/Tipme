@@ -5,6 +5,8 @@ import { after, before, test } from 'node:test';
 import { totpAt } from '../../packages/domain/dist/index.js';
 import {
   seedOrganisation,
+  seedOrganisationAccount,
+  seedOrganisationBank,
   seedUser,
 } from '../../packages/database/test/integration/giving-fixtures.mjs';
 import { startTelemetry } from '../../packages/observability/dist/index.js';
@@ -200,7 +202,11 @@ test('only giving.route changes the default', async () => {
 const base = (id) => `/v1/ops/giving/organisations/${id}/route`;
 const routers = ['giving.manage', 'giving.route'];
 
-/** A verified organisation on You collect with a ready merchant account on the pretend provider. */
+/**
+ * A verified organisation on You collect with a ready merchant account on the pretend provider, and
+ * (slice 3a merged after this suite) a receive-only account with a checked bank, so You collect is
+ * ready too.
+ */
 async function seedVerified(options = {}) {
   const ownerId = await seedUser(database.pool);
   await q(
@@ -211,6 +217,14 @@ async function seedVerified(options = {}) {
     ownerId,
     route: 'collect',
     ...options,
+  });
+  const receiveOnly = await seedOrganisationAccount(
+    database.pool,
+    org.organisationId,
+    { receiveOnly: true },
+  );
+  await seedOrganisationBank(database.pool, org.organisationId, {
+    paymentAccountId: receiveOnly,
   });
   return { ...org, ownerId };
 }
@@ -260,7 +274,7 @@ test('a switch waits for a second person, and their approval switches it', async
   assert.equal(panel.body.data.pending.to, 'direct');
   assert.deepEqual(panel.body.data.ready, { direct: true, collect: true });
   assert.equal(panel.body.data.accounts.merchant.status, 'ACTIVE');
-  assert.equal(panel.body.data.accounts.receiveOnly, null);
+  assert.equal(panel.body.data.accounts.receiveOnly.status, 'ACTIVE');
   revalidations.length = 0;
   const approved = await approve(asked.body.data.requestId, second);
   assert.equal(approved.status, 200, approved.text);
