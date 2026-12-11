@@ -70,7 +70,9 @@ export default function GivingFeesPage() {
 
   const send = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
+    // Read before any await: React clears currentTarget once the handler yields.
+    const form = event.currentTarget;
+    const data = new FormData(form);
     const freeBps = percentToBps(String(data.get('free') ?? ''));
     const proBps = percentToBps(String(data.get('pro') ?? ''));
     const reason = String(data.get('reason') ?? '').trim();
@@ -103,7 +105,7 @@ export default function GivingFeesPage() {
           ? `Check the fees: ${range}.`
           : refusalWords(answer),
       );
-    event.currentTarget.reset();
+    form.reset();
     setOutcome(
       outcomeOf(
         answer,
