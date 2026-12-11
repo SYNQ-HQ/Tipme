@@ -7,6 +7,15 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { TmContext } from '@/lib/landing/context';
 import { lightFor } from '@/lib/landing/hero-light';
 import { styledQr } from '@/lib/landing/qr';
+import {
+  bodiesFor,
+  fitCamera,
+  FOV_DEG,
+  printOf,
+  SPOTS,
+  TAN,
+  type HeroKind,
+} from '@/lib/landing/hero-layout';
 // The canvas and poster-fade rules load with this module, not in the home page's first sheet.
 import './styles/hero.css';
 
@@ -153,7 +162,7 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
     })();
     pm.dispose();
 
-    const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+    const camera = new THREE.PerspectiveCamera(FOV_DEG, 1, 0.1, 100);
     const key = new THREE.DirectionalLight(0xffffff, 2.4);
     key.position.set(-5, 8, 7);
     key.castShadow = true;
@@ -181,6 +190,18 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
     const SPEC = o.ctx.special;
 
     const floorMat = new THREE.ShadowMaterial({ opacity: 0.4 });
+    // Shadows fall to the right and back, past where the objects are: they fade out over the
+    // canvas's outer columns instead of stopping in a hard line at its left or right edge.
+    const edge = { value: new THREE.Vector2(1, 1) };
+    floorMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uEdge = edge;
+      sh.fragmentShader = sh.fragmentShader
+        .replace('void main() {', 'uniform vec2 uEdge;\nvoid main() {')
+        .replace(
+          '#include <tonemapping_fragment>',
+          'gl_FragColor.a *= smoothstep(0.0, uEdge.y, min(gl_FragCoord.x, uEdge.x - gl_FragCoord.x));\n\t#include <tonemapping_fragment>',
+        );
+    };
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -4.4;
@@ -387,75 +408,58 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
       w.add(g);
       return w;
     }
-    function place(
-      obj: THREE.Object3D,
-      kind: string,
-      x: number,
-      y: number,
-      z: number,
-      s: number,
-      tilt: [number, number, number],
-      speed: number,
-    ) {
-      obj.position.set(x, y, z);
-      obj.scale.setScalar(s);
-      obj.rotation.set(...tilt);
+    // How far each object reaches from the point it turns about (scale 1), measured on its
+    // geometry: the layout keeps a sphere this size clear around every object.
+    const reach: Partial<Record<HeroKind, number>> = {};
+    function measure(obj: THREE.Object3D): number {
+      obj.updateMatrixWorld(true);
+      const v = new THREE.Vector3();
+      let max = 0;
+      obj.traverse((m) => {
+        const mesh = m as THREE.Mesh;
+        const pos = mesh.isMesh ? mesh.geometry.getAttribute('position') : null;
+        if (!pos) return;
+        for (let i = 0; i < pos.count; i++)
+          max = Math.max(
+            max,
+            v
+              .fromBufferAttribute(pos, i)
+              .applyMatrix4(mesh.matrixWorld)
+              .length(),
+          );
+      });
+      return max;
+    }
+    const builders: Record<HeroKind, () => THREE.Object3D> = {
+      heart,
+      coin: () =>
+        coin('primary', 'light', SYMS.includes(o.ctx.sym) ? o.ctx.sym : '₦'),
+      qr: qrBlock,
+      lock: padlock,
+      bell,
+      coinLight: () => coin('light', 'dark', '$'),
+      coinDark: () => coin('dark', 'primary', '€'),
+      coinThird: () => coin('primary', 'light', '£'),
+    };
+    for (const spot of SPOTS) {
+      const obj = builders[spot.kind]();
+      reach[spot.kind] = measure(obj);
+      obj.position.set(spot.x, spot.y, spot.z);
+      obj.scale.setScalar(spot.s);
+      obj.rotation.set(...spot.tilt);
       Object.assign(obj.userData, {
-        kind,
-        home: new THREE.Vector3(x, y, z),
+        kind: spot.kind,
+        home: new THREE.Vector3(spot.x, spot.y, spot.z),
         base: obj.rotation.clone(),
         spin: 0,
         spinAngle: 0,
         phase: Math.random() * 6,
-        speed,
+        speed: spot.speed,
       });
       rig.add(obj);
       items.push(obj);
     }
-    place(heart(), 'heart', -0.2, 1.4, 0, 0.82, [0.1, -0.35, 0.12], 0.5);
-    place(
-      coin('primary', 'light', SYMS.includes(o.ctx.sym) ? o.ctx.sym : '₦'),
-      'coin',
-      2.6,
-      2.3,
-      -1,
-      0.8,
-      [0.2, 0.6, 0.1],
-      0.8,
-    );
-    place(qrBlock(), 'qr', 2.4, -1.4, 0.8, 0.85, [-0.15, -0.5, -0.12], 0.4);
-    place(padlock(), 'lock', -2.5, -1.3, 0, 0.8, [0.1, 0.45, -0.1], 0.6);
-    place(bell(), 'bell', 0, -2.9, 1.2, 0.72, [0.25, 0, 0.08], 0.7);
-    place(
-      coin('light', 'dark', '$'),
-      'coinLight',
-      -2.7,
-      2.6,
-      -2,
-      0.5,
-      [0.4, -0.7, 0.2],
-      1.1,
-    );
-    place(
-      coin('dark', 'primary', '€'),
-      'coinDark',
-      3.6,
-      0.2,
-      -3,
-      0.45,
-      [-0.3, 0.9, 0],
-      0.9,
-    );
-    place(
-      coin('primary', 'light', '£'),
-      'coinThird',
-      -3.6,
-      0.6,
-      -2.5,
-      0.42,
-      [0.2, 0.5, -0.2],
-      1.0,
-    );
+    const bodies = bodiesFor(reach);
     // Geometry is created inline by the builders above; collect it once for disposal.
     rig.traverse((m) => {
       const mesh = m as THREE.Mesh;
@@ -603,6 +607,8 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
 
     let yaw = 0,
       pitch = 0,
+      turnY = 0,
+      turnX = 0,
       vy = 0,
       moved = 0,
       px = 0,
@@ -702,9 +708,26 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
       if (!w || !h) return;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
-      const t = Math.tan(THREE.MathUtils.degToRad(16));
-      camera.position.set(0, 0, Math.max(4.5 / t, 4.7 / (t * camera.aspect)));
+      // The prototype's framing, moved back only as far as every object needs to stay clear of
+      // the left and right edges (by 12px) through all of its motion.
+      const z = fitCamera(bodies, camera.aspect, Math.min(0.5, 24 / w));
+      camera.position.set(0, 0, z);
       camera.updateProjectionMatrix();
+      const dpr = renderer.getPixelRatio();
+      edge.value.set(w * dpr, Math.min(64, w * 0.08) * dpr);
+      // Where each object can ever be on the canvas, in CSS pixels, for the browser tests.
+      const px = (x: number) => w / 2 + (x / (TAN * camera.aspect)) * (w / 2);
+      const py = (y: number) => h / 2 - (y / TAN) * (h / 2);
+      canvas.dataset.prints = JSON.stringify(
+        bodies.map((b) => {
+          const p = printOf(b, z);
+          return {
+            kind: p.kind,
+            a: { x: px(p.a.x), y: py(p.a.y), r: (p.a.r / TAN) * (h / 2) },
+            b: { x: px(p.b.x), y: py(p.b.y), r: (p.b.r / TAN) * (h / 2) },
+          };
+        }),
+      );
       draw();
     }
     setHint('');
@@ -728,17 +751,22 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
         vy *= 0.94;
         pitch *= 0.98;
       }
-      rig.rotation.y += (yaw + px * 0.35 - rig.rotation.y) * 0.08;
-      rig.rotation.x += (pitch + py * 0.2 - rig.rotation.x) * 0.08;
+      // Dragging and the pointer turn each object about its own centre, never the group: an
+      // object that swung round the group would leave its clear space (see hero-layout).
+      turnY += (yaw + px * 0.35 - turnY) * 0.08;
+      turnX += (pitch + py * 0.2 - turnX) * 0.08;
       for (const obj of items) {
         const u = data(obj);
         obj.position.y = u.home.y + Math.sin(t * u.speed + u.phase) * 0.22;
         u.spinAngle += u.spin;
         u.spin *= 0.95;
         obj.rotation.y =
-          u.base.y + Math.sin(t * u.speed * 0.6 + u.phase) * 0.35 + u.spinAngle;
+          u.base.y +
+          Math.sin(t * u.speed * 0.6 + u.phase) * 0.35 +
+          u.spinAngle +
+          turnY;
         obj.rotation.x =
-          u.base.x + Math.cos(t * u.speed * 0.5 + u.phase) * 0.12;
+          u.base.x + Math.cos(t * u.speed * 0.5 + u.phase) * 0.12 + turnX;
       }
       draw();
       raf = requestAnimationFrame(tick);

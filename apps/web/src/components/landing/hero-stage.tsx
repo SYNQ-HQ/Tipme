@@ -126,7 +126,8 @@ export function HeroStage() {
 
   return (
     <>
-      <div ref={hostRef} />
+      {/* The sparkles come before the scene's host, so the canvas is drawn over them: a sparkle
+          never sits on top of a 3D object. */}
       {ctx?.special === 'festive' && !calm && fx
         ? SPARKS.map(([l, t, s, d]) => (
             <div
@@ -151,6 +152,7 @@ export function HeroStage() {
             </div>
           ))
         : null}
+      <div ref={hostRef} />
       <div className="hint" id="stageHint" ref={hintRef}>
         {HINT}
       </div>
