@@ -1,12 +1,10 @@
 import type { CSSProperties } from 'react';
-import {
-  DEFAULT_PLAN_FEE_PERCENTS,
-  type PlanFeePercents,
-} from '@/lib/fee-share';
+import { DEFAULT_PLAN_FEE_PERCENTS } from '@/lib/fee-share';
 import { naira, percentOff, PRICES } from '@/lib/landing/copy';
 import { defaultBusinessCta, type BusinessCta } from './business-band';
 import { Pill } from './pill';
 import { Sticker } from './sticker';
+import { WithFees, type FeesInput } from './with-fees';
 
 /**
  * The struck old price with its discount beside it, on one line. Read aloud as "Was ₦5,000,
@@ -45,7 +43,7 @@ export function Pricing({
   fees = DEFAULT_PLAN_FEE_PERCENTS,
 }: {
   businessCta?: BusinessCta;
-  fees?: PlanFeePercents;
+  fees?: FeesInput;
 }) {
   return (
     <div className="wrap">
@@ -71,7 +69,11 @@ export function Pricing({
               <ins>{naira(PRICES.free.now)}</ins>
               <span className="per">a month</span>
             </div>
-            <div className="fee">{fees.freePercent}% of each tip</div>
+            <div className="fee">
+              <WithFees fees={fees}>
+                {(f) => `${f.freePercent}% of each tip`}
+              </WithFees>
+            </div>
             <ul>
               <li>Your own handle, link and QR code</li>
               {/* One text run: the li is a flex box, so an element in it is its own column. */}
@@ -95,7 +97,11 @@ export function Pricing({
               <Now n={PRICES.pro.now} />
               <span className="per">a month</span>
             </div>
-            <div className="fee">{fees.proPercent}% of each tip</div>
+            <div className="fee">
+              <WithFees fees={fees}>
+                {(f) => `${f.proPercent}% of each tip`}
+              </WithFees>
+            </div>
             <ul>
               <li>Set your own minimum tip</li>
               <li>More ways to customise your tip page</li>

@@ -510,3 +510,24 @@ test('money journey: no coin waits at the picture’s corner for its loop to beg
   assert.ok(begins.length >= 10);
   for (const b of begins) assert.ok(parseFloat(b) <= 0, b);
 });
+
+test('live fees wait behind small boundaries: the page never awaits them, the fallback states the starting rates', async () => {
+  const page = read('../src/components/landing/landing-page.tsx');
+  assert.match(page, /const fees = getPlanFees\(\);/);
+  assert.doesNotMatch(page, /await getPlanFees/);
+  assert.doesNotMatch(page, /export async function LandingPage/);
+  // Still on its way: each region shows the starting rates (no empty space, nothing jumps).
+  const pending = new Promise(() => {});
+  const plans = render(Pricing, { fees: pending });
+  assert.match(plans, /5% of each tip/);
+  assert.match(plans, /3% of each tip/);
+  assert.match(plans, /Go Pro for ₦3,000/);
+  const faq = render(Faq, { fees: pending });
+  assert.equal((faq.match(/<details/g) ?? []).length, 8);
+  assert.match(faq, /5% of each tip on Free, or 3% on Pro/);
+  for (const f of ['pricing', 'faq', 'play-bento'])
+    assert.match(
+      read(`../src/components/landing/${f}.tsx`),
+      /<WithFees fees=\{fees\}>/,
+    );
+});

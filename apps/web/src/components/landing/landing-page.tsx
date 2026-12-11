@@ -30,10 +30,11 @@ const businessCta = (label: string) => <BusinessCtaLink label={label} />;
  * id="main"> (the shared skip link's target) and the footer, so the landmarks stay right. Section
  * order follows DESIGN §8, ending with the final CTA.
  */
-export async function LandingPage() {
-  // The live plan rates (a cached server read that falls back to the starting rates): the fee
-  // lines and the calculator state them; nothing is fetched in the browser.
-  const fees = await getPlanFees();
+export function LandingPage() {
+  // The live plan rates (a cached server read that falls back to the starting rates), not awaited
+  // here: the fee lines, the calculator and the FAQ each wait for it behind their own boundary
+  // (WithFees), so the rest of the page never does. Nothing is fetched in the browser.
+  const fees = getPlanFees();
   return (
     <>
       <script dangerouslySetInnerHTML={{ __html: LANDING_HEAD_SCRIPT }} />

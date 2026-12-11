@@ -1,12 +1,10 @@
-import {
-  DEFAULT_PLAN_FEE_PERCENTS,
-  type PlanFeePercents,
-} from '@/lib/fee-share';
+import { DEFAULT_PLAN_FEE_PERCENTS } from '@/lib/fee-share';
 import { FeeCalc } from './fee-calc';
 import { HoldToTip } from './hold-to-tip';
 import { NoteStack } from './note-stack';
 import { CurrencySwitch, PlayState } from './play-state';
 import { QrFlip } from './qr-flip';
+import { WithFees, type FeesInput } from './with-fees';
 
 /**
  * "Don't read about it. Play with it." The lilac scene: a heading with the currency switch, then
@@ -16,7 +14,7 @@ import { QrFlip } from './qr-flip';
 export function PlayBento({
   fees = DEFAULT_PLAN_FEE_PERCENTS,
 }: {
-  fees?: PlanFeePercents;
+  fees?: FeesInput;
 }) {
   return (
     <PlayState>
@@ -34,7 +32,7 @@ export function PlayBento({
             <CurrencySwitch />
           </div>
           <div className="bento">
-            <FeeCalc fees={fees} />
+            <WithFees fees={fees}>{(f) => <FeeCalc fees={f} />}</WithFees>
             <HoldToTip />
             <QrFlip />
             <NoteStack />

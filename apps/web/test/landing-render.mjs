@@ -48,6 +48,7 @@ function build(name, from) {
 }
 
 const FILES = [
+  'with-fees',
   'sticker',
   'pill',
   'styled-qr',
