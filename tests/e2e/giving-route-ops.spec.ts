@@ -4,6 +4,7 @@ import { seedOrganisation, seedOwner } from './giving-fixtures';
 import {
   approveInApprovals,
   codeFor,
+  codeWentStale,
   enrolOwner,
   secondOwner,
   sql,
@@ -22,7 +23,10 @@ const fits = (page: Page) =>
       document.documentElement.clientWidth,
   );
 
-/** The fresh-code dialog every serious action raises. */
+/**
+ * The fresh-code dialog every serious action raises. Staff who just signed in still hold a fresh
+ * code, so the caller makes it stale (codeWentStale) before the action.
+ */
 async function enterCode(
   page: Page,
   person: { email: string; secret: string },
@@ -43,8 +47,14 @@ test.describe('Ops organisation route panel', () => {
     const staff = await enrolOwner(page, testInfo);
     const second = await secondOwner(browser, testInfo);
     try {
+      // The partner is given the owner's verified address (R6), so the owner has one.
+      const owner = await seedOwner();
+      await sql(
+        `UPDATE users SET email = $2, email_verified_at = now() WHERE id = $1`,
+        [owner, `grace.owner.${owner.slice(0, 8)}@example.com`],
+      );
       const org = await seedOrganisation({
-        owner: await seedOwner(),
+        owner,
         name: 'Grace Assembly',
         route: 'collect',
         merchantAccount: false,
@@ -67,6 +77,7 @@ test.describe('Ops organisation route panel', () => {
       await panel
         .getByLabel('Why open it?')
         .fill(`Owner asked us to set it up ${unique}`);
+      await codeWentStale(staff);
       await panel
         .getByRole('button', { name: 'Open its own account', exact: true })
         .click();
@@ -97,6 +108,7 @@ test.describe('Ops organisation route panel', () => {
       await panel.getByRole('button', { name: 'Switch to Direct…' }).click();
       const reason = `Its own account is ready ${unique}`;
       await panel.getByLabel('Why switch to Direct?').fill(reason);
+      await codeWentStale(staff);
       await panel
         .getByRole('button', { name: 'Switch to Direct', exact: true })
         .click();
