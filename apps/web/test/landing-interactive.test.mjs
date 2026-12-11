@@ -412,3 +412,18 @@ test('the default name is utee on every personalised spot, and nowhere yourname'
     assert.doesNotMatch(render(C), /yourname/);
   assert.match(text(render(PhoneMock)), /@utee/);
 });
+
+test('fee calculator: the visitor’s amount and plan live outside the rates boundary', () => {
+  // The fallback calculator (starting rates) and the one with the live rates are two instances;
+  // state kept in either would reset when the rates stream in. It lives in the tile around them.
+  const calc = read('../src/components/landing/fee-calc.tsx');
+  assert.match(calc, /export function FeeCalcTile/);
+  assert.match(calc, /useContext\(CalcState\)/);
+  const fc = calc.slice(calc.indexOf('export function FeeCalc('));
+  assert.doesNotMatch(fc, /useState/);
+  const bento = read('../src/components/landing/play-bento.tsx');
+  assert.match(
+    bento.replace(/\s+/g, ' '),
+    /<FeeCalcTile> <WithFees fees=\{fees\}>\{\(f\) => <FeeCalc fees=\{f\} \/>\}<\/WithFees> <\/FeeCalcTile>/,
+  );
+});

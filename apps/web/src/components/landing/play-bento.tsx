@@ -1,5 +1,5 @@
 import { DEFAULT_PLAN_FEE_PERCENTS } from '@/lib/fee-share';
-import { FeeCalc } from './fee-calc';
+import { FeeCalc, FeeCalcTile } from './fee-calc';
 import { HoldToTip } from './hold-to-tip';
 import { NoteStack } from './note-stack';
 import { CurrencySwitch, PlayState } from './play-state';
@@ -32,9 +32,9 @@ export function PlayBento({
             <CurrencySwitch />
           </div>
           <div className="bento">
-            <div className="tile w2 rl">
+            <FeeCalcTile>
               <WithFees fees={fees}>{(f) => <FeeCalc fees={f} />}</WithFees>
-            </div>
+            </FeeCalcTile>
             <HoldToTip />
             <QrFlip />
             <NoteStack />

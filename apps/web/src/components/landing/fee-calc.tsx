@@ -1,5 +1,12 @@
 'use client';
-import { useState } from 'react';
+import {
+  createContext,
+  useContext,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from 'react';
 import {
   DEFAULT_PLAN_FEE_PERCENTS,
   type PlanFeePercents,
@@ -7,11 +14,37 @@ import {
 import { CUR, feePercent, feeSplit, fmtMoney } from '@/lib/landing/money';
 import { usePlayCurrency } from './play-state';
 
+type Picked = { cur: keyof typeof CUR; amount: number };
+type Calc = {
+  pro: boolean;
+  setPro: Dispatch<SetStateAction<boolean>>;
+  picked: Picked | null;
+  setPicked: Dispatch<SetStateAction<Picked | null>>;
+};
+const CalcState = createContext<Calc | null>(null);
+
+/**
+ * The calculator's tile, and the visitor's amount and plan. They live here, outside the rates
+ * boundary (PlayBento): the calculator with the starting rates and the one with the live rates are
+ * two instances, and state kept in either would reset when the rates stream in. The tile is outside
+ * the boundary too, so the reveal class the driver adds is never on markup that hydrates later.
+ */
+export function FeeCalcTile({ children }: { children: ReactNode }) {
+  const [pro, setPro] = useState(false);
+  const [picked, setPicked] = useState<Picked | null>(null);
+  return (
+    <div className="tile w2 rl">
+      <CalcState.Provider value={{ pro, setPro, picked, setPicked }}>
+        {children}
+      </CalcState.Provider>
+    </div>
+  );
+}
+
 /**
  * "If someone tips you": a slider for the tip, a Free / Pro switch, and what you get. Display
- * only. The rates come from the server (the live plan rates). The amount resets to the currency's starting value when the
- * currency changes; non-naira amounts are examples. The tile around it (PlayBento) is outside the
- * rates boundary, so the reveal class the driver adds is never on markup that hydrates later.
+ * only. The rates come from the server (the live plan rates). The amount resets to the currency's
+ * starting value when the currency changes; non-naira amounts are examples. Inside FeeCalcTile.
  */
 export function FeeCalc({
   fees = DEFAULT_PLAN_FEE_PERCENTS,
@@ -19,13 +52,11 @@ export function FeeCalc({
   fees?: PlanFeePercents;
 }) {
   const { cur } = usePlayCurrency();
-  const [pro, setPro] = useState(false);
-  const [picked, setPicked] = useState<{ cur: typeof cur; amount: number }>({
-    cur,
-    amount: CUR[cur].def,
-  });
+  const state = useContext(CalcState);
+  if (!state) throw new Error('FeeCalc must be inside FeeCalcTile');
+  const { pro, setPro, picked, setPicked } = state;
   const C = CUR[cur];
-  const amount = picked.cur === cur ? picked.amount : C.def;
+  const amount = picked && picked.cur === cur ? picked.amount : C.def;
   const plan = pro ? 'pro' : 'free';
   const { fee, keep } = feeSplit(amount, plan, fees);
 
