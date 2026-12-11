@@ -727,7 +727,10 @@ for (const viewport of [PHONE, DESKTOP]) {
           )
         )[0]!.n;
       const before = await count();
+      // The settings form's own reason: the default route card on this screen has one too.
       await main
+        .locator('form')
+        .filter({ has: page.getByRole('button', { name: 'Save settings' }) })
         .getByLabel('Reason for this change')
         .fill('Confirming the settings in force');
       await main.getByRole('button', { name: 'Save settings' }).click();
