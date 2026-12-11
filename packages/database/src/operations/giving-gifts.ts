@@ -464,7 +464,7 @@ export function matchCollectGift(
     const byCharge = i.chargeReference || null;
     if (!byOperation && !byCheckout && !byCharge) return null;
     const rank = sql<number>`CASE
-      WHEN ${givingGifts.id}::text = ${byOperation} THEN 1
+      WHEN ${givingGifts.id} = ${byOperation}::uuid THEN 1
       WHEN ${givingGifts.providerReference} = ${byCheckout} THEN 2
       ELSE 3 END`;
     const rows = await db
@@ -479,8 +479,9 @@ export function matchCollectGift(
           eq(givingGifts.route, 'collect'),
           eq(givingGifts.provider, 'bachs'),
           or(
+            // A uuid (checked above), compared as one so the primary key's index is used.
             byOperation
-              ? sql`${givingGifts.id}::text = ${byOperation}`
+              ? sql`${givingGifts.id} = ${byOperation}::uuid`
               : undefined,
             byCheckout
               ? eq(givingGifts.providerReference, byCheckout)
