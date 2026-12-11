@@ -310,6 +310,19 @@ test('nav: the logo is the site’s own (heart mark, tipme and ™ from the bran
   assert.match(css, /\.lp \.logo \.wordmark \{[^}]*height: \d+px/);
 });
 
+test('faq: the questions sit in the shell; only answer text waits for the live rates', () => {
+  const src = read('../src/components/landing/faq.tsx');
+  // A boundary around whole <details> puts a second open name="faq" group in the page while its
+  // fallback shows; the browser then closes one and hydration no longer matches.
+  for (const block of src.match(/<WithFees[\s\S]*?<\/WithFees>/g) ?? []) {
+    assert.doesNotMatch(block, /<details/);
+  }
+  const html = render(Faq, { fees: new Promise(() => {}) });
+  assert.equal((html.match(/<details/g) ?? []).length, 8);
+  assert.equal((html.match(/<details open=""/g) ?? []).length, 1);
+  assert.match(html, /5% of each tip on Free, or 3% on Pro/);
+});
+
 test('theme toggle source: saves tm-theme and labels both states', () => {
   const src = read('../src/components/landing/theme-toggle.tsx');
   assert.match(src, /THEME_KEY/);

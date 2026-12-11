@@ -221,6 +221,25 @@ test(
   },
 );
 
+test('the FAQ hydrates cleanly: the first question is still open and nothing reports a mismatch', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  const items = page.locator('#faq details');
+  await expect(items).toHaveCount(8);
+  await expect(items.nth(0)).toHaveAttribute('open', '');
+  await expect(page.locator('#faq details[open]')).toHaveCount(1);
+  expect(
+    errors.filter((e) => /hydrat|didn.t match|#418|#423|#425/i.test(e)),
+  ).toEqual([]);
+});
+
 test('the FAQ is an accordion: opening a question closes the open one, and the clicked question stays put', async ({
   page,
 }) => {
