@@ -1821,3 +1821,103 @@ test('a repeated method never reaches Bachs', async () => {
   );
   assert.equal(bodies.length, 0);
 });
+
+const destinationEvent = (type, data = {}, extra = {}) => ({
+  id: 'evt_pd_1',
+  type,
+  organization_id: 'acct_ada123',
+  account: 'acct_ada123',
+  data: {
+    destination_id: 'pd_9xY',
+    type: 'bank_account',
+    currency: 'NGN',
+    status: type.endsWith('rejected') ? 'rejected' : 'approved',
+    status_reason: 'Name mismatch at bank',
+    is_usable: false,
+    is_default: true,
+    reviewed_at: '2026-12-11T09:00:00Z',
+    ...data,
+  },
+  ...extra,
+});
+
+test('payout destination review events keep only the ids, never the partner reason', () => {
+  const provider = makeProvider(noNetwork);
+  const rejected = signedEvent(
+    provider,
+    destinationEvent('payout_destination.rejected'),
+  );
+  assert.deepEqual(rejected, {
+    ok: true,
+    event: {
+      kind: 'payout_destination',
+      eventId: 'evt_pd_1',
+      eventType: 'payout_destination.rejected',
+      accountReference: 'acct_ada123',
+      destinationReference: 'pd_9xY',
+    },
+  });
+  assert.ok(!JSON.stringify(rejected).includes('Name mismatch'));
+  const approved = signedEvent(
+    provider,
+    destinationEvent('payout_destination.approved'),
+  );
+  assert.equal(approved.event.kind, 'payout_destination');
+  assert.equal(approved.event.eventType, 'payout_destination.approved');
+});
+
+test('payout destination events missing a usable id or account are malformed', () => {
+  const provider = makeProvider(noNetwork);
+  for (const body of [
+    destinationEvent('payout_destination.rejected', { destination_id: 'pd 1' }),
+    destinationEvent('payout_destination.rejected', {
+      destination_id: undefined,
+    }),
+    destinationEvent(
+      'payout_destination.rejected',
+      {},
+      {
+        account: undefined,
+        organization_id: undefined,
+      },
+    ),
+  ])
+    assert.deepEqual(signedEvent(provider, body), {
+      ok: false,
+      reason: 'malformed',
+    });
+});
+
+test('app.deauthorized on the platform scope is parsed, with odd values made safe', () => {
+  const provider = makeProvider(noNetwork);
+  const body = (data) => ({
+    id: 'evt_deauth_1',
+    type: 'app.deauthorized',
+    organization_id: PLATFORM_ORG,
+    data: {
+      object: 'app_authorization',
+      id: 'cag_7Hq',
+      account_id: 'acct_biz42',
+      app_id: 'app_1',
+      reason: 'merchant',
+      ...data,
+    },
+  });
+  assert.deepEqual(signedEvent(provider, body({})), {
+    ok: true,
+    event: {
+      kind: 'app_deauthorized',
+      eventId: 'evt_deauth_1',
+      authorizationReference: 'cag_7Hq',
+      accountReference: 'acct_biz42',
+      reason: 'merchant',
+    },
+  });
+  assert.equal(
+    signedEvent(provider, body({ reason: 'weird' })).event.reason,
+    'other',
+  );
+  const bad = signedEvent(provider, body({ id: 'bad id!' }));
+  assert.equal(bad.ok, true);
+  assert.equal(bad.event.authorizationReference, null);
+});

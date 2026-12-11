@@ -49,6 +49,23 @@ export type NormalizedProviderEvent =
       accountReference: string;
     }
   | {
+      /** The partner reviewed a payout bank account. Free-text reasons are never kept. */
+      kind: 'payout_destination';
+      eventId: string;
+      eventType: 'payout_destination.approved' | 'payout_destination.rejected';
+      accountReference: string;
+      destinationReference: string;
+    }
+  | {
+      /** A merchant (or the partner) ended TipMe's access to a connected account. */
+      kind: 'app_deauthorized';
+      eventId: string;
+      authorizationReference: string | null;
+      accountReference: string | null;
+      reason:
+        'merchant' | 'app' | 'expired' | 'deleted' | 'suspended' | 'other';
+    }
+  | {
       /** A refund, dispute or chargeback: money moving back. Never booked; staff review it. */
       kind: 'reversal';
       eventId: string;

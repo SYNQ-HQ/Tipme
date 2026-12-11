@@ -389,6 +389,12 @@ export class WebhookService {
       >,
   ): Promise<string> {
     if (event.kind === 'ignored') return 'ignored';
+    // Task 3 of the partner event gaps routes these two; until then they are not acted on.
+    if (
+      event.kind === 'payout_destination' ||
+      event.kind === 'app_deauthorized'
+    )
+      return 'ignored';
     // You collect (plan Task 7, R2, P6). TipMe's own account carries Pro purchases, collect tips and
     // You collect gifts. C11 (Giving phase 2 Task 8): a refund TipMe asked for is matched by its own
     // reference first, so it always reaches the tip refund and never a payment or Pro. Then a collect

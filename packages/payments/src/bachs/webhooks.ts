@@ -24,6 +24,10 @@ const SUPPORTED_EVENT_TYPES = new Set([
   'payout.failed',
   // Auto-renew (plan Task 10): a card saved on TipMe's own account while paying.
   'payment_method.saved',
+  // A payout bank account the partner reviewed, and a merchant who disconnected the app.
+  'payout_destination.approved',
+  'payout_destination.rejected',
+  'app.deauthorized',
 ]);
 
 const eventEnvelopeSchema = z.object({
@@ -221,6 +225,7 @@ function normalizeEvent(
   if (
     platform &&
     ![
+      'app.deauthorized',
       'collection.succeeded',
       'collection.failed',
       'collection.underpaid',
@@ -256,6 +261,33 @@ function normalizeEvent(
       /[\u0000-\u001f\u007f]/.test(accountReference))
   ) {
     return undefined;
+  }
+  if (event.type === 'app.deauthorized') {
+    const stated = nullableString(data['reason']);
+    return {
+      kind: 'app_deauthorized',
+      eventId: event.id,
+      authorizationReference: partnerId(data['id']),
+      accountReference: partnerId(data['account_id']),
+      reason: DEAUTHORIZED_REASONS.has(stated ?? '')
+        ? (stated as DeauthorizedReason)
+        : 'other',
+    };
+  }
+  // The partner's reason text (status_reason) is deliberately never read: it is free text.
+  if (
+    event.type === 'payout_destination.approved' ||
+    event.type === 'payout_destination.rejected'
+  ) {
+    const destinationReference = partnerId(data['destination_id']);
+    if (!accountReference || !destinationReference) return undefined;
+    return {
+      kind: 'payout_destination',
+      eventId: event.id,
+      eventType: event.type,
+      accountReference,
+      destinationReference,
+    };
   }
   if (event.type === 'account.updated' || event.type === 'capability.updated') {
     if (!accountReference) return undefined;
@@ -606,6 +638,19 @@ const partnerId = (value: unknown): string | null =>
   typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value)
     ? value
     : null;
+
+type DeauthorizedReason = Extract<
+  NormalizedProviderEvent,
+  { kind: 'app_deauthorized' }
+>['reason'];
+const DEAUTHORIZED_REASONS: ReadonlySet<string> = new Set<DeauthorizedReason>([
+  'merchant',
+  'app',
+  'expired',
+  'deleted',
+  'suspended',
+  'other',
+]);
 
 export function verifyBachsWebhook(
   rawBody: Buffer,
