@@ -132,6 +132,22 @@ test('the logo masks are preloaded, and each is fetched once', async ({
   ]);
 });
 
+test('Home preloads no logo files: its nav carries the logo in its own sheet', async ({
+  page,
+}) => {
+  const fetched: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/brand/tipme-wordmark-'))
+      fetched.push(new URL(r.url()).pathname);
+  });
+  await page.goto('/');
+  await expect(
+    page.locator('link[rel="preload"][href^="/brand/tipme-wordmark-"]'),
+  ).toHaveCount(0);
+  await page.waitForLoadState('networkidle');
+  expect(fetched).toEqual([]);
+});
+
 test('an unknown icon file is 404', async ({ request }) => {
   expect((await request.get('/icons/64.png')).status()).toBe(404);
 });
