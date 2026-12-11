@@ -142,6 +142,29 @@ test('a bank-transfer tip can’t be refunded by the partner: refused before any
   assert.equal(calls.filter((c) => c.method === 'POST').length, 0);
 });
 
+test('a bank-transfer tip named only by the partner’s documented fields is still refused', async () => {
+  for (const over of [
+    { payment_method: 'NGN_BANK_TRANSFER' },
+    { payment_method: null, payment_method_details: { type: 'bank_transfer' } },
+  ]) {
+    const { provider, calls } = fake({
+      paymentOver: {
+        payment_method_type: undefined,
+        is_refundable: true,
+        ...over,
+      },
+    });
+    const read = await provider.readAccountCharge(`${ACCOUNT}:${CHECKOUT}`);
+    assert.equal(read.method, 'bank_transfer', JSON.stringify(over));
+    assert.equal(read.refundable, false);
+    await assert.rejects(provider.refundAccountCharge(input), (error) => {
+      assert.equal(error.reason, 'bank_transfer');
+      return true;
+    });
+    assert.equal(calls.filter((c) => c.method === 'POST').length, 0);
+  }
+});
+
 test('a payment the partner says isn’t refundable (already refunded): refused, nothing sent', async () => {
   const { provider, calls } = fake({ paymentOver: { is_refundable: false } });
   await assert.rejects(provider.refundAccountCharge(input), (error) => {
