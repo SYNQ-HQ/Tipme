@@ -1,5 +1,6 @@
 import { bachsEnvironment } from '@tipme/contracts';
 import {
+  errorName,
   giftVerifiedOf,
   reconcileGifts,
   type CollectGiftProvider,
@@ -20,7 +21,8 @@ import {
  * A live copy never reads a gift back at the partner (spec §13: production can't take a real gift;
  * Task 4 gives `bachs-live` no gift collection, and this is the worker's side of that gate). Its Bachs
  * adapter is recorded as `bachs` too, so a Bachs adapter takes part only when its own name says it
- * is the sandbox's; any other is skipped.
+ * is the sandbox's; any other is skipped. One provider's reconciliation throwing is counted as an
+ * error and logged (`giving.gifts_reconcile_failed`, the error's name only), and the next still runs.
  */
 export async function handleGivingGifts(deps: {
   db: Database;
@@ -56,13 +58,25 @@ export async function handleGivingGifts(deps: {
       verify: async (reference) =>
         giftVerifiedOf(await provider.verifyTransaction(reference)),
     };
-    const result = await (deps.reconcile ?? reconcileGifts)(deps.db, {
-      collection,
-      sealing: deps.sealing,
-      now: deps.now,
-      minAgeMs: deps.minAgeMs,
-      givingOn: deps.givingOn,
-    });
+    let result: Awaited<ReturnType<typeof reconcileGifts>>;
+    try {
+      result = await (deps.reconcile ?? reconcileGifts)(deps.db, {
+        collection,
+        sealing: deps.sealing,
+        now: deps.now,
+        minAgeMs: deps.minAgeMs,
+        givingOn: deps.givingOn,
+      });
+    } catch (error) {
+      // One provider's trouble (its list couldn't be read) never stops the next; asked again next tick.
+      totals.errors += 1;
+      deps.log?.({
+        event: 'giving.gifts_reconcile_failed',
+        provider: name,
+        error: errorName(error),
+      });
+      continue;
+    }
     totals.checked += result.checked;
     totals.successful += result.successful;
     totals.failed += result.failed;

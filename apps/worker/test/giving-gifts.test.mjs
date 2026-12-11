@@ -123,6 +123,46 @@ test('reconciles gifts at every provider held, each by its recorded name, and su
   assert.deepEqual(result, { checked: 5, successful: 2, failed: 1, errors: 1 });
 });
 
+test('one provider’s reconciliation throwing never stops the next: counted as an error and logged', async () => {
+  const calls = [];
+  const logs = [];
+  const result = await handleGivingGifts({
+    db: { tag: 'db' },
+    providers: [
+      ['mock', reader('mock', [])],
+      ['bachs', { name: 'bachs-sandbox', ...reader('bachs', []) }],
+    ],
+    sealing: { tag: 'sealing' },
+    now: NOW,
+    minAgeMs: 0,
+    givingOn: true,
+    log: (entry) => logs.push(entry),
+    reconcile: async (_db, input) => {
+      calls.push(input.collection.name);
+      if (input.collection.name === 'mock')
+        throw new TypeError('the gifts table could not be read');
+      return { checked: 2, successful: 1, failed: 0, errors: 0 };
+    },
+  });
+  assert.deepEqual(calls, ['mock', 'bachs']);
+  assert.deepEqual(result, { checked: 2, successful: 1, failed: 0, errors: 1 });
+  // The error's name only, never its message (it may carry a reference or a partner's words).
+  assert.deepEqual(logs, [
+    {
+      event: 'giving.gifts_reconcile_failed',
+      provider: 'mock',
+      error: 'TypeError',
+    },
+    {
+      event: 'giving.gifts_reconciled',
+      checked: 2,
+      successful: 1,
+      failed: 0,
+      errors: 1,
+    },
+  ]);
+});
+
 test('a live copy never reads back gifts at the partner: only the pretend and sandbox adapters do', async () => {
   const reads = [];
   const calls = [];
