@@ -294,6 +294,22 @@ test('nav: the links, sign-in route, claim target and a neutral theme button', (
   assert.doesNotMatch(html, /https?:\/\//);
 });
 
+test('nav: the logo is the site’s own (heart mark, tipme and ™ from the brand masks), named TipMe', () => {
+  const html = render(Nav);
+  assert.match(
+    html,
+    /<a class="logo" href="#top" aria-label="TipMe"><span class="wordmark" aria-hidden="true"><\/span><\/a>/,
+  );
+  assert.doesNotMatch(html, /tip<span>me<\/span>/);
+  // Its two parts follow the landing's theme: ink is the text colour, the accent is purple.
+  const css = read('../src/components/landing/styles/sections.css');
+  assert.match(
+    css,
+    /\.lp \.logo \{[^}]*--logo-ink: var\(--fg\);[^}]*--logo-accent: var\(--p\);/,
+  );
+  assert.match(css, /\.lp \.logo \.wordmark \{[^}]*height: \d+px/);
+});
+
 test('theme toggle source: saves tm-theme and labels both states', () => {
   const src = read('../src/components/landing/theme-toggle.tsx');
   assert.match(src, /THEME_KEY/);

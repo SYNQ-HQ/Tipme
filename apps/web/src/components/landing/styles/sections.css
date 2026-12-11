@@ -12,13 +12,14 @@
   padding: 20px 0;
 }
 .lp .logo {
-  font-weight: 800;
-  font-size: 28px;
-  letter-spacing: -0.03em;
-  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  /* The site's logo (components/brand), in the landing's theme: ink as text, the heart purple. */
+  --logo-ink: var(--fg);
+  --logo-accent: var(--p);
 }
-.lp .logo span {
-  color: var(--p);
+.lp .logo .wordmark {
+  height: 32px;
 }
 .lp .links {
   display: flex;

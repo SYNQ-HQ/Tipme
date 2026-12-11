@@ -41,6 +41,7 @@ function build(name, from) {
       /'@\/lib\/fee-share'/g,
       JSON.stringify(new URL('lib/fee-share.ts', src).href),
     )
+    .replace(/'@\/components\/brand'/g, "'./brand.mjs'")
     .replace(/'@\/components\/landing\/([a-z-]+)'/g, "'./$1.mjs'")
     .replace(/'\.\/([a-z-]+)'/g, "'./$1.mjs'")
     .replaceAll("'next/link'", "'./next-link.mjs'");
@@ -84,6 +85,7 @@ const FILES = [
   'final-fx',
   'final-cta',
 ];
+build('brand.mjs', 'components/brand.tsx');
 for (const f of FILES) build(`${f}.mjs`, `components/landing/${f}.tsx`);
 const load = (f) => import(new URL(`${f}.mjs`, out));
 

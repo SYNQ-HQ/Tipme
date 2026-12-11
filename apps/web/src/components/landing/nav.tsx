@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Wordmark } from '@/components/brand';
 import { Pill } from './pill';
 import { ThemeToggle } from './theme-toggle';
 
@@ -8,8 +9,8 @@ export function Nav() {
     <header>
       <div className="wrap">
         <nav className="nav" aria-label="Main">
-          <a className="logo" href="#top">
-            tip<span>me</span>
+          <a className="logo" href="#top" aria-label="TipMe">
+            <Wordmark label={null} />
           </a>
           <div className="links">
             <a className="hide-s" href="#how">
