@@ -168,9 +168,12 @@ test('lite mode (?lite=1) loads no three.js and keeps the poster', async ({
   await expect(page.locator('html')).toHaveClass(/\blite\b/);
   await expect(page.locator('#poster')).toBeVisible();
   await expect(page.locator('#poster')).not.toHaveClass(/\bgone\b/);
-  // The canvases are server-rendered, as in the prototype; lite never draws on them: the shader
-  // canvas is display:none and the final CTA shows the still gradient.
+  // Lite never starts WebGL, so neither the 3D hero nor the shader makes its canvas: the shader's
+  // box is display:none and the final CTA shows the still gradient.
   await expect(page.locator('.lp #fx')).toBeHidden();
+  await expect(page.locator('.lp #stage canvas, .lp #fx canvas')).toHaveCount(
+    0,
+  );
   await expect(page.locator('.lp .final')).not.toHaveCSS(
     'background-image',
     'none',
