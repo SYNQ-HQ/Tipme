@@ -25,6 +25,10 @@ import {
   ADA,
   TOBI,
 } from '../../packages/database/test/integration/helpers.mjs';
+import {
+  seedOrganisation,
+  seedOrganisationAccount,
+} from '../../packages/database/test/integration/giving-fixtures.mjs';
 
 // An account or capability event only triggers a fresh read from Bachs; what Bachs then
 // reports decides readiness, so a later restriction stops new checkouts.
@@ -96,6 +100,35 @@ test('a capability event re-reads the account and a restriction stops checkouts,
     charges_enabled: false,
     requirements_due: ['individual.id_number'],
   });
+});
+
+test("an organisation's account event is ignored, not parked or treated as a person's", async (t) => {
+  const database = await activeAccount(t);
+  const { organisationId } = await seedOrganisation(database.pool, {
+    merchantAccount: false,
+  });
+  await seedOrganisationAccount(database.pool, organisationId, {
+    provider: 'bachs',
+    reference: 'acct_org77',
+  });
+  let reads = 0;
+  const webhooks = new WebhookService(
+    { db: database.db },
+    SEALING,
+    quietLogger(),
+  );
+  assert.equal(
+    await webhooks.applyBachs(event('evt_org_1', 'acct_org77'), {
+      environment: 'sandbox',
+      async getRecipientAccount() {
+        reads += 1;
+        throw new Error('must not be called');
+      },
+    }),
+    'ignored',
+  );
+  assert.equal(reads, 0);
+  assert.deepEqual(await unmatchedRows(database), []);
 });
 
 test('an event for an account TipMe does not know is kept as unmatched and reads nothing', async (t) => {

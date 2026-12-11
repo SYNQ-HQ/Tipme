@@ -570,6 +570,8 @@ export function runIssueDetectors(
           eq(paymentAccounts.provider, 'bachs'),
           eq(paymentAccounts.status, 'UNKNOWN'),
           isNull(paymentAccounts.providerAccountReference),
+          // SEAM(slice 2): organisation accounts' own issues
+          isNull(paymentAccounts.organisationId),
           sql`NOT EXISTS (
             SELECT 1 FROM issues i
              WHERE i.dedupe_key = 'payment_account_unresolved.' || ${paymentAccounts.id}
@@ -851,12 +853,14 @@ export function autoResolveIssues(
          AND EXISTS (
            SELECT 1 FROM payment_accounts a
             WHERE a.profile_id = (i.subject->>'profileId')::uuid
+              AND a.organisation_id IS NULL -- SEAM(slice 2): organisation accounts' own issues
               AND a.provider = 'bachs'
               AND a.status <> 'UNKNOWN'
               AND a.provider_account_reference IS NOT NULL)
          AND NOT EXISTS (
            SELECT 1 FROM payment_accounts a
             WHERE a.profile_id = (i.subject->>'profileId')::uuid
+              AND a.organisation_id IS NULL -- SEAM(slice 2): organisation accounts' own issues
               AND a.provider = 'bachs'
               AND a.status = 'UNKNOWN'
               AND a.provider_account_reference IS NULL)

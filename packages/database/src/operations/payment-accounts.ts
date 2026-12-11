@@ -693,16 +693,17 @@ export function findPaymentAccountByReference(
     environment: PaymentAccountEnvironment;
     providerAccountReference: string;
   },
-): Promise<
-  | { profileId: string; businessId: null }
-  | { profileId: null; businessId: string }
-  | null
-> {
+): Promise<{
+  profileId: string | null;
+  businessId: string | null;
+  organisationId: string | null;
+} | null> {
   return guarded(async () => {
     const [row] = await db
       .select({
         profileId: paymentAccounts.profileId,
         businessId: paymentAccounts.businessId,
+        organisationId: paymentAccounts.organisationId,
       })
       .from(paymentAccounts)
       .where(
@@ -718,7 +719,23 @@ export function findPaymentAccountByReference(
     if (!row) return null;
     // A business's account (option B) is ours too: its payouts are matched like a person's, and
     // its state is refreshed by its own path (the owner's Money section), never as a person's.
-    if (row.businessId) return { profileId: null, businessId: row.businessId };
-    return { profileId: personOf(row.profileId), businessId: null };
+    if (row.businessId)
+      return {
+        profileId: null,
+        businessId: row.businessId,
+        organisationId: null,
+      };
+    // An organisation's account (Giving) is its own kind of owner, never a person's.
+    if (row.organisationId)
+      return {
+        profileId: null,
+        businessId: null,
+        organisationId: row.organisationId,
+      };
+    return {
+      profileId: personOf(row.profileId),
+      businessId: null,
+      organisationId: null,
+    };
   });
 }

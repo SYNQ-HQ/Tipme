@@ -36,6 +36,7 @@ export async function seedOrganisation(
     name = 'Grace Assembly',
     slug = `grace-${randomUUID().slice(0, 8)}`,
     route = 'direct',
+    merchantAccount = status === 'verified',
   } = {},
 ) {
   const owner = ownerId ?? (await seedUser(pool));
@@ -85,6 +86,9 @@ export async function seedOrganisation(
     );
     categoryIds[category.slug] = id;
   }
+  // A verified organisation can take gifts: a ready merchant account, so slice 2's real
+  // `directAccountReady` keeps the phase 1 and slice 1 suites passing.
+  if (merchantAccount) await seedOrganisationAccount(pool, organisationId);
   return {
     organisationId,
     ownerId: owner,
@@ -92,6 +96,48 @@ export async function seedOrganisation(
     categories: categoryIds,
   };
 }
+
+/**
+ * One of an organisation's partner accounts, written straight into `payment_accounts`. A merchant
+ * account (the default) can take charges; a receive-only one cannot. `manualPayouts` sets
+ * `manual_payouts_at`. Returns the account's id.
+ */
+export async function seedOrganisationAccount(
+  pool,
+  organisationId,
+  {
+    receiveOnly = false,
+    status = 'ACTIVE',
+    provider = 'mock',
+    environment = 'sandbox',
+    reference = `acct_${randomUUID().slice(0, 8)}`,
+    chargesEnabled = !receiveOnly,
+    manualPayouts = true,
+  } = {},
+) {
+  const id = randomUUID();
+  await pool.query(
+    `INSERT INTO payment_accounts (id, organisation_id, provider, environment,
+       provider_account_reference, status, receive_only, charges_enabled, payouts_enabled,
+       fee_collector, manual_payouts_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'platform', CASE WHEN $10 THEN now() END)`,
+    [
+      id,
+      organisationId,
+      provider,
+      environment,
+      reference,
+      status,
+      receiveOnly,
+      chargesEnabled,
+      status === 'ACTIVE',
+      manualPayouts,
+    ],
+  );
+  return id;
+}
+
+// Slice 3: seedOrganisationBank goes here.
 
 /** Another admin on the organisation, with a fresh account. Returns the user's id. */
 export async function seedAdmin(pool, organisationId, role, branchId = null) {

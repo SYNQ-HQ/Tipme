@@ -21,6 +21,10 @@ import {
   splitOwnersDue,
 } from '../../dist/index.js';
 import {
+  seedOrganisation,
+  seedOrganisationAccount,
+} from './giving-fixtures.mjs';
+import {
   seedAgreement,
   seedBusiness,
   seedMember,
@@ -429,6 +433,28 @@ test('daily split check', async (t) => {
     // Nothing was read to find them.
     assert.deepEqual([...active.reads, ...old.reads, ...sandbox.reads], []);
   });
+
+  await t.test(
+    "an organisation's account changes no person's or business's split",
+    async () => {
+      await database.fresh();
+      await tip('mock_alt', 'ada');
+      await tip('mock_alt');
+      await tip('mock');
+      const providers = () =>
+        set(reader('mock'), reader('bachs-sandbox', { connected: true }));
+      const run = () => splitOwnersDue(db, providers(), { now, limit: 20 });
+      const before = await run();
+      const { organisationId } = await seedOrganisation(database.pool, {
+        merchantAccount: false,
+      });
+      await seedOrganisationAccount(database.pool, organisationId, {
+        provider: 'bachs',
+        reference: 'acct_org_split',
+      });
+      assert.deepEqual(await run(), before);
+    },
+  );
 
   await t.test('an owner checked within 24 h is not due', async () => {
     await database.fresh();
