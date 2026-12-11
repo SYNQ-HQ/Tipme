@@ -38,9 +38,7 @@ test("an owner sets up the organisation's account and a giver gives on the direc
   const giver = await giverWindow.newPage();
   await giver.goto(`/give/${org.slug}`);
   await expect(
-    giver
-      .getByRole('main')
-      .getByText('This organisation isn’t taking gifts yet.'),
+    giver.getByRole('main').getByText('Grace Assembly isn’t taking gifts yet.'),
   ).toBeVisible();
 
   // The owner's dashboard: how gifts reach you, then Set up account.

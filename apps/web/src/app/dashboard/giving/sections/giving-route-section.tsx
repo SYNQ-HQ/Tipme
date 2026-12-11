@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { GivingRouteView } from '@tipme/contracts';
 import { GIVING_ROUTE_COPY } from '@tipme/contracts/copy';
 import { Button, Skeleton, StateLine } from '@tipme/ui';
@@ -48,14 +48,20 @@ export function RouteSection({ organisation }: SectionProps) {
   });
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // The return refresh is a POST: once, even where StrictMode runs the effect twice.
+  const refreshed = useRef(false);
 
   useEffect(() => {
     let live = true;
     void (async () => {
-      const back = returning();
+      const back = returning() && !refreshed.current;
+      if (back) {
+        refreshed.current = true;
+        // Dropped at once, so a remount reads the route instead of asking again.
+        withoutReturnMark();
+      }
       const result = await (back ? refreshDirectAccount(id) : loadOwnRoute(id));
       if (!live) return;
-      if (back) withoutReturnMark();
       if (result.ok) setView(result.data);
       else {
         setView(null);
