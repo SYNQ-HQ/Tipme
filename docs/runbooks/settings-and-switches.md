@@ -229,13 +229,13 @@ Phase 2 slice 2. Staff-only. Nothing here is a regulatory approval, and producti
 - **An organisation's own account.** The direct route needs the organisation's own account with the payment partner. Staff with
   `giving.route` can open it from the organisation's route panel in Ops → Giving, with a reason, so a You collect
   organisation can get ready before a switch. The owner of the organisation finishes the partner's hosted set-up from
-  the dashboard (**How gifts reach you**). HQ admins see its state and can press "Check again". The panel shows each
+  the dashboard (**How gifts reach you**). HQ admins see its state and can press **Check again**; staff with `giving.manage` can press **Check again** on the route panel, which reads the account back and moves no money (no fresh code). The panel shows each
   route's account apart. Ready to take direct gifts means: the account is active, card and NGN bank transfer are both
   active, fees are collected by TipMe, and payouts are set to TipMe-controlled (manual). A live copy offers neither set-up nor
   direct gifts (`GIVING_ROUTE_UNAVAILABLE`).
-- **Switching.** On the organisation's route panel, **Switch to direct** or **Switch to You collect** (`giving_route.switch`,
-  `giving.route`, a reason, a fresh code) is a serious action: a second approver confirms it, the organisation's
-  admins are told by email and in the app, and the history keeps every switch. A gift copies its route when it starts,
+- **Switching.** On the organisation's route panel, **Switch to Direct…** or **Switch to You collect…** (`giving_route.switch`,
+  `giving.route`, a reason, a fresh code) is a serious action: a second approver confirms it, its
+  owner is told by email and in the app, and the history keeps every switch. A gift copies its route when it starts,
   so gifts already started finish on the route they began on.
 - **The refusals**, all `409`, in this order: `GIVING_ROUTE_UNCHANGED` (already on that route), `GIVING_ROUTE_UNAVAILABLE`
   (that route is not wired or switched on here), `GIVING_ROUTE_NOT_READY` (the organisation is not verified, or the new

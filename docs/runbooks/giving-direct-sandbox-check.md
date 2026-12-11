@@ -41,7 +41,7 @@ The real run uses TipMe's own adapter with a made-up organisation (run id `direc
 | **D1** | Creates a `company` account with a made-up name, key `tipme-org-acct-check-<runId>`. The same key again gives the same account.                                                                             |
 | **D2** | Asks for the hosted set-up link. It is a partner-hosted URL, requested as an `onboarding` link and not `payout_destination`.                                                                                |
 | **D3** | You finish the hosted set-up by hand (the script prints the link). Then the account reads as `ACTIVE`: card and bank transfer both `active`, fees collected by the platform.                                |
-| **D4** | Sets payouts to manual (TipMe-controlled). It succeeds.                                                                                                                                                     |
+| **D4** | Does what the app does before a gift: holds naira when the new account holds only USD, asks for the payout capabilities when they are missing, then sets payouts to manual (TipMe-controlled). It succeeds. |
 | **D5** | A ₦10,000 checkout on that account with TipMe's share ₦300 (`platform_fee "300.00"`). The same key gives the same checkout. Skipped (INCOMPLETE) if D3 did not reach ACTIVE.                                |
 | **D6** | You pay D5 by sandbox test card (the script prints the link). The read-back, asked for a platform fee of ₦300, is `succeeded` with amount `1000000`, platform fee `30000` and the fee paid by the platform. |
 
@@ -64,24 +64,24 @@ the file).
 On staging, with the sandbox key. Use a made-up organisation (for example Grace Assembly) and test cards only.
 
 1. In **Ops → Giving**, open the organisation (verified, on You collect or direct) and, on its route panel, press
-   **Open its own account** with a reason and a fresh code.
-2. As the organisation's owner, open **Dashboard → Giving → How gifts reach you** and finish the partner's hosted
-   set-up.
-3. Wait for the line to say the direct route is **ready** (press **Check again** if it does not; HQ admins can too).
-4. In Ops, switch the organisation to **direct**, with a reason. A second person approves it (a lone owner switches
+   **Open its own account…**, give a reason ("Why open it?"), press **Open its own account** and enter a fresh code.
+2. As the organisation's owner, open **Dashboard → Giving → How gifts reach you** and press **Set up account** and finish the partner's hosted
+   set-up (**Continue setting up** if you stopped part way).
+3. Wait for the line to say the direct route is **ready** (press **Check again**, on the owner's page or on the Ops route panel, if it does not).
+4. In Ops, press **Switch to Direct…** on the route panel, give a reason and enter a fresh code. A second person approves it (a lone owner switches
    alone and the alert goes out, which is accepted on staging).
 5. From `/give/<slug>`, give ₦10,000 by sandbox test card.
 6. Check:
    - the receipt turns successful, and the receipt email arrives;
    - the gift shows on the organisation's Giving dashboard;
-   - **Ops → Giving → Gift lookup** shows the route `Direct`, and the organisation's panel shows `Direct` with the
+   - **Ops → Giving → Gift lookup** shows the route `Account collects`, and the organisation's panel shows `Direct` with the
      switch in its history.
 
 ## Part C: switching back to You collect
 
 1. Make sure `giving_collect` is on in **Ops → Switches**, and that the organisation is ready for You collect (the
    panel says so). If the panel says it is not ready, the switch is refused (`GIVING_ROUTE_NOT_READY`).
-2. On the route panel press **Switch to You collect**, with a reason, and have a second person approve it.
+2. On the route panel press **Switch to You collect…**, give a reason, and have a second person approve it.
 3. The history row shows both switches. Gifts already paid on the direct route stay as they were. New gifts take You
    collect. Money held for the organisation is released by slice 3's rule, not by the switch.
 
