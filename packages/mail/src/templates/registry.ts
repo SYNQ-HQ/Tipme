@@ -44,6 +44,7 @@ import {
   givingVerificationOutcome,
   givingWeeklySummary,
 } from './types/giving.js';
+import { givingRouteSwitched } from './types/giving-route.js';
 import { emailVerificationLink } from './types/email-verification-link.js';
 import { payoutDestinationChanged } from './types/payout-destination-changed.js';
 import {
@@ -168,6 +169,7 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     givingProEnded,
     givingProReceipt,
     givingWeeklySummary,
+    givingRouteSwitched,
     shareProposed,
     referralBrmMade,
     referralBrmEnded,

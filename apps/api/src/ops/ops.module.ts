@@ -23,6 +23,7 @@ import { OpsBusinessNotesController } from './business-notes.controller.js';
 import { BusinessEnabledGuard } from '../business/business-enabled.guard.js';
 import { giftCollectionProvider } from '../giving/gift-collection.provider.js';
 import { GivingEnabledGuard } from '../giving/giving-enabled.guard.js';
+import { GivingModule } from '../giving/giving.module.js';
 import { OpsGivingController } from './giving.controller.js';
 import { OpsChangelogController } from './changelog.controller.js';
 import { OpsProPaymentsController } from './pro-payments.controller.js';
@@ -50,7 +51,7 @@ import { seriousServicesProvider } from './serious-services.js';
 
 /** The staff admin area (PR-009). */
 @Module({
-  imports: [CheckoutModule, ProfilesModule, MailModule],
+  imports: [CheckoutModule, ProfilesModule, MailModule, GivingModule],
   controllers: [
     OpsAccessController,
     OpsIssuesController,

@@ -494,6 +494,8 @@ test('no sample value reaches a subject or preheader', () => {
     giving_pro_receipt: ['organisationName'],
     // TipMe Giving (Task 15): the weekly summary goes to the organisation's owner, who needs to know which one.
     giving_weekly_summary: ['organisationName'],
+    // Giving phase 2 (slice 2): the route switch goes to the organisation's own owner, who needs to know which one.
+    giving_route_switched: ['organisationName'],
     // The business's public name (shown on its own TipMe pages), so the person knows who asks.
     share_proposed: ['businessName'],
     // Staff write an announcement's subject and preview line for everyone; they hold nobody's data.
@@ -787,6 +789,8 @@ const PREVIOUS_SAMPLES = {
   giving_pro_receipt: MAIL_TYPES.giving_pro_receipt.sample,
   // TipMe Giving (Task 15): a new type.
   giving_weekly_summary: MAIL_TYPES.giving_weekly_summary.sample,
+  // Giving phase 2 (slice 2): a new type.
+  giving_route_switched: MAIL_TYPES.giving_route_switched.sample,
   // Account reset (Task 7): new types, so their first samples.
   account_reset_confirm: MAIL_TYPES.account_reset_confirm.sample,
   account_reset_done: MAIL_TYPES.account_reset_done.sample,

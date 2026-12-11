@@ -65,6 +65,10 @@ import { GivingVerificationController } from './giving-verification.controller.j
     directAccountPortProvider,
     GivingDirectAccountService,
   ],
-  exports: [GivingEnabledGuard, GivingPageRefresher],
+  exports: [
+    GivingEnabledGuard,
+    GivingPageRefresher,
+    GivingDirectAccountService,
+  ],
 })
 export class GivingModule {}

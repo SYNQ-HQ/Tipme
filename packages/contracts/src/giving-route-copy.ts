@@ -10,16 +10,20 @@
 import type { OpsPermission } from './ops-catalogue.js';
 
 // SEAM(slice 2): add this slice's serious actions here, with their words and permissions below.
-export const GIVING_ROUTE_SERIOUS_ACTIONS = [] as const;
-export const GIVING_ROUTE_SERIOUS_ACTION_WORDS = {} as const satisfies Record<
+export const GIVING_ROUTE_SERIOUS_ACTIONS = ['giving_route.switch'] as const;
+export const GIVING_ROUTE_SERIOUS_ACTION_WORDS = {
+  'giving_route.switch':
+    'Switch a Giving organisation between the direct route and You collect',
+} as const satisfies Record<
   (typeof GIVING_ROUTE_SERIOUS_ACTIONS)[number],
   string
 >;
-export const GIVING_ROUTE_SERIOUS_ACTION_PERMISSIONS =
-  {} as const satisfies Record<
-    (typeof GIVING_ROUTE_SERIOUS_ACTIONS)[number],
-    OpsPermission
-  >;
+export const GIVING_ROUTE_SERIOUS_ACTION_PERMISSIONS = {
+  'giving_route.switch': 'giving.route',
+} as const satisfies Record<
+  (typeof GIVING_ROUTE_SERIOUS_ACTIONS)[number],
+  OpsPermission
+>;
 
 // SEAM(slice 2): audit actions for an organisation's trail, with the words staff and admins read.
 export const GIVING_ROUTE_AUDIT_ACTIONS = [
