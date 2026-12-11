@@ -10,8 +10,9 @@ import { OperationError } from './errors.js';
  * person (collect-trust.ts): a gift's share waits `delayHours`, halved once per clean day. A clean
  * day is a completed Lagos day on which the organisation had at least one successful gift and no bad
  * event. Counting starts at the later of the organisation's `created_at` day and the Lagos day after
- * its latest bad event (a past suspension counts even after staff restore it, owner 11 Dec), so every day after that start is free of bad events by construction: only
- * gift days need counting. The caller (Task 8's schedule) reads it under the organisation lock.
+ * its latest bad event (a past suspension counts even after staff restore it, owner 11 Dec), so
+ * every day after that start is free of bad events by construction: only gift days need counting.
+ * The caller (Task 8's schedule) reads it under the organisation lock.
  */
 
 const DAY_MS = 86_400_000;

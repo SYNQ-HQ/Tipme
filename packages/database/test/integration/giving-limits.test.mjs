@@ -6,6 +6,7 @@ import {
   giftAllowanceUsedMinor,
   giftWaitHours,
   givingLimitsInForce,
+  latestOrganisationSuspensionAt,
   restoreGivingOrganisation,
   setGivingLimits,
   suspendGivingOrganisation,
@@ -192,6 +193,29 @@ test('giving limits and the release wait', async (t) => {
         [org.organisationId],
       )
     )[0];
+
+  await t.test(
+    'the latest suspension: none, then its time while suspended and after a restore',
+    async () => {
+      const org = await setUp({ giftDays: [] });
+      const latest = (before) =>
+        latestOrganisationSuspensionAt(db, org.organisationId, before);
+      assert.equal(await latest(NOW), null);
+      const staffUserId = await seedUser(database.pool);
+      const input = {
+        organisationId: org.organisationId,
+        staffUserId,
+        reason: REASON,
+      };
+      const at = dayAgo(2, 12);
+      await suspendGivingOrganisation(db, { ...input, now: at });
+      assert.equal((await latest(NOW))?.getTime(), at.getTime());
+      await restoreGivingOrganisation(db, { ...input, now: dayAgo(1, 9) });
+      assert.equal((await latest(NOW))?.getTime(), at.getTime());
+      // Read as of before it happened, there was none.
+      assert.equal(await latest(dayAgo(3)), null);
+    },
+  );
 
   await t.test(
     'a restored organisation starts again with the full wait',
