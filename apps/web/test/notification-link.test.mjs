@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   COLLECT_BANK_NAME_NOTICES,
   GIVING_COPY,
+  GIVING_SETTLEMENT_COPY,
   PAYOUT_BANK_REJECTED_NOTICE,
   REFERRAL_NOTICE_COPY,
   REFERRAL_NOTIFICATION_KINDS,
@@ -94,4 +95,17 @@ test('more needed opens the Verification section', () => {
 test('a Giving notice with no organisation has no link', () => {
   assert.equal(notificationLink('giving_verified', null), null);
   assert.equal(notificationLink('giving_more_needed', null), null);
+});
+
+test('a bank decision opens the bank section of that organisation', () => {
+  for (const kind of ['giving_bank_approved', 'giving_bank_refused'])
+    assert.deepEqual(notificationLink(kind, ORG), {
+      href: `/dashboard/giving?org=${ORG}#bank`,
+      label: GIVING_SETTLEMENT_COPY.bankLink,
+    });
+});
+
+test('a bank decision with no organisation has no link', () => {
+  assert.equal(notificationLink('giving_bank_approved', null), null);
+  assert.equal(notificationLink('giving_bank_refused', null), null);
 });

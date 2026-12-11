@@ -4,6 +4,8 @@ import {
   GIVING_FEE_BPS_MAX,
   GIVING_FEE_BPS_MIN,
   GIVING_LIMIT_DEFAULTS,
+  ORGANISATION_NAME_FILLER,
+  compareOrganisationBankName,
   givingFeeBpsProblem,
   givingLimitsProblem,
 } from '../dist/index.js';
@@ -58,4 +60,48 @@ test('Giving limits outside their bounds get a reason', () => {
       givingLimitsProblem({ ...GIVING_LIMIT_DEFAULTS, ...change }),
       null,
     );
+});
+
+test('an organisation’s bank name is compared with its registered name', () => {
+  const table = [
+    ['Grace Assembly', 'GRACE ASSEMBLY', 'match'],
+    ['The Incorporated Trustees of Grace Assembly', 'Grace Assembly', 'match'],
+    ['Grace Assembly Ltd', 'Grace Assembly Lekki', 'partial'],
+    ['Redeemed Christian Church of God', 'RCCG', 'partial'],
+    ['Grace Assembly', 'Tobi Adeyemi', 'none'],
+    ['Grace Assembly', 'Ltd', 'none'],
+    ['', 'Grace Assembly', 'none'],
+    ['Grace Assembly', '', 'none'],
+  ];
+  for (const [registered, bank, expected] of table)
+    assert.equal(
+      compareOrganisationBankName(registered, bank),
+      expected,
+      `${registered} / ${bank}`,
+    );
+});
+
+test('the organisation name filler is the fixed list', () => {
+  assert.deepEqual(
+    [...ORGANISATION_NAME_FILLER],
+    [
+      'the',
+      'of',
+      'and',
+      'ltd',
+      'limited',
+      'plc',
+      'inc',
+      'incorporated',
+      'trustees',
+      'registered',
+      'rc',
+      'gte',
+      'llc',
+      'co',
+      'company',
+      'nig',
+      'nigeria',
+    ],
+  );
 });

@@ -297,7 +297,8 @@ export interface OpsCollectTransfer {
  * 2026-12-09 §3.3). Staff see both names side by side: that is the queue's purpose. `bankAccountName`
  * is null when the partner could not give one (`unavailable`).
  */
-export interface OpsCollectBankName {
+export interface OpsCollectBankNamePage {
+  kind: 'page';
   reviewId: string;
   profileId: string;
   handle: string;
@@ -311,6 +312,29 @@ export interface OpsCollectBankName {
   /** Whether a `bank_name` withdrawal hold is in force for the page. */
   withdrawalsHeld: boolean;
 }
+
+/**
+ * The same wait for a Giving organisation's bank (Giving phase 2, slice 3): its account name beside
+ * the organisation's registered name. `registeredName` is null when none is on record, so only a
+ * refusal is offered. Withdrawals wait while the bank's name check is under review.
+ */
+export interface OpsCollectBankNameOrganisation {
+  kind: 'organisation';
+  reviewId: string;
+  organisationId: string;
+  organisationName: string;
+  registeredName: string | null;
+  bankAccountName: string | null;
+  bankName: string;
+  last4: string;
+  outcome: 'partial' | 'none' | 'unavailable';
+  openedAt: string;
+  withdrawalsHeld: boolean;
+}
+
+/** A row of the Bank names queue: a person's page, or an organisation. */
+export type OpsCollectBankName =
+  OpsCollectBankNamePage | OpsCollectBankNameOrganisation;
 
 /**
  * A page a shared bank account holds (`collect_same_bank`): the page that saved an account another

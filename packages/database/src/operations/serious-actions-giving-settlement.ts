@@ -1,7 +1,7 @@
 /*
  * Slice 3's serious actions register here (Giving phase 2 foundation). Build each with `acting`
  * from serious-actions-acting.ts and call `registerSeriousAction` for it. Task 2 registers the two
- * fee actions, Task 3 the limits one; Task 5 adds the bank name one.
+ * fee actions, Task 3 the limits one, Task 5 the bank name one.
  */
 import { eq } from 'drizzle-orm';
 import { givingOrganisations } from '../schema.js';
@@ -25,6 +25,12 @@ import {
   setGivingLimits,
 } from './giving-limit-settings.js';
 import { givingOrganisationPeople } from './giving-ops.js';
+import {
+  approveOrganisationBankNameReview,
+  GIVING_BANK_NAME_APPROVE_ACTION,
+  organisationBankNameReviewOrganisation,
+  organisationBankNameReviewStamp,
+} from './giving-settlement-reviews.js';
 import { percentOf } from './plan-fee-rates.js';
 import { acting } from './serious-actions-acting.js';
 import { registerSeriousAction } from './serious-actions.js';
@@ -153,7 +159,52 @@ const givingLimitsChange = acting<LimitsPayload>({
     }),
 });
 
+/** The organisation a bank-name review is about, or a refusal when it is not an organisation's review. */
+async function reviewOrganisation(
+  db: Parameters<typeof organisationBankNameReviewOrganisation>[0],
+  reviewId: string,
+) {
+  const organisationId = await organisationBankNameReviewOrganisation(
+    db,
+    reviewId,
+  );
+  if (!organisationId)
+    throw new OperationError('COLLECT_ACTION_REFUSED', 'no_review');
+  return organisationId;
+}
+
+/*
+ * Approving an organisation's bank whose name only partly matched its registered name lets its
+ * withdrawals resume (other limits still apply), so a second person decides, as
+ * `collect_bank_name.approve` does for a page. Pinned on the review's state and its bank: a re-add
+ * (which supersedes it) or another decision after asking makes the approval stale. The
+ * organisation's own admins can't ask for or decide it, even when they are staff.
+ */
+const givingBankNameApprove = acting<{ reviewId: string }>({
+  name: GIVING_BANK_NAME_APPROVE_ACTION,
+  permission: 'bank_names.review',
+  subjects: async ({ reviewId }, db) => {
+    const organisationId = await organisationBankNameReviewOrganisation(
+      db,
+      reviewId,
+    );
+    return organisationId ? givingOrganisationPeople(db, organisationId) : [];
+  },
+  target: ({ reviewId }) => reviewId,
+  current: (tx, { reviewId }) => organisationBankNameReviewStamp(tx, reviewId),
+  describe: async (tx, { reviewId }) =>
+    `Approve the bank account of ${await organisationNameOf(tx, await reviewOrganisation(tx, reviewId))} for its bank-name check: its withdrawals can resume`,
+  act: (tx, { reviewId }, context) =>
+    approveOrganisationBankNameReview(tx, {
+      reviewId,
+      staffUserId: context.actorId,
+      reason: context.reason,
+      now: context.now,
+    }),
+});
+
 export function registerGivingSettlementActions(): void {
+  registerSeriousAction(givingBankNameApprove);
   registerSeriousAction(givingLimitsChange);
   registerSeriousAction(givingFeesChange);
   registerSeriousAction(givingFeeSet);

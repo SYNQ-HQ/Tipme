@@ -50,6 +50,21 @@ never names).
 - If the person adds another bank, or an account reset removes the bank under review, the open review closes as
   superseded and the hold is released. A reset that keeps the account's bank leaves the review and hold in place.
 
+### Organisation rows (Giving)
+
+A Giving organisation's bank is checked against its **registered name** (filler words such as Ltd, Trustees,
+Incorporated and Nigeria are ignored). A full match passes, no match is refused when the bank is saved, and a partial
+match (for example the same name with a branch added, or initials such as RCCG) waits here as a row marked
+**Organisation**, showing the registered name and the name at the bank. Withdrawals wait until staff decide.
+
+- **Approve** is the serious action `giving_bank_name.approve` (`bank_names.review`): a second staff member, and never
+  one of the organisation's own admins. It is refused if the bank changed or the registered name changed since the
+  check.
+- **Refuse** is one person, with a reason and a fresh code. The bank is marked rejected and replaced, the review closes,
+  and the organisation's owner is told in the app to add a bank in the registered name.
+- Both routes are `POST /v1/ops/giving/bank-name-reviews/:reviewId/approve|refuse` and work on organisation rows only.
+  A page's review keeps its own routes under `/v1/ops/collect/bank-names/`.
+
 ## The one-off check of existing banks (`bank_name_backfill`)
 
 People who already had a bank on You collect before this check existed have no stored result. The switch

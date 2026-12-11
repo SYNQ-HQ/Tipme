@@ -1,7 +1,11 @@
 // Slice 3's fixtures for ops-serious-gating.test.mjs: one entry per serious action the slice adds.
 // ctx is { q, db: () => database.db, person }; each fixture returns { payload, happened }.
-// SEAM(slice 3): Task 5 adds the bank name action's fixture here.
 import { randomUUID } from 'node:crypto';
+import {
+  mailSealing,
+  openOrganisationBankNameReviewIn,
+} from '../../packages/database/dist/index.js';
+import { MAIL_SEAL_KEY } from './helpers.mjs';
 
 export function givingSettlementWired(ctx) {
   const { q } = ctx;
@@ -69,6 +73,55 @@ export function givingSettlementWired(ctx) {
       return {
         payload: { organisationId, customBps: '400' },
         happened: async () => (await latest()) === 400,
+      };
+    },
+    // An organisation's bank whose name only partly matched, waiting for staff: a made-up organisation, its owner not staff.
+    'giving_bank_name.approve': async () => {
+      const organisationId = randomUUID();
+      const owner = randomUUID();
+      await q(`INSERT INTO users (id) VALUES ($1)`, [owner]);
+      await q(
+        `INSERT INTO giving_organisations (id, slug, name, type, contact_name, contact_email, status,
+           verified_at, plan, quick_picks_minor, created_by)
+         VALUES ($1, $2, 'Grace Assembly', 'church', 'Test Contact', 'contact@example.com', 'verified',
+           now(), 'free', '{200000,500000,1000000}', $3)`,
+        [organisationId, `grace-${organisationId.slice(0, 8)}`, owner],
+      );
+      await q(
+        `INSERT INTO giving_admins (id, organisation_id, user_id, role) VALUES ($1, $2, $3, 'owner')`,
+        [randomUUID(), organisationId, owner],
+      );
+      await q(
+        `INSERT INTO giving_verifications (id, organisation_id, state, registered_name)
+         VALUES ($1, $2, 'approved', 'Grace Assembly Ltd')`,
+        [randomUUID(), organisationId],
+      );
+      const destinationRef = `dest_${organisationId.slice(0, 8)}`;
+      await q(
+        `INSERT INTO payout_destinations (id, organisation_id, provider, destination_reference, bank_code,
+           bank_name, account_last4, status)
+         VALUES ($1, $2, 'mock', $3, '058', 'Guaranty Trust Bank', '6789', 'usable')`,
+        [randomUUID(), organisationId, destinationRef],
+      );
+      const { reviewId } = await ctx.db().transaction((tx) =>
+        openOrganisationBankNameReviewIn(tx, {
+          organisationId,
+          destinationRef,
+          registeredName: 'Grace Assembly Ltd',
+          bankAccountName: 'GRACE ASSEMBLY LEKKI',
+          sealing: mailSealing(Buffer.from(MAIL_SEAL_KEY, 'base64')),
+          now: new Date(),
+        }),
+      );
+      return {
+        payload: { reviewId },
+        happened: async () =>
+          (
+            await q(
+              `SELECT status FROM collect_bank_name_reviews WHERE id = $1`,
+              [reviewId],
+            )
+          )[0].status === 'approved',
       };
     },
   };

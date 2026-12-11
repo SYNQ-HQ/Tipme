@@ -9,13 +9,16 @@
  */
 import type { OpsPermission } from './ops-catalogue.js';
 
-// Slice 3's serious actions. Task 5 adds `giving_bank_name.approve`.
+// Slice 3's serious actions.
 export const GIVING_SETTLEMENT_SERIOUS_ACTIONS = [
+  'giving_bank_name.approve',
   'giving_fees.change',
   'giving_fee.set',
   'giving_limits.change',
 ] as const;
 export const GIVING_SETTLEMENT_SERIOUS_ACTION_WORDS = {
+  'giving_bank_name.approve':
+    'Approve an organisation’s bank account for its bank-name check',
   'giving_fees.change': 'Change the Giving fee rates',
   'giving_fee.set': 'Set or clear one organisation’s Giving fee',
   'giving_limits.change': 'Change the Giving limits and release wait',
@@ -24,6 +27,7 @@ export const GIVING_SETTLEMENT_SERIOUS_ACTION_WORDS = {
   string
 >;
 export const GIVING_SETTLEMENT_SERIOUS_ACTION_PERMISSIONS = {
+  'giving_bank_name.approve': 'bank_names.review',
   'giving_fees.change': 'giving.fees',
   'giving_fee.set': 'giving.fees',
   'giving_limits.change': 'giving.fees',
@@ -69,4 +73,19 @@ export const GIVING_SETTLEMENT_ISSUE_LABELS = {
 >;
 
 // SEAM(slice 3): this slice's other words. Covered by giving-copy.test.mjs's ban.
-export const GIVING_SETTLEMENT_COPY = {} as const;
+export const GIVING_SETTLEMENT_COPY = {
+  // The link under a bank decision's notice.
+  bankLink: 'See your bank account',
+  // The owner's in-app notice of a staff decision on the bank's name. No partner name, no promise.
+  bankNotices: {
+    approved: {
+      title: (organisation: string) =>
+        `${organisation}’s bank details are checked`,
+      body: 'We checked the name on your bank account against your registered name. You can withdraw again.',
+    },
+    refused: {
+      title: (organisation: string) => `Add a bank account for ${organisation}`,
+      body: 'We couldn’t match the name on this bank account to your registered name, so we removed it. Add an account in your registered name to withdraw.',
+    },
+  },
+} as const;
