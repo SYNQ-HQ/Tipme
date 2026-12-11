@@ -17,6 +17,9 @@ import {
 import { Pill } from './pill';
 
 const serverHandle = () => '';
+const noSubscribe = () => () => {};
+const isClient = () => true;
+const isServer = () => false;
 const HINT = 'Free to start. Type a name and watch the page become yours.';
 
 /**
@@ -35,13 +38,10 @@ export function ClaimForm() {
   const field = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const shakeTimer = useRef(0);
-  // Set once hydrated: until then a submit is the plain GET above (tests wait for it).
-  const [ready, setReady] = useState(false);
+  // True once hydrated: until then a submit is the plain GET above (tests wait for it).
+  const ready = useSyncExternalStore(noSubscribe, isClient, isServer);
 
-  useEffect(() => {
-    setReady(true);
-    return () => window.clearTimeout(shakeTimer.current);
-  }, []);
+  useEffect(() => () => window.clearTimeout(shakeTimer.current), []);
 
   const onChange = (raw: string) => {
     setHandle(raw);
