@@ -140,6 +140,8 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/handles/claim-link/preview` | – | `username_claims` | – |
 | GET | `/v1/mail/unsubscribe` | n/a (read) | – | – |
 | POST | `/v1/mail/unsubscribe` | – | `unsubscribe` | – |
+| GET | `/v1/mock-provider/accounts/{reference}` | n/a (read) | – | yes |
+| POST | `/v1/mock-provider/accounts/{reference}` | – | – | yes |
 | GET | `/v1/mock-provider/checkout/{reference}` | n/a (read) | – | yes |
 | POST | `/v1/mock-provider/checkout/{reference}` | – | – | yes |
 | GET | `/v1/plan-fees` | n/a (read) | `plan_fees` | – |
@@ -303,6 +305,9 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/me/giving/organisations/{id}/pro/keep` | yes | – | – |
 | POST | `/v1/me/giving/organisations/{id}/pro/purchases` | yes | – | – |
 | GET | `/v1/me/giving/organisations/{id}/reports/{file}` | n/a (read) | – | – |
+| GET | `/v1/me/giving/organisations/{id}/route` | n/a (read) | – | – |
+| POST | `/v1/me/giving/organisations/{id}/route/direct-account` | yes | `intents` | – |
+| POST | `/v1/me/giving/organisations/{id}/route/direct-account/refresh` | yes | – | – |
 | GET | `/v1/me/giving/organisations/{id}/verification` | n/a (read) | – | – |
 | PUT | `/v1/me/giving/organisations/{id}/verification` | yes | – | – |
 | POST | `/v1/me/giving/organisations/{id}/verification/documents` | yes | `avatars` | – |

@@ -175,6 +175,24 @@ export const mockCheckoutPay = (
     json(method ? { outcome, method } : { outcome }),
   );
 
+/** The pretend partner's account set-up page (Giving): where the account stands, and moving it. */
+export type MockAccountState = 'onboarding' | 'active' | 'restricted';
+
+export const mockOnboardingState = (reference: string) =>
+  call<{ state: MockAccountState }>(
+    `/v1/mock-provider/accounts/${encodeURIComponent(reference)}`,
+    {},
+  );
+
+export const mockOnboardingChoose = (
+  reference: string,
+  outcome: 'finish' | 'leave' | 'restrict',
+) =>
+  call<{ state: MockAccountState }>(
+    `/v1/mock-provider/accounts/${encodeURIComponent(reference)}`,
+    json({ outcome }),
+  );
+
 /** Paid Pro: the price staff set, and whether buying is open on this copy. 404: no price yet. */
 export const proPrice = () => call<PublicProPrice>('/v1/pro/price', {});
 
