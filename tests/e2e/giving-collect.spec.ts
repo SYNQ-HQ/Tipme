@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible, signUpRecipient } from './helpers';
 import { accountOf } from './business-fixtures';
 import { giftsOf, seedOrganisation } from './giving-fixtures';
+import { enrolOwner } from './ops-helpers';
 
 // TipMe Giving phase 2, slice 1 (plan Task 10): a giver's You collect gift end to end on the pretend
 // provider. The e2e stack seeds `giving_collect` on; the organisation is seeded with `route:
@@ -100,6 +102,86 @@ test.describe('a You collect gift', () => {
     await expectAccessible(owner);
     await screen(owner, 'collect-dashboard');
     await ownerWindow.close();
+  });
+
+  test("staff see a You collect gift's route, fee and booking, and the organisation's held money", async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(testInfo.timeout + 60_000);
+    // A verified organisation on the Free plan (3%) with a name of its own, so its row among a shared
+    // lane's held money is this test's alone.
+    const name = `Grace Assembly ${randomUUID().slice(0, 6)}`;
+    const org = await seedOrganisation({ route: 'collect', name });
+
+    // A giver, a guest in a window of their own, pays ₦6,000 by card: the gift is booked on the
+    // receipt's read-back.
+    const giverWindow = await browser.newContext();
+    const giver = await giverWindow.newPage();
+    const main = await toGive(giver, org.slug, '6,000');
+    await main.getByRole('button', { name: 'Continue' }).click();
+    await main.getByRole('button', { name: 'Continue' }).click();
+    await main.getByRole('button', { name: 'Give ₦6,000' }).click();
+    await giver.waitForURL(CHECKOUT_URL);
+    await giver
+      .getByRole('main')
+      .getByRole('button', { name: /^Pay by card/ })
+      .click();
+    const [gift] = await giftsOf(org.organisationId);
+    await giver.waitForURL(new RegExp(`/gift/${gift!.giftId}$`));
+    await expect(
+      giver.getByRole('main').getByText(`Paid via TipMe for ${name}`),
+    ).toBeVisible();
+    await giverWindow.close();
+    expect(gift).toMatchObject({ route: 'collect' });
+
+    // Staff, in the page of this test.
+    await enrolOwner(page, testInfo);
+    const ops = page.getByRole('main');
+
+    // The organisation: how it takes gifts.
+    await page.goto(`/ops/giving/organisations/${org.organisationId}`);
+    await expect(ops.getByRole('heading', { name, level: 1 })).toBeVisible();
+    await expect(ops.getByText('You collect', { exact: true })).toBeVisible();
+    await expect(ops.getByText('Taking gifts', { exact: true })).toBeVisible();
+    await expect(
+      ops
+        .locator('dl div')
+        .filter({ hasText: 'Taking gifts' })
+        .getByText('Yes', { exact: true }),
+    ).toBeVisible();
+    await screen(page, 'ops-collect-organisation');
+
+    // The gift, by its reference: route, fee, what the organisation gets, and the booking.
+    await page.goto('/ops/giving/gifts');
+    await ops.getByLabel('Gift reference').fill(gift!.reference);
+    await ops.getByRole('button', { name: 'Find gift' }).click();
+    const found = ops.getByTestId('ops-gift');
+    await expect(
+      found.getByRole('heading', { name: gift!.reference }),
+    ).toBeVisible();
+    const fact = (label: string) =>
+      found
+        .locator('dl div')
+        .filter({ has: page.getByText(label, { exact: true }) });
+    await expect(fact('Route')).toContainText('You collect');
+    await expect(fact('Fee')).toContainText('₦180');
+    await expect(fact('To the organisation')).toContainText('₦5,820');
+    await expect(fact('Booked')).toContainText('Booked');
+    await expect(fact('Booked')).not.toContainText('Not booked');
+    await screen(page, 'ops-collect-gift');
+
+    // Held money: this organisation's row, not the lane's totals.
+    await page.goto('/ops/collect/held');
+    await expect(
+      ops.getByRole('heading', { name: 'Held money', level: 1 }),
+    ).toBeVisible();
+    const heldRow = ops
+      .getByTestId('held-organisations')
+      .getByRole('listitem')
+      .filter({ hasText: name });
+    await expect(heldRow).toContainText('₦5,820');
+    await screen(page, 'ops-collect-held');
   });
 
   test('a ₦5,000 You collect gift offers bank transfer only', async ({
