@@ -1,6 +1,6 @@
 import { GIVING_ROUTE_COPY } from '@tipme/contracts';
 import { type GivingRoute } from '@tipme/domain';
-import { and, desc, eq, isNull, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   approvalRequests,
@@ -153,6 +153,8 @@ export async function switchGivingRoute(
         eq(approvalRequests.action, ACTION),
         eq(approvalRequests.status, 'pending'),
         sql`${approvalRequests.payload}->>'organisationId' = ${organisationId}`,
+        // A lapsed request waits for the worker's sweep; the panel already ignores it.
+        gt(approvalRequests.expiresAt, input.now),
         ...(input.requestId ? [ne(approvalRequests.id, input.requestId)] : []),
       ),
     )

@@ -294,4 +294,36 @@ test('switching an organisation between routes', async (t) => {
       assert.equal(later.route, 'direct');
     },
   );
+
+  await t.test(
+    'a waiting request refuses another switch; one that has expired does not',
+    async () => {
+      const org = await setUp();
+      const ask = (expiresAt) =>
+        q(
+          `INSERT INTO approval_requests (id, action, payload, summary, permission, requested_by, reason, status, created_at, expires_at)
+           VALUES ($1, 'giving_route.switch', $2, 'A switch', 'giving.route', $3, $4, 'pending', now() - interval '2 hours', $5)`,
+          [
+            randomUUID(),
+            JSON.stringify({
+              organisationId: org.organisationId,
+              to: 'direct',
+            }),
+            org.staff,
+            REASON,
+            expiresAt,
+          ],
+        );
+      await ask(new Date(Date.now() + 30 * MIN));
+      await assert.rejects(
+        doSwitch(org, 'direct'),
+        (error) => error.code === 'GIVING_ROUTE_SWITCH_PENDING',
+      );
+      assert.equal(await routeOf(org), 'collect');
+      await q(`DELETE FROM approval_requests`);
+      await ask(new Date(Date.now() - MIN));
+      await doSwitch(org, 'direct');
+      assert.equal(await routeOf(org), 'direct');
+    },
+  );
 });
