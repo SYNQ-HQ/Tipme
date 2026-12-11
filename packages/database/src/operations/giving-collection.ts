@@ -1,5 +1,5 @@
 import type { GivingRoute } from '@tipme/domain';
-import { recordedProviderName } from '@tipme/contracts';
+import { bachsEnvironment, recordedProviderName } from '@tipme/contracts';
 import { OperationError } from './errors.js';
 
 // TipMe Giving, Task 18 (spec §4.2, §5.3): the collection boundary, one per route. Everything Giving
@@ -28,6 +28,11 @@ export interface GiftVerified {
 export interface GiftCollection {
   /** Recorded on the gift as `provider`; reconciliation reads back only its own gifts. */
   readonly name: string;
+  /**
+   * The partner environment its payments are in, when its name is recorded without one ('bachs'):
+   * a You collect gift it confirms sends its transfer there. None for the pretend provider.
+   */
+  readonly environment?: 'sandbox' | 'live' | undefined;
   start(input: {
     giftId: string;
     amountMinor: bigint;
@@ -162,6 +167,7 @@ export function collectGiftCollection(
 ): GiftCollection {
   return {
     name: recordedProviderName(provider.name),
+    environment: bachsEnvironment(provider.name) ?? undefined,
     start: (input) =>
       provider.initializeCollectCheckout({
         attemptId: input.giftId,

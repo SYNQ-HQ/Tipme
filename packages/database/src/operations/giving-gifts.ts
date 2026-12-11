@@ -610,6 +610,11 @@ export function confirmGift(
      * that already has another answers `still_pending`: the read was of another checkout.
      */
     adoptReference?: string;
+    /**
+     * The environment the payment was confirmed in (the webhook's adapter, or reconciliation's
+     * collection): a You collect gift's transfer is sent in it. The pretend provider's needs none.
+     */
+    environment?: 'sandbox' | 'live' | undefined;
   },
 ): Promise<{
   outcome: 'successful' | 'failed' | 'still_pending' | 'already';
@@ -733,7 +738,12 @@ export function confirmGift(
           lastReadAt: now,
         })
         .where(eq(givingGifts.id, row.id));
-      await bookGiftPayment(tx, { ...row, route }, verified.feeMinor);
+      await bookGiftPayment(
+        tx,
+        { ...row, route },
+        verified.feeMinor,
+        input.environment,
+      );
       if (row.receiptEmailSealed && row.receiptLinkSealed)
         await queueReceipt(
           tx,
@@ -952,6 +962,7 @@ export async function reconcileGifts(
         sealing: input.sealing,
         now,
         pendingGraceMs: input.minAgeMs,
+        environment: collection.environment,
         ...(input.givingOn === undefined ? {} : { givingOn: input.givingOn }),
       });
       if (result.outcome === 'successful') totals.successful += 1;

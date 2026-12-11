@@ -147,6 +147,61 @@ test('gift transfers', async (t) => {
     },
   );
 
+  await t.test(
+    'a Bachs gift takes the environment it was paid in first; one that can’t be decided is logged with its id',
+    async (t) => {
+      const org = await setUp();
+      const bachsGift = async () => {
+        const g = await gift(org, 6_000);
+        await q(`UPDATE giving_gifts SET provider = 'bachs' WHERE id = $1`, [
+          g.id,
+        ]);
+        return g;
+      };
+      const environmentOfBachsShare = async (g) =>
+        (await shares(org.organisationId)).find((row) => row.gift_id === g.id)
+          ?.environment;
+      // No receive-only account at all: the payment's own environment decides.
+      const paidInSandbox = await bachsGift();
+      await db.transaction((tx) =>
+        bookGiftPayment(tx, paidInSandbox, 0n, 'sandbox'),
+      );
+      assert.equal(await environmentOfBachsShare(paidInSandbox), 'sandbox');
+      // It wins over the account lookup: a gift paid live is sent live, whatever the accounts say.
+      await seedOrganisationAccount(database.pool, org.organisationId, {
+        provider: 'bachs',
+        environment: 'sandbox',
+        receiveOnly: true,
+      });
+      const paidLive = await bachsGift();
+      await db.transaction((tx) => bookGiftPayment(tx, paidLive, 0n, 'live'));
+      assert.equal(await environmentOfBachsShare(paidLive), 'live');
+      // Neither the payment nor one account says: still refused, and the refusal is visible, at
+      // error level and naming the gift, not only an exception a caller may swallow.
+      await seedOrganisationAccount(database.pool, org.organisationId, {
+        provider: 'bachs',
+        environment: 'live',
+        receiveOnly: true,
+      });
+      const logged = t.mock.method(console, 'error', () => {});
+      const undecided = await bachsGift();
+      await assert.rejects(book(undecided), /environment/);
+      assert.equal(await environmentOfBachsShare(undecided), undefined);
+      const lines = logged.mock.calls.map((call) =>
+        JSON.parse(call.arguments[0]),
+      );
+      assert.deepEqual(lines, [
+        {
+          level: 'error',
+          event: 'giving.gift_transfer.environment_undecided',
+          giftId: undecided.id,
+          provider: 'bachs',
+          accountEnvironments: 2,
+        },
+      ]);
+    },
+  );
+
   await t.test('the first ₦200,000 of gifts has no wait', async () => {
     const org = await setUp();
     const first = await gift(org, 150_000);

@@ -53,6 +53,8 @@ export async function handleGivingGifts(deps: {
       continue;
     const collection: GiftCollection = {
       name,
+      // A gift this confirms sends its transfer in the adapter's own environment.
+      environment: bachsEnvironment(provider.name ?? '') ?? undefined,
       // The worker only reads back; a gift starts in the API, on the giver's request.
       start: () => Promise.reject(new Error('the worker never starts a gift')),
       verify: async (reference) =>

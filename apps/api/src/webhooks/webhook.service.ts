@@ -561,6 +561,8 @@ export class WebhookService {
       sealing: this.sealing,
       now: new Date(),
       givingOn: await featureOn(db, 'giving'),
+      // The adapter that took the payment: the gift's transfer is sent in its environment.
+      environment: bachs.environment,
       ...(adopt ? { adoptReference: reference } : {}),
     });
     if (adopt) await record();

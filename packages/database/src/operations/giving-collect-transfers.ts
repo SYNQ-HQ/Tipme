@@ -22,8 +22,11 @@ export const giftTransferKey = (giftId: string) =>
  * confirmed at once are counted one after the other.
  *
  * The gift row names its provider as recorded ('bachs' for both Bachs environments) and no
- * environment: a Bachs gift takes the environment of the organisation's receive-only account on that
- * provider (a copy runs one environment; none or both throws), the pretend provider's is `sandbox`.
+ * environment, so a Bachs gift's share is sent in `paidIn`, the environment its payment was
+ * confirmed in (the webhook's adapter, or reconciliation's collection), as a collect tip's is
+ * (`collectEnvironment`, provider-events.ts). Only without it does it fall back to the environment of
+ * the organisation's receive-only account on that provider (none or both throws); the pretend
+ * provider's is `sandbox`.
  */
 export async function scheduleGiftTransfer(
   tx: Tx,
@@ -32,6 +35,8 @@ export async function scheduleGiftTransfer(
     organisationId: string;
     organisationMinor: bigint;
     currency: string;
+    /** The environment the gift's payment was confirmed in, when the caller knows it. */
+    paidIn?: 'sandbox' | 'live' | undefined;
   },
 ): Promise<void> {
   if (gift.organisationMinor <= 0n) return;
@@ -75,12 +80,7 @@ export async function scheduleGiftTransfer(
       giftId: gift.id,
       organisationId: gift.organisationId,
       provider,
-      environment: await environmentOf(
-        tx,
-        row.provider,
-        provider,
-        gift.organisationId,
-      ),
+      environment: await environmentOf(tx, row.provider, provider, gift),
       amountMinor: gift.organisationMinor,
       currency: gift.currency,
       status: 'waiting',
@@ -94,28 +94,46 @@ export async function scheduleGiftTransfer(
 }
 
 /**
- * The environment a gift's share is sent in: from a Bachs name that carries it, `sandbox` for the
- * pretend provider, else the one environment the organisation's receive-only account on that
- * provider is in. None, or accounts in both, can't be decided: it throws rather than guess (a guess
- * could send a live gift's money from the sandbox, or the other way round), as a collect tip on
- * Bachs without its environment does (`collectEnvironment`, provider-events.ts).
+ * The environment a gift's share is sent in: `sandbox` for the pretend provider; else the one its
+ * payment was confirmed in; else from a Bachs name that carries it; else, as a fallback, the one
+ * environment the organisation's receive-only account on that provider is in. None, or accounts in
+ * both, can't be decided: it throws rather than guess (a guess could send a live gift's money from
+ * the sandbox, or the other way round), as a collect tip on Bachs without its environment does
+ * (`collectEnvironment`, provider-events.ts). The refusal is also logged at error level with the gift's
+ * id, so it is seen even where a caller counts the throw and moves on (reconciliation does). This
+ * package isn't handed a logger (as `removeObjects`, page-images.ts): the line goes to stderr.
  */
 async function environmentOf(
   tx: Tx,
   named: string,
   recorded: string,
-  organisationId: string,
+  gift: {
+    id: string;
+    organisationId: string;
+    paidIn?: 'sandbox' | 'live' | undefined;
+  },
 ): Promise<'sandbox' | 'live'> {
+  if (recorded === 'mock') return 'sandbox';
+  if (gift.paidIn) return gift.paidIn;
   const fromName = bachsEnvironment(named);
   if (fromName) return fromName;
-  if (recorded === 'mock') return 'sandbox';
   const result = await tx.execute<{ environment: 'sandbox' | 'live' }>(sql`
     SELECT DISTINCT environment FROM payment_accounts
-     WHERE organisation_id = ${organisationId} AND provider = ${recorded} AND receive_only`);
+     WHERE organisation_id = ${gift.organisationId} AND provider = ${recorded} AND receive_only`);
   const [only, ...others] = result.rows;
-  if (!only || others.length > 0)
+  if (!only || others.length > 0) {
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        event: 'giving.gift_transfer.environment_undecided',
+        giftId: gift.id,
+        provider: recorded,
+        accountEnvironments: result.rows.length,
+      }),
+    );
     throw new Error(
       `a ${recorded} gift's transfer needs one receive-only account environment, found ${result.rows.length}`,
     );
+  }
   return only.environment;
 }

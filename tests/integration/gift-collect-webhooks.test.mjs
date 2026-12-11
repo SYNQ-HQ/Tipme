@@ -198,6 +198,26 @@ test("a collect gift's platform payment is read back and booked, never sent to P
   assert.deepEqual(extra, []);
 });
 
+test('a gift paid through the webhook is sent in the environment its adapter is in, without an account lookup', async () => {
+  // No receive-only account to look up: the environment can only come from the payment's adapter.
+  await q(
+    `DELETE FROM payment_accounts WHERE organisation_id = $1 AND receive_only`,
+    [org.organisationId],
+  );
+  const gift = await collectGift();
+  assert.equal(
+    await service().applyBachs(payment(gift), reads(gift)),
+    'gift_successful',
+  );
+  assert.deepEqual(
+    await q(
+      `SELECT provider, environment FROM collect_transfers WHERE gift_id = $1`,
+      [gift.giftId],
+    ),
+    [{ provider: 'bachs', environment: 'sandbox' }],
+  );
+});
+
 test('a gift whose start answer was lost is recorded from the payment webhook, once', async () => {
   const gift = await collectGift({ reference: null });
   const bachs = reads(gift);

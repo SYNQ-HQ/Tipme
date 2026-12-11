@@ -918,6 +918,8 @@ async function bookedGift() {
         organisationMinor: 582_000n,
       },
       9_000n,
+      // As confirmGift books it: in the environment the sandbox adapter confirmed the payment in.
+      'sandbox',
     ),
   );
 }

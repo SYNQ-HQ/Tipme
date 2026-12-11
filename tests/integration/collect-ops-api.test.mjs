@@ -382,6 +382,8 @@ test('held money lists organisations, and the totals are the sum of people, busi
         organisationMinor: 582_000n,
       },
       9_000n,
+      // As confirmGift books it: in the environment the sandbox adapter confirmed the payment in.
+      'sandbox',
     ),
   );
   const cookie = await staffWith(null);
