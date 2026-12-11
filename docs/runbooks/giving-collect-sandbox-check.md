@@ -51,7 +51,8 @@ JSON holds ids, statuses and amounts only.
 
 If a paid gift reads back with no method, the script also reads that payment's record and lists its field names,
 never their values, under `paymentFields` in the JSON (and on screen). That shows where the partner keeps the
-method, if anywhere. A gift with no method still confirms and books; only its method line and the by-method totals
+method, if anywhere (`null` means the record could not be read). If the record does name a method TipMe does not
+recognise, G4 or G5 fails. A gift with no method still confirms and books; only its method line and the by-method totals
 stay blank.
 
 ### Reading the verdicts

@@ -37,6 +37,7 @@ function fakeSandbox({
   echoMethods = true,
   paid = [],
   giveMethod = true,
+  paymentReadStatus = 200,
 } = {}) {
   const calls = [];
   const byKey = new Map();
@@ -56,7 +57,11 @@ function fakeSandbox({
         currency: 'NGN',
         fees: { amount: '180.00', currency: 'NGN' },
         fee_paid_by: 'platform',
-        ...(giveMethod ? { payment_method_type: method } : {}),
+        ...(giveMethod === true
+          ? { payment_method_type: method }
+          : typeof giveMethod === 'string'
+            ? { payment_method_type: giveMethod }
+            : {}),
         // What the 11 Dec sandbox runs suggest: the method may sit under another name.
         payment_method: { kind: method, card: { last4: '4242' } },
       });
@@ -103,7 +108,13 @@ function fakeSandbox({
       const session = /^\/v1\/checkout-sessions\/([^/]+)$/.exec(u.pathname);
       if (session) return json(200, sessions.get(session[1]));
       const payment = /^\/v1\/payments\/([^/]+)$/.exec(u.pathname);
-      if (payment) return json(200, payments.get(payment[1]));
+      if (payment) {
+        // The adapter reads first; a later read is the script's own field listing.
+        const reads = calls.filter((c) => c.path === u.pathname).length;
+        if (reads > 1 && paymentReadStatus !== 200)
+          return json(paymentReadStatus, { error_code: 'SERVER_ERROR' });
+        return json(200, payments.get(payment[1]));
+      }
       if (u.pathname === '/v1/balances')
         return json(200, {
           balances: [
@@ -425,4 +436,53 @@ test('when a paid gift reads back with no method, the result lists the payment r
   // With the method given, nothing extra is read.
   const given = await runCheck();
   assert.equal(given.result.paymentFields, undefined);
+});
+
+test('a method TipMe does not recognise fails G4 and G5, unlike a missing one', async () => {
+  const paid = {
+    status: 'succeeded',
+    amountMinor: 600000n,
+    currency: 'NGN',
+    feeMinor: 12000n,
+    chargeReference: 'pay_1',
+  };
+  const [outcome, said] = checkPaidCardRead(paid, { unrecognised: true });
+  assert.equal(outcome, 'FAIL');
+  assert.match(said, /does not recognise/);
+  assert.equal(
+    checkPaidBankRead(
+      { status: 'succeeded', amountMinor: 200000n, currency: 'NGN' },
+      { unrecognised: true },
+    )[0],
+    'FAIL',
+  );
+
+  const run = await runCheck({
+    sandbox: fakeSandbox({ paid: [1], giveMethod: 'ussd' }),
+  });
+  assert.equal(check(run.result, 'G4').outcome, 'FAIL');
+  assert.ok(!run.files[0].text.includes('ussd'), 'the value is not written');
+});
+
+test('a payment record that cannot be read is recorded as null, not left out', async () => {
+  const run = await runCheck({
+    sandbox: fakeSandbox({
+      paid: [1],
+      giveMethod: false,
+      paymentReadStatus: 500,
+    }),
+  });
+  assert.equal(run.result.paymentFields.G4, null);
+  assert.equal(check(run.result, 'G4').outcome, 'PASS');
+});
+
+test('fieldNames skips long digit runs and the keys inside metadata', () => {
+  assert.deepEqual(
+    fieldNames({
+      NG0123456789: 1,
+      metadata: { ada: 'x', gift: 'y' },
+      last4: '4242',
+    }),
+    ['last4', 'metadata'],
+  );
 });

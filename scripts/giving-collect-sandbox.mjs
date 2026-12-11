@@ -144,7 +144,7 @@ function errorOutcome(error) {
 }
 
 /** What confirmGift and bookGiftPayment read: a paid card gift of exactly ₦6,000. */
-export function checkPaidCardRead(read) {
+export function checkPaidCardRead(read, { unrecognised = false } = {}) {
   const facts = {
     status: read.status,
     amountMinor: String(read.amountMinor),
@@ -158,8 +158,12 @@ export function checkPaidCardRead(read) {
   if (read.currency !== 'NGN') wrong.push('the currency is not NGN');
   if (!(read.feeMinor > 0n)) wrong.push('no fee');
   // No method is a warning, not a failure: a gift still books without one (11 Dec sandbox runs).
-  if (read.method && read.method !== 'NGN_CARD')
-    wrong.push('the method is not NGN_CARD');
+  if ((read.method && read.method !== 'NGN_CARD') || unrecognised)
+    wrong.push(
+      read.method
+        ? 'the method is not NGN_CARD'
+        : 'the partner gave a method TipMe does not recognise',
+    );
   if (!read.chargeReference) wrong.push('no charge reference');
   if (wrong.length)
     return ['FAIL', `the read-back is paid but ${wrong.join(', ')}`, facts];
@@ -177,7 +181,7 @@ export function checkPaidCardRead(read) {
 }
 
 /** The same for the ₦2,000 bank transfer gift (G5). */
-export function checkPaidBankRead(read) {
+export function checkPaidBankRead(read, { unrecognised = false } = {}) {
   const facts = {
     status: read.status,
     amountMinor: String(read.amountMinor),
@@ -186,7 +190,7 @@ export function checkPaidBankRead(read) {
   };
   const amountRight =
     read.amountMinor === BANK_GIFT_MINOR && read.currency === 'NGN';
-  if (amountRight && !read.method)
+  if (amountRight && !read.method && !unrecognised)
     return [
       'NOT TESTABLE',
       'paid: amount 200000 NGN, but the partner gave no method',
@@ -204,6 +208,10 @@ export function checkPaidBankRead(read) {
 const FIELD_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const FIELD_DEPTH = 4;
 const FIELD_LIMIT = 200;
+// A long digit run is more likely data (an account or phone number) than a field name.
+const DATA_LIKE = /\d{6,}/;
+// Maps whose keys are the merchant's own data: named, never opened.
+const OPAQUE = new Set(['metadata']);
 
 /**
  * The field names of a partner record, nested as dotted paths (`a.b`, `list[]`, `list[].c`),
@@ -220,11 +228,11 @@ export function fieldNames(record) {
       return;
     }
     for (const [key, inner] of Object.entries(value)) {
-      if (!FIELD_NAME.test(key)) continue;
+      if (!FIELD_NAME.test(key) || DATA_LIKE.test(key)) continue;
       const path = prefix ? `${prefix}.${key}` : key;
       const name = Array.isArray(inner) ? `${path}[]` : path;
       names.add(name);
-      walk(inner, name, depth + 1);
+      if (!OPAQUE.has(key)) walk(inner, name, depth + 1);
     }
   };
   walk(record, '', 1);
@@ -615,6 +623,33 @@ export async function main({
     }
   }
 
+  // A paid gift with no method: read its payment record and list the field names (never values),
+  // so the owner's result shows where the partner keeps the method, if anywhere. The adapter says
+  // "no method" both when the field is missing and when it holds a method it does not recognise;
+  // the record tells the two apart.
+  const unrecognised = new Set();
+  for (const [id, got] of reads) {
+    if (got.status !== 'succeeded' || got.method || !got.chargeReference)
+      continue;
+    let record = null;
+    try {
+      record = await read(
+        `/v1/payments/${encodeURIComponent(got.chargeReference)}`,
+      );
+    } catch (error) {
+      stdout(`   ${id} payment record not read: ${errorOutcome(error)[1]}`);
+    }
+    if (record === null || typeof record !== 'object') {
+      result.paymentFields = { ...result.paymentFields, [id]: null };
+      continue;
+    }
+    const given = record.payment_method_type;
+    if (typeof given === 'string' && given.trim() !== '') unrecognised.add(id);
+    const names = fieldNames(record);
+    result.paymentFields = { ...result.paymentFields, [id]: names };
+    stdout(`   ${id} payment record fields: ${names.join(', ') || 'none'}`);
+  }
+
   step('Verdicts');
   const unpaid = (id, what) => {
     const got = reads.get(id);
@@ -638,7 +673,7 @@ export async function main({
     verdict(
       'G4',
       'the paid card gift reads back with fee and charge',
-      ...checkPaidCardRead(g4),
+      ...checkPaidCardRead(g4, { unrecognised: unrecognised.has('G4') }),
     );
   else
     verdict(
@@ -651,7 +686,7 @@ export async function main({
     verdict(
       'G5',
       'a test bank transfer reads back as NGN_BANK_TRANSFER',
-      ...checkPaidBankRead(g5),
+      ...checkPaidBankRead(g5, { unrecognised: unrecognised.has('G5') }),
     );
   else
     verdict(
@@ -663,23 +698,6 @@ export async function main({
   for (const got of reads.values())
     if (got.status === 'succeeded' && got.chargeReference)
       result.created.payments.push(got.chargeReference);
-
-  // A paid gift with no method: list the payment record's field names (never values), so the
-  // owner's result shows where the partner keeps the method, if anywhere.
-  for (const [id, got] of reads) {
-    if (got.status !== 'succeeded' || got.method || !got.chargeReference)
-      continue;
-    try {
-      const record = await read(
-        `/v1/payments/${encodeURIComponent(got.chargeReference)}`,
-      );
-      const names = fieldNames(record);
-      result.paymentFields = { ...result.paymentFields, [id]: names };
-      stdout(`   ${id} payment record fields: ${names.join(', ') || 'none'}`);
-    } catch (error) {
-      stdout(`   ${id} payment record not read: ${errorOutcome(error)[1]}`);
-    }
-  }
 
   let after = null;
   try {
