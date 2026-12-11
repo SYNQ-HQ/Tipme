@@ -101,7 +101,7 @@ export const FAQ: FaqItem[] = faqFor(DEFAULT_PLAN_FEE_PERCENTS);
 
 /** The special-date chip lines (shown by CSS on html[data-special], so the server never guesses a date). */
 export const SPECIAL_CHIPS = {
-  festive: 'Festive season · Thank the people who made your year',
+  festive: 'Festive season · Tip the people who made your year',
   valentine: 'Valentine’s Day · Send a little love',
   independence: 'Happy Independence Day, Nigeria',
 } as const;
