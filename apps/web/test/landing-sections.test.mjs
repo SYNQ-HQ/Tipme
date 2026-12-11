@@ -178,7 +178,18 @@ test('money journey: the withdrawal line, labelled illustrations, decorative sti
   assert.ok(html.includes(WITHDRAWAL_LINE));
   // The pill carries the line; the note under the pictures is the reference's, without a second copy.
   assert.equal(html.split(WITHDRAWAL_LINE).length - 1, 1);
-  assert.match(html, /Illustration: tips onchain and in pounds from London/);
+  // The pictures' text says what they show (the source labels, the heart, Your bank), no more.
+  assert.ok(
+    html.includes(
+      'aria-label="Illustration: lines from Onchain · ₿, London · £, New York · $, Berlin · € and Lagos · ₦ lead into the TipMe heart, then on to Your bank."',
+    ),
+  );
+  assert.ok(
+    html.includes(
+      'aria-label="Illustration: lines from Onchain, London, New York, Berlin and Lagos lead into the TipMe heart, then on to Your bank."',
+    ),
+  );
+  assert.doesNotMatch(html, /tips onchain|one TipMe balance/);
   assert.match(
     html,
     /Illustration\. Your first withdrawal can take up to 30 minutes\./,

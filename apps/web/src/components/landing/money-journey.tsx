@@ -194,7 +194,7 @@ export function MoneyJourney() {
           id="jsvg"
           viewBox="0 0 1000 400"
           role="img"
-          aria-label="Illustration: tips onchain and in pounds from London, dollars from New York, euros from Berlin and naira from Lagos flow into one TipMe balance, then to your bank."
+          aria-label="Illustration: lines from Onchain · ₿, London · £, New York · $, Berlin · € and Lagos · ₦ lead into the TipMe heart, then on to Your bank."
         >
           <defs>
             {DESK.map((src, i) => (
@@ -316,7 +316,7 @@ export function MoneyJourney() {
           id="jsvgm"
           viewBox="0 0 360 590"
           role="img"
-          aria-label="Illustration: tips onchain and in pounds, dollars, euros and naira flow into one TipMe balance, then to your bank."
+          aria-label="Illustration: lines from Onchain, London, New York, Berlin and Lagos lead into the TipMe heart, then on to Your bank."
         >
           <defs>
             {MOB.map((src, i) => (
