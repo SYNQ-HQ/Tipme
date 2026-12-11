@@ -14,6 +14,10 @@ import {
   recordUnmatchedEvent,
   runIssueDetectors,
 } from '../../dist/index.js';
+import {
+  seedOrganisation,
+  seedOrganisationAccount,
+} from './giving-fixtures.mjs';
 import { ADA, useDatabase } from './helpers.mjs';
 
 const MIN = 60_000;
@@ -361,6 +365,32 @@ test('issues', async (t) => {
       );
       await assert.rejects(q('DELETE FROM issue_notes'));
       await assert.rejects(q(`UPDATE issue_notes SET text = 'edited'`));
+    },
+  );
+
+  await t.test(
+    "an organisation's unknown account opens no person's issue",
+    async () => {
+      await database.fresh();
+      const { organisationId } = await seedOrganisation(database.pool, {
+        merchantAccount: false,
+      });
+      const accountId = await seedOrganisationAccount(
+        database.pool,
+        organisationId,
+        { provider: 'bachs', status: 'UNKNOWN', manualPayouts: false },
+      );
+      await q(
+        `UPDATE payment_accounts SET provider_account_reference = NULL WHERE id = $1`,
+        [accountId],
+      );
+      await runIssueDetectors(database.db, new Date());
+      assert.deepEqual(
+        await q(
+          `SELECT id FROM issues WHERE kind = 'payment_account_unresolved'`,
+        ),
+        [],
+      );
     },
   );
 });

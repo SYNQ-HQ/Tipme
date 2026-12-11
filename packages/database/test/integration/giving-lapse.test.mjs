@@ -31,6 +31,7 @@ import { useDatabase } from './helpers.mjs';
 const READY = {
   wired: { direct: true, collect: true },
   collectOn: true,
+  providers: { direct: 'mock', collect: 'mock' },
 };
 const sealing = mailSealing(Buffer.alloc(32, 14));
 const DAY = 86_400_000;

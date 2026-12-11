@@ -1,6 +1,7 @@
 import {
   BUSINESS_NOTE_TAGS,
   GIVING_AUDIT_ACTIONS,
+  GIVING_NOTIFICATION_KINDS,
   GIVING_ICONS,
   GIVING_ORG_TYPES,
   GIVING_ROLES,
@@ -805,9 +806,13 @@ export const paymentAccounts = pgTable(
   'payment_accounts',
   {
     id: uuid('id').primaryKey(),
-    // A person's account, or (business release 2, R2-B) a business's: exactly one of the two.
+    // A person's account, a business's (business release 2, R2-B) or an organisation's (Giving
+    // phase 2, §5.1): exactly one of the three.
     profileId: uuid('profile_id').references(() => profiles.id),
     businessId: uuid('business_id').references(() => businesses.id),
+    organisationId: uuid('organisation_id').references(
+      () => givingOrganisations.id,
+    ),
     provider: text('provider').notNull(),
     environment: providerEnvironment('environment').notNull(),
     providerAccountReference: text('provider_account_reference'),
@@ -835,7 +840,8 @@ export const paymentAccounts = pgTable(
     }),
     // Business release 2, option B: a business's account only receives (payouts and transfers,
     // the partner's recipient persona) and never takes card payments, so it is ACTIVE without
-    // charges_enabled. Only a business's account can be one.
+    // charges_enabled. Only a business's or an organisation's account can be one (§5.2: an
+    // organisation may hold a merchant account and a receive-only one).
     receiveOnly: boolean('receive_only').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
@@ -853,9 +859,17 @@ export const paymentAccounts = pgTable(
       table.provider,
       table.environment,
     ),
+    // An organisation may hold one merchant and one receive-only account (§5.2); people and
+    // businesses keep one account per provider and environment.
+    unique('payment_accounts_organisation_provider_environment_kind').on(
+      table.organisationId,
+      table.provider,
+      table.environment,
+      table.receiveOnly,
+    ),
     check(
       'payment_accounts_owner',
-      sql`(profile_id IS NULL) <> (business_id IS NULL)`,
+      sql`num_nonnulls(profile_id, business_id, organisation_id) = 1`,
     ),
     unique('payment_accounts_provider_environment_reference').on(
       table.provider,
@@ -875,8 +889,8 @@ export const paymentAccounts = pgTable(
       sql`status <> 'ACTIVE' OR charges_enabled OR receive_only`,
     ),
     check(
-      'payment_accounts_receive_only_business',
-      sql`NOT receive_only OR business_id IS NOT NULL`,
+      'payment_accounts_receive_only_owner',
+      sql`NOT receive_only OR business_id IS NOT NULL OR organisation_id IS NOT NULL`,
     ),
   ],
 );
@@ -1022,7 +1036,7 @@ export const notifications = pgTable(
       // Giving get-ready (spec 2026-12-10): TipMe verified the organisation, or needs more.
       // Referral notices (spec 2026-12-10): a BRM made or ended, a sign-up, a page live, a qualified referral.
       // Partner event gaps (spec 2026-12-11): the partner rejected the person's payout bank.
-      sql`kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', 'giving_verified', 'giving_more_needed', 'payout_bank_rejected', ${sql.raw(BUSINESS_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, ${sql.raw(REFERRAL_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))})`,
+      sql`kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', ${sql.raw(GIVING_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, 'payout_bank_rejected', ${sql.raw(BUSINESS_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, ${sql.raw(REFERRAL_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))})`,
     ),
     // One notification per invitation, however often B3's write is retried.
     uniqueIndex('notifications_invitation_once')

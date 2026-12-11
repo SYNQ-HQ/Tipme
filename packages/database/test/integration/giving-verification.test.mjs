@@ -37,7 +37,11 @@ import { useDatabase } from './helpers.mjs';
 // suspend or restore it, and open a document (`private.view`, a reason, audited: ruling G-R2).
 
 /** What a copy can take gifts on, as the API reads it for staff. */
-const READY = { wired: { direct: true, collect: true }, collectOn: true };
+const READY = {
+  wired: { direct: true, collect: true },
+  collectOn: true,
+  providers: { direct: 'mock', collect: 'mock' },
+};
 const sealing = mailSealing(Buffer.alloc(32, 7));
 const key = Buffer.alloc(32, 9);
 const [ADA] = DEMO_PROFILES;

@@ -264,6 +264,53 @@ test('confirming a You collect gift', async (t) => {
   });
 
   await t.test(
+    "an organisation whose route account isn't ready takes no new gift, and a paid gift is still booked",
+    async () => {
+      const { slug, row } = await setUp();
+      const notReady = async () => false;
+      const attempt = (idempotencyKey) =>
+        startGift(
+          db,
+          { direct: fakeCollection('fake'), collect: fakeCollection() },
+          sealing,
+          {
+            organisation: slug,
+            category: 'offering',
+            amountMinor: '600000',
+            totalMinor: '600000',
+            shareContact: false,
+            source: 'link',
+            idempotencyKey,
+            collectOn: true,
+            urls: { webOrigin: WEB },
+            receiptTokenOf: tokenOf,
+            accountCheck: notReady,
+          },
+        );
+      // A new gift and a repeat start of the gift at checkout are both refused.
+      for (const key of [randomUUID(), row.idempotency_key])
+        await assert.rejects(attempt(key), (error) => {
+          assert.equal(error.code, 'GIVING_NOT_TAKING_GIFTS');
+          return true;
+        });
+      assert.equal((await q(`SELECT id FROM giving_gifts`)).length, 1);
+      // The giver already at checkout pays: the confirm path takes no account check, so the gift is
+      // still recorded and booked once.
+      assert.equal(confirmGift.length, 2);
+      const result = await confirm(row.id, paid(), {
+        accountCheck: () => {
+          throw new Error('confirm must never read readiness');
+        },
+      });
+      assert.equal(result.outcome, 'successful');
+      assert.equal((await giftOf(row.id)).status, 'successful');
+      const booked = await transactions();
+      assert.equal(booked.length, 1);
+      assert.equal(booked[0].operation_type, 'gift_payment');
+    },
+  );
+
+  await t.test(
     'a direct gift is recorded as before and books nothing',
     async () => {
       const { row } = await setUp({ route: 'direct' });

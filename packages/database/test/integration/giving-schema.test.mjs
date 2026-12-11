@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { DEMO_PROFILES } from '../../dist/index.js';
-import { useDatabase } from './helpers.mjs';
+import { ADA, useDatabase } from './helpers.mjs';
 
 // TipMe Giving, phase 1 Task 2: what the database itself refuses, so no lane can write it wrongly.
 
@@ -363,6 +364,77 @@ test('giving schema', async (t) => {
         /giving_gifts_charge_reference/,
       );
       await gift();
+    },
+  );
+
+  await t.test(
+    'an organisation holds one merchant and one receive-only account, never two of a kind',
+    async () => {
+      const organisationId = await organisation();
+      const account = (values = {}) =>
+        q(
+          `INSERT INTO payment_accounts (id, organisation_id, profile_id, provider, environment, status, receive_only)
+           VALUES ($1, $2, $3, 'bachs', $4, 'CREATING', $5)`,
+          [
+            randomUUID(),
+            values.organisationId === undefined
+              ? organisationId
+              : values.organisationId,
+            values.profileId ?? null,
+            values.environment ?? 'sandbox',
+            values.receiveOnly ?? false,
+          ],
+        );
+      await account();
+      await account({ receiveOnly: true });
+      const kind = /payment_accounts_organisation_provider_environment_kind/;
+      await refused(account(), kind);
+      await refused(account({ receiveOnly: true }), kind);
+      await account({ environment: 'live' });
+    },
+  );
+
+  await t.test('an account has exactly one owner', async () => {
+    const organisationId = await organisation();
+    const account = (organisation, profileId) =>
+      q(
+        `INSERT INTO payment_accounts (id, organisation_id, profile_id, provider, environment, status)
+         VALUES ($1, $2, $3, 'bachs', 'sandbox', 'CREATING')`,
+        [randomUUID(), organisation, profileId],
+      );
+    await refused(account(organisationId, ADA), /payment_accounts_owner/);
+    await refused(account(null, null), /payment_accounts_owner/);
+  });
+
+  await t.test(
+    'after the migration only the owner role holds giving.route and giving.fees',
+    async () => {
+      // A fresh test database has no roles yet, so make an owner and a support role, then run
+      // the migration's own grant (its last statement) twice: the owner gets both, and only it.
+      await q(
+        `INSERT INTO roles (id, name, system) VALUES ('owner', 'Owner', true), ('support-test', 'Support test', false)
+         ON CONFLICT DO NOTHING`,
+      );
+      const file = await readFile(
+        new URL('../../drizzle/0154_giving_org_accounts.sql', import.meta.url),
+        'utf8',
+      );
+      const grant = file.slice(
+        file.lastIndexOf('INSERT INTO role_permissions'),
+      );
+      await q(grant);
+      await q(grant);
+      for (const permission of ['giving.route', 'giving.fees']) {
+        const { rows } = await q(
+          `SELECT role_id FROM role_permissions WHERE permission = $1`,
+          [permission],
+        );
+        assert.deepEqual(
+          rows.map((row) => row.role_id),
+          ['owner'],
+          permission,
+        );
+      }
     },
   );
 

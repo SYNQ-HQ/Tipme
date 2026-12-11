@@ -8,7 +8,6 @@ import type {
 import {
   branchesInForce,
   CURRENT_FEE_POLICY,
-  givingReadiness,
   type GivingNotTakingReason,
   type GivingReadiness,
   type GivingRoute,
@@ -22,6 +21,10 @@ import {
   givingSlugs,
 } from '../schema.js';
 import { guarded } from './errors.js';
+import {
+  givingReadinessFor,
+  type RouteAccountCheck,
+} from './giving-account-readiness.js';
 import { givingSettingsInForce } from './giving-settings.js';
 
 // TipMe Giving, Task 8 (spec §6.1, §6.3): what a giver's page needs, read for the web to cache. One
@@ -48,7 +51,7 @@ export function publicGivingPage(
   orgSlug: string,
   path: string[],
   /** What this copy can collect (a chosen collection per route, the collect switch). */
-  readiness: GivingReadiness,
+  readiness: GivingReadiness & { accountCheck?: RouteAccountCheck },
   now: Date = new Date(),
 ): Promise<PublicGivingPage | null> {
   return guarded(async () => {
@@ -85,7 +88,7 @@ export async function resolveGivingAddress(
   orgSlug: string,
   path: string[],
   now: Date,
-  readiness: GivingReadiness,
+  readiness: GivingReadiness & { accountCheck?: RouteAccountCheck },
 ): Promise<ResolvedGivingAddress | null> {
   const slug = orgSlug.toLowerCase();
   const [org] = await db
@@ -259,10 +262,13 @@ export async function resolveGivingAddress(
     }));
   const verified = org.status === 'verified';
   const route = org.route as GivingRoute;
-  const { takingGifts, reason } = givingReadiness({
+  const { accountCheck, ...rest } = readiness;
+  const { takingGifts, reason } = await givingReadinessFor(db, {
+    organisationId: org.id,
     verified,
     route,
-    ...readiness,
+    readiness: rest,
+    accountCheck,
   });
 
   const page: PublicGivingPage = {

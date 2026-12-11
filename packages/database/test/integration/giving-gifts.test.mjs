@@ -164,7 +164,37 @@ test('giving gifts', async (t) => {
         successUrl: `${WEB}/gift/${row.id}`,
         cancelUrl: `${WEB}/gift/${row.id}`,
         idempotencyKey: `tipme-gift-${row.id}`,
+        organisationId: org.organisationId,
+        feeMinor: BigInt(row.fee_minor),
       });
+    },
+  );
+
+  await t.test(
+    "an organisation whose route account isn't ready takes no new gift, and a repeat start is refused too",
+    async () => {
+      const org = await setUp();
+      const collection = fakeCollection();
+      const notReady = async () => false;
+      // A gift started while the account was ready.
+      const first = gift(org);
+      await start(collection, first);
+      assert.equal(collection.started(), 1);
+      // A new gift: refused, nothing stored, the partner never asked.
+      await refused(
+        start(collection, gift(org), undefined, { accountCheck: notReady }),
+        'GIVING_NOT_TAKING_GIFTS',
+      );
+      // A repeat start of the first gift is judged on the gift's own route, and refused too.
+      await refused(
+        start(collection, first, undefined, { accountCheck: notReady }),
+        'GIVING_NOT_TAKING_GIFTS',
+      );
+      assert.equal((await gifts()).length, 1);
+      assert.equal(collection.started(), 1);
+      // The default check answers ready: the repeat start is answered as before.
+      const again = await start(collection, first);
+      assert.equal(again.giftId, (await gifts())[0].id);
     },
   );
 
@@ -176,6 +206,51 @@ test('giving gifts', async (t) => {
     assert.equal(row.fee_minor, '18000');
     assert.equal(row.organisation_minor, '582000');
   });
+
+  await t.test(
+    "the collection is told whose gift it is and TipMe's fee",
+    async () => {
+      const org = await setUp({ plan: 'free' });
+      const collection = fakeCollection();
+      await start(collection, gift(org, { amountMinor: '1000000' }));
+      assert.equal(collection.calls.length, 1);
+      assert.equal(collection.calls[0].organisationId, org.organisationId);
+      assert.equal(collection.calls[0].feeMinor, 30_000n);
+    },
+  );
+
+  await t.test('a new gift is priced at the rates in force', async () => {
+    const org = await setUp({ plan: 'free' });
+    await start(fakeCollection(), gift(org, { amountMinor: '1000000' }));
+    const [row] = await gifts();
+    assert.equal(row.fee_bps, 300);
+    assert.equal(row.fee_minor, '30000');
+  });
+
+  await t.test(
+    'a repeat start keeps its snapshot when the rates change',
+    async () => {
+      const org = await setUp({ plan: 'free' });
+      const now = new Date(Date.now() - 10_000);
+      const input = gift(org, { amountMinor: '1000000' });
+      const collection = fakeCollection();
+      await start(collection, input, now);
+      await q(`UPDATE giving_organisations SET plan = 'pro' WHERE id = $1`, [
+        org.organisationId,
+      ]);
+      const again = await start(
+        collection,
+        input,
+        new Date(now.getTime() + 10 * MIN),
+      );
+      const rows = await gifts();
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].fee_bps, 300);
+      assert.equal(rows[0].fee_minor, '30000');
+      assert.equal(again.giftId, rows[0].id);
+      assert.equal(rows[0].amount_minor, '1000000');
+    },
+  );
 
   await t.test(
     'card is offered only when the fee covers the card cost (P2-11)',

@@ -841,6 +841,39 @@ test('business release 2 schema', async (t) => {
   );
 
   await t.test(
+    'people and businesses keep one account per provider and environment, and only businesses and organisations receive only',
+    async () => {
+      const { businessId } = await setUp();
+      const account = (profileId, business, receiveOnly = false) =>
+        q(
+          `INSERT INTO payment_accounts (id, profile_id, business_id, provider, environment, status, receive_only)
+           VALUES ($1, $2, $3, 'bachs', 'sandbox', 'CREATING', $4)`,
+          [randomUUID(), profileId, business, receiveOnly],
+        );
+      await q(`DELETE FROM payment_accounts WHERE profile_id = $1`, [ADA]);
+      await account(ADA, null);
+      await refused(
+        account(ADA, null),
+        /payment_accounts_profile_provider_environment/,
+      );
+      // A person's account is never receive only.
+      await refused(
+        q(
+          `INSERT INTO payment_accounts (id, profile_id, provider, environment, status, receive_only)
+           VALUES ($1, $2, 'bachs', 'live', 'CREATING', true)`,
+          [randomUUID(), ADA],
+        ),
+        /payment_accounts_receive_only_owner/,
+      );
+      await account(null, businessId, true);
+      await refused(
+        account(null, businessId, true),
+        /payment_accounts_business_provider_environment/,
+      );
+    },
+  );
+
+  await t.test(
     'a business can hold its own payment account, destination and withdrawal; exactly one owner each',
     async () => {
       const { businessId } = await setUp();

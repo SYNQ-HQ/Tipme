@@ -1,6 +1,8 @@
 import { buildGiftCollectPosting, type GivingRoute } from '@tipme/domain';
 import { sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
+import { bookDirectGift } from './giving-direct-money.js';
+import { scheduleGiftTransfer } from './giving-collect-transfers.js';
 import { guarded } from './errors.js';
 import { postLedgerTransaction } from './ledger.js';
 
@@ -29,9 +31,7 @@ export async function bookGiftPayment(
   actualProviderFeeMinor: bigint,
 ): Promise<{ booked: boolean }> {
   if (gift.route === 'direct') {
-    // TODO(slice 2): book a direct gift (charged on the organisation's own account) once the direct
-    // route takes real money.
-    return { booked: false };
+    return bookDirectGift(tx, gift, actualProviderFeeMinor);
   }
   if (gift.route !== 'collect')
     throw new Error(`gift ${gift.id} has an unknown route`);
@@ -50,6 +50,12 @@ export async function bookGiftPayment(
       organisationId: gift.organisationId,
     }),
     traceId: null,
+  });
+  await scheduleGiftTransfer(tx, {
+    id: gift.id,
+    organisationId: gift.organisationId,
+    organisationMinor: gift.organisationMinor,
+    currency: gift.currency,
   });
   return { booked: true };
 }

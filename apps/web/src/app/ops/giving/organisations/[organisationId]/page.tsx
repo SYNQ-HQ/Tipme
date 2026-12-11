@@ -84,6 +84,8 @@ const NOT_TAKING_WORDS = {
   not_verified: 'Not verified',
   collect_off: 'The giving_collect switch is off',
   route_unavailable: 'This copy can’t collect gifts on this route yet',
+  account_not_ready:
+    'Its partner account or bank isn’t ready for this route yet',
 } as const;
 
 /**

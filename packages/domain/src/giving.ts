@@ -67,21 +67,28 @@ export type GivingRoute = (typeof GIVING_ROUTES)[number];
 export const GIVING_DEFAULT_ROUTE: GivingRoute = 'collect';
 
 export type GivingNotTakingReason =
-  'not_verified' | 'collect_off' | 'route_unavailable';
+  'not_verified' | 'collect_off' | 'route_unavailable' | 'account_not_ready';
 
 /** What a copy of the API can do: which routes have a chosen collection, and the collect switch. */
 export interface GivingReadiness {
   wired: Readonly<Record<GivingRoute, boolean>>;
   collectOn: boolean;
+  /** The provider each route's collection is on (the name an account check looks for). */
+  providers: Readonly<Record<GivingRoute, string>>;
 }
 
 /**
  * Whether an organisation takes gifts now, and if not, why. The order is the refusal order: an
  * unverified organisation first, then a You collect organisation while `giving_collect` is off, then
- * a route this copy has no collection for.
+ * a route this copy has no collection for, then a route whose partner account (and, for You collect,
+ * bank) isn't ready. A copy that can't take the route says so before the organisation's own setup.
  */
 export function givingReadiness(
-  input: { verified: boolean; route: GivingRoute } & GivingReadiness,
+  input: {
+    verified: boolean;
+    route: GivingRoute;
+    accountReady: boolean;
+  } & GivingReadiness,
 ): { takingGifts: boolean; reason: GivingNotTakingReason | null } {
   const reason: GivingNotTakingReason | null = !input.verified
     ? 'not_verified'
@@ -89,8 +96,20 @@ export function givingReadiness(
       ? 'collect_off'
       : !input.wired[input.route]
         ? 'route_unavailable'
-        : null;
+        : !input.accountReady
+          ? 'account_not_ready'
+          : null;
   return { takingGifts: reason === null, reason };
+}
+
+/** The error a refused gift answers: not_verified, collect_off and account_not_ready are one; an unchosen route is the other. */
+export function givingRefusalCode(
+  reason: GivingNotTakingReason | null,
+): 'GIVING_NOT_TAKING_GIFTS' | 'GIVING_COLLECTION_NOT_CHOSEN' | null {
+  if (reason === null) return null;
+  return reason === 'route_unavailable'
+    ? 'GIVING_COLLECTION_NOT_CHOSEN'
+    : 'GIVING_NOT_TAKING_GIFTS';
 }
 export const GIVING_DEFAULT_GRACE_DAYS = 14;
 /** A receipt email not shared with the organisation is deleted after this many days (§8). */
@@ -293,6 +312,16 @@ export interface GiftPrice {
   feeWaiverId: string | null;
 }
 
+/**
+ * The rates a gift is priced with: the plan rates, and the organisation's own fee when it has one
+ * (P2-7), which overrides the plan rate on Free and Pro alike.
+ */
+export interface GiftFeeRates {
+  freeBps: bigint;
+  proBps: bigint;
+  customBps: bigint | null;
+}
+
 export function priceGift(input: {
   amountMinor: bigint;
   plan: 'free' | 'pro';
@@ -300,6 +329,8 @@ export function priceGift(input: {
   waiver: { payer: 'tipme' | 'default'; ruleId: string | null };
   /** The rates in force; the defaults when absent. */
   rates?: { freeBps: bigint; proBps: bigint };
+  /** The organisation's own fee (P2-7): overrides the plan rate on any plan; a waiver still wins. */
+  customBps?: bigint | null;
 }): GiftPrice {
   const { waiver, amountMinor } = input;
   if (waiver.payer === 'tipme') {
@@ -314,7 +345,8 @@ export function priceGift(input: {
     };
   }
   const rates = input.rates ?? GIVING_FEE_DEFAULTS;
-  const feeBps = input.plan === 'pro' ? rates.proBps : rates.freeBps;
+  const feeBps =
+    input.customBps ?? (input.plan === 'pro' ? rates.proBps : rates.freeBps);
   const feeMinor = basisPointsOf(amountMinor, feeBps);
   return {
     giverTotalMinor: amountMinor,

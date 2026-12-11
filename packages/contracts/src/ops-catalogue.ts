@@ -3,6 +3,17 @@
  * constraint, the API guards, the staff screens and (later) role editing all read it,
  * so a permission is described, grouped and marked sensitive in exactly one place.
  */
+import {
+  GIVING_ROUTE_SERIOUS_ACTIONS,
+  GIVING_ROUTE_SERIOUS_ACTION_PERMISSIONS,
+  GIVING_ROUTE_SERIOUS_ACTION_WORDS,
+} from './giving-route-copy.js';
+import {
+  GIVING_SETTLEMENT_SERIOUS_ACTIONS,
+  GIVING_SETTLEMENT_SERIOUS_ACTION_PERMISSIONS,
+  GIVING_SETTLEMENT_SERIOUS_ACTION_WORDS,
+} from './giving-settlement-copy.js';
+
 export const OPS_PERMISSIONS = [
   'issues.view',
   'issues.resolve',
@@ -37,6 +48,8 @@ export const OPS_PERMISSIONS = [
   'referrals.view',
   'referrals.manage',
   'bank_names.review',
+  'giving.route',
+  'giving.fees',
 ] as const;
 export type OpsPermission = (typeof OPS_PERMISSIONS)[number];
 
@@ -91,6 +104,18 @@ export const OPS_CATALOGUE: Record<OpsPermission, OpsCatalogueEntry> = {
   'bank_names.review': {
     description:
       'See the bank names that need a staff decision on You collect, and approve or refuse them',
+    group: 'money',
+    sensitive: true,
+  },
+  'giving.route': {
+    description:
+      'Switch a Giving organisation between the direct route and You collect, with a second person',
+    group: 'money',
+    sensitive: true,
+  },
+  'giving.fees': {
+    description:
+      'Set Giving fees and limits, for every organisation or for one, with a second person',
     group: 'money',
     sensitive: true,
   },
@@ -573,6 +598,9 @@ export const SERIOUS_ACTIONS = [
   'referral.reassign',
   // You collect bank-name check (spec 2026-12-09): approving a bank name that did not match.
   'collect_bank_name.approve',
+  // Giving phase 2: each slice adds its actions in its own file, never in this list.
+  ...GIVING_ROUTE_SERIOUS_ACTIONS,
+  ...GIVING_SETTLEMENT_SERIOUS_ACTIONS,
 ] as const;
 export type SeriousAction = (typeof SERIOUS_ACTIONS)[number];
 
@@ -623,6 +651,8 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   'referral.exclude': 'Exclude a referral from the counts',
   'referral.reassign': 'Change who a referral is credited to',
   'collect_bank_name.approve': 'Approve a bank name that didn’t match',
+  ...GIVING_ROUTE_SERIOUS_ACTION_WORDS,
+  ...GIVING_SETTLEMENT_SERIOUS_ACTION_WORDS,
 };
 
 /** The permission each action needs, and so who can be the second person (spec 6.9). */
@@ -669,4 +699,6 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     'referral.exclude': 'referrals.manage',
     'referral.reassign': 'referrals.manage',
     'collect_bank_name.approve': 'bank_names.review',
+    ...GIVING_ROUTE_SERIOUS_ACTION_PERMISSIONS,
+    ...GIVING_SETTLEMENT_SERIOUS_ACTION_PERMISSIONS,
   };

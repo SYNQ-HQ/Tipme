@@ -1,5 +1,6 @@
 import {
   featureOn,
+  providersOf,
   wiredRoutes,
   type Database,
   type GiftCollections,
@@ -13,6 +14,7 @@ export async function givingReadinessNow(
 ): Promise<GivingReadiness> {
   return {
     wired: wiredRoutes(collections),
+    providers: providersOf(collections),
     collectOn: await featureOn(db, 'giving_collect'),
   };
 }

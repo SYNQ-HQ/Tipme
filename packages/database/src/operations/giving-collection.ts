@@ -36,6 +36,10 @@ export interface GiftCollection {
     successUrl: string;
     cancelUrl: string;
     idempotencyKey: string;
+    /** Whose gift it is (a direct charge is made on that organisation's own account). */
+    organisationId: string;
+    /** TipMe's platform fee for a direct charge (§5.1). */
+    feeMinor: bigint;
   }): Promise<{
     providerReference: string;
     checkoutUrl: string;
@@ -74,7 +78,16 @@ export function pretendGiftCollection(
 ): GiftCollection {
   return {
     name: 'mock',
-    start: (input) => provider.initializeGiftCheckout(input),
+    start: (input) =>
+      provider.initializeGiftCheckout({
+        giftId: input.giftId,
+        amountMinor: input.amountMinor,
+        currency: input.currency,
+        paymentMethods: input.paymentMethods,
+        successUrl: input.successUrl,
+        cancelUrl: input.cancelUrl,
+        idempotencyKey: input.idempotencyKey,
+      }),
     async verify(providerReference) {
       const read = await provider.verifyTransaction(providerReference);
       return {
@@ -149,8 +162,16 @@ export function collectGiftCollection(
 ): GiftCollection {
   return {
     name: recordedProviderName(provider.name),
-    start: ({ giftId, ...rest }) =>
-      provider.initializeCollectCheckout({ attemptId: giftId, ...rest }),
+    start: (input) =>
+      provider.initializeCollectCheckout({
+        attemptId: input.giftId,
+        amountMinor: input.amountMinor,
+        currency: input.currency,
+        successUrl: input.successUrl,
+        cancelUrl: input.cancelUrl,
+        idempotencyKey: input.idempotencyKey,
+        paymentMethods: input.paymentMethods,
+      }),
     async verify(providerReference) {
       return giftVerifiedOf(
         await provider.verifyTransaction(providerReference),
@@ -181,6 +202,16 @@ export const collectionChosen = (collection: GiftCollection): boolean =>
 
 /** One collection per route (§5.3): a gift is taken, and read back, by the collection of its own route. */
 export type GiftCollections = Readonly<Record<GivingRoute, GiftCollection>>;
+
+/** The provider each route's collection is on. */
+export function providersOf(
+  collections: GiftCollections,
+): Record<GivingRoute, string> {
+  return {
+    direct: collections.direct.name,
+    collect: collections.collect.name,
+  };
+}
 
 /** Which routes this copy can take a gift on: the ones whose collection is chosen. */
 export function wiredRoutes(

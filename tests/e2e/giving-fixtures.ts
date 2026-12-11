@@ -50,6 +50,7 @@ export async function seedOrganisation({
   studioStyle = 'classic',
   studioAccent = null,
   route = 'direct',
+  merchantAccount = status === 'verified',
 }: {
   owner?: string;
   status?: 'pending' | 'verified' | 'suspended';
@@ -65,6 +66,8 @@ export async function seedOrganisation({
   studioStyle?: string;
   studioAccent?: string | null;
   route?: 'direct' | 'collect';
+  /** A ready `mock` merchant account; on for a verified organisation. */
+  merchantAccount?: boolean;
 } = {}): Promise<{
   organisationId: string;
   slug: string;
@@ -150,6 +153,9 @@ export async function seedOrganisation({
     );
     categoryIds[category.slug] = id;
   }
+  // A verified organisation can take gifts: a ready merchant account, so slice 2's real
+  // `directAccountReady` keeps the phase 1 and slice 1 specs passing.
+  if (merchantAccount) await seedOrganisationAccount(organisationId);
   return {
     organisationId,
     slug,
@@ -158,6 +164,55 @@ export async function seedOrganisation({
     categories: categoryIds,
   };
 }
+
+/**
+ * One of an organisation's partner accounts, written straight into `payment_accounts`. A merchant
+ * account (the default) can take charges; a receive-only one cannot. `manualPayouts` sets
+ * `manual_payouts_at`. Returns the account's id.
+ */
+export async function seedOrganisationAccount(
+  organisationId: string,
+  {
+    receiveOnly = false,
+    status = 'ACTIVE',
+    provider = 'mock',
+    environment = 'sandbox',
+    reference = `acct_${randomUUID().slice(0, 8)}`,
+    chargesEnabled = !receiveOnly,
+    manualPayouts = true,
+  }: {
+    receiveOnly?: boolean;
+    status?: string;
+    provider?: string;
+    environment?: 'sandbox' | 'live';
+    reference?: string;
+    chargesEnabled?: boolean;
+    manualPayouts?: boolean;
+  } = {},
+): Promise<string> {
+  const id = randomUUID();
+  await sql(
+    `INSERT INTO payment_accounts (id, organisation_id, provider, environment,
+       provider_account_reference, status, receive_only, charges_enabled, payouts_enabled,
+       fee_collector, manual_payouts_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'platform', CASE WHEN $10 THEN now() END)`,
+    [
+      id,
+      organisationId,
+      provider,
+      environment,
+      reference,
+      status,
+      receiveOnly,
+      chargesEnabled,
+      status === 'ACTIVE',
+      manualPayouts,
+    ],
+  );
+  return id;
+}
+
+// Slice 3: seedOrganisationBank goes here.
 
 /** The e2e API's STATUS_TOKEN_SECRET (playwright.config.ts). */
 const E2E_STATUS_TOKEN_SECRET = 'e2e-only-status-token-secret-32-characters';

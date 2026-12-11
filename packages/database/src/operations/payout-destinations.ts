@@ -969,6 +969,8 @@ export async function sweepPayoutSetup(
             paymentAccounts.payoutCapabilitiesRequestedAt,
         })
         .from(paymentAccounts)
+        // Not filtered by owner on purpose: organisation accounts lacking manual payouts get the same
+        // setup as people's and businesses' (slices 2 and 3 rely on it; see the slices split).
         .where(
           and(
             eq(paymentAccounts.provider, stored),

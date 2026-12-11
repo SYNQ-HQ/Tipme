@@ -110,6 +110,31 @@ test('giving ledger', async (t) => {
   });
 
   await t.test(
+    'a direct gift still books nothing until the direct route takes real money',
+    async () => {
+      const { gift } = await setUp({ route: 'direct' });
+      assert.deepEqual(await book(gift, 9_000n), { booked: false });
+      assert.equal(await database.count('ledger_transactions'), 0);
+      assert.equal(await database.count('ledger_entries'), 0);
+    },
+  );
+
+  await t.test(
+    'a collect gift books once however often it is confirmed',
+    async () => {
+      const { gift } = await setUp();
+      for (let i = 0; i < 3; i += 1)
+        assert.deepEqual(await book(gift), { booked: true });
+      const rows = await q(
+        `SELECT operation_type FROM ledger_transactions WHERE gift_id = $1`,
+        [gift.id],
+      );
+      assert.deepEqual(rows, [{ operation_type: 'gift_payment' }]);
+      assert.equal(await database.count('ledger_transactions'), 1);
+    },
+  );
+
+  await t.test(
     'a collect gift without its price snapshot is refused',
     async () => {
       const { gift } = await setUp();

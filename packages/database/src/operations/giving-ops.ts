@@ -16,11 +16,7 @@ import {
   type OpsGivingOverview,
   type OpsGivingQueueRow,
 } from '@tipme/contracts';
-import {
-  givingReadiness,
-  type GivingReadiness,
-  type GivingRoute,
-} from '@tipme/domain';
+import { type GivingReadiness, type GivingRoute } from '@tipme/domain';
 import { createHash } from 'node:crypto';
 import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
@@ -40,6 +36,7 @@ import { idFromKey } from './collect-guards.js';
 import { mailOwner } from './account-mail.js';
 import { maskPhoneLast4 } from './business-ops.js';
 import { maskEmail } from './email-address.js';
+import { givingReadinessFor } from './giving-account-readiness.js';
 import { recordGivingAudit } from './giving-audit.js';
 import { verificationViewOf } from './giving-verification.js';
 import { guarded, OperationError } from './errors.js';
@@ -202,10 +199,11 @@ export function opsGivingOrganisation(
       ? maskPhoneLast4(org.contactPhone)
       : undefined;
     const route = org.givingRoute as GivingRoute;
-    const taking = givingReadiness({
+    const taking = await givingReadinessFor(db, {
+      organisationId: id,
       verified: org.status === 'verified',
       route,
-      ...readiness,
+      readiness,
     });
     return {
       route,

@@ -871,6 +871,10 @@ export class WebhookService {
       }
       return this.unknownBachsAccount(event, environment);
     }
+    // An organisation's account: never a person's, and not parked as unknown (so checked before
+    // the read guard below).
+    // SEAM(slice 2): refresh a merchant account's readiness
+    if (known.organisationId !== null) return 'ignored';
     if (!accounts.getRecipientAccount) return this.unmatchedBachs(event);
     // A business's receive-only account: re-read when its owner opens the Money section.
     if (known.profileId === null) return 'ignored';
@@ -958,6 +962,7 @@ export class WebhookService {
       return this.unknownBachsAccount(event, environment);
     }
     // Business destinations are not read back today (spec non-goal): re-read from the Money section.
+    // An organisation's account has no person's bank to read back either.
     if (known.profileId === null) return 'ignored';
     if (!bachs.name || !bachs.payoutDestinationStatus)
       return this.unmatchedBachs(event);

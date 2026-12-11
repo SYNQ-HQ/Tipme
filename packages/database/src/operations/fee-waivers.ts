@@ -156,12 +156,17 @@ export async function feeWaiverFor(
 /**
  * Giving has kind-scope rules only (fee waivers W1): who pays `fee` on gifts at `now`. An
  * organisation-scope Giving rule is refused when asked (`feeWaiverShapeProblem`) and by the table
- * (`fee_waivers_account`), so there is no account row to read.
+ * (`fee_waivers_account`), so there is no account row to read today.
+ *
+ * `organisationId` is passed by every caller already (spec §7: "per kind or per organisation") and
+ * ignored for now, so slice 3 adds the per-organisation rows here without editing a caller.
  */
 export async function givingFeeWaiver(
   db: Database | Tx,
-  input: { fee: FeeWaiverFee; now: Date },
+  input: { fee: FeeWaiverFee; organisationId: string; now: Date },
 ): Promise<FeeWaiverResolution> {
+  // SEAM(slice 3): per-organisation waiver rows (read `input.organisationId`'s own rows first, as
+  // `feeWaiverFor` does for an account), then fall back to the kind rows below.
   const kindRows = await latestStarted(
     db,
     { scope: 'kind', kind: 'giving', fee: input.fee },

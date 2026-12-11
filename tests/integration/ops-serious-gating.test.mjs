@@ -15,6 +15,8 @@ import {
   seedManager,
 } from '../../packages/database/test/integration/business-fixtures.mjs';
 import { GROSS, reportedReversal } from './reversal-fixtures.mjs';
+import { givingRouteWired } from './serious-gating-giving-route.mjs';
+import { givingSettlementWired } from './serious-gating-giving-settlement.mjs';
 import {
   MAIL_SEAL_KEY,
   OPS_TOTP_KEY,
@@ -418,6 +420,8 @@ const referral = async (accounts = {}) => {
   );
   return { attributionId, referrer, referred };
 };
+
+const slice = { q, db: () => database.db, person };
 
 const wired = {
   // You collect staff screens (plan Task 15): a transfer the partner's answer put in review.
@@ -1301,6 +1305,9 @@ const wired = {
         ).length > 0,
     };
   },
+  // Giving phase 2: each slice's fixtures live in its own file.
+  ...givingRouteWired(slice),
+  ...givingSettlementWired(slice),
 };
 
 test('every serious action in the catalogue is wired here', () => {

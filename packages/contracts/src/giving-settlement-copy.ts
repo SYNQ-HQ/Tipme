@@ -1,0 +1,45 @@
+/*
+ * Slice 3's home for Giving list values and words (Giving phase 2 foundation). Slice 3 adds its
+ * values here and nowhere else, so the shared lists (`SERIOUS_ACTIONS`, `GIVING_AUDIT_ACTIONS`,
+ * `GIVING_NOTIFICATION_KINDS`, `ISSUE_KINDS`) are never edited by two slices. No zod: this file is
+ * re-exported from copy.ts, which client pages import on its own.
+ *
+ * Each record is typed against its list, so a value added without its words or permission fails
+ * typecheck.
+ */
+import type { OpsPermission } from './ops-catalogue.js';
+
+// SEAM(slice 3): add this slice's serious actions here, with their words and permissions below.
+export const GIVING_SETTLEMENT_SERIOUS_ACTIONS = [] as const;
+export const GIVING_SETTLEMENT_SERIOUS_ACTION_WORDS =
+  {} as const satisfies Record<
+    (typeof GIVING_SETTLEMENT_SERIOUS_ACTIONS)[number],
+    string
+  >;
+export const GIVING_SETTLEMENT_SERIOUS_ACTION_PERMISSIONS =
+  {} as const satisfies Record<
+    (typeof GIVING_SETTLEMENT_SERIOUS_ACTIONS)[number],
+    OpsPermission
+  >;
+
+// SEAM(slice 3): audit actions for an organisation's trail, with the words staff and admins read.
+export const GIVING_SETTLEMENT_AUDIT_ACTIONS = [] as const;
+export const GIVING_SETTLEMENT_AUDIT_WORDS = {} as const satisfies Record<
+  (typeof GIVING_SETTLEMENT_AUDIT_ACTIONS)[number],
+  string
+>;
+
+// SEAM(slice 3): notification kinds (these join the notifications table's kind check).
+export const GIVING_SETTLEMENT_NOTIFICATION_KINDS = [] as const;
+
+// SEAM(slice 3): ops issue kinds (their severities live in the database package).
+export const GIVING_SETTLEMENT_ISSUE_KINDS = [] as const;
+// SEAM(slice 3): the inbox label for each issue kind above. Web spreads this into
+// ISSUE_KIND_LABELS; a kind without a label fails typecheck. Plain words only: no names, messages or numbers.
+export const GIVING_SETTLEMENT_ISSUE_LABELS = {} as const satisfies Record<
+  (typeof GIVING_SETTLEMENT_ISSUE_KINDS)[number],
+  string
+>;
+
+// SEAM(slice 3): this slice's other words. Covered by giving-copy.test.mjs's ban.
+export const GIVING_SETTLEMENT_COPY = {} as const;
