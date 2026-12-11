@@ -113,6 +113,18 @@ test('faq: eight details, the first open, the Pro answer keeps its list', () => 
   assert.equal((html.match(/<li>/g) ?? []).length, 6);
 });
 
+test('faq: an accordion, one question open at a time (shared details name, and a script fallback)', () => {
+  const html = render(Faq);
+  assert.equal((html.match(/<details[^>]* name="faq"/g) ?? []).length, 8);
+  const island = read('../src/components/landing/faq-accordion.tsx');
+  assert.match(island, /^'use client';/);
+  // The fallback closes the others when one opens, and the clicked question keeps its place.
+  assert.match(island, /addEventListener\(\s*'toggle'/);
+  assert.match(island, /\.open = false/);
+  assert.match(island, /scrollBy\(/);
+  assert.match(read('../src/components/landing/faq.tsx'), /<FaqAccordion \/>/);
+});
+
 test('footer: the four relative links and no absolute site link', () => {
   const html = render(Footer);
   for (const href of [

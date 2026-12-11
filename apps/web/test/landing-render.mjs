@@ -59,6 +59,7 @@ const FILES = [
   'creator-strip',
   'business-band',
   'pricing',
+  'faq-accordion',
   'faq',
   'footer',
   'wordmark',

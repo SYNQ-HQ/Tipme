@@ -3,8 +3,13 @@ import {
   type PlanFeePercents,
 } from '@/lib/fee-share';
 import { faqFor } from '@/lib/landing/copy';
+import { FaqAccordion } from './faq-accordion';
 
-/** Eight questions as native <details> (keyboard and screen-reader friendly, no script). */
+/**
+ * Eight questions as native <details> (keyboard and screen-reader friendly), one open at a time:
+ * they share a name, and FaqAccordion keeps that in every browser and holds the clicked question
+ * in place on screen.
+ */
 export function Faq({
   fees = DEFAULT_PLAN_FEE_PERCENTS,
 }: {
@@ -28,8 +33,9 @@ export function Faq({
             </p>
           </div>
           <div className="faq">
+            <FaqAccordion />
             {faqFor(fees).map((f, i) => (
-              <details key={f.q} open={i === 0}>
+              <details key={f.q} open={i === 0} name="faq">
                 <summary>{f.q}</summary>
                 <div className="a">
                   {f.a}

@@ -208,3 +208,34 @@ test(
     }
   },
 );
+
+test('the FAQ is an accordion: opening a question closes the open one, and the clicked question stays put', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  const items = page.locator('#faq details');
+  await expect(items.nth(0)).toHaveAttribute('open', '');
+  const third = items.nth(2).locator('summary');
+  await third.scrollIntoViewIfNeeded();
+  const before = (await third.boundingBox())!.y;
+  await third.click();
+  await expect(items.nth(2)).toHaveAttribute('open', '');
+  await expect(page.locator('#faq details[open]')).toHaveCount(1);
+  const after = (await third.boundingBox())!.y;
+  expect(Math.abs(after - before)).toBeLessThanOrEqual(3);
+  // The keyboard opens one too, and it closes the third.
+  await items.nth(5).locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(items.nth(5)).toHaveAttribute('open', '');
+  await expect(page.locator('#faq details[open]')).toHaveCount(1);
+  // Without the shared name (a browser that ignores it), the script still keeps one open.
+  await page.evaluate(() =>
+    document
+      .querySelectorAll('#faq details')
+      .forEach((d) => d.removeAttribute('name')),
+  );
+  await items.nth(1).locator('summary').click();
+  await expect(items.nth(1)).toHaveAttribute('open', '');
+  await expect(page.locator('#faq details[open]')).toHaveCount(1);
+});
