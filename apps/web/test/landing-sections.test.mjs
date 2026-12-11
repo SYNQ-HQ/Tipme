@@ -351,3 +351,15 @@ test('home sheet loads the sections stylesheet', () => {
     /landing\/styles\/sections\.css/,
   );
 });
+
+test('claim field: a visible focus ring on the pill (its input drops its own outline)', () => {
+  const css = readFileSync(
+    new URL('../src/components/landing/styles/sections.css', import.meta.url),
+    'utf8',
+  );
+  assert.match(css, /\.lp \.field input \{[^}]*outline: none;/);
+  assert.match(
+    css,
+    /\.lp \.field:focus-within \{\s*outline: 3px solid var\(--p\);\s*outline-offset: 3px;\s*\}/,
+  );
+});

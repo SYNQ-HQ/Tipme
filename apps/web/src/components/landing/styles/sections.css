@@ -116,6 +116,11 @@
   font-weight: 700;
   outline: none;
 }
+/* Not in the prototype (its input has no ring at all): the page's focus ring, on the pill. */
+.lp .field:focus-within {
+  outline: 3px solid var(--p);
+  outline-offset: 3px;
+}
 .lp .small {
   font-size: 14px;
   font-weight: 600;
