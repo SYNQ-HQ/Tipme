@@ -1,13 +1,30 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { bookGiftPayment, releaseWaitingTransfers } from '../../dist/index.js';
+import {
+  bookGiftPayment,
+  collectTransferForStaff,
+  holdCollectTransfer,
+  openIssue,
+  organisationHeld,
+  recordReviewTransferPaid,
+  retryCollectTransfer,
+  releaseWaitingTransfers,
+  runCollectTransfers,
+} from '../../dist/index.js';
 import {
   seedGift,
   seedOrganisation,
   seedOrganisationBank,
+  seedUser,
 } from './giving-fixtures.mjs';
 import { ADA, useDatabase } from './helpers.mjs';
+
+const { createMockProvider } = await import('../../../payments/dist/index.js');
+const { Redis } = createRequire(
+  new URL('../../../payments/package.json', import.meta.url),
+)('ioredis');
 
 // Giving phase 2, slice 3a (plan Task 8): a You collect gift's transfer to its organisation is
 // scheduled once, and released after the organisation's wait or at a switch to direct. Pretend
@@ -248,4 +265,196 @@ test('gift transfers', async (t) => {
     );
     assert.deepEqual(row, { status: 'ready', account_reference: ADA });
   });
+
+  // Task 9: the machine sends, books and reads back a gift's transfer. The pretend partner answers
+  // (Redis-backed, a prefix of its own); nothing here reaches the real one.
+  const withPartner = async (fn) => {
+    const redis = new Redis(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379');
+    const mock = createMockProvider({
+      redis,
+      prefix: `g9-${randomUUID().slice(0, 8)}`,
+    });
+    try {
+      return await fn(mock);
+    } finally {
+      await redis.quit();
+    }
+  };
+  /** A booked gift for a taking organisation, released and ready to send. */
+  const readyGift = async (naira = 6_000) => {
+    const org = await setUp();
+    const g = await gift(org, naira);
+    await book(g);
+    const now = new Date(Date.now() + HOUR);
+    assert.equal(await releaseWaitingTransfers(db, { now }), 1);
+    const [row] = await shares(org.organisationId);
+    assert.equal(row.status, 'ready');
+    return { org, g, row, now };
+  };
+  const bookings = (rowId) =>
+    q(
+      `SELECT operation_type, gift_id, tip_id FROM ledger_transactions
+        WHERE operation_key = $1`,
+      [`collect_transfer.${rowId}`],
+    );
+
+  await t.test('a released gift transfer is sent and booked once', () =>
+    withPartner(async (mock) => {
+      const { org, g, row, now } = await readyGift();
+      assert.equal(
+        await organisationHeld(db, org.organisationId),
+        g.organisationMinor,
+      );
+      const first = await runCollectTransfers(db, { provider: mock, now });
+      assert.equal(first.sent, 1);
+      assert.equal(first.paid, 1);
+      const [paid] = await shares(org.organisationId);
+      assert.equal(paid.status, 'paid');
+      assert.ok(paid.paid_at);
+      const booked = await bookings(row.id);
+      assert.equal(booked.length, 1);
+      assert.deepEqual(booked[0], {
+        operation_type: 'collect_transfer',
+        gift_id: g.id,
+        tip_id: null,
+      });
+      // The held money went to the clearing account: the organisation's held balance is spent.
+      assert.equal(await organisationHeld(db, org.organisationId), 0n);
+      const second = await runCollectTransfers(db, { provider: mock, now });
+      assert.equal(second.sent, 0);
+      assert.equal((await bookings(row.id)).length, 1);
+    }),
+  );
+
+  await t.test(
+    'a lost answer is read back by its group, never sent twice',
+    () =>
+      withPartner(async (mock) => {
+        const { org, g, row, now } = await readyGift();
+        await mock.markCollectAnswer(row.idempotency_key, 'collect-no-reply');
+        const first = await runCollectTransfers(db, { provider: mock, now });
+        assert.equal(first.sent, 1);
+        assert.equal(first.paid, 0);
+        assert.equal((await shares(org.organisationId))[0].status, 'unknown');
+        assert.equal((await bookings(row.id)).length, 0);
+        // Days later the partner's key is forgotten: the group is read back, not sent again.
+        const later = new Date(now.getTime() + 3 * DAY);
+        const next = await runCollectTransfers(db, {
+          provider: mock,
+          now: later,
+        });
+        assert.equal(next.sent, 0);
+        assert.equal(next.paid, 1);
+        assert.equal((await shares(org.organisationId))[0].status, 'paid');
+        assert.equal((await bookings(row.id)).length, 1);
+        const atPartner = await mock.listAccountTransfers(org.organisationId);
+        assert.equal(atPartner.length, 1);
+        assert.equal(atPartner[0].group, `tipme-gift-transfer-${g.id}`);
+        assert.equal(atPartner[0].amountMinor, g.organisationMinor);
+      }),
+  );
+
+  await t.test('a refused transfer goes to review with the gift named', () =>
+    withPartner(async (mock) => {
+      const { org, g, row, now } = await readyGift();
+      await mock.markCollectAnswer(row.idempotency_key, 'collect-not-found');
+      const run = await runCollectTransfers(db, { provider: mock, now });
+      assert.equal(run.review, 1);
+      const [held] = await shares(org.organisationId);
+      assert.equal(held.status, 'review');
+      assert.equal(held.review_reason, 'provider');
+      assert.ok(held.refused_at);
+      const issues = await q(
+        `SELECT kind, subject FROM issues WHERE dedupe_key = $1`,
+        [`collect_transfer_review.${row.id}`],
+      );
+      assert.equal(issues.length, 1);
+      assert.equal(issues[0].kind, 'collect_transfer_review');
+      assert.deepEqual(issues[0].subject, {
+        giftId: g.id,
+        organisationId: org.organisationId,
+      });
+      assert.equal((await bookings(row.id)).length, 0);
+    }),
+  );
+
+  await t.test(
+    'two organisations are capped each, and gifts rank with tips',
+    () =>
+      withPartner(async (mock) => {
+        const a = await setUp();
+        const b = await setUp({ fresh: false });
+        for (const org of [a, b])
+          for (let n = 0; n < 3; n += 1) await book(await gift(org, 6_000));
+        const now = new Date(Date.now() + HOUR);
+        assert.equal(await releaseWaitingTransfers(db, { now }), 6);
+        const run = await runCollectTransfers(db, {
+          provider: mock,
+          now,
+          perRecipientPerRun: 2,
+        });
+        // Two per organisation, not two for everyone: the cap groups by the owner of the money.
+        assert.equal(run.paid, 4);
+      }),
+  );
+
+  await t.test('staff hold, retry and record a gift transfer as paid', () =>
+    withPartner(async (mock) => {
+      const { org, g, row, now } = await readyGift();
+      const staff = await seedUser(database.pool);
+      const found = await collectTransferForStaff(db, row.id);
+      assert.equal(found.giftId, g.id);
+      assert.equal(found.organisationId, org.organisationId);
+      assert.equal(
+        await holdCollectTransfer(db, { transferId: row.id, now }),
+        true,
+      );
+      assert.equal(
+        (await shares(org.organisationId))[0].review_reason,
+        'staff',
+      );
+      assert.equal(
+        await retryCollectTransfer(db, { transferId: row.id, now }),
+        'ready',
+      );
+      // The answer is lost; the partner has made it. A person's check left it in review (not a
+      // refusal), and staff record it as paid: booked once, the review issue resolved.
+      await mock.markCollectAnswer(row.idempotency_key, 'collect-no-reply');
+      assert.equal(
+        (await runCollectTransfers(db, { provider: mock, now })).paid,
+        0,
+      );
+      await q(
+        `UPDATE collect_transfers SET status = 'review', review_reason = 'provider' WHERE id = $1`,
+        [row.id],
+      );
+      await openIssue(db, {
+        dedupeKey: `collect_transfer_review.${row.id}`,
+        kind: 'collect_transfer_review',
+        subject: { giftId: g.id, organisationId: org.organisationId },
+        now,
+      });
+      const [held] = await shares(org.organisationId);
+      await db.transaction((tx) =>
+        recordReviewTransferPaid(tx, {
+          transferId: row.id,
+          transferRef: 'tr_by_staff',
+          now,
+          staffUserId: staff,
+          reason: 'The partner shows it paid',
+        }),
+      );
+      const [paid] = await shares(org.organisationId);
+      assert.equal(paid.status, 'paid');
+      assert.equal(paid.transfer_reference, 'tr_by_staff');
+      assert.equal((await bookings(row.id)).length, 1);
+      assert.equal(await organisationHeld(db, org.organisationId), 0n);
+      const [issue] = await q(
+        `SELECT status FROM issues WHERE dedupe_key = $1`,
+        [`collect_transfer_review.${row.id}`],
+      );
+      assert.equal(issue.status, 'resolved');
+      assert.equal(held.status, 'review');
+    }),
+  );
 });

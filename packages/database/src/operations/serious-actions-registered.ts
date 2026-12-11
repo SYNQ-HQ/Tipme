@@ -13,6 +13,7 @@ import {
   businesses,
   businessManagers,
   disputes,
+  givingOrganisations,
   issues,
   payouts,
   profiles,
@@ -1268,13 +1269,32 @@ const tipRefundReturn = acting<{ tipId: string }>({
 
 const transferOwner = async (db: Database | Tx, transferId: string) => {
   const row = await collectTransferForStaff(db, transferId);
-  return row ? pageOwner(db, row.profileId) : [];
+  if (!row) return [];
+  // A gift's transfer is its organisation's: its own admins can't decide it either.
+  return row.giftId === null
+    ? pageOwner(db, row.profileId)
+    : givingOrganisationPeople(db, row.organisationId);
+};
+
+const organisationNameOf = async (
+  db: Database | Tx,
+  organisationId: string,
+) => {
+  const [organisation] = await db
+    .select({ name: givingOrganisations.name })
+    .from(givingOrganisations)
+    .where(eq(givingOrganisations.id, organisationId));
+  return organisation?.name ?? 'an organisation';
 };
 
 const transferWords = async (db: Database | Tx, transferId: string) => {
   const row = await collectTransferForStaff(db, transferId);
   if (!row) return 'a transfer that no longer exists';
-  return `the ${naira(row.amountMinor)} ${row.kind === 'share' ? 'transfer' : row.kind === 'back' ? 'transfer back' : 'return'} to @${await handleOf(db, row.profileId)} (group ${row.idempotencyKey})`;
+  const who =
+    row.giftId === null
+      ? `@${await handleOf(db, row.profileId)}`
+      : await organisationNameOf(db, row.organisationId);
+  return `the ${naira(row.amountMinor)} ${row.kind === 'share' ? 'transfer' : row.kind === 'back' ? 'transfer back' : 'return'} to ${who} (group ${row.idempotencyKey})`;
 };
 
 const disputeOwner = async (db: Database | Tx, disputeId: string) => {

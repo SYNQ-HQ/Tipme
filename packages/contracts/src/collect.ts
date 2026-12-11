@@ -278,9 +278,11 @@ export interface OpsCollectTransfer {
   status: OpsCollectTransferStatus;
   reviewReason: string | null;
   handle: string | null;
+  /** A gift's transfer (Giving) is its organisation's: the name, and no handle. */
+  organisationName: string | null;
   amountMinor: string;
   currency: string;
-  /** The transfer's group at the partner (`tipme-collect-<tipId>` and kin). */
+  /** The transfer's group at the partner (`tipme-collect-<tipId>`, `tipme-gift-transfer-<giftId>`, and kin). */
   group: string;
   /** The last four digits of the recipient's current bank, when known. */
   bankLast4: string | null;
