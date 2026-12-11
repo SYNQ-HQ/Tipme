@@ -401,7 +401,7 @@
 
 .profile-composer .tm-input {
   min-height: 3.125rem;
-  border-color: var(--border-material);
+  border-color: var(--border-field);
   border-radius: var(--radius-field);
   background-color: var(--surface-recessed);
   box-shadow: var(--shadow-recessed);
@@ -5995,7 +5995,7 @@ body > .coming-soon-page {
 .withdraw__form .tm-input {
   min-height: 84px;
   padding-inline: 1.25rem;
-  border-color: var(--border-material);
+  border-color: var(--border-field);
   border-radius: var(--radius-field);
   background: var(--surface-recessed);
   box-shadow: var(--shadow-recessed);

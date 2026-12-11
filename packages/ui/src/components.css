@@ -443,7 +443,7 @@ fieldset legend {
   width: 100%;
   min-width: 0;
   min-height: 50px;
-  border: 1px solid var(--border-material);
+  border: 1px solid var(--border-field);
   border-radius: var(--radius-field);
   background: var(--surface-recessed);
   box-shadow: var(--shadow-recessed);

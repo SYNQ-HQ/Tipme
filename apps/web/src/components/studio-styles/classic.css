@@ -23,6 +23,7 @@
   --edge-light: var(--studio-edge);
   --edge-hairline: var(--studio-hair);
   --border-material: var(--studio-border);
+  --border-field: var(--studio-fieldLine);
   --border-subtle: var(--studio-lineSoft);
   --text-primary: var(--studio-fg);
   --text-secondary: var(--studio-fg2);
