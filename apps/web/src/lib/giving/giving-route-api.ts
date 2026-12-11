@@ -1,10 +1,13 @@
 'use client';
 import type {
+  GivingDirectAccountStart,
+  GivingRouteView,
   OpsGivingDefaultRoute,
   OpsGivingDefaultRouteInput,
   OpsGivingRoutePanel,
   OpsGivingRouteSwitchInput,
 } from '@tipme/contracts';
+import { apiFetch } from '@/lib/session-client';
 import { opsAct, opsFetch } from '@/lib/ops-staff-api';
 
 // Giving phase 2, slice 2: the route screens' calls. Ops calls go through the admin client, so a
@@ -49,4 +52,25 @@ export const openOrganisationDirectAccount = (
   opsFetch<OpsGivingRoutePanel>(
     organisationRoutePath(organisationId, '/direct-account'),
     { method: 'POST', body: { reason } },
+  );
+
+// The organisation's own (owner-side) calls: under `/v1/me/`, credentialed.
+const ownRoutePath = (organisationId: string, tail = '') =>
+  `/v1/me/giving/organisations/${encodeURIComponent(organisationId)}/route${tail}`;
+
+export const loadOwnRoute = (organisationId: string) =>
+  apiFetch<GivingRouteView>(ownRoutePath(organisationId));
+
+/** Owner only: opens the account's set-up; the answer carries the page to go to. */
+export const startDirectAccount = (organisationId: string) =>
+  apiFetch<GivingDirectAccountStart>(
+    ownRoutePath(organisationId, '/direct-account'),
+    { method: 'POST' },
+  );
+
+/** Reads the account's state again (after coming back from set-up, or on request). */
+export const refreshDirectAccount = (organisationId: string) =>
+  apiFetch<GivingRouteView>(
+    ownRoutePath(organisationId, '/direct-account/refresh'),
+    { method: 'POST' },
   );

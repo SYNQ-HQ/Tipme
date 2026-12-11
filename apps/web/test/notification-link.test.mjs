@@ -95,3 +95,17 @@ test('a Giving notice with no organisation has no link', () => {
   assert.equal(notificationLink('giving_verified', null), null);
   assert.equal(notificationLink('giving_more_needed', null), null);
 });
+
+// Giving phase 2, slice 2, Task 10: the route notices lead to How gifts reach you.
+test('the route notices lead to the route section of their organisation, and to nothing without one', () => {
+  for (const kind of [
+    'giving_route_switched',
+    'giving_direct_account_ready',
+    'giving_direct_account_action_needed',
+  ]) {
+    const link = notificationLink(kind, 'org-1');
+    assert.equal(link?.href, '/dashboard/giving?org=org-1#route');
+    assert.ok(link?.label);
+    assert.equal(notificationLink(kind), null);
+  }
+});
