@@ -81,7 +81,7 @@ export const GIVING_SETTLEMENT_COPY = {
     approved: {
       title: (organisation: string) =>
         `${organisation}’s bank details are checked`,
-      body: 'We checked the name on your bank account against your registered name. You can withdraw again.',
+      body: 'We checked the name on your bank account against your registered name and accepted it. The hold for this check is lifted.',
     },
     refused: {
       title: (organisation: string) => `Add a bank account for ${organisation}`,
@@ -105,18 +105,27 @@ export const GIVING_SETTLEMENT_COPY = {
     loading: 'Loading your bank account',
     loadFailed: 'Your bank account didn’t load.',
     tryAgain: 'Try again',
-    // The five states.
+    // The six states.
     none: {
       title: 'No bank account yet',
       body: 'Add an account in your registered name. Gifts are paid out to it.',
     },
     checking: {
       title: 'We’re checking this bank’s name',
-      body: 'The name on this account is close to your registered name, so we’re taking a closer look. Withdrawals wait until we’re done. We’ll tell you here and by email.',
+      body: 'The name on this account is close to your registered name, so we’re taking a closer look. Withdrawals wait until we’re done. We’ll tell you here.',
     },
     ready: {
       title: 'Ready',
       body: 'The name on this account matches your registered name.',
+      // When staff looked at a name that only partly matched and accepted it.
+      acceptedBody:
+        'We checked the name on this account against your registered name and accepted it.',
+    },
+    // The name is checked, but our payment partner hasn't finished with the bank or the
+    // organisation's account there yet.
+    settingUp: {
+      title: 'We’re still setting up this bank account',
+      body: 'Our payment partner hasn’t finished setting up this account yet. Gifts through TipMe start once it has. We keep checking, and this card updates when it’s done.',
     },
     held: {
       title: 'Withdrawals start soon',

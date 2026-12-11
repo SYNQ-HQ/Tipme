@@ -640,8 +640,10 @@ export function getPayoutDestination(
 }
 
 /**
- * Records the end of a review. Only a pending, current row moves: a read revives nothing. A row
- * under TipMe's own name review stays put: the partner's read says nothing about the name.
+ * Records the end of a review. Only a pending, current row moves: a read revives nothing. A
+ * person's row under TipMe's own name review stays put: the partner's read says nothing about the
+ * name. An organisation's row moves even then: its name check (`name_check`) is its hold, read apart
+ * from the status, which is the partner's word alone (giving-settlement-bank.ts).
  *
  * A person's bank that moves to rejected is told to them here (spec 2026-12-11), in the same
  * transaction: every path that settles a bank (the sweep, a Settings read, an event) comes through
@@ -663,7 +665,10 @@ export function settlePendingPayoutDestination(
           and(
             eq(payoutDestinations.id, input.id),
             eq(payoutDestinations.status, 'pending_review'),
-            sql`${payoutDestinations.nameCheck} IS DISTINCT FROM 'review'`,
+            or(
+              sql`${payoutDestinations.nameCheck} IS DISTINCT FROM 'review'`,
+              isNotNull(payoutDestinations.organisationId),
+            ),
             isNull(payoutDestinations.replacedAt),
           ),
         )
@@ -962,6 +967,128 @@ export async function refreshPendingDestination(
   }
 }
 
+/** An organisation's bank still pending at the partner, with the account it was added on. */
+interface PendingOrganisationBank {
+  id: string;
+  organisationId: string;
+  destinationRef: string;
+  accountReference: string | null;
+}
+
+/**
+ * An organisation's banks (Giving slice 3a) still pending at the partner, at most `limit`, in no
+ * set order. Each is read on the account it was added on (`payment_account_id`), in `environment`;
+ * with `environment: null` (the pretend provider, which has no accounts) the organisation's own id
+ * stands in for the account, as it did when the bank was added. Rows under a name review count:
+ * for an organisation the status is the partner's word alone.
+ */
+async function pendingOrganisationBanks(
+  db: Database,
+  input: {
+    provider: string;
+    environment: PaymentAccountEnvironment | null;
+    organisationId?: string | undefined;
+    limit: number;
+  },
+): Promise<PendingOrganisationBank[]> {
+  if (input.limit <= 0) return [];
+  const rows = await guarded(() =>
+    db
+      .select({
+        id: payoutDestinations.id,
+        organisationId: payoutDestinations.organisationId,
+        destinationRef: payoutDestinations.destinationReference,
+        accountReference: paymentAccounts.providerAccountReference,
+      })
+      .from(payoutDestinations)
+      .leftJoin(
+        paymentAccounts,
+        eq(paymentAccounts.id, payoutDestinations.paymentAccountId),
+      )
+      .where(
+        and(
+          eq(payoutDestinations.provider, input.provider),
+          eq(payoutDestinations.status, 'pending_review'),
+          isNull(payoutDestinations.replacedAt),
+          isNotNull(payoutDestinations.organisationId),
+          input.organisationId
+            ? eq(payoutDestinations.organisationId, input.organisationId)
+            : undefined,
+          input.environment === null
+            ? isNull(payoutDestinations.paymentAccountId)
+            : eq(paymentAccounts.environment, input.environment),
+        ),
+      )
+      .orderBy(sql`random()`)
+      .limit(input.limit),
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    organisationId: row.organisationId!,
+    destinationRef: row.destinationRef,
+    accountReference:
+      input.environment === null ? row.organisationId : row.accountReference,
+  }));
+}
+
+/** Reads one organisation bank at the partner and settles it; a failed read is logged, never thrown. */
+async function refreshOrganisationBank(
+  db: Database,
+  provider: Pick<PayoutSetupProvider, 'payoutDestinationStatus'>,
+  row: PendingOrganisationBank,
+  input: {
+    log?: PayoutSetupLog | undefined;
+    onReadFailure?: ((error: unknown) => void) | undefined;
+  },
+): Promise<boolean> {
+  if (!row.accountReference) return false;
+  try {
+    const status = await provider.payoutDestinationStatus(
+      row.accountReference,
+      row.destinationRef,
+    );
+    return await settlePendingPayoutDestination(db, { id: row.id, status });
+  } catch (error) {
+    input.log?.({
+      event: 'payout_destination.read_failed',
+      provider: 'bachs',
+      error: errorName(error),
+    });
+    input.onReadFailure?.(error);
+    return false;
+  }
+}
+
+/**
+ * Re-reads one organisation's banks still pending at the partner (a read right after the add can lag
+ * at the partner and save `pending_review`), at most `limit`, and settles each the partner has
+ * decided. Safe to repeat: a settled row is not pending any more. A failed read is logged and left
+ * for the next read or sweep, never thrown. Returns how many moved.
+ */
+export async function refreshPendingOrganisationBanks(
+  db: Database,
+  provider: Pick<PayoutSetupProvider, 'name' | 'payoutDestinationStatus'>,
+  input: {
+    organisationId: string;
+    /** Null on the pretend provider, which has no accounts. */
+    environment: PaymentAccountEnvironment | null;
+    limit: number;
+    log?: PayoutSetupLog | undefined;
+  },
+): Promise<number> {
+  const rows = await pendingOrganisationBanks(db, {
+    provider: recordedProviderName(provider.name),
+    environment: input.environment,
+    organisationId: input.organisationId,
+    limit: input.limit,
+  });
+  let settled = 0;
+  for (const row of rows)
+    if (await refreshOrganisationBank(db, provider, row, { log: input.log }))
+      settled += 1;
+  return settled;
+}
+
 const SWEEP_PAGE = 100;
 
 /**
@@ -1100,6 +1227,8 @@ export async function sweepPayoutSetup(
     if (page.length < SWEEP_PAGE) break;
   }
 
+  const maxReads =
+    input.maxDestinationReads ?? PAYOUT_SWEEP_MAX_DESTINATION_READS;
   const pending: {
     id: string;
     profileId: string | null;
@@ -1131,26 +1260,57 @@ export async function sweepPayoutSetup(
         ),
       )
       .orderBy(sql`random()`)
-      .limit(input.maxDestinationReads ?? PAYOUT_SWEEP_MAX_DESTINATION_READS),
+      .limit(maxReads),
   );
+  // An organisation's banks (Giving slice 3a) are read on their own accounts. Both kinds share the
+  // run's reads: each is drawn at random up to the whole budget, then the two are shuffled together
+  // and cut to it, so neither crowds the other out for good.
+  const organisationRows = await pendingOrganisationBanks(db, {
+    provider: stored,
+    environment,
+    limit: maxReads,
+  });
+  const reads = [
+    ...pending.map((row) => ({ kind: 'page' as const, row })),
+    ...organisationRows.map((row) => ({
+      kind: 'organisation' as const,
+      row,
+    })),
+  ]
+    .map((read) => ({ read, order: Math.random() }))
+    .sort((a, b) => a.order - b.order)
+    .map(({ read }) => read)
+    .slice(0, maxReads);
   let limitedInARow = 0;
-  for (const row of pending) {
-    // A business's destination (R2-B) is not this sweep's: skip it, never stop the sweep.
-    if (row.profileId === null) continue;
+  for (const read of reads) {
     let limited = false;
-    if (
-      await refreshPendingDestination(db, input.provider, {
-        profileId: row.profileId,
-        accountReference: row.accountReference,
-        log: input.log,
-        onReadFailure: (error) => {
-          totals.destinationReadsFailed += 1;
-          limited = isRateLimited(error);
-        },
-      })
-    ) {
-      totals.destinationsSettled += 1;
-      changed.add(row.profileId);
+    const onReadFailure = (error: unknown) => {
+      totals.destinationReadsFailed += 1;
+      limited = isRateLimited(error);
+    };
+    if (read.kind === 'organisation') {
+      if (
+        await refreshOrganisationBank(db, input.provider, read.row, {
+          log: input.log,
+          onReadFailure,
+        })
+      )
+        totals.destinationsSettled += 1;
+    } else {
+      const row = read.row;
+      // A business's destination (R2-B) is not this sweep's: skip it, never stop the sweep.
+      if (row.profileId === null) continue;
+      if (
+        await refreshPendingDestination(db, input.provider, {
+          profileId: row.profileId,
+          accountReference: row.accountReference,
+          log: input.log,
+          onReadFailure,
+        })
+      ) {
+        totals.destinationsSettled += 1;
+        changed.add(row.profileId);
+      }
     }
     limitedInARow = limited ? limitedInARow + 1 : 0;
     if (limitedInARow >= PAYOUT_SWEEP_MAX_RATE_LIMITED_IN_A_ROW) {

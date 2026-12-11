@@ -174,8 +174,8 @@ async function reviewOrganisation(
 }
 
 /*
- * Approving an organisation's bank whose name only partly matched its registered name lets its
- * withdrawals resume (other limits still apply), so a second person decides, as
+ * Approving an organisation's bank whose name only partly matched its registered name lifts its
+ * bank-name hold (the 24 hours and other limits still apply), so a second person decides, as
  * `collect_bank_name.approve` does for a page. Pinned on the review's state and its bank: a re-add
  * (which supersedes it) or another decision after asking makes the approval stale. The
  * organisation's own admins can't ask for or decide it, even when they are staff.
@@ -193,7 +193,7 @@ const givingBankNameApprove = acting<{ reviewId: string }>({
   target: ({ reviewId }) => reviewId,
   current: (tx, { reviewId }) => organisationBankNameReviewStamp(tx, reviewId),
   describe: async (tx, { reviewId }) =>
-    `Approve the bank account of ${await organisationNameOf(tx, await reviewOrganisation(tx, reviewId))} for its bank-name check: its withdrawals can resume`,
+    `Approve the bank account of ${await organisationNameOf(tx, await reviewOrganisation(tx, reviewId))} for its bank-name check: its bank-name hold is lifted`,
   act: (tx, { reviewId }, context) =>
     approveOrganisationBankNameReview(tx, {
       reviewId,

@@ -9,8 +9,10 @@ export type BankCardState =
   | { kind: 'none' }
   /** The name is close to the registered name and TipMe is looking at it: withdrawals wait. */
   | { kind: 'checking'; bankName: string; last4: string }
-  /** The name matches (or staff accepted it) and withdrawals go to it. */
-  | { kind: 'ready'; bankName: string; last4: string }
+  /** The name is checked, but the payment partner hasn't finished setting the bank up. */
+  | { kind: 'settingUp'; bankName: string; last4: string }
+  /** The name matches (or staff accepted it: `accepted`) and withdrawals go to it. */
+  | { kind: 'ready'; bankName: string; last4: string; accepted: boolean }
   /** The name matches, but the bank replaced another: withdrawals go to it from `until`. */
   | { kind: 'held'; bankName: string; last4: string; until: string };
 
@@ -22,9 +24,15 @@ export function bankCardState(
   if (!bank) return { kind: 'none' };
   const { bankName, last4 } = bank;
   if (bank.nameCheck === 'review') return { kind: 'checking', bankName, last4 };
+  if (bank.settingUp) return { kind: 'settingUp', bankName, last4 };
   if (bank.heldUntil !== null && Date.parse(bank.heldUntil) > now)
     return { kind: 'held', bankName, last4, until: bank.heldUntil };
-  return { kind: 'ready', bankName, last4 };
+  return {
+    kind: 'ready',
+    bankName,
+    last4,
+    accepted: bank.nameCheck === 'approved',
+  };
 }
 
 const REFUSALS: Readonly<Record<string, string>> =

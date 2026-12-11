@@ -12,6 +12,7 @@ import {
 } from '../schema.js';
 import { OperationError, guarded } from './errors.js';
 import { givingSeatOf } from './giving-access.js';
+import { collectAccountReady } from './giving-collect-account.js';
 import { recordGivingAudit } from './giving-audit.js';
 import {
   openOrganisationBankNameReviewIn,
@@ -290,10 +291,19 @@ async function reviewOpen(tx: Tx, organisationId: string): Promise<boolean> {
  * bank, so the newest row stands for them. A row with no check reads as under review: nothing
  * claims a check that did not happen. `heldUntil` is the 24 hours (GIVING_BANK_CHANGE_HOLD_MS) from
  * when it was saved, only if it replaced a bank that was not refused; the first bank is never held.
+ * `settingUp` is true when its name is checked but You collect still can't pay out to it
+ * (`collectAccountReady`): the partner hasn't accepted the bank, or the receive-only account in
+ * `environment` isn't ready. A bank whose name is under review reads as that, not as setting up.
  */
 export async function organisationBankView(
   db: Database | Tx,
-  input: { organisationId: string; provider: string; now: Date },
+  input: {
+    organisationId: string;
+    provider: string;
+    now: Date;
+    /** The environment this copy's partner accounts are in; none on the pretend provider. */
+    environment?: 'sandbox' | 'live' | undefined;
+  },
 ): Promise<OrganisationBankView | null> {
   const [row] = await db
     .select({
@@ -326,13 +336,21 @@ export async function organisationBankView(
     )
     .limit(1);
   const until = new Date(row.createdAt.getTime() + GIVING_BANK_CHANGE_HOLD_MS);
+  const nameCheck =
+    row.nameCheck === 'matched' || row.nameCheck === 'approved'
+      ? row.nameCheck
+      : 'review';
   return {
     bankName: row.bankName,
     last4: row.last4,
-    nameCheck:
-      row.nameCheck === 'matched' || row.nameCheck === 'approved'
-        ? row.nameCheck
-        : 'review',
+    nameCheck,
     heldUntil: replaced && until > input.now ? until.toISOString() : null,
+    settingUp:
+      nameCheck !== 'review' &&
+      !(await collectAccountReady(db, {
+        organisationId: input.organisationId,
+        provider: input.provider,
+        environment: input.environment,
+      })),
   };
 }

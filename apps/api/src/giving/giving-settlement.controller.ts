@@ -32,6 +32,7 @@ import {
   organisationBankView,
   organisationSettlementAccounts,
   recordOrganisationReceiveOnlyAccount,
+  refreshPendingOrganisationBanks,
   requestPayoutDestinationCode,
   setOrganisationBank,
   settlementRegisteredName,
@@ -72,6 +73,14 @@ import {
 // the payout rate limit.
 const BANK_LIST_TTL_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * How often one organisation's bank read may ask the partner again about what it hasn't settled:
+ * the reads share the provider key real payouts use, and the worker's sweep reads them too.
+ */
+const RECHECK_EVERY_MS = 60_000;
+/** Pending bank rows one read asks about: an organisation has one per account (two). */
+const RECHECK_MAX_BANKS = 4;
+
 type SettlementProvider = Pick<
   PayoutPort,
   | 'listBanks'
@@ -96,6 +105,8 @@ type SettlementProvider = Pick<
 @UseGuards(GivingEnabledGuard, SessionGuard, CsrfGuard)
 export class GivingSettlementController {
   private banksCache: { banks: PayoutBank[]; at: number } | null = null;
+  /** When each organisation's bank was last re-read at the partner, by this process. */
+  private readonly rechecked = new Map<string, number>();
 
   constructor(
     @Inject(API_CONFIG) private readonly config: ApiConfig,
@@ -119,7 +130,49 @@ export class GivingSettlementController {
     @Param('organisationId') organisationId: string,
   ): Promise<ApiDataResponse<OrganisationBankView | null>> {
     await givingSettlementSight(this.database.db, auth.userId, organisationId);
+    await this.recheck(organisationId);
     return { data: await this.view(organisationId) };
+  }
+
+  /**
+   * What the partner hadn't settled when the bank was saved is asked again, at most once a minute
+   * per organisation: the receive-only account while it isn't ACTIVE (its capabilities), and each of
+   * the organisation's banks still `pending_review` (a read right after the add can lag at the
+   * partner). Reads only; each failure is logged and the view answers with what is stored.
+   */
+  private async recheck(organisationId: string): Promise<void> {
+    const now = Date.now();
+    const last = this.rechecked.get(organisationId);
+    if (last !== undefined && now - last < RECHECK_EVERY_MS) return;
+    this.rechecked.set(organisationId, now);
+    if (this.rechecked.size > 1_000)
+      for (const [id, at] of this.rechecked)
+        if (now - at >= RECHECK_EVERY_MS) this.rechecked.delete(id);
+    const bachs = this.liveAccounts();
+    if (bachs)
+      try {
+        const { receiveOnly } = await organisationSettlementAccounts(
+          this.database.db,
+          { organisationId, provider: 'bachs', environment: bachs.environment },
+        );
+        if (
+          receiveOnly?.providerAccountReference &&
+          receiveOnly.status !== 'ACTIVE'
+        )
+          await this.syncAccount(
+            organisationId,
+            receiveOnly.providerAccountReference,
+            false,
+          );
+      } catch (error) {
+        this.logFailure('recheck_account', error);
+      }
+    await refreshPendingOrganisationBanks(this.database.db, this.provider, {
+      organisationId,
+      environment: bachs ? bachs.environment : null,
+      limit: RECHECK_MAX_BANKS,
+      log: (entry) => this.logger.warn(entry),
+    }).catch((error: unknown) => this.logFailure('recheck_banks', error));
   }
 
   /** The bank's own name for an account, for the owner to confirm before adding it. */
@@ -442,6 +495,7 @@ export class GivingSettlementController {
       organisationId,
       provider: recordedProviderName(this.provider.name),
       now: new Date(),
+      environment: this.liveAccounts()?.environment,
     });
   }
 

@@ -202,10 +202,16 @@ export function SettlementBankSection({ organisation, bank }: SectionHandles) {
           {WORDS.checking.body}
         </Slip>
       )}
+      {state.kind === 'settingUp' && (
+        <Slip tone="waiting" title={WORDS.settingUp.title}>
+          {accountLine}
+          {WORDS.settingUp.body}
+        </Slip>
+      )}
       {state.kind === 'ready' && (
         <Slip tone="done" title={WORDS.ready.title}>
           {accountLine}
-          {WORDS.ready.body}
+          {state.accepted ? WORDS.ready.acceptedBody : WORDS.ready.body}
         </Slip>
       )}
       {state.kind === 'held' && (

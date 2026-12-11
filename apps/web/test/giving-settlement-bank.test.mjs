@@ -16,6 +16,7 @@ const bank = (extra = {}) => ({
   last4: '6789',
   nameCheck: 'matched',
   heldUntil: null,
+  settingUp: false,
   ...extra,
 });
 
@@ -31,13 +32,28 @@ test('a name TipMe is still checking is checking, held or not', () => {
     );
 });
 
-test('a matched or accepted name is ready', () => {
+test('a matched or accepted name is ready, and says which', () => {
   for (const nameCheck of ['matched', 'approved'])
     assert.deepEqual(bankCardState(bank({ nameCheck }), NOW), {
       kind: 'ready',
       bankName: 'Guaranty Trust Bank',
       last4: '6789',
+      accepted: nameCheck === 'approved',
     });
+});
+
+test('a checked bank the partner hasn’t accepted yet is still being set up, held or not', () => {
+  for (const heldUntil of [null, '2026-12-12T12:00:00Z'])
+    for (const nameCheck of ['matched', 'approved'])
+      assert.deepEqual(
+        bankCardState(bank({ nameCheck, heldUntil, settingUp: true }), NOW),
+        { kind: 'settingUp', bankName: 'Guaranty Trust Bank', last4: '6789' },
+      );
+  // A name still under review says that first.
+  assert.equal(
+    bankCardState(bank({ nameCheck: 'review', settingUp: true }), NOW).kind,
+    'checking',
+  );
 });
 
 test('a bank that replaced another is held until the time, then ready', () => {

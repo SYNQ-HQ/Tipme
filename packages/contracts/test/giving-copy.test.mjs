@@ -131,6 +131,16 @@ test('the owner’s bank words: the step, the card and its states are clean and 
     'Guaranty Trust Bank ••6789',
   );
   assert.match(words.held.body('12 Dec, 10:30'), /12 Dec, 10:30/);
+  // Nothing promises an email that isn't sent, or withdrawals 3a doesn't make.
+  assert.doesNotMatch(words.checking.body, /email/i);
+  assert.doesNotMatch(
+    GIVING_SETTLEMENT_COPY.bankNotices.approved.body,
+    /withdraw/i,
+  );
+  // A name staff accepted doesn't claim it matches.
+  assert.doesNotMatch(words.ready.acceptedBody, /matches/);
+  // Still being set up: our payment partner, never its name.
+  assert.match(words.settingUp.body, /our payment partner/i);
   // No refusal, state or step line names the partner or promises approval, licence or safety.
   for (const word of [
     ...everyString(words),

@@ -8,8 +8,11 @@ import {
   openIssue,
   openOrganisationBankNameReviewIn,
   organisationBankView,
+  refreshPendingOrganisationBanks,
   registeredNameOf,
   setOrganisationBank,
+  settlePendingPayoutDestination,
+  sweepPayoutSetup,
 } from '../../dist/index.js';
 import { queuedMail } from '../../dist/test-support.js';
 import {
@@ -298,6 +301,7 @@ test('an organisation’s bank', async (t) => {
         heldUntil: new Date(
           row.created_at.getTime() + GIVING_BANK_CHANGE_HOLD_MS,
         ).toISOString(),
+        settingUp: false,
       });
       assert.equal(GIVING_BANK_CHANGE_HOLD_MS, 24 * 3_600_000);
       // After the 24 hours it is not held any more.
@@ -505,6 +509,218 @@ test('an organisation’s bank', async (t) => {
       // Released, the owner can change it again.
       await q(`UPDATE withdrawal_holds SET released_at = now()`);
       await save(full, { destinationRef: 'dest_after', now: hours(2) });
+    },
+  );
+  const view = (org, extra = {}) =>
+    organisationBankView(db, {
+      organisationId: org.organisationId,
+      provider: 'mock',
+      now: T0,
+      ...extra,
+    });
+
+  await t.test(
+    'a bank the partner hasn’t accepted reads as still being set up, until it does',
+    async () => {
+      const org = await setUp();
+      await save(org, {
+        destinationRef: 'dest_wait',
+        status: 'pending_review',
+      });
+      assert.deepEqual(await view(org), {
+        bankName: 'Guaranty Trust Bank',
+        last4: '6789',
+        nameCheck: 'matched',
+        heldUntil: null,
+        settingUp: true,
+      });
+      const [row] = await q(
+        `SELECT id FROM payout_destinations WHERE organisation_id = $1`,
+        [org.organisationId],
+      );
+      assert.equal(
+        await settlePendingPayoutDestination(db, {
+          id: row.id,
+          status: 'usable',
+        }),
+        true,
+      );
+      assert.equal((await view(org)).settingUp, false);
+    },
+  );
+
+  await t.test(
+    'the partner’s word moves an organisation’s pending bank even under a name review',
+    async () => {
+      const org = await setUp();
+      await save(org, {
+        destinationRef: 'dest_review',
+        status: 'pending_review',
+        nameCheck: 'review',
+        review: { bankAccountName: AT_BANK, registeredName: REGISTERED },
+      });
+      const [row] = await current(org);
+      // For an organisation the name check is the hold: the status is the partner's alone.
+      assert.equal(
+        await settlePendingPayoutDestination(db, {
+          id: (
+            await q(
+              `SELECT id FROM payout_destinations WHERE organisation_id = $1`,
+              [org.organisationId],
+            )
+          )[0].id,
+          status: 'usable',
+        }),
+        true,
+      );
+      const [after] = await current(org);
+      assert.equal(row.status, 'pending_review');
+      assert.deepEqual([after.status, after.name_check], ['usable', 'review']);
+      // Still checking by name: the card says so, not "being set up".
+      assert.equal((await view(org)).nameCheck, 'review');
+      assert.equal((await view(org)).settingUp, false);
+    },
+  );
+
+  /** A Bachs receive-only account of the organisation, with one bank row on it. */
+  const bachsBank = async (org, { environment, reference, ref, nameCheck }) => {
+    const account = await seedOrganisationAccount(pool, org.organisationId, {
+      provider: 'bachs',
+      environment,
+      reference,
+      receiveOnly: true,
+    });
+    const id = randomUUID();
+    await q(
+      `INSERT INTO payout_destinations (id, organisation_id, payment_account_id, provider,
+         destination_reference, bank_code, bank_name, account_last4, status, name_check)
+       VALUES ($1, $2, $3, 'bachs', $4, '058', 'Guaranty Trust Bank', '6789', 'pending_review', $5)`,
+      [id, org.organisationId, account, ref, nameCheck],
+    );
+    return id;
+  };
+  const statusOf = async (id) =>
+    (await q(`SELECT status FROM payout_destinations WHERE id = $1`, [id]))[0]
+      .status;
+  const partner = (answer) => {
+    const read = [];
+    return {
+      read,
+      provider: {
+        name: 'bachs-sandbox',
+        environment: 'sandbox',
+        setManualPayouts: async () => {},
+        payoutCapability: async () => ({ status: 'active' }),
+        requestPayoutCapabilities: async () => {},
+        payoutDestinationStatus: async (account, destinationRef) => {
+          read.push(`${account}/${destinationRef}`);
+          return answer(destinationRef);
+        },
+      },
+    };
+  };
+
+  await t.test(
+    'the sweep reads an organisation’s pending banks by their own account, in its environment',
+    async () => {
+      const org = await setUp();
+      const sandbox = await bachsBank(org, {
+        environment: 'sandbox',
+        reference: 'acct_org_sandbox',
+        ref: 'dest_org_sandbox',
+        nameCheck: 'review',
+      });
+      const live = await bachsBank(org, {
+        environment: 'live',
+        reference: 'acct_org_live',
+        ref: 'dest_org_live',
+        nameCheck: 'matched',
+      });
+      const { read, provider } = partner(() => 'usable');
+      const result = await sweepPayoutSetup(db, { provider });
+      assert.deepEqual(read, ['acct_org_sandbox/dest_org_sandbox']);
+      assert.equal(result.destinationsSettled, 1);
+      assert.equal(await statusOf(sandbox), 'usable');
+      // The live account's bank is not this copy's to read.
+      assert.equal(await statusOf(live), 'pending_review');
+    },
+  );
+
+  await t.test(
+    'reading one organisation’s pending banks is bounded, and a failed read is logged, not thrown',
+    async () => {
+      const org = await setUp();
+      const ok = await bachsBank(org, {
+        environment: 'sandbox',
+        reference: 'acct_org_a',
+        ref: 'dest_org_a',
+        nameCheck: 'matched',
+      });
+      const merchant = await seedOrganisationAccount(pool, org.organisationId, {
+        provider: 'bachs',
+        reference: 'acct_org_m',
+      });
+      const failing = randomUUID();
+      await q(
+        `INSERT INTO payout_destinations (id, organisation_id, payment_account_id, provider,
+           destination_reference, bank_code, bank_name, account_last4, status, name_check)
+         VALUES ($1, $2, $3, 'bachs', 'dest_org_m', '058', 'Guaranty Trust Bank', '6789',
+           'pending_review', 'matched')`,
+        [failing, org.organisationId, merchant],
+      );
+      const logged = [];
+      const { read, provider } = partner((ref) => {
+        if (ref === 'dest_org_m')
+          throw Object.assign(new Error('not found'), { statusCode: 404 });
+        return 'usable';
+      });
+      const settled = await refreshPendingOrganisationBanks(db, provider, {
+        organisationId: org.organisationId,
+        environment: 'sandbox',
+        limit: 4,
+        log: (entry) => logged.push(entry),
+      });
+      assert.equal(settled, 1);
+      assert.equal(await statusOf(ok), 'usable');
+      assert.equal(await statusOf(failing), 'pending_review');
+      assert.equal(read.length, 2);
+      assert.deepEqual(logged, [
+        {
+          event: 'payout_destination.read_failed',
+          provider: 'bachs',
+          error: 'Error',
+        },
+      ]);
+      // Nothing pending any more but the one that failed: a second read asks for that one only,
+      // and a limit of one reads one.
+      read.length = 0;
+      await refreshPendingOrganisationBanks(db, provider, {
+        organisationId: org.organisationId,
+        environment: 'sandbox',
+        limit: 1,
+      });
+      assert.deepEqual(read, ['acct_org_m/dest_org_m']);
+    },
+  );
+
+  await t.test(
+    'on the pretend provider the organisation itself stands in for the account',
+    async () => {
+      const org = await setUp();
+      await save(org, {
+        destinationRef: 'dest_pretend',
+        status: 'pending_review',
+        paymentAccountId: null,
+      });
+      const { read, provider } = partner(() => 'usable');
+      provider.name = 'mock';
+      const settled = await refreshPendingOrganisationBanks(db, provider, {
+        organisationId: org.organisationId,
+        environment: null,
+        limit: 4,
+      });
+      assert.equal(settled, 1);
+      assert.deepEqual(read, [`${org.organisationId}/dest_pretend`]);
     },
   );
 });

@@ -85,6 +85,12 @@ const madeAccount = (key) => {
   return madeAccounts.get(key);
 };
 
+/**
+ * What the partner hasn't settled yet: a bank's read answers 404 (a lagging read) and an account's
+ * payouts are still pending, while these are on.
+ */
+const lagging = { destinations: false, accounts: false };
+
 /** The partner's answers for what an organisation's bank asks of it: nothing else is served. */
 function partnerAnswer(input, init) {
   const url = new URL(String(input instanceof Request ? input.url : input));
@@ -105,7 +111,7 @@ function partnerAnswer(input, init) {
     balance_currencies: ['NGN', 'USD'],
     is_active: true,
     capabilities: {
-      payouts: { status: 'active' },
+      payouts: { status: lagging.accounts ? 'pending' : 'active' },
       platform_transfers: { status: 'active' },
     },
     responsibilities: { fees: { collector: 'platform' } },
@@ -139,7 +145,12 @@ function partnerAnswer(input, init) {
       method === 'GET' &&
       url.pathname.startsWith('/v1/payouts/destinations/')
     )
-      return json(destination(url.pathname.split('/').pop()));
+      return lagging.destinations
+        ? json(
+            { error: { type: 'not_found', message: 'No such destination' } },
+            404,
+          )
+        : json(destination(url.pathname.split('/').pop()));
     return null;
   })();
   if (!answer) {
@@ -359,6 +370,7 @@ test('without a session every route is 401, and only the owner passes', async ()
         last4: '6789',
         nameCheck: 'matched',
         heldUntil: null,
+        settingUp: false,
       });
       assert.doesNotMatch(JSON.stringify(read.body), /0123456789|GRACE/);
     }
@@ -413,6 +425,7 @@ test('on the pretend provider a full add gives a matched row with no partner acc
     last4: '6789',
     nameCheck: 'matched',
     heldUntil: null,
+    settingUp: false,
   });
   const rows = await destinations(org);
   assert.equal(rows.length, 1);
@@ -598,6 +611,55 @@ test('only accounts in this copy’s environment get the bank', async () => {
     ),
     'the live account was never asked',
   );
+  assert.deepEqual(unstubbed, []);
+});
+
+test('a bank the partner hadn’t settled when it was saved is read again when the bank is looked at', async () => {
+  const org = await organisation();
+  const ready = async () => {
+    const [account] = await q(
+      `SELECT status FROM payment_accounts WHERE organisation_id = $1 AND receive_only`,
+      [org.organisationId],
+    );
+    return account?.status;
+  };
+  lagging.destinations = true;
+  lagging.accounts = true;
+  try {
+    const saved = await putBank(bachs, adaBachs, org, '0123456789');
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    // Checked by name, but the partner hasn't finished: the owner is told it is being set up.
+    assert.equal(saved.body.data.nameCheck, 'matched');
+    assert.equal(saved.body.data.settingUp, true);
+    assert.deepEqual(
+      (await destinations(org)).map((row) => row.status),
+      ['pending_review'],
+    );
+    assert.notEqual(await ready(), 'ACTIVE');
+  } finally {
+    lagging.destinations = false;
+    lagging.accounts = false;
+  }
+  // The partner has caught up: the next look reads both again and the bank is ready.
+  partner.length = 0;
+  const seen = await call(bachs, 'GET', `${base(org)}/bank`, {
+    cookie: adaBachs.cookie,
+  });
+  assert.equal(seen.status, 200, JSON.stringify(seen.body));
+  assert.equal(seen.body.data.settingUp, false);
+  assert.deepEqual(
+    (await destinations(org)).map((row) => row.status),
+    ['usable'],
+  );
+  assert.equal(await ready(), 'ACTIVE');
+  assert.ok(
+    partner.some((c) => c.path.startsWith('/v1/payouts/destinations/')),
+  );
+  // Looked at again at once: the partner isn't asked again.
+  partner.length = 0;
+  await call(bachs, 'GET', `${base(org)}/bank`, { cookie: adaBachs.cookie });
+  assert.deepEqual(partner, []);
+  assert.doesNotMatch(JSON.stringify(seen.body), /bachs/i);
   assert.deepEqual(unstubbed, []);
 });
 
