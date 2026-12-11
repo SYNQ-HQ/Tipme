@@ -449,13 +449,12 @@ test('a method TipMe does not recognise fails G4 and G5, unlike a missing one', 
   const [outcome, said] = checkPaidCardRead(paid, { unrecognised: true });
   assert.equal(outcome, 'FAIL');
   assert.match(said, /does not recognise/);
-  assert.equal(
-    checkPaidBankRead(
-      { status: 'succeeded', amountMinor: 200000n, currency: 'NGN' },
-      { unrecognised: true },
-    )[0],
-    'FAIL',
+  const bank = checkPaidBankRead(
+    { status: 'succeeded', amountMinor: 200000n, currency: 'NGN' },
+    { unrecognised: true },
   );
+  assert.equal(bank[0], 'FAIL');
+  assert.match(bank[1], /does not recognise/);
 
   const run = await runCheck({
     sandbox: fakeSandbox({ paid: [1], giveMethod: 'ussd' }),
@@ -473,6 +472,7 @@ test('a payment record that cannot be read is recorded as null, not left out', a
     }),
   });
   assert.equal(run.result.paymentFields.G4, null);
+  assert.match(run.out, /G4 payment record not read/);
   assert.equal(check(run.result, 'G4').outcome, 'PASS');
 });
 

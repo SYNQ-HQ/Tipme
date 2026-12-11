@@ -196,6 +196,12 @@ export function checkPaidBankRead(read, { unrecognised = false } = {}) {
       'paid: amount 200000 NGN, but the partner gave no method',
       facts,
     ];
+  if (amountRight && !read.method && unrecognised)
+    return [
+      'FAIL',
+      'the read-back is paid but the partner gave a method TipMe does not recognise',
+      facts,
+    ];
   return amountRight && read.method === 'NGN_BANK_TRANSFER'
     ? ['PASS', 'paid: amount 200000 NGN, method NGN_BANK_TRANSFER', facts]
     : [
@@ -632,14 +638,18 @@ export async function main({
     if (got.status !== 'succeeded' || got.method || !got.chargeReference)
       continue;
     let record = null;
+    let refused = false;
     try {
       record = await read(
         `/v1/payments/${encodeURIComponent(got.chargeReference)}`,
       );
     } catch (error) {
+      refused = true;
       stdout(`   ${id} payment record not read: ${errorOutcome(error)[1]}`);
     }
     if (record === null || typeof record !== 'object') {
+      if (!refused)
+        stdout(`   ${id} payment record not read: not a JSON object`);
       result.paymentFields = { ...result.paymentFields, [id]: null };
       continue;
     }
