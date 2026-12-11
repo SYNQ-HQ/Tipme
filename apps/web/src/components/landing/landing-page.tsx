@@ -1,5 +1,5 @@
 import { LANDING_HEAD_SCRIPT } from '@/lib/landing/head-script';
-import { LandingRoot } from './landing-root';
+import { LandingDriver } from './landing-driver';
 
 /**
  * The home page (the approved prototype, ported). The head script comes first so the theme, time
@@ -11,7 +11,7 @@ export function LandingPage() {
     <>
       <script dangerouslySetInnerHTML={{ __html: LANDING_HEAD_SCRIPT }} />
       <main id="main" tabIndex={-1} className="lp">
-        <LandingRoot />
+        <LandingDriver />
         {/* Sections: hero, statement, who, play, journey, business, pricing, trust, faq, final. */}
       </main>
     </>

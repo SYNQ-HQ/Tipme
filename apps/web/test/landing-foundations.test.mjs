@@ -174,6 +174,8 @@ const CASES = [
     connection: { effectiveType: '4g' },
     tz: 'America/New_York',
   },
+  { search: '?hour=9&date=none&lite=0', connection: { saveData: true } },
+  { search: '?hour=14&date=none', tz: 'Europe/Berlin', language: 'de' },
 ];
 
 test('the head script sets the same state as the resolvers', () => {
@@ -246,6 +248,20 @@ test('applyLandingRoot sets the state, and its cleanup removes all of it', () =>
     assert.equal(root.attrs.size, 0, JSON.stringify([...root.attrs]));
     assert.equal(root.classes.size, 0, JSON.stringify([...root.classes]));
   }
+});
+
+test('applyLandingRoot: matchMedia throwing still lets the connection signals decide lite', () => {
+  const { win, root } = stubWindow({
+    search: '?date=none',
+    connection: { saveData: true },
+  });
+  win.matchMedia = () => {
+    throw new Error('no matchMedia');
+  };
+  const cleanup = applyLandingRoot(win);
+  assert.equal(root.classes.has('lite'), true);
+  assert.equal(win.tmLite, true);
+  cleanup();
 });
 
 const css = readFileSync(

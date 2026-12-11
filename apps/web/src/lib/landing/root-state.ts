@@ -25,19 +25,20 @@ export function applyLandingRoot(win: Window): () => void {
     deviceMemory?: number;
   };
 
-  let lite = false;
+  let coarse = false;
   try {
-    lite = resolveLite({
-      search,
-      saveData: nav.connection?.saveData,
-      effectiveType: nav.connection?.effectiveType,
-      deviceMemory: nav.deviceMemory,
-      hardwareConcurrency: nav.hardwareConcurrency,
-      coarse: win.matchMedia('(pointer: coarse)').matches,
-    });
+    coarse = win.matchMedia('(pointer: coarse)').matches;
   } catch {
-    lite = resolveLite({ search, coarse: false });
+    /* no matchMedia: treat as a fine pointer, as the head script does */
   }
+  const lite = resolveLite({
+    search,
+    saveData: nav.connection?.saveData,
+    effectiveType: nav.connection?.effectiveType,
+    deviceMemory: nav.deviceMemory,
+    hardwareConcurrency: nav.hardwareConcurrency,
+    coarse,
+  });
 
   let timeZone = '';
   try {

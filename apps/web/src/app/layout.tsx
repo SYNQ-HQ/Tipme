@@ -109,7 +109,9 @@ export default function RootLayout({
     });
   return (
     // Font variables must be on <html>: the :root tokens in @tipme/ui resolve them there.
+    // suppressHydrationWarning: the home page's head script adds classes and data-* to <html> before React hydrates.
     <html
+      suppressHydrationWarning
       lang="en"
       className={`${interMoney.variable} ${interGlyphs.variable}`}
       style={fontStacks}
