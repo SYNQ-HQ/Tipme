@@ -25,6 +25,7 @@ import {
   sql,
 } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
+import { giftFeeRatesFor } from './giving-fee-rates.js';
 import {
   givingAdmins,
   givingBranches,
@@ -207,9 +208,14 @@ export async function startGift(
 
   // Priced before anything is stored: a total the giver didn't see stores nothing. The giver pays
   // the amount (P2-5), so the total they saw is the amount.
+  const rates = await guarded(() =>
+    giftFeeRatesFor(db, { organisationId: resolved.organisationId, now }),
+  );
   const quoted = priceGift({
     amountMinor,
     plan: resolved.plan,
+    rates,
+    customBps: rates.customBps,
     waiver: await guarded(() => givingFeeWaiver(db, { fee: 'tip', now })),
   });
   const requireSeenTotal = (totalMinor: bigint) => {

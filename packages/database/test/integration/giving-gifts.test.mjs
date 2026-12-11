@@ -205,6 +205,39 @@ test('giving gifts', async (t) => {
     assert.equal(row.organisation_minor, '582000');
   });
 
+  await t.test('a new gift is priced at the rates in force', async () => {
+    const org = await setUp({ plan: 'free' });
+    await start(fakeCollection(), gift(org, { amountMinor: '1000000' }));
+    const [row] = await gifts();
+    assert.equal(row.fee_bps, 300);
+    assert.equal(row.fee_minor, '30000');
+  });
+
+  await t.test(
+    'a repeat start keeps its snapshot when the rates change',
+    async () => {
+      const org = await setUp({ plan: 'free' });
+      const now = new Date(Date.now() - 10_000);
+      const input = gift(org, { amountMinor: '1000000' });
+      const collection = fakeCollection();
+      await start(collection, input, now);
+      await q(`UPDATE giving_organisations SET plan = 'pro' WHERE id = $1`, [
+        org.organisationId,
+      ]);
+      const again = await start(
+        collection,
+        input,
+        new Date(now.getTime() + 10 * MIN),
+      );
+      const rows = await gifts();
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].fee_bps, 300);
+      assert.equal(rows[0].fee_minor, '30000');
+      assert.equal(again.giftId, rows[0].id);
+      assert.equal(rows[0].amount_minor, '1000000');
+    },
+  );
+
   await t.test(
     'card is offered only when the fee covers the card cost (P2-11)',
     async () => {

@@ -312,6 +312,16 @@ export interface GiftPrice {
   feeWaiverId: string | null;
 }
 
+/**
+ * The rates a gift is priced with: the plan rates, and the organisation's own fee when it has one
+ * (P2-7), which overrides the plan rate on Free and Pro alike.
+ */
+export interface GiftFeeRates {
+  freeBps: bigint;
+  proBps: bigint;
+  customBps: bigint | null;
+}
+
 export function priceGift(input: {
   amountMinor: bigint;
   plan: 'free' | 'pro';
@@ -319,6 +329,8 @@ export function priceGift(input: {
   waiver: { payer: 'tipme' | 'default'; ruleId: string | null };
   /** The rates in force; the defaults when absent. */
   rates?: { freeBps: bigint; proBps: bigint };
+  /** The organisation's own fee (P2-7): overrides the plan rate on any plan; a waiver still wins. */
+  customBps?: bigint | null;
 }): GiftPrice {
   const { waiver, amountMinor } = input;
   if (waiver.payer === 'tipme') {
@@ -333,7 +345,8 @@ export function priceGift(input: {
     };
   }
   const rates = input.rates ?? GIVING_FEE_DEFAULTS;
-  const feeBps = input.plan === 'pro' ? rates.proBps : rates.freeBps;
+  const feeBps =
+    input.customBps ?? (input.plan === 'pro' ? rates.proBps : rates.freeBps);
   const feeMinor = basisPointsOf(amountMinor, feeBps);
   return {
     giverTotalMinor: amountMinor,
