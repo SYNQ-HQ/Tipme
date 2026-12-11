@@ -54,7 +54,7 @@ export const openOrganisationDirectAccount = (
     { method: 'POST', body: { reason } },
   );
 
-/** Staff read the organisation's account back (no money moves, no fresh code). */
+/** Staff read the organisation's account back (no money moves; a fresh code, as it writes). */
 export const checkOrganisationDirectAccount = (organisationId: string) =>
   opsFetch<OpsGivingRoutePanel>(
     organisationRoutePath(organisationId, '/direct-account/refresh'),

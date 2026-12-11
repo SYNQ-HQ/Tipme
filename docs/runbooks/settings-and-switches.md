@@ -229,7 +229,7 @@ Phase 2 slice 2. Staff-only. Nothing here is a regulatory approval, and producti
 - **An organisation's own account.** The direct route needs the organisation's own account with the payment partner. Staff with
   `giving.route` can open it from the organisation's route panel in Ops → Giving, with a reason, so a You collect
   organisation can get ready before a switch. The owner of the organisation finishes the partner's hosted set-up from
-  the dashboard (**How gifts reach you**). HQ admins see its state and can press **Check again**; staff with `giving.manage` can press **Check again** on the route panel, which reads the account back and moves no money (no fresh code). The panel shows each
+  the dashboard (**How gifts reach you**). HQ admins see its state and can press **Check again**; staff with `giving.manage` can press **Check again** on the route panel, which reads the account back and moves no money (it asks for a fresh code, as it writes what the partner says). The panel shows each
   route's account apart. Ready to take direct gifts means: the account is active, card and NGN bank transfer are both
   active, fees are collected by TipMe, and payouts are set to TipMe-controlled (manual). A live copy offers neither set-up nor
   direct gifts (`GIVING_ROUTE_UNAVAILABLE`).

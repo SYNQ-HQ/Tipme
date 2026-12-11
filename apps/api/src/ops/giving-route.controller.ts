@@ -258,12 +258,14 @@ export class OpsGivingRouteController {
   }
 
   /**
-   * Staff read the organisation's account back from the partner (R18): moves no money, so it needs
-   * `giving.manage` and no fresh code. For an account whose events never arrived.
+   * Staff read the organisation's account back from the partner (R18), for an account whose events
+   * never arrived. It moves no money, but it asks the partner and writes what it hears back under a
+   * sensitive permission, so it asks for a fresh code like every other such action.
    */
   @Post('organisations/:id/route/direct-account/refresh')
   @HttpCode(200)
   @RateLimit('ops_request')
+  @FreshCode()
   @OpsPermission('giving.manage')
   @Header('Cache-Control', 'private, no-store')
   async refreshDirectAccount(

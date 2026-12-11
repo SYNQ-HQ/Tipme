@@ -447,6 +447,32 @@ test('staff check an organisation’s account again, and only with giving.manage
   assert.equal(checked.body.data.ready.direct, true);
 });
 
+test('the panel and the default route read without a fresh code (exempt); checking again asks for one', async () => {
+  const manager = await staffWith(['giving.manage']);
+  const org = await seedVerified();
+  await q(
+    `UPDATE ops_sessions SET last_totp_at = now() - interval '1 hour' WHERE user_id = $1`,
+    [manager.id],
+  );
+  const panel = await call('GET', base(org.organisationId), manager.cookie);
+  assert.equal(panel.status, 200, panel.text);
+  const route = await call(
+    'GET',
+    '/v1/ops/giving/default-route',
+    manager.cookie,
+  );
+  assert.equal(route.status, 200, route.text);
+  // It asks the partner and writes what it hears back, so it is not a plain read.
+  const stale = await call(
+    'POST',
+    `${base(org.organisationId)}/direct-account/refresh`,
+    manager.cookie,
+    {},
+  );
+  assert.equal(stale.status, 403, stale.text);
+  assert.equal(stale.body.error.code, 'FRESH_CODE_REQUIRED');
+});
+
 test('staff without giving.route can see the panel but not switch', async () => {
   const manager = await staffWith(['giving.manage']);
   const org = await seedVerified();
