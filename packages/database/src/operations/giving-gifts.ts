@@ -354,6 +354,8 @@ export async function startGift(
     successUrl: back,
     cancelUrl: back,
     idempotencyKey: giftIdempotencyKey(row.id),
+    organisationId: row.organisationId,
+    feeMinor: row.feeMinor ?? 0n,
   });
   await guarded(() =>
     db.transaction(async (tx) => {

@@ -164,6 +164,8 @@ test('giving gifts', async (t) => {
         successUrl: `${WEB}/gift/${row.id}`,
         cancelUrl: `${WEB}/gift/${row.id}`,
         idempotencyKey: `tipme-gift-${row.id}`,
+        organisationId: org.organisationId,
+        feeMinor: BigInt(row.fee_minor),
       });
     },
   );
@@ -204,6 +206,18 @@ test('giving gifts', async (t) => {
     assert.equal(row.fee_minor, '18000');
     assert.equal(row.organisation_minor, '582000');
   });
+
+  await t.test(
+    "the collection is told whose gift it is and TipMe's fee",
+    async () => {
+      const org = await setUp({ plan: 'free' });
+      const collection = fakeCollection();
+      await start(collection, gift(org, { amountMinor: '1000000' }));
+      assert.equal(collection.calls.length, 1);
+      assert.equal(collection.calls[0].organisationId, org.organisationId);
+      assert.equal(collection.calls[0].feeMinor, 30_000n);
+    },
+  );
 
   await t.test('a new gift is priced at the rates in force', async () => {
     const org = await setUp({ plan: 'free' });
