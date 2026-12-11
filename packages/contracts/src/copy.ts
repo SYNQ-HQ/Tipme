@@ -1,7 +1,9 @@
 /*
- * Client-safe copy, exported on its own as `@tipme/contracts/copy`: no imports at all, so a public
- * page can use these words without shipping the contracts barrel (its zod schemas). The barrel
- * re-exports them too. apps/web/test/contracts-client-imports.test.mjs keeps both true.
+ * Client-safe copy, exported on its own as `@tipme/contracts/copy`: it imports nothing except the
+ * slices' own `giving-<slice>-copy.js` files, and those import nothing at run time (type-only
+ * imports are erased), so a public page can use these words without shipping the contracts barrel
+ * (its zod schemas). The barrel re-exports them too. apps/web/test/contracts-client-imports.test.mjs
+ * keeps all of this true.
  */
 
 // Giving phase 2: each slice's own words and lists (no third-party imports, so still dependency-free).

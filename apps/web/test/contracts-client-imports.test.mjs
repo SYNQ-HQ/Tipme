@@ -101,12 +101,33 @@ test('the You collect copy constants are imported from @tipme/contracts/copy eve
   assert.deepEqual(offenders, []);
 });
 
-test('@tipme/contracts/copy imports nothing, and the barrel re-exports the same words', () => {
-  const built = readFileSync(
-    join(repoRoot, 'packages/contracts/dist/copy.js'),
-    'utf8',
+test('@tipme/contracts/copy imports only the slices’ own copy files, which import nothing, and the barrel re-exports the same words', () => {
+  const dist = join(repoRoot, 'packages/contracts/dist');
+  const built = readFileSync(join(dist, 'copy.js'), 'utf8');
+  // Giving phase 2: each slice keeps its words in its own giving-<slice>-copy.js. These are the only
+  // module specifiers copy.js may name; anything else (zod, the barrel) fails here.
+  const SLICE_FILE = /^\.\/giving-[a-z]+-copy\.js$/;
+  const specifiers = [
+    ...built.matchAll(
+      /^\s*(?:import|export)\s[^\n]*?\sfrom\s+['"]([^'"\n]+)['"]/gm,
+    ),
+  ].map(([, specifier]) => specifier);
+  for (const specifier of specifiers)
+    assert.match(specifier, SLICE_FILE, `copy.js imports ${specifier}`);
+  assert.equal(
+    (built.match(/^\s*(import|export\s.*\sfrom)\s/gm) ?? []).length,
+    specifiers.length,
+    'every import/export-from line in copy.js was read',
   );
-  assert.doesNotMatch(built, /^\s*(import|export\s.*\sfrom)\s/m);
+  // And those slice files themselves import nothing at run time (type-only imports are erased).
+  for (const name of readdirSync(dist)) {
+    if (!/^giving-[a-z]+-copy\.js$/.test(name)) continue;
+    assert.doesNotMatch(
+      readFileSync(join(dist, name), 'utf8'),
+      /^\s*(import|export\s.*\sfrom)\s/m,
+      name,
+    );
+  }
   assert.equal(barrel.COLLECT_COPY, copy.COLLECT_COPY);
   assert.equal(barrel.COLLECT_HELD_WORDS, copy.COLLECT_HELD_WORDS);
   assert.equal(barrel.COLLECT_HELD_NOTE, copy.COLLECT_HELD_NOTE);
