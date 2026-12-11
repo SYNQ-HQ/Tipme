@@ -37,6 +37,7 @@ import { OpsSwitchesController } from './switches.controller.js';
 import { OpsSplitAccountsController } from './split-accounts.controller.js';
 import { OpsBusinessProPriceController } from './business-pro-price.controller.js';
 import { OpsGivingProPriceController } from './giving-pro-price.controller.js';
+import { OpsGivingRouteController } from './giving-route.controller.js';
 import { OpsAnnouncementsController } from './announcements.controller.js';
 import { OpsAccountResetController } from './account-reset.controller.js';
 import { OpsReferralsController } from './referrals-ops.controller.js';
@@ -89,6 +90,7 @@ import { seriousServicesProvider } from './serious-services.js';
     OpsGivingController,
     // TipMe Giving (Task 13): the Giving Pro price, behind the `giving` switch.
     OpsGivingProPriceController,
+    OpsGivingRouteController,
     // Referral links (plan 2026-12-08, Task 7): BRMs, flags and the rule; works while the switch is off.
     OpsReferralsController,
   ],

@@ -12,6 +12,7 @@ import {
 } from '@tipme/ui';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { Money } from '@/components/money';
+import { DefaultRouteCard } from './default-route-card';
 import { changeSettings, loadSettings } from '@/lib/giving/ops-api';
 import { refusalWords } from '@/lib/ops-answers';
 import { when } from '@/lib/ops-client';
@@ -211,6 +212,7 @@ export default function GivingSettingsPage() {
           </ol>
         )}
       </Card>
+      <DefaultRouteCard />
     </section>
   );
 }

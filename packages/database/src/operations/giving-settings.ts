@@ -2,7 +2,13 @@ import {
   GIVING_DOCUMENT_KINDS,
   type GivingDocumentKind,
 } from '@tipme/contracts';
-import { CURRENT_FEE_POLICY, GIVING_DEFAULT_GRACE_DAYS } from '@tipme/domain';
+import {
+  CURRENT_FEE_POLICY,
+  GIVING_DEFAULT_GRACE_DAYS,
+  GIVING_DEFAULT_ROUTE,
+  GIVING_ROUTES,
+  type GivingRoute,
+} from '@tipme/domain';
 import { desc, lte } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { givingSettings } from '../schema.js';
@@ -20,12 +26,15 @@ export interface GivingSettingsInForce {
   graceDays: number;
   /** The largest gift, in kobo; null means none beyond the input bound, as for tips (plan G5). */
   maxGiftMinor: bigint | null;
+  /** The route a new organisation starts on while You collect is on (P2-2). */
+  defaultRoute: GivingRoute;
 }
 
 export const GIVING_SETTINGS_DEFAULTS: Readonly<GivingSettingsInForce> =
   Object.freeze({
     graceDays: GIVING_DEFAULT_GRACE_DAYS,
     maxGiftMinor: null,
+    defaultRoute: GIVING_DEFAULT_ROUTE,
   });
 
 /** The bounds the table's checks hold the grace to. */
@@ -43,7 +52,13 @@ type Row = {
   graceDays: number;
   maxGiftMinor: bigint | null;
   requiredDocuments: string[];
+  defaultRoute: string;
 };
+
+const routeOf = (value: string): GivingRoute =>
+  (GIVING_ROUTES as readonly string[]).includes(value)
+    ? (value as GivingRoute)
+    : GIVING_DEFAULT_ROUTE;
 
 async function rowInForce(db: Database | Tx, now: Date): Promise<Row | null> {
   const [row] = await db
@@ -52,6 +67,7 @@ async function rowInForce(db: Database | Tx, now: Date): Promise<Row | null> {
       graceDays: givingSettings.graceDays,
       maxGiftMinor: givingSettings.maxGiftMinor,
       requiredDocuments: givingSettings.requiredDocuments,
+      defaultRoute: givingSettings.defaultRoute,
     })
     .from(givingSettings)
     .where(lte(givingSettings.effectiveFrom, now))
@@ -67,7 +83,11 @@ export function givingSettingsInForce(
   return guarded(async () => {
     const row = await rowInForce(db, now);
     if (!row) return { ...GIVING_SETTINGS_DEFAULTS };
-    return { graceDays: row.graceDays, maxGiftMinor: row.maxGiftMinor };
+    return {
+      graceDays: row.graceDays,
+      maxGiftMinor: row.maxGiftMinor,
+      defaultRoute: routeOf(row.defaultRoute),
+    };
   });
 }
 
@@ -159,12 +179,14 @@ export function setGivingSettings(
     await db.transaction(async (tx) => {
       // TODO(O1): the documents aren't a staff setting yet (G-R41); keep what is in force.
       const documents = await givingRequiredDocuments(tx, now);
+      const inForce = await rowInForce(tx, now);
       const id = newId();
       await tx.insert(givingSettings).values({
         id,
         graceDays: input.graceDays,
         maxGiftMinor: input.maxGiftMinor,
         requiredDocuments: documents,
+        defaultRoute: routeOf(inForce?.defaultRoute ?? GIVING_DEFAULT_ROUTE),
         effectiveFrom: now,
         setBy: input.staffUserId,
         reason,
@@ -180,5 +202,105 @@ export function setGivingSettings(
         now,
       });
     });
+  });
+}
+
+/**
+ * Staff set the route a new organisation starts on (P2-2; `giving.route`, a fresh code and a reason
+ * at the route). A new append-only row that carries the grace days, the largest gift and the
+ * documents forward; audited as `giving_settings.default_route` in the same transaction. Not a
+ * serious action (S13): it moves no money and changes no existing organisation.
+ */
+export function setGivingDefaultRoute(
+  db: Database,
+  input: {
+    route: GivingRoute;
+    staffUserId: string;
+    reason: string;
+    now?: Date;
+  },
+): Promise<void> {
+  return guarded(async () => {
+    const reason = input.reason.trim();
+    if (!(GIVING_ROUTES as readonly string[]).includes(input.route) || !reason)
+      throw new OperationError('INVALID_INPUT');
+    const now = input.now ?? new Date();
+    await db.transaction(async (tx) => {
+      const inForce = await givingSettingsInForce(tx, now);
+      const documents = await givingRequiredDocuments(tx, now);
+      const id = newId();
+      await tx.insert(givingSettings).values({
+        id,
+        graceDays: inForce.graceDays,
+        maxGiftMinor: inForce.maxGiftMinor,
+        requiredDocuments: documents,
+        defaultRoute: input.route,
+        effectiveFrom: now,
+        setBy: input.staffUserId,
+        reason,
+        createdAt: now,
+      });
+      await recordAudit(tx, {
+        staffUserId: input.staffUserId,
+        action: 'giving_settings.default_route',
+        permission: 'giving.route',
+        subjectType: 'giving_settings',
+        subjectId: id,
+        reason,
+        now,
+      });
+    });
+  });
+}
+
+/**
+ * The default route's changes, newest first: only the rows that changed the route (a grace or
+ * largest-gift change that left it alone is not shown here).
+ */
+export function givingDefaultRouteHistory(
+  db: Database | Tx,
+  limit = 50,
+): Promise<
+  {
+    route: GivingRoute;
+    effectiveFrom: Date;
+    reason: string;
+    setBy: string | null;
+  }[]
+> {
+  return guarded(async () => {
+    const rows = await db
+      .select({
+        defaultRoute: givingSettings.defaultRoute,
+        effectiveFrom: givingSettings.effectiveFrom,
+        setBy: givingSettings.setBy,
+        reason: givingSettings.reason,
+      })
+      .from(givingSettings)
+      .orderBy(
+        desc(givingSettings.effectiveFrom),
+        desc(givingSettings.createdAt),
+      );
+    // Oldest to newest, a row counts when its route differs from the one before (the first, from the
+    // coded default).
+    const changes: {
+      route: GivingRoute;
+      effectiveFrom: Date;
+      reason: string;
+      setBy: string | null;
+    }[] = [];
+    let before: GivingRoute = GIVING_DEFAULT_ROUTE;
+    for (const row of [...rows].reverse()) {
+      const route = routeOf(row.defaultRoute);
+      if (route !== before)
+        changes.push({
+          route,
+          effectiveFrom: row.effectiveFrom,
+          reason: row.reason,
+          setBy: row.setBy,
+        });
+      before = route;
+    }
+    return changes.reverse().slice(0, limit);
   });
 }
