@@ -35,6 +35,7 @@
     "trace:demo": "node scripts/trace-demo.mjs",
     "sandbox:move-check": "pnpm exec turbo run build --filter=@tipme/payments && node --env-file-if-exists=.env scripts/move-to-collect-sandbox.mjs --sandbox",
     "sandbox:giving-check": "pnpm exec turbo run build --filter=@tipme/payments && node --env-file-if-exists=.env scripts/giving-collect-sandbox.mjs --sandbox",
+    "sandbox:giving-direct-check": "pnpm exec turbo run build --filter=@tipme/payments && node --env-file-if-exists=.env scripts/giving-direct-sandbox.mjs --sandbox",
     "mock:pay": "pnpm --filter @tipme/database --filter @tipme/payments build && node --env-file-if-exists=.env scripts/mock-pay.mjs",
     "pr:merge": "node scripts/pr-merge.mjs",
     "cache:trim": "node scripts/trim-turbo-cache.mjs",

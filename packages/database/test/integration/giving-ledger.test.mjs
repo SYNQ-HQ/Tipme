@@ -102,20 +102,50 @@ test('giving ledger', async (t) => {
     },
   );
 
-  await t.test('a direct gift books nothing (slice 2)', async () => {
-    const { org, gift } = await setUp({ route: 'direct' });
-    assert.deepEqual(await book(gift), { booked: false });
-    assert.equal(await database.count('ledger_transactions'), 0);
-    assert.equal(await organisationHeld(db, org.organisationId), 0n);
-  });
+  await t.test(
+    "a direct gift books its organisation's payable once",
+    async () => {
+      const { org, gift } = await setUp({ route: 'direct' });
+      assert.deepEqual(await book(gift, 9_000n), { booked: true });
+      assert.deepEqual(await book(gift, 9_000n), { booked: true });
+      const transactions = await q(
+        `SELECT id, operation_type, operation_key, gift_id FROM ledger_transactions`,
+      );
+      assert.equal(transactions.length, 1);
+      assert.equal(transactions[0].operation_type, 'gift_payment');
+      assert.equal(transactions[0].operation_key, `gift_payment.${gift.id}`);
+      assert.equal(transactions[0].gift_id, gift.id);
+      const ORG = org.organisationId;
+      assert.deepEqual(
+        await q(
+          `SELECT a.code, e.side, e.amount_minor::text AS amount, e.organisation_id,
+                a.organisation_id AS account_organisation, e.profile_id, e.business_id
+             FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
+            WHERE e.transaction_id = $1
+            ORDER BY a.code, e.side`,
+          [transactions[0].id],
+        ),
+        [
+          entry('organisation_payable', 'credit', '582000', ORG),
+          entry('platform_fee_revenue', 'credit', '18000'),
+          entry('provider_clearing', 'debit', '591000'),
+          entry('provider_fee_expense', 'debit', '9000'),
+        ],
+      );
+      // The partner holds the money: nothing is held by TipMe for the organisation.
+      assert.equal(await organisationHeld(db, ORG), 0n);
+    },
+  );
 
   await t.test(
-    'a direct gift still books nothing until the direct route takes real money',
+    'a direct gift with no price snapshot is not booked',
     async () => {
       const { gift } = await setUp({ route: 'direct' });
-      assert.deepEqual(await book(gift, 9_000n), { booked: false });
+      await assert.rejects(
+        book({ ...gift, feeMinor: null, organisationMinor: null }),
+        /no price snapshot/,
+      );
       assert.equal(await database.count('ledger_transactions'), 0);
-      assert.equal(await database.count('ledger_entries'), 0);
     },
   );
 

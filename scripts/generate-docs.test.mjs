@@ -98,9 +98,12 @@ const PUBLIC_REVIEWED = [
 const PRETEND_PUBLIC_REVIEWED = [
   'GET /v1/dev/inbox',
   'GET /v1/diagnostics/trace-probe/{jobId}',
+  // Giving slice 2: the pretend partner's account set-up page, mounted with the pretend checkout.
+  'GET /v1/mock-provider/accounts/{reference}',
   'GET /v1/mock-provider/checkout/{reference}',
   'POST /v1/dev/jobs/weekly-report',
   'POST /v1/diagnostics/trace-probe',
+  'POST /v1/mock-provider/accounts/{reference}',
   'POST /v1/mock-provider/checkout/{reference}',
 ];
 

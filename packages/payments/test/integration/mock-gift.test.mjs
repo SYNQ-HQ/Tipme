@@ -128,3 +128,17 @@ test("a tip's collect checkout, with no methods given, still verifies as card", 
   assert.equal(read.status, 'succeeded');
   assert.equal(read.method, 'NGN_CARD');
 });
+
+test("a gift checkout on an organisation's account reads back TipMe's platform fee", async () => {
+  const mock = provider();
+  const withFee = await start(mock, randomUUID(), {
+    accountReference: 'mock_acct_0b9f3c1e-0000-4000-8000-000000000001',
+    platformFeeMinor: 30_000n,
+  });
+  const read = await mock.verifyTransaction(withFee.providerReference);
+  assert.equal(read.platformFeeMinor, 30_000n);
+  // Without them (phase 1) there is no platformFeeMinor key at all.
+  const plain = await start(mock, randomUUID());
+  const plainRead = await mock.verifyTransaction(plain.providerReference);
+  assert.equal('platformFeeMinor' in plainRead, false);
+});

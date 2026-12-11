@@ -13,6 +13,7 @@ export const PRIVATE_PATHS = [
   '/ops',
   '/dev',
   '/mock-checkout',
+  '/mock-onboarding',
   '/tip/',
   '/gift/',
   '/preview-login',

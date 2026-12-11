@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useId, useState, type JSX } from 'react';
 import type { GivingOrganisationDetail, MyGivingRoles } from '@tipme/contracts';
-import { GIVING_COPY } from '@tipme/contracts/copy';
+import { GIVING_COPY, GIVING_ROUTE_COPY } from '@tipme/contracts/copy';
 import { givingMay } from '@tipme/domain';
 import { Button, EmptySlip, Skeleton, Slip, StateLine } from '@tipme/ui';
 import NotFound from '@/app/not-found';
@@ -28,10 +28,16 @@ import { CodesSection } from './sections/codes';
 import { LookSection } from './sections/look';
 import { PlanSection } from './sections/plan';
 import { ProfileSection } from './sections/profile';
+import { RouteSection } from './sections/giving-route-section';
 import { SettingsSection } from './sections/settings';
 import { VerificationSection } from './sections/verification';
 
 const COPY = GIVING_COPY.setup;
+/** The section headings: setup's, plus slice 2's "How gifts reach you". */
+const SECTION_TITLES = {
+  ...COPY.sections,
+  route: GIVING_ROUTE_COPY.dashboard.title,
+} as const;
 
 export type SectionProps = {
   organisation: GivingOrganisationDetail;
@@ -46,7 +52,7 @@ export type SectionProps = {
  * views sit above these, in overview.tsx).
  */
 const SECTIONS: readonly {
-  id: keyof typeof COPY.sections;
+  id: keyof typeof SECTION_TITLES;
   Card: (props: SectionProps) => JSX.Element;
   shows: (organisation: GivingOrganisationDetail) => boolean;
 }[] = [
@@ -91,6 +97,11 @@ const SECTIONS: readonly {
     id: 'look',
     Card: LookSection,
     shows: (o) => givingMay(o.role, 'edit_profile'),
+  },
+  {
+    id: 'route',
+    Card: RouteSection,
+    shows: (o) => givingMay(o.role, 'edit_profile') && o.status === 'verified',
   },
   {
     id: 'settings',
@@ -345,7 +356,7 @@ function GivingSections({ organisation, onChange }: SectionProps) {
           aria-labelledby={`${id}-title`}
           className="business-section giving-section"
         >
-          <h2 id={`${id}-title`}>{COPY.sections[id]}</h2>
+          <h2 id={`${id}-title`}>{SECTION_TITLES[id]}</h2>
           <Card organisation={organisation} onChange={onChange} />
         </section>
       ))}

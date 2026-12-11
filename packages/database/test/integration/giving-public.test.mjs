@@ -8,11 +8,16 @@ import {
   closeGivingBranch,
   deleteGivingCategory,
   publicGivingPage,
+  givingReadinessFor,
   routeAccountReady,
   registerOrganisation,
   updateGivingCategory,
 } from '../../dist/index.js';
-import { seedOrganisation, seedUser } from './giving-fixtures.mjs';
+import {
+  seedOrganisation,
+  seedOrganisationAccount,
+  seedUser,
+} from './giving-fixtures.mjs';
 import { useDatabase } from './helpers.mjs';
 
 // TipMe Giving, Task 8 (spec §6.1, §6.3): the public page's read and the address resolution. A path
@@ -78,6 +83,8 @@ test('public giving page', async (t) => {
         slug,
         city,
       });
+    // A direct organisation takes gifts only with a ready account of its own (slice 2).
+    await seedOrganisationAccount(database.pool, org.id);
     const verify = () =>
       q(
         `UPDATE giving_organisations SET status = 'verified', verified_at = now() WHERE id = $1`,
@@ -597,22 +604,52 @@ test('public giving page', async (t) => {
   });
 });
 
-test('the route checks answer ready until a slice fills them in', async (t) => {
+test("a direct organisation without a ready account isn't taking gifts", async (t) => {
   const database = await useDatabase(t);
   await database.fresh();
   const ownerId = await seedUser(database.pool);
-  const org = await seedOrganisation(database.pool, {
+  const direct = await seedOrganisation(database.pool, {
     ownerId,
+    slug: 'direct-none',
     merchantAccount: false,
   });
-  for (const route of ['direct', 'collect'])
-    assert.equal(
-      await routeAccountReady(database.db, {
-        organisationId: org.organisationId,
-        route,
-        provider: 'mock',
-      }),
-      true,
-      route,
-    );
+  const page = await publicGivingPage(database.db, 'direct-none', [], READY);
+  assert.equal(page.organisation.takingGifts, false);
+  const verdict = await givingReadinessFor(database.db, {
+    organisationId: direct.organisationId,
+    verified: true,
+    route: 'direct',
+    readiness: READY,
+  });
+  assert.equal(verdict.reason, 'account_not_ready');
+  assert.equal(
+    await routeAccountReady(database.db, {
+      organisationId: direct.organisationId,
+      route: 'direct',
+      provider: 'mock',
+    }),
+    false,
+  );
+  const withAccount = await seedOrganisation(database.pool, {
+    ownerId,
+    slug: 'direct-ready',
+  });
+  const ready = await publicGivingPage(database.db, 'direct-ready', [], READY);
+  assert.equal(ready.organisation.takingGifts, true);
+  // You collect is unaffected until slice 3 fills its check in.
+  const collect = await seedOrganisation(database.pool, {
+    ownerId,
+    slug: 'collect-none',
+    route: 'collect',
+    merchantAccount: false,
+  });
+  assert.equal(
+    await routeAccountReady(database.db, {
+      organisationId: collect.organisationId,
+      route: 'collect',
+      provider: 'mock',
+    }),
+    true,
+  );
+  void withAccount;
 });

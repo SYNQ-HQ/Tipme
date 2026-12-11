@@ -5701,6 +5701,42 @@ export const givingGifts = pgTable(
 );
 
 /**
+ * Every change of an organisation's route, kept as written (append-only, 0155): who asked, who
+ * approved, and why. `approved_by` and `approval_request_id` are null when the action ran alone.
+ */
+export const givingRouteSwitches = pgTable(
+  'giving_route_switches',
+  {
+    id: uuid('id').primaryKey(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => givingOrganisations.id),
+    fromRoute: text('from_route').notNull(),
+    toRoute: text('to_route').notNull(),
+    reason: text('reason').notNull(),
+    requestedBy: uuid('requested_by')
+      .notNull()
+      .references(() => users.id),
+    approvedBy: uuid('approved_by').references(() => users.id),
+    approvalRequestId: uuid('approval_request_id').references(
+      () => approvalRequests.id,
+    ),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'giving_route_switches_routes',
+      sql`from_route IN ('direct', 'collect') AND to_route IN ('direct', 'collect') AND from_route <> to_route`,
+    ),
+    check('giving_route_switches_reason', sql`char_length(reason) > 0`),
+    index('giving_route_switches_organisation').on(
+      table.organisationId,
+      table.createdAt,
+    ),
+  ],
+);
+
+/**
  * What the payment provider said about a gift (Task 18, plan G11): stored once per provider event, so
  * a repeat delivery changes nothing, and kept apart from `provider_events` so tip event code is
  * untouched. An event only ever triggers a read-back; it never decides a gift. `gift_id` is null for
@@ -5769,6 +5805,8 @@ export const givingSettings = pgTable(
     }).notNull(),
     setBy: uuid('set_by').references(() => users.id),
     reason: text('reason').notNull(),
+    /** The route a new organisation starts on (slice 2). */
+    defaultRoute: text('default_route').notNull().default('collect'),
     createdAt: createdAt(),
   },
   (table) => [
@@ -5778,6 +5816,10 @@ export const givingSettings = pgTable(
       sql`max_gift_minor IS NULL OR max_gift_minor > 0`,
     ),
     check('giving_settings_reason', sql`char_length(reason) > 0`),
+    check(
+      'giving_settings_default_route',
+      sql`default_route IN ('direct', 'collect')`,
+    ),
     index('giving_settings_effective_from').on(table.effectiveFrom),
   ],
 );

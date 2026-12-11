@@ -3,9 +3,11 @@ import { test } from 'node:test';
 import { wiredRoutes } from '@tipme/database';
 import { giftCollectionsFor } from '../dist/giving/gift-collection.provider.js';
 
-// TipMe Giving, phase 2 slice 1 (Task 4): one gift collection per route. Until the You collect
-// collection is wired (Task 6), only the pretend provider's direct route can take a gift, and a copy
-// wired to the real partner takes none, on either route, so production can't take a real gift.
+// TipMe Giving, phase 2: one gift collection per route. The pretend provider and a sandbox copy
+// with the partner wired take gifts on both routes; a live copy takes none, on either route, so
+// production can't take a real gift.
+
+const db = { tag: 'db' };
 
 const pretend = {
   name: 'mock',
@@ -21,6 +23,7 @@ test('on the pretend provider both routes are wired', () => {
   const collections = giftCollectionsFor('mock', {
     mock: pretend,
     bachs: null,
+    db,
   });
   assert.deepEqual(wiredRoutes(collections), { direct: true, collect: true });
   assert.equal(collections.direct.name, 'mock');
@@ -32,6 +35,7 @@ test('a copy wired to the real partner without its adapter has no route wired', 
     const collections = giftCollectionsFor(name, {
       mock: pretend,
       bachs: null,
+      db,
     });
     assert.deepEqual(
       wiredRoutes(collections),
@@ -43,7 +47,7 @@ test('a copy wired to the real partner without its adapter has no route wired', 
   }
 });
 
-test('a sandbox copy with the partner wired takes gifts on the collect route only', () => {
+test('a sandbox copy with the partner wired takes gifts on both routes, each recorded as bachs', () => {
   const bachs = {
     name: 'bachs-sandbox',
     async initializeCollectCheckout() {
@@ -56,8 +60,10 @@ test('a sandbox copy with the partner wired takes gifts on the collect route onl
   const collections = giftCollectionsFor('bachs-sandbox', {
     mock: pretend,
     bachs,
+    db,
   });
-  assert.deepEqual(wiredRoutes(collections), { direct: false, collect: true });
+  assert.deepEqual(wiredRoutes(collections), { direct: true, collect: true });
+  assert.equal(collections.direct.name, 'bachs');
   assert.equal(collections.collect.name, 'bachs');
 });
 
@@ -74,6 +80,7 @@ test('a live copy takes no gift on either route', () => {
   const collections = giftCollectionsFor('bachs-live', {
     mock: pretend,
     bachs,
+    db,
   });
   assert.deepEqual(wiredRoutes(collections), { direct: false, collect: false });
 });

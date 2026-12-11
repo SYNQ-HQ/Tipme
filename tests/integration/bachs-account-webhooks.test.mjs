@@ -102,50 +102,119 @@ test('a capability event re-reads the account and a restriction stops checkouts,
   });
 });
 
-test("an organisation's account event is ignored, not parked or treated as a person's", async (t) => {
+test("an organisation's merchant account event re-reads it and tells the page", async (t) => {
+  const database = await activeAccount(t);
+  const { organisationId } = await seedOrganisation(database.pool, {
+    merchantAccount: false,
+  });
+  const [{ slug }] = (
+    await database.pool.query(
+      `SELECT slug FROM giving_organisations WHERE id = $1`,
+      [organisationId],
+    )
+  ).rows;
+  await seedOrganisationAccount(database.pool, organisationId, {
+    provider: 'bachs',
+    reference: 'acct_org77',
+    status: 'ONBOARDING',
+    chargesEnabled: false,
+    manualPayouts: false,
+  });
+  await seedOrganisationAccount(database.pool, organisationId, {
+    provider: 'bachs',
+    reference: 'acct_org77_recv',
+    receiveOnly: true,
+  });
+  const accountRow = () =>
+    database.pool
+      .query(
+        `SELECT status, charges_enabled, manual_payouts_at FROM payment_accounts
+          WHERE organisation_id = $1 AND NOT receive_only`,
+        [organisationId],
+      )
+      .then((result) => result.rows[0]);
+  const reads = [];
+  const revalidated = [];
+  const webhooks = new WebhookService(
+    { db: database.db },
+    SEALING,
+    quietLogger(),
+    undefined,
+    { revalidate() {}, revalidateGiving: (value) => revalidated.push(value) },
+  );
+  const adapter = {
+    environment: 'sandbox',
+    async getRecipientAccount(reference) {
+      reads.push(reference);
+      return {
+        accountReference: reference,
+        active: true,
+        ngnCardCollectionStatus: 'active',
+        bankTransferStatus: 'active',
+        feeCollector: 'platform',
+        requirementsDue: [],
+        holdsLocalCurrency: true,
+      };
+    },
+    async holdLocalCurrency() {
+      throw new Error('already holds naira');
+    },
+    async payoutCapability() {
+      return { status: 'active' };
+    },
+    async requestPayoutCapabilities() {},
+    async setManualPayouts() {},
+  };
+  assert.equal(
+    await webhooks.applyBachs(event('evt_org_1', 'acct_org77'), adapter),
+    'giving_account_refreshed',
+  );
+  assert.deepEqual(reads, ['acct_org77']);
+  const row = await accountRow();
+  assert.equal(row.status, 'ACTIVE');
+  assert.equal(row.charges_enabled, true);
+  assert.notEqual(row.manual_payouts_at, null);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(revalidated, [slug]);
+  assert.deepEqual(await unmatchedRows(database), []);
+  // A receive-only reference is still ignored, with no read.
+  assert.equal(
+    await webhooks.applyBachs(event('evt_org_2', 'acct_org77_recv'), adapter),
+    'ignored',
+  );
+  assert.deepEqual(reads, ['acct_org77']);
+  assert.deepEqual(await unmatchedRows(database), []);
+  // A handle that cannot read accounts is ignored too, never parked as unmatched.
+  assert.equal(
+    await webhooks.applyBachs(event('evt_org_3', 'acct_org77'), {
+      environment: 'sandbox',
+    }),
+    'ignored',
+  );
+  assert.deepEqual(await unmatchedRows(database), []);
+});
+
+test("a person's account event is handled exactly as before", async (t) => {
   const database = await activeAccount(t);
   const { organisationId } = await seedOrganisation(database.pool, {
     merchantAccount: false,
   });
   await seedOrganisationAccount(database.pool, organisationId, {
     provider: 'bachs',
-    reference: 'acct_org77',
+    reference: 'acct_org78',
   });
-  const accountRow = () =>
-    database.pool
-      .query(`SELECT * FROM payment_accounts WHERE organisation_id = $1`, [
-        organisationId,
-      ])
-      .then((result) => result.rows);
-  const before = await accountRow();
-  let reads = 0;
-  const webhooks = new WebhookService(
-    { db: database.db },
-    SEALING,
-    quietLogger(),
-  );
+  const webhooks = new WebhookService({ db: database.db });
   assert.equal(
-    await webhooks.applyBachs(event('evt_org_1', 'acct_org77'), {
-      environment: 'sandbox',
-      async getRecipientAccount() {
-        reads += 1;
-        throw new Error('must not be called');
-      },
-    }),
-    'ignored',
+    await webhooks.applyBachs(event('evt_cap_9'), restricted),
+    'account_refreshed',
   );
-  assert.equal(reads, 0);
-  assert.deepEqual(await unmatchedRows(database), []);
-  assert.deepEqual(await accountRow(), before);
-  // A provider handle that cannot read accounts is ignored too, never parked as unmatched.
-  assert.equal(
-    await webhooks.applyBachs(event('evt_org_2', 'acct_org77'), {
-      environment: 'sandbox',
-    }),
-    'ignored',
-  );
-  assert.deepEqual(await unmatchedRows(database), []);
-  assert.deepEqual(await accountRow(), before);
+  const account = (
+    await database.pool.query(
+      `SELECT status, charges_enabled FROM payment_accounts WHERE profile_id = $1`,
+      [ADA],
+    )
+  ).rows[0];
+  assert.deepEqual(account, { status: 'RESTRICTED', charges_enabled: false });
 });
 
 test('an event for an account TipMe does not know is kept as unmatched and reads nothing', async (t) => {

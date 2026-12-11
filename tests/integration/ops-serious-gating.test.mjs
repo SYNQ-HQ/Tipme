@@ -122,6 +122,19 @@ beforeEach(async () => {
   reads.lockHeldDuringRead.length = 0;
   // Take-backs name the request that approved them; the requests go below.
   await q(`UPDATE handle_take_backs SET approval_request_id = NULL`);
+  // Route switches name the request that approved them and are append-only: cleared with triggers off.
+  const client = await database.pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SET LOCAL session_replication_role = replica');
+    await client.query(`DELETE FROM giving_route_switches`);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
   for (const table of [
     'ops_sessions',
     'ops_lockouts',

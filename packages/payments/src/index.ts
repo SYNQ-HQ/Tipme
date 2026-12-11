@@ -2,6 +2,7 @@ export * from './provider.js';
 export * from './signing.js';
 export * from './bachs/errors.js';
 export * from './bachs/money.js';
+export * from './bachs/organisation-accounts.js';
 export * from './bachs/provider.js';
 export { disputeAsReversal } from './bachs/webhooks.js';
 export * from './mock/mock-provider.js';

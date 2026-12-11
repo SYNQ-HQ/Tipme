@@ -9,6 +9,18 @@ import { handleGivingGifts } from '../dist/handlers/giving-gifts.js';
 // was taken); the switch only reaches confirmGift.
 const NOW = new Date('2026-11-28T10:00:00Z');
 
+/** A database that holds, at most, the one gift whose fee the read-back looks up. */
+const fakeDb = (fee) => ({
+  tag: 'db',
+  select: () => ({
+    from: () => ({
+      where: () => ({
+        limit: async () => (fee === undefined ? [] : [{ feeMinor: fee }]),
+      }),
+    }),
+  }),
+});
+
 const reader = (name, reads, over = {}) => ({
   async verifyTransaction(reference) {
     reads.push([name, reference]);
@@ -28,7 +40,7 @@ test('reads back the pretend provider’s gifts with the tick’s time, age and 
   const reads = [];
   const logs = [];
   const result = await handleGivingGifts({
-    db: { tag: 'db' },
+    db: fakeDb(),
     providers: [['mock', reader('mock', reads)]],
     sealing: { tag: 'sealing' },
     now: NOW,
@@ -76,7 +88,7 @@ test('reconciles gifts at every provider held, each by its recorded name, and su
   const reads = [];
   const calls = [];
   const result = await handleGivingGifts({
-    db: { tag: 'db' },
+    db: fakeDb(),
     providers: [
       ['mock', reader('mock', reads)],
       [
@@ -127,7 +139,7 @@ test('one provider’s reconciliation throwing never stops the next: counted as 
   const calls = [];
   const logs = [];
   const result = await handleGivingGifts({
-    db: { tag: 'db' },
+    db: fakeDb(),
     providers: [
       ['mock', reader('mock', [])],
       ['bachs', { name: 'bachs-sandbox', ...reader('bachs', []) }],
@@ -168,7 +180,7 @@ test('a live copy never reads back gifts at the partner: only the pretend and sa
   const calls = [];
   const run = (providers) =>
     handleGivingGifts({
-      db: { tag: 'db' },
+      db: fakeDb(),
       providers,
       sealing: { tag: 'sealing' },
       now: NOW,
@@ -215,4 +227,34 @@ test('the payments reconciliation tick calls it, with no new schedule', () => {
   assert.match(block, /handleGivingGifts\(\{/);
   assert.match(block, /gifts_checked/);
   assert.doesNotMatch(source, /GIVING_GIFTS_JOB|id: 'giving/);
+});
+
+test('the worker reads a gift back with its own fee', async () => {
+  const expectations = [];
+  const provider = {
+    async verifyTransaction(reference, expectation) {
+      expectations.push([reference, expectation]);
+      return {
+        status: 'succeeded',
+        amountMinor: 1_000_000n,
+        currency: 'NGN',
+        feeMinor: 15_000n,
+      };
+    },
+  };
+  await handleGivingGifts({
+    db: fakeDb(30_000n),
+    providers: [['mock', provider]],
+    sealing: { tag: 'sealing' },
+    now: NOW,
+    minAgeMs: 0,
+    givingOn: true,
+    reconcile: async (_db, input) => {
+      await input.collection.verify('mock_gift_x');
+      return { checked: 1, successful: 0, failed: 0, errors: 0 };
+    },
+  });
+  assert.deepEqual(expectations, [
+    ['mock_gift_x', { platformFeeMinor: 30_000n }],
+  ]);
 });

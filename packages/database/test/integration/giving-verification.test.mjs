@@ -195,6 +195,7 @@ test('giving verification and staff review', async (t) => {
       assert.deepEqual(await givingSettingsInForce(db), {
         graceDays: 14,
         maxGiftMinor: null,
+        defaultRoute: 'collect',
       });
       assert.deepEqual(await givingRequiredDocuments(db), [
         'registration_certificate',
@@ -208,6 +209,7 @@ test('giving verification and staff review', async (t) => {
       assert.deepEqual(await givingSettingsInForce(db), {
         graceDays: 20,
         maxGiftMinor: 50_000_000n,
+        defaultRoute: 'collect',
       });
       assert.deepEqual(await givingRequiredDocuments(db), [
         'registration_certificate',
@@ -216,6 +218,7 @@ test('giving verification and staff review', async (t) => {
       assert.deepEqual(await givingSettingsInForce(db, later), {
         graceDays: 30,
         maxGiftMinor: null,
+        defaultRoute: 'collect',
       });
       assert.deepEqual(await givingRequiredDocuments(db, later), [
         'proof_of_authority',
