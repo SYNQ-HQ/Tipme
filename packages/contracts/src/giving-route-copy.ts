@@ -9,7 +9,7 @@
  */
 import type { OpsPermission } from './ops-catalogue.js';
 
-// SEAM(slice 2): add this slice's serious actions here, with their words and permissions below.
+// Slice 2's serious actions, with their words and permissions below.
 export const GIVING_ROUTE_SERIOUS_ACTIONS = ['giving_route.switch'] as const;
 export const GIVING_ROUTE_SERIOUS_ACTION_WORDS = {
   'giving_route.switch':
@@ -25,7 +25,7 @@ export const GIVING_ROUTE_SERIOUS_ACTION_PERMISSIONS = {
   OpsPermission
 >;
 
-// SEAM(slice 2): audit actions for an organisation's trail, with the words staff and admins read.
+// Slice 2's audit actions for an organisation's trail, with the words staff and admins read.
 export const GIVING_ROUTE_AUDIT_ACTIONS = [
   'route.switched',
   'direct_account.started',
@@ -39,23 +39,23 @@ export const GIVING_ROUTE_AUDIT_WORDS = {
   string
 >;
 
-// SEAM(slice 2): notification kinds (these join the notifications table's kind check).
+// Slice 2's notification kinds (these join the notifications table's kind check).
 export const GIVING_ROUTE_NOTIFICATION_KINDS = [
   'giving_route_switched',
   'giving_direct_account_ready',
   'giving_direct_account_action_needed',
 ] as const;
 
-// SEAM(slice 2): ops issue kinds (their severities live in the database package).
+// Slice 2 adds no issue kinds (S17). A kind added here needs a severity in the database package.
 export const GIVING_ROUTE_ISSUE_KINDS = [] as const;
-// SEAM(slice 2): the inbox label for each issue kind above. Web spreads this into
+// The inbox label for each issue kind above. Web spreads this into
 // ISSUE_KIND_LABELS; a kind without a label fails typecheck. Plain words only: no names, messages or numbers.
 export const GIVING_ROUTE_ISSUE_LABELS = {} as const satisfies Record<
   (typeof GIVING_ROUTE_ISSUE_KINDS)[number],
   string
 >;
 
-// SEAM(slice 2): this slice's other words. Covered by giving-copy.test.mjs's ban.
+// Slice 2's other words. Covered by giving-copy.test.mjs's ban.
 export const GIVING_ROUTE_COPY = {
   dashboard: {
     title: 'How gifts reach you',
