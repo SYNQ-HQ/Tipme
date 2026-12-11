@@ -48,19 +48,19 @@ export function RouteSection({ organisation }: SectionProps) {
   });
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  // The return refresh is a POST: once, even where StrictMode runs the effect twice.
-  const refreshed = useRef(false);
+  // The return refresh is a POST: asked once, and every run (a StrictMode rerun, a remount) shows
+  // that same answer instead of a read that might beat it.
+  const pending = useRef<ReturnType<typeof refreshDirectAccount> | null>(null);
 
   useEffect(() => {
     let live = true;
     void (async () => {
-      const back = returning() && !refreshed.current;
-      if (back) {
-        refreshed.current = true;
-        // Dropped at once, so a remount reads the route instead of asking again.
+      if (!pending.current && returning()) {
+        pending.current = refreshDirectAccount(id);
+        // Dropped at once, so a remount doesn't ask again.
         withoutReturnMark();
       }
-      const result = await (back ? refreshDirectAccount(id) : loadOwnRoute(id));
+      const result = await (pending.current ?? loadOwnRoute(id));
       if (!live) return;
       if (result.ok) setView(result.data);
       else {
@@ -81,6 +81,8 @@ export function RouteSection({ organisation }: SectionProps) {
         <Button
           variant="secondary"
           onClick={() => {
+            // A fresh read, not the return refresh's old answer.
+            pending.current = null;
             setView(undefined);
             setLine({ tone: 'status', text: '' });
             setAttempt((n) => n + 1);
