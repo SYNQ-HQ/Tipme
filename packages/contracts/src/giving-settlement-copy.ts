@@ -9,18 +9,25 @@
  */
 import type { OpsPermission } from './ops-catalogue.js';
 
-// SEAM(slice 3): add this slice's serious actions here, with their words and permissions below.
-export const GIVING_SETTLEMENT_SERIOUS_ACTIONS = [] as const;
-export const GIVING_SETTLEMENT_SERIOUS_ACTION_WORDS =
-  {} as const satisfies Record<
-    (typeof GIVING_SETTLEMENT_SERIOUS_ACTIONS)[number],
-    string
-  >;
-export const GIVING_SETTLEMENT_SERIOUS_ACTION_PERMISSIONS =
-  {} as const satisfies Record<
-    (typeof GIVING_SETTLEMENT_SERIOUS_ACTIONS)[number],
-    OpsPermission
-  >;
+// Slice 3's serious actions. Tasks 3 and 5 add `giving_limits.change` and `giving_bank_name.approve`.
+export const GIVING_SETTLEMENT_SERIOUS_ACTIONS = [
+  'giving_fees.change',
+  'giving_fee.set',
+] as const;
+export const GIVING_SETTLEMENT_SERIOUS_ACTION_WORDS = {
+  'giving_fees.change': 'Change the Giving fee rates',
+  'giving_fee.set': 'Set or clear one organisation’s Giving fee',
+} as const satisfies Record<
+  (typeof GIVING_SETTLEMENT_SERIOUS_ACTIONS)[number],
+  string
+>;
+export const GIVING_SETTLEMENT_SERIOUS_ACTION_PERMISSIONS = {
+  'giving_fees.change': 'giving.fees',
+  'giving_fee.set': 'giving.fees',
+} as const satisfies Record<
+  (typeof GIVING_SETTLEMENT_SERIOUS_ACTIONS)[number],
+  OpsPermission
+>;
 
 // Audit actions for an organisation's trail, with the words staff and admins read.
 export const GIVING_SETTLEMENT_AUDIT_ACTIONS = [

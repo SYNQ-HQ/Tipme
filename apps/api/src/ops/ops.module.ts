@@ -37,6 +37,7 @@ import { OpsSwitchesController } from './switches.controller.js';
 import { OpsSplitAccountsController } from './split-accounts.controller.js';
 import { OpsBusinessProPriceController } from './business-pro-price.controller.js';
 import { OpsGivingProPriceController } from './giving-pro-price.controller.js';
+import { OpsGivingFeeSettingsController } from './giving-fee-settings.controller.js';
 import { OpsAnnouncementsController } from './announcements.controller.js';
 import { OpsAccountResetController } from './account-reset.controller.js';
 import { OpsReferralsController } from './referrals-ops.controller.js';
@@ -91,6 +92,8 @@ import { seriousServicesProvider } from './serious-services.js';
     OpsGivingProPriceController,
     // Referral links (plan 2026-12-08, Task 7): BRMs, flags and the rule; works while the switch is off.
     OpsReferralsController,
+    // TipMe Giving slice 3 (Task 2): the gift fee rates and an organisation's own fee, behind the `giving` switch.
+    OpsGivingFeeSettingsController,
   ],
   providers: [
     CsrfGuard,

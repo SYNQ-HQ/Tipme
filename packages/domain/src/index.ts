@@ -18,3 +18,4 @@ export * from './giving.js';
 export * from './fee-waivers.js';
 export * from './checkout-methods.js';
 export * from './bank-name-match.js';
+export * from './giving-settlement.js';

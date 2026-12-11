@@ -412,6 +412,13 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     reason:
       'The Giving grace days and largest gift and their history: days, amounts, reasons and staff ids, nobody’s private details.',
   },
+  // TipMe Giving slice 3 (Task 2): the gift fee rates, read on every visit.
+  'OpsGivingFeeSettingsController.state': {
+    verb: 'GET',
+    permission: 'giving.fees',
+    reason:
+      'The Giving gift fee rates and their history: rates, reasons and staff ids, nobody’s private details; changes nothing.',
+  },
   'OpsSwitchesController.list': {
     verb: 'GET',
     permission: 'switches.manage',

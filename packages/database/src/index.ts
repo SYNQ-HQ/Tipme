@@ -162,6 +162,7 @@ export * from './operations/giving-weekly.js';
 export * from './operations/giving-retention.js';
 export * from './operations/giving-collection.js';
 export * from './operations/giving-fee-rates.js';
+export * from './operations/giving-fee-settings.js';
 export * from './operations/giving-gifts.js';
 export * from './operations/giving-money.js';
 export * from './operations/giving-accounts.js';
