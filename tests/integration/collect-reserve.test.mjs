@@ -931,6 +931,14 @@ test('money held for an organisation counts in the reserve check', async () => {
   assert.equal(ngn(result).level, 'broken');
 });
 
+test('money held for an organisation alone puts You collect in use: the own-money levels apply', async () => {
+  await setSwitch(database.pool, 'you_collect', false);
+  await bookedGift();
+  // ₦100,000 available, ₦5,820 held: own money is below the critical line (₦250,000).
+  const result = await check(platform([['NGN', 10_000_000n]]).provider, told());
+  assert.equal(ngn(result).level, 'critical');
+});
+
 test('giving_collect on with nothing held puts You collect in use', async () => {
   const levelWith = async (switchKey) => {
     await setSwitch(database.pool, 'you_collect', false);
