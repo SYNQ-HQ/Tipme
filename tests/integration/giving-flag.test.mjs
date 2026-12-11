@@ -228,7 +228,8 @@ test('with giving off, every admin and invitation route answers as an unknown pa
     ],
     // Task 15: a report (the organisation is on Free, so 409 GIVING_PRO_REQUIRED once on).
     ['GET', `${base}/reports/summary.pdf?from=2026-11-01&to=2026-11-30`],
-    // Task 18: a gift start (under the platform minimum, so 400 once on, before any provider call).
+    // Task 18: a gift start. The organisation is on direct (giving_collect is off) with no ready
+    // account of its own, so 409 GIVING_NOT_TAKING_GIFTS once on (slice 2), before any provider call.
     [
       'POST',
       '/v1/gifts',
@@ -261,9 +262,10 @@ test('with giving off, every admin and invitation route answers as an unknown pa
   await setSwitch(database.pool, 'giving', true);
   t.after(() => setSwitch(database.pool, 'giving', false));
   const statuses = [];
+  let text = '';
   for (const request of requests) {
     const response = await send(request);
-    const text = await response.text();
+    text = await response.text();
     statuses.push(response.status);
     if (response.status === 404)
       assert.notDeepEqual(
@@ -276,14 +278,15 @@ test('with giving off, every admin and invitation route answers as an unknown pa
   // (already off), an unknown branch; then the public page three ways; then the look; then the
   // dashboard: overview, gifts, CSV, an unknown gift and its receipt, the audit log; then Giving
   // Pro's state and a purchase without its key; then what stays when Pro ends, and an unknown admin;
-  // then a report on Free; then a gift below the minimum.
+  // then a report on Free; then a gift to an organisation not taking gifts.
   assert.deepEqual(
     statuses,
     [
       201, 200, 404, 200, 409, 404, 404, 200, 200, 404, 200, 200, 200, 200, 200,
-      200, 200, 404, 404, 200, 200, 400, 200, 400, 409, 400,
+      200, 200, 404, 404, 200, 200, 400, 200, 400, 409, 409,
     ],
   );
+  assert.equal(JSON.parse(text).error.code, 'GIVING_NOT_TAKING_GIFTS');
 });
 
 test('with giving on, /v1/me/giving-roles is there: 401 signed out, 200 signed in', async (t) => {
