@@ -47,13 +47,17 @@ test('the live rates are read from the API answer, and a bad answer is refused',
 });
 
 test('the home page fee lines read the live rates, never literal 5% or 3%', async () => {
-  // landing-page.tsx reads getPlanFees() once on the server and hands the rates down.
+  // landing-page.tsx starts getPlanFees() once on the server and hands the pending rates down; each
+  // fee line waits for them behind its own small boundary (WithFees).
   assert.match(
     await source('components/landing/landing-page.tsx'),
-    /await getPlanFees\(\)[\s\S]*<PlayBento fees=\{fees\}[\s\S]*<Pricing[^>]*fees=\{fees\}[\s\S]*<Faq fees=\{fees\}/,
+    /const fees = getPlanFees\(\);[\s\S]*<PlayBento fees=\{fees\}[\s\S]*<Pricing[^>]*fees=\{fees\}[\s\S]*<Faq fees=\{fees\}/,
   );
   const rate = /\{fees\.freePercent\}%[\s\S]*\{fees\.proPercent\}%/;
-  assert.match(await source('components/landing/pricing.tsx'), rate);
+  assert.match(
+    await source('components/landing/pricing.tsx'),
+    /\{f\.freePercent\}% of each tip[\s\S]*\{f\.proPercent\}% of each tip/,
+  );
   assert.match(await source('lib/landing/copy.ts'), rate);
   assert.match(
     await source('components/landing/fee-calc.tsx'),

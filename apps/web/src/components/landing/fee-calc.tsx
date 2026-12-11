@@ -10,7 +10,8 @@ import { usePlayCurrency } from './play-state';
 /**
  * "If someone tips you": a slider for the tip, a Free / Pro switch, and what you get. Display
  * only. The rates come from the server (the live plan rates). The amount resets to the currency's starting value when the
- * currency changes; non-naira amounts are examples.
+ * currency changes; non-naira amounts are examples. The tile around it (PlayBento) is outside the
+ * rates boundary, so the reveal class the driver adds is never on markup that hydrates later.
  */
 export function FeeCalc({
   fees = DEFAULT_PLAN_FEE_PERCENTS,
@@ -29,7 +30,7 @@ export function FeeCalc({
   const { fee, keep } = feeSplit(amount, plan, fees);
 
   return (
-    <div className="tile w2 rl">
+    <>
       <div className="tilehead">
         <div className="lbl">If someone tips you</div>
         <button
@@ -85,6 +86,6 @@ export function FeeCalc({
           )}
         </div>
       </div>
-    </div>
+    </>
   );
 }

@@ -32,7 +32,9 @@ export function PlayBento({
             <CurrencySwitch />
           </div>
           <div className="bento">
-            <WithFees fees={fees}>{(f) => <FeeCalc fees={f} />}</WithFees>
+            <div className="tile w2 rl">
+              <WithFees fees={fees}>{(f) => <FeeCalc fees={f} />}</WithFees>
+            </div>
             <HoldToTip />
             <QrFlip />
             <NoteStack />
