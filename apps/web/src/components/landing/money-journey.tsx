@@ -486,7 +486,7 @@ export function MoneyJourney() {
               <circle cx="12" cy="12" r="8" />
               <path d="M12 8v4.5l3 2" />
             </svg>
-            To your bank in about 30 minutes
+            {WITHDRAWAL_LINE}
           </li>
           <li>
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -505,8 +505,7 @@ export function MoneyJourney() {
           </li>
         </ul>
         <p className="small journeynote">
-          {WITHDRAWAL_LINE}. Illustration. Some payouts wait for an identity
-          check first.
+          Illustration. Some payouts wait for an identity check first.
         </p>
       </section>
     </div>

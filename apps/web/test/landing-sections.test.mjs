@@ -24,6 +24,10 @@ import {
   Footer,
   Wordmark,
   Nav,
+  HowItWorks,
+  PlayBento,
+  LiveTips,
+  WhoCarousel,
 } from './landing-render.mjs';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -108,6 +112,8 @@ test('footer: the four relative links and no absolute site link', () => {
 test('money journey: the withdrawal line, labelled illustrations, decorative sticker', () => {
   const html = render(MoneyJourney);
   assert.ok(html.includes(WITHDRAWAL_LINE));
+  // The pill carries the line; the note under the pictures is the reference's, without a second copy.
+  assert.equal(html.split(WITHDRAWAL_LINE).length - 1, 1);
   assert.match(html, /Illustration: tips in pounds from London/);
   assert.match(
     html,
@@ -231,13 +237,18 @@ test('theme toggle source: saves tm-theme and labels both states', () => {
     src,
     /Switch to \$\{theme === 'dark' \? 'light' : 'dark'\} theme/,
   );
-  assert.match(src, /aria-pressed/);
+  // The flipping label says the state; aria-pressed on top would say it twice (owner ruling).
+  assert.doesNotMatch(src, /aria-pressed/);
 });
 
 test('scene order: each rendered section carries the reference scene', () => {
   const want = [
     [Statement, 'purple'],
+    [HowItWorks, 'base'],
+    [PlayBento, 'lilac'],
+    [LiveTips, 'base'],
     [MoneyJourney, 'ink'],
+    [WhoCarousel, 'purple'],
     [CreatorStrip, 'base'],
     [BusinessBand, 'base'],
     [Pricing, 'base'],
@@ -248,7 +259,11 @@ test('scene order: each rendered section carries the reference scene', () => {
   const page = read('../src/components/landing/landing-page.tsx');
   const order = [
     'Statement',
+    'HowItWorks',
+    'PlayBento',
+    'LiveTips',
     'MoneyJourney',
+    'WhoCarousel',
     'CreatorStrip',
     'BusinessBand',
     'Pricing',

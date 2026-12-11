@@ -42,7 +42,6 @@ export function ThemeToggle() {
           ? 'Switch theme'
           : `Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`
       }
-      aria-pressed={theme === null ? undefined : theme === 'dark'}
       onClick={toggle}
     >
       <svg

@@ -1,0 +1,82 @@
+'use client';
+import { useState } from 'react';
+import { CUR, feePercent, feeSplit, fmtMoney } from '@/lib/landing/money';
+import { usePlayCurrency } from './play-state';
+
+/**
+ * "If someone tips you": a slider for the tip, a Free / Pro switch, and what you get. Display
+ * only. Free keeps 5%, Pro 3%. The amount resets to the currency's starting value when the
+ * currency changes; non-naira amounts are examples.
+ */
+export function FeeCalc() {
+  const { cur } = usePlayCurrency();
+  const [pro, setPro] = useState(false);
+  const [picked, setPicked] = useState<{ cur: typeof cur; amount: number }>({
+    cur,
+    amount: CUR[cur].def,
+  });
+  const C = CUR[cur];
+  const amount = picked.cur === cur ? picked.amount : C.def;
+  const plan = pro ? 'pro' : 'free';
+  const { fee, keep } = feeSplit(amount, plan);
+
+  return (
+    <div className="tile w2 rl">
+      <div className="tilehead">
+        <div className="lbl">If someone tips you</div>
+        <button
+          className="sw"
+          type="button"
+          role="switch"
+          aria-checked={pro}
+          id="proSw"
+          onClick={() => setPro((p) => !p)}
+        >
+          <span>Free</span>
+          <span className="t" aria-hidden="true"></span>
+          <span>Pro</span>
+        </button>
+      </div>
+      <div className="big money" id="tipText">
+        {fmtMoney(amount, cur)}
+      </div>
+      <label htmlFor="amt" className="mut sr">
+        Tip amount
+      </label>
+      <input
+        className="range"
+        id="amt"
+        type="range"
+        min={C.min}
+        max={C.max}
+        step={C.step}
+        value={amount}
+        onChange={(e) => setPicked({ cur, amount: Number(e.target.value) })}
+      />
+      <div className="tilefoot">
+        <div>
+          <div className="lbl quiet">You get</div>
+          <div className="get money" id="getText">
+            {fmtMoney(keep, cur)}
+          </div>
+        </div>
+        <div className="mut right" id="keeps">
+          TipMe keeps <span className="money">{fmtMoney(fee, cur)}</span> (
+          {feePercent(plan)}%).
+          <br />
+          {cur === 'NGN' ? (
+            pro ? (
+              'On Pro you set your own minimum.'
+            ) : (
+              <>
+                The smallest tip is <span className="money">₦2,000</span>.
+              </>
+            )
+          ) : (
+            'Example amounts.'
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

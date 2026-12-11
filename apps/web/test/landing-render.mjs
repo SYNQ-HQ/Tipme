@@ -60,6 +60,20 @@ const FILES = [
   'wordmark',
   'theme-toggle',
   'nav',
+  'claim-form',
+  'note-ticker',
+  'how-tabs',
+  'how-it-works',
+  'play-state',
+  'fee-calc',
+  'hold-to-tip',
+  'qr-flip',
+  'note-stack',
+  'play-bento',
+  'phone-mock',
+  'floating-cards',
+  'live-tips',
+  'who-carousel',
 ];
 for (const f of FILES) build(`${f}.mjs`, `components/landing/${f}.tsx`);
 const load = (f) => import(new URL(`${f}.mjs`, out));
@@ -78,5 +92,12 @@ export const { Faq } = await load('faq');
 export const { Footer } = await load('footer');
 export const { Wordmark } = await load('wordmark');
 export const { Nav } = await load('nav');
+export const { ClaimForm } = await load('claim-form');
+export const { NoteTicker } = await load('note-ticker');
+export const { HowItWorks } = await load('how-it-works');
+export const { PlayBento } = await load('play-bento');
+export const { LiveTips } = await load('live-tips');
+export const { PhoneMock } = await load('phone-mock');
+export const { WhoCarousel } = await load('who-carousel');
 export const { renderToStaticMarkup } = require('react-dom/server');
 export const { createElement } = require('react');
