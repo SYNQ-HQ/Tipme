@@ -48,7 +48,7 @@ export function StyledQr({
               x="10.5"
               y="11.75"
               textAnchor="middle"
-              fontFamily="var(--font-manrope), sans-serif"
+              fontFamily="var(--font-manrope-face), sans-serif"
               fontWeight="800"
               fontSize="3.6"
               fill="#fff"

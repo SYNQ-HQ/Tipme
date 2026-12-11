@@ -244,12 +244,13 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
       return g;
     }
 
-    // next/font gives Manrope a generated family name, exposed as --font-manrope (with the Inter
-    // glyph fallback that draws the naira sign). Resolve it here so canvas text uses the real face.
-    const glyphFamily =
-      getComputedStyle(document.documentElement)
-        .getPropertyValue('--font-manrope')
-        .trim() || '"Helvetica Neue", Arial, sans-serif';
+    // next/font gives Manrope a generated family name, exposed alone as --font-manrope-face.
+    // Resolve it here so canvas text uses the real face, in the prototype's stack (the naira sign,
+    // which Manrope lacks, from Helvetica Neue as there).
+    const face = getComputedStyle(document.documentElement)
+      .getPropertyValue('--font-manrope-face')
+      .trim();
+    const glyphFamily = `${face ? `${face}, ` : ''}"Helvetica Neue", Arial, sans-serif`;
 
     const glyphs: Record<
       string,

@@ -80,7 +80,7 @@ export function Sticker({
             x="32"
             y="42"
             textAnchor="middle"
-            fontFamily="var(--font-manrope), sans-serif"
+            fontFamily="var(--font-manrope-face), sans-serif"
             fontWeight="800"
             fontSize="28"
             fill="#fff"

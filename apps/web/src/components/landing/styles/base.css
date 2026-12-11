@@ -76,7 +76,7 @@ body:has(
   margin: 0;
   background: var(--bg);
   color: var(--fg);
-  font-family: var(--font-manrope), system-ui, sans-serif;
+  font-family: var(--font-manrope-face), system-ui, sans-serif;
   font-size: 16px;
   line-height: 1.45;
   overflow-x: clip;
@@ -100,11 +100,20 @@ body:has(
   display: none;
 }
 
+/* The prototype's type, not the site's: its stack (letters Manrope lacks, such as ₦ and →, from
+   the system font, not the site's Inter fallback), the browser's own text smoothing (globals.css
+   sets antialiased on body, which draws every weight lighter), and the inherited line height for
+   paragraphs and headings (globals.css sets p 1.7, h2 1.08, h3 1.25). */
 .lp {
   color: var(--fg);
-  font-family: var(--font-manrope), system-ui, sans-serif;
+  font-family: var(--font-manrope-face), system-ui, sans-serif;
   font-size: 16px;
   line-height: 1.45;
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
+}
+.lp :where(h1, h2, h3, p) {
+  line-height: inherit;
 }
 
 .lp:focus {

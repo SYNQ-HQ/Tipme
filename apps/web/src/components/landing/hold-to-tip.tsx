@@ -74,6 +74,12 @@ export function HoldToTip() {
     c.width = r.width * d;
     c.height = r.height * d;
     ctx.setTransform(d, 0, 0, d, 0, 0);
+    // next/font's generated name for Manrope (the bare name is not defined on this site).
+    const face = getComputedStyle(document.documentElement)
+      .getPropertyValue('--font-manrope-face')
+      .trim();
+    const font = (px: number) =>
+      `800 ${px}px ${face ? `${face}, ` : ''}sans-serif`;
     for (let i = 0; i < 44; i++) {
       const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.9;
       const v = 5 + Math.random() * 9;
@@ -105,7 +111,7 @@ export function HoldToTip() {
         ctx.translate(p.x, p.y);
         ctx.rotate(p.a);
         ctx.fillStyle = p.t === '♥' ? '#ffffff' : '#0b0b0b';
-        ctx.font = `800 ${p.s}px Manrope, sans-serif`;
+        ctx.font = font(p.s);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(p.t, 0, 0);

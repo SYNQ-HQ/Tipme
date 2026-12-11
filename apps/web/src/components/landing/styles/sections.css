@@ -273,7 +273,7 @@
   }
 }
 .lp .jt {
-  font-family: Manrope, sans-serif;
+  font-family: var(--font-manrope-face), sans-serif;
   font-weight: 700;
 }
 .lp .proof {

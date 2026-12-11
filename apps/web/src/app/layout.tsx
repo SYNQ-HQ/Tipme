@@ -6,7 +6,7 @@ import type { Metadata } from 'next';
 import type { CSSProperties } from 'react';
 import { preload } from 'react-dom';
 import localFont from 'next/font/local';
-import { withGlyphFallback } from '@/lib/font-stack';
+import { faceOf, withGlyphFallback } from '@/lib/font-stack';
 import { siteOrigin } from '@/lib/metadata';
 import { Navigation } from '@/components/navigation';
 import { BusinessesWho } from '@/components/business/businesses-who';
@@ -73,6 +73,9 @@ const fontStacks = {
     dmSerif.style.fontFamily,
     interGlyphs.style.fontFamily,
   ),
+  // The faces alone, for the home page's prototype stacks (components/landing/styles).
+  '--font-manrope-face': faceOf(manrope.style.fontFamily),
+  '--font-dm-serif-face': faceOf(dmSerif.style.fontFamily),
 } as CSSProperties;
 
 export const metadata: Metadata = {

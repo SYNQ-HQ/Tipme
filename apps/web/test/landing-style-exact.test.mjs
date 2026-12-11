@@ -192,3 +192,57 @@ test('the crisp-text and money-font guards exempt only the landing home, citing 
     'the exemption is in use',
   );
 });
+
+// Side-by-side with the prototype (final review, 11 Dec): the site's own type rules and stacks
+// leaked into the landing. The prototype's stacks are "Manrope, system-ui, sans-serif" and
+// "DM Serif Display, serif" (letters Manrope lacks, ₦ and →, come from the system font), the
+// browser's default text smoothing, and paragraphs and headings at the inherited line height.
+test('landing type: next/font faces in the prototype stacks, never a literal family name', async () => {
+  const { faceOf } = await import('../src/lib/font-stack.ts');
+  assert.equal(
+    faceOf("'__manrope_1a2b', '__manrope_Fallback_1a2b'"),
+    "'__manrope_1a2b'",
+  );
+  assert.equal(faceOf("'Manrope'"), "'Manrope'");
+  const layout = read(new URL('../src/app/layout.tsx', import.meta.url));
+  assert.match(
+    layout,
+    /'--font-manrope-face': faceOf\(manrope\.style\.fontFamily\)/,
+  );
+  assert.match(
+    layout,
+    /'--font-dm-serif-face': faceOf\(dmSerif\.style\.fontFamily\)/,
+  );
+  const families = [...landingCss.matchAll(/font-family:\s*([^;]+);/g)].map(
+    (m) => m[1].replace(/\s+/g, ' ').trim(),
+  );
+  assert.ok(families.length >= 4);
+  for (const f of families)
+    assert.ok(
+      [
+        'var(--font-manrope-face), system-ui, sans-serif',
+        'var(--font-manrope-face), sans-serif',
+        'var(--font-dm-serif-face), serif',
+        'inherit',
+      ].includes(f) || /monospace/.test(f),
+      `landing font-family: ${f}`,
+    );
+  // Canvas text resolves the same face, never the bare name next/font does not define.
+  for (const name of ['hold-to-tip.tsx', 'hero-scene.ts']) {
+    const src = read(new URL(name, landing));
+    assert.match(src, /--font-manrope-face/, name);
+    assert.doesNotMatch(src, /px Manrope/, name);
+  }
+});
+
+test('landing text: default smoothing, inherited line height for p and headings', () => {
+  const base = read(new URL('styles/base.css', landing));
+  assert.match(
+    base,
+    /\n\.lp \{[^}]*-webkit-font-smoothing: auto;[^}]*-moz-osx-font-smoothing: auto;/,
+  );
+  assert.match(
+    base,
+    /\.lp :where\(h1, h2, h3, p\) \{\s*line-height: inherit;\s*\}/,
+  );
+});

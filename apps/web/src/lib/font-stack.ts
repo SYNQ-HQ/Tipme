@@ -9,6 +9,15 @@ export const GLYPH_FALLBACK_RANGE =
   'U+20A6, U+0300-036F, U+0180-024F, U+0250-02AF, U+1E00-1EFF';
 
 /**
+ * The face alone, without next/font's metric fallback: `'Manrope', 'Manrope Fallback'` becomes
+ * `'Manrope'`. The home page builds the prototype's own stacks from it (Manrope, then the system
+ * font), as the owner asked for its exact look (11 Dec 2026).
+ */
+export function faceOf(stack: string): string {
+  return stack.split(',')[0]!.trim();
+}
+
+/**
  * A next/font family list with the glyph fallback put straight after the face itself:
  * `'Manrope', 'Manrope Fallback'` becomes `'Manrope', 'Inter Glyphs', 'Manrope Fallback'`.
  * next/font's own metric fallback is `local(Arial)` with no unicode-range, so if it came first
