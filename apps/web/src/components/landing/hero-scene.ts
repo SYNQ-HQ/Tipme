@@ -7,6 +7,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { TmContext } from '@/lib/landing/context';
 import { lightFor } from '@/lib/landing/hero-light';
 import { styledQr } from '@/lib/landing/qr';
+import { heroBleed } from '@/lib/landing/hero-bleed';
 // The canvas and poster-fade rules load with this module, not in the home page's first sheet.
 import './styles/hero.css';
 
@@ -692,7 +693,10 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
       }
       drag = null;
     };
-    canvas.addEventListener('pointerdown', onDown);
+    // Presses start on the stage, not the canvas: the canvas is wider than the stage and lets
+    // pointers through, so it never takes a press meant for the hero's text beside it.
+    el.addEventListener('pointerdown', onDown);
+    el.classList.add('gl');
     win.addEventListener('pointermove', onMove);
     win.addEventListener('pointerup', onUp);
 
@@ -700,16 +704,31 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
       const w = el.clientWidth,
         h = el.clientHeight;
       if (!w || !h) return;
-      renderer.setSize(w, h, false);
-      camera.aspect = w / h;
+      // The canvas reaches `bleed` past both sides of the stage, so an object that swings out is
+      // not cut off at the stage's edge. The camera keeps the stage's framing (the distance is
+      // the prototype's fit for the stage alone); only the aspect widens with the canvas, which
+      // keeps every object at the same place and size.
+      const box = el.getBoundingClientRect();
+      const bleed = heroBleed(
+        box.left,
+        w,
+        document.documentElement.clientWidth,
+      );
+      canvas.style.left = `${-bleed}px`;
+      // The stage's exact (fractional) width, as the canvas's old width: 100% was.
+      canvas.style.width = `${box.width + 2 * bleed}px`;
+      renderer.setSize(w + 2 * bleed, h, false);
+      camera.aspect = (w + 2 * bleed) / h;
       const t = Math.tan(THREE.MathUtils.degToRad(16));
-      camera.position.set(0, 0, Math.max(4.5 / t, 4.7 / (t * camera.aspect)));
+      camera.position.set(0, 0, Math.max(4.5 / t, 4.7 / (t * (w / h))));
       camera.updateProjectionMatrix();
       draw();
     }
     setHint('');
     const ro = new ResizeObserver(fit);
     ro.observe(el);
+    // The room beside the stage changes with the window even when the stage does not.
+    win.addEventListener('resize', fit);
 
     let visible = true,
       running = false,
@@ -779,10 +798,12 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
       timers.forEach(clearTimeout);
       ro.disconnect();
       io.disconnect();
+      win.removeEventListener('resize', fit);
       win.removeEventListener('tm-theme', onTheme);
       win.removeEventListener('pointermove', onMove);
       win.removeEventListener('pointerup', onUp);
-      canvas.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('pointerdown', onDown);
+      el.classList.remove('gl');
       for (const m of Object.values(made)) m.dispose();
       glyphMats.forEach((m) => m.dispose());
       // Materials the builders made inline (the plain std() ones and the QR face).
