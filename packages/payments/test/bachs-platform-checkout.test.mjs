@@ -243,6 +243,26 @@ test('with no payment_method, the method comes from payment_method_details.type'
   }
 });
 
+test('when the fields disagree, bank transfer wins, so refund refusals stay on the safe side', async () => {
+  for (const extra of [
+    {
+      payment_method: 'NGN_CARD',
+      payment_method_details: { type: 'bank_transfer' },
+    },
+    {
+      payment_method: 'NGN_BANK_TRANSFER',
+      payment_method_details: { type: 'card' },
+    },
+  ]) {
+    const { provider } = recording([
+      jsonResponse(COMPLETED),
+      jsonResponse({ ...DOCUMENTED, ...extra }),
+    ]);
+    const verified = await provider.verifyTransaction('platform:cs_pro_123');
+    assert.equal(verified.method, 'NGN_BANK_TRANSFER', JSON.stringify(extra));
+  }
+});
+
 test('a method TipMe does not know, or an odd shape, gives no method and never breaks the read', async () => {
   for (const extra of [
     { payment_method: 'MOMO_GHS' },

@@ -316,9 +316,10 @@ function methodOf(
 }
 
 /**
- * How a payment was made, from the partner's record: `payment_method` first, then
- * `payment_method_details.type`, then the older `payment_method_type`. The first that names card or
- * bank transfer wins; anything else (mobile money, crypto, an odd shape) is no method.
+ * How a payment was made, from the partner's record: `payment_method`, `payment_method_details.type`
+ * and the older `payment_method_type`. If any names a bank transfer, it is one (refund refusals rest
+ * on that, so a disagreement errs towards refusing); otherwise the first one given decides, and
+ * anything but card (mobile money, crypto, an odd shape) is no method.
  */
 function paymentMethodOf(payment: {
   payment_method?: unknown;
@@ -330,15 +331,17 @@ function paymentMethodOf(payment: {
     details !== null && typeof details === 'object' && 'type' in details
       ? (details as { type?: unknown }).type
       : undefined;
-  for (const value of [
+  const named = [
     payment.payment_method,
     detailsType,
     payment.payment_method_type,
-  ]) {
-    if (typeof value === 'string' && value.trim() !== '')
-      return methodOf(value);
-  }
-  return undefined;
+  ].filter(
+    (value): value is string =>
+      typeof value === 'string' && value.trim() !== '',
+  );
+  if (named.some((value) => methodOf(value) === 'NGN_BANK_TRANSFER'))
+    return 'NGN_BANK_TRANSFER';
+  return named[0] === undefined ? undefined : methodOf(named[0]);
 }
 
 function statusValue(value: string): TransactionStatus {
