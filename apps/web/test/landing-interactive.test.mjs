@@ -392,3 +392,10 @@ test('hold-to-tip cancels an in-progress hold when the currency changes', () => 
     /useEffect\(\(\) => \{(?:(?!useEffect)[^])*?holding = false(?:(?!useEffect)[^])*?cancelAnimationFrame(?:(?!useEffect)[^])*?\}, \[cur\]\)/,
   );
 });
+
+test('claim field: the placeholder reads usetipme.xyz/@utee (the final CTA keeps Claim @yourname)', () => {
+  const html = render(ClaimForm);
+  assert.match(html, /<input[^>]*id="handle"[^>]*placeholder="utee"/);
+  assert.doesNotMatch(html, /placeholder="yourname"/);
+  assert.match(html, /<label for="handle">usetipme\.xyz\/@<\/label>/);
+});
