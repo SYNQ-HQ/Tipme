@@ -704,14 +704,10 @@ export function confirmGift(
         });
         return fail('amount_mismatch');
       }
-      // A You collect gift is booked with what the partner took, so a fee it can't have taken (below
-      // nothing, or above the gift) is not booked: the gift waits, and staff look. A direct gift
-      // books nothing yet (slice 2), so its fee proves nothing either way.
+      // A gift is booked with what the partner took, so a fee it can't have taken (below nothing, or
+      // above the gift) is not booked: the gift waits, and staff look.
       const route = row.route as GivingRoute;
-      if (
-        route === 'collect' &&
-        (verified.feeMinor < 0n || verified.feeMinor > row.amountMinor)
-      ) {
+      if (verified.feeMinor < 0n || verified.feeMinor > row.amountMinor) {
         await openIssue(tx, {
           dedupeKey: `giving.gift_fee.${row.id}`,
           kind: 'payment_mismatch',

@@ -319,9 +319,9 @@ test('confirming a You collect gift', async (t) => {
   );
 
   await t.test(
-    'a direct gift is recorded as before and books nothing',
+    "a direct gift is recorded and booked to its organisation's payable",
     async () => {
-      const { row } = await setUp({ route: 'direct' });
+      const { org, row } = await setUp({ route: 'direct' });
       assert.equal(row.route, 'direct');
       const result = await confirm(
         row.id,
@@ -332,8 +332,25 @@ test('confirming a You collect gift', async (t) => {
       assert.equal(after.status, 'successful');
       assert.equal(after.method, 'bank_transfer');
       assert.equal(after.charge_reference, null);
-      assert.equal((await transactions()).length, 0);
+      const [transaction, ...others] = await transactions();
+      assert.equal(others.length, 0);
+      assert.equal(transaction.operation_key, `gift_payment.${row.id}`);
+      // Held by the partner on the organisation's own account: nothing is held by TipMe for it.
+      assert.equal(await organisationHeld(db, org.organisationId), 0n);
       assert.equal((await mail('gift_receipt')).length, 1);
+    },
+  );
+
+  await t.test(
+    'a direct gift whose partner fee reads back above the gift is not booked: the gift waits',
+    async () => {
+      const { row } = await setUp({ route: 'direct' });
+      const result = await confirm(row.id, paid({ feeMinor: 600_001n }), {
+        pendingGraceMs: 60_000,
+      });
+      assert.equal(result.outcome, 'still_pending');
+      assert.equal((await giftOf(row.id)).status, 'pending');
+      assert.equal((await transactions()).length, 0);
     },
   );
 

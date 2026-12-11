@@ -59,13 +59,15 @@ function fakeCollection({ name = 'fake' } = {}) {
       };
     },
     async verify(reference) {
-      return (
-        answers.get(reference) ?? {
+      // A read-back always carries what the partner took (a paid direct gift is booked with it).
+      return {
+        feeMinor: 0n,
+        ...(answers.get(reference) ?? {
           status: 'pending',
           amountMinor: 0n,
           currency: 'NGN',
-        }
-      );
+        }),
+      };
     },
     started: () => n,
   };
@@ -817,6 +819,8 @@ test('giving gifts', async (t) => {
     status: 'succeeded',
     amountMinor,
     currency: 'NGN',
+    // What the partner took: a paid direct gift is booked with it.
+    feeMinor: 0n,
     method: 'NGN_BANK_TRANSFER',
     ...extra,
   });

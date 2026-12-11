@@ -1,9 +1,9 @@
 import { bachsEnvironment } from '@tipme/contracts';
 import {
   errorName,
-  giftVerifiedOf,
+  giftReadBack,
   reconcileGifts,
-  type CollectGiftProvider,
+  type DirectGiftProvider,
   type Database,
   type GiftCollection,
   type MailSealing,
@@ -13,8 +13,8 @@ import {
  * TipMe Giving (Task 18; phase 2 slice 1, Task 8): open gifts read back inside the existing payments
  * reconciliation tick (no schedule of its own), at every provider the worker holds. Each provider's
  * gifts are the ones recorded under its name (`mock` for the pretend provider's gifts on both routes,
- * `bachs` for You collect gifts on the partner), read back as a gift's (`giftVerifiedOf`, which keeps
- * the partner's charge and "money taken" flag). A paid gift is recorded whatever the `giving` switch
+ * `bachs` for You collect gifts on the partner), read back as a gift's (`giftReadBack`, which keeps
+ * the partner's charge and "money taken" flag and gives the gift's own fee as the expectation). A paid gift is recorded whatever the `giving` switch
  * says (the money was taken); the switch only stops the organisation's first-gift email
  * (confirmGift). The totals are summed.
  *
@@ -29,7 +29,7 @@ export async function handleGivingGifts(deps: {
   /** [recorded name, adapter] for every provider held. */
   providers: readonly (readonly [
     string,
-    Pick<CollectGiftProvider, 'verifyTransaction'> & { name?: string },
+    Pick<DirectGiftProvider, 'verifyTransaction'> & { name?: string },
   ])[];
   sealing: MailSealing;
   now: Date;
@@ -55,8 +55,8 @@ export async function handleGivingGifts(deps: {
       name,
       // The worker only reads back; a gift starts in the API, on the giver's request.
       start: () => Promise.reject(new Error('the worker never starts a gift')),
-      verify: async (reference) =>
-        giftVerifiedOf(await provider.verifyTransaction(reference)),
+      // With the gift's own fee as the expectation (S8); a `platform:` read-back ignores it.
+      verify: giftReadBack(deps.db, provider),
     };
     let result: Awaited<ReturnType<typeof reconcileGifts>>;
     try {

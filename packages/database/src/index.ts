@@ -171,6 +171,7 @@ export * from './operations/giving-account-readiness.js';
 export * from './operations/giving-direct-account.js';
 export * from './operations/giving-collect-account.js';
 export * from './operations/giving-direct-money.js';
+export * from './operations/giving-direct-collection.js';
 export * from './operations/giving-collect-transfers.js';
 export * from './operations/referrals.js';
 export * from './operations/referral-stages.js';

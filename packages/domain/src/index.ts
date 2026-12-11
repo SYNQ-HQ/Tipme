@@ -15,6 +15,7 @@ export * from './tip-refund.js';
 export * from './collect.js';
 export * from './withdrawal-allocation.js';
 export * from './giving.js';
+export * from './giving-direct.js';
 export * from './fee-waivers.js';
 export * from './checkout-methods.js';
 export * from './bank-name-match.js';
