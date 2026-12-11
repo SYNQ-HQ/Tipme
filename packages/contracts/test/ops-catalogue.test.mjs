@@ -2,6 +2,17 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
+  GIVING_AUDIT_ACTIONS,
+  GIVING_NOTIFICATION_KINDS,
+  GIVING_ROUTE_AUDIT_ACTIONS,
+  GIVING_ROUTE_ISSUE_KINDS,
+  GIVING_ROUTE_NOTIFICATION_KINDS,
+  GIVING_ROUTE_SERIOUS_ACTIONS,
+  GIVING_SETTLEMENT_AUDIT_ACTIONS,
+  GIVING_SETTLEMENT_ISSUE_KINDS,
+  GIVING_SETTLEMENT_NOTIFICATION_KINDS,
+  GIVING_SETTLEMENT_SERIOUS_ACTIONS,
+  ISSUE_KINDS,
   OPS_CATALOGUE,
   OPS_PAGE_LOOKUP_PERMISSIONS,
   OPS_PERMISSIONS,
@@ -97,7 +108,12 @@ test('usernames.manage is a sensitive people permission', () => {
 });
 
 test('the serious actions are the agreed forty-one', () => {
-  assert.equal(new Set(SERIOUS_ACTIONS).size, 41);
+  assert.equal(
+    new Set(SERIOUS_ACTIONS).size,
+    41 +
+      GIVING_ROUTE_SERIOUS_ACTIONS.length +
+      GIVING_SETTLEMENT_SERIOUS_ACTIONS.length,
+  );
   // Fee waivers (spec 2026-11-23 §6) added `fee_waiver.set`; profit guards added `card_costs.change`.
   // TipMe Giving (Task 13): Giving Pro's price is changed as Business Pro's is.
   assert.equal(
@@ -223,7 +239,12 @@ test('changelog.edit is not sensitive; changelog.publish is, and names its serio
   // collect.manage (You collect, Task 15); giving.manage (TipMe Giving, Task 5); accounts.reset
   // (account reset, Task 2); referrals.view and referrals.manage (referral links, Task 1);
   // bank_names.review (You collect bank-name check, Task 2).
-  assert.equal(OPS_PERMISSIONS.length, 33);
+  // giving.route and giving.fees (Giving phase 2 foundation): owner-only.
+  assert.equal(OPS_PERMISSIONS.length, 35);
+  for (const name of ['giving.route', 'giving.fees']) {
+    assert.equal(OPS_CATALOGUE[name].sensitive, true, name);
+    assert.equal(OPS_CATALOGUE[name].group, 'money', name);
+  }
   assert.deepEqual(OPS_CATALOGUE['referrals.view'], {
     description:
       'See referral links, BRMs and their numbers, and the flag queue',
@@ -311,4 +332,52 @@ test('collect_bank_name.approve is a serious action on bank_names.review', () =>
     group: 'money',
     sensitive: true,
   });
+});
+
+test('every Giving slice action has words and a permission', () => {
+  for (const action of [
+    ...GIVING_ROUTE_SERIOUS_ACTIONS,
+    ...GIVING_SETTLEMENT_SERIOUS_ACTIONS,
+  ]) {
+    assert.ok(SERIOUS_ACTION_WORDS[action].length > 0, action);
+    assert.ok(OPS_PERMISSIONS.includes(SERIOUS_ACTION_PERMISSIONS[action]));
+  }
+});
+
+test('the slice homes are wired into the shared lists, and add nothing yet', () => {
+  assert.deepEqual(GIVING_NOTIFICATION_KINDS, [
+    'giving_verified',
+    'giving_more_needed',
+    ...GIVING_ROUTE_NOTIFICATION_KINDS,
+    ...GIVING_SETTLEMENT_NOTIFICATION_KINDS,
+  ]);
+  for (const kind of [
+    ...GIVING_ROUTE_ISSUE_KINDS,
+    ...GIVING_SETTLEMENT_ISSUE_KINDS,
+  ])
+    assert.ok(ISSUE_KINDS.includes(kind), kind);
+  for (const action of [
+    ...GIVING_ROUTE_AUDIT_ACTIONS,
+    ...GIVING_SETTLEMENT_AUDIT_ACTIONS,
+  ])
+    assert.ok(GIVING_AUDIT_ACTIONS.includes(action), action);
+  // Foundation state: the homes are empty, so the shared lists are exactly the old ones.
+  assert.equal(GIVING_NOTIFICATION_KINDS.length, 2);
+  assert.equal(GIVING_AUDIT_ACTIONS.length, 20);
+  const sliceKinds = [
+    ...GIVING_ROUTE_ISSUE_KINDS,
+    ...GIVING_SETTLEMENT_ISSUE_KINDS,
+  ];
+  assert.deepEqual(
+    ISSUE_KINDS.slice(ISSUE_KINDS.length - sliceKinds.length),
+    sliceKinds,
+  );
+  assert.equal(new Set(ISSUE_KINDS).size, ISSUE_KINDS.length);
+});
+
+test('giving.route and giving.fees are held by the owner only', () => {
+  for (const name of ['giving.route', 'giving.fees']) {
+    assert.ok(OPS_PERMISSIONS.includes(name), name);
+    assert.equal(OPS_CATALOGUE[name].sensitive, true, name);
+  }
 });

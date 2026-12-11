@@ -3,8 +3,13 @@ import { test } from 'node:test';
 import {
   DOCUMENT_PREVIEW_COPY,
   GIVING_COPY,
+  GIVING_ROUTE_AUDIT_WORDS,
+  GIVING_ROUTE_COPY,
+  GIVING_SETTLEMENT_AUDIT_WORDS,
+  GIVING_SETTLEMENT_COPY,
   OPS_GIVING_DETAILS_COPY,
 } from '../dist/copy.js';
+import { GIVING_AUDIT_ACTIONS } from '../dist/index.js';
 
 const ORG = 'Grace Assembly';
 const banned = /bachs|wallet|licen[cs]ed|regulated|approved|insured|protected/i;
@@ -21,6 +26,22 @@ test('no Giving word names the partner or promises licence, approval or safety',
   const words = everyString(GIVING_COPY);
   assert.ok(words.length > 8);
   for (const word of words) assert.doesNotMatch(word, banned, word);
+  // The slices' own words are scanned too; they start empty and may stay so.
+  for (const copy of [
+    GIVING_ROUTE_COPY,
+    GIVING_SETTLEMENT_COPY,
+    GIVING_ROUTE_AUDIT_WORDS,
+    GIVING_SETTLEMENT_AUDIT_WORDS,
+  ])
+    for (const word of everyString(copy))
+      assert.doesNotMatch(word, banned, word);
+});
+
+test('the Giving audit words cover every audit action, slices included', () => {
+  assert.deepEqual(
+    Object.keys(GIVING_COPY.dashboard.audit.actions).sort(),
+    [...GIVING_AUDIT_ACTIONS].sort(),
+  );
 });
 
 test('the strings the spec fixes are exact', () => {

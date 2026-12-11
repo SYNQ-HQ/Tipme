@@ -7,6 +7,14 @@ import {
 } from './studio-styles.js';
 import type { ProPurchase } from './pro.js';
 import { cleanThanksLine } from './thanks.js';
+import {
+  GIVING_ROUTE_AUDIT_ACTIONS,
+  GIVING_ROUTE_NOTIFICATION_KINDS,
+} from './giving-route-copy.js';
+import {
+  GIVING_SETTLEMENT_AUDIT_ACTIONS,
+  GIVING_SETTLEMENT_NOTIFICATION_KINDS,
+} from './giving-settlement-copy.js';
 
 /**
  * TipMe Giving's shared tuples (plan 2026-11-26-tipme-giving-phase1, ruling G-R6). Contracts can't
@@ -75,8 +83,20 @@ export const GIVING_AUDIT_ACTIONS = [
   'export.report',
   'look.change',
   'settings.change',
+  // Giving phase 2: each slice adds its actions in its own file, never in this list.
+  ...GIVING_ROUTE_AUDIT_ACTIONS,
+  ...GIVING_SETTLEMENT_AUDIT_ACTIONS,
 ] as const;
 export type GivingAuditAction = (typeof GIVING_AUDIT_ACTIONS)[number];
+
+/** Every Giving notice kind (the notifications table's kind check reads this). */
+export const GIVING_NOTIFICATION_KINDS = [
+  'giving_verified',
+  'giving_more_needed',
+  ...GIVING_ROUTE_NOTIFICATION_KINDS,
+  ...GIVING_SETTLEMENT_NOTIFICATION_KINDS,
+] as const;
+export type GivingNotificationKind = (typeof GIVING_NOTIFICATION_KINDS)[number];
 
 /**
  * Where an organisation's verification stands, as its own admins see it: `not_started` before any

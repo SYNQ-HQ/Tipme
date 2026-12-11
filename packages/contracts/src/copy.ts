@@ -4,6 +4,12 @@
  * re-exports them too. apps/web/test/contracts-client-imports.test.mjs keeps both true.
  */
 
+// Giving phase 2: each slice's own words and lists (no third-party imports, so still dependency-free).
+import { GIVING_ROUTE_AUDIT_WORDS } from './giving-route-copy.js';
+import { GIVING_SETTLEMENT_AUDIT_WORDS } from './giving-settlement-copy.js';
+export * from './giving-route-copy.js';
+export * from './giving-settlement-copy.js';
+
 /**
  * The words a recipient and their supporters read about You collect: spec §10, word for word
  * (apps/web/test/collect-copy.test.mjs reads the spec's table against these). Never the partner's
@@ -965,6 +971,8 @@ export const GIVING_COPY = {
         'export.report': 'Downloaded a report',
         'look.change': 'Changed the look',
         'settings.change': 'Changed the giving page settings',
+        ...GIVING_ROUTE_AUDIT_WORDS,
+        ...GIVING_SETTLEMENT_AUDIT_WORDS,
       },
     },
     // Task 15 (spec §6.5): Giving Pro's reports, the page and the words inside the files.

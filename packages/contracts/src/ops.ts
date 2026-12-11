@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { WebVitalSummary } from './analytics.js';
 import { OPS_PERMISSIONS } from './ops-catalogue.js';
+import { GIVING_ROUTE_ISSUE_KINDS } from './giving-route-copy.js';
+import { GIVING_SETTLEMENT_ISSUE_KINDS } from './giving-settlement-copy.js';
 import type { ProfileReportReason } from './profiles.js';
 
 // Staff admin area (PR-009, ADR-0010).
@@ -315,6 +317,9 @@ export const ISSUE_KINDS = [
   // Partner event gaps (spec 2026-12-11): the partner said an app connection was disconnected.
   // TipMe uses none, so staff look into it.
   'partner_app_deauthorized',
+  // Giving phase 2: each slice adds its kinds in its own file, never in this list.
+  ...GIVING_ROUTE_ISSUE_KINDS,
+  ...GIVING_SETTLEMENT_ISSUE_KINDS,
 ] as const;
 export type OpsIssueKind = (typeof ISSUE_KINDS)[number];
 /**

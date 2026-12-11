@@ -148,12 +148,14 @@ import {
   collectTransferForStaff,
   recordReviewTransferPaid,
 } from './collect-transfers.js';
+import { acting, servicesOf } from './serious-actions-acting.js';
+import { registerGivingRouteActions } from './serious-actions-giving-route.js';
+import { registerGivingSettlementActions } from './serious-actions-giving-settlement.js';
 import {
   qualifiedApprovers,
   registerSeriousAction,
   requestSeriousAction,
   type SeriousActionCheck,
-  type SeriousActionDefinition,
   type SeriousActionOutcome,
   type SeriousActionServices,
 } from './serious-actions.js';
@@ -185,54 +187,6 @@ import {
 
 const isSensitive = (permission: string): boolean =>
   OPS_CATALOGUE[permission as OpsPermission]?.sensitive === true;
-
-function servicesOf(check: { services?: SeriousActionServices | undefined }) {
-  if (!check.services) throw new OperationError('INVALID_INPUT');
-  return check.services;
-}
-
-class DryRunDone extends Error {}
-
-/**
- * Whether it would go through, by doing it and undoing it: the same checks as the run, so a request
- * that could never pass isn't left waiting on someone.
- */
-async function dryRun(
-  tx: Tx,
-  work: (savepoint: Tx) => Promise<unknown>,
-): Promise<void> {
-  try {
-    await tx.transaction(async (savepoint) => {
-      await work(savepoint);
-      throw new DryRunDone();
-    });
-  } catch (error) {
-    if (!(error instanceof DryRunDone)) throw error;
-  }
-}
-
-/** An action whose check is a dry run of its work. */
-function acting<Payload>(
-  definition: Omit<SeriousActionDefinition<Payload>, 'validate' | 'run'> & {
-    act(
-      tx: Tx,
-      payload: Payload,
-      context: SeriousActionCheck & {
-        approverId?: string | null;
-        /** Set only when running an approved request. */
-        requestId?: string | null;
-      },
-    ): Promise<unknown>;
-  },
-): SeriousActionDefinition<Payload> {
-  const { act, ...rest } = definition;
-  return {
-    ...rest,
-    validate: (tx, payload, check) =>
-      dryRun(tx, (savepoint) => act(savepoint, payload, check)),
-    run: (tx, payload, context) => act(tx, payload, context),
-  };
-}
 
 const pageOwner = async (db: Database | Tx, profileId: string) => {
   const [page] = await db
@@ -2153,6 +2107,9 @@ export function registerRealSeriousActions(): void {
   registerSeriousAction(feeWaiverSet);
   registerSeriousAction(referralExclude);
   registerSeriousAction(referralReassign);
+  // Giving phase 2: each slice registers its own actions in its own file.
+  registerGivingRouteActions();
+  registerGivingSettlementActions();
 }
 
 /* Routes whose seriousness depends on what is being done */

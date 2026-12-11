@@ -1,6 +1,7 @@
 import {
   BUSINESS_NOTE_TAGS,
   GIVING_AUDIT_ACTIONS,
+  GIVING_NOTIFICATION_KINDS,
   GIVING_ICONS,
   GIVING_ORG_TYPES,
   GIVING_ROLES,
@@ -1022,7 +1023,7 @@ export const notifications = pgTable(
       // Giving get-ready (spec 2026-12-10): TipMe verified the organisation, or needs more.
       // Referral notices (spec 2026-12-10): a BRM made or ended, a sign-up, a page live, a qualified referral.
       // Partner event gaps (spec 2026-12-11): the partner rejected the person's payout bank.
-      sql`kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', 'giving_verified', 'giving_more_needed', 'payout_bank_rejected', ${sql.raw(BUSINESS_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, ${sql.raw(REFERRAL_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))})`,
+      sql`kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', ${sql.raw(GIVING_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, 'payout_bank_rejected', ${sql.raw(BUSINESS_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, ${sql.raw(REFERRAL_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))})`,
     ),
     // One notification per invitation, however often B3's write is retried.
     uniqueIndex('notifications_invitation_once')

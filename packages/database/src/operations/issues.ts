@@ -20,6 +20,8 @@ import {
   type IssueSeverity,
   type IssueSubject,
 } from '../schema.js';
+import { GIVING_ROUTE_ISSUE_SEVERITY } from './giving-route-issues.js';
+import { GIVING_SETTLEMENT_ISSUE_SEVERITY } from './giving-settlement-issues.js';
 import { enqueueOutbox } from './outbox.js';
 import { recordAudit } from './audit.js';
 import { guarded, OperationError } from './errors.js';
@@ -141,6 +143,9 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
   sign_in_code_spike: 'account',
   collect_bank_name: 'account',
   partner_app_deauthorized: 'account',
+  // Giving phase 2: each slice adds its severities in its own file, never in this list.
+  ...GIVING_ROUTE_ISSUE_SEVERITY,
+  ...GIVING_SETTLEMENT_ISSUE_SEVERITY,
 };
 
 /** Plain words for the inbox. Ids and the public handle only: never names, messages or numbers. */
