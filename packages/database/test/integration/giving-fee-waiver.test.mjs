@@ -22,6 +22,8 @@ const sealing = mailSealing(Buffer.alloc(32, 9));
 const WEB = 'http://localhost:3000';
 const MIN = 60_000;
 const HOUR = 60 * MIN;
+// Passed through today and ignored: per-organisation waiver rows are slice 3's (SEAM in fee-waivers.ts).
+const ORGANISATION = randomUUID();
 const tokenOf = (giftId) => `token-for-${giftId}-padded-to-twenty`;
 
 /** The pretend boundary, by hand: records every call. */
@@ -114,11 +116,31 @@ test('giving fee waivers', async (t) => {
     async () => {
       await setUp();
       const now = new Date();
-      assert.deepEqual(await givingFeeWaiver(db, { fee: 'tip', now }), {
-        payer: 'default',
-        ruleId: null,
-        endsAt: null,
-      });
+      assert.deepEqual(
+        await givingFeeWaiver(db, {
+          fee: 'tip',
+          organisationId: ORGANISATION,
+          now,
+        }),
+        {
+          payer: 'default',
+          ruleId: null,
+          endsAt: null,
+        },
+      );
+      // Which organisation asks changes nothing until slice 3 reads per-organisation rows.
+      assert.deepEqual(
+        await givingFeeWaiver(db, {
+          fee: 'tip',
+          organisationId: randomUUID(),
+          now,
+        }),
+        await givingFeeWaiver(db, {
+          fee: 'tip',
+          organisationId: ORGANISATION,
+          now,
+        }),
+      );
       // Another kind's tip rule and Giving's withdrawal rule say nothing about the gift fee.
       await rule({ kind: 'individual', startsAt: new Date(now - HOUR) });
       const withdrawal = await rule({
@@ -126,23 +148,48 @@ test('giving fee waivers', async (t) => {
         startsAt: new Date(now - HOUR),
       });
       assert.equal(
-        (await givingFeeWaiver(db, { fee: 'tip', now })).payer,
+        (
+          await givingFeeWaiver(db, {
+            fee: 'tip',
+            organisationId: ORGANISATION,
+            now,
+          })
+        ).payer,
         'default',
       );
       assert.equal(
-        (await givingFeeWaiver(db, { fee: 'withdrawal', now })).ruleId,
+        (
+          await givingFeeWaiver(db, {
+            fee: 'withdrawal',
+            organisationId: ORGANISATION,
+            now,
+          })
+        ).ruleId,
         withdrawal,
       );
       const endsAt = new Date(now.getTime() + 24 * HOUR);
       const id = await rule({ startsAt: new Date(now - HOUR), endsAt });
-      assert.deepEqual(await givingFeeWaiver(db, { fee: 'tip', now }), {
-        payer: 'tipme',
-        ruleId: id,
-        endsAt,
-      });
+      assert.deepEqual(
+        await givingFeeWaiver(db, {
+          fee: 'tip',
+          organisationId: ORGANISATION,
+          now,
+        }),
+        {
+          payer: 'tipme',
+          ruleId: id,
+          endsAt,
+        },
+      );
       // At its end it is over (W2): the end instant is not covered.
       assert.equal(
-        (await givingFeeWaiver(db, { fee: 'tip', now: endsAt })).payer,
+        (
+          await givingFeeWaiver(db, {
+            fee: 'tip',
+            organisationId: ORGANISATION,
+            now: endsAt,
+          })
+        ).payer,
         'default',
       );
     },
@@ -216,7 +263,13 @@ test('giving fee waivers', async (t) => {
       // Started between the summary and Give: recorded, and the giver still pays the amount.
       const started = await rule({ startsAt: new Date(startAt - MIN) });
       assert.equal(
-        (await givingFeeWaiver(db, { fee: 'tip', now: summaryAt })).payer,
+        (
+          await givingFeeWaiver(db, {
+            fee: 'tip',
+            organisationId: ORGANISATION,
+            now: summaryAt,
+          })
+        ).payer,
         'default',
       );
       const collection = fakeCollection();
@@ -239,7 +292,13 @@ test('giving fee waivers', async (t) => {
         endsAt: new Date(startAt - MIN),
       });
       assert.equal(
-        (await givingFeeWaiver(db, { fee: 'tip', now: summaryAt })).payer,
+        (
+          await givingFeeWaiver(db, {
+            fee: 'tip',
+            organisationId: ORGANISATION,
+            now: summaryAt,
+          })
+        ).payer,
         'tipme',
       );
       const after = fakeCollection();
@@ -326,7 +385,13 @@ test('giving fee waivers', async (t) => {
       await rule({ payer: 'account', startsAt: new Date(now - 1) });
       const later = new Date(now.getTime() + 10 * MIN);
       assert.equal(
-        (await givingFeeWaiver(db, { fee: 'tip', now: later })).payer,
+        (
+          await givingFeeWaiver(db, {
+            fee: 'tip',
+            organisationId: ORGANISATION,
+            now: later,
+          })
+        ).payer,
         'default',
       );
       await start(collection, input, later);

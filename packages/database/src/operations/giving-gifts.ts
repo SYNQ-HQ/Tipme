@@ -216,7 +216,13 @@ export async function startGift(
     plan: resolved.plan,
     rates,
     customBps: rates.customBps,
-    waiver: await guarded(() => givingFeeWaiver(db, { fee: 'tip', now })),
+    waiver: await guarded(() =>
+      givingFeeWaiver(db, {
+        fee: 'tip',
+        organisationId: resolved.organisationId,
+        now,
+      }),
+    ),
   });
   const requireSeenTotal = (totalMinor: bigint) => {
     // Carries the total charged, so the giver's summary can show it (`currentGiftTotalOf`).

@@ -20,8 +20,19 @@ import {
   type IssueSeverity,
   type IssueSubject,
 } from '../schema.js';
-import { GIVING_ROUTE_ISSUE_SEVERITY } from './giving-route-issues.js';
-import { GIVING_SETTLEMENT_ISSUE_SEVERITY } from './giving-settlement-issues.js';
+import type {
+  GIVING_ROUTE_ISSUE_KINDS,
+  GIVING_SETTLEMENT_ISSUE_KINDS,
+} from '@tipme/contracts';
+import {
+  GIVING_ROUTE_ISSUE_SEVERITY,
+  GIVING_ROUTE_ISSUE_SUMMARY,
+} from './giving-route-issues.js';
+import {
+  GIVING_SETTLEMENT_ISSUE_SEVERITY,
+  GIVING_SETTLEMENT_ISSUE_SUMMARY,
+} from './giving-settlement-issues.js';
+import type { GivingIssueSummaryInput } from './giving-issue-summary.js';
 import { enqueueOutbox } from './outbox.js';
 import { recordAudit } from './audit.js';
 import { guarded, OperationError } from './errors.js';
@@ -147,6 +158,18 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
   ...GIVING_ROUTE_ISSUE_SEVERITY,
   ...GIVING_SETTLEMENT_ISSUE_SEVERITY,
 };
+
+// Giving phase 2: each slice's summaries live in its own file, never as a case below.
+const GIVING_SLICE_SUMMARY: Record<
+  string,
+  (input: GivingIssueSummaryInput) => string
+> = {
+  ...GIVING_ROUTE_ISSUE_SUMMARY,
+  ...GIVING_SETTLEMENT_ISSUE_SUMMARY,
+};
+type GivingSliceKind = (
+  typeof GIVING_ROUTE_ISSUE_KINDS | typeof GIVING_SETTLEMENT_ISSUE_KINDS
+)[number];
 
 /** Plain words for the inbox. Ids and the public handle only: never names, messages or numbers. */
 function summaryOf(
@@ -294,6 +317,18 @@ function summaryOf(
     case 'partner_app_deauthorized':
       // Ids only (spec 2026-12-11): the subject holds the account, the API log the event id.
       return 'Our payment partner said an app connection to TipMe was disconnected. TipMe uses no app connections, so check the partner dashboard, and the API log webhook.app_deauthorized for the event id.';
+    default: {
+      // Only the slices' kinds reach here: a kind with no case above that is not a slice kind fails
+      // this `satisfies`, and a slice kind with no summary fails typecheck in its own file.
+      kind satisfies GivingSliceKind;
+      const input: GivingIssueSummaryInput = {
+        page,
+        handle,
+        subject,
+        otherHandle,
+      };
+      return GIVING_SLICE_SUMMARY[kind]!(input);
+    }
   }
 }
 

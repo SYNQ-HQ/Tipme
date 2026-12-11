@@ -33,6 +33,12 @@ export const GIVING_ROUTE_NOTIFICATION_KINDS = [] as const;
 
 // SEAM(slice 2): ops issue kinds (their severities live in the database package).
 export const GIVING_ROUTE_ISSUE_KINDS = [] as const;
+// SEAM(slice 2): the inbox label for each issue kind above. Web spreads this into
+// ISSUE_KIND_LABELS; a kind without a label fails typecheck. Plain words only: no names, messages or numbers.
+export const GIVING_ROUTE_ISSUE_LABELS = {} as const satisfies Record<
+  (typeof GIVING_ROUTE_ISSUE_KINDS)[number],
+  string
+>;
 
 // SEAM(slice 2): this slice's other words. Covered by giving-copy.test.mjs's ban.
 export const GIVING_ROUTE_COPY = {} as const;

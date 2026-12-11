@@ -6,7 +6,11 @@ import {
   type OpsFeeWaivers,
   type OpsFeeWaiverSetRequest,
 } from '@tipme/contracts';
-import { COLLECT_SAME_BANK_WORDS } from '@tipme/contracts/copy';
+import {
+  COLLECT_SAME_BANK_WORDS,
+  GIVING_ROUTE_ISSUE_LABELS,
+  GIVING_SETTLEMENT_ISSUE_LABELS,
+} from '@tipme/contracts/copy';
 import { opsAct, opsFetch } from '@/lib/ops-staff-api';
 
 /** The signed-in staff member's role and permissions (the server checks them on every call). */
@@ -140,6 +144,9 @@ export const ISSUE_KIND_LABELS: Record<string, string> = {
   pending_recovery: 'Pending phone recovery',
   message_reported: 'Reported message',
   profile_reported: 'Reported page',
+  // Giving phase 2: each slice's labels live in its own contracts file (typed against its kinds).
+  ...GIVING_ROUTE_ISSUE_LABELS,
+  ...GIVING_SETTLEMENT_ISSUE_LABELS,
 };
 /** Split accounts (spec §7): a daily check's result, in staff words. */
 export const SPLIT_OUTCOME_LABELS: Record<string, string> = {
