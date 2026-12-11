@@ -177,7 +177,8 @@ only when the giver pays a fee, and every gift's giver fee is 0 until O2 decides
 A Giving fee waiver is recorded: a gift started while a TipMe-pays Giving rule is in force stores that rule on the gift
 (`fee_waiver_id`), and a repeat start keeps it. Giving rules are **kind-scope only**: an organisation-scope Giving rule
 is refused. On Ops → Fees, "Who pays the fees" marks the Giving row "(not live)" and shows no monthly cost
-("—"): what a waived gift costs TipMe is open (O1, O2), so the estimate is 0.
+("—"). The figure a TipMe-pays Giving rule asks staff to confirm is the last 30 days' gift fees (successful gifts), and
+for a gift TipMe already covered, the partner's fee TipMe paid on it (`estimateFeeWaiverMonthlyCost`).
 
 **Off** (the default):
 

@@ -11,6 +11,7 @@ import {
 import {
   approveRequest,
   checkedFeeWaiverPayload,
+  confirmGift,
   createPaymentIntent,
   currentEstimateOf,
   createQuote,
@@ -26,9 +27,11 @@ import {
   requestSeriousAction,
   sealSecret,
   setFeeWaiver,
+  startGift,
 } from '../../dist/index.js';
 import { openTestDatabase } from '../../dist/test-support.js';
 import { seedBusiness, seedManager } from './business-fixtures.mjs';
+import { seedGift, seedOrganisation } from './giving-fixtures.mjs';
 import { ADA, TOBI, useDatabase } from './helpers.mjs';
 
 // Fee waivers (spec 2026-11-23 §4, plan Task 2): the append-only rule table and its reads. The
@@ -1350,6 +1353,119 @@ test('a tip TipMe already covered counts the fee it would have kept in the estim
     }),
     100_000n,
   );
+});
+
+test('the Giving tip-fee estimate counts each gift fee, and a gift TipMe already covered counts the partner fee it paid', async (t) => {
+  const { db } = await actionSetup(t);
+  const org = await seedOrganisation(db.pool, {
+    route: 'collect',
+    plan: 'free',
+  });
+  const [{ slug }] = (
+    await db.pool.query(`SELECT slug FROM giving_organisations WHERE id = $1`, [
+      org.organisationId,
+    ])
+  ).rows;
+  /** A collection by hand: answers a checkout per gift, and nothing else (never the partner). */
+  const fake = {
+    name: 'mock',
+    async start(input) {
+      const providerReference = `platform:fake_${input.giftId}`;
+      return {
+        providerReference,
+        checkoutUrl: `/pay/${providerReference}`,
+        expiresAt: new Date(Date.now() + 30 * 60_000),
+      };
+    },
+    async verify() {
+      throw new Error('this test passes every read-back itself');
+    },
+  };
+  const sealing = mailSealing(Buffer.alloc(32, 7));
+  /** A ₦6,000 gift, paid with the partner taking ₦90; returns its id. */
+  const paidGift = async () => {
+    const started = await startGift(
+      db.db,
+      { direct: fake, collect: fake },
+      sealing,
+      {
+        organisation: slug,
+        category: 'offering',
+        amountMinor: '600000',
+        totalMinor: '600000',
+        shareContact: false,
+        source: 'link',
+        idempotencyKey: randomUUID(),
+        collectOn: true,
+        urls: { webOrigin: 'http://localhost:3000' },
+        receiptTokenOf: (id) => `token-for-${id}-padded-to-twenty`,
+      },
+    );
+    const result = await confirmGift(db.db, {
+      giftId: started.giftId,
+      verified: {
+        status: 'succeeded',
+        amountMinor: 600_000n,
+        currency: 'NGN',
+        feeMinor: 9_000n,
+        method: 'NGN_CARD',
+        chargeReference: `ch_${started.giftId}`,
+      },
+      sealing,
+      now: new Date(),
+    });
+    assert.equal(result.outcome, 'successful');
+    return started.giftId;
+  };
+  // Free 3% of ₦6,000: ₦180 TipMe would give up.
+  await paidGift();
+  // Under a Giving waiver the gift stores no fee, but TipMe still paid the partner's ₦90.
+  await insertRule(db, {
+    kind: 'giving',
+    fee: 'tip',
+    startsAt: new Date(Date.now() - 1_000),
+  });
+  await paidGift();
+  const fees = (
+    await db.pool.query(
+      `SELECT fee_minor::text AS fee, fee_waiver_id IS NOT NULL AS waived FROM giving_gifts
+        ORDER BY waived`,
+    )
+  ).rows;
+  assert.deepEqual(fees, [
+    { fee: '18000', waived: false },
+    { fee: '0', waived: true },
+  ]);
+  // Not counted: a gift still pending, and one that failed.
+  await seedGift(db.pool, {
+    organisationId: org.organisationId,
+    categoryId: org.categories.offering,
+    status: 'pending',
+  });
+  await seedGift(db.pool, {
+    organisationId: org.organisationId,
+    categoryId: org.categories.offering,
+    status: 'failed',
+  });
+  const estimate = (now = new Date()) =>
+    estimateFeeWaiverMonthlyCost(db.db, { kind: 'giving', fee: 'tip', now });
+  // Today's gifts count from tomorrow.
+  assert.equal(await estimate(), 0n);
+  await db.pool.query(
+    `UPDATE giving_gifts SET verified_at = verified_at - interval '1 day' WHERE verified_at IS NOT NULL`,
+  );
+  // The fee given up on the unwaived gift (the partner's fee comes out of it), and the partner's
+  // fee TipMe paid on the waived one: renewing a Giving waiver doesn't read as free.
+  assert.equal(await estimate(), 27_000n);
+  assert.equal(
+    await estimateFeeWaiverMonthlyCost(db.db, {
+      kind: 'giving',
+      fee: 'withdrawal',
+      now: new Date(),
+    }),
+    0n,
+  );
+  assert.equal(await estimate(new Date(Date.now() + 31 * DAY)), 0n);
 });
 
 test('the individual withdrawal estimate counts each request once at the fee the account now pays', async (t) => {
