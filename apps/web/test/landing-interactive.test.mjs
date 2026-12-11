@@ -256,6 +256,11 @@ test('ticker: example notes, two bands, copies hidden from screen readers, refer
   assert.match(src, /subscribeScroll/);
   assert.match(src, /IntersectionObserver/);
   assert.match(src, /prefers-reduced-motion/);
+  // "/" prerenders: no random read in a render-time initialiser, the shuffle comes from an external
+  // store whose server snapshot is 0.
+  assert.doesNotMatch(src, /useState\([^)]*Math\.random/);
+  assert.match(src, /useSyncExternalStore\(/);
+  assert.match(src, /serverShuffle = \(\) => 0/);
 });
 
 test('feed and note copy: only the reference people and places', () => {

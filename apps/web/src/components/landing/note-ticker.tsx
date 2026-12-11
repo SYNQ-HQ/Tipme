@@ -1,5 +1,11 @@
 'use client';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from 'react';
 import {
   DAY_NOTES,
   NIGHT_NOTES,
@@ -10,6 +16,14 @@ import { subscribeScroll } from '@/lib/landing/scroll-bus';
 import { useTmContext } from '@/lib/landing/use-tm-context';
 
 const CAPTION = 'Example notes';
+
+// One random draw per page load, read only on the client (the server snapshot is 0, so the server
+// HTML keeps the unshuffled list and "/" can prerender). Never read during render on the server.
+let shuffleDraw: number | null = null;
+const noopSubscribe = () => () => {};
+const clientShuffle = () => (shuffleDraw ??= Math.random());
+const serverShuffle = () => 0;
+
 const IDLE = 'Tap a note to cheer it on.';
 const COLOURS = ['#7A32F9', '#b58cff', '#ff5fd2', 'currentColor'];
 
@@ -53,7 +67,11 @@ function Band({
  */
 export function NoteTicker() {
   const [cheers, setCheers] = useState(0);
-  const [shuffle] = useState(() => Math.random());
+  const shuffle = useSyncExternalStore(
+    noopSubscribe,
+    clientShuffle,
+    serverShuffle,
+  );
   const root = useRef<HTMLDivElement>(null);
   const t1 = useRef<HTMLDivElement>(null);
   const t2 = useRef<HTMLDivElement>(null);
