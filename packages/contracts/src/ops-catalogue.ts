@@ -419,6 +419,13 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     reason:
       'The Giving gift fee rates and their history: rates, reasons and staff ids, nobody’s private details; changes nothing.',
   },
+  // TipMe Giving slice 3 (Task 3): the organisation limits and release wait, read on every visit.
+  'OpsGivingLimitSettingsController.state': {
+    verb: 'GET',
+    permission: 'giving.fees',
+    reason:
+      'The Giving limits and wait and their history: amounts, hours, reasons and staff ids, nobody’s private details; changes nothing.',
+  },
   'OpsSwitchesController.list': {
     verb: 'GET',
     permission: 'switches.manage',

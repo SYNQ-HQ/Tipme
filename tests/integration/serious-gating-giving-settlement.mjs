@@ -1,6 +1,6 @@
 // Slice 3's fixtures for ops-serious-gating.test.mjs: one entry per serious action the slice adds.
 // ctx is { q, db: () => database.db, person }; each fixture returns { payload, happened }.
-// SEAM(slice 3): Tasks 3 and 5 add the limits and bank name actions' fixtures here.
+// SEAM(slice 3): Task 5 adds the bank name action's fixture here.
 import { randomUUID } from 'node:crypto';
 
 export function givingSettlementWired(ctx) {
@@ -21,6 +21,26 @@ export function givingSettlementWired(ctx) {
         payload: { freeBps: String(next[0]), proBps: String(next[1]) },
         happened: async () =>
           JSON.stringify(await latest()) === JSON.stringify(next),
+      };
+    },
+    // The organisation limits and release wait: one hour more than the wait in force, each time.
+    'giving_limits.change': async () => {
+      const latest = async () => {
+        const [row] = await q(
+          `SELECT delay_hours FROM giving_limit_settings
+            ORDER BY effective_from DESC, created_at DESC LIMIT 1`,
+        );
+        return row ? row.delay_hours : 24;
+      };
+      const next = (await latest()) + 1;
+      return {
+        payload: {
+          dailyLimitMinor: '200000000',
+          firstWithdrawalCapMinor: '50000000',
+          allowanceMinor: '20000000',
+          delayHours: next,
+        },
+        happened: async () => (await latest()) === next,
       };
     },
     // One organisation's own fee: a made-up organisation, its owner not staff.

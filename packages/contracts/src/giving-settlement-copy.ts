@@ -9,14 +9,16 @@
  */
 import type { OpsPermission } from './ops-catalogue.js';
 
-// Slice 3's serious actions. Tasks 3 and 5 add `giving_limits.change` and `giving_bank_name.approve`.
+// Slice 3's serious actions. Task 5 adds `giving_bank_name.approve`.
 export const GIVING_SETTLEMENT_SERIOUS_ACTIONS = [
   'giving_fees.change',
   'giving_fee.set',
+  'giving_limits.change',
 ] as const;
 export const GIVING_SETTLEMENT_SERIOUS_ACTION_WORDS = {
   'giving_fees.change': 'Change the Giving fee rates',
   'giving_fee.set': 'Set or clear one organisation’s Giving fee',
+  'giving_limits.change': 'Change the Giving limits and release wait',
 } as const satisfies Record<
   (typeof GIVING_SETTLEMENT_SERIOUS_ACTIONS)[number],
   string
@@ -24,6 +26,7 @@ export const GIVING_SETTLEMENT_SERIOUS_ACTION_WORDS = {
 export const GIVING_SETTLEMENT_SERIOUS_ACTION_PERMISSIONS = {
   'giving_fees.change': 'giving.fees',
   'giving_fee.set': 'giving.fees',
+  'giving_limits.change': 'giving.fees',
 } as const satisfies Record<
   (typeof GIVING_SETTLEMENT_SERIOUS_ACTIONS)[number],
   OpsPermission

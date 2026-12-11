@@ -1,7 +1,7 @@
 /*
  * Slice 3's serious actions register here (Giving phase 2 foundation). Build each with `acting`
  * from serious-actions-acting.ts and call `registerSeriousAction` for it. Task 2 registers the two
- * fee actions; Tasks 3 and 5 add the limits and bank name ones.
+ * fee actions, Task 3 the limits one; Task 5 adds the bank name one.
  */
 import { eq } from 'drizzle-orm';
 import { givingOrganisations } from '../schema.js';
@@ -16,6 +16,14 @@ import {
   setGivingFeeRates,
   setOrganisationFee,
 } from './giving-fee-settings.js';
+import {
+  checkedGivingLimits,
+  GIVING_LIMITS_CHANGE_ACTION,
+  givingLimitsInForce,
+  givingLimitsPayload,
+  givingLimitsWords,
+  setGivingLimits,
+} from './giving-limit-settings.js';
 import { givingOrganisationPeople } from './giving-ops.js';
 import { percentOf } from './plan-fee-rates.js';
 import { acting } from './serious-actions-acting.js';
@@ -110,7 +118,43 @@ const givingFeeSet = acting<{
     })),
 });
 
+type LimitsPayload = {
+  dailyLimitMinor: string;
+  firstWithdrawalCapMinor: string;
+  allowanceMinor: string;
+  delayHours: number;
+};
+
+/*
+ * The organisation limits and the release wait: for gifts that settle after the change. Pinned on
+ * the row in force and every value, so a change made while this waited makes it stale. Nobody is its
+ * subject: it applies to every organisation.
+ */
+const givingLimitsChange = acting<LimitsPayload>({
+  name: GIVING_LIMITS_CHANGE_ACTION,
+  permission: 'giving.fees',
+  target: () => 'giving_limits',
+  current: async (tx) => {
+    const limits = await givingLimitsInForce(tx);
+    return { id: limits.rowId, ...givingLimitsPayload(limits) };
+  },
+  describe: async (tx, payload) => {
+    const to = checkedGivingLimits(payload);
+    const from = await givingLimitsInForce(tx);
+    return `Change TipMe’s Giving limits from ${givingLimitsWords(from)} to ${givingLimitsWords(to)}, for gifts that settle after the change`;
+  },
+  act: (tx, payload, context) =>
+    setGivingLimits(tx, {
+      ...checkedGivingLimits(payload),
+      staffUserId: context.actorId,
+      approvedBy: context.approverId ?? null,
+      reason: context.reason,
+      now: context.now,
+    }),
+});
+
 export function registerGivingSettlementActions(): void {
+  registerSeriousAction(givingLimitsChange);
   registerSeriousAction(givingFeesChange);
   registerSeriousAction(givingFeeSet);
 }

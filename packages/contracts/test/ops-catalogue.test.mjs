@@ -418,3 +418,10 @@ test('the Giving fee actions are changed under giving.fees', () => {
     assert.equal(SERIOUS_ACTION_PERMISSIONS[action], 'giving.fees', action);
   }
 });
+
+test('the Giving limits action is changed under giving.fees', () => {
+  const action = 'giving_limits.change';
+  assert.ok(GIVING_SETTLEMENT_SERIOUS_ACTIONS.includes(action), action);
+  assert.ok(SERIOUS_ACTIONS.includes(action), action);
+  assert.equal(SERIOUS_ACTION_PERMISSIONS[action], 'giving.fees', action);
+});

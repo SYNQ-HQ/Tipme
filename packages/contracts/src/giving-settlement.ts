@@ -68,3 +68,58 @@ export interface OrganisationFee {
   organisationId: string;
   customBps: string | null;
 }
+
+const limitMinor = z.string().regex(/^(0|[1-9][0-9]{0,11})$/);
+
+/** The four limits on an organisation's gifts; amounts are integer strings of kobo. */
+export interface GivingLimitValues {
+  /** The most an organisation can withdraw in a Lagos day. */
+  dailyLimitMinor: string;
+  /** The most it can withdraw the first time. */
+  firstWithdrawalCapMinor: string;
+  /** The first gifts it receives that arrive with no wait; 0 turns it off. */
+  allowanceMinor: string;
+  /** The wait for a new gift's share, in hours, before halving per clean day. */
+  delayHours: number;
+}
+
+export interface GivingLimitSettingsRow extends GivingLimitValues {
+  id: string;
+  effectiveFrom: string;
+  setBy: string | null;
+  approvedBy: string | null;
+  reason: string;
+  createdAt: string;
+}
+
+/**
+ * `GET /v1/ops/giving/limits`: the limits in force (a stored row, or the coded defaults), their
+ * history, the minimum withdrawal (the floor of the first-withdrawal limit), and a change waiting
+ * for a second person, if any.
+ */
+export interface GivingLimitSettings {
+  current: GivingLimitValues & {
+    source: 'setting' | 'default';
+    effectiveFrom: string | null;
+  };
+  history: GivingLimitSettingsRow[];
+  minWithdrawalMinor: string;
+  waitingRequestId: string | null;
+}
+
+/**
+ * `POST /v1/ops/giving/limits`: the whole set, with a reason. The shape is checked here; the bounds
+ * (₦10,000 to ₦50,000,000 a day, the first limit from the minimum withdrawal up to the daily limit,
+ * 0 to 168 hours) are the server's, in the serious action.
+ */
+export const givingLimitsChangeSchema = opsReasonSchema
+  .extend({
+    dailyLimitMinor: limitMinor,
+    firstWithdrawalCapMinor: limitMinor,
+    allowanceMinor: limitMinor,
+    delayHours: z.number().int().min(0).max(168),
+  })
+  .strict();
+export type GivingLimitsChangeRequest = z.infer<
+  typeof givingLimitsChangeSchema
+>;
