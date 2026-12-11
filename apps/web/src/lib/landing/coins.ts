@@ -29,10 +29,11 @@ export function coinSize(w: number): number {
 }
 
 /**
- * Where the four coins rest before anyone grabs them, as top-left positions inside a w x h box.
+ * Where the five coins rest before anyone grabs them, as top-left positions inside a w x h box.
  * Wide: the prototype's spots (left 7% top 16%; right 9% top 22%; right 16% bottom 12%; left 14%
- * bottom 10%). Up to 600px wide: only the four corners (the prototype's phone rules), so the
- * coins never sit on the heading or the button.
+ * bottom 10%), then the ₿ coin at right 4% bottom 4% (the open corner past the € coin, clear
+ * of the caption at every width). Up to 600px wide: the four corners (the prototype's phone rules) and the ₿ coin at the
+ * top centre, in the padding over the heading, so no coin sits on the heading or the button.
  */
 export function coinHomes(w: number, h: number): { x: number; y: number }[] {
   const s = coinSize(w);
@@ -43,6 +44,7 @@ export function coinHomes(w: number, h: number): { x: number; y: number }[] {
       { x: w - w * 0.08 - s, y: inset(0.07) },
       { x: w - w * 0.12 - s, y: h - inset(0.05) - s },
       { x: w * 0.1, y: h - inset(0.07) - s },
+      { x: w / 2 - s / 2, y: inset(0.09) },
     ];
   }
   return [
@@ -50,6 +52,7 @@ export function coinHomes(w: number, h: number): { x: number; y: number }[] {
     { x: w - w * 0.09 - s, y: h * 0.22 },
     { x: w - w * 0.16 - s, y: h - h * 0.12 - s },
     { x: w * 0.14, y: h - h * 0.1 - s },
+    { x: w - w * 0.04 - s, y: h - h * 0.04 - s },
   ];
 }
 

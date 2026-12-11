@@ -18,9 +18,10 @@ import {
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
 
-test('coinHomes: on a phone every coin sits in a corner', () => {
-  const homes = coinHomes(390, 844);
-  assert.equal(homes.length, 4);
+test('coinHomes: on a phone four coins sit in the corners and the ₿ coin at the top centre', () => {
+  const all = coinHomes(390, 844);
+  assert.equal(all.length, 5);
+  const homes = all.slice(0, 4);
   const s = coinSize(390);
   assert.equal(s, 62);
   const corners = [
@@ -40,11 +41,36 @@ test('coinHomes: on a phone every coin sits in a corner', () => {
     );
     assert.ok(h.x >= 0 && h.x + s <= 390 && h.y >= 0 && h.y + s <= 844);
   }
+  // Above the heading (the phone box has 150px of padding over it), between the two top coins.
+  const b = all[4];
+  assert.ok(Math.abs(b.x + s / 2 - 195) < 1, 'centred');
+  assert.ok(b.y >= 0 && b.y + s <= 120, `top: ${b.y}`);
 });
 
-test('coinHomes: desktop is the reference four spots (7/16, 9/22, 16/12, 14/10 percent)', () => {
+test('coinHomes: no two coins rest on each other, on phones and desktops', () => {
+  for (const [w, h] of [
+    [360, 520],
+    [390, 470],
+    [600, 520],
+    [700, 476],
+    [1024, 476],
+    [1440, 476],
+    [1440, 900],
+  ]) {
+    const s = coinSize(w);
+    const homes = coinHomes(w, h);
+    for (let i = 0; i < homes.length; i++)
+      for (let j = i + 1; j < homes.length; j++)
+        assert.ok(
+          Math.hypot(homes[i].x - homes[j].x, homes[i].y - homes[j].y) >= s,
+          `${w}x${h}: coins ${i} and ${j}`,
+        );
+  }
+});
+
+test('coinHomes: desktop is the reference four spots (7/16, 9/22, 16/12, 14/10 percent) and the ₿ coin (right 4, bottom 4)', () => {
   const homes = coinHomes(1440, 900);
-  assert.equal(homes.length, 4);
+  assert.equal(homes.length, 5);
   assert.equal(coinSize(1440), 140);
   const near = (a, b) => assert.ok(Math.abs(a - b) < 0.01, `${a} vs ${b}`);
   near(homes[0].x, 1440 * 0.07);
@@ -55,6 +81,8 @@ test('coinHomes: desktop is the reference four spots (7/16, 9/22, 16/12, 14/10 p
   near(homes[2].y, 900 - 900 * 0.12 - 140);
   near(homes[3].x, 1440 * 0.14);
   near(homes[3].y, 900 - 900 * 0.1 - 140);
+  near(homes[4].x, 1440 - 1440 * 0.04 - 140);
+  near(homes[4].y, 900 - 900 * 0.04 - 140);
 });
 
 test('coinSize follows clamp(70px, 10vw, 140px) above 600px', () => {
@@ -121,7 +149,7 @@ test('separateCoins pushes two overlapping coins apart', () => {
   assert.deepEqual(far, before);
 });
 
-test('FinalCta renders the heading, the link to /sign-up, the shader box (no canvas: the shader makes its own) and four decorative coins', () => {
+test('FinalCta renders the heading, the link to /sign-up, the shader box (no canvas: the shader makes its own) and five decorative coins', () => {
   const html = renderToStaticMarkup(createElement(FinalCta));
   assert.match(html, /<h2[^>]*id="finH"[^>]*>Get your link\.<\/h2>/);
   assert.match(html, /<section[^>]*id="final"/);
@@ -130,10 +158,14 @@ test('FinalCta renders the heading, the link to /sign-up, the shader box (no can
   assert.doesNotMatch(html, /<canvas/);
   assert.match(html, /<a[^>]*href="\/sign-up(\?[^"]*)?"[^>]*id="finalCta"/);
   assert.match(html, /Claim @yourname/);
-  assert.equal((html.match(/class="orb o\d"/g) ?? []).length, 4);
+  assert.equal((html.match(/class="orb o\d"/g) ?? []).length, 5);
   assert.equal(
     (html.match(/class="orb o\d"[^>]*aria-hidden="true"/g) ?? []).length,
-    4,
+    5,
+  );
+  assert.deepEqual(
+    [...html.matchAll(/class="orb o\d"[^>]*>([^<]+)</g)].map((m) => m[1]),
+    ['₦', '$', '€', '£', '₿'],
   );
   assert.match(html, /Grab a coin and throw it\./);
   assert.doesNotMatch(html, /!/);
@@ -163,6 +195,11 @@ test('the shader is reached only through import() and never in lite mode; no dra
 test('final CTA styles: corners on phones, lite gradient, coins sit under the text', () => {
   const css = read('src/components/landing/styles/sections.css');
   assert.match(css, /\.lp #final \.orb\.o1:not\(\.free\)/);
+  // The fifth (₿) coin has its own phone spot: the top centre.
+  assert.match(
+    css,
+    /\.lp #final \.orb\.o5:not\(\.free\)\s*\{[^}]*left: calc\(50% - 31px\)/,
+  );
   assert.match(css, /html\.lite \.lp \.final/);
   assert.match(css, /\.lp \.final\[data-fx='off'\]/);
   assert.doesNotMatch(css, /\.nogl/);

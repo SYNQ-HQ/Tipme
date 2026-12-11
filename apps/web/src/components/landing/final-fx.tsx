@@ -8,8 +8,9 @@ import {
   type CoinBody,
 } from '@/lib/landing/coins';
 
-// The prototype's four coins: symbol, parallax strength, resting spot (wide screens; up to 600px
-// the stylesheet pins them to the corners) and animation delay.
+// The prototype's four coins and the ₿ coin: symbol, parallax strength, resting spot (wide
+// screens; up to 600px the stylesheet pins them to the corners and the top centre) and animation
+// delay.
 const COINS: {
   n: number;
   sym: string;
@@ -39,6 +40,13 @@ const COINS: {
     pos: { left: '14%', bottom: '10%' },
     delay: '-1s',
   },
+  {
+    n: 5,
+    sym: '₿',
+    par: '0.22',
+    pos: { right: '4%', bottom: '4%' },
+    delay: '-4.2s',
+  },
 ];
 
 const PHONE_MAX = 600;
@@ -51,7 +59,7 @@ interface Coin extends CoinBody {
 
 /**
  * The final CTA's backdrop and toys: the `#fx` box (the smoke shader draws on a canvas it puts in
- * there) and four coins you can grab and throw. Server-rendered as plain markup; after mount, the
+ * there) and five coins you can grab and throw. Server-rendered as plain markup; after mount, the
  * coins get pointer physics (the shared stepCoin/separateCoins) and, after `load` and an idle
  * moment, the shader module is fetched with import() (never in lite mode). No WebGL or lite shows
  * the CSS gradient instead; the shader draws only while the section is on screen; reduced motion

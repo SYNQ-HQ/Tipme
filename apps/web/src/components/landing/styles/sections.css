@@ -981,6 +981,12 @@ html[data-special='independence'] .lp .spec [data-for='independence'] {
     top: auto !important;
     right: auto !important;
   }
+  .lp #final .orb.o5:not(.free) {
+    left: calc(50% - 31px) !important;
+    top: 9% !important;
+    right: auto !important;
+    bottom: auto !important;
+  }
   .lp #final .orb:not(.free) {
     translate: none !important;
   }

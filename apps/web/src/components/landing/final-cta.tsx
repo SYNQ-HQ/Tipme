@@ -2,7 +2,7 @@ import { FinalFx } from './final-fx';
 import { FinalLink } from './final-link';
 
 /**
- * The closing block: "Get your link." over the smoke shader, with four coins to grab and throw.
+ * The closing block: "Get your link." over the smoke shader, with five coins to grab and throw.
  * The markup is server-rendered; FinalFx (shader and coins) and FinalLink (the handle-aware
  * button) are the client islands. The heading, button and line sit above the coins.
  */
