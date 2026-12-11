@@ -109,3 +109,10 @@ test('the stage is lite-aware, idle-loaded, and sparkles are festive only', () =
   assert.match(sc, /cancelAnimationFrame/);
   assert.doesNotMatch(sc, /tmBurst/);
 });
+
+test('hero-scene resolves the real font family and hard-codes no bare Manrope', () => {
+  const sc = read('src/components/landing/hero-scene.ts');
+  assert.match(sc, /--font-manrope/);
+  assert.doesNotMatch(sc, /\d+px\s+Manrope/);
+  assert.doesNotMatch(sc, /['"`][^'"`\n]*\bManrope\b[^'"`\n]*['"`]/);
+});

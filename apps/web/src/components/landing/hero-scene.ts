@@ -225,6 +225,13 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
     return g;
   }
 
+  // next/font gives Manrope a generated family name, exposed as --font-manrope (with the Inter
+  // glyph fallback that draws the naira sign). Resolve it here so canvas text uses the real face.
+  const glyphFamily =
+    getComputedStyle(document.documentElement)
+      .getPropertyValue('--font-manrope')
+      .trim() || '"Helvetica Neue", Arial, sans-serif';
+
   const glyphs: Record<
     string,
     { c: HTMLCanvasElement; tex?: THREE.CanvasTexture }
@@ -238,7 +245,7 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
       x.fillStyle = '#000';
       x.fillRect(0, 0, 256, 256);
       x.fillStyle = '#fff';
-      x.font = '800 178px Manrope, "Helvetica Neue", Arial, sans-serif';
+      x.font = `800 178px ${glyphFamily}`;
       x.textAlign = 'center';
       x.textBaseline = 'middle';
       x.fillText(sym, 128, 138);
@@ -716,7 +723,7 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
   let fontGone = false;
   if (document.fonts && document.fonts.load)
     document.fonts
-      .load('800 178px Manrope')
+      .load(`800 178px ${glyphFamily}`)
       .then(() => {
         if (fontGone) return;
         SYMS.forEach(drawGlyph);
