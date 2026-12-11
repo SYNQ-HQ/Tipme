@@ -6,7 +6,7 @@
 
 **Architecture:** Four kinds of shared work, and nothing else:
 
-1. **One migration (0153):** organisations can own partner accounts, at most one merchant account and one receive-only account per provider and environment (§13's two rule changes, widened for organisations only). Two owner-only permissions, `giving.route` and `giving.fees`.
+1. **One migration (0154):** organisations can own partner accounts, at most one merchant account and one receive-only account per provider and environment (§13's two rule changes, widened for organisations only). Two owner-only permissions, `giving.route` and `giving.fees`.
 2. **Organisation accounts in code:** one reader, the reference lookup that webhooks use, and the existing sweeps kept blind to organisation rows.
 3. **Seams.** Small files that hold today's behaviour behind a stable signature. Each slice then fills in its own file and never edits a shared one:
    - account readiness per route;
@@ -36,7 +36,7 @@
 
 - **Never edit** `docs/00-DECISIONS.md`, `docs/agent/ACTIVE_TASK.md`, `docs/agent/HANDOFF.md`, `docs/design/DECISION-LOG.md` or `docs/design/redesign/README.md`.
 - **Migration:**
-  - Task 2 makes `0153_giving_org_accounts.sql`, the next free number after `0152_giving_ledger`. If dev has moved on, use the next free number at build time.
+  - Task 2 makes `0154_giving_org_accounts.sql`, the next free number after #442's `0153_partner_event_gaps`. Build on dev once #442 is merged; if dev has moved on, use the next free number at build time.
   - Generate it with `pnpm --filter @tipme/database generate`, then rename the file and its journal tag. Hand-written SQL is appended below the generated part.
   - The journal `when` must be later than `1796941253281`.
   - Never edit a merged migration.
@@ -151,7 +151,7 @@ Two permissions are added, and each slice gets its own files to add list values 
 
 ---
 
-### Task 2: Organisations own partner accounts (migration 0153)
+### Task 2: Organisations own partner accounts (migration 0154)
 
 **Files:**
 
@@ -161,7 +161,7 @@ Two permissions are added, and each slice gets its own files to add list values 
   - Drop `payment_accounts_receive_only_business`. Add `payment_accounts_receive_only_owner`: `NOT receive_only OR business_id IS NOT NULL OR organisation_id IS NOT NULL`.
   - Add `unique('payment_accounts_organisation_provider_environment_kind').on(organisationId, provider, environment, receiveOnly)`. This allows one merchant and one receive-only account per organisation, and leaves people and businesses as they are.
   - Update the comments on `profileId` and `receiveOnly` to name organisations (§5.1, §5.2).
-- Create: `packages/database/drizzle/0153_giving_org_accounts.sql`. It is generated, with its journal entry and snapshot. It also regenerates `role_permissions_known` and `staff_permission_overrides_known` for Task 1's permissions.
+- Create: `packages/database/drizzle/0154_giving_org_accounts.sql`. It is generated, with its journal entry and snapshot. It also regenerates `role_permissions_known` and `staff_permission_overrides_known` for Task 1's permissions.
   - Append by hand, as `0148` did:
     ```sql
     -- ensureOwnerRole runs only when an owner is granted, so the existing owner gets the new
@@ -190,11 +190,11 @@ Two permissions are added, and each slice gets its own files to add list values 
     - A person's row with `receive_only true` is refused with `/payment_accounts_receive_only_owner/`.
   - `tests/integration/ops-roles.test.mjs`: after migration the owner role holds `giving.route` and `giving.fees`, and no other seeded role does.
 - [ ] **Step 2: Run IT on each file.** Expected: FAIL, because the column and constraints don't exist.
-- [ ] **Step 3: Implement**, generate, rename to `0153_giving_org_accounts`, and append the grant.
+- [ ] **Step 3: Implement**, generate, rename to `0154_giving_org_accounts`, and append the grant.
 - [ ] **Step 4: Run the Migration check, IT on the files above, and IT on `tests/integration/ops-serious-gating.test.mjs`.**
   - Expected: "No schema changes", then `# fail 0`.
   - The gating test proves Task 1's empty spreads leave the catalogue wired.
-- [ ] **Step 5: Commit** `feat(giving): organisations can own a merchant and a receive-only partner account (0153)`
+- [ ] **Step 5: Commit** `feat(giving): organisations can own a merchant and a receive-only partner account (0154)`
 
 ---
 
