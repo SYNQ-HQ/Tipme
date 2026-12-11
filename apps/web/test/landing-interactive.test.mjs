@@ -167,8 +167,8 @@ test('live tips: example label, phone, cards, withdrawal wording', () => {
   assert.deepEqual(scenes(html), ['base']);
   assert.match(html, /Example activity/);
   assert.match(html, /role="group"[^>]*aria-label="Example tip page"/);
-  assert.match(html, /usually within about 30 min/);
-  assert.doesNotMatch(html, /usually within 30 min/);
+  assert.match(html, /<span>₦4,750<\/span> · usually instant/);
+  assert.doesNotMatch(html, /30 min/);
   assert.match(html, /Paid in their currency/);
   assert.match(html, /Pro insight/);
   assert.match(html, /Busiest day: Saturday/);
@@ -377,12 +377,9 @@ test('carry-over copy: the proof pill uses the withdrawal line', () => {
   assert.ok(text(html).includes(`${WITHDRAWAL_LINE}`));
   assert.match(
     html,
-    /Illustration\. Some payouts wait for an identity check first\./,
+    /Illustration\. Your first withdrawal can take up to 30 minutes\./,
   );
-  assert.doesNotMatch(
-    html,
-    /Withdrawals usually within about 30 minutes\. Illustration/,
-  );
+  assert.doesNotMatch(html, /Withdrawals usually instant\. Illustration/);
   assert.match(text(render(Hero, { claimSlot: h(ClaimForm) })), /Claim it/);
   void [Statement, CreatorStrip, BusinessBand, Pricing, Faq, text];
 });

@@ -8,7 +8,7 @@ export const PRICES = {
   business: { now: 5000, was: 10000 },
 } as const;
 
-export const WITHDRAWAL_LINE = 'Withdrawals usually within about 30 minutes';
+export const WITHDRAWAL_LINE = 'Withdrawals usually instant';
 
 /** Whole naira with thousands separators: 5000 becomes "₦5,000". */
 export function naira(n: number): string {
@@ -66,7 +66,7 @@ export function faqFor(fees: PlanFeePercents): FaqItem[] {
     },
     {
       q: 'How fast are withdrawals?',
-      a: 'Most withdrawals reach your bank within about 30 minutes. Sometimes we need to confirm who you are first. These identity checks (also called KYC) keep your money going to you and no one else.',
+      a: 'Your first withdrawal can take up to 30 minutes while we confirm who you are. After that, withdrawals are usually instant. These identity checks (also called KYC) keep your money going to you and no one else.',
     },
     {
       q: 'Can people tip anonymously, and leave a note?',

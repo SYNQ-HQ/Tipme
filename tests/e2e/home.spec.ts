@@ -84,8 +84,12 @@ test('pricing: Free, Pro and Business with the Was and Now prices and real route
 test('the page states the withdrawal time plainly', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.lp')).toContainText(
-    'Withdrawals usually within about 30 minutes',
+    'Withdrawals usually instant',
   );
+  await expect(page.locator('.lp')).toContainText(
+    'Your first withdrawal can take up to 30 minutes',
+  );
+  await expect(page.locator('.lp')).not.toContainText('always');
 });
 
 test('the handle typed on Home is waiting, lowercased, at the handle step of sign-up', async ({

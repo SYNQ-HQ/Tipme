@@ -98,7 +98,7 @@ export function FloatingCards({
         <div>
           <b>Withdrawn to your bank</b>
           <small>
-            <span>₦4,750</span> · usually within about 30 min
+            <span>₦4,750</span> · usually instant
           </small>
         </div>
       </div>

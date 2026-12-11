@@ -461,7 +461,7 @@ export function MoneyJourney() {
         </ul>
         {/* A div, as in the prototype: a <p> here would take .journey p's 18px and 500. */}
         <div className="small journeynote">
-          Illustration. Some payouts wait for an identity check first.
+          Illustration. Your first withdrawal can take up to 30 minutes.
         </div>
       </section>
     </div>

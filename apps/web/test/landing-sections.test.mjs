@@ -46,7 +46,7 @@ test('copy: prices, withdrawal line, helpers', () => {
     pro: { now: 3000, was: 5000 },
     business: { now: 5000, was: 10000 },
   });
-  assert.equal(WITHDRAWAL_LINE, 'Withdrawals usually within about 30 minutes');
+  assert.equal(WITHDRAWAL_LINE, 'Withdrawals usually instant');
   assert.equal(naira(10000), '₦10,000');
   assert.equal(businessHref(true), '/sign-up?for=business');
   assert.equal(businessHref(false), '/for-businesses');
@@ -110,6 +110,11 @@ test('faq: eight details, the first open, the Pro answer keeps its list', () => 
   assert.equal((html.match(/<details/g) ?? []).length, 8);
   assert.equal((html.match(/<details open/g) ?? []).length, 1);
   assert.match(html, /How fast are withdrawals\?/);
+  assert.match(
+    html,
+    /Your first withdrawal can take up to 30 minutes while we confirm who you are\. After that, withdrawals are usually instant\. These identity checks \(also called KYC\) keep your money going to you and no one else\./,
+  );
+  assert.doesNotMatch(html, /always|within about 30/);
   assert.equal((html.match(/<li>/g) ?? []).length, 6);
 });
 
@@ -146,7 +151,7 @@ test('money journey: the withdrawal line, labelled illustrations, decorative sti
   assert.match(html, /Illustration: tips onchain and in pounds from London/);
   assert.match(
     html,
-    /Illustration\. Some payouts wait for an identity check first/,
+    /Illustration\. Your first withdrawal can take up to 30 minutes\./,
   );
   assert.match(html, /data-scene="ink"/);
   assert.match(html, /id="jsvg"/);
@@ -386,7 +391,7 @@ test('money journey: the footnote is the reference div.small, not a p caught by 
   const html = render(MoneyJourney);
   assert.match(
     html,
-    /<div class="small journeynote">Illustration\. Some payouts wait for an identity check first\.<\/div>/,
+    /<div class="small journeynote">Illustration\. Your first withdrawal can take up to 30 minutes\.<\/div>/,
   );
 });
 
