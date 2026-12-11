@@ -10,6 +10,11 @@ export const PRICES = {
 
 export const WITHDRAWAL_LINE = 'Withdrawals usually instant';
 
+/** The discount from `was` to `now`, as a whole percent (5000 to 3000 is 40). */
+export function percentOff(was: number, now: number): number {
+  return was > 0 ? Math.round(((was - now) / was) * 100) : 0;
+}
+
 /** Whole naira with thousands separators: 5000 becomes "₦5,000". */
 export function naira(n: number): string {
   return `₦${n.toLocaleString('en-US')}`;
@@ -74,7 +79,7 @@ export function faqFor(fees: PlanFeePercents): FaqItem[] {
     },
     {
       q: 'What do I get with Pro?',
-      a: `Pro is now ₦3,000 a month, down from ₦5,000. You get a lower fee of ${fees.proPercent}% per tip, plus:`,
+      a: `Pro is now ${naira(PRICES.pro.now)} a month, down ${percentOff(PRICES.pro.was, PRICES.pro.now)}% from ${naira(PRICES.pro.was)}. You get a lower fee of ${fees.proPercent}% per tip, plus:`,
       items: [
         'Set your own minimum tip',
         'More ways to customise your tip page',
@@ -86,7 +91,7 @@ export function faqFor(fees: PlanFeePercents): FaqItem[] {
     },
     {
       q: 'How much is a business account?',
-      a: 'Business is now ₦5,000 a month, down from ₦10,000. It covers your branches, a QR code for each place, and tip pages for your staff. Each staff member can have their own tip page and QR code, and tips can be split across your staff.',
+      a: `Business is now ${naira(PRICES.business.now)} a month, down ${percentOff(PRICES.business.was, PRICES.business.now)}% from ${naira(PRICES.business.was)}. It covers your branches, a QR code for each place, and tip pages for your staff. Each staff member can have their own tip page and QR code, and tips can be split across your staff.`,
     },
   ];
 }

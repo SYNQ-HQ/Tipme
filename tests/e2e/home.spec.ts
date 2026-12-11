@@ -69,6 +69,14 @@ test('pricing: Free, Pro and Business with the Was and Now prices and real route
   const business = pricing.locator('.plan.bz');
   await expect(business.locator('del')).toHaveText('Was ₦10,000');
   await expect(business.locator('ins')).toHaveText('Now ₦5,000');
+  await expect(pro.locator('.off')).toHaveText(', 40% off,');
+  await expect(business.locator('.off')).toHaveText(', 50% off,');
+  // The struck price and its discount share a line.
+  const was = (await pro.locator('del').boundingBox())!;
+  const off = (await pro.locator('.off').boundingBox())!;
+  expect(
+    Math.abs(was.y + was.height / 2 - (off.y + off.height / 2)),
+  ).toBeLessThan(8);
   await expect(pricing.getByText('₦2,000').first()).toBeVisible();
   await expect(
     pricing.getByRole('link', { name: 'Start free' }),

@@ -3,17 +3,28 @@ import {
   DEFAULT_PLAN_FEE_PERCENTS,
   type PlanFeePercents,
 } from '@/lib/fee-share';
-import { naira, PRICES } from '@/lib/landing/copy';
+import { naira, percentOff, PRICES } from '@/lib/landing/copy';
 import { defaultBusinessCta, type BusinessCta } from './business-band';
 import { Pill } from './pill';
 import { Sticker } from './sticker';
 
-function Was({ n }: { n: number }) {
+/**
+ * The struck old price with its discount beside it, on one line. Read aloud as "Was ₦5,000,
+ * 40% off," then the new price ("Now ₦3,000 a month"); the strike alone is not announced.
+ */
+function Was({ n, now }: { n: number; now: number }) {
   return (
-    <del>
-      <span className="sr">Was </span>
-      {naira(n)}
-    </del>
+    <div className="wasrow">
+      <del>
+        <span className="sr">Was </span>
+        {naira(n)}
+      </del>
+      <span className="off">
+        <span className="sr">, </span>
+        {`${percentOff(n, now)}% off`}
+        <span className="sr">, </span>
+      </span>
+    </div>
   );
 }
 
@@ -80,7 +91,7 @@ export function Pricing({
             <div className="drop">Price drop</div>
             <div className="pname">Pro · for individuals</div>
             <div className="price">
-              <Was n={PRICES.pro.was} />
+              <Was n={PRICES.pro.was} now={PRICES.pro.now} />
               <Now n={PRICES.pro.now} />
               <span className="per">a month</span>
             </div>
@@ -102,7 +113,7 @@ export function Pricing({
             <div className="drop">Price drop</div>
             <div className="pname">Business</div>
             <div className="price">
-              <Was n={PRICES.business.was} />
+              <Was n={PRICES.business.was} now={PRICES.business.now} />
               <Now n={PRICES.business.now} />
               <span className="per">a month</span>
             </div>

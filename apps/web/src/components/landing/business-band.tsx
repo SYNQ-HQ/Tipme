@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { businessHref, naira, PRICES } from '@/lib/landing/copy';
+import { businessHref, naira, percentOff, PRICES } from '@/lib/landing/copy';
 import { Pill } from './pill';
 import { Sticker } from './sticker';
 import { StyledQr } from './styled-qr';
@@ -52,7 +52,11 @@ export function BusinessBand({
             <del>
               <span className="sr">was </span>
               {naira(PRICES.business.was)}
-            </del>
+            </del>{' '}
+            <span className="off">
+              <span className="sr">, </span>
+              {`${percentOff(PRICES.business.was, PRICES.business.now)}% off`}
+            </span>
           </div>
           {businessCta('Start with your business →')}
         </div>

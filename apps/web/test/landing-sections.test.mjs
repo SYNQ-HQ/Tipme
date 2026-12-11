@@ -8,6 +8,7 @@ import {
   WITHDRAWAL_LINE,
   businessHref,
   naira,
+  percentOff,
 } from '../src/lib/landing/copy.ts';
 import { CREATORS, isPlaceholder } from '../src/lib/landing/creators.ts';
 import {
@@ -51,6 +52,35 @@ test('copy: prices, withdrawal line, helpers', () => {
   assert.equal(businessHref(true), '/sign-up?for=business');
   assert.equal(businessHref(false), '/for-businesses');
   assert.equal(FAQ.length, 8);
+  // The discount is worked out from the two prices, to a whole percent.
+  assert.equal(percentOff(5000, 3000), 40);
+  assert.equal(percentOff(10000, 5000), 50);
+  assert.equal(percentOff(3000, 2000), 33);
+  assert.equal(percentOff(0, 0), 0);
+});
+
+test('pricing: each struck price has its discount beside it, read as "Was, % off, Now"', () => {
+  const html = render(Pricing);
+  for (const [was, off, now] of [
+    ['₦5,000', 40, '₦3,000'],
+    ['₦10,000', 50, '₦5,000'],
+  ])
+    assert.match(
+      html,
+      new RegExp(
+        `<div class="wasrow"><del><span class="sr">Was </span>${was}</del><span class="off"><span class="sr">, </span>${off}% off<span class="sr">, </span></span></div><ins><span class="sr">Now </span>${now}</ins><span class="per">a month</span>`,
+      ),
+    );
+  const band = render(BusinessBand);
+  assert.match(
+    band,
+    /<del><span class="sr">was <\/span>₦10,000<\/del> <span class="off"><span class="sr">, <\/span>50% off<\/span>/,
+  );
+  const faq = render(Faq);
+  assert.match(faq, /Pro is now ₦3,000 a month, down 40% from ₦5,000\./);
+  assert.match(faq, /Business is now ₦5,000 a month, down 50% from ₦10,000\./);
+  const css = read('../src/components/landing/styles/sections.css');
+  assert.match(css, /\.lp \.off \{[^}]*background: var\(--p\)/);
 });
 
 test('the fee lines follow the plan rates passed in, and the starting rates otherwise', () => {

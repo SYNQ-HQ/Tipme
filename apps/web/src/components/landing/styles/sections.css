@@ -598,6 +598,32 @@
   text-decoration-thickness: 3px;
   opacity: 0.65;
 }
+.lp .price .wasrow {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+/* The discount beside a struck price: the page's purple tag (as .drop), white text (AA). */
+.lp .off {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--p);
+  color: #fff;
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+/* On a purple block (the Business plan and band) the tag turns white with ink text, as .drop does. */
+.lp .plan.bz .off,
+.lp .biz .off {
+  background: #fff;
+  color: #0b0b0b;
+}
 .lp .price .per {
   flex-basis: 100%;
   font-weight: 600;
