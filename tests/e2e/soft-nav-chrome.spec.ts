@@ -69,7 +69,8 @@ async function expectSiteHeader(page: Page, label: string) {
 
 /** Home: its own nav and footer, the shared header out of sight, the landing's root state set. */
 async function expectLanding(page: Page, label: string) {
-  await page.locator('.lp:not([style])').waitFor();
+  // Visible, not style-free: coming back, React leaves an empty style="" on the shown tree.
+  await expect(page.locator('.lp'), label).toBeVisible();
   await expect(
     page.getByRole('navigation', { name: 'Main', exact: true }),
     label,
