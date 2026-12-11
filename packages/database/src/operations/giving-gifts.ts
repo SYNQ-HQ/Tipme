@@ -810,7 +810,9 @@ export const GIFT_LATE_EVERY_MS = 3_600_000;
  * Reconciliation (in the worker's payments tick): reads back every pending gift of this collection
  * older than `minAgeMs` and applies it with `confirmGift`. A gift whose start never got an answer
  * (no reference) is `not_paid` once its 30 minutes are over, and one still `pending` once they and
- * `minAgeMs` are, so abandoned gifts leave the oldest-first window instead of filling it.
+ * `minAgeMs` are, so abandoned gifts leave the window instead of filling it. The window is the
+ * least recently read first (never read before all, then oldest), so a gift that stays pending
+ * however often it is read never keeps another from being read.
  *
  * C8 (late payments, §10): it also reads back `failed` gifts (`not_paid` or `declined`) that have a
  * reference, for `lateWindowMs` after they were made and at most once every `lateEveryMs`
@@ -855,7 +857,12 @@ export async function reconcileGifts(
           lte(givingGifts.createdAt, before),
         ),
       )
-      .orderBy(asc(givingGifts.createdAt))
+      // Least recently read first, never read before all: a gift that stays pending however often
+      // it is read (a read-back that always throws, a fee out of range) can't hold the window.
+      .orderBy(
+        sql`${givingGifts.lastReadAt} ASC NULLS FIRST`,
+        asc(givingGifts.createdAt),
+      )
       .limit(input.limit ?? 50),
   );
   const madeSince = new Date(

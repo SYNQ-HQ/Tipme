@@ -1081,6 +1081,61 @@ test('giving gifts', async (t) => {
   });
 
   await t.test(
+    'gifts stuck pending never hold the window: the one not read yet is read first',
+    async () => {
+      const org = await setUp();
+      const collection = fakeCollection();
+      const started = [];
+      for (let i = 0; i < 51; i += 1)
+        started.push(await start(collection, gift(org)));
+      const newest = started.pop();
+      // The 50 oldest: an hour old, read a minute ago, and their read-back always throws, so each
+      // stays pending. The newest is ten minutes old and never read.
+      await q(
+        `UPDATE giving_gifts SET created_at = now() - interval '1 hour',
+           last_read_at = now() - interval '1 minute' WHERE id = ANY($1::uuid[])`,
+        [started.map((s) => s.giftId)],
+      );
+      await q(
+        `UPDATE giving_gifts SET created_at = now() - interval '10 minutes' WHERE id = $1`,
+        [newest.giftId],
+      );
+      const [{ provider_reference: reference }] = await q(
+        `SELECT provider_reference FROM giving_gifts WHERE id = $1`,
+        [newest.giftId],
+      );
+      collection.answers.set(reference, paid());
+      const reads = [];
+      const stuck = {
+        ...collection,
+        async verify(ref) {
+          reads.push(ref);
+          if (ref !== reference) throw new Error('read-back down');
+          return collection.verify(ref);
+        },
+      };
+      const result = await reconcileGifts(db, {
+        collection: stuck,
+        sealing,
+        now: new Date(),
+        minAgeMs: 2 * MIN,
+      });
+      assert.equal(reads[0], reference);
+      assert.deepEqual(result, {
+        checked: 50,
+        successful: 1,
+        failed: 0,
+        errors: 49,
+      });
+      const [{ status }] = await q(
+        `SELECT status FROM giving_gifts WHERE id = $1`,
+        [newest.giftId],
+      );
+      assert.equal(status, 'successful');
+    },
+  );
+
+  await t.test(
     'reconciliation re-reads a not-paid gift for a day, at most hourly, and records a late payment',
     async () => {
       const org = await setUp();
