@@ -115,6 +115,14 @@ test('staff see held money, a transfer in review, a dispute with its deadline, a
               },
             ],
             businesses: [],
+            organisations: [
+              {
+                organisationId: 'org-held-1',
+                name: 'Grace Assembly',
+                heldMinor: '582000',
+                currency: 'NGN',
+              },
+            ],
           },
         },
       });
@@ -256,6 +264,10 @@ test('staff see held money, a transfer in review, a dispute with its deadline, a
     .getByRole('link', { name: 'Held money' })
     .click();
   await expect(main.getByTestId('held-totals')).toContainText('₦19,000');
+  await expect(main.getByTestId('held-organisations')).toContainText(
+    'Grace Assembly',
+  );
+  await expect(main.getByTestId('held-organisations')).toContainText('₦5,820');
   const table = main.getByRole('table', { name: 'Money held per recipient' });
   const row = table.getByRole('row').filter({ hasText: `@${handle}` });
   await expect(row).toContainText('₦19,000');
