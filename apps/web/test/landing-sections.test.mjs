@@ -131,7 +131,7 @@ test('money journey: the withdrawal line, labelled illustrations, decorative sti
   assert.ok(html.includes(WITHDRAWAL_LINE));
   // The pill carries the line; the note under the pictures is the reference's, without a second copy.
   assert.equal(html.split(WITHDRAWAL_LINE).length - 1, 1);
-  assert.match(html, /Illustration: tips in pounds from London/);
+  assert.match(html, /Illustration: tips onchain and in pounds from London/);
   assert.match(
     html,
     /Illustration\. Some payouts wait for an identity check first/,
@@ -376,4 +376,90 @@ test('money journey: the footnote is the reference div.small, not a p caught by 
     html,
     /<div class="small journeynote">Illustration\. Some payouts wait for an identity check first\.<\/div>/,
   );
+});
+
+test('money journey: the hub is the glassy TipMe heart (no box), named TipMe, on both pictures', () => {
+  const html = render(MoneyJourney);
+  for (const id of ['jsvg', 'jsvgm']) {
+    const svg =
+      html.match(new RegExp(`<svg[^>]*id="${id}"[\\s\\S]*?</svg>`))?.[0] ?? '';
+    const hub = svg.match(/<g[^>]*class="jheart"[\s\S]*?<\/g><\/g>/)?.[0] ?? '';
+    assert.ok(hub, `${id} has the heart hub`);
+    assert.match(hub, /aria-label="TipMe"/);
+    assert.match(hub, /<title>TipMe<\/title>/);
+    // The heart is drawn as the 3D heart's outline, lit by gradients (glass, rim light, shine).
+    assert.match(hub, /<path[^>]*d="M0 1\.25 C/);
+    assert.ok(
+      (hub.match(/Gradient/g) ?? []).length >= 3,
+      `${id} glass gradients`,
+    );
+    // Gradient ids are the picture's own: the hidden picture's defs never serve the shown one.
+    const ids = [...svg.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+    assert.equal(new Set(ids).size, ids.length, `${id} ids are unique`);
+    // No purple rounded square and no "tipme" text box any more.
+    assert.doesNotMatch(svg, /rx="(30|26)"/);
+    assert.doesNotMatch(svg, />tipme</);
+  }
+  const all = [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(all).size, all.length, 'ids are unique on the page');
+});
+
+test('money journey: every dotted path ends at the heart’s centre, and the bank path leaves from it', () => {
+  const html = render(MoneyJourney);
+  const desk = html.match(/<svg[^>]*id="jsvg"[\s\S]*?<\/svg>/)[0];
+  const mob = html.match(/<svg[^>]*id="jsvgm"[\s\S]*?<\/svg>/)[0];
+  const ends = (svg, prefix) =>
+    [
+      ...svg.matchAll(
+        new RegExp(`<path id="${prefix}\\d"[^>]*d="([^"]+)"`, 'g'),
+      ),
+    ].map((m) => m[1]);
+  const d = ends(desk, 'p');
+  assert.equal(d.length, 6);
+  for (const p of d.slice(0, 5)) assert.match(p, /, 600 200$/);
+  assert.match(d[5], /^M600 200 /);
+  const m = ends(mob, 'm');
+  assert.equal(m.length, 6);
+  for (const p of m.slice(0, 5)) assert.match(p, /, 180 300$/);
+  assert.match(m[5], /^M180 300 /);
+});
+
+test('money journey: an Onchain · ₿ pill tops the sources, purple like Lagos, with its own coin', () => {
+  const html = render(MoneyJourney);
+  const desk = html.match(/<svg[^>]*id="jsvg"[\s\S]*?<\/svg>/)[0];
+  const mob = html.match(/<svg[^>]*id="jsvgm"[\s\S]*?<\/svg>/)[0];
+  const labels = [
+    ...desk.matchAll(
+      /<text[^>]*text-anchor="middle" fill="[^"]+">([^<]+)<\/text>/g,
+    ),
+  ]
+    .map((m) => m[1])
+    .filter((t) => t.includes('·'));
+  assert.deepEqual(labels, [
+    'Onchain · ₿',
+    'London · £',
+    'New York · $',
+    'Berlin · €',
+    'Lagos · ₦',
+  ]);
+  // Filled purple with white text, as Lagos is.
+  assert.match(
+    desk,
+    /fill="#7A32F9"><\/rect><text[^>]*fill="#ffffff">Onchain · ₿</,
+  );
+  assert.match(mob, /fill="#7A32F9"><\/rect><text[^>]*fill="#ffffff">Onchain</);
+  // The ₿ coin rides its own path, on both pictures.
+  assert.match(desk, />₿<\/text><animateMotion[\s\S]*?<mpath href="#p0">/);
+  assert.match(mob, />₿<\/text><animateMotion[\s\S]*?<mpath href="#m0">/);
+  // The tag and the coin only: no claims about how it works.
+  assert.doesNotMatch(html, /bitcoin|crypto|wallet|blockchain/i);
+});
+
+test('money journey: no coin waits at the picture’s corner for its loop to begin', () => {
+  const html = render(MoneyJourney);
+  const begins = [...html.matchAll(/<animateMotion[^>]*begin="([^"]+)"/g)].map(
+    (m) => m[1],
+  );
+  assert.ok(begins.length >= 10);
+  for (const b of begins) assert.ok(parseFloat(b) <= 0, b);
 });

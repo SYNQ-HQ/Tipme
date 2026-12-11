@@ -3,6 +3,165 @@ import { WITHDRAWAL_LINE } from '@/lib/landing/copy';
 import { Sticker } from './sticker';
 
 const CHECK = 'M5 12.5l4.5 4.5L19 7.5';
+const PURPLE = '#7A32F9';
+const INK = '#0b0b0b';
+
+// The sources, top to bottom (desktop) and left to right (phone). Onchain and Lagos are the
+// purple pills. Only the tag and its coin: nothing here says how onchain tips work.
+const DESK = [
+  { label: 'Onchain · ₿', sym: '₿', y: 40, purple: true },
+  { label: 'London · £', sym: '£', y: 120, purple: false },
+  { label: 'New York · $', sym: '$', y: 200, purple: false },
+  { label: 'Berlin · €', sym: '€', y: 280, purple: false },
+  { label: 'Lagos · ₦', sym: '₦', y: 360, purple: true },
+];
+const MOB = [
+  { label: 'Onchain', sym: '₿', x: 35, purple: true },
+  { label: 'London', sym: '£', x: 107.5, purple: false },
+  { label: 'New York', sym: '$', x: 180, purple: false },
+  { label: 'Berlin', sym: '€', x: 252.5, purple: false },
+  { label: 'Lagos', sym: '₦', x: 325, purple: true },
+];
+// One coin every 0.64s, so the five share the 3.2s loop evenly. The later ones start part-way
+// through their loop (a negative begin) rather than waiting: a coin waiting to begin would sit at
+// the picture's top-left corner.
+const BEGINS = ['0s', '-2.56s', '-1.92s', '-1.28s', '-0.64s'];
+
+/** A coin that rides a source's dotted path into the heart (and waits there, hidden by it). */
+function Traveller({
+  sym,
+  purple,
+  r,
+  ty,
+  path,
+  begin,
+}: {
+  sym: string;
+  purple: boolean;
+  r: number;
+  ty: number;
+  path: string;
+  begin: string | undefined;
+}) {
+  return (
+    <g>
+      <circle
+        r={r}
+        fill={purple ? PURPLE : '#ffffff'}
+        {...(purple ? { stroke: '#ffffff', strokeWidth: 2 } : {})}
+      ></circle>
+      <text y={ty} fill={purple ? '#ffffff' : INK}>
+        {sym}
+      </text>
+      <animateMotion
+        dur="3.2s"
+        repeatCount="indefinite"
+        begin={begin}
+        keyPoints="0;1;1"
+        keyTimes="0;.62;1"
+        calcMode="linear"
+      >
+        <mpath href={path}></mpath>
+      </animateMotion>
+    </g>
+  );
+}
+
+// The hero's 3D heart's outline (its THREE.Shape, y flipped), 3.1 wide and 2.8 tall, centred
+// 0.15 above the origin.
+const HEART =
+  'M0 1.25 C-0.5 0.8 -1.55 0.15 -1.55 -0.6 C-1.55 -1.2 -1.1 -1.55 -0.65 -1.55 C-0.3 -1.55 -0.08 -1.35 0 -1.1 C0.08 -1.35 0.3 -1.55 0.65 -1.55 C1.1 -1.55 1.55 -1.2 1.55 -0.6 C1.55 0.15 0.5 0.8 0 1.25 Z';
+
+/**
+ * The hub: the hero's glassy purple heart, flat. Lilac glass lit from the top left, a pink and
+ * blue rim light like the 3D heart's iridescence, a soft glow inside its point and a white shine
+ * on each lobe, over a purple halo. `id` keeps each picture's gradients its own (the hidden
+ * picture's defs would not paint the shown one).
+ */
+function JourneyHeart({
+  id,
+  x,
+  y,
+  scale,
+}: {
+  id: string;
+  x: number;
+  y: number;
+  scale: number;
+}) {
+  const u = (n: string) => `url(#${id}-${n})`;
+  return (
+    <g className="jheart" aria-label="TipMe">
+      <title>TipMe</title>
+      <defs>
+        <radialGradient id={`${id}-halo`}>
+          <stop offset="0" stopColor="#9a63ff" stopOpacity=".55"></stop>
+          <stop offset="1" stopColor="#7A32F9" stopOpacity="0"></stop>
+        </radialGradient>
+        <radialGradient
+          id={`${id}-glass`}
+          cx=".36"
+          cy=".3"
+          r=".85"
+          fx=".3"
+          fy=".22"
+        >
+          <stop offset="0" stopColor="#efe4ff"></stop>
+          <stop offset=".28" stopColor="#c7a6ff"></stop>
+          <stop offset=".62" stopColor="#9358fb"></stop>
+          <stop offset="1" stopColor="#5a22cc"></stop>
+        </radialGradient>
+        <radialGradient id={`${id}-core`} cx=".5" cy=".78" r=".5">
+          <stop offset="0" stopColor="#ffd9f4" stopOpacity=".55"></stop>
+          <stop offset="1" stopColor="#ffd9f4" stopOpacity="0"></stop>
+        </radialGradient>
+        <linearGradient id={`${id}-rim`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#9fe3ff"></stop>
+          <stop offset=".45" stopColor="#ffffff" stopOpacity=".5"></stop>
+          <stop offset="1" stopColor="#ff7fdc"></stop>
+        </linearGradient>
+        <linearGradient id={`${id}-shine`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffffff" stopOpacity=".95"></stop>
+          <stop offset="1" stopColor="#ffffff" stopOpacity="0"></stop>
+        </linearGradient>
+      </defs>
+      <ellipse
+        cx={x}
+        cy={y + 4}
+        rx={scale * 2.3}
+        ry={scale * 2.1}
+        fill={u('halo')}
+      ></ellipse>
+      <g transform={`translate(${x} ${y + scale * 0.15}) scale(${scale})`}>
+        <path d={HEART} fill={u('glass')}></path>
+        <path d={HEART} fill={u('core')}></path>
+        <path
+          d={HEART}
+          fill="none"
+          stroke={u('rim')}
+          strokeWidth=".09"
+          strokeLinejoin="round"
+        ></path>
+        <path
+          d="M-1.22 -0.62 C-1.24 -1.05 -0.95 -1.3 -0.62 -1.3"
+          fill="none"
+          stroke={u('shine')}
+          strokeWidth=".16"
+          strokeLinecap="round"
+        ></path>
+        <ellipse
+          cx=".72"
+          cy="-1.12"
+          rx=".2"
+          ry=".09"
+          transform="rotate(-18 .72 -1.12)"
+          fill="#ffffff"
+          fillOpacity=".8"
+        ></ellipse>
+      </g>
+    </g>
+  );
+}
 
 /**
  * The ink "money journey": supporters in four currencies flow into one TipMe balance, then to
@@ -35,14 +194,17 @@ export function MoneyJourney() {
           id="jsvg"
           viewBox="0 0 1000 400"
           role="img"
-          aria-label="Illustration: tips in pounds from London, dollars from New York, euros from Berlin and naira from Lagos flow into one TipMe balance, then to your bank."
+          aria-label="Illustration: tips onchain and in pounds from London, dollars from New York, euros from Berlin and naira from Lagos flow into one TipMe balance, then to your bank."
         >
           <defs>
-            <path id="p1" d="M190 62 C 360 62, 420 200, 560 200"></path>
-            <path id="p2" d="M190 152 C 360 152, 420 200, 560 200"></path>
-            <path id="p3" d="M190 248 C 360 248, 420 200, 560 200"></path>
-            <path id="p4" d="M190 338 C 360 338, 420 200, 560 200"></path>
-            <path id="p5" d="M660 200 L 790 200"></path>
+            {DESK.map((src, i) => (
+              <path
+                key={src.label}
+                id={`p${i}`}
+                d={`M190 ${src.y} C 360 ${src.y}, 440 200, 600 200`}
+              ></path>
+            ))}
+            <path id="p5" d="M600 200 L 790 200"></path>
           </defs>
           <g
             fill="none"
@@ -50,132 +212,48 @@ export function MoneyJourney() {
             strokeWidth="2"
             strokeDasharray="4 8"
           >
-            <use href="#p1"></use>
-            <use href="#p2"></use>
-            <use href="#p3"></use>
-            <use href="#p4"></use>
-            <use href="#p5"></use>
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <use key={i} href={`#p${i}`}></use>
+            ))}
           </g>
           <g className="jt" fontSize="17">
-            <rect
-              x="20"
-              y="40"
-              width="170"
-              height="44"
-              rx="22"
-              fill="#ffffff"
-            ></rect>
-            <text x="105" y="68" textAnchor="middle" fill="#0b0b0b">
-              London · £
-            </text>
-            <rect
-              x="20"
-              y="130"
-              width="170"
-              height="44"
-              rx="22"
-              fill="#ffffff"
-            ></rect>
-            <text x="105" y="158" textAnchor="middle" fill="#0b0b0b">
-              New York · $
-            </text>
-            <rect
-              x="20"
-              y="226"
-              width="170"
-              height="44"
-              rx="22"
-              fill="#ffffff"
-            ></rect>
-            <text x="105" y="254" textAnchor="middle" fill="#0b0b0b">
-              Berlin · €
-            </text>
-            <rect
-              x="20"
-              y="316"
-              width="170"
-              height="44"
-              rx="22"
-              fill="#7A32F9"
-            ></rect>
-            <text x="105" y="344" textAnchor="middle" fill="#ffffff">
-              Lagos · ₦
-            </text>
+            {DESK.map((src) => (
+              <g key={src.label}>
+                <rect
+                  x="20"
+                  y={src.y - 22}
+                  width="170"
+                  height="44"
+                  rx="22"
+                  fill={src.purple ? PURPLE : '#ffffff'}
+                ></rect>
+                <text
+                  x="105"
+                  y={src.y + 6}
+                  textAnchor="middle"
+                  fill={src.purple ? '#ffffff' : INK}
+                >
+                  {src.label}
+                </text>
+              </g>
+            ))}
           </g>
           <g className="jt" fontSize="18" fontWeight="800" textAnchor="middle">
-            <g>
-              <circle r="19" fill="#ffffff"></circle>
-              <text y="6" fill="#0b0b0b">
-                £
-              </text>
-              <animateMotion
-                dur="3.2s"
-                repeatCount="indefinite"
-                begin="0s"
-                keyPoints="0;1;1"
-                keyTimes="0;.62;1"
-                calcMode="linear"
-              >
-                <mpath href="#p1"></mpath>
-              </animateMotion>
-            </g>
-            <g>
-              <circle r="19" fill="#ffffff"></circle>
-              <text y="6" fill="#0b0b0b">
-                $
-              </text>
-              <animateMotion
-                dur="3.2s"
-                repeatCount="indefinite"
-                begin=".8s"
-                keyPoints="0;1;1"
-                keyTimes="0;.62;1"
-                calcMode="linear"
-              >
-                <mpath href="#p2"></mpath>
-              </animateMotion>
-            </g>
-            <g>
-              <circle r="19" fill="#ffffff"></circle>
-              <text y="6" fill="#0b0b0b">
-                €
-              </text>
-              <animateMotion
-                dur="3.2s"
-                repeatCount="indefinite"
-                begin="1.6s"
-                keyPoints="0;1;1"
-                keyTimes="0;.62;1"
-                calcMode="linear"
-              >
-                <mpath href="#p3"></mpath>
-              </animateMotion>
-            </g>
-            <g>
-              <circle
-                r="19"
-                fill="#7A32F9"
-                stroke="#ffffff"
-                strokeWidth="2"
-              ></circle>
-              <text y="6" fill="#ffffff">
-                ₦
-              </text>
-              <animateMotion
-                dur="3.2s"
-                repeatCount="indefinite"
-                begin="2.4s"
-                keyPoints="0;1;1"
-                keyTimes="0;.62;1"
-                calcMode="linear"
-              >
-                <mpath href="#p4"></mpath>
-              </animateMotion>
-            </g>
+            {DESK.map((src, i) => (
+              <Traveller
+                key={src.label}
+                sym={src.sym}
+                purple={src.purple}
+                r={19}
+                ty={6}
+                path={`#p${i}`}
+                begin={BEGINS[i]}
+              />
+            ))}
             <g>
               <circle
                 r="15"
-                fill="#7A32F9"
+                fill={PURPLE}
                 stroke="#ffffff"
                 strokeWidth="2"
               ></circle>
@@ -193,25 +271,7 @@ export function MoneyJourney() {
             </g>
           </g>
           <g id="hub">
-            <rect
-              x="540"
-              y="140"
-              width="120"
-              height="120"
-              rx="30"
-              fill="#7A32F9"
-            ></rect>
-            <text
-              x="600"
-              y="208"
-              textAnchor="middle"
-              className="jt"
-              fontSize="26"
-              fill="#ffffff"
-              fontWeight="800"
-            >
-              tipme
-            </text>
+            <JourneyHeart id="jhd" x={600} y={200} scale={42} />
           </g>
           <g id="bank">
             <rect
@@ -241,7 +301,7 @@ export function MoneyJourney() {
               rx="7"
               fill="#E8E5DF"
             ></rect>
-            <circle cx="948" cy="168" r="10" fill="#7A32F9">
+            <circle cx="948" cy="168" r="10" fill={PURPLE}>
               <animate
                 attributeName="r"
                 values="10;14;10"
@@ -256,14 +316,17 @@ export function MoneyJourney() {
           id="jsvgm"
           viewBox="0 0 360 590"
           role="img"
-          aria-label="Illustration: tips in pounds, dollars, euros and naira flow into one TipMe balance, then to your bank."
+          aria-label="Illustration: tips onchain and in pounds, dollars, euros and naira flow into one TipMe balance, then to your bank."
         >
           <defs>
-            <path id="m1" d="M45 58 C 45 160, 180 150, 180 250"></path>
-            <path id="m2" d="M133 58 C 133 160, 180 150, 180 250"></path>
-            <path id="m3" d="M221 58 C 221 160, 180 150, 180 250"></path>
-            <path id="m4" d="M309 58 C 309 160, 180 150, 180 250"></path>
-            <path id="m5" d="M180 350 L 180 440"></path>
+            {MOB.map((src, i) => (
+              <path
+                key={src.label}
+                id={`m${i}`}
+                d={`M${src.x} 58 C ${src.x} 160, 180 170, 180 300`}
+              ></path>
+            ))}
+            <path id="m5" d="M180 300 L 180 440"></path>
           </defs>
           <g
             fill="none"
@@ -271,132 +334,48 @@ export function MoneyJourney() {
             strokeWidth="2"
             strokeDasharray="4 7"
           >
-            <use href="#m1"></use>
-            <use href="#m2"></use>
-            <use href="#m3"></use>
-            <use href="#m4"></use>
-            <use href="#m5"></use>
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <use key={i} href={`#m${i}`}></use>
+            ))}
           </g>
-          <g className="jt" fontSize="13">
-            <rect
-              x="4"
-              y="20"
-              width="82"
-              height="38"
-              rx="19"
-              fill="#ffffff"
-            ></rect>
-            <text x="45" y="44" textAnchor="middle" fill="#0b0b0b">
-              London
-            </text>
-            <rect
-              x="92"
-              y="20"
-              width="82"
-              height="38"
-              rx="19"
-              fill="#ffffff"
-            ></rect>
-            <text x="133" y="44" textAnchor="middle" fill="#0b0b0b">
-              New York
-            </text>
-            <rect
-              x="180"
-              y="20"
-              width="82"
-              height="38"
-              rx="19"
-              fill="#ffffff"
-            ></rect>
-            <text x="221" y="44" textAnchor="middle" fill="#0b0b0b">
-              Berlin
-            </text>
-            <rect
-              x="268"
-              y="20"
-              width="82"
-              height="38"
-              rx="19"
-              fill="#7A32F9"
-            ></rect>
-            <text x="309" y="44" textAnchor="middle" fill="#ffffff">
-              Lagos
-            </text>
+          <g className="jt" fontSize="12">
+            {MOB.map((src) => (
+              <g key={src.label}>
+                <rect
+                  x={src.x - 33}
+                  y="20"
+                  width="66"
+                  height="38"
+                  rx="19"
+                  fill={src.purple ? PURPLE : '#ffffff'}
+                ></rect>
+                <text
+                  x={src.x}
+                  y="43.5"
+                  textAnchor="middle"
+                  fill={src.purple ? '#ffffff' : INK}
+                >
+                  {src.label}
+                </text>
+              </g>
+            ))}
           </g>
           <g className="jt" fontSize="15" fontWeight="800" textAnchor="middle">
-            <g>
-              <circle r="15" fill="#ffffff"></circle>
-              <text y="5" fill="#0b0b0b">
-                £
-              </text>
-              <animateMotion
-                dur="3.2s"
-                repeatCount="indefinite"
-                begin="0.0s"
-                keyPoints="0;1;1"
-                keyTimes="0;.62;1"
-                calcMode="linear"
-              >
-                <mpath href="#m1"></mpath>
-              </animateMotion>
-            </g>
-            <g>
-              <circle r="15" fill="#ffffff"></circle>
-              <text y="5" fill="#0b0b0b">
-                $
-              </text>
-              <animateMotion
-                dur="3.2s"
-                repeatCount="indefinite"
-                begin="0.8s"
-                keyPoints="0;1;1"
-                keyTimes="0;.62;1"
-                calcMode="linear"
-              >
-                <mpath href="#m2"></mpath>
-              </animateMotion>
-            </g>
-            <g>
-              <circle r="15" fill="#ffffff"></circle>
-              <text y="5" fill="#0b0b0b">
-                €
-              </text>
-              <animateMotion
-                dur="3.2s"
-                repeatCount="indefinite"
-                begin="1.6s"
-                keyPoints="0;1;1"
-                keyTimes="0;.62;1"
-                calcMode="linear"
-              >
-                <mpath href="#m3"></mpath>
-              </animateMotion>
-            </g>
-            <g>
-              <circle
-                r="15"
-                fill="#7A32F9"
-                stroke="#ffffff"
-                strokeWidth="2"
-              ></circle>
-              <text y="5" fill="#ffffff">
-                ₦
-              </text>
-              <animateMotion
-                dur="3.2s"
-                repeatCount="indefinite"
-                begin="2.4s"
-                keyPoints="0;1;1"
-                keyTimes="0;.62;1"
-                calcMode="linear"
-              >
-                <mpath href="#m4"></mpath>
-              </animateMotion>
-            </g>
+            {MOB.map((src, i) => (
+              <Traveller
+                key={src.label}
+                sym={src.sym}
+                purple={src.purple}
+                r={15}
+                ty={5}
+                path={`#m${i}`}
+                begin={BEGINS[i]}
+              />
+            ))}
             <g>
               <circle
                 r="13"
-                fill="#7A32F9"
+                fill={PURPLE}
                 stroke="#ffffff"
                 strokeWidth="2"
               ></circle>
@@ -413,25 +392,7 @@ export function MoneyJourney() {
               </animateMotion>
             </g>
           </g>
-          <rect
-            x="130"
-            y="250"
-            width="100"
-            height="100"
-            rx="26"
-            fill="#7A32F9"
-          ></rect>
-          <text
-            x="180"
-            y="307"
-            textAnchor="middle"
-            className="jt"
-            fontSize="22"
-            fontWeight="800"
-            fill="#ffffff"
-          >
-            tipme
-          </text>
+          <JourneyHeart id="jhm" x={180} y={300} scale={34} />
           <rect
             x="85"
             y="440"
@@ -459,7 +420,7 @@ export function MoneyJourney() {
             rx="6.5"
             fill="#E8E5DF"
           ></rect>
-          <circle cx="252" cy="469" r="9" fill="#7A32F9">
+          <circle cx="252" cy="469" r="9" fill={PURPLE}>
             <animate
               attributeName="r"
               values="9;13;9"
