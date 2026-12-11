@@ -41,7 +41,15 @@ export function ClaimForm() {
   // True once hydrated: until then a submit is the plain GET above (tests wait for it).
   const ready = useSyncExternalStore(noSubscribe, isClient, isServer);
 
-  useEffect(() => () => window.clearTimeout(shakeTimer.current), []);
+  useEffect(() => {
+    // Typed before the script arrived (a slow phone): keep it, unless a name is already remembered.
+    const early = input.current?.value ?? '';
+    if (early && !getHandle()) {
+      setHandle(early);
+      setTyped(true);
+    }
+    return () => window.clearTimeout(shakeTimer.current);
+  }, []);
 
   const onChange = (raw: string) => {
     setHandle(raw);

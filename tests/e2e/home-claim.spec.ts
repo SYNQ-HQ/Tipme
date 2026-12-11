@@ -88,6 +88,28 @@ test('typing makes no availability request: that check stays on sign-up', async 
   expect(checks).toEqual([]);
 });
 
+test('a name typed before the page’s script arrives is kept once it does', async ({
+  page,
+}) => {
+  // A slow phone: the field is there before the script. Hold the script back, type, then let it in.
+  let release = () => {};
+  const gate = new Promise<void>((r) => (release = r));
+  await page.route(/\/_next\/static\/chunks\/.*\.js/, async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await field(page).fill('Early_Bird');
+  release();
+  await expect(form(page)).toHaveAttribute('data-ready', 'true', {
+    timeout: 30_000,
+  });
+  await expect(field(page)).toHaveValue('early_bird');
+  await expect(page.locator('#claimHint')).toHaveText(
+    'Scroll down. The page is already using your name.',
+  );
+});
+
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
   test('the form is a plain GET to sign-up with the typed name', async ({
