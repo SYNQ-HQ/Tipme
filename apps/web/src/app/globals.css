@@ -936,7 +936,7 @@ body:has(
 .tip-instrument .tm-input {
   min-height: 44px;
   padding: 0.6rem 0.85rem;
-  border-color: var(--edge-hairline);
+  border-color: var(--border-field);
   border-radius: 0.75rem;
   font-size: 0.9375rem;
 }
@@ -1834,7 +1834,7 @@ body:has(
 
 .profile-composer .tm-input {
   min-height: 3.125rem;
-  border-color: var(--border-material);
+  border-color: var(--border-field);
   border-radius: var(--radius-field);
   background-color: var(--surface-recessed);
   box-shadow: var(--shadow-recessed);

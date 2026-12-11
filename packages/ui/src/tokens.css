@@ -20,6 +20,9 @@
   /* A firmer hairline (8 Dec 2026, was #dfded8). */
   --border-subtle: #cfcdc6;
   --border-control: #77736b;
+  /* The resting edge of a form field (WCAG 1.4.11, owner 11 Dec 2026; was --border-material, 1.35:1):
+     3.3:1 or better on the canvas, the card and the field's own fill. */
+  --border-field: #85817a;
   /* Ink and feedback */
   --text-primary: #000000;
   /* Crisper quiet ink (owner, 8 Dec 2026): 8.8:1 on the canvas (was #5d5a54, 6.1:1). */
@@ -135,8 +138,8 @@
   --btn-ink-hover: #1c1b19;
   --btn-ink-shadow: 0 8px 20px rgb(11 11 11 / 22%);
   --btn-paper: #fffefa;
-  --btn-line: #e4e1da;
-  --btn-line-hover: #cfcac0;
+  --btn-line: #85817a;
+  --btn-line-hover: #6f6b64;
   --btn-paper-shadow: 0 6px 16px rgb(30 10 70 / 8%);
   --btn-white: #ffffff;
   --btn-white-shadow: 0 8px 20px rgb(0 0 0 / 25%);
