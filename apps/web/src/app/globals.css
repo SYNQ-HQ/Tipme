@@ -229,10 +229,6 @@ body:has(
   top: 0;
 }
 
-/* Home, wide screens: "Claim your username" steps aside while the hero claim form is on screen
-   (HeaderClaimGate sets data-hero-claim). Hidden means visibility:hidden, so it cannot be focused
-   or announced. Without JavaScript the attribute never appears and the button stays. On a phone
-   the button is in the open menu and this does not apply. */
 @media (min-width: 801px) {
   .site-nav .nav-claim {
     transition:
@@ -241,20 +237,8 @@ body:has(
       visibility 0s;
   }
 
-  /* Never while it has focus: a focused control must not vanish under the keyboard. */
-  html[data-hero-claim='in'] .site-header .nav-claim:not(:focus) {
-    visibility: hidden;
-    opacity: 0;
-    transform: translateX(0.5rem) scale(0.96);
-    transition:
-      opacity 200ms ease,
-      transform 200ms ease,
-      visibility 0s linear 200ms;
-  }
-
   @media (prefers-reduced-motion: reduce) {
-    .site-nav .nav-claim,
-    html[data-hero-claim='in'] .site-header .nav-claim:not(:focus) {
+    .site-nav .nav-claim {
       transition: none;
     }
   }

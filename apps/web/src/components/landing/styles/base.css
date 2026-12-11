@@ -25,7 +25,6 @@ html:has(
   --line: rgba(11, 11, 11, 0.16);
   --chip: #e8e5df;
   --p: #7a32f9;
-  --pd: #5a22cc;
   --hl: var(--p);
   --max: 1240px;
 }
@@ -220,14 +219,6 @@ body:has(
   font-weight: 500;
   font-size: clamp(17px, 1.4vw, 20px);
   line-height: 1.45;
-}
-
-.lp .tag {
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--sub);
 }
 
 /* Pills: 52px tall, 24px side padding, 700 weight, 15px. */

@@ -128,13 +128,6 @@
   max-width: 440px;
   opacity: 0.82;
 }
-.lp .head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px;
-  justify-content: space-between;
-  align-items: flex-end;
-}
 .lp .step {
   transform: perspective(1400px) rotateX(var(--rx, 0deg))
     rotateY(var(--ry, 0deg));
@@ -795,13 +788,6 @@
   font-weight: 800;
   font-size: 26px;
 }
-.lp .phone .amt {
-  font-weight: 600;
-  font-size: 54px;
-  letter-spacing: -0.05em;
-  line-height: 1;
-  margin: auto 0 4px;
-}
 .lp .phone .chips {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -990,11 +976,6 @@ html[data-theme='dark'] .lp .phone .go:disabled {
   font-size: 13px;
   font-weight: 600;
   color: var(--sub);
-}
-.lp .fc .big2 {
-  font-weight: 700;
-  font-size: 22px;
-  letter-spacing: -0.03em;
 }
 .lp .fc.note2 {
   flex-direction: column;
