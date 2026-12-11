@@ -327,7 +327,7 @@ test(
  * that page's own stylesheets hold (marketing-v2.css is held by `.v2-container` on every page).
  */
 const MARKETING_SHEETS = {
-  '': { sheet: 'home', rules: ['.home-stage'] },
+  '': { sheet: 'home', rules: ['.lp'], landing: true },
   pro: { sheet: 'pro', rules: ['.pro-hero'] },
   'for-creators': { sheet: 'for-creators', rules: ['.creators-hero'] },
   'for-businesses': { sheet: 'for-businesses', rules: ['.business-hero'] },
@@ -341,7 +341,7 @@ const marketingDir = new URL('components/marketing/', src);
 const MARKETING_CSS = new Set(
   [
     'app/marketing-v2.css',
-    'app/home.css',
+    'components/landing/styles/base.css',
     'app/pro/pro.css',
     'app/for-creators/creators.css',
     'app/for-businesses/business.css',
@@ -451,13 +451,18 @@ test(
     }
     // Each page's HTML still links its sheets, render-blocking, as before: marketing-v2.css and the
     // page's own (sign-up's business stage included, before the business path is picked).
-    for (const [route, { rules }] of Object.entries(MARKETING_SHEETS)) {
+    for (const [route, { rules, landing }] of Object.entries(
+      MARKETING_SHEETS,
+    )) {
       const file = new URL(`server/app/${route || 'index'}.html`, built);
       assert.ok(existsSync(file), `/${route}: a prerendered page to read`);
       const linked = linkedSheets(readFileSync(file, 'utf8')).map((sheet) =>
         readFileSync(new URL(sheet, built), 'utf8'),
       );
-      for (const rule of ['.v2-page', '.v2-container', ...rules])
+      for (const rule of [
+        ...(landing ? [] : ['.v2-page', '.v2-container']),
+        ...rules,
+      ])
         assert.ok(
           linked.some((css) => css.includes(rule)),
           `/${route}: its HTML links no stylesheet with ${rule}`,
