@@ -605,11 +605,16 @@ test('a sandbox copy charges a direct gift on the organisation’s account, and 
     environment: 'sandbox',
     reference: ACCOUNT,
   });
+  const directKey = randomUUID();
   const response = await realFetch(`${api}/v1/gifts`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(
-      body({ amountMinor: '1000000', totalMinor: '1000000' }),
+      body({
+        amountMinor: '1000000',
+        totalMinor: '1000000',
+        idempotencyKey: directKey,
+      }),
     ),
   });
   const answer = await response.json();
@@ -618,7 +623,12 @@ test('a sandbox copy charges a direct gift on the organisation’s account, and 
   assert.deepEqual(partnerCalls, [
     'https://sandbox-api.bachs.io/v1/checkout-sessions',
   ]);
-  const [direct] = await giftsTo(org.organisationId);
+  // Earlier tests gave to this organisation too, and an unordered read can return any of its gifts:
+  // this one is found by its key.
+  const [direct] = await q(
+    `SELECT * FROM giving_gifts WHERE idempotency_key = $1`,
+    [directKey],
+  );
   assert.equal(partnerRequests[0].headers['X-Account-Id'], ACCOUNT);
   assert.equal(
     partnerRequests[0].headers['Idempotency-Key'],
