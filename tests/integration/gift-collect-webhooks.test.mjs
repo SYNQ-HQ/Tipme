@@ -13,6 +13,7 @@ import {
 } from '../../packages/payments/dist/index.js';
 import {
   seedOrganisation,
+  seedOrganisationAccount,
   seedOrganisationBank,
 } from '../../packages/database/test/integration/giving-fixtures.mjs';
 import {
@@ -64,6 +65,12 @@ beforeEach(async () => {
   await setSwitch(database.pool, 'you_collect', true);
   org = await seedOrganisation(database.pool, { route: 'collect' });
   await seedOrganisationBank(database.pool, org.organisationId);
+  // A You collect organisation on the partner has its receive-only account there: a gift's share
+  // takes that account's environment (and refuses to guess without one).
+  await seedOrganisationAccount(database.pool, org.organisationId, {
+    provider: 'bachs',
+    receiveOnly: true,
+  });
 });
 
 /** A You collect gift on the partner, as startGift leaves it (`reference: null`: its start's answer was lost). */

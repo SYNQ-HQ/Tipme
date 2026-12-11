@@ -1,5 +1,5 @@
-import { and, eq } from 'drizzle-orm';
-import type { Database } from '../client.js';
+import { and, desc, eq } from 'drizzle-orm';
+import type { Database, Tx } from '../client.js';
 import { givingOrganisations, paymentAccounts, users } from '../schema.js';
 import { guarded, OperationError } from './errors.js';
 import {
@@ -7,7 +7,10 @@ import {
   registeredNameOf,
 } from './giving-settlement-bank.js';
 import { newId } from './ids.js';
-import type { OrganisationAccountRow } from './giving-accounts.js';
+import type {
+  OrganisationAccountRow,
+  OrganisationAccounts,
+} from './giving-accounts.js';
 import type { PaymentAccountEnvironment } from './payment-accounts.js';
 
 /*
@@ -124,6 +127,35 @@ export function claimOrganisationReceiveOnlyAccount(
       return { created: true, account: view(account!), ...extra };
     }),
   );
+}
+
+/**
+ * The organisation's merchant and receive-only accounts at a provider in ONE environment, newest
+ * first, as `organisationPaymentAccounts` reads them across both: a copy writes only to the accounts
+ * of the environment it runs in.
+ */
+export function organisationSettlementAccounts(
+  db: Database | Tx,
+  input: Where,
+): Promise<OrganisationAccounts> {
+  return guarded(async () => {
+    const rows = await db
+      .select()
+      .from(paymentAccounts)
+      .where(
+        and(
+          eq(paymentAccounts.organisationId, input.organisationId),
+          eq(paymentAccounts.provider, input.provider),
+          eq(paymentAccounts.environment, input.environment),
+        ),
+      )
+      .orderBy(desc(paymentAccounts.createdAt));
+    const rowOf = (receiveOnly: boolean) => {
+      const row = rows.find((one) => one.receiveOnly === receiveOnly);
+      return row ? view(row) : null;
+    };
+    return { merchant: rowOf(false), receiveOnly: rowOf(true) };
+  });
 }
 
 /** What the partner said about the organisation's receive-only account. A reference, once written, never changes. */

@@ -16,6 +16,7 @@ import {
 import {
   seedGift,
   seedOrganisation,
+  seedOrganisationAccount,
   seedOrganisationBank,
   seedUser,
 } from './giving-fixtures.mjs';
@@ -106,6 +107,45 @@ test('gift transfers', async (t) => {
     assert.equal(row.tip_id, null);
     assert.equal(row.profile_id, null);
   });
+
+  await t.test(
+    'a Bachs gift takes its receive-only account’s environment, and refuses to guess',
+    async () => {
+      const org = await setUp();
+      const bachsGift = async () => {
+        const g = await gift(org, 6_000);
+        await q(`UPDATE giving_gifts SET provider = 'bachs' WHERE id = $1`, [
+          g.id,
+        ]);
+        return g;
+      };
+      const environmentOfBachsShare = async (g) =>
+        (await shares(org.organisationId)).find((row) => row.gift_id === g.id)
+          ?.environment;
+      // No receive-only account on Bachs: no environment to take, and never a sandbox guess.
+      const orphan = await bachsGift();
+      await assert.rejects(book(orphan), /environment/);
+      assert.equal(await environmentOfBachsShare(orphan), undefined);
+      // One account, live: the share is live.
+      await seedOrganisationAccount(database.pool, org.organisationId, {
+        provider: 'bachs',
+        environment: 'live',
+        receiveOnly: true,
+      });
+      const live = await bachsGift();
+      await book(live);
+      assert.equal(await environmentOfBachsShare(live), 'live');
+      // Accounts in both environments: undecidable, so refused rather than picked.
+      await seedOrganisationAccount(database.pool, org.organisationId, {
+        provider: 'bachs',
+        environment: 'sandbox',
+        receiveOnly: true,
+      });
+      const both = await bachsGift();
+      await assert.rejects(book(both), /environment/);
+      assert.equal(await environmentOfBachsShare(both), undefined);
+    },
+  );
 
   await t.test('the first ₦200,000 of gifts has no wait', async () => {
     const org = await setUp();

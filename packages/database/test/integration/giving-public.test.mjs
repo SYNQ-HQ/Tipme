@@ -6,6 +6,7 @@ import {
   addGivingCategory,
   archiveGivingCategory,
   closeGivingBranch,
+  collectAccountReady,
   deleteGivingCategory,
   givingReadinessFor,
   mailSealing,
@@ -598,6 +599,43 @@ test('public giving page', async (t) => {
       });
       await seedOrganisationBank(database.pool, org.id, { provider: 'bachs' });
       assert.equal(await ask(), false, 'merchant only');
+    },
+  );
+
+  await t.test(
+    'the receive-only account is read in one environment, never a guess between two',
+    async () => {
+      const { org } = await setUp();
+      const ask = (provider, environment) =>
+        collectAccountReady(db, {
+          organisationId: org.id,
+          provider,
+          ...(environment ? { environment } : {}),
+        });
+      // A live account that is ready, with its checked bank.
+      const live = await seedOrganisationAccount(database.pool, org.id, {
+        receiveOnly: true,
+        provider: 'bachs',
+        environment: 'live',
+      });
+      await seedOrganisationBank(database.pool, org.id, {
+        provider: 'bachs',
+        paymentAccountId: live,
+      });
+      assert.equal(await ask('bachs'), true, 'one account: its environment');
+      // A sandbox account still being made.
+      await seedOrganisationAccount(database.pool, org.id, {
+        receiveOnly: true,
+        provider: 'bachs',
+        environment: 'sandbox',
+        status: 'CREATING',
+      });
+      assert.equal(await ask('bachs-live'), true, 'live, by its name');
+      assert.equal(await ask('bachs', 'live'), true, 'live, told');
+      assert.equal(await ask('bachs-sandbox'), false, 'sandbox, by its name');
+      assert.equal(await ask('bachs', 'sandbox'), false, 'sandbox, told');
+      // Two environments and none named: not ready, rather than whichever row comes first.
+      assert.equal(await ask('bachs'), false, 'undecidable');
     },
   );
 

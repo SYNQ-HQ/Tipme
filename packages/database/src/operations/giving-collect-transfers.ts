@@ -23,7 +23,7 @@ export const giftTransferKey = (giftId: string) =>
  *
  * The gift row names its provider as recorded ('bachs' for both Bachs environments) and no
  * environment: a Bachs gift takes the environment of the organisation's receive-only account on that
- * provider (a copy runs one environment), the pretend provider's is `sandbox`.
+ * provider (a copy runs one environment; none or both throws), the pretend provider's is `sandbox`.
  */
 export async function scheduleGiftTransfer(
   tx: Tx,
@@ -93,6 +93,13 @@ export async function scheduleGiftTransfer(
     .onConflictDoNothing();
 }
 
+/**
+ * The environment a gift's share is sent in: from a Bachs name that carries it, `sandbox` for the
+ * pretend provider, else the one environment the organisation's receive-only account on that
+ * provider is in. None, or accounts in both, can't be decided: it throws rather than guess (a guess
+ * could send a live gift's money from the sandbox, or the other way round), as a collect tip on
+ * Bachs without its environment does (`collectEnvironment`, provider-events.ts).
+ */
 async function environmentOf(
   tx: Tx,
   named: string,
@@ -103,8 +110,12 @@ async function environmentOf(
   if (fromName) return fromName;
   if (recorded === 'mock') return 'sandbox';
   const result = await tx.execute<{ environment: 'sandbox' | 'live' }>(sql`
-    SELECT environment FROM payment_accounts
-     WHERE organisation_id = ${organisationId} AND provider = ${recorded} AND receive_only
-     ORDER BY environment DESC LIMIT 1`);
-  return result.rows[0]?.environment ?? 'sandbox';
+    SELECT DISTINCT environment FROM payment_accounts
+     WHERE organisation_id = ${organisationId} AND provider = ${recorded} AND receive_only`);
+  const [only, ...others] = result.rows;
+  if (!only || others.length > 0)
+    throw new Error(
+      `a ${recorded} gift's transfer needs one receive-only account environment, found ${result.rows.length}`,
+    );
+  return only.environment;
 }

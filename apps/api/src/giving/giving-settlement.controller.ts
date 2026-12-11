@@ -30,7 +30,7 @@ import {
   givingSettlementSight,
   OperationError,
   organisationBankView,
-  organisationPaymentAccounts,
+  organisationSettlementAccounts,
   recordOrganisationReceiveOnlyAccount,
   requestPayoutDestinationCode,
   setOrganisationBank,
@@ -319,10 +319,11 @@ export class GivingSettlementController {
       userId,
       bachs,
     );
-    const { merchant } = await organisationPaymentAccounts(this.database.db, {
-      organisationId,
-      provider: 'bachs',
-    });
+    // This copy's environment only: an account in the other one is not this copy's to write to.
+    const { merchant } = await organisationSettlementAccounts(
+      this.database.db,
+      { organisationId, provider: 'bachs', environment: bachs.environment },
+    );
     return [
       { paymentAccountId: id, accountReference: reference },
       ...(merchant?.providerAccountReference
@@ -408,9 +409,9 @@ export class GivingSettlementController {
       provider: 'bachs',
       environment: bachs.environment,
     };
-    const { receiveOnly } = await organisationPaymentAccounts(
+    const { receiveOnly } = await organisationSettlementAccounts(
       this.database.db,
-      { organisationId, provider: 'bachs' },
+      where,
     );
     let manual = receiveOnly?.manualPayouts ?? false;
     if (!manual && setManual) {

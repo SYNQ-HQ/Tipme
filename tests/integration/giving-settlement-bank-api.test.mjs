@@ -72,6 +72,19 @@ const json = (body, status = 200) =>
     headers: { 'content-type': 'application/json' },
   });
 
+/** One partner account per key, as the partner makes them: the first is `acct_org_receive`. */
+const madeAccounts = new Map();
+const madeAccount = (key) => {
+  if (!madeAccounts.has(key))
+    madeAccounts.set(
+      key,
+      madeAccounts.size === 0
+        ? 'acct_org_receive'
+        : `acct_org_receive_${madeAccounts.size + 1}`,
+    );
+  return madeAccounts.get(key);
+};
+
 /** The partner's answers for what an organisation's bank asks of it: nothing else is served. */
 function partnerAnswer(input, init) {
   const url = new URL(String(input instanceof Request ? input.url : input));
@@ -112,7 +125,7 @@ function partnerAnswer(input, init) {
       );
     }
     if (method === 'POST' && url.pathname === '/v1/accounts')
-      return json(account('acct_org_receive'), 201);
+      return json(account(madeAccount(call.key)), 201);
     if (method === 'GET' && /^\/v1\/accounts\/[\w-]+$/.test(url.pathname))
       return json(account(url.pathname.split('/').pop()));
     if (method === 'POST' && url.pathname === '/v1/balance_settings')
@@ -557,6 +570,33 @@ test('the first bank makes the receive-only account once, and the bank goes on e
       'acct_org_receive',
       `acct_org_merchant_${org.organisationId.slice(0, 8)}`,
     ]),
+  );
+  assert.deepEqual(unstubbed, []);
+});
+
+test('only accounts in this copy’s environment get the bank', async () => {
+  const org = await organisation();
+  // A merchant account in the other environment (live) is not this sandbox copy's to write to.
+  const live = await seedOrganisationAccount(
+    database.pool,
+    org.organisationId,
+    {
+      provider: 'bachs',
+      environment: 'live',
+      reference: `acct_org_live_${org.organisationId.slice(0, 8)}`,
+    },
+  );
+  partner.length = 0;
+  const answer = await putBank(bachs, adaBachs, org, '0123456789');
+  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  const rows = await destinations(org);
+  assert.equal(rows.length, 1);
+  assert.notEqual(rows[0].payment_account_id, live);
+  assert.ok(
+    partner.every(
+      (c) => c.account !== `acct_org_live_${org.organisationId.slice(0, 8)}`,
+    ),
+    'the live account was never asked',
   );
   assert.deepEqual(unstubbed, []);
 });
