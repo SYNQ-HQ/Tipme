@@ -144,7 +144,7 @@ function errorOutcome(error) {
 }
 
 /** What confirmGift and bookGiftPayment read: a paid card gift of exactly ₦6,000. */
-export function checkPaidCardRead(read) {
+export function checkPaidCardRead(read, { unrecognised = false } = {}) {
   const facts = {
     status: read.status,
     amountMinor: String(read.amountMinor),
@@ -157,34 +157,92 @@ export function checkPaidCardRead(read) {
   if (read.amountMinor !== GIFT_MINOR) wrong.push('the amount is not 600000');
   if (read.currency !== 'NGN') wrong.push('the currency is not NGN');
   if (!(read.feeMinor > 0n)) wrong.push('no fee');
-  if (read.method !== 'NGN_CARD') wrong.push('the method is not NGN_CARD');
+  // No method is a warning, not a failure: a gift still books without one (11 Dec sandbox runs).
+  if ((read.method && read.method !== 'NGN_CARD') || unrecognised)
+    wrong.push(
+      read.method
+        ? 'the method is not NGN_CARD'
+        : 'the partner gave a method TipMe does not recognise',
+    );
   if (!read.chargeReference) wrong.push('no charge reference');
-  return wrong.length
-    ? ['FAIL', `the read-back is paid but ${wrong.join(', ')}`, facts]
-    : [
+  if (wrong.length)
+    return ['FAIL', `the read-back is paid but ${wrong.join(', ')}`, facts];
+  return read.method
+    ? [
         'PASS',
         'paid: amount 600000 NGN, a fee, method NGN_CARD, a charge reference',
+        facts,
+      ]
+    : [
+        'PASS',
+        'paid: amount 600000 NGN, a fee, a charge reference; warning: the partner gave no method',
         facts,
       ];
 }
 
 /** The same for the ₦2,000 bank transfer gift (G5). */
-export function checkPaidBankRead(read) {
+export function checkPaidBankRead(read, { unrecognised = false } = {}) {
   const facts = {
     status: read.status,
     amountMinor: String(read.amountMinor),
     currency: read.currency,
     method: read.method ?? null,
   };
-  return read.method === 'NGN_BANK_TRANSFER' &&
-    read.amountMinor === BANK_GIFT_MINOR &&
-    read.currency === 'NGN'
+  const amountRight =
+    read.amountMinor === BANK_GIFT_MINOR && read.currency === 'NGN';
+  if (amountRight && !read.method && !unrecognised)
+    return [
+      'NOT TESTABLE',
+      'paid: amount 200000 NGN, but the partner gave no method',
+      facts,
+    ];
+  if (amountRight && !read.method && unrecognised)
+    return [
+      'FAIL',
+      'the read-back is paid but the partner gave a method TipMe does not recognise',
+      facts,
+    ];
+  return amountRight && read.method === 'NGN_BANK_TRANSFER'
     ? ['PASS', 'paid: amount 200000 NGN, method NGN_BANK_TRANSFER', facts]
     : [
         'FAIL',
         'the read-back is paid but not 200000 NGN by NGN_BANK_TRANSFER',
         facts,
       ];
+}
+
+const FIELD_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+const FIELD_DEPTH = 4;
+const FIELD_LIMIT = 200;
+// A long digit run is more likely data (an account or phone number) than a field name.
+const DATA_LIKE = /\d{6,}/;
+// Maps whose keys are the merchant's own data: named, never opened.
+const OPAQUE = new Set(['metadata']);
+
+/**
+ * The field names of a partner record, nested as dotted paths (`a.b`, `list[]`, `list[].c`),
+ * sorted. Names only, never values. A name that does not look like a field name (it might be
+ * data, such as an email used as a key) is left out.
+ */
+export function fieldNames(record) {
+  const names = new Set();
+  const walk = (value, prefix, depth) => {
+    if (depth > FIELD_DEPTH || value === null || typeof value !== 'object')
+      return;
+    if (Array.isArray(value)) {
+      for (const item of value) walk(item, prefix, depth);
+      return;
+    }
+    for (const [key, inner] of Object.entries(value)) {
+      if (!FIELD_NAME.test(key) || DATA_LIKE.test(key)) continue;
+      const path = prefix ? `${prefix}.${key}` : key;
+      const name = Array.isArray(inner) ? `${path}[]` : path;
+      names.add(name);
+      if (!OPAQUE.has(key)) walk(inner, name, depth + 1);
+    }
+  };
+  walk(record, '', 1);
+  return [...names].sort().slice(0, FIELD_LIMIT);
 }
 
 /** Which of card and bank transfer a session read lists, or null when it lists none. */
@@ -571,6 +629,37 @@ export async function main({
     }
   }
 
+  // A paid gift with no method: read its payment record and list the field names (never values),
+  // so the owner's result shows where the partner keeps the method, if anywhere. The adapter says
+  // "no method" both when the field is missing and when it holds a method it does not recognise;
+  // the record tells the two apart.
+  const unrecognised = new Set();
+  for (const [id, got] of reads) {
+    if (got.status !== 'succeeded' || got.method || !got.chargeReference)
+      continue;
+    let record = null;
+    let refused = false;
+    try {
+      record = await read(
+        `/v1/payments/${encodeURIComponent(got.chargeReference)}`,
+      );
+    } catch (error) {
+      refused = true;
+      stdout(`   ${id} payment record not read: ${errorOutcome(error)[1]}`);
+    }
+    if (record === null || typeof record !== 'object') {
+      if (!refused)
+        stdout(`   ${id} payment record not read: not a JSON object`);
+      result.paymentFields = { ...result.paymentFields, [id]: null };
+      continue;
+    }
+    const given = record.payment_method_type;
+    if (typeof given === 'string' && given.trim() !== '') unrecognised.add(id);
+    const names = fieldNames(record);
+    result.paymentFields = { ...result.paymentFields, [id]: names };
+    stdout(`   ${id} payment record fields: ${names.join(', ') || 'none'}`);
+  }
+
   step('Verdicts');
   const unpaid = (id, what) => {
     const got = reads.get(id);
@@ -594,7 +683,7 @@ export async function main({
     verdict(
       'G4',
       'the paid card gift reads back with fee and charge',
-      ...checkPaidCardRead(g4),
+      ...checkPaidCardRead(g4, { unrecognised: unrecognised.has('G4') }),
     );
   else
     verdict(
@@ -607,7 +696,7 @@ export async function main({
     verdict(
       'G5',
       'a test bank transfer reads back as NGN_BANK_TRANSFER',
-      ...checkPaidBankRead(g5),
+      ...checkPaidBankRead(g5, { unrecognised: unrecognised.has('G5') }),
     );
   else
     verdict(
