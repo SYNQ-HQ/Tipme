@@ -271,6 +271,7 @@ export async function giftsOf(organisationId: string): Promise<
     status: string;
     source: string;
     method: string | null;
+    route: string;
   }[]
 > {
   return sql<{
@@ -279,8 +280,9 @@ export async function giftsOf(organisationId: string): Promise<
     status: string;
     source: string;
     method: string | null;
+    route: string;
   }>(
-    `SELECT id AS "giftId", reference, status, source, method
+    `SELECT id AS "giftId", reference, status, source, method, route
        FROM giving_gifts WHERE organisation_id = $1 ORDER BY created_at DESC`,
     [organisationId],
   );
