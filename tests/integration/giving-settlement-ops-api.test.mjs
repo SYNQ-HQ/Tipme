@@ -18,7 +18,7 @@ import {
 } from './helpers.mjs';
 
 // TipMe Giving slice 3a, Task 4: staff read one organisation's money (fee in force, each partner
-// account apart, bank, held, owed, the wait now) under giving.manage.
+// account apart, bank, held, owed, the wait now) under giving.manage, with a fresh code.
 let database;
 let stack;
 let organisationId;
@@ -124,6 +124,24 @@ test('the panel carries the organisation’s own fee, its bank and what is held 
     nameCheck: 'matched',
   });
   assert.deepEqual(data.accounts, []);
+});
+
+test('reading the money asks for a fresh code: it shows balances and the bank', async () => {
+  const session = await signIn();
+  // The code entered at sign-in is no longer fresh.
+  await q(
+    `UPDATE ops_sessions SET last_totp_at = now() - interval '6 minutes'`,
+  );
+  const stale = await fetch(moneyPath(), {
+    headers: browserHeaders(session.cookie),
+  });
+  assert.equal(stale.status, 403);
+  assert.equal((await stale.json()).error.code, 'FRESH_CODE_REQUIRED');
+  await q(`UPDATE ops_sessions SET last_totp_at = now()`);
+  const fresh = await fetch(moneyPath(), {
+    headers: browserHeaders(session.cookie),
+  });
+  assert.equal(fresh.status, 200);
 });
 
 test('staff without giving.manage get 403, and an unknown organisation is 404', async () => {

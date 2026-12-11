@@ -165,6 +165,13 @@ for (const viewport of [PHONE, DESKTOP]) {
           .filter({ hasText: 'Taking gifts' })
           .getByText('Yes', { exact: true }),
       ).toBeVisible();
+      // Its money, read with the code just entered: what TipMe holds for it.
+      await expect(
+        ops
+          .getByTestId('org-money')
+          .locator('dl div')
+          .filter({ hasText: 'Held for it' }),
+      ).toContainText('₦5,820');
       await screen(page, 'ops-collect-organisation');
 
       // The gift, by its reference: route, fee, what the organisation gets, and the booking.

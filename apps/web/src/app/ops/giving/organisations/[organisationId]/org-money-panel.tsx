@@ -14,8 +14,8 @@ import {
   outcomeOf,
   type ActionOutcomeState,
 } from '@/components/ops/action-outcome';
+import { ReadFailureNotice } from '@/components/ops/read-failure-notice';
 import { ReasonAction } from '@/components/ops/reason-action';
-import { LoadFailed } from '@/components/dashboard/load-failed';
 import { Money } from '@/components/money';
 import { percentToBps } from '@/lib/fee-percent';
 import {
@@ -23,9 +23,10 @@ import {
   feeInForceWords,
   waitWords,
 } from '@/lib/giving/settlement-ops';
-import { refusalWords } from '@/lib/ops-answers';
+import { readFailure, refusalWords, type ReadFailure } from '@/lib/ops-answers';
 import { can, useOpsAccess } from '@/lib/ops-client';
 import { opsAct, opsFetch } from '@/lib/ops-staff-api';
+import { apiFetch, type SessionResult } from '@/lib/session-client';
 
 const KIND_WORDS = {
   receive_only: 'Receive-only account',
@@ -41,37 +42,46 @@ const NAME_CHECK_WORDS: Record<string, string> = {
  * One organisation's money for staff (Giving slice 3a, Task 4, spec §6): the fee in force and its
  * own fee (set and clear ask for `giving_fee.set`, with a second person), each partner account
  * apart with a live balance, the bank, what TipMe holds and owes it, and the release wait now.
- * Staff only, so it may name the partner.
+ * Staff only, so it may name the partner. Reading it needs a fresh code (balances and the bank). It
+ * sits on the organisation's page, so opening the page never asks for one: with a stale code the
+ * panel says so and its "Enter a code" asks (`opsFetch`'s prompt), and the rest of the page stays
+ * usable, as a reveal there does.
  */
 export function OrgMoneyPanel({ organisationId }: { organisationId: string }) {
   const id = useId();
   const access = useOpsAccess();
   const path = `/v1/ops/giving/organisations/${organisationId}`;
   const [money, setMoney] = useState<OpsOrganisationMoney | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<ReadFailure | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<ActionOutcomeState | null>(null);
-  const load = useCallback(async () => {
-    const result = await opsFetch<OpsOrganisationMoney>(`${path}/money`);
-    setFailed(!result.ok);
+  const show = useCallback((result: SessionResult<OpsOrganisationMoney>) => {
+    setFailed(
+      result.ok ? null : readFailure(result, 'this organisation’s money'),
+    );
     if (result.ok) setMoney(result.data);
-  }, [path]);
+  }, []);
+  // Asks for a fresh code when the server wants one: "Enter a code", "Try again", and after a change.
+  const load = useCallback(
+    async () => show(await opsFetch<OpsOrganisationMoney>(`${path}/money`)),
+    [path, show],
+  );
   useEffect(() => {
-    void opsFetch<OpsOrganisationMoney>(`${path}/money`).then((result) => {
-      setFailed(!result.ok);
-      if (result.ok) setMoney(result.data);
-    });
-  }, [path]);
+    // On opening the page it never asks: a stale code leaves "Enter a code" in the panel instead.
+    void apiFetch<OpsOrganisationMoney>(`${path}/money`).then(show);
+  }, [path, show]);
 
   const heading = <h2>Money</h2>;
   if (failed)
     return (
-      <Card className="settings-section ops-section">
+      <Card className="settings-section ops-section" data-testid="org-money">
         {heading}
-        <LoadFailed dense title="Couldn’t load the money" onRetry={load}>
-          Your role may not include it, or the connection failed.
-        </LoadFailed>
+        <ReadFailureNotice
+          failure={failed}
+          title="Couldn’t load the money"
+          onRetry={() => void load()}
+        />
       </Card>
     );
   if (!money)

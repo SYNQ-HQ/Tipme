@@ -53,7 +53,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * One organisation's money for staff (Giving slice 3a, Task 4): the fee in force, each partner
  * account apart with its balance read live, the bank, what TipMe holds and owes it, and the
- * release wait now. Reading is `giving.manage`, no fresh code. 404 unless the `giving` switch is on.
+ * release wait now. Reading is `giving.manage` with a fresh code: it shows partner balances and the
+ * bank's name and last four, private details, as the Bank names queue's read does (and no exempt read
+ * shows bank details; OPS_FRESH_CODE_EXEMPT). 404 unless the `giving` switch is on.
  * `heldMinor` is the organisation's `held_for_recipients` and `owedMinor` its `organisation_payable`.
  *
  * Task 5: an organisation's rows in the Bank names queue (listed by You collect's own route) are
@@ -72,6 +74,7 @@ export class OpsGivingSettlementOpsController {
 
   @Get('organisations/:organisationId/money')
   @RateLimit('ops_read')
+  @FreshCode()
   @OpsPermission('giving.manage')
   @Header('Cache-Control', 'private, no-store')
   async money(
