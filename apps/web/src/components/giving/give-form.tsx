@@ -15,14 +15,12 @@ import {
   categoryOf,
   emptyDraft,
   firstStep,
-  GIVER_FEE_MINOR,
   GIVING_FOCUS_KEY,
   type GiveDraft,
   type GiveStep,
 } from '@/lib/giving/give-flow';
 import { startGift } from '@/lib/api-client';
 import {
-  feeAfterTotalChanged,
   giftStartBody,
   giveDeviceKey,
   giveRefusal,
@@ -84,9 +82,6 @@ export function GiveForm({
   // Categories the server said closed while this page was open: left out, with why (review B m2).
   const [closed, setClosed] = useState<string[]>([]);
   const [categoryNotice, setCategoryNotice] = useState('');
-  // The giver's fee the summary shows and the start sends: GIVER_FEE_MINOR until the server says the
-  // total changed (GIVING_TOTAL_CHANGED carries the one it charges now, Task 19).
-  const [giverFee, setGiverFee] = useState(GIVER_FEE_MINOR);
   // One gift per visit to the summary: a retry there is the same gift (the API's idempotency key).
   const giftKey = useRef<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -182,7 +177,6 @@ export function GiveForm({
     edit({ email });
     giftKey.current = null;
     setGiveError('');
-    setGiverFee(GIVER_FEE_MINOR);
     go('summary');
   };
 
@@ -197,7 +191,7 @@ export function GiveForm({
       storage = undefined;
     }
     const result = await startGift(
-      giftStartBody(current, page, giftKey.current, giverFee),
+      giftStartBody(current, page, giftKey.current),
       giveDeviceKey(storage),
     );
     if (!result.ok) {
@@ -212,17 +206,6 @@ export function GiveForm({
         return false;
       }
       setGiveError(refusal);
-      // The summary shows the total the server charges now; the next Give sends that one.
-      if (
-        result.code === 'GIVING_TOTAL_CHANGED' &&
-        current.amountMinor !== null
-      ) {
-        const fee = feeAfterTotalChanged(
-          current.amountMinor,
-          result.giverTotalMinor,
-        );
-        if (fee !== null) setGiverFee(fee);
-      }
       return false;
     }
     // The receipt's token stays in this tab, never in an address a server logs (as for tips).
@@ -500,7 +483,6 @@ export function GiveForm({
         <GiveSummary
           page={page}
           draft={draft}
-          giverFeeMinor={giverFee}
           giveEnabled={giveEnabled}
           onGive={give}
           error={giveError}

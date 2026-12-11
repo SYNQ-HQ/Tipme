@@ -6,9 +6,8 @@ import ts from 'typescript';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-// TipMe Giving, Task 19: the summary before paying shows a fee line only when the giver pays a fee
-// (`giverFeeMinor > 0n`). A gift TipMe pays the fee on (a Giving fee waiver) and a gift with no fee
-// look the same: amount and total, no fee line. No gift has a giver fee until O2.
+// TipMe Giving: the summary before paying shows the amount and the total, which is the amount. The
+// giver never pays a fee (the organisation pays it, P2-5), so there is no fee line, waived or not.
 // The summary is TSX, which node cannot load: compile just this file, pointing its one local import at
 // the TypeScript source (node strips its types), and render it on the server.
 const compile = (file) =>
@@ -66,12 +65,11 @@ const draft = {
   purposeNote: '',
   source: 'link',
 };
-const render = (giverFeeMinor) =>
+const render = () =>
   renderToStaticMarkup(
     createElement(GiveSummary, {
       page,
       draft,
-      giverFeeMinor,
       giveEnabled: true,
       onGive: async () => true,
     }),
@@ -79,18 +77,11 @@ const render = (giverFeeMinor) =>
 const terms = (html) =>
   [...html.matchAll(/<dt>([^<]*)<\/dt>/g)].map((m) => m[1]);
 
-test('no giver fee (none, or TipMe pays it under a waiver): amount and total, no fee line', () => {
-  const html = render(0n);
+test('the giver pays the amount: amount and total, no fee line', () => {
+  const html = render();
   assert.deepEqual(terms(html), ['Amount', 'Total']);
   assert.doesNotMatch(html, /Fee/);
   assert.match(html, /Give ₦5,000/);
-});
-
-test('a giver fee shows its line, and the total and the button include it', () => {
-  const html = render(7_500n);
-  assert.deepEqual(terms(html), ['Amount', 'Fee', 'Total']);
-  assert.match(html, /<dd class="money">₦75<\/dd>/);
-  assert.match(html, /Give ₦5,075/);
   // Never the payment partner's name, never a word implying approval.
   assert.doesNotMatch(html, /bachs|licen|regulat|approv|insur|protect/i);
 });

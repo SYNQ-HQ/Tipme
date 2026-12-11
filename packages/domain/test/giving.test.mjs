@@ -256,8 +256,8 @@ test('on a lapse the default kept admin is the longest-serving', () => {
   );
 });
 
-// Task 18: the pricing seam. Who pays the fee and TipMe's share are open (O2, O5), so the giver pays
-// the amount and nothing more, and the share is unknown (null), never a guess.
+// Giving phase 2 (P2-5): the organisation pays TipMe's fee all-in, out of the gift, so the giver pays
+// the amount and nothing more; a TipMe-pays Giving waiver makes the fee 0.
 const NO_WAIVER = { payer: 'default', ruleId: null };
 const RULE = '0b0b0b0b-0000-4000-8000-000000000019';
 

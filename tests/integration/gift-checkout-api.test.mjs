@@ -83,7 +83,7 @@ const body = (extra = {}) => ({
   source: 'qr',
   idempotencyKey: randomUUID(),
   ...extra,
-  // The summary's total: the amount, as no gift has a giver fee until O2 (Task 19).
+  // The summary's total: the amount, as the giver pays no fee (P2-5).
   totalMinor: extra.totalMinor ?? extra.amountMinor ?? '500000',
 });
 const give = async (payload, headers = {}) => {

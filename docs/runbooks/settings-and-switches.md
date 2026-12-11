@@ -172,8 +172,8 @@ direct. Migration 0151 moved every organisation that already existed to You coll
 starts, and every later step reads the gift's route, never the organisation's. Off, organisations on You collect take no
 new gifts; gifts already paid are still recorded.
 
-**Fees and fee waivers (plan Task 19, built).** The giver's fee line is built but never shows yet: the summary shows it
-only when the giver pays a fee, and every gift's giver fee is 0 until O2 decides who pays it (`priceGift`, `TODO(O2)`).
+**Fees and fee waivers (plan Task 19, built).** The giver never pays a fee: the organisation pays TipMe's fee all-in,
+out of the gift (P2-5), so the giver's summary shows the amount and a total equal to it, with no fee line (`priceGift`).
 A Giving fee waiver is recorded: a gift started while a TipMe-pays Giving rule is in force stores that rule on the gift
 (`fee_waiver_id`), and a repeat start keeps it. Giving rules are **kind-scope only**: an organisation-scope Giving rule
 is refused. On Ops → Fees, "Who pays the fees" marks the Giving row "(not live)" and shows no monthly cost

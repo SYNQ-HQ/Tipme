@@ -95,7 +95,7 @@ test('giving gifts', async (t) => {
     source: 'link',
     idempotencyKey: randomUUID(),
     ...extra,
-    // The summary's total: the amount, as no gift has a giver fee until O2 (Task 19).
+    // The summary's total: the amount, as the giver pays no fee (P2-5).
     totalMinor: extra.totalMinor ?? extra.amountMinor ?? '500000',
   });
   // One collection stands for both routes; a record of the two is passed as it is.

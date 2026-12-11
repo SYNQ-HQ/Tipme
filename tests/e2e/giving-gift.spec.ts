@@ -92,7 +92,7 @@ for (const viewport of [PHONE, DESKTOP]) {
           exact: true,
         }),
       ).toBeVisible();
-      // No giver fee (none until O2), so no fee line (Task 19).
+      // The giver pays no fee (P2-5), so no fee line.
       await expect(summary.locator('dt')).toHaveText(['Amount', 'Total']);
       await expect(
         summary.getByRole('button', { name: 'Give ₦5,000' }),

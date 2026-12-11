@@ -22,13 +22,12 @@ const text = (value: string) => {
 
 /**
  * The request body for this draft at this page. The same `idempotencyKey` is the same gift.
- * `totalMinor` is the total the summary showed (the amount plus `giverFeeMinor`, Task 19).
+ * `totalMinor` is the total the summary showed: the amount, as the giver pays no fee (P2-5).
  */
 export function giftStartBody(
   draft: GiveDraft,
   page: PublicGivingPage,
   idempotencyKey: string,
-  giverFeeMinor: bigint,
 ): GiftStart {
   if (draft.categorySlug === null || draft.amountMinor === null)
     throw new Error('a gift needs a category and an amount');
@@ -50,7 +49,7 @@ export function giftStartBody(
     ...(branch ? { branch } : {}),
     category: draft.categorySlug,
     amountMinor: draft.amountMinor.toString(),
-    totalMinor: (draft.amountMinor + giverFeeMinor).toString(),
+    totalMinor: draft.amountMinor.toString(),
     ...(name ? { name } : {}),
     ...(email ? { email } : {}),
     shareContact: draft.shareContact && email !== undefined,
@@ -59,20 +58,6 @@ export function giftStartBody(
     source: draft.source,
     idempotencyKey,
   };
-}
-
-/**
- * The giver's fee after a GIVING_TOTAL_CHANGED refusal: the server's total now (`giverTotalMinor`,
- * digits) less the amount; null when the refusal carries nothing usable (the summary stays as it is).
- */
-export function feeAfterTotalChanged(
-  amountMinor: bigint,
-  giverTotalMinor: string | undefined,
-): bigint | null {
-  if (giverTotalMinor === undefined || !/^\d{1,15}$/.test(giverTotalMinor))
-    return null;
-  const fee = BigInt(giverTotalMinor) - amountMinor;
-  return fee < BigInt(0) ? null : fee;
 }
 
 /** The tab's device key, made once; undefined when the browser keeps no session storage. */
