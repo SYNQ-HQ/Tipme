@@ -653,8 +653,15 @@ export async function main({
       result.paymentFields = { ...result.paymentFields, [id]: null };
       continue;
     }
-    const given = record.payment_method_type;
-    if (typeof given === 'string' && given.trim() !== '') unrecognised.add(id);
+    // The same fields the adapter reads: payment_method, payment_method_details.type, then the
+    // older payment_method_type. A named one the adapter did not turn into a method is unrecognised.
+    const details = record.payment_method_details;
+    const named = [
+      record.payment_method,
+      details && typeof details === 'object' ? details.type : undefined,
+      record.payment_method_type,
+    ].some((given) => typeof given === 'string' && given.trim() !== '');
+    if (named) unrecognised.add(id);
     const names = fieldNames(record);
     result.paymentFields = { ...result.paymentFields, [id]: names };
     stdout(`   ${id} payment record fields: ${names.join(', ') || 'none'}`);

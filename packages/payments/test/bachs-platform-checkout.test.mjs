@@ -204,6 +204,63 @@ test('a bank transfer is read back as NGN_BANK_TRANSFER with its own fee', async
   assert.equal(verified.feeMinor, 3750n);
 });
 
+// The partner's documented fields (11 Dec sandbox record, docs.bachs.io get-payment): the method
+// is `payment_method` (e.g. NGN_CARD), with `payment_method_details.type` beside it. There is no
+// `payment_method_type`.
+const DOCUMENTED = { ...PAID };
+delete DOCUMENTED.payment_method_type;
+
+test('the method is read from the partner’s payment_method field', async () => {
+  for (const [given, expected] of [
+    ['NGN_CARD', 'NGN_CARD'],
+    ['NGN_BANK_TRANSFER', 'NGN_BANK_TRANSFER'],
+    ['BANK_TRANSFER', 'NGN_BANK_TRANSFER'],
+  ]) {
+    const { provider } = recording([
+      jsonResponse(COMPLETED),
+      jsonResponse({ ...DOCUMENTED, payment_method: given }),
+    ]);
+    const verified = await provider.verifyTransaction('platform:cs_pro_123');
+    assert.equal(verified.method, expected, given);
+  }
+});
+
+test('with no payment_method, the method comes from payment_method_details.type', async () => {
+  for (const [type, expected] of [
+    ['card', 'NGN_CARD'],
+    ['bank_transfer', 'NGN_BANK_TRANSFER'],
+  ]) {
+    const { provider } = recording([
+      jsonResponse(COMPLETED),
+      jsonResponse({
+        ...DOCUMENTED,
+        payment_method: null,
+        payment_method_details: { type, [type]: {} },
+      }),
+    ]);
+    const verified = await provider.verifyTransaction('platform:cs_pro_123');
+    assert.equal(verified.method, expected, type);
+  }
+});
+
+test('a method TipMe does not know, or an odd shape, gives no method and never breaks the read', async () => {
+  for (const extra of [
+    { payment_method: 'MOMO_GHS' },
+    { payment_method: 'CRYPTO', payment_method_details: { type: 'crypto' } },
+    { payment_method: { type: 'card' } },
+    { payment_method_details: 'card' },
+    { payment_method_details: null },
+  ]) {
+    const { provider } = recording([
+      jsonResponse(COMPLETED),
+      jsonResponse({ ...DOCUMENTED, ...extra }),
+    ]);
+    const verified = await provider.verifyTransaction('platform:cs_pro_123');
+    assert.equal(verified.status, 'succeeded', JSON.stringify(extra));
+    assert.equal(verified.method, undefined, JSON.stringify(extra));
+  }
+});
+
 test('an open or expired platform checkout is pending or failed; a paid one with no fee yet is collected, pending', async () => {
   const open = recording([
     jsonResponse({ ...COMPLETED, status: 'open', payment_status: null }),

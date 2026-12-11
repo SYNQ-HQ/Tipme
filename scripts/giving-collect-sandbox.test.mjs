@@ -38,6 +38,7 @@ function fakeSandbox({
   paid = [],
   giveMethod = true,
   paymentReadStatus = 200,
+  methodAt = 'payment_method_type',
 } = {}) {
   const calls = [];
   const byKey = new Map();
@@ -57,13 +58,13 @@ function fakeSandbox({
         currency: 'NGN',
         fees: { amount: '180.00', currency: 'NGN' },
         fee_paid_by: 'platform',
+        // An odd shape the adapter must ignore; a test may replace it with a string.
+        payment_method: { kind: method, card: { last4: '4242' } },
         ...(giveMethod === true
           ? { payment_method_type: method }
           : typeof giveMethod === 'string'
-            ? { payment_method_type: giveMethod }
+            ? { [methodAt]: giveMethod }
             : {}),
-        // What the 11 Dec sandbox runs suggest: the method may sit under another name.
-        payment_method: { kind: method, card: { last4: '4242' } },
       });
       Object.assign(sessions.get(id), {
         status: 'completed',
@@ -485,4 +486,16 @@ test('fieldNames skips long digit runs and the keys inside metadata', () => {
     }),
     ['last4', 'metadata'],
   );
+});
+
+test('an unrecognised method in the partner’s documented payment_method field also fails G4', async () => {
+  const run = await runCheck({
+    sandbox: fakeSandbox({
+      paid: [1],
+      giveMethod: 'MOMO_GHS',
+      methodAt: 'payment_method',
+    }),
+  });
+  assert.equal(check(run.result, 'G4').outcome, 'FAIL');
+  assert.ok(!run.files[0].text.includes('MOMO'), 'the value is not written');
 });

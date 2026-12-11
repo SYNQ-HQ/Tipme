@@ -80,8 +80,13 @@ const paymentSchema = z.object({
     })
     .nullable()
     .optional(),
-  // How it was paid; read on TipMe's own checkouts, where the payer picks card or transfer.
-  payment_method_type: z.string().max(64).nullable().optional(),
+  // How it was paid (docs.bachs.io get-payment): `payment_method` names rail and currency, such as
+  // NGN_CARD or NGN_BANK_TRANSFER, and `payment_method_details.type` is `card` or `bank_transfer`.
+  // Read loosely: an unexpected shape means "method unknown", never a failed read.
+  payment_method: z.unknown().optional(),
+  payment_method_details: z.unknown().optional(),
+  // An older name, kept as the last fallback; the partner's documented record does not have it.
+  payment_method_type: z.unknown().optional(),
   // The partner's own answer to "can this payment be refunded now" (guides/refunds).
   is_refundable: z.boolean().nullable().optional(),
 });
@@ -302,11 +307,37 @@ const SAVED_CARD_REFUSALS = new Set([
 const PLATFORM_CHECKOUT_MINUTES = 30;
 
 function methodOf(
-  value: string | null | undefined,
+  value: unknown,
 ): 'NGN_CARD' | 'NGN_BANK_TRANSFER' | undefined {
-  const method = value?.toUpperCase() ?? '';
+  const method = typeof value === 'string' ? value.toUpperCase() : '';
   if (method.includes('BANK')) return 'NGN_BANK_TRANSFER';
   if (method.includes('CARD')) return 'NGN_CARD';
+  return undefined;
+}
+
+/**
+ * How a payment was made, from the partner's record: `payment_method` first, then
+ * `payment_method_details.type`, then the older `payment_method_type`. The first that names card or
+ * bank transfer wins; anything else (mobile money, crypto, an odd shape) is no method.
+ */
+function paymentMethodOf(payment: {
+  payment_method?: unknown;
+  payment_method_details?: unknown;
+  payment_method_type?: unknown;
+}): 'NGN_CARD' | 'NGN_BANK_TRANSFER' | undefined {
+  const details = payment.payment_method_details;
+  const detailsType =
+    details !== null && typeof details === 'object' && 'type' in details
+      ? (details as { type?: unknown }).type
+      : undefined;
+  for (const value of [
+    payment.payment_method,
+    detailsType,
+    payment.payment_method_type,
+  ]) {
+    if (typeof value === 'string' && value.trim() !== '')
+      return methodOf(value);
+  }
   return undefined;
 }
 
@@ -717,7 +748,7 @@ export function createBachsProvider(
       accountReference: scoped.accountReference,
       schema: paymentSchema,
     });
-    const method = methodOf(payment.payment_method_type);
+    const method = paymentMethodOf(payment);
     const kind =
       method === 'NGN_BANK_TRANSFER'
         ? ('bank_transfer' as const)
@@ -1282,7 +1313,7 @@ export function createBachsProvider(
       // TipMe's own checkout (paid Pro): TipMe is the merchant and bears the fee, with no platform
       // fee to check. Its fee is the read-back's; with none yet, the money is held as collected.
       if (scopedReference.accountReference === null) {
-        const method = methodOf(payment.payment_method_type);
+        const method = paymentMethodOf(payment);
         const waitingForFee = providerStatus === 'succeeded' && fee === null;
         return {
           status: waitingForFee ? 'pending' : providerStatus,
