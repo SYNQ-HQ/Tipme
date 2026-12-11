@@ -6,7 +6,9 @@ import {
   giftAllowanceUsedMinor,
   giftWaitHours,
   givingLimitsInForce,
+  restoreGivingOrganisation,
   setGivingLimits,
+  suspendGivingOrganisation,
 } from '../../dist/index.js';
 import { seedGift, seedOrganisation, seedUser } from './giving-fixtures.mjs';
 import { useDatabase } from './helpers.mjs';
@@ -170,6 +172,72 @@ test('giving limits and the release wait', async (t) => {
     );
     // The day after the suspension is today, so none of the earlier days count.
     assert.equal(await wait(org), 24);
+  });
+
+  /** Staff suspend the organisation at `at`, then restore it (the real operations). */
+  const suspendAndRestore = async (org, at) => {
+    const staffUserId = await seedUser(database.pool);
+    const input = {
+      organisationId: org.organisationId,
+      staffUserId,
+      reason: REASON,
+    };
+    await suspendGivingOrganisation(db, { ...input, now: at });
+    await restoreGivingOrganisation(db, { ...input, now: at });
+  };
+  const suspension = async (org) =>
+    (
+      await q(
+        `SELECT suspended_at, last_suspended_at FROM giving_organisations WHERE id = $1`,
+        [org.organisationId],
+      )
+    )[0];
+
+  await t.test(
+    'a restored organisation starts again with the full wait',
+    async () => {
+      // Clean days 3 and 4 ago: 6 hours. Suspended and restored 2 days ago at noon.
+      const org = await setUp({ giftDays: [3, 4] });
+      assert.equal(await wait(org), 6);
+      await suspendAndRestore(org, dayAgo(2, 12));
+      const row = await suspension(org);
+      assert.equal(row.suspended_at, null);
+      assert.ok(row.last_suspended_at, 'the last suspension is kept');
+      // The gift days before the suspension never count.
+      assert.equal(await wait(org), 24);
+      // A clean gift day after the restore counts again.
+      await seedGift(database.pool, {
+        organisationId: org.organisationId,
+        categoryId: Object.values(org.categories)[0],
+        createdAt: dayAgo(1),
+      });
+      assert.equal(await wait(org), 12);
+    },
+  );
+
+  await t.test('a suspension doesn’t refill the allowance', async () => {
+    const org = await setUp({ giftDays: [] });
+    const { giftId } = await seedGift(database.pool, {
+      organisationId: org.organisationId,
+      categoryId: Object.values(org.categories)[0],
+      amountMinor: 7_000_000n,
+    });
+    await q(
+      `INSERT INTO collect_transfers (id, kind, gift_id, organisation_id, account_reference, provider,
+           environment, amount_minor, currency, status, idempotency_key)
+         VALUES ($1, 'share', $2, $3, 'acct_org', 'mock', 'sandbox', 1000, 'NGN', 'waiting', $4)`,
+      [
+        randomUUID(),
+        giftId,
+        org.organisationId,
+        `tipme-gift-transfer-${giftId}`,
+      ],
+    );
+    const used = () =>
+      db.transaction((tx) => giftAllowanceUsedMinor(tx, org.organisationId));
+    assert.equal(await used(), 7_000_000n);
+    await suspendAndRestore(org, dayAgo(0, 2));
+    assert.equal(await used(), 7_000_000n);
   });
 
   await t.test(

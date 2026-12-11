@@ -5256,6 +5256,8 @@ export const givingOrganisations = pgTable(
     verifiedBy: uuid('verified_by').references(() => users.id),
     suspendedAt: timestamp('suspended_at', { withTimezone: true }),
     suspendedReason: text('suspended_reason'),
+    // Set on every suspension, never cleared by a restore: counting clean days starts after it.
+    lastSuspendedAt: timestamp('last_suspended_at', { withTimezone: true }),
     logoPath: text('logo_path'),
     logoVersion: integer('logo_version').notNull().default(0),
     coverPath: text('cover_path'),

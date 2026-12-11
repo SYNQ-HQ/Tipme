@@ -10,7 +10,7 @@ import { OperationError } from './errors.js';
  * person (collect-trust.ts): a gift's share waits `delayHours`, halved once per clean day. A clean
  * day is a completed Lagos day on which the organisation had at least one successful gift and no bad
  * event. Counting starts at the later of the organisation's `created_at` day and the Lagos day after
- * its latest bad event, so every day after that start is free of bad events by construction: only
+ * its latest bad event (a past suspension counts even after staff restore it, owner 11 Dec), so every day after that start is free of bad events by construction: only
  * gift days need counting. The caller (Task 8's schedule) reads it under the organisation lock.
  */
 
@@ -19,8 +19,29 @@ const DAY_MS = 86_400_000;
 const msOf = (text: string | null) => (text ? new Date(Number(text)) : null);
 
 /**
+ * When the organisation was last suspended, at or before `before`; null if never. A restore clears
+ * `suspended_at` but keeps `last_suspended_at`, so the later of the two is the latest suspension.
+ */
+// 3b: the first-withdrawal cap reads this too, so "first withdrawal since the latest suspension" matches.
+export async function latestOrganisationSuspensionAt(
+  tx: Database | Tx,
+  organisationId: string,
+  before: Date = new Date(),
+): Promise<Date | null> {
+  const at = sql`${before.toISOString()}::timestamptz`;
+  const result = await tx.execute<{ at_ms: string | null }>(sql`
+    SELECT floor(extract(epoch FROM GREATEST(
+      CASE WHEN o.last_suspended_at <= ${at} THEN o.last_suspended_at END,
+      CASE WHEN o.suspended_at <= ${at} THEN o.suspended_at END
+    )) * 1000)::bigint::text AS at_ms
+      FROM giving_organisations o WHERE o.id = ${organisationId}`);
+  return msOf(result.rows[0]?.at_ms ?? null);
+}
+
+/**
  * When the organisation's latest bad event happened, at or before `before`; null if none. A bad
- * event is its suspension (`suspended_at`) or a refused bank name review (`decided_at`).
+ * event is its latest suspension (`latestOrganisationSuspensionAt`) or a refused bank name review
+ * (`decided_at`).
  * SEAM(slice 4): gift refunds and disputes are bad events too
  */
 async function latestBadEventAt(
@@ -29,15 +50,17 @@ async function latestBadEventAt(
   before: Date,
 ): Promise<Date | null> {
   const at = sql`${before.toISOString()}::timestamptz`;
-  const result = await tx.execute<{ at_ms: string | null }>(sql`
-    SELECT floor(extract(epoch FROM GREATEST(
-      (SELECT o.suspended_at FROM giving_organisations o
-        WHERE o.id = ${organisationId} AND o.suspended_at <= ${at}),
-      (SELECT max(r.decided_at) FROM collect_bank_name_reviews r
-        WHERE r.organisation_id = ${organisationId} AND r.status = 'refused'
-          AND r.decided_at <= ${at})
-    )) * 1000)::bigint::text AS at_ms`);
-  return msOf(result.rows[0]?.at_ms ?? null);
+  const review = await tx.execute<{ at_ms: string | null }>(sql`
+    SELECT floor(extract(epoch FROM max(r.decided_at)) * 1000)::bigint::text AS at_ms
+      FROM collect_bank_name_reviews r
+     WHERE r.organisation_id = ${organisationId} AND r.status = 'refused' AND r.decided_at <= ${at}`);
+  const times = [
+    await latestOrganisationSuspensionAt(tx, organisationId, before),
+    msOf(review.rows[0]?.at_ms ?? null),
+  ].filter((time): time is Date => time !== null);
+  return times.length
+    ? new Date(Math.max(...times.map((time) => time.getTime())))
+    : null;
 }
 
 /**

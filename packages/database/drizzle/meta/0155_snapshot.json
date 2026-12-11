@@ -7157,6 +7157,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "last_suspended_at": {
+          "name": "last_suspended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "logo_path": {
           "name": "logo_path",
           "type": "text",

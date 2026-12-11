@@ -621,8 +621,9 @@ export function requestMoreVerification(
 
 /**
  * Pauses a verified organisation (its page stops taking gifts; Task 8 shows it). The row keeps
- * `verified_at` and gains `suspended_at` and the reason, as the table's checks require. Suspending a
- * suspended one changes nothing; a pending one is GIVING_NOT_VERIFIED.
+ * `verified_at` and gains `suspended_at` and the reason, as the table's checks require, and
+ * `last_suspended_at`, which a restore keeps. Suspending a suspended one changes nothing; a pending
+ * one is GIVING_NOT_VERIFIED.
  */
 export function suspendGivingOrganisation(
   db: Database,
@@ -646,6 +647,7 @@ export function suspendGivingOrganisation(
         .set({
           status: 'suspended',
           suspendedAt: now,
+          lastSuspendedAt: now,
           suspendedReason: input.reason,
         })
         .where(eq(givingOrganisations.id, input.organisationId));
