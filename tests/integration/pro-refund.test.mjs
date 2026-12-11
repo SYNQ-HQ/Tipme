@@ -346,6 +346,127 @@ test('a bank-transfer month is refused, and staff are told it can’t be refunde
   assert.match(facts.words, /can’t be refunded through our payment partner/);
 });
 
+test('an older month stored as card but paid by bank transfer is refused before any refund call', async () => {
+  // Before the partner's method was read (PR #438), every Pro month was stored as paid by card.
+  const requester = await person();
+  const approver = await person();
+  const purchaseId = await paidMonth();
+  const outcome = await ask(requester, purchaseId);
+  await approve(outcome.requestId, approver);
+  const fake = partner();
+  const reads = [];
+  fake.verifyTransaction = async (reference) => {
+    reads.push(reference);
+    return {
+      status: 'succeeded',
+      amountMinor: 250000n,
+      currency: 'NGN',
+      feeMinor: 5000n,
+      feePaidBy: 'platform',
+      method: 'NGN_BANK_TRANSFER',
+    };
+  };
+  const result = await send(fake);
+  assert.equal(fake.calls.length, 0, 'no refund call');
+  assert.equal(result.failed, 1);
+  assert.equal(reads.length, 1);
+  const [purchase] = await q(
+    `SELECT provider_reference FROM pro_purchases WHERE id = $1`,
+    [purchaseId],
+  );
+  assert.equal(reads[0], purchase.provider_reference);
+  assert.equal((await q(`SELECT status FROM pro_refunds`))[0].status, 'FAILED');
+  assert.equal(await planOf(), 'pro');
+});
+
+test('after a bank-transfer refusal, the month is stored as bank transfer, so asking again is refused up front', async () => {
+  await q(`DELETE FROM pro_refunds`);
+  const requester = await person();
+  const approver = await person();
+  const purchaseId = await paidMonth();
+  const outcome = await ask(requester, purchaseId);
+  await approve(outcome.requestId, approver);
+  const fake = partner();
+  fake.verifyTransaction = async () => ({ method: 'NGN_BANK_TRANSFER' });
+  await send(fake);
+  const [period] = await q(
+    `SELECT paid_by FROM pro_periods WHERE purchase_id = $1`,
+    [purchaseId],
+  );
+  assert.equal(period.paid_by, 'bank_transfer');
+  assert.equal(
+    await codeOf(ask(requester, purchaseId)),
+    'PRO_REFUND_REFUSED:bank_transfer',
+  );
+});
+
+test('a resend of a refund whose first answer was lost goes to the partner, never refused by the read', async () => {
+  await q(`DELETE FROM pro_refunds`);
+  const requester = await person();
+  const approver = await person();
+  const purchaseId = await paidMonth();
+  const outcome = await ask(requester, purchaseId);
+  await approve(outcome.requestId, approver);
+  // The first call's answer was lost: the partner may already have the refund.
+  // Milliseconds only, as the worker stores it (a JS Date), so its claim matches.
+  await q(
+    `UPDATE pro_refunds SET status = 'UNKNOWN', sent_at = date_trunc('milliseconds', now() - interval '10 minutes') WHERE purchase_id = $1`,
+    [purchaseId],
+  );
+  const fake = partner();
+  const reads = [];
+  fake.verifyTransaction = async (reference) => {
+    reads.push(reference);
+    return { method: 'NGN_BANK_TRANSFER' };
+  };
+  await send(fake);
+  assert.equal(reads.length, 0, 'no read on a resend');
+  assert.equal(fake.calls.length, 1, 'the same refund asked again');
+  assert.equal(
+    (
+      await q(`SELECT status FROM pro_refunds WHERE purchase_id = $1`, [
+        purchaseId,
+      ])
+    )[0].status,
+    'PROCESSING',
+  );
+});
+
+test('a card month read back as card, or not readable now, is still sent', async () => {
+  for (const read of [
+    async () => ({
+      status: 'succeeded',
+      amountMinor: 250000n,
+      currency: 'NGN',
+      feeMinor: 5000n,
+      feePaidBy: 'platform',
+      method: 'NGN_CARD',
+    }),
+    async () => {
+      throw new Error('partner down');
+    },
+  ]) {
+    await q(`DELETE FROM pro_refunds`);
+    const requester = await person();
+    const approver = await person();
+    const purchaseId = await paidMonth();
+    const outcome = await ask(requester, purchaseId);
+    await approve(outcome.requestId, approver);
+    const fake = partner();
+    fake.verifyTransaction = read;
+    await send(fake);
+    assert.equal(fake.calls.length, 1);
+    assert.equal(
+      (
+        await q(`SELECT status FROM pro_refunds WHERE purchase_id = $1`, [
+          purchaseId,
+        ])
+      )[0].status,
+      'PROCESSING',
+    );
+  }
+});
+
 test('a balance month is refused', async () => {
   const requester = await person();
   await person();
