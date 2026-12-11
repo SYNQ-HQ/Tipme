@@ -157,13 +157,21 @@ export function checkPaidCardRead(read) {
   if (read.amountMinor !== GIFT_MINOR) wrong.push('the amount is not 600000');
   if (read.currency !== 'NGN') wrong.push('the currency is not NGN');
   if (!(read.feeMinor > 0n)) wrong.push('no fee');
-  if (read.method !== 'NGN_CARD') wrong.push('the method is not NGN_CARD');
+  // No method is a warning, not a failure: a gift still books without one (11 Dec sandbox runs).
+  if (read.method && read.method !== 'NGN_CARD')
+    wrong.push('the method is not NGN_CARD');
   if (!read.chargeReference) wrong.push('no charge reference');
-  return wrong.length
-    ? ['FAIL', `the read-back is paid but ${wrong.join(', ')}`, facts]
-    : [
+  if (wrong.length)
+    return ['FAIL', `the read-back is paid but ${wrong.join(', ')}`, facts];
+  return read.method
+    ? [
         'PASS',
         'paid: amount 600000 NGN, a fee, method NGN_CARD, a charge reference',
+        facts,
+      ]
+    : [
+        'PASS',
+        'paid: amount 600000 NGN, a fee, a charge reference; warning: the partner gave no method',
         facts,
       ];
 }
@@ -176,15 +184,51 @@ export function checkPaidBankRead(read) {
     currency: read.currency,
     method: read.method ?? null,
   };
-  return read.method === 'NGN_BANK_TRANSFER' &&
-    read.amountMinor === BANK_GIFT_MINOR &&
-    read.currency === 'NGN'
+  const amountRight =
+    read.amountMinor === BANK_GIFT_MINOR && read.currency === 'NGN';
+  if (amountRight && !read.method)
+    return [
+      'NOT TESTABLE',
+      'paid: amount 200000 NGN, but the partner gave no method',
+      facts,
+    ];
+  return amountRight && read.method === 'NGN_BANK_TRANSFER'
     ? ['PASS', 'paid: amount 200000 NGN, method NGN_BANK_TRANSFER', facts]
     : [
         'FAIL',
         'the read-back is paid but not 200000 NGN by NGN_BANK_TRANSFER',
         facts,
       ];
+}
+
+const FIELD_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+const FIELD_DEPTH = 4;
+const FIELD_LIMIT = 200;
+
+/**
+ * The field names of a partner record, nested as dotted paths (`a.b`, `list[]`, `list[].c`),
+ * sorted. Names only, never values. A name that does not look like a field name (it might be
+ * data, such as an email used as a key) is left out.
+ */
+export function fieldNames(record) {
+  const names = new Set();
+  const walk = (value, prefix, depth) => {
+    if (depth > FIELD_DEPTH || value === null || typeof value !== 'object')
+      return;
+    if (Array.isArray(value)) {
+      for (const item of value) walk(item, prefix, depth);
+      return;
+    }
+    for (const [key, inner] of Object.entries(value)) {
+      if (!FIELD_NAME.test(key)) continue;
+      const path = prefix ? `${prefix}.${key}` : key;
+      const name = Array.isArray(inner) ? `${path}[]` : path;
+      names.add(name);
+      walk(inner, name, depth + 1);
+    }
+  };
+  walk(record, '', 1);
+  return [...names].sort().slice(0, FIELD_LIMIT);
 }
 
 /** Which of card and bank transfer a session read lists, or null when it lists none. */
@@ -619,6 +663,23 @@ export async function main({
   for (const got of reads.values())
     if (got.status === 'succeeded' && got.chargeReference)
       result.created.payments.push(got.chargeReference);
+
+  // A paid gift with no method: list the payment record's field names (never values), so the
+  // owner's result shows where the partner keeps the method, if anywhere.
+  for (const [id, got] of reads) {
+    if (got.status !== 'succeeded' || got.method || !got.chargeReference)
+      continue;
+    try {
+      const record = await read(
+        `/v1/payments/${encodeURIComponent(got.chargeReference)}`,
+      );
+      const names = fieldNames(record);
+      result.paymentFields = { ...result.paymentFields, [id]: names };
+      stdout(`   ${id} payment record fields: ${names.join(', ') || 'none'}`);
+    } catch (error) {
+      stdout(`   ${id} payment record not read: ${errorOutcome(error)[1]}`);
+    }
+  }
 
   let after = null;
   try {

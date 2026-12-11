@@ -3,7 +3,9 @@ import { test } from 'node:test';
 
 import {
   SANDBOX_ORIGIN,
+  checkPaidBankRead,
   checkPaidCardRead,
+  fieldNames,
   main,
   sandboxOnlyFetch,
 } from './giving-collect-sandbox.mjs';
@@ -31,7 +33,11 @@ const headerOf = (headers, name) => {
  * A fake partner sandbox with just enough behaviour: checkout sessions (the same idempotency key
  * returns the same one), payments made by the test through `pay`, and the platform balance.
  */
-function fakeSandbox({ echoMethods = true, paid = [] } = {}) {
+function fakeSandbox({
+  echoMethods = true,
+  paid = [],
+  giveMethod = true,
+} = {}) {
   const calls = [];
   const byKey = new Map();
   const sessions = new Map();
@@ -50,7 +56,9 @@ function fakeSandbox({ echoMethods = true, paid = [] } = {}) {
         currency: 'NGN',
         fees: { amount: '180.00', currency: 'NGN' },
         fee_paid_by: 'platform',
-        payment_method_type: method,
+        ...(giveMethod ? { payment_method_type: method } : {}),
+        // What the 11 Dec sandbox runs suggest: the method may sit under another name.
+        payment_method: { kind: method, card: { last4: '4242' } },
       });
       Object.assign(sessions.get(id), {
         status: 'completed',
@@ -339,4 +347,82 @@ test('writes the result JSON with ids, statuses and amounts only', async () => {
     assert.ok(
       ['PASS', 'FAIL', 'INCOMPLETE', 'NOT TESTABLE'].includes(c.outcome),
     );
+});
+
+test('G4 passes with a warning when the partner gives no method, and still fails on a wrong one', async () => {
+  const paid = {
+    status: 'succeeded',
+    amountMinor: 600000n,
+    currency: 'NGN',
+    feeMinor: 12000n,
+    chargeReference: 'pay_1',
+  };
+  const [outcome, said, facts] = checkPaidCardRead(paid);
+  assert.equal(outcome, 'PASS');
+  assert.match(said, /no method/);
+  assert.equal(facts.method, null);
+  assert.equal(
+    checkPaidCardRead({ ...paid, method: 'NGN_BANK_TRANSFER' })[0],
+    'FAIL',
+  );
+  assert.equal(
+    checkPaidCardRead({ ...paid, chargeReference: undefined })[0],
+    'FAIL',
+  );
+});
+
+test('G5 is not testable, not a failure, when a paid transfer reads back with no method', () => {
+  const paid = {
+    status: 'succeeded',
+    amountMinor: 200000n,
+    currency: 'NGN',
+  };
+  const [outcome, said] = checkPaidBankRead(paid);
+  assert.equal(outcome, 'NOT TESTABLE');
+  assert.match(said, /no method/);
+  assert.equal(checkPaidBankRead({ ...paid, method: 'NGN_CARD' })[0], 'FAIL');
+  assert.equal(checkPaidBankRead({ ...paid, amountMinor: 100000n })[0], 'FAIL');
+});
+
+test('fieldNames lists nested field names, never values, and skips names that look like data', () => {
+  const names = fieldNames({
+    payment_id: 'pay_1',
+    payment_method: { kind: 'card', card: { last4: '4242' } },
+    items: [{ amount: '1.00' }, { amount: '2.00', note: 'x' }],
+    'ada@example.com': true,
+    empty: null,
+  });
+  assert.deepEqual(names, [
+    'empty',
+    'items[]',
+    'items[].amount',
+    'items[].note',
+    'payment_id',
+    'payment_method',
+    'payment_method.card',
+    'payment_method.card.last4',
+    'payment_method.kind',
+  ]);
+  assert.ok(!JSON.stringify(names).includes('4242'));
+  assert.deepEqual(fieldNames(null), []);
+  assert.deepEqual(fieldNames('text'), []);
+});
+
+test('when a paid gift reads back with no method, the result lists the payment record’s field names only', async () => {
+  const run = await runCheck({
+    sandbox: fakeSandbox({ paid: [1], giveMethod: false }),
+  });
+  const g4 = check(run.result, 'G4');
+  assert.equal(g4.outcome, 'PASS');
+  const fields = run.result.paymentFields.G4;
+  assert.ok(fields.includes('payment_method.kind'));
+  assert.ok(fields.includes('payment_method.card.last4'));
+  assert.ok(!fields.includes('payment_method_type'));
+  assert.ok(!run.files[0].text.includes('4242'), 'no values in the result');
+  assert.ok(!run.out.includes('4242'), 'no values printed');
+  assert.match(run.out, /payment_method\.kind/);
+
+  // With the method given, nothing extra is read.
+  const given = await runCheck();
+  assert.equal(given.result.paymentFields, undefined);
 });

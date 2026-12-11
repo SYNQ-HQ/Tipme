@@ -35,29 +35,34 @@ repository).
 
 The real run uses TipMe's own adapter with made-up gift ids (`giftcheck-<time>-1`, `-2`):
 
-| Check  | What it does                                                                                                                                                                                  |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **G1** | A ₦6,000 gift checkout on TipMe's own account. Reference is the gift id, idempotency key `tipme-gift-<id>`, methods bank transfer and card. It is created.                                    |
-| **G2** | The same key again gives the same checkout.                                                                                                                                                   |
-| **G3** | A ₦2,000 checkout with bank transfer only. The partner's read of the session lists bank transfer only. If the partner does not echo methods, NOT TESTABLE.                                    |
-| **G4** | You pay G1 by test card. The read-back is `succeeded`, amount `600000`, currency `NGN`, a fee present, method `NGN_CARD` and a charge reference: what the gift confirmation and booking need. |
-| **G5** | If the sandbox offers a test bank transfer, you pay G3 and the read-back gives `NGN_BANK_TRANSFER`. Otherwise NOT TESTABLE. Paying G3 is optional.                                            |
-| **G6** | TipMe's sandbox platform balance before and after. Reported, not checked: other sandbox activity moves it.                                                                                    |
+| Check  | What it does                                                                                                                                                                                                                                |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **G1** | A ₦6,000 gift checkout on TipMe's own account. Reference is the gift id, idempotency key `tipme-gift-<id>`, methods bank transfer and card. It is created.                                                                                  |
+| **G2** | The same key again gives the same checkout.                                                                                                                                                                                                 |
+| **G3** | A ₦2,000 checkout with bank transfer only. The partner's read of the session lists bank transfer only. If the partner does not echo methods, NOT TESTABLE.                                                                                  |
+| **G4** | You pay G1 by test card. The read-back is `succeeded`, amount `600000`, currency `NGN`, a fee present and a charge reference: what the gift confirmation and booking need. Method `NGN_CARD`, or none with a warning; another method fails. |
+| **G5** | If the sandbox offers a test bank transfer, you pay G3 and the read-back gives `NGN_BANK_TRANSFER`. Otherwise, or if the partner gives no method, NOT TESTABLE. Paying G3 is optional.                                                      |
+| **G6** | TipMe's sandbox platform balance before and after. Reported, not checked: other sandbox activity moves it.                                                                                                                                  |
 
 It prints two checkout links. Pay G1 in a browser with any sandbox test card except the partner's decline numbers
 (https://docs.bachs.io/integrate/sandbox.md#test-payment-outcomes). It waits up to the wait time, and a short while
 longer for G3 after G1 is paid. Then it prints the verdicts and writes `sandbox-giving-check-<time>.json`. The
 JSON holds ids, statuses and amounts only.
 
+If a paid gift reads back with no method, the script also reads that payment's record and lists its field names,
+never their values, under `paymentFields` in the JSON (and on screen). That shows where the partner keeps the
+method, if anywhere. A gift with no method still confirms and books; only its method line and the by-method totals
+stay blank.
+
 ### Reading the verdicts
 
 - **PASS:** the sandbox answered and the result is what slice 1 needs.
 - **FAIL:** a documented refusal (the partner answering 400 or 422 about the request itself), or a wrong result: a
-  paid read-back with the wrong amount or currency, no fee, the wrong method, or no charge reference. A different
+  paid read-back with the wrong amount or currency, no fee, a method other than the one paid, or no charge reference. A different
   checkout for the same key (G2) also fails.
 - **INCOMPLETE:** the sandbox did not answer: not paid in time, no response, a timeout, a key or rate-limit refusal or
   a server error. Run it again; a new run makes new gift ids.
-- **NOT TESTABLE:** the sandbox cannot show it (the partner does not echo methods, or no test bank transfer).
+- **NOT TESTABLE:** the sandbox cannot show it (the partner does not echo methods, gives no method on a paid transfer, or has no test bank transfer).
 
 A PASS cannot show live settlement timing: a sandbox charge reaches the balance straight away.
 
