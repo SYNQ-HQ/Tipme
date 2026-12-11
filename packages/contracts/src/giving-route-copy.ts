@@ -22,14 +22,25 @@ export const GIVING_ROUTE_SERIOUS_ACTION_PERMISSIONS =
   >;
 
 // SEAM(slice 2): audit actions for an organisation's trail, with the words staff and admins read.
-export const GIVING_ROUTE_AUDIT_ACTIONS = [] as const;
-export const GIVING_ROUTE_AUDIT_WORDS = {} as const satisfies Record<
+export const GIVING_ROUTE_AUDIT_ACTIONS = [
+  'route.switched',
+  'direct_account.started',
+] as const;
+export const GIVING_ROUTE_AUDIT_WORDS = {
+  'route.switched': 'TipMe changed how gifts reach the organisation',
+  'direct_account.started':
+    'Started setting up the organisation’s account with our payment partner',
+} as const satisfies Record<
   (typeof GIVING_ROUTE_AUDIT_ACTIONS)[number],
   string
 >;
 
 // SEAM(slice 2): notification kinds (these join the notifications table's kind check).
-export const GIVING_ROUTE_NOTIFICATION_KINDS = [] as const;
+export const GIVING_ROUTE_NOTIFICATION_KINDS = [
+  'giving_route_switched',
+  'giving_direct_account_ready',
+  'giving_direct_account_action_needed',
+] as const;
 
 // SEAM(slice 2): ops issue kinds (their severities live in the database package).
 export const GIVING_ROUTE_ISSUE_KINDS = [] as const;
@@ -41,4 +52,43 @@ export const GIVING_ROUTE_ISSUE_LABELS = {} as const satisfies Record<
 >;
 
 // SEAM(slice 2): this slice's other words. Covered by giving-copy.test.mjs's ban.
-export const GIVING_ROUTE_COPY = {} as const;
+export const GIVING_ROUTE_COPY = {
+  dashboard: {
+    title: 'How gifts reach you',
+    line: {
+      direct:
+        'Gifts go into your organisation’s account with our payment partner.',
+      collect: 'TipMe collects your gifts and pays them out to you.',
+    },
+    setByTipme: 'TipMe sets this. Contact TipMe if you think it should change.',
+    account: {
+      none: 'Set up your organisation’s account with our payment partner to start taking gifts.',
+      settingUp: 'Your account with our payment partner isn’t finished yet.',
+      needsAction:
+        'Our payment partner needs more from you before gifts can be taken.',
+      ready: 'Your account with our payment partner is ready.',
+      unavailable: 'Setting up your own account isn’t open here yet.',
+      ownerOnly: 'Your organisation’s owner sets this up.',
+      setUp: 'Set up account',
+      continue: 'Continue setting up',
+      checkAgain: 'Check again',
+    },
+  },
+  notices: {
+    switchedTitle: (name: string, route: 'direct' | 'collect') =>
+      route === 'direct'
+        ? `${name} now receives gifts into its own account with our payment partner`
+        : `${name} now receives gifts through TipMe`,
+    switchedBody:
+      'New gifts go this way from now. Gifts already started finish the way they began.',
+    accountReadyTitle: (name: string) =>
+      `${name}’s account with our payment partner is ready`,
+    accountActionTitle: (name: string) =>
+      `Our payment partner needs more from ${name}`,
+    accountActionBody:
+      'Open How gifts reach you on your Giving page to continue.',
+  },
+  errors: {
+    routeUnavailable: 'Setting up your own account isn’t open here yet.',
+  },
+} as const;

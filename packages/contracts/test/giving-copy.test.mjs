@@ -5,6 +5,7 @@ import {
   GIVING_COPY,
   GIVING_ROUTE_AUDIT_WORDS,
   GIVING_ROUTE_COPY,
+  GIVING_ROUTE_NOTIFICATION_KINDS,
   GIVING_SETTLEMENT_AUDIT_WORDS,
   GIVING_SETTLEMENT_COPY,
   OPS_GIVING_DETAILS_COPY,
@@ -105,5 +106,46 @@ test('the document preview and Reveal details words are clean and exact', () => 
   assert.equal(
     GIVING_COPY.setup.verification.captionSaved('PDF', '240 KB', '3 Dec'),
     'PDF · 240 KB · added 3 Dec',
+  );
+});
+
+test('every route word passes the ban', () => {
+  const words = [
+    ...everyString(GIVING_ROUTE_COPY),
+    ...everyString(GIVING_ROUTE_COPY.notices.switchedTitle(ORG, 'direct')),
+    ...everyString(GIVING_ROUTE_COPY.notices.switchedTitle(ORG, 'collect')),
+    ...everyString(GIVING_ROUTE_COPY.notices.accountReadyTitle(ORG)),
+    ...everyString(GIVING_ROUTE_COPY.notices.accountActionTitle(ORG)),
+    ...everyString(GIVING_ROUTE_AUDIT_WORDS),
+  ];
+  assert.ok(words.length > 20);
+  for (const word of words) assert.doesNotMatch(word, banned, word);
+  assert.deepEqual(Object.keys(GIVING_ROUTE_AUDIT_WORDS).sort(), [
+    'direct_account.started',
+    'route.switched',
+  ]);
+});
+
+test('the route lines are the spec sentences with a full stop', () => {
+  const plain = (text) => text.replaceAll('’', "'");
+  assert.equal(
+    plain(GIVING_ROUTE_COPY.dashboard.line.direct),
+    "Gifts go into your organisation's account with our payment partner.",
+  );
+  assert.equal(
+    GIVING_ROUTE_COPY.dashboard.line.collect,
+    'TipMe collects your gifts and pays them out to you.',
+  );
+  assert.equal(
+    GIVING_ROUTE_COPY.notices.switchedTitle(ORG, 'collect'),
+    'Grace Assembly now receives gifts through TipMe',
+  );
+  assert.deepEqual(
+    [...GIVING_ROUTE_NOTIFICATION_KINDS],
+    [
+      'giving_route_switched',
+      'giving_direct_account_ready',
+      'giving_direct_account_action_needed',
+    ],
   );
 });

@@ -659,4 +659,45 @@ test('giving schema', async (t) => {
       await refused(verification('draft'), /giving_verifications_open/);
     },
   );
+
+  await t.test('a route switch is kept as written', async () => {
+    await database.fresh();
+    const organisationId = await organisation();
+    const id = randomUUID();
+    const insert = (from, to, reason = 'Owner asked') =>
+      q(
+        `INSERT INTO giving_route_switches (id, organisation_id, from_route, to_route, reason, requested_by)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [id, organisationId, from, to, reason, ADA_USER],
+      );
+    await insert('collect', 'direct');
+    await refused(
+      q(`UPDATE giving_route_switches SET reason = 'x' WHERE id = $1`, [id]),
+      /append-only/,
+    );
+    await refused(
+      q(`DELETE FROM giving_route_switches WHERE id = $1`, [id]),
+      /append-only/,
+    );
+    await refused(q(`TRUNCATE giving_route_switches`), /append-only|truncate/i);
+    await refused(insert('direct', 'direct'), /giving_route_switches_routes/);
+    await refused(insert('collect', 'bank'), /giving_route_switches_routes/);
+    await refused(
+      insert('collect', 'direct', ''),
+      /giving_route_switches_reason/,
+    );
+  });
+
+  await t.test('the default route starts as You collect', async () => {
+    await database.fresh();
+    const row = (route) =>
+      q(
+        `INSERT INTO giving_settings (id, grace_days, required_documents, effective_from, reason${route ? ', default_route' : ''})
+         VALUES ($1, 14, '{}', now(), 'test'${route ? ', $2' : ''}) RETURNING default_route`,
+        route ? [randomUUID(), route] : [randomUUID()],
+      );
+    assert.equal((await row()).rows[0].default_route, 'collect');
+    assert.equal((await row('direct')).rows[0].default_route, 'direct');
+    await refused(row('bank'), /giving_settings_default_route/);
+  });
 });
