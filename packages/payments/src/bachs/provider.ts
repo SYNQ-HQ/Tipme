@@ -33,7 +33,7 @@ import {
   NEW_PAYOUT_CAPABILITIES,
   capabilityStatusOf,
   isSellerLinkRefusal,
-  newConnectKey,
+  keyedWithNewConnect,
   withNewConnectFallback,
 } from './connect.js';
 import { createBachsDisputes } from './disputes.js';
@@ -608,10 +608,11 @@ export function createBachsProvider(
         },
         schema: accountSchema,
       });
-    return withNewConnectFallback(
+    return keyedWithNewConnect(
       'create_account',
-      () => send(idempotencyKey, { configuration }),
-      () => send(newConnectKey(idempotencyKey), { capabilities }),
+      idempotencyKey,
+      (key, format) =>
+        send(key, format === 'old' ? { configuration } : { capabilities }),
       config.onNote,
     );
   }
@@ -1540,6 +1541,7 @@ export function createBachsProvider(
         () => link('payout_destination'),
         config.onNote,
         isSellerLinkRefusal,
+        'An onboarding link was refused for a payout-only account; sent a payout destination link',
       );
       return bachsHostedUrl(result.url);
     },

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { BachsApiError } from './errors.js';
 
 /**
@@ -34,11 +35,14 @@ export function isSellerLinkRefusal(error: unknown): boolean {
 }
 
 /**
- * The retry's own key: the docs don't say whether a refusal is kept against its key, and a refusal
- * created nothing. Kept within the partner's 255 characters.
+ * A fresh key for the new format, used only after the partner replayed a refusal for the original
+ * key: a key holding a refusal created nothing. Within the partner's 255 characters, and distinct
+ * for long keys (a hash of the whole key instead of a cut).
  */
 export function newConnectKey(key: string): string {
-  return `${key.slice(0, 252)}.c2`;
+  if (key.length <= 252) return `${key}.c2`;
+  const digest = createHash('sha256').update(key).digest('hex').slice(0, 12);
+  return `${key.slice(0, 240)}.c2${digest}`;
 }
 
 export type ConnectNote = (
@@ -64,16 +68,50 @@ export async function withNewConnectFallback<T>(
   newCall: () => Promise<T>,
   onNote: ConnectNote = warnNote,
   isRefusal: (error: unknown) => boolean = isOldFormatRefusal,
+  message = 'The partner refused the old Connect format; sent the new one',
 ): Promise<T> {
   try {
     return await oldCall();
   } catch (error) {
     if (!isRefusal(error)) throw error;
-    onNote('The partner refused the old Connect format; sent the new one', {
-      operation,
-    });
+    onNote(message, { operation });
     return newCall();
   }
+}
+
+/**
+ * A keyed write (account create, payout setup): the old format under `key`, then on refusal the
+ * new format under the SAME key. If an earlier unanswered call already did the write, the partner
+ * replays it or reports a conflict (an unknown outcome), never a second account. Only if the
+ * partner replays the refusal itself (the key holds a refusal, so nothing was created under it) is
+ * the new format sent under a fresh key. Keep this when the old format is removed: a write that
+ * went out under the fresh key must be asked again under it.
+ */
+export function keyedWithNewConnect<T>(
+  operation: string,
+  key: string,
+  send: (key: string, format: 'old' | 'new') => Promise<T>,
+  onNote: ConnectNote = warnNote,
+): Promise<T> {
+  return withNewConnectFallback(
+    operation,
+    () => send(key, 'old'),
+    async () => {
+      try {
+        return await send(key, 'new');
+      } catch (error) {
+        if (!isOldFormatRefusal(error)) throw error;
+        onNote(
+          'The partner kept the refusal against this key; sent a fresh key',
+          {
+            operation,
+          },
+        );
+        return send(newConnectKey(key), 'new');
+      }
+    },
+    onNote,
+  );
 }
 
 /** New-Connect name first, then the old one (https://docs.bachs.io/connect/capabilities.md). */

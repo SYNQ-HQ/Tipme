@@ -42,10 +42,16 @@ All of it lives in `packages/payments/src/bachs/`:
   or `capability_renamed` (case-insensitive) means the old format was refused. Only these two
   codes trigger the retry. Timeouts, 5xx and 409 stay as they are today: the outcome is unknown
   and nothing is retried.
-- **Retry key.** The retry carries its own idempotency key, `<key>.c2` (the key is cut to fit
-  255). The docs don't say whether a refused call is stored against its key, and reusing the key
-  with a different body could get an idempotency conflict. A refusal created nothing, so a
-  fresh key is safe.
+- **Retry key (changed after review).**
+  - The new format goes out under the **same** idempotency key. Suppose an earlier call's answer
+    was lost but the account was created, and the caller asks again after the switch. The partner
+    then replays that account or reports a conflict (an unknown outcome for staff), so it never
+    creates a second account.
+  - Only if the partner replays the refusal itself is the new format sent under a fresh key,
+    `<key>.c2`. A key holding a refusal created nothing. Long keys get a hash so they stay distinct
+    within 255 characters. This is the one case with a third call.
+  - When the old format is removed, keep the fresh-key step for creates and payout setup. A write
+    that went out under the fresh key must be asked again under it.
 - **Note.** Each fallback writes a note through `onNote` (default: a process warning), with the
   operation name only, never request values.
 - **Account sign-up** (`createRecipientAccount`, `createReceiveOnlyAccount`,
@@ -70,8 +76,18 @@ platform_transfers } }`.
   - This also covers the partner checklist item "webhook handler accepts both old and new
     capability names". TipMe's `capability.updated` handling only triggers an account read, so
     the read is what needs to understand both.
-- **If the new format also fails**, its error reaches the caller exactly as any partner error
-  does today. No third try.
+- **If the new format also fails** with anything other than a replayed refusal, its error reaches
+  the caller exactly as any partner error does today.
+
+## Open questions for the partner or the sandbox check
+
+- Receive-only accounts ask for `platform_transfers` as well as `payouts`. The docs say a
+  payout-only account asks for `payouts`. Check that the pair adds no requirements.
+- Direct accounts send no `dashboard` and no requirements collector. Check that a new direct
+  sign-up still gets a working onboarding link after the switch.
+- Is a refused call stored against its idempotency key?
+- `scripts/move-to-collect-sandbox.mjs` still sends and reads the old format. Update it in the
+  follow-up PR, before it is next run against a switched sandbox.
 
 ## Left to the builder
 

@@ -22,8 +22,7 @@ import {
   CAPABILITY_NAMES,
   NEW_PAYOUT_CAPABILITIES,
   capabilityStatusOf,
-  newConnectKey,
-  withNewConnectFallback,
+  keyedWithNewConnect,
 } from './connect.js';
 import { decimalToMinor, isIsoCurrency, minorToDecimal } from './money.js';
 
@@ -600,13 +599,16 @@ export function createBachsPayouts(
           body,
           schema: accountCapabilitySchema,
         });
-      await withNewConnectFallback(
+      await keyedWithNewConnect(
         'payout_capabilities',
-        () => send(operation, { configuration: PAYOUT_CONFIGURATION }),
-        () =>
-          send(newConnectKey(operation), {
-            capabilities: NEW_PAYOUT_CAPABILITIES,
-          }),
+        operation,
+        (key, format) =>
+          send(
+            key,
+            format === 'old'
+              ? { configuration: PAYOUT_CONFIGURATION }
+              : { capabilities: NEW_PAYOUT_CAPABILITIES },
+          ),
         onNote,
       );
     },

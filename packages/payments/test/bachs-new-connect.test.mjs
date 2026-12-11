@@ -103,8 +103,9 @@ test('a direct account refused in the old format is created in the new format', 
   assert.deepEqual(sent.dashboard_features, { refunds: false });
   assert.equal(sent.contact_email, 'ada@example.com');
   assert.equal(sent.entity_type, 'individual');
-  // Its own key: a refusal created nothing, and the old key may be bound to the old body.
-  assert.equal(calls[1].headers['Idempotency-Key'], 'tipme-account-ada-1.c2');
+  // The same key: if an earlier, unanswered call did create the account, the partner replays it
+  // (or reports a conflict) rather than create a second one.
+  assert.equal(calls[1].headers['Idempotency-Key'], 'tipme-account-ada-1');
   // The new capability names are read.
   assert.equal(account.ngnCardCollectionStatus, 'active');
   assert.equal(account.bankTransferStatus, 'pending');
@@ -141,7 +142,7 @@ test('a receive-only business account falls back to payouts and platform transfe
   });
   assert.equal(calls[1].body.entity_type, 'company');
   assert.deepEqual(calls[1].body.dashboard_features, { refunds: false });
-  assert.equal(calls[1].headers['Idempotency-Key'], 'tipme-business-1.c2');
+  assert.equal(calls[1].headers['Idempotency-Key'], 'tipme-business-1');
 });
 
 test('a You collect person account falls back, then is named as before', async () => {
@@ -164,7 +165,7 @@ test('a You collect person account falls back, then is named as before', async (
     platform_transfers: { requested: true },
   });
   assert.equal(calls[1].body.first_name, 'Tobi');
-  assert.equal(calls[1].headers['Idempotency-Key'], 'tipme-person-1.c2');
+  assert.equal(calls[1].headers['Idempotency-Key'], 'tipme-person-1');
   assert.deepEqual(created, [ACCOUNT]);
   // Naming is unchanged in the new Connect: name and relationship, no ID fields.
   assert.equal(calls[2].headers['Idempotency-Key'], 'tipme-person-1.name');
@@ -210,19 +211,69 @@ test('when the new format fails too, its error reaches the caller after two call
   assert.equal(calls.length, 2);
 });
 
-test('a key at the limit still gets a retry key within 255 characters', async () => {
-  const key = 'k'.repeat(255);
+test('a key whose refusal the partner kept gets a fresh key for the new format', async () => {
+  // The refusal is replayed for the new body: the key holds a refusal, so nothing was created
+  // under it, and only then is a fresh key safe.
+  const { provider, calls, notes } = fake(
+    refused('configuration_not_used'),
+    refused('configuration_not_used'),
+    newConnectAccount({ ngn_card_payments: { status: 'pending' } }),
+  );
+  const account = await provider.createRecipientAccount(ACCOUNT_INPUT);
+  assert.equal(account.accountReference, ACCOUNT);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[1].headers['Idempotency-Key'], 'tipme-account-ada-1');
+  assert.equal(calls[2].headers['Idempotency-Key'], 'tipme-account-ada-1.c2');
+  assert.equal(calls[2].body.configuration, undefined);
+  assert.deepEqual(calls[1].body, calls[2].body);
+  assert.equal(notes.length, 2);
+});
+
+test('a conflict on the same key is an unknown outcome, never a second account', async () => {
   const { provider, calls } = fake(
     refused('configuration_not_used'),
-    newConnectAccount({}),
+    jsonResponse({ error_code: 'idempotency_conflict' }, 409),
   );
-  await provider.createRecipientAccount({
-    ...ACCOUNT_INPUT,
-    idempotencyKey: key,
-  });
-  const retryKey = calls[1].headers['Idempotency-Key'];
-  assert.equal(retryKey.length, 255);
-  assert.ok(retryKey.endsWith('.c2'));
+  await assert.rejects(
+    provider.createRecipientAccount(ACCOUNT_INPUT),
+    UncertainProviderOutcomeError,
+  );
+  assert.equal(calls.length, 2);
+});
+
+test('fresh keys stay within 255 characters and distinct for long keys', async () => {
+  const keys = ['a'.repeat(252) + 'xyz', 'a'.repeat(252) + 'xzz'];
+  const sent = [];
+  for (const key of keys) {
+    const { provider, calls } = fake(
+      refused('configuration_not_used'),
+      refused('configuration_not_used'),
+      newConnectAccount({}),
+    );
+    await provider.createRecipientAccount({
+      ...ACCOUNT_INPUT,
+      idempotencyKey: key,
+    });
+    const freshKey = calls[2].headers['Idempotency-Key'];
+    assert.ok(freshKey.length <= 255);
+    assert.match(freshKey, /^[\w.:-]+$/);
+    sent.push(freshKey);
+  }
+  assert.notEqual(sent[0], sent[1]);
+});
+
+test('payout setup also gets a fresh key only after a kept refusal', async () => {
+  const { provider, calls } = fake(
+    refused('configuration_not_used'),
+    refused('capability_renamed'),
+    jsonResponse({ id: ACCOUNT, capabilities: {} }),
+  );
+  await provider.requestPayoutCapabilities(ACCOUNT);
+  assert.equal(calls.length, 3);
+  assert.equal(
+    calls[2].headers['Idempotency-Key'],
+    `payout-capabilities.${ACCOUNT}.c2`,
+  );
 });
 
 test('payout setup falls back to the new capability names', async () => {
@@ -241,7 +292,7 @@ test('payout setup falls back to the new capability names', async () => {
   });
   assert.equal(
     calls[1].headers['Idempotency-Key'],
-    `payout-capabilities.${ACCOUNT}.c2`,
+    `payout-capabilities.${ACCOUNT}`,
   );
 });
 
@@ -321,6 +372,7 @@ test('a payout-only account gets a payout destination link when onboarding is re
     return_url: 'https://usetipme.xyz/onboarding/return',
   });
   assert.deepEqual(notes[0].fields, { operation: 'account_link' });
+  assert.match(notes[0].message, /payout destination link/);
 });
 
 test('an onboarding link refused for another reason is not retried', async () => {
