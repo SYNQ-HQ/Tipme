@@ -38,6 +38,8 @@ export async function LandingPage() {
     <>
       <script dangerouslySetInnerHTML={{ __html: LANDING_HEAD_SCRIPT }} />
       <div className="lp">
+        {/* Keep first: its effect sets window.tmContext before the readers' effects run
+            (lib/landing/use-tm-context.ts has no subscription). */}
         <LandingDriver />
         <Nav />
         <main id="main" tabIndex={-1}>
