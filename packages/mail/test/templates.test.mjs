@@ -496,6 +496,9 @@ test('no sample value reaches a subject or preheader', () => {
     giving_weekly_summary: ['organisationName'],
     // Giving phase 2 (slice 2): the route switch goes to the organisation's own owner, who needs to know which one.
     giving_route_switched: ['organisationName'],
+    // Giving slice 3b: a withdrawal's outcome goes to the organisation's owner and the admin who asked.
+    giving_withdrawal_paid: ['organisationName'],
+    giving_withdrawal_failed: ['organisationName'],
     // The business's public name (shown on its own TipMe pages), so the person knows who asks.
     share_proposed: ['businessName'],
     // Staff write an announcement's subject and preview line for everyone; they hold nobody's data.
@@ -793,6 +796,9 @@ const PREVIOUS_SAMPLES = {
   giving_weekly_summary: MAIL_TYPES.giving_weekly_summary.sample,
   // Giving phase 2 (slice 2): a new type.
   giving_route_switched: MAIL_TYPES.giving_route_switched.sample,
+  // Giving slice 3b: new types.
+  giving_withdrawal_paid: MAIL_TYPES.giving_withdrawal_paid.sample,
+  giving_withdrawal_failed: MAIL_TYPES.giving_withdrawal_failed.sample,
   // Account reset (Task 7): new types, so their first samples.
   account_reset_confirm: MAIL_TYPES.account_reset_confirm.sample,
   account_reset_done: MAIL_TYPES.account_reset_done.sample,

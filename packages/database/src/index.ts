@@ -189,4 +189,5 @@ export * from './operations/referral-admin.js';
 export * from './operations/referral-notices.js';
 export * from './operations/referral-summary.js';
 export * from './operations/giving-withdraw-codes.js';
+export * from './operations/giving-withdraw-notices.js';
 export * from './operations/giving-withdraw-list.js';

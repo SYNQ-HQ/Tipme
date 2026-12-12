@@ -76,6 +76,23 @@ export const GIVING_SETTLEMENT_ISSUE_LABELS = {
 export const GIVING_SETTLEMENT_COPY = {
   // The link under a bank decision's notice.
   bankLink: 'See your bank account',
+  // The link under a withdrawal's notice.
+  settlementLink: 'See your payouts',
+  // In-app and email words when an organisation's withdrawal is paid or fails. The amount arrives
+  // already written ("₦100,000"). No partner name, no promise beyond the money's place.
+  withdrawalNotices: {
+    paid: {
+      title: (amount: string, last4: string) =>
+        `${amount} is on its way to your bank ending ${last4}`,
+      body: (organisation: string) =>
+        `${organisation}’s withdrawal was confirmed by our payment partner.`,
+    },
+    failed: {
+      title: (amount: string) => `A withdrawal of ${amount} didn’t go through`,
+      body: (organisation: string) =>
+        `It’s back in ${organisation}’s balance. You can try again.`,
+    },
+  },
   // The owner's in-app notices while TipMe pays an organisation's withdrawal fee (the existing
   // fee waiver controls). No partner name, no promise beyond the fee.
   waiver: {

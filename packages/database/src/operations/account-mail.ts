@@ -22,6 +22,7 @@ import { guarded } from './errors.js';
 import { enqueueMail, type MailSealing } from './mail-queue.js';
 import { qualifiedApprovers } from './serious-actions.js';
 import { personOf } from './owner.js';
+import { tellOrganisationWithdrawalOutcome } from './giving-withdraw-notices.js';
 
 type Owner = { userId: string } | { profileId: string };
 
@@ -302,10 +303,17 @@ export function mailForDomainEvent(
           businessId: payouts.businessId,
           amount: payouts.amountMinor,
           groupId: payouts.withdrawalGroupId,
+          organisationId: payouts.organisationId,
         })
         .from(payouts)
         .where(eq(payouts.id, payoutId));
       if (!payout) return;
+      // An organisation's withdrawal tells its owner and the admin who asked, not a person.
+      if (payout.organisationId !== null)
+        return tellOrganisationWithdrawalOutcome(db, sealing, {
+          payoutId,
+          event: name,
+        });
       // What to tell, and the key that keeps it to once: this payout's outcome, or for a request paid
       // as parts (per-provider balances, Task 9) the request's, once every part has settled. Each
       // part's event asks; the last to settle finds them all settled, and an earlier one that also
