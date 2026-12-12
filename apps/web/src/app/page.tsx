@@ -46,8 +46,8 @@ const homeJsonLd = serializeJsonLd(
 );
 
 // The homepage: the approved landing prototype, ported (docs: .claude/skills/tipme-landing). The
-// shared header and footer are hidden here only, by landing/styles/base.css; every other page
-// keeps them.
+// shared header and footer are not rendered here (the root layout's @header and @footer slots
+// are empty on "/"); every other page keeps them.
 export default function Home() {
   return (
     <>

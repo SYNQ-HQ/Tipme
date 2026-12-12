@@ -21,12 +21,12 @@ test('the hero is the headline, the claim form and a free start', async ({
   await expect(page.locator('#claimHint')).toContainText(/^Free to start\./);
 });
 
-test('the home page has its own nav and footer, and the shared ones stay out of sight', async ({
+test('the home page has its own nav and footer, and the shared ones are not on it', async ({
   page,
 }) => {
   await page.goto('/');
-  await expect(page.locator('.site-header')).toBeHidden();
-  await expect(page.locator('.site-footer')).toBeHidden();
+  await expect(page.locator('.site-header')).toHaveCount(0);
+  await expect(page.locator('.site-footer')).toHaveCount(0);
   const nav = page.getByRole('navigation', { name: 'Main', exact: true });
   await expect(nav).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
@@ -53,6 +53,38 @@ test('the home page has its own nav and footer, and the shared ones stay out of 
     );
   // The shared skip link still has a target.
   await expect(page.locator('main#main')).toHaveCount(1);
+});
+
+test('the shared header and footer are not in Home’s HTML, and every other page keeps them', async ({
+  page,
+  request,
+}) => {
+  const home = await (await request.get('/')).text();
+  expect(home).not.toContain('class="site-header');
+  expect(home).not.toContain('class="site-footer');
+  const other = await (await request.get('/for-creators')).text();
+  expect(other).toContain('class="site-header');
+  expect(other).toContain('class="site-footer');
+  // A missing address is still a 404, with the shared header and footer around the message.
+  const missing = await request.get('/no-such-page-home-spec');
+  expect(missing.status()).toBe(404);
+  const missingHtml = await missing.text();
+  expect(missingHtml).toContain('class="site-header');
+  expect(missingHtml).toContain('class="site-footer');
+  // Across a client navigation both ways: the header's logo goes Home, Back comes back.
+  await page.goto('/for-creators');
+  await expect(page.locator('.site-header')).toBeVisible();
+  await expect(page.locator('.site-footer')).toBeVisible();
+  await page.locator('.site-header a.brand').first().click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator('.lp .nav')).toBeVisible();
+  // The page it came from may be kept, hidden, for Back (React's Activity): nothing of it shows.
+  await expect(page.locator('.site-header:visible')).toHaveCount(0);
+  await expect(page.locator('.site-footer:visible')).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/for-creators$/);
+  await expect(page.locator('.site-header')).toBeVisible();
+  await expect(page.locator('.site-footer')).toBeVisible();
 });
 
 test('pricing: Free, Pro and Business with the Was and Now prices and real routes', async ({

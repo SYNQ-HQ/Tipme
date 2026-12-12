@@ -132,7 +132,7 @@ test('the logo masks are preloaded, and each is fetched once', async ({
   ]);
 });
 
-test('Home preloads no logo files: its nav carries the logo in its own sheet', async ({
+test('Home asks for no logo files: its nav carries the logo in its own sheet, and the shared header is not there', async ({
   page,
 }) => {
   const fetched: string[] = [];
@@ -145,9 +145,7 @@ test('Home preloads no logo files: its nav carries the logo in its own sheet', a
     page.locator('link[rel="preload"][href^="/brand/tipme-wordmark-"]'),
   ).toHaveCount(0);
   await page.waitForLoadState('networkidle');
-  // The shared header and footer are in Home's HTML (hidden by a :has() rule that matches only
-  // once .lp is parsed), and their marks still ask for the files once each; nothing asks twice.
-  expect(fetched.filter((f, i) => fetched.indexOf(f) !== i)).toEqual([]);
+  expect(fetched).toEqual([]);
 });
 
 test('an unknown icon file is 404', async ({ request }) => {

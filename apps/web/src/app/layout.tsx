@@ -1,16 +1,10 @@
-import {
-  GetTippedWords,
-  HeaderBusinessStart,
-} from '@/components/release-flags-slot';
 import type { Metadata } from 'next';
 import type { CSSProperties } from 'react';
 import localFont from 'next/font/local';
 import { faceOf, withGlyphFallback } from '@/lib/font-stack';
 import { siteOrigin } from '@/lib/metadata';
 import { LogoPreload } from '@/components/logo-preload';
-import { Navigation } from '@/components/navigation';
-import { BusinessesWho } from '@/components/business/businesses-who';
-import { Footer } from '@/components/footer';
+import { SiteFooter, SiteHeader } from '@/components/site-chrome';
 import { UpdateNotice } from '@/components/update-notice';
 import { WebVitalsReporter } from '@/components/web-vitals-reporter';
 import { SITE_DESCRIPTION } from '@/lib/payment-mode-copy';
@@ -99,9 +93,19 @@ export const metadata: Metadata = {
     },
   },
 };
+/**
+ * `header` and `footer` are the @header and @footer slots: the shared ones on every page but Home.
+ * Next's own not-found page (an address no route has) fills no slots, so they are drawn directly.
+ */
 export default function RootLayout({
   children,
-}: Readonly<{ children: React.ReactNode }>) {
+  header,
+  footer,
+}: Readonly<{
+  children: React.ReactNode;
+  header?: React.ReactNode;
+  footer?: React.ReactNode;
+}>) {
   return (
     // Font variables must be on <html>: the :root tokens in @tipme/ui resolve them there.
     // suppressHydrationWarning: the home page's head script adds classes and data-* to <html> before React hydrates.
@@ -116,13 +120,9 @@ export default function RootLayout({
         <a className="skip-link" href="#main">
           Skip to content
         </a>
-        <Navigation
-          businesses={<BusinessesWho />}
-          claimWords={<GetTippedWords />}
-          businessStart={<HeaderBusinessStart />}
-        />
+        {header === undefined ? <SiteHeader /> : header}
         {children}
-        <Footer />
+        {footer === undefined ? <SiteFooter /> : footer}
         <UpdateNotice />
         <WebVitalsReporter />
       </body>
