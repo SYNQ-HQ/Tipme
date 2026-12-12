@@ -377,3 +377,32 @@ test('the empty block’s Share pill is the reference’s black .pill.p in .wmai
   assert.equal(pill.get('background'), '#0b0b0b');
   assert.equal(pill.get('color'), '#fff');
 });
+
+// Task 8 fidelity round 1 (side-by-side against every-screen.html at 390 and 1440).
+test('round 1: the reference’s 15px body on the bank card, the sheet rows and the state banner', () => {
+  assert.equal(both('.dpw .dpw-link').get('font-size'), '14px');
+  assert.equal(both('.dpw .dpw-bank').get('font-size'), '15px');
+  assert.equal(both('.dpw .dpw-bank-line').get('font-weight'), '700');
+  assert.equal(both('.dpw .dpw-kv').get('font-size'), '15px');
+  const banner = both('.dpw .dpw-state > .dp-banner');
+  assert.equal(banner.get('align-self'), 'flex-start');
+  assert.equal(banner.get('font-size'), '15px');
+  assert.equal(
+    both('.dpw .dpw-state > .dp-banner small').get('font-size'),
+    '13px',
+  );
+});
+
+test('round 1: the act’s ₦ is DM Serif (ltype keeps the act’s .cur), its sentence ltype 500', () => {
+  const cur = both('.dpw .dpw-act .dpw-cur');
+  assert.equal(cur.get('font-family'), 'var(--font-dm-serif)');
+  assert.equal(cur.get('font-size'), '0.46em');
+  assert.equal(cur.get('text-shadow'), 'none');
+  const say = both('.dpw .dpw-lsay');
+  assert.equal(say.get('font-weight'), '500');
+  assert.equal(say.get('font-size'), 'clamp(23px, 2.5vw, 36px)');
+  assert.equal(
+    both('.dpw .dpw-act.landed .dpw-lsay em').get('color'),
+    '#7a32f9',
+  );
+});

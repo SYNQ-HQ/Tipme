@@ -9,6 +9,22 @@ import { playSound } from '../sound-toggle';
 import { burst } from './burst';
 
 const COINS = 12;
+
+/** The sentence with its first figure or bank in bold (reference `<em>`), else as it is. */
+function emphasise(say: string, values: string[]) {
+  for (const value of values) {
+    const at = value ? say.indexOf(value) : -1;
+    if (at === -1) continue;
+    return (
+      <>
+        {say.slice(0, at)}
+        <em>{value}</em>
+        {say.slice(at + value.length)}
+      </>
+    );
+  }
+  return say;
+}
 const COUNT_MS = 1500;
 
 /**
@@ -284,7 +300,7 @@ export function MoneyAct({
           </div>
           <i className="dpw-mid" ref={mid} aria-hidden="true" />
           <i className="dpw-runner" aria-hidden="true" />
-          <div className="dpw-node dpw-slip" ref={dst}>
+          <div className="dpw-node dpw-slip dp-paper" ref={dst}>
             <small>{bank}</small>
             <b ref={dstFigure}>{formatNaira(0)}</b>
             {beat === 'landed' && (
@@ -298,7 +314,7 @@ export function MoneyAct({
           </div>
         )}
         <p className="dpw-lsay" aria-live="polite">
-          {words.say}
+          {emphasise(words.say, [formatNaira(receiveMinor), bank])}
         </p>
         <div className="dpw-acts">
           {final && (

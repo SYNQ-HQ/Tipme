@@ -138,10 +138,19 @@
     min-height: 330px;
   }
 }
-.dpw .dpw-state > .dp-banner,
 .dpw .dpw-state > .dpw-empty {
   align-self: stretch;
   margin: 0;
+}
+/* The banner as the reference's in .wmain (align-items: flex-start): as wide as its words, at the
+   page's 15px with 13px small text. */
+.dpw .dpw-state > .dp-banner {
+  align-self: flex-start;
+  margin: 0;
+  font-size: 15px;
+}
+.dpw .dpw-state > .dp-banner small {
+  font-size: 13px;
 }
 .dpw .dpw-fig {
   margin: 0;
