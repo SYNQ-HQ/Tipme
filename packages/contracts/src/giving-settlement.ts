@@ -238,8 +238,9 @@ export interface OrganisationWithdrawalRow {
 /**
  * `GET .../settlement` (spec §11, call S8): for the owner, HQ admins and Finance, the organisation's
  * money all time, which adds up: given − gift fees − withdrawal fees = paid out + held + in the
- * account + in withdrawal. Withdrawal fees are the organisation's ₦50s on every withdrawal not
- * failed (one on its way included); `inWithdrawalMinor` is what those on their way send. `differences`
+ * account + in withdrawal. Withdrawal fees are what the organisation paid on paid withdrawals (the
+ * partner's actual fee) plus the ₦50 on each one on its way; `inWithdrawalMinor` is what those on
+ * their way send. `differences`
  * are open reconciliation issues about the organisation, by kind only. A branch admin reads only
  * their branch's given and fees, never the organisation's money; a Viewer is refused.
  */

@@ -21,7 +21,8 @@ const DIFFERENCE_KINDS: readonly string[] = [
   ...GIVING_SETTLEMENT_ISSUE_KINDS,
   'collect_transfer_stuck',
   'collect_transfer_review',
-  'collect_in_debt',
+  // Not `collect_in_debt`: it is about TipMe's own partner account and is opened with an empty
+  // subject, so it never names an organisation.
   'payout_failed',
   'payout_conflict',
   'payout_unexpected',
@@ -38,7 +39,11 @@ export interface OrganisationSettlementTotals {
   givenMinor: bigint;
   /** Their fee_minor. */
   giftFeesMinor: bigint;
-  /** user_fee_minor of non-FAILED organisation payouts. */
+  /**
+   * What the organisation paid in withdrawal fees: on PAID payouts, what their postings took from
+   * its organisation_payable beyond the amount sent (the ₦50, plus a higher partner fee or less a
+   * lower one); on payouts on their way, their user_fee_minor.
+   */
   withdrawalFeesMinor: bigint;
   /** amount_minor of PAID organisation payouts. */
   paidOutMinor: bigint;
@@ -103,8 +108,18 @@ export function organisationSettlement(
         (SELECT COALESCE(SUM(fee_minor), 0) FROM giving_gifts
           WHERE organisation_id = ${organisationId} AND status = 'successful'
             AND fee_minor IS NOT NULL)::text AS fees,
-        (SELECT COALESCE(SUM(user_fee_minor), 0) FROM payouts
-          WHERE organisation_id = ${organisationId} AND status <> 'FAILED')::text AS withdrawal_fees,
+        ((SELECT COALESCE(SUM(CASE WHEN e.side = 'debit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
+            FROM ledger_entries e
+            JOIN ledger_accounts a ON a.id = e.account_id
+            JOIN ledger_transactions t ON t.id = e.transaction_id
+            JOIN payouts p ON p.id = t.payout_id
+           WHERE a.code = 'organisation_payable' AND a.organisation_id = ${organisationId}
+             AND p.organisation_id = ${organisationId} AND p.status = 'PAID')
+         - (SELECT COALESCE(SUM(amount_minor), 0) FROM payouts
+             WHERE organisation_id = ${organisationId} AND status = 'PAID')
+         + (SELECT COALESCE(SUM(user_fee_minor), 0) FROM payouts
+             WHERE organisation_id = ${organisationId}
+               AND status IN ('REQUESTED', 'PROCESSING')))::text AS withdrawal_fees,
         (SELECT COALESCE(SUM(amount_minor), 0) FROM payouts
           WHERE organisation_id = ${organisationId} AND status = 'PAID')::text AS paid_out,
         (SELECT COALESCE(SUM(amount_minor), 0) FROM payouts
@@ -119,7 +134,11 @@ export function organisationSettlement(
       opened_at: Date | string;
     }>(sql`
       SELECT kind, opened_at FROM issues
-       WHERE status = 'open' AND subject->>'organisationId' = ${organisationId}
+       WHERE status = 'open'
+         -- Most payout issues name only the payout: the organisation is found through it.
+         AND (subject->>'organisationId' = ${organisationId}
+              OR subject->>'payoutId' IN (
+                SELECT id::text FROM payouts WHERE organisation_id = ${organisationId}))
          AND kind IN (${sql.join(
            DIFFERENCE_KINDS.map((kind) => sql`${kind}`),
            sql`, `,
@@ -134,8 +153,8 @@ export function organisationSettlement(
         paidOutMinor: BigInt(row?.paid_out ?? '0'),
         pending: {
           heldMinor,
-          // Floored at 0 (S8): below zero only when the partner's fee on a paid withdrawal was more
-          // than the ₦50 taken; the totals then stop adding up by that much until gifts repay it.
+          // Floored at 0 (S8) as a display guard only: the withdrawal fees above count what was
+          // actually paid, so this is below zero only if the organisation owes more than it holds.
           inAccountMinor: availableMinor > 0n ? availableMinor : 0n,
           inWithdrawalMinor: BigInt(row?.in_withdrawal ?? '0'),
         },

@@ -7,17 +7,20 @@ import {
   giftSettlementOf,
   givingSeatOf,
   openIssue,
+  openIssueFromEvent,
   organisationSettlement,
   paidOutInPeriod,
   recordPayoutOutcome,
   releaseWaitingTransfers,
   requestOrganisationWithdrawal,
   runCollectTransfers,
+  startPayout,
 } from '../../dist/index.js';
 import {
   seedAdmin,
   seedGift,
   seedOrganisation,
+  seedOrganisationAccount,
   seedOrganisationBank,
 } from './giving-fixtures.mjs';
 import { useDatabase } from './helpers.mjs';
@@ -410,4 +413,237 @@ test('a branch admin sees only their branch’s given and fees; a viewer sees no
   });
   assert.equal(owner.totals.givenMinor, 70_000n * NAIRA);
   assert.equal(owner.totals.pending.inAccountMinor, 67_900n * NAIRA);
+});
+
+// Fix round 1 (Task 14 review).
+
+/** The settlement's totals, as the owner reads them. */
+const totalsOf = async (db, org) =>
+  organisationSettlement(db, {
+    organisationId: org.organisationId,
+    seat: await givingSeatOf(db, org.ownerId, org.organisationId),
+  });
+
+const addsUp = (totals) =>
+  assert.equal(
+    totals.givenMinor - totals.giftFeesMinor - totals.withdrawalFeesMinor,
+    totals.paidOutMinor +
+      totals.pending.heldMinor +
+      totals.pending.inAccountMinor +
+      totals.pending.inWithdrawalMinor,
+  );
+
+test('a payout’s differences reach its organisation, and only its own', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const { db, pool } = database;
+  /** A direct organisation owed ₦100,000 less 3%, with a checked bank. */
+  const owed = async (name) => {
+    const org = await seedOrganisation(pool, { route: 'direct', name });
+    await seedOrganisationBank(pool, org.organisationId);
+    await book(
+      db,
+      await gift(database, org, 100_000, {
+        route: 'direct',
+        createdAt: new Date(Date.now() - HOUR),
+      }),
+    );
+    return org;
+  };
+  const org = await owed('Grace Assembly');
+  const other = await owed('Hope Chapel');
+
+  // A failed withdrawal: its payout.failed alert becomes an issue as the worker opens it.
+  const failed = await withdraw(db, org, 10_000);
+  await recordPayoutOutcome(db, {
+    payoutId: failed.payoutId,
+    provider: 'mock',
+    providerEventId: `evt_${randomUUID()}`,
+    providerReference: null,
+    outcome: 'failed',
+    signatureVerified: true,
+    payload: {},
+  });
+  const alerts = (
+    await pool.query(
+      `SELECT id, event_type, payload FROM outbox_events WHERE event_type = 'payout.failed'`,
+    )
+  ).rows;
+  assert.equal(alerts.length, 1);
+  assert.equal(
+    await openIssueFromEvent(db, {
+      eventType: alerts[0].event_type,
+      dedupeKey: alerts[0].id,
+      payload: alerts[0].payload,
+    }),
+    'opened',
+  );
+  // A withdrawal held at its start: the organisation was suspended after asking (call S12).
+  const held = await withdraw(db, org, 20_000);
+  await pool.query(
+    `UPDATE giving_organisations SET status = 'suspended', suspended_at = now(),
+            suspended_reason = 'Test fixture: a suspension', last_suspended_at = now()
+      WHERE id = $1`,
+    [org.organisationId],
+  );
+  assert.equal(
+    await startPayout(db, { payoutId: held.payoutId, provider: pretend() }),
+    'held',
+  );
+  // Another organisation's held payout is not this one's difference.
+  const elsewhere = await withdraw(db, other, 20_000);
+  await pool.query(
+    `UPDATE giving_organisations SET status = 'suspended', suspended_at = now(),
+            suspended_reason = 'Test fixture: a suspension', last_suspended_at = now()
+      WHERE id = $1`,
+    [other.organisationId],
+  );
+  assert.equal(
+    await startPayout(db, {
+      payoutId: elsewhere.payoutId,
+      provider: pretend(),
+    }),
+    'held',
+  );
+  const bySubject = (
+    await pool.query(
+      `SELECT kind, subject->>'organisationId' AS organisation FROM issues
+        WHERE kind IN ('payout_failed', 'payout_held') ORDER BY kind`,
+    )
+  ).rows;
+  // The issues name only the payout: the organisation must be found through it.
+  assert.deepEqual(
+    bySubject.map((row) => row.organisation),
+    [null, null, null],
+  );
+
+  // The owner reads the organisation; a suspended organisation's owner still reads its money.
+  const view = await totalsOf(db, org);
+  assert.deepEqual(view.differences.map((d) => d.kind).sort(), [
+    'payout_failed',
+    'payout_held',
+  ]);
+  const theirs = await totalsOf(db, other);
+  assert.deepEqual(
+    theirs.differences.map((d) => d.kind),
+    ['payout_held'],
+  );
+});
+
+test('the totals add up when the partner’s fee on a paid withdrawal isn’t ₦50', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const { db } = database;
+  const org = await seedOrganisation(database.pool, { route: 'direct' });
+  await seedOrganisationBank(database.pool, org.organisationId);
+  await book(
+    db,
+    await gift(database, org, 100_000, {
+      route: 'direct',
+      createdAt: new Date(Date.now() - HOUR),
+    }),
+  );
+  // One paid at ₦75 (₦25 more than taken), one at ₦40 (₦10 back), one still on its way.
+  for (const [naira, actualFeeMinor] of [
+    [20_000, 7_500n],
+    [10_000, 4_000n],
+  ]) {
+    const { payoutId } = await withdraw(db, org, naira);
+    assert.equal(
+      (
+        await recordPayoutOutcome(db, {
+          payoutId,
+          provider: 'mock',
+          providerEventId: `evt_${randomUUID()}`,
+          providerReference: `mock_out_${randomUUID()}`,
+          outcome: 'paid',
+          signatureVerified: true,
+          payload: {},
+          actualFeeMinor,
+        })
+      ).outcome,
+      'applied',
+    );
+  }
+  await withdraw(db, org, 5_000);
+  const { totals } = await totalsOf(db, org);
+  // What the organisation actually paid: ₦75 + ₦40 + the ₦50 on its way.
+  assert.equal(totals.withdrawalFeesMinor, 7_500n + 4_000n + FEE);
+  assert.equal(totals.paidOutMinor, 30_000n * NAIRA - 2n * FEE);
+  assert.equal(totals.pending.inWithdrawalMinor, 5_000n * NAIRA - FEE);
+  // 97,000 owed − (19,950 + ₦75) − (9,950 + ₦40) paid − 5,000 asked for.
+  assert.equal(totals.pending.inAccountMinor, 61_985n * NAIRA);
+  addsUp(totals);
+});
+
+test('direct coverage ignores the receive-only account and collect gifts; ties go by id', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const { db, pool } = database;
+  const org = await seedOrganisation(pool, { route: 'direct' });
+  await seedOrganisationBank(pool, org.organisationId);
+  const receiveOnly = `acct_ro_${randomUUID().slice(0, 8)}`;
+  await seedOrganisationAccount(pool, org.organisationId, {
+    receiveOnly: true,
+    reference: receiveOnly,
+  });
+  const [{ reference: merchant }] = (
+    await pool.query(
+      `SELECT provider_account_reference AS reference FROM payment_accounts
+        WHERE organisation_id = $1 AND NOT receive_only`,
+      [org.organisationId],
+    )
+  ).rows;
+  const base = Date.now() - 3 * HOUR;
+  // A collect gift first in time (held: ₦38,800 of it the organisation's), then the direct gifts:
+  // ₦10,000, and two ₦20,000 verified at the same moment.
+  await book(
+    db,
+    await gift(database, org, 40_000, {
+      route: 'collect',
+      createdAt: new Date(base),
+    }),
+  );
+  const first = await gift(database, org, 10_000, {
+    route: 'direct',
+    createdAt: new Date(base + 60_000),
+  });
+  const tied = [];
+  for (let i = 0; i < 2; i += 1)
+    tied.push(
+      await gift(database, org, 20_000, {
+        route: 'direct',
+        createdAt: new Date(base + 120_000),
+      }),
+    );
+  for (const g of [first, ...tied]) await book(db, g);
+  tied.sort((a, b) => (a.id < b.id ? -1 : 1));
+
+  const paidOn = async (naira, account, paidAt) => {
+    const { payoutId } = await withdraw(db, org, naira);
+    await pool.query(
+      `UPDATE payouts SET account_reference = $2 WHERE id = $1`,
+      [payoutId, account],
+    );
+    await pay(db, payoutId, paidAt);
+    const [{ paid_at }] = (
+      await pool.query(`SELECT paid_at FROM payouts WHERE id = $1`, [payoutId])
+    ).rows;
+    return paid_at;
+  };
+  // ₦15,000 from the receive-only account first: it would cover the first direct gift if counted.
+  await paidOn(15_000, receiveOnly, new Date(Date.now() + HOUR));
+  // Then ₦29,100 from the merchant account: the first direct gift and the first of the tie.
+  const merchantPaidAt = await paidOn(
+    29_100,
+    merchant,
+    new Date(Date.now() + 2 * HOUR),
+  );
+  const [one, two, three] = await Promise.all(
+    [first, ...tied].map((g) => giftSettlementOf(db, g.id)),
+  );
+  assert.equal(one.paidOutAt.getTime(), merchantPaidAt.getTime());
+  assert.equal(one.paidOutTo, 'bank');
+  assert.equal(two.paidOutAt.getTime(), merchantPaidAt.getTime());
+  assert.equal(three.paidOutAt, null);
 });
