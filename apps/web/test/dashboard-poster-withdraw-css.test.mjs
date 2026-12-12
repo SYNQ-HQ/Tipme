@@ -360,3 +360,20 @@ test('the add-bank sheet’s fields are the reference’s light .inp, purple whe
     'inset 0 0 0 2px #7a32f9',
   );
 });
+
+// Review fixes: the act is a native modal <dialog>, full screen; the empty block's pill is black.
+test('the money act fills the screen as a modal dialog', () => {
+  const act = both('.dpw .dpw-act');
+  assert.equal(act.get('width'), '100%');
+  assert.equal(act.get('height'), '100%');
+  assert.equal(act.get('max-width'), 'none');
+  assert.equal(act.get('max-height'), 'none');
+  assert.equal(act.get('margin'), '0');
+  assert.equal(act.get('border'), '0');
+});
+
+test('the empty block’s Share pill is the reference’s black .pill.p in .wmain', () => {
+  const pill = both('.dpw .dpw-empty .dp-lpill');
+  assert.equal(pill.get('background'), '#0b0b0b');
+  assert.equal(pill.get('color'), '#fff');
+});

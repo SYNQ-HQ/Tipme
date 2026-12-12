@@ -11,12 +11,21 @@ import { burst } from './burst';
 const COINS = 12;
 const COUNT_MS = 1500;
 
-/** A number counting from `from` to `to` in `el` (reference countTo); at once under reduced motion. */
-function countTo(el: HTMLElement, from: bigint, to: bigint, ms: number) {
+/**
+ * A number counting from `from` to `to` in `el` (reference countTo); at once under reduced motion.
+ * Returns a stop, so a closed act leaves no frame loop behind.
+ */
+function countTo(
+  el: HTMLElement,
+  from: bigint,
+  to: bigint,
+  ms: number,
+): () => void {
   if (reducedMotion()) {
     el.textContent = formatNaira(to);
-    return;
+    return () => {};
   }
+  let frame = 0;
   const t0 = performance.now();
   const span = Number(to - from);
   const step = (t: number) => {
@@ -25,9 +34,10 @@ function countTo(el: HTMLElement, from: bigint, to: bigint, ms: number) {
     // Whole naira while it moves; the exact figure at the end.
     const now = k >= 1 ? to : from + BigInt(Math.round((span * e) / 100) * 100);
     el.textContent = formatNaira(now);
-    if (k < 1) requestAnimationFrame(step);
+    if (k < 1) frame = requestAnimationFrame(step);
   };
-  requestAnimationFrame(step);
+  frame = requestAnimationFrame(step);
+  return () => cancelAnimationFrame(frame);
 }
 
 /** Coins from one node to another (reference flyCoins, WAAPI), 95 ms apart. */
@@ -91,7 +101,10 @@ function flyCoins(
  * The money act (COMPONENTS §14, MOTION §4; reference moneyAct): a full-screen purple moment that
  * shows where a withdrawal is. `beat` comes only from the real withdrawal (beatOf/nextBeat in
  * poster-withdraw.tsx): it never lands on a timer. Landed turns it black with the LANDED stamp,
- * the burst and the kaching; a failed one says so, with Try again and Get help.
+ * the burst and the kaching; a failed one says so, with Try again and Get help, and only a failed
+ * one shows the money going back to the balance (a reversed one doesn't: review I3). A native
+ * modal dialog (review I8): focus stays inside, the page behind is inert, and on close focus goes
+ * back through `returnFocus`.
  */
 export function MoneyAct({
   beat,
@@ -100,9 +113,9 @@ export function MoneyAct({
   beforeMinor,
   bank,
   lite,
-  burstCanvas,
   onClose,
   onRetry,
+  returnFocus,
 }: {
   beat: ActBeat;
   amountMinor: bigint;
@@ -110,9 +123,10 @@ export function MoneyAct({
   beforeMinor: bigint;
   bank: string;
   lite: boolean;
-  burstCanvas: React.RefObject<HTMLCanvasElement | null>;
   onClose: () => void;
   onRetry: () => void;
+  /** Where focus goes when the act closes (the trigger, gone with the sheet). */
+  returnFocus: () => void;
 }) {
   const titleId = useId();
   const words = actWords(beat, {
@@ -120,6 +134,10 @@ export function MoneyAct({
     receive: formatNaira(receiveMinor),
     bank,
   });
+  const box = useRef<HTMLDialogElement>(null);
+  // The burst inside the dialog: the page's own canvas is under the top layer.
+  const burstCanvas = useRef<HTMLCanvasElement>(null);
+  const stops = useRef<(() => void)[]>([]);
   const inner = useRef<HTMLDivElement>(null);
   const src = useRef<HTMLDivElement>(null);
   const srcFigure = useRef<HTMLElement>(null);
@@ -128,25 +146,26 @@ export function MoneyAct({
   const dstFigure = useRef<HTMLElement>(null);
   const coins = useRef<HTMLDivElement>(null);
   const done = useRef<HTMLButtonElement>(null);
-  const close = useRef(onClose);
+  const back = useRef(returnFocus);
   useEffect(() => {
-    close.current = onClose;
+    back.current = returnFocus;
   });
 
-  // On open: Done takes focus, Escape closes, and the balance starts to leave.
+  // On open: shown as a modal (the page behind inert), Done takes focus, and the balance starts
+  // to leave. On close: focus goes back.
   useEffect(() => {
+    const dialog = box.current;
+    if (dialog && !dialog.open) dialog.showModal();
     done.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close.current();
-    };
-    document.addEventListener('keydown', onKey);
     const timer = window.setTimeout(() => {
       if (srcFigure.current)
-        countTo(
-          srcFigure.current,
-          beforeMinor,
-          beforeMinor - amountMinor,
-          COUNT_MS,
+        stops.current.push(
+          countTo(
+            srcFigure.current,
+            beforeMinor,
+            beforeMinor - amountMinor,
+            COUNT_MS,
+          ),
         );
       if (
         !reducedMotion() &&
@@ -157,9 +176,12 @@ export function MoneyAct({
       )
         flyCoins(coins.current, src.current, mid.current);
     }, 500);
+    const running = stops.current;
     return () => {
-      document.removeEventListener('keydown', onKey);
       window.clearTimeout(timer);
+      for (const stop of running) stop();
+      if (dialog?.open) dialog.close();
+      back.current();
     };
     // Once per act: the figures are the request's own.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -169,8 +191,17 @@ export function MoneyAct({
   const ended = useRef<ActBeat | null>(null);
   useEffect(() => {
     if (ended.current) return;
-    if (beat === 'landed') {
+    if (beat === 'landed' || beat === 'partial') {
       ended.current = beat;
+      if (dstFigure.current)
+        stops.current.push(
+          countTo(dstFigure.current, BigInt(0), receiveMinor, COUNT_MS),
+        );
+      // Partly sent: the part that went is shown arriving; no stamp, no burst, no kaching.
+      if (beat === 'partial') {
+        playSound('thud');
+        return;
+      }
       const land = () => {
         if (!reducedMotion() && !lite && burstCanvas.current)
           burst(burstCanvas.current);
@@ -178,8 +209,6 @@ export function MoneyAct({
         playSound('kaching');
         buzz([20, 50, 20, 50, 40]);
       };
-      if (dstFigure.current)
-        countTo(dstFigure.current, BigInt(0), receiveMinor, COUNT_MS);
       if (
         !reducedMotion() &&
         !lite &&
@@ -190,7 +219,12 @@ export function MoneyAct({
         flyCoins(coins.current, mid.current, dst.current, land);
       else land();
     }
-    if (beat === 'failed' || beat === 'reversed') {
+    if (beat === 'reversed') {
+      ended.current = beat;
+      playSound('thud');
+    }
+    // Only a failed withdrawal's money is released back to the balance (money-safety proofs).
+    if (beat === 'failed') {
       ended.current = beat;
       playSound('thud');
       if (srcFigure.current)
@@ -204,9 +238,9 @@ export function MoneyAct({
       )
         flyCoins(coins.current, mid.current, src.current);
     }
-  }, [beat, receiveMinor, beforeMinor, burstCanvas, lite]);
+  }, [beat, receiveMinor, beforeMinor, lite]);
 
-  const final = beat === 'failed' || beat === 'reversed';
+  const final = beat === 'failed' || beat === 'reversed' || beat === 'partial';
   const className = [
     'dpw-act',
     beat === 'landed' ? 'landed' : '',
@@ -217,11 +251,15 @@ export function MoneyAct({
     .join(' ');
 
   return (
-    <div
+    <dialog
+      ref={box}
       className={className}
-      role="dialog"
-      aria-modal="true"
       aria-labelledby={titleId}
+      onCancel={(event) => {
+        // Escape: closed through the page, so its state says so.
+        event.preventDefault();
+        onClose();
+      }}
     >
       <button
         type="button"
@@ -290,6 +328,7 @@ export function MoneyAct({
         </div>
       </div>
       <div ref={coins} aria-hidden="true" />
-    </div>
+      <canvas ref={burstCanvas} className="dpw-burst" aria-hidden="true" />
+    </dialog>
   );
 }

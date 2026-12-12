@@ -204,6 +204,11 @@
 .dpw .dpw-empty b {
   font-size: 17px;
 }
+/* Its Share pill: the reference's .pill.p inside .wmain, where --pbtn is black (lines 581, 596). */
+.dpw .dpw-empty .dp-lpill {
+  background: #0b0b0b;
+  color: #fff;
+}
 .dpw .dpw-empty .dpw-mute:empty {
   display: none;
 }

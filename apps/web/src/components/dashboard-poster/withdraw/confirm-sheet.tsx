@@ -15,7 +15,7 @@ import {
 } from '@/lib/poster-withdraw';
 import { OFFLINE_WITHDRAW } from '@/lib/poster-home';
 import { FEE_DIFFERENCE_NOTE } from '@/lib/withdraw-state';
-import { bankLine } from '@/lib/withdrawal-bank';
+import { bankLabel } from '@/lib/withdrawal-bank';
 import { buzz } from '../effects';
 import { PosterSheet } from '../poster-sheet';
 import { playSound } from '../sound-toggle';
@@ -85,7 +85,7 @@ export function ConfirmSheet({
   const { chosen, figures, ready, available, firstNote, smallest, state } =
     derived;
   const rows = confirmRows({
-    bank: ready ? (bankLine(ready.destination) ?? '') : '',
+    bank: ready ? (bankLabel(ready.destination) ?? '') : '',
     arrives: firstNote ?? WITHDRAW_TIMING,
     feeMinor: figures.feeMinor,
     feePaidBy: figures.feePaidBy,

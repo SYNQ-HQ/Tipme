@@ -85,6 +85,24 @@ export function useHold(
   // A hold under way stops when the page goes.
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
+  // ...and when the window loses focus or is hidden mid-hold: the key or pointer let go elsewhere
+  // never reaches the element, so the hold is dropped rather than left to finish (review M1).
+  useEffect(() => {
+    if (!holding) return;
+    const drop = () => {
+      if (frame.current) stop();
+    };
+    const hidden = () => {
+      if (document.hidden) drop();
+    };
+    window.addEventListener('blur', drop);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      window.removeEventListener('blur', drop);
+      document.removeEventListener('visibilitychange', hidden);
+    };
+  }, [holding, stop]);
+
   const attach = useCallback((node: HTMLElement | null) => {
     target.current = node;
   }, []);
@@ -153,7 +171,7 @@ export function useHold(
           onPointerLeave: stop,
           onPointerCancel: stop,
           onKeyDown,
-          ...(keys === 'hold' ? { onKeyUp } : {}),
+          ...(keys === 'hold' ? { onKeyUp, onBlur: stop } : {}),
           // A long press must not open the phone's menu over the number.
           onContextMenu: (event: { preventDefault: () => void }) =>
             event.preventDefault(),

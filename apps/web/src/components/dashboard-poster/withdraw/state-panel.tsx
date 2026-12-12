@@ -260,7 +260,7 @@ function Composition({
         <div className="dpw-empty">
           <b>{empty.title}</b>
           <span className="dpw-mute">{empty.body}</span>
-          <button type="button" className="dp-lpill dp-w" onClick={onShare}>
+          <button type="button" className="dp-lpill" onClick={onShare}>
             <LowerIcon name="share" />
             Share my link
           </button>

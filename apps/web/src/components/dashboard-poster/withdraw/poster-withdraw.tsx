@@ -21,7 +21,7 @@ import {
   withdrawChip,
   type ActBeat,
 } from '@/lib/poster-withdraw';
-import { bankLine } from '@/lib/withdrawal-bank';
+import { bankLabel } from '@/lib/withdrawal-bank';
 import { reducedMotion } from '../effects';
 import { Banner } from '../banner';
 import { Chip } from '../chip';
@@ -49,7 +49,9 @@ type Act = {
   settled: boolean;
 };
 
-const FINAL: readonly ActBeat[] = ['landed', 'failed', 'reversed'];
+const FINAL: readonly ActBeat[] = ['landed', 'partial', 'failed', 'reversed'];
+/** Endings where "on its way" is no longer true (review I6). */
+const NOT_ARRIVING: readonly ActBeat[] = ['partial', 'failed', 'reversed'];
 const noSubscribe = () => () => {};
 
 /**
@@ -86,7 +88,11 @@ function useMoneyAct(rows: WithdrawalRow[] | null) {
     if (shown !== act.shown) setAct({ ...act, shown });
   }
 
-  return { act, setAct, toast, setToast };
+  // What reached the bank, from the row once it is listed (review I2), else the request's own figure.
+  const settledMinor =
+    row && act ? BigInt(row.amountMinor) : (act?.receiveMinor ?? BigInt(0));
+
+  return { act, setAct, toast, setToast, real, settledMinor };
 }
 
 /**
@@ -100,12 +106,16 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
   const [confirming, setConfirming] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  // The act closed by Try again: focus goes to the amount field, not Continue.
+  const retrying = useRef(false);
   // Where the money starts and goes, as they were when the person confirmed.
   const confirmed = useRef<{ before: bigint; bank: string }>({
     before: BigInt(0),
     bank: '',
   });
-  const { act, setAct, toast, setToast } = useMoneyAct(model.history.rows);
+  const { act, setAct, toast, setToast, real, settledMinor } = useMoneyAct(
+    model.history.rows,
+  );
   // Lite mode (MOTION §9): no coin flight, no burst. Read in the browser only.
   const lite = useSyncExternalStore(
     noSubscribe,
@@ -122,11 +132,11 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
     if (told.current === act.payoutId) return;
     told.current = act.payoutId;
     if (shown === 'landed') {
-      setToast(`${formatNaira(act.receiveMinor)} landed in your bank`);
+      setToast(`${formatNaira(settledMinor)} landed in your bank`);
       if (!reducedMotion() && !lite && canvas.current) burst(canvas.current);
     } else
       setToast(actWords(shown, { amount: '', receive: '', bank: '' }).title);
-  }, [act, actOpen, shown, lite, setToast]);
+  }, [act, actOpen, shown, lite, setToast, settledMinor]);
   const { balance, collect, collecting, onItsWay, latest, derived } = model;
   const phase = posterWithdrawPhase({
     balanceFailed: balance.error === 'load',
@@ -138,12 +148,15 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
     quoteSettled: Boolean(latest.data || latest.error || latest.needsCheck),
     readyWithMoney: derived?.readyWithMoney ?? false,
   });
+  // The sheet belongs to the amount phase: a live re-read that leaves it closes the sheet, so
+  // coming back never re-opens it unasked (review M5).
+  if (confirming && phase !== 'amount') setConfirming(false);
 
   return (
     <div className="dp dpw">
       <section className="dpw-hd" aria-labelledby="dpw-hi">
         <Chip>{withdrawChip(derived?.firstNote ?? null)}</Chip>
-        <h1 id="dpw-hi" className="dp-hi">
+        <h1 id="dpw-hi" className="dp-hi" tabIndex={-1}>
           Send it home.
         </h1>
       </section>
@@ -186,7 +199,10 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
         </div>
       ) : (
         <>
-          <WithdrawOutcome model={model} />
+          <WithdrawOutcome
+            model={model}
+            ended={real !== null && NOT_ARRIVING.includes(real)}
+          />
           {phase === 'amount' ? (
             <AmountPanel
               model={model}
@@ -196,7 +212,7 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
                 const ready = derived?.ready;
                 confirmed.current = {
                   before: derived?.available ?? BigInt(0),
-                  bank: (ready && bankLine(ready.destination)) ?? 'Your bank',
+                  bank: (ready && bankLabel(ready.destination)) ?? 'Your bank',
                 };
                 setConfirming(true);
               }}
@@ -240,11 +256,23 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
           key={act.payoutId}
           beat={act.shown}
           amountMinor={act.amountMinor}
-          receiveMinor={act.receiveMinor}
+          receiveMinor={settledMinor}
           beforeMinor={act.beforeMinor}
           bank={act.bank}
           lite={lite}
-          burstCanvas={canvas}
+          returnFocus={() => {
+            // Try again: the amount field. Otherwise the trigger (the hold bar) closed with the
+            // sheet: Continue, else the heading.
+            if (retrying.current) {
+              retrying.current = false;
+              field.current?.focus();
+              return;
+            }
+            const to =
+              document.querySelector<HTMLElement>('.dpw .dpw-continue') ??
+              document.getElementById('dpw-hi');
+            to?.focus();
+          }}
           onClose={() => {
             // Closed at an ending: nothing more to tell.
             if (FINAL.includes(act.shown)) told.current = act.payoutId;
@@ -252,8 +280,8 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
           }}
           onRetry={() => {
             told.current = act.payoutId;
+            retrying.current = true;
             setAct({ ...act, open: false });
-            field.current?.focus();
           }}
         />
       )}

@@ -8,7 +8,7 @@ import {
   CollectHeldNotes,
   withAmount,
 } from '@/components/dashboard/collect-status';
-import { bankLine } from '@/lib/withdrawal-bank';
+import { bankLabel } from '@/lib/withdrawal-bank';
 import { collectDailyLine, collectDelayLine } from '@/lib/withdraw-state';
 import {
   amountHint,
@@ -72,7 +72,7 @@ export function AmountPanel({
         tooSmallShown: model.checked && tooSmall,
         error: model.error,
       });
-  const bank = ready ? bankLine(ready.destination) : null;
+  const bank = ready ? bankLabel(ready.destination) : null;
   // Offline, the circle and Continue wait and say why (Task 7).
   const { reason } = withdrawActions({ online, phase: 'amount' });
   const off = reason !== null || !state.canWithdraw || model.busy;
@@ -212,11 +212,18 @@ export function AmountPanel({
  * "Withdrawal requested" after a request that arrived, and "Not confirmed" after one that may have.
  * Shown whatever the panel below is, so withdrawing everything doesn't take the words away.
  */
-export function WithdrawOutcome({ model }: { model: WithdrawModel }) {
+export function WithdrawOutcome({
+  model,
+  ended = false,
+}: {
+  model: WithdrawModel;
+  /** The withdrawal just sent reads failed, reversed or partly sent: "on its way" is no longer true. */
+  ended?: boolean;
+}) {
   const { done, unsure, copy } = model;
   return (
     <>
-      {done && (
+      {done && !ended && (
         <div className="dp-banner dpw-done" role="status">
           <div className="dp-banner-ic">
             <NavIcon name="withdraw" />

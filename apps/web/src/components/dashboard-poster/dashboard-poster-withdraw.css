@@ -439,6 +439,12 @@
   position: fixed;
   inset: 0;
   z-index: 110;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -448,6 +454,12 @@
   color: #fff;
   animation: dpw-act-in 0.35s ease;
   transition: background-color 0.7s ease;
+}
+.dpw .dpw-act:not([open]) {
+  display: none;
+}
+.dpw .dpw-act::backdrop {
+  background: transparent;
 }
 @keyframes dpw-act-in {
   from {

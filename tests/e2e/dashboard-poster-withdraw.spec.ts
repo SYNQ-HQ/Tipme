@@ -37,8 +37,14 @@ async function withdrawEverything(page: Page) {
   await page.keyboard.up(' ');
 }
 
-/** The withdrawal list as the API sends it, with every row's state set to `state`. */
-async function listSays(page: Page, state: string) {
+/** The withdrawal list as the API sends it, with every row's state set to `state` (and `extra`). */
+async function listSays(
+  page: Page,
+  state: string,
+  extra: (
+    item: Record<string, unknown>,
+  ) => Record<string, unknown> = () => ({}),
+) {
   await page.route('**/v1/me/events', (route) =>
     route.fulfill({ status: 204 }),
   );
@@ -54,6 +60,7 @@ async function listSays(page: Page, state: string) {
           items: body.data.items.map((item: Record<string, unknown>) => ({
             ...item,
             state,
+            ...extra(item),
           })),
         },
       },
@@ -270,7 +277,8 @@ test.describe('with the switch on', () => {
     await expect(sheet.locator('.dpw-sum-amt')).toHaveText('₦1,900');
     const row = (label: string) =>
       sheet.locator('.dpw-kv-row').filter({ hasText: label }).locator('dd');
-    await expect(row('To')).toHaveText(/••\d{4}/);
+    // The bank alone: the label says "To" itself (review I1).
+    await expect(row('To')).toHaveText(/^(?!to )\S[^•]* ••\d{4}$/);
     await expect(row('Transfer fee')).toHaveText('₦50');
     await expect(row('You’ll receive')).toHaveText('₦1,850');
     await expect(row('Left in your balance')).toHaveText('₦0');
@@ -435,6 +443,98 @@ test.describe('with the switch on', () => {
       '/dashboard/help',
     );
     await expect(act.getByText('Landed.')).toHaveCount(0);
+    // "On its way" is no longer true: the requested banner goes (review I6).
+    await act.getByRole('button', { name: 'Done' }).click();
+    await expect(page.locator('.dpw .dpw-done')).toHaveCount(0);
+  });
+
+  test('@alone act: a reversed withdrawal never shows the money back in the balance', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    await withOneTip(page, browser, testInfo);
+    await listSays(page, 'reversed');
+    await withdrawEverything(page);
+    const act = page.locator('.dpw-act');
+    await expect(act.getByRole('heading', { level: 2 })).toHaveText(
+      'That didn’t go through.',
+      { timeout: 10_000 },
+    );
+    await expect(act.getByText(/back in your balance/i)).toHaveCount(0);
+    // The balance node keeps what left it (₦1,900 − ₦1,900): never reset to before.
+    await expect(act.locator('.dpw-node:not(.dpw-slip) b')).toHaveText('₦0', {
+      timeout: 5000,
+    });
+  });
+
+  test('@alone act: a split request with a failed part is partly sent, never Landed.', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    await withOneTip(page, browser, testInfo);
+    await listSays(page, 'sent', (item) => ({
+      parts: [
+        { amountMinor: item.amountMinor, state: 'sent' },
+        { amountMinor: '100000', state: 'failed' },
+      ],
+    }));
+    await withdrawEverything(page);
+    const act = page.locator('.dpw-act');
+    await expect(act.getByRole('heading', { level: 2 })).toHaveText(
+      'Partly sent',
+      { timeout: 10_000 },
+    );
+    await expect(act.getByText('Landed.')).toHaveCount(0);
+    await expect(act.locator('.dpw-stampx')).toHaveCount(0);
+  });
+
+  test('@alone act: a modal: Tab stays inside, Done gives focus back to the page', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await withOneTip(page, browser, testInfo);
+    await withdrawEverything(page);
+    const act = page.locator('.dpw-act');
+    await expect(act.getByRole('button', { name: 'Done' })).toBeFocused();
+    for (let i = 0; i < 6; i += 1) {
+      await page.keyboard.press('Tab');
+      expect(
+        await page.evaluate(
+          () => document.activeElement?.closest('.dpw-act') !== null,
+        ),
+      ).toBe(true);
+    }
+    await act.getByRole('button', { name: 'Done' }).click();
+    await expect(act).toHaveCount(0);
+    expect(
+      await page.evaluate(
+        () => document.activeElement?.closest('.dpw') !== null,
+      ),
+    ).toBe(true);
+  });
+
+  test('@alone confirm: switching windows mid-hold drops it and sends nothing', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await withOneTip(page, browser, testInfo);
+    const posts = recordPosts(page);
+    const poster = page.locator('.dpw');
+    await poster.getByRole('button', { name: 'All of it' }).click();
+    await poster.getByRole('button', { name: 'Continue' }).click();
+    await page
+      .getByRole('button', { name: 'Press and hold to withdraw ₦1,900' })
+      .focus();
+    await page.keyboard.down(' ');
+    await page.waitForTimeout(400);
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await page.waitForTimeout(1500);
+    expect(posts).toHaveLength(0);
+    await page.keyboard.up(' ');
+    await page.waitForTimeout(300);
+    expect(posts).toHaveLength(0);
   });
 
   test('@alone act: closing early, then landing, shows a toast', async ({

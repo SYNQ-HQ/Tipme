@@ -17,6 +17,7 @@ import {
   WITHDRAW_TIMING,
 } from '../src/lib/poster-withdraw.ts';
 import { OFFLINE_WITHDRAW } from '../src/lib/poster-home.ts';
+import { bankLabel, bankLine } from '../src/lib/withdrawal-bank.ts';
 import { TOO_SMALL } from '../src/lib/withdraw-state.ts';
 
 // The poster Withdraw (plan 2026-12-12-dashboard-withdraw-fidelity, Task 1): which part of the
@@ -367,4 +368,39 @@ test('withdrawActions: offline, every money action waits and says why (Home’s 
     enabled: true,
     reason: null,
   });
+});
+
+// Review fixes (withdraw-review.md I1, I2).
+test('bankLabel: the bank and last four without "to " (bankLine keeps it for sentences)', () => {
+  const bank = { bankName: 'GTBank', last4: '4821' };
+  assert.equal(bankLabel(bank), 'GTBank ••4821');
+  assert.equal(bankLine(bank), 'to GTBank ••4821');
+  assert.equal(bankLabel(null), null);
+});
+
+test('beatOf: a split request with a failed part is partly sent, never landed', () => {
+  const parts = (...states) =>
+    states.map((state) => ({ amountMinor: '100000', state }));
+  assert.equal(
+    beatOf({ state: 'sent', parts: parts('sent', 'failed') }, 'PAID'),
+    'partial',
+  );
+  assert.equal(
+    beatOf({ state: 'sent', parts: parts('sent', 'sent') }),
+    'landed',
+  );
+  assert.equal(
+    beatOf({ state: 'processing', parts: parts('processing', 'failed') }),
+    'way',
+  );
+  assert.equal(nextBeat('partial', 'landed'), 'partial');
+  const words = actWords('partial', {
+    amount: '₦2,000',
+    receive: '₦1,950',
+    bank: 'GTBank ••4821',
+  });
+  assert.equal(words.title, 'Partly sent');
+  assert.equal(words.stamp, null);
+  assert.equal(words.dark, true);
+  assert.doesNotMatch(words.say, /in your bank\.|back in your balance|₦/i);
 });

@@ -48,12 +48,17 @@ test('rowTag: each state the API reports, in the reference’s tones', () => {
     text: 'Sent',
     dot: false,
   });
-  for (const state of ['requested', 'processing'])
-    assert.deepEqual(rowTag(row({ state })), {
-      tone: 'warn',
-      text: 'On its way',
-      dot: true,
-    });
+  // Review I5: the act's words. "On its way" only once the API says processing.
+  assert.deepEqual(rowTag(row({ state: 'requested' })), {
+    tone: 'warn',
+    text: 'Leaving TipMe',
+    dot: true,
+  });
+  assert.deepEqual(rowTag(row({ state: 'processing' })), {
+    tone: 'warn',
+    text: 'On its way',
+    dot: true,
+  });
   assert.deepEqual(rowTag(row({ state: 'in_review' })), {
     tone: 'warn',
     text: 'Being checked',
@@ -98,6 +103,7 @@ test('tapeItems: landed, on its way, never a failed one', () => {
       row({ payoutId: 'b', state: 'sent', paidAt: null }),
       row({ payoutId: 'c', state: 'processing', amountMinor: '2500000' }),
       row({ payoutId: 'd', state: 'in_review' }),
+      row({ payoutId: 'g', state: 'requested' }),
       row({ payoutId: 'e', state: 'failed' }),
       row({ payoutId: 'f', state: 'reversed' }),
     ]),
@@ -105,7 +111,8 @@ test('tapeItems: landed, on its way, never a failed one', () => {
       { id: 'a', amountMinor: '4000000', words: 'landed in 21 min' },
       { id: 'b', amountMinor: '4000000', words: 'landed' },
       { id: 'c', amountMinor: '2500000', words: 'on its way' },
-      { id: 'd', amountMinor: '4000000', words: 'on its way' },
+      { id: 'd', amountMinor: '4000000', words: 'being checked' },
+      { id: 'g', amountMinor: '4000000', words: 'leaving TipMe' },
     ],
   );
 });

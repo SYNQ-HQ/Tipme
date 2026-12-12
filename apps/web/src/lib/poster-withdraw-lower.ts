@@ -54,8 +54,11 @@ export function rowTag(row: WithdrawalRow): RowTag {
       return { tone: 'bad', text: 'Failed', dot: false };
     case 'reversed':
       return { tone: 'bad', text: 'Reversed', dot: false };
-    default:
+    case 'processing':
       return { tone: 'warn', text: 'On its way', dot: true };
+    default:
+      // Requested (or a state this page doesn't know): the act's words (review I5).
+      return { tone: 'warn', text: 'Leaving TipMe', dot: true };
   }
 }
 
@@ -78,7 +81,8 @@ export interface TapeFact {
 }
 
 /**
- * The tape under the cards (reference 1554): each withdrawal that landed or is on its way; a failed
+ * The tape under the cards (reference 1554): each withdrawal that landed or is still moving, in the
+ * row tag's and the act's words (review I5); a failed
  * or reversed one is left out. None yet: the reference's share lines. Not read yet: nothing.
  */
 export function tapeItems(rows: WithdrawalRow[] | null): TapeFact[] {
@@ -105,8 +109,12 @@ export function tapeItems(rows: WithdrawalRow[] | null): TapeFact[] {
         },
       ];
     }
-    return [
-      { id: row.payoutId, amountMinor: row.amountMinor, words: 'on its way' },
-    ];
+    const words =
+      row.state === 'processing'
+        ? 'on its way'
+        : row.state === 'in_review'
+          ? 'being checked'
+          : 'leaving TipMe';
+    return [{ id: row.payoutId, amountMinor: row.amountMinor, words }];
   });
 }

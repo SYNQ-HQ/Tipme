@@ -1,7 +1,10 @@
 // The poster Withdraw's decisions (plan 2026-12-12-dashboard-withdraw-fidelity): pure, so they are
 // unit tested, and taken from today's Withdraw page (withdraw-view.tsx) without changing its rules.
 import type { WithdrawalRow } from '@tipme/contracts';
-import { FIRST_WITHDRAWAL_COPY } from '@tipme/contracts/copy';
+import {
+  FIRST_WITHDRAWAL_COPY,
+  WITHDRAW_SPLIT_COPY,
+} from '@tipme/contracts/copy';
 import { formatNaira } from './demo-amount.ts';
 import { OFFLINE_WITHDRAW } from './poster-home.ts';
 import { TOO_SMALL } from './withdraw-state.ts';
@@ -169,7 +172,7 @@ export function confirmRows(input: {
 
 /** The money act's beats (MOTION §4), each only from what the API says about the withdrawal. */
 export type ActBeat =
-  'leaving' | 'way' | 'checking' | 'landed' | 'failed' | 'reversed';
+  'leaving' | 'way' | 'checking' | 'landed' | 'partial' | 'failed' | 'reversed';
 
 /** The act holds "Leaving TipMe" this long after it opens (a timer may delay a beat, never cause one). */
 export const LEAVING_MS = 2500;
@@ -179,8 +182,10 @@ export const LEAVING_MS = 2500;
  * or, before the row is listed, the request's own answer. Anything unknown is still leaving.
  */
 export function beatOf(
-  row: Pick<WithdrawalRow, 'state'> | null,
-  requestStatus: string | null,
+  row:
+    | (Pick<WithdrawalRow, 'state'> & Partial<Pick<WithdrawalRow, 'parts'>>)
+    | null,
+  requestStatus: string | null = null,
 ): ActBeat {
   if (row)
     switch (row.state) {
@@ -189,7 +194,11 @@ export function beatOf(
       case 'in_review':
         return 'checking';
       case 'sent':
-        return 'landed';
+        // A split request is "sent" once every part not failed is: with a failed part, only some
+        // of it landed (review I2), so it is never said to have landed in full.
+        return row.parts?.some((part) => part.state === 'failed')
+          ? 'partial'
+          : 'landed';
       case 'failed':
         return 'failed';
       case 'reversed':
@@ -211,7 +220,7 @@ export function beatOf(
   }
 }
 
-const FINAL: readonly ActBeat[] = ['landed', 'failed', 'reversed'];
+const FINAL: readonly ActBeat[] = ['landed', 'partial', 'failed', 'reversed'];
 
 /**
  * The beat to show next: an ending stays (a stale read never takes it back), the act never goes
@@ -253,6 +262,13 @@ export function actWords(
         title: 'Landed.',
         say: `${o.receive} is in your bank.`,
         stamp: 'LANDED',
+        dark: true,
+      };
+    case 'partial':
+      return {
+        title: WITHDRAW_SPLIT_COPY.partlySent,
+        say: 'Some of it was sent and some didn’t go through. Your withdrawals below show each part.',
+        stamp: null,
         dark: true,
       };
     case 'failed':
