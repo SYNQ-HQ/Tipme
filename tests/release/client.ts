@@ -207,7 +207,12 @@ export async function throttledLcp(
     downloadThroughput: -1,
     uploadThroughput: -1,
   });
-  return { ms: value, fromCache: [...new Set(fromCache)] };
+  // A `data:` URL (an image inlined in the CSS) is never fetched, and Chrome reports it as served
+  // from the cache even on a first visit: it is not a warm cache.
+  return {
+    ms: value,
+    fromCache: [...new Set(fromCache)].filter((u) => !u.startsWith('data:')),
+  };
 }
 
 /** How many elements a reported axe rule names before it says "and N more". */
