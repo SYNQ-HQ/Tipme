@@ -229,7 +229,8 @@ test.describe('on the full stack', () => {
     // The 3D scene starts after load and an idle moment: three.js and the first frame take ~8 s
     // on an idle machine and much longer on a busy one, and it happens twice here.
     test.setTimeout(150_000);
-    await page.goto('/');
+    // Automated browsers get lite Home (no 3D); ?lite=0 turns the 3D back on for this test.
+    await page.goto('/?lite=0');
     await expectLanding(page, '/');
     await heroSettled(page, '/: the 3D hero starts');
     const first = await webgl(page);
@@ -238,7 +239,7 @@ test.describe('on the full stack', () => {
     await expectSiteHeader(page, '/ → /pro');
     await expectLandingRootCleared(page, '/ → /pro');
     // And back: the landing sets its state again.
-    await push(page, '/');
+    await push(page, '/?lite=0');
     await expectLanding(page, '/ → /pro → /');
     // The WebGL starts again on the way back, on fresh canvases: the hidden page's effects gave
     // their contexts back, so reusing those canvases left an empty hero (the poster faded, the
