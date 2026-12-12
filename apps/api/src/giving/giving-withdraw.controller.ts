@@ -14,22 +14,29 @@ import {
 import type {
   ApiDataResponse,
   GivingPage,
+  GivingPaidOut,
+  OrganisationSettlement,
   OrganisationWithdrawalRow,
   WithdrawalQuoteResponse,
   WithdrawalRequestResult,
 } from '@tipme/contracts';
 import {
+  givingPaidOutQuerySchema,
   organisationWithdrawalRequestSchema,
   organisationWithdrawalsQuerySchema,
+  type GivingPaidOutQuery,
   type OrganisationWithdrawalRequest,
 } from '@tipme/contracts';
 import {
+  assertSettlementReader,
   givingSeatOf,
   givingWithdrawalKeyUsed,
   listOrganisationWithdrawals,
   mayWithdrawUnderLock,
   OperationError,
+  organisationSettlement,
   organisationWithdrawalQuote,
+  paidOutInPeriod,
   requestGivingWithdrawalCode,
   requestOrganisationWithdrawal,
   safeError,
@@ -60,11 +67,16 @@ import { GivingEnabledGuard } from './giving-enabled.guard.js';
 
 const idempotencyKeyPipe = new ZodValidationPipe(z.uuid());
 
+/** A Lagos day's start (Africa/Lagos is UTC+1 all year, no daylight saving). */
+const lagosDayStart = (day: string) => new Date(`${day}T00:00:00+01:00`);
+const DAY_MS = 86_400_000;
+
 /**
  * Giving phase 2, slice 3b (spec §8): an organisation's withdrawals. The owner always may, and an
  * HQ admin the owner allowed; Finance, Viewers and branch admins may not (403
- * GIVING_WITHDRAW_NOT_ALLOWED). The owner, HQ admins and Finance read the list; any other seat gets
- * 403 GIVING_SETTLEMENT_NOT_ALLOWED. Anyone with no seat reads an unknown organisation (404). A
+ * GIVING_WITHDRAW_NOT_ALLOWED). The owner, HQ admins and Finance read the list, the settlement
+ * totals and Paid out in a period; any other seat gets 403 GIVING_SETTLEMENT_NOT_ALLOWED, except
+ * that a branch admin reads its own branch's given and fees as the settlement (spec §11). Anyone with no seat reads an unknown organisation (404). A
  * request needs a fresh code emailed to the asker's own address, spent once, and an
  * Idempotency-Key. Everything else (fee, limits, bank checks, partner accounts) is decided by
  * `requestOrganisationWithdrawal`. No answer here names the payment partner.
@@ -187,6 +199,68 @@ export class GivingWithdrawController {
       onReadFailure: this.logReadFailure('request'),
     });
     return { data: withdrawalRequestResult(result) };
+  }
+
+  /**
+   * The settlement view (spec §11, call S8): totals that add up all time and open differences by
+   * kind; a branch admin's is its branch's given and fees only. Never moves money.
+   */
+  @Get()
+  @Header('Cache-Control', 'private, no-store')
+  async settlement(
+    @CurrentUser() auth: AuthContext,
+    @Param('organisationId') organisationId: string,
+  ): Promise<ApiDataResponse<OrganisationSettlement>> {
+    const { db } = this.database;
+    const seat = await givingSeatOf(db, auth.userId, organisationId);
+    const view = await organisationSettlement(db, { organisationId, seat });
+    if (view.scope === 'branch')
+      return {
+        data: {
+          scope: 'branch',
+          givenMinor: view.givenMinor.toString(),
+          giftFeesMinor: view.giftFeesMinor.toString(),
+        },
+      };
+    const { totals } = view;
+    return {
+      data: {
+        scope: 'organisation',
+        totals: {
+          givenMinor: totals.givenMinor.toString(),
+          giftFeesMinor: totals.giftFeesMinor.toString(),
+          withdrawalFeesMinor: totals.withdrawalFeesMinor.toString(),
+          paidOutMinor: totals.paidOutMinor.toString(),
+          pending: {
+            heldMinor: totals.pending.heldMinor.toString(),
+            inAccountMinor: totals.pending.inAccountMinor.toString(),
+            inWithdrawalMinor: totals.pending.inWithdrawalMinor.toString(),
+          },
+        },
+        differences: view.differences.map((difference) => ({
+          kind: difference.kind,
+          openedAt: difference.openedAt.toISOString(),
+        })),
+      },
+    };
+  }
+
+  /** Paid out in a period of Lagos days, both included (the Giving view's Paid out card). */
+  @Get('paid-out')
+  @Header('Cache-Control', 'private, no-store')
+  async paidOut(
+    @CurrentUser() auth: AuthContext,
+    @Param('organisationId') organisationId: string,
+    @Query(new ZodValidationPipe(givingPaidOutQuerySchema))
+    query: GivingPaidOutQuery,
+  ): Promise<ApiDataResponse<GivingPaidOut>> {
+    const { db } = this.database;
+    assertSettlementReader(await givingSeatOf(db, auth.userId, organisationId));
+    const from = lagosDayStart(query.from);
+    const to = new Date(lagosDayStart(query.to).getTime() + DAY_MS);
+    if (to <= from) throw new OperationError('INVALID_INPUT');
+    const paid = await paidOutInPeriod(db, { organisationId, from, to });
+    return { data: { paidOutMinor: paid.toString() } };
   }
 
   /** Newest first; the cursor is the last row's group id. */

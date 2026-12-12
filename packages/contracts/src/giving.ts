@@ -765,8 +765,8 @@ export interface GiftRow {
 }
 
 /**
- * `GET .../overview`: successful gifts only, in the period. There is no Paid out card here:
- * TODO(O1) how organisations are paid decides it, and it never mixes with these totals (§6.5).
+ * `GET .../overview`: successful gifts only, in the period. Paid out is read apart
+ * (`GET .../settlement/paid-out`) and never mixes with these totals (§6.5, §11).
  */
 export interface GivingOverview {
   totalMinor: string;
@@ -793,8 +793,8 @@ export interface GivingOverview {
 
 /**
  * `GET .../gifts/:giftId`. `contact` is the giver's email only when they ticked "Share my contact
- * with {Organisation}" and this role may export; otherwise null. TODO(O1): the Paid out step and
- * the refund action.
+ * with {Organisation}" and this role may export; otherwise null. The Paid out step comes with the
+ * settlement part (`GiftDetailWithSettlement`). The refund action: TODO(slice 4).
  */
 export interface GiftDetail extends GiftRow {
   method: 'card' | 'bank_transfer' | null;

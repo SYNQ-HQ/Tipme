@@ -1,5 +1,6 @@
 import type {
   GiftDetail,
+  GiftDetailWithSettlement,
   GiftListQuery,
   GiftRow,
   GiftStatus,
@@ -22,6 +23,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import type { Database } from '../client.js';
 import { givingAdminOf, givingSeatOf } from './giving-access.js';
 import { recordGivingAudit } from './giving-audit.js';
+import { giftSettlementOf } from './giving-settlement-view.js';
 import { EXPORT_LIMIT, csvCell } from './export.js';
 import { OperationError, guarded } from './errors.js';
 import type { MailSealing } from './mail-queue.js';
@@ -42,7 +44,8 @@ import {
 //   another branch's gift, is an unknown organisation's answer (NOT_A_GIVING_ADMIN, 404).
 // - The giver's email leaves the database only when they ticked "Share my contact with
 //   {Organisation}" (the CASE in the detail and export queries); the hint never leaves it.
-// - No Paid out figure anywhere: TODO(O1) how organisations are paid decides it.
+// - Paid out is never mixed into these totals: a gift's own Paid out time and fee come from the
+//   settlement read model (`giftSettlementOf`, giving-settlement-view.ts, spec §11).
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PAGE = 50;
@@ -288,7 +291,8 @@ export function listGifts(
 
 /**
  * One gift (spec §6.5 "Gift detail"): how the giver paid, their note and the "Other" purpose, and
- * the timeline Payment received → Verified. TODO(O1): the Paid out step and the refund action.
+ * the timeline Payment received → Verified, and its settlement part: TipMe's fee, the
+ * organisation's part and when it was paid out (spec §11). The refund action: TODO(slice 4).
  * The email is opened only when the giver shared it, and only for a role that may `export` (final
  * review A, M3): a Viewer could otherwise collect the shared emails one gift at a time, which the
  * CSV and XLSX exports refuse it.
@@ -299,7 +303,7 @@ export function giftDetail(
   userId: string,
   organisationId: string,
   giftId: string,
-): Promise<GiftDetail> {
+): Promise<GiftDetailWithSettlement> {
   return guarded(async () => {
     const scope = await scopeOf(
       db,
@@ -332,6 +336,7 @@ export function giftDetail(
     const row = result.rows[0];
     // Another organisation's or another branch's gift reads like an unknown organisation.
     if (!row) throw new OperationError('NOT_A_GIVING_ADMIN');
+    const settlement = await giftSettlementOf(db, giftId);
     return {
       ...toGiftRow(row),
       method: row.method as GiftDetail['method'],
@@ -345,6 +350,12 @@ export function giftDetail(
       timeline: {
         received: iso(row.created_at),
         verified: row.verified_at ? iso(row.verified_at) : null,
+      },
+      settlement: {
+        feeMinor: settlement.feeMinor.toString(),
+        organisationMinor: settlement.organisationMinor.toString(),
+        paidOutAt: settlement.paidOutAt ? iso(settlement.paidOutAt) : null,
+        paidOutTo: settlement.paidOutTo,
       },
     };
   });

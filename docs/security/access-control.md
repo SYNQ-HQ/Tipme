@@ -199,10 +199,12 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | Method | Path | Needs CSRF check | Rate limit | Pretend only |
 | --- | --- | --- | --- | --- |
 | POST | `/v1/auth/sign-out` | yes | – | – |
+| GET | `/v1/giving/organisations/{organisationId}/settlement` | n/a (read) | – | – |
 | GET | `/v1/giving/organisations/{organisationId}/settlement/bank` | n/a (read) | – | – |
 | PUT | `/v1/giving/organisations/{organisationId}/settlement/bank` | yes | `auth_verify` | – |
 | POST | `/v1/giving/organisations/{organisationId}/settlement/bank/code` | yes | `auth_code` | – |
 | POST | `/v1/giving/organisations/{organisationId}/settlement/bank/resolve` | yes | `bank_resolve` | – |
+| GET | `/v1/giving/organisations/{organisationId}/settlement/paid-out` | n/a (read) | – | – |
 | GET | `/v1/giving/organisations/{organisationId}/settlement/quote` | n/a (read) | – | – |
 | GET | `/v1/giving/organisations/{organisationId}/settlement/withdrawals` | n/a (read) | – | – |
 | POST | `/v1/giving/organisations/{organisationId}/settlement/withdrawals` | yes | `auth_verify` | – |
