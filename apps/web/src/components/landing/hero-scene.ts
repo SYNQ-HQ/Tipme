@@ -8,8 +8,17 @@ import type { TmContext } from '@/lib/landing/context';
 import { lightFor } from '@/lib/landing/hero-light';
 import { styledQr } from '@/lib/landing/qr';
 import { heroBleed } from '@/lib/landing/hero-bleed';
+import {
+  clampTurn,
+  turnLimits,
+  type TurnLimits,
+} from '@/lib/landing/hero-turn';
 // The canvas and poster-fade rules load with this module, not in the home page's first sheet.
 import './styles/hero.css';
+
+/** The most the objects tilt: the drag's ±0.5 and the hover's ±0.2 for a pointer two stage heights away. */
+const TILT = 0.9;
+const TILTS = [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9];
 
 export interface HeroOptions {
   /** An empty element in the stage: the scene puts its canvas in here and takes it away again. */
@@ -609,6 +618,14 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
       px = 0,
       py = 0;
     let drag: { x: number; y: number } | null = null;
+    // How far a drag (and the hover turn on top of it) may turn the objects each way: as far as
+    // every object stays inside the window (fit() works it out). At rest nothing is held.
+    let limits: TurnLimits = { lo: -Infinity, hi: Infinity };
+    const turnBy = (dy: number) => {
+      const next = clampTurn(yaw + dy, limits);
+      if (next !== yaw + dy) vy = 0;
+      yaw = next;
+    };
     const onDown = (e: PointerEvent) => {
       drag = { x: e.clientX, y: e.clientY };
       moved = 0;
@@ -622,7 +639,7 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
         dy = e.clientY - drag.y;
       moved += Math.abs(dx) + Math.abs(dy);
       vy = dx * 0.006;
-      yaw += vy;
+      turnBy(vy);
       pitch = Math.max(-0.5, Math.min(0.5, pitch + dy * 0.004));
       drag = { x: e.clientX, y: e.clientY };
       if (still) draw();
@@ -698,6 +715,68 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
     win.addEventListener('pointermove', onMove);
     win.addEventListener('pointerup', onUp);
 
+    // Where the objects can reach across the window, turned by `turn` (rig-local homes, so the bob
+    // and every tilt up to TILT are covered; spins are inside each object's sphere).
+    const radii = new Map<THREE.Object3D, number>();
+    // The farthest any of its vertices is from the object's own centre: a sphere it stays inside
+    // however it spins.
+    const radius = (obj: THREE.Object3D) => {
+      let r = radii.get(obj);
+      if (r === undefined) {
+        scene.updateMatrixWorld(true);
+        const o = obj.getWorldPosition(new THREE.Vector3());
+        const v = new THREE.Vector3();
+        r = 0;
+        obj.traverse((m) => {
+          const pos = (m as THREE.Mesh).geometry?.getAttribute?.('position');
+          if (!pos) return;
+          for (let i = 0; i < pos.count; i++)
+            r = Math.max(
+              r!,
+              v
+                .fromBufferAttribute(pos, i)
+                .applyMatrix4(m.matrixWorld)
+                .distanceTo(o),
+            );
+        });
+        radii.set(obj, r);
+      }
+      return r;
+    };
+    const euler = new THREE.Euler();
+    const point = new THREE.Vector3();
+    /** A sphere's left and right edges on screen, in px from the canvas's left (exact for a pinhole camera). */
+    function edges(c: THREE.Vector3, r: number, left: number, width: number) {
+      point.copy(c).applyMatrix4(camera.matrixWorldInverse);
+      const d = -point.z;
+      const mid = Math.atan2(point.x, d);
+      const half = Math.asin(Math.min(1, r / Math.hypot(point.x, d)));
+      const e = camera.projectionMatrix.elements;
+      const sx = (a: number) =>
+        left + (((e[0] ?? 0) * Math.tan(a) - (e[8] ?? 0) + 1) / 2) * width;
+      return [sx(mid - half), sx(mid + half)] as const;
+    }
+    function reachAt(turn: number, left: number, width: number) {
+      let min = Infinity,
+        max = -Infinity;
+      for (const obj of items) {
+        const u = data(obj);
+        const r = radius(obj);
+        for (const tilt of TILTS)
+          for (const bob of [-0.22, 0.22]) {
+            euler.set(tilt, turn, 0);
+            const c = u.home
+              .clone()
+              .setY(u.home.y + bob)
+              .applyEuler(euler);
+            const [l, rr] = edges(c, r, left, width);
+            min = Math.min(min, l);
+            max = Math.max(max, rr);
+          }
+      }
+      return { min, max };
+    }
+
     function fit() {
       const w = el.clientWidth,
         h = el.clientHeight;
@@ -730,43 +809,64 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
       const t = Math.tan(THREE.MathUtils.degToRad(16));
       camera.position.set(0, 0, Math.max(4.5 / t, 4.7 / (t * (w / h))));
       camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      const canvasLeft = box.left - left,
+        canvasWidth = box.width + left + right,
+        edge = document.documentElement.clientWidth;
+      limits = turnLimits((turn) => {
+        const { min, max } = reachAt(turn, canvasLeft, canvasWidth);
+        return min >= 0 && max <= edge;
+      });
+      yaw = clampTurn(yaw, limits);
       draw();
     }
     setHint('');
-    // e2e only (tests/e2e/home-hero-canvas.spec.ts sets window.__tmHeroProbe before load): where
-    // the objects can reach on screen, over every yaw a drag can give, the pitch limits and the bob.
-    if ((win as unknown as { __tmHeroProbe?: boolean }).__tmHeroProbe)
-      (el as unknown as { tmHeroProbe: () => object }).tmHeroProbe = () => {
+    // e2e only (tests/e2e/home-hero-canvas.spec.ts sets window.__tmHeroProbe before load):
+    // tmHeroProbe() is where the objects can reach on screen over every turn the limits allow, every
+    // tilt and the bob; tmHeroNow() is where they are this frame, and how far the scene is turned.
+    if ((win as unknown as { __tmHeroProbe?: boolean }).__tmHeroProbe) {
+      const probe = el as unknown as {
+        tmHeroProbe: () => object;
+        tmHeroNow: () => object;
+      };
+      probe.tmHeroProbe = () => {
         const r = canvas.getBoundingClientRect();
-        const toX = (v: THREE.Vector3) =>
-          r.left + ((v.project(camera).x + 1) / 2) * r.width;
+        const lo = Math.max(limits.lo, -Math.PI),
+          hi = Math.min(limits.hi, Math.PI);
         let min = Infinity,
           max = -Infinity;
-        const e = new THREE.Euler();
-        for (const obj of items) {
-          const u = data(obj);
-          const sphere = new THREE.Box3()
-            .setFromObject(obj)
-            .getBoundingSphere(new THREE.Sphere());
-          const wp = obj.getWorldPosition(new THREE.Vector3());
-          const radius = sphere.radius + sphere.center.distanceTo(wp);
-          for (let i = 0; i < 72; i++)
-            for (const pitch of [-0.7, 0, 0.7])
-              for (const bob of [-0.22, 0.22]) {
-                e.set(pitch, (i / 72) * Math.PI * 2, 0);
-                const c = u.home
-                  .clone()
-                  .setY(u.home.y + bob)
-                  .applyEuler(e);
-                for (const dx of [-radius, radius]) {
-                  const x = toX(new THREE.Vector3(c.x + dx, c.y, c.z + radius));
-                  min = Math.min(min, x);
-                  max = Math.max(max, x);
-                }
-              }
+        for (let i = 0; i <= 72; i++) {
+          const m = reachAt(lo + ((hi - lo) * i) / 72, r.left, r.width);
+          min = Math.min(min, m.min);
+          max = Math.max(max, m.max);
         }
-        return { min, max, left: r.left, right: r.right };
+        return {
+          min,
+          max,
+          left: r.left,
+          right: r.right,
+          lo: limits.lo,
+          hi: limits.hi,
+        };
       };
+      probe.tmHeroNow = () => {
+        const r = canvas.getBoundingClientRect();
+        scene.updateMatrixWorld(true);
+        let min = Infinity,
+          max = -Infinity;
+        for (const obj of items) {
+          const [l, rr] = edges(
+            obj.getWorldPosition(new THREE.Vector3()),
+            radius(obj),
+            r.left,
+            r.width,
+          );
+          min = Math.min(min, l);
+          max = Math.max(max, rr);
+        }
+        return { min, max, turn: rig.rotation.y };
+      };
+    }
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     // The room beside the stage changes with the window even when the stage does not.
@@ -785,12 +885,15 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
       }
       const t = clock.getElapsedTime();
       if (!drag) {
-        yaw += vy;
+        turnBy(vy);
         vy *= 0.94;
         pitch *= 0.98;
       }
-      rig.rotation.y += (yaw + px * 0.35 - rig.rotation.y) * 0.08;
-      rig.rotation.x += (pitch + py * 0.2 - rig.rotation.x) * 0.08;
+      rig.rotation.y +=
+        (clampTurn(yaw + px * 0.35, limits) - rig.rotation.y) * 0.08;
+      // The tilt the limits were worked out for (a pointer more than two stage heights away).
+      const tilt = Math.max(-TILT, Math.min(TILT, pitch + py * 0.2));
+      rig.rotation.x += (tilt - rig.rotation.x) * 0.08;
       for (const obj of items) {
         const u = data(obj);
         obj.position.y = u.home.y + Math.sin(t * u.speed + u.phase) * 0.22;
