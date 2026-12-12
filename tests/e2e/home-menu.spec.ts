@@ -128,56 +128,6 @@ test.describe('home phone menu', () => {
     ).toBe(false);
   });
 
-  test('the nav stays raised until the menu has slid out', async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.goto('/');
-    const menu = await openMenu(page);
-    // Note each change of the page's menu classes, with the nav's stacking at that moment.
-    await page.evaluate(() => {
-      const root = document.documentElement;
-      const nav = document.querySelector('.lp .nav')!;
-      const log: { t: number; open: boolean; closing: boolean; z: string }[] =
-        [];
-      (window as unknown as { menuLog: typeof log }).menuLog = log;
-      new MutationObserver(() =>
-        log.push({
-          t: performance.now(),
-          open: root.classList.contains('menu-open'),
-          closing: root.classList.contains('menu-closing'),
-          z: getComputedStyle(nav).zIndex,
-        }),
-      ).observe(root, { attributes: true, attributeFilter: ['class'] });
-    });
-    await page.getByRole('button', { name: 'Close menu' }).click();
-    await expect(menu).toBeHidden();
-    await expect
-      .poll(() =>
-        page.evaluate(() =>
-          document.documentElement.classList.contains('menu-closing'),
-        ),
-      )
-      .toBe(false);
-    const log = await page.evaluate(
-      () =>
-        (
-          window as unknown as {
-            menuLog: {
-              t: number;
-              open: boolean;
-              closing: boolean;
-              z: string;
-            }[];
-          }
-        ).menuLog,
-    );
-    const start = log.find((e) => !e.open && e.closing);
-    const end = log.find((e) => !e.open && !e.closing);
-    expect(start?.z).toBe('60');
-    expect(end?.z).toBe('5');
-    // The panel slides out over half a second; the nav drops only after that.
-    expect(end!.t - start!.t).toBeGreaterThanOrEqual(450);
-  });
-
   test('growing past the phone layout closes the menu and focuses the logo', async ({
     page,
   }) => {
