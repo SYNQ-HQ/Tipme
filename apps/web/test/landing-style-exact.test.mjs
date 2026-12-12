@@ -74,22 +74,10 @@ const landingCss = readdirSync(styles)
   .map((name) => read(new URL(name, styles)))
   .join('\n');
 
-test('the home favicon is the prototype purple heart, as a static SVG; the PNG set stays elsewhere', () => {
-  const svg = new URL('../public/icons/heart.svg', import.meta.url);
-  assert.ok(existsSync(svg), 'public/icons/heart.svg');
-  const text = read(svg);
-  assert.match(text, /viewBox="0 0 32 32"/);
-  assert.match(text, /fill="#7A32F9"/);
-  assert.match(
-    text,
-    /d="M16 29C6 21 1 15 1 9a7\.5 7\.5 0 0 1 15-2 7\.5 7\.5 0 0 1 15 2c0 6-5 12-15 20z"/,
-  );
+test('the home page wears the site favicon: no page-level icons, so it inherits the layout’s', () => {
   const page = read(new URL('../src/app/page.tsx', import.meta.url));
-  assert.match(page, /icons:\s*\{/);
-  assert.match(page, /url:\s*'\/icons\/heart\.svg'/);
-  assert.match(page, /type:\s*'image\/svg\+xml'/);
-  // A page-level icons key replaces the layout's, so the touch icon is named again here.
-  assert.match(page, /apple:[\s\S]*?\/icons\/apple-touch-icon\.png/);
+  assert.doesNotMatch(page, /icons:\s*\{/);
+  assert.doesNotMatch(page, /heart\.svg/);
   const layout = read(new URL('../src/app/layout.tsx', import.meta.url));
   assert.match(layout, /\/icons\/favicon-32\.png/);
 });

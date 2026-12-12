@@ -67,32 +67,34 @@ test('each icon is a PNG of its stated size', async ({ page, request }) => {
   }
 });
 
-test('the tab icon is the heart on a white tile, at 32 and 48 px', async ({
+test('the tab icon is the heart on a white tile, at 32 and 48 px, Home included', async ({
   page,
   request,
 }) => {
-  // Home wears the prototype's purple heart instead (owner, 11 Dec; app/page.tsx), checked below.
+  const iconLinks = () =>
+    page
+      .locator('link[rel="icon"], link[rel="apple-touch-icon"]')
+      .evaluateAll((links) =>
+        links.map((l) => [
+          l.getAttribute('rel'),
+          l.getAttribute('href'),
+          l.getAttribute('sizes'),
+          l.getAttribute('type'),
+        ]),
+      );
   await page.goto('/for-creators');
-  const icons = await page
-    .locator('link[rel="icon"]')
-    .evaluateAll((links) =>
-      links.map((l) => [
-        l.getAttribute('href'),
-        l.getAttribute('sizes'),
-        l.getAttribute('type'),
-      ]),
-    );
-  expect(icons).toEqual([
-    ['/icons/favicon-32.png', '32x32', 'image/png'],
-    ['/icons/favicon-48.png', '48x48', 'image/png'],
+  const site = await iconLinks();
+  expect(site.filter(([rel]) => rel === 'icon')).toEqual([
+    ['icon', '/icons/favicon-32.png', '32x32', 'image/png'],
+    ['icon', '/icons/favicon-48.png', '48x48', 'image/png'],
   ]);
+  expect(site.some(([rel]) => rel === 'apple-touch-icon')).toBe(true);
   // The old drawn icon is gone.
   expect((await request.get('/icon.svg')).status()).toBe(404);
+  // Home links the same set (owner, 12 Dec), not the prototype's purple heart.
   await page.goto('/');
-  await expect(page.locator('link[rel="icon"]')).toHaveAttribute(
-    'href',
-    '/icons/heart.svg',
-  );
+  expect(await iconLinks()).toEqual(site);
+  await expect(page.locator('link[href="/icons/heart.svg"]')).toHaveCount(0);
 });
 
 test('/favicon.ico is the heart tile, at 32 and 48 px', async ({ request }) => {
