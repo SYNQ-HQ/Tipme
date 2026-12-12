@@ -1,0 +1,328 @@
+/*
+ * The poster dashboard's frame (plan 2026-12-12-dashboard-home-fidelity, Task 1), behind the
+ * dashboard_poster switch. Values are the tipme-dashboard skill's (COMPONENTS.md §1 tokens and
+ * scenes, §2 shell and navigation; reference/every-screen.html lines 414–434). Every rule sits
+ * under .dps, the frame's <main>, so with the switch off nothing here applies; the only document
+ * rules are the guarded ones that hide the site header and footer and paint the page behind a
+ * purple scene (test/shown-page.test.mjs). Raised from the reference for 44px targets: the tabs
+ * (38px) and the icon and account buttons (42px).
+ */
+
+/* Tokens: the base scene, light theme (COMPONENTS §1 :root). */
+.dps {
+  --bg: #f4f2ee;
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --mute: #77736c;
+  --card: #ffffff;
+  --card2: #faf9f6;
+  --block: #0b0b0b;
+  --blockfg: #ffffff;
+  --blocksub: #c9c6c0;
+  --line: rgba(11, 11, 11, 0.12);
+  --chip: #e8e5df;
+  --p: #7a32f9;
+  --pd: #5a22cc;
+  --pl: #efe6ff;
+  --hl: #7a32f9;
+  --ok: #1f9d55;
+  --okbg: #e3f5ea;
+  --warn: #b45309;
+  --warnbg: #fdf0dc;
+  --bad: #c0262d;
+  --badbg: #fbe3e4;
+  --paper: #fffdf9;
+  --bar: #d6c2ff;
+  --pbtn: #7a32f9;
+  --ex: #7a32f9;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  min-height: 100vh;
+  overflow-x: clip;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-manrope);
+  transition:
+    background-color 0.7s cubic-bezier(0.4, 0, 0.2, 1),
+    color 0.7s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* The frame draws its own top row: none of today's page padding around it. */
+.dps.dashboard-page {
+  padding: 0;
+}
+
+/* The dark theme (COMPONENTS §1 html[data-theme="dark"]), set on the frame by the theme button.
+   Before the scenes, so a scene's own tokens win: scenes look the same in both themes. */
+.dps[data-theme='dark'] {
+  --bg: #0b0b0b;
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #8f8b85;
+  --card: #171717;
+  --card2: #121212;
+  --block: #1d1d1d;
+  --blockfg: #ffffff;
+  --blocksub: #c9c6c0;
+  --line: rgba(255, 255, 255, 0.12);
+  --chip: #262626;
+  --pl: #2a1a48;
+  --hl: #b58cff;
+  --ok: #4ade80;
+  --okbg: rgba(74, 222, 128, 0.12);
+  --warn: #fbbf24;
+  --warnbg: rgba(251, 191, 36, 0.12);
+  --bad: #f87171;
+  --badbg: rgba(248, 113, 113, 0.12);
+  --paper: #1f1d1a;
+  --bar: #3d2b63;
+}
+
+/* The purple scene (Home), and the dark set inside its cards and blocks. */
+.dps[data-scene='purple'] {
+  --bg: #7a32f9;
+  --fg: #ffffff;
+  --sub: rgba(255, 255, 255, 0.86);
+  --mute: rgba(255, 255, 255, 0.9);
+  --card: #0b0b0b;
+  --card2: #171717;
+  --block: #0b0b0b;
+  --line: rgba(255, 255, 255, 0.3);
+  --chip: rgba(255, 255, 255, 0.18);
+  --hl: #0b0b0b;
+  --pbtn: #0b0b0b;
+  --pl: rgba(255, 255, 255, 0.16);
+  --paper: #fffdf9;
+  --ex: #0b0b0b;
+}
+
+.dps[data-scene='purple'] :is(.dp-card, .dp-block) {
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #8f8b85;
+  --line: rgba(255, 255, 255, 0.14);
+  --chip: #262626;
+  --hl: #b58cff;
+  --pbtn: #7a32f9;
+  --pl: #2a1a48;
+  --card2: #121212;
+  --bar: #3d2b63;
+  --ok: #4ade80;
+  --okbg: rgba(74, 222, 128, 0.12);
+  --warn: #fbbf24;
+  --warnbg: rgba(251, 191, 36, 0.12);
+  --bad: #f87171;
+  --badbg: rgba(248, 113, 113, 0.12);
+}
+
+/* The frame owns the page: the site header and footer step aside while it is shown. */
+html:has(
+    .dps:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+  )
+  :is(.site-header, .site-footer) {
+  display: none;
+}
+
+/* Overscroll past a purple page shows purple, not the site's cream. */
+html:has(
+  .dps[data-scene='purple']:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+) {
+  background: #7a32f9;
+}
+
+/* The top row (COMPONENTS §2). */
+.dps .dps-wrap {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.dps .dps-nav {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 20px 0;
+}
+
+.dps .dps-logo {
+  display: inline-block;
+  margin-right: auto;
+  padding: 0;
+  color: var(--fg);
+  font-weight: 800;
+  font-size: 28px;
+  letter-spacing: -0.03em;
+  text-decoration: none;
+}
+
+.dps .dps-logo span {
+  color: var(--hl);
+}
+
+.dps .dps-tabs {
+  display: flex;
+  gap: 2px;
+  margin-right: auto;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--chip);
+}
+
+.dps .dps-tabs a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 15px;
+  border-radius: 999px;
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 14px;
+  text-decoration: none;
+  transition:
+    transform 0.3s var(--spring),
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+
+.dps .dps-tabs a:hover {
+  color: var(--fg);
+  transform: translateY(-3px) rotate(-3deg);
+}
+
+.dps .dps-tabs a[aria-current='page'] {
+  background: var(--card);
+  color: var(--fg);
+}
+
+.dps .dps-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--hl);
+}
+
+/* Icon buttons (sound, theme, notifications): round chips. */
+.dps .dps-icon,
+.dps .bell > .tm-button {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--chip);
+  color: var(--fg);
+  cursor: pointer;
+  transition:
+    transform 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.dps .dps-icon:hover,
+.dps .bell > .tm-button:hover {
+  background: var(--line);
+}
+
+.dps .dps-icon svg,
+.dps .bell .bell__icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The reference's unread dot on the notifications button. */
+.dps .bell .bell__count {
+  top: 8px;
+  right: 9px;
+  box-shadow: 0 0 0 2px var(--chip);
+}
+
+/* Test mode: the same chip as the icon buttons, its words beside the lamp. */
+.dps .test-pill summary {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+/* The account button (COMPONENTS §2 .mebtn), raised to 44px. */
+.dps .hat-switcher__button,
+.dps .dps-signout {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.dps .dps-signout {
+  padding: 0 14px;
+}
+
+/* The page under the top row (the reference's .view). */
+.dps .dps-view {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 20px 60px;
+}
+
+@media (max-width: 1100px) {
+  .dps .dps-tabs {
+    display: none;
+  }
+}
+@media (max-width: 1023px) {
+  .dps .dps-nav {
+    padding: 14px 0;
+  }
+
+  .dps .dps-view {
+    padding: 0 16px 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dps,
+  .dps .dps-tabs a,
+  .dps .dps-icon,
+  .dps .bell > .tm-button {
+    transition: none;
+  }
+
+  .dps .dps-tabs a:hover {
+    transform: none;
+  }
+}

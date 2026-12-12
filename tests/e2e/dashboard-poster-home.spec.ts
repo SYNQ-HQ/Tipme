@@ -57,6 +57,10 @@ test("@alone with the switch off, Home is today's Home", async ({
   ).toBeVisible();
   await expect(page.getByTestId('balance')).toHaveText('₦0');
   await expect(page.locator('.dp')).toHaveCount(0);
+  // @alone shell: with the switch off the site header and today's bar show.
+  await expect(page.locator('.site-header')).toBeVisible();
+  await expect(page.locator('.dps')).toHaveCount(0);
+  await expect(page.locator('.dashboard-bar')).toBeVisible();
 });
 
 test.describe('with the switch on', () => {
@@ -66,6 +70,34 @@ test.describe('with the switch on', () => {
   // Runs even when a test fails, so the lane's later tests see today's Home again.
   test.afterAll(async () => {
     await setPosterSwitch(false);
+  });
+
+  test('@alone shell: with the switch on the purple frame replaces the header', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard');
+    await expect(page.locator('main.dps[data-scene="purple"]')).toBeVisible();
+    await expect(page.locator('.site-header')).toBeHidden();
+    await expect(page.locator('.site-footer')).toBeHidden();
+    const nav = page.getByRole('navigation', { name: 'Dashboard' });
+    await expect(nav.getByRole('link')).toHaveText([
+      'Home',
+      'Tips',
+      'Earnings',
+      'Withdraw',
+      'Campaigns',
+      'My QR',
+      'Settings',
+    ]);
+    await expect(nav.getByRole('link', { name: 'Home' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await page.goto('/dashboard/tips');
+    await expect(page.locator('main.dps')).toBeVisible();
+    await expect(page.locator('main.dps')).not.toHaveAttribute('data-scene');
   });
 
   test('@alone a new account sees ₦0, the first-tip sentence and Share link', async ({
