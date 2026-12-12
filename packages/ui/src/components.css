@@ -62,235 +62,112 @@
   box-shadow: var(--shadow-paper);
 }
 
-/*
- * Buttons: flat colour fills, soft and springy (9 Dec 2026, from the homepage design). No gradient,
- * bevel or glossy edge anywhere. A variant only sets the --btn-* properties below; links and real
- * <button>s look and move the same. Hover rises 2px and deepens the colour, a press goes in at once,
- * and the release springs back. Only transform, colours and the shadow move, so nothing around a
- * button shifts. Reduced motion keeps the colour changes and drops the movement.
- */
 .tm-button {
-  --btn-bg: var(--btn-purple);
-  --btn-bg-hover: var(--btn-purple-hover);
-  --btn-fg: var(--btn-white);
-  --btn-border: transparent;
-  --btn-border-hover: transparent;
-  --btn-border-width: 1px;
-  --btn-shadow-hover: var(--btn-purple-shadow);
-  --btn-focus-ring: var(--btn-focus);
-  --btn-h: 48px;
-  --btn-px: 20px;
-  --btn-fs: 15px;
-  --btn-corner: var(--btn-radius);
-  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: var(--btn-h);
-  padding: 0 var(--btn-px);
-  border: var(--btn-border-width) solid var(--btn-border);
-  border-radius: var(--btn-corner);
-  background-color: var(--btn-bg);
-  box-shadow: none;
-  color: var(--btn-fg);
-  font: 700 var(--btn-fs) / 1.2 var(--font-interface);
-  letter-spacing: 0;
+  gap: 0.65rem;
+  min-height: 48px;
+  padding: 0.78rem 1.25rem;
+  border: 1px solid var(--border-material);
+  border-radius: var(--radius-control);
+  font: 700 var(--text-sm) / 1.25 var(--font-interface);
+  letter-spacing: -0.012em;
   text-align: center;
   text-decoration: none;
-  text-transform: none;
   cursor: pointer;
   transform: translateY(0);
-  /* Listed, never "all". Leaving hover is the spring. */
   transition:
-    transform var(--btn-duration-release) var(--btn-spring),
-    background-color var(--btn-duration) var(--btn-ease),
-    border-color var(--btn-duration) var(--btn-ease),
-    box-shadow var(--btn-duration) var(--btn-ease),
-    color var(--btn-duration) var(--btn-ease);
+    transform var(--duration-tactile) var(--ease-physical),
+    box-shadow var(--duration-tactile) var(--ease-physical),
+    background-color var(--duration-tactile) var(--ease-physical),
+    border-color var(--duration-tactile) var(--ease-physical);
 }
 
-.tm-button--continue {
-  --btn-bg: var(--btn-ink);
-  --btn-bg-hover: var(--btn-ink-hover);
-  --btn-shadow-hover: var(--btn-ink-shadow);
+.tm-button--primary {
+  border-color: color-mix(
+    in srgb,
+    var(--brand-primary),
+    var(--text-primary) 16%
+  );
+  background:
+    linear-gradient(rgb(255 255 255 / 20%), transparent 34%),
+    var(--surface-signature);
+  color: var(--surface-base);
+  box-shadow: var(--shadow-raised-signature);
 }
 
 .tm-button--secondary {
-  --btn-bg: var(--btn-paper);
-  --btn-bg-hover: var(--btn-paper);
-  --btn-fg: var(--btn-ink);
-  --btn-border: var(--btn-line);
-  --btn-border-hover: var(--btn-line-hover);
-  --btn-shadow-hover: var(--btn-paper-shadow);
+  /* WCAG 1.4.11 (owner, 11 Dec 2026): the resting edge reads 3:1 on the page and the card. */
+  border-color: var(--border-field);
+  background:
+    linear-gradient(var(--edge-light), transparent 2px), var(--surface-raised);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-raised-1);
 }
 
-.tm-button--outline {
-  --btn-bg: transparent;
-  --btn-bg-hover: var(--btn-ink);
-  --btn-fg: var(--btn-ink);
-  --btn-border: var(--btn-ink);
-  --btn-border-hover: var(--btn-ink);
-  --btn-border-width: 1.5px;
-  --btn-shadow-hover: none;
+.tm-button--continue {
+  min-height: 56px;
+  gap: var(--space-2);
+  border-color: var(--text-primary);
+  border-radius: var(--radius-field);
+  background:
+    linear-gradient(rgb(255 255 255 / 16%), transparent 30%),
+    var(--text-primary);
+  color: var(--surface-base);
+  font-size: var(--text-base);
+  box-shadow: var(--shadow-raised-continue);
 }
 
-/* On a dark ground: the light button. Its focus ring is the lighter purple. */
-.tm-button--inverse {
-  --btn-bg: var(--btn-paper);
-  --btn-bg-hover: var(--btn-white);
-  --btn-fg: var(--btn-ink);
-  --btn-shadow-hover: var(--btn-white-shadow);
-  --btn-focus-ring: var(--btn-focus-on-dark);
-}
-
-/* Ghost: text on nothing, a faint wash on hover. */
 .tm-button--quiet {
-  --btn-bg: transparent;
-  --btn-bg-hover: var(--btn-ghost-hover);
-  --btn-fg: var(--btn-ink);
-  --btn-shadow-hover: none;
-}
-
-/* Sizes: height / side padding / text. The hit area is never under 44px (see ::before). */
-.tm-button--sm {
-  --btn-h: 40px;
-  --btn-px: 16px;
-  --btn-fs: 14px;
-}
-
-.tm-button--lg {
-  --btn-h: 60px;
-  --btn-px: 26px;
-  --btn-fs: 16px;
-  --btn-corner: var(--btn-radius-lg);
-}
-
-.tm-button--sm::before {
-  position: absolute;
-  inset: -2px 0;
-  content: '';
-}
-
-/* A trailing arrow slides 3px on hover. */
-.tm-button__arrow {
-  display: inline-block;
-  flex: none;
-  transition: transform var(--btn-duration) var(--btn-ease);
-}
-
-/* A real pointer only, so a phone never keeps a hover. */
-@media (hover: hover) and (pointer: fine) {
-  .tm-button:not(:disabled, [aria-disabled='true'], [aria-busy='true']):hover {
-    border-color: var(--btn-border-hover);
-    background-color: var(--btn-bg-hover);
-    box-shadow: var(--btn-shadow-hover);
-    color: var(--btn-fg-hover, var(--btn-fg));
-    transform: translateY(-2px);
-  }
-
-  .tm-button--outline:not(
-      :disabled,
-      [aria-disabled='true'],
-      [aria-busy='true']
-    ):hover {
-    --btn-fg-hover: var(--btn-white);
-  }
-
-  .tm-button:not(:disabled, [aria-disabled='true'], [aria-busy='true']):hover
-    .tm-button__arrow {
-    transform: translateX(3px);
-  }
-}
-
-/* A press goes in at once: no shadow, a little smaller. */
-.tm-button:not(:disabled, [aria-disabled='true'], [aria-busy='true']):active {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-primary);
   box-shadow: none;
-  transform: translateY(0) scale(0.97);
-  transition-duration: var(--btn-duration-press);
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
 }
 
-.tm-button:focus-visible {
-  outline: 2px solid var(--btn-focus-ring);
-  outline-offset: 2px;
+@media (hover: hover) and (pointer: fine) {
+  .tm-button--primary:hover {
+    background:
+      linear-gradient(rgb(255 255 255 / 24%), transparent 36%),
+      var(--brand-hover);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 24%),
+      0 2px 3px rgb(58 17 131 / 28%),
+      0 6px 12px -6px rgb(58 17 131 / 32%);
+    transform: translateY(-1px);
+  }
+
+  .tm-button--secondary:hover {
+    border-color: var(--border-field-hover);
+    transform: translateY(-1px);
+  }
+}
+
+/* A press is immediate; only the release eases back. */
+.tm-button:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 1px rgb(20 18 16 / 12%);
+  transition-duration: 0s;
+}
+
+.tm-button--continue:active {
+  box-shadow: var(--shadow-raised-continue-pressed);
+}
+
+.tm-button[aria-busy='true'] {
+  cursor: progress;
 }
 
 .tm-button:disabled,
 .tm-button[aria-disabled='true'] {
   cursor: not-allowed;
-  opacity: 0.45;
+  filter: saturate(0.35);
+  opacity: 0.52;
   transform: none;
   box-shadow: none;
-}
-
-/* Busy: the label fades out and a spinner fades in. The width does not change and a click does
-   nothing (the Button component also refuses it). */
-.tm-button[aria-busy='true'] {
-  color: transparent;
-  cursor: progress;
-  pointer-events: none;
-}
-
-.tm-button[aria-busy='true']::after {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 16px;
-  height: 16px;
-  margin: -8px 0 0 -8px;
-  border: 2px solid var(--btn-fg);
-  border-right-color: transparent;
-  border-radius: 50%;
-  content: '';
-  animation:
-    tm-btn-fade-in var(--btn-duration) var(--btn-ease) both,
-    tm-btn-spin 0.8s linear infinite;
-}
-
-/* A button that is both disabled and busy (the Tip button while it sends) keeps its full colour. */
-.tm-button:disabled[aria-busy='true'] {
-  opacity: 1;
-}
-
-@keyframes tm-btn-spin {
-  to {
-    transform: rotate(1turn);
-  }
-}
-
-@keyframes tm-btn-fade-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tm-button,
-  .tm-button:not(:disabled, [aria-disabled='true'], [aria-busy='true']):hover,
-  .tm-button:not(:disabled, [aria-disabled='true'], [aria-busy='true']):active {
-    transform: none;
-    transition:
-      background-color var(--btn-duration) var(--btn-ease),
-      border-color var(--btn-duration) var(--btn-ease),
-      box-shadow var(--btn-duration) var(--btn-ease),
-      color var(--btn-duration) var(--btn-ease);
-  }
-
-  .tm-button:not(:disabled, [aria-disabled='true'], [aria-busy='true']):hover
-    .tm-button__arrow {
-    transform: none;
-  }
-
-  /* The spinner pulses instead of turning. */
-  .tm-button[aria-busy='true']::after {
-    animation: tm-btn-pulse 1.2s ease-in-out infinite;
-  }
-}
-
-@keyframes tm-btn-pulse {
-  50% {
-    opacity: 0.35;
-  }
 }
 
 .tm-card {
@@ -972,12 +849,14 @@ textarea.tm-input {
    with a dark face, a purple lamp and its label, then springs back. */
 .tm-button.tm-key-result--done,
 .tm-button.tm-key-result--done:hover {
-  --btn-bg: var(--key-face-dark);
-  --btn-bg-hover: var(--key-face-dark);
-  --btn-border: var(--text-primary);
-  --btn-border-hover: var(--text-primary);
-  --btn-shadow-hover: none;
-  transform: none;
+  border-color: var(--text-primary);
+  background:
+    linear-gradient(rgb(255 255 255 / 10%), transparent 30%),
+    var(--key-face-dark);
+  color: var(--surface-base);
+  box-shadow: var(--shadow-raised-continue-pressed);
+  transform: translateY(2px);
+  transition: transform var(--duration-tactile) var(--ease-physical);
 }
 
 /* Failed: the key splits. The face says what happened; the right half tries again. */
@@ -987,6 +866,7 @@ textarea.tm-input {
   max-width: 100%;
   min-height: 52px;
   border-radius: var(--radius-field);
+  box-shadow: var(--shadow-raised-continue);
   vertical-align: middle;
 }
 
@@ -1001,6 +881,7 @@ textarea.tm-input {
   border-right: 0;
   border-radius: var(--radius-field) 0 0 var(--radius-field);
   background: var(--key-face-dark);
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / 60%);
   color: var(--surface-base);
   font: 700 0.90625rem / 1.3 var(--font-interface);
   overflow-wrap: anywhere;
@@ -1026,18 +907,18 @@ textarea.tm-input {
     var(--text-primary)
   );
   border-radius: 0 var(--radius-field) var(--radius-field) 0;
-  background: var(--text-primary);
+  background:
+    linear-gradient(rgb(255 255 255 / 16%), transparent 30%),
+    var(--text-primary);
   color: var(--surface-base);
   font: 800 0.90625rem / 1.2 var(--font-interface);
   cursor: pointer;
-  transition:
-    transform var(--btn-duration-release) var(--btn-spring),
-    background-color var(--btn-duration) var(--btn-ease);
+  transition: transform var(--duration-tactile) var(--ease-physical);
 }
 
 .tm-key-result__again:active {
-  transform: scale(0.97);
-  transition-duration: var(--btn-duration-press);
+  transform: translateY(2px);
+  transition-duration: 0s;
 }
 
 .tm-key-result__again:focus-visible {

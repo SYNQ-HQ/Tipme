@@ -86,7 +86,10 @@ const homeHtml = new URL('server/app/index.html', built);
 // 12 Dec: +10 KB for the nav logo's two masks carried in the landing sheet (~9.4 KB gzip), so the
 // logo is in the first frame on a slow phone (it painted empty until the PNGs arrived), and the
 // phone menu (~0.6 KB). A vector logo would bring this back down to about 36 KB.
-const HOME_CSS_BUDGET = 44 * 1024;
+// 12 Dec: +6 KB when the staging redesign (#423) came out of dev: the live site's marketing-page
+// rules are back in globals.css, as they are on production today. Speed is report-only while the
+// UI is redone (owner, 10 Dec 2026); moving those rules into their pages' own sheets brings it down.
+const HOME_CSS_BUDGET = 50 * 1024;
 
 /**
  * The stylesheets a page's HTML links, in any attribute order: the route's own come as
@@ -330,15 +333,10 @@ test(
 // render-blocking, in the HTML of the page that renders them, and never by a prefetch.
 /**
  * Route folder (under src/app; '' is the home page) → the sheet its page renders, and a rule only
- * that page's own stylesheets hold (marketing-v2.css is held by `.v2-container` on every page).
+ * that page's own stylesheets hold (Home, the landing, is the only marketing page loaded this way since the staging redesign, #423, came out of dev on 12 Dec 2026).
  */
 const MARKETING_SHEETS = {
   '': { sheet: 'home', rules: ['.lp'], landing: true },
-  pro: { sheet: 'pro', rules: ['.pro-hero'] },
-  'for-creators': { sheet: 'for-creators', rules: ['.creators-hero'] },
-  'for-businesses': { sheet: 'for-businesses', rules: ['.business-hero'] },
-  'sign-in': { sheet: 'sign-in', rules: ['.v2a-stage'] },
-  'sign-up': { sheet: 'sign-up', rules: ['.v2a-stage', '.bsu-page'] },
 };
 const pageOf = (route) => (route ? `${route}/page` : 'page');
 const src = new URL('../src/', import.meta.url);
@@ -346,14 +344,10 @@ const marketingDir = new URL('components/marketing/', src);
 /** The stylesheets only the marketing sheets may import, by their exact paths. */
 const MARKETING_CSS = new Set(
   [
-    'app/marketing-v2.css',
     'components/landing/styles/base.css',
-    'app/pro/pro.css',
-    'app/for-creators/creators.css',
-    'app/for-businesses/business.css',
-    'components/account/v2-auth.css',
-    'app/sign-up/business-stage.css',
-    'components/business-marketing/customer-demo.css',
+    'components/landing/styles/shared.css',
+    'components/landing/styles/sections.css',
+    'components/landing/styles/interactive.css',
   ].map((path) => new URL(path, src).href),
 );
 

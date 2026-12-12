@@ -62,27 +62,12 @@ export function ProOffer({
 
   useEffect(() => {
     const node = block.current;
-    if (!node) return;
-    // The foot key waits until the block has scrolled up past the top. The block sits under the
-    // hero's phones (10 Dec 2026), so before it is reached it is below the fold, not gone. Read on
-    // scroll, once a frame: a jump straight past the block never crosses it, so an
-    // IntersectionObserver would not report it.
-    let frame = 0;
-    const read = () => {
-      frame = 0;
-      setBlockInView(node.getBoundingClientRect().bottom > 0);
-    };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(read);
-    };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll, { passive: true });
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
-    };
+    if (!node || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) =>
+      setBlockInView(Boolean(entry?.isIntersecting)),
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
   }, []);
 
   const amount = price.kind === 'price' ? price.price.amountMinor : null;

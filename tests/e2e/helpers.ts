@@ -291,22 +291,6 @@ export async function tipAsVisitor(
  */
 export const DANGER_TEXT = 'rgb(155, 40, 32)';
 export const PLAIN_TEXT = 'rgb(0, 0, 0)';
-
-/**
- * The ink of a black key (the dashboard's, the Tip form's, the phone menu's): since the flat buttons
- * (DECISION-LOG, 9-10 Dec 2026) it is `--btn-ink` (#0b0b0b, rgb(11, 11, 11)), not pure black. Read
- * from the page, so a test follows the token instead of a copy of it.
- */
-export const buttonInk = (page: Page) =>
-  page.evaluate(() => {
-    const probe = document.createElement('i');
-    probe.style.color = 'var(--btn-ink, transparent)';
-    document.body.append(probe);
-    const ink = getComputedStyle(probe).color;
-    probe.remove();
-    if (ink === 'rgba(0, 0, 0, 0)') throw new Error('--btn-ink is not set');
-    return ink;
-  });
 export const errorColour = (line: Locator) =>
   line.evaluate((el) => getComputedStyle(el).color);
 /** True when the field shows B's red edge: the inset lamp-red line on its left. */

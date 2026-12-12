@@ -77,7 +77,7 @@ Hover effects are subtle and never carry information. Everything must also work 
 - **Public profile, desktop:** the tipping panel stays in view while the left column scrolls, if the page is taller than the window. It stops at the footer.
 - **Cover:** no parallax. It scrolls with the page, because parallax costs performance and adds nothing to tipping. An animated cover is the owner's exception: see §7.11.
 - **Anchors** (such as `#get-paid`) land below any fixed header, and wait for late-loading content before scrolling. The card briefly gets a 2px outline for 1 second to show where you landed.
-- **Home page only** (redesign of 9 Dec 2026, `HomepageV2`): the hero's text and cards rise 22px and fade in once as the page opens, staggered by about 80ms; the example cards float, bounce and beat, the equaliser breathes and the built-for rows slide (paused while pointed at or off screen). Only `transform` and `opacity` move, nothing is tied to scrolling, and every one of them stops under reduced motion (the rows then wrap and sit still). Elsewhere sections simply appear. Content is never hidden if scripts or the feature fail: the entrances are plain CSS.
+- **Home page only:** sections may rise 12px and fade in once, as they enter view, using CSS scroll-driven animation where supported. Elsewhere they simply appear. Content is never hidden if scripts or the feature fail.
 - **Long lists:** "Show more" appends without moving what's on screen. Focus goes to the first new item.
 - **Scroll position** is kept when a dialog opens and closes.
 
@@ -216,4 +216,4 @@ Build motion with its screen, not afterwards:
 2. The public page and tipping flow, then the Appreciation Moment.
 3. Withdraw.
 4. Dashboard, and live-update behaviour when that work lands.
-5. Page transitions and the home page's looping motion, last, because they're the least essential.
+5. Page transitions and the home page's scroll entrances, last, because they're the least essential.

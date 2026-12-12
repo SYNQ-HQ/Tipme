@@ -8,7 +8,6 @@ import { test } from 'node:test';
 const read = (p) => readFile(new URL(p, import.meta.url), 'utf8');
 const tokens = await read('../src/tokens.css');
 const components = await read('../src/components.css');
-const marketing = await read('../../../apps/web/src/app/marketing-v2.css');
 const classicTokens = await read(
   '../../../apps/web/src/components/studio-styles/classic-tokens.ts',
 );
@@ -49,28 +48,28 @@ test('the resting field border reads 3:1 on the page, card and field fill in lig
 });
 
 test('the secondary button boundary reads 3:1 on the page and card, and hover is firmer', () => {
-  const line = value(tokens, 'btn-line');
-  atLeast3(line, { ...light, button: value(tokens, 'btn-paper') });
+  // The staging redesign's flat buttons came out of dev on 12 Dec 2026; the 3:1 edge stays, on
+  // the secondary button the live site uses.
+  assert.match(
+    components,
+    /\.tm-button--secondary \{[^}]*border-color: var\(--border-field\);/,
+  );
+  assert.match(
+    components,
+    /\.tm-button--secondary:hover \{[^}]*border-color: var\(--border-field-hover\);/,
+  );
+  atLeast3(value(tokens, 'border-field'), light);
   assert.ok(
-    ratio(value(tokens, 'btn-line-hover'), light.card) >
-      ratio(line, light.card),
+    ratio(value(tokens, 'border-field-hover'), light.card) >
+      ratio(value(tokens, 'border-field'), light.card),
   );
 });
 
-test('the shared field and the marketing fields use the one border token', () => {
+test('the shared field uses the one border token', () => {
   assert.match(
     components,
     /\.tm-input \{[^}]*border: 1px solid var\(--border-field\);/,
   );
-  assert.equal(
-    value(marketing, 'hp-field-border'),
-    value(tokens, 'border-field'),
-  );
-  atLeast3(value(marketing, 'hp-field-border'), {
-    page: value(marketing, 'hp-bg'),
-    card: value(marketing, 'hp-card'),
-    white: '#ffffff',
-  });
 });
 
 test('Classic dark fields keep 3:1 on the dark page, card and field fill', () => {

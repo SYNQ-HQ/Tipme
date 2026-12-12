@@ -187,19 +187,22 @@ const nameCheck =
 
 /** Each task of the redesign adds the screens it rebuilds, in the order of the plan. */
 export const SCREENS: ReviewScreen[] = [
-  { group: 'Public', name: 'Home', board: 'HomepageV2', open: visit('/') },
+  { group: 'Public', name: 'Home', board: 'ScreenHome', open: visit('/') },
   {
     group: 'Public',
-    name: 'Hero tip sent',
-    board: 'HomepageV2',
-    // Zainab's card after ₦1M and Tip: the pretend answer, before it settles back.
+    name: 'Card turned over',
+    board: 'ScreenHome',
+    // Zainab is in the centre when the page opens; clicking her turns her over to her postcard.
+    // A touch screen gets the plain card (the cards answer a mouse only), so there it stays face up.
     open: async (page) => {
       await page.goto('/');
-      const zainab = page.getByRole('group', {
-        name: /Zainab’s example tip page/,
-      });
-      await zainab.getByRole('button', { name: '₦1M' }).click();
-      await zainab.getByRole('button', { name: /^Tip/ }).click();
+      const zainab = page.locator('.home-demo__card--zainab');
+      await zainab.locator('.home-flip__front').waitFor();
+      if (!(await page.evaluate(() => matchMedia('(hover: hover)').matches)))
+        return;
+      await page.locator('.home-flip[data-ready="true"]').first().waitFor();
+      await zainab.click();
+      await page.locator('.home-flip[data-flipped="true"]').waitFor();
     },
   },
   {

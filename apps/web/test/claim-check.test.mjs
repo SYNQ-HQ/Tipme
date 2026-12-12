@@ -10,7 +10,6 @@ import {
   ClaimChecker,
   claimCandidate,
   claimMessage,
-  sanitizeHandleInput,
   stateFromResult,
 } from '../src/lib/claim-check.ts';
 import { handleFromSearch } from '../src/lib/handle-hint.ts';
@@ -237,19 +236,4 @@ test('dispose cancels the timer and the request', (t) => {
   assert.equal(calls[0].signal.aborted, true);
   mock.timers.tick(CLAIM_CHECK_DELAY_MS);
   assert.equal(calls.length, 1);
-});
-
-test('typing keeps lowercase letters, digits and underscores, and nothing the handle rule refuses', () => {
-  assert.equal(sanitizeHandleInput('Kemi_01'), 'kemi_01');
-  assert.equal(sanitizeHandleInput('@kemi'), 'kemi');
-  assert.equal(sanitizeHandleInput(' ke-mi! '), 'kemi');
-  // The design export keeps "." but the handle rule has none, so the rule wins.
-  assert.equal(sanitizeHandleInput('ke.mi'), 'kemi');
-  assert.equal(sanitizeHandleInput('Ẹbọ'), 'b');
-  assert.equal(sanitizeHandleInput(''), '');
-  // Whatever it keeps, a long enough result is a name the rule accepts.
-  assert.deepEqual(claimCandidate(sanitizeHandleInput('No-Dashes!')), {
-    kind: 'check',
-    handle: 'nodashes',
-  });
 });
