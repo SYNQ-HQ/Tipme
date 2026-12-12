@@ -5,13 +5,23 @@ import { newTotpSecret, totpAt } from '../../packages/domain/dist/index.js';
 import {
   approveRequest,
   bookGiftPayment,
+  claimOrganisationMerchantAccount,
+  claimOrganisationReceiveOnlyAccount,
   ensureOwnerRole,
   mailSealing,
+  markOrganisationPayoutSetup,
+  organisationBalanceIn,
+  organisationPayoutRoutes,
+  recordOrganisationMerchantAccount,
+  recordOrganisationReceiveOnlyAccount,
   registerRealSeriousActions,
   releaseWaitingTransfers,
+  requestOrganisationWithdrawal,
   requestSeriousAction,
   sealSecret,
+  setOrganisationBank,
 } from '../../packages/database/dist/index.js';
+import { createBachsProvider } from '../../packages/payments/dist/index.js';
 import {
   seedGift,
   seedOrganisation,
@@ -25,8 +35,7 @@ import { useDatabase } from '../../packages/database/test/integration/helpers.mj
 // and approved by another, against slice 3a's real rules. Pretend provider and made-up partner
 // accounts only: nothing here reaches the payment partner.
 //
-// 3b: "a withdrawal spanning a real merchant account" (split plan §4, third item) belongs to slice
-// 3b, which builds withdrawals (ruling R24). 3a has none, so that test is added with 3b.
+// The third test (split plan §4) is slice 3b's withdrawals meeting slice 2's real merchant account.
 
 const sealing = mailSealing(Buffer.alloc(32, 7));
 const key = Buffer.alloc(32, 9);
@@ -253,5 +262,230 @@ test('switching routes against slice 3a’s rules', async (t) => {
       assert.equal(released.status, 'ready');
       assert.equal(released.release_after.getTime(), tomorrow.getTime());
     },
+  );
+});
+
+test('(c) a withdrawal spans a real merchant account: two payouts in drain order, one organisation fee', async (t) => {
+  const database = await useDatabase(t);
+  const { db, pool } = database;
+  const q = (text, values) =>
+    pool.query(text, values).then((rows) => rows.rows);
+  await database.fresh();
+  // Saved long enough ago that the 24-hour hold on a replaced bank has passed.
+  const savedAt = new Date(Date.now() - 3 * DAY);
+  const org = await seedOrganisation(pool, {
+    route: 'collect',
+    merchantAccount: false,
+  });
+  const { organisationId, ownerId } = org;
+  await q(
+    `UPDATE users SET email = 'owner@example.com', email_verified_at = now() WHERE id = $1`,
+    [ownerId],
+  );
+  await q(
+    `INSERT INTO giving_verifications (id, organisation_id, state, registered_name, decided_at)
+     VALUES ($1, $2, 'approved', 'Grace Assembly', $3)`,
+    [randomUUID(), organisationId, savedAt],
+  );
+  const owed = 450_000n * 100n;
+  const { giftId } = await seedGift(pool, {
+    organisationId,
+    categoryId: org.categories.tithe,
+    amountMinor: owed,
+  });
+  await q(
+    `UPDATE giving_gifts SET route = 'direct', fee_bps = 0, fee_minor = 0, organisation_minor = $2 WHERE id = $1`,
+    [giftId, String(owed)],
+  );
+  await db.transaction((tx) =>
+    bookGiftPayment(
+      tx,
+      {
+        id: giftId,
+        organisationId,
+        route: 'direct',
+        amountMinor: owed,
+        currency: 'NGN',
+        feeMinor: 0n,
+        organisationMinor: owed,
+      },
+      0n,
+    ),
+  );
+
+  // The receive-only account, through slice 3a's claim and record.
+  const where = { organisationId, provider: 'bachs', environment: 'sandbox' };
+  await claimOrganisationReceiveOnlyAccount(db, {
+    ...where,
+    userId: ownerId,
+    now: savedAt,
+  });
+  await recordOrganisationReceiveOnlyAccount(db, {
+    ...where,
+    status: 'ACTIVE',
+    providerAccountReference: 'acct_receive_c',
+    manualPayouts: true,
+    now: savedAt,
+  });
+  const saveBank = (paymentAccountId, destinationRef, changeId) =>
+    setOrganisationBank(db, {
+      organisationId,
+      userId: ownerId,
+      provider: 'bachs',
+      paymentAccountId,
+      destinationRef,
+      bankCode: '058',
+      bankName: 'Guaranty Trust Bank',
+      last4: '6789',
+      nameCheck: 'matched',
+      changeId,
+      sealing,
+      now: savedAt,
+    });
+  const accounts = await q(
+    `SELECT id FROM payment_accounts WHERE organisation_id = $1 AND receive_only`,
+    [organisationId],
+  );
+  const receiveOnly = accounts[0].id;
+  // The bank is first added when only the receive-only account exists (S2).
+  await saveBank(receiveOnly, 'dest_receive_c', randomUUID());
+
+  // The merchant account, made by slice 2's onboarding operations (not the fixture).
+  const claimed = await claimOrganisationMerchantAccount(db, {
+    ...where,
+    now: savedAt,
+  });
+  assert.equal(claimed.create, true);
+  assert.equal(claimed.idempotencyKey, `tipme-org-acct-${claimed.accountId}`);
+  await recordOrganisationMerchantAccount(db, {
+    accountId: claimed.accountId,
+    providerAccountReference: 'acct_merchant_c',
+    status: 'ACTIVE',
+    chargesEnabled: true,
+    feeCollector: 'platform',
+    requirementsDue: [],
+    now: savedAt,
+  });
+  await markOrganisationPayoutSetup(db, {
+    accountId: claimed.accountId,
+    capabilitiesRequested: true,
+    manualPayouts: true,
+    now: savedAt,
+  });
+
+  // The Bachs adapter on a stubbed fetch: account and balance reads only; anything else fails.
+  const balances = {
+    acct_receive_c: '300000.00',
+    acct_merchant_c: '300000.00',
+  };
+  const unstubbed = [];
+  const json = (body) =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  const bachs = createBachsProvider({
+    apiKey: 'sk_sandbox_made_up_for_this_test',
+    environment: 'sandbox',
+    fetchImpl: async (url, init) => {
+      const account = new Headers(init.headers).get('x-account-id');
+      if (init.method === 'GET' && url.pathname.startsWith('/v1/accounts/'))
+        return json({
+          id: decodeURIComponent(url.pathname.split('/').pop()),
+          capabilities: {
+            payouts: { status: 'active' },
+            transfers: { status: 'active' },
+          },
+          requirements: { currently_due: [] },
+        });
+      if (
+        init.method === 'GET' &&
+        url.pathname === '/v1/balances' &&
+        account in balances
+      )
+        return json({
+          account_id: account,
+          balances: [
+            {
+              currency: 'NGN',
+              available_balance: balances[account],
+              pending_balance: '0.00',
+            },
+          ],
+        });
+      unstubbed.push(`${init.method} ${url.href}`);
+      throw new Error(`the partner must not be called: ${url.href}`);
+    },
+  });
+  const providers = { active: bachs, withdrawOnly: [] };
+
+  // The merchant account has no bank yet: its part has nowhere to go.
+  const before = await organisationPayoutRoutes(db, {
+    organisationId,
+    provider: bachs,
+  });
+  assert.deepEqual(
+    before.map((route) => [route.accountReference, route.destination?.last4]),
+    [
+      ['acct_receive_c', '6789'],
+      ['acct_merchant_c', undefined],
+    ],
+  );
+
+  // The bank is added again (call S2): one change, saved on both accounts.
+  const changeId = randomUUID();
+  await saveBank(receiveOnly, 'dest_receive_c', changeId);
+  await saveBank(claimed.accountId, 'dest_merchant_c', changeId);
+  const routes = await organisationPayoutRoutes(db, {
+    organisationId,
+    provider: bachs,
+  });
+  assert.deepEqual(
+    routes.map((route) => [route.accountReference, route.destination?.last4]),
+    [
+      ['acct_receive_c', '6789'],
+      ['acct_merchant_c', '6789'],
+    ],
+  );
+
+  const result = await requestOrganisationWithdrawal(db, {
+    providers,
+    organisationId,
+    userId: ownerId,
+    idempotencyKey: randomUUID(),
+    amountMinor: 450_000n * 100n,
+  });
+  assert.deepEqual(unstubbed, []);
+  assert.equal(result.parts.length, 2);
+  const parts = await q(
+    `SELECT group_part, account_reference, fee_payer, user_fee_minor::text AS fee,
+            amount_minor::text AS amount, organisation_id
+       FROM payouts ORDER BY group_part`,
+  );
+  // Receive-only first, carrying the organisation's one ₦50; TipMe pays the second payout's.
+  assert.deepEqual(
+    parts.map((part) => [
+      part.group_part,
+      part.account_reference,
+      part.fee_payer,
+      part.fee,
+      part.amount,
+      part.organisation_id,
+    ]),
+    [
+      [
+        1,
+        'acct_receive_c',
+        'user',
+        '5000',
+        String(30_000_000n - 5_000n),
+        organisationId,
+      ],
+      [2, 'acct_merchant_c', 'tipme', '0', String(15_000_000n), organisationId],
+    ],
+  );
+  assert.equal(
+    (await organisationBalanceIn(db, organisationId)).availableMinor,
+    0n,
   );
 });
