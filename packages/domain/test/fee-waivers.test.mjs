@@ -167,7 +167,7 @@ test('shape: valid and refused combinations', () => {
       scope: 'account',
       hasAccount: true,
     }),
-    "A gift's fee has only a kind-wide rule.",
+    'A gift’s fee has only a kind-wide rule.',
   ); // giving account scope, tip fee
   assert.equal(
     feeWaiverShapeProblem({

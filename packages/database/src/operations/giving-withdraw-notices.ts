@@ -116,8 +116,8 @@ export function tellOrganisationWithdrawalOutcome(
           isNull(givingAdmins.removedAt),
         ),
       );
-    // Who asked: the request's audit row names its first part. An admin who has since gone is
-    // still told, as they acted; their mail goes only if their address is verified.
+    // Who asked: the request's audit row names its first part. The owner is always told; the one
+    // who asked only while their seat is still open. Mail goes only to a verified address.
     const [request] = await db
       .select({ actor: givingAuditEvents.actorUserId })
       .from(givingAuditEvents)
@@ -128,9 +128,21 @@ export function tellOrganisationWithdrawalOutcome(
           inArray(givingAuditEvents.subjectId, partIds),
         ),
       );
+    const [asker] = request?.actor
+      ? await db
+          .select({ userId: givingAdmins.userId })
+          .from(givingAdmins)
+          .where(
+            and(
+              eq(givingAdmins.organisationId, organisationId),
+              eq(givingAdmins.userId, request.actor),
+              isNull(givingAdmins.removedAt),
+            ),
+          )
+      : [];
     const recipients = [
       ...new Set(
-        [owner?.userId, request?.actor].filter(
+        [owner?.userId, asker?.userId].filter(
           (id): id is string => typeof id === 'string',
         ),
       ),
@@ -153,7 +165,7 @@ export function tellOrganisationWithdrawalOutcome(
             givingOrganisationId: organisationId,
             title:
               outcome.kind === 'paid'
-                ? words.paid.title(amount, destination?.last4 ?? '••••')
+                ? words.paid.title(amount, destination?.last4)
                 : words.failed.title(amount),
             body:
               outcome.kind === 'paid'
@@ -169,11 +181,13 @@ export function tellOrganisationWithdrawalOutcome(
               ? {
                   organisationName: name,
                   amountMinor: outcome.amount.toString(),
-                  last4: destination?.last4 ?? '0000',
+                  ...(destination?.last4 ? { last4: destination.last4 } : {}),
+                  organisationId,
                 }
               : {
                   organisationName: name,
                   amountMinor: outcome.amount.toString(),
+                  organisationId,
                 },
           dedupeKey: `${kind}.${outcome.key}.${userId}`,
         });

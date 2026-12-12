@@ -278,8 +278,9 @@ export const GIVING_SETTLEMENT_COPY = {
   // already written ("₦100,000"). No partner name, no promise beyond the money's place.
   withdrawalNotices: {
     paid: {
-      title: (amount: string, last4: string) =>
-        `${amount} is on its way to your bank ending ${last4}`,
+      // The last four digits only when they are known: never made up.
+      title: (amount: string, last4?: string) =>
+        `${amount} is on its way to your bank${last4 ? ` ending ${last4}` : ''}`,
       body: (organisation: string) =>
         `${organisation}’s withdrawal was confirmed by our payment partner.`,
     },

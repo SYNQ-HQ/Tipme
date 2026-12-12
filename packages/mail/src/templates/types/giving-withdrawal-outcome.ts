@@ -13,7 +13,12 @@ const paidSchema = z
   .object({
     organisationName: z.string().min(1).max(80),
     amountMinor: minor,
-    last4: z.string().regex(/^\d{4}$/),
+    // Absent when the bank row can't be read: the mail then says nothing about digits.
+    last4: z
+      .string()
+      .regex(/^\d{4}$/)
+      .optional(),
+    organisationId: z.string().uuid().optional(),
   })
   .strict();
 
@@ -21,8 +26,14 @@ const failedSchema = z
   .object({
     organisationName: z.string().min(1).max(80),
     amountMinor: minor,
+    organisationId: z.string().uuid().optional(),
   })
   .strict();
+
+const settlementPath = (organisationId: string | undefined) =>
+  organisationId
+    ? `/dashboard/giving/settlement?org=${encodeURIComponent(organisationId)}`
+    : '/dashboard/giving/settlement';
 
 const REASON =
   'You get this email for each withdrawal from an organisation you manage on TipMe Giving.';
@@ -38,25 +49,26 @@ export const givingWithdrawalPaid = defineMailType({
     organisationName: 'Grace Assembly',
     amountMinor: '10000000',
     last4: '1234',
+    organisationId: '01a18300-0000-7000-8000-00000000c0f1',
   },
   render: (data, ctx) =>
     letter(
       {
         // The bank's last digits belong in the body, not the subject.
-        subject: 'Your organisation’s TipMe withdrawal was paid',
-        heading: 'Your withdrawal was paid',
+        subject: 'Your organisation’s TipMe withdrawal is on its way',
+        heading: 'Your withdrawal is on its way',
         preheader: 'Open TipMe to see your payouts.',
         blocks: [
           {
             kind: 'text',
-            text: `${naira(data.amountMinor)} is on its way to your bank ending ${data.last4}. ${data.organisationName}’s withdrawal was confirmed by our payment partner.`,
+            text: `${naira(data.amountMinor)} is on its way to your bank${data.last4 ? ` ending ${data.last4}` : ''}. ${data.organisationName}’s withdrawal was confirmed by our payment partner.`,
           },
           {
             kind: 'button',
             label: 'See your payouts',
             href: mailLink(
               ctx,
-              '/dashboard/giving/settlement',
+              settlementPath(data.organisationId),
               'giving_withdrawal_paid',
             ),
           },
@@ -74,7 +86,11 @@ export const givingWithdrawalFailed = defineMailType({
   sender: 'payments',
   preference: null,
   schema: failedSchema,
-  sample: { organisationName: 'Grace Assembly', amountMinor: '10000000' },
+  sample: {
+    organisationName: 'Grace Assembly',
+    amountMinor: '10000000',
+    organisationId: '01a18300-0000-7000-8000-00000000c0f1',
+  },
   render: (data, ctx) =>
     letter(
       {
@@ -91,7 +107,7 @@ export const givingWithdrawalFailed = defineMailType({
             label: 'See your payouts',
             href: mailLink(
               ctx,
-              '/dashboard/giving/settlement',
+              settlementPath(data.organisationId),
               'giving_withdrawal_failed',
             ),
           },

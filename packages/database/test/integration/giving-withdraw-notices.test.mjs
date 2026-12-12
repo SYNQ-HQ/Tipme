@@ -172,6 +172,56 @@ test('a paid withdrawal tells the owner and the admin who asked, once', async (t
   assert.equal((await mails(db, 'withdrawal_paid')).length, 0);
 });
 
+test('a missing bank row never invents digits, and the mail names the organisation in its link', async (t) => {
+  const { database, db, org, organisationId } = await setUp(t);
+  const { payoutId } = await withdraw(db, {
+    organisationId,
+    userId: org.ownerId,
+    amountMinor: 100_000n * NAIRA,
+  });
+  await settle(db, payoutId, 'paid');
+  await database.pool.query(
+    `UPDATE payouts SET destination_id = NULL WHERE id = $1`,
+    [payoutId],
+  );
+  await tellOrganisationWithdrawalOutcome(db, sealing, {
+    payoutId,
+    event: 'payout.paid',
+  });
+  const [notice] = await told(database, 'giving_withdrawal_paid');
+  assert.equal(notice.title, '₦99,950 is on its way to your bank');
+  const [sent] = await mails(db, 'giving_withdrawal_paid');
+  assert.equal(sent.data.last4, undefined);
+  assert.equal(sent.data.organisationId, organisationId);
+});
+
+test('an admin who asked and was since removed is not told; the owner still is', async (t) => {
+  const { database, db, org, organisationId, hq } = await setUp(t);
+  const { payoutId } = await withdraw(db, {
+    organisationId,
+    userId: hq,
+    amountMinor: 100_000n * NAIRA,
+  });
+  await database.pool.query(
+    `UPDATE giving_admins SET removed_at = now() WHERE user_id = $1 AND organisation_id = $2`,
+    [hq, organisationId],
+  );
+  await settle(db, payoutId, 'paid');
+  await tellOrganisationWithdrawalOutcome(db, sealing, {
+    payoutId,
+    event: 'payout.paid',
+  });
+  const notices = await told(database, 'giving_withdrawal_paid');
+  assert.deepEqual(
+    notices.map((n) => n.user_id),
+    [org.ownerId],
+  );
+  assert.deepEqual(
+    (await mails(db, 'giving_withdrawal_paid')).map((m) => m.to),
+    ['owner.grace@example.com'],
+  );
+});
+
 test('the owner who asked is told once, not twice', async (t) => {
   const { database, db, org, organisationId } = await setUp(t);
   const { payoutId } = await withdraw(db, {

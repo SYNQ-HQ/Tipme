@@ -1,4 +1,3 @@
-import { GIVING_SETTLEMENT_ISSUE_KINDS } from '@tipme/contracts';
 import { sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import type { GivingSeat } from './giving-access.js';
@@ -14,9 +13,11 @@ import { OperationError, guarded } from './errors.js';
 //   what can still be withdrawn (organisation_payable − held − amount and fee on their way).
 // - Never a partner name or partner reference: issue kinds only.
 
-/** Reconciliation differences an organisation sees: its collect transfers' and payouts' issues. */
+/**
+ * Reconciliation differences an organisation sees: its collect transfers' and payouts' issues. Not
+ * the bank-name review (`giving_bank_name`): that is staff's to decide, not a difference in records.
+ */
 const DIFFERENCE_KINDS: readonly string[] = [
-  ...GIVING_SETTLEMENT_ISSUE_KINDS,
   'collect_transfer_stuck',
   'collect_transfer_review',
   // Not `collect_in_debt`: it is about TipMe's own partner account and is opened with an empty

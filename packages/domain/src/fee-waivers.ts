@@ -112,7 +112,7 @@ export function feeWaiverShapeProblem(r: {
     return 'Only an account rule can inherit.';
   }
   if (r.scope === 'account' && r.kind === 'giving' && r.fee === 'tip') {
-    return "A gift's fee has only a kind-wide rule.";
+    return 'A gift’s fee has only a kind-wide rule.';
   }
   if (r.fee === 'tip' && r.kind === 'business')
     return 'Businesses have no tip fee.';

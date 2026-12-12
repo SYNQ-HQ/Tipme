@@ -195,6 +195,13 @@ test('the totals add up', async (t) => {
       subject: { organisationId: org.organisationId },
       now,
     });
+    // An open bank-name review is staff's to settle, not a difference between our records.
+    await openIssue(db, {
+      dedupeKey: `giving_bank_name.test.${org.organisationId}`,
+      kind: 'giving_bank_name',
+      subject: { organisationId: org.organisationId },
+      now,
+    });
     const other = await seedOrganisation(database.pool, {
       name: 'Hope Chapel',
     });

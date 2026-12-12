@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import type { Database } from '../client.js';
 import { OperationError, guarded } from './errors.js';
 import { givingSeatOf } from './giving-access.js';
+import { payoutFeePaidSql } from './giving-withdraw-fee.js';
 
 // Giving slice 3b (spec §8): the withdrawals an organisation asked for, one row per request.
 
@@ -83,16 +84,19 @@ export function listOrganisationWithdrawals(
       fee: string;
       parts: { amount: string; status: string }[];
     }>(sql`
-      WITH grouped AS (
-        SELECT COALESCE(withdrawal_group_id, id) AS group_id,
+      WITH own AS (
+        SELECT p.*, COALESCE(p.withdrawal_group_id, p.id) AS group_id,
+               ${payoutFeePaidSql('p')} AS fee_paid
+          FROM payouts p
+         WHERE p.organisation_id = ${input.organisationId}),
+      grouped AS (
+        SELECT group_id,
                min(created_at) AS created_at,
                sum(amount_minor)::text AS amount,
-               sum(user_fee_minor)::text AS fee,
+               sum(fee_paid)::text AS fee,
                json_agg(json_build_object('amount', amount_minor::text, 'status', status)
                         ORDER BY group_part NULLS FIRST, created_at, id) AS parts
-          FROM payouts
-         WHERE organisation_id = ${input.organisationId}
-         GROUP BY COALESCE(withdrawal_group_id, id))
+          FROM own GROUP BY group_id)
       SELECT g.group_id, g.created_at, g.amount, g.fee, g.parts
         FROM grouped g ${after}
        ORDER BY g.created_at DESC, g.group_id DESC

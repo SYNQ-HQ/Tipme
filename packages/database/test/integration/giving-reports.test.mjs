@@ -8,6 +8,7 @@ import {
   mailSealing,
   organisationSettlement,
   givingSeatOf,
+  listOrganisationWithdrawals,
   recordPayoutOutcome,
   requestOrganisationWithdrawal,
   sealSecret,
@@ -479,6 +480,66 @@ test('giving reports', async (t) => {
     await withdraw(10_000);
     return org;
   }
+
+  await t.test(
+    'the list and the report show the fee the organisation paid, not the fee asked',
+    async () => {
+      const org = await settlementStory();
+      const ask = (naira) =>
+        requestOrganisationWithdrawal(db, {
+          providers: { active: pretend(), withdrawOnly: [] },
+          idempotencyKey: randomUUID(),
+          organisationId: org.organisationId,
+          userId: org.ownerId,
+          amountMinor: BigInt(naira) * NAIRA,
+        });
+      const settle = (payoutId, outcome, extra = {}) =>
+        recordPayoutOutcome(db, {
+          payoutId,
+          provider: 'mock',
+          providerEventId: `evt_${randomUUID()}`,
+          providerReference: `mock_out_${randomUUID()}`,
+          outcome,
+          signatureVerified: true,
+          payload: {},
+          ...extra,
+        });
+      const failed = await ask(3_000);
+      await settle(failed.payoutId, 'failed');
+      const dearer = await ask(5_000);
+      await settle(dearer.payoutId, 'paid', { actualFeeMinor: 7_500n });
+      const list = await listOrganisationWithdrawals(db, {
+        userId: org.ownerId,
+        organisationId: org.organisationId,
+      });
+      const report = await givingReport(
+        db,
+        org.ownerId,
+        org.organisationId,
+        'settlement',
+        { from: lagosDay(-1), to: lagosDay(0) },
+      );
+      assert.equal(list.rows.length, 4);
+      // A failed withdrawal paid nothing.
+      assert.equal(list.rows[1].status, 'failed');
+      assert.equal(list.rows[1].feeMinor, '0');
+      // The paid one lists what the partner actually charged.
+      assert.equal(list.rows[0].feeMinor, '7500');
+      assert.equal(list.rows[0].status, 'paid');
+      // One that is still on its way lists the ₦50 it asked for; the paid ₦60,000 one, its ₦50.
+      assert.deepEqual([...list.rows].map((r) => r.feeMinor).sort(), [
+        '0',
+        '5000',
+        '5000',
+        '7500',
+      ]);
+      // The list and the report agree, withdrawal by withdrawal (the list is newest first).
+      assert.deepEqual(
+        report.settlement.withdrawals.map((w) => w.feeMinor),
+        [...list.rows].reverse().map((r) => r.feeMinor),
+      );
+    },
+  );
 
   await t.test(
     'the settlement report lists the period’s withdrawals and adds up',

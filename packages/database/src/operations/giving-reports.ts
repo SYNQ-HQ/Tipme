@@ -13,6 +13,7 @@ import {
   assertSettlementReader,
   settlementAsOf,
 } from './giving-settlement-view.js';
+import { payoutFeePaidSql } from './giving-withdraw-fee.js';
 import { withdrawalRowOf } from './giving-withdraw-list.js';
 import { recordGivingAudit } from './giving-audit.js';
 import {
@@ -297,17 +298,7 @@ async function settlementReport(
   }>(sql`
     WITH own AS (
       SELECT p.*, COALESCE(p.withdrawal_group_id, p.id) AS group_id,
-             CASE
-               WHEN p.status = 'PAID' THEN
-                 (SELECT COALESCE(SUM(CASE WHEN e.side = 'debit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
-                    FROM ledger_entries e
-                    JOIN ledger_accounts a ON a.id = e.account_id
-                    JOIN ledger_transactions t ON t.id = e.transaction_id
-                   WHERE t.payout_id = p.id AND a.code = 'organisation_payable'
-                     AND a.organisation_id = p.organisation_id) - p.amount_minor
-               WHEN p.status IN ('REQUESTED', 'PROCESSING') THEN p.user_fee_minor
-               ELSE 0
-             END AS fee_paid,
+             ${payoutFeePaidSql('p')} AS fee_paid,
              (SELECT min(x.created_at) FROM status_transitions x
                WHERE x.entity_type = 'payout' AND x.entity_id = p.id
                  AND x.to_status IN ('FAILED', 'REVERSED')) AS failed_at

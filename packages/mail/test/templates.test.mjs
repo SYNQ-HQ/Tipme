@@ -1586,3 +1586,40 @@ test('the organisation withdrawal code mail names no partner and implies no appr
   );
   assert.equal(out.snapshot, null, 'a security mail keeps no snapshot');
 });
+
+test('the organisation withdrawal outcome mails: one wording, no invented digits, link to the organisation', () => {
+  const organisationId = '01a18300-0000-7000-8000-00000000c0f1';
+  const base = {
+    organisationName: 'Grace Assembly',
+    amountMinor: '10000000',
+    organisationId,
+  };
+  const known = renderMail(
+    'giving_withdrawal_paid',
+    { ...base, last4: '1234' },
+    ctx,
+  );
+  assert.match(known.subject, /is on its way/);
+  assert.doesNotMatch(known.subject, /was paid/);
+  assert.match(known.text, /is on its way to your bank ending 1234\./);
+  // The bank row can't be read: no digits at all, never a placeholder.
+  const unknown = renderMail('giving_withdrawal_paid', base, ctx);
+  assert.match(unknown.text, /is on its way to your bank\./);
+  assert.doesNotMatch(unknown.text, /ending|•|your bank[^.]*\d/);
+  assert.equal(
+    renderMail('giving_withdrawal_paid', { ...base, last4: undefined }, ctx)
+      .subject,
+    unknown.subject,
+  );
+  for (const [id, out] of [
+    ['giving_withdrawal_paid', unknown],
+    [
+      'giving_withdrawal_failed',
+      renderMail('giving_withdrawal_failed', base, ctx),
+    ],
+  ])
+    assert.ok(
+      out.html.includes(`/dashboard/giving/settlement?org=${organisationId}`),
+      id,
+    );
+});
