@@ -1,12 +1,24 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { randomUUID } from 'node:crypto';
 import {
+  bookGiftPayment,
   givingReport,
   givingReportContacts,
   mailSealing,
+  organisationSettlement,
+  givingSeatOf,
+  recordPayoutOutcome,
+  requestOrganisationWithdrawal,
   sealSecret,
+  settlementAsOf,
 } from '../../dist/index.js';
-import { seedAdmin, seedGift, seedOrganisation } from './giving-fixtures.mjs';
+import {
+  seedAdmin,
+  seedGift,
+  seedOrganisation,
+  seedOrganisationBank,
+} from './giving-fixtures.mjs';
 import { useDatabase } from './helpers.mjs';
 
 // TipMe Giving, Task 15 (spec §6.5, §7, §8): Pro reports. `givingReport` is the one source the PDF
@@ -384,4 +396,212 @@ test('giving reports', async (t) => {
       );
     },
   );
+
+  // Task 16: the Pro settlement report. A direct organisation with ₦100,000 and ₦50,000 gifts and
+  // a ₦20,000 You collect gift still held (3%), a ₦60,000 withdrawal paid and a ₦10,000 one asked.
+  const NAIRA = 100n;
+  const FEE = 5_000n;
+  const pretend = () => ({
+    name: 'mock',
+    capabilities: { connectedAccounts: false },
+    payoutCapability: async () => ({ status: 'active', requirementsDue: [] }),
+    payoutBalance: async () => ({ availableMinor: 10_000_000n * NAIRA }),
+    quotePayoutFee: async () => ({ feeMinor: FEE, exact: false }),
+    initiatePayout: async () => ({
+      providerReference: `mock_out_${randomUUID()}`,
+      status: 'pending',
+    }),
+    findPayoutByReference: async () => null,
+    fetchPayoutStatus: async () => ({ status: 'not_found' }),
+  });
+  const lagosDay = (offsetDays) =>
+    new Date(Date.now() + 3_600_000 + offsetDays * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+
+  async function settlementStory() {
+    await database.fresh();
+    const org = await seedOrganisation(pool, { plan: 'pro', route: 'direct' });
+    await seedOrganisationBank(pool, org.organisationId);
+    const base = Date.now() - 3_600_000;
+    for (const [i, [naira, route]] of [
+      [100_000, 'direct'],
+      [50_000, 'direct'],
+      [20_000, 'collect'],
+    ].entries()) {
+      const amountMinor = BigInt(naira) * NAIRA;
+      const feeMinor = (amountMinor * 3n) / 100n;
+      const { giftId } = await seedGift(pool, {
+        organisationId: org.organisationId,
+        categoryId: org.categories.tithe,
+        amountMinor,
+        createdAt: new Date(base + i * 60_000),
+      });
+      await pool.query(
+        `UPDATE giving_gifts SET route = $2, fee_bps = 300, fee_minor = $3,
+                organisation_minor = $4, charge_reference = 'ch_' || id::text WHERE id = $1`,
+        [giftId, route, String(feeMinor), String(amountMinor - feeMinor)],
+      );
+      await db.transaction((tx) =>
+        bookGiftPayment(
+          tx,
+          {
+            id: giftId,
+            organisationId: org.organisationId,
+            route,
+            amountMinor,
+            currency: 'NGN',
+            feeMinor,
+            organisationMinor: amountMinor - feeMinor,
+          },
+          0n,
+        ),
+      );
+    }
+    const withdraw = (naira) =>
+      requestOrganisationWithdrawal(db, {
+        providers: { active: pretend(), withdrawOnly: [] },
+        idempotencyKey: randomUUID(),
+        organisationId: org.organisationId,
+        userId: org.ownerId,
+        amountMinor: BigInt(naira) * NAIRA,
+      });
+    const first = await withdraw(60_000);
+    await recordPayoutOutcome(db, {
+      payoutId: first.payoutId,
+      provider: 'mock',
+      providerEventId: `evt_${randomUUID()}`,
+      providerReference: `mock_out_${randomUUID()}`,
+      outcome: 'paid',
+      signatureVerified: true,
+      payload: {},
+    });
+    await withdraw(10_000);
+    return org;
+  }
+
+  await t.test(
+    'the settlement report lists the period’s withdrawals and adds up',
+    async () => {
+      const org = await settlementStory();
+      const period = { from: lagosDay(-1), to: lagosDay(0) };
+      const report = await givingReport(
+        db,
+        org.ownerId,
+        org.organisationId,
+        'settlement',
+        period,
+      );
+      const s = report.settlement;
+      assert.equal(report.kind, 'settlement');
+      assert.equal(s.givenMinor, String(170_000n * NAIRA));
+      assert.equal(s.giftFeesMinor, String(5_100n * NAIRA));
+      // One ₦50 on the paid withdrawal and one on the one on its way.
+      assert.equal(s.withdrawalFeesMinor, String(2n * FEE));
+      assert.equal(s.paidOutMinor, String(60_000n * NAIRA - FEE));
+      assert.deepEqual(s.pending, {
+        heldMinor: String(19_400n * NAIRA),
+        inAccountMinor: String(75_500n * NAIRA),
+        inWithdrawalMinor: String(10_000n * NAIRA - FEE),
+      });
+      // Given − fees = paid out + everything still pending: nothing is lost between the lines.
+      assert.equal(
+        BigInt(s.givenMinor) -
+          BigInt(s.giftFeesMinor) -
+          BigInt(s.withdrawalFeesMinor),
+        BigInt(s.paidOutMinor) +
+          BigInt(s.pending.heldMinor) +
+          BigInt(s.pending.inAccountMinor) +
+          BigInt(s.pending.inWithdrawalMinor),
+      );
+      // One row per withdrawal, oldest first.
+      assert.equal(s.withdrawals.length, 2);
+      const [paid, onTheWay] = s.withdrawals;
+      assert.match(paid.reference, /^TMW-[0-9A-F]{4}-[0-9A-F]{4}$/);
+      assert.equal(paid.amountMinor, String(60_000n * NAIRA - FEE));
+      assert.equal(paid.feeMinor, String(FEE));
+      assert.equal(paid.status, 'paid');
+      assert.match(paid.asked, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+      assert.match(paid.paid, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+      assert.equal(onTheWay.amountMinor, String(10_000n * NAIRA - FEE));
+      assert.equal(onTheWay.status, 'on_the_way');
+      assert.equal(onTheWay.paid, null);
+      // The same rules as the Settlement view: today's report closes where the view stands.
+      const view = await organisationSettlement(db, {
+        organisationId: org.organisationId,
+        seat: await givingSeatOf(db, org.ownerId, org.organisationId),
+      });
+      const now = await settlementAsOf(db, {
+        organisationId: org.organisationId,
+        asOf: new Date(Date.now() + 60_000),
+      });
+      assert.deepEqual(now, view.totals);
+      // A day before anything happened: all zero, no withdrawals.
+      const before = await givingReport(
+        db,
+        org.ownerId,
+        org.organisationId,
+        'settlement',
+        { from: lagosDay(-5), to: lagosDay(-4) },
+      );
+      assert.equal(before.settlement.givenMinor, '0');
+      assert.equal(before.settlement.paidOutMinor, '0');
+      assert.deepEqual(before.settlement.pending, {
+        heldMinor: '0',
+        inAccountMinor: '0',
+        inWithdrawalMinor: '0',
+      });
+      assert.deepEqual(before.settlement.withdrawals, []);
+      // The other kinds carry no settlement.
+      const summary = await givingReport(
+        db,
+        org.ownerId,
+        org.organisationId,
+        'summary',
+        period,
+      );
+      assert.equal(summary.settlement, null);
+    },
+  );
+
+  await t.test('a Free organisation can’t get it', async () => {
+    await database.fresh();
+    const org = await seedOrganisation(pool, { plan: 'free' });
+    assert.equal(
+      await codeOf(
+        givingReport(db, org.ownerId, org.organisationId, 'settlement', NOV),
+      ),
+      'GIVING_PRO_REQUIRED',
+    );
+  });
+
+  await t.test('a branch admin or a Viewer can’t get it', async () => {
+    await database.fresh();
+    const { org } = await seedChurch(pool);
+    const branchAdmin = await seedAdmin(
+      pool,
+      org.organisationId,
+      'branch_admin',
+      org.branches.ikeja,
+    );
+    const viewer = await seedAdmin(pool, org.organisationId, 'viewer');
+    for (const userId of [branchAdmin, viewer])
+      assert.equal(
+        await codeOf(
+          givingReport(db, userId, org.organisationId, 'settlement', NOV),
+        ),
+        'GIVING_SETTLEMENT_NOT_ALLOWED',
+      );
+    for (const role of ['hq_admin', 'finance']) {
+      const userId = await seedAdmin(pool, org.organisationId, role);
+      const report = await givingReport(
+        db,
+        userId,
+        org.organisationId,
+        'settlement',
+        NOV,
+      );
+      assert.equal(report.settlement.givenMinor, '0', role);
+    }
+  });
 });

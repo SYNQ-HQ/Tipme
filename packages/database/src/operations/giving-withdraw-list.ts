@@ -24,6 +24,38 @@ const PART_STATUS: Record<
 export const withdrawalReference = (groupId: string): string =>
   `TMW-${groupId.slice(0, 4).toUpperCase()}-${groupId.slice(4, 8).toUpperCase()}`;
 
+/** A grouped withdrawal as the organisation reads it (the list's and the settlement report's rows). */
+export function withdrawalRowOf(row: {
+  group_id: string;
+  created_at: Date | string;
+  amount: string;
+  fee: string;
+  parts: { amount: string; status: string }[];
+}): OrganisationWithdrawalRow {
+  const parts = row.parts.map((part) => ({
+    amountMinor: part.amount,
+    status: PART_STATUS[part.status] ?? 'processing',
+  }));
+  const paid = parts.filter((part) => part.status === 'paid').length;
+  const failed = parts.filter((part) => part.status === 'failed').length;
+  const settled = paid + failed === parts.length;
+  return {
+    groupId: row.group_id,
+    reference: withdrawalReference(row.group_id),
+    createdAt: new Date(row.created_at).toISOString(),
+    amountMinor: row.amount,
+    feeMinor: row.fee,
+    parts,
+    status: !settled
+      ? 'on_the_way'
+      : failed === 0
+        ? 'paid'
+        : paid === 0
+          ? 'failed'
+          : 'part_paid',
+  };
+}
+
 /**
  * Who sees the list: the owner, HQ admins and Finance. No seat reads as an unknown organisation
  * (NOT_A_GIVING_ADMIN); another seat is GIVING_SETTLEMENT_NOT_ALLOWED. Newest first, `PAGE` to a
@@ -65,32 +97,7 @@ export function listOrganisationWithdrawals(
         FROM grouped g ${after}
        ORDER BY g.created_at DESC, g.group_id DESC
        LIMIT ${PAGE + 1}`);
-    const rows = result.rows
-      .slice(0, PAGE)
-      .map((row): OrganisationWithdrawalRow => {
-        const parts = row.parts.map((part) => ({
-          amountMinor: part.amount,
-          status: PART_STATUS[part.status] ?? 'processing',
-        }));
-        const paid = parts.filter((part) => part.status === 'paid').length;
-        const failed = parts.filter((part) => part.status === 'failed').length;
-        const settled = paid + failed === parts.length;
-        return {
-          groupId: row.group_id,
-          reference: withdrawalReference(row.group_id),
-          createdAt: new Date(row.created_at).toISOString(),
-          amountMinor: row.amount,
-          feeMinor: row.fee,
-          parts,
-          status: !settled
-            ? 'on_the_way'
-            : failed === 0
-              ? 'paid'
-              : paid === 0
-                ? 'failed'
-                : 'part_paid',
-        };
-      });
+    const rows = result.rows.slice(0, PAGE).map(withdrawalRowOf);
     return {
       rows,
       next:

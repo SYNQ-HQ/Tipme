@@ -72,6 +72,9 @@ export const GIVING_SETTLEMENT_ISSUE_LABELS = {
   string
 >;
 
+// Slice 3's Giving report kind: the Pro settlement report (owner, HQ admin and Finance only).
+export const GIVING_SETTLEMENT_REPORT_KINDS = ['settlement'] as const;
+
 // Slice 3's other words. Covered by giving-copy.test.mjs's ban, and none says "safe" or "protected".
 export const GIVING_SETTLEMENT_COPY = {
   // The Giving page's link to the Settlement view, next to Plan (owner, HQ admin, Finance, branch admins).

@@ -6,6 +6,7 @@ import {
   type StudioStyleId,
 } from './studio-styles.js';
 import type { ProPurchase } from './pro.js';
+import { GIVING_SETTLEMENT_REPORT_KINDS } from './giving-settlement-copy.js';
 import { cleanThanksLine } from './thanks.js';
 import {
   GIVING_ROUTE_AUDIT_ACTIONS,
@@ -713,10 +714,15 @@ export const givingPeriodQuerySchema = z
 export type GivingPeriodQuery = z.infer<typeof givingPeriodQuerySchema>;
 
 /**
- * Giving Pro's reports (Task 15, spec §6.5), each as PDF or Excel. TODO(O1): the settlement report
- * joins these once O1 decides how organisations are paid.
+ * Giving Pro's reports (Task 15, spec §6.5), each as PDF or Excel. The settlement report (slice 3b)
+ * is for the owner, HQ admins and Finance only.
  */
-export const GIVING_REPORT_KINDS = ['summary', 'category', 'branch'] as const;
+export const GIVING_REPORT_KINDS = [
+  'summary',
+  'category',
+  'branch',
+  ...GIVING_SETTLEMENT_REPORT_KINDS,
+] as const;
 export type GivingReportKind = (typeof GIVING_REPORT_KINDS)[number];
 export const GIVING_REPORT_FORMATS = ['pdf', 'xlsx'] as const;
 export type GivingReportFormat = (typeof GIVING_REPORT_FORMATS)[number];

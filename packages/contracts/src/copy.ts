@@ -986,7 +986,6 @@ export const GIVING_COPY = {
       },
     },
     // Task 15 (spec §6.5): Giving Pro's reports, the page and the words inside the files.
-    // TODO(O1): the settlement report joins these once O1 decides how organisations are paid.
     reports: {
       title: 'Reports',
       lead: 'Your giving as PDF or Excel, for your records and meetings. Confirmed gifts only.',
@@ -1006,6 +1005,10 @@ export const GIVING_COPY = {
         branch: {
           title: 'Branch report',
           hint: 'What was given at each branch.',
+        },
+        settlement: {
+          title: 'Settlement report',
+          hint: 'What was given, the fees, what was paid out to your bank, what is still to come, and each withdrawal. For the owner, HQ admins and Finance.',
         },
       },
       branchesOff: 'Turn branches on to get the branch report.',
@@ -1043,8 +1046,34 @@ export const GIVING_COPY = {
           branch: 'By branch',
           how: 'How people gave',
           transactions: 'Transactions',
+          withdrawals: 'Withdrawals',
+        },
+        // The settlement report's lines (the Settlement view's words, for the period).
+        settlement: {
+          given: 'Given',
+          giftFees: 'Gift fees',
+          withdrawalFees: 'Withdrawal fees',
+          paidOut: 'Paid out',
+          closing: 'Pending at the end of the period',
+          held: 'Waiting for release',
+          inAccount: 'In your organisation’s account',
+          inWithdrawal: 'On its way to your bank',
+          note: 'Given gifts are confirmed gifts with their fee. Paid out is what reached your bank in the period. Times are Lagos time.',
+          none: 'No withdrawals asked for in this period.',
+          limited: (count: string) =>
+            `Only the first ${count} withdrawals are listed. Choose a shorter period to list the rest.`,
+          status: {
+            on_the_way: 'On its way',
+            paid: 'Paid',
+            part_paid: 'Part paid',
+            failed: 'Didn’t go through',
+          },
         },
         columns: {
+          asked: 'Asked (Lagos)',
+          paid: 'Paid (Lagos)',
+          fee: 'Fee',
+          status: 'Status',
           what: 'What',
           value: 'Value',
           category: 'Category',

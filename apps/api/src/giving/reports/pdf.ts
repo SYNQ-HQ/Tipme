@@ -8,6 +8,7 @@ import {
   isMoney,
   nairaText,
   reportFacts,
+  reportStats,
   reportTitle,
   type ReportCell,
   type ReportTable,
@@ -158,11 +159,7 @@ export async function drawGivingReportPdf(
   doc.moveDown(0.8);
 
   // Totals, side by side.
-  const stats: [string, string][] = [
-    [F.total, `₦${nairaText(report.totalMinor)}`],
-    [F.count, String(report.count)],
-    [F.average, `₦${nairaText(report.averageMinor)}`],
-  ];
+  const { stats, note } = reportStats(report);
   const statWidth = width / stats.length;
   const statTop = doc.y;
   stats.forEach(([label, value], index) => {
@@ -184,7 +181,7 @@ export async function drawGivingReportPdf(
     .font(REGULAR)
     .fontSize(9)
     .fillColor(QUIET)
-    .text(pdfText(F.confirmedOnly), left, doc.y, { width });
+    .text(pdfText(note), left, doc.y, { width });
   doc.moveDown(1);
 
   // The breakdowns and transactions: every table after the summary one.

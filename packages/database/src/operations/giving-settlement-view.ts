@@ -263,3 +263,94 @@ export function paidOutInPeriod(
     return BigInt(result.rows[0]?.paid ?? '0');
   });
 }
+
+/**
+ * The organisation's totals as they stood at `asOf` (a settlement report's period start and end),
+ * by the same rules as `organisationSettlement`:
+ * - Given and gift fees: successful, priced gifts made before `asOf`;
+ * - a PAID payout counts from its `paid_at`: its amount in Paid out and what its postings took from
+ *   the organisation_payable beyond the amount in withdrawal fees;
+ * - a payout made before `asOf` and not yet paid then (still REQUESTED or PROCESSING, or paid later)
+ *   is on its way: its amount in `inWithdrawalMinor`, its user fee in withdrawal fees. A payout that
+ *   failed counts as on its way only if it is still, because a failure's time is not kept;
+ * - held and organisation_payable are the ledger's entries made before `asOf`.
+ * At a time after everything, it equals `organisationSettlement`'s totals.
+ */
+export function settlementAsOf(
+  db: Database | Tx,
+  i: { organisationId: string; asOf: Date },
+): Promise<OrganisationSettlementTotals> {
+  return guarded(async () => {
+    const at = sql`${i.asOf.toISOString()}::timestamptz`;
+    const result = await db.execute<{
+      given: string;
+      fees: string;
+      withdrawal_fees: string;
+      paid_out: string;
+      in_withdrawal: string;
+      in_withdrawal_fee: string;
+      payable: string;
+      held: string;
+    }>(sql`
+      SELECT
+        (SELECT COALESCE(SUM(amount_minor), 0) FROM giving_gifts
+          WHERE organisation_id = ${i.organisationId} AND status = 'successful'
+            AND fee_minor IS NOT NULL AND created_at < ${at})::text AS given,
+        (SELECT COALESCE(SUM(fee_minor), 0) FROM giving_gifts
+          WHERE organisation_id = ${i.organisationId} AND status = 'successful'
+            AND fee_minor IS NOT NULL AND created_at < ${at})::text AS fees,
+        ((SELECT COALESCE(SUM(CASE WHEN e.side = 'debit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
+            FROM ledger_entries e
+            JOIN ledger_accounts a ON a.id = e.account_id
+            JOIN ledger_transactions t ON t.id = e.transaction_id
+            JOIN payouts p ON p.id = t.payout_id
+           WHERE a.code = 'organisation_payable' AND a.organisation_id = ${i.organisationId}
+             AND p.organisation_id = ${i.organisationId} AND p.status = 'PAID' AND p.paid_at < ${at})
+         - (SELECT COALESCE(SUM(amount_minor), 0) FROM payouts
+             WHERE organisation_id = ${i.organisationId} AND status = 'PAID' AND paid_at < ${at}))::text
+          AS withdrawal_fees,
+        (SELECT COALESCE(SUM(amount_minor), 0) FROM payouts
+          WHERE organisation_id = ${i.organisationId} AND status = 'PAID' AND paid_at < ${at})::text AS paid_out,
+        (SELECT COALESCE(SUM(amount_minor), 0) FROM payouts
+          WHERE organisation_id = ${i.organisationId} AND created_at < ${at}
+            AND (status IN ('REQUESTED', 'PROCESSING') OR (status = 'PAID' AND paid_at >= ${at})))::text
+          AS in_withdrawal,
+        (SELECT COALESCE(SUM(user_fee_minor), 0) FROM payouts
+          WHERE organisation_id = ${i.organisationId} AND created_at < ${at}
+            AND (status IN ('REQUESTED', 'PROCESSING') OR (status = 'PAID' AND paid_at >= ${at})))::text
+          AS in_withdrawal_fee,
+        (SELECT COALESCE(SUM(CASE WHEN e.side = 'credit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
+           FROM ledger_entries e
+           JOIN ledger_accounts a ON a.id = e.account_id
+           JOIN ledger_transactions t ON t.id = e.transaction_id
+           LEFT JOIN payouts p ON p.id = t.payout_id
+          WHERE a.code = 'organisation_payable' AND a.organisation_id = ${i.organisationId}
+            AND CASE WHEN p.status = 'PAID' THEN p.paid_at < ${at} ELSE e.created_at < ${at} END)::text
+          AS payable,
+        (SELECT COALESCE(SUM(CASE WHEN e.side = 'debit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
+           FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
+          WHERE a.code = 'held_for_recipients' AND a.organisation_id = ${i.organisationId}
+            AND e.created_at < ${at})::text AS held`);
+    const row = result.rows[0];
+    const inWithdrawalMinor = BigInt(row?.in_withdrawal ?? '0');
+    const inWithdrawalFee = BigInt(row?.in_withdrawal_fee ?? '0');
+    const heldMinor = BigInt(row?.held ?? '0');
+    const available =
+      BigInt(row?.payable ?? '0') -
+      heldMinor -
+      inWithdrawalMinor -
+      inWithdrawalFee;
+    return {
+      givenMinor: BigInt(row?.given ?? '0'),
+      giftFeesMinor: BigInt(row?.fees ?? '0'),
+      withdrawalFeesMinor:
+        BigInt(row?.withdrawal_fees ?? '0') + inWithdrawalFee,
+      paidOutMinor: BigInt(row?.paid_out ?? '0'),
+      pending: {
+        heldMinor,
+        inAccountMinor: available > 0n ? available : 0n,
+        inWithdrawalMinor,
+      },
+    };
+  });
+}

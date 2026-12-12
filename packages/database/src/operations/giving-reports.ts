@@ -2,11 +2,18 @@ import type {
   GiftTally,
   GivingPeriodQuery,
   GivingReportKind,
+  OrganisationWithdrawalRow,
 } from '@tipme/contracts';
 import { LAGOS_TIME_ZONE, branchesInForce } from '@tipme/domain';
 import { sql } from 'drizzle-orm';
 import type { Database } from '../client.js';
+import { givingSeatOf } from './giving-access.js';
 import { givingOverview } from './giving-dashboard.js';
+import {
+  assertSettlementReader,
+  settlementAsOf,
+} from './giving-settlement-view.js';
+import { withdrawalRowOf } from './giving-withdraw-list.js';
 import { recordGivingAudit } from './giving-audit.js';
 import {
   lagosEnd,
@@ -25,7 +32,8 @@ import { openSecret } from './secret-box.js';
 // numbers are the dashboard's: successful gifts only, in Lagos days, a branch admin held to their
 // own branch. A GivingReport has no email field: the PDF can't print one. The Excel transactions
 // sheet adds shared emails only, through `givingReportContacts`.
-// TODO(O1): the settlement report, and every payout figure, wait for how organisations are paid.
+// The settlement report (slice 3b, Task 16) is the one kind about the organisation's money, not its
+// gifts: for the owner, HQ admins and Finance only, Pro only, always the whole organisation.
 
 /** One row of a breakdown: a category or a branch. */
 export interface GivingReportLine {
@@ -72,6 +80,40 @@ export interface GivingReport {
   gifts: GivingReportGift[];
   /** More gifts than EXPORT_LIMIT were in the period. */
   giftsLimited: boolean;
+  /** Only the settlement report. */
+  settlement: GivingReportSettlement | null;
+}
+
+/** One withdrawal the organisation asked for in the period (the settlement report). */
+export interface GivingReportWithdrawal {
+  /** `TMW-XXXX-XXXX`, as the Withdrawals list shows it. */
+  reference: string;
+  /** Lagos time, `YYYY-MM-DD HH:MM`. */
+  asked: string;
+  /** When its last part was paid, Lagos time; null while none has been. */
+  paid: string | null;
+  /** What it sends to the bank, kobo. */
+  amountMinor: string;
+  /** The fee the organisation paid on it, kobo. */
+  feeMinor: string;
+  status: OrganisationWithdrawalRow['status'];
+}
+
+/** The settlement report's figures for the period (kobo, integer strings). */
+export interface GivingReportSettlement {
+  givenMinor: string;
+  giftFeesMinor: string;
+  withdrawalFeesMinor: string;
+  paidOutMinor: string;
+  /** At the end of the period. */
+  pending: {
+    heldMinor: string;
+    inAccountMinor: string;
+    inWithdrawalMinor: string;
+  };
+  /** Oldest first, up to EXPORT_LIMIT. */
+  withdrawals: GivingReportWithdrawal[];
+  withdrawalsLimited: boolean;
 }
 
 const NO_TALLY: GiftTally = { count: 0, totalMinor: '0' };
@@ -102,18 +144,24 @@ export function givingReport(
     // Branches count only while in force (G-R8): the same refusal a Free organisation gets.
     if (kind === 'branch' && !branchesInForce(scope))
       throw new OperationError('GIVING_PRO_REQUIRED');
+    // Settlement is the organisation's money: owner, HQ admins and Finance (a branch admin and a
+    // Viewer are refused), always the whole organisation, whatever branch was asked for.
+    const settling = kind === 'settlement';
+    if (settling)
+      assertSettlementReader(await givingSeatOf(db, userId, organisationId));
+    const branchId = settling ? null : scope.branchId;
     // The dashboard's numbers, held to the same branch (and its period checks).
     const overview = await givingOverview(db, userId, organisationId, {
       from: q.from,
       to: q.to,
-      ...(scope.branchId ? { branchId: scope.branchId } : {}),
+      ...(branchId ? { branchId } : {}),
     });
     const names = await db.execute<{ org: string; branch: string | null }>(sql`
       SELECT o.name AS org, b.name AS branch
         FROM giving_organisations o
-        LEFT JOIN giving_branches b ON b.organisation_id = o.id AND b.id = ${scope.branchId}::uuid
+        LEFT JOIN giving_branches b ON b.organisation_id = o.id AND b.id = ${branchId}::uuid
        WHERE o.id = ${organisationId}`);
-    const branchName = scope.branchId ? (names.rows[0]?.branch ?? null) : null;
+    const branchName = branchId ? (names.rows[0]?.branch ?? null) : null;
     const lines = (
       rows: { name: string; count: number; totalMinor: string }[],
     ): GivingReportLine[] =>
@@ -123,8 +171,8 @@ export function givingReport(
         totalMinor: row.totalMinor,
       }));
     let byBranch: GivingReportLine[] | null = null;
-    if (branchesInForce(scope))
-      byBranch = scope.branchId
+    if (branchesInForce(scope) && !settling)
+      byBranch = branchId
         ? [
             {
               name: branchName ?? '',
@@ -172,6 +220,10 @@ export function givingReport(
       }));
     }
 
+    const settlement = settling
+      ? await settlementReport(db, organisationId, q)
+      : null;
+
     await recordGivingAudit(db, {
       organisationId,
       actorUserId: userId,
@@ -183,7 +235,7 @@ export function givingReport(
       kind,
       organisationId,
       organisationName: names.rows[0]?.org ?? '',
-      branchId: scope.branchId,
+      branchId,
       branchName,
       from: q.from,
       to: q.to,
@@ -201,8 +253,102 @@ export function givingReport(
       },
       gifts,
       giftsLimited,
+      settlement,
     };
   });
+}
+
+/**
+ * The settlement report's figures (spec §11): the organisation's totals at the end of the last day
+ * less those at the start of the first, by `settlementAsOf`'s rules (the Settlement view's), so a
+ * period's Given less fees is its Paid out plus the change in what is pending. The closing Pending
+ * is the figure at the period's end. Withdrawals are the ones asked for in the period: what each
+ * sends, the fee the organisation paid on it, and when its last part was paid.
+ */
+async function settlementReport(
+  db: Database,
+  organisationId: string,
+  q: GivingPeriodQuery,
+): Promise<GivingReportSettlement> {
+  const bounds = await db.execute<{ start: Date | string; end: Date | string }>(
+    sql`SELECT ${lagosStart(q.from)} AS start, ${lagosEnd(q.to)} AS "end"`,
+  );
+  const start = new Date(bounds.rows[0]?.start ?? 0);
+  const end = new Date(bounds.rows[0]?.end ?? 0);
+  const [opening, closing] = await Promise.all([
+    settlementAsOf(db, { organisationId, asOf: start }),
+    settlementAsOf(db, { organisationId, asOf: end }),
+  ]);
+  const result = await db.execute<{
+    group_id: string;
+    created_at: Date | string;
+    amount: string;
+    fee: string;
+    asked: string;
+    paid: string | null;
+    parts: { amount: string; status: string }[];
+  }>(sql`
+    WITH own AS (
+      SELECT p.*, COALESCE(p.withdrawal_group_id, p.id) AS group_id,
+             CASE
+               WHEN p.status = 'PAID' THEN
+                 (SELECT COALESCE(SUM(CASE WHEN e.side = 'debit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
+                    FROM ledger_entries e
+                    JOIN ledger_accounts a ON a.id = e.account_id
+                    JOIN ledger_transactions t ON t.id = e.transaction_id
+                   WHERE t.payout_id = p.id AND a.code = 'organisation_payable'
+                     AND a.organisation_id = p.organisation_id) - p.amount_minor
+               WHEN p.status IN ('REQUESTED', 'PROCESSING') THEN p.user_fee_minor
+               ELSE 0
+             END AS fee_paid
+        FROM payouts p
+       WHERE p.organisation_id = ${organisationId}),
+    grouped AS (
+      SELECT group_id,
+             min(created_at) AS created_at,
+             sum(amount_minor)::text AS amount,
+             sum(fee_paid)::text AS fee,
+             to_char(min(created_at) AT TIME ZONE ${LAGOS_TIME_ZONE}, 'YYYY-MM-DD HH24:MI') AS asked,
+             to_char(max(paid_at) FILTER (WHERE status = 'PAID') AT TIME ZONE ${LAGOS_TIME_ZONE},
+                     'YYYY-MM-DD HH24:MI') AS paid,
+             json_agg(json_build_object('amount', amount_minor::text, 'status', status)
+                      ORDER BY group_part NULLS FIRST, created_at, id) AS parts
+        FROM own GROUP BY group_id)
+    SELECT * FROM grouped
+     WHERE created_at >= ${start.toISOString()}::timestamptz
+       AND created_at < ${end.toISOString()}::timestamptz
+     ORDER BY created_at, group_id
+     LIMIT ${EXPORT_LIMIT + 1}`);
+  const withdrawals = result.rows
+    .slice(0, EXPORT_LIMIT)
+    .map((row): GivingReportWithdrawal => {
+      const base = withdrawalRowOf(row);
+      return {
+        reference: base.reference,
+        asked: row.asked,
+        paid: row.paid,
+        amountMinor: base.amountMinor,
+        feeMinor: row.fee,
+        status: base.status,
+      };
+    });
+  const change = (now: bigint, before: bigint) => String(now - before);
+  return {
+    givenMinor: change(closing.givenMinor, opening.givenMinor),
+    giftFeesMinor: change(closing.giftFeesMinor, opening.giftFeesMinor),
+    withdrawalFeesMinor: change(
+      closing.withdrawalFeesMinor,
+      opening.withdrawalFeesMinor,
+    ),
+    paidOutMinor: change(closing.paidOutMinor, opening.paidOutMinor),
+    pending: {
+      heldMinor: String(closing.pending.heldMinor),
+      inAccountMinor: String(closing.pending.inAccountMinor),
+      inWithdrawalMinor: String(closing.pending.inWithdrawalMinor),
+    },
+    withdrawals,
+    withdrawalsLimited: result.rows.length > EXPORT_LIMIT,
+  };
 }
 
 /**

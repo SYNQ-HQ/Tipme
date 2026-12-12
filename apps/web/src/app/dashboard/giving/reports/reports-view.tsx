@@ -36,8 +36,7 @@ const FORMATS: { format: GivingReportFormat; label: string }[] = [
 /**
  * Giving Pro's reports (Task 15, spec §6.5): pick a period, then download a report as PDF or
  * Excel. Free sees what Pro adds; a branch admin's reports are their own branch's (the API holds
- * them to it). TODO(O1): the settlement report joins these once O1 decides how organisations are
- * paid.
+ * them to it). The settlement report is for the owner, HQ admins and Finance only.
  */
 export function GivingReportsView() {
   return (
@@ -61,8 +60,11 @@ function Reports({ organisation }: { organisation: GivingOrganisationDetail }) {
   const branchAdmin = organisation.role === 'branch_admin';
   // Contacts in the Excel summary need export, as the CSV does (the API holds to it).
   const exports = givingMay(organisation.role, 'export', { ownBranch: true });
+  const settles = ['owner', 'hq_admin', 'finance'].includes(organisation.role);
   const kinds = GIVING_REPORT_KINDS.filter(
-    (report) => report !== 'branch' || branchesInForce(organisation),
+    (report) =>
+      (report !== 'branch' || branchesInForce(organisation)) &&
+      (report !== 'settlement' || settles),
   );
 
   const showCustom = (event: FormEvent) => {
