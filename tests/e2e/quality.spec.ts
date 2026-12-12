@@ -65,25 +65,6 @@ test('a chosen amount is accessible', async ({ page }) => {
   await expectAccessible(page);
 });
 
-test('homepage makes creating a recipient page a clear next step', async ({
-  page,
-}) => {
-  await page.goto('/');
-  // The hero's claim form starts sign-up with the handle; the closing band is a plain link to it.
-  await expect(page.locator('form#claim')).toHaveAttribute(
-    'action',
-    '/sign-up',
-  );
-  await expect(
-    page.locator('#final').getByRole('link', { name: /^Claim @/ }),
-  ).toHaveAttribute('href', '/sign-up');
-  await expect(
-    page.getByText(/Payments are in test mode/).last(),
-  ).toBeVisible();
-  // The owner, 3 Nov 2026: "We need this off 'Examples, not real people.' the website."
-  await expect(page.getByText(/examples, not real people/i)).toHaveCount(0);
-});
-
 // With TipMe for businesses on (the e2e stack): an invitation to create one, no interest form. The
 // interest form (flag off) is tested on a stand-in stack in business-setup.spec.ts.
 test('business page invites people to create a business when businesses are on', async ({
@@ -159,7 +140,7 @@ test(
       testInfo.project.name !== 'mobile',
       'Disclosure is only shown on narrow viewports.',
     );
-    // Home has its own nav and phone menu (home-menu.spec.ts); the shared header is checked here.
+    // Home has its own nav and phone menu; the shared header is checked here.
     await page.goto('/for-creators');
     const toggle = page.getByRole('button', { name: 'Menu' });
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');

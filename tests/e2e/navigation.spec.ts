@@ -5,7 +5,7 @@ import { expect, test, type Locator } from '@playwright/test';
 // it says "Coming soon" and has no page to go to; Infrastructure follows it, also coming soon. Business follows
 // BUSINESS_ENABLED (PR B1): the e2e stack has it on, so it keeps those words; "Business" with a
 // "Coming soon" pill while it is off is tested on a stand-in stack in business-setup.spec.ts.
-// Home has its own nav (components/landing; its phone menu is in home-menu.spec.ts), so the shared
+// Home has its own nav (components/landing), so the shared
 // header is checked on another marketing page.
 
 async function expectFourRows(nav: Locator) {

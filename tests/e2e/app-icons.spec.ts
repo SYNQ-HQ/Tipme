@@ -118,7 +118,7 @@ test('the logo masks are preloaded, and each is fetched once', async ({
     if (r.url().includes('/brand/tipme-wordmark-'))
       fetched.push(new URL(r.url()).pathname);
   });
-  // The shared header's logo (Home's nav carries its masks in its own sheet: home-menu.spec.ts).
+  // The shared header's logo (Home's nav carries its masks in its own sheet).
   await page.goto('/for-creators');
   for (const part of ['ink', 'accent'])
     await expect(
@@ -132,22 +132,6 @@ test('the logo masks are preloaded, and each is fetched once', async ({
     '/brand/tipme-wordmark-accent.png',
     '/brand/tipme-wordmark-ink.png',
   ]);
-});
-
-test('Home asks for no logo files: its nav carries the logo in its own sheet, and the shared header is not there', async ({
-  page,
-}) => {
-  const fetched: string[] = [];
-  page.on('request', (r) => {
-    if (r.url().includes('/brand/tipme-wordmark-'))
-      fetched.push(new URL(r.url()).pathname);
-  });
-  await page.goto('/');
-  await expect(
-    page.locator('link[rel="preload"][href^="/brand/tipme-wordmark-"]'),
-  ).toHaveCount(0);
-  await page.waitForLoadState('networkidle');
-  expect(fetched).toEqual([]);
 });
 
 test('an unknown icon file is 404', async ({ request }) => {

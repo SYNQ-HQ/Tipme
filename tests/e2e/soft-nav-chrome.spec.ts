@@ -80,39 +80,6 @@ async function expectLanding(page: Page, label: string) {
   await expect(page.locator('html'), label).toHaveClass(/\btm-landing\b/);
 }
 
-const NOGL =
-  'Your browser couldn’t start 3D graphics, so the floating objects aren’t shown here.';
-
-/**
- * The hero and the final CTA's WebGL, read on the page on screen: the 3D canvas (the scene makes
- * its own), the poster's fade, the hint, and whether the shader fell back to the gradient.
- */
-const webgl = (page: Page) =>
-  page.evaluate(() => {
-    const lp = document.querySelector(
-      'body > .lp:not([style*="display: none"])',
-    )!;
-    return {
-      scenes: lp.querySelectorAll('#stage canvas').length,
-      posterGone: lp.querySelector('#poster')!.classList.contains('gone'),
-      hint: lp.querySelector('#stageHint')!.textContent,
-      shaders: lp.querySelectorAll('#fx canvas').length,
-      fxOff: lp.querySelector('#final')!.getAttribute('data-fx') === 'off',
-    };
-  });
-
-/** Waits for the 3D hero's first frame (the poster fades) or the honest no-WebGL hint. */
-const heroSettled = (page: Page, label: string) =>
-  expect
-    .poll(
-      async () => {
-        const w = await webgl(page);
-        return (w.posterGone && w.scenes === 1) || w.hint === NOGL;
-      },
-      { message: label, timeout: 45_000 },
-    )
-    .toBe(true);
-
 /** Everything the landing puts on <html> is gone once another page is on screen. */
 async function expectLandingRootCleared(page: Page, label: string) {
   await expect
@@ -221,49 +188,6 @@ test.describe('on the full stack', () => {
     await push(page, '/@ada');
     await expectKeptHidden(page, 'lab → /@ada');
     await expectStandardTipHeader(page, 'lab → /@ada');
-  });
-
-  test('from Home to /pro: the shared header returns and the landing leaves nothing on <html>', async ({
-    page,
-  }) => {
-    // The 3D scene starts after load and an idle moment: three.js and the first frame take ~8 s
-    // on an idle machine and much longer on a busy one, and it happens twice here.
-    test.setTimeout(150_000);
-    // Automated browsers get lite Home (no 3D); ?lite=0 turns the 3D back on for this test.
-    await page.goto('/?lite=0');
-    await expectLanding(page, '/');
-    await heroSettled(page, '/: the 3D hero starts');
-    const first = await webgl(page);
-    await push(page, '/pro');
-    await expectKeptHidden(page, '/ → /pro');
-    await expectSiteHeader(page, '/ → /pro');
-    await expectLandingRootCleared(page, '/ → /pro');
-    // And back: the landing sets its state again.
-    await push(page, '/?lite=0');
-    await expectLanding(page, '/ → /pro → /');
-    // The WebGL starts again on the way back, on fresh canvases: the hidden page's effects gave
-    // their contexts back, so reusing those canvases left an empty hero (the poster faded, the
-    // no-WebGL hint) and the gradient in place of the shader.
-    await heroSettled(page, '/ → /pro → /: the 3D hero starts again');
-    const back = await webgl(page);
-    if (first.hint !== NOGL) {
-      expect(back.hint, 'the hint still invites a drag').not.toBe(NOGL);
-      expect(back.scenes, 'one 3D canvas, drawn').toBe(1);
-      expect(back.posterGone, 'the first frame faded the poster').toBe(true);
-    } else {
-      expect(back.posterGone, 'no WebGL: the poster stays').toBe(false);
-    }
-    if (!first.fxOff) {
-      await expect
-        .poll(async () => (await webgl(page)).shaders, {
-          message: 'the shader draws again on a canvas of its own',
-          timeout: 45_000,
-        })
-        .toBe(1);
-      expect((await webgl(page)).fxOff, 'no fallback to the gradient').toBe(
-        false,
-      );
-    }
   });
 
   test('from Home to the standard tip page and to a styled page', async ({

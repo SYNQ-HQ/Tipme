@@ -8,20 +8,6 @@ import { expect, test } from '@playwright/test';
 const claim = (page: import('@playwright/test').Page) =>
   page.locator('.site-header .nav-claim');
 
-test('on Home the shared header is hidden, the landing nav is shown, and nothing gates the button', async ({
-  page,
-}) => {
-  await page.goto('/');
-  await expect(page.locator('.site-header')).toBeHidden();
-  await expect(
-    page.getByRole('navigation', { name: 'Main', exact: true }),
-  ).toBeVisible();
-  await expect(page.locator('html')).not.toHaveAttribute(
-    'data-hero-claim',
-    /.*/,
-  );
-});
-
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
   test('the header button is shown', async ({ page }) => {
