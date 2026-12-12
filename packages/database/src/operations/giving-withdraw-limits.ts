@@ -6,6 +6,8 @@ import {
   collectBankNameReviews,
   givingAdmins,
   givingOrganisations,
+  profiles,
+  withdrawalHolds,
 } from '../schema.js';
 import { OperationError } from './errors.js';
 import { givingLimitsInForce } from './giving-limit-settings.js';
@@ -114,6 +116,31 @@ export async function mayWithdrawUnderLock(
       seat.mayWithdraw &&
       seat.lapseSuspendedAt === null);
   if (!allowed) throw new OperationError('GIVING_WITHDRAW_NOT_ALLOWED');
+}
+
+/**
+ * Whether the person asking has a reported account takeover open on any page of theirs
+ * (`withdrawal_holds`, reason `account_takeover`, not released). As a business's withdrawals stop
+ * when an owner's account is frozen (R2-B), an organisation's withdrawal by that person waits:
+ * whoever holds the account may be the one who took it. Refused as `WITHDRAWALS_PAUSED`.
+ */
+export async function refuseAskerUnderTakeover(
+  tx: Database | Tx,
+  userId: string,
+): Promise<void> {
+  const [held] = await tx
+    .select({ id: withdrawalHolds.id })
+    .from(withdrawalHolds)
+    .innerJoin(profiles, eq(profiles.id, withdrawalHolds.profileId))
+    .where(
+      and(
+        eq(profiles.userId, userId),
+        eq(withdrawalHolds.reason, 'account_takeover'),
+        isNull(withdrawalHolds.releasedAt),
+      ),
+    )
+    .limit(1);
+  if (held) throw new OperationError('WITHDRAWALS_PAUSED');
 }
 
 /**

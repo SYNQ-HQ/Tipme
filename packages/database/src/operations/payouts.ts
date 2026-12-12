@@ -94,6 +94,7 @@ import {
   organisationBankBlock,
   organisationMayPayOut,
   organisationWithdrawalRoom,
+  refuseAskerUnderTakeover,
 } from './giving-withdraw-limits.js';
 import { organisationPayoutRoutes } from './giving-withdraw-routes.js';
 import {
@@ -914,6 +915,8 @@ export async function failPayoutByStaff(
     id: string;
     profileId: string | null;
     businessId: string | null;
+    /** Giving slice 3b: passed by every caller, so an organisation's payout is released as its own. */
+    organisationId: string | null;
     status: string;
   },
 ): Promise<void> {
@@ -2628,6 +2631,8 @@ async function requestFor(
         if (!actingUserId)
           throw new OperationError('GIVING_WITHDRAW_NOT_ALLOWED');
         await mayWithdrawUnderLock(reader, actingUserId, ownerId(owner));
+        // R2-B's rule for a business's owners: an asker whose account is frozen as taken over waits.
+        await refuseAskerUnderTakeover(reader, actingUserId);
         // Call S12: a suspended organisation's money waits.
         if (!(await organisationMayPayOut(reader, ownerId(owner))))
           throw new OperationError('WITHDRAWALS_PAUSED');

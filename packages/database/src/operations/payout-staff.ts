@@ -29,7 +29,13 @@ import {
   type PayoutStartLog,
 } from './payout-start.js';
 import { failPayoutByStaff, holdsOf, type PayoutFailure } from './payouts.js';
-import { ownerOf, type MoneyOwner } from './owner.js';
+import {
+  ownerId,
+  ownerKind,
+  payoutOwnerOf,
+  type PayoutOwner,
+} from './owner.js';
+import { organisationMayPayOut } from './giving-withdraw-limits.js';
 
 /*
  * What staff can do about a withdrawal the system can't settle by itself (permission
@@ -87,6 +93,8 @@ async function loadCase(db: Database | Tx, issueId: string) {
     .from(payouts)
     .where(eq(payouts.id, payoutId));
   if (!payout) return null;
+  // A person's, a business's or (Giving slice 3b) an organisation's; never a guess (NOT_A_PERSON).
+  const owner = payoutOwnerOf(payout);
   // Its age by the clock that set created_at: the app's may differ, and must not shorten the wait.
   const [age] = await db
     .select({
@@ -101,7 +109,7 @@ async function loadCase(db: Database | Tx, issueId: string) {
     .from(withdrawalHolds)
     .where(
       and(
-        holdsOf(ownerOf(payout), payout.createdAt),
+        holdsOf(owner, payout.createdAt),
         eq(withdrawalHolds.reason, 'account_takeover'),
       ),
     )
@@ -110,10 +118,7 @@ async function loadCase(db: Database | Tx, issueId: string) {
     .select({ id: withdrawalHolds.id })
     .from(withdrawalHolds)
     .where(
-      and(
-        holdsOf(ownerOf(payout), payout.createdAt),
-        isNull(withdrawalHolds.releasedAt),
-      ),
+      and(holdsOf(owner, payout.createdAt), isNull(withdrawalHolds.releasedAt)),
     )
     .limit(1);
   const [touched] = await db
@@ -121,7 +126,7 @@ async function loadCase(db: Database | Tx, issueId: string) {
     .from(withdrawalHolds)
     .where(
       and(
-        holdsOf(ownerOf(payout), payout.createdAt),
+        holdsOf(owner, payout.createdAt),
         or(
           isNull(withdrawalHolds.releasedAt),
           gte(withdrawalHolds.createdAt, payout.createdAt),
@@ -158,11 +163,16 @@ async function loadCase(db: Database | Tx, issueId: string) {
         .from(payoutDestinations)
         .where(eq(payoutDestinations.id, payout.destinationId))
     : [];
+  // Call S12: a suspended organisation's payout waits as a hold does, so it isn't resumed until
+  // staff lift the suspension.
+  const suspended =
+    ownerKind(owner) === 'organisation' &&
+    !(await organisationMayPayOut(db, ownerId(owner)));
   return {
     issue,
     payout,
     requestedAgoMs: age?.ms ?? 0,
-    holdActive: Boolean(hold),
+    holdActive: Boolean(hold) || suspended,
     holdTouched: Boolean(touched),
     takeoverReported: Boolean(takeover),
     parkedEvent: Boolean(parked),
@@ -324,15 +334,15 @@ export async function payoutCaseFacts(
 ): Promise<{
   payoutId: string;
   status: string;
-  /** A person's page, or (R2-B) a business's own withdrawal. */
-  owner: MoneyOwner;
+  /** A person's page, (R2-B) a business's own withdrawal, or (Giving slice 3b) an organisation's. */
+  owner: PayoutOwner;
 } | null> {
   const kase = await loadCase(db, issueId);
   return (
     kase && {
       payoutId: kase.payout.id,
       status: kase.payout.status,
-      owner: ownerOf(kase.payout),
+      owner: payoutOwnerOf(kase.payout),
     }
   );
 }
@@ -536,10 +546,15 @@ export async function resumeHeldPayout(
         aggregateId: kase.payout.id,
         // The first job took the plain key. A lost one may need asking for twice.
         dedupeSuffix: `resume.${newId()}`,
-        payload: {
-          payoutId: kase.payout.id,
-          profileId: kase.payout.profileId,
-        },
+        payload: kase.payout.organisationId
+          ? {
+              payoutId: kase.payout.id,
+              organisationId: kase.payout.organisationId,
+            }
+          : {
+              payoutId: kase.payout.id,
+              profileId: kase.payout.profileId,
+            },
       });
       // Compared with when holds ended, so it takes the same clock.
       await staffAudit(

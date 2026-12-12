@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import {
+  DEMO_PROFILES,
   bookGiftPayment,
+  freezeWithdrawals,
+  markPayoutFailedAbsent,
+  payoutCaseFacts,
+  resumeHeldPayout,
   organisationBalanceIn,
   organisationWithdrawalQuote,
   organisationWithdrawalRoom,
@@ -741,4 +746,255 @@ test('a kind-wide Giving withdrawal waiver makes TipMe pay the fee', async (t) =
       },
     ],
   );
+});
+
+// Fix round 1 (Task 11 review).
+
+const STAFF = '00000000-0000-7000-8000-00000000abcd';
+const REASON = 'Checked it in the provider dashboard.';
+
+/** Suspends the organisation, as staff do (call S12). */
+const suspend = (database, organisationId) =>
+  database.pool.query(
+    `UPDATE giving_organisations SET status = 'suspended', suspended_at = now(),
+            suspended_reason = 'Test fixture: a suspension', last_suspended_at = now()
+      WHERE id = $1`,
+    [organisationId],
+  );
+
+/** A withdrawal queued, then held at its start because the organisation was suspended. */
+async function heldBySuspension(t) {
+  const s = await setUp(t);
+  const { payoutId } = await withdraw(s.db, {
+    organisationId: s.organisationId,
+    userId: s.org.ownerId,
+    amountMinor: 100_000n * NAIRA,
+  });
+  await suspend(s.database, s.organisationId);
+  assert.equal(
+    await startPayout(s.db, { payoutId, provider: pretend() }),
+    'held',
+  );
+  const [{ id: issueId }] = await s.q(
+    `SELECT id FROM issues WHERE kind = 'payout_held' AND subject->>'payoutId' = $1`,
+    [payoutId],
+  );
+  return { ...s, payoutId, issueId };
+}
+
+test('staff resume an organisation’s held withdrawal once its suspension is lifted', async (t) => {
+  const { db, database, q, organisationId, payoutId, issueId } =
+    await heldBySuspension(t);
+  assert.deepEqual((await payoutCaseFacts(db, issueId)).owner, {
+    organisationId,
+  });
+  const provider = pretend();
+  const ask = () =>
+    resumeHeldPayout(db, {
+      issueId,
+      reason: REASON,
+      staffUserId: STAFF,
+      provider: () => provider,
+    });
+  // Still suspended: it waits as a hold does.
+  const held = await ask();
+  assert.equal(held.outcome, 'not_offered');
+  assert.equal(held.view.holdActive, true);
+  await database.pool.query(
+    `UPDATE giving_organisations SET status = 'verified', suspended_at = NULL,
+            suspended_reason = NULL WHERE id = $1`,
+    [organisationId],
+  );
+  assert.equal((await ask()).outcome, 'resumed');
+  const jobs = await q(
+    `SELECT payload FROM outbox_events WHERE event_type = 'payouts.start' AND aggregate_id = $1
+      ORDER BY created_at`,
+    [payoutId],
+  );
+  assert.equal(jobs.length, 2);
+  assert.deepEqual(jobs[1].payload, { payoutId, organisationId });
+  assert.equal(await startPayout(db, { payoutId, provider }), 'started');
+  assert.equal(provider.calls.creates, 1);
+});
+
+test('staff fail an organisation’s held withdrawal, and its money is back', async (t) => {
+  const { db, q, organisationId, payoutId, issueId } =
+    await heldBySuspension(t);
+  assert.equal(
+    (await organisationBalanceIn(db, organisationId)).availableMinor,
+    OWED - 100_000n * NAIRA,
+  );
+  // Past the wait for a payout never tried.
+  await q(
+    `UPDATE payouts SET created_at = now() - interval '31 minutes' WHERE id = $1`,
+    [payoutId],
+  );
+  const done = await markPayoutFailedAbsent(db, {
+    issueId,
+    reason: REASON,
+    staffUserId: STAFF,
+    dashboardVerified: true,
+    provider: () => pretend(),
+  });
+  assert.equal(done.outcome, 'marked_failed');
+  assert.equal(
+    (await organisationBalanceIn(db, organisationId)).availableMinor,
+    OWED,
+  );
+  assert.deepEqual(
+    await q(
+      `SELECT payload FROM outbox_events WHERE event_type = 'payout.failed'`,
+    ),
+    [{ payload: { payoutId, organisationId } }],
+  );
+});
+
+test('two withdrawals at once never pass the daily limit, with money enough for both', async (t) => {
+  const owed = 3_000_000n * NAIRA;
+  const { db, database, org, organisationId } = await setUp(t, {
+    owed,
+    collectGift: false,
+  });
+  const hq = await seedAdmin(database.pool, organisationId, 'hq_admin');
+  await database.pool.query(
+    `UPDATE giving_admins SET may_withdraw = true WHERE user_id = $1`,
+    [hq],
+  );
+  const ask = (userId) =>
+    codeOf(
+      requestOrganisationWithdrawal(db, {
+        providers: { active: pretend({ balance: owed }), withdrawOnly: [] },
+        idempotencyKey: randomUUID(),
+        organisationId,
+        userId,
+        amountMinor: 1_200_000n * NAIRA,
+      }),
+    );
+  const outcomes = await Promise.all([ask(org.ownerId), ask(hq)]);
+  assert.deepEqual(outcomes.sort(), ['WITHDRAWAL_DAILY_LIMIT', null].sort());
+  assert.equal(await database.count('payouts'), 1);
+  assert.equal(
+    (await organisationWithdrawalRoom(db, organisationId, new Date()))
+      .dailyLeftMinor,
+    800_000n * NAIRA,
+  );
+});
+
+test('the ₦50 is on the larger part even when the receive-only part is smaller', async (t) => {
+  const { db, q, org, organisationId, database } = await setUp(t, {
+    collectGift: false,
+    bank: null,
+    organisation: { merchantAccount: false },
+  });
+  const receiveOnly = await seedOrganisationAccount(
+    database.pool,
+    organisationId,
+    { provider: 'bachs', receiveOnly: true, reference: 'acct_receive2' },
+  );
+  const merchant = await seedOrganisationAccount(
+    database.pool,
+    organisationId,
+    { provider: 'bachs', reference: 'acct_merchant2' },
+  );
+  for (const paymentAccountId of [receiveOnly, merchant])
+    await seedOrganisationBank(database.pool, organisationId, {
+      provider: 'bachs',
+      paymentAccountId,
+    });
+  const balances = { acct_receive2: '100000.00', acct_merchant2: '300000.00' };
+  const unstubbed = [];
+  const json = (body) =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  const bachs = createBachsProvider({
+    apiKey: 'sk_sandbox_made_up_for_this_test',
+    environment: 'sandbox',
+    fetchImpl: async (url, init) => {
+      const path = url.pathname;
+      const account = new Headers(init.headers).get('x-account-id');
+      if (init.method === 'GET' && path.startsWith('/v1/accounts/'))
+        return json({
+          id: decodeURIComponent(path.split('/').pop()),
+          capabilities: {
+            payouts: { status: 'active' },
+            transfers: { status: 'active' },
+          },
+          requirements: { currently_due: [] },
+        });
+      if (
+        init.method === 'GET' &&
+        path === '/v1/balances' &&
+        account in balances
+      )
+        return json({
+          account_id: account,
+          balances: [
+            {
+              currency: 'NGN',
+              available_balance: balances[account],
+              pending_balance: '0.00',
+            },
+          ],
+        });
+      unstubbed.push(`${init.method} ${url.href}`);
+      throw new Error(`the partner must not be called: ${url.href}`);
+    },
+  });
+  await requestOrganisationWithdrawal(db, {
+    providers: { active: bachs, withdrawOnly: [] },
+    organisationId,
+    userId: org.ownerId,
+    idempotencyKey: randomUUID(),
+    amountMinor: 350_000n * NAIRA,
+  });
+  assert.deepEqual(unstubbed, []);
+  const parts = await q(
+    `SELECT group_part, account_reference, fee_payer, user_fee_minor::text AS fee,
+            amount_minor::text AS amount FROM payouts ORDER BY group_part`,
+  );
+  assert.deepEqual(
+    parts.map((p) => [
+      p.group_part,
+      p.account_reference,
+      p.fee_payer,
+      p.fee,
+      p.amount,
+    ]),
+    [
+      // Part 1 is still the receive-only account; it is the smaller part, so TipMe pays its fee.
+      [1, 'acct_receive2', 'tipme', '0', String(100_000n * NAIRA)],
+      [
+        2,
+        'acct_merchant2',
+        'user',
+        String(FEE),
+        String(250_000n * NAIRA - FEE),
+      ],
+    ],
+  );
+});
+
+test('an asker whose account is frozen as taken over cannot withdraw for the organisation', async (t) => {
+  const [ADA] = DEMO_PROFILES;
+  const { db, database, organisationId } = await setUp(t, {
+    organisation: { ownerId: ADA.userId },
+  });
+  await freezeWithdrawals(db, {
+    profileId: ADA.id,
+    staffUserId: STAFF,
+    reason: 'Reported taken over (test fixture)',
+  });
+  assert.equal(
+    await codeOf(
+      withdraw(db, {
+        organisationId,
+        userId: ADA.userId,
+        amountMinor: 100_000n * NAIRA,
+      }),
+    ),
+    'WITHDRAWALS_PAUSED',
+  );
+  assert.equal(await database.count('payouts'), 0);
 });
