@@ -289,6 +289,62 @@ test.describe('with the switch on', () => {
     expect(errors).toEqual([]);
   });
 
+  test('@alone notes: three notes hang in the pile with amount and time', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const { handle } = await signUpRecipient(page, testInfo);
+    for (const message of ['First note', 'Second note', 'Third note'])
+      await tipAsVisitor(browser, handle, { name: 'Ada M.', message });
+    const notes = page.locator('.dp-pile .dp-note');
+    await expect(async () => {
+      await posterReady(page);
+      await expect(notes).toHaveCount(3, { timeout: 2000 });
+    }).toPass({ timeout: 40_000 });
+    const first = notes.first();
+    await expect(first).toContainText('₦');
+    await expect(first).toContainText('Third note');
+    await expect(first).toContainText(/Just now|min ago/);
+    await first.click();
+    await expect(page).toHaveURL(/\/dashboard\/tips\//);
+  });
+
+  test('@alone notes: dragging a note does not open it', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const { handle } = await signUpRecipient(page, testInfo);
+    await tipAsVisitor(browser, handle, { name: 'Ada M.', message: 'Drag me' });
+    const note = page.locator('.dp-pile .dp-note').first();
+    await expect(async () => {
+      await posterReady(page);
+      await expect(note).toContainText('Drag me', { timeout: 2000 });
+    }).toPass({ timeout: 30_000 });
+    const box = await note.boundingBox();
+    if (!box) throw new Error('The note has no box');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 30, box.y + box.height / 2);
+    await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2);
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+    await expect(page).toHaveURL(/\/dashboard$/);
+  });
+
+  test('@alone tape: a new account sees the share tape', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await posterReady(page);
+    await expect(page.locator('.dp-tape').first()).toContainText(
+      'Put your QR where people can see it',
+    );
+  });
+
   test.describe('shell on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 } });
 

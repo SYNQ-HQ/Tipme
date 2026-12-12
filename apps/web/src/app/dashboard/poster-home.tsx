@@ -36,6 +36,7 @@ import {
   Stamp,
   Tape,
 } from '@/components/dashboard-poster';
+import type { TapeItem } from '@/components/dashboard-poster/tape';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { PosterStage } from '@/components/dashboard-poster/poster-stage';
 import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
@@ -65,6 +66,10 @@ import {
   posterCopyState,
   posterHomeState,
   shownBalanceMinor,
+  NEW_TAPE,
+  NOTE_SPOTS,
+  noteWhen,
+  tapeItems,
   todaySentence,
   todayTipCount,
 } from '@/lib/poster-home';
@@ -77,8 +82,6 @@ import { useHold } from './use-hold';
 
 const WITHDRAW = '/dashboard/withdraw';
 const BANK_SETTINGS = '/dashboard/settings#get-paid';
-/** The tilt of each note in the pile, top to bottom (COMPONENTS.md §3). */
-const NOTE_TILTS = [-3, 2, -1];
 
 /** Minor units as the API sends them: a whole number, maybe negative. */
 const isMinor = (value: unknown): value is string =>
@@ -228,7 +231,7 @@ export default function PosterHome() {
   const { arriving, highlighted } = useArrivals(activity);
   const { collect, known: collectKnown } = useCollectStatus();
   const fees = usePlanFees();
-  const notes = useLatestNotes(NOTE_TILTS.length);
+  const notes = useLatestNotes(NOTE_SPOTS.length);
   const hidden = useSyncExternalStore(subscribeHidden, readHidden, () => false);
   const [openedAt] = useState(() => new Date());
   const [shared, setShared] = useState('');
@@ -348,16 +351,30 @@ export default function PosterHome() {
     .filter((panel) => panel.error === 'refresh' && panel.updatedAt)
     .map((panel) => panel.updatedAt as Date)
     .sort((a, b) => a.getTime() - b.getTime())[0];
-  const tips = (activity ?? [])
-    .filter(
-      (row) =>
-        row.kind === 'tip' && row.state === 'paid' && isMinor(row.amountMinor),
-    )
-    .slice(0, 12)
-    .map((row) => ({
-      id: row.id,
-      text: `${formatNaira(row.amountMinor)} from ${row.supporterLabel ?? 'Someone'}`,
-    }));
+  // The tapes: the newest paid tips, or (none yet, once read) the reference's share lines.
+  const recentTips = tapeItems(activity ?? []);
+  const tape: TapeItem[] = !summary
+    ? []
+    : recentTips.length > 0
+      ? recentTips.map((tip) => ({
+          id: tip.id,
+          content: (
+            <>
+              <b>{tip.amount}</b> from {tip.who}
+            </>
+          ),
+        }))
+      : NEW_TAPE.map((line) => ({
+          id: line,
+          content: line.startsWith('A little tip') ? (
+            <>
+              <b>A little tip</b>
+              {line.slice('A little tip'.length)}
+            </>
+          ) : (
+            line
+          ),
+        }));
 
   // The hold's name carries the amount (or that it is hidden), since a name replaces the content.
   const balanceName = hidden
@@ -674,21 +691,31 @@ export default function PosterHome() {
             </div>
           )}
           {summary && pile !== 'nothing' && (
-            <div className="dp-pile dp-rv" role="group" aria-label="Notes">
+            <div
+              className="dp-pile dp-rv"
+              role="group"
+              aria-label="Latest notes. You can drag them around."
+            >
               {pile === 'notes' && notes?.state === 'read' ? (
                 notes.notes.map((note, i) => (
                   <NotePaper
                     key={note.tipId}
-                    name={note.who}
+                    amount={
+                      isMinor(note.grossMinor)
+                        ? formatNaira(note.grossMinor)
+                        : undefined
+                    }
                     text={note.note}
-                    tilt={NOTE_TILTS[i] ?? 0}
+                    name={note.who}
+                    when={noteWhen(note.at, openedAt)}
+                    href={`/dashboard/tips/${encodeURIComponent(note.tipId)}`}
+                    spot={NOTE_SPOTS[i] ?? NOTE_SPOTS[0]}
                   />
                 ))
               ) : (
                 <NotePaper
-                  name={null}
                   text="Your first note will land here."
-                  tilt={NOTE_TILTS[0] ?? 0}
+                  spot={{ x: '10%', y: '20px', r: -4 }}
                 />
               )}
             </div>
@@ -696,8 +723,8 @@ export default function PosterHome() {
         </section>
         {/* Home only: the stickers people slap on the page. */}
         <StickerBomb />
-        <Tape items={tips} tone="black" angle={-2.2} />
-        <Tape items={tips} tone="white" angle={2.2} />
+        <Tape items={tape} tone="black" angle={-2.2} />
+        <Tape items={tape} tone="white" angle={2.6} />
         {attentionShown && (
           <section className="dp-banners" aria-label="Reminders">
             {collectPaused}

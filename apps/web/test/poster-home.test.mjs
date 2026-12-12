@@ -9,6 +9,9 @@ import {
   greeting,
   keepLine,
   latestNoteSnippet,
+  NEW_TAPE,
+  NOTE_SPOTS,
+  noteWhen,
   notesPile,
   pendingLine,
   posterCopyState,
@@ -16,6 +19,7 @@ import {
   shownBalanceMinor,
   SPECIAL_CHIPS,
   todaySentence,
+  tapeItems,
   todayTipCount,
 } from '../src/lib/poster-home.ts';
 
@@ -360,4 +364,48 @@ test('the balance’s story is known before the withdrawal quote answers', () =>
     posterCopyState({ summary: summary('0', '0', '0', '1'), activityCount: 0 }),
     'empty',
   );
+});
+
+test('noteWhen reads as the reference’s when(), in Lagos time', () => {
+  const now = new Date('2026-12-12T12:00:00Z'); // 13:00 in Lagos
+  assert.equal(noteWhen('2026-12-12T11:59:30Z', now), 'Just now');
+  assert.equal(noteWhen('2026-12-12T11:36:00Z', now), '24 min ago');
+  assert.equal(noteWhen('2026-12-12T09:03:00Z', now), 'Today, 10:03');
+  assert.equal(noteWhen('2026-12-11T10:10:00Z', now), 'Yesterday, 11:10');
+  assert.equal(noteWhen('2026-12-09T08:49:00Z', now), '9 Dec, 09:49');
+});
+
+test('the note spots are the reference’s', () => {
+  assert.deepEqual(NOTE_SPOTS, [
+    { x: '0%', y: '0px', r: -5 },
+    { x: '26%', y: '136px', r: 4 },
+    { x: '4%', y: '280px', r: -2 },
+  ]);
+});
+
+test('tapeItems keeps the 12 newest paid tips, with the reference’s anonymous name', () => {
+  const rows = Array.from({ length: 14 }, (_, i) => ({
+    kind: 'tip',
+    id: `t${i}`,
+    at: '2026-12-12T10:00:00Z',
+    amountMinor: '200000',
+    state: 'paid',
+    supporterLabel: i === 0 ? null : `Ifeanyi ${i}`,
+    bank: null,
+  }));
+  rows.splice(1, 0, { ...rows[1], id: 'w', kind: 'withdrawal' });
+  rows.splice(2, 0, { ...rows[2], id: 'c', state: 'confirming' });
+  const items = tapeItems(rows);
+  assert.equal(items.length, 12);
+  assert.deepEqual(items[0], {
+    id: 't0',
+    amount: '₦2,000',
+    who: 'Anonymous supporter',
+  });
+  assert.ok(!items.some((item) => item.id === 'w' || item.id === 'c'));
+  assert.deepEqual(NEW_TAPE, [
+    'Share your link',
+    'Put your QR where people can see it',
+    'A little tip goes a long way',
+  ]);
 });

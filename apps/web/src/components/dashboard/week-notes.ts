@@ -10,6 +10,8 @@ export interface WeekNote {
   note: string;
   who: string;
   grossMinor: string;
+  /** When the tip was made (the tip row's `at`). */
+  at: string;
 }
 
 const MOST_NOTES = 10;
@@ -34,6 +36,7 @@ async function readNotes(tips: MyTipRow[]): Promise<WeekNote[]> {
           note: result.data.message,
           who: tip.supporterLabel ?? 'Anonymous',
           grossMinor: tip.grossMinor,
+          at: tip.at,
         };
       } catch {
         return null;

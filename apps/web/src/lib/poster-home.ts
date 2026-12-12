@@ -241,3 +241,70 @@ export function pendingLine(confirmingMinor: string): string | null {
   if (BigInt(confirmingMinor) <= BigInt(0)) return null;
   return `${naira(confirmingMinor)} being checked. It joins your balance once it clears.`;
 }
+
+/** Where the three notes hang in the pile, and their tilt (the reference's loudHero). */
+export const NOTE_SPOTS = [
+  { x: '0%', y: '0px', r: -5 },
+  { x: '26%', y: '136px', r: 4 },
+  { x: '4%', y: '280px', r: -2 },
+] as const;
+
+const lagosTime = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Africa/Lagos',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+const lagosDayMonth = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Africa/Lagos',
+  day: 'numeric',
+  month: 'short',
+});
+const DAY_MS = 86_400_000;
+
+/** Days between two Lagos calendar dates (YYYY-MM-DD). */
+const lagosDayNumber = (d: Date) =>
+  Date.parse(`${lagosDate.format(d)}T00:00:00Z`) / DAY_MS;
+
+/**
+ * When a note came, as the reference's when(): "Just now", "N min ago", "Today, 13:03",
+ * "Yesterday, 11:10", else "11 Dec, 09:49" (24-hour, Lagos).
+ */
+export function noteWhen(atIso: string, now: Date): string {
+  const at = new Date(atIso);
+  const days = lagosDayNumber(now) - lagosDayNumber(at);
+  const time = lagosTime.format(at);
+  if (days === 0) {
+    const minutes = Math.round((now.getTime() - at.getTime()) / 60_000);
+    if (minutes < 60) return minutes <= 1 ? 'Just now' : `${minutes} min ago`;
+    return `Today, ${time}`;
+  }
+  if (days === 1) return `Yesterday, ${time}`;
+  return `${lagosDayMonth.format(at)}, ${time}`;
+}
+
+/** The tape's facts: the 12 newest paid tips, "₦2,000 from Ifeanyi". */
+export function tapeItems(
+  rows: ActivityRow[],
+): { id: string; amount: string; who: string }[] {
+  return rows
+    .filter(
+      (row) =>
+        row.kind === 'tip' &&
+        row.state === 'paid' &&
+        /^-?\d+$/.test(row.amountMinor),
+    )
+    .slice(0, 12)
+    .map((row) => ({
+      id: row.id,
+      amount: naira(row.amountMinor),
+      who: row.supporterLabel ?? 'Anonymous supporter',
+    }));
+}
+
+/** The tape for a new account, with no tips yet (the reference's; "A little tip" in bold). */
+export const NEW_TAPE = [
+  'Share your link',
+  'Put your QR where people can see it',
+  'A little tip goes a long way',
+] as const;

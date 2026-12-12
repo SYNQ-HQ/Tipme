@@ -1,19 +1,21 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 /** At least this many items in a row, so the band is always wider than the screen. */
 const MIN_ITEMS = 6;
 
+export type TapeItem = { id: string; content: ReactNode };
+
 /**
- * A scrolling band of short facts, hearts between them, tilted `angle` degrees. The row is
- * repeated so the loop is seamless, so the tape is hidden from screen readers: the same facts
- * must be on the screen elsewhere. Nothing is drawn when there are no items.
+ * A scrolling band of short facts, hearts between them, tilted `angle` degrees (COMPONENTS §5).
+ * The row is repeated so the loop is seamless, so the tape is hidden from screen readers: the same
+ * facts must be on the screen elsewhere. Nothing is drawn when there are no items.
  */
 export function Tape({
   items,
   tone,
   angle,
 }: {
-  items: { id: string; text: string }[];
+  items: TapeItem[];
   tone: 'black' | 'white';
   angle: number;
 }) {
@@ -22,7 +24,7 @@ export function Tape({
   while (row.length < MIN_ITEMS) row = row.concat(items);
   const half = (copy: number) =>
     row.flatMap((item, i) => [
-      <span key={`${copy}-${i}-${item.id}`}>{item.text}</span>,
+      <span key={`${copy}-${i}-${item.id}`}>{item.content}</span>,
       <i key={`${copy}-${i}-${item.id}-heart`} />,
     ]);
   return (
