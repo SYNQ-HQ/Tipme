@@ -576,6 +576,7 @@ export default function PosterHome() {
           collectKnown={collectKnown}
           latestWeek={latestWeek}
           weekLabel={weekLabel}
+          notes={notes?.state === 'read' ? notes.notes : []}
         />
       )}
     </>

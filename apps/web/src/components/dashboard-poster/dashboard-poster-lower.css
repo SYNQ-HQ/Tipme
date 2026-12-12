@@ -244,11 +244,343 @@
   }
 }
 
+/* Controls: the reference's .pill (48px; .sm raised from 38px to 44px), .iconbtn (44px), .tag. */
+.dp .dp-lpill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 0;
+  font: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  text-decoration: none;
+  cursor: pointer;
+  background: var(--chip);
+  color: var(--fg);
+  white-space: nowrap;
+  transition:
+    transform 0.3s var(--spring),
+    background-color 0.2s ease;
+}
+.dp .dp-lpill:hover {
+  transform: scale(1.07) rotate(-2deg);
+}
+.dp .dp-lpill:active {
+  transform: scale(0.96);
+}
+.dp .dp-lpill .dp-i {
+  width: 18px;
+  height: 18px;
+}
+.dp .dp-lpill.dp-w {
+  background: #fff;
+  color: #0b0b0b;
+}
+.dp .dp-lpill.dp-p {
+  background: var(--pbtn);
+  color: #fff;
+}
+.dp .dp-iconbtn {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--chip);
+  color: var(--fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition:
+    transform 0.2s ease,
+    background-color 0.2s ease;
+}
+.dp .dp-iconbtn:hover {
+  background: var(--line);
+}
+.dp .dp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.dp .dp-tag.dp-ok {
+  background: var(--okbg);
+  color: var(--ok);
+}
+.dp .dp-tag.dp-warn {
+  background: var(--warnbg);
+  color: var(--warn);
+}
+.dp .dp-tag.dp-bad {
+  background: var(--badbg);
+  color: var(--bad);
+}
+.dp .dp-tag.dp-pt {
+  background: var(--pl);
+  color: var(--hl);
+}
+.dp .dp-tag.dp-k {
+  background: var(--chip);
+  color: var(--sub);
+}
+.dp .dp-tag .dp-d {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.dp .dp-tag.dp-warn .dp-d {
+  animation: dp-blink 1.4s ease-in-out infinite;
+}
+@keyframes dp-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* "Your tips.": the list card. */
+.dp .dp-av {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--p);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 16px;
+  overflow: hidden;
+}
+.dp .dp-av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.dp .dp-av.dp-lg {
+  width: 84px;
+  height: 84px;
+  font-size: 32px;
+}
+.dp .dp-av.dp-k {
+  background: var(--chip);
+  color: var(--fg);
+}
+.dp .dp-av .dp-i {
+  width: 18px;
+  height: 18px;
+}
+.dp .dp-tlist {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dp .dp-trow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 10px;
+  border-radius: 18px;
+  text-decoration: none;
+  color: inherit;
+  width: 100%;
+  text-align: left;
+  transition: background-color 0.2s ease;
+}
+.dp a.dp-trow:hover {
+  background: var(--chip);
+}
+.dp .dp-trow .dp-txt {
+  flex: 1;
+  min-width: 0;
+}
+.dp .dp-trow .dp-txt b {
+  display: block;
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dp .dp-trow .dp-txt q {
+  display: block;
+  font-family: var(--font-dm-serif);
+  font-size: 16px;
+  quotes: none;
+  color: var(--sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dp .dp-trow .dp-txt small {
+  display: block;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+.dp .dp-trow .dp-r {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.dp .dp-trow .dp-r b {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.dp .dp-empty {
+  text-align: center;
+  padding: 40px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.dp .dp-empty svg {
+  width: 60px;
+  height: 56px;
+}
+
+/* The side column: the latest note on paper, then the page card at the bottom. */
+.dp .dp-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dp .dp-pnote {
+  background: #fffdf9;
+  color: #0b0b0b;
+  border-radius: 3px;
+  padding: 30px 24px 22px;
+  transform: rotate(-2.2deg);
+  margin: 40px 10px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: transform 0.5s var(--spring);
+  cursor: pointer;
+  border: 0;
+  text-align: left;
+  text-decoration: none;
+  width: calc(100% - 20px);
+}
+.dp .dp-pnote:hover {
+  transform: rotate(1deg) scale(1.02);
+}
+.dp .dp-pnote q {
+  font-family: var(--font-dm-serif);
+  font-size: clamp(26px, 2.6vw, 34px);
+  line-height: 1.08;
+  quotes: none;
+}
+.dp .dp-pnote small {
+  font-weight: 700;
+  font-size: 12.5px;
+  color: #5b5852;
+}
+.dp .dp-pagecard {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: auto;
+  height: auto;
+}
+.dp .dp-pagecard .dp-who {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.dp .dp-pagecard .dp-who b {
+  font-size: 18px;
+  letter-spacing: -0.02em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dp .dp-pagecard .dp-plan,
+.dp .dp-pagecard .dp-copied {
+  margin: 0;
+}
+.dp .dp-pagecard .dp-copied:empty {
+  display: none;
+}
+.dp .dp-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--ok);
+}
+.dp .dp-live i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 0 currentColor;
+  animation: dp-pulse 2s infinite;
+}
+@keyframes dp-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(31, 157, 85, 0.5);
+  }
+  70% {
+    box-shadow: 0 0 0 9px rgba(31, 157, 85, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(31, 157, 85, 0);
+  }
+}
+.dp .dp-linkrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--card2);
+}
+.dp .dp-linkrow .dp-num {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dp .dp-pagebtns {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 /* Reduced motion: the bars stand at their height at once; nothing else moves on its own. */
 @media (prefers-reduced-motion: reduce) {
   .dp .dp-bar,
-  .dp .dp-tip {
+  .dp .dp-tip,
+  .dp .dp-lpill,
+  .dp .dp-pnote {
     transition: none;
+  }
+  .dp .dp-tag.dp-warn .dp-d,
+  .dp .dp-live i {
+    animation: none;
   }
   .dp .dp-chart.dp-pre .dp-bar {
     transform: scaleY(var(--s, 1));

@@ -18,6 +18,12 @@ export function showNumbers(setup: 'reset' | 'first-day' | 'none'): boolean {
 const lagosDay = (at: Date) =>
   at.toLocaleDateString('en-CA', { timeZone: ZONE });
 
+/** Whole days between two YYYY-MM-DD dates (b − a). */
+const daysBetween = (a: string, b: string) =>
+  Math.round(
+    (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000,
+  );
+
 export interface DayBar {
   label: string;
   minor: string;
@@ -52,4 +58,68 @@ export function dayBars(
     scale: Math.max(0.02, (values[i] ?? 0) / max),
     best: i === bestAt,
   }));
+}
+
+/** The words for an activity row's state, as today's activity list says them. */
+export const STATE_TEXT: Readonly<Record<string, string>> = {
+  paid: 'Paid',
+  confirming: 'Confirming',
+  requested: 'Requested',
+  processing: 'Processing',
+  in_review: 'Being checked by our payment partner',
+  sent: 'Sent',
+  failed: 'Failed',
+  reversed: 'Reversed',
+};
+
+export type TagTone = 'ok' | 'warn' | 'bad' | 'k';
+
+/**
+ * A tip row's tag (reference statusTag()): done in green, waiting in amber with a blinking dot,
+ * failed in red. A tip still being confirmed says "Checking", as the reference does.
+ */
+export function rowTag(row: { kind: 'tip' | 'withdrawal'; state: string }): {
+  text: string;
+  tone: TagTone;
+} {
+  const text = STATE_TEXT[row.state] ?? row.state;
+  if (row.kind === 'tip' && row.state === 'confirming')
+    return { text: 'Checking', tone: 'warn' };
+  if (row.state === 'paid' || row.state === 'sent') return { text, tone: 'ok' };
+  if (
+    ['confirming', 'requested', 'processing', 'in_review'].includes(row.state)
+  )
+    return { text, tone: 'warn' };
+  if (row.state === 'failed' || row.state === 'reversed')
+    return { text, tone: 'bad' };
+  return { text, tone: 'k' };
+}
+
+const time = (at: Date) =>
+  at.toLocaleTimeString('en-GB', {
+    // Two digits, as the rest of the app's Lagos times (lib/lagos-time.ts): "09:05".
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: ZONE,
+  });
+
+/**
+ * When a row happened, as the reference's when() says it, in Lagos: "Just now", "12 min ago",
+ * "Today, 14:05", "Yesterday, 09:30", "5 Dec, 18:20".
+ */
+export function rowWhen(iso: string, now: Date): string {
+  const at = new Date(iso);
+  const diff = daysBetween(lagosDay(at), lagosDay(now));
+  if (diff <= 0) {
+    const minutes = Math.round((now.getTime() - at.getTime()) / 60_000);
+    if (minutes < 60) return minutes <= 1 ? 'Just now' : `${minutes} min ago`;
+    return `Today, ${time(at)}`;
+  }
+  if (diff === 1) return `Yesterday, ${time(at)}`;
+  const date = at.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: ZONE,
+  });
+  return `${date}, ${time(at)}`;
 }

@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import type {
   ActivityRow,
   CollectStatusView,
@@ -8,16 +9,45 @@ import type {
 } from '@tipme/contracts';
 import { useRecipient } from '@/components/account/recipient-context';
 import { AddBusinessLink } from '@/components/business/add-business-link';
-import { ActivityList } from '@/components/dashboard/activity-list';
 import { Moments } from '@/components/dashboard/moments';
-import { PageCard } from '@/components/dashboard/page-card';
 import { RecapTeaser } from '@/components/dashboard/recap-teaser';
 import { formatNaira } from '@/lib/demo-amount';
 import { showNumbers } from '@/lib/poster-home-lower';
-import { useReferralConfig } from '@/lib/referral-client';
+import { track } from '@/lib/analytics';
+import { apiFetch } from '@/lib/session-client';
 import { homeSetup } from '@/lib/reset-setup';
+import { LatestNotePaper } from './latest-note';
 import { Numbers } from './numbers';
+import { ProfileCard } from './profile-card';
+import { SectionHead } from './section-head';
 import { SetupSteps } from './setup-steps';
+import { TipList } from './tip-list';
+
+/** A note Home read: the tip, its words, who left it and what they gave. */
+export interface LowerNote {
+  tipId: string;
+  note: string;
+  who: string;
+  grossMinor: string;
+}
+
+/**
+ * Whether Page Studio is open to this person: `GET /v1/me/studio` answers 404 while the
+ * `page_studio` switch is off (as Settings' Studio entry reads it). Off until it answers.
+ */
+function useStudioOn(plan: string | undefined): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    let current = true;
+    void apiFetch<{ access?: string }>('/v1/me/studio').then((result) => {
+      if (current) setOn(result.ok && result.data.access === 'edit');
+    });
+    return () => {
+      current = false;
+    };
+  }, [plan]);
+  return on;
+}
 
 /**
  * The poster Home below the tapes and banners (plan 2026-12-12-dashboard-home-fidelity, Tasks
@@ -33,6 +63,7 @@ export function PosterHomeLower({
   collectKnown,
   latestWeek,
   weekLabel,
+  notes,
 }: {
   summary: DashboardSummary;
   activity: ActivityRow[];
@@ -42,10 +73,31 @@ export function PosterHomeLower({
   collectKnown: boolean;
   latestWeek: { week: string; data: WeeklyReportData } | null;
   weekLabel: string | null;
+  /** The latest notes Home read (newest first), for the rows and the paper. */
+  notes: readonly LowerNote[];
 }) {
   const { profile } = useRecipient();
-  // Referral links: null while the switch is off, and then More has no Referrals link.
-  const referrals = useReferralConfig() !== null;
+  const studioOn = useStudioOn(profile.plan);
+  const [shared, setShared] = useState('');
+  const notesById = new Map(notes.map((note) => [note.tipId, note.note]));
+  const latestNote = notes[0] ?? null;
+  const share = async () => {
+    const url = `${location.origin}/@${profile.handle}`;
+    track('recipient_shared_link', { surface: 'dashboard' });
+    try {
+      if (navigator.share)
+        await navigator.share({
+          title: `Tip ${profile.displayName} on TipMe`,
+          url,
+        });
+      else {
+        await navigator.clipboard.writeText(url);
+        setShared('Link copied');
+      }
+    } catch {
+      // The supporter closed the share sheet.
+    }
+  };
   const firstDay = activity.length === 0 && summary.availableMinor === '0';
   const setup = homeSetup({ afterReset: profile.afterReset, firstDay });
   return (
@@ -59,21 +111,30 @@ export function PosterHomeLower({
       {showNumbers(setup) && (
         <>
           <Numbers summary={summary} />
-          <section aria-labelledby="recent-title" className="dashboard-recent">
-            <div className="dashboard-recent__head">
-              <h2 id="recent-title">Your tips</h2>
-              <Link href="/dashboard/tips">See all tips</Link>
+          <section aria-labelledby="dp-tips">
+            <SectionHead id="dp-tips" before="Your" hl="tips." />
+            <div className="dp-grid">
+              <div className="dp-c7 dp-rl">
+                <TipList
+                  rows={activity}
+                  notesById={notesById}
+                  arriving={arriving}
+                  highlighted={highlighted}
+                  onShare={() => void share()}
+                />
+              </div>
+              <div className="dp-c5 dp-rr dp-side">
+                {latestNote && <LatestNotePaper note={latestNote} />}
+                <ProfileCard profile={profile} studioOn={studioOn} />
+              </div>
             </div>
-            <ActivityList
-              rows={activity}
-              arriving={arriving}
-              highlighted={highlighted}
-            />
+            <p role="status" className="dp-sr">
+              {shared}
+            </p>
           </section>
         </>
       )}
-      <aside className="dashboard-home__side" aria-label="Your page">
-        <PageCard profile={profile} />
+      <div className="dp-later">
         {latestWeek && weekLabel && (
           <Link
             className="week-teaser"
@@ -92,14 +153,8 @@ export function PosterHomeLower({
         )}
         {profile.plan === 'pro' && <RecapTeaser />}
         <Moments />
-        <nav className="dashboard-more" aria-label="More">
-          <Link href="/dashboard/campaigns">Campaigns</Link>
-          {/* Phones reach Referrals from here: the tab bar keeps four items. */}
-          {referrals && <Link href="/dashboard/referrals">Referrals</Link>}
-          <Link href="/dashboard/help">Get help</Link>
-        </nav>
         <AddBusinessLink />
-      </aside>
+      </div>
     </div>
   );
 }

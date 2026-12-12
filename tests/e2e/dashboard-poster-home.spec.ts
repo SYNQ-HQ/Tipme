@@ -390,4 +390,36 @@ test.describe('the lower half, with the switch on', () => {
       page.getByRole('heading', { name: 'Your numbers.' }),
     ).toBeVisible();
   });
+
+  test('@alone tips: the list, the latest note and the page card', async ({
+    page,
+    browser,
+    context,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const { handle } = await withOneTip(page, browser, testInfo, {
+      name: 'Ada M.',
+    });
+    await tipAsVisitor(browser, handle, {
+      name: 'Bola',
+      message: 'Appreciate you.',
+    });
+    await expect(async () => {
+      await posterReady(page);
+      await expect(page.locator('.dp-trow')).toHaveCount(2, { timeout: 1000 });
+    }).toPass({ timeout: 20_000 });
+    await expect(
+      page.getByRole('heading', { name: 'Your tips.' }),
+    ).toBeVisible();
+    await expect(
+      page.locator('.dp-trow').filter({ hasText: 'Appreciate you.' }),
+    ).toHaveCount(1);
+    await expect(page.locator('.dp-pnote')).toContainText('Appreciate you.');
+    const card = page.locator('.dp-pagecard');
+    await expect(card).toContainText(`@${handle}`);
+    await expect(card).toContainText('Your page is live');
+    await card.getByRole('button', { name: 'Copy link' }).click();
+    await expect(card.getByRole('status')).toHaveText('Link copied');
+  });
 });

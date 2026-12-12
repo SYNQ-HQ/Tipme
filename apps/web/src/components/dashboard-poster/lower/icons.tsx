@@ -6,6 +6,8 @@ const PATHS = {
   lock: 'M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
   star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',
   cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  withdraw:
+    'M12 15V4M7.5 8.5L12 4l4.5 4.5M4 14v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5',
 } as const;
 
 export type LowerIconName = keyof typeof PATHS;

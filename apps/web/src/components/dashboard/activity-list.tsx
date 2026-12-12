@@ -1,18 +1,11 @@
 import Link from 'next/link';
 import type { ActivityRow } from '@tipme/contracts';
+import { STATE_TEXT } from '@/lib/poster-home-lower';
 import { bankLine } from '@/lib/withdrawal-bank';
 import { Money } from '@/components/money';
 
-const stateText: Record<string, string> = {
-  paid: 'Paid',
-  confirming: 'Confirming',
-  requested: 'Requested',
-  processing: 'Processing',
-  in_review: 'Being checked by our payment partner',
-  sent: 'Sent',
-  failed: 'Failed',
-  reversed: 'Reversed',
-};
+// The words for each state live with the poster Home's tags, so the two always agree.
+const stateText = STATE_TEXT;
 const when = (iso: string) =>
   new Date(iso).toLocaleString('en-NG', {
     dateStyle: 'medium',

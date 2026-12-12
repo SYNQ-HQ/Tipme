@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dayBars, showNumbers } from '../src/lib/poster-home-lower.ts';
+import {
+  dayBars,
+  rowTag,
+  rowWhen,
+  showNumbers,
+} from '../src/lib/poster-home-lower.ts';
 
 // The lower half of the poster Home (plan 2026-12-12-dashboard-home-fidelity, Tasks 10–12).
 
@@ -62,4 +67,40 @@ test('dayBars: the last day is Today only when it is today in Lagos', () => {
     new Date('2026-12-11T09:00:00Z'),
   );
   assert.equal(stale[6].label, 'Thu');
+});
+
+test('rowTag: paid green, waiting amber, failed red; a confirming tip says Checking', () => {
+  assert.deepEqual(rowTag({ kind: 'tip', state: 'paid' }), {
+    text: 'Paid',
+    tone: 'ok',
+  });
+  assert.deepEqual(rowTag({ kind: 'tip', state: 'confirming' }), {
+    text: 'Checking',
+    tone: 'warn',
+  });
+  assert.deepEqual(rowTag({ kind: 'withdrawal', state: 'in_review' }), {
+    text: 'Being checked by our payment partner',
+    tone: 'warn',
+  });
+  assert.deepEqual(rowTag({ kind: 'withdrawal', state: 'sent' }), {
+    text: 'Sent',
+    tone: 'ok',
+  });
+  assert.equal(rowTag({ kind: 'withdrawal', state: 'failed' }).tone, 'bad');
+  assert.equal(rowTag({ kind: 'tip', state: 'reversed' }).tone, 'bad');
+  assert.deepEqual(rowTag({ kind: 'tip', state: 'odd' }), {
+    text: 'odd',
+    tone: 'k',
+  });
+});
+
+test("rowWhen: the reference's words, in Lagos", () => {
+  const now = new Date('2026-12-11T14:00:00Z'); // 15:00 in Lagos
+  assert.equal(rowWhen('2026-12-11T13:59:30Z', now), 'Just now');
+  assert.equal(rowWhen('2026-12-11T13:48:00Z', now), '12 min ago');
+  assert.equal(rowWhen('2026-12-11T08:05:00Z', now), 'Today, 09:05');
+  assert.equal(rowWhen('2026-12-10T17:30:00Z', now), 'Yesterday, 18:30');
+  assert.equal(rowWhen('2026-12-05T17:20:00Z', now), '5 Dec, 18:20');
+  // 23:30 UTC on 10 Dec is 00:30 on 11 Dec in Lagos: today, not yesterday.
+  assert.equal(rowWhen('2026-12-10T23:30:00Z', now), 'Today, 00:30');
 });
