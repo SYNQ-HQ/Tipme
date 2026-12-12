@@ -24,6 +24,10 @@ writeFileSync(
   new URL('next-link.mjs', out),
   "import { createElement } from 'react';\nexport default function Link({ href, ...rest }) { return createElement('a', { href, ...rest }); }\n",
 );
+writeFileSync(
+  new URL('next-navigation.mjs', out),
+  "export function useRouter() { return { push() {}, replace() {}, back() {} }; }\nexport function usePathname() { return '/'; }\n",
+);
 
 function build(name, from) {
   let js = ts.transpileModule(readFileSync(new URL(from, src), 'utf8'), {
@@ -44,7 +48,8 @@ function build(name, from) {
     .replace(/'@\/components\/brand'/g, "'./brand.mjs'")
     .replace(/'@\/components\/landing\/([a-z-]+)'/g, "'./$1.mjs'")
     .replace(/'\.\/([a-z-]+)'/g, "'./$1.mjs'")
-    .replaceAll("'next/link'", "'./next-link.mjs'");
+    .replaceAll("'next/link'", "'./next-link.mjs'")
+    .replaceAll("'next/navigation'", "'./next-navigation.mjs'");
   writeFileSync(new URL(name, out), js);
 }
 

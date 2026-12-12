@@ -337,10 +337,21 @@ test('faq: the questions sit in the shell; only answer text waits for the live r
 
 test('nav: phones get a menu button that opens a labelled dialog with every nav item', () => {
   const html = render(Nav);
-  // The button names the panel it controls and says whether it is open.
+  // Before the script runs (or without it) the button is a link to the panel, which CSS shows as
+  // the page's target; once hydrated it is a button naming the panel and saying whether it is open.
   assert.match(
     html,
-    /<button[^>]*class="menub"[^>]*aria-expanded="false"[^>]*aria-controls="lp-menu"|<button[^>]*aria-controls="lp-menu"[^>]*aria-expanded="false"[^>]*class="menub"/,
+    /<a[^>]*class="menub"[^>]*href="#lp-menu"[^>]*aria-label="Menu"/,
+  );
+  const src = read('../src/components/landing/mobile-menu.tsx');
+  assert.match(
+    src,
+    /<button[\s\S]*?className="menub"[\s\S]*?aria-expanded=\{open\}[\s\S]*?aria-controls="lp-menu"/,
+  );
+  const css = read('../src/components/landing/styles/sections.css');
+  assert.match(
+    css,
+    /html:not\(\.js\) \.lp \.menu:target \{[^}]*visibility: visible/,
   );
   const panel = html.slice(html.indexOf('id="lp-menu"') - 200);
   assert.match(panel, /role="dialog"/);

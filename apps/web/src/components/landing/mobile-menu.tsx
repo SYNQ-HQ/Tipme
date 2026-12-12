@@ -1,7 +1,14 @@
 'use client';
-import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent, MouseEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type MouseEvent,
+} from 'react';
 import { Wordmark } from '@/components/brand';
 import { ThemeToggle } from './theme-toggle';
 
@@ -13,112 +20,239 @@ const LINKS = [
 ] as const;
 
 const FOCUSABLE = 'a[href], button:not([disabled])';
+const noSubscribe = () => () => {};
+const isClient = () => true;
+const isServer = () => false;
+
+/** Where focus goes when the menu closes: its button, the desktop nav (it grew past phones), or nowhere (leaving the page). */
+type Then = 'button' | 'wide' | 'none';
+
+/** Longest transition on the element, in ms (0 with reduced motion's instant states). */
+function transitionMs(el: Element) {
+  const s = getComputedStyle(el);
+  const list = (v: string) => v.split(',').map((x) => parseFloat(x) || 0);
+  const d = list(s.transitionDuration);
+  const w = list(s.transitionDelay);
+  return Math.max(0, ...d.map((x, i) => (x + (w[i] ?? 0)) * 1000));
+}
+
+/** Makes everything but `keep` (and its ancestors) inert; returns the undo. */
+function inertOutside(keep: Element) {
+  const done: Element[] = [];
+  for (
+    let el: Element | null = keep;
+    el && el !== document.body;
+    el = el.parentElement
+  )
+    for (const sib of el.parentElement?.children ?? [])
+      if (sib !== el && !sib.hasAttribute('inert')) {
+        sib.setAttribute('inert', '');
+        done.push(sib);
+      }
+  return () => done.forEach((el) => el.removeAttribute('inert'));
+}
 
 /**
  * The phone nav (CSS shows it where the nav links hide): a menu button and a full-screen dialog
- * that slides in from the right. Focus moves in and stays in; Escape or the close button shut it
- * and hand focus back to the button. html.menu-open locks the page scroll and lifts the nav over
- * the sections. A section link closes the menu first, then scrolls to its section.
+ * that slides in from the right. Without JavaScript the button is a link to the dialog, which
+ * shows as the page's target. With it: focus moves in and stays in (the rest of the page is inert),
+ * Escape, the close button or the phone's Back close it and hand focus back to the button.
+ * html.menu-open locks the page scroll; the nav stays raised (menu-closing) until the slide out
+ * ends. A section link closes the menu, then scrolls to its section; a link opened in a new tab
+ * leaves the menu as it is.
  */
 export function MobileMenu() {
+  const hydrated = useSyncExternalStore(noSubscribe, isClient, isServer);
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const openRef = useRef(false);
+  // Opening adds a history entry, so the phone's Back closes the menu instead of leaving the page.
+  const pushed = useRef(false);
+  const goAfterBack = useRef<string | null>(null);
+  const closing = useRef(0);
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const closer = useRef<HTMLButtonElement>(null);
+  // Lifts the rest of the page's inert; close() runs it at once so focus can land back there.
+  const uninert = useRef<(() => void) | null>(null);
 
-  const close = useCallback(() => {
-    document.documentElement.classList.remove('menu-open');
+  const close = useCallback((then: Then = 'button', fromBack = false) => {
+    if (!openRef.current) return;
+    openRef.current = false;
+    const root = document.documentElement;
+    root.classList.remove('menu-open');
+    root.classList.add('menu-closing');
+    window.clearTimeout(closing.current);
+    const ms = panel.current ? transitionMs(panel.current) : 0;
+    const lower = () => root.classList.remove('menu-closing');
+    if (ms > 0) closing.current = window.setTimeout(lower, ms);
+    else lower();
     setOpen(false);
-    button.current?.focus({ preventScroll: true });
+    uninert.current?.();
+    uninert.current = null;
+    if (pushed.current) {
+      pushed.current = false;
+      if (!fromBack) history.back();
+    }
+    if (then === 'button') button.current?.focus({ preventScroll: true });
+    if (then === 'wide')
+      document
+        .querySelector<HTMLElement>('.lp .nav .logo')
+        ?.focus({ preventScroll: true });
   }, []);
 
   const show = () => {
+    openRef.current = true;
+    window.clearTimeout(closing.current);
+    document.documentElement.classList.remove('menu-closing');
     document.documentElement.classList.add('menu-open');
+    history.pushState({ lpMenu: true }, '');
+    pushed.current = true;
     setOpen(true);
   };
 
+  // Open: focus moves in, the rest of the page goes inert, and the keyboard stays inside.
   useEffect(() => {
-    if (open) closer.current?.focus();
-  }, [open]);
-
-  useEffect(() => {
-    // Growing past the phone layout hides the button, so the menu closes with it.
-    const wide = window.matchMedia('(min-width: 761px)');
-    const onChange = () => {
-      if (
-        wide.matches &&
-        document.documentElement.classList.contains('menu-open')
-      )
+    if (!open || !panel.current) return;
+    const box = panel.current;
+    closer.current?.focus();
+    const undo = inertOutside(box);
+    uninert.current = undo;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
         close();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)];
+      const first = items[0];
+      const last = items[items.length - 1];
+      const at = document.activeElement;
+      const inside = at instanceof HTMLElement && items.includes(at);
+      if (!inside) {
+        e.preventDefault();
+        (e.shiftKey ? last : first)?.focus();
+      } else if (e.shiftKey && at === first) {
+        e.preventDefault();
+        last?.focus();
+      } else if (!e.shiftKey && at === last) {
+        e.preventDefault();
+        first?.focus();
+      }
     };
-    wide.addEventListener('change', onChange);
+    document.addEventListener('keydown', onKey);
     return () => {
-      wide.removeEventListener('change', onChange);
-      document.documentElement.classList.remove('menu-open');
+      document.removeEventListener('keydown', onKey);
+      if (uninert.current === undo) uninert.current = null;
+      undo();
     };
-  }, [close]);
+  }, [open, close]);
 
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      close();
-      return;
-    }
-    if (e.key !== 'Tab' || !panel.current) return;
-    const items = [...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last?.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first?.focus();
-    }
-  };
+  useEffect(() => {
+    const root = document.documentElement;
+    // Growing past the phone layout hides the button, so the menu closes and focus goes to the
+    // logo, which shows at every width.
+    const wide = window.matchMedia('(min-width: 761px)');
+    const onWide = () => {
+      if (wide.matches) close('wide');
+    };
+    // The phone's Back while open: the entry it leaves is the one opening added.
+    const onPop = () => {
+      if (openRef.current) {
+        close('button', true);
+        return;
+      }
+      const href = goAfterBack.current;
+      if (href) {
+        goAfterBack.current = null;
+        router.push(href);
+      }
+    };
+    wide.addEventListener('change', onWide);
+    window.addEventListener('popstate', onPop);
+    return () => {
+      wide.removeEventListener('change', onWide);
+      window.removeEventListener('popstate', onPop);
+      window.clearTimeout(closing.current);
+      root.classList.remove('menu-open', 'menu-closing');
+    };
+  }, [close, router]);
 
   const onClick = (e: MouseEvent<HTMLDivElement>) => {
     const link = (e.target as Element).closest('a');
-    if (!link) return;
+    if (!link || !openRef.current) return;
+    // A new tab or window: this page and its menu stay as they are.
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+      return;
     const href = link.getAttribute('href') ?? '';
+    e.preventDefault();
     if (!href.startsWith('#')) {
-      document.documentElement.classList.remove('menu-open');
+      // Leaving the page: take the menu's history entry back first, then go.
+      if (pushed.current) goAfterBack.current = href;
+      const wasPushed = pushed.current;
+      close('none');
+      if (!wasPushed) router.push(href);
       return;
     }
-    e.preventDefault();
-    close();
+    // A section: the menu's history entry becomes the section's, as a plain link would add.
+    pushed.current = false;
+    close('none');
+    history.replaceState(history.state, '', href);
     const target = document.getElementById(href.slice(1));
     if (!target) return;
-    history.pushState(null, '', href);
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     target.scrollIntoView({
       behavior: still ? 'auto' : 'smooth',
       block: 'start',
     });
+    button.current?.focus({ preventScroll: true });
   };
+
+  const menuIcon = (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <path d="M4 8h16M4 16h16" />
+    </svg>
+  );
+  const closeIcon = (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  );
 
   return (
     <>
-      <button
-        ref={button}
-        type="button"
-        className="menub"
-        aria-expanded={open}
-        aria-controls="lp-menu"
-        aria-label="Menu"
-        onClick={show}
-      >
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          aria-hidden="true"
+      {hydrated ? (
+        <button
+          ref={button}
+          type="button"
+          className="menub"
+          aria-expanded={open}
+          aria-controls="lp-menu"
+          aria-label="Menu"
+          onClick={show}
         >
-          <path d="M4 8h16M4 16h16" />
-        </svg>
-      </button>
+          {menuIcon}
+        </button>
+      ) : (
+        <a className="menub" href="#lp-menu" aria-label="Menu">
+          {menuIcon}
+        </a>
+      )}
       <div
         ref={panel}
         id="lp-menu"
@@ -126,39 +260,36 @@ export function MobileMenu() {
         role="dialog"
         aria-modal="true"
         aria-label="Menu"
-        inert={!open}
-        onKeyDown={onKeyDown}
+        tabIndex={-1}
+        inert={hydrated && !open}
         onClick={onClick}
       >
         <div className="menuh">
           <Wordmark label={null} />
-          <button
-            ref={closer}
-            type="button"
-            className="menub menux"
-            aria-label="Close menu"
-            onClick={close}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              aria-hidden="true"
+          {hydrated ? (
+            <button
+              ref={closer}
+              type="button"
+              className="menub menux"
+              aria-label="Close menu"
+              onClick={() => close()}
             >
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
+              {closeIcon}
+            </button>
+          ) : (
+            <a className="menub menux" href="#top" aria-label="Close menu">
+              {closeIcon}
+            </a>
+          )}
         </div>
         <ul className="menul">
           {LINKS.map(([href, label], i) => (
-            <li key={href} style={{ '--i': i } as React.CSSProperties}>
+            <li key={href} style={{ '--i': i } as CSSProperties}>
               <a href={href}>{label}</a>
             </li>
           ))}
-          <li style={{ '--i': LINKS.length } as React.CSSProperties}>
-            <Link href="/sign-in">Sign in</Link>
+          <li style={{ '--i': LINKS.length } as CSSProperties}>
+            <a href="/sign-in">Sign in</a>
           </li>
         </ul>
         <div className="menuf">

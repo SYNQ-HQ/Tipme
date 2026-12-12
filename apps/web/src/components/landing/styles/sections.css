@@ -166,8 +166,23 @@
 .lp .menuf .pill {
   width: 100%;
 }
-html.menu-open .lp .nav {
+/* Raised while open and until the slide out ends (menu-closing), so the panel stays over the page. */
+html.menu-open .lp .nav,
+html.menu-closing .lp .nav {
   z-index: 60;
+}
+/* Without JavaScript the menu button is a link to the panel, which shows as the page's target. */
+html:not(.js) .lp .nav {
+  z-index: 60;
+}
+html:not(.js) .lp .menu:target {
+  transform: none;
+  opacity: 1;
+  visibility: visible;
+}
+html:not(.js) .lp .menu:target .menul li {
+  transform: none;
+  opacity: 1;
 }
 @media (max-width: 760px) {
   .lp .menub {
