@@ -8,7 +8,7 @@ import type {
   WeeklyReportData,
 } from '@tipme/contracts';
 import { COLLECT_COPY, COLLECT_HELD_NOTE } from '@tipme/contracts/copy';
-import { Skeleton, Slip, StandingWarning } from '@tipme/ui';
+import { Skeleton } from '@tipme/ui';
 import { useRecipient } from '@/components/account/recipient-context';
 import { AddBusinessLink } from '@/components/business/add-business-link';
 import { ActivityList } from '@/components/dashboard/activity-list';
@@ -28,6 +28,7 @@ import { useWithdrawalQuote } from '@/components/dashboard/use-withdrawal-quote'
 import { useLatestNotes } from '@/components/dashboard/week-notes';
 import { WhatsNewSlip } from '@/components/dashboard/whats-new-slip';
 import {
+  Banner,
   Chip,
   GiantMoney,
   NotePaper,
@@ -48,6 +49,7 @@ import { updatedLabel } from '@/lib/live-merge';
 import { change } from '@/lib/money';
 import { homeReminders, isPaymentAttention } from '@/lib/owner-attention';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
+import { bannerIcon } from '@/lib/poster-banners';
 import {
   canHold,
   chipLine,
@@ -386,51 +388,59 @@ export default function PosterHome() {
     };
   };
 
-  // Today's Home's money notices (home-view.tsx), as they are, in the poster's attention section.
-  const collectNotice = collect?.paused ? (
-    <StandingWarning
+  // Today's Home's money notices (home-view.tsx), word for word, as the reference's banners, most
+  // blocking first. All of them show: hiding a money notice would leave something untrue on screen.
+  const collectPaused = collect?.paused ? (
+    <Banner
+      icon="pause"
       title={COLLECT_COPY.pausedRecipient}
-      className="collect-paused"
-      actions={
-        // Bank details already being checked: Withdraw says so; there is nothing to add.
-        !collect.bank && (
-          <Link
-            className="tm-button tm-button--continue"
-            href="/dashboard/withdraw"
-          >
-            {COLLECT_COPY.withdrawNoBank}
-          </Link>
-        )
+      testId="collect-paused"
+      // Bank details already being checked: Withdraw says so; there is nothing to add.
+      action={
+        collect.bank
+          ? undefined
+          : { label: COLLECT_COPY.withdrawNoBank, href: WITHDRAW }
       }
     />
-  ) : collect && !collect.verified && !collect.bank ? (
-    <p className="collect-line">
-      {COLLECT_COPY.dashboardNoBank}{' '}
-      <Link href="/dashboard/withdraw">{COLLECT_COPY.withdrawNoBank}</Link>
-    </p>
   ) : null;
+  const checkNotice = state === 'check' && (
+    // Withdraw's own notice and action for it: re-read the full quote ("Check again").
+    <Banner
+      icon={bannerIcon('withdraw-check')}
+      title={withdraw.notice.title}
+      testId="withdraw-check"
+      action={{ label: 'Check again', onClick: () => void quote.reload() }}
+    >
+      {withdraw.notice.body}
+    </Banner>
+  );
+  const collectNoBank = collect &&
+    !collect.paused &&
+    !collect.verified &&
+    !collect.bank && (
+      <Banner
+        icon="info"
+        title={COLLECT_COPY.dashboardNoBank}
+        action={{ label: COLLECT_COPY.withdrawNoBank, href: WITHDRAW }}
+      />
+    );
   // A dispute on one of their tips holds part of their balance (spec §6.2, §10), while it does.
   const disputeNotice = collect && collect.disputeHeldMinor !== '0' && (
-    <Slip
-      tone="neutral"
+    <Banner
+      icon="clock"
       title={withAmount(COLLECT_COPY.disputeHold, collect.disputeHeldMinor)}
-      className="collect-dispute"
     />
   );
   const feeWaiverNotice = tipsCovered && (
-    <Slip
-      tone="neutral"
-      title={tipsCovered}
-      className="fee-waiver-slip"
-      data-testid="tip-fee-waiver"
-    />
+    <Banner icon="info" title={tipsCovered} testId="tip-fee-waiver" />
   );
   const attentionShown =
-    state === 'check' ||
-    reminders.length > 0 ||
-    Boolean(collectNotice) ||
+    Boolean(collectPaused) ||
+    Boolean(checkNotice) ||
+    Boolean(collectNoBank) ||
     Boolean(disputeNotice) ||
-    Boolean(feeWaiverNotice);
+    Boolean(feeWaiverNotice) ||
+    reminders.length > 0;
 
   // Today's Home-only items below the poster, in the same conditions today's Home shows them.
   const firstDay =
@@ -503,6 +513,13 @@ export default function PosterHome() {
   return (
     <>
       <div className="dp">
+        {/* Above the poster: the take-back notice's clock starts only once it is on screen. */}
+        {summary && activity && (
+          <>
+            <UsernameTakeBackBanner />
+            <WhatsNewSlip />
+          </>
+        )}
         <section className="dp-loud" aria-labelledby="dp-greeting">
           <div className="dp-top">
             {chip && (
@@ -653,41 +670,21 @@ export default function PosterHome() {
         <Tape items={tips} tone="black" angle={-2.2} />
         <Tape items={tips} tone="white" angle={2.2} />
         {attentionShown && (
-          <section
-            className="owner-attention owner-attention--home"
-            aria-label="Reminders"
-          >
-            {collectNotice}
+          <section className="dp-banners" aria-label="Reminders">
+            {collectPaused}
+            {checkNotice}
+            {collectNoBank}
             {disputeNotice}
             {feeWaiverNotice}
-            {state === 'check' && (
-              // Withdraw's own notice and action for it: re-read the full quote ("Check again").
-              <Slip
-                tone="neutral"
-                title={withdraw.notice.title}
-                data-testid="withdraw-check"
-              >
-                {withdraw.notice.body}{' '}
-                <Pill tone="black" onClick={() => void quote.reload()}>
-                  Check again
-                </Pill>
-              </Slip>
-            )}
             {reminders.map((item) => (
-              <Slip key={item.id} tone="neutral" title={item.title}>
+              <Banner
+                key={item.id}
+                icon={bannerIcon(item.id)}
+                title={item.title}
+                action={item.action}
+              >
                 {item.body}
-                {item.action && (
-                  <>
-                    {' '}
-                    <Link
-                      className="tm-button tm-button--primary owner-attention__action"
-                      href={item.action.href}
-                    >
-                      {item.action.label}
-                    </Link>
-                  </>
-                )}
-              </Slip>
+              </Banner>
             ))}
           </section>
         )}
@@ -695,8 +692,6 @@ export default function PosterHome() {
       {summary && activity && (
         <div className="dashboard-home">
           <div className="dashboard-home__main">
-            <UsernameTakeBackBanner />
-            <WhatsNewSlip />
             {setup === 'reset' && (
               <section
                 className="first-day recipient-setup"

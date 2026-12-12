@@ -201,6 +201,48 @@ test.describe('with the switch on', () => {
     expect(await fitsViewport(page)).toBe(true);
   });
 
+  test('@alone banners: the recovery email reminder is a banner with its action', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await posterReady(page);
+    const banner = page
+      .locator('.dp-banner')
+      .filter({ hasText: 'Add a recovery email' });
+    await expect(banner).toBeVisible();
+    await expect(
+      banner.getByRole('link', { name: 'Add recovery email' }),
+    ).toBeVisible();
+  });
+
+  test('@alone banners: the take-back notice sits above the poster', async ({
+    page,
+  }, testInfo) => {
+    const { handle } = await signUpRecipient(page, testInfo);
+    // An approved take-back, as two staff would leave it (ops-usernames.spec.ts walks the approval).
+    await sql(
+      `INSERT INTO handle_take_backs
+         (id, profile_id, handle_lower, kind, category, notice_days, reason, state, requested_by,
+          approved_at)
+       SELECT gen_random_uuid(), p.id, p.handle_lower, 'current', 'trademark', 3,
+              'e2e: the poster banner', 'approved', p.user_id, now()
+         FROM profiles p WHERE p.handle_lower = $1`,
+      [handle.toLowerCase()],
+    );
+    const seen = page.waitForRequest(
+      (request) =>
+        request.method() === 'POST' &&
+        /\/v1\/me\/handle\/take-back\/[^/]+\/seen$/.test(request.url()),
+    );
+    await posterReady(page);
+    const banner = page.locator('.take-back-banner');
+    await expect(banner).toBeVisible();
+    const bannerBox = await banner.boundingBox();
+    const posterBox = await page.locator('.dp-loud').boundingBox();
+    expect(bannerBox && posterBox && bannerBox.y < posterBox.y).toBe(true);
+    await seen;
+  });
+
   test.describe('shell on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 } });
 

@@ -1,3 +1,4 @@
+export { Banner } from './banner';
 export { Chip } from './chip';
 export { GiantMoney } from './giant-money';
 export { NotePaper } from './note-paper';
