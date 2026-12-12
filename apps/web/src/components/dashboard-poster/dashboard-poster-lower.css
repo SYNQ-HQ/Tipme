@@ -60,6 +60,8 @@
   letter-spacing: -0.04em;
 }
 .dp .dp-sech em {
+  font-family: inherit;
+  font-weight: inherit;
   font-style: normal;
   color: var(--hl);
 }

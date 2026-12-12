@@ -222,3 +222,15 @@ test('a visible focus ring on the purple scene and the dark theme (review I3)', 
     /\.dps\[data-theme='dark'\] \.dps-nav :focus-visible \{ outline: 3px solid #fff(fff)?; outline-offset: 4px; \}/,
   );
 });
+
+test('Test mode is the reference’s .proto chip on one line; its detail stays out of the row', () => {
+  const pill = rule('.dps .test-pill summary');
+  assert.equal(pill.get('background'), 'var(--warnbg)');
+  assert.equal(pill.get('color'), 'var(--warn)');
+  assert.equal(pill.get('font-weight'), '800');
+  assert.equal(pill.get('font-size'), '12.5px');
+  assert.equal(pill.get('white-space'), 'nowrap');
+  // Like the reference's short .proto chip: the detail never widens the top row (it overflowed at
+  // 1440px); the open chip's sentence still says what test mode means.
+  assert.equal(rule('.dps .test-pill__detail').get('display'), 'none');
+});

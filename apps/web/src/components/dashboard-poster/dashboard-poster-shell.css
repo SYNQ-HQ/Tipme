@@ -263,16 +263,21 @@ html:has(
   box-shadow: 0 0 0 2px var(--chip);
 }
 
-/* Test mode: the same chip as the icon buttons, its words beside the lamp. */
+/* Test mode: the reference's .proto chip (warn colours, 800 12.5px, one line), raised to 44px.
+   Its detail stays out of the row (the open chip's sentence says it). */
 .dps .test-pill summary {
   min-height: 44px;
-  padding: 0 14px;
+  padding: 0 14px 0 12px;
   border: 0;
   border-radius: 999px;
-  background: var(--chip);
-  color: var(--fg);
-  font-weight: 700;
-  font-size: 14px;
+  background: var(--warnbg);
+  color: var(--warn);
+  font-weight: 800;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.dps .test-pill__detail {
+  display: none;
 }
 
 /* Icons (the reference's svg.i). */

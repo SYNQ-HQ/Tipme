@@ -127,3 +127,14 @@ test("the physics stays out of Home's first load (review M-1)", () => {
     /from '@\/lib\/coin-pit-physics'/,
   );
 });
+
+test('stillPile: a small pile sits in the middle of the floor, clear of the rounded corners', () => {
+  const w = 1200;
+  const h = 340;
+  const pile = stillPile(3, w, h, seeded());
+  const mid = pile.reduce((sum, coin) => sum + coin.x, 0) / pile.length;
+  assert.ok(Math.abs(mid - w / 2) < 40, `the pile is centred (${mid})`);
+  // The pit's corners are 40px round: no coin sits in them.
+  for (const coin of pile)
+    assert.ok(coin.x - coin.r >= 40 && coin.x + coin.r <= w - 40);
+});

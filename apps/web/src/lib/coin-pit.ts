@@ -41,6 +41,9 @@ export const SYMBOLS = ['₦', '₦', '₦', '$', '€', '£'] as const;
 /** The coin size for a pit this wide: 17px on a phone-width pit, else 25px (MOTION §5). */
 export const radiusFor = (w: number) => (w < 600 ? 17 : 25);
 
+/** The pit's corner radius (.dp-pit canvas border-radius on a desktop). */
+const PIT_CORNER = 40;
+
 /**
  * The pile at rest, drawn once when there is no motion (lite or reduced motion): rows from the floor
  * up, each row shifted half a coin, the bottom row on the floor.
@@ -52,16 +55,21 @@ export function stillPile(
   rnd: () => number,
 ): Coin[] {
   const R = radiusFor(w);
-  const perRow = Math.max(1, Math.floor(w / (2 * R)));
+  // Clear of the pit's 40px round corners (or as much as a narrow pit allows), and centred.
+  const inset = Math.min(PIT_CORNER, Math.max(0, (w - 2 * R) / 2));
+  const room = w - 2 * inset;
+  const perRow = Math.max(1, Math.floor(room / (2 * R)));
+  const used = Math.min(n, perRow) * 2 * R;
+  const left = inset + Math.max(0, (room - used) / 2);
   const coins: Coin[] = [];
   for (let i = 0; i < n; i += 1) {
     const row = Math.floor(i / perRow);
     const col = i % perRow;
     const r = R * (0.82 + rnd() * 0.36);
-    const x = R + col * 2 * R + (row % 2 ? R : 0) + (rnd() - 0.5) * 4;
+    const x = left + R + col * 2 * R + (row % 2 ? R : 0) + (rnd() - 0.5) * 4;
     const y = row === 0 ? h - r : h - R - row * R * 1.7;
     coins.push({
-      x: Math.min(Math.max(x, r), w - r),
+      x: Math.min(Math.max(x, inset + r), w - inset - r),
       y,
       vx: 0,
       vy: 0,

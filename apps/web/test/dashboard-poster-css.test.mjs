@@ -346,3 +346,16 @@ test('stickers sit below the phone tab bar, and tab labels never wrap', () => {
   // "My QR" stays on one line at 1280px beside the Test mode badge.
   assert.equal(tab.get('white-space'), 'nowrap');
 });
+
+test('section heads keep Manrope in their highlight (the site’s h2 em is serif)', () => {
+  const em = new Map(
+    every
+      .filter(
+        ({ head, parents }) =>
+          parents.length === 0 && head === '.dp .dp-sech em',
+      )
+      .flatMap(({ body }) => declarations(body)),
+  );
+  assert.equal(em.get('font-family'), 'inherit');
+  assert.equal(em.get('font-weight'), 'inherit');
+});
