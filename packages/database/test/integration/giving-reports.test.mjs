@@ -806,4 +806,48 @@ test('giving reports', async (t) => {
       });
     },
   );
+
+  await t.test(
+    'a payout paid and then reversed counts as paid between the two, and not after',
+    async () => {
+      const org = await openingStory();
+      const [w1] = (
+        await pool.query(
+          `SELECT id FROM payouts WHERE organisation_id = $1 AND status = 'PAID'`,
+          [org.organisationId],
+        )
+      ).rows;
+      // Paid day 0 at 10:00 (the story), reversed day 0 at 20:00. No code path reverses a payout
+      // yet, so the status and its transition are set directly.
+      await backdate(`UPDATE payouts SET status = 'REVERSED' WHERE id = $1`, [
+        w1.id,
+      ]);
+      await backdate(
+        `INSERT INTO status_transitions (id, entity_type, entity_id, from_status, to_status, cause, created_at)
+         VALUES (gen_random_uuid(), 'payout', $1, 'PAID', 'REVERSED', 'staff', $2)`,
+        [w1.id, atDay(0, 20)],
+      );
+      const at = (when) =>
+        settlementAsOf(db, { organisationId: org.organisationId, asOf: when });
+      const before = await at(atDay(0, 9));
+      assert.equal(before.paidOutMinor, 0n);
+      // W1 (59,950) and W3 (4,950, failing at 12:00) are on their way; W2 failed at 08:00.
+      assert.equal(before.pending.inWithdrawalMinor, 64_900n * NAIRA);
+      const between = await at(atDay(0, 15));
+      assert.equal(between.paidOutMinor, 59_950n * NAIRA, 'paid by then');
+      assert.equal(
+        between.pending.inWithdrawalMinor,
+        0n,
+        'no longer on its way',
+      );
+      assert.equal(between.withdrawalFeesMinor, FEE);
+      const after = await at(atDay(0, 21));
+      assert.equal(after.paidOutMinor, 0n, 'reversed: the money came back');
+      assert.equal(after.pending.inWithdrawalMinor, 0n);
+      assert.equal(after.withdrawalFeesMinor, 0n);
+      // All time keeps the Settlement view's rule: a reversed payout is not paid out.
+      const now = await at(null);
+      assert.equal(now.paidOutMinor, 0n);
+    },
+  );
 });

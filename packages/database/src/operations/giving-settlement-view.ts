@@ -225,8 +225,9 @@ export function paidOutInPeriod(
  *   the organisation_payable beyond the amount in withdrawal fees;
  * - a payout is on its way at `asOf` when it was asked for before then and was not yet PAID or
  *   FAILED/REVERSED: its amount in `inWithdrawalMinor`, its user fee in withdrawal fees. A failure's
- *   time is the payout's first FAILED or REVERSED row in `status_transitions` (the asked time if a
- *   payout was made failed without one);
+ *   or reversal's time is the payout's first FAILED or REVERSED row in `status_transitions` (the
+ *   asked time if a payout was made failed without one). A payout paid and reversed later counts as
+ *   paid out between the two, and not after (all time: not paid out, as its money came back);
  * - held and organisation_payable are the ledger's entries made before `asOf` (a payable posting of
  *   a PAID payout counts from its `paid_at`, so a payout is never half counted);
  * - `inAccountMinor` is organisation_payable less held less what is on its way (amount and fee),
@@ -251,16 +252,26 @@ export function settlementAsOf(
       payable: string;
       held: string;
     }>(sql`
-      WITH failed AS (
+      WITH ended AS (
+        -- Only this organisation's payouts: the aggregate is not left to scan every payout there is.
         SELECT entity_id, min(created_at) AS at FROM status_transitions
          WHERE entity_type = 'payout' AND to_status IN ('FAILED', 'REVERSED')
+           AND entity_id IN (SELECT id FROM payouts WHERE organisation_id = ${org})
          GROUP BY entity_id),
-      on_way AS (
-        SELECT p.amount_minor, p.user_fee_minor FROM payouts p
-          LEFT JOIN failed f ON f.entity_id = p.id
-         WHERE p.organisation_id = ${org} AND p.created_at < ${at}
-           AND NOT (p.status = 'PAID' AND p.paid_at < ${at})
-           AND NOT (p.status IN ('FAILED', 'REVERSED') AND COALESCE(f.at, p.created_at) < ${at}))
+      mine AS (
+        SELECT p.id, p.amount_minor, p.user_fee_minor, p.status, p.paid_at,
+               -- Paid by asOf: paid then, and (if it was reversed after) not yet reversed. A
+               -- payout's status now doesn't decide it: a reversed payout was paid until then.
+               (p.status IN ('PAID', 'REVERSED') AND p.paid_at < ${at}
+                AND NOT (p.status = 'REVERSED' AND COALESCE(x.at, p.paid_at) < ${at})) AS paid_by,
+               -- On its way: asked for, not paid by asOf, and not failed or reversed by then.
+               (p.created_at < ${at}
+                AND NOT (p.status IN ('PAID', 'REVERSED') AND p.paid_at < ${at}
+                         AND NOT (p.status = 'REVERSED' AND COALESCE(x.at, p.paid_at) < ${at}))
+                AND NOT (p.status IN ('FAILED', 'REVERSED')
+                         AND COALESCE(x.at, p.created_at) < ${at})) AS on_way
+          FROM payouts p LEFT JOIN ended x ON x.entity_id = p.id
+         WHERE p.organisation_id = ${org})
       SELECT
         (SELECT COALESCE(SUM(amount_minor), 0) FROM giving_gifts
           WHERE organisation_id = ${org} AND status = 'successful'
@@ -272,16 +283,14 @@ export function settlementAsOf(
             FROM ledger_entries e
             JOIN ledger_accounts a ON a.id = e.account_id
             JOIN ledger_transactions t ON t.id = e.transaction_id
-            JOIN payouts p ON p.id = t.payout_id
+            JOIN mine ON mine.id = t.payout_id
            WHERE a.code = 'organisation_payable' AND a.organisation_id = ${org}
-             AND p.organisation_id = ${org} AND p.status = 'PAID' AND p.paid_at < ${at})
-         - (SELECT COALESCE(SUM(amount_minor), 0) FROM payouts
-             WHERE organisation_id = ${org} AND status = 'PAID' AND paid_at < ${at}))::text
+             AND mine.paid_by AND (mine.status = 'PAID' OR e.created_at < ${at}))
+         - (SELECT COALESCE(SUM(amount_minor), 0) FROM mine WHERE paid_by))::text
           AS withdrawal_fees,
-        (SELECT COALESCE(SUM(amount_minor), 0) FROM payouts
-          WHERE organisation_id = ${org} AND status = 'PAID' AND paid_at < ${at})::text AS paid_out,
-        (SELECT COALESCE(SUM(amount_minor), 0) FROM on_way)::text AS in_withdrawal,
-        (SELECT COALESCE(SUM(user_fee_minor), 0) FROM on_way)::text AS in_withdrawal_fee,
+        (SELECT COALESCE(SUM(amount_minor), 0) FROM mine WHERE paid_by)::text AS paid_out,
+        (SELECT COALESCE(SUM(amount_minor), 0) FROM mine WHERE on_way)::text AS in_withdrawal,
+        (SELECT COALESCE(SUM(user_fee_minor), 0) FROM mine WHERE on_way)::text AS in_withdrawal_fee,
         (SELECT COALESCE(SUM(CASE WHEN e.side = 'credit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
            FROM ledger_entries e
            JOIN ledger_accounts a ON a.id = e.account_id
