@@ -436,6 +436,32 @@ export function shareMoment(
   });
 }
 
+/**
+ * Takes one of the user's own shared moments off their public page (dashboard Home's moments
+ * switch, 12 Dec 2026). Unsharing one that is not shared is harmless. Tips already labelled with
+ * it keep their label: the label is history, the page is not.
+ */
+export function unshareMoment(
+  db: Database,
+  userId: string,
+  momentId: string,
+): Promise<{ handle: string } | null> {
+  if (!/^[0-9a-f-]{36}$/.test(momentId)) return Promise.resolve(null);
+  return guarded(async () => {
+    const [row] = await db
+      .select({ handle: profiles.handleLower })
+      .from(moments)
+      .innerJoin(profiles, eq(profiles.id, moments.profileId))
+      .where(and(eq(moments.id, momentId), eq(profiles.userId, userId)));
+    if (!row) return null;
+    await db
+      .update(moments)
+      .set({ sharedAt: null })
+      .where(eq(moments.id, momentId));
+    return { handle: row.handle };
+  });
+}
+
 const ordinal = (n: number) =>
   n === 1
     ? 'first'

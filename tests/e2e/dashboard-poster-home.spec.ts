@@ -674,3 +674,219 @@ test.describe('with the switch on', () => {
     await expect(balance).toHaveText('₦0');
   });
 });
+
+// The lower half (plan 2026-12-12-dashboard-home-fidelity, Tasks 10–14): pit, numbers, tips,
+// moments, all-time tips, the business band and the footer. Its own block, with the switch on.
+test.describe('the lower half, with the switch on', () => {
+  test.beforeAll(async () => {
+    await setPosterSwitch(true);
+  });
+  test.afterAll(async () => {
+    await setPosterSwitch(false);
+  });
+
+  /** Signs up, has one ₦2,000 tip land, and opens the poster once it is in the balance. */
+  async function withOneTip(
+    page: Page,
+    browser: Browser,
+    testInfo: Parameters<typeof signUpRecipient>[1],
+    tip: { name?: string; message?: string } = { name: 'Ada M.' },
+  ) {
+    const who = await signUpRecipient(page, testInfo);
+    await tipAsVisitor(browser, who.handle, tip);
+    await expect(async () => {
+      const balance = await posterReady(page);
+      await expect(balance).not.toHaveText('₦0', { timeout: 1000 });
+    }).toPass({ timeout: 20_000 });
+    return who;
+  }
+
+  test('@alone numbers: Today, This week and seven bars', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    await withOneTip(page, browser, testInfo);
+    await expect(
+      page.getByRole('heading', { name: 'Your numbers.' }),
+    ).toBeVisible();
+    await expect(page.locator('.dp-stat')).toHaveCount(2);
+    const bars = page.locator('.dp-chart button');
+    await expect(bars).toHaveCount(7);
+    await expect(bars.last()).toHaveAttribute('aria-label', /^Today: ₦/);
+    await page.getByRole('link', { name: 'Earnings' }).click();
+    await expect(page).toHaveURL(/\/dashboard\/earnings$/);
+  });
+
+  test('@alone numbers: a reset page with tips still shows its numbers', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    await withOneTip(page, browser, testInfo);
+    // The page as it reads after a confirmed reset (account-reset.spec.ts runs the real one).
+    await page.goto('about:blank');
+    await page.route('**/v1/me/profile', async (route) => {
+      try {
+        const response = await route.fetch();
+        const body = await response.json();
+        await route.fulfill({
+          response,
+          json: { data: { ...body.data, afterReset: { freeRename: true } } },
+        });
+      } catch {
+        await route.fallback().catch(() => {});
+      }
+    });
+    await posterReady(page);
+    await expect(page.getByTestId('reset-setup')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Your numbers.' }),
+    ).toBeVisible();
+  });
+
+  test('@alone tips: the list, the latest note and the page card', async ({
+    page,
+    browser,
+    context,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const { handle } = await withOneTip(page, browser, testInfo, {
+      name: 'Ada M.',
+    });
+    await tipAsVisitor(browser, handle, {
+      name: 'Bola',
+      message: 'Appreciate you.',
+    });
+    await expect(async () => {
+      await posterReady(page);
+      await expect(page.locator('.dp-trow')).toHaveCount(2, { timeout: 1000 });
+    }).toPass({ timeout: 20_000 });
+    await expect(
+      page.getByRole('heading', { name: 'Your tips.' }),
+    ).toBeVisible();
+    await expect(
+      page.locator('.dp-trow').filter({ hasText: 'Appreciate you.' }),
+    ).toHaveCount(1);
+    await expect(page.locator('.dp-pnote')).toContainText('Appreciate you.');
+    const card = page.locator('.dp-pagecard');
+    await expect(card).toContainText(`@${handle}`);
+    await expect(card).toContainText('Your page is live');
+    await card.getByRole('button', { name: 'Copy link' }).click();
+    await expect(card.getByRole('status')).toHaveText('Link copied');
+  });
+
+  test('@alone moments: the first tip’s moment can be shared, and taken off again', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    await withOneTip(page, browser, testInfo);
+    const moment = page.locator('.dp-moment');
+    const share = moment.getByRole('switch', {
+      name: 'Share this moment on my page',
+    });
+    await expect(share).toHaveAttribute('aria-checked', 'false');
+    await expect(moment).toContainText('Share on my page');
+    await share.click();
+    await expect(share).toHaveAttribute('aria-checked', 'true');
+    await expect(moment.getByRole('status')).toHaveText('Shared on your page');
+    await share.click();
+    await expect(share).toHaveAttribute('aria-checked', 'false');
+    await expect(moment.getByRole('status')).toHaveText(
+      'Removed from your page',
+    );
+  });
+
+  test('@alone all-time: the count is the real one', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const { handle } = await withOneTip(page, browser, testInfo);
+    await tipAsVisitor(browser, handle, { name: 'Bola' });
+    await expect(async () => {
+      await posterReady(page);
+      await expect(page.locator('.dp-allt .dp-n')).toHaveText('2', {
+        timeout: 2000,
+      });
+    }).toPass({ timeout: 30_000 });
+  });
+
+  test('@alone band: the business price comes from the API', async ({
+    page,
+  }, testInfo) => {
+    // playwright.config.ts runs the API with BUSINESS_ENABLED=true, so the roles read answers.
+    await signUpRecipient(page, testInfo);
+    const response = await fetch(`${API_ORIGIN}/v1/pro/business-price`);
+    expect(response.status).toBe(200);
+    const { data } = (await response.json()) as {
+      data: { amountMinor: string };
+    };
+    const naira = `₦${(Number(data.amountMinor) / 100).toLocaleString('en-NG')}`;
+    await posterReady(page);
+    const band = page.locator('.dp-biz');
+    await expect(band).toContainText('Business is now');
+    await expect(band).toContainText(`${naira} a month.`);
+    await expect(
+      band.getByRole('link', { name: 'Add your business' }),
+    ).toHaveAttribute('href', '/dashboard/business/apply');
+  });
+
+  test('@alone pit: a balance draws the pit; a new account has none', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    const { handle } = await signUpRecipient(page, testInfo);
+    await posterReady(page);
+    await expect(page.locator('.dp-pit')).toHaveCount(0);
+    await tipAsVisitor(browser, handle, { name: 'Ada M.' });
+    await expect(async () => {
+      await posterReady(page);
+      await expect(page.locator('.dp-pit canvas')).toBeVisible({
+        timeout: 1000,
+      });
+    }).toPass({ timeout: 20_000 });
+  });
+
+  test.describe('with motion reduced', () => {
+    test.use({ reducedMotion: 'reduce' });
+    test('@alone pit: lite and reduced motion draw a still pile', async ({
+      page,
+      browser,
+    }, testInfo) => {
+      test.setTimeout(90_000);
+      await withOneTip(page, browser, testInfo);
+      await page.goto('/dashboard?lite=1');
+      const pit = page.locator('.dp-pit');
+      await expect(pit.locator('canvas')).toBeVisible();
+      await expect(pit).toContainText('Each coin is ₦5,000.');
+      await pit.scrollIntoViewIfNeeded();
+      // The run module sets this while its loop runs (coin-pit-run.ts): never loaded here.
+      expect(
+        await page.evaluate(
+          () =>
+            (window as Window & { __dpPitRunning?: boolean }).__dpPitRunning ===
+            true,
+        ),
+      ).toBe(false);
+    });
+  });
+
+  // Needs the poster frame (plan Task 1) to render PosterFooter after its children.
+  test('@alone footer: the poster footer replaces the site footer', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await posterReady(page);
+    await expect(page.locator('.site-footer')).toBeHidden();
+    const foot = page.locator('.dps-foot');
+    await expect(foot.getByRole('link', { name: 'Privacy' })).toBeVisible();
+    await expect(foot.getByRole('link', { name: 'Terms' })).toBeVisible();
+    await expect(page.locator('.dps-mega')).toBeVisible();
+    expect(await fitsViewport(page)).toBe(true);
+  });
+});

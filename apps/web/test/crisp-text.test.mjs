@@ -118,8 +118,10 @@ const EXEMPT_SHEETS = [
   // The poster dashboard's frame and Home, behind the dashboard_poster switch: the owner's override
   // of 12 Dec 2026 ("The reference and the dashboard skill wins") keeps the tipme-dashboard
   // reference's own sizes and weights there (its 11 px tab bar, 12 px tags, 12.5 px labels).
+  // Named one sheet at a time, never the whole folder.
   /^components\/dashboard-poster\/dashboard-poster\.css$/,
   /^components\/dashboard-poster\/dashboard-poster-shell\.css$/,
+  /^components\/dashboard-poster\/dashboard-poster-lower\.css$/,
 ];
 const enforced = all.filter(
   (r) =>

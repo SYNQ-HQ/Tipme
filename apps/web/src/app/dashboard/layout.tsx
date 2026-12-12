@@ -13,6 +13,9 @@ import './dashboard.css';
 import '@/components/dashboard-poster/dashboard-poster.css';
 // The poster frame's rules (all under .dps), linked here for the same reason.
 import '@/components/dashboard-poster/dashboard-poster-shell.css';
+// The poster Home's lower half (coin pit, numbers, tips, moments, business band, footer), the
+// same way: all under .dp (the footer under .dps), linked here only.
+import '@/components/dashboard-poster/dashboard-poster-lower.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },

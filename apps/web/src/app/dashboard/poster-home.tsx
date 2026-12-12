@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type {
@@ -10,18 +9,12 @@ import type {
 import { COLLECT_COPY, COLLECT_HELD_NOTE } from '@tipme/contracts/copy';
 import { Skeleton } from '@tipme/ui';
 import { useRecipient } from '@/components/account/recipient-context';
-import { AddBusinessLink } from '@/components/business/add-business-link';
-import { ActivityList } from '@/components/dashboard/activity-list';
 import {
   CollectHeldNotes,
   useCollectStatus,
   withAmount,
 } from '@/components/dashboard/collect-status';
 import { LoadFailed } from '@/components/dashboard/load-failed';
-import { Moments } from '@/components/dashboard/moments';
-import { PageCard } from '@/components/dashboard/page-card';
-import { RecapTeaser } from '@/components/dashboard/recap-teaser';
-import { TrendChart } from '@/components/dashboard/trend-chart';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { UsernameTakeBackBanner } from '@/components/dashboard/username-take-back-banner';
 import { useWithdrawalQuote } from '@/components/dashboard/use-withdrawal-quote';
@@ -41,9 +34,9 @@ import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { PosterStage } from '@/components/dashboard-poster/poster-stage';
 import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
 import { StickerBomb } from '@/components/dashboard-poster/sticker-bomb';
+import { PosterHomeLower } from '@/components/dashboard-poster/lower';
 import { useWithdrawalInFlight } from '@/components/live/live-provider';
 import { useArrivals } from '@/components/live/use-live-merge';
-import { usePaymentMode } from '@/components/payment-mode-context';
 import { recipientReturned, track } from '@/lib/analytics';
 import { formatNaira } from '@/lib/demo-amount';
 import { tipsCoveredLine } from '@/lib/fee-waiver-recipient';
@@ -51,8 +44,7 @@ import { weekTeaserLabel } from '@/lib/iso-week';
 import { resolveContext, type Special } from '@/lib/landing/context';
 import { updatedLabel } from '@/lib/live-merge';
 import { change } from '@/lib/money';
-import { homeReminders, isPaymentAttention } from '@/lib/owner-attention';
-import { paymentModeCopy } from '@/lib/payment-mode-copy';
+import { homeReminders } from '@/lib/owner-attention';
 import { bannerIcon } from '@/lib/poster-banners';
 import {
   canHold,
@@ -74,8 +66,6 @@ import {
   todayTipCount,
 } from '@/lib/poster-home';
 import { withdrawalInFlight } from '@/lib/quote-merge';
-import { useReferralConfig } from '@/lib/referral-client';
-import { homeSetup, resetSetupSteps } from '@/lib/reset-setup';
 import { usePlanFees } from '@/lib/use-plan-fees';
 import { withdrawableNow, withdrawState } from '@/lib/withdraw-state';
 import { useHold } from './use-hold';
@@ -208,10 +198,7 @@ function Sentence({
  * money notices, and the hold on the balance only opens Withdraw: it never sends money.
  */
 export default function PosterHome() {
-  const { profile, attention, paymentsNeedSetup } = useRecipient();
-  const copy = paymentModeCopy(usePaymentMode());
-  // Referral links: null while the switch is off, and then More has no Referrals link.
-  const referrals = useReferralConfig() !== null;
+  const { profile, attention } = useRecipient();
   const router = useRouter();
   const balance = usePanel<DashboardSummary>('/v1/me/dashboard', {
     live: ['tips.changed', 'withdrawals.changed'],
@@ -475,74 +462,6 @@ export default function PosterHome() {
     Boolean(feeWaiverNotice) ||
     reminders.length > 0;
 
-  // Today's Home-only items below the poster, in the same conditions today's Home shows them.
-  const firstDay =
-    summary !== null && activityCount === 0 && summary.availableMinor === '0';
-  const profileDetailsComplete =
-    profile.displayName !== profile.handle &&
-    Boolean(profile.role?.trim() || profile.bio?.trim());
-  // The first payment-related notice, if any (they are listed most urgent first).
-  const paymentTodo = attention?.find(isPaymentAttention);
-  const pageReady =
-    profileDetailsComplete && profile.pageState === 'live' && !paymentTodo;
-  const live = profile.pageState === 'live';
-  const goLiveStep = (
-    <li>
-      <div>
-        <strong>Put your page online</strong>
-        <p>You can take it offline again whenever you want.</p>
-      </div>
-      {live ? (
-        <span className="recipient-setup__done">Live</span>
-      ) : (
-        <Link
-          className="tm-button tm-button--continue"
-          href="/dashboard/settings"
-        >
-          Go live
-        </Link>
-      )}
-    </li>
-  );
-  // Nothing until known, so the step never flips from one story to another. A recipient on You
-  // collect has nothing to set up: TipMe takes their tips.
-  const paymentStep =
-    collect ||
-    !collectKnown ||
-    paymentsNeedSetup === null ? null : paymentsNeedSetup ? (
-      <li>
-        <div>
-          <strong>Set up payments</strong>
-          <p>{paymentTodo ? paymentTodo.body : copy.dashboardPaymentStep}</p>
-        </div>
-        {paymentTodo ? (
-          paymentTodo.action ? (
-            <Link href={paymentTodo.action.href}>
-              {paymentTodo.action.label}
-            </Link>
-          ) : (
-            <span>
-              {paymentTodo.id === 'payments_checking' ? 'Checking' : 'To do'}
-            </span>
-          )
-        ) : (
-          <span className="recipient-setup__done">Done</span>
-        )}
-      </li>
-    ) : (
-      <li>
-        <div>
-          <strong>Set up payments and payouts</strong>
-          <p>
-            You can’t set this up yet. Real payments and payouts stay off until
-            TipMe opens them.
-          </p>
-        </div>
-        <span>Coming later</span>
-      </li>
-    );
-  const setup = homeSetup({ afterReset: profile.afterReset, firstDay });
-
   return (
     <>
       <div className="dp">
@@ -746,146 +665,17 @@ export default function PosterHome() {
         )}
       </div>
       {summary && activity && (
-        <div className="dashboard-home">
-          <div className="dashboard-home__main">
-            {setup === 'reset' && (
-              <section
-                className="first-day recipient-setup"
-                aria-labelledby="next"
-                data-testid="reset-setup"
-              >
-                <div>
-                  {/* h2: the poster's greeting is the page's h1. */}
-                  <h2 id="next">Your page isn&apos;t set up yet</h2>
-                </div>
-                <ol className="recipient-setup__steps">
-                  {resetSetupSteps(profile).map((step) => (
-                    <li key={step.id}>
-                      <div>
-                        <strong>{step.title}</strong>
-                      </div>
-                      {step.done ? (
-                        <span className="recipient-setup__done">Done</span>
-                      ) : (
-                        <Link href={step.href}>{step.action}</Link>
-                      )}
-                    </li>
-                  ))}
-                  {paymentStep}
-                  {goLiveStep}
-                </ol>
-              </section>
-            )}
-            {setup === 'reset' && firstDay ? null : setup === 'first-day' ? (
-              <section
-                className="first-day recipient-setup"
-                aria-labelledby="next"
-              >
-                <div>
-                  <h2 id="next">
-                    {pageReady
-                      ? 'Your page is ready to share'
-                      : 'Get your page ready to share'}
-                  </h2>
-                  <p>
-                    {pageReady
-                      ? 'Your page is live. Share your link or QR code so supporters can find you.'
-                      : 'Set up the page supporters will see, then share your link or QR code.'}
-                  </p>
-                </div>
-                <ol className="recipient-setup__steps">
-                  <li>
-                    <div>
-                      <strong>Make your page feel like you</strong>
-                      <p>
-                        Add what you do and a short introduction. A photo is
-                        optional.
-                      </p>
-                    </div>
-                    {profileDetailsComplete ? (
-                      <span className="recipient-setup__done">Done</span>
-                    ) : (
-                      <Link href="/dashboard/settings">Edit page</Link>
-                    )}
-                  </li>
-                  {goLiveStep}
-                  {paymentStep}
-                  <li className={live ? undefined : 'recipient-setup__later'}>
-                    <div>
-                      <strong>Share your link or QR</strong>
-                      <p>Let people know where to send their tips.</p>
-                    </div>
-                    {live ? (
-                      <Link href="/dashboard/qr">Sharing tools</Link>
-                    ) : (
-                      <span>After going live</span>
-                    )}
-                  </li>
-                </ol>
-              </section>
-            ) : (
-              setup === 'none' && (
-                <>
-                  <section
-                    aria-labelledby="performance-title"
-                    className="performance"
-                  >
-                    <h2 id="performance-title">Your numbers</h2>
-                    <TrendChart days={summary.last7Days} />
-                    <Link
-                      className="performance__more"
-                      href="/dashboard/earnings"
-                    >
-                      See your earnings
-                    </Link>
-                  </section>
-                  <section
-                    aria-labelledby="recent-title"
-                    className="dashboard-recent"
-                  >
-                    <div className="dashboard-recent__head">
-                      <h2 id="recent-title">Your tips</h2>
-                      <Link href="/dashboard/tips">See all tips</Link>
-                    </div>
-                    <ActivityList
-                      rows={activity}
-                      arriving={arriving}
-                      highlighted={highlighted}
-                    />
-                  </section>
-                </>
-              )
-            )}
-          </div>
-          <aside className="dashboard-home__side" aria-label="Your page">
-            <PageCard profile={profile} />
-            {latestWeek && weekLabel && (
-              <Link
-                className="week-teaser"
-                href={`/dashboard/reports/${latestWeek.week}`}
-              >
-                <strong>{weekLabel}</strong>
-                <span className="week-teaser__figure money">
-                  {formatNaira(latestWeek.data.totalNetMinor)}
-                </span>
-                <span>
-                  from {latestWeek.data.tipCount}{' '}
-                  {latestWeek.data.tipCount === 1 ? 'tip' : 'tips'}
-                  <b>See your week</b>
-                </span>
-              </Link>
-            )}
-            {profile.plan === 'pro' && <RecapTeaser />}
-            <Moments />
-            <nav className="dashboard-more" aria-label="More">
-              <Link href="/dashboard/campaigns">Campaigns</Link>
-              {/* Phones reach Referrals from here: the tab bar keeps four items. */}
-              {referrals && <Link href="/dashboard/referrals">Referrals</Link>}
-              <Link href="/dashboard/help">Get help</Link>
-            </nav>
-            <AddBusinessLink />
-          </aside>
-        </div>
+        <PosterHomeLower
+          summary={summary}
+          activity={activity}
+          arriving={arriving}
+          highlighted={highlighted}
+          collect={collect}
+          collectKnown={collectKnown}
+          latestWeek={latestWeek}
+          weekLabel={weekLabel}
+          notes={notes?.state === 'read' ? notes.notes : []}
+        />
       )}
     </>
   );

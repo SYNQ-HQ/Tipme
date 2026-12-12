@@ -3,6 +3,7 @@ import type {
   GiftStart,
   GiftStarted,
   ProfileReportReason,
+  ProPrice,
   PublicPlanFees,
   PublicProPrice,
   TipIntentCreated,
@@ -195,6 +196,10 @@ export const mockOnboardingChoose = (
 
 /** Paid Pro: the price staff set, and whether buying is open on this copy. 404: no price yet. */
 export const proPrice = () => call<PublicProPrice>('/v1/pro/price', {});
+
+/** Business Pro: what a month costs today, for the dashboard's business band. 404: no price yet. */
+export const businessProPrice = () =>
+  call<ProPrice>('/v1/pro/business-price', {});
 
 /** TipMe's fee per plan as staff set it (owner, 18 Nov 2026), for copy only. */
 export const planFees = () => call<PublicPlanFees>('/v1/plan-fees', {});
