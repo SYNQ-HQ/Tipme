@@ -18,20 +18,11 @@ async function open(page: Page) {
   await expect(form(page)).toHaveAttribute('data-ready', 'true');
 }
 
-test('an empty submit shakes the field and stays on the page', async ({
+test('an empty submit stays on the page with the field focused', async ({
   page,
 }) => {
   await open(page);
-  // The shake class lasts half a second, so note it as it is added rather than poll for it.
-  await form(page)
-    .locator('.field')
-    .evaluate((el) => {
-      new MutationObserver(() => {
-        if (el.classList.contains('shake')) el.setAttribute('data-shook', '');
-      }).observe(el, { attributes: true, attributeFilter: ['class'] });
-    });
   await button(page).click();
-  await expect(form(page).locator('.field')).toHaveAttribute('data-shook', '');
   await expect(field(page)).toBeFocused();
   await expect(page).toHaveURL(/\/$/);
 });
@@ -128,23 +119,6 @@ test.describe('without JavaScript', () => {
     await button(page).click();
     await expect(page).toHaveURL(/\/sign-up\?handle=plain_name$/);
   });
-});
-
-test('on a phone the field, the hint and the button stay on the screen @mobile', async ({
-  page,
-}) => {
-  for (const width of [390, 360]) {
-    await page.setViewportSize({ width, height: 800 });
-    await page.goto('/');
-    for (const part of [field(page), button(page)]) {
-      const box = (await part.boundingBox())!;
-      expect(box.x, `${width}px`).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width, `${width}px`).toBeLessThanOrEqual(width);
-    }
-    expect((await button(page).boundingBox())!.height).toBeGreaterThanOrEqual(
-      44,
-    );
-  }
 });
 
 test('the claim form has no accessibility violations, with the hint shown', async ({

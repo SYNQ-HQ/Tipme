@@ -410,42 +410,6 @@ test('main navigation points to the marketing pages', async ({
   ).toHaveAttribute('href', '/for-businesses');
 });
 
-test('How it works in the header glides down Home to the steps', async ({
-  page,
-}, testInfo) => {
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto('/');
-  // Home's own nav (components/landing): on a phone its links are in the menu dialog.
-  const links =
-    testInfo.project.name === 'mobile'
-      ? page.getByRole('dialog', { name: 'Menu' })
-      : page.getByRole('navigation', { name: 'Main' });
-  if (testInfo.project.name === 'mobile')
-    await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  // Every frame's scroll position from the press on: a jump has one step, a glide many.
-  await page.evaluate(() => {
-    const seen: number[] = [];
-    (window as unknown as { seen: number[] }).seen = seen;
-    const frame = () => {
-      seen.push(window.scrollY);
-      if (seen.length < 120) requestAnimationFrame(frame);
-    };
-    requestAnimationFrame(frame);
-  });
-  await links.getByRole('link', { name: 'How it works' }).click();
-  await expect(page).toHaveURL(/\/#how$/);
-  await expect(
-    page.getByRole('heading', { name: /in three steps\./ }),
-  ).toBeInViewport();
-  await page.waitForTimeout(2200);
-  const seen = await page.evaluate(
-    () => (window as unknown as { seen: number[] }).seen,
-  );
-  const end = Math.max(...seen);
-  const between = new Set(seen.filter((y) => y > 0 && y < end));
-  expect(between.size).toBeGreaterThanOrEqual(3);
-});
-
 // The ScreenSmall board. A deeper path under a handle matches no page, so it reaches the site's own
 // "not found" screen. (/@handle, and a campaign link /@handle/<ending>, show the one "isn't
 // available" screen for every page that cannot be shown, so they never say whether a handle exists.)

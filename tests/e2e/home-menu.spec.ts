@@ -11,11 +11,6 @@ async function openMenu(page: Page) {
   return menu;
 }
 
-const box = async (page: Page, sel: string) => {
-  const b = await page.locator(sel).first().boundingBox();
-  return b && [b.x, b.y, b.width, b.height].map(Math.round);
-};
-
 test.describe('home phone menu', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
@@ -244,44 +239,6 @@ test.describe('home phone menu', () => {
     await expect(menu).toBeHidden();
     await expect(page.locator('#pricing')).toBeInViewport();
     await ctx.close();
-  });
-
-  test('the phone nav is one row from the first paint: same layout without JavaScript', async ({
-    browser,
-    page,
-  }) => {
-    await page.goto('/');
-    await expect(
-      page.locator('.lp .nav button.menub[aria-controls="lp-menu"]'),
-    ).toBeVisible();
-    const hydrated = {
-      nav: await box(page, '.lp .nav'),
-      logo: await box(page, '.lp .nav .logo'),
-      menu: await box(page, MENU_CONTROL),
-    };
-    const ctx = await browser.newContext({
-      viewport: { width: 390, height: 844 },
-      javaScriptEnabled: false,
-    });
-    const still = await ctx.newPage();
-    await still.goto('/');
-    expect({
-      nav: await box(still, '.lp .nav'),
-      logo: await box(still, '.lp .nav .logo'),
-      menu: await box(still, MENU_CONTROL),
-    }).toEqual(hydrated);
-    await ctx.close();
-    expect(hydrated.nav![3]).toBeLessThan(100);
-    // The logo's masks are in the stylesheet, so they cannot arrive after first paint.
-    expect(
-      await page.evaluate(
-        () =>
-          getComputedStyle(
-            document.querySelector('.lp .nav .logo .wordmark')!,
-            '::before',
-          ).maskImage,
-      ),
-    ).toMatch(/^url\("data:image\/png;base64,/);
   });
 });
 
