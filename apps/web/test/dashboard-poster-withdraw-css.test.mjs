@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 
 // The poster Withdraw's two stylesheets (plan 2026-12-12-dashboard-withdraw-fidelity, Task 1). The
 // dashboard layout links them on every dashboard page (route-css.test.mjs: no unused preload), so
@@ -88,4 +88,58 @@ test('both sheets are imported only by the dashboard layout', () => {
     );
     assert.deepEqual(hits, ['app/dashboard/layout.tsx'], name);
   }
+});
+
+// Builder B's lower sheet (Tasks 5 and 6): state compositions, the add-bank sheet, the cards row.
+describe('the lower sheet', () => {
+  /** The declarations of `selector` in the lower sheet, at the top level or inside `media`. */
+  const lowerProps = (selector, media = null) => {
+    const found = blocks(read(SHEETS[1])).filter(
+      ({ head, parents }) =>
+        head.split(',').some((s) => s.trim() === selector) &&
+        (media === null
+          ? parents.length === 0
+          : parents.some(
+              (p) => p.replace(/\s+/g, '') === media.replace(/\s+/g, ''),
+            )),
+    );
+    const map = new Map();
+    for (const { body } of found)
+      for (const d of body
+        .split(';')
+        .map((x) => x.trim())
+        .filter(Boolean)) {
+        const at = d.indexOf(':');
+        map.set(d.slice(0, at).trim(), d.slice(at + 1).trim());
+      }
+    return map;
+  };
+  const REDUCED = '@media (prefers-reduced-motion: reduce)';
+
+  test('an amber tag’s dot blinks, and stops for reduced motion', () => {
+    assert.match(
+      lowerProps('.dpw .dpw-tag-warn .dpw-dot').get('animation') ?? '',
+      /^dpw-blink 1\.4s ease-in-out infinite$/,
+    );
+    assert.equal(
+      lowerProps('.dpw .dpw-tag-warn .dpw-dot', REDUCED).get('animation'),
+      'none',
+    );
+    assert.match(read(SHEETS[1]), /@keyframes dpw-blink/);
+  });
+
+  test('the add-bank sheet’s fields are the reference’s .inp, its keys 48px pills', () => {
+    const field = lowerProps('.dpw .dpw-sheet .tm-input');
+    assert.equal(field.get('height'), '50px');
+    assert.equal(field.get('border-radius'), '16px');
+    const key = lowerProps('.dpw .dpw-sheet .tm-button');
+    assert.equal(key.get('min-height'), '48px');
+    assert.equal(key.get('border-radius'), '999px');
+  });
+
+  test('the state action is a 58px pill no wider than 520px', () => {
+    const pill = lowerProps('.dpw .dpw-act');
+    assert.equal(pill.get('height'), '58px');
+    assert.equal(pill.get('max-width'), '520px');
+  });
 });

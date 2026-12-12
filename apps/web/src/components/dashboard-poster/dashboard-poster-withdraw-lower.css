@@ -19,3 +19,255 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* The state compositions (reference 1532–1540, .wmain 596–606, ltype 803–806): a left column; on
+   desktops the reference keeps the hold circle's 320px free on the right. */
+@media (min-width: 861px) {
+  .dpw .dpw-state {
+    padding-right: 320px;
+    min-height: 330px;
+  }
+}
+.dpw .dpw-state > .dp-banner,
+.dpw .dpw-state > .dpw-empty {
+  align-self: stretch;
+  margin: 0;
+}
+.dpw .dpw-fig {
+  margin: 0;
+}
+.dpw .dpw-cap {
+  display: block;
+  margin: 0;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--mute);
+}
+/* The giant figure (reference .wmain .big 606): Manrope 800, the ₦ in the same face. */
+.dpw .dpw-big {
+  margin: 0;
+  font-weight: 800;
+  font-size: clamp(64px, 14vw, 200px);
+  letter-spacing: -0.075em;
+  line-height: 0.9;
+  overflow-wrap: anywhere;
+}
+.dpw .dpw-big .money {
+  font-family: inherit;
+  font-variant-numeric: normal;
+}
+.dpw .dpw-fine {
+  margin: 0;
+  max-width: 520px;
+  font-weight: 600;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.86);
+}
+.dpw .dpw-held-note {
+  display: block;
+}
+.dpw .dpw-mute {
+  margin: 0;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--mute);
+}
+
+/* Status tags (COMPONENTS §9 .tag): the dark card set on purple and in the black cards; the light
+   set on the white banners (the reference's root tokens, which its purple banner keeps). */
+.dpw .dpw-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.dpw .dpw-tag-ok {
+  background: rgba(74, 222, 128, 0.12);
+  color: #4ade80;
+}
+.dpw .dpw-tag-warn {
+  background: rgba(251, 191, 36, 0.12);
+  color: #fbbf24;
+}
+.dpw .dpw-tag-bad {
+  background: rgba(248, 113, 113, 0.12);
+  color: #f87171;
+}
+.dpw .dp-banner .dpw-tag-warn {
+  background: #fdf0dc;
+  color: #b45309;
+}
+.dpw .dpw-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.dpw .dpw-tag-warn .dpw-dot {
+  animation: dpw-blink 1.4s ease-in-out infinite;
+}
+@keyframes dpw-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* The empty block (reference .empty 231): centred, its share pill white on purple. */
+.dpw .dpw-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 20px;
+  text-align: center;
+}
+.dpw .dpw-empty b {
+  font-size: 17px;
+}
+.dpw .dpw-empty .dpw-mute:empty {
+  display: none;
+}
+
+/* The state's one action (reference .pill.block-w at Continue's 58px, max 520px): white on purple
+   (SCREENS §5), growing and tilting on hover as every pill does. */
+.dpw .dpw-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 520px;
+  height: 58px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #0b0b0b;
+  font: inherit;
+  font-weight: 700;
+  font-size: 16px;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 0.3s var(--spring),
+    opacity 0.2s ease;
+}
+.dpw .dpw-act:hover {
+  transform: scale(1.07) rotate(-2deg);
+}
+.dpw .dpw-act:active {
+  transform: scale(0.96);
+}
+.dpw .dpw-act:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* The add-bank sheet (reference 1981–1984): today's form in the reference's .field, .inp and
+   .pill (COMPONENTS §9), on the purple sheet. */
+.dpw .dpw-sheet .collect-bank {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.dpw .dpw-sheet .collect-bank h2 {
+  margin: 0;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+.dpw .dpw-sheet .collect-bank__panel {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+}
+.dpw .dpw-sheet .settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.dpw .dpw-sheet .tm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.dpw .dpw-sheet .tm-field label {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--fg);
+}
+.dpw .dpw-sheet .tm-hint {
+  margin: 0;
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--sub);
+}
+.dpw .dpw-sheet .tm-input {
+  width: 100%;
+  height: 50px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: #171717;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  transition: box-shadow 0.2s ease;
+}
+.dpw .dpw-sheet .tm-input:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 2px #fff;
+}
+.dpw .dpw-sheet .tm-field-error {
+  margin: 0;
+  font-weight: 700;
+  font-size: 13px;
+  color: #ffe0e0;
+}
+.dpw .dpw-sheet .tm-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+}
+.dpw .dpw-sheet .tm-button--continue {
+  background: var(--pbtn);
+  color: #fff;
+}
+.dpw .dpw-sheet .tm-button:disabled {
+  opacity: 0.45;
+}
+
+/* Reduced motion: no blinking dot, no tilting pill. */
+@media (prefers-reduced-motion: reduce) {
+  .dpw .dpw-tag-warn .dpw-dot {
+    animation: none;
+  }
+  .dpw .dpw-act {
+    transition: none;
+  }
+  .dpw .dpw-act:hover {
+    transform: none;
+  }
+}
