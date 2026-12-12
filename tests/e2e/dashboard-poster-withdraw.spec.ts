@@ -293,3 +293,170 @@ test.describe('states', () => {
     ).toBeVisible();
   });
 });
+
+// Task 6 (Builder B): the lower half — Your withdrawals, the journey, why money is held, the tape.
+test.describe('lower', () => {
+  test.beforeAll(async () => {
+    await setPosterSwitch(true);
+  });
+  test.afterAll(async () => {
+    await setPosterSwitch(false);
+  });
+
+  const withdrawal = (over: Record<string, unknown>) => ({
+    payoutId: 'w',
+    requestedAt: '2026-10-24T09:00:00.000000Z',
+    paidAt: null,
+    currency: 'NGN',
+    amountMinor: '1000000',
+    state: 'requested',
+    bank: null,
+    parts: null,
+    ...over,
+  });
+  /** Answers the list (GET) with `page(url)`; a request (POST) goes through. */
+  const fakeWithdrawals = async (
+    page: Page,
+    answer: (url: string) => { items: unknown[]; nextCursor: string | null },
+  ) => {
+    await page.route('**/v1/me/events**', (route) =>
+      route.fulfill({ status: 204 }),
+    );
+    await page.route('**/v1/me/withdrawals*', (route) =>
+      route.request().method() !== 'GET'
+        ? route.continue()
+        : route.fulfill({ json: { data: answer(route.request().url()) } }),
+    );
+  };
+
+  test('@alone lower: rows say what the API says', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    const ago = (minutes: number) =>
+      new Date(Date.now() - minutes * 60_000).toISOString();
+    await fakeWithdrawals(page, () => ({
+      nextCursor: null,
+      items: [
+        withdrawal({
+          payoutId: 'w1',
+          requestedAt: ago(60),
+          paidAt: ago(39),
+          amountMinor: '4000000',
+          state: 'sent',
+          bank: { bankName: 'GTBank', last4: '4821' },
+        }),
+        withdrawal({
+          payoutId: 'w2',
+          requestedAt: ago(30),
+          amountMinor: '2000000',
+          state: 'processing',
+        }),
+        withdrawal({
+          payoutId: 'w3',
+          requestedAt: ago(20),
+          amountMinor: '1500000',
+          state: 'in_review',
+        }),
+        withdrawal({
+          payoutId: 'w4',
+          requestedAt: ago(10),
+          amountMinor: '1250000',
+          state: 'failed',
+        }),
+      ],
+    }));
+    await page.goto('/dashboard/withdraw');
+    const history = page
+      .locator('.dpw')
+      .getByRole('region', { name: 'Your withdrawals' });
+    const item = (amount: string) =>
+      history.getByRole('listitem').filter({ hasText: amount }).first();
+    await expect(item('₦40,000')).toContainText('Sent in 21 min');
+    await expect(item('₦40,000')).toContainText('GTBank ••4821');
+    await expect(item('₦20,000')).toContainText('On its way');
+    await expect(item('₦15,000')).toContainText('Being checked');
+    await expect(item('₦12,500')).toContainText('Failed');
+    await expect(item('₦12,500')).toContainText(
+      'Back in your balance: ₦12,500',
+    );
+    await expect(history.getByText(/Back in your balance/)).toHaveCount(1);
+    const tape = page.locator('.dpw .dp-tape');
+    await expect(tape).toHaveAttribute('aria-hidden', 'true');
+    await expect(tape).toContainText('landed in 21 min');
+    await expect(tape).not.toContainText('₦12,500');
+  });
+
+  test('@alone lower: a new account sees the empty list and the share tape', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard/withdraw');
+    const poster = page.locator('.dpw');
+    await expect(
+      poster.getByText('Withdrawals you make will be listed here.'),
+    ).toBeVisible();
+    await expect(poster.locator('.dp-tape')).toContainText('Share your link');
+    await expect(
+      poster.getByText('Usually there in about 30 minutes'),
+    ).toBeVisible();
+    await expect(poster.getByText('Why money is sometimes held')).toBeVisible();
+    // Motion allowed (the lane's default is reduced): the journey's dot runs.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect(poster.locator('.dpw-journey animateMotion')).toHaveCount(1);
+  });
+
+  test('@alone lower: Show more loads the next page', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await fakeWithdrawals(page, (url) =>
+      url.includes('cursor=')
+        ? {
+            nextCursor: null,
+            items: [
+              withdrawal({
+                payoutId: 'w9',
+                amountMinor: '900000',
+                state: 'sent',
+              }),
+            ],
+          }
+        : {
+            nextCursor: 'c1',
+            items: [withdrawal({ payoutId: 'w1', state: 'processing' })],
+          },
+    );
+    await page.goto('/dashboard/withdraw');
+    const history = page
+      .locator('.dpw')
+      .getByRole('region', { name: 'Your withdrawals' });
+    await expect(history.getByRole('listitem')).toHaveCount(1);
+    await history.getByRole('button', { name: 'Show more' }).click();
+    await expect(
+      history.getByRole('listitem').filter({ hasText: '₦9,000' }),
+    ).toBeVisible();
+    await expect(
+      history.getByRole('button', { name: 'Show more' }),
+    ).toHaveCount(0);
+  });
+
+  test.describe('reduced motion', () => {
+    test.use({ reducedMotion: 'reduce' });
+
+    test('@alone lower: reduced motion stops the journey dot', async ({
+      page,
+    }, testInfo) => {
+      await signUpRecipient(page, testInfo);
+      await page.goto('/dashboard/withdraw');
+      const poster = page.locator('.dpw');
+      await expect(poster.locator('.dpw-journey')).toBeVisible();
+      await expect(poster.locator('.dpw-journey animateMotion')).toHaveCount(0);
+      const track = poster.locator('.dp-tape-track');
+      await expect(track).toHaveCount(1);
+      expect(
+        await track.evaluate((el) => getComputedStyle(el).animationName),
+      ).toBe('none');
+    });
+  });
+});

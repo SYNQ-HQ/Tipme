@@ -137,6 +137,29 @@ describe('the lower sheet', () => {
     assert.equal(key.get('border-radius'), '999px');
   });
 
+  test('the cards row is three columns, one on phones', () => {
+    assert.equal(
+      lowerProps('.dpw .dpw-side').get('grid-template-columns'),
+      'repeat(3, minmax(0, 1fr))',
+    );
+    assert.equal(
+      lowerProps('.dpw .dpw-side', '@media (max-width: 860px)').get(
+        'grid-template-columns',
+      ),
+      '1fr',
+    );
+  });
+
+  test('the history: 40px bank avatars, a 44px Show more, the tape 34px below and 84px above', () => {
+    const avatar = lowerProps('.dpw .dpw-wav');
+    assert.equal(avatar.get('width'), '40px');
+    assert.equal(avatar.get('height'), '40px');
+    assert.equal(lowerProps('.dpw .dpw-more').get('min-height'), '44px');
+    const tape = lowerProps('.dpw .dpw-tapegap .dp-tape');
+    assert.equal(tape.get('margin-top'), '34px');
+    assert.equal(tape.get('margin-bottom'), '84px');
+  });
+
   test('the state action is a 58px pill no wider than 520px', () => {
     const pill = lowerProps('.dpw .dpw-act');
     assert.equal(pill.get('height'), '58px');

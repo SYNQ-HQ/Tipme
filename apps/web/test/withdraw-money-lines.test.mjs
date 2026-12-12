@@ -13,6 +13,10 @@ const view = readFileSync(join(src, VIEW), 'utf8');
 // (releaseFailedPayout), so its line may say so too, only in partsView's failed case.
 const STATE = 'lib/withdraw-state.ts';
 const state = readFileSync(join(src, STATE), 'utf8');
+// The poster Withdraw's list of withdrawals (plan 2026-12-12-dashboard-withdraw-fidelity, Task 6):
+// the same failed row's line, under the same one guard.
+const LOWER = 'components/dashboard-poster/withdraw/lower.tsx';
+const lower = readFileSync(join(src, LOWER), 'utf8');
 
 function sourceFiles(dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -38,7 +42,9 @@ test('“back in your balance” appears only on Withdraw and in the design-syst
     .sort();
   for (const path of found)
     assert.ok(
-      [VIEW, STATE, 'app/design-system/states-specimen.tsx'].includes(path),
+      [VIEW, STATE, LOWER, 'app/design-system/states-specimen.tsx'].includes(
+        path,
+      ),
       `${path} says “back in your balance”`,
     );
 });
@@ -127,4 +133,27 @@ test('a split request’s failed part says its money is back, only in partsView�
     ].at(-1);
     assert.equal(lastCase?.[1], 'failed', 'the line is the failed case');
   }
+});
+
+test('the poster’s list says “Back in your balance” only for a failed row, once, with its amount', () => {
+  const from = lower.indexOf(FAILED_GUARD);
+  assert.notEqual(from, -1, `lower.tsx guards the line with ${FAILED_GUARD}`);
+  assert.equal(lower.indexOf(FAILED_GUARD, from + 1), -1, 'one failed guard');
+  const close = lower.indexOf('</p>', from);
+  assert.notEqual(close, -1, 'the failed line is one paragraph');
+  const to = lower.indexOf(')}', close);
+  assert.doesNotMatch(
+    lower.slice(close + '</p>'.length, to),
+    /<|\{/,
+    'nothing else is guarded',
+  );
+  const lines = [...lower.matchAll(/back in your balance/gi)];
+  assert.equal(lines.length, 1, 'one “Back in your balance:” line');
+  assert.ok(lines[0].index > from && lines[0].index < to);
+  assert.match(
+    lower.slice(from, to),
+    /Back in your balance: <Money minor=\{row\.amountMinor\} \/>/,
+  );
+  for (const match of lower.matchAll(/\bsafe=/g))
+    assert.ok(match.index > from && match.index < to, 'safe= only there');
 });

@@ -20,6 +20,116 @@
   }
 }
 
+/* The cards in the row (reference .card 110/440 on purple, 416–417): Home's black .dp-card, as tall
+   as their content (the row aligns them to the top). */
+.dpw .dpw-side > .dp-card {
+  height: auto;
+  margin-top: 0;
+}
+.dpw .dpw-sub {
+  margin: 4px 0 0;
+  font-weight: 500;
+  font-size: 14px;
+  color: var(--sub);
+}
+
+/* Your withdrawals (reference .row 160–164, .av.k 68–72, the empty block 231). */
+.dpw .dpw-wlist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dpw .dpw-wrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.dpw .dpw-wav {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--chip);
+  color: var(--fg);
+}
+.dpw .dpw-wtxt {
+  flex: 1;
+  min-width: 0;
+}
+.dpw .dpw-wtxt b {
+  display: block;
+  font-size: 15px;
+}
+.dpw .dpw-wamt {
+  font-variant-numeric: tabular-nums;
+}
+.dpw .dpw-wtxt small {
+  display: block;
+  margin-top: 2px;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--mute);
+}
+.dpw .dpw-back {
+  margin: 2px 0 0;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--bad);
+}
+.dpw .dpw-wtxt .withdraw__parts {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--sub);
+}
+.dpw .dpw-wempty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 20px;
+  text-align: center;
+}
+/* Show more: the reference's grey pill, a 44px target. */
+.dpw .dpw-more {
+  min-height: 44px;
+  margin-top: 10px;
+}
+
+/* The journey (reference .jmini 490–491). */
+.dpw .dpw-jmini {
+  margin: 2px 0 4px;
+  color: var(--fg);
+}
+.dpw .dpw-jmini svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.dpw .dpw-jmini text {
+  font-family: inherit;
+}
+
+/* Why money is sometimes held (reference line 1553): the shield avatar beside the words. */
+.dpw .dpw-why {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+/* The tape (reference .ltape.gap 579, 659): 34px below the cards, 84px above what follows. */
+.dpw .dpw-tapegap .dp-tape {
+  margin-top: 34px;
+  margin-bottom: 84px;
+}
+
 /* The state compositions (reference 1532–1540, .wmain 596–606, ltype 803–806): a left column; on
    desktops the reference keeps the hold circle's 320px free on the right. */
 @media (min-width: 861px) {
