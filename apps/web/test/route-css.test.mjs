@@ -353,7 +353,6 @@ const MARKETING_CSS = new Set(
     'app/for-businesses/business.css',
     'components/account/v2-auth.css',
     'app/sign-up/business-stage.css',
-    'components/business-marketing/customer-demo.css',
   ].map((path) => new URL(path, src).href),
 );
 

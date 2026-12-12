@@ -190,16 +190,18 @@ export const SCREENS: ReviewScreen[] = [
   { group: 'Public', name: 'Home', board: 'HomepageV2', open: visit('/') },
   {
     group: 'Public',
-    name: 'Hero tip sent',
+    name: 'Cards dragged',
     board: 'HomepageV2',
-    // Zainab's card after ₦1M and Tip: the pretend answer, before it settles back.
+    // Tobi is pulled out from under Zainab (a mouse; a touch screen drags the same way).
     open: async (page) => {
       await page.goto('/');
-      const zainab = page.getByRole('group', {
-        name: /Zainab’s example tip page/,
-      });
-      await zainab.getByRole('button', { name: '₦1M' }).click();
-      await zainab.getByRole('button', { name: /^Tip/ }).click();
+      const tobi = page.locator('.home-drag--tobi .home-card');
+      await tobi.waitFor();
+      const box = (await tobi.boundingBox())!;
+      await page.mouse.move(box.x + 12, box.y + 12);
+      await page.mouse.down();
+      await page.mouse.move(box.x - 40, box.y + 60, { steps: 6 });
+      await page.mouse.up();
     },
   },
   {
