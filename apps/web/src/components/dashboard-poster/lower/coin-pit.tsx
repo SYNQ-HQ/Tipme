@@ -1,35 +1,14 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { coinCount, stillPile } from '@/lib/coin-pit';
+import { readDashboardLite } from '@/lib/dashboard-lite';
 import { drawCoins, fitCanvas } from './coin-pit-draw';
-
-/**
- * Lite, as the reference decides it (MOTION §9): Data Saver, 2G or 3G, 2 GB of memory or less, a
- * touch screen with 4 cores or fewer, or a test browser; `?lite=1` forces it on and `?lite=0` off.
- * The shared dashboardLite() of plan Task 7 replaces this once both halves of Home meet.
- */
-function pitLite(): boolean {
-  const query = new URLSearchParams(location.search).get('lite');
-  if (query === '1') return true;
-  if (query === '0') return false;
-  const nav = navigator as Navigator & {
-    connection?: { saveData?: boolean; effectiveType?: string };
-    deviceMemory?: number;
-  };
-  if (nav.webdriver) return true;
-  if (nav.connection?.saveData) return true;
-  if (/2g|3g/.test(nav.connection?.effectiveType ?? '')) return true;
-  if ((nav.deviceMemory ?? 8) <= 2) return true;
-  return (
-    (nav.hardwareConcurrency || 8) <= 4 &&
-    window.matchMedia('(pointer: coarse)').matches
-  );
-}
 
 /** Still: lite, or motion reduced. Then the pile is drawn once and nothing moves. */
 const stillWanted = () =>
   typeof window !== 'undefined' &&
-  (pitLite() || window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  (readDashboardLite(window) ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 /** A seeded random, so the still pile is the same on every draw. */
 function seeded(seed: number) {

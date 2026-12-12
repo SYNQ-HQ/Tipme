@@ -7,6 +7,7 @@ import type {
   WeeklyReportData,
 } from '@tipme/contracts';
 import { useRecipient } from '@/components/account/recipient-context';
+import { playSound } from '@/components/dashboard-poster/sound-toggle';
 import { posterCopyState, shownBalanceMinor } from '@/lib/poster-home';
 import { showNumbers } from '@/lib/poster-home-lower';
 import { track } from '@/lib/analytics';
@@ -22,6 +23,10 @@ import { ProfileCard } from './profile-card';
 import { SectionHead } from './section-head';
 import { SetupSteps } from './setup-steps';
 import { TipList } from './tip-list';
+
+/** The coin sound on a landing or a hard knock; the player keeps it off until sound is on and a
+ * gesture has unlocked audio. Module-level, so the pit's effect does not restart each render. */
+const playCoin = () => playSound('coin');
 
 /** A note Home read: the tip, its words, who left it and what they gave. */
 export interface LowerNote {
@@ -111,7 +116,9 @@ export function PosterHomeLower({
       />
       {/* Not for a new page (reference: no pit while fresh); ₦0 with tips is an empty pit. */}
       {posterCopyState({ summary, activityCount: activity.length }) !==
-        'new' && <CoinPit shownMinor={shownBalanceMinor(summary)} />}
+        'new' && (
+        <CoinPit shownMinor={shownBalanceMinor(summary)} onHit={playCoin} />
+      )}
       {showNumbers(setup) && (
         <>
           <Numbers summary={summary} />

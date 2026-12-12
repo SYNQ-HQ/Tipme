@@ -17,6 +17,7 @@ import {
   playSound,
   SoundToggle,
 } from '@/components/dashboard-poster/sound-toggle';
+import { PosterFooter } from '@/components/dashboard-poster/lower/poster-footer';
 import { readDashboardLite } from '@/lib/dashboard-lite';
 import { isCurrent, type NavLink } from '@/lib/dashboard-nav';
 import { PosterAvatar, PosterMore, type PosterWho } from './poster-more';
@@ -211,6 +212,8 @@ export function PosterFrame({
       <div ref={view} className="dps-view">
         {banners}
         {children}
+        {/* The poster's own footer line and giant wordmark: the site footer is not shown here. */}
+        <PosterFooter />
       </div>
       {!welcome && (
         <nav className="dps-tabbar" aria-label="Dashboard">

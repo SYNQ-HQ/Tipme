@@ -440,12 +440,18 @@ test.describe('with the switch on', () => {
     // Today's Home is not there beside it: one balance, the poster's.
     await expect(page.getByTestId('balance')).toHaveCount(1);
     await expect(page.locator('.balance-card')).toHaveCount(0);
-    // Today's Home-only items, below the poster: the first-day steps and More (phones reach
-    // Campaigns and Get help only from here).
+    // The first-day steps stay below the poster. Campaigns and Get help moved from Home's old
+    // More links into the frame's More sheet (the account chip on a desktop, the tab on a phone).
     await expect(
       page.getByRole('heading', { name: 'Get your page ready to share' }),
     ).toBeVisible();
-    const more = page.getByRole('navigation', { name: 'More' });
+    await expect(page.getByRole('navigation', { name: 'More' })).toHaveCount(0);
+    await page
+      .locator('.dps-me, .dps-tabbar button')
+      .filter({ visible: true })
+      .first()
+      .click();
+    const more = page.getByRole('dialog', { name: 'More' });
     await expect(more.getByRole('link', { name: 'Campaigns' })).toBeVisible();
     await expect(more.getByRole('link', { name: 'Get help' })).toBeVisible();
   });

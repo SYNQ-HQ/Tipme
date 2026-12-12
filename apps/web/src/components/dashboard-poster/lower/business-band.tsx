@@ -5,7 +5,7 @@ import { loadBusinessRoles } from '@/lib/business/roles-api';
 import { businessProPrice } from '@/lib/api-client';
 import { formatNaira } from '@/lib/demo-amount';
 import { PRICES } from '@/lib/landing/copy';
-import { LowerSticker } from './sticker';
+import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
 
 /** The landing page's struck price, in kobo (owner-approved there; owner override 12 Dec 2026). */
 const WAS_MINOR = BigInt(PRICES.business.was) * BigInt(100);
@@ -39,7 +39,7 @@ export function BusinessBand() {
     BigInt(priceMinor) < WAS_MINOR;
   return (
     <section className="dp-biz dp-rs" aria-labelledby="dp-biz">
-      <LowerSticker
+      <PosterSticker
         kind="bell"
         style={
           { bottom: '-26px', right: '6%', '--sr': '-8deg' } as CSSProperties

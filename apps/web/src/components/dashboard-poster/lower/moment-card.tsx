@@ -6,7 +6,7 @@ import { usePanel } from '@/components/dashboard/use-panel';
 import { track } from '@/lib/analytics';
 import { momentCopy } from '@/lib/poster-home-lower';
 import { apiFetch } from '@/lib/session-client';
-import { LowerSticker } from './sticker';
+import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
 
 /**
  * The moments card (reference `.moment`): the newest moment in big words, and a switch that puts it
@@ -38,7 +38,10 @@ export function MomentCard() {
   };
   return (
     <div className="dp-moment">
-      <LowerSticker kind="heart" style={{ '--sr': '12deg' } as CSSProperties} />
+      <PosterSticker
+        kind="heart"
+        style={{ '--sr': '12deg' } as CSSProperties}
+      />
       <small>Moments</small>
       <p>{moment.title}</p>
       {moment.id && (
