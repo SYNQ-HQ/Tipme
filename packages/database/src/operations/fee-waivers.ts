@@ -36,6 +36,7 @@ import {
   businesses,
   feeWaivers,
   givingGifts,
+  givingOrganisations,
   paymentIntents,
   payouts,
   profiles,
@@ -45,7 +46,7 @@ import {
 import { recordAudit } from './audit.js';
 import { OperationError } from './errors.js';
 import { newId } from './ids.js';
-import type { MoneyOwner, PayoutOwner } from './owner.js';
+import type { PayoutOwner } from './owner.js';
 import { withAuditChange } from './staff.js';
 
 /*
@@ -67,7 +68,6 @@ export type FeeWaiverKey =
   | {
       scope: 'account';
       kind: FeeWaiverKind;
-      /** Giving slice 3b: an organisation's rule is read here; its write path is Task 11b's. */
       owner: PayoutOwner;
       fee: FeeWaiverFee;
     };
@@ -79,7 +79,7 @@ function toRow(r: Stored): FeeWaiverRow {
     id: r.id,
     scope: r.scope as FeeWaiverRow['scope'],
     kind: r.kind as FeeWaiverKind,
-    accountId: r.profileId ?? r.businessId,
+    accountId: r.profileId ?? r.businessId ?? r.organisationId,
     fee: r.fee as FeeWaiverFee,
     payer: r.payer as FeeWaiverRow['payer'],
     startsAt: r.startsAt,
@@ -170,19 +170,18 @@ export async function feeWaiverFor(
 }
 
 /**
- * Giving has kind-scope rules only (fee waivers W1): who pays `fee` on gifts at `now`. An
- * organisation-scope Giving rule is refused when asked (`feeWaiverShapeProblem`) and by the table
- * (`fee_waivers_account`), so there is no account row to read today.
+ * A gift's fee has kind-scope rules only (fee waivers W1, call S17): who pays `fee` on gifts at
+ * `now`. An organisation's own rule is for its withdrawal fee alone; a tip-fee one is refused when
+ * asked (`feeWaiverShapeProblem`) and by the table (`fee_waivers_account`).
  *
- * `organisationId` is passed by every caller already (spec §7: "per kind or per organisation") and
- * ignored for now, so slice 3 adds the per-organisation rows here without editing a caller.
+ * `organisationId` is passed by every caller and not read.
  */
 export async function givingFeeWaiver(
   db: Database | Tx,
   input: { fee: FeeWaiverFee; organisationId: string; now: Date },
 ): Promise<FeeWaiverResolution> {
-  // SEAM(slice 3): per-organisation waiver rows (read `input.organisationId`'s own rows first, as
-  // `feeWaiverFor` does for an account), then fall back to the kind rows below.
+  // A gift's fee has only a kind-wide rule (call S17): an organisation's own rule is for its
+  // withdrawal fee (`feeWaiverFor`), so there is no account row to read here.
   const kindRows = await latestStarted(
     db,
     { scope: 'kind', kind: 'giving', fee: input.fee },
@@ -200,7 +199,7 @@ export async function feeWaiverRules(
   db: Database | Tx,
   input: {
     now: Date;
-    filter?: { kind?: FeeWaiverKind; owner?: MoneyOwner };
+    filter?: { kind?: FeeWaiverKind; owner?: PayoutOwner };
   },
 ): Promise<{ inForce: FeeWaiverRow[]; upcoming: FeeWaiverRow[] }> {
   const { now, filter = {} } = input;
@@ -214,6 +213,7 @@ export async function feeWaiverRules(
       feeWaivers.kind,
       feeWaivers.profileId,
       feeWaivers.businessId,
+      feeWaivers.organisationId,
       feeWaivers.fee,
     ])
     .from(feeWaivers)
@@ -223,6 +223,7 @@ export async function feeWaiverRules(
       feeWaivers.kind,
       feeWaivers.profileId,
       feeWaivers.businessId,
+      feeWaivers.organisationId,
       feeWaivers.fee,
       ...newestFirst,
     );
@@ -277,15 +278,21 @@ export async function waitingFeeWaiverRequests(
 }
 
 /**
- * What staff call the accounts rules are for: a page's handle and a business's name, by id. An id
- * that names nothing is left out, so a caller can tell an unknown account.
+ * What staff call the accounts rules are for: a page's handle, a business's name and an
+ * organisation's name, by id. An id that names nothing is left out, so a caller can tell an unknown
+ * account.
  */
 export async function feeWaiverAccountNames(
   db: Database | Tx,
-  ids: { profileIds: readonly string[]; businessIds: readonly string[] },
+  ids: {
+    profileIds: readonly string[];
+    businessIds: readonly string[];
+    organisationIds?: readonly string[];
+  },
 ): Promise<{
   handles: Map<string, string>;
   businessNames: Map<string, string>;
+  organisationNames: Map<string, string>;
 }> {
   const pages =
     ids.profileIds.length === 0
@@ -301,9 +308,21 @@ export async function feeWaiverAccountNames(
           .select({ id: businesses.id, name: businesses.name })
           .from(businesses)
           .where(inArray(businesses.id, [...ids.businessIds]));
+  const organisationIds = ids.organisationIds ?? [];
+  const congregations =
+    organisationIds.length === 0
+      ? []
+      : await db
+          .select({
+            id: givingOrganisations.id,
+            name: givingOrganisations.name,
+          })
+          .from(givingOrganisations)
+          .where(inArray(givingOrganisations.id, [...organisationIds]));
   return {
     handles: new Map(pages.map((p) => [p.id, p.handle])),
     businessNames: new Map(firms.map((b) => [b.id, b.name])),
+    organisationNames: new Map(congregations.map((o) => [o.id, o.name])),
   };
 }
 
@@ -317,6 +336,7 @@ export type FeeWaiverSetPayload = {
   kind: FeeWaiverKind;
   profileId?: string;
   businessId?: string;
+  organisationId?: string;
   fee: FeeWaiverFee;
   payer: FeeWaiverPayer;
   startsAt?: string;
@@ -338,6 +358,7 @@ const PAYLOAD_KEYS = new Set([
   'kind',
   'profileId',
   'businessId',
+  'organisationId',
   'fee',
   'payer',
   'startsAt',
@@ -379,6 +400,7 @@ export function checkedFeeWaiverPayload(p: unknown): FeeWaiverSetPayload {
     payer,
     profileId,
     businessId,
+    organisationId,
     confirmCost,
     costEstimateMinor,
   } = raw;
@@ -397,20 +419,33 @@ export function checkedFeeWaiverPayload(p: unknown): FeeWaiverSetPayload {
   };
   const page = id(profileId);
   const business = id(businessId);
+  const organisation = id(organisationId);
   const problem = feeWaiverShapeProblem({
     scope,
     kind,
     fee,
     payer,
-    hasAccount: page !== undefined || business !== undefined,
+    hasAccount:
+      page !== undefined ||
+      business !== undefined ||
+      organisation !== undefined,
   });
   if (problem !== null) throw new OperationError('INVALID_INPUT', problem);
-  // The account's id names its kind: a page is an individual, a business a business (W1).
+  // The account's id names its kind: a page is an individual, a business a business, an
+  // organisation Giving (W1). Exactly one id, and the one that matches.
   if (
     scope === 'account' &&
     !(kind === 'individual'
-      ? page !== undefined && business === undefined
-      : business !== undefined && page === undefined)
+      ? page !== undefined &&
+        business === undefined &&
+        organisation === undefined
+      : kind === 'business'
+        ? business !== undefined &&
+          page === undefined &&
+          organisation === undefined
+        : organisation !== undefined &&
+          page === undefined &&
+          business === undefined)
   )
     throw new OperationError('INVALID_INPUT');
   if (confirmCost !== undefined && confirmCost !== true)
@@ -433,6 +468,7 @@ export function checkedFeeWaiverPayload(p: unknown): FeeWaiverSetPayload {
     kind,
     ...(page === undefined ? {} : { profileId: page }),
     ...(business === undefined ? {} : { businessId: business }),
+    ...(organisation === undefined ? {} : { organisationId: organisation }),
     fee,
     payer,
     ...(startsAt === undefined ? {} : { startsAt }),
@@ -446,10 +482,12 @@ export function checkedFeeWaiverPayload(p: unknown): FeeWaiverSetPayload {
 export function feeWaiverKeyOf(payload: FeeWaiverSetPayload): FeeWaiverKey {
   if (payload.scope === 'kind')
     return { scope: 'kind', kind: payload.kind, fee: payload.fee };
-  const owner: MoneyOwner =
-    payload.businessId !== undefined
-      ? { businessId: payload.businessId }
-      : { profileId: payload.profileId! };
+  const owner: PayoutOwner =
+    payload.organisationId !== undefined
+      ? { organisationId: payload.organisationId }
+      : payload.businessId !== undefined
+        ? { businessId: payload.businessId }
+        : { profileId: payload.profileId! };
   return { scope: 'account', kind: payload.kind, owner, fee: payload.fee };
 }
 
@@ -458,7 +496,8 @@ export function feeWaiverKeyOf(payload: FeeWaiverSetPayload): FeeWaiverKey {
  * One per key, so two requests for the same key are one target (W10).
  */
 export function feeWaiverTarget(payload: FeeWaiverSetPayload): string {
-  const account = payload.profileId ?? payload.businessId ?? '*';
+  const account =
+    payload.profileId ?? payload.businessId ?? payload.organisationId ?? '*';
   return `fee_waiver:${payload.scope}:${payload.kind}:${account}:${payload.fee}`;
 }
 
@@ -750,6 +789,14 @@ export async function setFeeWaiver(
       .where(eq(businesses.id, payload.businessId));
     if (!business) throw new OperationError('BUSINESS_NOT_FOUND');
   }
+  if (payload.organisationId !== undefined) {
+    const [organisation] = await tx
+      .select({ id: givingOrganisations.id })
+      .from(givingOrganisations)
+      .where(eq(givingOrganisations.id, payload.organisationId));
+    if (!organisation)
+      throw new OperationError('GIVING_ORGANISATION_NOT_FOUND');
+  }
   requireFeeWaiverConfirm(payload);
   const current = await latestRowOfKey(tx, feeWaiverKeyOf(payload));
   const scheduled = await scheduledWaiversEndedBy(tx, payload, window.startsAt);
@@ -762,6 +809,7 @@ export async function setFeeWaiver(
     kind: payload.kind,
     profileId: payload.profileId ?? null,
     businessId: payload.businessId ?? null,
+    organisationId: payload.organisationId ?? null,
     fee: payload.fee,
     payer: payload.payer,
     startsAt: window.startsAt,
@@ -809,6 +857,7 @@ export async function setFeeWaiver(
       kind: payload.kind,
       profileId: payload.profileId ?? null,
       businessId: payload.businessId ?? null,
+      organisationId: payload.organisationId ?? null,
       fee: payload.fee,
       payer: payload.payer,
       startsAt: row.startsAt,

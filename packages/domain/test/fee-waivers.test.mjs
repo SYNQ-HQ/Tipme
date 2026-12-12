@@ -167,8 +167,18 @@ test('shape: valid and refused combinations', () => {
       scope: 'account',
       hasAccount: true,
     }),
-    'Giving has no accounts yet, so it can only have a kind-wide rule.',
-  ); // giving account scope
+    "A gift's fee has only a kind-wide rule.",
+  ); // giving account scope, tip fee
+  assert.equal(
+    feeWaiverShapeProblem({
+      ...ok,
+      kind: 'giving',
+      fee: 'withdrawal',
+      scope: 'account',
+      hasAccount: true,
+    }),
+    null,
+  ); // an organisation's own withdrawal-fee rule
   assert.equal(
     feeWaiverShapeProblem({
       ...ok,

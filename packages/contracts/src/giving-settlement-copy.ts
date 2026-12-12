@@ -76,6 +76,18 @@ export const GIVING_SETTLEMENT_ISSUE_LABELS = {
 export const GIVING_SETTLEMENT_COPY = {
   // The link under a bank decision's notice.
   bankLink: 'See your bank account',
+  // The owner's in-app notices while TipMe pays an organisation's withdrawal fee (the existing
+  // fee waiver controls). No partner name, no promise beyond the fee.
+  waiver: {
+    startedTitle: (organisation: string) =>
+      `TipMe is covering ${organisation}’s withdrawal fee`,
+    started: (until: string | null) =>
+      `TipMe is covering your organisation’s withdrawal fee${until === null ? '' : ` ${until}`}`,
+    endedTitle: (organisation: string) =>
+      `${organisation}’s withdrawal fee cover has ended`,
+    ended:
+      'TipMe has stopped covering your organisation’s withdrawal fee. The normal withdrawal fee applies from now.',
+  },
   // The owner's in-app notice of a staff decision on the bank's name. No partner name, no promise.
   bankNotices: {
     approved: {

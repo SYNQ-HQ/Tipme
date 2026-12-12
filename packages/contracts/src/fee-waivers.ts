@@ -23,7 +23,8 @@ const minor = z.string().regex(/^(0|[1-9][0-9]{0,15})$/);
 /**
  * `POST /v1/ops/fee-waivers`: one new rule, with a reason. The shape rules (spec §4, §2):
  * - an account rule names the account that matches its kind (`profileId` for `individual`,
- *   `businessId` for `business`); a kind-wide rule names none; Giving has no accounts yet;
+ *   `businessId` for `business`, `organisationId` for `giving`); a kind-wide rule names none; a Giving
+ *   account rule is for the withdrawal fee only (a gift's fee has only a kind-wide rule);
  * - only an account rule can `inherit` (back to the kind-wide rule);
  * - businesses have no tip fee;
  * - a kind-wide TipMe-pays rule needs `confirmCost: true` and `costEstimateMinor`, the estimate the
@@ -38,6 +39,7 @@ export const opsFeeWaiverSetSchema = opsReasonSchema
     kind: z.enum(FEE_WAIVER_KIND_NAMES),
     profileId: z.uuid().optional(),
     businessId: z.uuid().optional(),
+    organisationId: z.uuid().optional(),
     fee: z.enum(FEE_WAIVER_FEE_NAMES),
     payer: z.enum(FEE_WAIVER_PAYER_NAMES),
     startsAt: z.iso.datetime().optional(),
@@ -51,17 +53,25 @@ export const opsFeeWaiverSetSchema = opsReasonSchema
       ctx.addIssue({ code: 'custom', message, path: [path] });
     const hasPage = value.profileId !== undefined;
     const hasBusiness = value.businessId !== undefined;
+    const hasOrganisation = value.organisationId !== undefined;
     if (value.scope === 'kind') {
-      if (hasPage || hasBusiness)
+      if (hasPage || hasBusiness || hasOrganisation)
         problem('A kind-wide rule has no account.', 'scope');
       if (value.payer === 'inherit')
         problem('Only an account rule can inherit.', 'payer');
     } else if (value.kind === 'giving') {
-      problem('Giving has no accounts yet.', 'kind');
+      if (value.fee === 'tip')
+        problem('A gift’s fee has only a kind-wide rule.', 'fee');
+      else if (!hasOrganisation || hasPage || hasBusiness)
+        problem(
+          'A Giving account rule names an organisation.',
+          'organisationId',
+        );
     } else if (
-      value.kind === 'individual'
+      hasOrganisation ||
+      (value.kind === 'individual'
         ? !hasPage || hasBusiness
-        : !hasBusiness || hasPage
+        : !hasBusiness || hasPage)
     ) {
       problem(
         'An account rule names the page or business its kind is for.',
@@ -96,10 +106,14 @@ export interface OpsFeeWaiverRule {
   kind: FeeWaiverKindName;
   profileId: string | null;
   businessId: string | null;
+  /** Giving: the organisation an account rule is for. */
+  organisationId: string | null;
   /** The page's handle, for an individual account rule. */
   handle: string | null;
   /** The business's name, for a business account rule. */
   businessName: string | null;
+  /** The organisation's name, for a Giving account rule. */
+  organisationName: string | null;
   fee: FeeWaiverFeeName;
   payer: FeeWaiverPayerName;
   startsAt: string;

@@ -45,6 +45,7 @@ import {
   givingVerifyFacts,
   verifyGivingOrganisation,
 } from './giving-ops.js';
+import { givingOwnerUserId } from './giving-access.js';
 import { guarded, OperationError } from './errors.js';
 import { grantFeeFreeTips, setAccountFee } from './fees.js';
 import { addIssueNote, resolveIssue } from './issues.js';
@@ -696,6 +697,15 @@ async function feeWaiverWho(tx: Tx, payload: FeeWaiverSetPayload) {
     return `@${await handleOf(tx, payload.profileId)}`;
   if (payload.businessId !== undefined)
     return (await opsBusinessName(tx, payload.businessId)).name;
+  if (payload.organisationId !== undefined) {
+    const [organisation] = await tx
+      .select({ name: givingOrganisations.name })
+      .from(givingOrganisations)
+      .where(eq(givingOrganisations.id, payload.organisationId));
+    if (!organisation)
+      throw new OperationError('GIVING_ORGANISATION_NOT_FOUND');
+    return organisation.name;
+  }
   return KIND_WORDS[payload.kind];
 }
 
@@ -792,6 +802,11 @@ const feeWaiverSet = acting<FeeWaiverSetPayload>({
       return pageOwner(db, payload.profileId);
     if (payload?.businessId !== undefined)
       return payoutOwners(db, { businessId: payload.businessId });
+    // The organisation's own owner can't approve a waiver for it (as for pages and businesses).
+    if (payload?.organisationId !== undefined) {
+      const ownerId = await givingOwnerUserId(db, payload.organisationId);
+      return ownerId === null ? [] : [ownerId];
+    }
     return [];
   },
   target: (raw) => {

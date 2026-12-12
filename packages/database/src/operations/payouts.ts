@@ -106,7 +106,7 @@ import {
   type ProviderRole,
 } from './payout-providers.js';
 
-export type { MoneyOwner } from './owner.js';
+export type { MoneyOwner, PayoutOwner } from './owner.js';
 
 /**
  * The withdrawal holds that stop an owner's payouts. A person's are their own. A business has no

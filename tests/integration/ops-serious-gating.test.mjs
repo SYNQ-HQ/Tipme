@@ -14,6 +14,7 @@ import {
   seedBusiness,
   seedManager,
 } from '../../packages/database/test/integration/business-fixtures.mjs';
+import { seedOrganisation } from '../../packages/database/test/integration/giving-fixtures.mjs';
 import { GROSS, reportedReversal } from './reversal-fixtures.mjs';
 import { givingRouteWired } from './serious-gating-giving-route.mjs';
 import { givingSettlementWired } from './serious-gating-giving-settlement.mjs';
@@ -1582,6 +1583,52 @@ test('I4: a page owner on staff cannot approve their own fee, by id or by mailbo
     });
   assert.equal((await approve(pending.requestId, third)).status, 'approved');
   assert.equal(await feeOf(), 322);
+});
+
+test('fee_waiver.set for an organisation needs fees.manage and a second person; its own owner cannot approve', async () => {
+  const requester = await person();
+  const approver = await person();
+  const without = await person({ roleId: await roleWith([HARMLESS]) });
+  // Grace Assembly's owner is also on staff.
+  const graceOwner = await person();
+  const { organisationId } = await seedOrganisation(database.pool, {
+    name: 'Grace Assembly',
+    ownerId: graceOwner,
+  });
+  const payload = {
+    scope: 'account',
+    kind: 'giving',
+    organisationId,
+    fee: 'withdrawal',
+    payer: 'tipme',
+  };
+  await assert.rejects(ask(without, 'fee_waiver.set', payload), {
+    code: 'PERMISSION_NOT_HELD',
+  });
+  const pending = await ask(requester, 'fee_waiver.set', payload);
+  assert.equal(pending.state, 'pending');
+  assert.equal(
+    (
+      await q(`SELECT 1 FROM fee_waivers WHERE organisation_id = $1`, [
+        organisationId,
+      ])
+    ).length,
+    0,
+  );
+  await assert.rejects(approve(pending.requestId, graceOwner), {
+    code: 'APPROVAL_SUBJECT',
+  });
+  assert.equal((await approve(pending.requestId, approver)).status, 'approved');
+  const [rule] = await q(
+    `SELECT payer, scope, kind, fee FROM fee_waivers WHERE organisation_id = $1`,
+    [organisationId],
+  );
+  assert.deepEqual(rule, {
+    payer: 'tipme',
+    scope: 'account',
+    kind: 'giving',
+    fee: 'withdrawal',
+  });
 });
 
 test('referral.exclude and referral.reassign: a referral that changed while the request waited makes it stale', async () => {

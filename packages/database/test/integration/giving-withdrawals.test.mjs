@@ -93,10 +93,16 @@ const codeOf = async (promise) => {
  */
 async function setUp(
   t,
-  { owed = OWED, collectGift = true, bank = {}, organisation = {} } = {},
+  {
+    owed = OWED,
+    collectGift = true,
+    bank = {},
+    organisation = {},
+    database: shared,
+  } = {},
 ) {
-  const database = await useDatabase(t);
-  await database.fresh();
+  const database = shared ?? (await useDatabase(t));
+  if (!shared) await database.fresh();
   const org = await seedOrganisation(database.pool, {
     route: 'collect',
     ...organisation,
@@ -997,4 +1003,194 @@ test('an asker whose account is frozen as taken over cannot withdraw for the org
     'WITHDRAWALS_PAUSED',
   );
   assert.equal(await database.count('payouts'), 0);
+});
+
+// Task 11b: a withdrawal fee waiver for one organisation, with the existing waiver controls.
+
+/** Two organisations (Grace Assembly and Hope Chapel) in one database, each owed the same. */
+async function twoOrganisations(t) {
+  const grace = await setUp(t, { organisation: { name: 'Grace Assembly' } });
+  const hope = await setUp(t, {
+    database: grace.database,
+    organisation: { name: 'Hope Chapel' },
+  });
+  return { grace, hope, database: grace.database, db: grace.db, q: grace.q };
+}
+
+const quoteOf = (db, organisationId) =>
+  organisationWithdrawalQuote(db, {
+    organisationId,
+    providers: { active: pretend(), withdrawOnly: [] },
+  });
+
+test('one organisation’s waiver covers only that organisation', async (t) => {
+  const { grace, hope, database, db, q } = await twoOrganisations(t);
+  const ruleId = await waiveFee(database, {
+    scope: 'account',
+    kind: 'giving',
+    organisationId: grace.organisationId,
+    fee: 'withdrawal',
+  });
+
+  const graceQuote = await quoteOf(db, grace.organisationId);
+  assert.equal(graceQuote.feePaidBy, 'tipme');
+  for (const part of graceQuote.feeParts) assert.equal(part.feePaidBy, 'tipme');
+  const hopeQuote = await quoteOf(db, hope.organisationId);
+  assert.equal(hopeQuote.feePaidBy, 'user');
+
+  const graceResult = await withdraw(db, {
+    organisationId: grace.organisationId,
+    userId: grace.org.ownerId,
+    amountMinor: 100_000n * NAIRA,
+    feePaidBy: 'tipme',
+  });
+  await withdraw(db, {
+    organisationId: hope.organisationId,
+    userId: hope.org.ownerId,
+    amountMinor: 100_000n * NAIRA,
+  });
+  const rows = await q(
+    `SELECT organisation_id, fee_payer, user_fee_minor::text AS fee, waived_fee_minor::text AS waived,
+            fee_waiver_id FROM payouts ORDER BY organisation_id`,
+  );
+  const byOrganisation = Object.fromEntries(
+    rows.map((row) => [row.organisation_id, row]),
+  );
+  assert.deepEqual(byOrganisation[grace.organisationId], {
+    organisation_id: grace.organisationId,
+    fee_payer: 'tipme',
+    fee: '0',
+    waived: String(FEE),
+    fee_waiver_id: ruleId,
+  });
+  assert.deepEqual(byOrganisation[hope.organisationId], {
+    organisation_id: hope.organisationId,
+    fee_payer: 'user',
+    fee: String(FEE),
+    waived: '0',
+    fee_waiver_id: null,
+  });
+
+  // When Grace's is paid, its payable falls by exactly ₦100,000 and TipMe books the ₦50 itself.
+  // The pretend provider has no partner account, and the fee is booked only for a payout that has
+  // one: give it one, as a partner payout does.
+  await q(
+    `UPDATE payouts SET account_reference = 'acct_grace1' WHERE id = $1`,
+    [graceResult.payoutId],
+  );
+  await recordPayoutOutcome(db, {
+    payoutId: graceResult.payoutId,
+    provider: 'mock',
+    providerEventId: `evt_${randomUUID()}`,
+    providerReference: `mock_out_${randomUUID()}`,
+    outcome: 'paid',
+    signatureVerified: true,
+    payload: {},
+  });
+  assert.equal(
+    (await organisationBalanceIn(db, grace.organisationId)).availableMinor,
+    OWED - 100_000n * NAIRA,
+  );
+  const fees = await q(
+    `SELECT e.amount_minor::text AS amount
+       FROM ledger_entries e
+       JOIN ledger_accounts a ON a.id = e.account_id
+       JOIN ledger_transactions x ON x.id = e.transaction_id
+      WHERE x.payout_id = $1 AND a.code = 'provider_fee_expense' AND e.side = 'debit'`,
+    [graceResult.payoutId],
+  );
+  assert.deepEqual(fees, [{ amount: String(FEE) }]);
+});
+
+test('an organisation’s own rule wins over the kind-wide one', async (t) => {
+  const { grace, hope, database, db } = await twoOrganisations(t);
+  await waiveFee(database, { kind: 'giving', fee: 'withdrawal' });
+  await waiveFee(database, {
+    scope: 'account',
+    kind: 'giving',
+    organisationId: grace.organisationId,
+    fee: 'withdrawal',
+    payer: 'account',
+  });
+  assert.equal((await quoteOf(db, grace.organisationId)).feePaidBy, 'user');
+  assert.equal((await quoteOf(db, hope.organisationId)).feePaidBy, 'tipme');
+});
+
+test('a waived withdrawal across both accounts has no fee for the organisation', async (t) => {
+  const { db, q, org, organisationId, database } = await setUp(t, {
+    collectGift: false,
+    bank: null,
+    organisation: { merchantAccount: false },
+  });
+  const accounts = [
+    ['acct_receive1', true],
+    ['acct_merchant1', false],
+  ];
+  for (const [reference, receiveOnly] of accounts) {
+    const paymentAccountId = await seedOrganisationAccount(
+      database.pool,
+      organisationId,
+      { provider: 'bachs', receiveOnly, reference },
+    );
+    await seedOrganisationBank(database.pool, organisationId, {
+      provider: 'bachs',
+      paymentAccountId,
+    });
+  }
+  await waiveFee(database, {
+    scope: 'account',
+    kind: 'giving',
+    organisationId,
+    fee: 'withdrawal',
+  });
+  const json = (body) =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  const bachs = createBachsProvider({
+    apiKey: 'sk_sandbox_made_up_for_this_test',
+    environment: 'sandbox',
+    fetchImpl: async (url, init) => {
+      const account = new Headers(init.headers).get('x-account-id');
+      if (init.method === 'GET' && url.pathname.startsWith('/v1/accounts/'))
+        return json({
+          id: decodeURIComponent(url.pathname.split('/').pop()),
+          capabilities: {
+            payouts: { status: 'active' },
+            transfers: { status: 'active' },
+          },
+          requirements: { currently_due: [] },
+        });
+      if (init.method === 'GET' && url.pathname === '/v1/balances')
+        return json({
+          account_id: account,
+          balances: [
+            {
+              currency: 'NGN',
+              available_balance: '300000.00',
+              pending_balance: '0.00',
+            },
+          ],
+        });
+      throw new Error(`the partner must not be called: ${url.href}`);
+    },
+  });
+  const result = await requestOrganisationWithdrawal(db, {
+    providers: { active: bachs, withdrawOnly: [] },
+    organisationId,
+    userId: org.ownerId,
+    idempotencyKey: randomUUID(),
+    amountMinor: 450_000n * NAIRA,
+    feePaidBy: 'tipme',
+  });
+  assert.equal(result.parts.length, 2);
+  const parts = await q(
+    `SELECT group_part, fee_payer, user_fee_minor::text AS fee, waived_fee_minor::text AS waived
+       FROM payouts ORDER BY group_part`,
+  );
+  assert.deepEqual(parts, [
+    { group_part: 1, fee_payer: 'tipme', fee: '0', waived: String(FEE) },
+    { group_part: 2, fee_payer: 'tipme', fee: '0', waived: '0' },
+  ]);
 });

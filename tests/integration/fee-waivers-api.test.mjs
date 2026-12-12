@@ -243,6 +243,8 @@ test('an account waiver waits for a second person, then shows in force on the gr
       businessId: null,
       handle: 'ada',
       businessName: null,
+      organisationId: null,
+      organisationName: null,
       fee: 'withdrawal',
       payer: 'tipme',
       startsAt: 'string',
@@ -487,6 +489,73 @@ test('a business account view has no tip setting', async () => {
     incomeGivenUpMinor: '0',
     cashPaidMinor: '0',
   });
+});
+
+test('an organisation account view lists its withdrawal rule; an unknown organisation is 404', async () => {
+  const organisationId = randomUUID();
+  await q(
+    `INSERT INTO giving_organisations (id, slug, name, type, contact_name, contact_email, status,
+       verified_at, plan, branches_on, quick_picks_minor, created_by, giving_route)
+     VALUES ($1, $2, 'Grace Assembly', 'church', 'Church Office', 'office@example.com', 'verified',
+       now(), 'free', false, '{200000,500000,1000000}', (SELECT id FROM users LIMIT 1), 'direct')`,
+    [organisationId, `grace-${randomUUID().slice(0, 8)}`],
+  );
+  const empty = await read(
+    `/v1/ops/fee-waivers/organisations/${organisationId}`,
+  );
+  assert.equal(empty.tip, null);
+  assert.equal(empty.withdrawal.setting, 'inherit');
+  assert.equal(empty.withdrawal.effective, 'normal');
+  const ruleId = randomUUID();
+  await q(
+    `INSERT INTO fee_waivers (id, scope, kind, organisation_id, fee, payer, starts_at, reason,
+       created_at)
+     VALUES ($1, 'account', 'giving', $2, 'withdrawal', 'tipme', now() - interval '1 minute',
+       'Test fixture: a fee waiver', now() - interval '1 minute')`,
+    [ruleId, organisationId],
+  );
+  const data = await read(
+    `/v1/ops/fee-waivers/organisations/${organisationId}`,
+  );
+  assert.equal(data.withdrawal.setting, 'tipme');
+  assert.equal(data.withdrawal.effective, 'tipme');
+  assert.equal(data.withdrawal.ruleId, ruleId);
+  // The rule is listed with the organisation's name.
+  const all = await read('/v1/ops/fee-waivers');
+  const listed = all.inForce.find((rule) => rule.id === ruleId);
+  assert.equal(listed.organisationId, organisationId);
+  assert.equal(listed.organisationName, 'Grace Assembly');
+  assert.equal(listed.profileId, null);
+  // Unknown or malformed ids are 404, and so is a POST for an unknown organisation.
+  for (const path of [
+    `/v1/ops/fee-waivers/organisations/${randomUUID()}`,
+    '/v1/ops/fee-waivers/organisations/not-a-uuid',
+    `/v1/ops/fee-waivers/organisations/${await profileId('ada')}`,
+  ])
+    assert.equal((await call('GET', path)).status, 404, path);
+  const unknown = await call('POST', '/v1/ops/fee-waivers', first.cookie, {
+    scope: 'account',
+    kind: 'giving',
+    organisationId: randomUUID(),
+    fee: 'withdrawal',
+    payer: 'tipme',
+    reason: REASON,
+  });
+  assert.equal(unknown.status, 404);
+  assert.equal(
+    (await unknown.json()).error.code,
+    'GIVING_ORGANISATION_NOT_FOUND',
+  );
+  // A gift's fee has only a kind-wide rule.
+  const gift = await call('POST', '/v1/ops/fee-waivers', first.cookie, {
+    scope: 'account',
+    kind: 'giving',
+    organisationId,
+    fee: 'tip',
+    payer: 'tipme',
+    reason: REASON,
+  });
+  assert.equal(gift.status, 400);
 });
 
 test('an unknown or malformed account is 404', async () => {
