@@ -37,6 +37,7 @@ export function applyLandingRoot(win: Window): () => void {
     effectiveType: nav.connection?.effectiveType,
     deviceMemory: nav.deviceMemory,
     hardwareConcurrency: nav.hardwareConcurrency,
+    webdriver: nav.webdriver,
     coarse,
   });
 

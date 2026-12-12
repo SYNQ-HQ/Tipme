@@ -66,6 +66,10 @@ test('resolveLite', () => {
   assert.equal(lite({ hardwareConcurrency: 4, coarse: false }), false);
   assert.equal(lite({ saveData: true, search: '?lite=0' }), false);
   assert.equal(lite({ search: '?lite=1' }), true);
+  // Automated browsers (tests, bots) get lite Home: the 3D only costs them CPU. ?lite=0 still wins.
+  assert.equal(lite({ webdriver: true }), true);
+  assert.equal(lite({ webdriver: true, search: '?lite=0' }), false);
+  assert.equal(lite({ webdriver: false }), false);
 });
 
 test('resolveTheme', () => {
@@ -120,6 +124,7 @@ function stubWindow({
   connection = {},
   deviceMemory,
   cores,
+  webdriver,
   tz = 'Africa/Lagos',
   language = 'en-US',
 } = {}) {
@@ -132,6 +137,7 @@ function stubWindow({
       deviceMemory,
       hardwareConcurrency: cores,
       language,
+      webdriver,
     },
     matchMedia: (q) => ({
       matches: q.includes('prefers-color-scheme: light')
@@ -176,6 +182,8 @@ const CASES = [
   },
   { search: '?hour=9&date=none&lite=0', connection: { saveData: true } },
   { search: '?hour=14&date=none', tz: 'Europe/Berlin', language: 'de' },
+  { search: '?hour=10&date=none', webdriver: true },
+  { search: '?hour=10&date=none&lite=0', webdriver: true },
 ];
 
 test('the head script sets the same state as the resolvers', () => {
@@ -203,6 +211,7 @@ test('the head script sets the same state as the resolvers', () => {
       effectiveType: c.connection?.effectiveType,
       deviceMemory: c.deviceMemory,
       hardwareConcurrency: c.cores,
+      webdriver: c.webdriver,
       coarse: !!c.coarse,
     });
     const expectTheme = resolveTheme(c.saved ?? null, !!c.light);

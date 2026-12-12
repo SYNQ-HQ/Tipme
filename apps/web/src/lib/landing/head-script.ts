@@ -14,6 +14,7 @@ export const LANDING_HEAD_SCRIPT = `(function () {
     if ((navigator.deviceMemory || 8) <= 2) lite = true;
     if ((navigator.hardwareConcurrency || 8) <= 4 && matchMedia('(pointer: coarse)').matches) lite = true;
   } catch (e) {}
+  if (navigator.webdriver) lite = true;
   if (q.get('lite') === '1') lite = true;
   if (q.get('lite') === '0') lite = false;
   window.tmLite = lite;
