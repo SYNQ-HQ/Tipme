@@ -21,19 +21,22 @@ function nairaParts(minor: bigint): { minus: string; digits: string } {
  * changed, and never with reduced motion (the final value shows at once). The rendered text is
  * always the final value, so a server render, no JavaScript or a cancelled count shows the truth.
  * A long amount shrinks to fit its row (--dp-fit, its width in em), so no digit is ever cut off.
- * `hidden` blurs the amount and tells screen readers it is hidden.
+ * `hidden` blurs the amount and tells screen readers it is hidden. While `minor` is null (still
+ * loading) only the ₦ sign shows; the digits count up from 0 once the value arrives.
  */
 export function GiantMoney({
   minor,
   hidden = false,
   countUp = false,
 }: {
-  minor: string;
+  minor: string | null;
   hidden?: boolean;
   countUp?: boolean;
 }) {
-  const target = BigInt(minor);
-  const { minus, digits } = nairaParts(target);
+  const loading = minor === null;
+  const target = loading ? null : BigInt(minor);
+  const { minus, digits } =
+    target === null ? { minus: '', digits: '' } : nairaParts(target);
   const digitsRef = useRef<HTMLSpanElement>(null);
   /** The value last shown in full; null before the first one. */
   const shownRef = useRef<bigint | null>(null);
@@ -43,6 +46,7 @@ export function GiantMoney({
   // the text only when the value changes, so the final value is put back here whenever no count
   // runs (a count cut short by a change of countUp would otherwise leave a midway number).
   useLayoutEffect(() => {
+    if (target === null) return;
     const from = shownRef.current ?? BigInt(0);
     shownRef.current = target;
     const node = digitsRef.current?.firstChild;
@@ -84,10 +88,16 @@ export function GiantMoney({
   return (
     <div
       className={`dp-giant dp-num${hidden ? ' dp-hidden' : ''}`}
-      style={{ '--dp-fit': giantMoneyEm(formatNaira(target)) } as CSSProperties}
+      style={
+        {
+          '--dp-fit': giantMoneyEm(target === null ? '₦' : formatNaira(target)),
+        } as CSSProperties
+      }
+      aria-busy={loading || undefined}
     >
+      {loading ? <span className="dp-sr">Loading your balance</span> : null}
       {hidden ? <span className="dp-sr">Amount hidden</span> : null}
-      <span className="dp-amt" aria-hidden={hidden || undefined}>
+      <span className="dp-amt" aria-hidden={hidden || loading || undefined}>
         {minus}
         <span className="dp-cur">₦</span>
         <span ref={digitsRef}>{digits}</span>

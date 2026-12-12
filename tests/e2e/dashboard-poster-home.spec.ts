@@ -816,6 +816,242 @@ test.describe('with the switch on', () => {
     // The last figures stay, marked as stale: never a blank or a made-up ₦0 after a failure.
     await expect(balance).toHaveText('₦0');
   });
+
+  // Task 15: states, keyboard, targets and reduced motion.
+  /** A new page with one cleared ₦2,000 tip: ₦1,900 to hold. */
+  async function tippedHome(
+    page: Page,
+    browser: Browser,
+    testInfo: Parameters<typeof signUpRecipient>[1],
+  ) {
+    const { handle } = await signUpRecipient(page, testInfo);
+    await tipAsVisitor(browser, handle, { name: 'Ada M.' });
+    await expect(async () => {
+      const balance = await posterReady(page);
+      await expect(balance).toHaveText('₦1,900', { timeout: 1000 });
+      await expect(balance).toHaveAttribute('role', 'button', {
+        timeout: 1000,
+      });
+    }).toPass({ timeout: 30_000 });
+    return page.locator('.dp').getByTestId('balance');
+  }
+
+  test('@alone states: offline disables money actions and says so', async ({
+    page,
+    browser,
+    context,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    const balance = await tippedHome(page, browser, testInfo);
+    await context.setOffline(true);
+    try {
+      await expect(page.getByTestId('offline')).toHaveText(
+        'You’re offline. Showing what we last had.',
+      );
+      // First among the banners.
+      await expect(page.locator('.dp-banners > *').first()).toHaveAttribute(
+        'data-testid',
+        'offline',
+      );
+      const withdraw = page
+        .getByRole('navigation', { name: 'Actions' })
+        .getByRole('button', { name: /Withdraw when you’re back online/ });
+      await expect(withdraw).toBeVisible();
+      await expect(withdraw).toBeDisabled();
+      await expect(balance).not.toHaveAttribute('role', 'button');
+      await expect(page.getByText('Hold the number to withdraw')).toHaveCount(
+        0,
+      );
+    } finally {
+      await context.setOffline(false);
+    }
+    await expect(page.getByTestId('offline')).toHaveCount(0);
+    await expect(balance).toHaveAttribute('role', 'button');
+  });
+
+  test('@alone states: a failed read shows That didn’t load.', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await page.route('**/v1/me/dashboard', (route) =>
+      route.fulfill({ status: 500, json: { error: 'boom' } }),
+    );
+    await page.goto('/dashboard');
+    const failed = page.locator('.dp-failed');
+    await expect(
+      failed.getByRole('heading', { name: 'That didn’t load.' }),
+    ).toBeVisible();
+    await expect(
+      failed.getByRole('button', { name: 'Try again' }),
+    ).toBeVisible();
+    await expect(failed.getByRole('link', { name: 'Tell us' })).toHaveAttribute(
+      'href',
+      '/dashboard/help',
+    );
+    // Try again reads again: once the read works, Home shows.
+    await page.unroute('**/v1/me/dashboard');
+    await failed.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.locator('.dp .dp-say')).toBeVisible();
+  });
+
+  test('@alone states: no bank', async ({ page }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await page.route('**/v1/me/dashboard', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as {
+        data: Record<string, unknown>;
+      };
+      body.data.availableMinor = '190000';
+      await route.fulfill({ response, json: body });
+    });
+    await page.route('**/v1/me/withdrawal-quote', (route) =>
+      route.fulfill({
+        json: { data: { inReview: false, state: 'no_destination' } },
+      }),
+    );
+    const balance = await posterReady(page);
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Actions' })
+        .getByRole('link', { name: 'Add a bank account to withdraw' }),
+    ).toBeVisible();
+    await expect(balance).not.toHaveAttribute('role', 'button');
+  });
+
+  test('@alone states: page offline', async ({ page }, testInfo) => {
+    await signUpRecipient(page, testInfo, { live: false });
+    await posterReady(page);
+    await expect(page.locator('.dp .dp-chip')).toHaveText(
+      'Your page is offline',
+    );
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Actions' })
+        .getByRole('link', { name: 'Put my page back online' }),
+    ).toBeVisible();
+  });
+
+  test.describe('keyboard on a desktop', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+    test('@alone keyboard: every Home action is reachable', async ({
+      page,
+      browser,
+    }, testInfo) => {
+      test.setTimeout(90_000);
+      await tippedHome(page, browser, testInfo);
+      await page.locator('.dps-logo').focus();
+      const visited: { name: string; outline: string }[] = [];
+      for (let i = 0; i < 40; i += 1) {
+        await page.keyboard.press('Tab');
+        const seen = await page.evaluate(() => {
+          const el = document.activeElement as HTMLElement | null;
+          if (!el || el === document.body) return null;
+          const name = (
+            el.getAttribute('aria-label') ??
+            el.textContent ??
+            ''
+          ).trim();
+          return { name, outline: getComputedStyle(el).outlineStyle };
+        });
+        if (!seen) continue;
+        visited.push(seen);
+        if (seen.name.startsWith('Show QR')) break;
+      }
+      const names = visited.map((v) => v.name);
+      const wanted = [
+        /^Home$/,
+        /^Tips$/,
+        /^Earnings$/,
+        /^Withdraw$/,
+        /^Campaigns$/,
+        /^My QR$/,
+        /^Settings/,
+        /^Sound$/,
+        /notification/i,
+        /^\S+( Pro)?$/,
+        /^Hide balance$/,
+        /^Your balance, ₦1,900\. Withdraw: hold/,
+        /^Withdraw$/,
+        /^Share link$/,
+        /^Show QR$/,
+      ];
+      let at = 0;
+      for (const want of wanted) {
+        const found = names.findIndex((name, i) => i >= at && want.test(name));
+        expect(
+          found,
+          `${want} after ${names.slice(0, at).join(' | ')}`,
+        ).toBeGreaterThanOrEqual(at);
+        at = found + 1;
+      }
+      for (const v of visited)
+        expect(v.outline, `${v.name} shows no focus ring`).not.toBe('none');
+      // Enter on the balance opens Withdraw.
+      await page
+        .getByRole('button', { name: /Withdraw: hold for a moment/ })
+        .press('Enter');
+      await expect(page).toHaveURL(/\/dashboard\/withdraw$/);
+    });
+  });
+
+  test('@alone targets: every Home control is at least 44px', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    await tippedHome(page, browser, testInfo);
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 1440, height: 900 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await posterReady(page);
+      await expect(page.locator('.dp-lower')).toBeVisible({ timeout: 20_000 });
+      const small = await page.evaluate(() => {
+        const out: string[] = [];
+        const controls = document.querySelectorAll<HTMLElement>(
+          'main.dps a, main.dps button, main.dps [role=button], main.dps [role=switch]',
+        );
+        for (const el of controls) {
+          if (el.closest('.dp-stk, .sr-only, .dp-sr, dialog:not([open])'))
+            continue;
+          const box = el.getBoundingClientRect();
+          if (box.width === 0 || box.height === 0) continue;
+          const style = getComputedStyle(el);
+          if (style.visibility === 'hidden' || style.display === 'none')
+            continue;
+          // A switch's target is its own 44px-tall button (.dp-sw), wider than the track it draws.
+          if (box.width < 43.5 || box.height < 43.5)
+            out.push(
+              `${el.tagName.toLowerCase()}.${el.className} "${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30)}" ${Math.round(box.width)}×${Math.round(box.height)}`,
+            );
+        }
+        return out;
+      });
+      expect(small, `${viewport.width}px`).toEqual([]);
+    }
+  });
+
+  test.describe('with motion reduced', () => {
+    test.use({ reducedMotion: 'reduce' });
+    test('@alone motion: reduced motion shows the final balance at once', async ({
+      page,
+      browser,
+    }, testInfo) => {
+      test.setTimeout(90_000);
+      await tippedHome(page, browser, testInfo);
+      await page.goto('/dashboard');
+      await expect(page.locator('.dp .dp-say')).toBeVisible();
+      // No count-up: the first read after the sentence shows is the final amount.
+      expect(
+        await page.locator('.dp').getByTestId('balance').textContent(),
+      ).toBe('₦1,900');
+      const tape = page.locator('.dp-tape-track').first();
+      expect(
+        await tape.evaluate((el) => getComputedStyle(el).animationName),
+      ).toBe('none');
+    });
+  });
 });
 
 // The lower half (plan 2026-12-12-dashboard-home-fidelity, Tasks 10–14): pit, numbers, tips,

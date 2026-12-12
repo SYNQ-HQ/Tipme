@@ -252,6 +252,49 @@
   }
 }
 
+/* Setup steps (first day and after a reset; not in the reference): a black card on purple. */
+.dp .dp-setup {
+  height: auto;
+  margin-top: clamp(32px, 5vw, 64px);
+}
+.dp .dp-setup h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.dp .dp-setup > div > p {
+  margin: 6px 0 0;
+  color: var(--sub);
+  font-size: 14px;
+}
+.dp .dp-setup-steps {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+}
+.dp .dp-setup-steps li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 52px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.dp .dp-setup-steps strong {
+  font-size: 15px;
+  font-weight: 700;
+}
+.dp .dp-setup-steps p {
+  margin: 2px 0 0;
+  color: var(--sub);
+  font-size: 13px;
+}
+.dp .dp-setup-steps .dp-later {
+  opacity: 0.6;
+}
+
 /* Controls: the reference's .pill (48px; .sm raised from 38px to 44px), .iconbtn (44px), .tag. */
 .dp .dp-lpill {
   position: relative;
@@ -400,6 +443,7 @@
   list-style: none;
 }
 .dp .dp-trow {
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -738,6 +782,7 @@
   margin-top: auto;
 }
 .dp .dp-report {
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -876,7 +921,9 @@
   .dp .dp-bar,
   .dp .dp-tip,
   .dp .dp-lpill,
-  .dp .dp-pnote {
+  .dp .dp-pnote,
+  .dp .dp-iconbtn,
+  .dp .dp-trow {
     transition: none;
   }
   .dp .dp-tag.dp-warn .dp-d,

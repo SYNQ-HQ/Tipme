@@ -38,3 +38,28 @@ export function readDashboardLite(win: Window): boolean {
     coarse,
   });
 }
+
+type ProbeContext = {
+  getExtension?: (name: string) => { loseContext?: () => void } | null;
+} | null;
+
+/**
+ * Whether this browser can draw WebGL, asked before three.js is fetched so a browser without it
+ * never downloads the scene (it keeps the still poster). The probe's context is let go at once.
+ */
+export function hasWebGL(doc: {
+  createElement: (tag: 'canvas') => {
+    getContext: (kind: string) => unknown;
+  };
+}): boolean {
+  try {
+    const canvas = doc.createElement('canvas');
+    const gl = (canvas.getContext('webgl2') ??
+      canvas.getContext('webgl')) as ProbeContext;
+    if (!gl) return false;
+    gl.getExtension?.('WEBGL_lose_context')?.loseContext?.();
+    return true;
+  } catch {
+    return false;
+  }
+}

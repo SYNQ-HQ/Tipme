@@ -157,7 +157,9 @@ html:has(
 }
 
 .dps .dps-logo {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   margin-right: auto;
   padding: 0;
   color: var(--fg);
@@ -191,6 +193,7 @@ html:has(
   color: var(--sub);
   font-weight: 700;
   font-size: 14px;
+  white-space: nowrap;
   text-decoration: none;
   transition:
     transform 0.3s var(--spring),
@@ -665,6 +668,6 @@ html:has(
 .dps[data-scene='purple'] .dps-tabbar :focus-visible,
 .dps[data-scene='purple'] .dp-stkfab:focus-visible,
 .dps[data-theme='dark'] .dps-nav :focus-visible {
-  outline: 2.5px solid #fff;
-  outline-offset: 3px;
+  outline: 3px solid #fff;
+  outline-offset: 4px;
 }

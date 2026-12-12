@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type {
@@ -7,14 +8,12 @@ import type {
   WeeklyReportData,
 } from '@tipme/contracts';
 import { COLLECT_COPY, COLLECT_HELD_NOTE } from '@tipme/contracts/copy';
-import { Skeleton } from '@tipme/ui';
 import { useRecipient } from '@/components/account/recipient-context';
 import {
   CollectHeldNotes,
   useCollectStatus,
   withAmount,
 } from '@/components/dashboard/collect-status';
-import { LoadFailed } from '@/components/dashboard/load-failed';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { UsernameTakeBackBanner } from '@/components/dashboard/username-take-back-banner';
 import { useWithdrawalQuote } from '@/components/dashboard/use-withdrawal-quote';
@@ -35,6 +34,7 @@ import { PosterStage } from '@/components/dashboard-poster/poster-stage';
 import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
 import { StickerBomb } from '@/components/dashboard-poster/sticker-bomb';
 import { PosterHomeLower } from '@/components/dashboard-poster/lower';
+import { useOnline } from '@/components/use-online';
 import { useWithdrawalInFlight } from '@/components/live/live-provider';
 import { useArrivals } from '@/components/live/use-live-merge';
 import { recipientReturned, track } from '@/lib/analytics';
@@ -47,12 +47,12 @@ import { change } from '@/lib/money';
 import { homeReminders } from '@/lib/owner-attention';
 import { bannerIcon } from '@/lib/poster-banners';
 import {
-  canHold,
   chipLine,
   emptyHint,
   greeting,
   HIDE_BALANCE_KEY,
   keepLine,
+  moneyActions,
   notesPile,
   pendingLine,
   posterCopyState,
@@ -272,7 +272,13 @@ export default function PosterHome() {
     withdrawable,
   });
   const settled = state !== 'loading';
-  const holdable = canHold(state, withdrawable);
+  const online = useOnline();
+  // Offline: the hold is off and Withdraw waits, saying why (SCREENS §1 offline).
+  const { holdable, withdrawReason } = moneyActions({
+    online,
+    state,
+    withdrawable,
+  });
   const { attach, holding, handlers } = useHold(
     () => router.push(WITHDRAW),
     holdable,
@@ -280,10 +286,25 @@ export default function PosterHome() {
 
   if (state === 'failed')
     return (
-      <LoadFailed
-        title="We couldn’t load your dashboard"
-        onRetry={() => Promise.all([balance.reload(), recent.reload()])}
-      />
+      <div className="dp">
+        {/* SCREENS §1 failed: a black scene block, one white pill and a way to tell us. */}
+        <section className="dp-failed" aria-labelledby="dp-failed">
+          <h1 id="dp-failed">That didn’t load.</h1>
+          <div className="dp-failed-acts">
+            <Pill
+              tone="white"
+              onClick={() =>
+                void Promise.all([balance.reload(), recent.reload()])
+              }
+            >
+              Try again
+            </Pill>
+            <Link className="dp-failed-link" href="/dashboard/help">
+              Tell us
+            </Link>
+          </div>
+        </section>
+      </div>
     );
 
   const share = async () => {
@@ -389,6 +410,10 @@ export default function PosterHome() {
         <Pill tone="white" href={withdraw.notice.href ?? BANK_SETTINGS}>
           Add a bank account to withdraw
         </Pill>
+      ) : withdrawReason ? (
+        <Pill tone="white" icon="withdraw" disabled>
+          {withdrawReason}
+        </Pill>
       ) : (
         <Pill tone="white" icon="withdraw" href={WITHDRAW}>
           Withdraw
@@ -454,7 +479,15 @@ export default function PosterHome() {
   const feeWaiverNotice = tipsCovered && (
     <Banner icon="info" title={tipsCovered} testId="tip-fee-waiver" />
   );
+  const offlineNotice = !online && (
+    <Banner
+      icon="info"
+      title="You’re offline. Showing what we last had."
+      testId="offline"
+    />
+  );
   const attentionShown =
+    !online ||
     Boolean(collectPaused) ||
     Boolean(checkNotice) ||
     Boolean(collectNoBank) ||
@@ -513,7 +546,7 @@ export default function PosterHome() {
                 <span className="dp-holdtip">Hold the number to withdraw</span>
               )}
             </div>
-            {summary ? (
+            {
               // One element whatever the state, so the number never mounts (and counts up) twice.
               <div
                 ref={attach}
@@ -531,11 +564,14 @@ export default function PosterHome() {
                 data-testid="balance"
                 {...handlers}
               >
-                <GiantMoney minor={shownMinor} hidden={hidden} countUp />
+                {/* Loading: the ₦ alone, then the number counts up when the summary arrives. */}
+                <GiantMoney
+                  minor={summary ? shownMinor : null}
+                  hidden={hidden}
+                  countUp
+                />
               </div>
-            ) : (
-              <Skeleton label="Loading your numbers" />
-            )}
+            }
             {hint && <p className="dp-holdhint">{hint}</p>}
             {pending && (
               <p className="dp-pend">
@@ -646,6 +682,7 @@ export default function PosterHome() {
         <Tape items={tape} tone="white" angle={2.6} />
         {attentionShown && (
           <section className="dp-banners" aria-label="Reminders">
+            {offlineNotice}
             {collectPaused}
             {checkNotice}
             {collectNoBank}

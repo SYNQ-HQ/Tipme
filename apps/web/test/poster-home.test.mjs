@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   HIDE_BALANCE_KEY,
   canHold,
+  moneyActions,
   ACTIVITY_PAGE,
   chipLine,
   emptyHint,
@@ -408,4 +409,24 @@ test('tapeItems keeps the 12 newest paid tips, with the reference’s anonymous 
     'Put your QR where people can see it',
     'A little tip goes a long way',
   ]);
+});
+
+test('moneyActions: offline turns the hold off and says why Withdraw waits', () => {
+  assert.deepEqual(
+    moneyActions({ online: false, state: 'ready', withdrawable: 5000n }),
+    { holdable: false, withdrawReason: 'Withdraw when you’re back online' },
+  );
+  assert.deepEqual(
+    moneyActions({ online: true, state: 'ready', withdrawable: 5000n }),
+    { holdable: true, withdrawReason: null },
+  );
+  // Online, it is today's canHold rule.
+  assert.deepEqual(
+    moneyActions({ online: true, state: 'no_bank', withdrawable: 5000n }),
+    { holdable: false, withdrawReason: null },
+  );
+  assert.deepEqual(
+    moneyActions({ online: true, state: 'ready', withdrawable: 0n }),
+    { holdable: false, withdrawReason: null },
+  );
 });

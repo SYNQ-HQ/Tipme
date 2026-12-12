@@ -2,13 +2,14 @@
 import { useEffect, useRef } from 'react';
 import { HeroPoster } from '@/components/landing/hero-poster';
 import { resolveContext } from '@/lib/landing/context';
-import { readDashboardLite } from '@/lib/dashboard-lite';
+import { hasWebGL, readDashboardLite } from '@/lib/dashboard-lite';
 
 /**
  * Home's 3D stage (the reference's .lstage): the landing's floating heart, coins, padlock, QR and
  * bell. The still SVG poster paints first; after the page's `load` and an idle moment the scene
  * module (the only importer of three.js) is fetched with import() and mounted, and the poster
- * fades on its first frame. Never in lite mode (MOTION §9: no three.js request at all), and a
+ * fades on its first frame. Never in lite mode (MOTION §9: no three.js request at all) or without
+ * WebGL (checked before the import), and a
  * failure keeps the poster. Decorative throughout.
  */
 export function PosterStage() {
@@ -23,7 +24,8 @@ export function PosterStage() {
     const hint = hintRef.current;
     const poster = posterRef.current;
     if (!stage || !host || !hint || !poster) return;
-    if (readDashboardLite(window)) return;
+    // Lite, or no WebGL to draw with: the still poster, and three.js is never fetched.
+    if (readDashboardLite(window) || !hasWebGL(document)) return;
     let off = false;
     let stop: (() => void) | undefined;
     let idle: number | undefined;

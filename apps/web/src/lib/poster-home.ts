@@ -100,6 +100,26 @@ export function canHold(state: PosterHomeState, withdrawable: bigint): boolean {
   return state === 'ready' && withdrawable > BigInt(0);
 }
 
+/** Said on the Withdraw pill while the browser is offline. */
+export const OFFLINE_WITHDRAW = 'Withdraw when you’re back online';
+
+/**
+ * What the money controls may do. Offline nothing can be read or sent, so the hold is off and the
+ * Withdraw pill is disabled with a reason; online it is canHold's rule and no reason.
+ */
+export function moneyActions(input: {
+  online: boolean;
+  state: PosterHomeState;
+  withdrawable: bigint;
+}): { holdable: boolean; withdrawReason: string | null } {
+  if (!input.online)
+    return { holdable: false, withdrawReason: OFFLINE_WITHDRAW };
+  return {
+    holdable: canHold(input.state, input.withdrawable),
+    withdrawReason: null,
+  };
+}
+
 const lagosHour = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Africa/Lagos',
   hour: 'numeric',

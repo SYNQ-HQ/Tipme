@@ -374,7 +374,7 @@
 }
 .dp .dp-pill:focus-visible {
   outline: 3px solid #fff;
-  outline-offset: 3px;
+  outline-offset: 4px;
 }
 .dp .dp-pill svg {
   width: 18px;
@@ -709,7 +709,8 @@
 .dp .dp-stklayer {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  /* Below the phone tab bar (40) and the More sheet, above the page. */
+  z-index: 30;
   pointer-events: none;
 }
 .dp .dp-sbx {
@@ -962,9 +963,56 @@
   .dp .dp-hold,
   .dp .dp-hold::after,
   .dp .dp-stk,
-  .dp .dp-stkfab {
+  .dp .dp-stkfab,
+  .dp .dp-poster,
+  .dp .dp-poster .poster,
+  .dp .dp-note.dp-drag {
     transition: none;
   }
+}
+
+/* Keyboard focus (Task 15): white on the purple scene, brand purple on the white banners. */
+.dp :focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+}
+.dp .dp-banner :focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 4px;
+}
+
+/* A failed read (SCREENS §1): a black scene block, one white pill and a quiet link. */
+.dp .dp-failed {
+  display: grid;
+  justify-items: start;
+  gap: 22px;
+  margin: clamp(24px, 6vw, 64px) 0;
+  padding: clamp(28px, 5vw, 56px);
+  border-radius: 34px;
+  background: #0b0b0b;
+  color: #fff;
+}
+.dp .dp-failed h1 {
+  margin: 0;
+  font-weight: 500;
+  font-size: clamp(32px, 4vw, 54px);
+  letter-spacing: -0.04em;
+  line-height: 1.02;
+}
+.dp .dp-failed-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+}
+.dp .dp-failed-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 /* Paper grain (fractal noise, multiply, 50%) and the binder clip, copied from the reference. */

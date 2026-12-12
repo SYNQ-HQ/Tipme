@@ -215,3 +215,134 @@ test('the 3D stage is the reference’s size, smaller and on top on a phone', ()
   // The canvas never takes presses meant for the page under it.
   assert.equal(rule('.dp .dp-stage canvas').get('pointer-events'), 'none');
 });
+
+// Task 15: the three poster sheets together (Home, shell, lower half).
+const sheet = (name) =>
+  readFileSync(
+    new URL(`../src/components/dashboard-poster/${name}`, import.meta.url),
+    'utf8',
+  ).replace(/\/\*[\s\S]*?\*\//g, '');
+const SHEETS = [
+  'dashboard-poster.css',
+  'dashboard-poster-shell.css',
+  'dashboard-poster-lower.css',
+];
+const every = SHEETS.flatMap((name) =>
+  blocks(sheet(name)).map((b) => ({ ...b, sheet: name })),
+);
+const isReduced = (parents) =>
+  parents.some((p) => /prefers-reduced-motion:\s*reduce/.test(p));
+const split = (head) => head.split(',').map((s) => s.trim());
+/** A selector without its interaction states, so `a:hover`'s transition is stopped by `a`'s. */
+const bare = (s) => s.replace(/:(hover|active|focus-visible|focus)\b/g, '');
+
+test('reduced motion stops every animation in both sheets', () => {
+  const stopped = (prop) =>
+    new Set(
+      every
+        .filter(({ parents }) => isReduced(parents))
+        .filter(({ body }) =>
+          declarations(body).some(
+            ([k, v]) => (k === prop || k === `${prop}-name`) && v === 'none',
+          ),
+        )
+        .flatMap(({ head }) => split(head).map(bare)),
+    );
+  const stoppedAnimation = stopped('animation');
+  const stoppedTransition = stopped('transition');
+  const missing = [];
+  for (const { head, body, parents, sheet: name } of every) {
+    if (isReduced(parents) || head.startsWith('@')) continue;
+    if (parents.some((p) => p.startsWith('@keyframes'))) continue;
+    const props = declarations(body);
+    const animates = props.some(
+      ([k, v]) => (k === 'animation' || k === 'animation-name') && v !== 'none',
+    );
+    const transitions = props.some(
+      ([k, v]) => k === 'transition' && v !== 'none',
+    );
+    for (const selector of split(head)) {
+      if (animates && !stoppedAnimation.has(bare(selector)))
+        missing.push(`${name}: ${selector} (animation)`);
+      if (transitions && !stoppedTransition.has(bare(selector)))
+        missing.push(`${name}: ${selector} (transition)`);
+    }
+  }
+  assert.deepEqual(missing, [], 'these still move under reduced motion');
+});
+
+test('every .dp/.dps interactive class has min-height ≥ 44px', () => {
+  const CLASSES = [
+    '.dp-pill',
+    '.dp-eye',
+    '.dp-iconbtn', // the profile card's copy-link button
+    '.dp-sw',
+    '.dp-report',
+    '.dp-trow',
+    '.dps-tabs a',
+    '.dps-icon',
+    '.dps-me',
+    '.dp-stkfab',
+    '.dps-logo',
+  ];
+  for (const cls of CLASSES) {
+    const tail = new RegExp(`${cls.replace(/[.]/g, '\\.')}$`);
+    const sizes = every
+      .filter(({ parents }) => parents.length === 0)
+      .filter(({ head }) => split(head).some((s) => tail.test(s)))
+      .flatMap(({ body }) => declarations(body))
+      .filter(([k]) => k === 'min-height' || k === 'height')
+      .map(([, v]) => Number.parseFloat(v));
+    assert.ok(
+      sizes.some((px) => px >= 44),
+      `${cls} has no height or min-height of at least 44px (${sizes.join(', ') || 'none'})`,
+    );
+  }
+});
+
+test('focus rings: white on purple, brand purple on white and paper surfaces', () => {
+  const ring = (selector) =>
+    new Map(
+      every
+        .filter(({ head }) => split(head).includes(selector))
+        .flatMap(({ body }) => declarations(body)),
+    );
+  const purple = ring('.dp :focus-visible');
+  assert.equal(purple.get('outline'), '3px solid #fff');
+  assert.equal(purple.get('outline-offset'), '4px');
+  // The white surfaces with controls on them: the banners (their pill sits on white).
+  for (const surface of ['.dp .dp-banner :focus-visible']) {
+    const r = ring(surface);
+    assert.equal(r.get('outline'), '3px solid #7a32f9', surface);
+    assert.equal(r.get('outline-offset'), '4px', surface);
+  }
+});
+
+test('the failed read is a black scene block', () => {
+  const failed = rule('.dp .dp-failed');
+  assert.equal(failed.get('background'), '#0b0b0b');
+});
+
+test('stickers sit below the phone tab bar, and tab labels never wrap', () => {
+  const z = (selector) =>
+    Number(
+      new Map(
+        every
+          .filter(({ head }) => split(head).includes(selector))
+          .flatMap(({ body }) => declarations(body)),
+      ).get('z-index'),
+    );
+  const layer = z('.dp .dp-stklayer');
+  const bar = z('.dps .dps-tabbar');
+  assert.ok(layer < bar, `sticker layer z-index ${layer} ≥ tab bar ${bar}`);
+  const tab = new Map(
+    every
+      .filter(
+        ({ head, parents }) =>
+          parents.length === 0 && head === '.dps .dps-tabs a',
+      )
+      .flatMap(({ body }) => declarations(body)),
+  );
+  // "My QR" stays on one line at 1280px beside the Test mode badge.
+  assert.equal(tab.get('white-space'), 'nowrap');
+});

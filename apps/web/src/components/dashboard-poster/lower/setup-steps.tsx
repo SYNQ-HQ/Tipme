@@ -10,7 +10,7 @@ import { resetSetupSteps } from '@/lib/reset-setup';
 /**
  * Today's Home's setup steps, moved here from poster-home.tsx unchanged: the reset steps after a
  * page reset, and the first-day steps on a new page. Neither is in the reference (Task 15 restyles
- * them as a poster card).
+ * them as a poster card: a black .dp-card, 52px rows, a 44px pill or a green tag).
  */
 export function SetupSteps({
   setup,
@@ -40,12 +40,9 @@ export function SetupSteps({
         <p>You can take it offline again whenever you want.</p>
       </div>
       {live ? (
-        <span className="recipient-setup__done">Live</span>
+        <span className="dp-tag dp-ok">Live</span>
       ) : (
-        <Link
-          className="tm-button tm-button--continue"
-          href="/dashboard/settings"
-        >
+        <Link className="dp-lpill dp-w" href="/dashboard/settings">
           Go live
         </Link>
       )}
@@ -64,16 +61,16 @@ export function SetupSteps({
         </div>
         {paymentTodo ? (
           paymentTodo.action ? (
-            <Link href={paymentTodo.action.href}>
+            <Link className="dp-lpill" href={paymentTodo.action.href}>
               {paymentTodo.action.label}
             </Link>
           ) : (
-            <span>
+            <span className="dp-tag dp-k">
               {paymentTodo.id === 'payments_checking' ? 'Checking' : 'To do'}
             </span>
           )
         ) : (
-          <span className="recipient-setup__done">Done</span>
+          <span className="dp-tag dp-ok">Done</span>
         )}
       </li>
     ) : (
@@ -85,14 +82,14 @@ export function SetupSteps({
             TipMe opens them.
           </p>
         </div>
-        <span>Coming later</span>
+        <span className="dp-tag dp-k">Coming later</span>
       </li>
     );
 
   if (setup === 'reset')
     return (
       <section
-        className="first-day recipient-setup"
+        className="dp-card dp-setup"
         aria-labelledby="next"
         data-testid="reset-setup"
       >
@@ -100,16 +97,18 @@ export function SetupSteps({
           {/* h2: the poster's greeting is the page's h1. */}
           <h2 id="next">Your page isn&apos;t set up yet</h2>
         </div>
-        <ol className="recipient-setup__steps">
+        <ol className="dp-setup-steps">
           {resetSetupSteps(profile).map((step) => (
             <li key={step.id}>
               <div>
                 <strong>{step.title}</strong>
               </div>
               {step.done ? (
-                <span className="recipient-setup__done">Done</span>
+                <span className="dp-tag dp-ok">Done</span>
               ) : (
-                <Link href={step.href}>{step.action}</Link>
+                <Link className="dp-lpill" href={step.href}>
+                  {step.action}
+                </Link>
               )}
             </li>
           ))}
@@ -120,7 +119,7 @@ export function SetupSteps({
     );
   if (setup !== 'first-day' || !firstDay) return null;
   return (
-    <section className="first-day recipient-setup" aria-labelledby="next">
+    <section className="dp-card dp-setup" aria-labelledby="next">
       <div>
         <h2 id="next">
           {pageReady
@@ -133,7 +132,7 @@ export function SetupSteps({
             : 'Set up the page supporters will see, then share your link or QR code.'}
         </p>
       </div>
-      <ol className="recipient-setup__steps">
+      <ol className="dp-setup-steps">
         <li>
           <div>
             <strong>Make your page feel like you</strong>
@@ -142,22 +141,26 @@ export function SetupSteps({
             </p>
           </div>
           {profileDetailsComplete ? (
-            <span className="recipient-setup__done">Done</span>
+            <span className="dp-tag dp-ok">Done</span>
           ) : (
-            <Link href="/dashboard/settings">Edit page</Link>
+            <Link className="dp-lpill" href="/dashboard/settings">
+              Edit page
+            </Link>
           )}
         </li>
         {goLiveStep}
         {paymentStep}
-        <li className={live ? undefined : 'recipient-setup__later'}>
+        <li className={live ? undefined : 'dp-later'}>
           <div>
             <strong>Share your link or QR</strong>
             <p>Let people know where to send their tips.</p>
           </div>
           {live ? (
-            <Link href="/dashboard/qr">Sharing tools</Link>
+            <Link className="dp-lpill" href="/dashboard/qr">
+              Sharing tools
+            </Link>
           ) : (
-            <span>After going live</span>
+            <span className="dp-tag dp-k">After going live</span>
           )}
         </li>
       </ol>

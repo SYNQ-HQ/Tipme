@@ -219,6 +219,6 @@ test('a visible focus ring on the purple scene and the dark theme (review I3)', 
     assert.ok(flat.includes(scope), scope);
   assert.match(
     flat,
-    /\.dps\[data-theme='dark'\] \.dps-nav :focus-visible \{ outline: 2\.5px solid #fff(fff)?; outline-offset: 3px; \}/,
+    /\.dps\[data-theme='dark'\] \.dps-nav :focus-visible \{ outline: 3px solid #fff(fff)?; outline-offset: 4px; \}/,
   );
 });
