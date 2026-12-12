@@ -20,7 +20,9 @@ test('home line → For businesses → four steps → waiting on the business, w
 }, testInfo) => {
   const who = identity(testInfo);
   const slug = `suya-${randomUUID().slice(0, 8)}`;
-  await page.goto('/');
+  // Lite mode: the same links without the 3D hero, whose start-up (three.js, drawn in software in
+  // headless runs) can hold the page for seconds, even after this click has left Home.
+  await page.goto('/?lite=1');
   // The hero's business line comes first; the businesses band further down has the same link.
   await page
     .getByRole('main')
