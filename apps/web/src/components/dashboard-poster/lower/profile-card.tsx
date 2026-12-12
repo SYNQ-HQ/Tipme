@@ -35,7 +35,10 @@ export function ProfileCard({
       setCopied('Couldn’t copy. Select the link and copy it.');
     }
   };
-  const first = profile.displayName.trim().charAt(0).toUpperCase();
+  // A blank name still shows a letter: the handle's (review M-11).
+  const first = (profile.displayName.trim() || profile.handle)
+    .charAt(0)
+    .toUpperCase();
   return (
     <div className="dp-card dp-pagecard">
       <div className="dp-who">

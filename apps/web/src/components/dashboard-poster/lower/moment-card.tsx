@@ -12,7 +12,7 @@ import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
  * The moments card (reference `.moment`): the newest moment in big words, and a switch that puts it
  * on the public page for 14 days or takes it off again. Sharing never shows what was given.
  */
-export function MomentCard() {
+export function MomentCard({ fresh }: { fresh: boolean }) {
   const panel = usePanel<MomentView[]>('/v1/me/moments', {
     live: ['moments.changed'],
   });
@@ -20,7 +20,7 @@ export function MomentCard() {
   const [now] = useState(Date.now);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState('');
-  const moment = momentCopy(panel.data, now);
+  const moment = momentCopy(panel.data, now, fresh);
   const toggle = async () => {
     if (!moment.id || busy) return;
     setBusy(true);
@@ -43,7 +43,7 @@ export function MomentCard() {
         style={{ '--sr': '12deg' } as CSSProperties}
       />
       <small>Moments</small>
-      <p>{moment.title}</p>
+      {moment.title !== null && <p>{moment.title}</p>}
       {moment.id && (
         <>
           <div className="dp-swrow">

@@ -52,6 +52,23 @@ test("the footer line is the reference's quiet line, its links 44px to tap", () 
   assert.equal(line['margin-top'], '44px');
   assert.equal(line['font-size'], '13px');
   assert.equal(rule('.dps .dps-foot-line a')['min-height'], '44px');
+  // "Terms" at 13px is about 35px wide: the link is 44px wide too (review M-6).
+  assert.equal(rule('.dps .dps-foot-line a')['min-width'], '44px');
+});
+
+test('on a phone each bar is a 44px target, the bars kept the reference size (review I-6)', () => {
+  // No gap between the columns (each column pads its bar instead), and the chart borrows a little
+  // of the card's 26px padding, so seven columns are at least 44px wide at 390px.
+  const phone = css.slice(
+    css.search(/@media \(max-width: 700px\)\s*\{\s*\.dp \.dp-chart/),
+  );
+  const chart = phone.slice(
+    phone.indexOf('{', phone.indexOf('.dp-chart')) + 1,
+    phone.indexOf('}'),
+  );
+  assert.match(chart, /gap:\s*0/);
+  assert.match(chart, /margin-inline:\s*-8px/);
+  assert.match(phone, /\.dp \.dp-col\s*\{[^}]*padding-inline:\s*2\.5px/);
 });
 
 test('every lower rule sits under .dp, the footer under .dps', () => {

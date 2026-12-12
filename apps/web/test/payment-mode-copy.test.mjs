@@ -177,15 +177,10 @@ test('the first-day checklist and the activity list use plain words', () => {
   const read = (path) =>
     readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8');
   assert.doesNotMatch(read('app/dashboard/home-view.tsx'), /funds-flow/);
-  // The poster Home's tip rows say the same words (lib/poster-home-lower.ts).
-  for (const path of [
-    'components/dashboard/activity-list.tsx',
-    'lib/poster-home-lower.ts',
-  ]) {
-    const words = read(path);
-    assert.doesNotMatch(words, /payment provider/);
-    assert.match(words, /our payment partner/);
-  }
+  // The Tips list and the poster Home's rows both read lib/activity-words.ts.
+  const words = read('lib/activity-words.ts');
+  assert.doesNotMatch(words, /payment provider/);
+  assert.match(words, /our payment partner/);
 });
 
 test('the descriptions say what TipMe does', () => {

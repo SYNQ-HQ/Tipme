@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { coinCount, stillPile } from '@/lib/coin-pit';
+import { pitCoins, stillPile } from '@/lib/coin-pit';
 import { readDashboardLite } from '@/lib/dashboard-lite';
 import { drawCoins, fitCanvas } from './coin-pit-draw';
 
@@ -26,15 +26,18 @@ function seeded(seed: number) {
  */
 export function CoinPit({
   shownMinor,
+  hidden,
   onHit,
 }: {
   shownMinor: string;
+  /** The eye hid the balance: the pit stays empty, so its coins cannot be counted (review I-2). */
+  hidden: boolean;
   /** The coin sound, when the poster's sound is on (plan Task 3). */
   onHit?: () => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [still] = useState(stillWanted);
-  const count = coinCount(shownMinor);
+  const count = pitCoins(shownMinor, hidden);
   useEffect(() => {
     const cv = canvas.current;
     if (!cv) return;
@@ -75,14 +78,21 @@ export function CoinPit({
         Your balance, in coins.
       </h2>
       <p>
-        {still
-          ? 'Each coin is ₦5,000.'
-          : 'Each coin is ₦5,000. Grab one. Throw it. Scroll and they jump.'}
+        {hidden
+          ? 'Your balance is hidden, so the coins are too.'
+          : still
+            ? 'Each coin is ₦5,000.'
+            : 'Each coin is ₦5,000. Grab one. Throw it. Scroll and they jump.'}
       </p>
       <canvas
         ref={canvas}
         role="img"
-        aria-label="A pile of coins, one for every ₦5,000 in your balance"
+        data-coins={count}
+        aria-label={
+          hidden
+            ? 'An empty pit: your balance is hidden'
+            : 'A pile of coins, one for every ₦5,000 in your balance'
+        }
       />
     </section>
   );

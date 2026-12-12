@@ -70,6 +70,7 @@ export function PosterHomeLower({
   latestWeek,
   weekLabel,
   notes,
+  hidden,
 }: {
   summary: DashboardSummary;
   activity: ActivityRow[];
@@ -81,6 +82,8 @@ export function PosterHomeLower({
   weekLabel: string | null;
   /** The latest notes Home read (newest first), for the rows and the paper. */
   notes: readonly LowerNote[];
+  /** The eye hid the balance: the coin pit does not show it either. */
+  hidden: boolean;
 }) {
   const { profile } = useRecipient();
   const studioOn = useStudioOn(profile.plan);
@@ -106,6 +109,9 @@ export function PosterHomeLower({
   };
   const firstDay = activity.length === 0 && summary.availableMinor === '0';
   const setup = homeSetup({ afterReset: profile.afterReset, firstDay });
+  // A new page (no tips yet): no pit, and the moments card's first-tip line.
+  const fresh =
+    posterCopyState({ summary, activityCount: activity.length }) === 'new';
   return (
     <div className="dp dp-lower">
       <SetupSteps
@@ -115,9 +121,12 @@ export function PosterHomeLower({
         collectKnown={collectKnown}
       />
       {/* Not for a new page (reference: no pit while fresh); ₦0 with tips is an empty pit. */}
-      {posterCopyState({ summary, activityCount: activity.length }) !==
-        'new' && (
-        <CoinPit shownMinor={shownBalanceMinor(summary)} onHit={playCoin} />
+      {!fresh && (
+        <CoinPit
+          shownMinor={shownBalanceMinor(summary)}
+          hidden={hidden}
+          onHit={playCoin}
+        />
       )}
       {showNumbers(setup) && (
         <>
@@ -148,7 +157,7 @@ export function PosterHomeLower({
       {/* As the reference, on a new page too: the first-tip line and a count of 0. */}
       <div className="dp-grid dp-grid-gap">
         <div className="dp-c6 dp-rl">
-          <MomentCard />
+          <MomentCard fresh={fresh} />
         </div>
         <div className="dp-c6 dp-rr">
           <AllTimeCard

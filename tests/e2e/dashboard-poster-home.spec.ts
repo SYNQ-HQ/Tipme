@@ -691,12 +691,14 @@ test.describe('the lower half, with the switch on', () => {
     await setPosterSwitch(false);
   });
 
-  /** Signs up, has one ₦2,000 tip land, and opens the poster once it is in the balance. */
+  /** Signs up, has one tip land (₦2,000 unless told), and opens the poster once it is in the balance. */
   async function withOneTip(
     page: Page,
     browser: Browser,
     testInfo: Parameters<typeof signUpRecipient>[1],
-    tip: { name?: string; message?: string } = { name: 'Ada M.' },
+    tip: { amount?: string; name?: string; message?: string } = {
+      name: 'Ada M.',
+    },
   ) {
     const who = await signUpRecipient(page, testInfo);
     await tipAsVisitor(browser, who.handle, tip);
@@ -719,8 +721,21 @@ test.describe('the lower half, with the switch on', () => {
     await expect(page.locator('.dp-stat')).toHaveCount(2);
     const bars = page.locator('.dp-chart button');
     await expect(bars).toHaveCount(7);
+    // On a phone every bar is a 44px target (review I-6).
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const box of await bars.evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect()),
+    )) {
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
     await expect(bars.last()).toHaveAttribute('aria-label', /^Today: ₦/);
-    await page.getByRole('link', { name: 'Earnings' }).click();
+    // The chart card's own Earnings link, not the nav's (review I-3).
+    await page
+      .getByRole('region', { name: 'Your numbers.' })
+      .getByRole('link', { name: 'Earnings', exact: true })
+      .click();
     await expect(page).toHaveURL(/\/dashboard\/earnings$/);
   });
 
@@ -840,7 +855,7 @@ test.describe('the lower half, with the switch on', () => {
     ).toHaveAttribute('href', '/dashboard/business/apply');
   });
 
-  test('@alone pit: a balance draws the pit; a new account has none', async ({
+  test('@alone pit: a balance draws coins, the run loads, hiding empties it; a new account has none', async ({
     page,
     browser,
   }, testInfo) => {
@@ -848,13 +863,37 @@ test.describe('the lower half, with the switch on', () => {
     const { handle } = await signUpRecipient(page, testInfo);
     await posterReady(page);
     await expect(page.locator('.dp-pit')).toHaveCount(0);
-    await tipAsVisitor(browser, handle, { name: 'Ada M.' });
+    // ₦5,000 keeps ₦4,750 after the fee: one coin (₦2,000 would make none; review M-7).
+    await tipAsVisitor(browser, handle, {
+      amount: '5,000 NGN',
+      name: 'Ada M.',
+    });
+    const canvas = page.locator('.dp-pit canvas');
     await expect(async () => {
       await posterReady(page);
-      await expect(page.locator('.dp-pit canvas')).toBeVisible({
-        timeout: 1000,
-      });
+      await expect(canvas).toBeVisible({ timeout: 1000 });
     }).toPass({ timeout: 20_000 });
+    await expect(canvas).toHaveAttribute('data-coins', '1');
+    // ?lite=0 overrides the test browser's lite: the physics loads once the pit is in view.
+    await page.goto('/dashboard?lite=0');
+    await posterReady(page);
+    await canvas.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (window as Window & { __dpPitRunning?: boolean }).__dpPitRunning ===
+            true,
+        ),
+      )
+      .toBe(true);
+    // The eye hides the balance, and the pit with it (review I-2).
+    await page.getByRole('button', { name: 'Hide balance' }).click();
+    await expect(canvas).toHaveAttribute('data-coins', '0');
+    await expect(page.locator('.dp-pit')).toContainText(
+      'Your balance is hidden, so the coins are too.',
+    );
+    await page.getByRole('button', { name: 'Hide balance' }).click();
   });
 
   test.describe('with motion reduced', () => {
@@ -864,10 +903,15 @@ test.describe('the lower half, with the switch on', () => {
       browser,
     }, testInfo) => {
       test.setTimeout(90_000);
-      await withOneTip(page, browser, testInfo);
-      await page.goto('/dashboard?lite=1');
+      await withOneTip(page, browser, testInfo, {
+        amount: '5,000 NGN',
+        name: 'Ada M.',
+      });
+      // ?lite=0: only reduced motion can keep the physics away here (review M-7).
+      await page.goto('/dashboard?lite=0');
       const pit = page.locator('.dp-pit');
       await expect(pit.locator('canvas')).toBeVisible();
+      await expect(pit.locator('canvas')).toHaveAttribute('data-coins', '1');
       await expect(pit).toContainText('Each coin is ₦5,000.');
       await pit.scrollIntoViewIfNeeded();
       // The run module sets this while its loop runs (coin-pit-run.ts): never loaded here.

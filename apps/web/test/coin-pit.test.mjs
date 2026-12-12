@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  COIN_MINOR,
-  MAX_COINS,
-  coinCount,
-  spawnCoins,
-  stepCoins,
-  stillPile,
-} from '../src/lib/coin-pit.ts';
+import { readFileSync } from 'node:fs';
+import * as pit from '../src/lib/coin-pit.ts';
+import { spawnCoins, stepCoins } from '../src/lib/coin-pit-physics.ts';
+
+const { COIN_MINOR, MAX_COINS, coinCount, pitCoins, stillPile } = pit;
 
 // The coin pit (plan 2026-12-12-dashboard-home-fidelity, Task 13; MOTION §5): one coin per ₦5,000.
 
@@ -108,4 +105,25 @@ test('stillPile: a still pile whose bottom row rests on the floor', () => {
     assert.equal(coin.vx, 0);
     assert.equal(coin.vy, 0);
   }
+});
+
+test('a hidden balance draws no coins (review I-2)', () => {
+  assert.equal(pitCoins('2400000', false), coinCount('2400000'));
+  assert.ok(pitCoins('2400000', false) > 0);
+  assert.equal(pitCoins('2400000', true), 0);
+});
+
+test("the physics stays out of Home's first load (review M-1)", () => {
+  // Only the lazily imported run module reaches spawnCoins/stepCoins.
+  assert.equal('stepCoins' in pit, false);
+  assert.equal('spawnCoins' in pit, false);
+  const read = (path) =>
+    readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8');
+  const shell = read('components/dashboard-poster/lower/coin-pit.tsx');
+  assert.doesNotMatch(shell, /coin-pit-physics|^import[^\n]*coin-pit-run/m);
+  assert.match(shell, /import\(\s*'\.\/coin-pit-run'\s*\)/);
+  assert.match(
+    read('components/dashboard-poster/lower/coin-pit-run.ts'),
+    /from '@\/lib\/coin-pit-physics'/,
+  );
 });

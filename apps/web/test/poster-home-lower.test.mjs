@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   dayBars,
@@ -106,15 +107,28 @@ test("rowWhen: the reference's words, in Lagos", () => {
   assert.equal(rowWhen('2026-12-10T23:30:00Z', now), 'Today, 00:30');
 });
 
-test('momentCopy: the newest moment, shared only for 14 days; none says the first-tip line', () => {
+test('momentCopy: the first-tip line only for a new account; nothing false while unread', () => {
   const now = Date.parse('2026-12-12T12:00:00Z');
   const first = {
     id: null,
     title: 'Your first tip will be a moment worth keeping.',
     shared: false,
   };
-  assert.deepEqual(momentCopy(null, now), first);
-  assert.deepEqual(momentCopy([], now), first);
+  // A new account (no tips): the reference's STATE.fresh line, loaded or not.
+  assert.deepEqual(momentCopy(null, now, true), first);
+  assert.deepEqual(momentCopy([], now, true), first);
+  // An account with tips: nothing while the read is loading or failed (review I-1)...
+  assert.deepEqual(momentCopy(null, now, false), {
+    id: null,
+    title: null,
+    shared: false,
+  });
+  // ...and, read with no moment yet, never the first-tip line.
+  assert.deepEqual(momentCopy([], now, false), {
+    id: null,
+    title: 'Your next milestone will be a moment worth keeping.',
+    shared: false,
+  });
   const moment = (sharedAt) => ({
     id: 'm1',
     key: 'milestone.1',
@@ -123,11 +137,32 @@ test('momentCopy: the newest moment, shared only for 14 days; none says the firs
     sharedAt,
     createdAt: '2026-12-01T12:00:00Z',
   });
-  assert.deepEqual(momentCopy([moment('2026-12-09T12:00:00Z')], now), {
+  assert.deepEqual(momentCopy([moment('2026-12-09T12:00:00Z')], now, false), {
     id: 'm1',
     title: 'Your first tip!',
     shared: true,
   });
-  assert.equal(momentCopy([moment('2026-11-22T12:00:00Z')], now).shared, false);
-  assert.equal(momentCopy([moment(null)], now).shared, false);
+  assert.equal(
+    momentCopy([moment('2026-11-22T12:00:00Z')], now, false).shared,
+    false,
+  );
+  assert.equal(momentCopy([moment(null)], now, false).shared, false);
+});
+
+test('the state words live in one place, shared by the Tips list and the poster (review I-5)', async () => {
+  const { ACTIVITY_STATE_TEXT } = await import('../src/lib/activity-words.ts');
+  assert.equal(
+    ACTIVITY_STATE_TEXT.in_review,
+    'Being checked by our payment partner',
+  );
+  const read = (path) =>
+    readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8');
+  for (const path of [
+    'components/dashboard/activity-list.tsx',
+    'lib/poster-home-lower.ts',
+  ]) {
+    const source = read(path);
+    assert.match(source, /activity-words/, path);
+    assert.doesNotMatch(source, /in_review:\s*'/, path);
+  }
 });

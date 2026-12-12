@@ -96,11 +96,11 @@ export function TipList({
             const body = (
               <>
                 <span
-                  className={`dp-av${tip && row.supporterLabel ? '' : ' dp-k'}`}
+                  className={`dp-av${tip && row.supporterLabel?.trim() ? '' : ' dp-k'}`}
                   aria-hidden="true"
                 >
                   {tip ? (
-                    (row.supporterLabel?.trim().charAt(0).toUpperCase() ?? '?')
+                    row.supporterLabel?.trim().charAt(0).toUpperCase() || '?'
                   ) : (
                     <LowerIcon name="withdraw" />
                   )}

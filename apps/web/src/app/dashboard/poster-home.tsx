@@ -675,6 +675,7 @@ export default function PosterHome() {
           latestWeek={latestWeek}
           weekLabel={weekLabel}
           notes={notes?.state === 'read' ? notes.notes : []}
+          hidden={hidden}
         />
       )}
     </>

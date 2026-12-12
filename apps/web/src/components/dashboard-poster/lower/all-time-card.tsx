@@ -107,9 +107,14 @@ export function AllTimeCard({
         {fresh ? 'All-time tips' : 'All-time tips, and counting'}
       </span>
       {count !== null && (
-        <span className="dp-n dp-num" aria-label={String(count)}>
-          {(shown ?? 0).toLocaleString('en-NG')}
-        </span>
+        <>
+          {/* The count-up is hidden from screen readers; they read the final number once
+              (a name on a plain span is not allowed: review M-4). */}
+          <span className="dp-n dp-num" aria-hidden="true">
+            {(shown ?? 0).toLocaleString('en-NG')}
+          </span>
+          <span className="dp-sr">{count.toLocaleString('en-NG')}</span>
+        </>
       )}
       {!fresh && (
         <div className="dp-reports">

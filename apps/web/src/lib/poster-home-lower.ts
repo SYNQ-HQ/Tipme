@@ -4,6 +4,8 @@
  * (reference/every-screen.html, SCREENS.home). Imported by `node --test`, so relative imports only.
  */
 
+import { ACTIVITY_STATE_TEXT } from './activity-words.ts';
+
 const ZONE = 'Africa/Lagos';
 
 /**
@@ -60,20 +62,8 @@ export function dayBars(
   }));
 }
 
-/**
- * The words for an activity row's state: the same as today's activity list
- * (components/dashboard/activity-list.tsx), checked by payment-mode-copy.test.mjs.
- */
-export const STATE_TEXT: Readonly<Record<string, string>> = {
-  paid: 'Paid',
-  confirming: 'Confirming',
-  requested: 'Requested',
-  processing: 'Processing',
-  in_review: 'Being checked by our payment partner',
-  sent: 'Sent',
-  failed: 'Failed',
-  reversed: 'Reversed',
-};
+/** The words for an activity row's state: the Tips list's own (lib/activity-words.ts). */
+export const STATE_TEXT = ACTIVITY_STATE_TEXT;
 
 export type TagTone = 'ok' | 'warn' | 'bad' | 'k';
 
@@ -132,17 +122,27 @@ export const MOMENT_ON_PAGE_MS = 14 * 86_400_000;
 
 /**
  * The moments card's words (reference SCREENS.home): the newest moment's title, and whether it is
- * on the page now (shared in the last 14 days). With none yet, the reference's first-tip line.
+ * on the page now (shared in the last 14 days). The first-tip line only for a new account (the
+ * reference's STATE.fresh); with tips, nothing while the read is loading or failed (`moments`
+ * null), and a line that is true when it answers with no moment yet.
  */
 export function momentCopy(
   moments:
     readonly { id: string; title: string; sharedAt: string | null }[] | null,
   now: number,
-): { title: string; id: string | null; shared: boolean } {
-  const newest = moments?.[0];
-  if (!newest)
+  fresh: boolean,
+): { title: string | null; id: string | null; shared: boolean } {
+  if (fresh)
     return {
       title: 'Your first tip will be a moment worth keeping.',
+      id: null,
+      shared: false,
+    };
+  if (moments === null) return { title: null, id: null, shared: false };
+  const newest = moments[0];
+  if (!newest)
+    return {
+      title: 'Your next milestone will be a moment worth keeping.',
       id: null,
       shared: false,
     };

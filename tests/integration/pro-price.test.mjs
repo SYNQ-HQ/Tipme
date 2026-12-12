@@ -447,6 +447,10 @@ test('the Business Pro price is public', async () => {
     await client.query(`SET LOCAL tipme.allow_truncate = 'on'`);
     await client.query('TRUNCATE pro_prices CASCADE');
     await client.query('COMMIT');
+  } catch (error) {
+    // Never hand a client back to the pool mid-transaction (review M-8).
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
   } finally {
     client.release();
   }

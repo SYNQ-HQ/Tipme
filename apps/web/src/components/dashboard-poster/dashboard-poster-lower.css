@@ -238,9 +238,17 @@
 .dp .dp-tip.dp-on {
   opacity: 1;
 }
+/* On a phone the reference's 5px gaps leave each column about 38px wide at 390px. Each bar is a
+   button, so: no gap between the columns (each pads its own bar by half the gap, so the bars stay
+   5px apart) and the chart borrows 8px of the card's 26px padding a side. Seven columns are then
+   about 45px wide at 390px (the 44px target rule); each bar grows by under 2px. */
 @media (max-width: 700px) {
   .dp .dp-chart {
-    gap: 5px;
+    gap: 0;
+    margin-inline: -8px;
+  }
+  .dp .dp-col {
+    padding-inline: 2.5px;
   }
 }
 
@@ -903,7 +911,9 @@
 .dps .dps-foot-line a {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   min-height: 44px;
+  min-width: 44px;
   color: inherit;
 }
 .dps .dps-mega {

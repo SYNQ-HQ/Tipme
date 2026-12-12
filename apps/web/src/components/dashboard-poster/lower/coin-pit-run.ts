@@ -1,4 +1,5 @@
-import { spawnCoins, stepCoins, type Coin } from '@/lib/coin-pit';
+import type { Coin } from '@/lib/coin-pit';
+import { spawnCoins, stepCoins } from '@/lib/coin-pit-physics';
 import { drawCoins, fitCanvas } from './coin-pit-draw';
 
 declare global {
