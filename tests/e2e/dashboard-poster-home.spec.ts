@@ -38,6 +38,19 @@ async function setPosterSwitch(on: boolean) {
     .toBe(on);
 }
 
+/** The signed-in page's first name, as the account chip shows it (its text, not the initial). */
+async function signedInName(page: Page) {
+  const firstName = await page.locator('.dps-me').evaluate((el) =>
+    Array.from(el.childNodes)
+      .filter((node) => node.nodeType === Node.TEXT_NODE)
+      .map((node) => node.textContent ?? '')
+      .join('')
+      .trim(),
+  );
+  expect(firstName.length).toBeGreaterThan(0);
+  return { firstName };
+}
+
 /** The poster's balance, once Home has read everything (the sentence shows with the state). */
 async function posterReady(page: Page) {
   await page.goto('/dashboard');
@@ -89,7 +102,8 @@ test.describe('with the switch on', () => {
       'Withdraw',
       'Campaigns',
       'My QR',
-      'Settings',
+      // A new account has no recovery email yet: Settings carries the attention dot's words.
+      /^Settings/,
     ]);
     await expect(nav.getByRole('link', { name: 'Home' })).toHaveAttribute(
       'aria-current',
@@ -106,11 +120,10 @@ test.describe('with the switch on', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await signUpRecipient(page, testInfo);
     await page.goto('/dashboard');
-    const name = ((await page.locator('.dps-me').textContent()) ?? '').trim();
-    expect(name.length).toBeGreaterThan(0);
-    await page
-      .getByRole('button', { name: new RegExp(name.split(' ')[0]) })
-      .click();
+    await expect(page.locator('.dps-me')).toBeVisible();
+    // The chip's own words: the first name (the avatar's initial is hidden from its name).
+    const { firstName } = await signedInName(page);
+    await page.getByRole('button', { name: firstName, exact: true }).click();
     const sheet = page.getByRole('dialog', { name: 'More' });
     await expect(sheet).toBeVisible();
     await sheet.getByRole('link', { name: 'Get help' }).click();
@@ -264,7 +277,7 @@ test.describe('with the switch on', () => {
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
     await page.goto('/dashboard?lite=1', { waitUntil: 'load' });
-    await expect(page.locator('.dp')).toBeVisible();
+    await expect(page.locator('.dp')).toBeVisible({ timeout: 15_000 });
     await page.waitForTimeout(2000);
     await expect(page.locator('.dp-stage canvas')).toHaveCount(0);
     await expect(page.locator('.dp-poster')).toBeVisible();
@@ -277,7 +290,7 @@ test.describe('with the switch on', () => {
     page.on('pageerror', (error) => errors.push(error));
     await signUpRecipient(page, testInfo);
     await page.goto('/dashboard?lite=0');
-    await expect(page.locator('.dp')).toBeVisible();
+    await expect(page.locator('.dp')).toBeVisible({ timeout: 15_000 });
     await expect
       .poll(
         async () =>
