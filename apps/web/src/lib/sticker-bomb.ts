@@ -76,7 +76,7 @@ export function addSticker(
         STICKER_KINDS.length - 1,
         Math.floor(rnd() * STICKER_KINDS.length),
       )
-    ];
+    ] ?? 'heart';
   const sticker: BombSticker = {
     id,
     kind,
