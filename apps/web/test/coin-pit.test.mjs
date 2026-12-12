@@ -138,3 +138,45 @@ test('stillPile: a small pile sits in the middle of the floor, clear of the roun
   for (const coin of pile)
     assert.ok(coin.x - coin.r >= 40 && coin.x + coin.r <= w - 40);
 });
+
+// A resize used to spawn every coin again above the pit, so a phone's toolbar hiding on scroll (a
+// height-only resize) or a full-page screenshot emptied a pit whose coins had landed.
+test('refitCoins: a resize keeps the coins where they lay, inside the new walls', async () => {
+  const { refitCoins } = await import('../src/lib/coin-pit-physics.ts');
+  const coins = [
+    { x: 300, y: 315, vx: 0, vy: 0, r: 25, s: '₦', a: 0, k: false },
+    { x: 1170, y: 315, vx: 0, vy: 0, r: 25, s: '₦', a: 0, k: false },
+  ];
+  const same = refitCoins(coins, 1200, 340);
+  assert.equal(same, coins);
+  assert.deepEqual(
+    same.map((c) => [c.x, c.y]),
+    [
+      [300, 315],
+      [1170, 315],
+    ],
+  );
+  const narrower = refitCoins(coins, 800, 300);
+  assert.equal(narrower.length, 2);
+  for (const c of narrower) {
+    assert.ok(c.x >= c.r && c.x <= 800 - c.r);
+    assert.ok(c.y <= 300 - c.r);
+  }
+});
+
+test('the live pit refits on a resize instead of spawning the coins again', () => {
+  const run = readFileSync(
+    new URL(
+      '../src/components/dashboard-poster/lower/coin-pit-run.ts',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  const resize = run.slice(
+    run.indexOf('const resize ='),
+    run.indexOf('const visibility ='),
+  );
+  assert.ok(resize.length > 0);
+  assert.doesNotMatch(resize, /spawnCoins/);
+  assert.match(resize, /refitCoins/);
+});
