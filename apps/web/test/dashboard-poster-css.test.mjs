@@ -196,3 +196,22 @@ test('the sentence and greeting follow the type rule', () => {
   assert.equal(hi.get('font-weight'), '500');
   assert.equal(hi.get('font-size'), 'clamp(32px, 4vw, 54px)');
 });
+
+test('the 3D stage is the reference’s size, smaller and on top on a phone', () => {
+  const stage = rule('.dp .dp-stage');
+  assert.equal(stage.get('height'), 'min(44vh, 420px)');
+  assert.equal(stage.get('min-height'), '260px');
+  assert.equal(
+    rule('.dp .dp-stage-slot').get('margin-bottom'),
+    'clamp(-140px, -8vw, -40px)',
+  );
+  const phone = ruleIn(NARROW, '.dp .dp-stage');
+  assert.equal(phone.get('height'), '230px');
+  assert.equal(phone.get('min-height'), '0');
+  assert.equal(
+    ruleIn(NARROW, '.dp .dp-stage-slot').get('margin-bottom'),
+    '-24px',
+  );
+  // The canvas never takes presses meant for the page under it.
+  assert.equal(rule('.dp .dp-stage canvas').get('pointer-events'), 'none');
+});

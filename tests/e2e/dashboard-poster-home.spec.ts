@@ -259,6 +259,36 @@ test.describe('with the switch on', () => {
     await expect(stickers).toHaveCount(0);
   });
 
+  test('@alone stage: lite shows the poster and loads no 3D', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard?lite=1', { waitUntil: 'load' });
+    await expect(page.locator('.dp')).toBeVisible();
+    await page.waitForTimeout(2000);
+    await expect(page.locator('.dp-stage canvas')).toHaveCount(0);
+    await expect(page.locator('.dp-poster')).toBeVisible();
+  });
+
+  test('@alone stage: with lite off the scene mounts or the poster stays', async ({
+    page,
+  }, testInfo) => {
+    const errors: Error[] = [];
+    page.on('pageerror', (error) => errors.push(error));
+    await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard?lite=0');
+    await expect(page.locator('.dp')).toBeVisible();
+    await expect
+      .poll(
+        async () =>
+          (await page.locator('.dp-stage canvas').count()) +
+          ((await page.locator('.dp-poster.dp-gone').count()) === 0 ? 1 : 0),
+        { timeout: 20_000 },
+      )
+      .toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+  });
+
   test.describe('shell on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
@@ -298,6 +328,19 @@ test.describe('with the switch on', () => {
       await page.keyboard.press('Escape');
       await expect(sheet).toBeHidden();
       await expect(more).toBeFocused();
+    });
+
+    test('@alone stage: phones show the stage on top at 230px', async ({
+      page,
+    }, testInfo) => {
+      await signUpRecipient(page, testInfo);
+      await page.goto('/dashboard');
+      const stage = page.locator('.dp-stage');
+      await expect(stage).toBeVisible();
+      const box = await stage.boundingBox();
+      const greeting = await page.locator('#dp-greeting').boundingBox();
+      expect(box?.height).toBe(230);
+      expect(box && greeting && box.y < greeting.y).toBe(true);
     });
 
     test('@alone shell phone: no sideways scroll', async ({

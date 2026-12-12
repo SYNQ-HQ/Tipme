@@ -37,6 +37,7 @@ import {
   Tape,
 } from '@/components/dashboard-poster';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
+import { PosterStage } from '@/components/dashboard-poster/poster-stage';
 import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
 import { StickerBomb } from '@/components/dashboard-poster/sticker-bomb';
 import { useWithdrawalInFlight } from '@/components/live/live-provider';
@@ -546,8 +547,7 @@ export default function PosterHome() {
               {greeting(firstName, openedAt)}
             </h1>
           </div>
-          {/* The 3D stage (Task 7). */}
-          <div className="dp-stage-slot" />
+          <PosterStage />
           <PosterSticker
             kind="heart"
             style={stickerSpot('2%', { left: '47%' }, -14)}
