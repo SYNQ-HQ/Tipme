@@ -621,6 +621,7 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
     // How far a drag (and the hover turn on top of it) may turn the objects each way: as far as
     // every object stays inside the window (fit() works it out). At rest nothing is held.
     let limits: TurnLimits = { lo: -Infinity, hi: Infinity };
+    let limitsKey = '';
     const turnBy = (dy: number) => {
       const next = clampTurn(yaw + dy, limits);
       if (next !== yaw + dy) vy = 0;
@@ -813,10 +814,16 @@ export function mountHero(el: HTMLElement, o: HeroOptions): () => void {
       const canvasLeft = box.left - left,
         canvasWidth = box.width + left + right,
         edge = document.documentElement.clientWidth;
-      limits = turnLimits((turn) => {
-        const { min, max } = reachAt(turn, canvasLeft, canvasWidth);
-        return min >= 0 && max <= edge;
-      });
+      // The search is a few thousand projections: only redo it when the framing changed (both
+      // observers fire on one resize, and a drag of the window edge fires many times).
+      const key = `${w}x${h}@${canvasLeft},${canvasWidth},${edge}`;
+      if (key !== limitsKey) {
+        limitsKey = key;
+        limits = turnLimits((turn) => {
+          const { min, max } = reachAt(turn, canvasLeft, canvasWidth);
+          return min >= 0 && max <= edge;
+        });
+      }
       yaw = clampTurn(yaw, limits);
       draw();
     }

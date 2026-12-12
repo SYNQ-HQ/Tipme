@@ -593,6 +593,8 @@ export function ProPlan() {
         Photos and designs are free on every plan, and Free includes three
         animated covers that play once. Pro adds every animated cover in any
         colour, and you choose Slow loop or Plays once.{' '}
+        {/* A plain link, unchanged: the @header/@footer slot catch-alls make this rule read every URL as a page. */}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a href="/pro">More about Pro</a>
       </p>
       {pro && !pro.billingOn && !onPro && (
