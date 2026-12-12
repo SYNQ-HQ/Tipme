@@ -26,15 +26,6 @@ export const CLAIM_FORMAT_HINT_SHORT = '3–30 letters, numbers or underscores';
 // The domain's handle rule (packages/domain/src/handles.ts), as in handle-hint.ts.
 const HANDLE = /^[a-z0-9_]{3,30}$/;
 
-/**
- * What the field keeps while they type (homepage redesign, 9 Dec 2026): lowercase letters, digits
- * and underscores, nothing else. The design export also lists "." but the handle rule above does not
- * allow it, so a dot would only ever be a name that fails; the rule wins.
- */
-export function sanitizeHandleInput(raw: string): string {
-  return raw.toLowerCase().replace(/[^a-z0-9_]/g, '');
-}
-
 export type ClaimCandidate =
   { kind: 'empty' } | { kind: 'invalid' } | { kind: 'check'; handle: string };
 

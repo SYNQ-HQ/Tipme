@@ -1,14 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import {
-  allowClipboard,
-  buttonInk,
-  readClipboard,
-  look,
-  lookOnly,
-  signUpRecipient,
-  withAxe,
-} from './helpers';
+import { allowClipboard, readClipboard, signUpRecipient } from './helpers';
 import { makePagePro } from './ops-helpers';
 import {
   LONG_NAME,
@@ -622,12 +614,7 @@ test.describe('the page in each payment state', () => {
       .getByText(LIVE_LINE);
     await expect(line).toBeVisible();
     await expect(page.getByText(TRUST)).toHaveCount(0);
-    await look(async () =>
-      expect(tipButton(page)).toHaveCSS(
-        'background-color',
-        await buttonInk(page),
-      ),
-    );
+    await expect(tipButton(page)).toHaveCSS('background-color', 'rgb(0, 0, 0)');
     // Space for the live pilot notice: the wording stays directly under the button.
     const button = await tipButton(page).boundingBox();
     const trust = await line.boundingBox();
@@ -1281,20 +1268,17 @@ both(
       panel.getByRole('heading', { level: 2, name: 'Tip Ada' }),
     ).toBeVisible();
     const closed = await panelLook(page);
-    await look(async () => {
-      expect(closed.panelImage).toContain('linear-gradient');
-      expect(closed.panelShadow).not.toBe('none');
-      expect(closed.headingFont).toMatch(/dmSerif|DM Serif/);
-      expect(closed.headingWeight).toBe('400');
-      expect(closed.keyShadow).not.toBe('none');
-      expect(closed.keyImage).toContain('linear-gradient');
-      expect(closed.fieldBackground).toBe(closed.recessed);
-      expect(closed.fieldShadow).toContain('inset');
-      expect(Number.parseFloat(closed.submitHeight)).toBeGreaterThanOrEqual(56);
-      // Black through the flat buttons' ink (9 Dec 2026); the amount keys above stay raised.
-      expect(closed.submitColour).toBe(await buttonInk(page));
-      expect(closed.summaryBorder).toBe('solid');
-    });
+    expect(closed.panelImage).toContain('linear-gradient');
+    expect(closed.panelShadow).not.toBe('none');
+    expect(closed.headingFont).toMatch(/dmSerif|DM Serif/);
+    expect(closed.headingWeight).toBe('400');
+    expect(closed.keyShadow).not.toBe('none');
+    expect(closed.keyImage).toContain('linear-gradient');
+    expect(closed.fieldBackground).toBe(closed.recessed);
+    expect(closed.fieldShadow).toContain('inset');
+    expect(Number.parseFloat(closed.submitHeight)).toBeGreaterThanOrEqual(56);
+    expect(closed.submitColour).toBe('rgb(0, 0, 0)');
+    expect(closed.summaryBorder).toBe('solid');
     await openDetails(page);
     await expect(panel.locator('.composer-extras')).toHaveAttribute('open', '');
     const open = await panelLook(page);

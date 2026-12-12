@@ -8,7 +8,7 @@ Interactive primitives expose rest, hover where supported, pressed, focus-visibl
 
 ## Physical behavior
 
-Buttons (`tm-button`, 9 Dec 2026) are flat, solid and springy: no gradient, bevel or glossy edge. Hover (a real pointer only) rises 2px, deepens the colour and adds a soft shadow; a press goes in at once (scale .97, no shadow); the release springs back. Only transform, colours and the shadow are animated, and reduced motion keeps the colour changes. Values and variants are the `--btn-*` tokens in `packages/ui/src/tokens.css` and `DECISION-LOG.md` (9 Dec 2026). Other controls that are keys (amount choices, the lever) keep the raised material for now. Selected amount keys use signature material plus a non-color indication. Inputs are recessed without appearing unavailable. Focus rings sit outside the material and are never clipped; a button's is 2px purple (lighter on a dark ground) with a 2px offset.
+Raised actions lose elevation and move 1–2px toward the canvas when pressed. Selected amount keys use signature material plus a non-color indication. Inputs are recessed without appearing unavailable. Focus rings sit outside the material and are never clipped.
 
 ## Boundaries
 

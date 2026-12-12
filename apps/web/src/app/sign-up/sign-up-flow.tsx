@@ -3,23 +3,15 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Skeleton } from '@tipme/ui';
-import { AuthProgress } from '@/components/account/auth-stage';
-import { V2AuthStage } from '@/components/account/v2-auth-stage';
+import { AuthProgress, AuthStage } from '@/components/account/auth-stage';
 import { HandleClaim } from '@/components/account/handle-claim';
 import { EmailCodeForm } from '@/components/account/email-code-form';
 import { takeJoinCode } from '@/lib/business/join-link';
 import { handleFromSearch } from '@/lib/handle-hint';
 import { apiFetch } from '@/lib/session-client';
 import { signUpPath } from '@/lib/sign-up-path';
-import {
-  BusinessStage,
-  BusinessStepHeading,
-  EMPTY_DRAFT,
-  type BusinessDraft,
-} from './business-stage';
 import { BusinessSteps } from './business-steps';
 import { SignUpFork, type ForkChoice } from './fork';
-import { PathPreview } from './path-preview';
 
 const tippedSteps = ['Your email', 'The code', 'Your username'] as const;
 const businessSteps = [
@@ -55,15 +47,9 @@ export function SignUpFlow({
   const router = useRouter();
   const [step, setStep] = useState<Step>('checking');
   const [path, setPath] = useState<ForkChoice>('tipped');
-  // What the fork's cards show picked, for the preview (null until one is picked).
-  const [picked, setPicked] = useState<ForkChoice | null>(null);
   const [signup, setSignup] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
-  const [draft, setDraft] = useState<BusinessDraft>(EMPTY_DRAFT);
-  const [host] = useState(() =>
-    typeof window === 'undefined' ? 'usetipme.xyz' : window.location.host,
-  );
   // Home's claim field sends the handle in the link. It is read once and kept in state, so it is
   // still here when the email and code steps are done and the handle step opens.
   const [hint] = useState(() =>
@@ -136,12 +122,12 @@ export function SignUpFlow({
         }
       : { title: 'Your page, in a minute.', lede: todayLede };
 
-  const content = (
-    <>
+  return (
+    <AuthStage title={intro.title} lede={intro.lede} promises={PROMISES}>
       {step === 'checking' ? (
         <Skeleton label="Checking whether you’re signed in" />
       ) : step === 'fork' ? (
-        <SignUpFork onChoose={choose} onPick={setPicked} />
+        <SignUpFork onChoose={choose} />
       ) : (
         <>
           <AuthProgress
@@ -156,12 +142,9 @@ export function SignUpFlow({
               onClaimed={() => router.replace('/dashboard/welcome')}
             />
           ) : step === 'business' || step === 'location' ? (
-            <BusinessSteps onStepChange={setStep} onDraft={setDraft} />
+            <BusinessSteps onStepChange={setStep} />
           ) : (
             <>
-              {business && (
-                <BusinessStepHeading step={codeSent ? 'code' : 'email'} />
-              )}
               <EmailCodeForm
                 referralField
                 onStepChange={(next) => setCodeSent(next === 'code')}
@@ -178,46 +161,6 @@ export function SignUpFlow({
           )}
         </>
       )}
-    </>
-  );
-
-  if (business && step !== 'checking' && step !== 'fork')
-    return (
-      <BusinessStage
-        promises={PROMISES}
-        draft={draft}
-        host={host}
-        step={
-          step === 'business' || step === 'location'
-            ? step
-            : codeSent
-              ? 'code'
-              : 'email'
-        }
-      >
-        {content}
-      </BusinessStage>
-    );
-
-  // Today's path (and the question before it) on the marketing stage, like sign-in. The preview
-  // follows the fork; once on the "Get tipped" steps it shows the personal page.
-  return (
-    <V2AuthStage
-      kicker="Get started"
-      title={
-        <>
-          Your page, <em>in a minute.</em>
-        </>
-      }
-      lede={intro.lede}
-      promises={PROMISES}
-      aside={
-        <PathPreview
-          picked={step === 'fork' || step === 'checking' ? picked : 'tipped'}
-        />
-      }
-    >
-      {content}
-    </V2AuthStage>
+    </AuthStage>
   );
 }

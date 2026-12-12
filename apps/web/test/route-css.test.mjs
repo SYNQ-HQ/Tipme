@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { STUDIO_STYLE_IDS } from '@tipme/contracts';
@@ -88,23 +88,14 @@ const homeHtml = new URL('server/app/index.html', built);
 // phone menu (~0.6 KB). A vector logo would bring this back down to about 36 KB.
 const HOME_CSS_BUDGET = 44 * 1024;
 
-/**
- * The stylesheets a page's HTML links, in any attribute order: the route's own come as
- * `<link rel="stylesheet" href>`, a next/dynamic sheet's as `<link href rel="stylesheet">`.
- */
-const linkedSheets = (html) =>
-  [...html.matchAll(/<link\b[^>]*>/g)]
-    .map(([tag]) => tag)
-    .filter((tag) => /\brel="stylesheet"/.test(tag))
-    .map((tag) => /\bhref="\/_next\/([^"]+\.css)"/.exec(tag)?.[1])
-    .filter(Boolean);
-
 test(
   `the home page downloads at most ${HOME_CSS_BUDGET / 1024} KB of stylesheet (gzip) before it can paint`,
   { skip: !existsSync(homeHtml) && 'no production build (run pnpm build)' },
   () => {
     const html = readFileSync(homeHtml, 'utf8');
-    const sheets = linkedSheets(html);
+    const sheets = [
+      ...html.matchAll(/<link rel="stylesheet" href="\/_next\/([^"]+\.css)"/g),
+    ].map((m) => m[1]);
     assert.ok(sheets.length > 0, 'the home page links its stylesheets');
     const bytes = sheets.reduce(
       (sum, sheet) =>
@@ -132,7 +123,9 @@ test(
   { skip: !existsSync(homeHtml) && 'no production build (run pnpm build)' },
   () => {
     const html = readFileSync(homeHtml, 'utf8');
-    for (const sheet of linkedSheets(html))
+    for (const [, sheet] of html.matchAll(
+      /<link rel="stylesheet" href="\/_next\/([^"]+\.css)"/g,
+    ))
       assert.doesNotMatch(
         readFileSync(new URL(sheet, built), 'utf8'),
         /\.studio\[data-style|\.profile-page--studio/,
@@ -330,29 +323,20 @@ test(
 // render-blocking, in the HTML of the page that renders them, and never by a prefetch.
 /**
  * Route folder (under src/app; '' is the home page) → the sheet its page renders, and a rule only
- * that page's own stylesheets hold (marketing-v2.css is held by `.v2-container` on every page).
+ * that page's own stylesheets hold (Home, the landing, is the only marketing page that loads this way since the staging redesign, #423, came out of dev on 12 Dec 2026).
  */
 const MARKETING_SHEETS = {
   '': { sheet: 'home', rules: ['.lp'], landing: true },
-  pro: { sheet: 'pro', rules: ['.pro-hero'] },
-  'for-creators': { sheet: 'for-creators', rules: ['.creators-hero'] },
-  'for-businesses': { sheet: 'for-businesses', rules: ['.business-hero'] },
-  'sign-in': { sheet: 'sign-in', rules: ['.v2a-stage'] },
-  'sign-up': { sheet: 'sign-up', rules: ['.v2a-stage', '.bsu-page'] },
-};
-const pageOf = (route) => (route ? `${route}/page` : 'page');
+};const pageOf = (route) => (route ? `${route}/page` : 'page');
 const src = new URL('../src/', import.meta.url);
 const marketingDir = new URL('components/marketing/', src);
 /** The stylesheets only the marketing sheets may import, by their exact paths. */
 const MARKETING_CSS = new Set(
   [
-    'app/marketing-v2.css',
     'components/landing/styles/base.css',
-    'app/pro/pro.css',
-    'app/for-creators/creators.css',
-    'app/for-businesses/business.css',
-    'components/account/v2-auth.css',
-    'app/sign-up/business-stage.css',
+    'components/landing/styles/shared.css',
+    'components/landing/styles/sections.css',
+    'components/landing/styles/interactive.css',
   ].map((path) => new URL(path, src).href),
 );
 

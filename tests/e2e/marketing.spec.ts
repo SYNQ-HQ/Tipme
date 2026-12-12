@@ -79,17 +79,7 @@ test('with businesses on, the businesses page invites people to create one', asy
   await expect(page.getByLabel('Work email')).toHaveCount(0);
   const main = page.getByRole('main');
   await expect(main).not.toContainText(/₦|\bNGN\b|launch date|\bper month\b/i);
-  // No year anywhere, hidden panels included. Each text node is read on its own (joined by spaces):
-  // the share picker's "80/20" and "70/30" sit side by side, and the page's text run together read
-  // "…80/2070/30…", a year that isn't there.
-  await expect(main).toContainText('80/20');
-  const words = await main.evaluate((node) => {
-    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-    const parts: string[] = [];
-    while (walker.nextNode()) parts.push(walker.currentNode.nodeValue ?? '');
-    return parts.join(' ');
-  });
-  expect(words).not.toMatch(/\b20\d\d\b/);
+  await expect(main).not.toContainText(/20\d\d/);
   await expect(main).not.toContainText(/approved|licensed|regulated/i);
 });
 

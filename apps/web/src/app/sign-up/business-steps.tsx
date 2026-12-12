@@ -1,13 +1,6 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import {
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-} from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { MyAccount } from '@tipme/contracts';
 import { Button, InputField, Skeleton, StateLine } from '@tipme/ui';
 import { uploadBusinessLogo } from '@/lib/business/logo';
@@ -33,17 +26,8 @@ const BUSINESS_FIELDS: SetupField[] = ['name', 'slug'];
 
 export function BusinessSteps({
   onStepChange,
-  onDraft,
 }: {
   onStepChange: (step: 'business' | 'location') => void;
-  /** What is typed so far, for the stage's preview of the page. */
-  onDraft?: (draft: {
-    name: string;
-    slug: string;
-    location: string;
-    locationSlug: string;
-    logo: string | null;
-  }) => void;
 }) {
   const id = useId();
   const router = useRouter();
@@ -70,17 +54,6 @@ export function BusinessSteps({
     location: false,
   });
   const [logo, setLogo] = useState<File | null>(null);
-  // A preview of the chosen logo, for the tile and the stage; released when it changes.
-  const logoUrl = useMemo(
-    () => (logo ? URL.createObjectURL(logo) : null),
-    [logo],
-  );
-  useEffect(
-    () => () => {
-      if (logoUrl) URL.revokeObjectURL(logoUrl);
-    },
-    [logoUrl],
-  );
   const [errors, setErrors] = useState<Partial<Record<SetupField, string>>>({});
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -92,22 +65,6 @@ export function BusinessSteps({
       if (result.ok) setAccount(result.data);
     });
   }, []);
-  useEffect(() => {
-    onDraft?.({
-      name: form.name,
-      slug: form.slug,
-      location: form.locationName,
-      locationSlug: form.locationSlug,
-      logo: logoUrl,
-    });
-  }, [
-    onDraft,
-    form.name,
-    form.slug,
-    form.locationName,
-    form.locationSlug,
-    logoUrl,
-  ]);
   // Each step starts at its first field; after a refusal, at the first field to fix.
   useEffect(() => {
     const first = fields.current?.querySelector<HTMLElement>(
@@ -232,48 +189,19 @@ export function BusinessSteps({
             set('slug', event.target.value.toLowerCase());
           },
         })}
-        {/* The logo as a tile: the whole tile is the label of the file input, which stays a
-            real input for the keyboard and assistive technology. */}
         <div className="tm-field">
-          <span className="bsu-logo__title" id={`${id}-logo-title`}>
-            Logo (optional)
-          </span>
-          <label className="bsu-logo" data-chosen={logo ? 'true' : undefined}>
-            <span className="bsu-logo__preview" aria-hidden="true">
-              {logoUrl ? (
-                // A local preview of the chosen file; nothing is uploaded until "Send to TipMe".
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={logoUrl} alt="" />
-              ) : (
-                <svg viewBox="0 0 24 24" width="22" height="22">
-                  <path
-                    d="M12 16V5m0 0-4 4m4-4 4 4M5 19h14"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              )}
-            </span>
-            <span className="bsu-logo__words">
-              <strong>{logo ? 'Change logo' : 'Add your logo'}</strong>
-              <span id={`${id}-logo-hint`}>
-                {logo ? `Chosen: ${logo.name}.` : 'Add one now or skip it.'}{' '}
-                JPEG, PNG or WebP, up to 5 MB.
-              </span>
-            </span>
-            <input
-              id={`${id}-logo`}
-              className="bsu-logo__input"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              aria-labelledby={`${id}-logo-title`}
-              aria-describedby={`${id}-logo-hint`}
-              onChange={(event) => setLogo(event.target.files?.[0] ?? null)}
-            />
-          </label>
+          <label htmlFor={`${id}-logo`}>Logo (optional)</label>
+          <input
+            id={`${id}-logo`}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            aria-describedby={`${id}-logo-hint`}
+            onChange={(event) => setLogo(event.target.files?.[0] ?? null)}
+          />
+          <p className="tm-hint" id={`${id}-logo-hint`}>
+            {logo ? `Chosen: ${logo.name}.` : 'Add one now or skip it.'} JPEG,
+            PNG or WebP, up to 5 MB.
+          </p>
         </div>
         <Button type="submit" variant="continue">
           Continue

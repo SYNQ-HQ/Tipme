@@ -118,6 +118,10 @@ const enforced = all.filter((r) => !LANDING_HOME.test(r.file));
 // Text below 13 px that stays: drawings and marks, where a bigger letter would break the picture.
 const MINIATURES = new Map([
   [
+    'app/globals.css | .home-postcard__postmark',
+    'the postmark drawn on the home postcard',
+  ],
+  [
     'app/globals.css | .link-badge',
     'letters standing in for a brand logo, in a 30 px tile',
   ],
@@ -217,8 +221,9 @@ const KEEP = new Map([
     'a logo mark, 800 (.link-badge)',
   ],
   ['app/globals.css | .site-nav .tm-button', 'a button, 700 (.tm-button)'],
+  ['app/globals.css | .meet .tm-lever__option', 'a lever option, 700'],
   [
-    'app/for-creators/creators.css | .creators-page .tm-lever__option',
+    'app/dashboard/dashboard.css | .meet .tm-lever__option',
     'a lever option, 700',
   ],
   [
