@@ -69,6 +69,7 @@ test.describe('home phone menu', () => {
     page,
   }) => {
     await page.goto('/');
+    const before = await page.evaluate(() => history.length);
     await page
       .locator('.lp .nav button.menub[aria-controls="lp-menu"]')
       .click();
@@ -76,6 +77,9 @@ test.describe('home phone menu', () => {
     await menu.getByRole('link', { name: 'Pricing' }).click();
     await expect(menu).toBeHidden();
     await expect(page).toHaveURL(/#pricing$/);
+    // One entry, as a plain section link adds: the menu's own became the section's.
+    expect(await page.evaluate(() => history.length)).toBe(before + 1);
+    expect(await page.evaluate(() => !!history.state?.lpMenu)).toBe(false);
     await expect
       .poll(async () =>
         page.evaluate(() =>
@@ -240,6 +244,35 @@ test.describe('home phone menu', () => {
       'false',
     );
     await expect(page.getByRole('dialog', { name: 'Menu' })).toBeHidden();
+  });
+
+  test('a tap on the menu before the script arrives opens it once the script does, with no extra Back', async ({
+    page,
+  }) => {
+    await page.goto('/pro');
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    await page.route(/\/_next\/static\/chunks\/.*\.js/, async (route) => {
+      await gate;
+      await route.continue();
+    });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const before = await page.evaluate(() => history.length);
+    await page.locator(MENU_CONTROL).click();
+    await expect(page).toHaveURL(/#lp-menu$/);
+    release();
+    const menu = page.getByRole('dialog', { name: 'Menu' });
+    await expect(menu).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(BUTTON)).toHaveAttribute('aria-expanded', 'true');
+    // The tap's entry is the menu's: no second one, and the address loses #lp-menu.
+    expect(await page.evaluate(() => history.length)).toBe(before + 1);
+    expect(new URL(page.url()).hash).toBe('');
+    await page.evaluate(() => history.back());
+    await expect(menu).toBeHidden();
+    expect(new URL(page.url()).pathname).toBe('/');
+    expect(new URL(page.url()).hash).toBe('');
+    await page.goBack();
+    await expect(page).toHaveURL(/\/pro$/);
   });
 
   test('without JavaScript the menu link opens the menu and its links work', async ({

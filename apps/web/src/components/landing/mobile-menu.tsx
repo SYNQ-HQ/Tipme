@@ -101,15 +101,24 @@ export function MobileMenu() {
         ?.focus({ preventScroll: true });
   }, []);
 
-  const show = () => {
+  // `fromTap`: the menu link was tapped before the script arrived, so its #lp-menu entry is
+  // already there; it becomes the menu's (and loses the hash) rather than adding a second.
+  const show = useCallback((fromTap = false) => {
     openRef.current = true;
     window.clearTimeout(closing.current);
     document.documentElement.classList.remove('menu-closing');
     document.documentElement.classList.add('menu-open');
-    history.pushState({ lpMenu: true }, '');
+    if (fromTap)
+      // Only our key: the router adds its own and, seeing a new address, follows it.
+      history.replaceState(
+        { lpMenu: true },
+        '',
+        location.pathname + location.search,
+      );
+    else history.pushState({ lpMenu: true }, '');
     pushed.current = true;
     setOpen(true);
-  };
+  }, []);
 
   // Open: focus moves in, the rest of the page goes inert, and the keyboard stays inside.
   useEffect(() => {
@@ -171,13 +180,19 @@ export function MobileMenu() {
     };
     wide.addEventListener('change', onWide);
     window.addEventListener('popstate', onPop);
+    // Tapped before the script arrived: open it now (next frame, once hydrated).
+    const tapped =
+      location.hash === '#lp-menu'
+        ? requestAnimationFrame(() => show(true))
+        : 0;
     return () => {
+      cancelAnimationFrame(tapped);
       wide.removeEventListener('change', onWide);
       window.removeEventListener('popstate', onPop);
       window.clearTimeout(closing.current);
       root.classList.remove('menu-open', 'menu-closing');
     };
-  }, [close, router]);
+  }, [close, show, router]);
 
   const onClick = (e: MouseEvent<HTMLDivElement>) => {
     const link = (e.target as Element).closest('a');
@@ -198,7 +213,9 @@ export function MobileMenu() {
     // A section: the menu's history entry becomes the section's, as a plain link would add.
     pushed.current = false;
     close('none');
-    history.replaceState(history.state, '', href);
+    const state = { ...(history.state as Record<string, unknown> | null) };
+    delete state.lpMenu;
+    history.replaceState(state, '', href);
     const target = document.getElementById(href.slice(1));
     if (!target) return;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -244,7 +261,7 @@ export function MobileMenu() {
           aria-expanded={open}
           aria-controls="lp-menu"
           aria-label="Menu"
-          onClick={show}
+          onClick={() => show()}
         >
           {menuIcon}
         </button>
@@ -289,6 +306,8 @@ export function MobileMenu() {
             </li>
           ))}
           <li style={{ '--i': LINKS.length } as CSSProperties}>
+            {/* A plain link: the menu takes its history entry back first, then navigates. */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a href="/sign-in">Sign in</a>
           </li>
         </ul>
