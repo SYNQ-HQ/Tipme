@@ -61,7 +61,7 @@
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
-  grid-template-areas: 'top top' 'bal bal' 'copy pile';
+  grid-template-areas: 'top stage' 'bal bal' 'copy pile';
   align-items: start;
   gap: 0 28px;
   padding: clamp(6px, 1.4vw, 20px) 0 clamp(48px, 6vw, 90px);
@@ -83,6 +83,13 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+}
+/* The 3D stage's place (the reference's .lstage), filled by the stage itself. */
+.dp .dp-stage-slot {
+  grid-area: stage;
+  position: relative;
+  z-index: 1;
+  min-width: 0;
 }
 .dp .dp-bal {
   grid-area: bal;
@@ -132,6 +139,21 @@
   font-size: 14.5px;
   /* Full white: 5.7:1 on the purple, where --sub (86% white) is only about 4.6:1 at this size. */
   color: var(--fg);
+}
+.dp .dp-pend svg {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+}
+/* An empty balance, said under the number (the reference's .lholdhint). */
+.dp .dp-holdhint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 0;
+  font-weight: 700;
+  font-size: 15px;
+  color: #fff;
 }
 .dp .dp-copy {
   grid-area: copy;
@@ -549,7 +571,7 @@
 @media (max-width: 860px) {
   .dp .dp-loud {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'top' 'bal' 'copy' 'pile';
+    grid-template-areas: 'stage' 'top' 'bal' 'copy' 'pile';
     gap: 0;
   }
   .dp .dp-top {

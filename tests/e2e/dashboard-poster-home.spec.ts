@@ -150,6 +150,57 @@ test.describe('with the switch on', () => {
     );
   });
 
+  /** A tip with a note clears into the balance, and Home shows its sentence. */
+  async function tippedWithNote(
+    page: Page,
+    browser: Browser,
+    testInfo: Parameters<typeof signUpRecipient>[1],
+    message: string,
+  ) {
+    const { handle } = await signUpRecipient(page, testInfo);
+    await tipAsVisitor(browser, handle, { name: 'Ada M.', message });
+    await expect(async () => {
+      const balance = await posterReady(page);
+      await expect(balance).toHaveText('₦1,900', { timeout: 1000 });
+      await expect(page.locator('.dp .dp-say')).toContainText('1 tip today', {
+        timeout: 1000,
+      });
+    }).toPass({ timeout: 30_000 });
+  }
+
+  test('@alone hero: a tip with a note today reads as the count and the note', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    await tippedWithNote(page, browser, testInfo, 'Thanks for tonight!');
+    await expect(page.locator('.dp .dp-say')).toHaveText(
+      '1 tip today. The latest note: “Thanks for tonight!”',
+    );
+    const actions = page.getByRole('navigation', { name: 'Actions' });
+    await expect(actions.getByRole('link', { name: 'Withdraw' })).toBeVisible();
+    await expect(
+      actions.getByRole('button', { name: 'Share link' }),
+    ).toBeVisible();
+    await expect(actions.getByRole('link', { name: 'Show QR' })).toBeVisible();
+  });
+
+  test('@alone hero: a long note keeps the page inside 390px', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await tippedWithNote(
+      page,
+      browser,
+      testInfo,
+      'A long note '.repeat(17).trim().slice(0, 200),
+    );
+    await expect(page.locator('.dp .dp-say')).toHaveText(/…”$/);
+    expect(await fitsViewport(page)).toBe(true);
+  });
+
   test.describe('shell on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 } });
 

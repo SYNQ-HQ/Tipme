@@ -35,6 +35,7 @@ import {
   Stamp,
   Tape,
 } from '@/components/dashboard-poster';
+import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { useWithdrawalInFlight } from '@/components/live/live-provider';
 import { useArrivals } from '@/components/live/use-live-merge';
 import { usePaymentMode } from '@/components/payment-mode-context';
@@ -42,6 +43,7 @@ import { recipientReturned, track } from '@/lib/analytics';
 import { formatNaira } from '@/lib/demo-amount';
 import { tipsCoveredLine } from '@/lib/fee-waiver-recipient';
 import { weekTeaserLabel } from '@/lib/iso-week';
+import { resolveContext, type Special } from '@/lib/landing/context';
 import { updatedLabel } from '@/lib/live-merge';
 import { change } from '@/lib/money';
 import { homeReminders, isPaymentAttention } from '@/lib/owner-attention';
@@ -49,6 +51,7 @@ import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import {
   canHold,
   chipLine,
+  emptyHint,
   greeting,
   HIDE_BALANCE_KEY,
   keepLine,
@@ -58,6 +61,7 @@ import {
   posterHomeState,
   shownBalanceMinor,
   todaySentence,
+  todayTipCount,
 } from '@/lib/poster-home';
 import { withdrawalInFlight } from '@/lib/quote-merge';
 import { useReferralConfig } from '@/lib/referral-client';
@@ -117,6 +121,26 @@ function writeHidden(hidden: boolean) {
     // Storage refused (private mode): the choice lasts until the page is left.
   }
   hideListeners.forEach((listener) => listener());
+}
+
+/**
+ * Today's special date (festive season, Valentine's Day, Independence Day), as the landing page
+ * reads it: the browser's clock and `?date=` for previews. Null on the server and in the first
+ * paint, so the chip never differs between them.
+ */
+const noSubscribe = () => () => undefined;
+function useSpecialDate(now: Date): Special {
+  return useSyncExternalStore(
+    noSubscribe,
+    () =>
+      resolveContext({
+        now,
+        search: location.search,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        language: navigator.language,
+      }).special,
+    () => null,
+  );
 }
 
 function EyeIcon({ hidden }: { hidden: boolean }) {
@@ -190,6 +214,7 @@ export default function PosterHome() {
   const hidden = useSyncExternalStore(subscribeHidden, readHidden, () => false);
   const [openedAt] = useState(() => new Date());
   const [shared, setShared] = useState('');
+  const special = useSpecialDate(openedAt);
   const firstName = profile.displayName.split(/\s+/)[0] ?? profile.displayName;
   const latestWeek = week.data?.[0] ?? null;
   // By its dates, and gone once it is more than a week old (UI-12), from when Home opened.
@@ -280,6 +305,7 @@ export default function PosterHome() {
   const tipsCovered = summary ? tipsCoveredLine(summary.tipFeeWaiver) : null;
   const chip = chipLine({
     offline: Boolean(offline),
+    special,
     waiverOn: tipsCovered !== null,
     keep: keepLine(profile.plan ?? 'free', rates),
   });
@@ -287,7 +313,16 @@ export default function PosterHome() {
   const shownMinor = summary ? shownBalanceMinor(summary) : '0';
   const pending = summary ? pendingLine(summary.confirmingMinor) : null;
   const sentence =
-    summary && story !== 'loading' ? todaySentence(story, summary.today) : null;
+    summary && story !== 'loading'
+      ? todaySentence(story, {
+          todayMinor: summary.today,
+          weekMinor: summary.thisWeek,
+          tipsToday: todayTipCount(activity ?? [], openedAt),
+          latestNote:
+            notes?.state === 'read' ? (notes.notes[0]?.note ?? null) : null,
+        })
+      : null;
+  const hint = summary ? emptyHint(story) : null;
   const pile = story === 'loading' ? 'nothing' : notesPile(story, notes);
   const reminders = homeReminders(attention);
   // When the figures on screen were last read: the older of the two that failed to refresh.
@@ -312,7 +347,7 @@ export default function PosterHome() {
     : `Your balance, ${formatNaira(shownMinor)}`;
 
   const sharePill = (tone: 'white' | 'black') => (
-    <Pill tone={tone} onClick={() => void share()}>
+    <Pill tone={tone} icon="share" onClick={() => void share()}>
       Share link
     </Pill>
   );
@@ -333,12 +368,12 @@ export default function PosterHome() {
           Add a bank account to withdraw
         </Pill>
       ) : (
-        <Pill tone="white" href={WITHDRAW}>
+        <Pill tone="white" icon="withdraw" href={WITHDRAW}>
           Withdraw
         </Pill>
       )}
       {offlinePill || sharePill('black')}
-      <Pill tone="outline" href="/dashboard/qr">
+      <Pill tone="outline" icon="qr" href="/dashboard/qr">
         Show QR
       </Pill>
     </>
@@ -479,6 +514,9 @@ export default function PosterHome() {
               {greeting(firstName, openedAt)}
             </h1>
           </div>
+          {/* The 3D stage (Task 7) and the stickers (Task 6). */}
+          <div className="dp-stage-slot" />
+          <div className="dp-stk-slot" />
           <div className="dp-bal dp-rl">
             <div className="dp-bal-label">
               <span id="dp-balance-label">Your balance</span>
@@ -518,7 +556,13 @@ export default function PosterHome() {
             ) : (
               <Skeleton label="Loading your numbers" />
             )}
-            {pending && <p className="dp-pend">{pending}</p>}
+            {hint && <p className="dp-holdhint">{hint}</p>}
+            {pending && (
+              <p className="dp-pend">
+                <NavIcon name="clock" />
+                <span>{pending}</span>
+              </p>
+            )}
             {summary && (
               // The refund-held part is not in the balance, so it is said on its own below (R5-M2).
               // "0" for everyone not on You collect, so it says nothing for them.

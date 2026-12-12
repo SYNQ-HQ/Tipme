@@ -140,6 +140,59 @@ test('a long one-word first name wraps instead of being cut off', () => {
   assert.equal(rule('.dp .dp-hi').get('overflow-wrap'), 'anywhere');
 });
 
-test('no rules for the hold hint that is never shown', () => {
-  assert.doesNotMatch(css, /dp-holdhint|dp-blink/);
+test('the empty hint has no blinking dot (nothing is shown with it)', () => {
+  assert.doesNotMatch(css, /dp-blink/);
+});
+
+/** Declarations of `selector` inside blocks nested in an at-rule whose head matches `at`. */
+const ruleIn = (at, selector) =>
+  new Map(
+    all
+      .filter(
+        ({ head, parents }) =>
+          parents.some((p) => at.test(p)) &&
+          head.split(',').some((s) => s.trim() === selector),
+      )
+      .flatMap(({ body }) => declarations(body)),
+  );
+const NARROW = /^@media \(max-width: 860px\)$/;
+const unquote = (v) => (v ?? '').replace(/'/g, '"').replace(/\s+/g, ' ');
+
+test('the Home grid is the reference’s', () => {
+  const loud = rule('.dp .dp-loud');
+  assert.equal(
+    unquote(loud.get('grid-template-areas')),
+    '"top stage" "bal bal" "copy pile"',
+  );
+  assert.equal(
+    loud.get('grid-template-columns'),
+    'minmax(0, 1fr) minmax(0, 0.9fr)',
+  );
+  assert.equal(
+    unquote(ruleIn(NARROW, '.dp .dp-loud').get('grid-template-areas')),
+    '"stage" "top" "bal" "copy" "pile"',
+  );
+});
+
+test('pills are 56px with icons on a phone, 60px on a desktop', () => {
+  assert.equal(rule('.dp .dp-pill').get('height'), '60px');
+  const phone = ruleIn(NARROW, '.dp .dp-acts .dp-pill');
+  // The reference's 56px, as a floor: a long label ("Add a bank account to withdraw") wraps on a
+  // 320px phone instead of clipping.
+  assert.equal(phone.get('min-height'), '56px');
+  assert.equal(phone.get('flex'), '1 1 auto');
+  assert.equal(rule('.dp .dp-pill svg').get('width'), '18px');
+});
+
+test('the sentence and greeting follow the type rule', () => {
+  const say = rule('.dp .dp-say');
+  assert.equal(say.get('font-weight'), '500');
+  assert.equal(say.get('max-width'), '25ch');
+  assert.match(say.get('letter-spacing') ?? '', /^-0?\.035em$/);
+  const em = rule('.dp .dp-say em');
+  assert.equal(em.get('font-weight'), '700');
+  assert.equal(em.has('background'), false);
+  const hi = rule('.dp .dp-hi');
+  assert.equal(hi.get('font-weight'), '500');
+  assert.equal(hi.get('font-size'), 'clamp(32px, 4vw, 54px)');
 });

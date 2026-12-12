@@ -1,4 +1,4 @@
-import type { DashboardSummary } from '@tipme/contracts';
+import type { ActivityRow, DashboardSummary } from '@tipme/contracts';
 import { formatNaira as naira } from './demo-amount.ts';
 
 /** What the poster Home shows, from the first matching rule in posterHomeState(). */
@@ -133,39 +133,108 @@ export function keepLine(
   return `You keep ${percent(rates.freeBps)}% of every tip`;
 }
 
+/** The chip on a special date (the reference's, word for word). */
+export const SPECIAL_CHIPS = {
+  festive: 'Festive season · Thank the people who made your year',
+  valentine: 'Valentine’s Day · Someone might send a little love',
+  independence: 'Happy Independence Day, Nigeria',
+} as const;
+
 /**
- * The chip above the greeting: an offline page first. While TipMe covers the fee on new tips the
- * "You keep N%" line isn't true, so there is no chip (the fee-waiver slip says what is).
+ * The chip above the greeting: an offline page first, then a special date. While TipMe covers the
+ * fee on new tips the "You keep N%" line isn't true, so there is no chip (the fee-waiver slip says
+ * what is).
  */
 export function chipLine(input: {
   offline: boolean;
+  special: keyof typeof SPECIAL_CHIPS | null;
   waiverOn: boolean;
   keep: string | null;
 }): string | null {
   if (input.offline) return 'Your page is offline';
+  if (input.special) return SPECIAL_CHIPS[input.special];
   if (input.waiverOn) return null;
   return input.keep;
 }
 
+/** How many rows /v1/me/activity answers with: its newest ten tips and withdrawals. */
+export const ACTIVITY_PAGE = 10;
+
+const lagosDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Africa/Lagos',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/**
+ * Today's paid tips (Lagos dates), from the activity's newest rows. Null when every row of a full
+ * page is from today: there may be more today than the page holds, so no count is said (Flag F6).
+ */
+export function todayTipCount(
+  rows: Pick<ActivityRow, 'kind' | 'state' | 'at'>[],
+  now: Date,
+): number | null {
+  const today = lagosDate.format(now);
+  const isToday = (at: string) => lagosDate.format(new Date(at)) === today;
+  const oldest = rows.at(-1);
+  if (rows.length >= ACTIVITY_PAGE && oldest && isToday(oldest.at)) return null;
+  return rows.filter(
+    (row) => row.kind === 'tip' && row.state === 'paid' && isToday(row.at),
+  ).length;
+}
+
+/** The latest note as the sentence quotes it: trimmed, and cut at 60 characters. */
+export function latestNoteSnippet(note: string): string {
+  const text = note.trim();
+  const chars = Array.from(text);
+  return chars.length > 60 ? `${chars.slice(0, 59).join('')}…` : text;
+}
+
+const tipsWord = (n: number) => `${n} ${n === 1 ? 'tip' : 'tips'}`;
+
+/** The sentence under the number (the reference's loudHero `say`). */
 export function todaySentence(
-  state: PosterHomeState,
-  todayMinor: string,
+  state: PosterHomeState | 'new' | 'empty' | 'ready',
+  input: {
+    todayMinor: string;
+    weekMinor: string;
+    /** Today's paid tips; null when not known (todayTipCount). */
+    tipsToday: number | null;
+    latestNote: string | null;
+  },
 ): { text: string; highlight: string | null } {
   if (state === 'new')
     return {
       text: 'Share your link. Your first tip lands right here.',
       highlight: 'first tip',
     };
-  if (state === 'empty')
-    return { text: 'Your balance is empty.', highlight: null };
-  if (BigInt(todayMinor) > BigInt(0)) {
-    const amount = naira(todayMinor);
+  const n = input.tipsToday;
+  if (n !== null && n >= 1) {
+    const count = tipsWord(n);
+    if (input.latestNote)
+      return {
+        text: `${count} today. The latest note: “${latestNoteSnippet(input.latestNote)}”`,
+        highlight: count,
+      };
+    return {
+      text: `${count} today, and ${naira(input.weekMinor)} this week.`,
+      highlight: count,
+    };
+  }
+  if (n === null && BigInt(input.todayMinor) > BigInt(0)) {
+    const amount = naira(input.todayMinor);
     return { text: `${amount} came in today.`, highlight: amount };
   }
-  return {
-    text: 'Nothing yet today. Share your link to change that.',
-    highlight: 'Share your link',
-  };
+  const week = naira(input.weekMinor);
+  return { text: `Quiet day so far. ${week} this week.`, highlight: week };
+}
+
+/** Said under the number when there is nothing in the balance (the reference's .lholdhint). */
+export function emptyHint(
+  story: PosterHomeState | 'new' | 'empty' | 'ready',
+): string | null {
+  return story === 'empty' ? 'Your balance is empty.' : null;
 }
 
 export function pendingLine(confirmingMinor: string): string | null {

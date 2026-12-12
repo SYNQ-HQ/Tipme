@@ -3,15 +3,20 @@ import { test } from 'node:test';
 import {
   HIDE_BALANCE_KEY,
   canHold,
+  ACTIVITY_PAGE,
   chipLine,
+  emptyHint,
   greeting,
   keepLine,
+  latestNoteSnippet,
   notesPile,
   pendingLine,
   posterCopyState,
   posterHomeState,
   shownBalanceMinor,
+  SPECIAL_CHIPS,
   todaySentence,
+  todayTipCount,
 } from '../src/lib/poster-home.ts';
 
 const summary = (
@@ -213,23 +218,89 @@ test('keepLine shows what the person keeps, or nothing without rates', () => {
   assert.equal(keepLine('free', null), null);
 });
 
-test('todaySentence says what happened today', () => {
-  assert.deepEqual(todaySentence('new', '0'), {
-    text: 'Share your link. Your first tip lands right here.',
-    highlight: 'first tip',
-  });
-  assert.deepEqual(todaySentence('empty', '500'), {
-    text: 'Your balance is empty.',
-    highlight: null,
-  });
-  assert.deepEqual(todaySentence('ready', '533500'), {
-    text: '₦5,335 came in today.',
-    highlight: '₦5,335',
-  });
-  assert.deepEqual(todaySentence('ready', '0'), {
-    text: 'Nothing yet today. Share your link to change that.',
-    highlight: 'Share your link',
-  });
+test('todaySentence follows the reference', () => {
+  const amounts = { todayMinor: '242500', weekMinor: '6101300' };
+  assert.deepEqual(
+    todaySentence('new', { ...amounts, tipsToday: 0, latestNote: null }),
+    {
+      text: 'Share your link. Your first tip lands right here.',
+      highlight: 'first tip',
+    },
+  );
+  assert.deepEqual(
+    todaySentence('ready', {
+      ...amounts,
+      tipsToday: 1,
+      latestNote: 'Thanks for tonight!',
+    }),
+    {
+      text: '1 tip today. The latest note: “Thanks for tonight!”',
+      highlight: '1 tip',
+    },
+  );
+  assert.deepEqual(
+    todaySentence('ready', { ...amounts, tipsToday: 3, latestNote: null }),
+    { text: '3 tips today, and ₦61,013 this week.', highlight: '3 tips' },
+  );
+  assert.deepEqual(
+    todaySentence('ready', { ...amounts, tipsToday: null, latestNote: null }),
+    { text: '₦2,425 came in today.', highlight: '₦2,425' },
+  );
+  assert.deepEqual(
+    todaySentence('empty', {
+      todayMinor: '0',
+      weekMinor: '6101300',
+      tipsToday: 0,
+      latestNote: 'old note',
+    }),
+    { text: 'Quiet day so far. ₦61,013 this week.', highlight: '₦61,013' },
+  );
+});
+
+test('emptyHint says an empty balance under the number', () => {
+  assert.equal(emptyHint('empty'), 'Your balance is empty.');
+  assert.equal(emptyHint('ready'), null);
+  assert.equal(emptyHint('new'), null);
+});
+
+test('latestNoteSnippet cuts long notes', () => {
+  assert.equal(latestNoteSnippet('a'.repeat(61)), `${'a'.repeat(59)}…`);
+  assert.equal(latestNoteSnippet('a'.repeat(60)), 'a'.repeat(60));
+  assert.equal(latestNoteSnippet('  hi  '), 'hi');
+});
+
+const row = (at, kind = 'tip', state = 'paid') => ({ kind, state, at });
+
+test('todayTipCount counts today’s paid tips in Lagos', () => {
+  const now = new Date('2026-12-12T12:00:00Z');
+  assert.equal(
+    todayTipCount(
+      [
+        row('2026-12-12T08:00:00Z'),
+        row('2026-12-12T09:00:00Z', 'tip', 'confirming'),
+        row('2026-12-12T10:00:00Z', 'withdrawal', 'paid'),
+        // 23:30 in Lagos on the 11th: yesterday.
+        row('2026-12-11T22:30:00Z'),
+      ],
+      now,
+    ),
+    1,
+  );
+  // 00:30 in Lagos on the 12th: today.
+  assert.equal(todayTipCount([row('2026-12-11T23:30:00Z')], now), 1);
+});
+
+test('todayTipCount is null when ten rows are all today', () => {
+  const now = new Date('2026-12-12T20:00:00Z');
+  assert.equal(ACTIVITY_PAGE, 10);
+  const today = Array.from({ length: 10 }, (_, i) =>
+    row(`2026-12-12T1${i}:00:00Z`),
+  );
+  assert.equal(todayTipCount(today, now), null);
+  assert.equal(
+    todayTipCount([...today.slice(0, 9), row('2026-12-10T10:00:00Z')], now),
+    9,
+  );
 });
 
 test('pendingLine names the amount being checked, or nothing at zero', () => {
@@ -244,16 +315,33 @@ test('the hide-balance key is stable', () => {
   assert.equal(HIDE_BALANCE_KEY, 'tm-hide-balance');
 });
 
-test('the chip: an offline page first, nothing while a fee waiver is on, else what they keep', () => {
+test('chip: offline, then the special date, then nothing while a waiver is on, then what they keep', () => {
   const keep = 'You keep 95% of every tip';
   assert.equal(
-    chipLine({ offline: true, waiverOn: true, keep }),
+    chipLine({ offline: true, special: 'festive', waiverOn: true, keep }),
     'Your page is offline',
   );
+  assert.equal(
+    chipLine({ offline: false, special: 'festive', waiverOn: true, keep: 'x' }),
+    SPECIAL_CHIPS.festive,
+  );
+  assert.equal(
+    SPECIAL_CHIPS.festive,
+    'Festive season · Thank the people who made your year',
+  );
   // keepLine is not true while TipMe covers the fee: the waiver slip says what is.
-  assert.equal(chipLine({ offline: false, waiverOn: true, keep }), null);
-  assert.equal(chipLine({ offline: false, waiverOn: false, keep }), keep);
-  assert.equal(chipLine({ offline: false, waiverOn: false, keep: null }), null);
+  assert.equal(
+    chipLine({ offline: false, special: null, waiverOn: true, keep }),
+    null,
+  );
+  assert.equal(
+    chipLine({ offline: false, special: null, waiverOn: false, keep }),
+    keep,
+  );
+  assert.equal(
+    chipLine({ offline: false, special: null, waiverOn: false, keep: null }),
+    null,
+  );
 });
 
 test('the balance’s story is known before the withdrawal quote answers', () => {

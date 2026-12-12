@@ -54,7 +54,11 @@ function subscribeTheme(onChange: () => void) {
  * in both themes, so Home does not change when it is read.
  */
 export function usePosterTheme(): [PosterTheme, () => void] {
-  const theme = useSyncExternalStore(subscribeTheme, readTheme, () => 'light');
+  const theme = useSyncExternalStore<PosterTheme>(
+    subscribeTheme,
+    readTheme,
+    () => 'light',
+  );
   const toggle = useCallback(() => {
     try {
       localStorage.setItem(
