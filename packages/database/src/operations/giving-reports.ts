@@ -105,13 +105,19 @@ export interface GivingReportSettlement {
   giftFeesMinor: string;
   withdrawalFeesMinor: string;
   paidOutMinor: string;
+  /** At the start of the period. */
+  openingPending: {
+    heldMinor: string;
+    inAccountMinor: string;
+    inWithdrawalMinor: string;
+  };
   /** At the end of the period. */
   pending: {
     heldMinor: string;
     inAccountMinor: string;
     inWithdrawalMinor: string;
   };
-  /** Oldest first, up to EXPORT_LIMIT. */
+  /** Asked for, paid or failed in the period, oldest first, up to EXPORT_LIMIT. */
   withdrawals: GivingReportWithdrawal[];
   withdrawalsLimited: boolean;
 }
@@ -262,7 +268,8 @@ export function givingReport(
  * The settlement report's figures (spec §11): the organisation's totals at the end of the last day
  * less those at the start of the first, by `settlementAsOf`'s rules (the Settlement view's), so a
  * period's Given less fees is its Paid out plus the change in what is pending. The closing Pending
- * is the figure at the period's end. Withdrawals are the ones asked for in the period: what each
+ * is the figure at the period's end, and the opening Pending the figure at its start. Withdrawals are
+ * every one asked for, paid or failed in the period (the ones that move its figures): what each
  * sends, the fee the organisation paid on it, and when its last part was paid.
  */
 async function settlementReport(
@@ -300,7 +307,10 @@ async function settlementReport(
                      AND a.organisation_id = p.organisation_id) - p.amount_minor
                WHEN p.status IN ('REQUESTED', 'PROCESSING') THEN p.user_fee_minor
                ELSE 0
-             END AS fee_paid
+             END AS fee_paid,
+             (SELECT min(x.created_at) FROM status_transitions x
+               WHERE x.entity_type = 'payout' AND x.entity_id = p.id
+                 AND x.to_status IN ('FAILED', 'REVERSED')) AS failed_at
         FROM payouts p
        WHERE p.organisation_id = ${organisationId}),
     grouped AS (
@@ -312,11 +322,16 @@ async function settlementReport(
              to_char(max(paid_at) FILTER (WHERE status = 'PAID') AT TIME ZONE ${LAGOS_TIME_ZONE},
                      'YYYY-MM-DD HH24:MI') AS paid,
              json_agg(json_build_object('amount', amount_minor::text, 'status', status)
-                      ORDER BY group_part NULLS FIRST, created_at, id) AS parts
+                      ORDER BY group_part NULLS FIRST, created_at, id) AS parts,
+             bool_or(status = 'PAID' AND paid_at >= ${start.toISOString()}::timestamptz
+                     AND paid_at < ${end.toISOString()}::timestamptz) AS paid_in,
+             bool_or(failed_at >= ${start.toISOString()}::timestamptz
+                     AND failed_at < ${end.toISOString()}::timestamptz) AS failed_in
         FROM own GROUP BY group_id)
     SELECT * FROM grouped
-     WHERE created_at >= ${start.toISOString()}::timestamptz
-       AND created_at < ${end.toISOString()}::timestamptz
+     WHERE (created_at >= ${start.toISOString()}::timestamptz
+            AND created_at < ${end.toISOString()}::timestamptz)
+        OR paid_in OR failed_in
      ORDER BY created_at, group_id
      LIMIT ${EXPORT_LIMIT + 1}`);
   const withdrawals = result.rows
@@ -341,6 +356,11 @@ async function settlementReport(
       opening.withdrawalFeesMinor,
     ),
     paidOutMinor: change(closing.paidOutMinor, opening.paidOutMinor),
+    openingPending: {
+      heldMinor: String(opening.pending.heldMinor),
+      inAccountMinor: String(opening.pending.inAccountMinor),
+      inWithdrawalMinor: String(opening.pending.inWithdrawalMinor),
+    },
     pending: {
       heldMinor: String(closing.pending.heldMinor),
       inAccountMinor: String(closing.pending.inAccountMinor),

@@ -4,7 +4,7 @@ import type { GivingReport, GivingReportGift } from '@tipme/database';
 // TipMe Giving, Task 15 (spec §6.5): what a report says, as tables. The PDF and the Excel file both
 // read these (ruling G-R18), so the two formats never disagree. Built only from a GivingReport,
 // which has no email field; the Excel transactions sheet adds the shared emails it is handed.
-// The settlement report (slice 3b) adds the period's money lines, the closing Pending and one row
+// The settlement report (slice 3b) adds the period's money lines, the opening and closing Pending and one row
 // per withdrawal, all read from `report.settlement`.
 
 const F = GIVING_COPY.dashboard.reports.file;
@@ -101,7 +101,7 @@ export function reportStats(report: GivingReport): {
   };
 }
 
-/** The settlement report's tables: the period's money, the closing Pending, the withdrawals. */
+/** The settlement report's tables: the period's money, Pending at its start and end, the withdrawals. */
 function settlementTables(report: GivingReport): ReportTable[] {
   const s = report.settlement;
   if (!s) return [];
@@ -120,15 +120,24 @@ function settlementTables(report: GivingReport): ReportTable[] {
     ],
   };
   const pending: ReportTable = {
-    name: S.closing,
+    name: S.pendingTitle,
     columns: [
       { label: F.columns.what },
-      { label: F.columns.amount, money: true },
+      { label: S.opening, money: true },
+      { label: S.closing, money: true },
     ],
     rows: [
-      [S.held, money(s.pending.heldMinor)],
-      [S.inAccount, money(s.pending.inAccountMinor)],
-      [S.inWithdrawal, money(s.pending.inWithdrawalMinor)],
+      [S.held, money(s.openingPending.heldMinor), money(s.pending.heldMinor)],
+      [
+        S.inAccount,
+        money(s.openingPending.inAccountMinor),
+        money(s.pending.inAccountMinor),
+      ],
+      [
+        S.inWithdrawal,
+        money(s.openingPending.inWithdrawalMinor),
+        money(s.pending.inWithdrawalMinor),
+      ],
     ],
   };
   const withdrawals: ReportTable = {

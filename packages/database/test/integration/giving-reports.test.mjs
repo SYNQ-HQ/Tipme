@@ -604,4 +604,206 @@ test('giving reports', async (t) => {
       assert.equal(report.settlement.givenMinor, '0', role);
     }
   });
+
+  // Fix round 1: periods with an opening, a withdrawal paid inside a period it wasn't asked in, and
+  // payouts on their way at a period's end that failed afterwards. All times are Lagos days from
+  // today: gift A day -3; W1 asked day -2, paid day 0; W2 and W3 asked day -1, failed day 0.
+  const lagosMidnight = (offset) =>
+    new Date(
+      Date.parse(`${lagosDay(0)}T00:00:00Z`) - 3_600_000 + offset * 86_400_000,
+    );
+  const atDay = (offset, hour) =>
+    new Date(lagosMidnight(offset).getTime() + hour * 3_600_000);
+
+  // Append-only tables: the test moves a row's time with the triggers off, in its own transaction.
+  const backdate = async (text, params) => {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SET LOCAL session_replication_role = replica');
+      const result = await client.query(text, params);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  };
+
+  async function openingStory() {
+    await database.fresh();
+    const org = await seedOrganisation(pool, { plan: 'pro', route: 'direct' });
+    await seedOrganisationBank(pool, org.organisationId);
+    const gifts = [];
+    for (const [naira, when] of [
+      [100_000, atDay(-3, 10)],
+      [50_000, atDay(0, 9)],
+    ]) {
+      const amountMinor = BigInt(naira) * NAIRA;
+      const feeMinor = (amountMinor * 3n) / 100n;
+      const { giftId } = await seedGift(pool, {
+        organisationId: org.organisationId,
+        categoryId: org.categories.tithe,
+        amountMinor,
+        createdAt: when,
+      });
+      await pool.query(
+        `UPDATE giving_gifts SET route = 'direct', fee_bps = 300, fee_minor = $2,
+                organisation_minor = $3, charge_reference = 'ch_' || id::text WHERE id = $1`,
+        [giftId, String(feeMinor), String(amountMinor - feeMinor)],
+      );
+      await db.transaction((tx) =>
+        bookGiftPayment(
+          tx,
+          {
+            id: giftId,
+            organisationId: org.organisationId,
+            route: 'direct',
+            amountMinor,
+            currency: 'NGN',
+            feeMinor,
+            organisationMinor: amountMinor - feeMinor,
+          },
+          0n,
+        ),
+      );
+      await backdate(
+        `UPDATE ledger_entries SET created_at = $2
+          WHERE transaction_id IN (SELECT id FROM ledger_transactions WHERE gift_id = $1)`,
+        [giftId, when],
+      );
+      gifts.push(giftId);
+    }
+    const withdraw = (naira) =>
+      requestOrganisationWithdrawal(db, {
+        providers: { active: pretend(), withdrawOnly: [] },
+        idempotencyKey: randomUUID(),
+        organisationId: org.organisationId,
+        userId: org.ownerId,
+        amountMinor: BigInt(naira) * NAIRA,
+      });
+    const outcome = (payoutId, kind) =>
+      recordPayoutOutcome(db, {
+        payoutId,
+        provider: 'mock',
+        providerEventId: `evt_${randomUUID()}`,
+        providerReference: `mock_out_${randomUUID()}`,
+        outcome: kind,
+        signatureVerified: true,
+        payload: {},
+      });
+    const w1 = await withdraw(60_000);
+    await outcome(w1.payoutId, 'paid');
+    await pool.query(
+      `UPDATE payouts SET created_at = $2, paid_at = $3 WHERE id = $1`,
+      [w1.payoutId, atDay(-2, 10), atDay(0, 10)],
+    );
+    await backdate(
+      `UPDATE ledger_entries SET created_at = $2
+        WHERE transaction_id IN (SELECT id FROM ledger_transactions WHERE payout_id = $1)`,
+      [w1.payoutId, atDay(0, 10)],
+    );
+    for (const [naira, asked, failed] of [
+      [10_000, atDay(-1, 10), atDay(0, 8)],
+      [5_000, atDay(-1, 12), atDay(0, 12)],
+    ]) {
+      const w = await withdraw(naira);
+      await outcome(w.payoutId, 'failed');
+      await pool.query(`UPDATE payouts SET created_at = $2 WHERE id = $1`, [
+        w.payoutId,
+        asked,
+      ]);
+      const moved = await backdate(
+        `UPDATE status_transitions SET created_at = $2
+          WHERE entity_type = 'payout' AND entity_id = $1 AND to_status = 'FAILED'`,
+        [w.payoutId, failed],
+      );
+      assert.equal(moved.rowCount, 1, 'the failure leaves a time');
+    }
+    return org;
+  }
+  const naira = (n) => String(BigInt(n) * NAIRA);
+  const askFor = (org, from, to) =>
+    givingReport(db, org.ownerId, org.organisationId, 'settlement', {
+      from: lagosDay(from),
+      to: lagosDay(to),
+    });
+
+  await t.test(
+    'a period with an opening: exact figures, opening and closing Pending, a failure after the end',
+    async () => {
+      const org = await openingStory();
+      // Day -1: opens with gift A given and W1 (asked day -2) on its way; closes with W2 and W3
+      // on their way too, though both fail on day 0.
+      const a = (await askFor(org, -1, -1)).settlement;
+      assert.equal(a.givenMinor, '0');
+      assert.equal(a.giftFeesMinor, '0');
+      assert.equal(a.withdrawalFeesMinor, naira(100));
+      assert.equal(a.paidOutMinor, '0');
+      assert.deepEqual(a.openingPending, {
+        heldMinor: '0',
+        inAccountMinor: naira(37_000),
+        inWithdrawalMinor: naira(59_950),
+      });
+      assert.deepEqual(a.pending, {
+        heldMinor: '0',
+        inAccountMinor: naira(22_000),
+        inWithdrawalMinor: naira(74_850),
+      });
+      assert.deepEqual(
+        a.withdrawals.map((row) => row.status),
+        ['failed', 'failed'],
+        'W2 and W3 are listed by the day asked; they failed since',
+      );
+      assert.equal(a.withdrawals.length, 2);
+      // Day 0: gift B, W1 paid (asked before the period), W2 and W3's fees come back.
+      const b = (await askFor(org, 0, 0)).settlement;
+      assert.equal(b.givenMinor, naira(50_000));
+      assert.equal(b.giftFeesMinor, naira(1_500));
+      assert.equal(b.withdrawalFeesMinor, `-${naira(100)}`);
+      assert.equal(b.paidOutMinor, naira(59_950));
+      assert.deepEqual(b.openingPending, a.pending);
+      assert.deepEqual(b.pending, {
+        heldMinor: '0',
+        inAccountMinor: naira(85_500),
+        inWithdrawalMinor: '0',
+      });
+      // W1 was paid and W2 and W3 failed in the period, so all three move its figures and are
+      // listed, though they were asked on earlier days.
+      assert.deepEqual(
+        b.withdrawals.map((row) => row.status),
+        ['paid', 'failed', 'failed'],
+      );
+      assert.equal(b.withdrawals[0].feeMinor, naira(50));
+      assert.equal(b.withdrawals[1].feeMinor, '0');
+      // Each period: Given less fees = Paid out plus the change in Pending.
+      for (const s of [a, b]) {
+        const total = (p) =>
+          BigInt(p.heldMinor) +
+          BigInt(p.inAccountMinor) +
+          BigInt(p.inWithdrawalMinor);
+        assert.equal(
+          BigInt(s.givenMinor) -
+            BigInt(s.giftFeesMinor) -
+            BigInt(s.withdrawalFeesMinor),
+          BigInt(s.paidOutMinor) + total(s.pending) - total(s.openingPending),
+        );
+      }
+      // Day -3 alone, a past period: gift A in, nothing else yet.
+      const early = (await askFor(org, -3, -3)).settlement;
+      assert.equal(early.givenMinor, naira(100_000));
+      assert.deepEqual(early.openingPending, {
+        heldMinor: '0',
+        inAccountMinor: '0',
+        inWithdrawalMinor: '0',
+      });
+      assert.deepEqual(early.pending, {
+        heldMinor: '0',
+        inAccountMinor: naira(97_000),
+        inWithdrawalMinor: '0',
+      });
+    },
+  );
 });
