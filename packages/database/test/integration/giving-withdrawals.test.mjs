@@ -11,8 +11,10 @@ import {
   organisationBalanceIn,
   organisationWithdrawalQuote,
   organisationWithdrawalRoom,
+  reconcilePayouts,
   recordPayoutOutcome,
   requestOrganisationWithdrawal,
+  setWithdrawalsPaused,
   startPayout,
 } from '../../dist/index.js';
 import { createBachsProvider } from '../../../payments/dist/index.js';
@@ -1248,12 +1250,14 @@ test('an asker frozen after asking holds the payout at start', async (t) => {
   assert.equal((await heldIssues(q, payoutId)).length, 1);
 });
 
-test('a two-part request holds both parts at start when the asker is frozen', async (t) => {
-  const { db, q, organisationId, database } = await setUp(t, {
+/** Grace Assembly owned by Ada, on both partner accounts; Ada asks for ₦450,000 in two parts. */
+async function twoPartRequest(t) {
+  const s = await setUp(t, {
     collectGift: false,
     bank: null,
     organisation: { merchantAccount: false, ownerId: ADA.userId },
   });
+  const { db, organisationId, database } = s;
   const accounts = [
     ['acct_receive3', true],
     ['acct_merchant3', false],
@@ -1310,6 +1314,11 @@ test('a two-part request holds both parts at start when the asker is frozen', as
     amountMinor: 450_000n * NAIRA,
   });
   assert.equal(result.parts.length, 2);
+  return s;
+}
+
+test('a two-part request holds both parts at start when the asker is frozen', async (t) => {
+  const { db, q } = await twoPartRequest(t);
   await freeze(db, ADA.id);
   const provider = pretend();
   const parts = await q(`SELECT id FROM payouts ORDER BY group_part`);
@@ -1429,4 +1438,90 @@ test('an HQ admin removed after asking is still checked at start', async (t) => 
   assert.equal(await startPayout(db, { payoutId, provider }), 'held');
   assert.equal(provider.calls.creates, 0);
   assert.equal((await heldIssues(q, payoutId)).length, 1);
+});
+
+// Task 18 fix round 1: the sweep leaves a held organisation payout to its held issue, and a freeze
+// raises the issue for the organisation payouts the frozen person asked for.
+
+const unresolvedIssues = (q, payoutId) =>
+  q(
+    `SELECT id FROM issues WHERE kind = 'payout_unresolved' AND subject->>'payoutId' = $1`,
+    [payoutId],
+  );
+
+/** The never-started sweep, for one payout, as if it ran past the wait. */
+const sweep = (db, payoutId) =>
+  reconcilePayouts({
+    db,
+    provider: () => pretend(),
+    parkedProviders: [],
+    now: new Date(),
+    minAgeMs: 0,
+    payoutId,
+  });
+
+const pastTheWait = (q, payoutId) =>
+  q(
+    `UPDATE payouts SET created_at = now() - interval '31 minutes' WHERE id = $1`,
+    [payoutId],
+  );
+
+test('the sweep opens no unresolved issue for an organisation payout held for its asker', async (t) => {
+  const { db, q, payoutId } = await frozenAfterAsking(t);
+  assert.equal(
+    await startPayout(db, { payoutId, provider: pretend() }),
+    'held',
+  );
+  await pastTheWait(q, payoutId);
+  await sweep(db, payoutId);
+  assert.equal((await unresolvedIssues(q, payoutId)).length, 0);
+  assert.equal((await heldIssues(q, payoutId)).length, 1);
+});
+
+test('the sweep opens no unresolved issue for a suspended organisation’s held payout', async (t) => {
+  const { db, q, payoutId } = await heldBySuspension(t);
+  await pastTheWait(q, payoutId);
+  await sweep(db, payoutId);
+  assert.equal((await unresolvedIssues(q, payoutId)).length, 0);
+});
+
+test('the sweep still raises an organisation payout that never started and isn’t held', async (t) => {
+  const { db, q, org, organisationId } = await setUp(t);
+  const { payoutId } = await withdraw(db, {
+    organisationId,
+    userId: org.ownerId,
+    amountMinor: 100_000n * NAIRA,
+  });
+  await pastTheWait(q, payoutId);
+  await sweep(db, payoutId);
+  assert.equal((await unresolvedIssues(q, payoutId)).length, 1);
+});
+
+test('freezing the asker raises a held issue for each part while withdrawals are off', async (t) => {
+  const { db, q } = await twoPartRequest(t);
+  await setWithdrawalsPaused(db, {
+    paused: true,
+    staffUserId: STAFF,
+    reason: REASON,
+  });
+  await freeze(db, ADA.id);
+  const parts = await q(`SELECT id FROM payouts ORDER BY group_part`);
+  assert.equal(parts.length, 2);
+  for (const { id } of parts) assert.equal((await heldIssues(q, id)).length, 1);
+});
+
+test('freezing someone who didn’t ask raises nothing for the organisation’s payout', async (t) => {
+  const { db, q, organisationId } = await withTobi(t);
+  const { payoutId } = await withdraw(db, {
+    organisationId,
+    userId: ADA.userId,
+    amountMinor: 100_000n * NAIRA,
+  });
+  await setWithdrawalsPaused(db, {
+    paused: true,
+    staffUserId: STAFF,
+    reason: REASON,
+  });
+  await freeze(db, TOBI.id);
+  assert.equal((await heldIssues(q, payoutId)).length, 0);
 });

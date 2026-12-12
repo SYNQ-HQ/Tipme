@@ -131,15 +131,10 @@ export function holdsOf(
   if ('organisationId' in owner) {
     if (payoutId === undefined) return sql`FALSE`;
     return sql`(${withdrawalHolds.reason} = 'account_takeover' AND ${withdrawalHolds.profileId} IN (
-      SELECT p.id FROM profiles p JOIN giving_audit_events a ON a.actor_user_id = p.user_id
-       WHERE a.organisation_id = ${owner.organisationId}
-         AND a.action = 'giving.withdrawal_requested'
-         AND a.subject_id IN (
-           SELECT part.id::text FROM payouts part
-            WHERE part.id = ${payoutId}::uuid
-               OR part.withdrawal_group_id = (
-                    SELECT asked.withdrawal_group_id FROM payouts asked
-                     WHERE asked.id = ${payoutId}::uuid))))`;
+      SELECT p.id FROM profiles p WHERE p.user_id IN (${organisationAskers(
+        sql`${payoutId}::uuid`,
+        sql`${owner.organisationId}`,
+      )})))`;
   }
   const removed = ownersSince
     ? sql`(m.removed_at IS NULL OR m.removed_at > ${ownersSince.toISOString()}::timestamptz)`
@@ -147,6 +142,23 @@ export function holdsOf(
   return sql`(${withdrawalHolds.reason} = 'account_takeover' AND ${withdrawalHolds.profileId} IN (
     SELECT p.id FROM profiles p JOIN business_managers m ON m.user_id = p.user_id
      WHERE m.business_id = ${owner.businessId} AND m.role = 'owner' AND ${removed}))`;
+}
+
+/**
+ * The users who asked for an organisation payout's request (Task 18): the actor of the
+ * `giving.withdrawal_requested` audit on any of its parts. Shared by the start's hold check and a
+ * freeze's held issues, so the two find the same person.
+ */
+function organisationAskers(payoutRef: SQL, organisationRef: SQL): SQL {
+  return sql`SELECT a.actor_user_id FROM giving_audit_events a
+     WHERE a.organisation_id = ${organisationRef}
+       AND a.action = 'giving.withdrawal_requested'
+       AND a.subject_id IN (
+         SELECT part.id::text FROM payouts part
+          WHERE part.id = ${payoutRef}
+             OR part.withdrawal_group_id = (
+                  SELECT asked.withdrawal_group_id FROM payouts asked
+                   WHERE asked.id = ${payoutRef}))`;
 }
 
 /** Rows of `table` that belong to the owner. */
@@ -407,11 +419,15 @@ export async function holdWithdrawals(
     .from(payouts)
     .where(
       and(
-        // A takeover also stops the businesses this person owns (R2-B, `holdsOf`).
+        // A takeover also stops the businesses this person owns (R2-B, `holdsOf`), and the
+        // organisation withdrawals they asked for (Task 18).
         input.reason === 'account_takeover'
           ? sql`(${payouts.profileId} = ${input.profileId} OR ${payouts.businessId} IN (
               SELECT m.business_id FROM business_managers m JOIN profiles p ON p.user_id = m.user_id
-               WHERE p.id = ${input.profileId} AND m.role = 'owner'))`
+               WHERE p.id = ${input.profileId} AND m.role = 'owner')
+              OR (${payouts.organisationId} IS NOT NULL AND (
+                SELECT p.user_id FROM profiles p WHERE p.id = ${input.profileId}
+              ) IN (${organisationAskers(sql`${payouts.id}`, sql`${payouts.organisationId}`)})))`
           : eq(payouts.profileId, input.profileId),
         eq(payouts.status, 'REQUESTED'),
         isNull(payouts.providerReference),
