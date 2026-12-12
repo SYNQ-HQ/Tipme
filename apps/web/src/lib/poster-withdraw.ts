@@ -3,6 +3,7 @@
 import type { WithdrawalRow } from '@tipme/contracts';
 import { FIRST_WITHDRAWAL_COPY } from '@tipme/contracts/copy';
 import { formatNaira } from './demo-amount.ts';
+import { OFFLINE_WITHDRAW } from './poster-home.ts';
 import { TOO_SMALL } from './withdraw-state.ts';
 
 /** The chip above the heading (DESIGN §12; plan flag F6: the owner confirms one arrival story). */
@@ -39,6 +40,18 @@ export function posterWithdrawPhase(input: {
   if (input.collectComing) return 'collect-coming';
   if (!input.quoteSettled) return 'loading';
   return input.readyWithMoney ? 'amount' : 'blocked';
+}
+
+/**
+ * Whether the money actions (Continue, the circle, the hold bar, add-bank, check again) can be
+ * used. Offline they wait and say why in Home's words; the last data stays on the page.
+ */
+export function withdrawActions(input: {
+  online: boolean;
+  phase: PosterWithdrawPhase;
+}): { enabled: boolean; reason: string | null } {
+  if (!input.online) return { enabled: false, reason: OFFLINE_WITHDRAW };
+  return { enabled: true, reason: null };
 }
 
 /** The chip: a first withdrawal takes longer (FIRST_WITHDRAWAL_COPY), else the §12 line. */

@@ -16,6 +16,9 @@ const HINT_FULL =
 const hintChosen = (minor: bigint) =>
   `${formatNaira(minor)}. Tap the circle to send it, or hold again to change.`;
 
+const CIRCLE_LABEL =
+  'Press and hold to choose how much to withdraw. Let go at the amount you want.';
+
 const TEN_THOUSAND = BigInt(1_000_000);
 
 /**
@@ -27,12 +30,15 @@ export function HoldCircle({
   withdrawable,
   chosen,
   disabled,
+  reason = null,
   onAmount,
   onSend,
 }: {
   withdrawable: bigint;
   chosen: bigint | null;
   disabled: boolean;
+  /** Why it waits (offline), read with its label and shown on hover. */
+  reason?: string | null;
   onAmount(minor: bigint): void;
   onSend(): void;
 }) {
@@ -98,8 +104,9 @@ export function HoldCircle({
         type="button"
         className="dpw-hcirc"
         data-state={state}
-        aria-label="Press and hold to choose how much to withdraw. Let go at the amount you want."
+        aria-label={reason ? `${CIRCLE_LABEL} ${reason}.` : CIRCLE_LABEL}
         aria-disabled={disabled || undefined}
+        title={reason ?? undefined}
         {...handlers}
       >
         <span>{label}</span>

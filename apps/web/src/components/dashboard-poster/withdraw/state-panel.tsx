@@ -8,7 +8,10 @@ import {
   withAmount,
 } from '@/components/dashboard/collect-status';
 import { Money } from '@/components/money';
-import type { PosterWithdrawPhase } from '@/lib/poster-withdraw';
+import {
+  withdrawActions,
+  type PosterWithdrawPhase,
+} from '@/lib/poster-withdraw';
 import {
   blockedView,
   collectBankView,
@@ -36,11 +39,15 @@ export function StatePanel({
   model,
   phase,
   pilotNotice,
+  online,
 }: {
   model: WithdrawModel;
   phase: Exclude<PosterWithdrawPhase, 'failed' | 'loading' | 'amount'>;
   pilotNotice?: ReactNode;
+  online: boolean;
 }) {
+  // Offline, add-bank and check again wait and say why (Task 7).
+  const { reason } = withdrawActions({ online, phase });
   const { collect, onItsWay, derived, balance, allSet } = model;
   const summary = balance.data;
   const [adding, setAdding] = useState(false);
@@ -74,6 +81,7 @@ export function StatePanel({
         <Composition
           view={view}
           busy={rechecking}
+          reason={reason}
           onAddBank={() => setAdding(true)}
           onCheckAgain={() => void checkAgain(model.reloadCollect)}
           onShare={() => void share()}
@@ -139,6 +147,7 @@ export function StatePanel({
       <Composition
         view={warningFirst ? { ...view, banner: null } : view}
         busy={rechecking}
+        reason={reason}
         onAddBank={() => undefined}
         onCheckAgain={() => void checkAgain(model.latest.reload)}
         onShare={() => void share()}
@@ -217,6 +226,7 @@ function Banner({ view }: { view: StateView }) {
 function Composition({
   view,
   busy,
+  reason,
   onAddBank,
   onCheckAgain,
   onShare,
@@ -225,6 +235,8 @@ function Composition({
 }: {
   view: StateView;
   busy: boolean;
+  /** Why the add-bank and check-again pills wait (offline), read with the label. */
+  reason: string | null;
   onAddBank: () => void;
   onCheckAgain: () => void;
   onShare: () => void;
@@ -265,20 +277,29 @@ function Composition({
         </Link>
       )}
       {action?.kind === 'add-bank' && (
-        <button type="button" className="dpw-spill" onClick={onAddBank}>
+        <button
+          type="button"
+          className="dpw-spill"
+          disabled={reason !== null}
+          title={reason ?? undefined}
+          onClick={onAddBank}
+        >
           <StateIcon name="plus" />
           {ADD_BANK}
+          {reason && <span className="dp-sr">. {reason}</span>}
         </button>
       )}
       {action?.kind === 'check-again' && (
         <button
           type="button"
           className="dpw-spill"
-          disabled={busy}
+          disabled={busy || reason !== null}
           aria-busy={busy}
+          title={reason ?? undefined}
           onClick={onCheckAgain}
         >
           Check again
+          {reason && <span className="dp-sr">. {reason}</span>}
         </button>
       )}
     </>

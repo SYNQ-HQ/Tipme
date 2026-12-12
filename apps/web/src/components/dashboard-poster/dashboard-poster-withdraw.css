@@ -318,13 +318,22 @@
   font-weight: 500;
 }
 
+/* Keyboard focus on the light sheets: brand purple (the purple scene's white is .dp's). */
+.dpw .dpw-sheet :focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 4px;
+}
+
 /* The confirm sheet (reference .sheet 256–266 at the page's light tokens, withdrawReview
    1879–1880, .kv 278–281, .hold 334–336). */
 .dpw .dpw-sheet {
   --bg: #f4f2ee;
   --fg: #0b0b0b;
   --sub: #45423d;
+  --mute: #77736c;
   --line: rgba(11, 11, 11, 0.12);
+  --chip: #e8e5df;
+  --pbtn: #7a32f9;
 }
 .dpw .dpw-sum {
   display: grid;
@@ -755,6 +764,10 @@
   .dpw .dpw-continue,
   .dpw .dpw-chipbtn {
     transition: none;
+  }
+  /* The circle still takes its time and fills; it only stops shrinking under the finger. */
+  .dpw .dpw-hcirc:active {
+    transform: none;
   }
 }
 

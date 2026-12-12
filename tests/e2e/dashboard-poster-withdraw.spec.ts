@@ -7,7 +7,7 @@ import {
   type Route,
   type TestInfo,
 } from '@playwright/test';
-import { signUpRecipient, tipAsVisitor } from './helpers';
+import { fitsViewport, signUpRecipient, tipAsVisitor } from './helpers';
 import { sql } from './ops-helpers';
 import { WITHDRAWALS_SPREAD_MS } from '../../apps/web/src/lib/live-timing';
 import { setPosterSwitch } from './poster-switch';
@@ -839,4 +839,173 @@ test.describe('lower', () => {
       ).toBe('none');
     });
   });
+});
+
+// Task 7: offline, reduced motion, lite, keyboard and 44px targets.
+test.describe('access', () => {
+  test.beforeAll(async () => {
+    await setPosterSwitch(true);
+  });
+  test.afterAll(async () => {
+    await setPosterSwitch(false);
+  });
+
+  test('@alone offline: money actions are disabled and say why', async ({
+    page,
+    browser,
+    context,
+  }, testInfo) => {
+    await withOneTip(page, browser, testInfo);
+    const poster = page.locator('.dpw');
+    await context.setOffline(true);
+    await expect(poster.getByTestId('offline')).toHaveText(
+      'You’re offline. Showing what we last had.',
+    );
+    const go = poster.getByRole('button', { name: /^Continue/ });
+    await expect(go).toBeDisabled();
+    await expect(go).toHaveAccessibleName(
+      'Continue. Withdraw when you’re back online',
+    );
+    await expect(poster.locator('.dpw-hcirc')).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    // The last data stays.
+    await expect(poster.getByLabel('How much?')).toBeVisible();
+    await context.setOffline(false);
+    await expect(poster.getByTestId('offline')).toHaveCount(0);
+    await expect(go).toBeEnabled();
+  });
+
+  test.describe('reduced motion', () => {
+    test.use({ reducedMotion: 'reduce' });
+
+    test('@alone motion: reduced motion lands without flight', async ({
+      page,
+      browser,
+    }, testInfo) => {
+      test.setTimeout(WITHDRAWALS_SPREAD_MS + 120_000);
+      await withOneTip(page, browser, testInfo);
+      await withdrawEverything(page);
+      const act = page.locator('.dpw-act');
+      await expect(act.getByRole('heading', { level: 2 })).toHaveText(
+        'Landed.',
+        { timeout: WITHDRAWALS_SPREAD_MS + 30_000 },
+      );
+      expect(await page.locator('.dpw-mc').count()).toBe(0);
+      await expect(act.locator('.dpw-stampx')).toBeVisible();
+      const running = await act.evaluate(
+        (el) =>
+          el
+            .getAnimations({ subtree: true })
+            .filter((a) => a.playState === 'running').length,
+      );
+      expect(running).toBe(0);
+    });
+  });
+
+  test('@alone lite: no coins and no burst', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(WITHDRAWALS_SPREAD_MS + 120_000);
+    const { handle } = await signUpRecipient(page, testInfo);
+    await tipAsVisitor(browser, handle, { name: 'Ada M.', message: 'Thanks' });
+    await page.goto('/dashboard/withdraw?lite=1');
+    await expect(page.locator('.dpw').getByLabel('How much?')).toBeVisible();
+    let coins = 0;
+    await page.exposeFunction('countCoins', (n: number) => {
+      coins = Math.max(coins, n);
+    });
+    await page.evaluate(() => {
+      new MutationObserver(() =>
+        (window as unknown as { countCoins(n: number): void }).countCoins(
+          document.querySelectorAll('.dpw-mc').length,
+        ),
+      ).observe(document.body, { childList: true, subtree: true });
+    });
+    await withdrawEverything(page);
+    await expect(
+      page.locator('.dpw-act').getByRole('heading', { level: 2 }),
+    ).toHaveText('Landed.', { timeout: WITHDRAWALS_SPREAD_MS + 30_000 });
+    expect(coins).toBe(0);
+  });
+
+  test('@alone keyboard: every Withdraw action is reachable and the hold works with keys', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await withOneTip(page, browser, testInfo);
+    const posts = recordPosts(page);
+    const poster = page.locator('.dpw');
+    await poster.getByLabel('How much?').focus();
+    const order: string[] = [];
+    for (let i = 0; i < 8; i += 1) {
+      await page.keyboard.press('Tab');
+      const name = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        if (!el?.closest('.dpw')) return '';
+        const ring = getComputedStyle(el).outlineStyle;
+        return `${el.getAttribute('aria-label') ?? el.textContent?.trim()}|${ring}`;
+      });
+      order.push(name);
+    }
+    const names = order.map((n) => n.split('|')[0]);
+    for (const want of ['25%', '50%', 'All of it', 'Change', 'Continue'])
+      expect(names.some((n) => n?.startsWith(want))).toBe(true);
+    expect(
+      names.findIndex((n) => n?.startsWith('Press and hold')),
+    ).toBeGreaterThan(names.indexOf('All of it'));
+    for (const n of order.filter((x) => x.includes('|')))
+      expect(n.split('|')[1]).not.toBe('none');
+    await poster.getByRole('button', { name: 'All of it' }).click();
+    await poster.getByRole('button', { name: 'Continue' }).focus();
+    await page.keyboard.press('Enter');
+    const hold = page.getByRole('button', {
+      name: 'Press and hold to withdraw ₦1,900',
+    });
+    await expect(hold).toBeVisible();
+    await hold.focus();
+    await page.keyboard.down(' ');
+    await page.waitForTimeout(1500);
+    await page.keyboard.up(' ');
+    await expect.poll(() => posts.length).toBe(1);
+  });
+
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+  ])
+    test(`@alone targets: every control is at least 44px; no sideways scroll at ${size.width}`, async ({
+      page,
+      browser,
+    }, testInfo) => {
+      await page.setViewportSize(size);
+      await withOneTip(page, browser, testInfo);
+      const small = await page.evaluate(() =>
+        [
+          ...document.querySelectorAll<HTMLElement>(
+            '.dpw a, .dpw button, .dpw input, .dpw [role=button]',
+          ),
+        ]
+          .filter((el) => el.offsetParent !== null && !el.closest('.dp-sr'))
+          .filter((el) => {
+            const big = (x: Element) => {
+              const r = x.getBoundingClientRect();
+              return r.width >= 44 && r.height >= 44;
+            };
+            return !big(el) && !(el.parentElement && big(el.parentElement));
+          })
+          .map((el) => el.outerHTML.slice(0, 80)),
+      );
+      expect(small).toEqual([]);
+      if (size.width === 390) {
+        expect(await fitsViewport(page)).toBe(true);
+        const go = page.locator('.dpw-continue');
+        await go.scrollIntoViewIfNeeded();
+        const box = await go.boundingBox();
+        const bar = await page.locator('.dps-tabbar').boundingBox();
+        expect(box && bar && box.y + box.height <= bar.y).toBe(true);
+      }
+    });
 });

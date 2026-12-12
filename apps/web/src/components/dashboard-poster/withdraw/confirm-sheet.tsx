@@ -13,6 +13,7 @@ import {
   WITHDRAW_HOLD_MS,
   WITHDRAW_TIMING,
 } from '@/lib/poster-withdraw';
+import { OFFLINE_WITHDRAW } from '@/lib/poster-home';
 import { FEE_DIFFERENCE_NOTE } from '@/lib/withdraw-state';
 import { bankLine } from '@/lib/withdrawal-bank';
 import { buzz } from '../effects';
@@ -139,7 +140,10 @@ export function ConfirmSheet({
         ref={attach}
         type="button"
         className="dpw-hold"
-        aria-label={`Press and hold to withdraw ${formatNaira(chosen)}`}
+        aria-label={`Press and hold to withdraw ${formatNaira(chosen)}${
+          online ? '' : `. ${OFFLINE_WITHDRAW}`
+        }`}
+        title={online ? undefined : OFFLINE_WITHDRAW}
         aria-busy={busy || undefined}
         disabled={!canHold}
         {...handlers}

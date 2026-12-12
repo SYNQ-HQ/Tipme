@@ -267,3 +267,96 @@ test('the slip’s Landed tag is light only inside the slip', () => {
   );
   assert.equal(props('.dpw .dpw-tag-ok').size, 0);
 });
+
+// Task 7: reduced motion, targets, focus.
+const REDUCE = '@media (prefers-reduced-motion: reduce)';
+/** Declarations of `selector` across both sheets (later sheet wins), top level or in `media`. */
+function both(selector, media = null) {
+  const map = new Map();
+  for (const name of SHEETS)
+    for (const { head, body, parents } of blocks(read(name))) {
+      if (!head.split(',').some((s) => s.trim() === selector)) continue;
+      const inMedia =
+        media === null
+          ? parents.length === 0
+          : parents.some(
+              (p) => p.replace(/\s+/g, '') === media.replace(/\s+/g, ''),
+            );
+      if (!inMedia) continue;
+      for (const d of body
+        .split(';')
+        .map((x) => x.trim())
+        .filter(Boolean)) {
+        const at = d.indexOf(':');
+        map.set(d.slice(0, at).trim(), d.slice(at + 1).trim());
+      }
+    }
+  return map;
+}
+
+test('reduced motion stops every animation and transition in both withdraw sheets', () => {
+  const moving = [];
+  for (const name of SHEETS)
+    for (const { head, body, parents } of blocks(read(name))) {
+      if (parents.length || head.startsWith('@')) continue;
+      for (const selector of head.split(',').map((s) => s.trim())) {
+        const reduced = both(selector, REDUCE);
+        for (const prop of ['animation', 'transition'])
+          if (
+            new RegExp(`(^|; ?)${prop}:(?! ?none)`).test(body) &&
+            reduced.get(prop) !== 'none'
+          )
+            moving.push(`${selector} ${prop}`);
+        if (
+          /:(hover|active)/.test(selector) &&
+          /(^|; ?)transform:/.test(body) &&
+          reduced.get('transform') !== 'none'
+        )
+          moving.push(`${selector} transform`);
+      }
+    }
+  assert.deepEqual(moving, []);
+});
+
+test('reduced motion shows the stamp still, at its resting tilt', () => {
+  const stamp = both('.dpw .dpw-stampx', REDUCE);
+  assert.equal(stamp.get('transform'), 'rotate(-13deg)');
+  assert.equal(stamp.get('opacity'), '0.95');
+});
+
+test('every Withdraw control is at least 44px tall', () => {
+  for (const selector of [
+    '.dpw .dpw-chipbtn',
+    '.dpw .dpw-continue',
+    '.dpw .dpw-link',
+    '.dpw .dpw-hold',
+    '.dpw .dpw-actx',
+    '.dpw .dpw-act-link',
+    '.dpw .dpw-more',
+    '.dpw .dpw-spill',
+  ]) {
+    const css = both(selector);
+    const px = Number.parseFloat(css.get('min-height') ?? css.get('height'));
+    assert.ok(px >= 44, `${selector} is ${px}px`);
+  }
+});
+
+test('focus: brand purple on the light sheet, a round 6px ring on the circle', () => {
+  const ring = both('.dpw .dpw-sheet :focus-visible');
+  assert.equal(ring.get('outline'), '3px solid #7a32f9');
+  assert.equal(ring.get('outline-offset'), '4px');
+  assert.equal(
+    both('.dpw .dpw-hcirc:focus-visible').get('outline-offset'),
+    '6px',
+  );
+});
+
+test('the add-bank sheet’s fields are the reference’s light .inp, purple when focused', () => {
+  const field = both('.dpw .dpw-sheet .tm-input');
+  assert.equal(field.get('background'), '#faf9f6');
+  assert.equal(field.get('color'), '#0b0b0b');
+  assert.equal(
+    both('.dpw .dpw-sheet .tm-input:focus').get('box-shadow'),
+    'inset 0 0 0 2px #7a32f9',
+  );
+});

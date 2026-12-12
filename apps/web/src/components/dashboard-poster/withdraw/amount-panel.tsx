@@ -10,7 +10,12 @@ import {
 } from '@/components/dashboard/collect-status';
 import { bankLine } from '@/lib/withdrawal-bank';
 import { collectDailyLine, collectDelayLine } from '@/lib/withdraw-state';
-import { amountHint, amountWidthEm, quickAmounts } from '@/lib/poster-withdraw';
+import {
+  amountHint,
+  amountWidthEm,
+  quickAmounts,
+  withdrawActions,
+} from '@/lib/poster-withdraw';
 import { PartList } from '@/components/dashboard/withdraw-parts';
 import { Banner } from '../banner';
 import { NavIcon } from '../nav-icons';
@@ -68,6 +73,9 @@ export function AmountPanel({
         error: model.error,
       });
   const bank = ready ? bankLine(ready.destination) : null;
+  // Offline, the circle and Continue wait and say why (Task 7).
+  const { reason } = withdrawActions({ online, phase: 'amount' });
+  const off = reason !== null || !state.canWithdraw || model.busy;
 
   const refuse = () => {
     if (field.current) shake(field.current);
@@ -178,7 +186,8 @@ export function AmountPanel({
       <HoldCircle
         withdrawable={withdrawable}
         chosen={chosen}
-        disabled={!online || !state.canWithdraw || model.busy}
+        disabled={off}
+        reason={reason}
         onAmount={(minor) => (minor > BigInt(0) ? choose(minor) : type(''))}
         onSend={tryContinue}
       />
@@ -187,10 +196,12 @@ export function AmountPanel({
       <button
         type="button"
         className="dpw-continue"
-        disabled={!online || !state.canWithdraw || model.busy}
+        disabled={off}
+        title={reason ?? undefined}
         onClick={tryContinue}
       >
         Continue
+        {reason && <span className="dp-sr">. {reason}</span>}
       </button>
     </div>
   );

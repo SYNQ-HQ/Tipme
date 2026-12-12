@@ -12,9 +12,11 @@ import {
   WITHDRAW_HOLD_MS,
   posterWithdrawPhase,
   quickAmounts,
+  withdrawActions,
   withdrawChip,
   WITHDRAW_TIMING,
 } from '../src/lib/poster-withdraw.ts';
+import { OFFLINE_WITHDRAW } from '../src/lib/poster-home.ts';
 import { TOO_SMALL } from '../src/lib/withdraw-state.ts';
 
 // The poster Withdraw (plan 2026-12-12-dashboard-withdraw-fidelity, Task 1): which part of the
@@ -352,4 +354,17 @@ test('actWords: the six beats in the skill’s words, no provider named', () => 
       JSON.stringify(actWords(beat, o)),
       /bachs|paystack|flutterwave/i,
     );
+});
+
+test('withdrawActions: offline, every money action waits and says why (Home’s words)', () => {
+  for (const phase of ['amount', 'blocked', 'collect-bank', 'collect-coming'])
+    assert.deepEqual(withdrawActions({ online: false, phase }), {
+      enabled: false,
+      reason: OFFLINE_WITHDRAW,
+    });
+  assert.equal(OFFLINE_WITHDRAW, 'Withdraw when you’re back online');
+  assert.deepEqual(withdrawActions({ online: true, phase: 'amount' }), {
+    enabled: true,
+    reason: null,
+  });
 });

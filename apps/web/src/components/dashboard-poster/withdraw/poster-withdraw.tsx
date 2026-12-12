@@ -23,6 +23,7 @@ import {
 } from '@/lib/poster-withdraw';
 import { bankLine } from '@/lib/withdrawal-bank';
 import { reducedMotion } from '../effects';
+import { Banner } from '../banner';
 import { Chip } from '../chip';
 import { Pill } from '../pill';
 import { AmountPanel, WithdrawOutcome } from './amount-panel';
@@ -146,6 +147,14 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
           Send it home.
         </h1>
       </section>
+      {!online && (
+        // SCREENS §16 offline, as Home's: the last data stays, the money actions wait.
+        <Banner
+          icon="info"
+          title="You’re offline. Showing what we last had."
+          testId="offline"
+        />
+      )}
       {phase === 'failed' ? (
         // SCREENS §16 failed, as Home's: a black scene block, one white pill and a way to tell us.
         <section className="dp-failed" aria-labelledby="dpw-failed">
@@ -194,7 +203,12 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
               fieldRef={field}
             />
           ) : (
-            <StatePanel model={model} phase={phase} pilotNotice={pilotNotice} />
+            <StatePanel
+              model={model}
+              phase={phase}
+              pilotNotice={pilotNotice}
+              online={online}
+            />
           )}
           <WithdrawLower model={model} />
           <ConfirmSheet
