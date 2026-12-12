@@ -37,6 +37,8 @@ import {
   Tape,
 } from '@/components/dashboard-poster';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
+import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
+import { StickerBomb } from '@/components/dashboard-poster/sticker-bomb';
 import { useWithdrawalInFlight } from '@/components/live/live-provider';
 import { useArrivals } from '@/components/live/use-live-merge';
 import { usePaymentMode } from '@/components/payment-mode-context';
@@ -126,24 +128,37 @@ function writeHidden(hidden: boolean) {
 }
 
 /**
- * Today's special date (festive season, Valentine's Day, Independence Day), as the landing page
- * reads it: the browser's clock and `?date=` for previews. Null on the server and in the first
- * paint, so the chip never differs between them.
+ * The visitor's context as the landing page reads it (lib/landing/context.ts): today's special
+ * date (festive season, Valentine's Day, Independence Day) and their local currency's symbol for
+ * the coin sticker. The browser's clock and `?date=`/`?cur=` for previews. Read after hydration
+ * (null on the server and in the first paint), so the two never differ.
  */
 const noSubscribe = () => () => undefined;
-function useSpecialDate(now: Date): Special {
-  return useSyncExternalStore(
+const contextKey = (now: Date) => {
+  const c = resolveContext({
+    now,
+    search: location.search,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    language: navigator.language,
+  });
+  return `${c.special ?? ''}|${c.sym}`;
+};
+function usePosterContext(now: Date): { special: Special; sym: string } {
+  const key = useSyncExternalStore(
     noSubscribe,
-    () =>
-      resolveContext({
-        now,
-        search: location.search,
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        language: navigator.language,
-      }).special,
-    () => null,
+    () => contextKey(now),
+    () => '|₦',
   );
+  const [special, sym] = key.split('|');
+  return { special: (special || null) as Special, sym: sym || '₦' };
 }
+
+/** A hero sticker's place (the reference's stk() styles) and tilt. */
+const stickerSpot = (
+  top: string | undefined,
+  at: { left?: string; right?: string; bottom?: string },
+  tilt: number,
+) => ({ top, ...at, '--sr': `${tilt}deg` }) as React.CSSProperties;
 
 function EyeIcon({ hidden }: { hidden: boolean }) {
   return (
@@ -216,7 +231,7 @@ export default function PosterHome() {
   const hidden = useSyncExternalStore(subscribeHidden, readHidden, () => false);
   const [openedAt] = useState(() => new Date());
   const [shared, setShared] = useState('');
-  const special = useSpecialDate(openedAt);
+  const { special, sym: currencySymbol } = usePosterContext(openedAt);
   const firstName = profile.displayName.split(/\s+/)[0] ?? profile.displayName;
   const latestWeek = week.data?.[0] ?? null;
   // By its dates, and gone once it is more than a week old (UI-12), from when Home opened.
@@ -531,9 +546,21 @@ export default function PosterHome() {
               {greeting(firstName, openedAt)}
             </h1>
           </div>
-          {/* The 3D stage (Task 7) and the stickers (Task 6). */}
+          {/* The 3D stage (Task 7). */}
           <div className="dp-stage-slot" />
-          <div className="dp-stk-slot" />
+          <PosterSticker
+            kind="heart"
+            style={stickerSpot('2%', { left: '47%' }, -14)}
+          />
+          <PosterSticker
+            kind="coin"
+            symbol={currencySymbol}
+            style={stickerSpot(undefined, { left: '40%', bottom: '2%' }, 10)}
+          />
+          <PosterSticker
+            kind="bell"
+            style={stickerSpot(undefined, { right: '-1%', bottom: '30%' }, 8)}
+          />
           <div className="dp-bal dp-rl">
             <div className="dp-bal-label">
               <span id="dp-balance-label">Your balance</span>
@@ -667,6 +694,8 @@ export default function PosterHome() {
             </div>
           )}
         </section>
+        {/* Home only: the stickers people slap on the page. */}
+        <StickerBomb />
         <Tape items={tips} tone="black" angle={-2.2} />
         <Tape items={tips} tone="white" angle={2.2} />
         {attentionShown && (

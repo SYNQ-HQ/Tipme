@@ -243,6 +243,22 @@ test.describe('with the switch on', () => {
     await seen;
   });
 
+  test('@alone stickers: + Sticker adds one that survives a reload', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signUpRecipient(page, testInfo);
+    await posterReady(page);
+    await page.getByRole('button', { name: '+ Sticker' }).click();
+    const stickers = page.locator('.dp-stklayer > *');
+    await expect(stickers).toHaveCount(1);
+    await page.reload();
+    await posterReady(page);
+    await expect(stickers).toHaveCount(1);
+    await stickers.first().dblclick();
+    await expect(stickers).toHaveCount(0);
+  });
+
   test.describe('shell on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 } });
 

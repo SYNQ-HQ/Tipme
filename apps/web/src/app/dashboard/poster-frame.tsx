@@ -2,6 +2,8 @@
 import Link from 'next/link';
 import {
   useCallback,
+  useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -10,7 +12,12 @@ import {
   NavIcon,
   type NavIconName,
 } from '@/components/dashboard-poster/nav-icons';
-import { SoundToggle } from '@/components/dashboard-poster/sound-toggle';
+import { wireTapFx } from '@/components/dashboard-poster/effects';
+import {
+  playSound,
+  SoundToggle,
+} from '@/components/dashboard-poster/sound-toggle';
+import { readDashboardLite } from '@/lib/dashboard-lite';
 import { isCurrent, type NavLink } from '@/lib/dashboard-nav';
 import { PosterAvatar, PosterMore, type PosterWho } from './poster-more';
 
@@ -122,6 +129,17 @@ export function PosterFrame({
   const closeMore = useCallback(() => setOpenAt(null), []);
   const moreCurrent = !TABBAR_OWN.some((href) => isCurrent(pathname, href));
   const welcome = pathname === '/dashboard/welcome';
+  // Sparks and the tap sound on every pill, tab, icon button and sticker in the frame (MOTION §2).
+  const view = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = view.current?.closest('main');
+    if (!root) return;
+    return wireTapFx(root, {
+      reduced: () => matchMedia('(prefers-reduced-motion: reduce)').matches,
+      lite: () => readDashboardLite(window),
+      play: playSound,
+    });
+  }, []);
   const tab = (href: string, label: string, icon: NavIconName) => (
     <Link
       href={href}
@@ -190,7 +208,7 @@ export function PosterFrame({
           </header>
         </div>
       )}
-      <div className="dps-view">
+      <div ref={view} className="dps-view">
         {banners}
         {children}
       </div>

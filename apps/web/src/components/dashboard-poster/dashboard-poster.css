@@ -606,6 +606,166 @@
   }
 }
 
+/* Stickers (COMPONENTS §8; reference lines 400–404): glossy die-cut heart, coin and bell. */
+.dp .dp-stk-box {
+  display: contents;
+}
+.dp .dp-stk {
+  position: absolute;
+  z-index: 4;
+  width: clamp(58px, 7vw, 92px);
+  aspect-ratio: 1 / 1;
+  filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.28));
+  transform: rotate(var(--sr, -10deg));
+  transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  cursor: pointer;
+}
+.dp .dp-stk svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.dp .dp-stk:hover {
+  transform: rotate(calc(var(--sr, -10deg) * -1)) scale(1.12);
+}
+.dp .dp-stk.dp-spin {
+  animation: dp-stkspin 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes dp-stkspin {
+  from {
+    transform: rotate(var(--sr, -10deg)) scale(1);
+  }
+  50% {
+    transform: rotate(200deg) scale(1.2);
+  }
+  to {
+    transform: rotate(calc(var(--sr, -10deg) + 360deg)) scale(1);
+  }
+}
+
+/* The sticker bomb (COMPONENTS §8): a fixed layer of stickers the person slapped on. */
+.dp .dp-stklayer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+.dp .dp-sbx {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  filter: drop-shadow(0 12px 14px rgba(0, 0, 0, 0.35));
+  user-select: none;
+  -webkit-user-select: none;
+  transform: rotate(var(--sr2, 0deg));
+}
+.dp .dp-sbx.dp-in {
+  animation: dp-slap 0.4s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes dp-slap {
+  from {
+    transform: rotate(var(--sr2, 0deg)) scale(2.4);
+    opacity: 0;
+  }
+  to {
+    transform: rotate(var(--sr2, 0deg)) scale(1);
+    opacity: 1;
+  }
+}
+.dp .dp-sbx .stk {
+  display: block;
+  width: 84px;
+  aspect-ratio: 1 / 1;
+  pointer-events: none;
+}
+.dp .dp-sbx .stk svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.dp .dp-sbx-word {
+  padding: 8px 14px 10px;
+  border: 4px solid #0b0b0b;
+  border-radius: 14px;
+  background: #fff;
+  color: #0b0b0b;
+  font-weight: 800;
+  font-size: 30px;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.dp .dp-sbx-word.dp-sbx-p {
+  border-color: #fff;
+  background: #7a32f9;
+  color: #fff;
+}
+.dp .dp-sbx-word.dp-sbx-k {
+  border-color: #fff;
+  background: #0b0b0b;
+  color: #fff;
+}
+.dp .dp-stkfab {
+  position: fixed;
+  bottom: 18px;
+  left: 16px;
+  z-index: 61;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 20px;
+  border: 3px solid #fff;
+  border-radius: 999px;
+  background: #0b0b0b;
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  font-size: 15px;
+  transform: rotate(-4deg);
+  box-shadow: 0 16px 30px -12px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+  transition: transform 0.3s var(--spring);
+}
+.dp .dp-stkfab:hover {
+  transform: rotate(3deg) scale(1.08);
+}
+@media (max-width: 1023px) {
+  /* Above the tab bar; 44px tall (the reference's 40px raised to a 44px target). */
+  .dp .dp-stkfab {
+    right: 12px;
+    bottom: calc(92px + env(safe-area-inset-bottom));
+    left: auto;
+    height: 44px;
+    padding: 0 13px;
+    font-size: 12.5px;
+  }
+}
+
+/* Shake (MOTION §2): a slapped sticker. */
+.dp .dp-shk {
+  animation: dp-shk 0.55s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+@keyframes dp-shk {
+  10% {
+    transform: translate(-9px, 5px) rotate(-0.6deg);
+  }
+  25% {
+    transform: translate(8px, -6px) rotate(0.5deg);
+  }
+  40% {
+    transform: translate(-7px, -4px);
+  }
+  55% {
+    transform: translate(6px, 5px) rotate(-0.3deg);
+  }
+  70% {
+    transform: translate(-4px, 2px);
+  }
+  85% {
+    transform: translate(3px, -2px);
+  }
+}
+
 /* Entrances: rise, from the left, from the right, scale. Stagger with --d (50 ms steps to 400 ms). */
 .dp .dp-rv,
 .dp .dp-rl,
@@ -706,11 +866,20 @@
   .dp .dp-rr {
     animation-name: dp-fade, dp-rise-short;
   }
+  .dp .dp-loud .dp-stk {
+    width: 52px;
+  }
+  .dp .dp-loud .dp-stk-box:nth-of-type(3) .dp-stk {
+    display: none;
+  }
 }
 
 /* Reduced motion: nothing loops, nothing is hidden, nothing moves on its own. */
 @media (prefers-reduced-motion: reduce) {
   .dp .dp-tape-track,
+  .dp .dp-stk.dp-spin,
+  .dp .dp-sbx.dp-in,
+  .dp .dp-shk,
   .dp .dp-rv,
   .dp .dp-rl,
   .dp .dp-rr,
@@ -722,7 +891,9 @@
   .dp .dp-stamp,
   .dp .dp-note,
   .dp .dp-hold,
-  .dp .dp-hold::after {
+  .dp .dp-hold::after,
+  .dp .dp-stk,
+  .dp .dp-stkfab {
     transition: none;
   }
 }
