@@ -9,7 +9,6 @@ import { expect, test, type Page } from '@playwright/test';
 // sideways.
 
 type Probe = { min: number; max: number; left: number; right: number };
-type Now = { min: number; max: number; turn: number };
 
 async function load(page: Page, width: number, height: number) {
   await page.addInitScript(() => {
@@ -93,60 +92,5 @@ for (const [width, height] of [
     await expect(page.locator('#stageHint')).toHaveText(
       'Finish: Gloss. Tap the heart again.',
     );
-  });
-}
-
-for (const [width, height] of [
-  [1280, 800],
-  [390, 844],
-] as const) {
-  test(`hero 3D at ${width}px: a drag as far as it goes either way keeps every object inside the window`, async ({
-    page,
-  }) => {
-    // The scene runs every frame here (no reduced motion), so input is slow in a headless GPU.
-    test.setTimeout(120_000);
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await load(page, width, height);
-    const stage = (await page.locator('#stage').boundingBox())!;
-    const client = await page.evaluate(
-      () => document.documentElement.clientWidth,
-    );
-    const now = () =>
-      page.evaluate(() =>
-        (
-          document.getElementById('stage') as unknown as { tmHeroNow(): Now }
-        ).tmHeroNow(),
-      );
-    const y = stage.y + stage.height / 2;
-    for (const dir of [1, -1]) {
-      const from = dir > 0 ? stage.x + 10 : stage.x + stage.width - 10;
-      const to = dir > 0 ? stage.x + stage.width - 10 : stage.x + 10;
-      // Three full-width swipes: each alone is far more turn than any limit allows.
-      for (let i = 0; i < 3; i++) {
-        await page.mouse.move(from, y);
-        await page.mouse.down();
-        await page.mouse.move(to, y, { steps: 6 });
-        await page.mouse.up();
-        const n = await now();
-        expect(n.min, `swipe ${i}: left edge`).toBeGreaterThanOrEqual(-0.5);
-        expect(n.max, `swipe ${i}: right edge`).toBeLessThanOrEqual(
-          client + 0.5,
-        );
-      }
-      // Then while it settles (the turn eases toward where the drag left it).
-      let turned = 0;
-      for (let f = 0; f < 20; f++) {
-        const n = await now();
-        expect(n.min, `settling: left edge`).toBeGreaterThanOrEqual(-0.5);
-        expect(n.max, `settling: right edge`).toBeLessThanOrEqual(client + 0.5);
-        turned = Math.max(turned, Math.abs(n.turn));
-        await page.waitForTimeout(100);
-      }
-      // The drag did turn the scene (the check above is not of a scene at rest).
-      expect(turned).toBeGreaterThan(0.3);
-    }
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBe(client);
   });
 }

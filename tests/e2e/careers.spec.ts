@@ -62,7 +62,8 @@ function bold(blocks: Block[]): string[] {
 test('home footer → Careers → each open role → Apply opens an email with the subject', async ({
   page,
 }) => {
-  await page.goto('/');
+  // Lite Home (no 3D): on CI's software GL the 3D start-up can hold the page past the click.
+  await page.goto('/?lite=1');
   // Home has its own footer (components/landing/footer.tsx), with the same links.
   const footer = page.getByRole('navigation', { name: 'Footer', exact: true });
   await footer.getByRole('link', { name: 'Careers' }).click();

@@ -14,6 +14,9 @@ const SHARE_DESCRIPTION =
 const base = marketingMetadata(TITLE, HOME_DESCRIPTION, '/');
 export const metadata = {
   ...base,
+  // Absolute: the layout's "%s | TipMe" template must not add to Home's own title (with the
+  // @header/@footer slots in the root layout, Home's title is now templated like a child's).
+  title: { absolute: TITLE },
   // No icons key (owner, 12 Dec): Home wears the site favicon, the layout's heart on a white tile.
   openGraph: { ...base.openGraph, description: SHARE_DESCRIPTION },
   twitter: {
