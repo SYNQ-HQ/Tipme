@@ -8,6 +8,7 @@ import {
   type TestInfo,
 } from '@playwright/test';
 import { signUpRecipient, tipAsVisitor } from './helpers';
+import { sql } from './ops-helpers';
 import { WITHDRAWALS_SPREAD_MS } from '../../apps/web/src/lib/live-timing';
 import { setPosterSwitch } from './poster-switch';
 
@@ -478,5 +479,364 @@ test.describe('with the switch on', () => {
       'href',
       '/dashboard/help',
     );
+  });
+});
+
+// Task 5 (Builder B): every blocked state, the add-bank sheet and the You collect views. States the
+// pretend provider can't reach are answered at the API boundary, as withdraw.spec.ts does.
+test.describe('states', () => {
+  test.beforeAll(async () => {
+    await setPosterSwitch(true);
+  });
+  test.afterAll(async () => {
+    await setPosterSwitch(false);
+  });
+
+  const fakeQuote = (page: Page, quote: Record<string, unknown>) =>
+    page.route('**/v1/me/withdrawal-quote', (route) =>
+      route.fulfill({ json: { data: { inReview: false, ...quote } } }),
+    );
+  /** The dashboard's real answer, with `patch` over it (no tips needed). */
+  const fakeSummary = (page: Page, patch: Record<string, unknown>) =>
+    page.route('**/v1/me/dashboard', async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      await route.fulfill({
+        response,
+        json: { data: { ...body.data, ...patch } },
+      });
+    });
+  const withBalance = { availableMinor: '190000', withdrawalsAvailable: true };
+  /** Puts this handle's page on You collect, as a sign-up with the switch on does. */
+  const putOnCollect = async (handle: string) => {
+    const rows = await sql(
+      `UPDATE profiles SET collection_mode = 'collect'
+        WHERE handle_lower = $1 RETURNING id`,
+      [handle.toLowerCase()],
+    );
+    expect(rows).toHaveLength(1);
+  };
+
+  test('@alone states: no bank on a direct page links to Get paid', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await fakeSummary(page, withBalance);
+    await fakeQuote(page, { state: 'no_destination' });
+    await page.goto('/dashboard/withdraw');
+    const poster = page.locator('.dpw');
+    await expect(poster.locator('.dp-banner')).toContainText(
+      'Add your bank account',
+    );
+    await expect(
+      poster.getByRole('link', { name: 'Add a bank account' }),
+    ).toHaveAttribute('href', '/dashboard/settings#get-paid');
+    await expect(poster.getByTestId('withdraw-available')).toHaveText('₦1,900');
+    await expect(poster.getByLabel('How much?')).toHaveCount(0);
+  });
+
+  test('@alone states: the identity check goes to our payment partner’s page', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await fakeSummary(page, withBalance);
+    await fakeQuote(page, {
+      state: 'setup_needed',
+      requirementsDue: [],
+      onboardingUrl: 'https://example.test/verify',
+    });
+    await page.goto('/dashboard/withdraw');
+    const poster = page.locator('.dpw');
+    await expect(poster.locator('.dp-banner')).toContainText(
+      'Confirm who you are',
+    );
+    await expect(
+      poster.getByRole('link', { name: 'Continue to verify' }),
+    ).toHaveAttribute('href', 'https://example.test/verify');
+  });
+
+  test('@alone states: a bank being checked shows Checking', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await fakeSummary(page, withBalance);
+    await fakeQuote(page, { state: 'destination_pending' });
+    await page.goto('/dashboard/withdraw');
+    const banner = page.locator('.dpw .dp-banner');
+    await expect(banner).toContainText('Your bank account is being checked');
+    await expect(banner.locator('.dpw-tag')).toHaveText('Checking');
+  });
+
+  test('@alone states: nothing to withdraw offers the link', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard/withdraw');
+    const poster = page.locator('.dpw');
+    await expect(
+      poster.getByText('Nothing to withdraw right now'),
+    ).toBeVisible();
+    await expect(
+      poster.getByText('You have nothing to withdraw yet.'),
+    ).toBeVisible();
+    await expect(
+      poster.getByRole('button', { name: 'Share my link' }),
+    ).toBeVisible();
+    await expect(poster.getByTestId('withdraw-available')).toHaveCount(0);
+  });
+
+  test('@alone states: paused says so and offers no amount', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await fakeSummary(page, withBalance);
+    await fakeQuote(page, { state: 'paused', reason: 'switched_off' });
+    await page.goto('/dashboard/withdraw');
+    const poster = page.locator('.dpw');
+    await expect(poster.locator('.dp-banner').first()).toContainText(
+      'Withdrawals are paused',
+    );
+    await expect(poster.getByLabel('How much?')).toHaveCount(0);
+  });
+
+  test('@alone states: You collect adds the bank in the sheet', async ({
+    page,
+  }, testInfo) => {
+    const { handle } = await signUpRecipient(page, testInfo);
+    await putOnCollect(handle);
+    await page.goto('/dashboard/withdraw');
+    const poster = page.locator('.dpw');
+    await expect(poster.locator('.dp-banner')).toContainText(
+      'Add bank details to withdraw',
+    );
+    const pill = poster.getByRole('button', { name: 'Add a bank account' });
+    await pill.click();
+    const sheet = page.getByRole('dialog', { name: 'Add a bank account' });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByLabel('First name')).toBeVisible();
+    await expect(sheet.getByLabel('Last name')).toBeVisible();
+    // A desktop's bank picker is a combobox (a phone's, a button opening its own list).
+    await expect(sheet.getByRole('combobox', { name: /^Bank/ })).toBeVisible();
+    await expect(sheet.getByLabel('Account number')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await expect(pill).toBeFocused();
+  });
+
+  test('@alone states: You collect, money on its way', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await page.route('**/v1/me/events**', (route) =>
+      route.fulfill({ status: 204 }),
+    );
+    await page.route('**/v1/me/collect', (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            mode: 'collect',
+            verified: true,
+            heldMinor: '0',
+            keptMinor: '0',
+            onItsWayMinor: '500000',
+            refundHeldMinor: '0',
+            firstWaitingAt: null,
+            paused: false,
+            pausedReason: null,
+            pauseOn: null,
+            firstWithdrawalCapMinor: null,
+            dailyLimitMinor: null,
+            newAccountDelay: null,
+            allowanceMinor: '0',
+            allowanceLeftMinor: '0',
+            bank: { state: 'verified', bankName: 'Opay', last4: '5629' },
+            readdBank: false,
+            disputeHeldMinor: '0',
+          },
+        },
+      }),
+    );
+    await fakeSummary(page, { availableMinor: '0' });
+    await page.goto('/dashboard/withdraw');
+    const poster = page.locator('.dpw');
+    await expect(
+      poster.getByRole('heading', { name: 'On its way to you' }),
+    ).toBeVisible();
+    await expect(poster.getByTestId('withdraw-collect-figure')).toHaveText(
+      '₦5,000',
+    );
+    await expect(
+      poster.getByText('You can withdraw it once it arrives.', { exact: true }),
+    ).toBeVisible();
+    await expect(
+      poster.getByText('Withdrawals go to Opay ••5629'),
+    ).toBeVisible();
+  });
+});
+
+// Task 6 (Builder B): the lower half — Your withdrawals, the journey, why money is held, the tape.
+test.describe('lower', () => {
+  test.beforeAll(async () => {
+    await setPosterSwitch(true);
+  });
+  test.afterAll(async () => {
+    await setPosterSwitch(false);
+  });
+
+  const withdrawal = (over: Record<string, unknown>) => ({
+    payoutId: 'w',
+    requestedAt: '2026-10-24T09:00:00.000000Z',
+    paidAt: null,
+    currency: 'NGN',
+    amountMinor: '1000000',
+    state: 'requested',
+    bank: null,
+    parts: null,
+    ...over,
+  });
+  /** Answers the list (GET) with `page(url)`; a request (POST) goes through. */
+  const fakeWithdrawals = async (
+    page: Page,
+    answer: (url: string) => { items: unknown[]; nextCursor: string | null },
+  ) => {
+    await page.route('**/v1/me/events**', (route) =>
+      route.fulfill({ status: 204 }),
+    );
+    await page.route('**/v1/me/withdrawals*', (route) =>
+      route.request().method() !== 'GET'
+        ? route.continue()
+        : route.fulfill({ json: { data: answer(route.request().url()) } }),
+    );
+  };
+
+  test('@alone lower: rows say what the API says', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    const ago = (minutes: number) =>
+      new Date(Date.now() - minutes * 60_000).toISOString();
+    await fakeWithdrawals(page, () => ({
+      nextCursor: null,
+      items: [
+        withdrawal({
+          payoutId: 'w1',
+          requestedAt: ago(60),
+          paidAt: ago(39),
+          amountMinor: '4000000',
+          state: 'sent',
+          bank: { bankName: 'GTBank', last4: '4821' },
+        }),
+        withdrawal({
+          payoutId: 'w2',
+          requestedAt: ago(30),
+          amountMinor: '2000000',
+          state: 'processing',
+        }),
+        withdrawal({
+          payoutId: 'w3',
+          requestedAt: ago(20),
+          amountMinor: '1500000',
+          state: 'in_review',
+        }),
+        withdrawal({
+          payoutId: 'w4',
+          requestedAt: ago(10),
+          amountMinor: '1250000',
+          state: 'failed',
+        }),
+      ],
+    }));
+    await page.goto('/dashboard/withdraw');
+    const history = page
+      .locator('.dpw')
+      .getByRole('region', { name: 'Your withdrawals' });
+    const item = (amount: string) =>
+      history.getByRole('listitem').filter({ hasText: amount }).first();
+    await expect(item('₦40,000')).toContainText('Sent in 21 min');
+    await expect(item('₦40,000')).toContainText('GTBank ••4821');
+    await expect(item('₦20,000')).toContainText('On its way');
+    await expect(item('₦15,000')).toContainText('Being checked');
+    await expect(item('₦12,500')).toContainText('Failed');
+    await expect(item('₦12,500')).toContainText(
+      'Back in your balance: ₦12,500',
+    );
+    await expect(history.getByText(/Back in your balance/)).toHaveCount(1);
+    const tape = page.locator('.dpw .dp-tape');
+    await expect(tape).toHaveAttribute('aria-hidden', 'true');
+    await expect(tape).toContainText('landed in 21 min');
+    await expect(tape).not.toContainText('₦12,500');
+  });
+
+  test('@alone lower: a new account sees the empty list and the share tape', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard/withdraw');
+    const poster = page.locator('.dpw');
+    await expect(
+      poster.getByText('Withdrawals you make will be listed here.'),
+    ).toBeVisible();
+    await expect(poster.locator('.dp-tape')).toContainText('Share your link');
+    await expect(
+      poster.getByText('Usually there in about 30 minutes'),
+    ).toBeVisible();
+    await expect(poster.getByText('Why money is sometimes held')).toBeVisible();
+    // Motion allowed (the lane's default is reduced): the journey's dot runs.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect(poster.locator('.dpw-journey animateMotion')).toHaveCount(1);
+  });
+
+  test('@alone lower: Show more loads the next page', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await fakeWithdrawals(page, (url) =>
+      url.includes('cursor=')
+        ? {
+            nextCursor: null,
+            items: [
+              withdrawal({
+                payoutId: 'w9',
+                amountMinor: '900000',
+                state: 'sent',
+              }),
+            ],
+          }
+        : {
+            nextCursor: 'c1',
+            items: [withdrawal({ payoutId: 'w1', state: 'processing' })],
+          },
+    );
+    await page.goto('/dashboard/withdraw');
+    const history = page
+      .locator('.dpw')
+      .getByRole('region', { name: 'Your withdrawals' });
+    await expect(history.getByRole('listitem')).toHaveCount(1);
+    await history.getByRole('button', { name: 'Show more' }).click();
+    await expect(
+      history.getByRole('listitem').filter({ hasText: '₦9,000' }),
+    ).toBeVisible();
+    await expect(
+      history.getByRole('button', { name: 'Show more' }),
+    ).toHaveCount(0);
+  });
+
+  test.describe('reduced motion', () => {
+    test.use({ reducedMotion: 'reduce' });
+
+    test('@alone lower: reduced motion stops the journey dot', async ({
+      page,
+    }, testInfo) => {
+      await signUpRecipient(page, testInfo);
+      await page.goto('/dashboard/withdraw');
+      const poster = page.locator('.dpw');
+      await expect(poster.locator('.dpw-journey')).toBeVisible();
+      await expect(poster.locator('.dpw-journey animateMotion')).toHaveCount(0);
+      const track = poster.locator('.dp-tape-track');
+      await expect(track).toHaveCount(1);
+      expect(
+        await track.evaluate((el) => getComputedStyle(el).animationName),
+      ).toBe('none');
+    });
   });
 });
