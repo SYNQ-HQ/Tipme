@@ -55,7 +55,7 @@ async function signedInName(page: Page) {
 /** The poster's balance, once Home has read everything (the sentence shows with the state). */
 async function posterReady(page: Page) {
   await page.goto('/dashboard');
-  await expect(page.locator('.dp')).toBeVisible();
+  await expect(page.locator('.dp:not(.dp-lower)')).toBeVisible();
   await expect(page.locator('.dp .dp-say')).toBeVisible();
   return page.locator('.dp').getByTestId('balance');
 }
@@ -290,7 +290,9 @@ test.describe('with the switch on', () => {
     await signUpRecipient(page, testInfo);
     const three = watchThree(page);
     await page.goto('/dashboard?lite=1', { waitUntil: 'load' });
-    await expect(page.locator('.dp')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.dp:not(.dp-lower)')).toBeVisible({
+      timeout: 15_000,
+    });
     await page.waitForTimeout(2000);
     // No three.js chunk was asked for at all (review I4), and the poster shows.
     expect(three).toEqual([]);
@@ -310,7 +312,9 @@ test.describe('with the switch on', () => {
     await signUpRecipient(page, testInfo);
     const three = watchThree(page);
     await page.goto('/dashboard?lite=0');
-    await expect(page.locator('.dp')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.dp:not(.dp-lower)')).toBeVisible({
+      timeout: 15_000,
+    });
     // The import and mount have run to the end (poster-stage.tsx sets data-tried), review I4.
     await expect(page.locator('.dp-stage')).toHaveAttribute('data-tried', '', {
       timeout: 20_000,
@@ -536,7 +540,7 @@ test.describe('with the switch on', () => {
       await signUpRecipient(page, testInfo);
       await page.goto('/dashboard');
       const nav = page.locator('.dps-nav');
-      await expect(nav.getByText('Test mode')).toBeVisible();
+      await expect(nav.getByText(/^Test mode/)).toBeVisible();
       const bell = nav.getByRole('button', { name: /^Notifications/ });
       await expect(bell).toBeVisible();
       const box = await bell.boundingBox();
@@ -1008,8 +1012,12 @@ test.describe('the lower half, with the switch on', () => {
     }).toPass({ timeout: 20_000 });
     await expect(canvas).toHaveAttribute('data-coins', '1');
     // ?lite=0 overrides the test browser's lite: the physics loads once the pit is in view.
+    // (Not posterReady: it opens /dashboard again, without ?lite=0.) The config reduces motion
+    // for every test; the physics needs it on.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/dashboard?lite=0');
-    await posterReady(page);
+    // The lower half waits for the summary and activity reads; the 3D stage loads beside them.
+    await expect(canvas).toBeVisible({ timeout: 20_000 });
     await canvas.scrollIntoViewIfNeeded();
     await expect
       .poll(() =>
@@ -1043,7 +1051,7 @@ test.describe('the lower half, with the switch on', () => {
       // ?lite=0: only reduced motion can keep the physics away here (review M-7).
       await page.goto('/dashboard?lite=0');
       const pit = page.locator('.dp-pit');
-      await expect(pit.locator('canvas')).toBeVisible();
+      await expect(pit.locator('canvas')).toBeVisible({ timeout: 20_000 });
       await expect(pit.locator('canvas')).toHaveAttribute('data-coins', '1');
       await expect(pit).toContainText('Each coin is ₦5,000.');
       await pit.scrollIntoViewIfNeeded();
