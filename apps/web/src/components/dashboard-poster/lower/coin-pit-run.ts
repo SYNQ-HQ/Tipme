@@ -1,5 +1,5 @@
 import type { Coin } from '@/lib/coin-pit';
-import { spawnCoins, stepCoins } from '@/lib/coin-pit-physics';
+import { refitCoins, spawnCoins, stepCoins } from '@/lib/coin-pit-physics';
 import { drawCoins, fitCanvas } from './coin-pit-draw';
 
 declare global {
@@ -16,7 +16,7 @@ declare global {
  * The live coin pit (MOTION §5), loaded only when the device is not lite and motion is not reduced,
  * once the pit scrolls into view. Coins fall in, can be grabbed and thrown, jump when the page
  * scrolls, and call `onHit` when they land or meet hard (the coin sound). The loop pauses while the
- * pit is off screen or the tab is hidden, and starts over on a resize. Returns a stop function.
+ * pit is off screen or the tab is hidden, and keeps its coins on a resize. Returns a stop function.
  */
 export function startPit(
   canvas: HTMLCanvasElement,
@@ -24,7 +24,7 @@ export function startPit(
   { onHit }: { onHit?: () => void } = {},
 ): () => void {
   let fit = fitCanvas(canvas);
-  let coins: Coin[] = fit ? spawnCoins(count, fit.w, Math.random) : [];
+  const coins: Coin[] = fit ? spawnCoins(count, fit.w, Math.random) : [];
   let drag: Coin | null = null;
   let mx = 0;
   let my = 0;
@@ -102,9 +102,13 @@ export function startPit(
         c.vx += (Math.random() - 0.5) * k;
       }
   };
+  // Refit the canvas and keep the coins where they lay (a resize used to drop them in again).
   const resize = () => {
     fit = fitCanvas(canvas);
-    coins = fit ? spawnCoins(count, fit.w, Math.random) : [];
+    if (fit) {
+      refitCoins(coins, fit.w, fit.h);
+      drawCoins(fit.ctx, coins, fit.w, fit.h);
+    }
   };
   const visibility = () => {
     if (document.visibilityState === 'visible') schedule();

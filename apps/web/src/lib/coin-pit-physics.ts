@@ -24,6 +24,16 @@ export function spawnCoins(n: number, w: number, rnd: () => number): Coin[] {
   return coins;
 }
 
+/**
+ * The coins after the pit's box changed size: where they lay, moved just inside the new walls and
+ * above the new floor. Never spawned again, so a height-only resize (a phone's toolbar hiding on
+ * scroll) leaves a landed pile where it is.
+ */
+export function refitCoins(coins: Coin[], w: number, h: number): Coin[] {
+  for (const c of coins) contain(c, w, h);
+  return coins;
+}
+
 /** Keeps a coin inside the walls and above the floor. */
 function contain(c: Coin, w: number, h: number) {
   if (c.x < c.r) c.x = c.r;

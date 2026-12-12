@@ -174,6 +174,14 @@ test('the tab bar is the reference’s', () => {
   assert.equal(qr.get('height'), '62px');
   assert.equal(qr.get('border-radius'), '22px');
   assert.equal(qr.get('top'), '-14px');
+  // The tab bar's link reset (.dps .dps-tabbar a/button, 0,2,1) beats .dps .dps-qrb (0,2,0), so the
+  // tile's paint lives in a rule at least as specific as the reset: solid purple, white glyph.
+  const qrWins = ruleIn(PHONE, '.dps .dps-tabbar .dps-qrb');
+  assert.equal(qrWins.get('background'), 'var(--p)');
+  assert.equal(qrWins.get('color'), '#ffffff');
+  // The reference's tab bar sits outside the scene, so its ring is the page colour, not the purple scene's.
+  assert.match(qrWins.get('box-shadow'), /0 0 0 5px var\(--dps-page-bg\)/);
+  assert.equal(qr.get('background'), undefined);
   // Shown only on phones: outside that media block the bar is hidden.
   const outside = all.filter(
     ({ head, parents }) =>

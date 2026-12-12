@@ -14,38 +14,38 @@
 
 ## Section-by-section diff (reference `#/home` vs current app with the switch on)
 
-| # | Section | Reference | Current app | Task |
-|---|---|---|---|---|
-| 1 | Page top | Purple full bleed from y=0. No site header. | Cream site header (logo, How it works, Who it's for, Pro), then cream dashboard bar; purple starts at ~264px. | 1 |
-| 2 | Desktop nav | One row in the purple: `tip`**`me`** logo 28px/800 ("me" in `--hl` = black), pill tabs in a `rgba(255,255,255,.18)` track (Home, Tips, Earnings, Withdraw, Campaigns, My QR, Settings; current tab white card), icon buttons 42px, account chip (avatar, first name, Pro tag). Lines 414–434, 73–75, 821–830. | Cream segmented nav with 11 links, Test mode pill, bell, account pill on a second line. No Withdraw tab. | 1, 2 |
-| 3 | Prototype-only controls | "Prototype" pill and "Aa" type switch. | — | Never ship (SKILL.md). |
-| 4 | Theme button | Moon icon. | Dashboard has no theme. | Left out (Flag F3). |
-| 5 | Sound button | Speaker icon in the top row. | None. | 3 |
-| 6 | Phone nav | Logo + icon buttons on top; floating black tab bar 68px, radius 26, 12px from edges: Home, Tips, raised purple QR (62px, radius 22, lifted 14px, 5px ring in page colour), Withdraw, More. Lines 81–96. | Site header with hamburger; a white four-item bar (Home, Tips, My page, Settings) mid-page. | 2 |
-| 7 | Chip | Black `.spec` chip with star: special-date line (Dec: "Festive season · Thank the people who made your year") else plan line. | "You keep 95% of every tip" (no special date). | 4 |
-| 8 | "See the current home" | Black small pill beside the chip. | — | Left out (Flag F1). |
-| 9 | Greeting | Manrope 500 `clamp(32px,4vw,54px)` -.04em. | Same type, but no 3D stage beside it. | 4 |
-| 10 | Balance label | "Your balance", 36px black eye, "Hold the number to withdraw" 13.5px. | Same. | 4 (keep) |
-| 11 | Giant number | Manrope 600 `clamp(72px,19.6vw,310px)`; phones `clamp(64px,19vw,250px)`; ₦ .46em raised .7em. | Close; kept. | 4 (check) |
-| 12 | Pending | Clock icon + "₦4,850 being checked. It joins your balance once it clears." 14.5px. | No icon. Also a "Ready to withdraw ₦N" line the reference lacks (real; kept, same style). | 4 |
-| 13 | Sentence | "**1 tip** today. The latest note: “Thanks for the patience.”" / "Quiet day so far. **₦60,528** this week." | "₦1,900 came in today." / "Nothing yet today…" | 4 |
-| 14 | Pills | Icons in all three (withdraw, share, qr); 56px tall, `flex:1 1 auto`. | No icons, fixed widths. | 4 |
-| 15 | Stamps | Today / This week, black −2.5° and white 3°, change line coloured. | Same; label/small at 13px (crisp rule). | 4 (keep) |
-| 16 | Notes pile | Three clipped papers at (0%,0,−5°), (26%,136px,4°), (4%,280px,−2°), purple amount, DM Serif quote, "— Name · when", draggable; pile `min-height:460px` beside the copy. Lines 538–558. | One note, far right, no amount, no time, tilts −3/2/−1, not draggable; a large empty purple gap under the stamps. | 8 |
-| 17 | Stickers | Heart (top 2%, left 47%, −14°), coin "coin badge" with currency symbol (bottom 2%, left 40%, 10°), bell (bottom 30%, right −1%, 8°). Tap spins. | None. | 6 |
-| 18 | 3D stage | Top right (`min(44vh,420px)`, min 260), phones on top at 230px: heart, coins, padlock, QR block, bell; SVG poster until first frame. Lines 405–413, 513–515, 832–842, 2155+. | None. | 7 |
-| 19 | Sticker button | "+ Sticker" fixed fab (left 16/bottom 18; phones right 12/bottom 92+safe). Sticker bomb. Lines 724–726. | None. | 6 (Flag F7) |
-| 20 | Tapes | Black −2.2° then white 2.6° crossing (`margin-top:-52px`), `<b>` amounts lavender (`#b58cff` / purple on white), "from Name"; new account: "Share your link ♥ Put your QR where people can see it ♥ **A little tip** goes a long way". | White tape at 2.2°, amounts not coloured, nothing for a new account. | 8 |
-| 21 | Attention banner | Compact white row (radius 22): 40px lilac icon tile, bold line + small line, black small pill on the right. Lines 176–181, 507. | Big cream card, serif title, dotted edge, button below. | 5 |
-| 22 | Coin pit | "Your balance, in coins." + "Each coin is ₦5,000. Grab one. Throw it. Scroll and they jump." + black 340px canvas (280 on phones), radius 40/30. Lines 696–700, 2085–2122. | None. | 13 |
-| 23 | Your numbers | Section head "Your **numbers.**" (purple-scene `--hl` = black); grid c3 Today, c3 This week (black cards, value `clamp(40px,4.6vw,64px)` 500), c6 "Last 7 days" card with subtitle "What you kept each day, after the fee", "Earnings ›" link, 7 bars (`--bar:#3d2b63`, best bar purple, labels Sun…Today). | Cream card "Your numbers" with a thin trend chart and "See your earnings". | 10 |
-| 24 | Your tips | Head "Your **tips.**"; c7 black list card ("Newest first" / "See all tips ›", 5 rows: initial avatar, name, serif note line, time, amount + status tag); c5: "Latest note" paper (−2.2°) and profile card (84px avatar, name + Pro tag, "@handle · role", green live dot, link row with copy button, "See my page" white pill, "Design my page" pill). | Cream list card; cream PageCard in a side column. | 11 |
-| 25 | Moments | Black block c6, radius 40, heart sticker at top right, "Moments" small, statement 26–40px 500, switch "Share on my page", caption. | Cream list of moments with buttons. | 12 (Flag F5) |
-| 26 | All-time | Black block c6 with heart pattern: "All-time tips, and counting", count `clamp(64px,8vw,112px)`, rows "Last week · 11 tips ₦114,412" and "Your November recap is ready · 34 tips ₦271,067". | Week teaser + recap teaser links in the side column; no all-time count. | 12 |
-| 27 | Business band | Black block radius 40: "One QR for each place.<br>Tips reach your staff.", "Business is now ~~₦10,000~~ ₦5,000 a month.", white pill "Add your business", bell sticker. | Plain "Add your business" link. Prices: no public API for Business Pro. | 9, 12 (Flag F4) |
-| 28 | More links | In the More sheet. | "Campaigns Referrals Get help" link row on Home. | 2 |
-| 29 | Footer | Prototype note line (prototype-only) then giant "tip**me**" `clamp(120px,31vw,460px)` 800, height .56em, clipped. Lines 492–493. | Cream site footer (© line, Development preview, Privacy, Terms). | 14 |
-| 30 | States | Loading = frame at once, no grey skeleton on L3; failed = black "That didn't load."; offline paper banner; new/empty/no bank/check/page offline per SCREENS §1. | Skeleton; today's LoadFailed; no offline state. | 15 |
+| #   | Section                 | Reference                                                                                                                                                                                                                                                                                                                                              | Current app                                                                                                       | Task                   |
+| --- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| 1   | Page top                | Purple full bleed from y=0. No site header.                                                                                                                                                                                                                                                                                                            | Cream site header (logo, How it works, Who it's for, Pro), then cream dashboard bar; purple starts at ~264px.     | 1                      |
+| 2   | Desktop nav             | One row in the purple: `tip`**`me`** logo 28px/800 ("me" in `--hl` = black), pill tabs in a `rgba(255,255,255,.18)` track (Home, Tips, Earnings, Withdraw, Campaigns, My QR, Settings; current tab white card), icon buttons 42px, account chip (avatar, first name, Pro tag). Lines 414–434, 73–75, 821–830.                                          | Cream segmented nav with 11 links, Test mode pill, bell, account pill on a second line. No Withdraw tab.          | 1, 2                   |
+| 3   | Prototype-only controls | "Prototype" pill and "Aa" type switch.                                                                                                                                                                                                                                                                                                                 | —                                                                                                                 | Never ship (SKILL.md). |
+| 4   | Theme button            | Moon icon.                                                                                                                                                                                                                                                                                                                                             | Dashboard has no theme.                                                                                           | Left out (Flag F3).    |
+| 5   | Sound button            | Speaker icon in the top row.                                                                                                                                                                                                                                                                                                                           | None.                                                                                                             | 3                      |
+| 6   | Phone nav               | Logo + icon buttons on top; floating black tab bar 68px, radius 26, 12px from edges: Home, Tips, raised purple QR (62px, radius 22, lifted 14px, 5px ring in page colour), Withdraw, More. Lines 81–96.                                                                                                                                                | Site header with hamburger; a white four-item bar (Home, Tips, My page, Settings) mid-page.                       | 2                      |
+| 7   | Chip                    | Black `.spec` chip with star: special-date line (Dec: "Festive season · Thank the people who made your year") else plan line.                                                                                                                                                                                                                          | "You keep 95% of every tip" (no special date).                                                                    | 4                      |
+| 8   | "See the current home"  | Black small pill beside the chip.                                                                                                                                                                                                                                                                                                                      | —                                                                                                                 | Left out (Flag F1).    |
+| 9   | Greeting                | Manrope 500 `clamp(32px,4vw,54px)` -.04em.                                                                                                                                                                                                                                                                                                             | Same type, but no 3D stage beside it.                                                                             | 4                      |
+| 10  | Balance label           | "Your balance", 36px black eye, "Hold the number to withdraw" 13.5px.                                                                                                                                                                                                                                                                                  | Same.                                                                                                             | 4 (keep)               |
+| 11  | Giant number            | Manrope 600 `clamp(72px,19.6vw,310px)`; phones `clamp(64px,19vw,250px)`; ₦ .46em raised .7em.                                                                                                                                                                                                                                                          | Close; kept.                                                                                                      | 4 (check)              |
+| 12  | Pending                 | Clock icon + "₦4,850 being checked. It joins your balance once it clears." 14.5px.                                                                                                                                                                                                                                                                     | No icon. Also a "Ready to withdraw ₦N" line the reference lacks (real; kept, same style).                         | 4                      |
+| 13  | Sentence                | "**1 tip** today. The latest note: “Thanks for the patience.”" / "Quiet day so far. **₦60,528** this week."                                                                                                                                                                                                                                            | "₦1,900 came in today." / "Nothing yet today…"                                                                    | 4                      |
+| 14  | Pills                   | Icons in all three (withdraw, share, qr); 56px tall, `flex:1 1 auto`.                                                                                                                                                                                                                                                                                  | No icons, fixed widths.                                                                                           | 4                      |
+| 15  | Stamps                  | Today / This week, black −2.5° and white 3°, change line coloured.                                                                                                                                                                                                                                                                                     | Same; label/small at 13px (crisp rule).                                                                           | 4 (keep)               |
+| 16  | Notes pile              | Three clipped papers at (0%,0,−5°), (26%,136px,4°), (4%,280px,−2°), purple amount, DM Serif quote, "— Name · when", draggable; pile `min-height:460px` beside the copy. Lines 538–558.                                                                                                                                                                 | One note, far right, no amount, no time, tilts −3/2/−1, not draggable; a large empty purple gap under the stamps. | 8                      |
+| 17  | Stickers                | Heart (top 2%, left 47%, −14°), coin "coin badge" with currency symbol (bottom 2%, left 40%, 10°), bell (bottom 30%, right −1%, 8°). Tap spins.                                                                                                                                                                                                        | None.                                                                                                             | 6                      |
+| 18  | 3D stage                | Top right (`min(44vh,420px)`, min 260), phones on top at 230px: heart, coins, padlock, QR block, bell; SVG poster until first frame. Lines 405–413, 513–515, 832–842, 2155+.                                                                                                                                                                           | None.                                                                                                             | 7                      |
+| 19  | Sticker button          | "+ Sticker" fixed fab (left 16/bottom 18; phones right 12/bottom 92+safe). Sticker bomb. Lines 724–726.                                                                                                                                                                                                                                                | None.                                                                                                             | 6 (Flag F7)            |
+| 20  | Tapes                   | Black −2.2° then white 2.6° crossing (`margin-top:-52px`), `<b>` amounts lavender (`#b58cff` / purple on white), "from Name"; new account: "Share your link ♥ Put your QR where people can see it ♥ **A little tip** goes a long way".                                                                                                                 | White tape at 2.2°, amounts not coloured, nothing for a new account.                                              | 8                      |
+| 21  | Attention banner        | Compact white row (radius 22): 40px lilac icon tile, bold line + small line, black small pill on the right. Lines 176–181, 507.                                                                                                                                                                                                                        | Big cream card, serif title, dotted edge, button below.                                                           | 5                      |
+| 22  | Coin pit                | "Your balance, in coins." + "Each coin is ₦5,000. Grab one. Throw it. Scroll and they jump." + black 340px canvas (280 on phones), radius 40/30. Lines 696–700, 2085–2122.                                                                                                                                                                             | None.                                                                                                             | 13                     |
+| 23  | Your numbers            | Section head "Your **numbers.**" (purple-scene `--hl` = black); grid c3 Today, c3 This week (black cards, value `clamp(40px,4.6vw,64px)` 500), c6 "Last 7 days" card with subtitle "What you kept each day, after the fee", "Earnings ›" link, 7 bars (`--bar:#3d2b63`, best bar purple, labels Sun…Today).                                            | Cream card "Your numbers" with a thin trend chart and "See your earnings".                                        | 10                     |
+| 24  | Your tips               | Head "Your **tips.**"; c7 black list card ("Newest first" / "See all tips ›", 5 rows: initial avatar, name, serif note line, time, amount + status tag); c5: "Latest note" paper (−2.2°) and profile card (84px avatar, name + Pro tag, "@handle · role", green live dot, link row with copy button, "See my page" white pill, "Design my page" pill). | Cream list card; cream PageCard in a side column.                                                                 | 11                     |
+| 25  | Moments                 | Black block c6, radius 40, heart sticker at top right, "Moments" small, statement 26–40px 500, switch "Share on my page", caption.                                                                                                                                                                                                                     | Cream list of moments with buttons.                                                                               | 12 (Flag F5)           |
+| 26  | All-time                | Black block c6 with heart pattern: "All-time tips, and counting", count `clamp(64px,8vw,112px)`, rows "Last week · 11 tips ₦114,412" and "Your November recap is ready · 34 tips ₦271,067".                                                                                                                                                            | Week teaser + recap teaser links in the side column; no all-time count.                                           | 12                     |
+| 27  | Business band           | Black block radius 40: "One QR for each place.<br>Tips reach your staff.", "Business is now ~~₦10,000~~ ₦5,000 a month.", white pill "Add your business", bell sticker.                                                                                                                                                                                | Plain "Add your business" link. Prices: no public API for Business Pro.                                           | 9, 12 (Flag F4)        |
+| 28  | More links              | In the More sheet.                                                                                                                                                                                                                                                                                                                                     | "Campaigns Referrals Get help" link row on Home.                                                                  | 2                      |
+| 29  | Footer                  | Prototype note line (prototype-only) then giant "tip**me**" `clamp(120px,31vw,460px)` 800, height .56em, clipped. Lines 492–493.                                                                                                                                                                                                                       | Cream site footer (© line, Development preview, Privacy, Terms).                                                  | 14                     |
+| 30  | States                  | Loading = frame at once, no grey skeleton on L3; failed = black "That didn't load."; offline paper banner; new/empty/no bank/check/page offline per SCREENS §1.                                                                                                                                                                                        | Skeleton; today's LoadFailed; no offline state.                                                                   | 15                     |
 
 ## Flags for the owner (the only open questions)
 
@@ -103,10 +103,12 @@ Where the reference shows something TipMe has no real data or feature for. Each 
 ### Task 1: Poster frame and desktop top row (switch on), today's shell untouched (switch off)
 
 **Files:**
+
 - Create: `apps/web/src/lib/dashboard-nav.ts`, `apps/web/src/app/dashboard/poster-frame.tsx`, `apps/web/src/components/dashboard-poster/dashboard-poster-shell.css`, `apps/web/test/dashboard-nav.test.mjs`, `apps/web/test/dashboard-poster-shell-css.test.mjs`
 - Modify: `apps/web/src/lib/dashboard-poster-switch-api.ts` (wrap in React `cache`), `apps/web/src/app/dashboard/layout.tsx`, `apps/web/src/app/dashboard/dashboard-shell.tsx` (move `links`, `accountOnlyLinks`, `isCurrent` to `lib/dashboard-nav.ts` unchanged; add the `poster` branch), `tests/e2e/dashboard-poster-home.spec.ts`
 
 **Interfaces:**
+
 - Produces (`lib/dashboard-nav.ts`, relative `.ts` imports only):
   - `links(handle, business?)`, `accountOnlyLinks(business)`, `isCurrent(pathname, href)` — moved verbatim.
   - `type NavLink = { href: string; label: string; phone: boolean }`
@@ -136,17 +138,19 @@ Where the reference shows something TipMe has no real data or feature for. Each 
 - [ ] **Step 8: E2E tests** (add to the spec):
   - `@alone shell: with the switch off the site header and today's bar show` — in the existing switch-off test, add: `page.locator('.site-header')` visible, `page.locator('.dps')` count 0, `.dashboard-bar` visible.
   - `@alone shell: with the switch on the purple frame replaces the header` — on `/dashboard` at 1440×900: `.site-header` and `.site-footer` hidden, `main.dps[data-scene="purple"]` visible, `getByRole('navigation',{name:'Dashboard'})` links are exactly the seven labels, Home has `aria-current="page"`; on `/dashboard/tips` `main.dps` has no `data-scene`.
-  (The soft-navigation case of Review Focus 2 needs the More sheet; it is pinned in Task 2.)
+    (The soft-navigation case of Review Focus 2 needs the More sheet; it is pinned in Task 2.)
 - [ ] **Step 9:** E2E BUILD; E2E `@alone shell` → pass.
 - [ ] **Step 10: Commit** `feat(web): the poster dashboard frame and top row behind dashboard_poster`.
 
 ### Task 2: Phone tab bar, More sheet, account chip
 
 **Files:**
+
 - Create: `apps/web/src/app/dashboard/poster-more.tsx`, `apps/web/src/components/dashboard-poster/nav-icons.tsx`
 - Modify: `apps/web/src/app/dashboard/poster-frame.tsx`, `apps/web/src/app/dashboard/dashboard-shell.tsx`, `dashboard-poster-shell.css`, `apps/web/test/dashboard-poster-shell-css.test.mjs`, `tests/e2e/dashboard-poster-home.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `posterTabs`, `moreLinks`, `isCurrent` (Task 1).
 - Produces:
   - `NavIcon({ name }: { name: 'home'|'tips'|'qr'|'withdraw'|'more'|'share'|'bell'|'sound'|'soundOff'|'shield'|'lock'|'clock'|'info'|'pause'|'copy'|'chev'|'cal'|'star'|'eye'|'eyeOff' })` — 24-viewBox stroke icons copied from the reference's `P` icon map (`grep -n "var P = " every-screen.html`), `aria-hidden`.
@@ -170,10 +174,12 @@ Where the reference shows something TipMe has no real data or feature for. Each 
 ### Task 3: Sound toggle and interface sounds
 
 **Files:**
+
 - Create: `apps/web/src/lib/dashboard-sound.ts`, `apps/web/src/components/dashboard-poster/sound-toggle.tsx`, `apps/web/test/dashboard-sound.test.mjs`
 - Modify: `apps/web/src/app/dashboard/poster-frame.tsx` (fill the sound slot), `tests/e2e/dashboard-poster-home.spec.ts`
 
 **Interfaces:**
+
 - Produces (`lib/dashboard-sound.ts`):
   - `SOUND_KEY = 'tm-dp-sound'` (value `'1'` = on; absent = off — off by default, Flag F8).
   - `type SoundName = 'tap' | 'coin' | 'whoosh'`
@@ -198,9 +204,11 @@ Where the reference shows something TipMe has no real data or feature for. Each 
 ### Task 4: Hero — layout, chip, sentence, pills, pending, type
 
 **Files:**
+
 - Modify: `apps/web/src/lib/poster-home.ts`, `apps/web/test/poster-home.test.mjs`, `apps/web/src/app/dashboard/poster-home.tsx`, `apps/web/src/components/dashboard-poster/pill.tsx`, `apps/web/src/components/dashboard-poster/dashboard-poster.css`, `apps/web/test/dashboard-poster-css.test.mjs`, `tests/e2e/dashboard-poster-home.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `NavIcon` (Task 2), `resolveContext` from `lib/landing/context.ts`.
 - Produces (`lib/poster-home.ts`):
   - `SPECIAL_CHIPS = { festive: 'Festive season · Thank the people who made your year', valentine: 'Valentine’s Day · Someone might send a little love', independence: 'Happy Independence Day, Nigeria' } as const`
@@ -238,10 +246,12 @@ Where the reference shows something TipMe has no real data or feature for. Each 
 ### Task 5: Banners — every notice in the reference's banner, take-back banner above the poster
 
 **Files:**
+
 - Create: `apps/web/src/components/dashboard-poster/banner.tsx`, `apps/web/src/lib/poster-banners.ts`, `apps/web/test/poster-banners.test.mjs`
 - Modify: `apps/web/src/components/dashboard-poster/index.ts`, `apps/web/src/app/dashboard/poster-home.tsx`, `dashboard-poster.css`, `dashboard-poster-shell.css`, `tests/e2e/dashboard-poster-home.spec.ts`
 
 **Interfaces:**
+
 - Produces:
   - `Banner({ icon, title, children, action, testId }: { icon: 'shield'|'lock'|'clock'|'info'|'pause'; title: ReactNode; children?: ReactNode; action?: { label: string; href: string } | { label: string; onClick: () => void }; testId?: string })` → `div.dp-banner` (role from the content: `role="status"`), `.dp-banner-ic` (40px, radius 14, `--pl`/`--hl`), `.dp-banner-txt` (`b` + `small`), action as black 44px pill (reference `.pill.k.sm` raised to 44px).
   - `bannerIcon(id: string): 'shield'|'lock'|'clock'|'info'|'pause'` in `lib/poster-banners.ts` — `recovery_email*` → shield; ids containing `identity`, `check`, `verify` → lock; `page_offline`/`paused` → pause; else info.
@@ -262,10 +272,12 @@ Where the reference shows something TipMe has no real data or feature for. Each 
 ### Task 6: Stickers, sparks and the sticker bomb
 
 **Files:**
+
 - Create: `apps/web/src/components/dashboard-poster/poster-sticker.tsx`, `apps/web/src/components/dashboard-poster/effects.ts`, `apps/web/src/components/dashboard-poster/sticker-bomb.tsx`, `apps/web/src/lib/sticker-bomb.ts`, `apps/web/test/sticker-bomb.test.mjs`
 - Modify: `apps/web/src/app/dashboard/poster-home.tsx`, `dashboard-poster.css`, `tests/e2e/dashboard-poster-home.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `Sticker` from `components/landing/sticker.tsx`; `playSound` (Task 3).
 - Produces:
   - `PosterSticker({ kind, symbol, style }: { kind: 'heart'|'coin'|'bell'; symbol?: string; style: CSSProperties })` → wraps `Sticker` with class `dp-stk`; pointerdown adds `dp-spin` for 700ms (not under reduced motion). Decorative: `aria-hidden`, not focusable.
@@ -285,10 +297,12 @@ Where the reference shows something TipMe has no real data or feature for. Each 
 ### Task 7: The 3D stage (lazy three.js, SVG poster fallback, lite)
 
 **Files:**
+
 - Create: `apps/web/src/lib/dashboard-lite.ts`, `apps/web/test/dashboard-lite.test.mjs`, `apps/web/src/components/dashboard-poster/poster-stage.tsx`
 - Modify: `apps/web/src/app/dashboard/poster-home.tsx`, `dashboard-poster.css`, `tests/e2e/dashboard-poster-home.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `resolveLite` (`lib/landing/lite.ts`), `mountHero(el, o)` (`components/landing/hero-scene.ts`, by `import()` only), `HeroPoster` (`components/landing/hero-poster.tsx`) — first diff its SVG against reference lines 832–842; if they differ, port the reference SVG into `poster-stage.tsx` instead.
 - Produces:
   - `dashboardLite(env: { search: string; saveData?: boolean; effectiveType?: string; deviceMemory?: number; hardwareConcurrency?: number; webdriver?: boolean; coarse: boolean }): boolean` — `resolveLite(env)`; and `readDashboardLite(win: Window): boolean` reading navigator the way `lib/landing/root-state.ts` does.
@@ -309,9 +323,11 @@ Where the reference shows something TipMe has no real data or feature for. Each 
 ### Task 8: Notes pile and the double tape
 
 **Files:**
+
 - Modify: `apps/web/src/components/dashboard/week-notes.ts` (add `at` to `WeekNote`), `apps/web/src/components/dashboard-poster/note-paper.tsx`, `apps/web/src/components/dashboard-poster/tape.tsx`, `apps/web/src/lib/poster-home.ts`, `apps/web/test/poster-home.test.mjs`, `apps/web/src/app/dashboard/poster-home.tsx`, `dashboard-poster.css`, `tests/e2e/dashboard-poster-home.spec.ts`
 
 **Interfaces:**
+
 - Produces:
   - `WeekNote` gains `at: string` (the tip row's `at`).
   - `NOTE_SPOTS = [{x:'0%',y:'0px',r:-5},{x:'26%',y:'136px',r:4},{x:'4%',y:'280px',r:-2}] as const` and `noteWhen(atIso: string, now: Date): string` in `lib/poster-home.ts` — reference `when()`: same Lagos day: `< 2 min` "Just now", `< 60 min` "N min ago", else "Today, 13:03"; yesterday "Yesterday, 11:10"; else "11 Dec, 09:49" (24-hour, `en-GB`, Lagos).
@@ -333,9 +349,11 @@ Where the reference shows something TipMe has no real data or feature for. Each 
 ### Task 9: Public Business Pro price endpoint
 
 **Files:**
+
 - Modify: `apps/api/src/profiles/pro-price.controller.ts`, `packages/contracts/src/pro.ts` (doc only if needed), `apps/web/src/lib/api-client.ts`, `tests/integration/pro-price.test.mjs`, `openapi.json` (generated; find its path with `pnpm api:openapi`)
 
 **Interfaces:**
+
 - Produces: `GET /v1/pro/business-price` → `ApiDataResponse<ProPrice>` (`amountMinor`, `currency:'NGN'`, `interval:'month'`) from `currentProPrice(db, new Date(), 'business')`; `404 BUSINESS_PRO_PRICE_NOT_SET` when unset; `Cache-Control: public, max-age=60`. Web: `businessProPrice = () => call<ProPrice>('/v1/pro/business-price', {})` in `api-client.ts`.
 
 - [ ] **Step 1: Failing integration test** in `pro-price.test.mjs`: `the Business Pro price is public` — unauthenticated `GET ${API}/v1/pro/business-price` → 200 with `amountMinor` equal to the seeded business row (read it with `SELECT amount_minor FROM pro_prices WHERE plan='business' ORDER BY effective_from DESC LIMIT 1`; if none is seeded, insert one through `ops` as the file's other tests do), `interval:'month'`; with no business row → 404 code `BUSINESS_PRO_PRICE_NOT_SET`.
@@ -347,10 +365,12 @@ Where the reference shows something TipMe has no real data or feature for. Each 
 ### Task 10: "Your numbers." — cards and the 7-day chart; the gate fix
 
 **Files:**
+
 - Create: `apps/web/src/components/dashboard-poster/numbers.tsx`, `apps/web/src/components/dashboard-poster/bars.tsx`
 - Modify: `apps/web/src/lib/poster-home.ts`, `apps/web/test/poster-home.test.mjs`, `apps/web/src/app/dashboard/poster-home.tsx`, `dashboard-poster.css`, `tests/e2e/dashboard-poster-home.spec.ts`
 
 **Interfaces:**
+
 - Produces:
   - `showNumbers(setup: 'reset'|'first-day'|'none'): boolean` — `setup !== 'first-day'` (must-fix 1: reset with activity shows Your numbers and Your tips).
   - `dayBars(days: { date: string; netMinor: string }[], now: Date): { label: string; minor: string; scale: number; best: boolean }[]` — labels `en-GB` short weekday in Lagos, last one `'Today'`; `scale = max(0.02, v/max)`; `best` only on the highest non-zero bar (first if tied).
@@ -371,10 +391,12 @@ Where the reference shows something TipMe has no real data or feature for. Each 
 ### Task 11: "Your tips." — list card, latest-note paper, profile card
 
 **Files:**
+
 - Create: `apps/web/src/components/dashboard-poster/tip-list.tsx`, `apps/web/src/components/dashboard-poster/profile-card.tsx`
 - Modify: `apps/web/src/components/dashboard/activity-list.tsx` (export `stateText` and `when` as `activityWhen`, no behaviour change), `apps/web/src/lib/poster-home.ts`, `apps/web/test/poster-home.test.mjs`, `apps/web/src/app/dashboard/poster-home.tsx`, `dashboard-poster.css`, `tests/e2e/dashboard-poster-home.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `useArrivals` (arriving/highlighted ids), `useLatestNotes` read (Task 8), `NavIcon`.
 - Produces:
   - `rowTag(row: Pick<ActivityRow,'kind'|'state'>): { text: string; tone: 'ok'|'warn'|'bad'|'k' }` — paid/sent → ok, confirming/requested/processing/in_review → warn (with blinking dot), failed/reversed → bad, else k; text from `stateText` except tip `confirming` → "Checking" (reference).
@@ -395,10 +417,12 @@ Where the reference shows something TipMe has no real data or feature for. Each 
 ### Task 12: Moments, all-time tips, business band
 
 **Files:**
+
 - Create: `apps/web/src/components/dashboard-poster/moment-card.tsx`, `apps/web/src/components/dashboard-poster/all-time-card.tsx`, `apps/web/src/components/dashboard-poster/business-band.tsx`
 - Modify: `apps/web/src/lib/poster-home.ts`, `apps/web/test/poster-home.test.mjs`, `apps/web/src/app/dashboard/poster-home.tsx`, `dashboard-poster.css`, `tests/e2e/dashboard-poster-home.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `/v1/me/moments` (`MomentView[]`), `POST /v1/me/moments/:id/share`, `/v1/me/earnings` (`EarningsSummary.allTime.tips`), `/v1/me/reports` (latest week + `weekTeaserLabel`), `/v1/me/recaps` and `/v1/me/recaps/:month` (`MonthlyRecapData.totalNetMinor`, Pro only, fresh 14 days as `RecapTeaser`), `businessProPrice()` (Task 9), `loadBusinessRoles()` (band only when the read answers and `manages.length === 0`, as `AddBusinessLink`), `PosterSticker` (Task 6).
 - Produces:
   - `momentCopy(moments: MomentView[] | null, now: number): { title: string; id: string | null; shared: boolean }` — newest moment's `title`, `shared` when `sharedAt` within 14 days; none → `{ title: 'Your first tip will be a moment worth keeping.', id: null, shared: false }`.
@@ -421,10 +445,12 @@ Where the reference shows something TipMe has no real data or feature for. Each 
 ### Task 13: Coin pit
 
 **Files:**
+
 - Create: `apps/web/src/lib/coin-pit.ts`, `apps/web/test/coin-pit.test.mjs`, `apps/web/src/components/dashboard-poster/coin-pit.tsx`, `apps/web/src/components/dashboard-poster/coin-pit-run.ts`
 - Modify: `apps/web/src/app/dashboard/poster-home.tsx`, `dashboard-poster.css`, `tests/e2e/dashboard-poster-home.spec.ts`
 
 **Interfaces:**
+
 - Produces (`lib/coin-pit.ts`, pure):
   - `COIN_MINOR = 500000` (₦5,000), `MAX_COINS = 72`, `coinCount(shownMinor: string): number` — `min(72, round(shown / 500000))`, 0 for ≤ 0.
   - `type Coin = { x: number; y: number; vx: number; vy: number; r: number; s: string; a: number; k: boolean }`
@@ -446,10 +472,12 @@ Where the reference shows something TipMe has no real data or feature for. Each 
 ### Task 14: Footer line and the giant wordmark
 
 **Files:**
+
 - Create: `apps/web/src/components/dashboard-poster/poster-footer.tsx`
 - Modify: `apps/web/src/app/dashboard/poster-frame.tsx`, `dashboard-poster-shell.css`, `apps/web/test/dashboard-poster-shell-css.test.mjs`, `tests/e2e/dashboard-poster-home.spec.ts`
 
 **Interfaces:**
+
 - Produces: `PosterFooter()` → `footer.dps-foot` inside `.dps-wrap` after the children: a 13px `.dps-mute` line (`margin-top:44px`, flex wrap gap 10) with "© 2026 TipMe. A little tip goes a long way." (year from `new Date()` in Lagos), the payment-mode line from `PaymentModeSlot`/`TestModeOnly` as `components/footer.tsx` uses it, links Privacy (`/legal/privacy`) and Terms (`/legal/terms`) (44px targets); then `div.dps-mega[aria-hidden]` "tip<span>me</span>" (reference lines 492–493: 800, `clamp(120px,31vw,460px)`, -.07em, line-height .74, `height:.56em`, overflow hidden, `margin-top:clamp(40px,7vw,90px)`, span `--hl`). Rendered on every poster-frame page (it replaces the hidden site footer).
 
 - [ ] **Step 1: Failing CSS test:** `the wordmark is the reference's` — `.dps .dps-mega` has `font-size: clamp(120px,31vw,460px)`, `height: .56em`, `overflow: hidden`.
@@ -463,10 +491,12 @@ Where the reference shows something TipMe has no real data or feature for. Each 
 ### Task 15: States, reduced motion, lite, keyboard, targets
 
 **Files:**
+
 - Create: `apps/web/src/lib/use-online.ts`
 - Modify: `apps/web/src/lib/poster-home.ts`, `apps/web/test/poster-home.test.mjs`, `apps/web/src/app/dashboard/poster-home.tsx`, `apps/web/src/components/dashboard-poster/giant-money.tsx`, `dashboard-poster.css`, `apps/web/test/dashboard-poster-css.test.mjs`, `tests/e2e/dashboard-poster-home.spec.ts`
 
 **Interfaces:**
+
 - Produces:
   - `useOnline(): boolean` — `navigator.onLine` with `online`/`offline` events (server snapshot `true`).
   - `moneyActions(input: { online: boolean; state: PosterHomeState }): { holdable: boolean; withdrawReason: string | null }` in `lib/poster-home.ts` — offline → `{ holdable:false, withdrawReason:'Withdraw when you’re back online' }`; otherwise today's `canHold` rule and null.
@@ -490,9 +520,11 @@ Where the reference shows something TipMe has no real data or feature for. Each 
 ### Task 16: Fidelity check, side by side; full verification before push
 
 **Files:**
+
 - Modify: `tests/e2e/dashboard-poster-home.spec.ts` (an opt-in capture test, no assertions on pixels), `docs/superpowers/plans/2026-12-12-dashboard-home-fidelity.md` (append "Fidelity report")
 
 **Interfaces:**
+
 - Produces: test `@alone fidelity shots` that runs only when `process.env.FIDELITY_SHOTS === '1'` (`test.skip(!…, 'opt-in')`): signs up a Pro-less recipient, sends 5 tips (3 with notes, one 200 characters), then saves full-page and fold screenshots of `/dashboard` at 1440×900 and 390×844 to `/private/tmp/claude-502/s/255453467945/scratchpad/fidelity/app-home-{desktop,phone}{,-full}.png`.
 
 - [ ] **Step 1:** Add the capture test. E2E BUILD; `cd /Users/dev/Workspace/SynqHQ/Tipme/.claude/worktrees/dashboard-home && FIDELITY_SHOTS=1 E2E_LANE=6 E2E_ALONE=1 pnpm exec node scripts/run-e2e.mjs tests/e2e/dashboard-poster-home.spec.ts -g "@alone fidelity shots"` → 4 files written.
