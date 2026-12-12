@@ -183,3 +183,13 @@ test('the poster’s list says “Back in your balance” only for a failed row,
   for (const match of lower.matchAll(/\bsafe=/g))
     assert.ok(match.index > from && match.index < to, 'safe= only there');
 });
+
+test('the poster Withdraw never promises an email (phone sign-in accounts have none)', () => {
+  const dir = join(src, 'components/dashboard-poster/withdraw');
+  for (const path of [...sourceFiles(dir), join(src, POSTER), join(src, LOWER)])
+    assert.doesNotMatch(
+      readFileSync(path, 'utf8'),
+      /\bemail(ed)? you\b/i,
+      `${relative(src, path)} promises an email`,
+    );
+});

@@ -161,7 +161,6 @@ export function WithdrawLower({ model }: { model: WithdrawModel }) {
             </svg>
           </div>
           <b>Usually there in about 30 minutes</b>
-          <p className="dpw-sub">We’ll email you when it lands.</p>
         </div>
         <div className="dp-card dpw-why">
           <span className="dpw-wav">

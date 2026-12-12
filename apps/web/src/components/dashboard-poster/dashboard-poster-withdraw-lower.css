@@ -166,13 +166,6 @@
   font-family: inherit;
   font-variant-numeric: normal;
 }
-.dpw .dpw-fine {
-  margin: 0;
-  max-width: 520px;
-  font-weight: 600;
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.86);
-}
 .dpw .dpw-held-note {
   display: block;
 }
@@ -183,27 +176,12 @@
   color: var(--mute);
 }
 
-/* Status tags (COMPONENTS §9 .tag): the dark card set on purple and in the black cards; the light
-   set on the white banners (the reference's root tokens, which its purple banner keeps). */
-.dpw .dpw-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 24px;
-  margin: 0;
-  padding: 0 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 800;
-  white-space: nowrap;
-}
+/* Status tags (COMPONENTS §9 .tag): .dpw-tag, .dpw-tag-warn, .dpw-dot and dpw-blink are in the top
+   sheet. Here the rest of the dark card set, on purple and in the black cards, and the light set on
+   the white banners (the reference's root tokens, which its purple banner keeps). */
 .dpw .dpw-tag-ok {
   background: rgba(74, 222, 128, 0.12);
   color: #4ade80;
-}
-.dpw .dpw-tag-warn {
-  background: rgba(251, 191, 36, 0.12);
-  color: #fbbf24;
 }
 .dpw .dpw-tag-bad {
   background: rgba(248, 113, 113, 0.12);
@@ -212,20 +190,6 @@
 .dpw .dp-banner .dpw-tag-warn {
   background: #fdf0dc;
   color: #b45309;
-}
-.dpw .dpw-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.dpw .dpw-tag-warn .dpw-dot {
-  animation: dpw-blink 1.4s ease-in-out infinite;
-}
-@keyframes dpw-blink {
-  50% {
-    opacity: 0.25;
-  }
 }
 
 /* The empty block (reference .empty 231): centred, its share pill white on purple. */
@@ -371,11 +335,8 @@
   opacity: 0.45;
 }
 
-/* Reduced motion: no blinking dot, no tilting pill. */
+/* Reduced motion: no tilting pill (the dot stops in the top sheet). */
 @media (prefers-reduced-motion: reduce) {
-  .dpw .dpw-tag-warn .dpw-dot {
-    animation: none;
-  }
   .dpw .dpw-spill {
     transition: none;
   }

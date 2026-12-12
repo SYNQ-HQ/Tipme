@@ -190,14 +190,14 @@ describe('the lower sheet', () => {
 
   test('an amber tag’s dot blinks, and stops for reduced motion', () => {
     assert.match(
-      lowerProps('.dpw .dpw-tag-warn .dpw-dot').get('animation') ?? '',
-      /^dpw-blink 1\.4s ease-in-out infinite$/,
+      props('.dpw .dpw-tag-warn .dpw-dot').get('animation') ?? '',
+      /^dpw-blink ?1\.4s ?ease-in-out ?infinite$/,
     );
     assert.equal(
-      lowerProps('.dpw .dpw-tag-warn .dpw-dot', REDUCED).get('animation'),
+      props('.dpw .dpw-tag-warn .dpw-dot', REDUCED).get('animation'),
       'none',
     );
-    assert.match(read(SHEETS[1]), /@keyframes dpw-blink/);
+    assert.match(read(SHEETS[0]), /@keyframes dpw-blink/);
   });
 
   test('the add-bank sheet’s fields are the reference’s .inp, its keys 48px pills', () => {
@@ -243,4 +243,27 @@ describe('the lower sheet', () => {
   test('the lower sheet never styles the money act’s .dpw-act', () => {
     assert.doesNotMatch(read(SHEETS[1]), /\.dpw-act\b/);
   });
+});
+
+test('no selector or keyframes is written in both sheets (one copy each)', () => {
+  const heads = (name) =>
+    new Set(
+      blocks(read(name))
+        .filter(({ head, parents }) => !parents.length && !/^@media/.test(head))
+        .flatMap(({ head }) => head.split(',').map((s) => s.trim())),
+    );
+  const [top, lower] = SHEETS.map(heads);
+  assert.deepEqual(
+    [...lower].filter((s) => top.has(s)),
+    [],
+    'declared in both sheets',
+  );
+});
+
+test('the slip’s Landed tag is light only inside the slip', () => {
+  assert.equal(
+    props('.dpw .dpw-slip .dpw-tag-ok').get('background'),
+    '#e3f5ea',
+  );
+  assert.equal(props('.dpw .dpw-tag-ok').size, 0);
 });

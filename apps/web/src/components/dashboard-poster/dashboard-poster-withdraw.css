@@ -143,6 +143,7 @@
   border-radius: 999px;
   font-size: 12px;
   font-weight: 800;
+  white-space: nowrap;
 }
 .dpw .dpw-tag-warn {
   background: rgba(251, 191, 36, 0.12);
@@ -153,6 +154,8 @@
   height: 6px;
   border-radius: 50%;
   background: currentColor;
+}
+.dpw .dpw-tag-warn .dpw-dot {
   animation: dpw-blink 1.4s ease-in-out infinite;
 }
 @keyframes dpw-blink {
@@ -329,7 +332,7 @@
   gap: 2px;
   text-align: center;
 }
-.dpw .dpw-mute {
+.dpw .dpw-sum .dpw-mute {
   color: #77736c;
   font-weight: 600;
   font-size: 13px;
@@ -552,7 +555,7 @@
   color: #0b0b0b;
   transform: rotate(2.5deg);
 }
-.dpw .dpw-tag-ok {
+.dpw .dpw-slip .dpw-tag-ok {
   align-self: flex-start;
   margin-top: 4px;
   background: #e3f5ea;
@@ -732,7 +735,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dpw .dpw-dot,
+  .dpw .dpw-tag-warn .dpw-dot,
   .dpw .dpw-act,
   .dpw .dpw-toast,
   .dpw .dpw-runner {
