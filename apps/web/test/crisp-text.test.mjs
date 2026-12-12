@@ -122,6 +122,10 @@ const EXEMPT_SHEETS = [
   /^components\/dashboard-poster\/dashboard-poster\.css$/,
   /^components\/dashboard-poster\/dashboard-poster-shell\.css$/,
   /^components\/dashboard-poster\/dashboard-poster-lower\.css$/,
+  // The poster Withdraw, under the same override of 12 Dec 2026 (its 12.5 px act labels and
+  // .actnote, 12 px tags).
+  /^components\/dashboard-poster\/dashboard-poster-withdraw\.css$/,
+  /^components\/dashboard-poster\/dashboard-poster-withdraw-lower\.css$/,
 ];
 const enforced = all.filter(
   (r) =>

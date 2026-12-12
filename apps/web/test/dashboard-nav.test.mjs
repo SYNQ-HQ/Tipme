@@ -60,10 +60,10 @@ test('moreLinks: every page the tab bar lacks, as the reference’s moreSheet() 
   );
 });
 
-test('sceneFor is purple only on Home', () => {
+test('sceneFor is purple on Home and Withdraw only', () => {
   assert.equal(sceneFor('/dashboard'), 'purple');
+  assert.equal(sceneFor('/dashboard/withdraw'), 'purple');
   assert.equal(sceneFor('/dashboard/tips'), null);
-  assert.equal(sceneFor('/dashboard/withdraw'), null);
 });
 
 test('isCurrent unchanged', () => {

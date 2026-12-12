@@ -1,0 +1,21 @@
+/*
+ * The poster Withdraw (plan 2026-12-12-dashboard-withdraw-fidelity), lower half: the state
+ * compositions, the add-bank sheet, the cards row, the withdrawals list, the journey, why money is
+ * held, and the tape. Values are ported from the tipme-dashboard skill's reference
+ * (every-screen.html #/withdraw). Linked only by app/dashboard/layout.tsx; every rule sits under
+ * .dpw.
+ */
+
+/* The cards row (reference .wside 582–584): three columns, one on phones. */
+.dpw .dpw-side {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+  margin-top: 26px;
+}
+@media (max-width: 860px) {
+  .dpw .dpw-side {
+    grid-template-columns: 1fr;
+  }
+}

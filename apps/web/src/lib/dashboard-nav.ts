@@ -149,7 +149,12 @@ export function themeFor(
   return pathname === '/dashboard' ? theme : 'light';
 }
 
-/** The frame's scene per page: Home is the purple poster; every other page keeps the cream. */
+/**
+ * The frame's scene per page: Home and Withdraw are purple posters (DESIGN §5 scene table); every
+ * other page keeps the cream.
+ */
 export function sceneFor(pathname: string): 'purple' | null {
-  return pathname === '/dashboard' ? 'purple' : null;
+  return pathname === '/dashboard' || pathname === '/dashboard/withdraw'
+    ? 'purple'
+    : null;
 }

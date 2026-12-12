@@ -1,20 +1,12 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
-import type {
-  DashboardSummary,
-  PayoutBank,
-  WithdrawalRequestResult,
-  WithdrawalRow,
-  WithdrawalsPage,
-} from '@tipme/contracts';
+import type { ReactNode } from 'react';
+import type { WithdrawalRow } from '@tipme/contracts';
 import {
   COLLECT_COPY,
   COLLECT_NAME_RECHECK_NOTICE,
   WITHDRAW_SPLIT_COPY,
 } from '@tipme/contracts/copy';
-import { belowWithdrawalMinimum, withdrawalMinimumMinor } from '@tipme/domain';
 import {
   Button,
   InputField,
@@ -27,60 +19,28 @@ import {
   Surface,
 } from '@tipme/ui';
 import type { StampTone } from '@tipme/ui';
-import { usePanel } from '@/components/dashboard/use-panel';
 import {
   CollectHeldNotes,
-  useCollectStatus,
   withAmount,
 } from '@/components/dashboard/collect-status';
 import { LoadFailed } from '@/components/dashboard/load-failed';
-import { useWithdrawalQuote } from '@/components/dashboard/use-withdrawal-quote';
-import { useWithdrawalInFlight } from '@/components/live/live-provider';
-import { usePaymentMode } from '@/components/payment-mode-context';
-import { paymentModeCopy } from '@/lib/payment-mode-copy';
-import { formatNaira } from '@/lib/demo-amount';
 import { dateOf, dayKey, timeOf } from '@/lib/lagos-time';
-import { parseNaira } from '@/lib/money';
-import { apiFetch } from '@/lib/session-client';
 import { bankLine } from '@/lib/withdrawal-bank';
-import { withdrawalInFlight } from '@/lib/quote-merge';
 import {
-  belowMinimum,
   collectDelayLine,
   collectDailyLine,
-  collectWithdrawView,
   TOO_SMALL,
-  withdrawableNow,
-  firstWithdrawalNote,
   firstWithdrawalRowNote,
-  withdrawFee,
-  withdrawRequestBody,
-  withdrawSummary,
   FEE_DIFFERENCE_NOTE,
   partsView,
-  requestParts,
-  withdrawLamp,
-  withdrawRefusal,
-  withdrawState,
-  withdrawUnsure,
 } from '@/lib/withdraw-state';
-import type { PartView } from '@/lib/withdraw-state';
 import { ExtraNotices, PartList } from '@/components/dashboard/withdraw-parts';
 import { Money } from '@/components/money';
 import { CollectBankForm } from './collect-bank-form';
+import { useWithdraw } from './use-withdraw';
 
-/**
- * Re-read on a withdrawal change or a tip (live updates, PR 2), but never on a resync, a tab focus
- * or the fallback poll: the page reads once per visit as before (review I5). None of these reads
- * asks the payment partner; the quote has its own rule (use-withdrawal-quote.ts).
- */
-const LIVE = {
-  live: ['withdrawals.changed', 'tips.changed'],
-  resync: false,
-} as const;
-
-/** Quick amounts, offered only when the balance can cover them with something left over. */
-const SHORTCUTS_MINOR = [BigInt(500_000), BigInt(2_000_000)];
+// Today's Withdraw page. Its state, reads and request live in useWithdraw() (shared with the
+// poster Withdraw behind dashboard_poster); this file only shows them, as before.
 
 const requested = (iso: string) =>
   dayKey(iso) === dayKey(new Date().toISOString())
@@ -233,96 +193,35 @@ export default function WithdrawPage({
   /** The pilot notice, rendered on the server (null outside live mode). */
   pilotNotice?: ReactNode;
 }) {
-  const id = useId();
-  const copy = paymentModeCopy(usePaymentMode());
-  const balance = usePanel<DashboardSummary>('/v1/me/dashboard', LIVE);
-  // The full quote asks the payment partner: once per visit and on the person's own action. A
-  // withdrawal change re-reads only TipMe's side of it. A tip doesn't change what the partner
-  // allows until it settles there, so the quote stays as read (the request is checked fresh).
-  const latest = useWithdrawalQuote(['withdrawals.changed']);
-  const firstPath = '/v1/me/withdrawals';
-  const withdrawalsPanel = usePanel<WithdrawalsPage>(firstPath, LIVE);
-  // One of theirs on its way: its signals are re-read at once, not after the broadcast spread.
-  useWithdrawalInFlight(() => withdrawalInFlight(withdrawalsPanel.data?.items));
-  // Later pages, kept with the list they belong to: a reload starts from the first page again.
-  const [more, setMore] = useState<{
-    source: WithdrawalsPage;
-    items: WithdrawalRow[];
-    next: string | null;
-  } | null>(null);
-  const [raw, setRaw] = useState('');
-  const [error, setError] = useState('');
-  // Whether the amount has been checked against the minimum: on leaving the field or a submit
-  // attempt, never per keystroke, so typing "1", "15", "150" announces nothing.
-  const [checked, setChecked] = useState(false);
-  // A refusal that may have followed a request that arrived: said on a slip, not at the field.
-  const [unsure, setUnsure] = useState<{ title: string; body: string } | null>(
-    null,
-  );
-  // What was asked for, and its payments when it arrives as more than one.
-  const [done, setDone] = useState<{
-    amount: string;
-    parts: PartView[] | null;
-  } | null>(null);
-  const [busy, setBusy] = useState(false);
-  // One key per request, so a double tap never withdraws twice.
-  const key = useRef<string | null>(null);
-  // You collect (plan Task 14): a recipient on collect adds their first bank details here, checked
-  // by our payment partner, before anything else on this page applies. Everyone else: unchanged.
   const {
+    id,
+    copy,
+    balance,
+    latest,
     collect,
-    known: collectKnown,
-    failed: collectFailed,
-    reload: reloadCollect,
-  } = useCollectStatus();
-  // Task 15 fix round 2: after support changed their name, the bank is added again (readdBank).
-  const collecting =
-    collect !== null && (!collect.verified || collect.readdBank);
-  // The partner's bank list, only for the add-bank-details form, read once it is needed.
-  const [banks, setBanks] = useState<PayoutBank[] | null>(null);
-  useEffect(() => {
-    if (!collecting) return;
-    let current = true;
-    void apiFetch<PayoutBank[]>('/v1/payout-banks').then((result) => {
-      if (current && result.ok) setBanks(result.data);
-    });
-    return () => {
-      current = false;
-    };
-  }, [collecting]);
-  // Verified while this page was open: "You’re all set" stays for this visit.
-  const [wasCollecting, setWasCollecting] = useState(false);
-  if (collecting && !wasCollecting) setWasCollecting(true);
-  const allSet = wasCollecting && collect?.verified === true;
-  const reloadAll = () =>
-    void Promise.all([
-      balance.reload(),
-      latest.reload(),
-      withdrawalsPanel.reload(),
-    ]);
-  // The extra pages belong to the first page they followed; a fresh first page drops them.
-  const extra = more && more.source === withdrawalsPanel.data ? more : null;
-  const withdrawals = withdrawalsPanel.data
-    ? [...withdrawalsPanel.data.items, ...(extra?.items ?? [])]
-    : null;
-  const nextWithdrawals = extra
-    ? extra.next
-    : (withdrawalsPanel.data?.nextCursor ?? null);
-  const showMoreWithdrawals = async () => {
-    const source = withdrawalsPanel.data;
-    if (!source || !nextWithdrawals) return;
-    const result = await apiFetch<WithdrawalsPage>(
-      `${firstPath}?cursor=${encodeURIComponent(nextWithdrawals)}`,
-    );
-    if (result.ok)
-      setMore({
-        source,
-        items: [...(extra?.items ?? []), ...result.data.items],
-        next: result.data.nextCursor,
-      });
-  };
+    collectKnown,
+    collectFailed,
+    collecting,
+    reloadCollect,
+    banks,
+    allSet,
+    reloadAll,
+    history: list,
+    raw,
+    amount,
+    error,
+    checked,
+    unsure,
+    done,
+    busy,
+    type,
+    check,
+    choose,
+    send,
+    onItsWay,
+    derived,
+  } = useWithdraw();
 
-  const amount = parseNaira(raw.replace(/^₦\s*/, '').trim());
   const summary = balance.data;
   if (balance.error === 'load')
     return (
@@ -344,11 +243,11 @@ export default function WithdrawPage({
     return <Skeleton label="Loading your balance" />;
   const history = (
     <History
-      rows={withdrawals}
-      failed={withdrawalsPanel.error === 'load'}
-      refreshFailed={withdrawalsPanel.error === 'refresh'}
-      next={nextWithdrawals}
-      onMore={() => void showMoreWithdrawals()}
+      rows={list.rows}
+      failed={list.failed}
+      refreshFailed={list.refreshFailed}
+      next={list.next}
+      onMore={list.onMore}
     />
   );
   if (collect && collecting)
@@ -395,17 +294,6 @@ export default function WithdrawPage({
         </div>
       </div>
     );
-  // You collect, verified, with nothing to withdraw (owner, 23 Nov 2026; ADR-0016): what is on its
-  // way and where withdrawals go, never ₦0 and a Withdraw key. TipMe's own figures say it, so the
-  // partner's quote isn't waited for (a hold it reports is said once it is read). A balance keeps
-  // today's screen below, and so does a withdrawal just asked for: withdrawing the whole balance
-  // reloads it as ₦0, and its slip (or a "not confirmed" one) must stay.
-  const onItsWay = collectWithdrawView({
-    collect,
-    availableMinor: summary.availableMinor,
-    quote: latest.error ? null : latest.data,
-    outcomeShown: done !== null || unsure !== null || error !== '',
-  });
   if (collect && onItsWay)
     return (
       <div className="dashboard-section withdraw">
@@ -462,113 +350,25 @@ export default function WithdrawPage({
         </div>
       </div>
     );
-  // A quote that failed to refresh is no quote: it is never read as a yes.
-  if (!latest.data && !latest.error && !latest.needsCheck)
-    return <Skeleton label="Loading your balance" />;
-  const quote = latest.error ? null : latest.data;
-  const state = withdrawState({
-    withdrawalsAvailable: summary.withdrawalsAvailable,
-    quote,
-    needsCheck: latest.needsCheck,
-  });
-  const ready = quote?.state === 'ready' ? quote : null;
-  const available = BigInt(summary.availableMinor);
-  // The most that can go now: the balance, and no more than the quote allows. Never pending money.
-  const withdrawable = withdrawableNow({
-    availableMinor: summary.availableMinor,
-    withdrawalsAvailable: summary.withdrawalsAvailable,
-    quote,
-    needsCheck: latest.needsCheck,
-  });
-  const chosen = amount === null ? null : BigInt(amount);
-  // Only while a withdrawal could go: with nothing to withdraw, the instrument already says why.
-  const tooSmall = state.canWithdraw && belowMinimum(chosen, withdrawable);
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!amount) {
-      setError('Enter an amount, like 1000 or 1,000.50.');
-      return;
-    }
-    // The server would refuse it: say so at the field. Nothing is sent and the key is untouched.
-    if (tooSmall) {
-      setChecked(true);
-      return;
-    }
-    setBusy(true);
-    setError('');
-    setUnsure(null);
-    key.current ??= crypto.randomUUID();
-    const sent = key.current;
-    const result = await apiFetch<WithdrawalRequestResult>(
-      '/v1/me/withdrawals',
-      {
-        method: 'POST',
-        body: withdrawRequestBody(amount, figures),
-        headers: { 'idempotency-key': sent },
-      },
-    );
-    setBusy(false);
-    // The amount changed while this was on its way (typing clears the key): a refusal belongs to
-    // the old amount, so it doesn't bring back a slip or an error over the new one. A success still
-    // shows below: money that moved is always said.
-    const stale = key.current !== sent;
-    if (result.ok) {
-      // What arrives: the amount less the fee when the user pays it (owner, 12 Nov 2026).
-      setDone({
-        amount: formatNaira(figures ? Number(figures.receiveMinor) : amount),
-        parts: partsView(requestParts(result.data.parts ?? []))?.parts ?? null,
-      });
-      setRaw('');
-      setChecked(false);
-      key.current = null;
-      reloadAll();
-      return;
-    }
-    const refusal = withdrawRefusal(result.code);
-    if (refusal.reload) void Promise.all([balance.reload(), latest.reload()]);
-    if (stale) return;
-    // Refused before anything was recorded, so a new key is safe.
-    if (refusal.message === null) key.current = null;
-    const maybeSent = withdrawUnsure(result.code);
-    if (maybeSent) setUnsure(maybeSent);
-    else if (refusal.message) setError(refusal.message);
-  };
-
-  // Tapping the amount already chosen changes nothing: the request key and any warning stay.
-  // Only a different amount starts a new request. (Typing is different: onChange starts a new
-  // request on any change of the text, even to the same amount.)
-  const choose = (minor: bigint) => {
-    setRaw(formatNaira(minor));
-    if (chosen === minor) return;
-    setError('');
-    setUnsure(null);
-    setChecked(false);
-    key.current = null;
-  };
-  const shortcuts = SHORTCUTS_MINOR.filter((minor) => minor < withdrawable);
-  const smallest = formatNaira(withdrawalMinimumMinor());
-  // Only an amount the server would accept gets figures: within what can be withdrawn, and at
-  // least the minimum unless it is all of it.
-  const sendable =
-    chosen !== null &&
-    chosen <= withdrawable &&
-    !belowWithdrawalMinimum(chosen, withdrawable);
-  // A person pays the partner's fee from the amount on every withdrawal (owner, 25 Nov 2026), so
-  // what arrives is the amount less the fee; only an unused top-up or a fee waiver (TipMe pays)
-  // sends the whole amount. Only an amount that sends something gets figures.
-  const figures =
-    sendable && chosen !== null ? withdrawSummary(quote, chosen) : null;
-  const covered = figures !== null;
-  const lamp = withdrawLamp(state, withdrawable);
-  // For the amount typed, once it can be sent: who pays can differ by provider (Ruling R6).
-  const feeLine = withdrawFee(quote, sendable ? chosen : null);
-  const firstNote = state.canWithdraw
-    ? firstWithdrawalNote(quote, withdrawals, nextWithdrawals)
-    : null;
-  // Ready with money to send: the lamp line and the bank chip say what the notice used to.
-  const readyWithMoney = state.kind === 'ready' && withdrawable > BigInt(0);
-  const notice = state.notice;
+  // The quote still loading (useWithdraw: a quote that failed to refresh is never read as a yes).
+  if (!derived) return <Skeleton label="Loading your balance" />;
+  const {
+    state,
+    ready,
+    available,
+    withdrawable,
+    chosen,
+    tooSmall,
+    shortcuts,
+    smallest,
+    figures,
+    covered,
+    lamp,
+    feeLine,
+    firstNote,
+    readyWithMoney,
+    notice,
+  } = derived;
   const noticeLink = notice.href && notice.linkLabel && (
     <Link href={notice.href}>{notice.linkLabel}</Link>
   );
@@ -719,7 +519,14 @@ export default function WithdrawPage({
           )}
           {state.showForm && (
             <Surface material="instrument" className="withdraw__panel">
-              <form className="withdraw__form" onSubmit={submit} noValidate>
+              <form
+                className="withdraw__form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void send();
+                }}
+                noValidate
+              >
                 <InputField
                   id={`${id}-amount`}
                   className="money"
@@ -727,18 +534,12 @@ export default function WithdrawPage({
                   inputMode="decimal"
                   autoComplete="off"
                   value={raw}
-                  onChange={(event) => {
-                    setRaw(event.target.value);
-                    setError('');
-                    setUnsure(null);
-                    setChecked(false);
-                    key.current = null;
-                  }}
-                  onBlur={() => setChecked(true)}
+                  onChange={(event) => type(event.target.value)}
+                  onBlur={check}
                   onKeyDown={(event) => {
                     // The Withdraw key is disabled for an amount that can't go, so Enter doesn't
                     // submit: it still checks the amount, as leaving the field does.
-                    if (event.key === 'Enter') setChecked(true);
+                    if (event.key === 'Enter') check();
                   }}
                   error={error || (checked && tooSmall ? TOO_SMALL : undefined)}
                 />

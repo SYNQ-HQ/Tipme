@@ -1,0 +1,67 @@
+/*
+ * The poster Withdraw (plan 2026-12-12-dashboard-withdraw-fidelity), top half: the heading, the
+ * amount panel, the hold circle, the bank card, the confirm sheet, the hold bar, the money act.
+ * Values are ported from the tipme-dashboard skill's reference (every-screen.html #/withdraw, with
+ * html.ltype). Linked only by app/dashboard/layout.tsx; every rule sits under .dpw (the root is
+ * div.dp.dpw, so the .dp purple scene tokens and shared pieces apply unchanged).
+ */
+
+/* The heading block (reference .lhd, 565–567; followed by .wmain, so 6px below). */
+.dpw .dpw-hd {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: clamp(10px, 2vw, 28px) 0 6px;
+  min-width: 0;
+}
+
+/* The main card (reference .wmain 596–600): transparent, a left-aligned column. */
+.dpw .dpw-main {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+  padding-top: 6px;
+}
+.dpw .dpw-label {
+  margin: 0;
+  font-weight: 700;
+  font-size: 15px;
+  color: #fff;
+}
+
+/* The giant amount (reference .amtin with html.ltype: the ₦ is Manrope 600, raised). */
+.dpw .dpw-amtin {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 4px;
+  max-width: 100%;
+  font-weight: 600;
+  letter-spacing: -0.06em;
+  line-height: 1;
+}
+.dpw .dpw-amtin span {
+  align-self: flex-start;
+  margin-top: 0.1em;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: clamp(34px, 6.4vw, 92px);
+}
+@media (min-width: 861px) {
+  .dpw .dpw-amtin span {
+    font-size: clamp(34px, 5vw, 74px);
+  }
+}
+
+/* A failed read: Home's .dp-failed block; here its heading is an h2 under "Send it home.". */
+.dpw .dp-failed h2 {
+  margin: 0;
+  font-weight: 500;
+  font-size: clamp(32px, 4vw, 54px);
+  letter-spacing: -0.04em;
+  line-height: 1.02;
+}
