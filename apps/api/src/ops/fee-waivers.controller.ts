@@ -39,7 +39,7 @@ import {
   requestSeriousAction,
   waitingFeeWaiverRequests,
   type FeeWaiverRow,
-  type MoneyOwner,
+  type PayoutOwner,
   type SeriousActionServices,
   type WaiverCost,
 } from '@tipme/database';
@@ -103,9 +103,13 @@ export class OpsFeeWaiversController {
     const businessIds = rows
       .filter((r) => r.scope === 'account' && r.kind === 'business')
       .map((r) => r.accountId!);
+    const organisationIds = rows
+      .filter((r) => r.scope === 'account' && r.kind === 'giving')
+      .map((r) => r.accountId!);
     const names = await feeWaiverAccountNames(db, {
       profileIds: pageIds,
       businessIds,
+      organisationIds,
     });
     return Promise.all(
       rows.map(async (row): Promise<OpsFeeWaiverRule> => {
@@ -117,17 +121,26 @@ export class OpsFeeWaiversController {
           row.scope === 'account' && row.kind === 'business'
             ? row.accountId
             : null;
+        const organisation =
+          row.scope === 'account' && row.kind === 'giving'
+            ? row.accountId
+            : null;
         return {
           id: row.id,
           scope: row.scope,
           kind: row.kind,
           profileId: page,
           businessId: business,
+          organisationId: organisation,
           handle: page === null ? null : (names.handles.get(page) ?? null),
           businessName:
             business === null
               ? null
               : (names.businessNames.get(business) ?? null),
+          organisationName:
+            organisation === null
+              ? null
+              : (names.organisationNames.get(organisation) ?? null),
           fee: row.fee,
           payer: row.payer,
           startsAt: row.startsAt.toISOString(),
@@ -185,17 +198,27 @@ export class OpsFeeWaiversController {
   }
 
   /** One account's settings for each fee it has; 404 when the account doesn't exist. */
-  private async account(owner: MoneyOwner): Promise<OpsAccountFeeWaivers> {
+  private async account(owner: PayoutOwner): Promise<OpsAccountFeeWaivers> {
     const db = this.database.db;
     const now = new Date();
+    const isOrganisation = 'organisationId' in owner;
     const isBusiness = 'businessId' in owner;
-    const id = isBusiness ? owner.businessId : owner.profileId;
+    const id = isOrganisation
+      ? owner.organisationId
+      : isBusiness
+        ? owner.businessId
+        : owner.profileId;
     const names = await feeWaiverAccountNames(db, {
-      profileIds: isBusiness ? [] : [id],
+      profileIds: isBusiness || isOrganisation ? [] : [id],
       businessIds: isBusiness ? [id] : [],
+      organisationIds: isOrganisation ? [id] : [],
     });
-    if (!(isBusiness ? names.businessNames : names.handles).has(id))
-      throw new CodedHttpException(404, 'NOT_FOUND');
+    const known = isOrganisation
+      ? names.organisationNames
+      : isBusiness
+        ? names.businessNames
+        : names.handles;
+    if (!known.has(id)) throw new CodedHttpException(404, 'NOT_FOUND');
     const [rules, cost] = await Promise.all([
       feeWaiverRules(db, { now, filter: { owner } }),
       feeWaiverCost(db, { from: lagosMonthStart(now), to: now, owner }),
@@ -217,8 +240,8 @@ export class OpsFeeWaiversController {
       };
     };
     return {
-      // Businesses have no tip fee (spec §2).
-      tip: isBusiness ? null : await setting('tip'),
+      // Businesses have no tip fee (spec §2), and a gift's fee has only a kind-wide rule.
+      tip: isBusiness || isOrganisation ? null : await setting('tip'),
       withdrawal: await setting('withdrawal'),
       monthCost: costOf(cost),
     };
@@ -250,6 +273,17 @@ export class OpsFeeWaiversController {
   ): Promise<ApiDataResponse<OpsAccountFeeWaivers>> {
     return {
       data: await this.account({ businessId: uuidParam(businessId) }),
+    };
+  }
+
+  @Get('organisations/:organisationId')
+  @RateLimit('ops_read')
+  @OpsPermission('fees.manage')
+  async organisation(
+    @Param('organisationId') organisationId: string,
+  ): Promise<ApiDataResponse<OpsAccountFeeWaivers>> {
+    return {
+      data: await this.account({ organisationId: uuidParam(organisationId) }),
     };
   }
 

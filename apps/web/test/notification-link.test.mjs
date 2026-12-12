@@ -123,3 +123,16 @@ test('a bank decision with no organisation has no link', () => {
   assert.equal(notificationLink('giving_bank_approved', null), null);
   assert.equal(notificationLink('giving_bank_refused', null), null);
 });
+
+test('a withdrawal outcome opens the settlement page of that organisation', () => {
+  for (const kind of ['giving_withdrawal_paid', 'giving_withdrawal_failed'])
+    assert.deepEqual(notificationLink(kind, ORG), {
+      href: `/dashboard/giving/settlement?org=${ORG}`,
+      label: GIVING_SETTLEMENT_COPY.settlementLink,
+    });
+});
+
+test('a withdrawal outcome with no organisation has no link', () => {
+  assert.equal(notificationLink('giving_withdrawal_paid', null), null);
+  assert.equal(notificationLink('giving_withdrawal_failed', null), null);
+});

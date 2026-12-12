@@ -58,6 +58,10 @@ export const loadBusinessFeeWaivers = (businessId: string) =>
   opsFetch<OpsAccountFeeWaivers>(
     `${FEE_WAIVERS}/businesses/${encodeURIComponent(businessId)}`,
   );
+export const loadOrganisationFeeWaivers = (organisationId: string) =>
+  opsFetch<OpsAccountFeeWaivers>(
+    `${FEE_WAIVERS}/organisations/${encodeURIComponent(organisationId)}`,
+  );
 /** Dates go as UTC `Z` strings (`toISOString()`); the API takes no offset. */
 export const setFeeWaiver = (body: OpsFeeWaiverSetRequest) =>
   opsAct<OpsFeeWaivers>(FEE_WAIVERS, { method: 'POST', body });

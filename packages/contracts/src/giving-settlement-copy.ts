@@ -72,10 +72,236 @@ export const GIVING_SETTLEMENT_ISSUE_LABELS = {
   string
 >;
 
-// SEAM(slice 3): this slice's other words. Covered by giving-copy.test.mjs's ban.
+// Slice 3's Giving report kind: the Pro settlement report (owner, HQ admin and Finance only).
+export const GIVING_SETTLEMENT_REPORT_KINDS = ['settlement'] as const;
+
+// Slice 3's other words. Covered by giving-copy.test.mjs's ban, and none says "safe" or "protected".
 export const GIVING_SETTLEMENT_COPY = {
+  // The Giving page's link to the Settlement view, next to Plan (owner, HQ admin, Finance, branch admins).
+  nav: 'Settlement',
+  navLead:
+    'What was given, the fees, what was paid out to your bank and what is still to come.',
+  navLink: 'Open Settlement',
+  // The Settlement view (spec §11). "Paid out" here is money paid to the organisation's bank (call
+  // S18). Amounts arrive from the API; the web never adds a fee up.
+  settlement: {
+    title: 'Settlement',
+    lead: 'All time, from your first gift. Given less fees is what was paid out to your bank and what is still to come.',
+    branchLead:
+      'Your branch’s gifts and their fees, all time. Payouts to the bank are for the owner, HQ admins and Finance.',
+    loading: 'Loading Settlement',
+    loadFailed: 'Settlement didn’t load.',
+    notAllowed:
+      'Settlement is for the owner, HQ admins, Finance and branch admins.',
+    totalsTitle: 'Totals',
+    rows: {
+      given: 'Given',
+      fees: 'Fees',
+      giftFees: 'Gift fees',
+      withdrawalFees: 'Withdrawal fees',
+      paidOut: 'Paid out',
+      paidOutHint: 'Paid to your bank',
+      pending: 'Pending',
+      held: 'Waiting for release',
+      heldHint: 'Gifts on You collect, waiting out their release time',
+      inAccount: 'In your organisation’s account',
+      inWithdrawal: 'On its way to your bank',
+      inWithdrawalHint: 'Its withdrawal fee is in Withdrawal fees',
+    },
+    differencesTitle: 'A difference we’re checking',
+    differences:
+      'We’re checking a difference between our records. We’ll tell you when it’s sorted.',
+    withdraw: 'Withdraw',
+  },
+  // The organisation's withdrawals, newest first.
+  withdrawals: {
+    title: 'Withdrawals',
+    empty: 'No withdrawals yet.',
+    loadFailed: 'The withdrawals didn’t load.',
+    more: 'Show more',
+    columns: {
+      reference: 'Reference',
+      date: 'Date',
+      amount: 'Amount',
+      fee: 'Fee',
+      status: 'Status',
+    },
+    part: (n: string) => `Part ${n}`,
+    status: {
+      on_the_way: 'On its way',
+      paid: 'Paid',
+      part_paid: 'Part paid, part back in your balance',
+      failed: 'Didn’t go through, back in your balance',
+    },
+    partStatus: {
+      requested: 'On its way',
+      processing: 'On its way',
+      paid: 'Paid',
+      failed: 'Didn’t go through, back in your balance',
+    },
+  },
+  // The withdraw sheet, after a person's and a business's withdraw flow. The amounts arrive
+  // formatted ("₦50"), from the quote.
+  withdraw: {
+    title: 'Withdraw to your bank',
+    close: 'Close',
+    loading: 'Checking what can be withdrawn',
+    amountLabel: 'Amount (NGN)',
+    amountMissing: 'Enter an amount, like 1000 or 1,000.50.',
+    everything: 'Everything',
+    feeLine: (fee: string) => `Fee ${fee}`,
+    tipmePays: (fee: string) => `Fee ₦0. TipMe pays the ${fee} withdrawal fee.`,
+    tipmePaysNoFee: 'Fee ₦0. TipMe pays the withdrawal fee.',
+    reaches: (amount: string) => `Reaches your bank ${amount}`,
+    limits:
+      'An organisation’s first withdrawal and each day’s withdrawals have a limit. The amount you can withdraw now already keeps to them.',
+    cannotCancel: 'Once sent, a withdrawal can’t be cancelled.',
+    continue: 'Continue',
+    sending: 'Sending…',
+    codeSent: (amount: string) =>
+      `We’ve sent a code to your email. Enter it to withdraw ${amount}.`,
+    codeTitle: 'Check your email',
+    codeLabel: '6-digit code',
+    codeShort: 'Enter the 6-digit code from your email.',
+    sendNewCode: 'Send a new code',
+    newCode: 'We’ve sent a new code.',
+    back: 'Change the amount',
+    confirm: (amount: string) => `Withdraw ${amount}`,
+    withdrawing: 'Withdrawing…',
+    doneTitle: 'Withdrawal requested',
+    done: (amount: string, account: string) =>
+      `${amount} is on its way to ${account}.`,
+    doneParts: (n: string) =>
+      `It may arrive as ${n} payments. Each shows in Withdrawals.`,
+    doneClose: 'Done',
+    refusedTitle: 'You can’t withdraw for this organisation',
+    notSent: 'Not sent',
+    inReview: 'A withdrawal is being checked by our payment partner.',
+    // What the sheet says before anything can be asked for, by the quote's state.
+    states: {
+      readyTitle: 'Ready to withdraw',
+      ready: (amount: string, account: string) =>
+        `You can withdraw ${amount} to ${account}.`,
+      nothingTitle: 'Nothing to withdraw right now',
+      nothing: 'Your organisation has nothing it can withdraw yet.',
+      belowFee: (amount: string, fee: string) =>
+        `Your organisation’s ${amount} isn’t more than the ${fee} withdrawal fee, so it stays in your balance for now.`,
+      noBankTitle: 'Add your organisation’s bank account',
+      noBank:
+        'Add your organisation’s bank account first. Withdrawals go to it.',
+      bankCheckTitle: 'Your bank account is being checked',
+      bankCheck:
+        'Withdrawals start once your organisation’s bank account is checked.',
+      setUpTitle: 'Your account is still being set up',
+      setUp:
+        'Our payment partner hasn’t finished setting up your organisation’s account yet. Withdrawals start once it has.',
+      pausedTitle: 'Withdrawals are paused',
+      paused: 'Withdrawals are paused for now. Please try again later.',
+      pausedReview:
+        'Withdrawals are paused while TipMe checks something. Questions: support@usetipme.xyz',
+      unavailableTitle: 'We can’t check the balance',
+      unavailable:
+        'We can’t check your organisation’s balance with our payment partner right now. Try again in a few minutes.',
+    },
+    // A refusal, by its code. `firstCap` and `dailyLimit` carry the limit the API gave.
+    firstCap: (amount: string) =>
+      `Your organisation’s first withdrawal can be up to ${amount}. Choose a smaller amount.`,
+    dailyLimit: (amount: string) =>
+      `Your organisation can withdraw up to ${amount} a day. Choose a smaller amount, or try again tomorrow.`,
+    refusals: {
+      GIVING_WITHDRAW_NOT_ALLOWED:
+        'Only the owner, and HQ admins the owner allows, can withdraw.',
+      GIVING_BANK_NEEDED: 'Add your organisation’s bank account first.',
+      WITHDRAWAL_FIRST_CAP:
+        'That’s more than your organisation’s first withdrawal can be. Choose a smaller amount.',
+      WITHDRAWAL_DAILY_LIMIT:
+        'That’s more than your organisation can withdraw today. Choose a smaller amount, or try again tomorrow.',
+      INSUFFICIENT_BALANCE:
+        'That’s more than your organisation can withdraw now.',
+      WITHDRAWAL_TOO_SMALL: 'That amount is below the smallest withdrawal.',
+      WITHDRAWAL_BELOW_FEE:
+        'That amount isn’t more than the withdrawal fee, so nothing would reach your bank.',
+      WITHDRAWAL_FEE_CHANGED:
+        'The withdrawal fee changed since this was shown. Check the new fee and try again.',
+      WITHDRAWALS_PAUSED: 'Withdrawals are paused for now.',
+      WITHDRAWALS_SWITCHED_OFF: 'Withdrawals are paused for now.',
+      PAYOUT_DESTINATION_NEEDED:
+        'Your organisation’s bank account isn’t ready for withdrawals yet.',
+      PAYOUT_SETUP_NEEDED:
+        'Your organisation’s account is still being set up. Withdrawals start once it is.',
+      PAYOUT_PROVIDER_UNAVAILABLE:
+        'We can’t reach our payment partner just now. Try again in a few minutes.',
+      CODE_INVALID:
+        'That code isn’t right or has expired. Check it, or ask for a new one.',
+      SIGN_IN_LOCKED: 'Too many wrong codes. Wait 15 minutes and try again.',
+      TOO_MANY_CODES: 'Too many codes asked for. Wait a while and try again.',
+      EMAIL_VERIFICATION_REQUIRED:
+        'Confirm your email first: we send a code there before a withdrawal.',
+      IDEMPOTENCY_CONFLICT:
+        'This withdrawal may already be on its way. Check your withdrawals before asking again.',
+      RATE_LIMITED: 'Too many tries. Wait a while and try again.',
+      fallback:
+        'We couldn’t confirm your withdrawal. Check your withdrawals before trying again.',
+    },
+  },
+  // The Giving view's Paid out card: money paid to the bank in the period, never mixed with the
+  // gift totals.
+  paidOut: {
+    title: 'Paid out',
+    hint: 'Paid to your bank in this period. Not part of the gift totals.',
+    loading: 'Loading Paid out',
+    loadFailed: 'Paid out didn’t load.',
+    link: 'See Settlement',
+  },
+  // A gift's Paid out step and fee line (call S18: the words say where the money went).
+  gift: {
+    paidOut: 'Paid out',
+    paidOutToAccount: 'Sent to your organisation’s account',
+    paidOutToBank: 'Paid to your bank',
+    notPaidOut: 'Not paid out yet.',
+    feeLine: (fee: string, organisation: string) =>
+      `Fee ${fee} · To your organisation ${organisation}`,
+    fee: 'Fee',
+  },
+  // The owner's "Can withdraw" switch on each HQ admin (spec §8).
+  admins: {
+    canWithdraw: 'Can withdraw',
+    allowed: (name: string) => `${name} can withdraw now.`,
+    stopped: (name: string) => `${name} can no longer withdraw.`,
+    notSaved: 'That didn’t save. Please try again.',
+  },
   // The link under a bank decision's notice.
   bankLink: 'See your bank account',
+  // The link under a withdrawal's notice.
+  settlementLink: 'See your payouts',
+  // In-app and email words when an organisation's withdrawal is paid or fails. The amount arrives
+  // already written ("₦100,000"). No partner name, no promise beyond the money's place.
+  withdrawalNotices: {
+    paid: {
+      // The last four digits only when they are known: never made up.
+      title: (amount: string, last4?: string) =>
+        `${amount} is on its way to your bank${last4 ? ` ending ${last4}` : ''}`,
+      body: (organisation: string) =>
+        `${organisation}’s withdrawal was confirmed by our payment partner.`,
+    },
+    failed: {
+      title: (amount: string) => `A withdrawal of ${amount} didn’t go through`,
+      body: (organisation: string) =>
+        `It’s back in ${organisation}’s balance. You can try again.`,
+    },
+  },
+  // The owner's in-app notices while TipMe pays an organisation's withdrawal fee (the existing
+  // fee waiver controls). No partner name, no promise beyond the fee.
+  waiver: {
+    startedTitle: (organisation: string) =>
+      `TipMe is covering ${organisation}’s withdrawal fee`,
+    started: (until: string | null) =>
+      `TipMe is covering your organisation’s withdrawal fee${until === null ? '' : ` ${until}`}`,
+    endedTitle: (organisation: string) =>
+      `${organisation}’s withdrawal fee cover has ended`,
+    ended:
+      'TipMe has stopped covering your organisation’s withdrawal fee. The normal withdrawal fee applies from now.',
+  },
   // The owner's in-app notice of a staff decision on the bank's name. No partner name, no promise.
   bankNotices: {
     approved: {

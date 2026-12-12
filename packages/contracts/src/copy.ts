@@ -832,7 +832,7 @@ export const GIVING_COPY = {
     },
   },
   // Task 11: the organisation's dashboard (spec §6.5). Amounts arrive formatted (₦5,000). Successful
-  // gifts only in totals. TODO(O1): no Paid out card, step or refund wording until O1 is decided.
+  // gifts only in totals. Paid out's words are GIVING_SETTLEMENT_COPY's. TODO(slice 4): refund wording.
   dashboard: {
     overviewTitle: 'Giving',
     period: 'Period',
@@ -986,7 +986,6 @@ export const GIVING_COPY = {
       },
     },
     // Task 15 (spec §6.5): Giving Pro's reports, the page and the words inside the files.
-    // TODO(O1): the settlement report joins these once O1 decides how organisations are paid.
     reports: {
       title: 'Reports',
       lead: 'Your giving as PDF or Excel, for your records and meetings. Confirmed gifts only.',
@@ -1006,6 +1005,10 @@ export const GIVING_COPY = {
         branch: {
           title: 'Branch report',
           hint: 'What was given at each branch.',
+        },
+        settlement: {
+          title: 'Settlement report',
+          hint: 'What was given, the fees, what was paid out to your bank, what is still to come, and each withdrawal. For the owner, HQ admins and Finance.',
         },
       },
       branchesOff: 'Turn branches on to get the branch report.',
@@ -1043,8 +1046,36 @@ export const GIVING_COPY = {
           branch: 'By branch',
           how: 'How people gave',
           transactions: 'Transactions',
+          withdrawals: 'Withdrawals',
+        },
+        // The settlement report's lines (the Settlement view's words, for the period).
+        settlement: {
+          given: 'Given',
+          giftFees: 'Gift fees',
+          withdrawalFees: 'Withdrawal fees',
+          paidOut: 'Paid out',
+          pendingTitle: 'Pending',
+          opening: 'Start of the period',
+          closing: 'End of the period',
+          held: 'Waiting for release',
+          inAccount: 'In your organisation’s account',
+          inWithdrawal: 'On its way to your bank',
+          note: 'Given is confirmed gifts, with their fee. Paid out is what reached your bank in the period. Given, less the fees, is Paid out plus the change in Pending between the start and the end of the period. A withdrawal that fails gives its fee back, so Withdrawal fees can be less than zero. Withdrawals are listed when they were asked for, paid or failed in the period. Times are Lagos time.',
+          none: 'No withdrawals asked for in this period.',
+          limited: (count: string) =>
+            `Only the first ${count} withdrawals are listed. Choose a shorter period to list the rest.`,
+          status: {
+            on_the_way: 'On its way',
+            paid: 'Paid',
+            part_paid: 'Part paid',
+            failed: 'Didn’t go through',
+          },
         },
         columns: {
+          asked: 'Asked (Lagos)',
+          paid: 'Paid (Lagos)',
+          fee: 'Fee',
+          status: 'Status',
           what: 'What',
           value: 'Value',
           category: 'Category',

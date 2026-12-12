@@ -34,6 +34,7 @@ import {
 import type { Database, Tx } from '../client.js';
 import {
   businesses,
+  givingOrganisations,
   issues,
   ledgerTransactions,
   paymentAccounts,
@@ -78,7 +79,24 @@ import { postLedgerTransaction } from './ledger.js';
 import { enqueueOutbox } from './outbox.js';
 import { jsonSafe } from './provider-events.js';
 import { recordTransition } from './transitions.js';
-import { ownerColumns, ownerOf, type MoneyOwner } from './owner.js';
+import {
+  ownerId,
+  ownerKind,
+  payoutOwnerColumns,
+  payoutOwnerOf,
+  type MoneyOwner,
+  type PayoutOwner,
+} from './owner.js';
+import { recordGivingAudit } from './giving-audit.js';
+import {
+  mayWithdrawUnderLock,
+  organisationBalanceIn,
+  organisationBankBlock,
+  organisationMayPayOut,
+  organisationWithdrawalRoom,
+  refuseAskerUnderTakeover,
+} from './giving-withdraw-limits.js';
+import { organisationPayoutRoutes } from './giving-withdraw-routes.js';
 import {
   ownerProviderReach,
   ownerProviderSet,
@@ -88,7 +106,7 @@ import {
   type ProviderRole,
 } from './payout-providers.js';
 
-export type { MoneyOwner } from './owner.js';
+export type { MoneyOwner, PayoutOwner } from './owner.js';
 
 /**
  * The withdrawal holds that stop an owner's payouts. A person's are their own. A business has no
@@ -96,16 +114,51 @@ export type { MoneyOwner } from './owner.js';
  * when any of its owners' accounts is frozen as taken over, since that owner may be the thief.
  * `ownersSince` also counts owners removed after that time: one removed after a payout was
  * requested is still the person who may have requested it.
+ *
+ * An organisation has no holds of its own; a suspension stops its money instead (call S12, checked
+ * by the quote, the request and the start). Given one of its payouts, it has the takeover holds of
+ * the person who asked for that payout's request (Task 18, owner 12 Dec): the actor of the
+ * `giving.withdrawal_requested` audit on any part of the request, still checked once they have
+ * left the organisation, since the hold is about who asked. Without a payout, none.
  */
-export function holdsOf(owner: MoneyOwner, ownersSince?: Date): SQL {
+export function holdsOf(
+  owner: PayoutOwner,
+  ownersSince?: Date,
+  payoutId?: string,
+): SQL {
   if ('profileId' in owner)
     return sql`${withdrawalHolds.profileId} = ${owner.profileId}`;
+  if ('organisationId' in owner) {
+    if (payoutId === undefined) return sql`FALSE`;
+    return sql`(${withdrawalHolds.reason} = 'account_takeover' AND ${withdrawalHolds.profileId} IN (
+      SELECT p.id FROM profiles p WHERE p.user_id IN (${organisationAskers(
+        sql`${payoutId}::uuid`,
+        sql`${owner.organisationId}`,
+      )})))`;
+  }
   const removed = ownersSince
     ? sql`(m.removed_at IS NULL OR m.removed_at > ${ownersSince.toISOString()}::timestamptz)`
     : sql`m.removed_at IS NULL`;
   return sql`(${withdrawalHolds.reason} = 'account_takeover' AND ${withdrawalHolds.profileId} IN (
     SELECT p.id FROM profiles p JOIN business_managers m ON m.user_id = p.user_id
      WHERE m.business_id = ${owner.businessId} AND m.role = 'owner' AND ${removed}))`;
+}
+
+/**
+ * The users who asked for an organisation payout's request (Task 18): the actor of the
+ * `giving.withdrawal_requested` audit on any of its parts. Shared by the start's hold check and a
+ * freeze's held issues, so the two find the same person.
+ */
+function organisationAskers(payoutRef: SQL, organisationRef: SQL): SQL {
+  return sql`SELECT a.actor_user_id FROM giving_audit_events a
+     WHERE a.organisation_id = ${organisationRef}
+       AND a.action = 'giving.withdrawal_requested'
+       AND a.subject_id IN (
+         SELECT part.id::text FROM payouts part
+          WHERE part.id = ${payoutRef}
+             OR part.withdrawal_group_id = (
+                  SELECT asked.withdrawal_group_id FROM payouts asked
+                   WHERE asked.id = ${payoutRef}))`;
 }
 
 /** Rows of `table` that belong to the owner. */
@@ -115,16 +168,22 @@ const ownedBy = (
     | typeof payoutDestinations
     | typeof paymentAccounts
     | typeof proPurchases,
-  owner: MoneyOwner,
-): SQL =>
-  'businessId' in owner
-    ? eq(table.businessId, owner.businessId)
-    : eq(table.profileId, owner.profileId);
+  owner: PayoutOwner,
+): SQL => {
+  switch (ownerKind(owner)) {
+    case 'organisation':
+      return eq(table.organisationId, ownerId(owner));
+    case 'business':
+      return eq(table.businessId, ownerId(owner));
+    case 'person':
+      return eq(table.profileId, ownerId(owner));
+  }
+};
 
 /** What TipMe owes the owner from the ledger, less payouts in flight; may be below zero (Q8). */
 async function ownerAvailable(
   tx: Database | Tx,
-  owner: MoneyOwner,
+  owner: PayoutOwner,
 ): Promise<bigint> {
   return (await ownerBalance(tx, owner)).availableMinor;
 }
@@ -132,18 +191,29 @@ async function ownerAvailable(
 /**
  * The same read, and whether the owner is a person on You collect. That comes from the balance's
  * own query, so a direct recipient's withdrawal makes no You collect query at all (Task 12, M4).
+ * An organisation's is its `organisation_payable` less what is in flight and held (Giving slice 3b).
  */
 async function ownerBalance(
   tx: Database | Tx,
-  owner: MoneyOwner,
+  owner: PayoutOwner,
 ): Promise<{ availableMinor: bigint; collecting: boolean }> {
-  if ('businessId' in owner)
-    return {
-      availableMinor: (await businessBalanceIn(tx, owner.businessId))
-        .availableMinor,
-      collecting: false,
-    };
-  const balance = await balanceWithModeIn(tx, owner.profileId);
+  switch (ownerKind(owner)) {
+    case 'organisation':
+      return {
+        availableMinor: (await organisationBalanceIn(tx, ownerId(owner)))
+          .availableMinor,
+        collecting: false,
+      };
+    case 'business':
+      return {
+        availableMinor: (await businessBalanceIn(tx, ownerId(owner)))
+          .availableMinor,
+        collecting: false,
+      };
+    case 'person':
+      break;
+  }
+  const balance = await balanceWithModeIn(tx, ownerId(owner));
   return {
     availableMinor: balance.availableMinor,
     collecting: balance.collecting,
@@ -349,11 +419,15 @@ export async function holdWithdrawals(
     .from(payouts)
     .where(
       and(
-        // A takeover also stops the businesses this person owns (R2-B, `holdsOf`).
+        // A takeover also stops the businesses this person owns (R2-B, `holdsOf`), and the
+        // organisation withdrawals they asked for (Task 18).
         input.reason === 'account_takeover'
           ? sql`(${payouts.profileId} = ${input.profileId} OR ${payouts.businessId} IN (
               SELECT m.business_id FROM business_managers m JOIN profiles p ON p.user_id = m.user_id
-               WHERE p.id = ${input.profileId} AND m.role = 'owner'))`
+               WHERE p.id = ${input.profileId} AND m.role = 'owner')
+              OR (${payouts.organisationId} IS NOT NULL AND (
+                SELECT p.user_id FROM profiles p WHERE p.id = ${input.profileId}
+              ) IN (${organisationAskers(sql`${payouts.id}`, sql`${payouts.organisationId}`)})))`
           : eq(payouts.profileId, input.profileId),
         eq(payouts.status, 'REQUESTED'),
         isNull(payouts.providerReference),
@@ -817,10 +891,24 @@ const STATUS: Record<'processing' | 'paid' | 'failed', PayoutStatus> = {
   failed: 'FAILED',
 };
 
+/** The owner of a payout row that may not carry `organisationId` (an older caller's own select). */
+const ownerOfPayout = (payout: {
+  profileId: string | null;
+  businessId: string | null;
+  organisationId?: string | null;
+}): PayoutOwner =>
+  payoutOwnerOf({ ...payout, organisationId: payout.organisationId ?? null });
+
 /** What a payout's failure releases, whoever decided it: its tips, and the recipient is told. */
 async function releaseFailedPayout(
   tx: Tx,
-  payout: { id: string; profileId: string | null; businessId: string | null },
+  payout: {
+    id: string;
+    profileId: string | null;
+    businessId: string | null;
+    /** Giving slice 3b: an organisation's payout. A caller that leaves it out stops at NOT_A_PERSON. */
+    organisationId?: string | null;
+  },
 ): Promise<void> {
   // Release the tips so they can be paid out again.
   await tx
@@ -830,7 +918,7 @@ async function releaseFailedPayout(
   await enqueueOutbox(tx, {
     eventType: 'payout.failed',
     aggregateId: payout.id,
-    payload: { payoutId: payout.id, ...ownerOf(payout) },
+    payload: { payoutId: payout.id, ...ownerOfPayout(payout) },
   });
   // Final review I1: what it reserved is back in the person's balance. A dispute on their tips that
   // opened meanwhile held only what was left then, so this money is held for it, up to what it
@@ -863,6 +951,8 @@ export async function failPayoutByStaff(
     id: string;
     profileId: string | null;
     businessId: string | null;
+    /** Giving slice 3b: passed by every caller, so an organisation's payout is released as its own. */
+    organisationId: string | null;
     status: string;
   },
 ): Promise<void> {
@@ -969,7 +1059,7 @@ async function recordPayoutOutcomeIn(
         eventType: 'payout.conflict',
         aggregateId: payout.id,
         dedupeSuffix: eventRowId,
-        payload: { payoutId: payout.id, ...ownerOf(payout) },
+        payload: { payoutId: payout.id, ...payoutOwnerOf(payout) },
       });
       return finish('conflict', payout.status);
     }
@@ -1001,6 +1091,8 @@ async function recordPayoutOutcomeIn(
     input.actualFeeMinor !== undefined
   )
     await noteActualFee(tx, payout, input.actualFeeMinor, now);
+  // Giving slice 3b: a person's, a business's or an organisation's payout; never a guess (NOT_A_PERSON).
+  const owner = payoutOwnerOf(payout);
   if (to === 'PAID') {
     await postLedgerTransaction(tx, {
       operationType: 'payout',
@@ -1008,10 +1100,11 @@ async function recordPayoutOutcomeIn(
       currency: payout.currency,
       payoutId: payout.id,
       traceId,
-      // A business's payout takes its own business_payable (R2-B), a person's their recipient_payable.
+      // A business's payout takes its own business_payable (R2-B), a person's their recipient_payable,
+      // an organisation's its organisation_payable (Giving slice 3b).
       lines: buildPayoutPosting({
         amountMinor: payout.amountMinor,
-        ...ownerOf(payout),
+        ...owner,
       }),
     });
     await enqueueOutbox(tx, {
@@ -1019,7 +1112,7 @@ async function recordPayoutOutcomeIn(
       aggregateId: payout.id,
       payload: {
         payoutId: payout.id,
-        ...ownerOf(payout),
+        ...owner,
         currency: payout.currency,
         amountMinor: formatMinor(payout.amountMinor),
       },
@@ -1036,7 +1129,7 @@ async function recordPayoutOutcomeIn(
           traceId,
           lines: buildUserPayoutFeePosting({
             feeMinor: payout.userFeeMinor,
-            ...ownerOf(payout),
+            ...owner,
           }),
         });
       // The user pays the partner's whole fee, whatever it is (owner, 14 Nov 2026). The partner
@@ -1045,7 +1138,6 @@ async function recordPayoutOutcomeIn(
       // less is credited back. Staff are told, for information: TipMe pays nothing.
       const difference = feeMinor - payout.userFeeMinor;
       if (difference !== 0n) {
-        const owner = ownerOf(payout);
         await postLedgerTransaction(tx, {
           operationType: 'payout',
           operationKey:
@@ -1550,8 +1642,14 @@ async function readProvider(
  */
 export async function queuedNotStarted(
   db: Pick<Database, 'select'>,
-  owner: MoneyOwner,
+  owner: PayoutOwner,
   provider?: string,
+  /**
+   * Giving slice 3b: an organisation has an account per kind at one provider, so what is queued is
+   * counted per account (`payouts.account_reference`; null on the pretend provider). Only read for
+   * an organisation: a person or a business has one account at a provider.
+   */
+  accountReference?: string | null,
 ): Promise<bigint> {
   const [row] = await db
     .select({
@@ -1565,6 +1663,11 @@ export async function queuedNotStarted(
         eq(payouts.status, 'REQUESTED'),
         isNull(payouts.providerReference),
         provider === undefined ? undefined : eq(payouts.provider, provider),
+        ownerKind(owner) !== 'organisation' || accountReference === undefined
+          ? undefined
+          : accountReference === null
+            ? isNull(payouts.accountReference)
+            : eq(payouts.accountReference, accountReference),
       ),
     );
   return BigInt(row?.total ?? 0);
@@ -1589,11 +1692,13 @@ export async function queuedNotStarted(
  */
 export async function committedAtProvider(
   db: Pick<Database, 'select'>,
-  owner: MoneyOwner,
+  owner: PayoutOwner,
   provider: string,
   role: ProviderRole,
+  /** An organisation's part: the account at `provider` it is reserved out of (Giving slice 3b). */
+  accountReference?: string | null,
 ): Promise<bigint> {
-  const queued = await queuedNotStarted(db, owner, provider);
+  const queued = await queuedNotStarted(db, owner, provider, accountReference);
   const [pro] = await db
     .select({
       total: sql<string>`COALESCE(SUM(${proPurchases.amountMinor}), 0)`,
@@ -1626,9 +1731,13 @@ export async function committedAtProvider(
  */
 async function owedToOthersAt(
   db: Pick<Database, 'select'>,
-  owner: MoneyOwner,
+  owner: PayoutOwner,
   provider: string,
 ): Promise<bigint> {
+  const kind = ownerKind(owner);
+  // Nothing in an organisation's account is owed to anyone else before slice 4's refunds: a gift's
+  // transfer only ever comes in.
+  if (kind === 'organisation') return 0n;
   const outLegOpen = or(
     eq(shareTransfers.status, 'out_sent'),
     and(
@@ -1636,7 +1745,7 @@ async function owedToOthersAt(
       isNull(shareTransfers.deliverMinor),
     ),
   );
-  if ('businessId' in owner) {
+  if (kind === 'business') {
     const [shares] = await db
       .select({
         total: sql<string>`COALESCE(SUM(${shareTransfers.amountMinor}), 0)`,
@@ -1644,7 +1753,7 @@ async function owedToOthersAt(
       .from(shareTransfers)
       .where(
         and(
-          eq(shareTransfers.businessId, owner.businessId),
+          eq(shareTransfers.businessId, ownerId(owner)),
           eq(shareTransfers.provider, provider),
           inArray(shareTransfers.kind, ['recover', 'collect_recover']),
           or(
@@ -1670,7 +1779,7 @@ async function owedToOthersAt(
     .from(shareTransfers)
     .where(
       and(
-        eq(shareTransfers.profileId, owner.profileId),
+        eq(shareTransfers.profileId, ownerId(owner)),
         eq(shareTransfers.provider, provider),
         eq(shareTransfers.kind, 'sweep'),
         or(eq(shareTransfers.status, 'waiting'), outLegOpen),
@@ -1684,7 +1793,7 @@ async function owedToOthersAt(
     .innerJoin(tips, eq(tips.id, tipRefunds.tipId))
     .where(
       and(
-        eq(tips.profileId, owner.profileId),
+        eq(tips.profileId, ownerId(owner)),
         eq(tipRefunds.provider, provider),
         isNull(tipRefunds.collectPlan),
         inArray(tipRefunds.status, ['REQUESTED', 'PROCESSING', 'UNKNOWN']),
@@ -1698,7 +1807,7 @@ const notNegative = (a: bigint) => (a < 0n ? 0n : a);
 
 async function activeHold(
   db: Pick<Database, 'select'>,
-  owner: MoneyOwner,
+  owner: PayoutOwner,
 ): Promise<'reversal' | 'in_debt' | 'unexpected_payout' | 'review' | null> {
   const [hold] = await db
     .select({ reason: withdrawalHolds.reason })
@@ -1717,7 +1826,7 @@ async function activeHold(
 /** Whether the provider itself is checking one of the recipient's unfinished payouts. */
 export function withdrawalInReview(
   db: Database,
-  owner: string | MoneyOwner,
+  owner: string | PayoutOwner,
 ): Promise<boolean> {
   const whose = typeof owner === 'string' ? { profileId: owner } : owner;
   return guarded(async () => {
@@ -1750,14 +1859,24 @@ export type WithdrawalQuoteBlock = Exclude<
  */
 async function quoteGate(
   db: Database,
-  owner: MoneyOwner,
+  owner: PayoutOwner,
   active: PayoutReader,
+  now: Date,
 ): Promise<
   | { block: WithdrawalQuoteBlock }
   | { route: Awaited<ReturnType<typeof payoutRoute>> }
 > {
   if (await withdrawalsSwitchedOff(db))
     return { block: { state: 'paused', reason: 'switched_off' } };
+  if ('organisationId' in owner) {
+    const { organisationId } = owner;
+    // Call S12: a suspended organisation's withdrawals wait, and the organisation sees "review".
+    if (!(await guarded(() => organisationMayPayOut(db, organisationId))))
+      return { block: { state: 'paused', reason: 'review' } };
+    if ((await guarded(() => ownerAvailable(db, owner))) < 0n)
+      return { block: { state: 'paused', reason: 'reversal' } };
+    return guarded(() => organisationAnchor(db, organisationId, active, now));
+  }
   const { hold, route } = await guarded(async () => ({
     hold: await activeHold(db, owner),
     route: await payoutRoute(db, { owner, provider: active }),
@@ -1774,6 +1893,39 @@ async function quoteGate(
 }
 
 /**
+ * The organisation's route the screen's bank is read from (Giving slice 3b, spec §8): its bank at
+ * the active provider must have passed the name check and be out of a new bank's 24 hours
+ * (`organisationBankBlock`), then the first of its accounts there, in withdrawal order, that can
+ * carry a payout. With none, the first account's refusal says why (setting up, or no bank on it).
+ */
+async function organisationAnchor(
+  db: Database | Tx,
+  organisationId: string,
+  active: PayoutReader,
+  now: Date,
+): Promise<{ block: WithdrawalQuoteBlock } | { route: Route }> {
+  const bank = await organisationBankBlock(db, {
+    organisationId,
+    provider: active.name,
+    now,
+  });
+  if (bank) return { block: { state: bank } };
+  const routes = await organisationPayoutRoutes(db, {
+    organisationId,
+    provider: active,
+  });
+  const usable = routes.find((route) => routeBlock(route) === null);
+  if (usable) return { route: usable };
+  const [first] = routes;
+  return {
+    block: (first && routeBlock(first)) ?? {
+      state: 'setup_needed',
+      requirementsDue: [],
+    },
+  };
+}
+
+/**
  * The part of a quote TipMe's own records decide, for a live update (a signal, never a person
  * asking): the payment partner is never called and its cache is not read. `unchecked` means
  * nothing here stops a withdrawal, and only a full quote can say how much.
@@ -1786,6 +1938,7 @@ export async function localWithdrawalQuote(
     db,
     { profileId: input.profileId },
     input.providers.active,
+    new Date(),
   );
   return 'block' in gate ? gate.block : { state: 'unchecked' };
 }
@@ -1820,7 +1973,22 @@ export function businessWithdrawalQuote(
   return quoteFor(db, { businessId: input.businessId }, input);
 }
 
+/**
+ * What an organisation can withdraw (Giving slice 3b, spec §8): its ledger (`organisation_payable`,
+ * less what is in flight and held) and each of its partner accounts at the configured providers,
+ * receive-only first, under its own limits (§7). No partner quote cache (call S11): `cache` is
+ * ignored. Who may ask is the caller's check (`mayWithdrawUnderLock` decides on the request). Never
+ * moves money.
+ */
+export function organisationWithdrawalQuote(
+  db: Database,
+  input: QuoteInput & { organisationId: string },
+): Promise<WithdrawalQuoteResult> {
+  return quoteFor(db, { organisationId: input.organisationId }, input);
+}
+
 type Route = Awaited<ReturnType<typeof payoutRoute>>;
+export type { Route as PayoutRoute };
 
 /**
  * Whether a withdraw-only provider's part can be paid to the bank the screen shows (the active
@@ -1838,78 +2006,175 @@ function partRoute(route: Route, active: Route): 'ok' | 'bank' | 'partial' {
   return sameBank(active.destination, there) ? 'ok' : 'bank';
 }
 
-/** What one provider in the owner's set carries of a full withdrawal. */
+/**
+ * One place a withdrawal can draw from: a provider and the owner's route there (Giving slice 3b).
+ * A person or a business has one per provider in its set; an organisation one per partner account,
+ * at each configured provider (active first), its accounts in withdrawal order.
+ */
+type PartSource = {
+  provider: PayoutReader;
+  route: Route;
+  /** For what is reserved out of it (`committedAtProvider`); only a person's or business's use it. */
+  role: ProviderRole;
+  /** The active provider's. */
+  isActive: boolean;
+  /** The route the screen's bank is read from: its account not set up is the owner's to finish (P3). */
+  decides: boolean;
+};
+
+/**
+ * The owner's part sources for a quote or a request, with why any route was passed over: 'bank'
+ * (its bank isn't the one the screen shows) or 'partial' (what the owner can't fix). Read from
+ * TipMe's own records; the provider is not asked.
+ */
+async function partSourcesOf(
+  db: Database,
+  owner: PayoutOwner,
+  providers: PayoutProviderSet,
+  anchor: Route,
+): Promise<{
+  sources: PartSource[];
+  bankDetailsNeeded: boolean;
+  partial: boolean;
+  heldElsewhere: boolean;
+}> {
+  const { active } = providers;
+  const sources: PartSource[] = [];
+  let bankDetailsNeeded = false;
+  let partial = false;
+  const take = (source: PartSource, checked: boolean) => {
+    const state = checked ? partRoute(source.route, anchor) : 'ok';
+    // Never read, so never counted: this money can't go to the bank the screen shows.
+    if (state === 'bank') bankDetailsNeeded = true;
+    if (state === 'partial') partial = true;
+    if (state === 'ok') sources.push(source);
+  };
+  if ('organisationId' in owner) {
+    for (const provider of [active, ...providers.withdrawOnly]) {
+      const isActive = provider === active;
+      const routes = await organisationPayoutRoutes(db, {
+        organisationId: owner.organisationId,
+        provider,
+      });
+      for (const route of routes) {
+        const decides =
+          isActive &&
+          route.accountReference === anchor.accountReference &&
+          route.destination?.id === anchor.destination?.id;
+        take(
+          {
+            provider,
+            route,
+            role: isActive ? 'active' : 'withdraw_only',
+            isActive,
+            decides,
+          },
+          !decides,
+        );
+      }
+    }
+    return { sources, bankDetailsNeeded, partial, heldElsewhere: false };
+  }
+  const reach = await ownerProviderSet(db, owner, providers);
+  for (const provider of reach.providers) {
+    const isActive = provider === active;
+    const route = isActive
+      ? anchor
+      : await payoutRoute(db, { owner, provider });
+    take(
+      {
+        provider,
+        route,
+        role: providerRoleIn(reach, provider, active),
+        isActive,
+        decides: isActive,
+      },
+      !isActive,
+    );
+  }
+  return {
+    sources,
+    bankDetailsNeeded,
+    partial,
+    heldElsewhere: reach.heldElsewhere,
+  };
+}
+
+/** What one part source carries of a full withdrawal. */
 type QuotedPart = {
   provider: PayoutReader;
   route: Route;
-  /** max(0, balance − queued at this provider) */
+  isActive: boolean;
+  /** max(0, balance − queued at this provider, or at this account for an organisation) */
   availMinor: bigint;
-  /** What it carries, after the providers before it in drain order and the ledger cap. */
+  /** What it carries, after the parts before it in drain order and the ledger cap. */
   takeMinor: bigint;
   feeMinor: bigint;
 };
 
+/** A person's or a business's owner, the only ones with a partner quote cache (call S11). */
+const cachedOwner = (owner: PayoutOwner): MoneyOwner | null =>
+  'organisationId' in owner ? null : owner;
+
 async function quoteFor(
   db: Database,
-  owner: MoneyOwner,
+  owner: PayoutOwner,
   input: QuoteInput,
 ): Promise<WithdrawalQuoteResult> {
   const { active } = input.providers;
-  const gate = await quoteGate(db, owner, active);
+  const now = input.now ?? new Date();
+  const gate = await quoteGate(db, owner, active, now);
   if ('block' in gate) return gate.block;
   const activeRoute = gate.route;
-  const { ledger, reach } = await guarded(async () => ({
+  const { ledger, found } = await guarded(async () => ({
     ledger: await ownerBalance(db, owner),
-    reach: await ownerProviderSet(db, owner, input.providers),
+    found: await partSourcesOf(db, owner, input.providers, activeRoute),
   }));
   const ledgerMinor = ledger.availableMinor;
-  const { cache } = input;
-  // Spec §5: each provider in drain order takes what it can, until the ledger total is reached.
+  const cacheOwner = cachedOwner(owner);
+  const cache = cacheOwner ? input.cache : undefined;
+  // Spec §5: each part in drain order takes what it can, until the ledger total is reached.
   let remaining = notNegative(ledgerMinor);
-  let partial = false;
-  let bankDetailsNeeded = false;
+  let { partial } = found;
+  const { bankDetailsNeeded } = found;
   const parts: QuotedPart[] = [];
-  for (const provider of reach.providers) {
-    const isActive = provider === active;
-    const route = isActive
-      ? activeRoute
-      : await guarded(() => payoutRoute(db, { owner, provider }));
-    if (!isActive) {
-      const state = partRoute(route, activeRoute);
-      // Never read, so never counted: this money can't go to the bank the screen shows.
-      if (state === 'bank') bankDetailsNeeded = true;
-      if (state === 'partial') partial = true;
-      if (state !== 'ok') continue;
-    }
+  for (const { provider, route, role, isActive, decides } of found.sources) {
     const queuedMinor = await guarded(() =>
       committedAtProvider(
         db,
         owner,
         recordedProviderName(provider.name),
-        providerRoleIn(reach, provider, active),
+        role,
+        route.accountReference,
       ),
     );
-    const entries = cache
-      ? await safely(() => cache.open({ provider: provider.name, ...owner }))
-      : null;
-    const reader = entries
-      ? cachedReader(
-          provider,
-          entries,
-          await guarded(() => partnerStamp(db, { owner, route, ledgerMinor })),
-        )
-      : provider;
+    const entries =
+      cache && cacheOwner
+        ? await safely(() =>
+            cache.open({ provider: provider.name, ...cacheOwner }),
+          )
+        : null;
+    const reader =
+      entries && cacheOwner
+        ? cachedReader(
+            provider,
+            entries,
+            await guarded(() =>
+              partnerStamp(db, { owner: cacheOwner, route, ledgerMinor }),
+            ),
+          )
+        : provider;
     const take = (available: bigint) =>
       lower(remaining, notNegative(available - queuedMinor));
     const read = await readProvider(
       reader,
-      route.accountReference ?? ownerReference(owner),
+      route.accountReference ?? ownerId(owner),
       take,
       input.onReadFailure,
     );
     if (read.state === 'setup_needed') {
-      // The active provider's account is the person's to finish, as today (P3).
-      if (isActive) return read;
+      // The route the screen's bank is read from is the owner's to finish, as today (P3).
+      if (decides) return read;
       partial = true;
       continue;
     }
@@ -1922,6 +2187,7 @@ async function quoteFor(
     parts.push({
       provider,
       route,
+      isActive,
       availMinor: notNegative(read.availableMinor - queuedMinor),
       takeMinor,
       feeMinor: read.feeMinor,
@@ -1930,20 +2196,20 @@ async function quoteFor(
   // Nothing could be read at all: today's outage, not a ready quote of nothing.
   const [first, ...others] = parts;
   if (!first) return { state: 'provider_unavailable' };
-  // P8: the fee is the one the provider carrying the largest part quotes (the active one when
-  // nothing can be carried), as that is the part a fee the person pays comes off.
+  // P8: the fee is the one the part carrying the largest share quotes (the active provider's when
+  // nothing can be carried), as that is the part a fee the owner pays comes off.
   const carrier = others.reduce(
     (best, part) =>
       part.takeMinor > best.takeMinor ||
       (best.takeMinor === 0n &&
         part.takeMinor === 0n &&
-        part.provider === active)
+        part.isActive &&
+        !best.isActive)
         ? part
         : best,
     first,
   );
   const providerMinor = parts.reduce((sum, part) => sum + part.availMinor, 0n);
-  const now = input.now ?? new Date();
   // Ruling R6: who pays can differ by provider (an unused top-up is held at one only), so every
   // provider read says its own; the screen decides for the amount typed (withdrawalFeeFor) from the
   // same split the request makes. The overall answer is the full balance's carrier's. A fee waiver
@@ -1964,17 +2230,29 @@ async function quoteFor(
     payers.push(decision.payer);
   }
   const feePaidBy = payers[parts.indexOf(carrier)] ?? 'user';
-  const ordinalToday =
-    'businessId' in owner
-      ? 1
-      : (await guarded(() => personsWithdrawalsToday(db, owner.profileId, now)))
-          .counted + 1;
   // You collect (Task 12, spec §8): a collect recipient's new-account limits lower what the quote
-  // offers, as the request would refuse more. Nothing for a direct recipient or a business.
-  const room =
-    'businessId' in owner || !ledger.collecting
-      ? null
-      : await guarded(() => collectWithdrawalRoom(db, owner.profileId, now));
+  // offers, as the request would refuse more. An organisation's own limits always do (§7, call
+  // S10). Nothing for a direct recipient or a business.
+  let ordinalToday = 1;
+  let room: Awaited<ReturnType<typeof collectWithdrawalRoom>> | null = null;
+  switch (ownerKind(owner)) {
+    case 'person':
+      ordinalToday =
+        (await guarded(() => personsWithdrawalsToday(db, ownerId(owner), now)))
+          .counted + 1;
+      if (ledger.collecting)
+        room = await guarded(() =>
+          collectWithdrawalRoom(db, ownerId(owner), now),
+        );
+      break;
+    case 'organisation':
+      room = await guarded(() =>
+        organisationWithdrawalRoom(db, ownerId(owner), now),
+      );
+      break;
+    case 'business':
+      break;
+  }
   const withdrawable = parts.reduce((sum, part) => sum + part.takeMinor, 0n);
   // The flags say money is held back. When the providers read cover the whole ledger, none is,
   // whatever an unread provider holds. Compared before You collect's limits, which are not a
@@ -1993,7 +2271,7 @@ async function quoteFor(
       .filter((minor) => minor > 0n),
     partial: partial && heldBack,
     bankDetailsNeeded: bankDetailsNeeded && heldBack,
-    heldElsewhere: reach.heldElsewhere,
+    heldElsewhere: found.heldElsewhere,
     feePaidBy,
     feeParts: parts.map((part, index) => ({
       capMinor: part.availMinor,
@@ -2086,7 +2364,7 @@ async function defaultFeePayer(
  */
 async function feePayerFor(
   db: Database | Tx,
-  owner: MoneyOwner,
+  owner: PayoutOwner,
   route: { accountReference: string | null },
   providerName: string,
   feeMinor: bigint,
@@ -2106,8 +2384,7 @@ async function feePayerFor(
 }
 
 /** What stands in for an account reference with the pretend provider, which has none. */
-const ownerReference = (owner: MoneyOwner) =>
-  'businessId' in owner ? owner.businessId : owner.profileId;
+const ownerReference = (owner: MoneyOwner) => ownerId(owner);
 
 /**
  * The reference the owner's balance at `provider` is read under, as the quote reads it: their
@@ -2222,7 +2499,29 @@ export function requestBusinessWithdrawal(
   return requestFor(db, { businessId: input.businessId }, input, input.userId);
 }
 
-/** One provider the request may draw from: read, usable, and on the bank the screen shows. */
+/**
+ * An organisation's withdrawal (Giving slice 3b, spec §6, §8): from its `organisation_payable` to
+ * its checked bank, through the same path as a person's and a business's (states, idempotency,
+ * switch, parts and start jobs). Its parts are its partner accounts, receive-only first; it pays
+ * one ₦50 fee, on the largest part, and TipMe pays any other part's. Its own limits apply (§7). The
+ * organisation row is the lock, under which `mayWithdrawUnderLock` decides who may ask (the owner,
+ * or an HQ admin the owner allowed), and a suspension, a bank not yet passed or in its 24 hours
+ * refuse. Writes `giving.withdrawal_requested` to the organisation's audit trail, its subject the
+ * first part's payout.
+ */
+export function requestOrganisationWithdrawal(
+  db: Database,
+  input: RequestInput & { organisationId: string; userId: string },
+): Promise<RequestResult> {
+  return requestFor(
+    db,
+    { organisationId: input.organisationId },
+    input,
+    input.userId,
+  );
+}
+
+/** One part the request may draw from: read, usable, and on the bank the screen shows. */
 type ReadPart = {
   provider: PayoutReader;
   /** For what is reserved out of it (`committedAtProvider`). */
@@ -2233,42 +2532,48 @@ type ReadPart = {
 };
 
 /**
- * What every provider in the owner's set can carry, read outside any transaction (P9). A provider
- * whose route can't reach the bank the screen shows is never read, so never sent to (P4, P5). One
- * that can't be read counts as 0, and `unreadable` says so for the refusal.
+ * What every part source can carry, read outside any transaction (P9). A route that can't reach
+ * the bank the screen shows is never read, so never sent to (P4, P5). One that can't be read
+ * counts as 0, and `unreadable` says so for the refusal.
  */
 async function readRequestParts(
   db: Database,
-  owner: MoneyOwner,
+  owner: PayoutOwner,
   input: RequestInput,
 ): Promise<{ parts: ReadPart[]; unreadable: boolean }> {
   const { active } = input.providers;
-  const { activeRoute, reach } = await guarded(async () => ({
-    activeRoute: await payoutRoute(db, { owner, provider: active }),
-    reach: await ownerProviderSet(db, owner, input.providers),
-  }));
-  // P3: the active route decides the setup and bank states, as for a single provider today.
-  const block = routeBlock(activeRoute);
-  if (block?.state === 'setup_needed')
-    throw new OperationError('PAYOUT_SETUP_NEEDED');
-  if (block) throw new OperationError('PAYOUT_DESTINATION_NEEDED');
+  const now = input.now ?? new Date();
+  // P3: the route the screen's bank is read from decides the setup and bank states. An
+  // organisation's also needs its bank checked and out of its 24 hours (spec §8).
+  const anchored = await guarded(
+    async (): Promise<{ block: WithdrawalQuoteBlock } | { route: Route }> => {
+      if ('organisationId' in owner)
+        return organisationAnchor(db, owner.organisationId, active, now);
+      const route = await payoutRoute(db, { owner, provider: active });
+      const block = routeBlock(route);
+      return block ? { block } : { route };
+    },
+  );
+  if ('block' in anchored) {
+    if (anchored.block.state === 'setup_needed')
+      throw new OperationError('PAYOUT_SETUP_NEEDED');
+    throw new OperationError('PAYOUT_DESTINATION_NEEDED');
+  }
+  const { sources } = await guarded(() =>
+    partSourcesOf(db, owner, input.providers, anchored.route),
+  );
   const parts: ReadPart[] = [];
   let unreadable = false;
-  for (const provider of reach.providers) {
-    const isActive = provider === active;
-    const route = isActive
-      ? activeRoute
-      : await guarded(() => payoutRoute(db, { owner, provider }));
-    if (!isActive && partRoute(route, activeRoute) !== 'ok') continue;
+  for (const { provider, route, role, decides } of sources) {
     const read = await readProvider(
       provider,
-      route.accountReference ?? ownerReference(owner),
-      // The fee for the most this provider could carry; the part is decided under the lock.
+      route.accountReference ?? ownerId(owner),
+      // The fee for the most this part could carry; the part is decided under the lock.
       (available) => lower(input.amountMinor, notNegative(available)),
       input.onReadFailure,
     );
     if (read.state === 'setup_needed') {
-      if (isActive) throw new OperationError('PAYOUT_SETUP_NEEDED');
+      if (decides) throw new OperationError('PAYOUT_SETUP_NEEDED');
       continue;
     }
     if (read.state === 'unavailable') {
@@ -2277,7 +2582,7 @@ async function readRequestParts(
     }
     parts.push({
       provider,
-      role: providerRoleIn(reach, provider, active),
+      role,
       route,
       availableMinor: read.availableMinor,
       feeMinor: read.feeMinor,
@@ -2288,25 +2593,23 @@ async function readRequestParts(
 
 async function requestFor(
   db: Database,
-  owner: MoneyOwner,
+  owner: PayoutOwner,
   input: RequestInput,
   actingUserId?: string,
 ): Promise<RequestResult> {
   const traceId = input.traceId ?? activeTraceId();
+  const now = input.now ?? new Date();
+  const kind = ownerKind(owner);
   // Not the bank account: a retry after a bank change replays the payouts in flight, which keep the
   // destinations they recorded. The new account is for the next withdrawal. A person's stays as it
-  // always was; a business's names the business, so a key can never cross between the two.
+  // always was; a business's or an organisation's names its kind, so a key can never cross owners.
+  const amount = input.amountMinor.toString();
   const fingerprint = createHash('sha256')
     .update(
       JSON.stringify(
-        'businessId' in owner
-          ? [
-              'withdrawal',
-              'business',
-              owner.businessId,
-              input.amountMinor.toString(),
-            ]
-          : ['withdrawal', owner.profileId, input.amountMinor.toString()],
+        kind === 'person'
+          ? ['withdrawal', ownerId(owner), amount]
+          : ['withdrawal', kind, ownerId(owner), amount],
       ),
     )
     .digest('hex');
@@ -2348,16 +2651,31 @@ async function requestFor(
   const earlier = await guarded(() => replayIn(db));
   if (earlier) return earlier;
   if (input.amountMinor <= 0n) throw new OperationError('INVALID_INPUT');
-  // Only an owner of the business acts for it: asked before any provider read, and under the lock.
-  const ownerCheck = (reader: Database | Tx) =>
-    'businessId' in owner
-      ? actingUserId
-        ? managerOf(reader, actingUserId, owner.businessId, { owner: true })
-        : Promise.reject(new OperationError('NOT_A_MANAGER'))
-      : null;
-  await guarded(async () => {
-    await ownerCheck(db);
-  });
+  // Only an owner of the business, or one allowed to withdraw for the organisation, acts for it:
+  // asked before any provider read, and under the lock.
+  const ownerCheck = async (reader: Database | Tx): Promise<void> => {
+    switch (kind) {
+      case 'person':
+        return;
+      case 'business':
+        if (!actingUserId) throw new OperationError('NOT_A_MANAGER');
+        await managerOf(reader, actingUserId, ownerId(owner), {
+          owner: true,
+        });
+        return;
+      case 'organisation':
+        if (!actingUserId)
+          throw new OperationError('GIVING_WITHDRAW_NOT_ALLOWED');
+        await mayWithdrawUnderLock(reader, actingUserId, ownerId(owner));
+        // R2-B's rule for a business's owners: an asker whose account is frozen as taken over waits.
+        await refuseAskerUnderTakeover(reader, actingUserId);
+        // Call S12: a suspended organisation's money waits.
+        if (!(await organisationMayPayOut(reader, ownerId(owner))))
+          throw new OperationError('WITHDRAWALS_PAUSED');
+        return;
+    }
+  };
+  await guarded(() => ownerCheck(db));
   // Before any provider read: while off nothing about this request needs one.
   if ((await withdrawalsSwitchState(db)).paused)
     throw new OperationError('WITHDRAWALS_SWITCHED_OFF');
@@ -2365,36 +2683,62 @@ async function requestFor(
 
   return guarded(() =>
     db.transaction(async (tx) => {
-      if ('businessId' in owner) {
-        const [business] = await tx
-          .select({ id: businesses.id })
-          .from(businesses)
-          .where(eq(businesses.id, owner.businessId))
-          .for('update');
-        if (!business) throw new OperationError('NOT_A_MANAGER');
-      } else
-        await tx
-          .select({ id: profiles.id })
-          .from(profiles)
-          .where(eq(profiles.id, owner.profileId))
-          .for('update');
+      switch (kind) {
+        case 'business': {
+          const [business] = await tx
+            .select({ id: businesses.id })
+            .from(businesses)
+            .where(eq(businesses.id, ownerId(owner)))
+            .for('update');
+          if (!business) throw new OperationError('NOT_A_MANAGER');
+          break;
+        }
+        case 'organisation': {
+          const [organisation] = await tx
+            .select({ id: givingOrganisations.id })
+            .from(givingOrganisations)
+            .where(eq(givingOrganisations.id, ownerId(owner)))
+            .for('update');
+          if (!organisation)
+            throw new OperationError('GIVING_WITHDRAW_NOT_ALLOWED');
+          break;
+        }
+        case 'person':
+          await tx
+            .select({ id: profiles.id })
+            .from(profiles)
+            .where(eq(profiles.id, ownerId(owner)))
+            .for('update');
+          break;
+      }
       const afterLock = await replayIn(tx);
       if (afterLock) return afterLock;
-      // Under the lock: an owner removed meanwhile can no longer take the business's money.
+      // Under the lock: an owner removed (or an admin no longer allowed) meanwhile can no longer
+      // take the money, and a suspension that committed meanwhile is seen.
       await ownerCheck(tx);
       // Under the lock too, and read for real: a switch that can't be read refuses here.
       if ((await withdrawalsSwitchState(tx)).paused)
         throw new OperationError('WITHDRAWALS_SWITCHED_OFF');
       if (await activeHold(tx, owner))
         throw new OperationError('WITHDRAWALS_PAUSED');
+      // An organisation's bank under review, refused or in its 24 hours since the read: refused.
+      if (
+        kind === 'organisation' &&
+        (await organisationBankBlock(tx, {
+          organisationId: ownerId(owner),
+          provider: input.providers.active.name,
+          now,
+        }))
+      )
+        throw new OperationError('PAYOUT_DESTINATION_NEEDED');
       const { availableMinor, collecting } = await ownerBalance(tx, owner);
       // Q8: a reversal after the money left can take the balance below zero. Nothing more leaves
       // until it is back; nothing is collected automatically. Under the lock reverseTip also takes.
       if (availableMinor < 0n) throw new OperationError('BALANCE_BELOW_ZERO');
-      // Each provider's own balance, less what is promised out of it there and not yet gone
-      // (`queued_P` plus open Pro balance payments, `committedAtProvider`). Under the lock, so a
-      // request that committed meanwhile is seen: two at once never spend the same provider's
-      // money (Review Focus 2).
+      // Each part's own balance, less what is promised out of it there and not yet gone
+      // (`queued_P` plus open Pro balance payments, `committedAtProvider`; an organisation's per
+      // account). Under the lock, so a request that committed meanwhile is seen: two at once never
+      // spend the same money (Review Focus 2).
       const capsMinor: bigint[] = [];
       for (const part of read.parts)
         capsMinor.push(
@@ -2405,6 +2749,7 @@ async function requestFor(
                 owner,
                 recordedProviderName(part.provider.name),
                 part.role,
+                part.route.accountReference,
               )),
           ),
         );
@@ -2419,18 +2764,26 @@ async function requestFor(
             : 'INSUFFICIENT_BALANCE',
         );
       // You collect (Task 12, spec §8): a collect recipient's first withdrawal is capped, and their
-      // Lagos day limited until ID checks exist, on the request's total. Under the profile
-      // lock, so two at once can't both use the same room. A direct recipient and a business have
-      // no such limits.
-      if (!('businessId' in owner) && collecting)
-        refuseOverCollectLimits(
-          input.amountMinor,
-          await collectWithdrawalRoom(
-            tx,
-            owner.profileId,
-            input.now ?? new Date(),
-          ),
-        );
+      // Lagos day limited until ID checks exist, on the request's total. An organisation's own
+      // limits (§7, call S10) are held the same way. Under the owner lock, so two at once can't
+      // both use the same room. A direct recipient and a business have no such limits.
+      switch (kind) {
+        case 'person':
+          if (collecting)
+            refuseOverCollectLimits(
+              input.amountMinor,
+              await collectWithdrawalRoom(tx, ownerId(owner), now),
+            );
+          break;
+        case 'organisation':
+          refuseOverCollectLimits(
+            input.amountMinor,
+            await organisationWithdrawalRoom(tx, ownerId(owner), now),
+          );
+          break;
+        case 'business':
+          break;
+      }
       // The smallest tip is the smallest withdrawal (owner, 14 Nov 2026), for a person and a
       // business alike, except to take all that can be taken: nobody is left with money they
       // cannot withdraw, or an account they cannot close.
@@ -2449,20 +2802,17 @@ async function requestFor(
       if (!allocation) throw new OperationError('WITHDRAWAL_TOO_SMALL');
       const chosen = read.parts.flatMap((part, index) => {
         const amountMinor = allocation[index] ?? 0n;
-        return amountMinor > 0n ? [{ ...part, amountMinor }] : [];
+        return amountMinor > 0n ? [{ ...part, index, amountMinor }] : [];
       });
-      const carrierPart = read.parts[feeCarrierIndex(allocation)];
-      if (chosen.length === 0 || !carrierPart)
-        throw new OperationError('INSUFFICIENT_BALANCE');
       // The fee is decided once for the request (spec §5): whoever pays it pays it once, off the
       // largest part (the first in drain order among equals), so the small parts never fall below
       // it. TipMe pays every other part's fee. A person pays it from the amount chosen on every
       // request, however many parts it has (owner, 25 Nov 2026). A business: one fee under its own
-      // rule (owner, 12 and 23 Nov 2026). Decided here under the owner lock. Nothing can be sent when
-      // the largest part is not more than its fee.
-      const carrier = chosen.find(
-        (part) => part.provider === carrierPart.provider,
-      );
+      // rule (owner, 12 and 23 Nov 2026); an organisation the same (spec §6). Decided here under the
+      // owner lock. Nothing can be sent when the largest part is not more than its fee. Found by its
+      // part's place: an organisation's parts may share a provider.
+      const carrierIndex = feeCarrierIndex(allocation);
+      const carrier = chosen.find((part) => part.index === carrierIndex);
       if (!carrier) throw new OperationError('INSUFFICIENT_BALANCE');
       // Under a fee waiver every part is TipMe's and records the rule; only the carrier records the
       // one fee the account would have paid (W8, spec §7a).
@@ -2472,7 +2822,7 @@ async function requestFor(
         carrier.route,
         carrier.provider.name,
         carrier.feeMinor,
-        input.now ?? new Date(),
+        now,
       );
       // Ruling R6: never a fee the person didn't see. A top-up used up, or a waiver started or
       // ended, since the quote: nothing is recorded, and the screen shows the new fee to confirm again.
@@ -2506,7 +2856,7 @@ async function requestFor(
           .for('share');
         if (!current) throw new OperationError('PAYOUT_DESTINATION_NEEDED');
       }
-      // P6: one provider alone leaves the group NULL, so the common path does not change.
+      // P6: one part alone leaves the group NULL, so the common path does not change.
       const groupId = chosen.length > 1 ? newId() : null;
       const recorded: RequestResult['parts'] = [];
       for (const [index, part] of chosen.entries()) {
@@ -2517,7 +2867,7 @@ async function requestFor(
           .insert(payouts)
           .values({
             id: payoutId,
-            ...ownerColumns(owner),
+            ...payoutOwnerColumns(owner),
             currency: 'NGN',
             amountMinor,
             feePayer: paysFee ? 'user' : 'tipme',
@@ -2563,6 +2913,16 @@ async function requestFor(
         recorded.push({ payoutId, amountMinor, status: 'REQUESTED' });
       }
       const [first] = recorded as [RequestResult['parts'][number]];
+      // Giving slice 3b: who asked, in the organisation's own trail (Task 13 reads it for the
+      // notices). Ids only; one row per request, on its first part.
+      if (kind === 'organisation')
+        await recordGivingAudit(tx, {
+          organisationId: ownerId(owner),
+          actorUserId: actingUserId ?? null,
+          action: 'giving.withdrawal_requested',
+          subjectId: first.payoutId,
+          now,
+        });
       return {
         payoutId: first.payoutId,
         status: 'REQUESTED',

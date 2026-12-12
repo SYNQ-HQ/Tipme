@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { endOfLagosDayIso } from '@tipme/domain';
 import { DEMO_PROFILES, runFeeWaiverNotices } from '../../dist/index.js';
 import { seedBusiness, seedManager } from './business-fixtures.mjs';
+import { seedOrganisation } from './giving-fixtures.mjs';
 import { ADA, TOBI, useDatabase } from './helpers.mjs';
 
 // Fee waivers, plan Task 8 (spec 2026-11-23 §5, §6; W13, W14; rulings R6, R11, R19): the account
@@ -33,6 +34,7 @@ async function insertRule(
     kind = 'individual',
     profileId = scope === 'account' && kind === 'individual' ? ADA : null,
     businessId = null,
+    organisationId = null,
     fee = 'tip',
     payer = 'tipme',
     startsAt = new Date('2027-01-01T00:00:00Z'),
@@ -42,9 +44,9 @@ async function insertRule(
   } = {},
 ) {
   await database.pool.query(
-    `INSERT INTO fee_waivers (id, scope, kind, profile_id, business_id, fee, payer, starts_at,
-       ends_at, reason, set_by, approved_by, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'Test rule', NULL, NULL, $10)`,
+    `INSERT INTO fee_waivers (id, scope, kind, profile_id, business_id, organisation_id, fee, payer,
+       starts_at, ends_at, reason, set_by, approved_by, created_at)
+     VALUES ($1, $2, $3, $4, $5, $11, $6, $7, $8, $9, 'Test rule', NULL, NULL, $10)`,
     [
       id,
       scope,
@@ -56,6 +58,7 @@ async function insertRule(
       startsAt,
       endsAt,
       createdAt,
+      organisationId,
     ],
   );
   return id;
@@ -305,6 +308,58 @@ test('an account waiver ending or replaced sends one ended notice', async (t) =>
         a.rule_id.localeCompare(b.rule_id) || a.kind.localeCompare(b.kind),
     ),
   );
+});
+
+test('an organisation’s waiver tells its owner in-app, in Giving’s words, and names no partner', async (t) => {
+  const database = await setup(t);
+  const { organisationId, ownerId } = await seedOrganisation(database.pool, {
+    name: 'Grace Assembly',
+  });
+  const ruleId = await insertRule(database, {
+    kind: 'giving',
+    organisationId,
+    profileId: null,
+    fee: 'withdrawal',
+    endsAt: new Date(endOfLagosDayIso('2027-01-31')),
+  });
+  // A payout that rule covered, so a kind-wide pass meets an organisation's payout too.
+  await database.pool.query(
+    `INSERT INTO payouts (id, organisation_id, currency, amount_minor, status, idempotency_key,
+                          request_fingerprint, fee_payer, user_fee_minor, fee_waiver_id,
+                          waived_fee_minor)
+     VALUES ($1, $2, 'NGN', 100000, 'PAID', $3, 'fp', 'tipme', 0, $4, 5000)`,
+    [randomUUID(), organisationId, randomUUID(), ruleId],
+  );
+  assert.equal((await run(database)).started, 1);
+  assert.equal((await run(database)).started, 0);
+  const afterEnd = new Date('2027-02-01T08:00:00Z');
+  assert.equal((await run(database, afterEnd)).ended, 1);
+  assert.equal((await run(database, afterEnd)).ended, 0);
+  const told = await notices(database);
+  assert.deepEqual(
+    told.map((n) => [n.user_id, n.kind, n.title, n.body]),
+    [
+      [
+        ownerId,
+        'fee_waiver_started',
+        'TipMe is covering Grace Assembly’s withdrawal fee',
+        'TipMe is covering your organisation’s withdrawal fee until 31 Jan',
+      ],
+      [
+        ownerId,
+        'fee_waiver_ended',
+        'Grace Assembly’s withdrawal fee cover has ended',
+        'TipMe has stopped covering your organisation’s withdrawal fee. The normal withdrawal fee applies from now.',
+      ],
+    ],
+  );
+  for (const n of told) assert.doesNotMatch(`${n.title} ${n.body}`, /bachs/i);
+  const [{ giving_organisation_id: about }] = (
+    await database.pool.query(
+      `SELECT giving_organisation_id FROM notifications WHERE kind = 'fee_waiver_started'`,
+    )
+  ).rows;
+  assert.equal(about, organisationId);
 });
 
 test('a waiver renewed is not told it ended, and one still covered kind-wide is told when the kind-wide one ends', async (t) => {

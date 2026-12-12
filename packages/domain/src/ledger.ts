@@ -237,25 +237,56 @@ export function buildRefundReversalPosting(
   return { lines, excessMinor: refund.refundedMinor - taken };
 }
 
+/**
+ * The payable line of a payout: a person's `recipient_payable`, a business's `business_payable` or
+ * an organisation's `organisation_payable`. Exactly one owner, as the database's `payouts_owner`.
+ */
+function payableLine(
+  side: LedgerLine['side'],
+  amountMinor: bigint,
+  owner: { profileId?: string; businessId?: string; organisationId?: string },
+): LedgerLine {
+  const { profileId, businessId, organisationId } = owner;
+  if ([profileId, businessId, organisationId].filter(Boolean).length !== 1)
+    throw new RangeError(
+      'a payout belongs to exactly one person, business or organisation',
+    );
+  if (businessId)
+    return line('business_payable', side, amountMinor, undefined, businessId);
+  if (organisationId)
+    return line(
+      'organisation_payable',
+      side,
+      amountMinor,
+      undefined,
+      undefined,
+      organisationId,
+    );
+  return line('recipient_payable', side, amountMinor, profileId);
+}
+
 /** Paying a recipient settles what TipMe owed them out of the provider balance. */
 export function buildPayoutPosting({
   amountMinor,
   profileId,
   businessId,
+  organisationId,
 }: {
   amountMinor: bigint;
   /** A person's withdrawal takes their `recipient_payable`. */
   profileId?: string;
   /** A business's withdrawal (release 2, R2-B) takes its own `business_payable`, never a person's. */
   businessId?: string;
+  /** An organisation's withdrawal (Giving phase 2) takes its own `organisation_payable`. */
+  organisationId?: string;
 }): LedgerLine[] {
   if (amountMinor <= 0n) throw new RangeError('payout amount must be positive');
-  if (Boolean(profileId) === Boolean(businessId))
-    throw new RangeError('a payout belongs to exactly one person or business');
   return [
-    businessId
-      ? line('business_payable', 'debit', amountMinor, undefined, businessId)
-      : line('recipient_payable', 'debit', amountMinor, profileId),
+    payableLine('debit', amountMinor, {
+      profileId,
+      businessId,
+      organisationId,
+    }),
     line('provider_clearing', 'credit', amountMinor),
   ];
 }
@@ -285,18 +316,16 @@ export function buildUserPayoutFeePosting({
   feeMinor,
   profileId,
   businessId,
+  organisationId,
 }: {
   feeMinor: bigint;
   profileId?: string;
   businessId?: string;
+  organisationId?: string;
 }): LedgerLine[] {
   if (feeMinor <= 0n) throw new RangeError('payout fee must be positive');
-  if (Boolean(profileId) === Boolean(businessId))
-    throw new RangeError('a payout belongs to exactly one person or business');
   return [
-    businessId
-      ? line('business_payable', 'debit', feeMinor, undefined, businessId)
-      : line('recipient_payable', 'debit', feeMinor, profileId),
+    payableLine('debit', feeMinor, { profileId, businessId, organisationId }),
     line('provider_clearing', 'credit', feeMinor),
   ];
 }
@@ -309,18 +338,16 @@ export function buildUserPayoutFeeRefundPosting({
   feeMinor,
   profileId,
   businessId,
+  organisationId,
 }: {
   feeMinor: bigint;
   profileId?: string;
   businessId?: string;
+  organisationId?: string;
 }): LedgerLine[] {
   if (feeMinor <= 0n) throw new RangeError('payout fee must be positive');
-  if (Boolean(profileId) === Boolean(businessId))
-    throw new RangeError('a payout belongs to exactly one person or business');
   return [
-    businessId
-      ? line('business_payable', 'credit', feeMinor, undefined, businessId)
-      : line('recipient_payable', 'credit', feeMinor, profileId),
+    payableLine('credit', feeMinor, { profileId, businessId, organisationId }),
     line('provider_clearing', 'debit', feeMinor),
   ];
 }

@@ -66,6 +66,7 @@ const requestedPayout = (provider) => ({
   id: PAYOUT_ID,
   profileId: '0b4a8f3e-1d2c-4b5a-9e8f-7a6b5c4d3e2f',
   businessId: null,
+  organisationId: null,
   provider,
   status: 'REQUESTED',
   providerReference: null,

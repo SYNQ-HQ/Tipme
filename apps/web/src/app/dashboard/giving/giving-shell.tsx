@@ -2,7 +2,11 @@
 import Link from 'next/link';
 import { useEffect, useId, useState, type JSX } from 'react';
 import type { GivingOrganisationDetail, MyGivingRoles } from '@tipme/contracts';
-import { GIVING_COPY, GIVING_ROUTE_COPY } from '@tipme/contracts/copy';
+import {
+  GIVING_COPY,
+  GIVING_ROUTE_COPY,
+  GIVING_SETTLEMENT_COPY,
+} from '@tipme/contracts/copy';
 import { givingMay } from '@tipme/domain';
 import { Button, EmptySlip, Skeleton, Slip, StateLine } from '@tipme/ui';
 import NotFound from '@/app/not-found';
@@ -13,9 +17,11 @@ import { hashTarget } from '@/lib/giving/get-ready';
 import { mayReadBank } from '@/lib/giving/settlement-bank';
 import { chooseOrganisation } from '@/lib/giving/dashboard-period';
 import {
+  settlementHref,
   useOrganisationBank,
   type BankHandle,
 } from '@/lib/giving/giving-settlement-api';
+import { mayReadSettlement } from '@/lib/giving/giving-settlement-view';
 import {
   acceptGivingInvitation,
   announceGivingRolesChanged,
@@ -39,10 +45,11 @@ import { SettlementBankSection } from './sections/settlement-bank';
 import { VerificationSection } from './sections/verification';
 
 const COPY = GIVING_COPY.setup;
-/** The section headings: setup's, plus slice 2's "How gifts reach you". */
+/** The section headings: setup's, plus slice 2's "How gifts reach you" and slice 3's Settlement. */
 const SECTION_TITLES = {
   ...COPY.sections,
   route: GIVING_ROUTE_COPY.dashboard.title,
+  settlement: GIVING_SETTLEMENT_COPY.nav,
 } as const;
 
 export type SectionProps = {
@@ -74,6 +81,12 @@ const SECTIONS: readonly {
     id: 'plan',
     Card: PlanSection,
     shows: (o) => givingMay(o.role, 'manage_verification_plan'),
+  },
+  {
+    id: 'settlement',
+    Card: SettlementLink,
+    // Slice 3b: the owner, HQ admins, Finance and branch admins (a branch admin's is its branch's).
+    shows: (o) => mayReadSettlement(o.role),
   },
   {
     id: 'bank',
@@ -125,6 +138,23 @@ const SECTIONS: readonly {
     shows: (o) => givingMay(o.role, 'edit_profile'),
   },
 ];
+
+/** Slice 3b: the way to the Settlement view, next to Plan. */
+function SettlementLink({ organisation }: SectionHandles) {
+  return (
+    <div className="giving-settlement-link">
+      <p className="tm-hint">{GIVING_SETTLEMENT_COPY.navLead}</p>
+      <p>
+        <Link
+          href={settlementHref(organisation.id)}
+          data-testid="giving-settlement-link"
+        >
+          {GIVING_SETTLEMENT_COPY.navLink}
+        </Link>
+      </p>
+    </div>
+  );
+}
 
 /** `#join=<code>` (Task 4's invitation link): accept or decline it with this account. */
 function JoinInvitation({ onJoined }: { onJoined: (id: string) => void }) {
@@ -368,9 +398,9 @@ export function GivingShell() {
 
 function GivingSections({ organisation, onChange, bank }: SectionHandles) {
   const shown = SECTIONS.filter((section) => section.shows(organisation));
-  // Finance and Viewers set nothing up, even where they read the bank card (spec §8): they are
-  // still told setup is the owner's and admins'.
-  const setsUp = shown.some(({ id }) => id !== 'bank');
+  // Finance and Viewers set nothing up, even where they read the bank card (spec §8) or Settlement:
+  // they are still told setup is the owner's and admins'.
+  const setsUp = shown.some(({ id }) => id !== 'bank' && id !== 'settlement');
   return (
     <>
       {!setsUp && <p className="tm-hint">{COPY.readOnlyRole}</p>}

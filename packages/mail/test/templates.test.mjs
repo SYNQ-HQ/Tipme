@@ -496,6 +496,9 @@ test('no sample value reaches a subject or preheader', () => {
     giving_weekly_summary: ['organisationName'],
     // Giving phase 2 (slice 2): the route switch goes to the organisation's own owner, who needs to know which one.
     giving_route_switched: ['organisationName'],
+    // Giving slice 3b: a withdrawal's outcome goes to the organisation's owner and the admin who asked.
+    giving_withdrawal_paid: ['organisationName'],
+    giving_withdrawal_failed: ['organisationName'],
     // The business's public name (shown on its own TipMe pages), so the person knows who asks.
     share_proposed: ['businessName'],
     // Staff write an announcement's subject and preview line for everyone; they hold nobody's data.
@@ -541,6 +544,7 @@ const CODE_TYPES = [
   'sign_in_code',
   'email_change_code',
   'payout_destination_code',
+  'giving_withdrawal_code',
   'recovery_email_code',
   'recovery_change_code',
   'recovery_code',
@@ -721,6 +725,7 @@ const PREVIOUS_SAMPLES = {
   sign_in_code: { code: '482915' },
   email_change_code: { code: '482915' },
   payout_destination_code: { code: '482915' },
+  giving_withdrawal_code: { code: '482915' },
   payout_destination_changed: {
     bankName: 'Guaranty Trust Bank',
     last4: '1234',
@@ -791,6 +796,9 @@ const PREVIOUS_SAMPLES = {
   giving_weekly_summary: MAIL_TYPES.giving_weekly_summary.sample,
   // Giving phase 2 (slice 2): a new type.
   giving_route_switched: MAIL_TYPES.giving_route_switched.sample,
+  // Giving slice 3b: new types.
+  giving_withdrawal_paid: MAIL_TYPES.giving_withdrawal_paid.sample,
+  giving_withdrawal_failed: MAIL_TYPES.giving_withdrawal_failed.sample,
   // Account reset (Task 7): new types, so their first samples.
   account_reset_confirm: MAIL_TYPES.account_reset_confirm.sample,
   account_reset_done: MAIL_TYPES.account_reset_done.sample,
@@ -1561,5 +1569,57 @@ test('the bank-name emails say the notices’ words and name no provider, bank, 
   for (const id of ['collect_bank_review', 'collect_bank_refused'])
     assert.throws(() =>
       renderMail(id, { firstName: 'Ada', bankAccountName: 'ADA OKAFOR' }, ctx),
+    );
+});
+
+test('the organisation withdrawal code mail names no partner and implies no approval', () => {
+  const out = renderMail('giving_withdrawal_code', { code: '482913' }, ctx);
+  assert.equal(out.subject, 'Confirm your organisation’s withdrawal');
+  assert.ok(out.text.includes('482913'), out.text);
+  assert.doesNotMatch(
+    `${out.subject} ${out.text} ${out.html}`,
+    /bachs|licen[cs]ed|regulated|approved|insured|protected/i,
+  );
+  assert.ok(
+    !out.subject.includes('482913'),
+    'the code is never in the subject',
+  );
+  assert.equal(out.snapshot, null, 'a security mail keeps no snapshot');
+});
+
+test('the organisation withdrawal outcome mails: one wording, no invented digits, link to the organisation', () => {
+  const organisationId = '01a18300-0000-7000-8000-00000000c0f1';
+  const base = {
+    organisationName: 'Grace Assembly',
+    amountMinor: '10000000',
+    organisationId,
+  };
+  const known = renderMail(
+    'giving_withdrawal_paid',
+    { ...base, last4: '1234' },
+    ctx,
+  );
+  assert.match(known.subject, /is on its way/);
+  assert.doesNotMatch(known.subject, /was paid/);
+  assert.match(known.text, /is on its way to your bank ending 1234\./);
+  // The bank row can't be read: no digits at all, never a placeholder.
+  const unknown = renderMail('giving_withdrawal_paid', base, ctx);
+  assert.match(unknown.text, /is on its way to your bank\./);
+  assert.doesNotMatch(unknown.text, /ending|•|your bank[^.]*\d/);
+  assert.equal(
+    renderMail('giving_withdrawal_paid', { ...base, last4: undefined }, ctx)
+      .subject,
+    unknown.subject,
+  );
+  for (const [id, out] of [
+    ['giving_withdrawal_paid', unknown],
+    [
+      'giving_withdrawal_failed',
+      renderMail('giving_withdrawal_failed', base, ctx),
+    ],
+  ])
+    assert.ok(
+      out.html.includes(`/dashboard/giving/settlement?org=${organisationId}`),
+      id,
     );
 });

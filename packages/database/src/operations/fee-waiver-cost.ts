@@ -1,7 +1,7 @@
 import type { FeeWaiverKind } from '@tipme/domain';
 import { sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
-import type { MoneyOwner } from './owner.js';
+import type { PayoutOwner } from './owner.js';
 
 /**
  * What fee waivers cost TipMe (spec §6): two figures that are never added together, because one is
@@ -27,9 +27,9 @@ export type FeeWaiverCostInput = {
   kind?: FeeWaiverKind;
   /**
    * A person: their page's tips and withdrawals. A business: its withdrawals and the team tips
-   * made at its locations.
+   * made at its locations. An organisation: its withdrawals only (no gift is waived per account).
    */
-  owner?: MoneyOwner;
+  owner?: PayoutOwner;
 };
 
 /**
@@ -48,16 +48,20 @@ export async function feeWaiverCost(
   const tipOwner =
     owner === undefined
       ? sql``
-      : 'businessId' in owner
-        ? sql`AND q.team_location_id IN (
+      : 'organisationId' in owner
+        ? sql`AND false`
+        : 'businessId' in owner
+          ? sql`AND q.team_location_id IN (
                 SELECT id FROM business_locations WHERE business_id = ${owner.businessId})`
-        : sql`AND q.profile_id = ${owner.profileId}`;
+          : sql`AND q.profile_id = ${owner.profileId}`;
   const payoutOwner =
     owner === undefined
       ? sql``
-      : 'businessId' in owner
-        ? sql`AND p.business_id = ${owner.businessId}`
-        : sql`AND p.profile_id = ${owner.profileId}`;
+      : 'organisationId' in owner
+        ? sql`AND p.organisation_id = ${owner.organisationId}`
+        : 'businessId' in owner
+          ? sql`AND p.business_id = ${owner.businessId}`
+          : sql`AND p.profile_id = ${owner.profileId}`;
 
   const result = await db.execute<{ income: string; cash: string }>(sql`
     WITH waived_tips AS (

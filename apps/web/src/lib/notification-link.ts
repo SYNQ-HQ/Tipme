@@ -70,6 +70,15 @@ export function notificationLink(
             label: GIVING_SETTLEMENT_COPY.bankLink,
           }
         : null;
+    // Giving settlement: a withdrawal's outcome leads to that organisation's settlement page.
+    case 'giving_withdrawal_paid':
+    case 'giving_withdrawal_failed':
+      return givingOrganisationId
+        ? {
+            href: `/dashboard/giving/settlement?org=${encodeURIComponent(givingOrganisationId)}`,
+            label: GIVING_SETTLEMENT_COPY.settlementLink,
+          }
+        : null;
     default:
       return null;
   }

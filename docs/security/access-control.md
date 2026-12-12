@@ -69,7 +69,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `collect.view` | GET `/v1/ops/collect/disputes`<br>GET `/v1/ops/collect/disputes/{id}`<br>GET `/v1/ops/collect/held`<br>GET `/v1/ops/collect/reserve`<br>GET `/v1/ops/collect/same-bank`<br>GET `/v1/ops/collect/transfers`<br>GET `/v1/ops/collect/unclaimed` |
 | `email.export` | GET `/v1/ops/email/export.csv`<br>GET `/v1/ops/email/messages`<br>GET `/v1/ops/email/series`<br>GET `/v1/ops/email/summary` |
 | `email.read` | GET `/v1/ops/email/messages`<br>GET `/v1/ops/email/messages/{id}/content`<br>GET `/v1/ops/email/messages/{id}/timeline`<br>GET `/v1/ops/email/series`<br>GET `/v1/ops/email/summary` |
-| `fees.manage` | GET `/v1/ops/card-costs`<br>POST `/v1/ops/card-costs`<br>GET `/v1/ops/collect-settings`<br>POST `/v1/ops/collect-settings`<br>GET `/v1/ops/fee-waivers`<br>POST `/v1/ops/fee-waivers`<br>GET `/v1/ops/fee-waivers/businesses/{businessId}`<br>GET `/v1/ops/fee-waivers/profiles/{profileId}`<br>GET `/v1/ops/giving/settings`<br>POST `/v1/ops/giving/settings`<br>POST `/v1/ops/pages/{profileId}/fee`<br>POST `/v1/ops/pages/{profileId}/fee-free`<br>GET `/v1/ops/pages/{profileId}/pricing`<br>GET `/v1/ops/plan-fees`<br>POST `/v1/ops/plan-fees` |
+| `fees.manage` | GET `/v1/ops/card-costs`<br>POST `/v1/ops/card-costs`<br>GET `/v1/ops/collect-settings`<br>POST `/v1/ops/collect-settings`<br>GET `/v1/ops/fee-waivers`<br>POST `/v1/ops/fee-waivers`<br>GET `/v1/ops/fee-waivers/businesses/{businessId}`<br>GET `/v1/ops/fee-waivers/organisations/{organisationId}`<br>GET `/v1/ops/fee-waivers/profiles/{profileId}`<br>GET `/v1/ops/giving/settings`<br>POST `/v1/ops/giving/settings`<br>POST `/v1/ops/pages/{profileId}/fee`<br>POST `/v1/ops/pages/{profileId}/fee-free`<br>GET `/v1/ops/pages/{profileId}/pricing`<br>GET `/v1/ops/plan-fees`<br>POST `/v1/ops/plan-fees` |
 | `giving.fees` | GET `/v1/ops/giving/fees`<br>POST `/v1/ops/giving/fees`<br>GET `/v1/ops/giving/limits`<br>POST `/v1/ops/giving/limits`<br>POST `/v1/ops/giving/organisations/{organisationId}/fee` |
 | `giving.manage` | GET `/v1/ops/giving/default-route`<br>POST `/v1/ops/giving/organisations/{id}/request-more`<br>POST `/v1/ops/giving/organisations/{id}/restore`<br>GET `/v1/ops/giving/organisations/{id}/route`<br>POST `/v1/ops/giving/organisations/{id}/route/direct-account/refresh`<br>POST `/v1/ops/giving/organisations/{id}/suspend`<br>POST `/v1/ops/giving/organisations/{id}/verify`<br>GET `/v1/ops/giving/organisations/{organisationId}/money` |
 | `giving.route` | POST `/v1/ops/giving/default-route`<br>POST `/v1/ops/giving/organisations/{id}/route/direct-account`<br>POST `/v1/ops/giving/organisations/{id}/route/switch` |
@@ -199,10 +199,16 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | Method | Path | Needs CSRF check | Rate limit | Pretend only |
 | --- | --- | --- | --- | --- |
 | POST | `/v1/auth/sign-out` | yes | – | – |
+| GET | `/v1/giving/organisations/{organisationId}/settlement` | n/a (read) | – | – |
 | GET | `/v1/giving/organisations/{organisationId}/settlement/bank` | n/a (read) | – | – |
 | PUT | `/v1/giving/organisations/{organisationId}/settlement/bank` | yes | `auth_verify` | – |
 | POST | `/v1/giving/organisations/{organisationId}/settlement/bank/code` | yes | `auth_code` | – |
 | POST | `/v1/giving/organisations/{organisationId}/settlement/bank/resolve` | yes | `bank_resolve` | – |
+| GET | `/v1/giving/organisations/{organisationId}/settlement/paid-out` | n/a (read) | – | – |
+| GET | `/v1/giving/organisations/{organisationId}/settlement/quote` | n/a (read) | – | – |
+| GET | `/v1/giving/organisations/{organisationId}/settlement/withdrawals` | n/a (read) | – | – |
+| POST | `/v1/giving/organisations/{organisationId}/settlement/withdrawals` | yes | `auth_verify` | – |
+| POST | `/v1/giving/organisations/{organisationId}/settlement/withdrawals/code` | yes | `auth_code` | – |
 | DELETE | `/v1/me/account` | yes | – | – |
 | GET | `/v1/me/account` | n/a (read) | – | – |
 | POST | `/v1/me/account-reset/confirm` | yes | `auth_verify` | – |
@@ -280,6 +286,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/giving/organisations/{id}` | n/a (read) | – | – |
 | PATCH | `/v1/me/giving/organisations/{id}` | yes | – | – |
 | GET | `/v1/me/giving/organisations/{id}/admins` | n/a (read) | – | – |
+| PUT | `/v1/me/giving/organisations/{id}/admins/{adminId}/may-withdraw` | yes | – | – |
 | POST | `/v1/me/giving/organisations/{id}/admins/{adminId}/remove` | yes | – | – |
 | GET | `/v1/me/giving/organisations/{id}/audit` | n/a (read) | – | – |
 | GET | `/v1/me/giving/organisations/{id}/branches` | n/a (read) | – | – |
@@ -495,6 +502,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/ops/fee-waivers` | `fees.manage` | n/a (read) | `ops_read` | – |
 | POST | `/v1/ops/fee-waivers` | `fees.manage` | yes | `ops_request` | – |
 | GET | `/v1/ops/fee-waivers/businesses/{businessId}` | `fees.manage` | n/a (read) | `ops_read` | – |
+| GET | `/v1/ops/fee-waivers/organisations/{organisationId}` | `fees.manage` | n/a (read) | `ops_read` | – |
 | GET | `/v1/ops/fee-waivers/profiles/{profileId}` | `fees.manage` | n/a (read) | `ops_read` | – |
 | GET | `/v1/ops/giving-pro-price` | `pro.price` | n/a (read) | `ops_read` | – |
 | POST | `/v1/ops/giving-pro-price` | `pro.price` | yes | `ops_request` | – |

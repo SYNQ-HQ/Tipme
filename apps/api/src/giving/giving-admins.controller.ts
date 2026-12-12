@@ -7,11 +7,13 @@ import {
   Inject,
   Param,
   Post,
+  Put,
   UseGuards,
 } from '@nestjs/common';
 import {
   givingInvitationRequestSchema,
   invitationCodeSchema,
+  mayWithdrawSchema,
   type ApiDataResponse,
   type GivingAdminRow,
   type GivingInvitationAccepted,
@@ -19,6 +21,7 @@ import {
   type GivingInvitationRequest,
   type GivingInvitationRow,
   type InvitationCode,
+  type MayWithdrawRequest,
 } from '@tipme/contracts';
 import {
   acceptGivingInvitation,
@@ -28,6 +31,7 @@ import {
   listGivingInvitations,
   removeGivingAdmin,
   revokeGivingInvitation,
+  setMayWithdraw,
   type MailSealing,
 } from '@tipme/database';
 import { CsrfGuard } from '../auth/csrf.guard.js';
@@ -138,6 +142,23 @@ export class GivingAdminsController {
       organisationId,
       adminId,
     );
+  }
+
+  /** Owner only: allow or stop an HQ admin withdrawing (spec §8). Audited when it changes. */
+  @Put('organisations/:id/admins/:adminId/may-withdraw')
+  @HttpCode(204)
+  async mayWithdraw(
+    @CurrentUser() auth: AuthContext,
+    @Param('id') organisationId: string,
+    @Param('adminId') adminId: string,
+    @Body(new ZodValidationPipe(mayWithdrawSchema)) body: MayWithdrawRequest,
+  ): Promise<void> {
+    await setMayWithdraw(this.database.db, {
+      organisationId,
+      ownerUserId: auth.userId,
+      adminId,
+      mayWithdraw: body.mayWithdraw,
+    });
   }
 
   @Post('invitations/accept')

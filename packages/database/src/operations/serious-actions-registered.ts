@@ -13,6 +13,7 @@ import {
   businesses,
   businessManagers,
   disputes,
+  givingAdmins,
   givingOrganisations,
   issues,
   payouts,
@@ -44,6 +45,7 @@ import {
   givingVerifyFacts,
   verifyGivingOrganisation,
 } from './giving-ops.js';
+import { givingOwnerUserId } from './giving-access.js';
 import { guarded, OperationError } from './errors.js';
 import { grantFeeFreeTips, setAccountFee } from './fees.js';
 import { addIssueNote, resolveIssue } from './issues.js';
@@ -198,14 +200,23 @@ const pageOwner = async (db: Database | Tx, profileId: string) => {
 };
 
 /**
- * Who a withdrawal's money belongs to, as people: the page's owner, or (R2-B) everyone who runs
- * the business, past managers included. None of them may decide their own withdrawal's case.
+ * Who a withdrawal's money belongs to, as people: the page's owner, (R2-B) everyone who runs the
+ * business, past managers included, or (Giving slice 3b) everyone who has sat on the organisation's
+ * admin seats, past ones included. None of them may decide their own withdrawal's case.
  */
 const payoutOwners = async (
   db: Database | Tx,
-  owner: { profileId: string } | { businessId: string },
+  owner:
+    { profileId: string } | { businessId: string } | { organisationId: string },
 ) => {
   if ('profileId' in owner) return pageOwner(db, owner.profileId);
+  if ('organisationId' in owner) {
+    const admins = await db
+      .select({ userId: givingAdmins.userId })
+      .from(givingAdmins)
+      .where(eq(givingAdmins.organisationId, owner.organisationId));
+    return [...new Set(admins.map(({ userId }) => userId))];
+  }
   const managers = await db
     .select({ userId: businessManagers.userId })
     .from(businessManagers)
@@ -686,6 +697,15 @@ async function feeWaiverWho(tx: Tx, payload: FeeWaiverSetPayload) {
     return `@${await handleOf(tx, payload.profileId)}`;
   if (payload.businessId !== undefined)
     return (await opsBusinessName(tx, payload.businessId)).name;
+  if (payload.organisationId !== undefined) {
+    const [organisation] = await tx
+      .select({ name: givingOrganisations.name })
+      .from(givingOrganisations)
+      .where(eq(givingOrganisations.id, payload.organisationId));
+    if (!organisation)
+      throw new OperationError('GIVING_ORGANISATION_NOT_FOUND');
+    return organisation.name;
+  }
   return KIND_WORDS[payload.kind];
 }
 
@@ -782,6 +802,11 @@ const feeWaiverSet = acting<FeeWaiverSetPayload>({
       return pageOwner(db, payload.profileId);
     if (payload?.businessId !== undefined)
       return payoutOwners(db, { businessId: payload.businessId });
+    // The organisation's own owner can't approve a waiver for it (as for pages and businesses).
+    if (payload?.organisationId !== undefined) {
+      const ownerId = await givingOwnerUserId(db, payload.organisationId);
+      return ownerId === null ? [] : [ownerId];
+    }
     return [];
   },
   target: (raw) => {

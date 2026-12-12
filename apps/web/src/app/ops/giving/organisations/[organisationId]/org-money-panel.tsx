@@ -1,6 +1,11 @@
 'use client';
+import Link from 'next/link';
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
-import type { OpsOrganisationMoney, OrganisationFee } from '@tipme/contracts';
+import type {
+  OpsAccountFeeWaivers,
+  OpsOrganisationMoney,
+  OrganisationFee,
+} from '@tipme/contracts';
 import {
   Button,
   Card,
@@ -24,7 +29,11 @@ import {
   waitWords,
 } from '@/lib/giving/settlement-ops';
 import { readFailure, refusalWords, type ReadFailure } from '@/lib/ops-answers';
-import { can, useOpsAccess } from '@/lib/ops-client';
+import {
+  can,
+  loadOrganisationFeeWaivers,
+  useOpsAccess,
+} from '@/lib/ops-client';
 import { opsAct, opsFetch } from '@/lib/ops-staff-api';
 import { apiFetch, type SessionResult } from '@/lib/session-client';
 
@@ -55,6 +64,10 @@ export function OrgMoneyPanel({ organisationId }: { organisationId: string }) {
   const [failed, setFailed] = useState<ReadFailure | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // Who pays the ₦50 withdrawal fee now; stays null (the line is left out) without `fees.manage`.
+  const [withdrawalFee, setWithdrawalFee] = useState<
+    OpsAccountFeeWaivers['withdrawal'] | null
+  >(null);
   const [outcome, setOutcome] = useState<ActionOutcomeState | null>(null);
   const show = useCallback((result: SessionResult<OpsOrganisationMoney>) => {
     setFailed(
@@ -71,6 +84,17 @@ export function OrgMoneyPanel({ organisationId }: { organisationId: string }) {
     // On opening the page it never asks: a stale code leaves "Enter a code" in the panel instead.
     void apiFetch<OpsOrganisationMoney>(`${path}/money`).then(show);
   }, [path, show]);
+
+  useEffect(() => {
+    let current = true;
+    if (can(access, 'fees.manage'))
+      void loadOrganisationFeeWaivers(organisationId).then((result) => {
+        if (current && result.ok) setWithdrawalFee(result.data.withdrawal);
+      });
+    return () => {
+      current = false;
+    };
+  }, [access, organisationId]);
 
   const heading = <h2>Money</h2>;
   if (failed)
@@ -205,6 +229,22 @@ export function OrgMoneyPanel({ organisationId }: { organisationId: string }) {
                 }
               />
             )}
+          </>
+        )}
+
+        {withdrawalFee && (
+          <>
+            <h3>Withdrawal fee</h3>
+            <p data-testid="org-withdrawal-fee">
+              {withdrawalFee.effective === 'tipme'
+                ? 'TipMe pays the ₦50 withdrawal fee.'
+                : 'The organisation pays the ₦50 withdrawal fee.'}{' '}
+              <Link
+                href={`/ops/plan-fees/waivers?organisation=${encodeURIComponent(organisationId)}`}
+              >
+                Change who pays
+              </Link>
+            </p>
           </>
         )}
 

@@ -534,6 +534,11 @@ export async function reconcilePayouts(input: {
                         SELECT p.id FROM profiles p JOIN business_managers m ON m.user_id = p.user_id
                          WHERE m.business_id = ${payouts.businessId} AND m.role = 'owner'
                            AND (m.removed_at IS NULL OR m.removed_at > ${payouts.createdAt})))))`,
+            // An organisation's held at its start (its asker's hold or its suspension, Task 18):
+            // waiting on purpose, with its held issue open.
+            sql`NOT (${payouts.organisationId} IS NOT NULL AND EXISTS (
+          SELECT 1 FROM issues i
+           WHERE i.status = 'open' AND i.dedupe_key = 'payout_held.' || ${payouts.id}))`,
             sql`NOT EXISTS (
           SELECT 1 FROM issues i WHERE i.dedupe_key = 'payout_unresolved.' || ${payouts.id})`,
           ),

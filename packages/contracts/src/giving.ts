@@ -6,6 +6,7 @@ import {
   type StudioStyleId,
 } from './studio-styles.js';
 import type { ProPurchase } from './pro.js';
+import { GIVING_SETTLEMENT_REPORT_KINDS } from './giving-settlement-copy.js';
 import { cleanThanksLine } from './thanks.js';
 import {
   GIVING_ROUTE_AUDIT_ACTIONS,
@@ -308,6 +309,8 @@ export interface GivingAdminRow {
   name: string;
   you: boolean;
   joinedAt: string;
+  /** Whether the owner allowed this HQ admin to withdraw (spec §8); always false for other roles. */
+  mayWithdraw: boolean;
   /**
    * Suspended by a Giving Pro lapse (Task 14): no access until a renewal, and no Free seat held.
    * The owner can remove it to bring someone else in.
@@ -711,10 +714,15 @@ export const givingPeriodQuerySchema = z
 export type GivingPeriodQuery = z.infer<typeof givingPeriodQuerySchema>;
 
 /**
- * Giving Pro's reports (Task 15, spec §6.5), each as PDF or Excel. TODO(O1): the settlement report
- * joins these once O1 decides how organisations are paid.
+ * Giving Pro's reports (Task 15, spec §6.5), each as PDF or Excel. The settlement report (slice 3b)
+ * is for the owner, HQ admins and Finance only.
  */
-export const GIVING_REPORT_KINDS = ['summary', 'category', 'branch'] as const;
+export const GIVING_REPORT_KINDS = [
+  'summary',
+  'category',
+  'branch',
+  ...GIVING_SETTLEMENT_REPORT_KINDS,
+] as const;
 export type GivingReportKind = (typeof GIVING_REPORT_KINDS)[number];
 export const GIVING_REPORT_FORMATS = ['pdf', 'xlsx'] as const;
 export type GivingReportFormat = (typeof GIVING_REPORT_FORMATS)[number];
@@ -763,8 +771,8 @@ export interface GiftRow {
 }
 
 /**
- * `GET .../overview`: successful gifts only, in the period. There is no Paid out card here:
- * TODO(O1) how organisations are paid decides it, and it never mixes with these totals (§6.5).
+ * `GET .../overview`: successful gifts only, in the period. Paid out is read apart
+ * (`GET .../settlement/paid-out`) and never mixes with these totals (§6.5, §11).
  */
 export interface GivingOverview {
   totalMinor: string;
@@ -791,8 +799,8 @@ export interface GivingOverview {
 
 /**
  * `GET .../gifts/:giftId`. `contact` is the giver's email only when they ticked "Share my contact
- * with {Organisation}" and this role may export; otherwise null. TODO(O1): the Paid out step and
- * the refund action.
+ * with {Organisation}" and this role may export; otherwise null. The Paid out step comes with the
+ * settlement part (`GiftDetailWithSettlement`). The refund action: TODO(slice 4).
  */
 export interface GiftDetail extends GiftRow {
   method: 'card' | 'bank_transfer' | null;

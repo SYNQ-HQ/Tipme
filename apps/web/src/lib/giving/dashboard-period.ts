@@ -77,27 +77,41 @@ export function ringSegments(
   });
 }
 
-export type GiftTimelineStep = {
-  step: 'received' | 'verified' | 'failed';
-  done: boolean;
-  /** When it happened; for a failed gift, when it was started. */
-  at: string | null;
-};
+export type GiftTimelineStep =
+  | {
+      step: 'received' | 'verified' | 'failed';
+      done: boolean;
+      /** When it happened; for a failed gift, when it was started. */
+      at: string | null;
+    }
+  | {
+      step: 'paid_out';
+      done: boolean;
+      at: string | null;
+      /** Where it went (call S18): You collect's account, or the bank for direct. */
+      to: 'account' | 'bank' | null;
+    };
 
 /**
- * The gift detail's timeline (spec §6.5), Payment received → Verified. The payment counts as
- * received only once the server has read it back: a successful or refunded gift. A pending gift
- * shows both steps still to come; a failed one shows a single step saying so, never "received"
- * (review I1). TODO(O1): the Paid out step.
+ * The gift detail's timeline (spec §6.5), Payment received → Verified → Paid out. The payment
+ * counts as received only once the server has read it back: a successful or refunded gift. A
+ * pending gift shows both steps still to come; a failed one shows a single step saying so, never
+ * "received" (review I1). Paid out (slice 3b) comes from the gift's settlement part: a successful
+ * gift shows it done or still to come; a refunded one only once it was paid out; without the part
+ * (an older API) it is left off.
  */
 export function giftTimelineSteps(
   status: 'pending' | 'successful' | 'failed' | 'refunded',
   timeline: { received: string; verified: string | null },
+  settlement?: {
+    paidOutAt: string | null;
+    paidOutTo: 'account' | 'bank' | null;
+  },
 ): GiftTimelineStep[] {
   if (status === 'failed')
     return [{ step: 'failed', done: false, at: timeline.received }];
   const paid = status === 'successful' || status === 'refunded';
-  return [
+  const steps: GiftTimelineStep[] = [
     { step: 'received', done: paid, at: paid ? timeline.received : null },
     {
       step: 'verified',
@@ -105,6 +119,18 @@ export function giftTimelineSteps(
       at: paid ? timeline.verified : null,
     },
   ];
+  const paidOut = settlement?.paidOutAt ?? null;
+  if (
+    settlement &&
+    (status === 'successful' || (status === 'refunded' && paidOut !== null))
+  )
+    steps.push({
+      step: 'paid_out',
+      done: paidOut !== null,
+      at: paidOut,
+      to: paidOut !== null ? settlement.paidOutTo : null,
+    });
+  return steps;
 }
 
 /**

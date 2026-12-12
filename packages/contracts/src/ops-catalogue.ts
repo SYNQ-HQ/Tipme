@@ -393,6 +393,12 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     reason:
       'One business’s withdrawal fee setting and this month’s waived cost: no contact, card or bank details; changes nothing.',
   },
+  'OpsFeeWaiversController.organisation': {
+    verb: 'GET',
+    permission: 'fees.manage',
+    reason:
+      'One organisation’s withdrawal fee setting and this month’s waived cost: no contact, card or bank details; changes nothing.',
+  },
   'OpsCardCostsController.state': {
     verb: 'GET',
     permission: 'fees.manage',

@@ -4,7 +4,8 @@ import type { GivingReport, GivingReportGift } from '@tipme/database';
 // TipMe Giving, Task 15 (spec §6.5): what a report says, as tables. The PDF and the Excel file both
 // read these (ruling G-R18), so the two formats never disagree. Built only from a GivingReport,
 // which has no email field; the Excel transactions sheet adds the shared emails it is handed.
-// TODO(O1): no settlement table and no payout figure until O1 decides how organisations are paid.
+// The settlement report (slice 3b) adds the period's money lines, the opening and closing Pending and one row
+// per withdrawal, all read from `report.settlement`.
 
 const F = GIVING_COPY.dashboard.reports.file;
 const D = GIVING_COPY.dashboard;
@@ -73,6 +74,96 @@ function share(part: string, whole: string): string {
   return D.share(String((BigInt(part) * 200n + total) / (2n * total)));
 }
 
+/** The stat tiles at the top of the PDF, and the line under them. */
+export function reportStats(report: GivingReport): {
+  stats: [string, string][];
+  note: string;
+} {
+  const naira = (minor: string) => `₦${nairaText(minor)}`;
+  const settlement = report.settlement;
+  if (report.kind === 'settlement' && settlement)
+    return {
+      stats: [
+        [F.settlement.given, naira(settlement.givenMinor)],
+        [F.settlement.giftFees, naira(settlement.giftFeesMinor)],
+        [F.settlement.withdrawalFees, naira(settlement.withdrawalFeesMinor)],
+        [F.settlement.paidOut, naira(settlement.paidOutMinor)],
+      ],
+      note: F.settlement.note,
+    };
+  return {
+    stats: [
+      [F.total, naira(report.totalMinor)],
+      [F.count, String(report.count)],
+      [F.average, naira(report.averageMinor)],
+    ],
+    note: F.confirmedOnly,
+  };
+}
+
+/** The settlement report's tables: the period's money, Pending at its start and end, the withdrawals. */
+function settlementTables(report: GivingReport): ReportTable[] {
+  const s = report.settlement;
+  if (!s) return [];
+  const S = F.settlement;
+  const summary: ReportTable = {
+    name: F.sheets.summary,
+    columns: [{ label: F.columns.what }, { label: F.columns.value }],
+    rows: [
+      [reportTitle(report), ''],
+      ...reportFacts(report),
+      [S.given, money(s.givenMinor)],
+      [S.giftFees, money(s.giftFeesMinor)],
+      [S.withdrawalFees, money(s.withdrawalFeesMinor)],
+      [S.paidOut, money(s.paidOutMinor)],
+      [S.note, ''],
+    ],
+  };
+  const pending: ReportTable = {
+    name: S.pendingTitle,
+    columns: [
+      { label: F.columns.what },
+      { label: S.opening, money: true },
+      { label: S.closing, money: true },
+    ],
+    rows: [
+      [S.held, money(s.openingPending.heldMinor), money(s.pending.heldMinor)],
+      [
+        S.inAccount,
+        money(s.openingPending.inAccountMinor),
+        money(s.pending.inAccountMinor),
+      ],
+      [
+        S.inWithdrawal,
+        money(s.openingPending.inWithdrawalMinor),
+        money(s.pending.inWithdrawalMinor),
+      ],
+    ],
+  };
+  const withdrawals: ReportTable = {
+    name: F.sheets.withdrawals,
+    columns: [
+      { label: F.columns.reference },
+      { label: F.columns.asked },
+      { label: F.columns.paid },
+      { label: F.columns.amount, money: true },
+      { label: F.columns.fee, money: true },
+      { label: F.columns.status },
+    ],
+    rows: s.withdrawals.map((row) => [
+      row.reference,
+      row.asked,
+      row.paid ?? '',
+      money(row.amountMinor),
+      money(row.feeMinor),
+      S.status[row.status],
+    ]),
+  };
+  if (s.withdrawalsLimited)
+    withdrawals.rows.push([S.limited(String(s.withdrawals.length))]);
+  return [summary, pending, withdrawals];
+}
+
 const howWords = (gift: GivingReportGift) =>
   [gift.method ? D.methods[gift.method] : null, D.sources[gift.source]]
     .filter(Boolean)
@@ -103,6 +194,7 @@ export function givingReportTables(
   report: GivingReport,
   contacts?: ReadonlyMap<string, string>,
 ): ReportTable[] {
+  if (report.kind === 'settlement') return settlementTables(report);
   const tables: ReportTable[] = [
     {
       name: F.sheets.summary,

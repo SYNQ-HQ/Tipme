@@ -1,11 +1,16 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import type {
+  GivingPage,
   OrganisationBankUpdateRequest,
   OrganisationBankView,
+  OrganisationWithdrawalRequest,
+  OrganisationWithdrawalRow,
   PayoutBank,
   PayoutBankResolveRequest,
   PayoutBankResolveResponse,
+  WithdrawalQuoteResponse,
+  WithdrawalRequestResult,
 } from '@tipme/contracts';
 import { apiFetch } from '@/lib/session-client';
 
@@ -45,6 +50,56 @@ export const saveOrganisationBank = (
 
 /** The banks a bank can be chosen from (the same list as a person's). */
 export const loadPayoutBanks = () => apiFetch<PayoutBank[]>('/v1/payout-banks');
+
+// ---- Slice 3b: Settlement, withdrawals and Paid out ----
+
+/** The Settlement page for an organisation. */
+export const settlementHref = (id: string) =>
+  `/dashboard/giving/settlement?org=${encodeURIComponent(id)}`;
+
+/** The organisation's totals (owner, HQ admins, Finance), or a branch admin's branch; a Viewer 403s. */
+export const settlementPath = (id: string) => base(id);
+
+/** Newest first; `cursor` is the last row's group id. */
+export const loadOrganisationWithdrawals = (id: string, cursor?: string) =>
+  apiFetch<GivingPage<OrganisationWithdrawalRow>>(
+    `${base(id)}/withdrawals${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
+  );
+
+/** What the organisation can withdraw now, and why not; refused 403 to anyone who may not withdraw. */
+export const loadOrganisationQuote = (id: string) =>
+  apiFetch<WithdrawalQuoteResponse>(`${base(id)}/quote`);
+
+/** Emails a code to the asker's own address. */
+export const sendWithdrawalCode = (id: string) =>
+  apiFetch<{ sent: true }>(`${base(id)}/withdrawals/code`, { method: 'POST' });
+
+/** One key per request, so a double tap never withdraws twice. */
+export const requestOrganisationWithdrawal = (
+  id: string,
+  body: OrganisationWithdrawalRequest,
+  idempotencyKey: string,
+) =>
+  apiFetch<WithdrawalRequestResult>(`${base(id)}/withdrawals`, {
+    method: 'POST',
+    body,
+    headers: { 'idempotency-key': idempotencyKey },
+  });
+
+/** Paid to the bank in a period of Lagos days, both included (the Giving view's card). */
+export const paidOutPath = (id: string, period: { from: string; to: string }) =>
+  `${base(id)}/paid-out?from=${encodeURIComponent(period.from)}&to=${encodeURIComponent(period.to)}`;
+
+/** Owner only: allow or stop an HQ admin withdrawing. */
+export const setAdminMayWithdraw = (
+  id: string,
+  adminId: string,
+  mayWithdraw: boolean,
+) =>
+  apiFetch<void>(
+    `/v1/me/giving/organisations/${encodeURIComponent(id)}/admins/${encodeURIComponent(adminId)}/may-withdraw`,
+    { method: 'PUT', body: { mayWithdraw } },
+  );
 
 /** What the page has read of the organisation's bank. */
 export type BankRead =

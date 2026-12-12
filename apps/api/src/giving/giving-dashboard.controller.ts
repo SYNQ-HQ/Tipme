@@ -13,7 +13,7 @@ import {
   givingAuditQuerySchema,
   givingPeriodQuerySchema,
   type ApiDataResponse,
-  type GiftDetail,
+  type GiftDetailWithSettlement,
   type GiftListQuery,
   type GiftReceipt,
   type GiftRow,
@@ -48,8 +48,9 @@ import { GivingEnabledGuard } from './giving-enabled.guard.js';
  * TipMe Giving, Task 11 (spec §6.5, §8): the organisation's dashboard. Reads only, signed in, under
  * `/v1/me/`. Successful gifts only in totals; a branch admin's every answer is their branch's; the
  * giver's email appears only when they shared it. Whoever may not see a thing gets exactly an
- * unknown organisation's answer. TODO(O1): no Paid out figure and no refund route until O1. With
- * the `giving` switch off, every route here is an unknown path.
+ * unknown organisation's answer. A gift's detail carries its fee and Paid out time; the Paid out
+ * figure is the settlement's (`GET .../settlement/paid-out`), never mixed in here. No refund route:
+ * TODO(slice 4). With the `giving` switch off, every route here is an unknown path.
  */
 @Controller('v1/me/giving/organisations/:id')
 @UseGuards(GivingEnabledGuard, SessionGuard)
@@ -128,7 +129,7 @@ export class GivingDashboardController {
     @CurrentUser() auth: AuthContext,
     @Param('id') organisationId: string,
     @Param('giftId') giftId: string,
-  ): Promise<ApiDataResponse<GiftDetail>> {
+  ): Promise<ApiDataResponse<GiftDetailWithSettlement>> {
     return {
       data: await giftDetail(
         this.database.db,
