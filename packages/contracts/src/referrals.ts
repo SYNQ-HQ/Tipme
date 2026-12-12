@@ -11,6 +11,9 @@ export const REFERRAL_CODE_LENGTH = 7;
 /** First code wins for this long, in the cookie and in the device mark. */
 export const REFERRAL_WINDOW_DAYS = 30;
 
+/** One day in milliseconds; the one definition the referral code shares. */
+export const DAY_MS = 86_400_000;
+
 export const REFERRAL_STAGES = ['signed_up', 'page_live', 'qualified'] as const;
 export type ReferralStage = (typeof REFERRAL_STAGES)[number];
 
@@ -46,7 +49,6 @@ export function safeNextPath(next: string | null | undefined): string {
   if (typeof next !== 'string' || next === '') return '/';
   if (!next.startsWith('/')) return '/';
   if (next.includes('//') || next.includes('\\')) return '/';
-  // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f]/.test(next)) return '/';
   return next;
 }
@@ -217,20 +219,28 @@ export const opsReferralRangeQuerySchema = z
       return (
         start === null ||
         end === null ||
-        (start < end && end - start <= 366 * 86_400_000)
+        (start < end && end - start <= 366 * DAY_MS)
       );
     },
     { message: 'from and to must be real days, in order, within a year' },
   );
 export type OpsReferralRangeQuery = z.infer<typeof opsReferralRangeQuerySchema>;
 
-export const opsMakeBrmSchema = z
-  .object({
-    email: z.string().trim().min(3).max(254),
-    displayName: z.string().trim().min(1).max(80),
-    startsOn: calendarDay,
-  })
-  .strict();
+const makeBrmBase = {
+  displayName: z.string().trim().min(1).max(80),
+  startsOn: calendarDay,
+};
+
+/**
+ * A new BRM is found by the account's confirmed email; "Make again" sends the past BRM's
+ * `accountId` so staff never retype an email. Exactly one of the two.
+ */
+export const opsMakeBrmSchema = z.union([
+  z
+    .object({ email: z.string().trim().min(3).max(254), ...makeBrmBase })
+    .strict(),
+  z.object({ accountId: z.uuid(), ...makeBrmBase }).strict(),
+]);
 export type OpsMakeBrmRequest = z.infer<typeof opsMakeBrmSchema>;
 
 export const opsEndBrmSchema = z

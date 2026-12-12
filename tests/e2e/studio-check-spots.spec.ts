@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { expect, test, type Frame, type Page } from '@playwright/test';
-import { expectAccessible, signUpRecipient } from './helpers';
+import { expectAccessible, look, lookOnly, signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
 
@@ -347,7 +347,7 @@ test('the marker stays black and white in forced colours, and pulses only withou
   await previewDrawn(page);
   await expect(marks(page)).toHaveCount(2);
   const frame = await previewFrame(page);
-  const look = () =>
+  const marker = () =>
     frame.evaluate(() => {
       const mark = document.querySelector('.spot-mark[data-spot-mark="1"]')!;
       const badge = mark.querySelector('.spot-badge')!;
@@ -368,7 +368,7 @@ test('the marker stays black and white in forced colours, and pulses only withou
       .click();
 
   await page.emulateMedia({ forcedColors: 'active' });
-  const forced = await look();
+  const forced = await marker();
   // Black, white, black: the outer ring is the border, the white and inner black inset shadows.
   expect(forced.outer).toBe('solid rgb(0, 0, 0)');
   expect(forced.inner).toMatch(
@@ -382,11 +382,14 @@ test('the marker stays black and white in forced colours, and pulses only withou
 
   // The suite runs with reduced motion: "Show me" moves nothing.
   await showMe();
-  await expect.poll(async () => (await look()).go).toBe(true);
-  expect((await look()).animations).toBe(0);
+  await expect.poll(async () => (await marker()).go).toBe(true);
+  expect((await marker()).animations).toBe(0);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await showMe();
-  await expect.poll(async () => (await look()).animations).toBeGreaterThan(0);
+  // That it pulses when motion is allowed is look; no movement under reduced motion is not.
+  await look(() =>
+    expect.poll(async () => (await marker()).animations).toBeGreaterThan(0),
+  );
 });
 
 test('the public page of a Studio style has no marker hooks, styles or placeholders', async ({
@@ -486,7 +489,14 @@ const STYLES = [
  */
 test('every marker keeps 3:1 against the page on all 11 styles, light and dark', async ({
   page,
+  browserName,
 }, testInfo) => {
+  // Contrast measured from colours: the same family as axe's colour checks, off with them.
+  lookOnly();
+  test.skip(
+    browserName === 'webkit',
+    'Reads the rings pixel by pixel where the layout puts them; in WebKit its full-page picture puts them a few px from there (the rings are drawn)',
+  );
   test.setTimeout(300_000);
   const { who, photos } = await setUp(page, testInfo);
   const mine = await savedStudio(page);
@@ -497,7 +507,7 @@ test('every marker keeps 3:1 against the page on all 11 styles, light and dark',
     ]),
   );
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/studio-preview');
+  await openPreviewAlone(page);
   const results: string[] = [];
   for (const style of STYLES)
     for (const mode of ['light', 'dark'] as const) {
@@ -595,7 +605,12 @@ test('every marker keeps 3:1 against the page on all 11 styles, light and dark',
           ).style.visibility = shown ? 'visible' : 'hidden';
         }, shown);
         return sharp(
-          await page.screenshot({ fullPage: true, animations: 'disabled' }),
+          // One pixel per CSS pixel on any device scale (WebKit's desktop is 2x, its phone 3x).
+          await page.screenshot({
+            fullPage: true,
+            animations: 'disabled',
+            scale: 'css',
+          }),
         )
           .ensureAlpha()
           .raw()
@@ -761,6 +776,25 @@ const post = (page: Page, messages: unknown[]) =>
     for (const m of messages) window.postMessage(m, location.origin);
   }, messages);
 
+/**
+ * The preview document on its own, once it listens. It listens once it has hydrated and then says
+ * so (PREVIEW_READY, posted to itself when it has no editor around it); a message sent before
+ * that is lost, and WebKit on CI's runners can fire load well before then.
+ */
+async function openPreviewAlone(page: Page) {
+  await page.addInitScript(() => {
+    addEventListener('message', (event) => {
+      if (event.data?.type === 'tipme:studio-preview:ready')
+        document.documentElement.dataset.e2ePreviewReady = '1';
+    });
+  });
+  await page.goto('/studio-preview');
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-e2e-preview-ready',
+    '1',
+  );
+}
+
 async function standalonePreview(page: Page, photos: string[]) {
   const mine = await savedStudio(page);
   const images = Object.fromEntries(
@@ -770,7 +804,7 @@ async function standalonePreview(page: Page, photos: string[]) {
     ]),
   );
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/studio-preview');
+  await openPreviewAlone(page);
   // What the frame says back about each "Show me" (to its parent: itself here).
   await page.evaluate(() => {
     (window as unknown as { shown: unknown[] }).shown = [];

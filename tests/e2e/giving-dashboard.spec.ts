@@ -13,7 +13,7 @@ import { sql } from './ops-helpers';
 
 // TipMe Giving, Task 11 (spec §6.5): the organisation's dashboard. The e2e stack runs with the
 // `giving` switch on (playwright.config.ts). Gifts are seeded rows (Task 18 starts real ones); every
-// read is the real API. TODO(O1): no Paid out card or step to look for.
+// read is the real API. Slice 3b adds the Paid out card and a gift's Paid out step.
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -135,6 +135,18 @@ for (const viewport of [PHONE, DESKTOP]) {
         'Offering₦10,000 · 1 gift · 33%',
       );
       await expect(overview.getByText('Welfare')).toHaveCount(0);
+      // The Paid out card is read apart from the gift totals: nothing was paid to a bank, so ₦0, and
+      // a link on to Settlement.
+      const paidOut = overview.getByTestId('giving-paid-out');
+      await expect(
+        paidOut.getByRole('heading', { name: 'Paid out' }),
+      ).toBeVisible();
+      await expect(paidOut.locator('.giving-paid-out__figure')).toContainText(
+        '₦0',
+      );
+      await expect(
+        paidOut.getByRole('link', { name: 'See Settlement' }),
+      ).toHaveAttribute('href', /\/dashboard\/giving\/settlement\?org=/);
       expect(await fits(page)).toBe(true);
       await expectAccessible(page);
       await screen(page, 'overview', overview);
@@ -251,7 +263,14 @@ for (const viewport of [PHONE, DESKTOP]) {
       await expect(timeline.getByRole('listitem').nth(1)).toContainText(
         'Verified',
       );
-      await expect(timeline.getByRole('listitem')).toHaveCount(2);
+      // Paid out comes after Verified; this gift has not been paid out yet.
+      await expect(timeline.getByRole('listitem')).toHaveCount(3);
+      await expect(timeline.getByTestId('giving-gift-paid-out')).toContainText(
+        'Paid out',
+      );
+      await expect(timeline.getByTestId('giving-gift-paid-out')).toContainText(
+        'Not paid out yet.',
+      );
       await expect(card.getByText('Example Giver')).toBeVisible();
       await expect(card.getByText('Card', { exact: true })).toBeVisible();
       await expect(card.getByText('QR code', { exact: true })).toBeVisible();
@@ -460,9 +479,11 @@ test.describe('final fix wave', () => {
       status: 'successful',
     });
     await page.goto(`/dashboard/giving?org=${organisationId}`);
+    // A verified organisation shows the link twice: under its name, and as a next step (get-ready R1.5).
     const viewPage = page.getByRole('link', { name: 'View giving page' });
-    await expect(viewPage).toBeVisible();
-    expect(await heightOf(viewPage)).toBeGreaterThanOrEqual(44);
+    await expect(viewPage).toHaveCount(2);
+    for (const link of await viewPage.all())
+      expect(await heightOf(link)).toBeGreaterThanOrEqual(44);
 
     await page.goto(`/dashboard/giving/transactions?org=${organisationId}`);
     const back = page.getByRole('link', { name: 'Back to Giving' });

@@ -18,6 +18,7 @@ import { RATE_LIMIT_ROUTE } from '../checkout/rate-limit.guard.js';
 import { loadApiConfig } from '../config.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { OPENAPI_IMAGE, type ImageResponseDoc } from './image.js';
+import { OPENAPI_REDIRECT, type RedirectResponseDoc } from './redirect.js';
 import {
   OPENAPI_EVENT_STREAM,
   type EventStreamResponseDoc,
@@ -155,6 +156,16 @@ function operation(
     ImageResponseDoc | undefined;
   const eventStream = Reflect.getMetadata(OPENAPI_EVENT_STREAM, handler) as
     EventStreamResponseDoc | undefined;
+  const redirect = Reflect.getMetadata(OPENAPI_REDIRECT, handler) as
+    RedirectResponseDoc | undefined;
+  for (const [name, text] of Object.entries(redirect?.query ?? {}))
+    parameters.push({
+      name,
+      in: 'query',
+      required: false,
+      description: text,
+      schema: { type: 'string' },
+    });
   if (image?.size)
     parameters.push({
       name: 'size',
@@ -166,9 +177,10 @@ function operation(
     .map(([, body]) => pipeSchema(body.pipes))
     .find(Boolean);
 
-  const status =
-    (Reflect.getMetadata(HTTP_CODE_METADATA, handler) as number | undefined) ??
-    (method === 'post' ? 201 : 200);
+  const status = redirect
+    ? 302
+    : ((Reflect.getMetadata(HTTP_CODE_METADATA, handler) as
+        number | undefined) ?? (method === 'post' ? 201 : 200));
   const tag = controller.name.replace(/Controller$/, '');
   return {
     operationId: `${tag}.${handler.name}${variant > 0 ? `_${variant + 1}` : ''}`,
@@ -186,40 +198,55 @@ function operation(
       [String(status)]:
         status === 204
           ? { description: 'Done; no body.' }
-          : eventStream
+          : redirect
             ? {
-                description: eventStream.description,
-                content: {
-                  'text/event-stream': { schema: { type: 'string' } },
+                description: redirect.description,
+                headers: {
+                  Location: {
+                    description: 'Where the visitor is sent next.',
+                    schema: { type: 'string' },
+                  },
                 },
               }
-            : image
+            : eventStream
               ? {
-                  description: image.description,
-                  ...(image.headers
-                    ? {
-                        headers: Object.fromEntries(
-                          Object.entries(image.headers).map(([name, text]) => [
-                            name,
-                            { description: text, schema: { type: 'string' } },
-                          ]),
-                        ),
-                      }
-                    : {}),
+                  description: eventStream.description,
                   content: {
-                    'image/png': {
-                      schema: { type: 'string', format: 'binary' },
-                    },
+                    'text/event-stream': { schema: { type: 'string' } },
                   },
                 }
-              : {
-                  description: 'Success.',
-                  content: {
-                    'application/json': {
-                      schema: { $ref: '#/components/schemas/DataResponse' },
+              : image
+                ? {
+                    description: image.description,
+                    ...(image.headers
+                      ? {
+                          headers: Object.fromEntries(
+                            Object.entries(image.headers).map(
+                              ([name, text]) => [
+                                name,
+                                {
+                                  description: text,
+                                  schema: { type: 'string' },
+                                },
+                              ],
+                            ),
+                          ),
+                        }
+                      : {}),
+                    content: {
+                      'image/png': {
+                        schema: { type: 'string', format: 'binary' },
+                      },
+                    },
+                  }
+                : {
+                    description: 'Success.',
+                    content: {
+                      'application/json': {
+                        schema: { $ref: '#/components/schemas/DataResponse' },
+                      },
                     },
                   },
-                },
       default: {
         description:
           'An error with a stable code; never echoes request values.',

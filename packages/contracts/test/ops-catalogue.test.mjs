@@ -2,6 +2,17 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
+  GIVING_AUDIT_ACTIONS,
+  GIVING_NOTIFICATION_KINDS,
+  GIVING_ROUTE_AUDIT_ACTIONS,
+  GIVING_ROUTE_ISSUE_KINDS,
+  GIVING_ROUTE_NOTIFICATION_KINDS,
+  GIVING_ROUTE_SERIOUS_ACTIONS,
+  GIVING_SETTLEMENT_AUDIT_ACTIONS,
+  GIVING_SETTLEMENT_ISSUE_KINDS,
+  GIVING_SETTLEMENT_NOTIFICATION_KINDS,
+  GIVING_SETTLEMENT_SERIOUS_ACTIONS,
+  ISSUE_KINDS,
   OPS_CATALOGUE,
   OPS_PAGE_LOOKUP_PERMISSIONS,
   OPS_PERMISSIONS,
@@ -13,6 +24,29 @@ import {
 } from '../dist/index.js';
 
 const opsDir = new URL('../../../apps/api/src/ops/', import.meta.url);
+
+const BASE_GIVING_AUDIT_ACTIONS = [
+  'category.add',
+  'category.change',
+  'category.archive',
+  'category.delete',
+  'branch.add',
+  'branch.change',
+  'branch.close',
+  'branches.on',
+  'branches.off',
+  'admin.invite',
+  'admin.join',
+  'admin.remove',
+  'profile.change',
+  'verification.submit',
+  'verification.decided',
+  'plan.change',
+  'export.csv',
+  'export.report',
+  'look.change',
+  'settings.change',
+];
 
 test('every route names a permission in the catalogue', () => {
   let routes = 0;
@@ -96,8 +130,13 @@ test('usernames.manage is a sensitive people permission', () => {
   });
 });
 
-test('the serious actions are the agreed forty', () => {
-  assert.equal(new Set(SERIOUS_ACTIONS).size, 40);
+test('the serious actions are the agreed forty-one', () => {
+  assert.equal(
+    new Set(SERIOUS_ACTIONS).size,
+    41 +
+      GIVING_ROUTE_SERIOUS_ACTIONS.length +
+      GIVING_SETTLEMENT_SERIOUS_ACTIONS.length,
+  );
   // Fee waivers (spec 2026-11-23 §6) added `fee_waiver.set`; profit guards added `card_costs.change`.
   // TipMe Giving (Task 13): Giving Pro's price is changed as Business Pro's is.
   assert.equal(
@@ -221,8 +260,14 @@ test('changelog.edit is not sensitive; changelog.publish is, and names its serio
   });
   // 24 before; switches.manage (#216) and announcements.send (#213); collect.view and
   // collect.manage (You collect, Task 15); giving.manage (TipMe Giving, Task 5); accounts.reset
-  // (account reset, Task 2); referrals.view and referrals.manage (referral links, Task 1).
-  assert.equal(OPS_PERMISSIONS.length, 32);
+  // (account reset, Task 2); referrals.view and referrals.manage (referral links, Task 1);
+  // bank_names.review (You collect bank-name check, Task 2).
+  // giving.route and giving.fees (Giving phase 2 foundation): owner-only.
+  assert.equal(OPS_PERMISSIONS.length, 35);
+  for (const name of ['giving.route', 'giving.fees']) {
+    assert.equal(OPS_CATALOGUE[name].sensitive, true, name);
+    assert.equal(OPS_CATALOGUE[name].group, 'money', name);
+  }
   assert.deepEqual(OPS_CATALOGUE['referrals.view'], {
     description:
       'See referral links, BRMs and their numbers, and the flag queue',
@@ -293,4 +338,90 @@ test('referral.exclude and referral.reassign are serious actions on referrals.ma
     'Change who a referral is credited to',
   );
   assert.equal(OPS_CATALOGUE['referrals.manage'].sensitive, true);
+});
+
+// You collect bank-name check (spec 2026-12-09): approving a bank name that did not match the legal
+// name is a money-adjacent decision, so it needs a second person holding the sensitive permission.
+test('collect_bank_name.approve is a serious action on bank_names.review', () => {
+  assert.ok(SERIOUS_ACTIONS.includes('collect_bank_name.approve'));
+  assert.equal(
+    SERIOUS_ACTION_PERMISSIONS['collect_bank_name.approve'],
+    'bank_names.review',
+  );
+  assert.ok(SERIOUS_ACTION_WORDS['collect_bank_name.approve'].length > 5);
+  assert.deepEqual(OPS_CATALOGUE['bank_names.review'], {
+    description:
+      'See the bank names that need a staff decision on You collect, and approve or refuse them',
+    group: 'money',
+    sensitive: true,
+  });
+});
+
+test('every Giving slice action has words and a permission', () => {
+  for (const action of [
+    ...GIVING_ROUTE_SERIOUS_ACTIONS,
+    ...GIVING_SETTLEMENT_SERIOUS_ACTIONS,
+  ]) {
+    assert.ok(SERIOUS_ACTION_WORDS[action].length > 0, action);
+    assert.ok(OPS_PERMISSIONS.includes(SERIOUS_ACTION_PERMISSIONS[action]));
+  }
+});
+
+test('the slice homes are wired into the shared lists, and add nothing yet', () => {
+  assert.deepEqual(GIVING_NOTIFICATION_KINDS, [
+    'giving_verified',
+    'giving_more_needed',
+    ...GIVING_ROUTE_NOTIFICATION_KINDS,
+    ...GIVING_SETTLEMENT_NOTIFICATION_KINDS,
+  ]);
+  for (const kind of [
+    ...GIVING_ROUTE_ISSUE_KINDS,
+    ...GIVING_SETTLEMENT_ISSUE_KINDS,
+  ])
+    assert.ok(ISSUE_KINDS.includes(kind), kind);
+  for (const action of [
+    ...GIVING_ROUTE_AUDIT_ACTIONS,
+    ...GIVING_SETTLEMENT_AUDIT_ACTIONS,
+  ])
+    assert.ok(GIVING_AUDIT_ACTIONS.includes(action), action);
+  // The shared lists start with the base values, in order; slices append after them.
+  assert.deepEqual(GIVING_NOTIFICATION_KINDS.slice(0, 2), [
+    'giving_verified',
+    'giving_more_needed',
+  ]);
+  assert.deepEqual(
+    GIVING_AUDIT_ACTIONS.slice(0, 20),
+    BASE_GIVING_AUDIT_ACTIONS,
+  );
+  const sliceKinds = [
+    ...GIVING_ROUTE_ISSUE_KINDS,
+    ...GIVING_SETTLEMENT_ISSUE_KINDS,
+  ];
+  assert.deepEqual(
+    ISSUE_KINDS.slice(ISSUE_KINDS.length - sliceKinds.length),
+    sliceKinds,
+  );
+  assert.equal(new Set(ISSUE_KINDS).size, ISSUE_KINDS.length);
+});
+
+test('giving.route and giving.fees are held by the owner only', () => {
+  for (const name of ['giving.route', 'giving.fees']) {
+    assert.ok(OPS_PERMISSIONS.includes(name), name);
+    assert.equal(OPS_CATALOGUE[name].sensitive, true, name);
+  }
+});
+
+test('the Giving fee actions are changed under giving.fees', () => {
+  for (const action of ['giving_fees.change', 'giving_fee.set']) {
+    assert.ok(GIVING_SETTLEMENT_SERIOUS_ACTIONS.includes(action), action);
+    assert.ok(SERIOUS_ACTIONS.includes(action), action);
+    assert.equal(SERIOUS_ACTION_PERMISSIONS[action], 'giving.fees', action);
+  }
+});
+
+test('the Giving limits action is changed under giving.fees', () => {
+  const action = 'giving_limits.change';
+  assert.ok(GIVING_SETTLEMENT_SERIOUS_ACTIONS.includes(action), action);
+  assert.ok(SERIOUS_ACTIONS.includes(action), action);
+  assert.equal(SERIOUS_ACTION_PERMISSIONS[action], 'giving.fees', action);
 });

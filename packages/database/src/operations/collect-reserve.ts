@@ -106,13 +106,19 @@ export function moneyText(minor: bigint, currency: string): string {
   return `${negative ? '-' : ''}${abs / 100n}.${(abs % 100n).toString().padStart(2, '0')} ${currency}`;
 }
 
-/** Whether You collect is in use: the switch on, or money still held for anyone. */
+/**
+ * Whether You collect is in use: money still held for anyone (people, businesses or organisations),
+ * or either collect switch on (`you_collect` for tips, `giving_collect` for gifts).
+ */
 async function collectInUse(
   db: Database | Tx,
   held: Map<string, bigint>,
 ): Promise<boolean> {
   if ([...held.values()].some((v) => v > 0n)) return true;
-  return readFeatureSwitch(db, 'you_collect');
+  return (
+    (await readFeatureSwitch(db, 'you_collect')) ||
+    (await readFeatureSwitch(db, 'giving_collect'))
+  );
 }
 
 /** One open issue of a kind per spell (a closed one never swallows the next): opened says it's new. */

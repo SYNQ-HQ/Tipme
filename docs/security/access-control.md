@@ -61,6 +61,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `analytics.view` | GET `/v1/ops/market`<br>GET `/v1/ops/market/series`<br>GET `/v1/ops/metrics/health`<br>GET `/v1/ops/metrics/visibility` |
 | `announcements.send` | GET `/v1/ops/announcements`<br>POST `/v1/ops/announcements`<br>GET `/v1/ops/announcements/{id}`<br>PUT `/v1/ops/announcements/{id}`<br>POST `/v1/ops/announcements/{id}/cancel`<br>POST `/v1/ops/announcements/{id}/send`<br>POST `/v1/ops/announcements/{id}/test`<br>POST `/v1/ops/announcements/preview` |
 | `audit.view` | GET `/v1/ops/audit`<br>GET `/v1/ops/staff-activity` |
+| `bank_names.review` | GET `/v1/ops/collect/bank-names`<br>POST `/v1/ops/collect/bank-names/{reviewId}/approve`<br>POST `/v1/ops/collect/bank-names/{reviewId}/refuse`<br>POST `/v1/ops/giving/bank-name-reviews/{reviewId}/approve`<br>POST `/v1/ops/giving/bank-name-reviews/{reviewId}/refuse` |
 | `businesses.manage` | POST `/v1/ops/businesses/{id}/owners/{managerId}/remove`<br>POST `/v1/ops/businesses/{id}/restore`<br>POST `/v1/ops/businesses/{id}/suspend`<br>POST `/v1/ops/businesses/{id}/verify` |
 | `changelog.edit` | GET `/v1/ops/changelog`<br>GET `/v1/ops/changelog/{number}`<br>PUT `/v1/ops/changelog/{number}`<br>POST `/v1/ops/changelog/{number}/ask`<br>POST `/v1/ops/changelog/{number}/withdraw` |
 | `changelog.publish` | GET `/v1/ops/changelog`<br>GET `/v1/ops/changelog/{number}`<br>PUT `/v1/ops/changelog/{number}`<br>POST `/v1/ops/changelog/{number}/approve`<br>POST `/v1/ops/changelog/{number}/withdraw` |
@@ -68,8 +69,10 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `collect.view` | GET `/v1/ops/collect/disputes`<br>GET `/v1/ops/collect/disputes/{id}`<br>GET `/v1/ops/collect/held`<br>GET `/v1/ops/collect/reserve`<br>GET `/v1/ops/collect/same-bank`<br>GET `/v1/ops/collect/transfers`<br>GET `/v1/ops/collect/unclaimed` |
 | `email.export` | GET `/v1/ops/email/export.csv`<br>GET `/v1/ops/email/messages`<br>GET `/v1/ops/email/series`<br>GET `/v1/ops/email/summary` |
 | `email.read` | GET `/v1/ops/email/messages`<br>GET `/v1/ops/email/messages/{id}/content`<br>GET `/v1/ops/email/messages/{id}/timeline`<br>GET `/v1/ops/email/series`<br>GET `/v1/ops/email/summary` |
-| `fees.manage` | GET `/v1/ops/card-costs`<br>POST `/v1/ops/card-costs`<br>GET `/v1/ops/collect-settings`<br>POST `/v1/ops/collect-settings`<br>GET `/v1/ops/fee-waivers`<br>POST `/v1/ops/fee-waivers`<br>GET `/v1/ops/fee-waivers/businesses/{businessId}`<br>GET `/v1/ops/fee-waivers/profiles/{profileId}`<br>GET `/v1/ops/giving/settings`<br>POST `/v1/ops/giving/settings`<br>POST `/v1/ops/pages/{profileId}/fee`<br>POST `/v1/ops/pages/{profileId}/fee-free`<br>GET `/v1/ops/pages/{profileId}/pricing`<br>GET `/v1/ops/plan-fees`<br>POST `/v1/ops/plan-fees` |
-| `giving.manage` | POST `/v1/ops/giving/organisations/{id}/request-more`<br>POST `/v1/ops/giving/organisations/{id}/restore`<br>POST `/v1/ops/giving/organisations/{id}/suspend`<br>POST `/v1/ops/giving/organisations/{id}/verify` |
+| `fees.manage` | GET `/v1/ops/card-costs`<br>POST `/v1/ops/card-costs`<br>GET `/v1/ops/collect-settings`<br>POST `/v1/ops/collect-settings`<br>GET `/v1/ops/fee-waivers`<br>POST `/v1/ops/fee-waivers`<br>GET `/v1/ops/fee-waivers/businesses/{businessId}`<br>GET `/v1/ops/fee-waivers/organisations/{organisationId}`<br>GET `/v1/ops/fee-waivers/profiles/{profileId}`<br>GET `/v1/ops/giving/settings`<br>POST `/v1/ops/giving/settings`<br>POST `/v1/ops/pages/{profileId}/fee`<br>POST `/v1/ops/pages/{profileId}/fee-free`<br>GET `/v1/ops/pages/{profileId}/pricing`<br>GET `/v1/ops/plan-fees`<br>POST `/v1/ops/plan-fees` |
+| `giving.fees` | GET `/v1/ops/giving/fees`<br>POST `/v1/ops/giving/fees`<br>GET `/v1/ops/giving/limits`<br>POST `/v1/ops/giving/limits`<br>POST `/v1/ops/giving/organisations/{organisationId}/fee` |
+| `giving.manage` | GET `/v1/ops/giving/default-route`<br>POST `/v1/ops/giving/organisations/{id}/request-more`<br>POST `/v1/ops/giving/organisations/{id}/restore`<br>GET `/v1/ops/giving/organisations/{id}/route`<br>POST `/v1/ops/giving/organisations/{id}/route/direct-account/refresh`<br>POST `/v1/ops/giving/organisations/{id}/suspend`<br>POST `/v1/ops/giving/organisations/{id}/verify`<br>GET `/v1/ops/giving/organisations/{organisationId}/money` |
+| `giving.route` | POST `/v1/ops/giving/default-route`<br>POST `/v1/ops/giving/organisations/{id}/route/direct-account`<br>POST `/v1/ops/giving/organisations/{id}/route/switch` |
 | `issues.resolve` | POST `/v1/ops/business-notes/{tipId}/review`<br>POST `/v1/ops/issues/{id}/resolve` |
 | `issues.view` | GET `/v1/ops/database-budget`<br>GET `/v1/ops/email/messages`<br>GET `/v1/ops/email/series`<br>GET `/v1/ops/email/summary`<br>GET `/v1/ops/issues`<br>GET `/v1/ops/issues/{id}`<br>POST `/v1/ops/issues/{id}/notes`<br>GET `/v1/ops/providers/mail`<br>POST `/v1/ops/providers/tests/confirm`<br>GET `/v1/ops/split-accounts`<br>POST `/v1/ops/split-accounts/read` |
 | `market.edit` | POST `/v1/ops/market`<br>PATCH `/v1/ops/market/{id}`<br>POST `/v1/ops/market/{id}/archive` |
@@ -139,6 +142,8 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/handles/claim-link/preview` | – | `username_claims` | – |
 | GET | `/v1/mail/unsubscribe` | n/a (read) | – | – |
 | POST | `/v1/mail/unsubscribe` | – | `unsubscribe` | – |
+| GET | `/v1/mock-provider/accounts/{reference}` | n/a (read) | – | yes |
+| POST | `/v1/mock-provider/accounts/{reference}` | – | – | yes |
 | GET | `/v1/mock-provider/checkout/{reference}` | n/a (read) | – | yes |
 | POST | `/v1/mock-provider/checkout/{reference}` | – | – | yes |
 | GET | `/v1/plan-fees` | n/a (read) | `plan_fees` | – |
@@ -149,7 +154,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/qr-art/previews/{file}` | n/a (read) | – | – |
 | POST | `/v1/referrals/check` | yes | `referrals` | – |
 | GET | `/v1/referrals/config` | n/a (read) | `referral_config` | – |
-| POST | `/v1/referrals/pending` | yes | `referrals` | – |
+| POST | `/v1/referrals/pending` | yes | `referral_pending` | – |
 | GET | `/v1/referrals/r/{code}` | n/a (read) | `referral_visits (page loads only)` | – |
 | POST | `/v1/referrals/visit` | yes | `referral_visits` | – |
 | GET | `/v1/studio-images/{profileId}/{imageId}/{version}/{file}` | n/a (read) | – | – |
@@ -194,6 +199,16 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | Method | Path | Needs CSRF check | Rate limit | Pretend only |
 | --- | --- | --- | --- | --- |
 | POST | `/v1/auth/sign-out` | yes | – | – |
+| GET | `/v1/giving/organisations/{organisationId}/settlement` | n/a (read) | – | – |
+| GET | `/v1/giving/organisations/{organisationId}/settlement/bank` | n/a (read) | – | – |
+| PUT | `/v1/giving/organisations/{organisationId}/settlement/bank` | yes | `auth_verify` | – |
+| POST | `/v1/giving/organisations/{organisationId}/settlement/bank/code` | yes | `auth_code` | – |
+| POST | `/v1/giving/organisations/{organisationId}/settlement/bank/resolve` | yes | `bank_resolve` | – |
+| GET | `/v1/giving/organisations/{organisationId}/settlement/paid-out` | n/a (read) | – | – |
+| GET | `/v1/giving/organisations/{organisationId}/settlement/quote` | n/a (read) | – | – |
+| GET | `/v1/giving/organisations/{organisationId}/settlement/withdrawals` | n/a (read) | – | – |
+| POST | `/v1/giving/organisations/{organisationId}/settlement/withdrawals` | yes | `auth_verify` | – |
+| POST | `/v1/giving/organisations/{organisationId}/settlement/withdrawals/code` | yes | `auth_code` | – |
 | DELETE | `/v1/me/account` | yes | – | – |
 | GET | `/v1/me/account` | n/a (read) | – | – |
 | POST | `/v1/me/account-reset/confirm` | yes | `auth_verify` | – |
@@ -271,6 +286,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/giving/organisations/{id}` | n/a (read) | – | – |
 | PATCH | `/v1/me/giving/organisations/{id}` | yes | – | – |
 | GET | `/v1/me/giving/organisations/{id}/admins` | n/a (read) | – | – |
+| PUT | `/v1/me/giving/organisations/{id}/admins/{adminId}/may-withdraw` | yes | – | – |
 | POST | `/v1/me/giving/organisations/{id}/admins/{adminId}/remove` | yes | – | – |
 | GET | `/v1/me/giving/organisations/{id}/audit` | n/a (read) | – | – |
 | GET | `/v1/me/giving/organisations/{id}/branches` | n/a (read) | – | – |
@@ -302,9 +318,13 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/me/giving/organisations/{id}/pro/keep` | yes | – | – |
 | POST | `/v1/me/giving/organisations/{id}/pro/purchases` | yes | – | – |
 | GET | `/v1/me/giving/organisations/{id}/reports/{file}` | n/a (read) | – | – |
+| GET | `/v1/me/giving/organisations/{id}/route` | n/a (read) | – | – |
+| POST | `/v1/me/giving/organisations/{id}/route/direct-account` | yes | `intents` | – |
+| POST | `/v1/me/giving/organisations/{id}/route/direct-account/refresh` | yes | – | – |
 | GET | `/v1/me/giving/organisations/{id}/verification` | n/a (read) | – | – |
 | PUT | `/v1/me/giving/organisations/{id}/verification` | yes | – | – |
 | POST | `/v1/me/giving/organisations/{id}/verification/documents` | yes | `avatars` | – |
+| GET | `/v1/me/giving/organisations/{id}/verification/documents/{docId}` | n/a (read) | `giving_document_read` | – |
 | POST | `/v1/me/giving/organisations/{id}/verification/submit` | yes | – | – |
 | PUT | `/v1/me/handle` | yes | – | – |
 | POST | `/v1/me/handle/take-back/{id}/seen` | yes | – | – |
@@ -451,6 +471,9 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/ops/collect-settings` | `fees.manage` | yes | `ops_request` | – |
 | POST | `/v1/ops/collect-transfers/pause` | `payments.repair` | yes | `ops_request` | – |
 | POST | `/v1/ops/collect-transfers/resume` | `payments.repair` | yes | `ops_request` | – |
+| GET | `/v1/ops/collect/bank-names` | `bank_names.review` | n/a (read) | `ops_read` | – |
+| POST | `/v1/ops/collect/bank-names/{reviewId}/approve` | `bank_names.review` | yes | `ops_request` | – |
+| POST | `/v1/ops/collect/bank-names/{reviewId}/refuse` | `bank_names.review` | yes | `ops_request` | – |
 | GET | `/v1/ops/collect/disputes` | `collect.view` | n/a (read) | `ops_read` | – |
 | GET | `/v1/ops/collect/disputes/{id}` | `collect.view` | n/a (read) | `ops_read` | – |
 | POST | `/v1/ops/collect/disputes/{id}/evidence` | `collect.manage` | yes | `ops_request` | – |
@@ -479,18 +502,33 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/ops/fee-waivers` | `fees.manage` | n/a (read) | `ops_read` | – |
 | POST | `/v1/ops/fee-waivers` | `fees.manage` | yes | `ops_request` | – |
 | GET | `/v1/ops/fee-waivers/businesses/{businessId}` | `fees.manage` | n/a (read) | `ops_read` | – |
+| GET | `/v1/ops/fee-waivers/organisations/{organisationId}` | `fees.manage` | n/a (read) | `ops_read` | – |
 | GET | `/v1/ops/fee-waivers/profiles/{profileId}` | `fees.manage` | n/a (read) | `ops_read` | – |
 | GET | `/v1/ops/giving-pro-price` | `pro.price` | n/a (read) | `ops_read` | – |
 | POST | `/v1/ops/giving-pro-price` | `pro.price` | yes | `ops_request` | – |
+| POST | `/v1/ops/giving/bank-name-reviews/{reviewId}/approve` | `bank_names.review` | yes | `ops_request` | – |
+| POST | `/v1/ops/giving/bank-name-reviews/{reviewId}/refuse` | `bank_names.review` | yes | `ops_request` | – |
+| GET | `/v1/ops/giving/default-route` | `giving.manage` | n/a (read) | `ops_read` | – |
+| POST | `/v1/ops/giving/default-route` | `giving.route` | yes | `ops_request` | – |
+| GET | `/v1/ops/giving/fees` | `giving.fees` | n/a (read) | `ops_read` | – |
+| POST | `/v1/ops/giving/fees` | `giving.fees` | yes | `ops_request` | – |
 | GET | `/v1/ops/giving/gifts` | `search.view` | n/a (read) | `ops_read` | – |
+| GET | `/v1/ops/giving/limits` | `giving.fees` | n/a (read) | `ops_read` | – |
+| POST | `/v1/ops/giving/limits` | `giving.fees` | yes | `ops_request` | – |
 | GET | `/v1/ops/giving/organisations` | `search.view` | n/a (read) | – | – |
 | GET | `/v1/ops/giving/organisations/{id}` | `search.view` | n/a (read) | – | – |
 | POST | `/v1/ops/giving/organisations/{id}/documents/{docId}/open` | `private.view` | yes | – | – |
 | POST | `/v1/ops/giving/organisations/{id}/request-more` | `giving.manage` | yes | – | – |
 | POST | `/v1/ops/giving/organisations/{id}/restore` | `giving.manage` | yes | – | – |
 | POST | `/v1/ops/giving/organisations/{id}/reveal` | `private.view` | yes | – | – |
+| GET | `/v1/ops/giving/organisations/{id}/route` | `giving.manage` | n/a (read) | `ops_read` | – |
+| POST | `/v1/ops/giving/organisations/{id}/route/direct-account` | `giving.route` | yes | `ops_request` | – |
+| POST | `/v1/ops/giving/organisations/{id}/route/direct-account/refresh` | `giving.manage` | yes | `ops_request` | – |
+| POST | `/v1/ops/giving/organisations/{id}/route/switch` | `giving.route` | yes | `ops_request` | – |
 | POST | `/v1/ops/giving/organisations/{id}/suspend` | `giving.manage` | yes | – | – |
 | POST | `/v1/ops/giving/organisations/{id}/verify` | `giving.manage` | yes | `ops_request` | – |
+| POST | `/v1/ops/giving/organisations/{organisationId}/fee` | `giving.fees` | yes | `ops_request` | – |
+| GET | `/v1/ops/giving/organisations/{organisationId}/money` | `giving.manage` | n/a (read) | `ops_read` | – |
 | GET | `/v1/ops/giving/overview` | `search.view` | n/a (read) | – | – |
 | GET | `/v1/ops/giving/settings` | `fees.manage` | n/a (read) | `ops_read` | – |
 | POST | `/v1/ops/giving/settings` | `fees.manage` | yes | `ops_request` | – |

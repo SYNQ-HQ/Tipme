@@ -1,5 +1,12 @@
 'use client';
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
 import {
   GIVING_ICONS,
   type GivingBranchRow,
@@ -9,6 +16,7 @@ import {
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { branchesInForce } from '@tipme/domain';
 import { Button, InputField, Skeleton, StateLine } from '@tipme/ui';
+import { RowMenu } from '@/components/dashboard/row-menu';
 import { CategoryIcon } from '@/components/giving/category-grid';
 import { suggestSlug } from '@/lib/business/setup-form';
 import {
@@ -33,6 +41,8 @@ const FIELDS = {
 
 type Line = { tone: 'error' | 'status'; text: string };
 const quiet: Line = { tone: 'status', text: '' };
+/** Where keyboard focus goes once a row is archived or deleted: a row's key, or the Add form's Name. */
+type FocusTarget = { id: string; key: 'more' | 'remove' } | 'add' | null;
 
 function IconSelect({
   id,
@@ -73,7 +83,10 @@ function CategoryRow({
   last,
   onMove,
   onSaved,
+  onArchived,
   onGone,
+  focusKey,
+  onFocused,
 }: {
   organisationId: string;
   category: GivingCategoryRow;
@@ -84,7 +97,11 @@ function CategoryRow({
   last: boolean;
   onMove: (direction: -1 | 1) => Promise<Line>;
   onSaved: (row: GivingCategoryRow) => void;
-  onGone: (id: string) => void;
+  onArchived: (row: GivingCategoryRow) => void;
+  onGone: () => void;
+  /** Set when this row's key is to take focus (after another row's delete, or its own archive). */
+  focusKey: 'more' | 'remove' | null;
+  onFocused: () => void;
 }) {
   const id = useId();
   const [editing, setEditing] = useState(false);
@@ -97,6 +114,35 @@ function CategoryRow({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [line, setLine] = useState<Line>(quiet);
   const [busy, setBusy] = useState(false);
+  const more = useRef<HTMLButtonElement>(null);
+  const removeKey = useRef<HTMLButtonElement>(null);
+  // Set when a More action starts: the button is disabled while it runs, so focus is put back after.
+  const refocusMore = useRef(false);
+  const confirmBox = useRef<HTMLDivElement>(null);
+  const backToMore = useRef(false);
+  // The confirmation opens on its Yes key; Cancel hands focus back to the key that opened it: the
+  // More button, or the Delete button on an archived row (which has no menu).
+  useEffect(() => {
+    if (confirm) {
+      confirmBox.current?.querySelector<HTMLElement>('button')?.focus();
+    } else if (backToMore.current) {
+      backToMore.current = false;
+      (more.current ?? removeKey.current)?.focus();
+    }
+  }, [confirm]);
+  // After a More action finishes, keyboard focus returns to the row's More button.
+  useEffect(() => {
+    if (!busy && refocusMore.current) {
+      refocusMore.current = false;
+      more.current?.focus();
+    }
+  }, [busy]);
+  // Archive and Delete take the row away from under focus: the section says where it goes next.
+  useEffect(() => {
+    if (!focusKey) return;
+    (focusKey === 'more' ? more.current : removeKey.current)?.focus();
+    onFocused();
+  }, [focusKey, onFocused]);
 
   const act = async (work: () => Promise<Line | null>) => {
     setBusy(true);
@@ -145,9 +191,8 @@ function CategoryRow({
           : await deleteGivingCategory(organisationId, category.id);
       setConfirm(null);
       if (result.ok) {
-        if (kind === 'archive')
-          onSaved({ ...category, archived: true, hidden: category.hidden });
-        else onGone(category.id);
+        if (kind === 'archive') onArchived({ ...category, archived: true });
+        else onGone();
         return null;
       }
       return { tone: 'error', text: refusalOf(result).form };
@@ -184,56 +229,57 @@ function CategoryRow({
           >
             {WORDS.edit}
           </Button>
-          <Button
-            variant="quiet"
-            aria-label={WORDS.upLabel(category.name)}
-            disabled={busy || first}
-            onClick={() => void act(() => onMove(-1))}
-          >
-            {WORDS.up}
-          </Button>
-          <Button
-            variant="quiet"
-            aria-label={WORDS.downLabel(category.name)}
-            disabled={busy || last}
-            onClick={() => void act(() => onMove(1))}
-          >
-            {WORDS.down}
-          </Button>
-          <Button
-            variant="quiet"
-            aria-label={
-              category.hidden
-                ? WORDS.showLabel(category.name)
-                : WORDS.hideLabel(category.name)
-            }
+          <RowMenu
+            text={WORDS.more}
+            label={WORDS.moreLabel(category.name)}
             disabled={busy}
-            onClick={toggleHidden}
-          >
-            {category.hidden ? WORDS.show : WORDS.hide}
-          </Button>
-          <Button
-            variant="quiet"
-            aria-label={WORDS.archiveLabel(category.name)}
-            disabled={busy}
-            onClick={() => setConfirm('archive')}
-          >
-            {WORDS.archive}
-          </Button>
-          <Button
-            variant="quiet"
-            aria-label={WORDS.removeLabel(category.name)}
-            disabled={busy}
-            onClick={() => setConfirm('delete')}
-          >
-            {WORDS.remove}
-          </Button>
+            buttonRef={more}
+            items={[
+              {
+                id: 'up',
+                label: WORDS.up,
+                disabled: first,
+                onSelect: () => {
+                  refocusMore.current = true;
+                  void act(() => onMove(-1));
+                },
+              },
+              {
+                id: 'down',
+                label: WORDS.down,
+                disabled: last,
+                onSelect: () => {
+                  refocusMore.current = true;
+                  void act(() => onMove(1));
+                },
+              },
+              {
+                id: 'hidden',
+                label: category.hidden ? WORDS.show : WORDS.hide,
+                onSelect: () => {
+                  refocusMore.current = true;
+                  toggleHidden();
+                },
+              },
+              {
+                id: 'archive',
+                label: WORDS.archive,
+                onSelect: () => setConfirm('archive'),
+              },
+              {
+                id: 'remove',
+                label: WORDS.remove,
+                onSelect: () => setConfirm('delete'),
+              },
+            ]}
+          />
         </div>
       )}
       {editable && category.archived && !confirm && (
         <div className="business-location__keys">
           <Button
             variant="quiet"
+            ref={removeKey}
             aria-label={WORDS.removeLabel(category.name)}
             disabled={busy}
             onClick={() => setConfirm('delete')}
@@ -244,6 +290,7 @@ function CategoryRow({
       )}
       {confirm && (
         <div
+          ref={confirmBox}
           className="business-location__confirm"
           role="group"
           aria-label={
@@ -268,7 +315,10 @@ function CategoryRow({
             <Button
               variant="quiet"
               disabled={busy}
-              onClick={() => setConfirm(null)}
+              onClick={() => {
+                backToMore.current = true;
+                setConfirm(null);
+              }}
             >
               {COPY.cancel}
             </Button>
@@ -350,6 +400,8 @@ function AddCategory({
   host,
   slugOf,
   onAdded,
+  focusName,
+  onFocused,
 }: {
   organisationId: string;
   /** The branches it may be added at; null when branches aren't in force. */
@@ -359,8 +411,16 @@ function AddCategory({
   host: string;
   slugOf: string;
   onAdded: (row: GivingCategoryRow) => void;
+  /** Set when the last row of a list was deleted: focus lands on Name. */
+  focusName: boolean;
+  onFocused: () => void;
 }) {
   const id = useId();
+  useEffect(() => {
+    if (!focusName) return;
+    document.getElementById(`${id}-name`)?.focus();
+    onFocused();
+  }, [focusName, onFocused, id]);
   const empty = {
     name: '',
     slug: '',
@@ -487,6 +547,8 @@ export function CategoriesSection({ organisation }: SectionProps) {
   );
   const [branches, setBranches] = useState<GivingBranchRow[]>([]);
   const [attempt, setAttempt] = useState(0);
+  const [focus, setFocus] = useState<FocusTarget>(null);
+  const focused = useCallback(() => setFocus(null), []);
   useEffect(() => {
     let live = true;
     void Promise.all([
@@ -527,6 +589,7 @@ export function CategoriesSection({ organisation }: SectionProps) {
   const archived = rows.filter((row) => row.archived);
   const showing = live.filter((row) => !row.hidden).length;
   const pending = organisation.status === 'pending';
+  const canAdd = !branchAdmin || Boolean(own);
 
   const replace = (row: GivingCategoryRow) =>
     setRows((current) =>
@@ -553,6 +616,16 @@ export function CategoriesSection({ organisation }: SectionProps) {
     return quiet;
   };
 
+  /** A deleted row hands focus to the next row's key, else the one before, else Add's Name. */
+  const gone = (of: GivingCategoryRow[], row: GivingCategoryRow) => {
+    const keyed = of.filter(editable);
+    const at = keyed.findIndex((entry) => entry.id === row.id);
+    const next = keyed[at + 1] ?? keyed[at - 1];
+    if (next) setFocus({ id: next.id, key: next.archived ? 'remove' : 'more' });
+    else setFocus(canAdd ? 'add' : null);
+    setRows((current) => (current ?? []).filter((e) => e.id !== row.id));
+  };
+
   const list = (of: GivingCategoryRow[]) => {
     const movable = of.filter(editable);
     return (
@@ -569,9 +642,17 @@ export function CategoriesSection({ organisation }: SectionProps) {
             last={movable[movable.length - 1]?.id === row.id}
             onMove={(direction) => move(row, direction)}
             onSaved={replace}
-            onGone={(id) =>
-              setRows((current) => (current ?? []).filter((e) => e.id !== id))
+            onArchived={(archivedRow) => {
+              replace(archivedRow);
+              setFocus({ id: archivedRow.id, key: 'remove' });
+            }}
+            onGone={() => gone(of, row)}
+            focusKey={
+              focus !== null && focus !== 'add' && focus.id === row.id
+                ? focus.key
+                : null
             }
+            onFocused={focused}
           />
         ))}
       </ul>
@@ -595,7 +676,7 @@ export function CategoriesSection({ organisation }: SectionProps) {
           {list(archived)}
         </>
       )}
-      {(!branchAdmin || own) && (
+      {canAdd && (
         <AddCategory
           organisationId={organisation.id}
           branches={inForce && !branchAdmin ? branches : null}
@@ -603,6 +684,8 @@ export function CategoriesSection({ organisation }: SectionProps) {
           host={host}
           slugOf={organisation.slug}
           onAdded={(row) => setRows((current) => [...(current ?? []), row])}
+          focusName={focus === 'add'}
+          onFocused={focused}
         />
       )}
     </div>

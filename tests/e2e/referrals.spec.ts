@@ -1,5 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import {
+  expect,
+  test,
+  type Browser,
+  type Page,
+  type Route,
+} from '@playwright/test';
+import { REFERRAL_NOTICE_COPY } from '../../packages/contracts/src/copy';
 import { deviceSignalsSchema } from '../../packages/contracts/src/referrals';
 import {
   expectAccessible,
@@ -8,7 +15,13 @@ import {
   signUpRecipient,
 } from './helpers';
 import { businessOnlyOwner, dashboardNav } from './business-signup-fixtures';
-import { enrolOwner, openOpsLink, sql } from './ops-helpers';
+import {
+  approveInApprovals,
+  enrolOwner,
+  openOpsLink,
+  secondOwner,
+  sql,
+} from './ops-helpers';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
 
 // Referral links, Task 8: the /r/<code> page, the locked sign-up field and the signals sent at
@@ -89,6 +102,147 @@ test('a link opens the home page, and sign-up shows its code locked', async ({
     .poll(async () => (await signedUpOn(owner.code)).n, { timeout: 15_000 })
     .toBe(1);
   expect((await signedUpOn(owner.code)).basis).toBe('cookie');
+});
+
+/** Sums layout shifts whose sources lie in the sign-up form: from navigation start, or from `countFormShiftFromNow`. */
+async function watchFormShift(page: Page, fromStart: boolean) {
+  await page.addInitScript((startNow: boolean) => {
+    const w = window as unknown as { formShift: number; formFrom: number };
+    w.formShift = 0;
+    w.formFrom = startNow ? 0 : Infinity;
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries() as (PerformanceEntry & {
+        value: number;
+        hadRecentInput: boolean;
+        sources?: { node?: Node | null }[];
+      })[])
+        if (
+          !e.hadRecentInput &&
+          e.startTime >= w.formFrom &&
+          e.sources?.some((s) =>
+            (s.node instanceof Element
+              ? s.node
+              : s.node?.parentElement
+            )?.closest('form.auth-form'),
+          )
+        )
+          w.formShift += e.value;
+    }).observe({ type: 'layout-shift', buffered: true });
+  }, fromStart);
+}
+const countFormShiftFromNow = (page: Page) =>
+  page.evaluate(() => {
+    (window as unknown as { formFrom: number }).formFrom = performance.now();
+  });
+const formShift = (page: Page) =>
+  page.evaluate(() => (window as unknown as { formShift: number }).formShift);
+
+/** A route that waits until the test lets it through. */
+function hold() {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  return {
+    release,
+    released,
+    handler: async (route: Route) => {
+      await released;
+      await route.continue();
+    },
+  };
+}
+
+async function reachSignUpEmailStep(page: Page) {
+  await page.goto('/sign-up');
+  const fork = page.getByRole('radiogroup', {
+    name: 'What brings you to TipMe?',
+  });
+  await expect(page.getByLabel('Email address').or(fork)).toBeVisible();
+  if (await fork.isVisible()) {
+    await fork.getByRole('radio', { name: /^Get tipped/ }).check();
+    await page.getByRole('button', { name: 'Continue' }).click();
+  }
+  await expect(page.getByLabel('Email address')).toBeVisible();
+}
+
+test('the referral field holds its place while the remembered code arrives', async ({
+  browser,
+  page,
+}, testInfo) => {
+  const owner = await referrer(browser, testInfo);
+  await page.goto(`/r/${owner.code.toLowerCase()}`);
+  await page.waitForURL(`${WEB_ORIGIN}/`);
+
+  // Both answers are held until the test lets them through, so the waiting frame can be read.
+  const config = hold();
+  const pending = hold();
+  await page.route('**/v1/referrals/config', config.handler);
+  await page.route('**/v1/referrals/pending', pending.handler);
+  await watchFormShift(page, false);
+
+  await reachSignUpEmailStep(page);
+  // Nothing of the field until the config says referrals are on: no frame to remove if they are off.
+  await expect(page.getByLabel('Referral code')).toHaveCount(0);
+  config.release();
+
+  // The config is in; the remembered code is not: the frame is there, empty and read-only.
+  const field = page.getByLabel('Referral code');
+  await expect(field).toBeVisible();
+  await expect(field).toHaveValue('');
+  await expect(field).toHaveJSProperty('readOnly', true);
+  await expect(page.getByText('Checking for a referral link…')).toBeVisible();
+  const waiting = await field.boundingBox();
+
+  // From here only the code arriving is measured (the frame's own appearance came with the config).
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  await countFormShiftFromNow(page);
+  pending.release();
+  await expect(field).toHaveValue(owner.code);
+  await expect(page.getByText('From a referral link')).toBeVisible();
+  const settled = await field.boundingBox();
+
+  expect(waiting).not.toBeNull();
+  expect(settled).not.toBeNull();
+  expect(Math.abs(settled!.y - waiting!.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(settled!.height - waiting!.height)).toBeLessThanOrEqual(1);
+  expect(await formShift(page)).toBe(0);
+});
+
+test('with the feature off the sign-up form never shows or shifts a referral field', async ({
+  page,
+}) => {
+  // The off answer is held until the form is on its email step and the fonts are in, so only
+  // what the answer itself could move is measured (not the font swap or the fork step).
+  const config = hold();
+  await page.route('**/v1/referrals/config', async (route) => {
+    await config.released;
+    await route.fulfill({
+      status: 404,
+      contentType: 'application/json',
+      headers: {
+        'access-control-allow-origin': WEB_ORIGIN,
+        'access-control-allow-credentials': 'true',
+      },
+      body: JSON.stringify({ error: { code: 'NOT_FOUND' } }),
+    });
+  });
+  try {
+    await watchFormShift(page, false);
+    await reachSignUpEmailStep(page);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+    await countFormShiftFromNow(page);
+    const answered = page.waitForResponse('**/v1/referrals/config');
+    config.release();
+    await answered;
+    await expect(page.getByLabel('Referral code')).toHaveCount(0);
+  } finally {
+    // Idempotent: a failed assertion must never leave the held route pending.
+    config.release();
+  }
+  expect(await formShift(page)).toBe(0);
 });
 
 test('a second link before sign-up leaves the first code showing', async ({
@@ -441,7 +595,7 @@ test('a BRM sees their link, three counts and who they brought in, at 390 and 14
     people.getByRole('row').filter({ hasText: `@${brm.handles[0]}` }),
   ).toBeVisible();
   await expect(
-    people.getByRole('row').filter({ hasText: 'Not set up yet' }),
+    people.getByRole('row').filter({ hasText: 'No page yet' }),
   ).toBeVisible();
   // Never an amount or a flag (spec §8). The page itself: the shell keeps the last page (Home,
   // with its balance) hidden in the DOM for Back.
@@ -642,11 +796,11 @@ test('staff with referrals.manage make a BRM, open their referrals, clear a flag
 }, testInfo) => {
   // The BRM-to-be and a flagged referral of theirs, made in their own browser.
   const context = await browser.newContext();
-  const brm = await brmWithPeople(await context.newPage(), {
+  const brmPage = await context.newPage();
+  const brm = await brmWithPeople(brmPage, {
     ...testInfo,
     workerIndex: testInfo.workerIndex + 2,
   });
-  await context.close();
   await sql('DELETE FROM referral_brms WHERE user_id = $1', [brm.userId]);
   const [flagged] = await sql<{ id: string }>(
     `SELECT a.id FROM referral_attributions a JOIN profiles p ON p.user_id = a.user_id
@@ -736,6 +890,20 @@ test('staff with referrals.manage make a BRM, open their referrals, clear a flag
   // Read again: the code is off, so nothing offers to switch it off.
   await expect(code).toHaveCount(0);
   await expect(row).toContainText('Code off');
+
+  // The BRM's own dashboard now shows the link switched off: muted, with no Copy or Share.
+  const answered = brmPage.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/me') && r.ok(),
+  );
+  await brmPage.goto('/dashboard/referrals');
+  await answered;
+  const brmMain = brmPage.getByRole('main');
+  await expect(brmMain.locator('.referrals__url--off')).toContainText(
+    `/r/${brm.code}`,
+  );
+  await expect(brmMain.getByRole('button', { name: /Copy/ })).toHaveCount(0);
+  await expect(brmMain.getByRole('button', { name: /Share/ })).toHaveCount(0);
+  await context.close();
 });
 
 test('with the feature off the dashboard has no Referrals link, and the page says it is not on', async ({
@@ -766,4 +934,347 @@ test('with the feature off the dashboard has no Referrals link, and the page say
   ).toHaveCount(0);
   await page.goto('/dashboard/referrals');
   await expect(page.getByText('Referral links aren’t on yet')).toBeVisible();
+});
+
+// ---- Staff actions on BRMs, the rule and single referrals (referral follow-ups, Task 8) ------
+
+/** Today's calendar date in Lagos (YYYY-MM-DD), as staff read it: never the runner's own date. */
+const lagosToday = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(
+    new Date(),
+  );
+
+/** A BRM's row in Ops → Referrals, found by the name staff see (unique per test). */
+const brmRow = (main: ReturnType<Page['getByRole']>, displayName: string) =>
+  main
+    .getByRole('table', { name: 'BRMs', exact: true })
+    .getByRole('row')
+    .filter({ hasText: displayName });
+
+test('staff with referrals.manage give a BRM a custom code and end their period', async ({
+  browser,
+  page,
+}, testInfo) => {
+  const context = await browser.newContext();
+  const brmPage = await context.newPage();
+  const brm = await brmWithPeople(brmPage, testInfo);
+  await enrolOwner(page, testInfo);
+  await openOpsLink(page, 'Referrals');
+  const main = page.getByRole('main');
+  const row = brmRow(main, brm.displayName);
+  await expect(row).toContainText(brm.code);
+
+  // A code never repeats, so each run (and each of the burn-in repeats) draws its own: 8 + worker
+  // + 6 hex digits is at most 17 characters, inside 4 to 20 of letters, digits and hyphens.
+  const code = `E2E-BRM-${testInfo.workerIndex}-${randomUUID().slice(0, 6).toUpperCase()}`;
+  expect(code).toMatch(/^[A-Z0-9-]{4,20}$/);
+  await row.getByRole('button', { name: 'Custom code…' }).click();
+  await row.getByLabel('New code').fill(code);
+  await row.getByRole('button', { name: 'Set code' }).click();
+  await expect(main.getByTestId('action-outcome')).toContainText(
+    `${brm.displayName}’s code is now ${code}`,
+  );
+  await expect(row).toContainText(code);
+  await expect(row).not.toContainText(brm.code);
+
+  // The BRM's own dashboard shows the new link.
+  const answered = brmPage.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/me') && r.ok(),
+  );
+  await brmPage.goto('/dashboard/referrals');
+  await answered;
+  await expect(brmPage.getByRole('main')).toContainText(`/r/${code}`);
+
+  // End the period on today's Lagos date.
+  const today = lagosToday();
+  await row.getByRole('button', { name: 'End…' }).click();
+  await row.getByLabel('Last day').fill(today);
+  await row
+    .getByLabel('Why end it now?')
+    .fill('The brand contract ended this week');
+  await row
+    .getByRole('button', { name: 'End BRM period', exact: true })
+    .click();
+  await expect(main.getByTestId('action-outcome')).toContainText(
+    `${brm.displayName}’s BRM period ends`,
+  );
+  // The date is written as the page writes it (the browser's own month names).
+  const written = await page.evaluate(
+    (date) =>
+      new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }),
+    today,
+  );
+  await expect(row).toContainText(`to ${written}`);
+  await expect(row).not.toContainText('to now');
+  await expect(row.getByRole('button', { name: 'End…' })).toHaveCount(0);
+  await context.close();
+});
+
+/** The qualifying rule as this test found it, put back whatever happens; returns what it found. */
+async function withRuleRestored(run: () => Promise<void>) {
+  const [before] = await sql<{
+    min_tips: number;
+    min_total_minor: string;
+    window_days: number;
+  }>(
+    'SELECT min_tips, min_total_minor, window_days FROM referral_settings WHERE id = 1',
+  );
+  try {
+    await run();
+  } finally {
+    if (before)
+      await sql(
+        `UPDATE referral_settings SET min_tips = $1, min_total_minor = $2, window_days = $3 WHERE id = 1`,
+        [before.min_tips, before.min_total_minor, before.window_days],
+      );
+    else await sql('DELETE FROM referral_settings WHERE id = 1');
+  }
+  return before;
+}
+
+// @alone: the rule is one setting for every referral, so no other test may read it meanwhile.
+test('@alone staff with referrals.manage change the rule, and it is put back after', async ({
+  page,
+}, testInfo) => {
+  const before = await withRuleRestored(async () => {
+    await enrolOwner(page, testInfo);
+    await openOpsLink(page, 'Referrals');
+    const main = page.getByRole('main');
+    await main.getByRole('button', { name: 'Change the rule…' }).click();
+    const form = main.getByRole('form', { name: 'Change the rule' });
+    await form.getByLabel('Tips needed').fill('3');
+    await form.getByLabel('Their total, in naira').fill('3,000');
+    await form.getByLabel('Why change it?').fill('Trying a stricter rule');
+    await form.getByRole('button', { name: 'Save the rule' }).click();
+    await expect(main.getByTestId('action-outcome')).toContainText(
+      'The new rule applies to referrals that haven’t qualified yet.',
+    );
+    const rule = main.getByText(/^At least \d+ tips? totalling/);
+    await expect(rule).toContainText('3 tips');
+    await expect(rule).toContainText('₦3,000');
+  });
+  // Back to exactly what it was before the test.
+  const [after] = await sql<{ min_tips: number; min_total_minor: string }>(
+    'SELECT min_tips, min_total_minor FROM referral_settings WHERE id = 1',
+  );
+  expect(after?.min_tips).toBe(before?.min_tips);
+  expect(after?.min_total_minor).toBe(before?.min_total_minor);
+});
+
+test('excluding a referral and changing its referrer each need a second person', async ({
+  browser,
+  page,
+}, testInfo) => {
+  test.setTimeout(240_000);
+  const sourceContext = await browser.newContext();
+  const targetContext = await browser.newContext();
+  const source = await brmWithPeople(await sourceContext.newPage(), testInfo);
+  const target = await brmWithPeople(await targetContext.newPage(), testInfo);
+  await enrolOwner(page, testInfo);
+  // The second person exists before the ask, so the ask waits instead of running alone.
+  const other = await secondOwner(browser, testInfo);
+  await openOpsLink(page, 'Referrals');
+  const main = page.getByRole('main');
+  const sourceRow = brmRow(main, source.displayName);
+  const targetRow = brmRow(main, target.displayName);
+  const count = (row: ReturnType<typeof brmRow>, stage: string) =>
+    row.locator(`td[data-label="${stage}"]`);
+  await expect(count(sourceRow, 'Signed up')).toHaveText('3');
+  await expect(count(sourceRow, 'Qualified')).toHaveText('1');
+
+  const waiting = main
+    .getByTestId('action-outcome')
+    .filter({ hasText: 'Waiting for a second person' });
+  const theirs = main.getByRole('table', {
+    name: `Referrals by ${source.displayName}`,
+    exact: true,
+  });
+  const personRow = (handle: string) =>
+    theirs.getByRole('row').filter({ hasText: `@${handle}` });
+  const openSource = async () => {
+    await sourceRow.getByRole('button', { name: 'View referrals' }).click();
+    await expect(theirs).toBeVisible();
+  };
+
+  // Exclude the qualified referral: nothing changes until the second person approves.
+  await openSource();
+  const first = personRow(source.handles[0]!);
+  await first.getByRole('button', { name: 'Exclude…' }).click();
+  await first
+    .getByLabel('Why exclude this referral?')
+    .fill('Signed up by the referrer themselves');
+  await first.getByRole('button', { name: 'Ask to exclude' }).click();
+  await expect(waiting).toBeVisible();
+  await expect(count(sourceRow, 'Signed up')).toHaveText('3');
+  expect(
+    (await approveInApprovals(other.page, other, `@${source.handles[0]}`)).ok(),
+  ).toBe(true);
+
+  // Read again: the referral no longer counts, and the list marks it.
+  await page.reload();
+  await expect(count(sourceRow, 'Signed up')).toHaveText('2');
+  await expect(count(sourceRow, 'Page live')).toHaveText('1');
+  await expect(count(sourceRow, 'Qualified')).toHaveText('0');
+  await openSource();
+  await expect(personRow(source.handles[0]!)).toContainText('Excluded');
+  await expect(
+    personRow(source.handles[0]!).getByRole('button', { name: 'Exclude…' }),
+  ).toHaveCount(0);
+
+  // Change the other referral's referrer to the second BRM's code.
+  const second = personRow(source.handles[1]!);
+  await second.getByRole('button', { name: 'Change referrer…' }).click();
+  await second.getByLabel(/Their new referrer.s code/).fill(target.code);
+  await second
+    .getByLabel('Why change the referrer?')
+    .fill('They were brought in by the other manager');
+  await second.getByRole('button', { name: 'Ask to change' }).click();
+  await expect(waiting).toBeVisible();
+  await expect(count(targetRow, 'Signed up')).toHaveText('3');
+  expect(
+    (await approveInApprovals(other.page, other, `@${source.handles[1]}`)).ok(),
+  ).toBe(true);
+
+  // The referral left the first BRM's list and joined the second's.
+  await page.reload();
+  await expect(count(sourceRow, 'Signed up')).toHaveText('1');
+  await expect(count(targetRow, 'Signed up')).toHaveText('4');
+  await targetRow.getByRole('button', { name: 'View referrals' }).click();
+  const targets = main.getByRole('table', {
+    name: `Referrals by ${target.displayName}`,
+    exact: true,
+  });
+  await expect(
+    targets.getByRole('row').filter({ hasText: `@${source.handles[1]}` }),
+  ).toBeVisible();
+  await other.context.close();
+  await sourceContext.close();
+  await targetContext.close();
+});
+
+// ---- Referral notifications, Task 9: the bell and the Settings switch -------------------------
+
+test('a person made a BRM finds the notice in the bell and follows it to Referrals, at 390 and 1440', async ({
+  browser,
+  page,
+}, testInfo) => {
+  // The BRM-to-be, in their own browser, with a page (so the dashboard has its bell).
+  const context = await browser.newContext();
+  const brmPage = await context.newPage();
+  const brm = await signUpRecipient(brmPage, {
+    ...testInfo,
+    workerIndex: testInfo.workerIndex + 2,
+  });
+  // The ops pages and the bell answer through live updates; no stream is held open here.
+  await brmPage.route('**/v1/me/events', (route) =>
+    route.fulfill({ status: 204 }),
+  );
+
+  // Staff make them a BRM through Ops → Referrals, with the switch on.
+  await enrolOwner(page, testInfo);
+  await page.route('**/v1/ops/events', (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await openOpsLink(page, 'Referrals');
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'Make someone a BRM…' }).click();
+  const form = main.getByRole('form', { name: 'Make someone a BRM' });
+  await form.getByLabel('Their email address').fill(brm.email);
+  const name = `Ada Okafor ${randomUUID().slice(0, 4)}`;
+  await form.getByLabel('Name staff see').fill(name);
+  await form.getByRole('button', { name: 'Make BRM' }).click();
+  await expect(main.getByTestId('action-outcome')).toContainText(
+    `${name} is a BRM`,
+  );
+
+  for (const width of [390, 1440]) {
+    await brmPage.setViewportSize({
+      width,
+      height: width === 390 ? 844 : 900,
+    });
+    await brmPage.goto('/dashboard/settings');
+    const bell = brmPage.getByRole('button', { name: /^Notifications, / });
+    // Opening the bell marks what it lists as read, and the list itself keeps read notices: so
+    // the unread count is awaited on the first pass only (the bell polls every 10 s), and the
+    // second pass finds the same notice by its title with the bell reading "none unread".
+    if (width === 390)
+      await expect(bell).toHaveAccessibleName(
+        /^Notifications, [1-9]\d* unread$/,
+        { timeout: 30_000 },
+      );
+    await bell.click();
+    const panel = brmPage.locator('#notification-list');
+    const notice = panel
+      .getByRole('listitem')
+      .filter({ hasText: REFERRAL_NOTICE_COPY.brmMadeTitle });
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText('shows on your Referrals page');
+    // No amount, email address or flag in the notice (the person's own @handle is not in it).
+    await expect(notice).not.toContainText(/₦|@\S+\.\S+|flag/i);
+    await notice
+      .getByRole('link', { name: REFERRAL_NOTICE_COPY.seeReferrals })
+      .click();
+    await brmPage.waitForURL(/\/dashboard\/referrals$/);
+    await expect(
+      brmPage
+        .getByRole('main')
+        .getByRole('heading', { name: 'Referrals', level: 1, exact: true }),
+    ).toBeVisible();
+    await expect
+      .poll(() => sideways(brmPage), {
+        message: `/dashboard/referrals at ${width}px scrolls sideways`,
+      })
+      .toBe(0);
+  }
+  await context.close();
+});
+
+test('Settings shows the daily referral summary switch while referrals are on', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo, { live: false });
+  // signUpRecipient already ends on /dashboard/settings, so this is a hash
+  // move in the same page and the cached referral config is not fetched
+  // again. The visible switch is the signal that the config has loaded.
+  await page.goto('/dashboard/settings#emails');
+  const section = page.locator('#emails');
+  const summary = section.getByLabel(REFERRAL_NOTICE_COPY.summaryPref);
+  await expect(summary).toBeVisible();
+  // Turned off, saved, and still off after a reload.
+  await summary.uncheck();
+  await section.getByRole('button', { name: /Save/ }).click();
+  await expect(section.getByRole('status')).toHaveText('Saved.');
+  await page.reload();
+  await expect(
+    page.locator('#emails').getByLabel(REFERRAL_NOTICE_COPY.summaryPref),
+  ).not.toBeChecked();
+});
+
+test('a login with only a business has the bell, and turns the daily referral summary off in Settings', async ({
+  page,
+}, testInfo) => {
+  // A business owner with no page can refer, so their notices and the summary switch reach them.
+  await businessOnlyOwner(page, testInfo);
+  await page.goto('/dashboard/settings#emails');
+  await expect(
+    page.getByRole('button', { name: /^Notifications, / }),
+  ).toBeVisible({ timeout: 20_000 });
+  const section = page.locator('#emails');
+  const summary = section.getByLabel(REFERRAL_NOTICE_COPY.summaryPref);
+  await expect(summary).toBeVisible();
+  await expect(summary).toBeChecked();
+  // Only the summary switch: the page's own switches don't apply with no page.
+  await expect(section.getByRole('checkbox')).toHaveCount(1);
+  await summary.uncheck();
+  await section.getByRole('button', { name: 'Save notifications' }).click();
+  await expect(section.getByRole('status')).toHaveText('Saved.');
+  await page.reload();
+  await expect(
+    page.locator('#emails').getByLabel(REFERRAL_NOTICE_COPY.summaryPref),
+  ).not.toBeChecked();
 });

@@ -4,6 +4,12 @@ import { after, before, beforeEach, test } from 'node:test';
 import * as ops from '../../packages/database/dist/index.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import { UncertainProviderOutcomeError } from '../../packages/payments/dist/index.js';
+import {
+  seedGift,
+  seedOrganisation,
+  seedOrganisationAccount,
+  seedOrganisationBank,
+} from '../../packages/database/test/integration/giving-fixtures.mjs';
 import { setSwitch } from './helpers.mjs';
 
 /*
@@ -469,5 +475,143 @@ test('I3, m2: a dispute opened weeks ago is still compared, and a ruling TipMe m
   // m2: another amount as well is a second finding, not hidden by the first.
   state.disputes[0].amountMinor = GROSS - 100n;
   assert.equal((await recon(provider)).mismatches, 2);
+  assert.equal((await mismatches()).length, 2);
+});
+
+test("a partner dispute on a You collect gift's charge is raised for staff, once", async () => {
+  const { provider, state } = partner();
+  const org = await seedOrganisation(database.pool, { route: 'collect' });
+  const giftId = randomUUID();
+  const chargeReference = `ch_${randomUUID().slice(0, 8)}`;
+  await q(
+    `INSERT INTO giving_gifts (id, organisation_id, category_id, reference, amount_minor, currency,
+       status, method, source, provider, provider_reference, idempotency_key, route, fee_bps,
+       fee_minor, organisation_minor, charge_reference, verified_at)
+     VALUES ($1, $2, $3, $4, 600000, 'NGN', 'successful', 'card', 'link', 'bachs', $5, $6,
+       'collect', 300, 18000, 582000, $7, now())`,
+    [
+      giftId,
+      org.organisationId,
+      org.categories.offering,
+      `TMG-${giftId.slice(0, 8).toUpperCase()}`,
+      `platform:cs_${randomUUID().slice(0, 8)}`,
+      randomUUID(),
+      chargeReference,
+    ],
+  );
+  const partnerDisputeId = `dp_${randomUUID().slice(0, 10)}`;
+  state.disputes = [
+    {
+      partnerDisputeId,
+      status: 'open',
+      amountMinor: 600_000n,
+      currency: 'NGN',
+      chargeReference,
+    },
+  ];
+  for (let run = 0; run < 2; run += 1)
+    assert.equal((await recon(provider)).mismatches, 1);
+  const raised = await mismatches();
+  assert.equal(raised.length, 1);
+  assert.equal(
+    raised[0].dedupe_key,
+    `collect_recon.dispute.${partnerDisputeId}.gift`,
+  );
+  assert.deepEqual(raised[0].subject, {
+    organisationId: org.organisationId,
+    giftId,
+  });
+  assert.match(raised[0].summary, new RegExp(partnerDisputeId));
+  // Nothing is held or booked for it.
+  assert.equal((await q(`SELECT 1 FROM disputes`)).length, 0);
+});
+
+test('a gift transfer at the partner with no row opens a difference; a matching one opens none', async () => {
+  const { provider: bachs, state } = partner();
+  // The pretend provider's name keeps the run to the rows a pretend gift makes.
+  const provider = {
+    ...bachs,
+    name: 'mock',
+    sendCollectTransfer: (input) => bachs.sendCollectTransfer(input),
+  };
+  const org = await seedOrganisation(database.pool, { route: 'collect' });
+  await seedOrganisationAccount(database.pool, org.organisationId, {
+    receiveOnly: true,
+    chargesEnabled: false,
+    reference: 'acct_grace_assembly',
+  });
+  await seedOrganisationBank(database.pool, org.organisationId);
+  const gifts = [];
+  for (let i = 0; i < 2; i += 1) {
+    const amountMinor = 600_000n;
+    const { giftId } = await seedGift(database.pool, {
+      organisationId: org.organisationId,
+      categoryId: org.categories.offering,
+      amountMinor,
+      createdAt: new Date(Date.now() - 2 * HOUR),
+    });
+    await q(
+      `UPDATE giving_gifts SET route = 'collect', fee_bps = 300, fee_minor = 18000,
+              organisation_minor = 582000, charge_reference = 'ch_' || id::text WHERE id = $1`,
+      [giftId],
+    );
+    await database.db.transaction((tx) =>
+      ops.bookGiftPayment(
+        tx,
+        {
+          id: giftId,
+          organisationId: org.organisationId,
+          route: 'collect',
+          amountMinor,
+          currency: 'NGN',
+          feeMinor: 18_000n,
+          organisationMinor: 582_000n,
+        },
+        0n,
+      ),
+    );
+    gifts.push(giftId);
+  }
+  await ops.releaseWaitingTransfers(database.db, { now: new Date() });
+  const run = await ops.runCollectTransfers(database.db, {
+    provider,
+    now: new Date(),
+  });
+  assert.equal(run.paid, 2);
+  // What the partner lists is exactly what TipMe sent: nothing to raise.
+  assert.deepEqual(await recon(provider), {
+    checked: 2,
+    mismatches: 0,
+    unreadable: 0,
+  });
+  assert.deepEqual(await mismatches(), []);
+
+  // A gift transfer TipMe has no row for, and a paid one the partner no longer shows.
+  const strayKey = `tipme-gift-transfer-${randomUUID()}`;
+  state.listed.push({
+    transferRef: 'tr_stray',
+    status: 'paid',
+    amountMinor: 582_000n,
+    currency: 'NGN',
+    group: strayKey,
+    accountRef: 'acct_grace_assembly',
+  });
+  state.listed = state.listed.filter(
+    (t) => t.group !== `tipme-gift-transfer-${gifts[0]}`,
+  );
+  assert.equal((await recon(provider)).mismatches, 2);
+  const raised = await mismatches();
+  const byKey = Object.fromEntries(raised.map((r) => [r.dedupe_key, r]));
+  assert.deepEqual(byKey[`collect_recon.transfer.${strayKey}.extra`].subject, {
+    organisationId: org.organisationId,
+  });
+  const missing =
+    byKey[`collect_recon.transfer.tipme-gift-transfer-${gifts[0]}.missing`];
+  assert.deepEqual(missing.subject, {
+    giftId: gifts[0],
+    organisationId: org.organisationId,
+  });
+  // Raised once: another run opens nothing new.
+  await recon(provider);
   assert.equal((await mismatches()).length, 2);
 });

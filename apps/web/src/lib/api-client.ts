@@ -9,6 +9,7 @@ import type {
   TipQuote,
   TipStatusView,
 } from '@tipme/contracts';
+import { PREVIEW_REQUIRED, previewRefused } from './preview-expired.ts';
 
 /** The TipMe API, called from the browser (CORS allows only this web app's origin). */
 const API_ORIGIN =
@@ -33,8 +34,6 @@ export type ApiFailure = {
   ok: false;
   status: number;
   code: string;
-  /** GIVING_TOTAL_CHANGED only: what the gift costs the giver now (minor units, digits). */
-  giverTotalMinor?: string;
 };
 export type ApiResult<T> = { ok: true; data: T } | ApiFailure;
 
@@ -53,18 +52,18 @@ async function call<T>(path: string, init: RequestInit): Promise<ApiResult<T>> {
   }
   const body = (await response.json().catch(() => null)) as {
     data?: T;
-    error?: { code?: string; giverTotalMinor?: unknown };
+    error?: { code?: string };
   } | null;
+  // Staging: the preview ticket ran out; the page is going to the password page, and the caller
+  // hears "couldn't reach TipMe" (status 0), as preview-expired.ts says.
+  if (previewRefused(response.status, body))
+    return { ok: false, status: 0, code: PREVIEW_REQUIRED };
   if (response.ok && body && 'data' in body)
     return { ok: true, data: body.data as T };
-  const total = body?.error?.giverTotalMinor;
   return {
     ok: false,
     status: response.status,
     code: body?.error?.code ?? 'INTERNAL_ERROR',
-    ...(typeof total === 'string' && /^\d{1,15}$/.test(total)
-      ? { giverTotalMinor: total }
-      : {}),
   };
 }
 
@@ -138,6 +137,8 @@ export async function stopRecognition(
   const body = (await response.json().catch(() => null)) as {
     error?: { code?: string };
   } | null;
+  if (previewRefused(response.status, body))
+    return { ok: false, status: 0, code: PREVIEW_REQUIRED };
   return {
     ok: false,
     status: response.status,
@@ -172,6 +173,24 @@ export const mockCheckoutPay = (
   call<{ returnUrl: string }>(
     `/v1/mock-provider/checkout/${encodeURIComponent(reference)}`,
     json(method ? { outcome, method } : { outcome }),
+  );
+
+/** The pretend partner's account set-up page (Giving): where the account stands, and moving it. */
+export type MockAccountState = 'onboarding' | 'active' | 'restricted';
+
+export const mockOnboardingState = (reference: string) =>
+  call<{ state: MockAccountState }>(
+    `/v1/mock-provider/accounts/${encodeURIComponent(reference)}`,
+    {},
+  );
+
+export const mockOnboardingChoose = (
+  reference: string,
+  outcome: 'finish' | 'leave' | 'restrict',
+) =>
+  call<{ state: MockAccountState }>(
+    `/v1/mock-provider/accounts/${encodeURIComponent(reference)}`,
+    json({ outcome }),
   );
 
 /** Paid Pro: the price staff set, and whether buying is open on this copy. 404: no price yet. */

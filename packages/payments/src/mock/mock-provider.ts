@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mockWebhookSchema, type MockWebhook } from '@tipme/contracts';
 import type { Redis } from 'ioredis';
 import { UncertainProviderOutcomeError } from '../bachs/errors.js';
+import type { BachsRecipientAccount } from '../bachs/provider.js';
 import {
   CollectTransferRefusedError,
   DisputeEvidenceRefusedError,
@@ -26,6 +27,7 @@ import {
   attemptKey,
   collectAnswerKey,
   collectTransferKey,
+  destinationDetailsKey,
   destinationKey,
   disputeEvidenceKey,
   disputeKey,
@@ -34,6 +36,7 @@ import {
   payoutIdKey,
   payoutKey,
   platformBalancesKey,
+  resolvedNameKey,
 } from './keys.js';
 import type { CollectScenario, Scenario } from './scenario.js';
 
@@ -46,6 +49,31 @@ function finalStatus(scenario: Scenario | undefined): TransactionStatus {
   if (scenario === 'decline') return 'failed';
   if (scenario === 'forged') return 'pending';
   return 'succeeded';
+}
+
+type OrgAccountState =
+  'onboarding' | 'active' | 'restricted' | 'no_bank_transfer';
+
+const orgAccountKey = (prefix: string, reference: string) =>
+  `mockprovider:${prefix}:org-account:${reference}`;
+
+/** What the pretend partner says about an organisation's account in each state. */
+function orgAccount(
+  accountReference: string,
+  state: OrgAccountState,
+): BachsRecipientAccount {
+  const live = state === 'active' || state === 'no_bank_transfer';
+  const status = (on: boolean, blocked: boolean) =>
+    blocked ? 'restricted' : on ? 'active' : 'pending';
+  return {
+    accountReference,
+    active: live,
+    ngnCardCollectionStatus: status(live, state === 'restricted'),
+    bankTransferStatus: status(state === 'active', state === 'restricted'),
+    feeCollector: 'platform',
+    requirementsDue: live ? [] : ['company.verification'],
+    holdsLocalCurrency: true,
+  };
 }
 
 const PAYMENT_STATUSES: ReadonlySet<string> = new Set([
@@ -175,11 +203,39 @@ export interface MockProvider
     successUrl: string;
     cancelUrl: string;
     idempotencyKey: string;
+    /** Giving slice 2: the organisation's own merchant account the gift is charged on. */
+    accountReference?: string;
+    /** Giving slice 2: TipMe's fee taken from the gift, read back by verifyTransaction. */
+    platformFeeMinor?: bigint;
   }): Promise<{
     providerReference: string;
     checkoutUrl: string;
     expiresAt: Date;
   }>;
+  /**
+   * Giving slice 2: a pretend merchant account for an organisation, `mock_acct_<uuid>`, one per
+   * idempotency key. It starts onboarding; markAccount moves it.
+   */
+  createRecipientAccount(input: {
+    contactEmail: string;
+    country: string;
+    displayName?: string;
+    entityType: 'individual' | 'company';
+    idempotencyKey: string;
+  }): Promise<BachsRecipientAccount>;
+  /** An unknown reference throws, as the partner's 404 would. */
+  getRecipientAccount(accountReference: string): Promise<BachsRecipientAccount>;
+  createOnboardingLink(input: {
+    accountReference: string;
+    refreshUrl: string;
+    returnUrl: string;
+  }): Promise<string>;
+  /** A no-op read: the pretend account already holds naira. */
+  holdLocalCurrency(accountReference: string): Promise<BachsRecipientAccount>;
+  markAccount(
+    accountReference: string,
+    state: 'onboarding' | 'active' | 'restricted' | 'no_bank_transfer',
+  ): Promise<void>;
   /** The methods a pretend gift checkout offers, in order; null for an unknown reference. */
   giftCheckoutMethods(reference: string): Promise<CheckoutMethod[] | null>;
   markStatus(reference: string, status: TransactionStatus): Promise<void>;
@@ -212,6 +268,11 @@ export interface MockProvider
    * (any key).
    */
   markCollectAnswer(key: string, scenario: CollectScenario): Promise<void>;
+  /**
+   * You collect: the name the pretend partner resolves for this account number (null clears it, back
+   * to 'PRETEND ACCOUNT HOLDER'). Numbers ending 0000 still do not resolve.
+   */
+  markResolvedName(accountNumber: string, name: string | null): Promise<void>;
   /** You collect: TipMe's pretend balances, signed, until set again. */
   markPlatformBalances(rows: readonly PlatformBalanceRow[]): Promise<void>;
   /** Moves the pretend payout to the status its scenario ends in. */
@@ -327,6 +388,8 @@ export function createMockProvider(options: {
       amountMinor,
       currency,
       paymentMethods,
+      accountReference,
+      platformFeeMinor,
     }) {
       const methods = giftMethods(paymentMethods);
       const reference = `mock_gift_${randomUUID()}`;
@@ -345,6 +408,10 @@ export function createMockProvider(options: {
           scenario: 'succeed',
           status: 'pending',
           methods: methods.join(','),
+          ...(accountReference ? { accountReference } : {}),
+          ...(platformFeeMinor !== undefined
+            ? { platformFeeMinor: platformFeeMinor.toString() }
+            : {}),
           // The payer picks on the checkout page; until then the first offered.
           method: methods[0] === 'card' ? 'NGN_CARD' : 'NGN_BANK_TRANSFER',
         });
@@ -366,11 +433,49 @@ export function createMockProvider(options: {
         );
     },
 
+    async createRecipientAccount({ idempotencyKey }) {
+      const reference = `mock_acct_${randomUUID()}`;
+      const claimKey = attemptKey(prefix, `acct:${idempotencyKey}`);
+      const claimed = await redis.set(claimKey, reference, 'NX');
+      if (claimed === 'OK')
+        await redis.set(orgAccountKey(prefix, reference), 'onboarding');
+      const accountReference =
+        claimed === 'OK'
+          ? reference
+          : ((await redis.get(claimKey)) ?? reference);
+      return orgAccount(accountReference, 'onboarding');
+    },
+
+    async getRecipientAccount(accountReference) {
+      const state = await redis.get(orgAccountKey(prefix, accountReference));
+      if (!state) throw new Error(`No such account: ${accountReference}`);
+      return orgAccount(accountReference, state as OrgAccountState);
+    },
+
+    async createOnboardingLink({ accountReference, returnUrl }) {
+      return `/mock-onboarding/${accountReference}?return=${encodeURIComponent(returnUrl)}`;
+    },
+
+    async holdLocalCurrency(accountReference) {
+      return this.getRecipientAccount(accountReference);
+    },
+
+    async markAccount(accountReference, state) {
+      await redis.set(orgAccountKey(prefix, accountReference), state);
+    },
+
     /**
      * You collect: a pretend tip checkout on TipMe's own account, `platform:mock_collect_<uuid>`,
      * one per attempt (found by the attempt id, like a tip's). TipMe bears the fee; card unless set.
      */
-    async initializeCollectCheckout({ attemptId, amountMinor, currency }) {
+    async initializeCollectCheckout({
+      attemptId,
+      amountMinor,
+      currency,
+      paymentMethods,
+    }) {
+      // A gift names the methods the server chose; a tip names none (and so stays card).
+      const methods = paymentMethods ? giftMethods(paymentMethods) : null;
       const reference = `platform:mock_collect_${randomUUID()}` as const;
       const claimed = await redis.set(
         attemptKey(prefix, attemptId),
@@ -391,7 +496,10 @@ export function createMockProvider(options: {
           feeMinor: mockProviderFee(amountMinor).toString(),
           scenario: 'succeed',
           status: 'pending',
-          method: 'NGN_CARD',
+          ...(methods ? { methods: methods.join(',') } : {}),
+          // The payer picks on a gift's checkout page; until then the first offered.
+          method:
+            methods?.[0] === 'bank_transfer' ? 'NGN_BANK_TRANSFER' : 'NGN_CARD',
         });
       return {
         providerReference,
@@ -451,6 +559,9 @@ export function createMockProvider(options: {
           stored['scenario'] === 'wrong-amount' ? amount - 1n : amount,
         currency: stored['currency'] ?? 'XXX',
         feeMinor: BigInt(stored['feeMinor'] ?? '0'),
+        ...(stored['platformFeeMinor'] !== undefined
+          ? { platformFeeMinor: BigInt(stored['platformFeeMinor']) }
+          : {}),
         ...(stored['method'] === 'NGN_CARD' ||
         stored['method'] === 'NGN_BANK_TRANSFER'
           ? { method: stored['method'], feePaidBy: 'platform' as const }
@@ -591,7 +702,11 @@ export function createMockProvider(options: {
     async resolveBankAccount({ accountNumber }) {
       return accountNumber.endsWith('0000')
         ? null
-        : { accountName: 'PRETEND ACCOUNT HOLDER' };
+        : {
+            accountName:
+              (await redis.get(resolvedNameKey(prefix, accountNumber))) ??
+              'PRETEND ACCOUNT HOLDER',
+          };
     },
 
     async addPayoutDestination(
@@ -616,6 +731,18 @@ export function createMockProvider(options: {
             status: replayed,
           };
       }
+      // What the bank would hold for this destination: the name it resolves, and the number.
+      await redis.set(
+        destinationDetailsKey(prefix, destinationRef),
+        JSON.stringify({
+          accountName:
+            (await redis.get(resolvedNameKey(prefix, accountNumber))) ??
+            'PRETEND ACCOUNT HOLDER',
+          accountNumber,
+        }),
+        'PX',
+        MARKED_BALANCE_TTL_MS,
+      );
       // You collect: a destination told to wait for review, or be refused, once.
       const answer = await redis.getdel(collectAnswerKey(prefix, accountRef));
       const status =
@@ -635,6 +762,25 @@ export function createMockProvider(options: {
       return status === 'pending_review' || status === 'rejected'
         ? status
         : 'usable';
+    },
+
+    async payoutDestinationDetails(_accountRef, destinationRef) {
+      const marked = await redis.get(destinationKey(prefix, destinationRef));
+      const status =
+        marked === 'pending_review' || marked === 'rejected'
+          ? marked
+          : ('usable' as const);
+      const raw = await redis.get(
+        destinationDetailsKey(prefix, destinationRef),
+      );
+      const held = raw
+        ? (JSON.parse(raw) as { accountName: string; accountNumber: string })
+        : null;
+      return {
+        status,
+        accountName: held?.accountName ?? null,
+        accountNumber: held?.accountNumber ?? null,
+      };
     },
 
     async payoutBalance(accountRef) {
@@ -829,6 +975,18 @@ export function createMockProvider(options: {
         collectAnswerKey(prefix, PLATFORM_SLOT['auto-payout-on']!),
       );
       return { NGN: on ? 'daily' : 'manual' };
+    },
+
+    async markResolvedName(accountNumber, name) {
+      if (name === null)
+        await redis.del(resolvedNameKey(prefix, accountNumber));
+      else
+        await redis.set(
+          resolvedNameKey(prefix, accountNumber),
+          name,
+          'PX',
+          MARKED_BALANCE_TTL_MS,
+        );
     },
 
     async markCollectAnswer(key, scenario) {

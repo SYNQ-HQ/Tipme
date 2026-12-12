@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { giftStartSchema } from '@tipme/contracts';
 import {
-  feeAfterTotalChanged,
   giftStartBody,
   giveDeviceKey,
   giveRefusal,
@@ -55,7 +54,6 @@ test('only what was typed, trimmed; the contract accepts it', () => {
     draft({ email: ' giver@example.com ', note: '  For the choir ' }),
     page(),
     KEY,
-    0n,
   );
   assert.deepEqual(body, {
     organisation: 'grace-assembly',
@@ -73,14 +71,13 @@ test('only what was typed, trimmed; the contract accepts it', () => {
 
 test('a name only when the organisation asks; a purpose only for Other with the question on', () => {
   const typed = { name: 'Example Giver', purposeNote: 'Choir robes' };
-  const off = giftStartBody(draft(typed), page(), KEY, 0n);
+  const off = giftStartBody(draft(typed), page(), KEY);
   assert.equal('name' in off, false);
   assert.equal('purposeNote' in off, false);
   const notOther = giftStartBody(
     draft(typed),
     page({ askName: true, asksPurpose: true }),
     KEY,
-    0n,
   );
   assert.equal(notOther.name, 'Example Giver');
   assert.equal('purposeNote' in notOther, false);
@@ -88,7 +85,6 @@ test('a name only when the organisation asks; a purpose only for Other with the 
     draft({ ...typed, categorySlug: 'other' }),
     page({ askName: true, asksPurpose: true }),
     KEY,
-    0n,
   );
   assert.equal(other.purposeNote, 'Choir robes');
   assert.equal(giftStartSchema.safeParse(other).success, true);
@@ -100,19 +96,17 @@ test('the branch the page resolved goes with it', () => {
     draft({ branchSlug: 'ikeja' }),
     page({ branch: ikeja }),
     KEY,
-    0n,
   );
   assert.equal(body.branch, 'ikeja');
 });
 
-// Task 19: the total the summary showed goes with the start, so the server refuses a gift it would
-// price otherwise (GIVING_TOTAL_CHANGED). Until O2 the giver's fee is 0 on every gift, waived or not.
-test('the start carries the summary’s total: the amount plus the giver’s fee', () => {
-  assert.equal(giftStartBody(draft(), page(), KEY, 0n).totalMinor, '500000');
-  const withFee = giftStartBody(draft(), page(), KEY, 7_500n);
-  assert.equal(withFee.amountMinor, '500000');
-  assert.equal(withFee.totalMinor, '507500');
-  assert.equal(giftStartSchema.safeParse(withFee).success, true);
+// The start sends the total the summary showed, which is the amount: the server refuses any other
+// (GIVING_TOTAL_CHANGED), as the giver pays no fee (P2-5).
+test('the start carries the summary’s total: the amount', () => {
+  const body = giftStartBody(draft(), page(), KEY);
+  assert.equal(body.amountMinor, '500000');
+  assert.equal(body.totalMinor, '500000');
+  assert.equal(giftStartSchema.safeParse(body).success, true);
 });
 
 test('the device key: kept for the tab, made once, nothing without storage', () => {
@@ -135,18 +129,6 @@ test('the device key: kept for the tab, made once, nothing without storage', () 
     }),
     undefined,
   );
-});
-
-// Review minor 1: GIVING_TOTAL_CHANGED carries the total the server charges now. The summary shows it
-// (its fee line from the difference) so the next Give sends it, instead of the giver going round in a
-// loop on a total the server won't charge.
-test('after GIVING_TOTAL_CHANGED the summary takes the server’s total: the fee is its difference', () => {
-  assert.equal(feeAfterTotalChanged(500_000n, '507500'), 7_500n);
-  assert.equal(feeAfterTotalChanged(500_000n, '500000'), 0n);
-  // Nothing usable: keep the summary as it is.
-  assert.equal(feeAfterTotalChanged(500_000n, undefined), null);
-  assert.equal(feeAfterTotalChanged(500_000n, '499999'), null);
-  assert.equal(feeAfterTotalChanged(500_000n, '5e5'), null);
 });
 
 test('every refusal reads in the giver’s words, never the partner’s name', () => {

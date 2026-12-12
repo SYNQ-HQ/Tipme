@@ -7,6 +7,8 @@ import {
   listOpsGivingOrganisations,
   opsGiftByReference,
   opsGivingOverview,
+  setGivingDefaultRoute,
+  givingDefaultRouteHistory,
   setGivingSettings,
 } from '../../dist/index.js';
 import { seedGift, seedOrganisation, seedUser } from './giving-fixtures.mjs';
@@ -41,6 +43,7 @@ test('giving settings and staff reads', async (t) => {
       assert.deepEqual(await givingSettingsInForce(db), {
         graceDays: 14,
         maxGiftMinor: null,
+        defaultRoute: 'collect',
       });
       assert.deepEqual(await givingRequiredDocuments(db), [
         'registration_certificate',
@@ -71,15 +74,17 @@ test('giving settings and staff reads', async (t) => {
       });
       assert.deepEqual(
         await givingSettingsInForce(db, new Date(T.getTime() - 1)),
-        { graceDays: 14, maxGiftMinor: null },
+        { graceDays: 14, maxGiftMinor: null, defaultRoute: 'collect' },
       );
       assert.deepEqual(await givingSettingsInForce(db, T), {
         graceDays: 21,
         maxGiftMinor: 50_000_000n,
+        defaultRoute: 'collect',
       });
       assert.deepEqual(await givingSettingsInForce(db), {
         graceDays: 21,
         maxGiftMinor: 50_000_000n,
+        defaultRoute: 'collect',
       });
       assert.deepEqual(await givingRequiredDocuments(db), [
         'registration_certificate',
@@ -193,14 +198,18 @@ test('giving settings and staff reads', async (t) => {
       assert.ok(gift);
       assert.deepEqual(Object.keys(gift).sort(), [
         'amountMinor',
+        'booked',
         'branch',
         'category',
         'createdAt',
         'currency',
         'emailHint',
+        'feeMinor',
         'method',
         'organisation',
+        'organisationMinor',
         'reference',
+        'route',
         'status',
         'verifiedAt',
       ]);
@@ -283,6 +292,123 @@ test('giving settings and staff reads', async (t) => {
         suspended: 1,
         waiting: 1,
       });
+    },
+  );
+  await t.test(
+    'the default route is You collect until staff change it',
+    async () => {
+      await database.fresh();
+      await q(`DELETE FROM giving_settings`);
+      assert.equal((await givingSettingsInForce(db)).defaultRoute, 'collect');
+      const staffId = await seedUser(pool);
+      await setGivingDefaultRoute(db, {
+        route: 'direct',
+        staffUserId: staffId,
+        reason: REASON,
+      });
+      assert.equal((await givingSettingsInForce(db)).defaultRoute, 'direct');
+      const history = await givingDefaultRouteHistory(db);
+      assert.equal(history.length, 1);
+      assert.equal(history[0].route, 'direct');
+      assert.equal(history[0].reason, REASON);
+      assert.equal(history[0].setBy, staffId);
+      assert.deepEqual(
+        await q(
+          `SELECT staff_user_id, permission, reason FROM audit_events WHERE action = 'giving_settings.default_route'`,
+        ),
+        [
+          {
+            staff_user_id: staffId,
+            permission: 'giving.route',
+            reason: REASON,
+          },
+        ],
+      );
+    },
+  );
+
+  await t.test(
+    'changing the default keeps the grace days and largest gift, and a grace change keeps the default',
+    async () => {
+      await database.fresh();
+      await q(`DELETE FROM giving_settings`);
+      const staffId = await seedUser(pool);
+      await setGivingSettings(db, {
+        graceDays: 30,
+        maxGiftMinor: 50_000_000n,
+        staffUserId: staffId,
+        reason: REASON,
+        now: new Date(Date.now() - 3000),
+      });
+      await setGivingDefaultRoute(db, {
+        route: 'direct',
+        staffUserId: staffId,
+        reason: REASON,
+        now: new Date(Date.now() - 2000),
+      });
+      assert.deepEqual(await givingSettingsInForce(db), {
+        graceDays: 30,
+        maxGiftMinor: 50_000_000n,
+        defaultRoute: 'direct',
+      });
+      await setGivingSettings(db, {
+        graceDays: 20,
+        maxGiftMinor: null,
+        staffUserId: staffId,
+        reason: REASON,
+        now: new Date(Date.now() - 1000),
+      });
+      assert.deepEqual(await givingSettingsInForce(db), {
+        graceDays: 20,
+        maxGiftMinor: null,
+        defaultRoute: 'direct',
+      });
+    },
+  );
+
+  await t.test('an unknown route or an empty reason is refused', async () => {
+    await database.fresh();
+    const staffId = await seedUser(pool);
+    for (const input of [
+      { route: 'elsewhere', reason: REASON },
+      { route: 'direct', reason: '   ' },
+    ])
+      assert.equal(
+        await errorOf(
+          setGivingDefaultRoute(db, { ...input, staffUserId: staffId }),
+        ),
+        'INVALID_INPUT',
+      );
+  });
+  await t.test(
+    'a default-route change does not appear in the grace and largest-gift history',
+    async () => {
+      await database.fresh();
+      await q(`DELETE FROM giving_settings`);
+      const staffId = await seedUser(pool);
+      await setGivingDefaultRoute(db, {
+        route: 'direct',
+        staffUserId: staffId,
+        reason: REASON,
+        now: new Date(Date.now() - 3000),
+      });
+      assert.deepEqual(await givingSettingsHistory(db), []);
+      await setGivingSettings(db, {
+        graceDays: 30,
+        maxGiftMinor: null,
+        staffUserId: staffId,
+        reason: REASON,
+        now: new Date(Date.now() - 2000),
+      });
+      await setGivingDefaultRoute(db, {
+        route: 'collect',
+        staffUserId: staffId,
+        reason: REASON,
+        now: new Date(Date.now() - 1000),
+      });
+      const history = await givingSettingsHistory(db);
+      assert.equal(history.length, 1);
+      assert.equal(history[0].graceDays, 30);
     },
   );
 });

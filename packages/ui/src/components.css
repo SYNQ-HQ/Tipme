@@ -98,6 +98,8 @@
 }
 
 .tm-button--secondary {
+  /* WCAG 1.4.11 (owner, 11 Dec 2026): the resting edge reads 3:1 on the page and the card. */
+  border-color: var(--border-field);
   background:
     linear-gradient(var(--edge-light), transparent 2px), var(--surface-raised);
   color: var(--text-primary);
@@ -139,11 +141,7 @@
   }
 
   .tm-button--secondary:hover {
-    border-color: color-mix(
-      in srgb,
-      var(--border-material),
-      var(--text-primary) 24%
-    );
+    border-color: var(--border-field-hover);
     transform: translateY(-1px);
   }
 }
@@ -207,7 +205,8 @@
     linear-gradient(135deg, var(--surface-signature), var(--brand-ink));
   box-shadow: var(--shadow-raised-signature);
   color: var(--surface-base);
-  font: 800 0.75rem / 1 var(--font-interface);
+  /* The 13 px floor (owner, 8 Dec 2026; UI-15). */
+  font: 800 var(--text-xs) / 1 var(--font-interface);
   letter-spacing: 0.01em;
   vertical-align: middle;
   white-space: nowrap;
@@ -321,7 +320,7 @@ fieldset legend {
   width: 100%;
   min-width: 0;
   min-height: 50px;
-  border: 1px solid var(--border-material);
+  border: 1px solid var(--border-field);
   border-radius: var(--radius-field);
   background: var(--surface-recessed);
   box-shadow: var(--shadow-recessed);
@@ -1062,7 +1061,8 @@ textarea.tm-input {
   padding: 4px 8px;
   border: 1.5px solid currentColor;
   border-radius: 6px;
-  font-size: 11px;
+  /* Its word is the state, read aloud: the 13 px floor (UI-15). */
+  font-size: var(--text-xs);
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: 0.02em;
@@ -1342,7 +1342,7 @@ textarea.tm-input {
     transition: none;
   }
 
-  /* The app-wide reduced-motion rule leaves a 0.01ms duration; the lever must not slide at all. */
+  /* The lever must not slide at all, with or without the app-wide reduced-motion rule (0s). */
   .tm-lever__thumb,
   .tm-lever__option {
     transition: none !important;

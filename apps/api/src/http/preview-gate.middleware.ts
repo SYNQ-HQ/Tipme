@@ -1,3 +1,4 @@
+import type { ApiErrorResponse } from '@tipme/contracts';
 import { previewKeyMatches, validPreviewTicket } from '@tipme/domain';
 import type { NextFunction, Request, Response } from 'express';
 import { readCookie } from '../auth/cookies.js';
@@ -16,6 +17,8 @@ const OPEN = [
 /**
  * Staging/preview only (DEPLOYMENT_MODE=preview): deny by default. A request needs the signed
  * preview ticket cookie (browsers) or the server key header (the web server and internal calls).
+ * Mounted after CORS (app.factory.ts), so the web app can read the 401 and send the person to the
+ * password page; OPTIONS is still let through here for safety, though CORS answers it first.
  */
 export function previewGate(password: string) {
   return (request: Request, response: Response, next: NextFunction): void => {
@@ -43,6 +46,6 @@ export function previewGate(password: string) {
           'This is a private preview. Please sign in with the preview password.',
         reference: currentReference(),
       },
-    });
+    } satisfies ApiErrorResponse);
   };
 }

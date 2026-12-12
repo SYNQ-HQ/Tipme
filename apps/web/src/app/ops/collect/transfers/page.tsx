@@ -108,7 +108,11 @@ function Transfers() {
             <li key={row.id} className="ops-row" data-testid="collect-transfer">
               <span className="ops-row__head">
                 <Badge>{TRANSFER_STATUS_WORDS[row.status]}</Badge>
-                <strong>{row.handle ? `@${row.handle}` : 'No page'}</strong>
+                <strong>
+                  {row.handle
+                    ? `@${row.handle}`
+                    : (row.organisationName ?? 'No page')}
+                </strong>
                 <Money minor={row.amountMinor} />
                 <span className="tm-hint">{TRANSFER_KIND_WORDS[row.kind]}</span>
               </span>

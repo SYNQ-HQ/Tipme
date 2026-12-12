@@ -24,8 +24,10 @@ const KIND: Record<AccountCode, 'asset' | 'liability' | 'revenue' | 'expense'> =
     subscription_revenue: 'revenue',
     platform_clearing: 'asset',
     // You collect (ADR-0016; codes illustrative pending finance sign-off): money held on TipMe's
-    // own partner account for recipients, debited when a tip arrives. Nothing posts these yet.
+    // own partner account for recipients, debited when a You collect tip or gift payment arrives.
     held_for_recipients: 'asset',
+    // Giving phase 2 (C2): what TipMe owes an organisation, on the organisation's own account.
+    organisation_payable: 'liability',
     dispute_fee_expense: 'expense',
     dispute_loss_expense: 'expense',
     refund_loss_expense: 'expense',
@@ -37,6 +39,7 @@ async function accountId(
   currency: string,
   profileId: string | null,
   businessId: string | null,
+  organisationId: string | null,
 ): Promise<string> {
   await tx
     .insert(ledgerAccounts)
@@ -47,6 +50,7 @@ async function accountId(
       currency,
       profileId,
       businessId,
+      organisationId,
     })
     .onConflictDoNothing();
   const [row] = await tx
@@ -63,6 +67,9 @@ async function accountId(
         businessId === null
           ? isNull(ledgerAccounts.businessId)
           : eq(ledgerAccounts.businessId, businessId),
+        organisationId === null
+          ? isNull(ledgerAccounts.organisationId)
+          : eq(ledgerAccounts.organisationId, organisationId),
       ),
     );
   if (!row) throw new Error('ledger account could not be created');
@@ -86,7 +93,9 @@ export async function postLedgerTransaction(
       // You collect (ADR-0016, proposed): held money moved to or from a recipient's account, and a
       // dispute's fee from TipMe's own money.
       | 'collect_transfer'
-      | 'dispute_fee';
+      | 'dispute_fee'
+      // Giving phase 2 (C2): a You collect gift, naming its gift.
+      | 'gift_payment';
     operationKey: string;
     currency: string;
     tipId?: string;
@@ -95,6 +104,8 @@ export async function postLedgerTransaction(
     proPurchaseId?: string;
     /** A reversal names the payment it takes back (the database checks it is this tip's). */
     reversesTransactionId?: string;
+    /** Giving: the gift a `gift_payment` books (the database requires it there). */
+    giftId?: string;
     lines: LedgerLine[];
     traceId: string | null;
   },
@@ -113,6 +124,7 @@ export async function postLedgerTransaction(
       payoutId: input.payoutId ?? null,
       proPurchaseId: input.proPurchaseId ?? null,
       reversesTransactionId: input.reversesTransactionId ?? null,
+      giftId: input.giftId ?? null,
       traceId: input.traceId,
     })
     .onConflictDoNothing({ target: ledgerTransactions.operationKey })
@@ -128,6 +140,7 @@ export async function postLedgerTransaction(
   for (const line of input.lines) {
     const profileId = line.profileId ?? null;
     const businessId = line.businessId ?? null;
+    const organisationId = line.organisationId ?? null;
     await tx.insert(ledgerEntries).values({
       id: newId(),
       transactionId,
@@ -137,9 +150,11 @@ export async function postLedgerTransaction(
         input.currency,
         profileId,
         businessId,
+        organisationId,
       ),
       profileId,
       businessId,
+      organisationId,
       side: line.side,
       amountMinor: line.amountMinor,
       currency: input.currency,

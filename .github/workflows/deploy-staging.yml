@@ -141,8 +141,13 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Some runners have no working Ubuntu source, so the browser's packages are not found (10 Dec).
+      - run: bash scripts/ci-apt-sources.sh
       - run: pnpm exec playwright install --with-deps chromium
       # Full once the release-check staff account exists (runbook step 6); read-only before that.
+      # Speed and accessibility report without failing (--speed report --a11y report) while the UI
+      # is redone (owner, 10 Dec 2026): budgets are suggestions for now. Every functional check still
+      # fails the deploy. Back on: --speed enforce --a11y enforce (docs/runbooks/production.md §7).
       - name: Release check
         id: release
         env:
@@ -156,7 +161,7 @@ jobs:
           mode=(); full=false
           if [[ -n "$RELEASE_OPS_TOTP_SECRET" && -n "$RELEASE_CHECK_TOKEN" ]]; then mode=(--full); full=true;
           else echo "::warning::Release-check staff not set up yet: running the read-only check only."; fi
-          pnpm release:check --web "$WEB" --api "$API" --expect-version "$VERSION" "${mode[@]}"
+          pnpm release:check --web "$WEB" --api "$API" --expect-version "$VERSION" "${mode[@]}" --speed report --a11y report
           echo "full=$full" >> "$GITHUB_OUTPUT"
       # Marks the changelog entries this version carries as on staging (scripts/changelog-sync.mjs).
       # Before the staging pass is recorded, never between it and the check; it cannot stop that

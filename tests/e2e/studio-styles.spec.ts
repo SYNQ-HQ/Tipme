@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible, fitsViewport } from './helpers';
+import { expectAccessible, fitsViewport, look, lookOnly } from './helpers';
 import {
   contrastProblems,
   geometryProblems,
@@ -62,10 +62,12 @@ for (const style of STYLES) {
           await geometryProblems(page, rootOf(style)),
           `${mode} at ${width}px`,
         ).toEqual([]);
-        expect(
-          await contrastProblems(page, rootOf(style)),
-          `${mode} at ${width}px`,
-        ).toEqual([]);
+        await look(async () =>
+          expect(
+            await contrastProblems(page, rootOf(style)),
+            `${mode} at ${width}px`,
+          ).toEqual([]),
+        );
         expect(await fitsViewport(page), `${mode} at ${width}px`).toBe(true);
         if (width === 390 || width === 1440) await expectAccessible(page);
       }
@@ -268,12 +270,15 @@ test('classic takes an accent, dark or auto, and a cover type', async ({
         .trim(),
     ),
   ).toBe('#0b7a4b');
-  expect(await styleOf('.composer-submit', 'background-color')).toBe(
-    'rgb(0, 0, 0)',
-  );
-  expect(
-    await styleOf('.profile-composer .appreciation-card', 'box-shadow'),
-  ).not.toBe('none');
+  // The accent chosen shows (above); the rest of the palette and the shadows are look.
+  await look(async () => {
+    expect(await styleOf('.composer-submit', 'background-color')).toBe(
+      'rgb(0, 0, 0)',
+    );
+    expect(
+      await styleOf('.profile-composer .appreciation-card', 'box-shadow'),
+    ).not.toBe('none');
+  });
 
   await page.goto('/dev/studio-lab?style=classic&accent=green&mode=dark');
   await ready(page);
@@ -296,18 +301,22 @@ test('classic takes an accent, dark or auto, and a cover type', async ({
   await page.getByLabel(/^Other amount/).fill('1,000');
   await page.locator('form').getByRole('button', { name: /^Tip/ }).click();
   await expect(page.locator('.tm-field-error').first()).toBeVisible();
-  expect(await contrastProblems(page, '.profile-page')).toEqual([]);
+  await look(async () =>
+    expect(await contrastProblems(page, '.profile-page')).toEqual([]),
+  );
   // The invalid field keeps its red edge in dark: the shadow list survives Classic's dark
   // shadows (a valid no-op, not `none`, which would drop the whole list).
   await expect(page.getByLabel(/^Other amount/)).toHaveAttribute(
     'aria-invalid',
     'true',
   );
-  expect(
-    await page
-      .getByLabel(/^Other amount/)
-      .evaluate((el) => getComputedStyle(el).boxShadow),
-  ).toContain('rgb(194, 56, 44) 3px 0px 0px 0px inset');
+  await look(async () =>
+    expect(
+      await page
+        .getByLabel(/^Other amount/)
+        .evaluate((el) => getComputedStyle(el).boxShadow),
+    ).toContain('rgb(194, 56, 44) 3px 0px 0px 0px inset'),
+  );
   await expectAccessible(page);
 
   // Auto follows the browser, with no script.
@@ -323,12 +332,18 @@ test('classic takes an accent, dark or auto, and a cover type', async ({
   // Gradient: today's cover shape, two stops; plain: no band, nothing tucked under the header.
   await page.goto('/dev/studio-lab?style=classic&accent=lagoon&cover=gradient');
   await ready(page);
+  // The cover type chosen shows; its exact angle, stops and corners are look.
   expect(await styleOf('.classic-cover', 'background-image')).toMatch(
-    /^linear-gradient\(135deg, rgb\([^)]+\), rgb\([^)]+\)\)$/,
+    /^linear-gradient\(/,
   );
-  expect(await styleOf('.classic-cover', 'border-top-left-radius')).toBe(
-    '32px',
-  );
+  await look(async () => {
+    expect(await styleOf('.classic-cover', 'background-image')).toMatch(
+      /^linear-gradient\(135deg, rgb\([^)]+\), rgb\([^)]+\)\)$/,
+    );
+    expect(await styleOf('.classic-cover', 'border-top-left-radius')).toBe(
+      '32px',
+    );
+  });
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/dev/studio-lab?style=classic&cover=plain');
@@ -734,21 +749,23 @@ test('Linen frames a photo cover with a mat and no caption', async ({
         padding: cs.paddingTop,
       };
     });
-    expect(frame.background, `${width}`).toBe(rgb(mat));
-    expect(frame.border, `${width}`).toBe('1px solid');
-    expect(frame.radius, `${width}`).toBe('20px');
-    expect(frame.padding, `${width}`).toBe('6px');
-    expect(Math.round(frame.width), `${width}`).toBe(frameWidth);
-    if (width === 390) expect(Math.round(frame.left)).toBe(16);
-    const photo = await cover.locator('img').evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      return {
-        height: r.height,
-        radius: getComputedStyle(el).borderTopLeftRadius,
-      };
+    await look(async () => {
+      expect(frame.background, `${width}`).toBe(rgb(mat));
+      expect(frame.border, `${width}`).toBe('1px solid');
+      expect(frame.radius, `${width}`).toBe('20px');
+      expect(frame.padding, `${width}`).toBe('6px');
+      expect(Math.round(frame.width), `${width}`).toBe(frameWidth);
+      if (width === 390) expect(Math.round(frame.left)).toBe(16);
+      const photo = await cover.locator('img').evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          height: r.height,
+          radius: getComputedStyle(el).borderTopLeftRadius,
+        };
+      });
+      expect(Math.round(photo.height), `${width}`).toBe(photoHeight);
+      expect(photo.radius, `${width}`).toBe('14px');
     });
-    expect(Math.round(photo.height), `${width}`).toBe(photoHeight);
-    expect(photo.radius, `${width}`).toBe('14px');
     // The canvas's italic caption has no data source and is left out (§9.8).
     await expect(page.locator('.studio-cover figcaption')).toHaveCount(0);
     await expect(page.locator('.studio-cover')).toHaveText('');
@@ -756,6 +773,7 @@ test('Linen frames a photo cover with a mat and no caption', async ({
 });
 
 test('chipOn follows the accent', async ({ page }) => {
+  lookOnly();
   const { contracts } = await studioModules();
   const want = contracts.studioTokens('journal', 'rose').light.chipOn as string;
   const channels = (hex: string) =>
@@ -883,17 +901,21 @@ for (const style of OVER)
         ).toBeVisible();
         // At least the name and one line of meta or label.
         expect(runs.length, at).toBeGreaterThanOrEqual(2);
-        for (const run of runs) {
-          expect(run.colour, `${at}: “${run.text}”`).toBe('rgb(255, 255, 255)');
-          expect(
-            run.black,
-            `${at}: “${run.text}” on ${run.black.toFixed(3)} black`,
-          ).toBeGreaterThanOrEqual(run.name ? 0.42 : 0.55);
-          expect(
-            run.ratio,
-            `${at}: “${run.text}” ${run.ratio.toFixed(2)}:1 over a white photo`,
-          ).toBeGreaterThanOrEqual(run.large ? 3 : 4.5);
-        }
+        await look(() => {
+          for (const run of runs) {
+            expect(run.colour, `${at}: “${run.text}”`).toBe(
+              'rgb(255, 255, 255)',
+            );
+            expect(
+              run.black,
+              `${at}: “${run.text}” on ${run.black.toFixed(3)} black`,
+            ).toBeGreaterThanOrEqual(run.name ? 0.42 : 0.55);
+            expect(
+              run.ratio,
+              `${at}: “${run.text}” ${run.ratio.toFixed(2)}:1 over a white photo`,
+            ).toBeGreaterThanOrEqual(run.large ? 3 : 4.5);
+          }
+        });
       }
   });
 
@@ -927,7 +949,9 @@ test('Stage and Horizon fall back to their gradient treatment when the cover is 
           at,
         ).toHaveCount(1);
         // The words are in the page's own colours, readable.
-        expect(await contrastProblems(page), at).toEqual([]);
+        await look(async () =>
+          expect(await contrastProblems(page), at).toEqual([]),
+        );
         expect(await geometryProblems(page), at).toEqual([]);
       }
   // Gradient and plain chosen outright: clean too, light and dark, phone and desktop.
@@ -945,7 +969,9 @@ test('Stage and Horizon fall back to their gradient treatment when the cover is 
             page.locator(`.studio-hero[data-cover="${cover}"]`),
             at,
           ).toHaveCount(1);
-          expect(await contrastProblems(page), at).toEqual([]);
+          await look(async () =>
+            expect(await contrastProblems(page), at).toEqual([]),
+          );
           expect(await geometryProblems(page), at).toEqual([]);
           if (width === 390) await expectAccessible(page);
         }
@@ -980,11 +1006,13 @@ test(`Horizon's "Send a tip" scrolls to and focuses the Tip area; "See links" sc
     await page.getByRole('link', { name: 'See links' }).focus();
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');
-    expect(
-      await page
-        .getByRole('link', { name: 'See links' })
-        .evaluate((el) => getComputedStyle(el).outlineColor),
-    ).toBe('rgb(255, 255, 255)');
+    await look(async () =>
+      expect(
+        await page
+          .getByRole('link', { name: 'See links' })
+          .evaluate((el) => getComputedStyle(el).outlineColor),
+      ).toBe('rgb(255, 255, 255)'),
+    );
   }
   await page.goto('/dev/studio-lab?style=horizon&links=0');
   await ready(page);
@@ -1009,17 +1037,16 @@ test('a small cover photo is never upscaled', async ({ page }) => {
         width(chosen),
         `${style} at ${viewport}: ${chosen}`,
       ).toBeLessThanOrEqual(640);
-      // Cropped by the style: cover, the upper third; and fetched first.
-      expect(
-        await photo.evaluate((i) => {
-          const cs = getComputedStyle(i);
-          return [
-            cs.objectFit,
-            cs.objectPosition,
-            i.getAttribute('fetchpriority'),
-          ];
-        }),
-      ).toEqual(['cover', '50% 33%', 'high']);
+      // Fetched first; cropped by the style (cover, the upper third) is look.
+      await expect(photo).toHaveAttribute('fetchpriority', 'high');
+      await look(async () =>
+        expect(
+          await photo.evaluate((i) => {
+            const cs = getComputedStyle(i);
+            return [cs.objectFit, cs.objectPosition];
+          }),
+        ).toEqual(['cover', '50% 33%']),
+      );
     }
   // A large photo is offered at its sharpest for a wide screen.
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -1039,6 +1066,7 @@ test('a small cover photo is never upscaled', async ({ page }) => {
 });
 
 test('the Stage glow appears only in dark mode', async ({ page }) => {
+  lookOnly();
   const glow = () =>
     page
       .locator('.studio-hero')
@@ -1274,22 +1302,29 @@ test('Sprint steps a three-line name from 64 to 52 px and opens its line height'
   await page.goto('/dev/studio-lab?style=sprint');
   await ready(page);
   const short = await nameLines(page);
-  expect(short.size).toBe(64);
-  expect(short.lineHeight).toBe(76);
+  await look(() => {
+    expect(short.size).toBe(64);
+    expect(short.lineHeight).toBe(76);
+  });
   const name = 'Olúwadámilọ́lá Ọ̀ṣúnfúnmiláyọ̀-Adébáyọ̀';
   await page.goto(
     `/dev/studio-lab?style=sprint&name=${encodeURIComponent(name)}`,
   );
   await ready(page);
   const long = await nameLines(page);
-  expect(long.size).toBe(52);
-  // The spec's 1.2, opened further so dots below clear the next line's accents (ruling AB).
-  expect(long.lineHeight).toBeGreaterThan(52 * 1.2);
-  expect(long.lines).toBe(3);
+  await look(async () => {
+    expect(long.size).toBe(52);
+    // The spec's 1.2, opened further so dots below clear the next line's accents (ruling AB).
+    expect(long.lineHeight).toBeGreaterThan(52 * 1.2);
+    expect(long.lines).toBe(3);
+    // Uppercase, Anton.
+    await expect(page.locator('.studio-name')).toHaveCSS(
+      'text-transform',
+      'uppercase',
+    );
+  });
+  // No word split over two lines, and nothing pokes out.
   expect(long.split, long.words.join(', ')).toBe(false);
-  // Uppercase, Anton, nothing pokes out.
-  const h = page.locator('.studio-name');
-  await expect(h).toHaveCSS('text-transform', 'uppercase');
   expect(await geometryProblems(page)).toEqual([]);
 });
 
@@ -1310,7 +1345,7 @@ test('Signboard steps names over 18 letters from 30 to 24 px and balances two li
   await page.goto('/dev/studio-lab?style=signboard');
   await ready(page);
   const short = await nameLines(page);
-  expect(short.size).toBe(30);
+  await look(() => expect(short.size).toBe(30));
   // The name sits in the accent band; the avatar box straddles the band's 2 px ink edge.
   await expect(page.locator('.studio-band .studio-name')).toHaveCount(1);
   const before = await overlap();
@@ -1321,9 +1356,11 @@ test('Signboard steps names over 18 letters from 30 to 24 px and balances two li
   );
   await ready(page);
   const long = await nameLines(page);
-  expect(long.size).toBe(24);
-  expect(long.lines).toBe(2);
-  expect(long.wrap).toMatch(/balance/);
+  await look(() => {
+    expect(long.size).toBe(24);
+    expect(long.lines).toBe(2);
+    expect(long.wrap).toMatch(/balance/);
+  });
   expect(long.split, long.words.join(', ')).toBe(false);
   // The band grows with the name; the avatar's overlap is the same.
   expect(Math.abs((await overlap()) - before)).toBeLessThanOrEqual(1);
@@ -1359,8 +1396,10 @@ test('every other style steps a name down about 80% before a third line, with no
   );
   await ready(page);
   const tiles = await nameLines(page);
-  expect(tiles.size / 28).toBeGreaterThanOrEqual(0.75);
-  expect(tiles.size / 28).toBeLessThanOrEqual(0.85);
+  await look(() => {
+    expect(tiles.size / 28).toBeGreaterThanOrEqual(0.75);
+    expect(tiles.size / 28).toBeLessThanOrEqual(0.85);
+  });
 });
 
 test('Signboard and Sprint offer no gradient', async ({ page }) => {
@@ -1438,13 +1477,16 @@ test('the Tip tile is first and two wide in Tiles, with "Send a tip" and "Goes t
         '.studio-tip .composer-action .composer-submit',
       );
       const [bar, barText] = await fill('.tip-bar__button');
-      expect(inTile).toBe(barText);
-      expect(inTileText).toBe(bar);
+      await look(() => {
+        expect(inTile).toBe(barText);
+        expect(inTileText).toBe(bar);
+      });
     }
   }
 });
 
 test("Signboard's Tip has the one hard shadow 3px 3px 0", async ({ page }) => {
+  lookOnly();
   for (const mode of ['light', 'dark'] as const) {
     await page.setViewportSize({ width: 390, height: 900 });
     await page.goto(`/dev/studio-lab?style=signboard&mode=${mode}`);
@@ -1528,14 +1570,20 @@ test('Signboard and Tiles draw focus 3 px out; inside the Tip tile the ring is a
           cs.outlineColor,
         ];
       });
+    // A visible ring is focus (enforced); its width, offset and colour are look.
     await expect
-      .poll(ring, { message: style })
-      .toEqual([
-        'solid',
-        '2px',
-        style === 'sprint' ? '2px' : '3px',
-        rgb(tokens.accText as string),
-      ]);
+      .poll(async () => (await ring())[0], { message: style })
+      .toBe('solid');
+    await look(() =>
+      expect
+        .poll(ring, { message: style })
+        .toEqual([
+          'solid',
+          '2px',
+          style === 'sprint' ? '2px' : '3px',
+          rgb(tokens.accText as string),
+        ]),
+    );
     // The in-page Tip, from the keyboard.
     await page.locator('.studio-tip .composer-submit').focus();
     await page.keyboard.press('Shift+Tab');
@@ -1546,11 +1594,18 @@ test('Signboard and Tiles draw focus 3 px out; inside the Tip tile the ring is a
         return [cs.outlineStyle, cs.outlineColor];
       });
     await expect
-      .poll(tip, { message: style })
-      .toEqual([
-        'solid',
-        rgb((style === 'tiles' ? tokens.tileFocus : tokens.accText) as string),
-      ]);
+      .poll(async () => (await tip())[0], { message: style })
+      .toBe('solid');
+    await look(() =>
+      expect
+        .poll(tip, { message: style })
+        .toEqual([
+          'solid',
+          rgb(
+            (style === 'tiles' ? tokens.tileFocus : tokens.accText) as string,
+          ),
+        ]),
+    );
   }
 });
 
@@ -2050,6 +2105,7 @@ test("Creator's DOM order holds at 390 and 1440, and the sticky bar watches the 
 test("Creator's Tip and sticky pill draw their 1 px edges in deepEdge and deepBarEdge", async ({
   page,
 }) => {
+  lookOnly();
   const { contracts } = await studioModules();
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [mode, accent] of [
@@ -2195,6 +2251,7 @@ test('with no photo and no bio, Creator keeps its overlap and leaves no gap', as
 test('Creator with Ink draws a visible Tip in Dark and in Auto under a dark colour scheme', async ({
   page,
 }) => {
+  lookOnly();
   await page.setViewportSize({ width: 390, height: 844 });
   const fill = () =>
     page
@@ -2372,6 +2429,7 @@ for (const style of ['creator', 'professional'] as const) {
   const name = style === 'creator' ? 'Creator' : 'Professional';
   test(`${name}'s targets are at least 44 px, and its parts stay visible under forced colours`, async ({
     page,
+    browserName,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${OWN(style)}&links=8`);
@@ -2391,6 +2449,11 @@ for (const style of ['creator', 'professional'] as const) {
     expect(small).toEqual([]);
     const tip = await boxOf(page, '.studio-tip .composer-submit');
     expect(tip.height).toBeGreaterThanOrEqual(style === 'creator' ? 72 : 56);
+    // The targets above are checked in WebKit too; the rest is forced colours only.
+    test.skip(
+      browserName === 'webkit',
+      'WebKit, like Safari, has no forced-colours mode: it never swaps in system colours',
+    );
     await page.emulateMedia({ forcedColors: 'active' });
     await page.goto(`${OWN(style)}&links=8`);
     await ready(page);
@@ -2492,7 +2555,7 @@ for (const style of ['creator', 'professional'] as const) {
             const durations = cs.transitionDuration.split(',');
             cs.transitionProperty.split(',').forEach((p, i) => {
               const d = durations[i % durations.length]!;
-              // Under reduced motion the site sets every transition to 0.01 ms (globals.css):
+              // Under reduced motion the site sets every transition to 0s (globals.css):
               // under 1 ms nothing moves.
               if (parseFloat(d) >= 0.001)
                 out.add(`${p.trim()} (${el.className})`);
@@ -2527,11 +2590,13 @@ for (const style of ['creator', 'professional'] as const) {
         // Reduced motion: Creator's avatar fades only and its name stays still (it never fades:
         // see the LCP test below); nothing scales when pressed.
         if (style === 'creator') {
-          expect(
-            await page
-              .locator('.studio-identity .studio-avatar')
-              .evaluate((el) => getComputedStyle(el).animationName),
-          ).toBe('studio-creator-fade');
+          await look(async () =>
+            expect(
+              await page
+                .locator('.studio-identity .studio-avatar')
+                .evaluate((el) => getComputedStyle(el).animationName),
+            ).toBe('studio-creator-fade'),
+          );
           expect(
             await page
               .locator('.studio-name')
@@ -2698,11 +2763,13 @@ test("Professional's DOM order holds at 390 and 1440, and the sticky bar watches
   await expect(pill).toHaveText(/^Tip ₦/);
   expect((await pill.boundingBox())!.height).toBeGreaterThanOrEqual(48);
   // The bar is solid bg (§6.5), no glass.
-  expect(
-    await page
-      .locator('.tip-bar')
-      .evaluate((el) => getComputedStyle(el).backdropFilter),
-  ).toBe('none');
+  await look(async () =>
+    expect(
+      await page
+        .locator('.tip-bar')
+        .evaluate((el) => getComputedStyle(el).backdropFilter),
+    ).toBe('none'),
+  );
   await tip.scrollIntoViewIfNeeded();
   await expect(form).toHaveAttribute('data-bar', 'hidden');
 });
@@ -2710,6 +2777,7 @@ test("Professional's DOM order holds at 390 and 1440, and the sticky bar watches
 test("Professional's pill and sticky pill draw their 1 px edges in tipEdge and tipBarEdge", async ({
   page,
 }) => {
+  lookOnly();
   const { contracts } = await studioModules();
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [mode, accent] of [
@@ -2814,6 +2882,7 @@ test('Professional renders each visible link exactly once in every link case', a
 test("Professional's Ink pill is near-black on light and Ink's light pill in dark", async ({
   page,
 }) => {
+  lookOnly();
   await page.setViewportSize({ width: 390, height: 844 });
   const fill = () =>
     page
@@ -3078,6 +3147,7 @@ test("Professional's blocks stack down one column at 320, 390, 768 and 1440", as
 test('a hovered Tip keeps its edge: Professional and Creator, light, dark and auto-dark', async ({
   page,
 }) => {
+  lookOnly();
   const { contracts } = await studioModules();
   const rgb = (hex: string) =>
     `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;

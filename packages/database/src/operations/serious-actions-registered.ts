@@ -13,6 +13,8 @@ import {
   businesses,
   businessManagers,
   disputes,
+  givingAdmins,
+  givingOrganisations,
   issues,
   payouts,
   profiles,
@@ -43,6 +45,7 @@ import {
   givingVerifyFacts,
   verifyGivingOrganisation,
 } from './giving-ops.js';
+import { givingOwnerUserId } from './giving-access.js';
 import { guarded, OperationError } from './errors.js';
 import { grantFeeFreeTips, setAccountFee } from './fees.js';
 import { addIssueNote, resolveIssue } from './issues.js';
@@ -116,6 +119,11 @@ import {
   setCardCosts,
 } from './card-cost-settings.js';
 import {
+  approveBankNameReview,
+  bankNameReviewProfile,
+  bankNameReviewStamp,
+} from './bank-name-reviews.js';
+import {
   checkedCollectSettings,
   COLLECT_SETTINGS_CHANGE_ACTION,
   COLLECT_TRANSFERS_PAUSE_ACTION,
@@ -143,12 +151,14 @@ import {
   collectTransferForStaff,
   recordReviewTransferPaid,
 } from './collect-transfers.js';
+import { acting, servicesOf } from './serious-actions-acting.js';
+import { registerGivingRouteActions } from './serious-actions-giving-route.js';
+import { registerGivingSettlementActions } from './serious-actions-giving-settlement.js';
 import {
   qualifiedApprovers,
   registerSeriousAction,
   requestSeriousAction,
   type SeriousActionCheck,
-  type SeriousActionDefinition,
   type SeriousActionOutcome,
   type SeriousActionServices,
 } from './serious-actions.js';
@@ -181,54 +191,6 @@ import {
 const isSensitive = (permission: string): boolean =>
   OPS_CATALOGUE[permission as OpsPermission]?.sensitive === true;
 
-function servicesOf(check: { services?: SeriousActionServices | undefined }) {
-  if (!check.services) throw new OperationError('INVALID_INPUT');
-  return check.services;
-}
-
-class DryRunDone extends Error {}
-
-/**
- * Whether it would go through, by doing it and undoing it: the same checks as the run, so a request
- * that could never pass isn't left waiting on someone.
- */
-async function dryRun(
-  tx: Tx,
-  work: (savepoint: Tx) => Promise<unknown>,
-): Promise<void> {
-  try {
-    await tx.transaction(async (savepoint) => {
-      await work(savepoint);
-      throw new DryRunDone();
-    });
-  } catch (error) {
-    if (!(error instanceof DryRunDone)) throw error;
-  }
-}
-
-/** An action whose check is a dry run of its work. */
-function acting<Payload>(
-  definition: Omit<SeriousActionDefinition<Payload>, 'validate' | 'run'> & {
-    act(
-      tx: Tx,
-      payload: Payload,
-      context: SeriousActionCheck & {
-        approverId?: string | null;
-        /** Set only when running an approved request. */
-        requestId?: string | null;
-      },
-    ): Promise<unknown>;
-  },
-): SeriousActionDefinition<Payload> {
-  const { act, ...rest } = definition;
-  return {
-    ...rest,
-    validate: (tx, payload, check) =>
-      dryRun(tx, (savepoint) => act(savepoint, payload, check)),
-    run: (tx, payload, context) => act(tx, payload, context),
-  };
-}
-
 const pageOwner = async (db: Database | Tx, profileId: string) => {
   const [page] = await db
     .select({ userId: profiles.userId })
@@ -238,14 +200,23 @@ const pageOwner = async (db: Database | Tx, profileId: string) => {
 };
 
 /**
- * Who a withdrawal's money belongs to, as people: the page's owner, or (R2-B) everyone who runs
- * the business, past managers included. None of them may decide their own withdrawal's case.
+ * Who a withdrawal's money belongs to, as people: the page's owner, (R2-B) everyone who runs the
+ * business, past managers included, or (Giving slice 3b) everyone who has sat on the organisation's
+ * admin seats, past ones included. None of them may decide their own withdrawal's case.
  */
 const payoutOwners = async (
   db: Database | Tx,
-  owner: { profileId: string } | { businessId: string },
+  owner:
+    { profileId: string } | { businessId: string } | { organisationId: string },
 ) => {
   if ('profileId' in owner) return pageOwner(db, owner.profileId);
+  if ('organisationId' in owner) {
+    const admins = await db
+      .select({ userId: givingAdmins.userId })
+      .from(givingAdmins)
+      .where(eq(givingAdmins.organisationId, owner.organisationId));
+    return [...new Set(admins.map(({ userId }) => userId))];
+  }
   const managers = await db
     .select({ userId: businessManagers.userId })
     .from(businessManagers)
@@ -726,6 +697,15 @@ async function feeWaiverWho(tx: Tx, payload: FeeWaiverSetPayload) {
     return `@${await handleOf(tx, payload.profileId)}`;
   if (payload.businessId !== undefined)
     return (await opsBusinessName(tx, payload.businessId)).name;
+  if (payload.organisationId !== undefined) {
+    const [organisation] = await tx
+      .select({ name: givingOrganisations.name })
+      .from(givingOrganisations)
+      .where(eq(givingOrganisations.id, payload.organisationId));
+    if (!organisation)
+      throw new OperationError('GIVING_ORGANISATION_NOT_FOUND');
+    return organisation.name;
+  }
   return KIND_WORDS[payload.kind];
 }
 
@@ -822,6 +802,11 @@ const feeWaiverSet = acting<FeeWaiverSetPayload>({
       return pageOwner(db, payload.profileId);
     if (payload?.businessId !== undefined)
       return payoutOwners(db, { businessId: payload.businessId });
+    // The organisation's own owner can't approve a waiver for it (as for pages and businesses).
+    if (payload?.organisationId !== undefined) {
+      const ownerId = await givingOwnerUserId(db, payload.organisationId);
+      return ownerId === null ? [] : [ownerId];
+    }
     return [];
   },
   target: (raw) => {
@@ -1309,13 +1294,32 @@ const tipRefundReturn = acting<{ tipId: string }>({
 
 const transferOwner = async (db: Database | Tx, transferId: string) => {
   const row = await collectTransferForStaff(db, transferId);
-  return row ? pageOwner(db, row.profileId) : [];
+  if (!row) return [];
+  // A gift's transfer is its organisation's: its own admins can't decide it either.
+  return row.giftId === null
+    ? pageOwner(db, row.profileId)
+    : givingOrganisationPeople(db, row.organisationId);
+};
+
+const organisationNameOf = async (
+  db: Database | Tx,
+  organisationId: string,
+) => {
+  const [organisation] = await db
+    .select({ name: givingOrganisations.name })
+    .from(givingOrganisations)
+    .where(eq(givingOrganisations.id, organisationId));
+  return organisation?.name ?? 'an organisation';
 };
 
 const transferWords = async (db: Database | Tx, transferId: string) => {
   const row = await collectTransferForStaff(db, transferId);
   if (!row) return 'a transfer that no longer exists';
-  return `the ${naira(row.amountMinor)} ${row.kind === 'share' ? 'transfer' : row.kind === 'back' ? 'transfer back' : 'return'} to @${await handleOf(db, row.profileId)} (group ${row.idempotencyKey})`;
+  const who =
+    row.giftId === null
+      ? `@${await handleOf(db, row.profileId)}`
+      : await organisationNameOf(db, row.organisationId);
+  return `the ${naira(row.amountMinor)} ${row.kind === 'share' ? 'transfer' : row.kind === 'back' ? 'transfer back' : 'return'} to ${who} (group ${row.idempotencyKey})`;
 };
 
 const disputeOwner = async (db: Database | Tx, disputeId: string) => {
@@ -1474,6 +1478,40 @@ const collectSameBankClear = acting<{ profileId: string }>({
       staffUserId: context.actorId,
       reason: context.reason,
       sealing: context.services?.sealing,
+      now: context.now,
+    }),
+});
+
+/** The page a bank-name review is about, or a refusal when there is no such review. */
+async function bankNameReviewPage(db: Database | Tx, reviewId: string) {
+  const profileId = await bankNameReviewProfile(db, reviewId);
+  if (!profileId)
+    throw new OperationError('COLLECT_ACTION_REFUSED', 'no_review');
+  return profileId;
+}
+
+/**
+ * Spec 2026-12-09 §3.4, BC-7: approving a bank-name review lifts its hold, which can let money leave
+ * (other holds and the partner's own check still apply), so a second person decides. Pinned on the
+ * review's state and its bank: a re-add (which supersedes it) or another decision after asking makes
+ * the approval stale.
+ */
+const collectBankNameApprove = acting<{ reviewId: string }>({
+  name: 'collect_bank_name.approve',
+  permission: 'bank_names.review',
+  subjects: async ({ reviewId }, db) => {
+    const profileId = await bankNameReviewProfile(db, reviewId);
+    return profileId ? pageOwner(db, profileId) : [];
+  },
+  target: ({ reviewId }) => reviewId,
+  current: (tx, { reviewId }) => bankNameReviewStamp(tx, reviewId),
+  describe: async (tx, { reviewId }) =>
+    `Approve the bank account on @${await handleOf(tx, await bankNameReviewPage(tx, reviewId))} for its bank-name check: its bank-name hold is lifted`,
+  act: (tx, { reviewId }, context) =>
+    approveBankNameReview(tx, {
+      reviewId,
+      staffUserId: context.actorId,
+      reason: context.reason,
       now: context.now,
     }),
 });
@@ -2108,11 +2146,15 @@ export function registerRealSeriousActions(): void {
   registerSeriousAction(collectDisputeReleaseHold);
   registerSeriousAction(collectDisputeEvidence);
   registerSeriousAction(collectSameBankClear);
+  registerSeriousAction(collectBankNameApprove);
   registerSeriousAction(tipRefundRecordPaid);
   registerSeriousAction(givingVerify);
   registerSeriousAction(feeWaiverSet);
   registerSeriousAction(referralExclude);
   registerSeriousAction(referralReassign);
+  // Giving phase 2: each slice registers its own actions in its own file.
+  registerGivingRouteActions();
+  registerGivingSettlementActions();
 }
 
 /* Routes whose seriousness depends on what is being done */

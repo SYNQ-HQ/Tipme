@@ -1,6 +1,7 @@
 import {
   DISPUTE_HOLD_EVENT,
   OPS_GRANTS_ENDED_EVENT,
+  PAYOUT_DESTINATION_REJECTED_EVENT,
   SERIOUS_ACTION_WORDS,
 } from '@tipme/contracts';
 import type { Database, MailSealing } from '@tipme/database';
@@ -46,6 +47,8 @@ export const DOMAIN_EVENT_NAMES: ReadonlySet<string> = new Set([
   'pro.refund_failed',
   // You collect (Task 9): a dispute holds part of a recipient's balance; they are emailed.
   DISPUTE_HOLD_EVENT,
+  // Partner event gaps (spec 2026-12-11): the partner rejected a person's bank; they are emailed.
+  PAYOUT_DESTINATION_REJECTED_EVENT,
 ]);
 
 const UUID = /^[0-9a-f-]{36}$/;

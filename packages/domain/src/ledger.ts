@@ -20,6 +20,10 @@ export type AccountCode =
   // You collect (ADR-0016): what TipMe holds on its own partner account for recipients until it is
   // transferred on. Owned by a person (`profileId`) or, for a business share, a business.
   | 'held_for_recipients'
+  // Giving phase 2 (slice 1, C2): what TipMe owes an organisation for its gifts, on the
+  // organisation's own account, as business_payable is a business's. Illustrative pending finance
+  // sign-off (ADR-0006), as the You collect codes are.
+  | 'organisation_payable'
   | 'dispute_fee_expense'
   | 'dispute_loss_expense'
   | 'refund_loss_expense';
@@ -29,6 +33,8 @@ export interface LedgerLine {
   profileId?: string;
   /** The business of a `business_payable` line, as `profileId` is the person's. */
   businessId?: string;
+  /** Giving: the organisation of an `organisation_payable` or `held_for_recipients` line. */
+  organisationId?: string;
   side: 'debit' | 'credit';
   amountMinor: bigint;
 }
@@ -57,12 +63,14 @@ const line = (
   amountMinor: bigint,
   profileId?: string,
   businessId?: string,
+  organisationId?: string,
 ): LedgerLine => ({
   account,
   side,
   amountMinor,
   ...(profileId ? { profileId } : {}),
   ...(businessId ? { businessId } : {}),
+  ...(organisationId ? { organisationId } : {}),
 });
 
 /** Who the net goes to: one person, a person and their business, or each person of a team. */
@@ -229,25 +237,56 @@ export function buildRefundReversalPosting(
   return { lines, excessMinor: refund.refundedMinor - taken };
 }
 
+/**
+ * The payable line of a payout: a person's `recipient_payable`, a business's `business_payable` or
+ * an organisation's `organisation_payable`. Exactly one owner, as the database's `payouts_owner`.
+ */
+function payableLine(
+  side: LedgerLine['side'],
+  amountMinor: bigint,
+  owner: { profileId?: string; businessId?: string; organisationId?: string },
+): LedgerLine {
+  const { profileId, businessId, organisationId } = owner;
+  if ([profileId, businessId, organisationId].filter(Boolean).length !== 1)
+    throw new RangeError(
+      'a payout belongs to exactly one person, business or organisation',
+    );
+  if (businessId)
+    return line('business_payable', side, amountMinor, undefined, businessId);
+  if (organisationId)
+    return line(
+      'organisation_payable',
+      side,
+      amountMinor,
+      undefined,
+      undefined,
+      organisationId,
+    );
+  return line('recipient_payable', side, amountMinor, profileId);
+}
+
 /** Paying a recipient settles what TipMe owed them out of the provider balance. */
 export function buildPayoutPosting({
   amountMinor,
   profileId,
   businessId,
+  organisationId,
 }: {
   amountMinor: bigint;
   /** A person's withdrawal takes their `recipient_payable`. */
   profileId?: string;
   /** A business's withdrawal (release 2, R2-B) takes its own `business_payable`, never a person's. */
   businessId?: string;
+  /** An organisation's withdrawal (Giving phase 2) takes its own `organisation_payable`. */
+  organisationId?: string;
 }): LedgerLine[] {
   if (amountMinor <= 0n) throw new RangeError('payout amount must be positive');
-  if (Boolean(profileId) === Boolean(businessId))
-    throw new RangeError('a payout belongs to exactly one person or business');
   return [
-    businessId
-      ? line('business_payable', 'debit', amountMinor, undefined, businessId)
-      : line('recipient_payable', 'debit', amountMinor, profileId),
+    payableLine('debit', amountMinor, {
+      profileId,
+      businessId,
+      organisationId,
+    }),
     line('provider_clearing', 'credit', amountMinor),
   ];
 }
@@ -277,18 +316,16 @@ export function buildUserPayoutFeePosting({
   feeMinor,
   profileId,
   businessId,
+  organisationId,
 }: {
   feeMinor: bigint;
   profileId?: string;
   businessId?: string;
+  organisationId?: string;
 }): LedgerLine[] {
   if (feeMinor <= 0n) throw new RangeError('payout fee must be positive');
-  if (Boolean(profileId) === Boolean(businessId))
-    throw new RangeError('a payout belongs to exactly one person or business');
   return [
-    businessId
-      ? line('business_payable', 'debit', feeMinor, undefined, businessId)
-      : line('recipient_payable', 'debit', feeMinor, profileId),
+    payableLine('debit', feeMinor, { profileId, businessId, organisationId }),
     line('provider_clearing', 'credit', feeMinor),
   ];
 }
@@ -301,18 +338,16 @@ export function buildUserPayoutFeeRefundPosting({
   feeMinor,
   profileId,
   businessId,
+  organisationId,
 }: {
   feeMinor: bigint;
   profileId?: string;
   businessId?: string;
+  organisationId?: string;
 }): LedgerLine[] {
   if (feeMinor <= 0n) throw new RangeError('payout fee must be positive');
-  if (Boolean(profileId) === Boolean(businessId))
-    throw new RangeError('a payout belongs to exactly one person or business');
   return [
-    businessId
-      ? line('business_payable', 'credit', feeMinor, undefined, businessId)
-      : line('recipient_payable', 'credit', feeMinor, profileId),
+    payableLine('credit', feeMinor, { profileId, businessId, organisationId }),
     line('provider_clearing', 'debit', feeMinor),
   ];
 }
@@ -433,19 +468,30 @@ export function buildProRefundPosting(input: {
 // (`held_for_recipients`) until it is transferred on. The recipient's payable is unchanged.
 // ---------------------------------------------------------------------------------------------
 
-/** Who a held amount belongs to: a person, or (a share, ruling R3) a business. */
-export type Owner = { profileId: string } | { businessId: string };
+/**
+ * Who a held amount belongs to: a person, (a share, ruling R3) a business, or (Giving phase 2, C1)
+ * an organisation, as an owner on the same `held_for_recipients` account.
+ */
+export type Owner =
+  { profileId: string } | { businessId: string } | { organisationId: string };
 
-function ownerOf(owner: Owner): { profileId?: string; businessId?: string } {
-  const { profileId, businessId } = owner as {
+function ownerOf(owner: Owner): {
+  profileId?: string;
+  businessId?: string;
+  organisationId?: string;
+} {
+  const { profileId, businessId, organisationId } = owner as {
     profileId?: string;
     businessId?: string;
+    organisationId?: string;
   };
-  if (Boolean(profileId) === Boolean(businessId))
+  const named = [profileId, businessId, organisationId].filter(Boolean);
+  if (named.length !== 1)
     throw new RangeError(
-      'a held amount belongs to exactly one person or business',
+      'a held amount belongs to exactly one person, business or organisation',
     );
-  return profileId ? { profileId } : { businessId: businessId! };
+  if (profileId) return { profileId };
+  return businessId ? { businessId } : { organisationId: organisationId! };
 }
 
 const heldLine = (
@@ -453,12 +499,28 @@ const heldLine = (
   amountMinor: bigint,
   owner: Owner,
 ) => {
-  const { profileId, businessId } = ownerOf(owner);
-  return line('held_for_recipients', side, amountMinor, profileId, businessId);
+  const { profileId, businessId, organisationId } = ownerOf(owner);
+  return line(
+    'held_for_recipients',
+    side,
+    amountMinor,
+    profileId,
+    businessId,
+    organisationId,
+  );
 };
 
 const payableOf = (amountMinor: bigint, owner: Owner): LedgerLine => {
-  const { profileId, businessId } = ownerOf(owner);
+  const { profileId, businessId, organisationId } = ownerOf(owner);
+  if (organisationId)
+    return line(
+      'organisation_payable',
+      'debit',
+      amountMinor,
+      undefined,
+      undefined,
+      organisationId,
+    );
   return businessId
     ? line('business_payable', 'debit', amountMinor, undefined, businessId)
     : line('recipient_payable', 'debit', amountMinor, profileId);
@@ -634,4 +696,57 @@ export function buildDisputeLossPosting(input: {
       line('platform_clearing', 'credit', loss),
     );
   return lines;
+}
+
+/**
+ * Giving phase 2 (slice 1, C3): a gift collected on TipMe's own account. The giver pays the amount
+ * A; the organisation pays TipMe's fee F all-in out of it (the gift's snapshot) and is owed the rest,
+ * O = A - F, held for it until it is transferred on. The partner keeps its actual fee P from what it
+ * pays TipMe, so TipMe's own line on `platform_clearing` is F - P: a debit normally, a credit when P
+ * is above F (TipMe carries the difference). A waived gift has F = 0, so TipMe pays all of P.
+ */
+export function buildGiftCollectPosting(input: {
+  amountMinor: bigint;
+  feeMinor: bigint;
+  organisationMinor: bigint;
+  actualProviderFeeMinor: bigint;
+  organisationId: string;
+}): LedgerLine[] {
+  const {
+    amountMinor,
+    feeMinor,
+    organisationMinor,
+    actualProviderFeeMinor,
+    organisationId,
+  } = input;
+  requirePositive(amountMinor, 'a gift');
+  if (feeMinor < 0n || organisationMinor < 0n)
+    throw new RangeError('a gift part cannot be negative');
+  if (feeMinor + organisationMinor !== amountMinor)
+    throw new RangeError(
+      'fee and organisation share do not add up to the gift',
+    );
+  if (actualProviderFeeMinor < 0n || actualProviderFeeMinor > amountMinor)
+    throw new RangeError('provider fee out of range');
+  // heldLine refuses a missing or empty organisation.
+  const own = feeMinor - actualProviderFeeMinor;
+  return [
+    heldLine('debit', organisationMinor, { organisationId }),
+    line(
+      'platform_clearing',
+      own < 0n ? 'credit' : 'debit',
+      own < 0n ? -own : own,
+    ),
+    line('provider_fee_expense', 'debit', actualProviderFeeMinor),
+    // TODO(O5): VAT on TipMe's fee would apply to the fee line here (§2).
+    line('platform_fee_revenue', 'credit', feeMinor),
+    line(
+      'organisation_payable',
+      'credit',
+      organisationMinor,
+      undefined,
+      undefined,
+      organisationId,
+    ),
+  ].filter((entry) => entry.amountMinor > 0n);
 }

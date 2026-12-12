@@ -47,9 +47,10 @@ const remindersSql = sql`(SELECT count(*)::int FROM notifications n
    WHERE n.user_id = p.user_id AND n.kind = 'collect_reminder')`;
 
 /**
- * Money TipMe holds for recipients, from the ledger (`held_for_recipients`): per currency the total
- * is the ledger's own sum, so it always matches it; per recipient their amount, oldest tip, days
- * left before the holding cap pauses their page, reminders sent and whether it is paused.
+ * Money TipMe holds for recipients (people, businesses and organisations), from the ledger
+ * (`held_for_recipients`): per currency the total is the ledger's own sum, so it always matches it;
+ * per recipient their amount, oldest tip, days left before the holding cap pauses their page,
+ * reminders sent and whether it is paused.
  */
 export function collectHeldMoney(
   db: Database,
@@ -97,6 +98,22 @@ export function collectHeldMoney(
        WHERE h.held <> 0
        ORDER BY h.held DESC, h.business_id
        LIMIT ${LIST_LIMIT}`);
+    const organisations = await db.execute<{
+      organisation_id: string;
+      name: string | null;
+      currency: string;
+      held: string;
+    }>(sql`
+      SELECT h.organisation_id, o.name, h.currency, h.held::text AS held
+        FROM (SELECT a.organisation_id, a.currency,
+                     SUM(CASE WHEN e.side = 'debit' THEN e.amount_minor ELSE -e.amount_minor END) AS held
+                FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
+               WHERE a.code = 'held_for_recipients' AND a.organisation_id IS NOT NULL
+               GROUP BY a.organisation_id, a.currency) h
+        LEFT JOIN giving_organisations o ON o.id = h.organisation_id
+       WHERE h.held <> 0
+       ORDER BY h.held DESC, h.organisation_id
+       LIMIT ${LIST_LIMIT}`);
     const recipients = [];
     for (const row of people.rows) {
       const status = await collectStatus(db, row.profile_id, now);
@@ -133,6 +150,12 @@ export function collectHeldMoney(
         heldMinor: b.held,
         currency: b.currency,
       })),
+      organisations: organisations.rows.map((o) => ({
+        organisationId: o.organisation_id,
+        name: o.name ?? 'An organisation',
+        heldMinor: o.held,
+        currency: o.currency,
+      })),
     };
   });
 }
@@ -149,6 +172,7 @@ export function collectTransfersForStaff(
       status: OpsCollectTransferStatus;
       review_reason: string | null;
       handle: string | null;
+      organisation_name: string | null;
       amount_minor: string;
       currency: string;
       idempotency_key: string;
@@ -159,12 +183,16 @@ export function collectTransfersForStaff(
       created_at: Date;
       updated_at: Date;
     }>(sql`
-      SELECT c.id, c.kind, c.status, c.review_reason, p.handle, c.amount_minor::text AS amount_minor,
+      SELECT c.id, c.kind, c.status, c.review_reason, p.handle, o.name AS organisation_name,
+             c.amount_minor::text AS amount_minor,
              c.currency, c.idempotency_key, c.attempts, c.refused_at, c.sent_at, c.created_at, c.updated_at,
              (SELECT d.account_last4 FROM payout_destinations d
-               WHERE d.profile_id = c.profile_id AND d.provider = c.provider AND d.replaced_at IS NULL
+               WHERE (d.profile_id = c.profile_id OR d.organisation_id = c.organisation_id)
+                 AND d.provider = c.provider AND d.replaced_at IS NULL
                LIMIT 1) AS last4
-        FROM collect_transfers c JOIN profiles p ON p.id = c.profile_id
+        FROM collect_transfers c
+        LEFT JOIN profiles p ON p.id = c.profile_id
+        LEFT JOIN giving_organisations o ON o.id = c.organisation_id
        WHERE ${input.status ? sql`c.status = ${input.status}` : sql`TRUE`}
        ORDER BY c.created_at DESC, c.id
        LIMIT ${LIST_LIMIT}`);
@@ -174,6 +202,7 @@ export function collectTransfersForStaff(
       status: r.status,
       reviewReason: r.review_reason,
       handle: r.handle,
+      organisationName: r.organisation_name,
       amountMinor: r.amount_minor,
       currency: r.currency,
       group: r.idempotency_key,

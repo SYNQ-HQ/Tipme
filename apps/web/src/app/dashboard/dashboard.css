@@ -400,7 +400,7 @@
 
 .profile-composer .tm-input {
   min-height: 3.125rem;
-  border-color: var(--border-material);
+  border-color: var(--border-field);
   border-radius: var(--radius-field);
   background-color: var(--surface-recessed);
   box-shadow: var(--shadow-recessed);
@@ -2783,6 +2783,11 @@
   margin-bottom: var(--space-6);
 }
 
+/* On Home, under the balance: the column's own gap spaces it (UI-08). */
+.owner-attention--home {
+  margin-bottom: 0;
+}
+
 .owner-attention__action {
   display: flex;
   width: fit-content;
@@ -3606,6 +3611,12 @@
   padding-left: 1.25rem;
   display: grid;
   gap: var(--space-1);
+}
+
+/* A link that leads a line gets a 24 px target (WCAG 2.5.8) without moving the text: padding on an
+   inline link grows what can be pressed, not the line (UI-16). */
+.settings-list li > a:first-child {
+  padding-block: 0.1875rem;
 }
 
 .qr-locked {
@@ -4946,8 +4957,12 @@ body > .coming-soon-page {
   font-weight: 700;
 }
 
+/* No width of its own (`width: 0`): it takes what the row leaves. Its default width (129 px) set
+   the row's narrowest, so at 320 the step grew past the card and, with a phone's 48 px keys, Zoom
+   in ran off the screen. */
 .image-picker-crop__zoom input[type='range'] {
   flex: 1;
+  width: 0;
   min-width: 0;
   min-height: 44px;
   margin: 0;
@@ -6654,7 +6669,7 @@ body > .coming-soon-page {
 .withdraw__form .tm-input {
   min-height: 84px;
   padding-inline: 1.25rem;
-  border-color: var(--border-material);
+  border-color: var(--border-field);
   border-radius: var(--radius-field);
   background: var(--surface-recessed);
   box-shadow: var(--shadow-recessed);
@@ -7235,6 +7250,8 @@ body > .coming-soon-page {
   display: flex;
   align-items: center;
   justify-content: center;
+  /* A flex row drops the space after "Tip"; the gap puts it back (UI-14). */
+  gap: 0.25em;
   min-height: 48px;
   border-radius: var(--radius-control);
   background: var(--text-primary);
@@ -10492,11 +10509,6 @@ body:has(
   .giving-picks__row {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-
-  .giving-category {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-  }
 }
 /* The preview is a phone-width frame at every screen size: the giving page's phone layout, not the
    desktop pair its own wide-screen rules draw. */
@@ -10535,7 +10547,321 @@ body:has(
     padding: var(--space-5);
   }
 }
+
+/* giving:get-ready start — the Verification section: the state, the form that sends it, and what
+   was sent. Sits on business-details__form and business-standing. */
+.giving-verification {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 36rem;
+}
+
+.giving-verification p {
+  margin: 0;
+}
+
+.giving-verification__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.giving-verification__links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text-primary);
+}
+
+.giving-verification__documents {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+ul.giving-verification__documents {
+  list-style: none;
+  gap: var(--space-2);
+}
+
+.giving-verification__details {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.giving-verification__details dt {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-quiet);
+}
+
+.giving-verification__details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.giving-verification__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.giving-verification__form input[type='file'] {
+  max-width: 100%;
+}
+/* giving:get-ready end */
+
 /* giving:T10 end */
+
+/* giving:T12 start — TipMe Giving, the get-ready checklist (spec 2026-12-10): a short ordered list
+   of lamps and words above the money views; the lit lamp is the only colour. */
+.giving-ready__steps {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.giving-ready__steps > li {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.giving-ready__steps > li > .tm-lamp {
+  flex: none;
+  margin-top: 0.375rem;
+}
+
+.giving-ready__body {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.giving-ready__steps
+  > li[aria-current='step']
+  .giving-ready__body
+  > span:first-child {
+  font-weight: 700;
+}
+
+.giving-ready__steps
+  > li[data-state='waiting']
+  .giving-ready__body
+  > span:first-child {
+  color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
+}
+.giving-ready__body a {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+/* giving:T12 end */
+
+/* giving:slice3a start — the owner's bank card (spec 2026-12-09 §8): the state on a slip, then the
+   three-step form; the full-width keys come from the shared form layout. */
+.giving-bank {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.giving-bank__account {
+  margin: 0 0 var(--space-2);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+/* giving:slice3a end */
+
+/* giving:slice3b start — Settlement (spec §11): the totals as plain ruled lines (Given, Fees, Paid
+   out, Pending), Withdraw beside the heading, the withdraw sheet on paper, and the withdrawals in
+   the money pages' table. The Paid out card sits apart from the gift totals on the Giving view. */
+.giving-settlement__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.giving-settlement__head h1 {
+  margin: 0;
+}
+
+.giving-settlement h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.giving-settlement__totals {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.giving-settlement__totals > li {
+  display: grid;
+  gap: var(--space-1);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.giving-settlement__totals dl {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.giving-settlement__line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.giving-settlement__line > span,
+.giving-settlement__line dt {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.giving-settlement__line--head > span {
+  font-weight: 700;
+}
+
+.giving-settlement__line dt {
+  color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
+}
+
+.giving-settlement__line small {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-quiet);
+}
+
+.giving-settlement__line strong,
+.giving-settlement__line dd {
+  margin: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.giving-settlement__line--head strong .money {
+  font-size: 1.125rem;
+}
+
+.giving-settlement__status {
+  display: grid;
+  min-width: 0;
+}
+
+@media (max-width: 40rem) {
+  .giving-settlement__status {
+    text-align: right;
+  }
+}
+
+.giving-settlement__parts {
+  display: grid;
+  gap: 2px;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-quiet);
+}
+
+.giving-withdraw {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 36rem;
+  padding: var(--space-5);
+}
+
+.giving-withdraw__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.giving-withdraw__head h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.giving-withdraw__fee {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.giving-withdraw__fee p {
+  margin: 0;
+}
+
+.giving-withdraw__keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.giving-paid-out__figure,
+.giving-paid-out__link,
+.giving-paid-out .tm-hint {
+  margin: 0;
+}
+
+.giving-paid-out__figure .money {
+  font-size: clamp(1.125rem, 4.5vw, 1.5rem);
+  font-weight: 700;
+}
+
+.giving-paid-out__link a,
+.giving-settlement-link a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.giving-settlement-link p {
+  margin: 0;
+}
+
+.giving-gift__fee {
+  margin: 0;
+  color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
+}
+
+.giving-can-withdraw {
+  display: grid;
+  gap: var(--space-1);
+}
+
+/* Beside the name on a phone, before Remove; on a wide row, under the name with Remove on the right. */
+@media (min-width: 40rem) {
+  .giving-can-withdraw {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+/* giving:slice3b end */
 
 /* giving:T11 start — TipMe Giving, the organisation's dashboard (Task 11, spec §6.5): cards, then the
    trend, then the breakdowns, then recent gifts; transactions, a gift and the audit log. On the
@@ -11138,6 +11464,16 @@ body:has(
   overflow-wrap: anywhere;
 }
 
+.referrals__url--off {
+  color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
+}
+
+/* The slip's perforated top edge sits 5px above it: space above keeps it off the header. */
+.referrals .tm-slip {
+  margin-block-start: var(--space-3);
+}
+
 .referrals__actions {
   display: flex;
   flex-wrap: wrap;
@@ -11238,3 +11574,95 @@ body:has(
     font-weight: var(--weight-quiet);
   }
 }
+
+/* giving:T6 start — a category row is its name and hint, then Edit and More: beside the name when
+   there is room, on a line of their own under it on a phone, so the name gets the row and never
+   breaks inside a word. (The confirmation and the edit form take the full row below.) */
+.giving-category {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'who keys';
+  align-items: center;
+}
+
+.giving-category > .giving-category__who {
+  grid-area: who;
+}
+
+.giving-category > .business-location__keys {
+  grid-area: keys;
+}
+
+.giving-category > :not(.giving-category__who, .business-location__keys) {
+  grid-column: 1 / -1;
+}
+
+.giving-category .business-location__keys {
+  flex-wrap: nowrap;
+}
+
+.giving-category .business-location__text {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+@media (max-width: 30rem) {
+  .giving-category {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'who'
+      'keys';
+  }
+
+  .giving-category > .business-location__keys {
+    justify-self: end;
+  }
+}
+/* giving:T6 end */
+
+/* row-menu start — a row's "More" menu (components/dashboard/row-menu.tsx): one button, a popover
+   right-aligned under it. The width stops short of the screen's edge so it stays on a 390 screen. */
+.row-menu {
+  position: relative;
+}
+
+.row-menu__list {
+  position: absolute;
+  z-index: 30;
+  inset-inline-end: 0;
+  inset-block-start: calc(100% + var(--space-1));
+  display: grid;
+  gap: var(--space-1);
+  min-width: 10rem;
+  max-width: calc(100vw - 2 * var(--space-4));
+  padding: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-base);
+  box-shadow: var(--shadow-instrument);
+}
+
+.row-menu__item {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.row-menu__item:hover,
+.row-menu__item:focus-visible {
+  background: var(--surface-recessed);
+}
+
+.row-menu__item[aria-disabled='true'] {
+  color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
+  cursor: not-allowed;
+}
+/* row-menu end */

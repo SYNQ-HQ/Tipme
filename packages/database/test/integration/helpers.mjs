@@ -92,6 +92,7 @@ export async function waiveFee(
     kind = 'individual',
     profileId = null,
     businessId = null,
+    organisationId = null,
     fee = 'withdrawal',
     payer = 'tipme',
     reason = 'Test fixture: a fee waiver',
@@ -100,17 +101,18 @@ export async function waiveFee(
   const {
     rows: [row],
   } = await database.pool.query(
-    `INSERT INTO fee_waivers (id, scope, kind, profile_id, business_id, fee, payer, starts_at,
-       ends_at, reason, set_by, approved_by, created_at)
-     SELECT gen_random_uuid(), $1, $2, $3::uuid, $4::uuid, $5, $6,
+    `INSERT INTO fee_waivers (id, scope, kind, profile_id, business_id, organisation_id, fee, payer,
+       starts_at, ends_at, reason, set_by, approved_by, created_at)
+     SELECT gen_random_uuid(), $1, $2, $3::uuid, $4::uuid, $8::uuid, $5, $6,
             GREATEST(clock_timestamp(), (
               SELECT max(starts_at) FROM fee_waivers
                WHERE scope = $1 AND kind = $2 AND fee = $5
                  AND profile_id IS NOT DISTINCT FROM $3::uuid
-                 AND business_id IS NOT DISTINCT FROM $4::uuid)),
+                 AND business_id IS NOT DISTINCT FROM $4::uuid
+                 AND organisation_id IS NOT DISTINCT FROM $8::uuid)),
             NULL, $7, NULL, NULL, clock_timestamp()
      RETURNING id, starts_at`,
-    [scope, kind, profileId, businessId, fee, payer, reason],
+    [scope, kind, profileId, businessId, fee, payer, reason, organisationId],
   );
   while (Date.now() <= row.starts_at.getTime() + 1)
     await new Promise((done) => setTimeout(done, 2));

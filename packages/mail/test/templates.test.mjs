@@ -494,6 +494,11 @@ test('no sample value reaches a subject or preheader', () => {
     giving_pro_receipt: ['organisationName'],
     // TipMe Giving (Task 15): the weekly summary goes to the organisation's owner, who needs to know which one.
     giving_weekly_summary: ['organisationName'],
+    // Giving phase 2 (slice 2): the route switch goes to the organisation's own owner, who needs to know which one.
+    giving_route_switched: ['organisationName'],
+    // Giving slice 3b: a withdrawal's outcome goes to the organisation's owner and the admin who asked.
+    giving_withdrawal_paid: ['organisationName'],
+    giving_withdrawal_failed: ['organisationName'],
     // The business's public name (shown on its own TipMe pages), so the person knows who asks.
     share_proposed: ['businessName'],
     // Staff write an announcement's subject and preview line for everyone; they hold nobody's data.
@@ -539,6 +544,7 @@ const CODE_TYPES = [
   'sign_in_code',
   'email_change_code',
   'payout_destination_code',
+  'giving_withdrawal_code',
   'recovery_email_code',
   'recovery_change_code',
   'recovery_code',
@@ -668,6 +674,9 @@ const PREVIOUS_SAMPLES = {
   collect_verified: { firstName: 'Ada' },
   // You collect (Task 15 fix round 1, I3): new in this release, so its first sample.
   collect_name_recheck: { firstName: 'Ada' },
+  // Bank-name check (plan Task 7): new in this release, so their first samples.
+  collect_bank_review: { firstName: 'Ada' },
+  collect_bank_refused: { firstName: 'Ada' },
   // You collect (plan Task 12): new in this release, so its first sample.
   collect_reminder: {
     firstName: 'Ada',
@@ -716,6 +725,7 @@ const PREVIOUS_SAMPLES = {
   sign_in_code: { code: '482915' },
   email_change_code: { code: '482915' },
   payout_destination_code: { code: '482915' },
+  giving_withdrawal_code: { code: '482915' },
   payout_destination_changed: {
     bankName: 'Guaranty Trust Bank',
     last4: '1234',
@@ -784,9 +794,20 @@ const PREVIOUS_SAMPLES = {
   giving_pro_receipt: MAIL_TYPES.giving_pro_receipt.sample,
   // TipMe Giving (Task 15): a new type.
   giving_weekly_summary: MAIL_TYPES.giving_weekly_summary.sample,
+  // Giving phase 2 (slice 2): a new type.
+  giving_route_switched: MAIL_TYPES.giving_route_switched.sample,
+  // Giving slice 3b: new types.
+  giving_withdrawal_paid: MAIL_TYPES.giving_withdrawal_paid.sample,
+  giving_withdrawal_failed: MAIL_TYPES.giving_withdrawal_failed.sample,
   // Account reset (Task 7): new types, so their first samples.
   account_reset_confirm: MAIL_TYPES.account_reset_confirm.sample,
   account_reset_done: MAIL_TYPES.account_reset_done.sample,
+  // Referral notifications (Task 3): new types.
+  referral_brm_made: MAIL_TYPES.referral_brm_made.sample,
+  referral_brm_ended: MAIL_TYPES.referral_brm_ended.sample,
+  referral_summary: MAIL_TYPES.referral_summary.sample,
+  // Partner event gaps (spec 2026-12-11): a new type.
+  payout_bank_rejected: MAIL_TYPES.payout_bank_rejected.sample,
 };
 
 const settingsCtx = {
@@ -984,6 +1005,21 @@ test('the bank change email strikes through the old account', () => {
   assert.match(out.html, /line-through[^>]*>Providus Bank ••6789</);
   assert.doesNotMatch(out.html, /line-through[^>]*>Guaranty/);
   assert.doesNotMatch(preheaderOf(out.html), /Bank|\d{4}/);
+});
+
+test('the bank change email names the organisation when it is an organisation’s bank', () => {
+  const out = renderMail(
+    'payout_destination_changed',
+    {
+      ...MAIL_TYPES.payout_destination_changed.sample,
+      organisationName: 'Grace Assembly',
+    },
+    ctx,
+  );
+  assert.equal(out.subject, 'Your organisation’s TipMe bank account changed');
+  assert.match(out.text, /Organisation: Grace Assembly\n/);
+  assert.match(out.text, /24 hour wait/);
+  assert.doesNotMatch(out.text, /business/i);
 });
 
 test('the number change and deleted account emails read as the board', () => {
@@ -1468,4 +1504,122 @@ test('the dispute hold email says the spec’s words with the amount, and nothin
     /bachs|wallet|insured|protected/i,
   );
   assert.throws(() => renderMail('dispute_hold', { heldMinor: '0' }, ctx));
+});
+
+test('the rejected-bank email says the notice’s words, links to Get paid and names no partner (partner event gaps)', () => {
+  assert.deepEqual(MAIL_TYPES.payout_bank_rejected.sample, {
+    firstName: 'Ada',
+  });
+  assert.equal(MAIL_TYPES.payout_bank_rejected.category, 'account');
+  assert.equal(MAIL_TYPES.payout_bank_rejected.preference, null);
+  const out = renderMail('payout_bank_rejected', { firstName: 'Ada' }, ctx);
+  assert.equal(out.subject, 'Your bank account wasn’t accepted');
+  assert.ok(
+    out.text.includes(
+      'Our payment partner can’t pay to this account. Please add another.',
+    ),
+    out.text,
+  );
+  assert.ok(out.text.includes('Add another account'), out.text);
+  assert.match(
+    out.text,
+    /https:\/\/usetipme\.xyz\/dashboard\/settings\?ml=payout_bank_rejected#get-paid/,
+  );
+  assert.ok(out.snapshot, 'kept as a snapshot: no secret in it');
+  assert.doesNotMatch(`${out.subject} ${out.text} ${out.html}`, /bachs/i);
+  assert.equal(/[\u2013\u2014]/.test(out.subject), false);
+  assert.throws(() =>
+    renderMail(
+      'payout_bank_rejected',
+      { firstName: 'Ada', bankName: 'Guaranty Trust Bank' },
+      ctx,
+    ),
+  );
+});
+
+test('the bank-name emails say the notices’ words and name no provider, bank, number or name (bank-name check, Task 7)', () => {
+  const review = renderMail('collect_bank_review', { firstName: 'Ada' }, ctx);
+  assert.equal(review.subject, 'We’re checking your bank details');
+  assert.ok(
+    review.text.includes(
+      'We’re checking your bank details by hand. Withdrawals wait until we’re done. We’ll tell you when it’s done.',
+    ),
+    review.text,
+  );
+  const refused = renderMail('collect_bank_refused', { firstName: 'Ada' }, ctx);
+  assert.equal(refused.subject, 'Add a bank account in your name');
+  assert.ok(
+    refused.text.includes(
+      'We couldn’t match this bank account to your name, so we removed it. Add an account in your name to withdraw.',
+    ),
+    refused.text,
+  );
+  assert.match(
+    refused.text,
+    /https:\/\/usetipme\.xyz\/dashboard\?ml=collect_bank_refused/,
+  );
+  for (const out of [review, refused]) {
+    assert.ok(out.snapshot, 'kept as a snapshot: no secret in it');
+    assert.doesNotMatch(
+      `${out.subject} ${out.text} ${out.html}`,
+      /bachs|kyc|verified identity|licen[cs]e|regulat|wallet/i,
+    );
+    assert.equal(/[\u2013\u2014]/.test(out.subject), false);
+  }
+  for (const id of ['collect_bank_review', 'collect_bank_refused'])
+    assert.throws(() =>
+      renderMail(id, { firstName: 'Ada', bankAccountName: 'ADA OKAFOR' }, ctx),
+    );
+});
+
+test('the organisation withdrawal code mail names no partner and implies no approval', () => {
+  const out = renderMail('giving_withdrawal_code', { code: '482913' }, ctx);
+  assert.equal(out.subject, 'Confirm your organisation’s withdrawal');
+  assert.ok(out.text.includes('482913'), out.text);
+  assert.doesNotMatch(
+    `${out.subject} ${out.text} ${out.html}`,
+    /bachs|licen[cs]ed|regulated|approved|insured|protected/i,
+  );
+  assert.ok(
+    !out.subject.includes('482913'),
+    'the code is never in the subject',
+  );
+  assert.equal(out.snapshot, null, 'a security mail keeps no snapshot');
+});
+
+test('the organisation withdrawal outcome mails: one wording, no invented digits, link to the organisation', () => {
+  const organisationId = '01a18300-0000-7000-8000-00000000c0f1';
+  const base = {
+    organisationName: 'Grace Assembly',
+    amountMinor: '10000000',
+    organisationId,
+  };
+  const known = renderMail(
+    'giving_withdrawal_paid',
+    { ...base, last4: '1234' },
+    ctx,
+  );
+  assert.match(known.subject, /is on its way/);
+  assert.doesNotMatch(known.subject, /was paid/);
+  assert.match(known.text, /is on its way to your bank ending 1234\./);
+  // The bank row can't be read: no digits at all, never a placeholder.
+  const unknown = renderMail('giving_withdrawal_paid', base, ctx);
+  assert.match(unknown.text, /is on its way to your bank\./);
+  assert.doesNotMatch(unknown.text, /ending|•|your bank[^.]*\d/);
+  assert.equal(
+    renderMail('giving_withdrawal_paid', { ...base, last4: undefined }, ctx)
+      .subject,
+    unknown.subject,
+  );
+  for (const [id, out] of [
+    ['giving_withdrawal_paid', unknown],
+    [
+      'giving_withdrawal_failed',
+      renderMail('giving_withdrawal_failed', base, ctx),
+    ],
+  ])
+    assert.ok(
+      out.html.includes(`/dashboard/giving/settlement?org=${organisationId}`),
+      id,
+    );
 });

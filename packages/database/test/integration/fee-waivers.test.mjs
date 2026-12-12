@@ -11,11 +11,13 @@ import {
 import {
   approveRequest,
   checkedFeeWaiverPayload,
+  confirmGift,
   createPaymentIntent,
   currentEstimateOf,
   createQuote,
   ensureOwnerRole,
   estimateFeeWaiverMonthlyCost,
+  feeWaiverCost,
   feeWaiverFor,
   feeWaiverRules,
   latestRowOfKey,
@@ -26,9 +28,15 @@ import {
   requestSeriousAction,
   sealSecret,
   setFeeWaiver,
+  startGift,
 } from '../../dist/index.js';
 import { openTestDatabase } from '../../dist/test-support.js';
 import { seedBusiness, seedManager } from './business-fixtures.mjs';
+import {
+  seedGift,
+  seedOrganisation,
+  seedOrganisationBank,
+} from './giving-fixtures.mjs';
 import { ADA, TOBI, useDatabase } from './helpers.mjs';
 
 // Fee waivers (spec 2026-11-23 §4, plan Task 2): the append-only rule table and its reads. The
@@ -57,6 +65,7 @@ async function insertRule(
     kind = 'individual',
     profileId = null,
     businessId = null,
+    organisationId = null,
     fee = 'tip',
     payer = 'tipme',
     startsAt = at(-24),
@@ -67,9 +76,9 @@ async function insertRule(
 ) {
   const id = randomUUID();
   await db.pool.query(
-    `INSERT INTO fee_waivers (id, scope, kind, profile_id, business_id, fee, payer, starts_at,
-       ends_at, reason, set_by, approved_by, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULL, NULL, $11)`,
+    `INSERT INTO fee_waivers (id, scope, kind, profile_id, business_id, organisation_id, fee, payer,
+       starts_at, ends_at, reason, set_by, approved_by, created_at)
+     VALUES ($1, $2, $3, $4, $5, $12, $6, $7, $8, $9, $10, NULL, NULL, $11)`,
     [
       id,
       scope,
@@ -82,6 +91,7 @@ async function insertRule(
       endsAt,
       reason,
       createdAt,
+      organisationId,
     ],
   );
   return id;
@@ -181,6 +191,21 @@ test('the test reset seeds the carried-over rule as the migration writes it', as
     },
   ]);
   assert.equal((await carriedOverAudit(db.pool)).length, 1);
+});
+
+test('the carried-over rule starts before every rule the tests date from NOW, so theirs are newer', async (t) => {
+  const db = await setup(t);
+  const {
+    rows: [{ starts_at: startsAt }],
+  } = await db.pool.query(`SELECT starts_at FROM fee_waivers WHERE id = $1`, [
+    CARRIED_OVER,
+  ]);
+  // The tests' rules start at NOW - 24 h by default: the carried-over rule of the business
+  // withdrawal key must be older than that (and so in force at NOW), whatever the date.
+  assert.ok(
+    startsAt.getTime() < at(-24).getTime(),
+    `carried-over rule starts ${startsAt.toISOString()}, not before ${at(-24).toISOString()}`,
+  );
 });
 
 test('the rules table is history: rows cannot be updated, deleted or truncated', async (t) => {
@@ -1337,6 +1362,121 @@ test('a tip TipMe already covered counts the fee it would have kept in the estim
   );
 });
 
+test('the Giving tip-fee estimate counts each gift fee, and a gift TipMe already covered counts the partner fee it paid', async (t) => {
+  const { db } = await actionSetup(t);
+  const org = await seedOrganisation(db.pool, {
+    route: 'collect',
+    plan: 'free',
+  });
+  // A You collect organisation takes gifts only with a checked bank (spec §5).
+  await seedOrganisationBank(db.pool, org.organisationId);
+  const [{ slug }] = (
+    await db.pool.query(`SELECT slug FROM giving_organisations WHERE id = $1`, [
+      org.organisationId,
+    ])
+  ).rows;
+  /** A collection by hand: answers a checkout per gift, and nothing else (never the partner). */
+  const fake = {
+    name: 'mock',
+    async start(input) {
+      const providerReference = `platform:fake_${input.giftId}`;
+      return {
+        providerReference,
+        checkoutUrl: `/pay/${providerReference}`,
+        expiresAt: new Date(Date.now() + 30 * 60_000),
+      };
+    },
+    async verify() {
+      throw new Error('this test passes every read-back itself');
+    },
+  };
+  const sealing = mailSealing(Buffer.alloc(32, 7));
+  /** A ₦6,000 gift, paid with the partner taking ₦90; returns its id. */
+  const paidGift = async () => {
+    const started = await startGift(
+      db.db,
+      { direct: fake, collect: fake },
+      sealing,
+      {
+        organisation: slug,
+        category: 'offering',
+        amountMinor: '600000',
+        totalMinor: '600000',
+        shareContact: false,
+        source: 'link',
+        idempotencyKey: randomUUID(),
+        collectOn: true,
+        urls: { webOrigin: 'http://localhost:3000' },
+        receiptTokenOf: (id) => `token-for-${id}-padded-to-twenty`,
+      },
+    );
+    const result = await confirmGift(db.db, {
+      giftId: started.giftId,
+      verified: {
+        status: 'succeeded',
+        amountMinor: 600_000n,
+        currency: 'NGN',
+        feeMinor: 9_000n,
+        method: 'NGN_CARD',
+        chargeReference: `ch_${started.giftId}`,
+      },
+      sealing,
+      now: new Date(),
+    });
+    assert.equal(result.outcome, 'successful');
+    return started.giftId;
+  };
+  // Free 3% of ₦6,000: ₦180 TipMe would give up.
+  await paidGift();
+  // Under a Giving waiver the gift stores no fee, but TipMe still paid the partner's ₦90.
+  await insertRule(db, {
+    kind: 'giving',
+    fee: 'tip',
+    startsAt: new Date(Date.now() - 1_000),
+  });
+  await paidGift();
+  const fees = (
+    await db.pool.query(
+      `SELECT fee_minor::text AS fee, fee_waiver_id IS NOT NULL AS waived FROM giving_gifts
+        ORDER BY waived`,
+    )
+  ).rows;
+  assert.deepEqual(fees, [
+    { fee: '18000', waived: false },
+    { fee: '0', waived: true },
+  ]);
+  // Not counted: a gift still pending, and one that failed.
+  await seedGift(db.pool, {
+    organisationId: org.organisationId,
+    categoryId: org.categories.offering,
+    status: 'pending',
+  });
+  await seedGift(db.pool, {
+    organisationId: org.organisationId,
+    categoryId: org.categories.offering,
+    status: 'failed',
+  });
+  const estimate = (now = new Date()) =>
+    estimateFeeWaiverMonthlyCost(db.db, { kind: 'giving', fee: 'tip', now });
+  // Today's gifts count from tomorrow.
+  assert.equal(await estimate(), 0n);
+  await db.pool.query(
+    `UPDATE giving_gifts SET verified_at = verified_at - interval '1 day' WHERE verified_at IS NOT NULL`,
+  );
+  // The fee given up on the unwaived gift (the partner's fee comes out of it), and the partner's
+  // fee TipMe paid on the waived one: renewing a Giving waiver doesn't read as free.
+  assert.equal(await estimate(), 27_000n);
+  assert.equal(
+    await estimateFeeWaiverMonthlyCost(db.db, {
+      kind: 'giving',
+      fee: 'withdrawal',
+      now: new Date(),
+    }),
+    0n,
+  );
+  assert.equal(await estimate(new Date(Date.now() + 31 * DAY)), 0n);
+});
+
 test('the individual withdrawal estimate counts each request once at the fee the account now pays', async (t) => {
   const { db } = await actionSetup(t);
   // Profit guards (#348): the account pays every withdrawal. A withdrawal TipMe paid under the old
@@ -1370,6 +1510,179 @@ test('the individual withdrawal estimate counts each request once at the fee the
       now: new Date(),
     }),
     15_000n,
+  );
+});
+
+test('the Giving withdrawal estimate counts organisation withdrawals', async (t) => {
+  const db = await setup(t);
+  const { organisationId } = await seedOrganisation(db.pool);
+  // Giving slice 3b (§7): an organisation pays ₦50 on each withdrawal it asks for. Each paid one
+  // in the window counts, and a failed one not at all.
+  const orgPayout = ({ status = 'PAID' }) =>
+    db.pool.query(
+      `INSERT INTO payouts (id, organisation_id, currency, amount_minor, status, idempotency_key,
+                            request_fingerprint, fee_payer, user_fee_minor)
+       VALUES ($1, $2, 'NGN', 100000, $3::payout_status, $4, 'fp', 'user', 5000)`,
+      [randomUUID(), organisationId, status, randomUUID()],
+    );
+  await orgPayout({});
+  await orgPayout({});
+  await orgPayout({ status: 'FAILED' });
+  // A person's withdrawal is never Giving's.
+  await seedPayout(db, { profileId: ADA, userFeeMinor: 5_000n });
+  const estimate = () =>
+    estimateFeeWaiverMonthlyCost(db.db, {
+      kind: 'giving',
+      fee: 'withdrawal',
+      now: new Date(),
+    });
+  // Today's withdrawals count from tomorrow.
+  assert.equal(await estimate(), 0n);
+  await intoYesterday(db);
+  assert.equal(await estimate(), 10_000n);
+});
+
+// Task 11b: one organisation's withdrawal fee waiver, with the existing waiver controls.
+
+/** A withdrawal an organisation asked for, paid now, with the fee TipMe covered under `ruleId`. */
+const paidOrgPayout = (db, { organisationId, ruleId = null, waived = 5_000 }) =>
+  db.pool.query(
+    `INSERT INTO payouts (id, organisation_id, currency, amount_minor, status, idempotency_key,
+                          request_fingerprint, fee_payer, user_fee_minor, fee_waiver_id,
+                          waived_fee_minor, paid_at)
+     VALUES ($1, $2, 'NGN', 100000, 'PAID', $3, 'fp', $4, $5, $6, $7, now())`,
+    [
+      randomUUID(),
+      organisationId,
+      randomUUID(),
+      ruleId === null ? 'user' : 'tipme',
+      ruleId === null ? 5000 : 0,
+      ruleId,
+      ruleId === null ? 0 : waived,
+    ],
+  );
+
+test('an organisation’s account cost counts only its waived withdrawals', async (t) => {
+  const db = await setup(t);
+  const grace = (await seedOrganisation(db.pool, { name: 'Grace Assembly' }))
+    .organisationId;
+  const hope = (await seedOrganisation(db.pool, { name: 'Hope Chapel' }))
+    .organisationId;
+  const ruleId = await insertRule(db, {
+    scope: 'account',
+    kind: 'giving',
+    organisationId: grace,
+    fee: 'withdrawal',
+  });
+  await paidOrgPayout(db, { organisationId: grace, ruleId });
+  await paidOrgPayout(db, { organisationId: hope });
+  const window = {
+    from: new Date(Date.now() - 24 * HOUR),
+    to: new Date(Date.now() + HOUR),
+  };
+  assert.deepEqual(
+    await feeWaiverCost(db.db, { ...window, owner: { organisationId: grace } }),
+    { incomeGivenUpMinor: 0n, cashPaidMinor: 5_000n },
+  );
+  assert.deepEqual(
+    await feeWaiverCost(db.db, { ...window, owner: { organisationId: hope } }),
+    { incomeGivenUpMinor: 0n, cashPaidMinor: 0n },
+  );
+  // Its own rule is the account's rule in force, and Hope has none.
+  assert.equal(
+    (
+      await feeWaiverFor(db.db, {
+        owner: { organisationId: grace },
+        fee: 'withdrawal',
+        now: NOW,
+      })
+    ).ruleId,
+    ruleId,
+  );
+  const listed = await feeWaiverRules(db.db, {
+    now: NOW,
+    filter: { owner: { organisationId: grace } },
+  });
+  assert.deepEqual(
+    listed.inForce.map((row) => [row.id, row.kind, row.accountId]),
+    [[ruleId, 'giving', grace]],
+  );
+});
+
+test('the Giving withdrawal estimate counts each organisation withdrawal once', async (t) => {
+  const db = await setup(t);
+  const grace = (await seedOrganisation(db.pool, { name: 'Grace Assembly' }))
+    .organisationId;
+  const hope = (await seedOrganisation(db.pool, { name: 'Hope Chapel' }))
+    .organisationId;
+  const ruleId = await insertRule(db, {
+    scope: 'account',
+    kind: 'giving',
+    organisationId: grace,
+    fee: 'withdrawal',
+  });
+  await paidOrgPayout(db, { organisationId: grace, ruleId });
+  await paidOrgPayout(db, { organisationId: hope });
+  await intoYesterday(db);
+  assert.equal(
+    await estimateFeeWaiverMonthlyCost(db.db, {
+      kind: 'giving',
+      fee: 'withdrawal',
+      now: new Date(),
+    }),
+    10_000n,
+  );
+});
+
+test('an organisation’s waiver is set by the serious action, for a known organisation only', async (t) => {
+  const { db, person, ask, set, rows } = await actionSetup(t);
+  // The organisation's owner is also a staff member.
+  const ownerId = await person();
+  const { organisationId } = await seedOrganisation(db.pool, {
+    name: 'Grace Assembly',
+    ownerId,
+  });
+  const payload = {
+    scope: 'account',
+    kind: 'giving',
+    organisationId,
+    fee: 'withdrawal',
+    payer: 'tipme',
+  };
+  assert.deepEqual(checkedFeeWaiverPayload(payload), payload);
+  // A gift's fee has only a kind-wide rule; an organisation id needs the giving kind, and only it.
+  for (const bad of [
+    { ...payload, fee: 'tip' },
+    { ...payload, kind: 'business' },
+    { ...payload, profileId: ADA },
+    { ...payload, scope: 'kind' },
+  ])
+    assert.throws(
+      () => checkedFeeWaiverPayload(bad),
+      (error) => error.code === 'INVALID_INPUT',
+    );
+  await assert.rejects(
+    set({ ...payload, organisationId: randomUUID() }),
+    (error) => error.code === 'GIVING_ORGANISATION_NOT_FOUND',
+  );
+  // The organisation's own owner can't be the one who asks, as for a page or a business.
+  await assert.rejects(
+    ask(ownerId, payload),
+    (error) => error.code === 'APPROVAL_SUBJECT',
+  );
+  const outcome = await ask(await person(), payload);
+  assert.equal(outcome.state, 'ran', JSON.stringify(outcome));
+  const [row] = await rows();
+  assert.equal(row.organisation_id, organisationId);
+  assert.equal(row.profile_id, null);
+  assert.equal(row.business_id, null);
+  const audit = await db.pool.query(
+    `SELECT reason FROM audit_events WHERE action = 'fee_waiver.set' AND subject_id = $1`,
+    [row.id],
+  );
+  assert.match(
+    audit.rows[0].reason,
+    new RegExp(`fee_waiver:account:giving:${organisationId}:withdrawal`),
   );
 });
 

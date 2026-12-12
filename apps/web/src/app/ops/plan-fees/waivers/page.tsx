@@ -1,18 +1,26 @@
 'use client';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import type { OpsFeeWaiverRule, OpsFeeWaivers } from '@tipme/contracts';
 import { FEE_WAIVER_STAFF_COPY as C } from '@tipme/contracts/copy';
 import { Card, EmptyWell, Skeleton, Slip } from '@tipme/ui';
-import { WaiverCost } from '@/components/ops/account-fee-waivers';
+import {
+  AccountFeeWaivers,
+  WaiverCost,
+} from '@/components/ops/account-fee-waivers';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { untilLabel } from '@/lib/fee-waiver-dates';
 import { loadFeeWaivers, staffWord, when } from '@/lib/ops-client';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Who a rule is for: every account of a kind, a page's handle, or a business's name. */
 function whoWords(rule: OpsFeeWaiverRule): string {
   if (rule.scope === 'kind') return C.allOf[rule.kind];
   if (rule.handle !== null) return `@${rule.handle}`;
+  if (rule.organisationId !== null)
+    return rule.organisationName ?? C.unknownAccount;
   return rule.businessName ?? C.unknownAccount;
 }
 
@@ -88,7 +96,7 @@ function Rules({
                   <tr key={rule.id}>
                     <td data-label={cols.who}>
                       {whoWords(rule)}
-                      {rule.kind === 'giving' && (
+                      {rule.kind === 'giving' && rule.scope === 'kind' && (
                         <>
                           {' '}
                           <span className="tm-hint">{C.notLive}</span>
@@ -127,6 +135,16 @@ function Rules({
  * set it, who approved it and its cost so far, as two figures never added together.
  */
 export default function FeeWaiversPage() {
+  return (
+    <Suspense fallback={<Skeleton label="Loading the waivers" />}>
+      <FeeWaivers />
+    </Suspense>
+  );
+}
+
+function FeeWaivers() {
+  // An organisation's page links here with it chosen, to set who pays its withdrawal fee.
+  const organisationId = useSearchParams().get('organisation');
   const [state, setState] = useState<OpsFeeWaivers | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -168,6 +186,9 @@ export default function FeeWaiversPage() {
               {C.waiting(state.waitingRequestIds.length)}{' '}
               <Link href="/ops/approvals">See it in Approvals</Link>
             </Slip>
+          )}
+          {organisationId !== null && UUID.test(organisationId) && (
+            <AccountFeeWaivers owner={{ organisationId }} />
           )}
           <Rules
             title={C.inForce}

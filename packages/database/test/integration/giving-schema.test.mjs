@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { DEMO_PROFILES } from '../../dist/index.js';
-import { useDatabase } from './helpers.mjs';
+import { ADA, useDatabase } from './helpers.mjs';
 
 // TipMe Giving, phase 1 Task 2: what the database itself refuses, so no lane can write it wrongly.
 
@@ -314,6 +315,147 @@ test('giving schema', async (t) => {
     );
   });
 
+  await t.test(
+    'gift route and money snapshot: priced together, collect gifts priced, one charge reference',
+    async () => {
+      await database.fresh();
+      const organisationId = await organisation();
+      const categoryId = randomUUID();
+      await q(
+        `INSERT INTO giving_categories (id, organisation_id, slug, name, icon, position) VALUES ($1, $2, 'tithe', 'Tithe', 'coins', 0)`,
+        [categoryId, organisationId],
+      );
+      const gift = (values = {}) =>
+        q(
+          `INSERT INTO giving_gifts (id, organisation_id, category_id, reference, amount_minor, currency, source, provider, idempotency_key, route, fee_bps, fee_minor, organisation_minor, charge_reference)
+           VALUES ($1, $2, $3, $4, $5, 'NGN', 'qr', 'mock', $6, $7, $8, $9, $10, $11)`,
+          [
+            randomUUID(),
+            organisationId,
+            categoryId,
+            randomUUID(),
+            values.amount ?? 100000,
+            randomUUID(),
+            values.route ?? 'direct',
+            values.feeBps ?? null,
+            values.fee ?? null,
+            values.organisation ?? null,
+            values.chargeReference ?? null,
+          ],
+        );
+      // A phase 1 row: direct, no snapshot.
+      await gift();
+      await gift({
+        route: 'collect',
+        feeBps: 300,
+        fee: 3000,
+        organisation: 97000,
+      });
+      await refused(gift({ route: 'collect' }), /giving_gifts_collect_priced/);
+      await refused(
+        gift({ feeBps: 300, fee: 3000, organisation: 96000 }),
+        /giving_gifts_price/,
+      );
+      await refused(gift({ fee: 3000 }), /giving_gifts_price/);
+      await refused(gift({ route: 'other' }), /giving_gifts_route/);
+      await gift({ chargeReference: 'charge-1' });
+      await refused(
+        gift({ chargeReference: 'charge-1' }),
+        /giving_gifts_charge_reference/,
+      );
+      await gift();
+    },
+  );
+
+  await t.test(
+    'an organisation holds one merchant and one receive-only account, never two of a kind',
+    async () => {
+      const organisationId = await organisation();
+      const account = (values = {}) =>
+        q(
+          `INSERT INTO payment_accounts (id, organisation_id, profile_id, provider, environment, status, receive_only)
+           VALUES ($1, $2, $3, 'bachs', $4, 'CREATING', $5)`,
+          [
+            randomUUID(),
+            values.organisationId === undefined
+              ? organisationId
+              : values.organisationId,
+            values.profileId ?? null,
+            values.environment ?? 'sandbox',
+            values.receiveOnly ?? false,
+          ],
+        );
+      await account();
+      await account({ receiveOnly: true });
+      const kind = /payment_accounts_organisation_provider_environment_kind/;
+      await refused(account(), kind);
+      await refused(account({ receiveOnly: true }), kind);
+      await account({ environment: 'live' });
+    },
+  );
+
+  await t.test('an account has exactly one owner', async () => {
+    const organisationId = await organisation();
+    const account = (organisation, profileId) =>
+      q(
+        `INSERT INTO payment_accounts (id, organisation_id, profile_id, provider, environment, status)
+         VALUES ($1, $2, $3, 'bachs', 'sandbox', 'CREATING')`,
+        [randomUUID(), organisation, profileId],
+      );
+    await refused(account(organisationId, ADA), /payment_accounts_owner/);
+    await refused(account(null, null), /payment_accounts_owner/);
+  });
+
+  await t.test(
+    'after the migration only the owner role holds giving.route and giving.fees',
+    async () => {
+      // A fresh test database has no roles yet, so make an owner and a support role, then run
+      // the migration's own grant (its last statement) twice: the owner gets both, and only it.
+      await q(
+        `INSERT INTO roles (id, name, system) VALUES ('owner', 'Owner', true), ('support-test', 'Support test', false)
+         ON CONFLICT DO NOTHING`,
+      );
+      const file = await readFile(
+        new URL('../../drizzle/0154_giving_org_accounts.sql', import.meta.url),
+        'utf8',
+      );
+      const grant = file.slice(
+        file.lastIndexOf('INSERT INTO role_permissions'),
+      );
+      await q(grant);
+      await q(grant);
+      for (const permission of ['giving.route', 'giving.fees']) {
+        const { rows } = await q(
+          `SELECT role_id FROM role_permissions WHERE permission = $1`,
+          [permission],
+        );
+        assert.deepEqual(
+          rows.map((row) => row.role_id),
+          ['owner'],
+          permission,
+        );
+      }
+    },
+  );
+
+  await t.test('an organisation route is direct or collect', async () => {
+    await database.fresh();
+    const organisationId = await organisation();
+    const [{ giving_route: route }] = (
+      await q(`SELECT giving_route FROM giving_organisations WHERE id = $1`, [
+        organisationId,
+      ])
+    ).rows;
+    assert.equal(route, 'direct');
+    await refused(
+      q(
+        `UPDATE giving_organisations SET giving_route = 'other' WHERE id = $1`,
+        [organisationId],
+      ),
+      /giving_organisations_route/,
+    );
+  });
+
   await t.test('audit events accept only the listed actions', async () => {
     await database.fresh();
     const organisationId = await organisation();
@@ -517,4 +659,45 @@ test('giving schema', async (t) => {
       await refused(verification('draft'), /giving_verifications_open/);
     },
   );
+
+  await t.test('a route switch is kept as written', async () => {
+    await database.fresh();
+    const organisationId = await organisation();
+    const id = randomUUID();
+    const insert = (from, to, reason = 'Owner asked') =>
+      q(
+        `INSERT INTO giving_route_switches (id, organisation_id, from_route, to_route, reason, requested_by)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [id, organisationId, from, to, reason, ADA_USER],
+      );
+    await insert('collect', 'direct');
+    await refused(
+      q(`UPDATE giving_route_switches SET reason = 'x' WHERE id = $1`, [id]),
+      /append-only/,
+    );
+    await refused(
+      q(`DELETE FROM giving_route_switches WHERE id = $1`, [id]),
+      /append-only/,
+    );
+    await refused(q(`TRUNCATE giving_route_switches`), /append-only|truncate/i);
+    await refused(insert('direct', 'direct'), /giving_route_switches_routes/);
+    await refused(insert('collect', 'bank'), /giving_route_switches_routes/);
+    await refused(
+      insert('collect', 'direct', ''),
+      /giving_route_switches_reason/,
+    );
+  });
+
+  await t.test('the default route starts as You collect', async () => {
+    await database.fresh();
+    const row = (route) =>
+      q(
+        `INSERT INTO giving_settings (id, grace_days, required_documents, effective_from, reason${route ? ', default_route' : ''})
+         VALUES ($1, 14, '{}', now(), 'test'${route ? ', $2' : ''}) RETURNING default_route`,
+        route ? [randomUUID(), route] : [randomUUID()],
+      );
+    assert.equal((await row()).rows[0].default_route, 'collect');
+    assert.equal((await row('direct')).rows[0].default_route, 'direct');
+    await refused(row('bank'), /giving_settings_default_route/);
+  });
 });

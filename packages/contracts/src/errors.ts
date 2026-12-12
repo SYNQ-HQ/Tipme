@@ -95,6 +95,8 @@ export const apiErrorCodes = [
   'ISSUE_OWN_ALERT',
   // Spec 2026-12-05 §4.5: a shared bank account is cleared only by the two-person action.
   'ISSUE_SAME_BANK_CLEAR',
+  // Spec 2026-12-09 §3.4: a bank-name review closes only by staff approving or refusing it.
+  'ISSUE_BANK_NAME_DECIDE',
   'APPROVAL_OWN_REQUEST',
   'APPROVAL_NOT_YOURS',
   'APPROVAL_SUBJECT',
@@ -145,6 +147,7 @@ export const apiErrorCodes = [
   'TAKE_BACK_CLOSED',
   'USERNAME_IN_HOLD',
   'ALREADY_BRM',
+  'BRM_ACCOUNT_NOT_FOUND',
   'CODE_TAKEN',
   'HANDOVER_LINK_NOT_FOUND',
   'HANDOVER_ACCOUNT_UNAVAILABLE',
@@ -245,6 +248,11 @@ export const apiErrorCodes = [
   'GIVING_COLLECTION_NOT_CHOSEN',
   // Task 19: the total the giver saw is not what the gift costs now (a fee waiver changed; 409).
   'GIVING_TOTAL_CHANGED',
+  // Giving slice 2: route switching and the direct account (all 409).
+  'GIVING_ROUTE_UNCHANGED',
+  'GIVING_ROUTE_UNAVAILABLE',
+  'GIVING_ROUTE_NOT_READY',
+  'GIVING_ROUTE_SWITCH_PENDING',
   // Account reset (plan 2026-11-27, Task 2): the guard's refusals (409), staff resetting their own
   // page (403), a bank save that met a reset (409), and a reset page not set up again yet (404).
   'PAYMENT_IN_PROGRESS',
@@ -259,6 +267,15 @@ export const apiErrorCodes = [
   'ACCOUNT_CHANGED',
   'PAGE_NOT_SET_UP',
   'INTERNAL_ERROR',
+  // Giving slice 3: an organisation's bank and withdrawals. The bank's name did not match the
+  // organisation's registered name (409); no registered name on file to check it against (409); a
+  // withdrawal needs a bank first (409); an admin who may not withdraw (403); a settlement action
+  // the caller may not take (403).
+  'GIVING_BANK_NAME_MISMATCH',
+  'GIVING_REGISTERED_NAME_MISSING',
+  'GIVING_BANK_NEEDED',
+  'GIVING_WITHDRAW_NOT_ALLOWED',
+  'GIVING_SETTLEMENT_NOT_ALLOWED',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];
 

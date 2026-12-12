@@ -5,7 +5,10 @@ import { DataSection } from './sections/data';
 import { GettingPaidSection } from './sections/getting-paid';
 import { MakeItYoursSection } from './sections/make-it-yours';
 import { MyPageSection } from './sections/my-page';
-import { NotificationsSection } from './sections/notifications';
+import {
+  AccountOnlyNotifications,
+  NotificationsSection,
+} from './sections/notifications';
 import { PlanSection } from './sections/plan';
 import {
   ContactDetails,
@@ -88,6 +91,7 @@ function SettingsNav() {
 /**
  * Business sign-up, Task D4: Settings for a login with a business and no page. Email, sign-in and
  * security belong to the login, so they are the same as with a page; "Your own page" offers one.
+ * The login can refer too, so the daily referral summary switch shows while referrals are on.
  */
 function AccountOnlySettings() {
   useEffect(() => {
@@ -104,6 +108,7 @@ function AccountOnlySettings() {
         <ContactDetails />
         <RecoveryEmailCard />
         <Devices />
+        <AccountOnlyNotifications />
       </div>
     </div>
   );

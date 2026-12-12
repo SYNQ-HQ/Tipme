@@ -14,6 +14,11 @@ export const PLATFORM_REFUSAL_EVENT = 'payouts.platform_refused';
 /** You collect (Task 9): a dispute holds part of a recipient's balance; the worker emails them. */
 export const DISPUTE_HOLD_EVENT = 'collect.dispute_hold';
 /**
+ * Partner event gaps (spec 2026-12-11): the partner rejected a person's payout bank. Written with
+ * the in-app notice when the destination moves to rejected; the worker emails them.
+ */
+export const PAYOUT_DESTINATION_REJECTED_EVENT = 'payout_destination.rejected';
+/**
  * Outbox: someone's admin grants ended outside a staff change (an authenticator reset, a resent
  * invitation, a phone or email move, a recovery). Written by dropOpsAccess in its transaction; the
  * relay turns it into `staff.changed`, so their open staff stream closes at once. No alert, no mail.

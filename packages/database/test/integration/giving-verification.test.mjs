@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { GIVING_COPY } from '@tipme/contracts/copy';
 import { newTotpSecret, totpAt } from '@tipme/domain';
 import {
   DEMO_PROFILES,
@@ -8,7 +9,9 @@ import {
   approveRequest,
   ensureOwnerRole,
   givingRequiredDocuments,
+  givingDocumentForOwner,
   givingSettingsInForce,
+  listNotifications,
   mailSealing,
   openGivingDocument,
   opsGivingOrganisation,
@@ -33,6 +36,12 @@ import { useDatabase } from './helpers.mjs';
 // details and documents; staff verify it (a serious action, `giving.verify`), ask for more,
 // suspend or restore it, and open a document (`private.view`, a reason, audited: ruling G-R2).
 
+/** What a copy can take gifts on, as the API reads it for staff. */
+const READY = {
+  wired: { direct: true, collect: true },
+  collectOn: true,
+  providers: { direct: 'mock', collect: 'mock' },
+};
 const sealing = mailSealing(Buffer.alloc(32, 7));
 const key = Buffer.alloc(32, 9);
 const [ADA] = DEMO_PROFILES;
@@ -186,6 +195,7 @@ test('giving verification and staff review', async (t) => {
       assert.deepEqual(await givingSettingsInForce(db), {
         graceDays: 14,
         maxGiftMinor: null,
+        defaultRoute: 'collect',
       });
       assert.deepEqual(await givingRequiredDocuments(db), [
         'registration_certificate',
@@ -199,6 +209,7 @@ test('giving verification and staff review', async (t) => {
       assert.deepEqual(await givingSettingsInForce(db), {
         graceDays: 20,
         maxGiftMinor: 50_000_000n,
+        defaultRoute: 'collect',
       });
       assert.deepEqual(await givingRequiredDocuments(db), [
         'registration_certificate',
@@ -207,6 +218,7 @@ test('giving verification and staff review', async (t) => {
       assert.deepEqual(await givingSettingsInForce(db, later), {
         graceDays: 30,
         maxGiftMinor: null,
+        defaultRoute: 'collect',
       });
       assert.deepEqual(await givingRequiredDocuments(db, later), [
         'proof_of_authority',
@@ -333,6 +345,88 @@ test('giving verification and staff review', async (t) => {
       );
     },
   );
+
+  const givingNotices = (userId, kind = 'giving_%') =>
+    q(
+      `SELECT kind, giving_organisation_id, title, body FROM notifications WHERE user_id = $1 AND kind LIKE $2 ORDER BY created_at, body`,
+      [userId, kind],
+    );
+
+  await t.test(
+    'verifying tells the owner in the app once, naming the organisation',
+    async () => {
+      const org = await submitted();
+      const requester = await staff();
+      const approver = await staff();
+      const outcome = await ask(requester, org.id);
+      await approve(outcome.requestId, approver);
+      const rows = await q(
+        `SELECT kind, giving_organisation_id, title, body FROM notifications WHERE user_id = $1 AND kind = 'giving_verified'`,
+        [ADA.userId],
+      );
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].giving_organisation_id, org.id);
+      assert.equal(rows[0].title, 'Grace Assembly is verified');
+      assert.equal(rows[0].body, GIVING_COPY.notices.verifiedBody);
+      const listed = (await listNotifications(db, ADA.userId, {})).find(
+        (n) => n.kind === 'giving_verified',
+      );
+      assert.equal(listed.givingOrganisationId, org.id);
+    },
+  );
+
+  await t.test(
+    'asking for more tells the owner in the app with TipMe’s note, once per round',
+    async () => {
+      const org = await submitted();
+      const requester = await staff();
+      await requestMoreVerification(db, {
+        organisationId: org.id,
+        staffUserId: requester,
+        note: 'Please send a clearer certificate.',
+        reason: REASON,
+        sealing,
+      });
+      let rows = await givingNotices(ADA.userId, 'giving_more_needed');
+      assert.equal(rows.length, 1);
+      assert.equal(
+        rows[0].body,
+        'TipMe’s note: Please send a clearer certificate.',
+      );
+      assert.equal(rows[0].giving_organisation_id, org.id);
+      assert.equal(rows[0].title, 'TipMe needs more for Grace Assembly');
+      await submitVerification(db, ADA.userId, org.id);
+      await requestMoreVerification(db, {
+        organisationId: org.id,
+        staffUserId: requester,
+        note: 'One more page, please.',
+        reason: REASON,
+        sealing,
+      });
+      rows = await givingNotices(ADA.userId, 'giving_more_needed');
+      assert.equal(rows.length, 2);
+      assert.deepEqual(rows.map((r) => r.body).sort(), [
+        'TipMe’s note: One more page, please.',
+        'TipMe’s note: Please send a clearer certificate.',
+      ]);
+    },
+  );
+
+  await t.test('only the owner gets the notice', async () => {
+    const org = await submitted();
+    const hq = randomUUID();
+    await q(`INSERT INTO users (id) VALUES ($1)`, [hq]);
+    await q(
+      `INSERT INTO giving_admins (id, organisation_id, user_id, role, added_by) VALUES (gen_random_uuid(), $1, $2, 'hq_admin', $3)`,
+      [org.id, hq, ADA.userId],
+    );
+    const requester = await staff();
+    const approver = await staff();
+    const outcome = await ask(requester, org.id);
+    await approve(outcome.requestId, approver);
+    assert.equal((await givingNotices(hq)).length, 0);
+    assert.equal((await givingNotices(ADA.userId)).length, 1);
+  });
 
   await t.test(
     'documents follow the settings in force and stop at the limit',
@@ -584,8 +678,8 @@ test('giving verification and staff review', async (t) => {
     async () => {
       const org = await submitted();
       await staff(ADA.userId);
-      const certificate = (await opsGivingOrganisation(db, org.id)).verification
-        .documents[0];
+      const certificate = (await opsGivingOrganisation(db, org.id, READY))
+        .verification.documents[0];
       assert.equal(
         await errorOf(
           requestMoreVerification(db, {
@@ -682,7 +776,7 @@ test('giving verification and staff review', async (t) => {
     async () => {
       const org = await submitted();
       const staffer = await staff();
-      const detail = await opsGivingOrganisation(db, org.id);
+      const detail = await opsGivingOrganisation(db, org.id, READY);
       assert.equal(detail.verification.registeredName, details.registeredName);
       assert.equal(
         detail.verification.registrationNumber,
@@ -908,7 +1002,7 @@ test('giving verification and staff review', async (t) => {
     async () => {
       const org = await submitted();
       const staffer = await staff();
-      const detail = await opsGivingOrganisation(db, org.id);
+      const detail = await opsGivingOrganisation(db, org.id, READY);
       const certificate = detail.verification.documents.find(
         (doc) => doc.kind === 'registration_certificate',
       );
@@ -999,6 +1093,95 @@ test('giving verification and staff review', async (t) => {
   );
 
   await t.test(
+    'the owner reads their own document back as sent; no one else can, and nothing is audited',
+    async () => {
+      const org = await setUp();
+      const objects = new Map();
+      const store = {
+        endpoint: 'https://r2.test',
+        put: async (k, bytes) => void objects.set(k, Buffer.from(bytes)),
+        get: async (k) => objects.get(k) ?? null,
+        remove: async (k) => void objects.delete(k),
+      };
+      const inPostgres = await addVerificationDocument(db, ADA.userId, org.id, {
+        kind: 'other',
+        contentType: 'application/pdf',
+        bytes: PDF,
+      });
+      const inBucket = await addVerificationDocument(
+        db,
+        ADA.userId,
+        org.id,
+        { kind: 'other', contentType: 'application/pdf', bytes: PDF },
+        store,
+      );
+      const audits = async () => [
+        (await q(`SELECT count(*)::int AS n FROM audit_events`))[0].n,
+        (await q(`SELECT count(*)::int AS n FROM giving_audit_events`))[0].n,
+      ];
+      const before = await audits();
+      assert.deepEqual(
+        await givingDocumentForOwner(db, {
+          userId: ADA.userId,
+          organisationId: org.id,
+          documentId: inPostgres.documentId,
+        }),
+        { contentType: 'application/pdf', bytes: PDF },
+      );
+      assert.deepEqual(
+        await givingDocumentForOwner(
+          db,
+          {
+            userId: ADA.userId,
+            organisationId: org.id,
+            documentId: inBucket.documentId,
+          },
+          store,
+        ),
+        { contentType: 'application/pdf', bytes: PDF },
+      );
+      const hq = randomUUID();
+      await q(`INSERT INTO users (id) VALUES ($1)`, [hq]);
+      await q(
+        `INSERT INTO giving_admins (id, organisation_id, user_id, role, added_by) VALUES (gen_random_uuid(), $1, $2, 'hq_admin', $3)`,
+        [org.id, hq, ADA.userId],
+      );
+      assert.equal(
+        await errorOf(
+          givingDocumentForOwner(db, {
+            userId: hq,
+            organisationId: org.id,
+            documentId: inPostgres.documentId,
+          }),
+        ),
+        'NOT_A_GIVING_ADMIN',
+      );
+      const other = await registerOrganisation(db, ADA.userId, registration());
+      assert.equal(
+        await errorOf(
+          givingDocumentForOwner(db, {
+            userId: ADA.userId,
+            organisationId: other.id,
+            documentId: inPostgres.documentId,
+          }),
+        ),
+        'GIVING_DOCUMENT_NOT_FOUND',
+      );
+      assert.equal(
+        await errorOf(
+          givingDocumentForOwner(db, {
+            userId: ADA.userId,
+            organisationId: org.id,
+            documentId: 'not-a-uuid',
+          }),
+        ),
+        'GIVING_DOCUMENT_NOT_FOUND',
+      );
+      assert.deepEqual(await audits(), before);
+    },
+  );
+
+  await t.test(
     'the queue and the detail answer no contact email in full',
     async () => {
       const org = await submitted();
@@ -1018,7 +1201,7 @@ test('giving verification and staff review', async (t) => {
         }),
         [],
       );
-      const detail = await opsGivingOrganisation(db, org.id);
+      const detail = await opsGivingOrganisation(db, org.id, READY);
       assert.equal(detail.status, 'pending');
       assert.equal(detail.verification.state, 'submitted');
       assert.equal(detail.verification.registeredName, details.registeredName);

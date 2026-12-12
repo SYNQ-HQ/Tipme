@@ -90,8 +90,9 @@ export function deleteStaleReceiptLinks(
  * Final review A, M6: empties the payload of gift events received more than
  * GIVING_GIFT_EVENT_PAYLOAD_DAYS ago (`'{}'`), 1,000 at a time. The row stays: its provider event id
  * still deduplicates a resent event, and its type, time and gift remain for staff. Pretend payloads
- * hold no personal data; a real partner's usually carry the payer's email. TODO(O1): strip or seal
- * the payload when it is stored, so it is not plain text even for these 30 days. Safe to repeat.
+ * hold no personal data. A real partner's gift event (You collect, Giving phase 2 Task 8) is stored as
+ * the adapter's normalised event (ids, status, amounts), never the raw body, so it carries no payer
+ * details either. Safe to repeat.
  */
 export function clearOldGiftEventPayloads(
   db: Database,

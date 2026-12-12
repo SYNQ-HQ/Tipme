@@ -1,5 +1,6 @@
 'use client';
 import type { StudioIssue } from '@tipme/contracts';
+import { PREVIEW_REQUIRED, previewRefused } from './preview-expired.ts';
 import { hintFromAnswer, writeSignedInHint } from './signed-in-hint.ts';
 
 /** Calls the API as the signed-in recipient: the session cookie travels, never readable here. */
@@ -131,22 +132,29 @@ async function sendWith<T>(
   } catch {
     return { ok: false, status: 0, code: 'NETWORK' };
   }
+  const body =
+    response.status === 204
+      ? null
+      : ((await response.json().catch(() => null)) as {
+          data?: T;
+          meta?: unknown;
+          error?: {
+            code?: string;
+            fields?: string[];
+            reason?: string;
+            message?: string;
+            issues?: StudioIssue[];
+            costEstimateMinor?: string;
+          };
+        } | null);
+  // Staging: the preview ticket ran out. The page goes to the password page; this is not a
+  // sign-out, so the hint is untouched and the caller hears "couldn't reach TipMe" (status 0).
+  if (previewRefused(response.status, body))
+    return { ok: false, status: 0, code: PREVIEW_REQUIRED };
   const signedIn = hintFromAnswer(path, response.status);
   if (signedIn !== undefined) writeSignedInHint(signedIn);
   if (response.status === 204)
     return { ok: true, status: 204, data: undefined as T };
-  const body = (await response.json().catch(() => null)) as {
-    data?: T;
-    meta?: unknown;
-    error?: {
-      code?: string;
-      fields?: string[];
-      reason?: string;
-      message?: string;
-      issues?: StudioIssue[];
-      costEstimateMinor?: string;
-    };
-  } | null;
   if (response.ok && body && 'data' in body)
     return {
       ok: true,
@@ -198,6 +206,69 @@ export function deviceLabel(): string {
   return `${browser} on ${os}`;
 }
 
+/** An error answer's fixed code, read the same way for every file call. */
+async function refusalOf(
+  response: Response,
+): Promise<{ ok: false; status: number; code: string }> {
+  const body = (await response.json().catch(() => null)) as {
+    error?: { code?: string };
+  } | null;
+  if (previewRefused(response.status, body))
+    return { ok: false, status: 0, code: PREVIEW_REQUIRED };
+  return {
+    ok: false,
+    status: response.status,
+    code: body?.error?.code ?? 'INTERNAL_ERROR',
+  };
+}
+
+/** A file the API answered with, or why it didn't. */
+export type FileResult =
+  | { ok: true; blob: Blob; contentType: string }
+  | { ok: false; status: number; code: string };
+
+/**
+ * Reads a file from the API as the signed-in user (a verification document). The bytes stay in
+ * memory; the caller decides the type it trusts, never this call.
+ */
+export async function apiFetchFile(
+  path: string,
+  init: { method?: 'GET' | 'POST'; body?: unknown } = {},
+): Promise<FileResult> {
+  const method = init.method ?? 'GET';
+  let response: Response;
+  try {
+    response = await fetch(`${API_ORIGIN}${path}`, {
+      method,
+      credentials: 'include',
+      cache: 'no-store',
+      ...(method === 'POST'
+        ? {
+            headers: {
+              'content-type': 'application/json',
+              'x-tipme-csrf': '1',
+            },
+            ...(init.body === undefined
+              ? {}
+              : { body: JSON.stringify(init.body) }),
+          }
+        : {}),
+    });
+  } catch {
+    return { ok: false, status: 0, code: 'NETWORK' };
+  }
+  if (!response.ok) return refusalOf(response);
+  try {
+    return {
+      ok: true,
+      blob: await response.blob(),
+      contentType: response.headers.get('content-type') ?? '',
+    };
+  } catch {
+    return { ok: false, status: 0, code: 'NETWORK' };
+  }
+}
+
 /** Downloads a file the signed-in recipient owns (the session cookie travels, as above). */
 export async function apiDownload(
   path: string,
@@ -212,17 +283,8 @@ export async function apiDownload(
   } catch {
     return { ok: false, status: 0, code: 'NETWORK' };
   }
-  if (!response.ok) {
-    // The code, so a caller can tell "needs a fresh code" from a failed export.
-    const body = (await response.json().catch(() => null)) as {
-      error?: { code?: string };
-    } | null;
-    return {
-      ok: false,
-      status: response.status,
-      code: body?.error?.code ?? 'INTERNAL_ERROR',
-    };
-  }
+  // The code, so a caller can tell "needs a fresh code" from a failed export.
+  if (!response.ok) return refusalOf(response);
   const link = document.createElement('a');
   link.href = URL.createObjectURL(await response.blob());
   link.download = filename;

@@ -6,7 +6,16 @@ import {
   type StudioStyleId,
 } from './studio-styles.js';
 import type { ProPurchase } from './pro.js';
+import { GIVING_SETTLEMENT_REPORT_KINDS } from './giving-settlement-copy.js';
 import { cleanThanksLine } from './thanks.js';
+import {
+  GIVING_ROUTE_AUDIT_ACTIONS,
+  GIVING_ROUTE_NOTIFICATION_KINDS,
+} from './giving-route-copy.js';
+import {
+  GIVING_SETTLEMENT_AUDIT_ACTIONS,
+  GIVING_SETTLEMENT_NOTIFICATION_KINDS,
+} from './giving-settlement-copy.js';
 
 /**
  * TipMe Giving's shared tuples (plan 2026-11-26-tipme-giving-phase1, ruling G-R6). Contracts can't
@@ -75,8 +84,20 @@ export const GIVING_AUDIT_ACTIONS = [
   'export.report',
   'look.change',
   'settings.change',
+  // Giving phase 2: each slice adds its actions in its own file, never in this list.
+  ...GIVING_ROUTE_AUDIT_ACTIONS,
+  ...GIVING_SETTLEMENT_AUDIT_ACTIONS,
 ] as const;
 export type GivingAuditAction = (typeof GIVING_AUDIT_ACTIONS)[number];
+
+/** Every Giving notice kind (the notifications table's kind check reads this). */
+export const GIVING_NOTIFICATION_KINDS = [
+  'giving_verified',
+  'giving_more_needed',
+  ...GIVING_ROUTE_NOTIFICATION_KINDS,
+  ...GIVING_SETTLEMENT_NOTIFICATION_KINDS,
+] as const;
+export type GivingNotificationKind = (typeof GIVING_NOTIFICATION_KINDS)[number];
 
 /**
  * Where an organisation's verification stands, as its own admins see it: `not_started` before any
@@ -288,6 +309,8 @@ export interface GivingAdminRow {
   name: string;
   you: boolean;
   joinedAt: string;
+  /** Whether the owner allowed this HQ admin to withdraw (spec §8); always false for other roles. */
+  mayWithdraw: boolean;
   /**
    * Suspended by a Giving Pro lapse (Task 14): no access until a renewal, and no Free seat held.
    * The owner can remove it to bring someone else in.
@@ -329,6 +352,24 @@ export type GivingDocumentType = (typeof GIVING_DOCUMENT_TYPES)[number];
 export const GIVING_DOCUMENT_MAX_BYTES = 5 * 1024 * 1024;
 /** Documents on one submission, at most: room for a few re-sends, not a file store. */
 export const GIVING_DOCUMENTS_PER_VERIFICATION = 10;
+
+/** The first bytes each document type starts with. */
+const DOCUMENT_SIGNATURES: Record<GivingDocumentType, readonly number[]> = {
+  'application/pdf': [0x25, 0x50, 0x44, 0x46, 0x2d],
+  'image/png': [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+  'image/jpeg': [0xff, 0xd8, 0xff],
+};
+
+/**
+ * Whether the bytes start as the type says: a PDF, a PNG or a JPEG. Shared by the API (on upload)
+ * and the browser (before it shows a preview), so it takes a plain `Uint8Array`, never a Node `Buffer`.
+ */
+export function documentBytesMatch(
+  type: GivingDocumentType,
+  bytes: Uint8Array,
+): boolean {
+  return DOCUMENT_SIGNATURES[type].every((byte, i) => bytes[i] === byte);
+}
 
 /**
  * The details an owner sends with the documents (§6.2's default list for option B: the registered
@@ -404,6 +445,16 @@ export interface OpsGivingQueueRow {
 
 /** One organisation as staff see it: contacts masked; the verification as sent. */
 export interface OpsGivingOrganisationDetail {
+  /** How its gifts' money reaches it: through TipMe's account (collect) or its own (direct). */
+  route: 'direct' | 'collect';
+  /** Whether this copy takes gifts for it now, and if not, why (staff only). */
+  takingGifts: boolean;
+  notTakingReason:
+    | 'not_verified'
+    | 'collect_off'
+    | 'route_unavailable'
+    | 'account_not_ready'
+    | null;
   id: string;
   slug: string;
   name: string;
@@ -591,7 +642,7 @@ export interface PublicGivingPage {
     coverPath: string | null;
     /** Verified and in good standing: a suspended organisation reads false (no badge). */
     verified: boolean;
-    /** Verified and not suspended. TODO(O1): and settlement details set. */
+    /** Verified, this copy can collect gifts, and the route's account is ready (§5). */
     takingGifts: boolean;
     look: { style: StudioStyleId; accent: StudioAccentId | null };
   };
@@ -663,10 +714,15 @@ export const givingPeriodQuerySchema = z
 export type GivingPeriodQuery = z.infer<typeof givingPeriodQuerySchema>;
 
 /**
- * Giving Pro's reports (Task 15, spec §6.5), each as PDF or Excel. TODO(O1): the settlement report
- * joins these once O1 decides how organisations are paid.
+ * Giving Pro's reports (Task 15, spec §6.5), each as PDF or Excel. The settlement report (slice 3b)
+ * is for the owner, HQ admins and Finance only.
  */
-export const GIVING_REPORT_KINDS = ['summary', 'category', 'branch'] as const;
+export const GIVING_REPORT_KINDS = [
+  'summary',
+  'category',
+  'branch',
+  ...GIVING_SETTLEMENT_REPORT_KINDS,
+] as const;
 export type GivingReportKind = (typeof GIVING_REPORT_KINDS)[number];
 export const GIVING_REPORT_FORMATS = ['pdf', 'xlsx'] as const;
 export type GivingReportFormat = (typeof GIVING_REPORT_FORMATS)[number];
@@ -715,8 +771,8 @@ export interface GiftRow {
 }
 
 /**
- * `GET .../overview`: successful gifts only, in the period. There is no Paid out card here:
- * TODO(O1) how organisations are paid decides it, and it never mixes with these totals (§6.5).
+ * `GET .../overview`: successful gifts only, in the period. Paid out is read apart
+ * (`GET .../settlement/paid-out`) and never mixes with these totals (§6.5, §11).
  */
 export interface GivingOverview {
   totalMinor: string;
@@ -743,8 +799,8 @@ export interface GivingOverview {
 
 /**
  * `GET .../gifts/:giftId`. `contact` is the giver's email only when they ticked "Share my contact
- * with {Organisation}" and this role may export; otherwise null. TODO(O1): the Paid out step and
- * the refund action.
+ * with {Organisation}" and this role may export; otherwise null. The Paid out step comes with the
+ * settlement part (`GiftDetailWithSettlement`). The refund action: TODO(slice 4).
  */
 export interface GiftDetail extends GiftRow {
   method: 'card' | 'bank_transfer' | null;
@@ -925,6 +981,14 @@ export interface OpsGiftRow {
   /** When TipMe read the payment back; null until then. */
   verifiedAt: string | null;
   emailHint: string | null;
+  /** The route the gift was made on (never the organisation's route now). */
+  route: 'direct' | 'collect';
+  /** The fee taken from the organisation, kobo; null for a gift with no price snapshot. */
+  feeMinor: string | null;
+  /** What the organisation gets, kobo; null for a gift with no price snapshot. */
+  organisationMinor: string | null;
+  /** Whether the gift's money is booked in TipMe's ledger (a `gift_payment` transaction exists). */
+  booked: boolean;
 }
 
 /**

@@ -37,6 +37,8 @@ export class MyReferralsController {
     await advanceReferralStages(this.database.db, {
       now,
       referrerUserId: auth.userId,
+      // The guard means the referrals switch is on, so the stages it moves are told.
+      notices: true,
     });
     return {
       data: await myReferrals(

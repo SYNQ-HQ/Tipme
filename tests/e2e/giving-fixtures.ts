@@ -49,6 +49,8 @@ export async function seedOrganisation({
   quickPicksMinor = ['200000', '500000', '1000000'],
   studioStyle = 'classic',
   studioAccent = null,
+  route = 'direct',
+  merchantAccount = status === 'verified',
 }: {
   owner?: string;
   status?: 'pending' | 'verified' | 'suspended';
@@ -63,6 +65,9 @@ export async function seedOrganisation({
   quickPicksMinor?: [string, string, string];
   studioStyle?: string;
   studioAccent?: string | null;
+  route?: 'direct' | 'collect';
+  /** A ready `mock` merchant account; on for a verified organisation. */
+  merchantAccount?: boolean;
 } = {}): Promise<{
   organisationId: string;
   slug: string;
@@ -75,12 +80,12 @@ export async function seedOrganisation({
   await sql(
     `INSERT INTO giving_organisations (id, slug, name, type, contact_name, contact_email, status,
        verified_at, verified_by, suspended_at, suspended_reason, plan, branches_on, ask_name,
-       other_asks_purpose, quick_picks_minor, studio_style, studio_accent, created_by)
+       other_asks_purpose, quick_picks_minor, studio_style, studio_accent, created_by, giving_route)
      VALUES ($1, $2, $3, 'church', 'Church Office', 'office@example.com', $4,
        CASE WHEN $4 <> 'pending' THEN now() END, CASE WHEN $4 <> 'pending' THEN $5::uuid END,
        CASE WHEN $4 = 'suspended' THEN now() END,
        CASE WHEN $4 = 'suspended' THEN 'Test suspension' END,
-       $6, $7, $8, $9, $10::bigint[], $11, $12, $5)`,
+       $6, $7, $8, $9, $10::bigint[], $11, $12, $5, $13)`,
     [
       organisationId,
       slug,
@@ -94,6 +99,7 @@ export async function seedOrganisation({
       quickPicksMinor,
       studioStyle,
       studioAccent,
+      route,
     ],
   );
   await sql(
@@ -147,6 +153,9 @@ export async function seedOrganisation({
     );
     categoryIds[category.slug] = id;
   }
+  // A verified organisation can take gifts: a ready merchant account, so slice 2's real
+  // `directAccountReady` keeps the phase 1 and slice 1 specs passing.
+  if (merchantAccount) await seedOrganisationAccount(organisationId);
   return {
     organisationId,
     slug,
@@ -154,6 +163,124 @@ export async function seedOrganisation({
     branches: branchIds,
     categories: categoryIds,
   };
+}
+
+/**
+ * One of an organisation's partner accounts, written straight into `payment_accounts`. A merchant
+ * account (the default) can take charges; a receive-only one cannot. `manualPayouts` sets
+ * `manual_payouts_at`. Returns the account's id.
+ */
+export async function seedOrganisationAccount(
+  organisationId: string,
+  {
+    receiveOnly = false,
+    status = 'ACTIVE',
+    provider = 'mock',
+    environment = 'sandbox',
+    reference = `acct_${randomUUID().slice(0, 8)}`,
+    chargesEnabled = !receiveOnly,
+    manualPayouts = true,
+  }: {
+    receiveOnly?: boolean;
+    status?: string;
+    provider?: string;
+    environment?: 'sandbox' | 'live';
+    reference?: string;
+    chargesEnabled?: boolean;
+    manualPayouts?: boolean;
+  } = {},
+): Promise<string> {
+  const id = randomUUID();
+  await sql(
+    `INSERT INTO payment_accounts (id, organisation_id, provider, environment,
+       provider_account_reference, status, receive_only, charges_enabled, payouts_enabled,
+       fee_collector, manual_payouts_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'platform', CASE WHEN $10 THEN now() END)`,
+    [
+      id,
+      organisationId,
+      provider,
+      environment,
+      reference,
+      status,
+      receiveOnly,
+      chargesEnabled,
+      status === 'ACTIVE',
+      manualPayouts,
+    ],
+  );
+  return id;
+}
+
+/**
+ * An organisation's current bank, written straight into `payout_destinations` (the owner's PUT
+ * would need a code and the partner's name check). `nameCheck` is 'matched' by default, so a taking
+ * organisation reads ready on You collect; pass 'review', 'approved' or null for the others.
+ * `previous: true` also writes an older, replaced bank, so the current one reads as held for its
+ * first 24 hours. Returns the current row's destination reference.
+ */
+export async function seedOrganisationBank(
+  organisationId: string,
+  {
+    provider = 'mock',
+    nameCheck = 'matched',
+    status = 'usable',
+    bankCode = '058',
+    bankName = 'Guaranty Trust Bank',
+    last4 = '6789',
+    paymentAccountId = null,
+    previous = false,
+    createdAt = new Date(),
+  }: {
+    provider?: string;
+    nameCheck?: 'matched' | 'review' | 'approved' | null;
+    status?: 'usable' | 'pending_review' | 'rejected';
+    bankCode?: string;
+    bankName?: string;
+    last4?: string;
+    paymentAccountId?: string | null;
+    previous?: boolean;
+    createdAt?: Date;
+  } = {},
+): Promise<string> {
+  const insert = (
+    id: string,
+    ref: string,
+    check: string | null,
+    saved: Date,
+    replacedAt: Date | null,
+  ) =>
+    sql(
+      `INSERT INTO payout_destinations (id, organisation_id, payment_account_id, provider,
+         destination_reference, bank_code, bank_name, account_last4, status, name_check, created_at,
+         replaced_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      [
+        id,
+        organisationId,
+        paymentAccountId,
+        provider,
+        ref,
+        bankCode,
+        bankName,
+        last4,
+        status,
+        check,
+        saved,
+        replacedAt,
+      ],
+    );
+  if (previous)
+    await insert(
+      randomUUID(),
+      `dest_${randomUUID().slice(0, 8)}`,
+      'matched',
+      new Date(new Date(createdAt).getTime() - 86_400_000),
+      new Date(createdAt),
+    );
+  const destinationRef = `dest_${randomUUID().slice(0, 8)}`;
+  await insert(randomUUID(), destinationRef, nameCheck, createdAt, null);
+  return destinationRef;
 }
 
 /** The e2e API's STATUS_TOKEN_SECRET (playwright.config.ts). */
@@ -180,6 +307,7 @@ export async function seedGift({
   method = null,
   source = 'link',
   createdAt = new Date(),
+  route = 'direct',
 }: {
   organisationId: string;
   categoryId: string;
@@ -191,17 +319,22 @@ export async function seedGift({
   method?: 'card' | 'bank_transfer' | null;
   source?: 'qr' | 'link';
   createdAt?: Date;
+  /** A collect gift carries its price snapshot (3%, the Pro rate), as the database requires. */
+  route?: 'direct' | 'collect';
 }): Promise<{ giftId: string; reference: string; link: string }> {
   const giftId = randomUUID();
   const reference = `GIFT-${giftId.slice(0, 6).toUpperCase()}`;
   await sql(
     `INSERT INTO giving_gifts (id, organisation_id, branch_id, category_id, reference, amount_minor,
        currency, status, failure, verified_at, source, giver_name, note, receipt_email_sealed,
-       receipt_email_hint, provider, idempotency_key, method, created_at)
+       receipt_email_hint, provider, idempotency_key, method, created_at, route, fee_bps, fee_minor,
+       organisation_minor)
      VALUES ($1, $2, $3, $4, $5, $6, 'NGN', $7, CASE WHEN $7 = 'failed' THEN 'declined' END,
        CASE WHEN $7 IN ('successful', 'refunded') THEN $12::timestamptz + interval '1 minute' END,
        $9, $10, 'Example private note', 'example-sealed-value', 'e***@example.com', 'mock', $8,
-       $11, $12)`,
+       $11, $12, $13, CASE WHEN $13 = 'collect' THEN 300 END,
+       CASE WHEN $13 = 'collect' THEN ($6::bigint * 300 + 5000) / 10000 END,
+       CASE WHEN $13 = 'collect' THEN $6::bigint - ($6::bigint * 300 + 5000) / 10000 END)`,
     [
       giftId,
       organisationId,
@@ -215,6 +348,7 @@ export async function seedGift({
       giverName,
       method,
       createdAt,
+      route,
     ],
   );
   return {
@@ -261,6 +395,7 @@ export async function giftsOf(organisationId: string): Promise<
     status: string;
     source: string;
     method: string | null;
+    route: string;
   }[]
 > {
   return sql<{
@@ -269,8 +404,9 @@ export async function giftsOf(organisationId: string): Promise<
     status: string;
     source: string;
     method: string | null;
+    route: string;
   }>(
-    `SELECT id AS "giftId", reference, status, source, method
+    `SELECT id AS "giftId", reference, status, source, method, route
        FROM giving_gifts WHERE organisation_id = $1 ORDER BY created_at DESC`,
     [organisationId],
   );

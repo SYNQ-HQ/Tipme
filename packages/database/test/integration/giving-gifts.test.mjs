@@ -4,7 +4,9 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import {
   confirmGift,
+  giftVerifiedOf,
   mailSealing,
+  matchCollectGift,
   openSecret,
   pretendGiftCollection,
   reconcileGifts,
@@ -12,7 +14,12 @@ import {
   startGift,
   unchosenGiftCollection,
 } from '../../dist/index.js';
-import { seedOrganisation, seedUser } from './giving-fixtures.mjs';
+import {
+  seedOrganisation,
+  seedOrganisationAccount,
+  seedOrganisationBank,
+  seedUser,
+} from './giving-fixtures.mjs';
 import { useDatabase } from './helpers.mjs';
 
 const { createMockProvider } = await import('../../../payments/dist/index.js');
@@ -53,13 +60,15 @@ function fakeCollection({ name = 'fake' } = {}) {
       };
     },
     async verify(reference) {
-      return (
-        answers.get(reference) ?? {
+      // A read-back always carries what the partner took (a paid direct gift is booked with it).
+      return {
+        feeMinor: 0n,
+        ...(answers.get(reference) ?? {
           status: 'pending',
           amountMinor: 0n,
           currency: 'NGN',
-        }
-      );
+        }),
+      };
     },
     started: () => n,
   };
@@ -79,6 +88,14 @@ test('giving gifts', async (t) => {
       [ownerId],
     );
     const org = await seedOrganisation(database.pool, { ownerId, ...options });
+    // The suite's stand-in collection is named 'fake': a direct organisation needs a ready account
+    // at that provider too (slice 2's readiness check).
+    if (options.merchantAccount !== false)
+      await seedOrganisationAccount(database.pool, org.organisationId, {
+        provider: 'fake',
+      });
+    // A checked bank, so an organisation that is or becomes You collect takes gifts.
+    await seedOrganisationBank(database.pool, org.organisationId);
     const [{ slug }] = await q(
       `SELECT slug FROM giving_organisations WHERE id = $1`,
       [org.organisationId],
@@ -93,11 +110,18 @@ test('giving gifts', async (t) => {
     source: 'link',
     idempotencyKey: randomUUID(),
     ...extra,
-    // The summary's total: the amount, as no gift has a giver fee until O2 (Task 19).
+    // The summary's total: the amount, as the giver pays no fee (P2-5).
     totalMinor: extra.totalMinor ?? extra.amountMinor ?? '500000',
   });
-  const start = (collection, input, now) =>
-    startGift(db, collection, sealing, {
+  // One collection stands for both routes; a record of the two is passed as it is.
+  const routed = (collection) =>
+    typeof collection.start === 'function'
+      ? { direct: collection, collect: collection }
+      : collection;
+  const start = (collection, input, now, extra = {}) =>
+    startGift(db, routed(collection), sealing, {
+      collectOn: true,
+      ...extra,
       ...input,
       urls: { webOrigin: WEB },
       receiptTokenOf: tokenOf,
@@ -155,7 +179,339 @@ test('giving gifts', async (t) => {
         successUrl: `${WEB}/gift/${row.id}`,
         cancelUrl: `${WEB}/gift/${row.id}`,
         idempotencyKey: `tipme-gift-${row.id}`,
+        organisationId: org.organisationId,
+        feeMinor: BigInt(row.fee_minor),
       });
+    },
+  );
+
+  await t.test(
+    "an organisation whose route account isn't ready takes no new gift, and a repeat start is refused too",
+    async () => {
+      const org = await setUp();
+      const collection = fakeCollection();
+      const notReady = async () => false;
+      // A gift started while the account was ready.
+      const first = gift(org);
+      await start(collection, first);
+      assert.equal(collection.started(), 1);
+      // A new gift: refused, nothing stored, the partner never asked.
+      await refused(
+        start(collection, gift(org), undefined, { accountCheck: notReady }),
+        'GIVING_NOT_TAKING_GIFTS',
+      );
+      // A repeat start of the first gift is judged on the gift's own route, and refused too.
+      await refused(
+        start(collection, first, undefined, { accountCheck: notReady }),
+        'GIVING_NOT_TAKING_GIFTS',
+      );
+      assert.equal((await gifts()).length, 1);
+      assert.equal(collection.started(), 1);
+      // The default check answers ready: the repeat start is answered as before.
+      const again = await start(collection, first);
+      assert.equal(again.giftId, (await gifts())[0].id);
+    },
+  );
+
+  await t.test('a gift stores its price snapshot when it starts', async () => {
+    const org = await setUp();
+    await start(fakeCollection(), gift(org, { amountMinor: '600000' }));
+    const [row] = await gifts();
+    assert.equal(row.fee_bps, 300);
+    assert.equal(row.fee_minor, '18000');
+    assert.equal(row.organisation_minor, '582000');
+  });
+
+  await t.test(
+    "the collection is told whose gift it is and TipMe's fee",
+    async () => {
+      const org = await setUp({ plan: 'free' });
+      const collection = fakeCollection();
+      await start(collection, gift(org, { amountMinor: '1000000' }));
+      assert.equal(collection.calls.length, 1);
+      assert.equal(collection.calls[0].organisationId, org.organisationId);
+      assert.equal(collection.calls[0].feeMinor, 30_000n);
+    },
+  );
+
+  await t.test('a new gift is priced at the rates in force', async () => {
+    const org = await setUp({ plan: 'free' });
+    await start(fakeCollection(), gift(org, { amountMinor: '1000000' }));
+    const [row] = await gifts();
+    assert.equal(row.fee_bps, 300);
+    assert.equal(row.fee_minor, '30000');
+  });
+
+  await t.test(
+    'a repeat start keeps its snapshot when the rates change',
+    async () => {
+      const org = await setUp({ plan: 'free' });
+      const now = new Date(Date.now() - 10_000);
+      const input = gift(org, { amountMinor: '1000000' });
+      const collection = fakeCollection();
+      await start(collection, input, now);
+      await q(`UPDATE giving_organisations SET plan = 'pro' WHERE id = $1`, [
+        org.organisationId,
+      ]);
+      const again = await start(
+        collection,
+        input,
+        new Date(now.getTime() + 10 * MIN),
+      );
+      const rows = await gifts();
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].fee_bps, 300);
+      assert.equal(rows[0].fee_minor, '30000');
+      assert.equal(again.giftId, rows[0].id);
+      assert.equal(rows[0].amount_minor, '1000000');
+    },
+  );
+
+  await t.test(
+    'card is offered only when the fee covers the card cost (P2-11)',
+    async () => {
+      const methodsFor = async (plan, amountMinor) => {
+        const org = await setUp({ plan });
+        const collection = fakeCollection();
+        await start(collection, gift(org, { amountMinor }));
+        return collection.calls[0].paymentMethods;
+      };
+      assert.deepEqual(await methodsFor('free', '599900'), ['bank_transfer']);
+      assert.deepEqual(await methodsFor('free', '600000'), [
+        'bank_transfer',
+        'card',
+      ]);
+      assert.deepEqual(await methodsFor('pro', '1199800'), ['bank_transfer']);
+      assert.deepEqual(await methodsFor('pro', '1200000'), [
+        'bank_transfer',
+        'card',
+      ]);
+    },
+  );
+
+  await t.test(
+    'a repeat start keeps the snapshot it was made with',
+    async () => {
+      const org = await setUp({ plan: 'pro' });
+      // Made a little while ago, so the repeat start doesn't wait for the first one's checkout.
+      const now = new Date(Date.now() - 10_000);
+      const input = gift(org, { amountMinor: '1199800' });
+      const collection = fakeCollection();
+      const failing = {
+        ...collection,
+        async start() {
+          throw new Error('lost answer');
+        },
+      };
+      await assert.rejects(start(failing, input, now), /lost answer/);
+      await q(`UPDATE giving_organisations SET plan = 'free' WHERE id = $1`, [
+        org.organisationId,
+      ]);
+      await start(collection, input, new Date(now.getTime() + 10 * MIN));
+      const rows = await gifts();
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].fee_bps, 250);
+      assert.equal(rows[0].fee_minor, '29995');
+      // Pro's fee (29,995) is under the card cost (29,996); a reprice at Free (35,994) would offer card.
+      assert.deepEqual(collection.calls[0].paymentMethods, ['bank_transfer']);
+    },
+  );
+
+  await t.test(
+    "a gift copies its organisation's route and starts on that route's collection",
+    async () => {
+      const org = await setUp({ route: 'collect' });
+      const direct = fakeCollection({ name: 'mock' });
+      const collect = fakeCollection({ name: 'mock' });
+      await start({ direct, collect }, gift(org));
+      const [row] = await gifts();
+      assert.equal(row.route, 'collect');
+      assert.equal(row.provider, 'mock');
+      assert.equal(collect.calls.length, 1);
+      assert.equal(direct.calls.length, 0);
+    },
+  );
+
+  await t.test(
+    'a direct organisation starts on the direct collection',
+    async () => {
+      const org = await setUp();
+      const direct = fakeCollection({ name: 'mock' });
+      const collect = fakeCollection({ name: 'other' });
+      await start({ direct, collect }, gift(org), undefined, {
+        collectOn: false,
+      });
+      const [row] = await gifts();
+      assert.equal(row.route, 'direct');
+      assert.equal(direct.calls.length, 1);
+      assert.equal(collect.calls.length, 0);
+    },
+  );
+
+  await t.test(
+    'a collect organisation takes no gifts while giving_collect is off',
+    async () => {
+      const org = await setUp({ route: 'collect' });
+      const collect = fakeCollection();
+      await refused(
+        start({ direct: fakeCollection(), collect }, gift(org), undefined, {
+          collectOn: false,
+        }),
+        'GIVING_NOT_TAKING_GIFTS',
+      );
+      assert.equal((await gifts()).length, 0);
+      assert.equal(collect.calls.length, 0);
+    },
+  );
+
+  await t.test(
+    'a route with no collection chosen refuses with 503 and stores nothing',
+    async () => {
+      const org = await setUp({ route: 'collect' });
+      await refused(
+        start(
+          {
+            direct: fakeCollection(),
+            collect: unchosenGiftCollection('mock'),
+          },
+          gift(org),
+        ),
+        'GIVING_COLLECTION_NOT_CHOSEN',
+      );
+      assert.equal((await gifts()).length, 0);
+    },
+  );
+
+  await t.test(
+    "a repeat start after the organisation's route changed keeps the gift's own route",
+    async () => {
+      const org = await setUp({ route: 'collect' });
+      const now = new Date(Date.now() - 10_000);
+      const input = gift(org);
+      const direct = fakeCollection({ name: 'mock' });
+      const collect = fakeCollection({ name: 'mock' });
+      const failing = {
+        ...collect,
+        async start() {
+          throw new Error('lost answer');
+        },
+      };
+      await assert.rejects(
+        start({ direct, collect: failing }, input, now),
+        /lost answer/,
+      );
+      await q(
+        `UPDATE giving_organisations SET giving_route = 'direct' WHERE id = $1`,
+        [org.organisationId],
+      );
+      await start(
+        { direct, collect },
+        input,
+        new Date(now.getTime() + 10 * MIN),
+      );
+      const rows = await gifts();
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].route, 'collect');
+      assert.equal(collect.calls.length, 1);
+      assert.equal(direct.calls.length, 0);
+    },
+  );
+
+  await t.test(
+    "a repeat start is judged on the gift's own route: a direct gift survives its organisation moving to collect with the switch off",
+    async () => {
+      const org = await setUp();
+      const now = new Date(Date.now() - 10_000);
+      const input = gift(org);
+      const direct = fakeCollection({ name: 'mock' });
+      const collect = fakeCollection({ name: 'mock' });
+      const failing = {
+        ...direct,
+        async start() {
+          throw new Error('lost answer');
+        },
+      };
+      await assert.rejects(
+        start({ direct: failing, collect }, input, now),
+        /lost answer/,
+      );
+      await q(
+        `UPDATE giving_organisations SET giving_route = 'collect' WHERE id = $1`,
+        [org.organisationId],
+      );
+      const started = await start(
+        { direct, collect },
+        input,
+        new Date(now.getTime() + 10 * MIN),
+        { collectOn: false },
+      );
+      assert.match(started.checkoutUrl, /fake_gift_/);
+      const rows = await gifts();
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].route, 'direct');
+      assert.equal(direct.calls.length, 1);
+      assert.equal(collect.calls.length, 0);
+      // A new gift is still the organisation's route now: collect, with the switch off.
+      await refused(
+        start({ direct, collect }, gift(org), undefined, {
+          collectOn: false,
+        }),
+        'GIVING_NOT_TAKING_GIFTS',
+      );
+    },
+  );
+
+  await t.test(
+    'a repeat start of a collect gift is refused on its own route after the organisation moves to direct',
+    async () => {
+      for (const [label, collectOn, collect, code] of [
+        [
+          'off',
+          false,
+          fakeCollection({ name: 'mock' }),
+          'GIVING_NOT_TAKING_GIFTS',
+        ],
+        [
+          'unwired',
+          true,
+          unchosenGiftCollection('mock'),
+          'GIVING_COLLECTION_NOT_CHOSEN',
+        ],
+      ]) {
+        const org = await setUp({ route: 'collect' });
+        const now = new Date(Date.now() - 10_000);
+        const input = gift(org);
+        const direct = fakeCollection({ name: 'mock' });
+        const live = fakeCollection({ name: 'mock' });
+        const failing = {
+          ...live,
+          async start() {
+            throw new Error('lost answer');
+          },
+        };
+        await assert.rejects(
+          start({ direct, collect: failing }, input, now),
+          /lost answer/,
+        );
+        await q(
+          `UPDATE giving_organisations SET giving_route = 'direct' WHERE id = $1`,
+          [org.organisationId],
+        );
+        await refused(
+          start(
+            { direct, collect },
+            input,
+            new Date(now.getTime() + 10 * MIN),
+            { collectOn },
+          ),
+          code,
+        );
+        assert.equal(direct.calls.length, 0, label);
+        assert.equal(collect.calls?.length ?? 0, 0, label);
+        const rows = await gifts();
+        assert.equal(rows.length, 1, label);
+        assert.equal(rows[0].provider_reference, null, label);
+      }
     },
   );
 
@@ -429,6 +785,29 @@ test('giving gifts', async (t) => {
     },
   );
 
+  await t.test(
+    'an unverified organisation is "not taking gifts" whatever the collection',
+    async () => {
+      const unchosen = unchosenGiftCollection('bachs');
+      for (const status of ['pending', 'suspended']) {
+        const org = await setUp(status === 'pending' ? { status } : {});
+        if (status === 'suspended')
+          await q(
+            `UPDATE giving_organisations SET status = 'suspended', suspended_at = now(), suspended_reason = 'Test suspension' WHERE id = $1`,
+            [org.organisationId],
+          );
+        await refused(start(unchosen, gift(org)), 'GIVING_NOT_TAKING_GIFTS');
+        assert.equal((await gifts()).length, 0, status);
+      }
+      const verified = await setUp();
+      await refused(
+        start(unchosen, gift(verified)),
+        'GIVING_COLLECTION_NOT_CHOSEN',
+      );
+      assert.equal((await gifts()).length, 0);
+    },
+  );
+
   const startOne = async (org, extra = {}) => {
     const collection = fakeCollection();
     const started = await start(collection, gift(org, extra));
@@ -443,6 +822,8 @@ test('giving gifts', async (t) => {
     status: 'succeeded',
     amountMinor,
     currency: 'NGN',
+    // What the partner took: a paid direct gift is booked with it.
+    feeMinor: 0n,
     method: 'NGN_BANK_TRANSFER',
     ...extra,
   });
@@ -791,6 +1172,250 @@ test('giving gifts', async (t) => {
     });
   });
 
+  await t.test(
+    'gifts stuck pending never hold the window: the one not read yet is read first',
+    async () => {
+      const org = await setUp();
+      const collection = fakeCollection();
+      const started = [];
+      for (let i = 0; i < 51; i += 1)
+        started.push(await start(collection, gift(org)));
+      const newest = started.pop();
+      // The 50 oldest: an hour old, read a minute ago, and their read-back always throws, so each
+      // stays pending. The newest is ten minutes old and never read.
+      await q(
+        `UPDATE giving_gifts SET created_at = now() - interval '1 hour',
+           last_read_at = now() - interval '1 minute' WHERE id = ANY($1::uuid[])`,
+        [started.map((s) => s.giftId)],
+      );
+      await q(
+        `UPDATE giving_gifts SET created_at = now() - interval '10 minutes' WHERE id = $1`,
+        [newest.giftId],
+      );
+      const [{ provider_reference: reference }] = await q(
+        `SELECT provider_reference FROM giving_gifts WHERE id = $1`,
+        [newest.giftId],
+      );
+      collection.answers.set(reference, paid());
+      const reads = [];
+      const stuck = {
+        ...collection,
+        async verify(ref) {
+          reads.push(ref);
+          if (ref !== reference) throw new Error('read-back down');
+          return collection.verify(ref);
+        },
+      };
+      const result = await reconcileGifts(db, {
+        collection: stuck,
+        sealing,
+        now: new Date(),
+        minAgeMs: 2 * MIN,
+      });
+      assert.equal(reads[0], reference);
+      assert.deepEqual(result, {
+        checked: 50,
+        successful: 1,
+        failed: 0,
+        errors: 49,
+      });
+      const [{ status }] = await q(
+        `SELECT status FROM giving_gifts WHERE id = $1`,
+        [newest.giftId],
+      );
+      assert.equal(status, 'successful');
+    },
+  );
+
+  await t.test(
+    'reconciliation re-reads a not-paid gift for a day, at most hourly, and records a late payment',
+    async () => {
+      const org = await setUp();
+      const collection = fakeCollection();
+      const lateStatus = async (giftId) =>
+        (
+          await q(`SELECT status, failure FROM giving_gifts WHERE id = $1`, [
+            giftId,
+          ])
+        )[0];
+      const reads = [];
+      const counting = {
+        ...collection,
+        async verify(reference) {
+          reads.push(reference);
+          return collection.verify(reference);
+        },
+      };
+      const failedGift = async (createdAgo, lastReadAgo) => {
+        const started = await start(collection, gift(org));
+        await q(
+          `UPDATE giving_gifts SET status = 'failed', failure = 'not_paid',
+             created_at = now() - $2::float8 * interval '1 minute',
+             last_read_at = CASE WHEN $3::float8 IS NULL THEN NULL
+                                 ELSE now() - $3::float8 * interval '1 minute' END
+           WHERE id = $1`,
+          [started.giftId, createdAgo, lastReadAgo],
+        );
+        const [{ provider_reference: reference }] = await q(
+          `SELECT provider_reference FROM giving_gifts WHERE id = $1`,
+          [started.giftId],
+        );
+        // Every one of them was paid late, at the partner.
+        collection.answers.set(reference, paid());
+        return { giftId: started.giftId, reference };
+      };
+      const recent = await failedGift(120, null);
+      const stale = await failedGift(25 * 60, null);
+      const justRead = await failedGift(120, 10);
+      const result = await reconcileGifts(db, {
+        collection: counting,
+        sealing,
+        now: new Date(),
+        minAgeMs: 2 * MIN,
+      });
+      assert.deepEqual(reads, [recent.reference]);
+      assert.deepEqual(result, {
+        checked: 1,
+        successful: 1,
+        failed: 0,
+        errors: 0,
+      });
+      assert.deepEqual(await lateStatus(recent.giftId), {
+        status: 'successful',
+        failure: null,
+      });
+      assert.deepEqual(await lateStatus(stale.giftId), {
+        status: 'failed',
+        failure: 'not_paid',
+      });
+      assert.deepEqual(await lateStatus(justRead.giftId), {
+        status: 'failed',
+        failure: 'not_paid',
+      });
+      // A late read that is still unpaid records when it was read, so the next tick skips it.
+      const unpaid = await failedGift(120, null);
+      collection.answers.set(unpaid.reference, {
+        status: 'failed',
+        amountMinor: 0n,
+        currency: 'NGN',
+        feeMinor: 0n,
+      });
+      reads.length = 0;
+      for (let tick = 0; tick < 2; tick += 1)
+        await reconcileGifts(db, {
+          collection: counting,
+          sealing,
+          now: new Date(),
+          minAgeMs: 2 * MIN,
+        });
+      assert.deepEqual(reads, [unpaid.reference]);
+      const [{ read }] = await q(
+        `SELECT last_read_at > now() - interval '1 minute' AS read FROM giving_gifts WHERE id = $1`,
+        [unpaid.giftId],
+      );
+      assert.equal(read, true);
+      assert.deepEqual(await lateStatus(unpaid.giftId), {
+        status: 'failed',
+        failure: 'not_paid',
+      });
+    },
+  );
+
+  await t.test(
+    'a You collect gift on the partner is matched by its id, then its checkout, then its charge',
+    async () => {
+      const org = await setUp({ route: 'collect' });
+      const insert = async ({
+        reference,
+        charge = null,
+        route = 'collect',
+        provider = 'bachs',
+      }) => {
+        const id = randomUUID();
+        await q(
+          `INSERT INTO giving_gifts (id, organisation_id, category_id, reference, amount_minor,
+             currency, status, source, provider, provider_reference, idempotency_key, route,
+             fee_bps, fee_minor, organisation_minor, charge_reference)
+           VALUES ($1, $2, $3, $4, 600000, 'NGN', 'pending', 'link', $5, $6, $7, $8, 300, 18000,
+             582000, $9)`,
+          [
+            id,
+            org.organisationId,
+            org.categories.offering,
+            `TMG-${id.slice(0, 8).toUpperCase()}`,
+            provider,
+            reference,
+            randomUUID(),
+            route,
+            charge,
+          ],
+        );
+        return id;
+      };
+      const a = await insert({ reference: 'platform:cs_a', charge: 'ch_a' });
+      const b = await insert({ reference: 'platform:cs_b', charge: 'ch_b' });
+      const lost = await insert({ reference: null });
+      const direct = await insert({
+        reference: 'platform:cs_direct',
+        route: 'direct',
+      });
+      const pretend = await insert({
+        reference: 'platform:mock_collect_x',
+        provider: 'mock',
+      });
+      const match = (i) =>
+        matchCollectGift(db, {
+          providerReference: null,
+          operationReference: null,
+          chargeReference: null,
+          ...i,
+        });
+      assert.deepEqual(await match({ operationReference: a }), {
+        giftId: a,
+        providerReference: 'platform:cs_a',
+      });
+      assert.deepEqual(await match({ operationReference: lost }), {
+        giftId: lost,
+        providerReference: null,
+      });
+      // TipMe's own reference outranks another gift's checkout, which outranks another's charge.
+      assert.equal(
+        (
+          await match({
+            operationReference: a,
+            providerReference: 'platform:cs_b',
+          })
+        ).giftId,
+        a,
+      );
+      assert.equal(
+        (
+          await match({
+            providerReference: 'platform:cs_b',
+            chargeReference: 'ch_a',
+          })
+        ).giftId,
+        b,
+      );
+      assert.equal((await match({ chargeReference: 'ch_b' })).giftId, b);
+      // Only a You collect gift on the partner: never a direct or pretend one.
+      assert.equal(await match({ operationReference: direct }), null);
+      assert.equal(
+        await match({ providerReference: 'platform:cs_direct' }),
+        null,
+      );
+      assert.equal(await match({ operationReference: pretend }), null);
+      assert.equal(
+        await match({ providerReference: 'platform:mock_collect_x' }),
+        null,
+      );
+      // Nothing to match on, or a reference that isn't one: null.
+      assert.equal(await match({}), null);
+      assert.equal(await match({ operationReference: 'not-a-uuid' }), null);
+      assert.equal(await match({ chargeReference: 'ch_none' }), null);
+    },
+  );
+
   // Final review A, I-1: the real pretend provider answers `pending` for an unpaid checkout for as
   // long as it keeps it, never `not_found`. So "not paid" (G8) must also come from age alone.
   const redis = new Redis(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379');
@@ -925,6 +1550,39 @@ test('giving gifts', async (t) => {
         [abandoned],
       );
       assert.equal(n, 51);
+    },
+  );
+
+  await t.test(
+    'a read-back of a collect checkout maps to the gift read: unknown statuses are pending, extras kept',
+    () => {
+      const read = {
+        amountMinor: 600_000n,
+        currency: 'NGN',
+        feeMinor: 9_000n,
+        method: 'NGN_CARD',
+        collected: true,
+        chargeReference: 'ch_1',
+      };
+      assert.deepEqual(giftVerifiedOf({ ...read, status: 'review' }), {
+        ...read,
+        status: 'pending',
+      });
+      assert.equal(
+        giftVerifiedOf({ ...read, status: 'unknown' }).status,
+        'pending',
+      );
+      for (const status of ['succeeded', 'failed', 'pending', 'not_found'])
+        assert.equal(giftVerifiedOf({ ...read, status }).status, status);
+      assert.deepEqual(
+        giftVerifiedOf({
+          status: 'succeeded',
+          amountMinor: 1n,
+          currency: 'NGN',
+          feeMinor: 0n,
+        }),
+        { status: 'succeeded', amountMinor: 1n, currency: 'NGN', feeMinor: 0n },
+      );
     },
   );
 });

@@ -528,3 +528,246 @@ the bar too, without the public page's bottom padding.
 - **Money is Inter with tabular figures.** Every amount a page shows is `<Money>` (`components/money.tsx`) or carries the `money` class (`packages/ui` `.money`: `--font-money`, `--numeric-variant`); this supersedes "amounts in DM Serif" (D1, Money as the instrument). Inputs that take an amount carry the class too. Amounts inside sentences assembled as strings (notices, chart tooltips) keep the interface face; their ₦ comes from Inter through the backup. Emails: the tip slab amount and stat figures use `Inter, <system sans>` with tabular figures (emails load no fonts).
 - **Inter is the backup straight after each face** (`--font-manrope`, `--font-dm-serif`, every Studio stack), declared with `unicode-range: U+20A6, U+0300-036F, U+0180-024F, U+0250-02AF, U+1E00-1EFF` so a page whose text has none of these never downloads it. It sits before next/font's metric fallback, which is `local(Arial)` with no range and would otherwise draw the missing letters. Neither Inter face is preloaded; both share one file.
 - **Hint text `--text-tertiary` is #6e6a63** (4.59:1 on a recessed field such as the custom amount, 4.80:1 on the canvas; #77736b was 4.03:1 and 4.21:1). Every surface it sits on is at least 4.5:1 (`money-font.test.mjs`). `--border-control` keeps #77736b (a non-text edge).
+
+## 2026-12-09 — Homepage redesign (`HomepageV2`) and flat, springy buttons
+
+The owner supplied a new homepage design (`docs/design/redesign/boards/HomepageV2.dc.html`, a copy of the
+export in `Homepage-html/`) and, with it, a new feel for every button. A visual decision, not a regulatory
+approval (`docs/00-DECISIONS.md`). Built in `app/page.tsx`, `components/home/` and `app/home.css`; the shared
+button is `packages/ui`.
+
+**What the redesign replaces.** `ScreenHome` stays as history. It supersedes three owner rulings of 3 Nov 2026:
+the capitalised headline ("Let People Celebrate You…") is now "Let people celebrate you for the things you
+_do._"; the lede "Your personalized link and QR code to receive global payments (USD, EUR, GBP, NGN,
+Stablecoins)" is now the pill "Receive tips in USD, EUR, GBP, NGN & stablecoins" and a new sentence; and the three
+example cards (carousel, flip, postcards, ₦5,000 start) are now four draggable cards (Tobi, Zainab, a tip
+note, a QR) that float, bounce and beat. The easter egg of the postcards is gone with them.
+
+**Kept, as the brief required.** The logo (`Brand`, two CSS masks over `public/brand`), the header and the footer
+are untouched, so the design's nav labels (Pricing, For businesses) are not in the header: it keeps How it works,
+Who it's for and Pro. DM Serif Display and Manrope load as before. Every route and the claim flow work as
+before; the claim field's live check and its markup are unchanged.
+
+**Where the build departs from the export, and why.**
+
+- **The handle rule wins over the export's input rule.** The field drops everything but lowercase letters, digits
+  and underscores as they type. The export also kept ".", which the handle rule (`/^[a-z0-9_]{3,30}$/`) refuses.
+- **Amounts are in Inter** (`.money`), as the 17 Nov ruling says, including the business mock's ₦184,000 that the
+  export draws in the serif.
+- **Italic accent words are the browser's slant.** The repository ships one DM Serif Display style; a true
+  italic is a new font file and needs the owner's approval.
+- **The built-for rows** hold the list four times (the export's two copies leave a gap on a screen wider than
+  about 1,650px), take 80 s, and give both halves the same colours (the export's drifted by a copy and would jump at
+  the seam). Duplicates are `aria-hidden`; the rows pause on hover and off screen. Reduced motion wraps them still.
+- **Contrast.** The export's hint grey (#8a867e, 3.4:1) is #5d5a54, and its lilac on the Pro card is the brand's
+  soft lilac (4.9:1, was 4.2). Small text is 13px and the quiet weight, as the repo requires.
+- **The notification card sits 30px lower** (the note wraps to three lines and covered Zainab's Tip). The hero's hint
+  and Reset sit under the cards on a phone, and every control stays 44px after the cluster is scaled to fit.
+- **The pricing cards float** at the hero cards' 5s rhythm, 5px high, offset from each other (`translate`, so the
+  hover lift still works); nothing else on the page loops except the hero and the rows.
+- **Words kept from before:** the payment-mode notice under the promises ("Payments are in test mode…"), the business
+  line only while business sign-up is on, and the business button goes to `/for-businesses` (not sign-up) while it is off.
+- **`@utee` is reserved** (`RESERVED_HANDLES`) because the sample note prints `usetipme.xyz/@utee`
+  (`example-handles.test.mjs` demands every printed example be unclaimable). If the owner wants the real @utee
+  page, staff can release it.
+- **Entrance animations** are CSS-only (22px rise, 0.8s, staggered 80ms), so they run without JavaScript; the
+  home's CSS now loads only on `/` (`app/home.css`), and about 1,300 lines of the old home styles left `globals.css`.
+
+**Placeholders and words the owner still has to approve** (marked `PLACEHOLDER` in the code): utee's photo (a
+lettered circle stands in), the business mock's data (Lekki branch, ₦184,000, 42 tips · 11 notes, Chioma, Musa, Efe and
+their amounts), the three sample tip notes, "Ready in a minute", "Tips reach the staff on shift", and the "If you're
+tipping" steps. That last set no longer says the supporter confirms on the payment partner's page, and promises a note back.
+
+**Buttons.** One flat style from tokens (`--btn-*` in `tokens.css`): solid fills, no gradient, bevel or glossy
+edge; hover rises 2px with the deeper colour and a soft shadow, a press goes in at once (scale .97, no
+shadow, 90ms) and the release springs (260ms); only a real pointer hovers (`@media (hover: hover)`); reduced motion
+keeps the colour changes and drops the movement. Variants: `primary` purple, `continue` ink, `secondary`, `outline`,
+`inverse` (for dark grounds) and `quiet` (ghost); sizes `sm` 40, `md` 48, `lg` 60 (an invisible hit area keeps `sm` at
+44px). `aria-busy` shows a spinner and keeps the width; a busy or `aria-disabled` button or link takes no click.
+`data-material` is no longer put on buttons. Where a context made the primary key black (inside cards, the dashboard,
+sign-in, the Tip form, the phone menu), it still is, now through the ink variables and with the same flat look.
+Not changed: the amount keys (`.tm-choice`, `.withdraw__key`), the lever's thumb, `tm-surface--*`, the Pro badge and
+the Studio styles' own themes, which are controls or surfaces rather than buttons. `--shadow-raised-continue` and
+`-pressed` stay defined only because Studio Classic and Giving still map them. The claim button's one-off lift and
+glow when a name is free is removed (a button never moves or pulses on its own); it still turns purple.
+
+## 2026-12-09 — For individuals joins the marketing design system
+
+`/for-creators` is rebuilt in the homepage's design system. The system's foundation (colours, editorial
+type, page width, focus ring, entrance) moved out of `home.css` into `app/marketing-v2.css`. A page opts in
+with `v2-page` on its `<main>` and imports the sheet; nothing loads it globally. The page's words are
+unchanged; only the look and the order of the parts changed.
+
+- **Hero:** the kicker "For individuals", the title with _tip you._ in the purple italic, the lede, one ink
+  "Claim your username" and three ticks taken from the facts the homepage already states (free to start, no
+  account needed to tip, withdraw to your bank). The "Where you meet people" demo sits on the homepage's
+  purple panel. It is the same demo (switch, scenes, example Tip and tray), now flat: no raised surface, and
+  its switch is the homepage's segmented look.
+- **Where it fits:** the board's two paragraphs are now four numbered cards, one per place (work with people,
+  stream, post, milestone), with the same sentences. The last card is dark, as on the homepage.
+- **Call to action:** "Your name, _your page._" and the fee sentence (live rate, withdrawal minimum and partner
+  fee, unchanged) on the homepage's black band, with the purple button.
+- The old individuals and demo rules (about 350 lines) left `globals.css`, with their unused copies in
+  `ops.css` and `dashboard.css`. `.creators-title` and `.creators-lede` stay because `/for-businesses` still uses them.
+- **The demo's Tip bounces** (owner, 9 Dec 2026), on the hero QR's 2.8s rhythm. It is the one button allowed to
+  move on its own: it holds still while pointed at or focused, and under reduced motion. Busy buttons stay focusable
+  (`aria-busy`, never `disabled`), as the states rules require.
+
+## 2026-12-09 — For businesses joins the marketing design system
+
+`/for-businesses` is rebuilt on `marketing-v2.css` (with `app/for-businesses/business.css`). Which version shows
+still follows the release flags per request: businesses on shows the open page and the product sections; off shows
+the coming-soon interest form (its words unchanged) beside the same demo, and nothing else. The open hero keeps
+"Let your customers tip your team." and the single "Create your business" link (the business path of sign-up, or the
+dashboard's form); the page still states no money, price, date or approval word (`marketing.spec.ts`).
+
+Every claim is something the product does today (the business spec of 6 Nov and the dashboard's Business sections):
+one code per location that stays when the team changes, the business header with its verified line above the people,
+people on shift first, invites by email, one-time link or username, staff joining with their own account, tips in the
+person's own balance unless they agree to a share, counts and kind words by person, location and week without what
+each person earned, positive tags only with reported notes hidden, the share options from `SHARE_OPTIONS_BPS` with
+the 50% cap and `SHARE_NOTICE_DAYS`. Team tips and table cards are not built, so they are not mentioned.
+
+Interactive parts (examples only, nothing sent): a phone to press through (pick a person, tip, tap kind words from
+`BUSINESS_NOTE_TAGS`, thank-you; focus follows each screen), role tabs (customers, team, you), the share options with
+a live bar and sentence, and On today switches that list people on shift first. The phone floats and holds still when
+pointed at or focused; the location code bounces; the dashboard tiles rise and the bars grow as they scroll into view
+(scroll-driven animation where supported). Reduced motion stops all of it. The sample business (Ada's Kitchen, Lekki),
+the people, the week's counts and the note are placeholders for the owner to approve.
+
+The old `.business-hero`, `.business-card` and `.creators-title`/`-lede` rules left `globals.css` and their unused
+copies left `ops.css` and `dashboard.css`.
+
+- **Smooth tabs and On today** (owner, 10 Dec 2026: the cards changed too abruptly). One shared tabs component
+  (`components/marketing/v2-tabs.tsx`, styles in `marketing-v2.css`) for the homepage and businesses: a purple pill
+  slides to the chosen tab, the panels sit stacked and cross-fade (the section keeps its height, the hidden panels are
+  inert), and the cards rise one after another. On today's rows glide to their new places (FLIP). Reduced motion keeps
+  a quick fade and no movement.
+- **The share widget, redone** (owner, 10 Dec 2026: the first look was not liked). One card: the person and a status pill
+  (waiting, agreed, no share), a two-part split in the serif whose widths follow the proposal (the business's part keeps
+  a readable minimum, smaller on a phone so 70/30 still reads as 70/30), a native slider with the five options under
+  their stops, and "Chioma accepts" so the rule that nothing changes until the person accepts can be tried.
+
+## 2026-12-10 — Pro joins the marketing design system
+
+`/pro` is rebuilt on `marketing-v2.css` (with `app/pro/pro.css`). The words, the Free list, the FAQ and the offer's
+behaviour (`ProOffer`: the price read from the server, Get Pro only while buying is on, Ask for Pro otherwise, the
+phone's foot key) are unchanged; only the look changed. The hero puts the live rates side by side (Free to Pro, read
+from the setting) and the offer on the purple panel, with three real features drifting around it. A new "Flip the
+switch" section shows one example page (Zainab, a reserved example person) on Free and on Pro, changing only what the
+lists say: the Pro badge, a cover on a slow loop instead of once, 8 link slots with one featured instead of 3, and her
+own amounts instead of the standard ones. What Pro adds is four cards (Personalise in purple, Support in ink across the
+foot); Free is a lilac panel; the answers open smoothly where the browser can animate a height (`::details-content`).
+The old `.pro-sell`, `.pro-offer` and `.pro-foot` rules left `globals.css`, `ops.css` and `dashboard.css`.
+
+## 2026-12-10 — Business sign-up gets a live preview
+
+`/sign-up?for=business` (owner, 10 Dec 2026: "too basic") keeps its four steps and every word of the form, on top of
+the shared `V2AuthStage` work already on the branch (sign-in uses it as is). The business path now has its own stage
+(`app/sign-up/business-stage.tsx` and `.css`): the steps in one card on the left, with a heading on the email step and
+a logo tile with a preview in place of the bare file input; on the right a sticky purple panel with the page customers
+will see, building as the form is filled in (logo or initial, name, first location, the address as chips, the
+location's QR card), marked "Waiting for TipMe's check" (it is not verified yet), and what happens after sending
+(you send it, TipMe checks name, address and contact, codes go live). The address is drawn as chips so the form's own
+hint stays the one place it is written. The six code boxes are flat with one soft ring on the current box; the
+design system's focus ring is off on the code field's hidden input, so it no longer draws a second box (sign-in too).
+
+- **Plain sign-up joins it** (owner, 10 Dec 2026: "the card design is basic"). `/sign-up` (the question and the
+  "Get tipped" steps) now uses `V2AuthStage`, like sign-in. "What brings you to TipMe?" is two choice cards: an icon,
+  the same title and line, three short chips of what each path gives (words the site already uses), and a picked state
+  (purple edge, lilac fill, a check badge). The real radio is an invisible layer over each card, so keyboard, screen
+  readers and the tests (`check()` on the radio) work as before. On a wide screen a small picture under the promises
+  shows a personal page and a business page; picking one brings it forward. In one column there is no picture, so the
+  form follows the words. The question, the choices' words, the error and Continue are unchanged.
+
+## 2026-12-10 — Home's hero, simplified to the live one
+
+The owner shared the live hero as the look to keep ("much simpler than what we have"), with the new flat buttons, and
+asked for the cards to bounce. A visual decision, not a regulatory approval. Built in `app/page.tsx`,
+`components/home/hero-cards.tsx` and `app/home.css`; the sections below the hero are unchanged.
+
+- **The copy is the live hero's.** The headline without the slanted "do."; the lede "Your personalized link and QR
+  code to receive global payments (USD, EUR, GBP, NGN, Stablecoins), so people can tip you in a few taps. They don't
+  need an account."; then the claim field, "Free to start." with the payment mode's notice, and the business line
+  "Signing up a business? Get one QR code for each place, and tips reach your staff. Start with your business →".
+  Gone: the "New" pill, the three ticks (so the "Ready in a minute" placeholder is gone too).
+- **The cards.** Three example pages fanned out and the QR, with no purple panel: Ada Okafor (sunburst cover) to the
+  left, Zainab in front (her sunlit-wall cover, Pro, ₦100k / ₦500k / ₦1M), Tobi (waveform cover) to the right, the QR
+  tucked under them at the right. Ada's and Tobi's cards show the standard Free amounts (₦2,000, ₦5,000, ₦10,000) and
+  are drawings, hidden from assistive technology. Only Zainab's card takes a press, as before: amounts choose, Tip
+  shows "Tip sent" for two seconds and makes no request. Gone: dragging, Reset, the tip-note card and its sample notes.
+- **The bounce.** Each card hops (14px, a 5px second hop, then a rest) on a 3.9 s loop, each on its own beat, moving
+  `transform` only and still under `prefers-reduced-motion: reduce`.
+- **Phones.** The drawing is 400px wide there (580px on a wide screen), so Zainab's card stays large with the side
+  cards' edges showing behind it; it scales to the column and Zainab's buttons keep 44px on screen.
+
+## 2026-12-10 — For businesses: the customer demo, simplified
+
+The owner asked for the hero's right-hand demo to be simpler while keeping it interactive ("we also need simplicity").
+A visual decision, not a regulatory approval. Built in `components/business-marketing/customer-demo.tsx`,
+`app/for-businesses/page.tsx` and `business.css`.
+
+- **One plain card, no panel.** The purple panel and its waves, the phone frame and notch, and the Pick / Tip / Note /
+  Done bar are gone. The card keeps the business header above the people (Ada's Kitchen, Lekki, Verified), as the
+  QR-sticker ruling of 6 Nov requires.
+- **The people are one list of rows** (a face, name and role, a chevron), those on shift first and marked "On shift"
+  with a purple dot (the marketing palette has no green). Amaka is dropped to keep the list short; the "On shift" and
+  "Everyone else" headings are gone with the split.
+- **Still pressable end to end:** a person, "Tip …", the kind-word tags, Send or Skip, the thank-you and Start again,
+  with focus moving to each screen's heading. Nothing is paid or sent.
+- **Motion:** the card and the "One code per location" tile bounce with Home's hop (12px, a 4px second hop, a rest),
+  the tile on its own beat; the card is still while pointed at or focused, and both are still under reduced motion.
+  The tile sits under the card's lower right corner, below its buttons, on every screen of the demo.
+
+## 2026-12-10 — Business sign-up: the preview, simplified
+
+As with For businesses' demo the same day ("we also need simplicity"), the business sign-up's right-hand preview loses
+its purple panel, waves and phone frame. A visual decision, not a regulatory approval. Built in
+`app/sign-up/business-stage.tsx` and `.css`; the form, its steps and every word are unchanged.
+
+- **What stays:** the "What your customers will see" label (now lilac on the page), the preview filling in as the form
+  does (logo or initial, name, location, the address chips, "Waiting for TipMe's check", the empty team), the
+  location's code (now under the card's lower right corner, clear of every line), and the three things that happen
+  after sending, now a plain numbered list whose first number turns purple on the last step.
+- **Motion:** the card and the code bounce with Home's hop, each on its own beat, and are still under reduced motion.
+  The empty name and location no longer fade in and out: at their faintest they fell to 3.78:1 against the card
+  (axe, with motion on). The empty team tiles, which hold no words, still breathe.
+
+## 2026-12-10 — Business sign-up: the preview removed
+
+Later the same day the owner removed the business sign-up's right-hand preview altogether ("just remove that right
+container"), after first asking for its empty placeholders and address chips to go. A visual decision, not a regulatory
+approval. `/sign-up?for=business` is now one centred column, 40rem wide: the kicker, "Your business, on TipMe.", the
+lede, the steps in one card and the promises. The form, its steps and every word are unchanged. With it went the
+"What your customers will see" card, the location code tile, the three after-sending steps, and the form's `onDraft`
+hand-off (`business-steps.tsx`) that fed the preview; the logo tile keeps its own preview of the chosen file.
+
+## 2026-12-10 — Business sign-up: the customer demo on the right
+
+Later again the owner asked for a right-hand side to come back, because one centred column stood apart from sign-in and
+the other sign-up pages (words and form on the left, a picture on the right), "but this time something that works". A
+visual decision, not a regulatory approval. `/sign-up?for=business` is two columns from 64rem: the kicker, title, lede,
+the steps' card and the promises on the left; on the right, "What your customers see. Try it." over /for-businesses'
+own customer demo (the made-up Ada's Kitchen, Lekki: pick a person, tip, add a kind word) with the location's code
+tucked under it, both bouncing. It is full of real example content and every press works; nothing in it follows the
+form, so there are no empty slots. Below 64rem it sits under the promises. The demo and its code are now one component
+(`components/business-marketing/business-visual.tsx`) and one stylesheet (`customer-demo.css`, moved out of
+`business.css`), loaded by both pages' marketing sheets; /for-businesses looks the same.
+The owner then found the demo too small for its column ("the card is not taking up enough space"): beside the form,
+from 64rem, it is 32rem wide (23rem on /for-businesses), with roomier rows and padding and a larger code tile kept
+inside the column. Phones and /for-businesses are unchanged.
+
+## 2026-12-10 — Pro: the hero shows Pro pages, in phones
+
+The owner wants /pro's hero to show what a page on Pro looks like, after mobile sketches sent to them (made with an
+image tool; their names and photos are not used). A visual decision, not a regulatory approval. The hero's right side is
+now three example pages in phones, fanned and bouncing like Home's cards (`components/marketing/pro-phones.tsx`): Zainab
+in front, Ada and Tobi behind, TipMe's own example people with their photos and covers. Each shows only what the Pro list
+says Pro adds: the Pro badge, a cover, link keys with one featured link (the site's own featured words, from
+`social-links.ts`) and others below, and the person's own amounts. No address is printed. Zainab's amounts choose and
+her Tip key shows a pretend "Tip sent"; the side phones are drawings, hidden from assistive technology. The words and
+the Free/Pro rates on the left are unchanged.
+The price moved out of the hero to a section right under it ("The price · One plan, one price."), the same offer on the
+same purple panel with its three feature chips; "See the price" at the foot leads there. On a phone the offer's foot key
+now waits until the price has been scrolled past (it used to show whenever the price was off screen, which with the
+price below the fold would have been at once).

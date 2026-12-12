@@ -17,6 +17,7 @@ import {
 import {
   GIVING_DOCUMENT_MAX_BYTES,
   GIVING_DOCUMENT_TYPES,
+  documentBytesMatch,
   givingDocumentUploadQuerySchema,
   givingVerificationInputSchema,
   type ApiDataResponse,
@@ -27,6 +28,7 @@ import {
 } from '@tipme/contracts';
 import {
   addVerificationDocument,
+  givingDocumentForOwner,
   givingVerificationOf,
   saveVerification,
   submitVerification,
@@ -44,19 +46,10 @@ import { CodedHttpException } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { PHOTO_STORE } from '../profiles/photo-store.provider.js';
+import { sendDocumentInline } from './document-response.js';
 import { GivingEnabledGuard } from './giving-enabled.guard.js';
 
 const DOCUMENT_TYPES: ReadonlySet<string> = new Set(GIVING_DOCUMENT_TYPES);
-
-/** Whether the bytes start as the type says: a PDF, a PNG or a JPEG (as dispute evidence is checked). */
-function looksLike(type: GivingDocumentType, bytes: Buffer): boolean {
-  const starts = (signature: number[]) =>
-    signature.every((byte, i) => bytes[i] === byte);
-  if (type === 'application/pdf') return starts([0x25, 0x50, 0x44, 0x46, 0x2d]);
-  if (type === 'image/png')
-    return starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  return starts([0xff, 0xd8, 0xff]);
-}
 
 /** One document from the request body (no parser handles these types), refused past 5 MB. */
 async function readDocument(
@@ -84,7 +77,10 @@ async function readDocument(
     chunks.push(chunk);
   }
   const bytes = Buffer.concat(chunks);
-  if (bytes.length === 0 || !looksLike(type as GivingDocumentType, bytes))
+  if (
+    bytes.length === 0 ||
+    !documentBytesMatch(type as GivingDocumentType, bytes)
+  )
     throw new CodedHttpException(400, 'VALIDATION_FAILED');
   return { bytes, type: type as GivingDocumentType };
 }
@@ -154,6 +150,30 @@ export class GivingVerificationController {
         this.store ?? undefined,
       ),
     };
+  }
+
+  /**
+   * One saved document, inline and as it was sent, for the owner to check it before sending; never
+   * cached. Anyone but the owner gets an unknown organisation, whatever the `docId`; for the owner a
+   * `docId` that isn't a UUID, or isn't this organisation's, is an unknown document. Counted per
+   * person (`giving_document_read`).
+   */
+  @Get('documents/:docId')
+  @RateLimit('giving_document_read')
+  async document(
+    @CurrentUser() auth: AuthContext,
+    @Param('id') id: string,
+    @Param('docId') docId: string,
+    @Res() response: Response,
+  ): Promise<void> {
+    sendDocumentInline(
+      response,
+      await givingDocumentForOwner(
+        this.database.db,
+        { userId: auth.userId, organisationId: id, documentId: docId },
+        this.store ?? undefined,
+      ),
+    );
   }
 
   /** Sends it to TipMe: every required document, the registered name and a contact person. */

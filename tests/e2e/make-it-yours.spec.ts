@@ -126,6 +126,13 @@ test('Make it yours: the "already yours" card links to the cover, QR and tip amo
   );
   await expect(card.getByRole('button')).toHaveCount(0);
   await expect(card).not.toContainText('₦');
+  // UI-16: each link leads its line and is pressed on its own, so it gets a 24 px target.
+  for (const height of await card
+    .getByRole('link')
+    .evaluateAll((links) =>
+      links.map((link) => link.getBoundingClientRect().height),
+    ))
+    expect(height).toBeGreaterThanOrEqual(24);
 
   await card.getByRole('link', { name: /cover/i }).click();
   await expect(page).toHaveURL(/#cover$/);

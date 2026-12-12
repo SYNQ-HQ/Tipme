@@ -35,16 +35,18 @@ export async function seedOrganisation(
     branches = [],
     name = 'Grace Assembly',
     slug = `grace-${randomUUID().slice(0, 8)}`,
+    route = 'direct',
+    merchantAccount = status === 'verified',
   } = {},
 ) {
   const owner = ownerId ?? (await seedUser(pool));
   const organisationId = randomUUID();
   await pool.query(
     `INSERT INTO giving_organisations (id, slug, name, type, contact_name, contact_email, status,
-       verified_at, plan, branches_on, quick_picks_minor, created_by)
+       verified_at, plan, branches_on, quick_picks_minor, created_by, giving_route)
      VALUES ($1, $2, $3, 'church', 'Church Office', 'office@example.com', $4,
-       CASE WHEN $4 <> 'pending' THEN now() END, $5, $6, '{200000,500000,1000000}', $7)`,
-    [organisationId, slug, name, status, plan, branchesOn, owner],
+       CASE WHEN $4 <> 'pending' THEN now() END, $5, $6, '{200000,500000,1000000}', $7, $8)`,
+    [organisationId, slug, name, status, plan, branchesOn, owner, route],
   );
   await pool.query(
     `INSERT INTO giving_admins (id, organisation_id, user_id, role) VALUES ($1, $2, $3, 'owner')`,
@@ -84,12 +86,111 @@ export async function seedOrganisation(
     );
     categoryIds[category.slug] = id;
   }
+  // A verified organisation can take gifts: a ready merchant account, so slice 2's real
+  // `directAccountReady` keeps the phase 1 and slice 1 suites passing.
+  if (merchantAccount) await seedOrganisationAccount(pool, organisationId);
   return {
     organisationId,
     ownerId: owner,
     branches: branchIds,
     categories: categoryIds,
   };
+}
+
+/**
+ * One of an organisation's partner accounts, written straight into `payment_accounts`. A merchant
+ * account (the default) can take charges; a receive-only one cannot. `manualPayouts` sets
+ * `manual_payouts_at`. Returns the account's id.
+ */
+export async function seedOrganisationAccount(
+  pool,
+  organisationId,
+  {
+    receiveOnly = false,
+    status = 'ACTIVE',
+    provider = 'mock',
+    environment = 'sandbox',
+    reference = `acct_${randomUUID().slice(0, 8)}`,
+    chargesEnabled = !receiveOnly,
+    manualPayouts = true,
+  } = {},
+) {
+  const id = randomUUID();
+  await pool.query(
+    `INSERT INTO payment_accounts (id, organisation_id, provider, environment,
+       provider_account_reference, status, receive_only, charges_enabled, payouts_enabled,
+       fee_collector, manual_payouts_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'platform', CASE WHEN $10 THEN now() END)`,
+    [
+      id,
+      organisationId,
+      provider,
+      environment,
+      reference,
+      status,
+      receiveOnly,
+      chargesEnabled,
+      status === 'ACTIVE',
+      manualPayouts,
+    ],
+  );
+  return id;
+}
+
+/**
+ * An organisation's current bank, written straight into `payout_destinations` (the owner's PUT
+ * would need a code and the partner's name check). `nameCheck` is 'matched' by default, so a taking
+ * organisation reads ready on You collect; pass 'review', 'approved' or null for the others.
+ * `previous: true` also writes an older, replaced bank, so the current one reads as held for its
+ * first 24 hours. Returns the current row's destination reference.
+ */
+export async function seedOrganisationBank(
+  pool,
+  organisationId,
+  {
+    provider = 'mock',
+    nameCheck = 'matched',
+    status = 'usable',
+    bankCode = '058',
+    bankName = 'Guaranty Trust Bank',
+    last4 = '6789',
+    paymentAccountId = null,
+    previous = false,
+    createdAt = new Date(),
+  } = {},
+) {
+  const insert = (id, ref, check, saved, replacedAt) =>
+    pool.query(
+      `INSERT INTO payout_destinations (id, organisation_id, payment_account_id, provider,
+         destination_reference, bank_code, bank_name, account_last4, status, name_check, created_at,
+         replaced_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      [
+        id,
+        organisationId,
+        paymentAccountId,
+        provider,
+        ref,
+        bankCode,
+        bankName,
+        last4,
+        status,
+        check,
+        saved,
+        replacedAt,
+      ],
+    );
+  if (previous)
+    await insert(
+      randomUUID(),
+      `dest_${randomUUID().slice(0, 8)}`,
+      'matched',
+      new Date(new Date(createdAt).getTime() - 86_400_000),
+      new Date(createdAt),
+    );
+  const destinationRef = `dest_${randomUUID().slice(0, 8)}`;
+  await insert(randomUUID(), destinationRef, nameCheck, createdAt, null);
+  return destinationRef;
 }
 
 /** Another admin on the organisation, with a fresh account. Returns the user's id. */

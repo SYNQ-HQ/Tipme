@@ -1,8 +1,19 @@
 /*
- * Client-safe copy, exported on its own as `@tipme/contracts/copy`: no imports at all, so a public
- * page can use these words without shipping the contracts barrel (its zod schemas). The barrel
- * re-exports them too. apps/web/test/contracts-client-imports.test.mjs keeps both true.
+ * Client-safe copy, exported on its own as `@tipme/contracts/copy`: it imports nothing except the
+ * slices' own `giving-<slice>-copy.js` files, and those import nothing at run time (type-only
+ * imports are erased), so a public page can use these words without shipping the contracts barrel
+ * (its zod schemas). The barrel re-exports them too. apps/web/test/contracts-client-imports.test.mjs
+ * keeps all of this true.
  */
+
+// Giving phase 2: each slice's own words and lists (no third-party imports, so still dependency-free).
+import { GIVING_ROUTE_AUDIT_WORDS } from './giving-route-copy.js';
+import {
+  GIVING_SETTLEMENT_AUDIT_WORDS,
+  GIVING_SETTLEMENT_COPY,
+} from './giving-settlement-copy.js';
+export * from './giving-route-copy.js';
+export * from './giving-settlement-copy.js';
 
 /**
  * The words a recipient and their supporters read about You collect: spec §10, word for word
@@ -108,6 +119,36 @@ export const COLLECT_NAME_RECHECK_NOTICE = {
 } as const;
 
 /**
+ * TipMe's own bank-name check (spec 2026-12-09 §3.4–3.5): the person's in-app notices while staff
+ * check a bank whose name only partly matches their legal name, and after they decide. Never a
+ * provider's name, the bank's name or theirs.
+ */
+export const COLLECT_BANK_NAME_NOTICES = {
+  review: {
+    title: 'We’re checking your bank details',
+    body: 'We’re checking your bank details by hand. Withdrawals wait until we’re done. We’ll tell you when it’s done.',
+  },
+  approved: {
+    title: 'Your bank details are checked',
+    body: 'Your bank details are checked. You can withdraw again.',
+  },
+  refused: {
+    title: 'Add a bank account in your name',
+    body: 'We couldn’t match this bank account to your name, so we removed it. Add an account in your name to withdraw.',
+  },
+} as const;
+
+/**
+ * Partner event gaps (spec 2026-12-11): the payment partner refused the person's payout bank account,
+ * by any path that learns it. The in-app notice and its email say this. Never the partner's name or
+ * its reason, nor the bank's name or number.
+ */
+export const PAYOUT_BANK_REJECTED_NOTICE = {
+  title: 'Your bank account wasn’t accepted',
+  body: 'Our payment partner can’t pay to this account. Please add another.',
+} as const;
+
+/**
  * One balance across providers (per-provider balances, spec §6): the words beside a usable
  * withdrawal form when part of the balance can't go now, and for a request paid as more than one
  * payment. Amounts and states only: never a provider's name, never the payment partner's.
@@ -210,6 +251,16 @@ export const GIVING_COPY = {
   notTakingGifts: (organisation: string) =>
     `${organisation} isn’t taking gifts yet.`,
   partner: 'our payment partner',
+  // Get ready (spec 2026-12-10): the owner's in-app notices when TipMe verifies, or needs more.
+  notices: {
+    verifiedTitle: (organisation: string) => `${organisation} is verified`,
+    verifiedBody:
+      'Your giving page takes gifts now. Your link and QR codes are ready.',
+    moreTitle: (organisation: string) => `TipMe needs more for ${organisation}`,
+    moreBody: (note: string) => `TipMe’s note: ${note}`,
+    verifiedLink: 'Open Giving',
+    moreLink: 'See what’s needed',
+  },
   // Task 9: the giver's pages (spec §6.1), from the branch picker to the summary. Amounts arrive
   // formatted (₦5,000). No phone field anywhere: receipts are email only (§9a, D-11).
   page: {
@@ -246,7 +297,6 @@ export const GIVING_COPY = {
     purposeLabel: 'What is this gift for? (optional)',
     summaryQuestion: 'Check your gift',
     amountLine: 'Amount',
-    feeLine: 'Fee',
     totalLine: 'Total',
     giveNotOpen: 'Paying online opens here soon.',
     // Task 18: starting the gift. Nothing is taken until our payment partner's page is paid.
@@ -324,8 +374,9 @@ export const GIVING_COPY = {
     noScript:
       'Your receipt needs JavaScript to load. Please turn it on and reload this page.',
   },
-  // Task 10: the organisation's setup screens in the dashboard (spec §6.2–§6.4, §9a). Neutral about
-  // verification (ruling G-R38): the screens say where it stands, never how it will happen.
+  // Task 10: the organisation's setup screens in the dashboard (spec §6.2–§6.4, §9a). Get ready
+  // (spec 2026-12-10, replacing ruling G-R38): the owner sends the organisation for verification
+  // here; the words say where it stands, never how long TipMe takes.
   setup: {
     navLabel: 'Giving',
     hatGroup: 'Organisations',
@@ -374,6 +425,7 @@ export const GIVING_COPY = {
       look: 'Look',
       settings: 'Giving page settings',
       plan: 'Plan',
+      bank: GIVING_SETTLEMENT_COPY.bank.title,
     },
     // Task 13 (spec §7): Giving Pro, for the owner. Amounts arrive formatted (₦7,000), dates in
     // words. Paid only through our payment partner, never from gifts (§9a).
@@ -523,7 +575,71 @@ export const GIVING_COPY = {
       ownerOnly: 'Only the owner can change the name, address and type.',
       save: 'Save profile',
     },
+    // The owner's checklist while the organisation is pending (spec 2026-12-10).
+    getReady: {
+      title: 'Get ready to take gifts',
+      lead: (organisation: string) =>
+        `${organisation} takes gifts once TipMe has verified it. Here is where you are.`,
+      steps: {
+        created: 'Organisation created',
+        categories: 'Your categories are ready',
+        send: 'Send for verification',
+        checking: 'TipMe is checking',
+        verified: 'Verified',
+        bank: GIVING_SETTLEMENT_COPY.getReady.bank,
+      },
+      categoriesLink: 'Review your categories',
+      sendHint:
+        'Add your details and documents below, then send them to TipMe.',
+      moreHint:
+        'TipMe needs a little more. Read its note below and send again.',
+      checkingHint:
+        'We have your details. You can keep setting up while TipMe checks them.',
+      bankHint: GIVING_SETTLEMENT_COPY.getReady.bankHint,
+      bankCheckingHint: GIVING_SETTLEMENT_COPY.getReady.bankCheckingHint,
+      bankLink: GIVING_SETTLEMENT_COPY.getReady.bankLink,
+      done: 'Done',
+      next: 'Next',
+      notYet: 'Not yet',
+    },
     verification: {
+      registeredName: 'Registered name',
+      registeredNameHint: 'The name your organisation is registered under.',
+      registrationNumber: 'Registration number (CAC)',
+      registrationNumberHint: 'As it appears on your registration certificate.',
+      contactPerson: 'Contact person',
+      contactPersonHint: 'Who at your organisation TipMe can write to.',
+      authorityNote: 'Note on authority (optional)',
+      authorityNoteHint:
+        'If the person sending this is not named on the certificate, say how they act for the organisation.',
+      documentKinds: {
+        registration_certificate: 'Registration certificate (CAC)',
+        proof_of_authority: 'Proof of authority to receive funds',
+        other: 'Other document',
+      },
+      documentsLegend: 'Documents',
+      documentsHint: 'PDF, PNG or JPEG, 5 MB each.',
+      chooseFile: 'Choose a file',
+      replaceFile: 'Replace file',
+      wrongType: 'Choose a PDF, PNG or JPEG file.',
+      tooBig: 'Each file can be 5 MB at most.',
+      caption: (name: string, size: string) => `${name} · ${size}`,
+      captionSaved: (kind: string, size: string, date: string) =>
+        `${kind} · ${size} · added ${date}`,
+      uploading: 'Adding…',
+      save: 'Save details',
+      send: 'Send to TipMe',
+      sending: 'Sending…',
+      stillNeeded: (list: string) => `Still needed: ${list}.`,
+      submittedTitle: 'TipMe is checking',
+      submittedBody: (organisation: string, date: string) =>
+        `You sent ${organisation}’s details on ${date}. TipMe will tell you here and by email when it has checked them.`,
+      moreTitle: 'TipMe needs a little more',
+      moreLead: 'Add what TipMe asks for, then send your details again.',
+      verifiedNext:
+        'Your giving page takes gifts. Print your codes so givers can find it.',
+      codesLink: 'Go to your codes',
+      ownerSends: 'Your organisation’s owner sends it for verification.',
       pendingTitle: 'Not verified yet',
       pendingBody: (organisation: string) =>
         `You can set ${organisation} up and preview its giving page now. Until TipMe has verified it, the page shows “${organisation} isn’t taking gifts yet.” to everyone, you included.`,
@@ -535,6 +651,8 @@ export const GIVING_COPY = {
         `${organisation} can’t take gifts while TipMe has paused it. Contact TipMe.`,
     },
     categories: {
+      more: 'More',
+      moreLabel: (name: string) => `More for ${name}`,
       lead: 'Givers choose one of these on your giving page. Hidden ones stay set up but don’t show.',
       count: (shown: string) => `${shown} of 6 showing on Free.`,
       countPro: (shown: string) => `${shown} showing.`,
@@ -545,13 +663,9 @@ export const GIVING_COPY = {
       edit: 'Edit',
       editLabel: (name: string) => `Edit ${name}`,
       up: 'Up',
-      upLabel: (name: string) => `Move ${name} up`,
       down: 'Down',
-      downLabel: (name: string) => `Move ${name} down`,
       hide: 'Hide',
-      hideLabel: (name: string) => `Hide ${name}`,
       show: 'Show',
-      showLabel: (name: string) => `Show ${name}`,
       archive: 'Archive',
       archiveLabel: (name: string) => `Archive ${name}`,
       archiveConfirm: (name: string) =>
@@ -699,6 +813,8 @@ export const GIVING_COPY = {
       previewNote:
         'The top of your giving page as givers see it. Until TipMe has verified you, the public page shows it without your logo and cover.',
       save: 'Save look',
+      waits: (organisation: string) =>
+        `${organisation} isn’t taking gifts yet. Your giving page opens to givers once TipMe has verified it.`,
     },
     settings: {
       askName: 'Ask givers for their name',
@@ -716,7 +832,7 @@ export const GIVING_COPY = {
     },
   },
   // Task 11: the organisation's dashboard (spec §6.5). Amounts arrive formatted (₦5,000). Successful
-  // gifts only in totals. TODO(O1): no Paid out card, step or refund wording until O1 is decided.
+  // gifts only in totals. Paid out's words are GIVING_SETTLEMENT_COPY's. TODO(slice 4): refund wording.
   dashboard: {
     overviewTitle: 'Giving',
     period: 'Period',
@@ -865,10 +981,11 @@ export const GIVING_COPY = {
         'export.report': 'Downloaded a report',
         'look.change': 'Changed the look',
         'settings.change': 'Changed the giving page settings',
+        ...GIVING_ROUTE_AUDIT_WORDS,
+        ...GIVING_SETTLEMENT_AUDIT_WORDS,
       },
     },
     // Task 15 (spec §6.5): Giving Pro's reports, the page and the words inside the files.
-    // TODO(O1): the settlement report joins these once O1 decides how organisations are paid.
     reports: {
       title: 'Reports',
       lead: 'Your giving as PDF or Excel, for your records and meetings. Confirmed gifts only.',
@@ -888,6 +1005,10 @@ export const GIVING_COPY = {
         branch: {
           title: 'Branch report',
           hint: 'What was given at each branch.',
+        },
+        settlement: {
+          title: 'Settlement report',
+          hint: 'What was given, the fees, what was paid out to your bank, what is still to come, and each withdrawal. For the owner, HQ admins and Finance.',
         },
       },
       branchesOff: 'Turn branches on to get the branch report.',
@@ -925,8 +1046,36 @@ export const GIVING_COPY = {
           branch: 'By branch',
           how: 'How people gave',
           transactions: 'Transactions',
+          withdrawals: 'Withdrawals',
+        },
+        // The settlement report's lines (the Settlement view's words, for the period).
+        settlement: {
+          given: 'Given',
+          giftFees: 'Gift fees',
+          withdrawalFees: 'Withdrawal fees',
+          paidOut: 'Paid out',
+          pendingTitle: 'Pending',
+          opening: 'Start of the period',
+          closing: 'End of the period',
+          held: 'Waiting for release',
+          inAccount: 'In your organisation’s account',
+          inWithdrawal: 'On its way to your bank',
+          note: 'Given is confirmed gifts, with their fee. Paid out is what reached your bank in the period. Given, less the fees, is Paid out plus the change in Pending between the start and the end of the period. A withdrawal that fails gives its fee back, so Withdrawal fees can be less than zero. Withdrawals are listed when they were asked for, paid or failed in the period. Times are Lagos time.',
+          none: 'No withdrawals asked for in this period.',
+          limited: (count: string) =>
+            `Only the first ${count} withdrawals are listed. Choose a shorter period to list the rest.`,
+          status: {
+            on_the_way: 'On its way',
+            paid: 'Paid',
+            part_paid: 'Part paid',
+            failed: 'Didn’t go through',
+          },
         },
         columns: {
+          asked: 'Asked (Lagos)',
+          paid: 'Paid (Lagos)',
+          fee: 'Fee',
+          status: 'Status',
           what: 'What',
           value: 'Value',
           category: 'Category',
@@ -997,6 +1146,80 @@ export const GIVING_COPY = {
     totalChanged:
       'The total for this gift changed. No money was taken. Check the new total, then give again.',
   },
+} as const;
+
+/** Document previews, on the owner's setup page and in ops (spec 2026-12-10 document previews). */
+export const DOCUMENT_PREVIEW_COPY = {
+  previewOf: (kind: string) => `${kind}, preview`,
+  openFullSize: 'Open full size',
+  openFullSizeOf: (kind: string) => `Open full size: ${kind}`,
+  pdfCard: 'PDF',
+  noViewer: 'This browser can’t show a PDF here. Open it full size to read it.',
+  loading: (kind: string) => `Loading ${kind}…`,
+  failed: 'Couldn’t show this document.',
+  tryAgain: 'Try again',
+} as const;
+
+/** Staff: Reveal details on a Giving verification in ops. */
+export const OPS_GIVING_DETAILS_COPY = {
+  reveal: 'Reveal details',
+  field: 'Why do you need these details?',
+  submit: 'Reveal',
+  hint: 'Shows the full contact, the contact person, the note on authority and the documents. Recorded in the audit log with your name, the time and your reason; each document opened is its own entry.',
+  shown: 'Shown because you gave a reason. Each is in the audit log.',
+  needsPermission: 'Hidden. Revealing it needs the private details permission.',
+  verificationHidden:
+    'The contact person, the note on authority and the documents show when you reveal details.',
+  contactPerson: 'Contact person',
+  authorityNote: 'Note on authority',
+  documents: 'Documents',
+  noDocuments: 'No documents sent.',
+} as const;
+
+/**
+ * Referral notices (spec 2026-12-10 referral-notifications): the kinds, how a referred person is
+ * named, and the words. They follow the referral word rules in the plan's Global Constraints.
+ * An ordinary referrer is never shown a name ("Someone"); a BRM sees a handle or business name
+ * only; nobody sees amounts, emails or flags.
+ */
+export const REFERRAL_NOTIFICATION_KINDS = [
+  'referral_brm_made',
+  'referral_brm_ended',
+  'referral_signed_up',
+  'referral_page_live',
+  'referral_qualified',
+] as const;
+export type ReferralNotificationKind =
+  (typeof REFERRAL_NOTIFICATION_KINDS)[number];
+
+/** `@handle` for a person, the business name as it is, null when there is no name yet. */
+export function referralWho(
+  name: string | null,
+  kind: 'person' | 'business',
+): string | null {
+  if (name === null) return null;
+  return kind === 'person' ? `@${name}` : name;
+}
+
+export const REFERRAL_NOTICE_COPY = {
+  seeReferrals: 'See your referrals',
+  summaryPref: 'Email me a daily referral summary',
+  brmMadeTitle: 'You’re now a TipMe Business Relationship Manager',
+  brmMadeBody: (startsWords: string | null) =>
+    `${startsWords ? `From ${startsWords}, everyone` : 'Everyone'} you bring in with your link shows on your Referrals page.`,
+  brmEndedTitle: (ended: boolean, endsWords: string) =>
+    ended ? 'Your BRM role has ended' : `Your BRM role ends on ${endsWords}`,
+  brmEndedBody:
+    'Your link still works, and your Referrals page still shows your counts.',
+  signedUpTitle: 'Someone signed up with your link',
+  signedUpBody: 'They’re on your Referrals page.',
+  pageLiveTitle: (who: string | null) =>
+    `${who ?? 'Someone you referred'} is live on TipMe`,
+  pageLiveBody: 'Their page is live.',
+  qualifiedTitle: (who: string | null) =>
+    `${who ?? 'Someone you referred'} reached qualified`,
+  qualifiedBody: 'They reached the qualified stage.',
+  noName: 'Someone (no username yet)',
 } as const;
 
 /**

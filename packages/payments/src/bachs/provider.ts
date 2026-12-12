@@ -27,6 +27,15 @@ import {
   UncertainProviderOutcomeError,
 } from './errors.js';
 import { decimalToMinor, minorToDecimal } from './money.js';
+import {
+  CAPABILITY_NAMES,
+  NEW_DIRECT_CAPABILITIES,
+  NEW_PAYOUT_CAPABILITIES,
+  capabilityStatusOf,
+  isSellerLinkRefusal,
+  keyedWithNewConnect,
+  withNewConnectFallback,
+} from './connect.js';
 import { createBachsDisputes } from './disputes.js';
 import { PAYOUT_CONFIGURATION, createBachsPayouts } from './payouts.js';
 import { verifyBachsWebhook } from './webhooks.js';
@@ -80,8 +89,13 @@ const paymentSchema = z.object({
     })
     .nullable()
     .optional(),
-  // How it was paid; read on TipMe's own checkouts, where the payer picks card or transfer.
-  payment_method_type: z.string().max(64).nullable().optional(),
+  // How it was paid (docs.bachs.io get-payment): `payment_method` names rail and currency, such as
+  // NGN_CARD or NGN_BANK_TRANSFER, and `payment_method_details.type` is `card` or `bank_transfer`.
+  // Read loosely: an unexpected shape means "method unknown", never a failed read.
+  payment_method: z.unknown().optional(),
+  payment_method_details: z.unknown().optional(),
+  // An older name, kept as the last fallback; the partner's documented record does not have it.
+  payment_method_type: z.unknown().optional(),
   // The partner's own answer to "can this payment be refunded now" (guides/refunds).
   is_refundable: z.boolean().nullable().optional(),
 });
@@ -302,12 +316,41 @@ const SAVED_CARD_REFUSALS = new Set([
 const PLATFORM_CHECKOUT_MINUTES = 30;
 
 function methodOf(
-  value: string | null | undefined,
+  value: unknown,
 ): 'NGN_CARD' | 'NGN_BANK_TRANSFER' | undefined {
-  const method = value?.toUpperCase() ?? '';
+  const method = typeof value === 'string' ? value.toUpperCase() : '';
   if (method.includes('BANK')) return 'NGN_BANK_TRANSFER';
   if (method.includes('CARD')) return 'NGN_CARD';
   return undefined;
+}
+
+/**
+ * How a payment was made, from the partner's record: `payment_method`, `payment_method_details.type`
+ * and the older `payment_method_type`. If any names a bank transfer, it is one (refund refusals rest
+ * on that, so a disagreement errs towards refusing); otherwise the first one given decides, and
+ * anything but card (mobile money, crypto, an odd shape) is no method.
+ */
+function paymentMethodOf(payment: {
+  payment_method?: unknown;
+  payment_method_details?: unknown;
+  payment_method_type?: unknown;
+}): 'NGN_CARD' | 'NGN_BANK_TRANSFER' | undefined {
+  const details = payment.payment_method_details;
+  const detailsType =
+    details !== null && typeof details === 'object' && 'type' in details
+      ? (details as { type?: unknown }).type
+      : undefined;
+  const named = [
+    payment.payment_method,
+    detailsType,
+    payment.payment_method_type,
+  ].filter(
+    (value): value is string =>
+      typeof value === 'string' && value.trim() !== '',
+  );
+  if (named.some((value) => methodOf(value) === 'NGN_BANK_TRANSFER'))
+    return 'NGN_BANK_TRANSFER';
+  return named[0] === undefined ? undefined : methodOf(named[0]);
 }
 
 function statusValue(value: string): TransactionStatus {
@@ -409,15 +452,9 @@ function normalizedAccount(
     account.capabilities && typeof account.capabilities === 'object'
       ? account.capabilities
       : {};
-  const capabilityStatus = (name: string): string | null => {
-    const capability = capabilities[name];
-    return typeof capability === 'object' &&
-      capability !== null &&
-      'status' in capability &&
-      typeof capability.status === 'string'
-      ? capability.status
-      : null;
-  };
+  // New-Connect name first, then the old one.
+  const capabilityStatus = (names: readonly string[]): string | null =>
+    capabilityStatusOf(capabilities, names) ?? null;
   const collector = account.responsibilities?.fees?.collector;
   const localCurrency = account.country
     ? LOCAL_CURRENCY[account.country]
@@ -426,8 +463,8 @@ function normalizedAccount(
   return {
     accountReference: account.id,
     active: account.is_active ?? null,
-    ngnCardCollectionStatus: capabilityStatus('ngn_card_collection'),
-    bankTransferStatus: capabilityStatus('bank_transfer'),
+    ngnCardCollectionStatus: capabilityStatus(CAPABILITY_NAMES.ngnCard),
+    bankTransferStatus: capabilityStatus(CAPABILITY_NAMES.bankTransfer),
     feeCollector:
       collector === 'platform'
         ? 'platform'
@@ -547,6 +584,39 @@ export function createBachsProvider(
    * https://docs.bachs.io/api-reference/accounts/create-an-account.md,
    * https://docs.bachs.io/connect/requirements.md "The persons shape").
    */
+  /**
+   * POST /v1/accounts: the old format (`configuration`) first and, if the partner refuses it, the
+   * new one (top-level `capabilities`) under its own key. Everything else is the same in both.
+   */
+  function createAccount(
+    idempotencyKey: string,
+    fields: Record<string, string | undefined>,
+    configuration: object,
+    capabilities: object,
+  ) {
+    const send = (key: string, persona: object) =>
+      client.request({
+        method: 'POST',
+        path: '/v1/accounts',
+        idempotencyKey: key,
+        operationReference: key,
+        body: {
+          ...fields,
+          ...persona,
+          responsibilities: { fees: { collector: 'platform' } },
+          ...NO_DASHBOARD_REFUNDS,
+        },
+        schema: accountSchema,
+      });
+    return keyedWithNewConnect(
+      'create_account',
+      idempotencyKey,
+      (key, format) =>
+        send(key, format === 'old' ? { configuration } : { capabilities }),
+      config.onNote,
+    );
+  }
+
   async function namePerson(
     accountReference: string,
     legalName: { first: string; last: string },
@@ -717,7 +787,7 @@ export function createBachsProvider(
       accountReference: scoped.accountReference,
       schema: paymentSchema,
     });
-    const method = methodOf(payment.payment_method_type);
+    const method = paymentMethodOf(payment);
     const kind =
       method === 'NGN_BANK_TRANSFER'
         ? ('bank_transfer' as const)
@@ -1282,7 +1352,7 @@ export function createBachsProvider(
       // TipMe's own checkout (paid Pro): TipMe is the merchant and bears the fee, with no platform
       // fee to check. Its fee is the read-back's; with none yet, the money is held as collected.
       if (scopedReference.accountReference === null) {
-        const method = methodOf(payment.payment_method_type);
+        const method = paymentMethodOf(payment);
         const waitingForFee = providerStatus === 'succeeded' && fee === null;
         return {
           status: waitingForFee ? 'pending' : providerStatus,
@@ -1346,32 +1416,26 @@ export function createBachsProvider(
 
     async createRecipientAccount(input) {
       const validInput = accountInputSchema.parse(input);
-      const account = await client.request({
-        method: 'POST',
-        path: '/v1/accounts',
-        idempotencyKey: validInput.idempotencyKey,
-        operationReference: validInput.idempotencyKey,
-        body: {
-          contact_email: validInput.contactEmail,
-          country: validInput.country,
-          display_name: validInput.displayName,
-          entity_type: validInput.entityType,
-          configuration: {
-            merchant: {
-              capabilities: {
-                ngn_card_collection: { requested: true },
-                bank_transfer: { requested: true },
-              },
+      const fields = {
+        contact_email: validInput.contactEmail,
+        country: validInput.country,
+        display_name: validInput.displayName,
+        entity_type: validInput.entityType,
+      };
+      const account = await createAccount(
+        validInput.idempotencyKey,
+        fields,
+        {
+          merchant: {
+            capabilities: {
+              ngn_card_collection: { requested: true },
+              bank_transfer: { requested: true },
             },
-            ...PAYOUT_CONFIGURATION,
           },
-          responsibilities: {
-            fees: { collector: 'platform' },
-          },
-          ...NO_DASHBOARD_REFUNDS,
+          ...PAYOUT_CONFIGURATION,
         },
-        schema: accountSchema,
-      });
+        NEW_DIRECT_CAPABILITIES,
+      );
       return normalizedAccount(account);
     },
 
@@ -1380,22 +1444,17 @@ export function createBachsProvider(
         ...input,
         entityType: 'company',
       });
-      const account = await client.request({
-        method: 'POST',
-        path: '/v1/accounts',
-        idempotencyKey: validInput.idempotencyKey,
-        operationReference: validInput.idempotencyKey,
-        body: {
+      const account = await createAccount(
+        validInput.idempotencyKey,
+        {
           contact_email: validInput.contactEmail,
           country: validInput.country,
           display_name: validInput.displayName,
           entity_type: 'company',
-          configuration: { ...PAYOUT_CONFIGURATION },
-          responsibilities: { fees: { collector: 'platform' } },
-          ...NO_DASHBOARD_REFUNDS,
         },
-        schema: accountSchema,
-      });
+        { ...PAYOUT_CONFIGURATION },
+        NEW_PAYOUT_CAPABILITIES,
+      );
       return normalizedAccount(account);
     },
 
@@ -1411,23 +1470,18 @@ export function createBachsProvider(
         });
       }
       const { first, last } = valid.legalName;
-      const created = await client.request({
-        method: 'POST',
-        path: '/v1/accounts',
-        idempotencyKey: valid.idempotencyKey,
-        operationReference: valid.idempotencyKey,
-        body: {
+      const created = await createAccount(
+        valid.idempotencyKey,
+        {
           contact_email: valid.contactEmail,
           country: valid.country,
           entity_type: 'individual',
           first_name: first,
           last_name: last,
-          configuration: { ...PAYOUT_CONFIGURATION },
-          responsibilities: { fees: { collector: 'platform' } },
-          ...NO_DASHBOARD_REFUNDS,
         },
-        schema: accountSchema,
-      });
+        { ...PAYOUT_CONFIGURATION },
+        NEW_PAYOUT_CAPABILITIES,
+      );
       const accountReference = providerIdentifier(
         created.id,
         'account reference',
@@ -1467,17 +1521,28 @@ export function createBachsProvider(
       providerIdentifier(accountReference, 'account reference');
       const refreshUrl = validateHttpsOrLocalUrl(input.refreshUrl);
       const returnUrl = validateHttpsOrLocalUrl(input.returnUrl);
-      const result = await client.request({
-        method: 'POST',
-        path: `/v1/accounts/${encodeURIComponent(accountReference)}/account-links`,
-        body: {
-          type: 'onboarding',
-          refresh_url: refreshUrl,
-          return_url: returnUrl,
-        },
-        operationReference: accountReference,
-        schema: accountLinkSchema,
-      });
+      const link = (type: 'onboarding' | 'payout_destination') =>
+        client.request({
+          method: 'POST',
+          path: `/v1/accounts/${encodeURIComponent(accountReference)}/account-links`,
+          body: {
+            type,
+            refresh_url: refreshUrl,
+            return_url: returnUrl,
+          },
+          operationReference: accountReference,
+          schema: accountLinkSchema,
+        });
+      // New Connect: an account that only receives money gets a payout_destination link, and an
+      // onboarding link for it is refused (https://docs.bachs.io/connect/onboarding.md).
+      const result = await withNewConnectFallback(
+        'account_link',
+        () => link('onboarding'),
+        () => link('payout_destination'),
+        config.onNote,
+        isSellerLinkRefusal,
+        'An onboarding link was refused for a payout-only account; sent a payout destination link',
+      );
       return bachsHostedUrl(result.url);
     },
 

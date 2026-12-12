@@ -1,16 +1,10 @@
-import {
-  GetTippedWords,
-  HeaderBusinessStart,
-} from '@/components/release-flags-slot';
 import type { Metadata } from 'next';
 import type { CSSProperties } from 'react';
-import { preload } from 'react-dom';
 import localFont from 'next/font/local';
-import { withGlyphFallback } from '@/lib/font-stack';
+import { faceOf, withGlyphFallback } from '@/lib/font-stack';
 import { siteOrigin } from '@/lib/metadata';
-import { Navigation } from '@/components/navigation';
-import { BusinessesWho } from '@/components/business/businesses-who';
-import { Footer } from '@/components/footer';
+import { LogoPreload } from '@/components/logo-preload';
+import { SiteFooter, SiteHeader } from '@/components/site-chrome';
 import { UpdateNotice } from '@/components/update-notice';
 import { WebVitalsReporter } from '@/components/web-vitals-reporter';
 import { SITE_DESCRIPTION } from '@/lib/payment-mode-copy';
@@ -73,6 +67,9 @@ const fontStacks = {
     dmSerif.style.fontFamily,
     interGlyphs.style.fontFamily,
   ),
+  // The faces alone, for the home page's prototype stacks (components/landing/styles).
+  '--font-manrope-face': faceOf(manrope.style.fontFamily),
+  '--font-dm-serif-face': faceOf(dmSerif.style.fontFamily),
 } as CSSProperties;
 
 export const metadata: Metadata = {
@@ -96,35 +93,36 @@ export const metadata: Metadata = {
     },
   },
 };
+/**
+ * `header` and `footer` are the @header and @footer slots: the shared ones on every page but Home.
+ * Next's own not-found page (an address no route has) fills no slots, so they are drawn directly.
+ */
 export default function RootLayout({
   children,
-}: Readonly<{ children: React.ReactNode }>) {
-  // The header logo's two masks (globals.css .wordmark), asked for with the HTML rather than once
-  // the CSS is read, so the logo does not paint blank first. CSS masks load in CORS mode; the
-  // preload matches it, so each is one request.
-  for (const part of ['ink', 'accent'])
-    preload(`/brand/tipme-wordmark-${part}.png`, {
-      as: 'image',
-      crossOrigin: 'anonymous',
-    });
+  header,
+  footer,
+}: Readonly<{
+  children: React.ReactNode;
+  header?: React.ReactNode;
+  footer?: React.ReactNode;
+}>) {
   return (
     // Font variables must be on <html>: the :root tokens in @tipme/ui resolve them there.
+    // suppressHydrationWarning: the home page's head script adds classes and data-* to <html> before React hydrates.
     <html
+      suppressHydrationWarning
       lang="en"
       className={`${interMoney.variable} ${interGlyphs.variable}`}
       style={fontStacks}
     >
       <body>
+        <LogoPreload />
         <a className="skip-link" href="#main">
           Skip to content
         </a>
-        <Navigation
-          businesses={<BusinessesWho />}
-          claimWords={<GetTippedWords />}
-          businessStart={<HeaderBusinessStart />}
-        />
+        {header === undefined ? <SiteHeader /> : header}
         {children}
-        <Footer />
+        {footer === undefined ? <SiteFooter /> : footer}
         <UpdateNotice />
         <WebVitalsReporter />
       </body>

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { signUpRecipient, tipAsVisitor } from './helpers';
+import { look, signUpRecipient, tipAsVisitor } from './helpers';
 import { sql } from './ops-helpers';
 import { accountOf, seedBusiness, seedMember } from './business-fixtures';
 
@@ -115,29 +115,38 @@ test('Work and Business: section titles below the page title, one black primary 
   const h1 = main.getByRole('heading', { level: 1, name: 'Work' });
   const place = main.getByRole('heading', { level: 2, name: /Kemi’s Kitchen/ });
   await expect(place).toBeVisible({ timeout: 15_000 });
-  const h1Size = parseFloat(await style(h1, 'font-size'));
-  // The global h2 (up to 60px) was larger than the page's own title.
-  expect(parseFloat(await style(place, 'font-size'))).toBeLessThan(h1Size);
-  expect(
-    parseFloat(
-      await style(
-        main.getByRole('heading', { level: 3, name: 'On shift' }),
-        'font-size',
+  await expect(h1).toBeVisible();
+  await expect(
+    main.getByRole('heading', { level: 3, name: 'On shift' }),
+  ).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Save' })).toBeVisible();
+  await look(async () => {
+    const h1Size = parseFloat(await style(h1, 'font-size'));
+    // The global h2 (up to 60px) was larger than the page's own title.
+    expect(parseFloat(await style(place, 'font-size'))).toBeLessThan(h1Size);
+    expect(
+      parseFloat(
+        await style(
+          main.getByRole('heading', { level: 3, name: 'On shift' }),
+          'font-size',
+        ),
       ),
-    ),
-  ).toBeLessThanOrEqual(20);
-  // Saving or continuing is black in the dashboard, inside a card or not (theme rollout slice 3).
-  await expect(main.getByRole('button', { name: 'Save' })).toHaveCSS(
-    'background-color',
-    'rgb(0, 0, 0)',
-  );
+    ).toBeLessThanOrEqual(20);
+    // Saving or continuing is black in the dashboard, inside a card or not (theme rollout slice 3).
+    await expect(main.getByRole('button', { name: 'Save' })).toHaveCSS(
+      'background-color',
+      'rgb(0, 0, 0)',
+    );
+  });
 
   await page.goto('/dashboard/business');
   const details = main.getByRole('heading', { level: 2, name: 'Details' });
   await expect(details).toBeVisible({ timeout: 15_000 });
-  expect(parseFloat(await style(details, 'font-size'))).toBeLessThan(
-    parseFloat(
-      await style(main.getByRole('heading', { level: 1 }), 'font-size'),
+  await look(async () =>
+    expect(parseFloat(await style(details, 'font-size'))).toBeLessThan(
+      parseFloat(
+        await style(main.getByRole('heading', { level: 1 }), 'font-size'),
+      ),
     ),
   );
 });
@@ -161,7 +170,9 @@ test('Earnings: the switches are the dashboard segmented control, the bars neutr
   await expect(main.locator('.earnings-trend .filter-row')).toHaveCount(1);
   const fills = main.locator('.earnings-trend .bar-chart__fill');
   await expect(fills).toHaveCount(12);
-  const purple = 'rgb(122, 50, 249)';
-  await expect(fills.last()).toHaveCSS('background-color', purple);
-  expect(await style(fills.first(), 'background-color')).not.toBe(purple);
+  await look(async () => {
+    const purple = 'rgb(122, 50, 249)';
+    await expect(fills.last()).toHaveCSS('background-color', purple);
+    expect(await style(fills.first(), 'background-color')).not.toBe(purple);
+  });
 });

@@ -26,6 +26,14 @@ export const CLAIM_FORMAT_HINT_SHORT = '3–30 letters, numbers or underscores';
 // The domain's handle rule (packages/domain/src/handles.ts), as in handle-hint.ts.
 const HANDLE = /^[a-z0-9_]{3,30}$/;
 
+/**
+ * What the claim field keeps while they type: lowercase letters, digits and underscores, nothing
+ * else (the handle rule above). Used by the landing's claim form (lib/landing/handle.ts).
+ */
+export function sanitizeHandleInput(raw: string): string {
+  return raw.toLowerCase().replace(/[^a-z0-9_]/g, '');
+}
+
 export type ClaimCandidate =
   { kind: 'empty' } | { kind: 'invalid' } | { kind: 'check'; handle: string };
 

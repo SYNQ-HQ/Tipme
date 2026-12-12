@@ -62,6 +62,17 @@ export function applyUnsubscribe(
   if (!mail || !canUnsubscribe(input.type))
     return Promise.resolve('not_applicable');
   return guarded(async () => {
+    if (mail.preference === 'referral_summary') {
+      // Its switch lives with the guides and marketing ones, not on the profile.
+      await db
+        .insert(mailPreferences)
+        .values({ userId: input.userId, referralSummary: false })
+        .onConflictDoUpdate({
+          target: mailPreferences.userId,
+          set: { referralSummary: false, updatedAt: new Date() },
+        });
+      return 'done' as const;
+    }
     if (mail.preference) {
       const column = {
         notify_tip_emails: { notifyTipEmails: false },

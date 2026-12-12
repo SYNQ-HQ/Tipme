@@ -7,10 +7,11 @@ import {
   startStack,
   type Stack,
 } from './profile-fixtures';
-import { expectAccessible } from './helpers';
+import { expectAccessible, look } from './helpers';
 import {
   contrastProblems,
   designTests,
+  expectDesignTestsClean,
   geometryProblems,
   glyphDiscProblems,
   interactionLatency,
@@ -70,13 +71,21 @@ test("every template fixture renders its template's style, accent and mode", asy
   }
 });
 
-test('designTests flags a deliberately broken page', async ({ page }) => {
+test('designTests flags a deliberately broken page', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(
+    browserName === 'webkit',
+    'Checks every part flags its fault; forced colours, 200% zoom and smoothness run in Chromium only, and the zoom fault (2dppx) would show at every width on WebKit’s 2x desktop',
+  );
   test.setTimeout(240_000);
   const url = '/dev/studio-lab?template=musician';
   // The page as it is: no fault is found, so what follows is the probe seeing the faults. (INP is
   // not asserted here: it is timing, and this test is about the probe's wiring.)
   const clean = await designTests(page, url);
-  expect(clean.contrast).toEqual([]);
+  // The page's own contrast is look; the probe finding the faults below is not.
+  await look(() => expect(clean.contrast).toEqual([]));
   expect(clean.visibility).toEqual([]);
   expect(clean.fluidity).toEqual([]);
   expect(clean.smoothness.filter((p) => /^animates /.test(p))).toEqual([]);
@@ -225,7 +234,7 @@ test("contrast reads Creator's Tip over its gradient", async ({ page }) => {
   await page.locator('.studio-tip .composer-submit').waitFor();
   const tip = (problems: string[]) =>
     problems.filter((p) => p.includes('Support my work'));
-  expect(tip(await contrastProblems(page))).toEqual([]);
+  await look(async () => expect(tip(await contrastProblems(page))).toEqual([]));
   await page.addStyleTag({
     content:
       '.studio-tip .composer-submit, .studio-tip .composer-submit *{color:var(--studio-deep)!important}',
@@ -278,7 +287,8 @@ const pillParts = (page: Page) =>
       })
       .map((el) => el.getAttribute('class') ?? el.tagName);
     return {
-      top: box.top,
+      // On the page, not the window: WebKit scrolls the field into view when typing starts.
+      top: box.top + window.scrollY,
       height: box.height,
       wordsHeight: w.height,
       lineHeight,
@@ -395,8 +405,11 @@ test("typing 1 to 12 digits into Custom never changes the pill's height or wraps
 }) => {
   test.setTimeout(120_000);
   await page.addInitScript(() => {
-    const w = window as unknown as { tipShift: number };
+    const w = window as unknown as { tipShift: number; tipFrom: number };
     w.tipShift = 0;
+    // Load shifts, a font swap included, are the load-CLS tests' job (the spec allows a swap up
+    // to 0.05). This counts only shifts after the page and its fonts are ready, while typing.
+    w.tipFrom = Infinity;
     new PerformanceObserver((list) => {
       for (const e of list.getEntries() as (PerformanceEntry & {
         value: number;
@@ -405,6 +418,7 @@ test("typing 1 to 12 digits into Custom never changes the pill's height or wraps
       })[])
         if (
           !e.hadRecentInput &&
+          e.startTime >= w.tipFrom &&
           e.sources?.some((s) =>
             (s.node instanceof Element
               ? s.node
@@ -424,6 +438,11 @@ test("typing 1 to 12 digits into Custom never changes the pill's height or wraps
       const at = `${template} ${width}`;
       await page.setViewportSize({ width, height: 900 });
       await openLab(page, LAB(template, `&tip=${tip}`));
+      // A cut-off time, not a reset: the observer can deliver a load entry after a reset.
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        (window as unknown as { tipFrom: number }).tipFrom = performance.now();
+      });
       await page
         .locator('form[data-skin]')
         .locator('label', { hasText: 'Custom' })
@@ -822,9 +841,11 @@ test('every template page labels its suggested rows; glyph discs keep a CanvasTe
         );
         for (const d of discs) {
           expect(d.hidden, where).toBe('true');
-          expect(d.size, where).toEqual([16, 16]);
-          // The glyph is drawn in the disc's own colour.
-          expect(d.stroke, where).toBe(d.colour);
+          await look(() => {
+            expect(d.size, where).toEqual([16, 16]);
+            // The glyph is drawn in the disc's own colour.
+            expect(d.stroke, where).toBe(d.colour);
+          });
           if (forcedColors === 'active')
             expect(d.edge, where).toBe(`solid 1px ${d.canvasText}`);
         }
@@ -879,13 +900,9 @@ for (const id of TEMPLATE_IDS)
     let stack: Stack | undefined;
     try {
       stack = await startStack('test');
-      const result = await designTests(page, `${stack.origin}/@tpl${id}`);
-      expect(result, JSON.stringify(result, null, 1)).toEqual({
-        contrast: [],
-        visibility: [],
-        smoothness: [],
-        fluidity: [],
-      });
+      await expectDesignTestsClean(
+        await designTests(page, `${stack.origin}/@tpl${id}`),
+      );
     } finally {
       await stack?.stop();
     }

@@ -8,7 +8,11 @@ import {
 import { expectAccessible, signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
-import { designTests, interactionLatency } from './studio-probes';
+import {
+  designTests,
+  expectDesignTestsClean,
+  interactionLatency,
+} from './studio-probes';
 import { TEMPLATE_COPY } from '../../packages/contracts/src/template-copy';
 import { STUDIO_STYLES } from '../../packages/contracts/src/studio-styles';
 import { STUDIO_TEMPLATE_IDS } from '../../packages/contracts/src/studio-templates';
@@ -847,7 +851,12 @@ test('cards at 320: names and descriptions at their caps fit and all cards share
 
 test('the selected card keeps a 2 px Highlight outline in forced colours', async ({
   page,
+  browserName,
 }, testInfo) => {
+  test.skip(
+    browserName === 'webkit',
+    'WebKit, like Safari, has no forced-colours mode: it never swaps in system colours',
+  );
   await proWith(page, testInfo, { ...MUSICIAN_DOC, blocks: [] });
   await page.emulateMedia({ forcedColors: 'active' });
   await openEditor(page);
@@ -939,7 +948,7 @@ test('reduced motion: card selection does not animate', async ({
   const moving = await templates(page).evaluate((root) =>
     [root, ...root.querySelectorAll('*')].flatMap((el) => {
       const cs = getComputedStyle(el);
-      // Reduced motion leaves every transition at 0.01 ms (globals.css): that is no motion.
+      // Reduced motion sets every transition to 0s (globals.css): that is no motion.
       const timed = cs.transitionDuration
         .split(',')
         .some((d) => parseFloat(d) >= 0.001);
@@ -952,13 +961,15 @@ test('reduced motion: card selection does not animate', async ({
   expect(
     await page.evaluate(
       () =>
-        document
-          .getAnimations()
-          .filter((a) =>
+        document.getAnimations().filter(
+          (a) =>
             (a.effect as KeyframeEffect | null)?.target?.closest?.(
               '.pst-tcards',
-            ),
-          ).length,
+            ) &&
+            // Reduced motion's 0.01 ms transitions are no motion; WebKit lists them until
+            // they end on the next frame.
+            Number(a.effect?.getComputedTiming().duration) >= 1,
+        ).length,
     ),
   ).toBe(0);
 });
@@ -1012,12 +1023,7 @@ test('designTests pass on the Style tab with the Templates section open', async 
         ).click(),
     ],
   });
-  expect(result).toEqual({
-    contrast: [],
-    visibility: [],
-    smoothness: [],
-    fluidity: [],
-  });
+  await expectDesignTestsClean(result);
 });
 
 // From setup (templates design §10.2; plan Task 9, ruling T10): `?template=<id>` applies straight

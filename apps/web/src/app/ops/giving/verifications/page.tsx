@@ -40,8 +40,9 @@ type Row = OpsGivingQueueRow & {
  * first, a page at a time (fix round 1, I2), so the longest wait is always on top. Neutral about
  * how verification happens: O1 is open, and organisations may later verify through the payment
  * partner. Verifying is Task 5's serious action (`giving.manage`): it waits for a second person, or
- * a lone admin acts alone; asking for more is one person (I1). TODO(O1): the documents column and
- * opening a document come with the O1 amendment.
+ * a lone admin acts alone; asking for more is one person (I1). Documents open on the organisation
+ * page, from Reveal details (spec 2026-12-10). TODO(O1): a documents column here comes with the O1
+ * amendment.
  */
 export default function GivingVerificationsPage() {
   const id = useId();

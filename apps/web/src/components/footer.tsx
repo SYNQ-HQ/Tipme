@@ -7,7 +7,7 @@ const groups = [
   {
     title: 'TipMe',
     links: [
-      { href: '/#how-it-works', label: 'How it works' },
+      { href: '/#how', label: 'How it works' },
       { href: '/for-creators', label: 'For individuals' },
       { href: '/for-businesses', label: 'For Businesses' },
       { href: '/#our-promise', label: 'Our promise' },
@@ -71,6 +71,14 @@ export function Footer() {
                 </ul>
               </div>
             ))}
+          </nav>
+          {/* The receipt's one line (UI-26, the owner's call, 9 Dec 2026): on /tip/* the card keeps
+              its glass but shows only the logo and these links. Hidden everywhere else, so it stays
+              out of view and out of the accessibility tree. */}
+          <nav aria-label="Footer" className="footer-receipt">
+            <Link href="/sign-up">Create your page</Link>
+            <Link href="/legal/privacy">Privacy</Link>
+            <Link href="/legal/terms">Terms</Link>
           </nav>
         </div>
         <div className="footer-bottom">

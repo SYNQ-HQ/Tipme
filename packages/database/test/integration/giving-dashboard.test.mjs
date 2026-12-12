@@ -409,6 +409,36 @@ test('giving dashboard', async (t) => {
     },
   );
 
+  await t.test('the fee per gift is in the gift detail', async () => {
+    await database.fresh();
+    const org = await seedOrganisation(pool);
+    // ₦100,000 on Free: TipMe's 3% is ₦3,000; the organisation's ₦97,000. Not yet paid out.
+    const { giftId } = await seedGift(pool, {
+      organisationId: org.organisationId,
+      categoryId: org.categories.tithe,
+      amountMinor: 10_000_000n,
+      createdAt: at(9),
+    });
+    await pool.query(
+      `UPDATE giving_gifts SET fee_bps = 300, fee_minor = 300000, organisation_minor = 9700000
+        WHERE id = $1`,
+      [giftId],
+    );
+    const detail = await giftDetail(
+      db,
+      sealing,
+      org.ownerId,
+      org.organisationId,
+      giftId,
+    );
+    assert.deepEqual(detail.settlement, {
+      feeMinor: '300000',
+      organisationMinor: '9700000',
+      paidOutAt: null,
+      paidOutTo: null,
+    });
+  });
+
   await t.test(
     'the CSV writes export.csv to the audit log; the audit lists it',
     async () => {

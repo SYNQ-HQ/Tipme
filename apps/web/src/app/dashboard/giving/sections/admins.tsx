@@ -6,10 +6,11 @@ import {
   type GivingBranchRow,
   type GivingInvitationRow,
 } from '@tipme/contracts';
-import { GIVING_COPY } from '@tipme/contracts/copy';
+import { GIVING_COPY, GIVING_SETTLEMENT_COPY } from '@tipme/contracts/copy';
 import { GIVING_PRO_ROLES } from '@tipme/domain';
 import { Button, InputField, Skeleton, StateLine } from '@tipme/ui';
 import { dateOf } from '@/lib/lagos-time';
+import { setAdminMayWithdraw } from '@/lib/giving/giving-settlement-api';
 import {
   inviteGivingAdmin,
   listGivingAdmins,
@@ -192,6 +193,12 @@ export function AdminsSection({ organisation }: SectionProps) {
                 </span>
               )}
             </span>
+            {organisation.role === 'owner' && admin.role === 'hq_admin' && (
+              <CanWithdrawSwitch
+                organisationId={organisation.id}
+                admin={admin}
+              />
+            )}
             {admin.role !== 'owner' &&
               (confirm === admin.adminId ? (
                 <div className="business-manager__confirm">
@@ -358,6 +365,72 @@ export function AdminsSection({ organisation }: SectionProps) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * The owner's "Can withdraw" switch on an HQ admin (spec §8): only the owner sees it, and only an
+ * HQ admin can be allowed. The switch moves at once; the server's answer keeps it, or puts it back.
+ */
+function CanWithdrawSwitch({
+  organisationId,
+  admin,
+}: {
+  organisationId: string;
+  admin: GivingAdminRow;
+}) {
+  const A = GIVING_SETTLEMENT_COPY.admins;
+  const fieldId = useId();
+  const [on, setOn] = useState(admin.mayWithdraw);
+  const [busy, setBusy] = useState(false);
+  const [line, setLine] = useState<Line>(quiet);
+  const change = async (next: boolean) => {
+    setOn(next);
+    setBusy(true);
+    setLine(quiet);
+    const result = await setAdminMayWithdraw(
+      organisationId,
+      admin.adminId,
+      next,
+    );
+    setBusy(false);
+    if (result.ok)
+      setLine({
+        tone: 'status',
+        text: next ? A.allowed(admin.name) : A.stopped(admin.name),
+      });
+    else {
+      setOn(!next);
+      setLine({ tone: 'error', text: A.notSaved });
+    }
+  };
+  return (
+    <div className="giving-can-withdraw">
+      <label
+        className="tip-remember on-today__switch"
+        htmlFor={fieldId}
+        data-testid="giving-admin-can-withdraw"
+      >
+        <input
+          id={fieldId}
+          type="checkbox"
+          role="switch"
+          checked={on}
+          aria-busy={busy}
+          aria-describedby={line.text ? `${fieldId}-line` : undefined}
+          onChange={(event) => {
+            if (!busy) void change(event.target.checked);
+          }}
+        />
+        <span>
+          <span className="sr-only">{admin.name} </span>
+          {A.canWithdraw}
+        </span>
+      </label>
+      <StateLine tone={line.tone} id={`${fieldId}-line`}>
+        {line.text}
+      </StateLine>
     </div>
   );
 }

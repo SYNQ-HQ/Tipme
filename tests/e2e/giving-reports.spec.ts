@@ -6,7 +6,7 @@ import { seedGift, seedOrganisation } from './giving-fixtures';
 
 // TipMe Giving, Task 15 (spec §6.5): Giving Pro's reports page. The e2e stack runs with the
 // `giving` switch on (playwright.config.ts). Gifts are seeded rows; every download is the real API.
-// TODO(O1): no settlement report to look for.
+// The settlement report shows for the owner, HQ admins and Finance only.
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -74,6 +74,7 @@ for (const viewport of [PHONE, DESKTOP]) {
         'Giving summary',
         'Category report',
         'Branch report',
+        'Settlement report',
       ])
         await expect(
           page.getByRole('heading', { name: title, level: 2 }),

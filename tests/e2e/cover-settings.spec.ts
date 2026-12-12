@@ -6,6 +6,7 @@ import {
   errorColour,
   expectAccessible,
   fitsViewport,
+  look,
   signUpRecipient,
 } from './helpers';
 import { sql } from './ops-helpers';
@@ -226,13 +227,15 @@ test('a bad file shows the same plain errors as photos', async ({
     }),
   ).toBeVisible();
   // An upload has no field edge, so its line keeps the red (PR A review I2).
-  expect(
-    await errorColour(
-      page.getByRole('alert').filter({
-        hasText: 'Please choose a JPEG, PNG or WebP photo.',
-      }),
-    ),
-  ).toBe(DANGER_TEXT);
+  await look(async () =>
+    expect(
+      await errorColour(
+        page.getByRole('alert').filter({
+          hasText: 'Please choose a JPEG, PNG or WebP photo.',
+        }),
+      ),
+    ).toBe(DANGER_TEXT),
+  );
 
   await chooseImage(page, cover, 'Upload a cover', {
     name: 'huge.jpg',
@@ -266,6 +269,7 @@ test('the line about choosing appears until a choice is made', async ({
 
 test('Settings fits at 360px and 320px, with the cover chooser in reach @mobile', async ({
   page,
+  browserName,
 }, testInfo) => {
   await signUpRecipient(page, testInfo);
   await page.goto('/dashboard/settings');
@@ -286,9 +290,18 @@ test('Settings fits at 360px and 320px, with the cover chooser in reach @mobile'
         ),
     );
     expect(clipped, `clipped at ${width}px`).toEqual([]);
-    await page.getByRole('radio', { name: 'Scattered hearts' }).check();
-    await page.getByRole('radio', { name: 'Rose' }).check();
-    await expect(page.getByRole('radio', { name: 'Rose' })).toBeInViewport();
+    // Checked at the first width already, so check() won't scroll to them at the second. Chromium
+    // keeps the chooser in view as the window narrows (scroll anchoring), and that is checked
+    // there as before; WebKit has no scroll anchoring and leaves it where the longer page puts it,
+    // so there each choice is brought into view first, and choosing must keep it in view.
+    const webkit = browserName === 'webkit';
+    const hearts = page.getByRole('radio', { name: 'Scattered hearts' });
+    if (webkit) await hearts.scrollIntoViewIfNeeded();
+    await hearts.check();
+    const rose = page.getByRole('radio', { name: 'Rose' });
+    if (webkit) await rose.scrollIntoViewIfNeeded();
+    await rose.check();
+    await expect(rose).toBeInViewport();
     expect(await fitsViewport(page)).toBe(true);
     await expectAccessible(page);
   }
@@ -357,7 +370,7 @@ test('a photo that fails to save keeps its error line red', async ({
   const line = page.locator('#photo .tm-field-error');
   await expect(line).toBeVisible();
   // No field edge beside it, so it keeps the red until the settings batch (PR A review I2).
-  expect(await errorColour(line)).toBe(DANGER_TEXT);
+  await look(async () => expect(await errorColour(line)).toBe(DANGER_TEXT));
 });
 
 test('removing the page photo keeps focus in the Photo card', async ({
@@ -659,6 +672,7 @@ test('Pro chooses Night sky, Ocean and Slow loop; the public page loops', async 
 test('a refused save (the plan dropped) says so and keeps the saved cover', async ({
   page,
   browser,
+  browserName,
 }, testInfo) => {
   const { handle } = await signUpRecipient(page, testInfo);
   await setPlan(handle, 'pro');
@@ -666,6 +680,19 @@ test('a refused save (the plan dropped) says so and keeps the saved cover', asyn
   await animated(page).getByRole('radio', { name: 'Drifting' }).check();
   await page.getByRole('button', { name: 'Save cover' }).click();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  // The page has not heard yet that the plan dropped: Chromium's click lands before its next read
+  // of the profile. WebKit's lands after it, where a Free page rightly locks Night sky and the
+  // click selects nothing. There the page's reads keep saying Pro, so it stays the stale page this
+  // test is about; the save is still refused by the API.
+  if (browserName === 'webkit')
+    await page.route(`${API_ORIGIN}/v1/me/profile`, async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      await route.fulfill({
+        response,
+        json: { ...body, data: { ...body.data, plan: 'pro' } },
+      });
+    });
   await setPlan(handle, 'free');
   await animated(page).getByRole('radio', { name: 'Night sky' }).check();
   await page.getByRole('button', { name: 'Save cover' }).click();
@@ -767,6 +794,14 @@ const sharpMeta = createRequire(resolve('apps/api/package.json'))('sharp') as (
   input: Buffer,
 ) => { metadata(): Promise<{ width?: number; height?: number }> };
 
+/**
+ * Why the tests that read a cover upload's bytes skip WebKit: Playwright's WebKit reports a Blob request
+ * body as null (and a FormData one without its file), so there is nothing to compare. The upload
+ * itself runs in WebKit in the other cover tests.
+ */
+const NO_UPLOAD_BYTES_IN_WEBKIT =
+  'WebKit gives Playwright no bytes for a picture upload (a Blob body reads as null)';
+
 function coverPuts(page: Page) {
   const sent: { url: string; body: Buffer }[] = [];
   page.on('request', (request) => {
@@ -796,7 +831,9 @@ const widePicture = async () => ({
 
 test('Try again resends the same picture and frames', async ({
   page,
+  browserName,
 }, testInfo) => {
+  test.skip(browserName === 'webkit', NO_UPLOAD_BYTES_IN_WEBKIT);
   await signUpRecipient(page, testInfo);
   await page.goto('/dashboard/settings');
   const puts = coverPuts(page);
@@ -829,7 +866,9 @@ test('Try again resends the same picture and frames', async ({
 
 test('an API that ignores frames gets the band again', async ({
   page,
+  browserName,
 }, testInfo) => {
+  test.skip(browserName === 'webkit', NO_UPLOAD_BYTES_IN_WEBKIT);
   await signUpRecipient(page, testInfo);
   await page.goto('/dashboard/settings');
   const puts = coverPuts(page);
@@ -865,7 +904,9 @@ test('an API that ignores frames gets the band again', async ({
 // tests), the cover step is today's: one wide frame, no hint naming styles, and one band upload.
 test('with Page Studio off, the cover step is one wide frame and sends only the band', async ({
   page,
+  browserName,
 }, testInfo) => {
+  test.skip(browserName === 'webkit', NO_UPLOAD_BYTES_IN_WEBKIT);
   await signUpRecipient(page, testInfo);
   let asked = 0;
   await page.route(`${API_ORIGIN}/v1/me/studio`, (route) => {

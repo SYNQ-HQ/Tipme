@@ -1,4 +1,7 @@
-import { FEE_WAIVER_NOTICE_COPY } from '@tipme/contracts';
+import {
+  FEE_WAIVER_NOTICE_COPY,
+  GIVING_SETTLEMENT_COPY,
+} from '@tipme/contracts';
 import {
   untilWords,
   untilWordsWithYear,
@@ -11,11 +14,13 @@ import {
   businesses,
   feeWaiverAccountNotices,
   feeWaiverNotices,
+  givingOrganisations,
   notifications,
   profiles,
   type IssueSubject,
 } from '../schema.js';
 import { businessManagerUsers } from './business-ops.js';
+import { givingOwnerUserId } from './giving-access.js';
 import {
   feeWaiversPaused,
   tipWaiversPausedNow,
@@ -24,7 +29,7 @@ import {
 import { feeWaiverFor } from './fee-waivers.js';
 import { newId } from './ids.js';
 import { markResolved, openIssue } from './issues.js';
-import type { MoneyOwner } from './owner.js';
+import type { PayoutOwner } from './owner.js';
 
 /*
  * Fee waivers (spec 2026-11-23 §5, §6; W13, W14; rulings R20 reversed, R22): what the `fees.waivers`
@@ -70,6 +75,7 @@ type RuleRow = {
   fee: FeeWaiverFee;
   profile_id: string | null;
   business_id: string | null;
+  organisation_id: string | null;
   scope: 'kind' | 'account';
   ends_at: Date | string | null;
 };
@@ -83,6 +89,7 @@ const superseded = (now: Date): SQL => sql`EXISTS (
    WHERE n.scope = w.scope AND n.kind = w.kind AND n.fee = w.fee
      AND n.profile_id IS NOT DISTINCT FROM w.profile_id
      AND n.business_id IS NOT DISTINCT FROM w.business_id
+     AND n.organisation_id IS NOT DISTINCT FROM w.organisation_id
      AND n.starts_at <= ${at(now)}
      AND (n.starts_at, n.created_at) > (w.starts_at, w.created_at))`;
 
@@ -95,7 +102,7 @@ const over = (now: Date): SQL =>
   sql`((w.ends_at IS NOT NULL AND w.ends_at <= ${at(now)}) OR ${superseded(now)})`;
 
 /** An account by its columns (exactly one is not null), as SQL expressions. */
-type Who = { profile: SQL; business: SQL };
+type Who = { profile: SQL; business: SQL; organisation: SQL };
 
 /**
  * The payer of the account's own rule in force at `now` for `fee`, else NULL: the SQL twin of the
@@ -105,7 +112,8 @@ const ownPayerNow = (who: Who, fee: SQL, now: Date): SQL => sql`(
   SELECT CASE WHEN a.ends_at IS NULL OR a.ends_at > ${at(now)} THEN a.payer END
     FROM fee_waivers a
    WHERE a.scope = 'account' AND a.fee = ${fee}
-     AND (a.profile_id = ${who.profile} OR a.business_id = ${who.business})
+     AND (a.profile_id = ${who.profile} OR a.business_id = ${who.business}
+          OR a.organisation_id = ${who.organisation})
      AND a.starts_at <= ${at(now)}
    ORDER BY a.starts_at DESC, a.created_at DESC LIMIT 1)`;
 
@@ -133,26 +141,57 @@ const usedCover = (rule: SQL, who: Who): SQL => sql`(EXISTS (
   OR EXISTS (
     SELECT 1 FROM payouts p
      WHERE p.fee_waiver_id = ${rule} AND p.status <> 'FAILED'
-       AND (p.profile_id = ${who.profile} OR p.business_id = ${who.business})))`;
+       AND (p.profile_id = ${who.profile} OR p.business_id = ${who.business}
+            OR p.organisation_id = ${who.organisation})))`;
 
-const whoOfOwner = (owner: MoneyOwner): Who =>
-  'businessId' in owner
-    ? { profile: sql`NULL::uuid`, business: sql`${owner.businessId}::uuid` }
-    : { profile: sql`${owner.profileId}::uuid`, business: sql`NULL::uuid` };
+const NO_ONE = sql`NULL::uuid`;
+
+const whoOfOwner = (owner: PayoutOwner): Who =>
+  'organisationId' in owner
+    ? {
+        profile: NO_ONE,
+        business: NO_ONE,
+        organisation: sql`${owner.organisationId}::uuid`,
+      }
+    : 'businessId' in owner
+      ? {
+          profile: NO_ONE,
+          business: sql`${owner.businessId}::uuid`,
+          organisation: NO_ONE,
+        }
+      : {
+          profile: sql`${owner.profileId}::uuid`,
+          business: NO_ONE,
+          organisation: NO_ONE,
+        };
 
 const ownerOf = (row: {
   profile_id: string | null;
   business_id: string | null;
-}): MoneyOwner =>
-  row.business_id !== null
-    ? { businessId: row.business_id }
-    : { profileId: row.profile_id! };
+  organisation_id?: string | null;
+}): PayoutOwner =>
+  row.organisation_id != null
+    ? { organisationId: row.organisation_id }
+    : row.business_id !== null
+      ? { businessId: row.business_id }
+      : { profileId: row.profile_id! };
 
-/** Who an account's notice goes to, and the business's name for a business. */
+/** Who an account's notice goes to, and the business's or organisation's name for those. */
 async function recipientsOf(
   tx: Tx,
-  owner: MoneyOwner,
+  owner: PayoutOwner,
 ): Promise<{ userIds: string[]; business: string | null }> {
+  if ('organisationId' in owner) {
+    const [organisation] = await tx
+      .select({ name: givingOrganisations.name })
+      .from(givingOrganisations)
+      .where(eq(givingOrganisations.id, owner.organisationId));
+    const ownerId = await givingOwnerUserId(tx, owner.organisationId);
+    return {
+      userIds: ownerId === null ? [] : [ownerId],
+      business: organisation?.name ?? null,
+    };
+  }
   if ('businessId' in owner) {
     const [business] = await tx
       .select({ name: businesses.name })
@@ -189,29 +228,38 @@ async function claim(
 
 async function notify(
   tx: Tx,
-  owner: MoneyOwner,
+  owner: PayoutOwner,
   notice: {
     kind: 'fee_waiver_started' | 'fee_waiver_ended';
     title: (business: string | null) => string;
     body: string;
+    /** An organisation's words, from the Giving copy (they name no partner). */
+    organisation?: { title: (name: string) => string; body: string };
   },
   now: Date,
 ): Promise<void> {
   const { userIds, business } = await recipientsOf(tx, owner);
+  const forOrganisation =
+    'organisationId' in owner ? notice.organisation : undefined;
   for (const userId of userIds)
     await tx.insert(notifications).values({
       id: newId(),
       userId,
       kind: notice.kind,
       businessId: 'businessId' in owner ? owner.businessId : null,
-      title: notice.title(business),
-      body: notice.body,
+      givingOrganisationId:
+        'organisationId' in owner ? owner.organisationId : null,
+      title:
+        forOrganisation === undefined
+          ? notice.title(business)
+          : forOrganisation.title(business ?? ''),
+      body: forOrganisation?.body ?? notice.body,
       createdAt: now,
     });
 }
 
 const ACCOUNT_RULE = sql`w.scope = 'account' AND w.payer = 'tipme'`;
-const COLUMNS = sql`w.id, w.scope, w.kind, w.fee, w.profile_id, w.business_id, w.ends_at`;
+const COLUMNS = sql`w.id, w.scope, w.kind, w.fee, w.profile_id, w.business_id, w.organisation_id, w.ends_at`;
 
 /**
  * Account waivers in force whose start has not been told yet: told now (W13). While tip waivers are
@@ -249,6 +297,10 @@ async function tellStarted(
                 ? FEE_WAIVER_NOTICE_COPY.startedTitle
                 : FEE_WAIVER_NOTICE_COPY.startedTitleFor(business),
             body: FEE_WAIVER_NOTICE_COPY.started(row.fee, until),
+            organisation: {
+              title: GIVING_SETTLEMENT_COPY.waiver.startedTitle,
+              body: GIVING_SETTLEMENT_COPY.waiver.started(until),
+            },
           },
           now,
         );
@@ -268,11 +320,16 @@ async function tellStarted(
  */
 async function tellAccountEnded(
   db: Database,
-  input: { owner: MoneyOwner; kind: FeeWaiverKind; fee: FeeWaiverFee },
+  input: { owner: PayoutOwner; kind: FeeWaiverKind; fee: FeeWaiverFee },
   now: Date,
 ): Promise<boolean> {
   const { owner, kind, fee } = input;
-  const accountId = 'businessId' in owner ? owner.businessId : owner.profileId;
+  const accountId =
+    'organisationId' in owner
+      ? owner.organisationId
+      : 'businessId' in owner
+        ? owner.businessId
+        : owner.profileId;
   const who = whoOfOwner(owner);
   return db.transaction(async (tx) => {
     await tx.execute(
@@ -284,13 +341,19 @@ async function tellAccountEnded(
       INSERT INTO fee_waiver_notices (rule_id, kind, created_at)
       SELECT w.id, 'ended', ${at(now)} FROM fee_waivers w
        WHERE ${ACCOUNT_RULE} AND w.fee = ${fee}
-         AND (w.profile_id = ${who.profile} OR w.business_id = ${who.business})
+         AND (w.profile_id = ${who.profile} OR w.business_id = ${who.business}
+              OR w.organisation_id = ${who.organisation})
          AND EXISTS (SELECT 1 FROM fee_waiver_notices s
                       WHERE s.rule_id = w.id AND s.kind = 'started')
          AND ${over(now)}
       ON CONFLICT DO NOTHING
       RETURNING rule_id`);
-    const { rows: kindRules } = await tx.execute<{ id: string }>(sql`
+    // A kind-wide waiver's cover is told per person and business only: an organisation has no row
+    // in `fee_waiver_account_notices`, and its own rule above is what it is told about.
+    const { rows: kindRules } =
+      'organisationId' in owner
+        ? { rows: [] as { id: string }[] }
+        : await tx.execute<{ id: string }>(sql`
       SELECT w.id FROM fee_waivers w
        WHERE w.scope = 'kind' AND w.payer = 'tipme'
          AND w.kind = ${kind} AND w.fee = ${fee}
@@ -326,6 +389,10 @@ async function tellAccountEnded(
             ? FEE_WAIVER_NOTICE_COPY.endedTitle(fee)
             : FEE_WAIVER_NOTICE_COPY.endedTitleFor(business, fee),
         body: FEE_WAIVER_NOTICE_COPY.ended(fee),
+        organisation: {
+          title: GIVING_SETTLEMENT_COPY.waiver.endedTitle,
+          body: GIVING_SETTLEMENT_COPY.waiver.ended,
+        },
       },
       now,
     );
@@ -347,7 +414,16 @@ async function tellEnded(db: Database, now: Date): Promise<number> {
        AND NOT EXISTS (SELECT 1 FROM fee_waiver_notices e
                         WHERE e.rule_id = w.id AND e.kind = 'ended')
        AND ${over(now)}
-       AND NOT ${tipmePaysNow({ profile: sql`w.profile_id`, business: sql`w.business_id` }, sql`w.kind`, sql`w.fee`, now)}
+       AND NOT ${tipmePaysNow(
+         {
+           profile: sql`w.profile_id`,
+           business: sql`w.business_id`,
+           organisation: sql`w.organisation_id`,
+         },
+         sql`w.kind`,
+         sql`w.fee`,
+         now,
+       )}
      ORDER BY w.id
      LIMIT ${BATCH}`);
   let told = 0;
@@ -398,7 +474,11 @@ async function tellKindEnded(db: Database, now: Date): Promise<number> {
     let after: string | null = null;
     let done = false;
     for (let page = 0; page < KIND_PAGES_PER_RUN && !done; page += 1) {
-      const used = { profile: sql`u.profile_id`, business: sql`u.business_id` };
+      const used = {
+        profile: sql`u.profile_id`,
+        business: sql`u.business_id`,
+        organisation: NO_ONE,
+      };
       const cursor: SQL =
         after === null ? sql`true` : sql`u.account_id > ${after}::uuid`;
       const { rows: accounts }: { rows: UsedAccount[] } =
@@ -414,6 +494,7 @@ async function tellKindEnded(db: Database, now: Date): Promise<number> {
           SELECT coalesce(p.profile_id, p.business_id), p.profile_id, p.business_id
             FROM payouts p
            WHERE p.fee_waiver_id = ${rule.id} AND p.status <> 'FAILED'
+             AND p.organisation_id IS NULL
         ) u
          WHERE ${cursor}
            AND NOT EXISTS (SELECT 1 FROM fee_waiver_account_notices n
@@ -450,9 +531,11 @@ const whoOf = (row: RuleRow): string =>
     ? row.kind === 'giving'
       ? 'every Giving organisation'
       : `every ${row.kind} account`
-    : row.business_id !== null
-      ? 'this business'
-      : 'this page';
+    : row.organisation_id !== null
+      ? 'this organisation'
+      : row.business_id !== null
+        ? 'this business'
+        : 'this page';
 
 /**
  * Staff are told the day before a waiver ends (§6, W13): one issue per rule, kind-wide ones too, once
@@ -471,11 +554,13 @@ async function flagEndingSoon(db: Database, now: Date): Promise<number> {
   let opened = 0;
   for (const row of rows) {
     const subject: IssueSubject =
-      row.business_id !== null
-        ? { businessId: row.business_id }
-        : row.profile_id !== null
-          ? { profileId: row.profile_id }
-          : {};
+      row.organisation_id !== null
+        ? { organisationId: row.organisation_id }
+        : row.business_id !== null
+          ? { businessId: row.business_id }
+          : row.profile_id !== null
+            ? { profileId: row.profile_id }
+            : {};
     const { opened: isNew } = await openIssue(db, {
       dedupeKey: `${ENDING_PREFIX}${row.id}`,
       kind: 'fee_waiver_ending',

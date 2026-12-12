@@ -9,6 +9,32 @@ import {
   stackEnv,
 } from './tests/e2e/stack';
 
+/*
+ * The browser engine. Chromium unless E2E_BROWSER=webkit (Safari's engine), which the nightly WebKit
+ * job sets (.github/workflows/webkit-nightly.yml); pull request CI never does. WebKit swaps every
+ * project for a twin of the same name, not extra projects beside them: specs branch on
+ * `project.name === 'mobile'`, and the shard timings are keyed by project, so both keep working. The
+ * phone is a real iPhone profile (393 wide, touch, iOS user agent): most TipMe supporters tip from
+ * one. Anything else is refused, so a typo can't quietly run Chromium.
+ */
+const BROWSER = process.env.E2E_BROWSER || 'chromium';
+if (BROWSER !== 'chromium' && BROWSER !== 'webkit')
+  throw new Error(`E2E_BROWSER must be chromium or webkit, not "${BROWSER}".`);
+const webkit = BROWSER === 'webkit';
+const desktopDevice = webkit
+  ? devices['Desktop Safari']
+  : devices['Desktop Chrome'];
+const phoneDevice = webkit
+  ? devices['iPhone 15']
+  : { ...devices['Desktop Chrome'], viewport: { width: 360, height: 800 } };
+const metadata = { browser: BROWSER };
+/*
+ * WebKit on GitHub's runners takes up to twice as long as Chromium (the first nightly: a sign-up,
+ * a staff sign-in and a few steps ran past 30 s), so its projects get twice Playwright's 30 s per
+ * test. Chromium keeps the default.
+ */
+const slower = webkit ? { timeout: 60_000 } : {};
+
 const env = (extra: Record<string, string>) => ({
   PATH: process.env.PATH ?? '',
   ...stackEnv,
@@ -52,22 +78,25 @@ export default defineConfig({
           grep: /@alone/,
           fullyParallel: false,
           workers: 1,
-          use: { ...devices['Desktop Chrome'] },
+          metadata,
+          ...slower,
+          use: { ...desktopDevice },
         },
       ]
     : [
         {
           name: 'desktop',
           grepInvert: /@mobile|@alone/,
-          use: { ...devices['Desktop Chrome'] },
+          metadata,
+          ...slower,
+          use: { ...desktopDevice },
         },
         {
           name: 'mobile',
           grep: /@mobile/,
-          use: {
-            ...devices['Desktop Chrome'],
-            viewport: { width: 360, height: 800 },
-          },
+          metadata,
+          ...slower,
+          use: { ...phoneDevice },
         },
       ],
   webServer: [
@@ -129,6 +158,9 @@ export default defineConfig({
         BUSINESS_ENABLED: 'true',
         // TipMe Giving: the e2e stack tests it on (built in plan Task 20; off by default everywhere else).
         GIVING: 'on',
+        // You collect for Giving (slice 1): only organisations registered through the UI, or seeded
+        // with `route: 'collect'`, use it; seeded organisations stay on the direct route.
+        GIVING_COLLECT: 'on',
         // Business release 2 (R2-C1's share agreement, R2-B's Money section: only shares fill a
         // business's own balance), also off by default everywhere else.
         BUSINESS_SHARES_ENABLED: 'true',

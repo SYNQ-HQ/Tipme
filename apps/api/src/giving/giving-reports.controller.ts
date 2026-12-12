@@ -48,8 +48,9 @@ const CONTENT_TYPES: Record<GivingReportFormat, string> = {
  * TipMe Giving, Task 15 (spec §6.5, §7): Giving Pro's reports, `GET .../reports/:kind.pdf|.xlsx`,
  * for a period (`from`, `to`, and optionally one `branchId`). Needs Giving Pro and the `reports`
  * permission (a Viewer has it, unlike CSV export, and gets no giver contact); a branch admin gets their own branch only; the
- * branch report needs branches in force. Refusals are the usual JSON errors; the file's headers are
- * set only on success. TODO(O1): the settlement report. With the `giving` switch off, every route
+ * branch report needs branches in force; the settlement report is for the owner, HQ admins and
+ * Finance only (GIVING_SETTLEMENT_NOT_ALLOWED for anyone else). Refusals are the usual JSON errors;
+ * the file's headers are set only on success. With the `giving` switch off, every route
  * here is an unknown path.
  */
 @Controller('v1/me/giving/organisations/:id/reports')

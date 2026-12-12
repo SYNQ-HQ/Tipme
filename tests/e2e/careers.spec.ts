@@ -7,7 +7,7 @@ import {
 import type { Block, Inline } from '../../apps/web/src/lib/careers/markdown.ts';
 import { plainText } from '../../apps/web/src/lib/careers/markdown.ts';
 import { careerRoles } from '../../apps/web/src/lib/careers/roles.ts';
-import { expectAccessible } from './helpers';
+import { expectAccessible, look, lookOnly } from './helpers';
 
 // The careers pages (owner request, 1 Dec 2026): /careers lists open roles, /careers/<role> is one
 // role with an "Apply by email" link. No form and nothing stored about a candidate. Each role is a
@@ -62,8 +62,10 @@ function bold(blocks: Block[]): string[] {
 test('home footer → Careers → each open role → Apply opens an email with the subject', async ({
   page,
 }) => {
-  await page.goto('/');
-  const footer = page.getByRole('navigation', { name: 'Footer navigation' });
+  // Lite Home (no 3D): on CI's software GL the 3D start-up can hold the page past the click.
+  await page.goto('/?lite=1');
+  // Home has its own footer (components/landing/footer.tsx), with the same links.
+  const footer = page.getByRole('navigation', { name: 'Footer', exact: true });
   await footer.getByRole('link', { name: 'Careers' }).click();
   await expect(page).toHaveURL(/\/careers$/);
   await expect(
@@ -195,9 +197,11 @@ test('the role page shows bullets, numbers and a gap between paragraphs', async 
         expect(m.type, `${selector} ${i}`).toBe(type);
         if (forced) expect(parse(m.colour)[3]).toBeGreaterThan(0);
         else
-          expect(
-            ratio(parse(m.colour), parse(m.ground)),
-          ).toBeGreaterThanOrEqual(4.5);
+          await look(() =>
+            expect(
+              ratio(parse(m.colour), parse(m.ground)),
+            ).toBeGreaterThanOrEqual(4.5),
+          );
       }
     }
   };
@@ -344,7 +348,7 @@ test('the site footer links to Careers on marketing pages only', async ({
   const link = page
     .getByRole('navigation', { name: 'Footer navigation', includeHidden: true })
     .getByRole('link', { name: 'Careers', includeHidden: true });
-  for (const path of ['/', '/for-creators', '/legal/privacy']) {
+  for (const path of ['/for-creators', '/legal/privacy']) {
     await page.goto(path);
     await expect(link, path).toBeVisible();
   }
@@ -456,6 +460,8 @@ for (const path of BUTTON_PAGES)
   test(`${path}: text is at least 4.5:1 (3:1 large) and the Apply or View button stands out 3:1`, async ({
     page,
   }) => {
+    // Contrast measured from colours: the same family as axe's colour checks, off with them.
+    lookOnly();
     await page.goto(path);
     await expect(page.locator('main h1')).toBeVisible();
     const items = await textColours(page);

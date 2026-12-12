@@ -64,7 +64,12 @@ test('the daily analytics job calls it, with no switch read and no new schedule'
   );
   const block = daily.slice(0, daily.indexOf("return 'rolled_up';"));
   assert.match(block, /handleGivingRetention\(\{/);
-  assert.doesNotMatch(block, /featureOn/);
+  // The `referrals` switch is read later in the block, after the device marks are purged; the
+  // Giving step comes before that and reads none.
+  assert.doesNotMatch(
+    block.slice(0, block.indexOf('purgeExpiredDeviceMarks(')),
+    /featureOn/,
+  );
   assert.equal(source.match(/id: ANALYTICS_DAILY_JOB/g)?.length, 1);
   assert.doesNotMatch(source, /GIVING_RETENTION_JOB/);
 });

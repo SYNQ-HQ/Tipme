@@ -18,12 +18,16 @@ export function recordUnmatchedEvent(
      * `unknown_account`: an account event for an account TipMe does not have (not an issue).
      * `collect_event`: a refund or dispute on a collect tip, which TipMe does not model yet (plan
      * Tasks 9 and 10); kept for staff, never sent to Pro billing.
+     * `gift_event`: an event on a You collect gift TipMe doesn't apply (a refund or dispute, which
+     * Giving phase 2 slice 1 doesn't model, or a payment naming another gift's checkout); kept for
+     * staff, never sent to Pro billing or booked.
      */
     reason:
       | 'unknown_attempt'
       | 'unknown_payout'
       | 'unknown_account'
-      | 'collect_event';
+      | 'collect_event'
+      | 'gift_event';
   },
 ): Promise<'stored' | 'duplicate' | 'conflict'> {
   return guarded(async () => {

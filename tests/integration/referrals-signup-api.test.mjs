@@ -48,6 +48,7 @@ async function withStack(apiEnv, run) {
     databaseUrl: database.url,
     apiEnv: { RATE_LIMIT_AUTH_PER_HOUR: '1000', ...apiEnv },
   });
+  const sessions = new Map();
   const post = (path, body, cookie) =>
     fetch(`${stack.api}${path}`, {
       method: 'POST',
@@ -83,10 +84,23 @@ async function withStack(apiEnv, run) {
       cookie,
     );
     assert.equal(verify.status, 200);
-    return (await verify.json()).data;
+    const data = (await verify.json()).data;
+    const session = verify.headers
+      .getSetCookie()
+      .find((c) => c.startsWith('tipme_session='));
+    sessions.set(data.userId, session?.split(';')[0]);
+    return data;
+  }
+  /** The bell of a user signed in on this stack, as the app reads it. */
+  async function bell(userId) {
+    const res = await fetch(`${stack.api}/v1/me/notifications`, {
+      headers: browserHeaders(sessions.get(userId)),
+    });
+    assert.equal(res.status, 200);
+    return (await res.json()).data;
   }
   try {
-    await run({ signIn });
+    await run({ signIn, bell });
   } finally {
     await stack.stop();
   }
@@ -281,4 +295,28 @@ test('malformed device signals never fail sign-in: they count as no signals, and
       }
     },
   );
+});
+
+test("a sign-up through a link puts a signed-up notice in the referrer's bell, and none with referrals off", async () => {
+  await withStack({ REFERRALS: 'on' }, async ({ signIn, bell }) => {
+    const { userId: referrerId, link } = await referrer(signIn);
+    assert.deepEqual(
+      (await bell(referrerId)).filter((n) => n.kind === 'referral_signed_up'),
+      [],
+    );
+    await signIn(unique(), {}, `tipme_ref=${cookieValue(link.code)}`);
+    const notes = (await bell(referrerId)).filter(
+      (n) => n.kind === 'referral_signed_up',
+    );
+    assert.equal(notes.length, 1);
+    assert.equal(notes[0].title, 'Someone signed up with your link');
+  });
+  await withStack({}, async ({ signIn, bell }) => {
+    const { userId: referrerId, link } = await referrer(signIn);
+    await signIn(unique(), {}, `tipme_ref=${cookieValue(link.code)}`);
+    assert.deepEqual(
+      (await bell(referrerId)).filter((n) => n.kind.startsWith('referral_')),
+      [],
+    );
+  });
 });

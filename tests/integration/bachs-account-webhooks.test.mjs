@@ -8,12 +8,15 @@ import { AccountSetupInFlightError } from '../../apps/api/dist/webhooks/retryabl
 import { WebhookService } from '../../apps/api/dist/webhooks/webhook.service.js';
 import {
   archiveUnusedPaymentSetup,
+  bankAccountHash,
   beginPaymentAccountCreation,
   DEMO_PROFILES,
+  legalNameDigest,
   mailSealing,
   paymentSetupUsed,
   runIssueDetectors,
   seedDemoProfiles,
+  setPayoutDestination,
   updatePaymentAccountStatus,
 } from '../../packages/database/dist/index.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
@@ -22,6 +25,10 @@ import {
   ADA,
   TOBI,
 } from '../../packages/database/test/integration/helpers.mjs';
+import {
+  seedOrganisation,
+  seedOrganisationAccount,
+} from '../../packages/database/test/integration/giving-fixtures.mjs';
 
 // An account or capability event only triggers a fresh read from Bachs; what Bachs then
 // reports decides readiness, so a later restriction stops new checkouts.
@@ -93,6 +100,121 @@ test('a capability event re-reads the account and a restriction stops checkouts,
     charges_enabled: false,
     requirements_due: ['individual.id_number'],
   });
+});
+
+test("an organisation's merchant account event re-reads it and tells the page", async (t) => {
+  const database = await activeAccount(t);
+  const { organisationId } = await seedOrganisation(database.pool, {
+    merchantAccount: false,
+  });
+  const [{ slug }] = (
+    await database.pool.query(
+      `SELECT slug FROM giving_organisations WHERE id = $1`,
+      [organisationId],
+    )
+  ).rows;
+  await seedOrganisationAccount(database.pool, organisationId, {
+    provider: 'bachs',
+    reference: 'acct_org77',
+    status: 'ONBOARDING',
+    chargesEnabled: false,
+    manualPayouts: false,
+  });
+  await seedOrganisationAccount(database.pool, organisationId, {
+    provider: 'bachs',
+    reference: 'acct_org77_recv',
+    receiveOnly: true,
+  });
+  const accountRow = () =>
+    database.pool
+      .query(
+        `SELECT status, charges_enabled, manual_payouts_at FROM payment_accounts
+          WHERE organisation_id = $1 AND NOT receive_only`,
+        [organisationId],
+      )
+      .then((result) => result.rows[0]);
+  const reads = [];
+  const revalidated = [];
+  const webhooks = new WebhookService(
+    { db: database.db },
+    SEALING,
+    quietLogger(),
+    undefined,
+    { revalidate() {}, revalidateGiving: (value) => revalidated.push(value) },
+  );
+  const adapter = {
+    environment: 'sandbox',
+    async getRecipientAccount(reference) {
+      reads.push(reference);
+      return {
+        accountReference: reference,
+        active: true,
+        ngnCardCollectionStatus: 'active',
+        bankTransferStatus: 'active',
+        feeCollector: 'platform',
+        requirementsDue: [],
+        holdsLocalCurrency: true,
+      };
+    },
+    async holdLocalCurrency() {
+      throw new Error('already holds naira');
+    },
+    async payoutCapability() {
+      return { status: 'active' };
+    },
+    async requestPayoutCapabilities() {},
+    async setManualPayouts() {},
+  };
+  assert.equal(
+    await webhooks.applyBachs(event('evt_org_1', 'acct_org77'), adapter),
+    'giving_account_refreshed',
+  );
+  assert.deepEqual(reads, ['acct_org77']);
+  const row = await accountRow();
+  assert.equal(row.status, 'ACTIVE');
+  assert.equal(row.charges_enabled, true);
+  assert.notEqual(row.manual_payouts_at, null);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(revalidated, [slug]);
+  assert.deepEqual(await unmatchedRows(database), []);
+  // A receive-only reference is still ignored, with no read.
+  assert.equal(
+    await webhooks.applyBachs(event('evt_org_2', 'acct_org77_recv'), adapter),
+    'ignored',
+  );
+  assert.deepEqual(reads, ['acct_org77']);
+  assert.deepEqual(await unmatchedRows(database), []);
+  // A handle that cannot read accounts is ignored too, never parked as unmatched.
+  assert.equal(
+    await webhooks.applyBachs(event('evt_org_3', 'acct_org77'), {
+      environment: 'sandbox',
+    }),
+    'ignored',
+  );
+  assert.deepEqual(await unmatchedRows(database), []);
+});
+
+test("a person's account event is handled exactly as before", async (t) => {
+  const database = await activeAccount(t);
+  const { organisationId } = await seedOrganisation(database.pool, {
+    merchantAccount: false,
+  });
+  await seedOrganisationAccount(database.pool, organisationId, {
+    provider: 'bachs',
+    reference: 'acct_org78',
+  });
+  const webhooks = new WebhookService({ db: database.db });
+  assert.equal(
+    await webhooks.applyBachs(event('evt_cap_9'), restricted),
+    'account_refreshed',
+  );
+  const account = (
+    await database.pool.query(
+      `SELECT status, charges_enabled FROM payment_accounts WHERE profile_id = $1`,
+      [ADA],
+    )
+  ).rows[0];
+  assert.deepEqual(account, { status: 'RESTRICTED', charges_enabled: false });
 });
 
 test('an event for an account TipMe does not know is kept as unmatched and reads nothing', async (t) => {
@@ -521,4 +643,426 @@ test('an account event for an archived account is ignored and writes nothing', a
   assert.deepEqual(archivedLogs, [{ event: 'payment_account.archived_event' }]);
   // The old reference is not written to any log line.
   assert.ok(!JSON.stringify(logs).includes('acct_old'));
+});
+
+// Partner event gaps (spec 2026-12-11, "Handling"): a payout destination review event is only a
+// trigger for the read-back, and app.deauthorized opens one staff issue.
+
+const SEALING = mailSealing(Buffer.alloc(32, 7));
+
+/** Ada's active account with a bank `pd_9xY` under the partner's review. */
+async function pendingDestination(t) {
+  const database = await activeAccount(t);
+  await setPayoutDestination(database.db, {
+    sealing: SEALING,
+    profileId: ADA,
+    provider: 'bachs',
+    destinationRef: 'pd_9xY',
+    bankCode: '058',
+    bankName: 'Guaranty Trust Bank',
+    last4: '6789',
+    status: 'pending_review',
+  });
+  return database;
+}
+
+/** A Bachs stand-in whose destination read answers `answer` (or throws it), counting reads. */
+function destinationReader(answer) {
+  const reads = [];
+  return {
+    reads,
+    bachs: {
+      environment: 'sandbox',
+      name: 'bachs-sandbox',
+      async payoutDestinationStatus(accountRef, destinationRef) {
+        reads.push({ accountRef, destinationRef });
+        if (answer instanceof Error) throw answer;
+        return answer;
+      },
+    },
+  };
+}
+
+const destinationEvent = (
+  eventId,
+  destinationReference = 'pd_9xY',
+  accountReference = 'acct_ada123',
+) => ({
+  kind: 'payout_destination',
+  eventId,
+  eventType: 'payout_destination.rejected',
+  accountReference,
+  destinationReference,
+});
+
+async function destinationStatus(database) {
+  return (
+    await database.pool.query(
+      `SELECT status FROM payout_destinations WHERE profile_id = $1 AND replaced_at IS NULL`,
+      [ADA],
+    )
+  ).rows[0].status;
+}
+
+async function rejectedNotices(database) {
+  return (
+    await database.pool.query(
+      `SELECT count(*)::int AS n FROM notifications WHERE kind = 'payout_bank_rejected'`,
+    )
+  ).rows[0].n;
+}
+
+function quietLogger(logs = []) {
+  return {
+    info: (entry) => logs.push(entry),
+    warn: (entry) => logs.push(entry),
+    error: (entry) => logs.push(entry),
+  };
+}
+
+test('a payout destination review event reads the bank back and settles it once, even when repeated', async (t) => {
+  const database = await pendingDestination(t);
+  const published = [];
+  const webhooks = new WebhookService(
+    { db: database.db },
+    SEALING,
+    quietLogger(),
+    async (signal) => published.push(signal),
+  );
+  const { reads, bachs } = destinationReader('rejected');
+  assert.equal(
+    await webhooks.applyBachs(destinationEvent('evt_pd_1'), bachs),
+    'destination_refreshed',
+  );
+  assert.deepEqual(reads, [
+    { accountRef: 'acct_ada123', destinationRef: 'pd_9xY' },
+  ]);
+  assert.equal(await destinationStatus(database), 'rejected');
+  assert.equal(await rejectedNotices(database), 1);
+  assert.deepEqual(published, [
+    { to: { profile: ADA }, type: 'payments.changed' },
+  ]);
+
+  assert.equal(
+    await webhooks.applyBachs(destinationEvent('evt_pd_1'), bachs),
+    'destination_refreshed',
+  );
+  assert.equal(await destinationStatus(database), 'rejected');
+  assert.equal(await rejectedNotices(database), 1);
+  assert.deepEqual(await unmatchedRows(database), []);
+});
+
+test('a review event for a bank that is not the current one is ignored and reads nothing', async (t) => {
+  const database = await pendingDestination(t);
+  const webhooks = new WebhookService(
+    { db: database.db },
+    SEALING,
+    quietLogger(),
+  );
+  const { reads, bachs } = destinationReader('rejected');
+  assert.equal(
+    await webhooks.applyBachs(destinationEvent('evt_pd_2', 'pd_OTHER'), bachs),
+    'ignored',
+  );
+  assert.deepEqual(reads, []);
+  assert.equal(await destinationStatus(database), 'pending_review');
+  assert.equal(await rejectedNotices(database), 0);
+});
+
+test("a review event for a business's account is ignored", async (t) => {
+  const database = await activeAccount(t);
+  const businessId = randomUUID();
+  await database.pool.query(
+    `INSERT INTO businesses (id, slug, name, contact_name, contact_email, created_by)
+     VALUES ($1, 'mama-put', 'Mama Put', 'Ada', 'ada@example.com', $2)`,
+    [businessId, DEMO_PROFILES[0].userId],
+  );
+  await database.pool.query(
+    `INSERT INTO payment_accounts (id, business_id, provider, environment, provider_account_reference,
+       status, receive_only)
+     VALUES ($1, $2, 'bachs', 'sandbox', 'acct_biz42', 'ACTIVE', true)`,
+    [randomUUID(), businessId],
+  );
+  const webhooks = new WebhookService(
+    { db: database.db },
+    SEALING,
+    quietLogger(),
+  );
+  const { reads, bachs } = destinationReader('rejected');
+  assert.equal(
+    await webhooks.applyBachs(
+      destinationEvent('evt_pd_3', 'pd_biz', 'acct_biz42'),
+      bachs,
+    ),
+    'ignored',
+  );
+  assert.deepEqual(reads, []);
+  assert.deepEqual(await unmatchedRows(database), []);
+});
+
+test('a review event for an account TipMe does not know is kept as unknown_account', async (t) => {
+  const database = await pendingDestination(t);
+  const webhooks = new WebhookService(
+    { db: database.db },
+    SEALING,
+    quietLogger(),
+  );
+  const { reads, bachs } = destinationReader('rejected');
+  assert.equal(
+    await webhooks.applyBachs(
+      destinationEvent('evt_pd_4', 'pd_9xY', 'acct_stranger'),
+      bachs,
+    ),
+    'unmatched',
+  );
+  assert.deepEqual(reads, []);
+  assert.deepEqual(await unmatchedRows(database), [
+    { provider_event_id: 'evt_pd_4', reason: 'unknown_account' },
+  ]);
+  assert.equal(await unmatchedIssues(database), 0);
+});
+
+test('a failed read-back leaves the bank pending for the sweep and still answers', async (t) => {
+  const database = await pendingDestination(t);
+  const logs = [];
+  const webhooks = new WebhookService(
+    { db: database.db },
+    SEALING,
+    quietLogger(logs),
+  );
+  const { reads, bachs } = destinationReader(new Error('partner down'));
+  assert.equal(
+    await webhooks.applyBachs(destinationEvent('evt_pd_5'), bachs),
+    'destination_refreshed',
+  );
+  assert.equal(reads.length, 1);
+  assert.equal(await destinationStatus(database), 'pending_review');
+  assert.equal(await rejectedNotices(database), 0);
+  assert.ok(
+    logs.some((entry) => entry.event === 'payout_destination.read_failed'),
+  );
+  assert.ok(!JSON.stringify(logs).includes('acct_'));
+});
+
+/** Ada on You collect, not yet verified, with a name-matched bank under the partner's review. */
+async function unverifiedCollect(t) {
+  const database = await activeAccount(t);
+  const legalName = { first: 'Ada', last: 'Okafor' };
+  await database.pool.query(
+    `UPDATE profiles SET collection_mode = 'collect', collect_legal_name = $2 WHERE id = $1`,
+    [ADA, JSON.stringify(legalName)],
+  );
+  // As the bank-details route saves it: the keyed hash, the checked name, the name check.
+  await setPayoutDestination(database.db, {
+    sealing: SEALING,
+    profileId: ADA,
+    provider: 'bachs',
+    destinationRef: 'pd_9xY',
+    bankCode: '058',
+    bankName: 'Guaranty Trust Bank',
+    last4: '6789',
+    status: 'pending_review',
+    accountHash: bankAccountHash(SEALING, '058', '0123456789'),
+    nameDigest: legalNameDigest(legalName),
+    nameCheck: 'matched',
+  });
+  return database;
+}
+
+async function collectVerified(database) {
+  return (
+    await database.pool.query(
+      `SELECT collect_verified_at FROM profiles WHERE id = $1`,
+      [ADA],
+    )
+  ).rows[0].collect_verified_at;
+}
+
+async function verifiedNotices(database) {
+  return (
+    await database.pool.query(
+      `SELECT count(*)::int AS n FROM notifications WHERE kind = 'collect_verified'`,
+    )
+  ).rows[0].n;
+}
+
+test("an approved bank finishes an unverified You collect person's check, as an account event does", async (t) => {
+  const database = await unverifiedCollect(t);
+  const webhooks = new WebhookService(
+    { db: database.db },
+    SEALING,
+    quietLogger(),
+  );
+  const { reads, bachs } = destinationReader('usable');
+  bachs.payoutCapability = async () => ({ status: 'active' });
+  assert.equal(await collectVerified(database), null);
+  assert.equal(
+    await webhooks.applyBachs(
+      {
+        ...destinationEvent('evt_pd_ok'),
+        eventType: 'payout_destination.approved',
+      },
+      bachs,
+    ),
+    'destination_refreshed',
+  );
+  assert.equal(reads.length, 1);
+  assert.equal(await destinationStatus(database), 'usable');
+  assert.ok(await collectVerified(database));
+  assert.equal(await verifiedNotices(database), 1);
+});
+
+test('a failure finishing the You collect check never fails the delivery', async (t) => {
+  const database = await unverifiedCollect(t);
+  const logs = [];
+  const webhooks = new WebhookService(
+    { db: database.db },
+    SEALING,
+    quietLogger(logs),
+  );
+  const { bachs } = destinationReader('usable');
+  bachs.payoutCapability = async () => {
+    throw new Error('partner down');
+  };
+  assert.equal(
+    await webhooks.applyBachs(
+      {
+        ...destinationEvent('evt_pd_ok2'),
+        eventType: 'payout_destination.approved',
+      },
+      bachs,
+    ),
+    'destination_refreshed',
+  );
+  assert.equal(await destinationStatus(database), 'usable');
+  assert.equal(await collectVerified(database), null);
+  assert.ok(!JSON.stringify(logs).includes('acct_'));
+});
+
+const deauthorized = (overrides = {}) => ({
+  kind: 'app_deauthorized',
+  eventId: 'evt_ad_1',
+  eventType: 'app.deauthorized',
+  authorizationReference: 'cag_7Hq',
+  accountReference: 'acct_ada123',
+  reason: 'merchant',
+  ...overrides,
+});
+
+async function deauthorizedIssues(database) {
+  return (
+    await database.pool.query(
+      `SELECT dedupe_key, subject FROM issues WHERE kind = 'partner_app_deauthorized' ORDER BY dedupe_key`,
+    )
+  ).rows;
+}
+
+test('app.deauthorized opens one staff issue about the matching page, even when repeated', async (t) => {
+  const database = await activeAccount(t);
+  const logs = [];
+  const webhooks = new WebhookService(
+    { db: database.db },
+    SEALING,
+    quietLogger(logs),
+  );
+  const bachs = { environment: 'sandbox' };
+  assert.equal(
+    await webhooks.applyBachs(deauthorized(), bachs),
+    'issue_opened',
+  );
+  assert.equal(
+    await webhooks.applyBachs(deauthorized(), bachs),
+    'issue_opened',
+  );
+  const issues = await deauthorizedIssues(database);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].dedupe_key, 'partner_app_deauthorized.cag_7Hq');
+  assert.equal(issues[0].subject.profileId, ADA);
+  assert.deepEqual(
+    logs.filter((entry) => entry.event === 'webhook.app_deauthorized')[0],
+    {
+      event: 'webhook.app_deauthorized',
+      provider: 'bachs',
+      eventId: 'evt_ad_1',
+      reason: 'merchant',
+    },
+  );
+  assert.ok(!JSON.stringify(logs).includes('acct_'));
+  assert.ok(!JSON.stringify(logs).includes('cag_'));
+});
+
+test('app.deauthorized without an authorization id is keyed by its event id', async (t) => {
+  const database = await activeAccount(t);
+  const webhooks = new WebhookService(
+    { db: database.db },
+    SEALING,
+    quietLogger(),
+  );
+  assert.equal(
+    await webhooks.applyBachs(
+      deauthorized({
+        eventId: 'evt_ad_2',
+        authorizationReference: null,
+        accountReference: null,
+      }),
+      { environment: 'sandbox' },
+    ),
+    'issue_opened',
+  );
+  const issues = await deauthorizedIssues(database);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].dedupe_key, 'partner_app_deauthorized.evt_ad_2');
+  assert.equal(issues[0].subject.profileId, undefined);
+});
+
+test('a signed platform app.deauthorized through the endpoint opens the issue and logs no account', async (t) => {
+  const database = await activeAccount(t);
+  const secret = 'deauth-secret-0123456789';
+  const platformOrganizationId = 'acct_stWbI4933A4WVqkc';
+  const adapter = createBachsProvider({
+    apiKey: 'sk_sandbox_test',
+    environment: 'sandbox',
+    webhookSecrets: [secret],
+    platformOrganizationId,
+    fetchImpl: async () => {
+      throw new Error('no request expected');
+    },
+  });
+  const logs = [];
+  const logger = quietLogger(logs);
+  const controller = new BachsWebhookController(
+    adapter,
+    logger,
+    new WebhookService({ db: database.db }, SEALING, logger),
+  );
+  const rawBody = Buffer.from(
+    JSON.stringify({
+      id: 'evt_ad_http',
+      type: 'app.deauthorized',
+      organization_id: platformOrganizationId,
+      data: {
+        object: 'app_authorization',
+        id: 'cag_7Hq',
+        account_id: 'acct_ada123',
+        app_id: 'app_1',
+        reason: 'merchant',
+      },
+    }),
+  );
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = createHmac('sha256', secret)
+    .update(Buffer.concat([Buffer.from(`${timestamp}.`), rawBody]))
+    .digest('hex');
+
+  const answer = await controller.receive({
+    rawBody,
+    headers: { 'x-bachs-signature-v2': `t=${timestamp},v1=${signature}` },
+  });
+
+  assert.deepEqual(answer, { data: { outcome: 'issue_opened' } });
+  const issues = await deauthorizedIssues(database);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].subject.profileId, ADA);
+  assert.ok(logs.some((entry) => entry.event === 'webhook.app_deauthorized'));
+  assert.ok(!JSON.stringify(logs).includes('acct_'));
 });

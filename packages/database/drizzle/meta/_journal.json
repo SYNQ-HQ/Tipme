@@ -1037,6 +1037,76 @@
       "when": 1796796370681,
       "tag": "0147_sign_in_code_inbox",
       "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1796819909807,
+      "tag": "0148_bank_name_check",
+      "breakpoints": true
+    },
+    {
+      "idx": 149,
+      "version": "7",
+      "when": 1796901859109,
+      "tag": "0149_giving_verification_notices",
+      "breakpoints": true
+    },
+    {
+      "idx": 150,
+      "version": "7",
+      "when": 1796901923717,
+      "tag": "0150_referral_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1796923065332,
+      "tag": "0151_giving_collect_gifts",
+      "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "7",
+      "when": 1796941253281,
+      "tag": "0152_giving_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1796983824272,
+      "tag": "0153_partner_event_gaps",
+      "breakpoints": true
+    },
+    {
+      "idx": 154,
+      "version": "7",
+      "when": 1796999121805,
+      "tag": "0154_giving_org_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 155,
+      "version": "7",
+      "when": 1797006699791,
+      "tag": "0155_giving_route_switch",
+      "breakpoints": true
+    },
+    {
+      "idx": 156,
+      "version": "7",
+      "when": 1797029631607,
+      "tag": "0156_giving_settlement",
+      "breakpoints": true
+    },
+    {
+      "idx": 157,
+      "version": "7",
+      "when": 1797040771523,
+      "tag": "0157_giving_withdrawals",
+      "breakpoints": true
     }
   ]
 }

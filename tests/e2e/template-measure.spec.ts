@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { TipLabelId } from '../../packages/contracts/src/template-copy';
+import { look } from './helpers';
 import { studioModules } from './studio-probes';
 
 // The pixel caps and the pill's constants (templates spec §7.3, §8.1, §14.2), measured in Chromium
@@ -19,7 +20,13 @@ const TOLERANCE = 0.5;
 // screen at 2x turns hinting off. Only a 1x Linux screen set to full hinting sees the wider text;
 // there a label over the cap wraps to two lines and the row grows, nothing is cut off (templates
 // spec §7.3). The flag is ignored off Linux.
-test.use({ launchOptions: { args: ['--font-render-hinting=none'] } });
+// A Chromium switch: WebKit (the nightly run, E2E_BROWSER=webkit) refuses to start with it.
+test.use({
+  launchOptions:
+    process.env.E2E_BROWSER === 'webkit'
+      ? {}
+      : { args: ['--font-render-hinting=none'] },
+});
 
 /** The lab page in a style, with Studio Inter loaded from its own file. */
 async function open(page: Page, style: 'creator' | 'professional') {
@@ -69,7 +76,8 @@ async function widthsIn(page: Page, selector: string, strings: string[]) {
         return w;
       });
       return {
-        font: `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily.split(',')[0]}`,
+        // Quoted as Chromium writes it; WebKit leaves the family name unquoted.
+        font: `${cs.fontWeight} ${cs.fontSize} "${cs.fontFamily.split(',')[0]!.trim().replace(/"/g, '')}"`,
         letterSpacing: cs.letterSpacing,
         figures: cs.fontVariantNumeric,
         widths,
@@ -92,8 +100,10 @@ test('every link label and short row word is at most 152 px', async ({
   ];
   const read = await widthsIn(page, '.studio-rows .studio-link__title', words);
   // Professional's row title is the cap's font: Studio Inter 15 px 600, -0.01em.
-  expect(read.font).toBe('600 15px "Studio Inter"');
-  expect(read.letterSpacing).toBe('-0.15px');
+  await look(() => {
+    expect(read.font).toBe('600 15px "Studio Inter"');
+    expect(read.letterSpacing).toBe('-0.15px');
+  });
   const over = words
     .map((w, i) => ({ w, px: r2(read.widths[i]!) }))
     .filter((m) => m.px > LINK_CAP);
@@ -112,8 +122,10 @@ test("every tip line is at most 168 px in Creator line 1's computed font", async
     '.studio-tip .tip-skin__line:not(.tip-skin__line--second)',
     lines,
   );
-  expect(read.font).toBe('650 17px "Studio Inter"');
-  expect(read.letterSpacing).toBe('-0.17px');
+  await look(() => {
+    expect(read.font).toBe('650 17px "Studio Inter"');
+    expect(read.letterSpacing).toBe('-0.17px');
+  });
   const over = lines
     .map((line, i) => ({ line, px: r2(read.widths[i]!) }))
     .filter((m) => m.px > LINE_CAP);
@@ -122,6 +134,7 @@ test("every tip line is at most 168 px in Creator line 1's computed font", async
 
 test('every TIP_LABEL_WIDTH is within 0.5 px of measured at 17 px 600', async ({
   page,
+  browserName,
 }) => {
   const { contracts } = await studioModules();
   await open(page, 'professional');
@@ -139,7 +152,14 @@ test('every TIP_LABEL_WIDTH is within 0.5 px of measured at 17 px 600', async ({
       measured: r2(read.widths[i]!),
       constant: contracts.TIP_LABEL_WIDTH[id],
     }))
-    .filter((m) => Math.abs(m.measured - m.constant) > TOLERANCE);
+    .filter((m) =>
+      browserName === 'webkit'
+        ? // The constants are Chromium's. WebKit sets these labels 0.6-0.9 px (under 1%) narrower
+          // on GitHub's runner, which only leaves the pill a little room to spare (tipPillFits
+          // stays safe); wider than the constant would not.
+          m.measured - m.constant > TOLERANCE || m.constant - m.measured > 1
+        : Math.abs(m.measured - m.constant) > TOLERANCE,
+    );
   expect(off).toEqual([]);
 });
 

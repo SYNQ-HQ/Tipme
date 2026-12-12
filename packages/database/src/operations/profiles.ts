@@ -481,6 +481,8 @@ export function setPagePlan(
     profileId: string;
     plan: PagePlan;
     reason: string;
+    /** The time the change is made; the real clock unless a test fixes it. */
+    now?: Date;
   },
 ): Promise<OpsPage & { handleLower: string; changed: boolean }> {
   return guarded(() =>
@@ -496,7 +498,7 @@ export function setPagePlan(
         )
         .for('update');
       if (!current) throw new OperationError('NO_PAGE');
-      const now = new Date();
+      const now = input.now ?? new Date();
       // Paid Pro (ADR-0015): staff set their grant; a paid month keeps Pro on whatever it says.
       const { changed, grantChanged } = await setStaffPro(
         tx,
@@ -1395,66 +1397,124 @@ export function setPageSuspension(
   );
 }
 
-/** The recipient's notification preferences (PR-013), and the guides email switch. */
+/**
+ * The switches stored on a page, as a new page starts them (the column defaults). A login with no
+ * page (a business owner or manager, who can still refer or be a BRM) reads these: there is no page
+ * to store them on, and a save leaves them alone.
+ */
+const NEW_PAGE_SWITCHES = {
+  notifyTipEmails: true,
+  notifyWeeklyReports: true,
+  notifyMilestones: true,
+  popupHideTipDetails: false,
+  tipSound: true,
+} as const;
+
+/** The login's page, or null when it has none (or deleted it). */
+async function pageOrNull(db: Database, userId: string) {
+  try {
+    return (await myRow(db, userId)).profile;
+  } catch (error) {
+    if (error instanceof OperationError && error.code === 'NO_PAGE')
+      return null;
+    throw error;
+  }
+}
+
+/**
+ * The recipient's notification preferences (PR-013), and the account's email switches. A login
+ * with no page reads its account switches (guides, news, the daily referral summary) and the page
+ * switches as a new page starts them.
+ */
 export function getNotificationPrefs(
   db: Database,
   userId: string,
 ): Promise<NotificationPrefsView> {
   return guarded(async () =>
-    prefsOf((await myRow(db, userId)).profile, await switchesOf(db, userId)),
+    prefsOf(
+      (await pageOrNull(db, userId)) ?? NEW_PAGE_SWITCHES,
+      await switchesOf(db, userId),
+    ),
   );
 }
 
+/**
+ * Saves the preferences. A login with no page saves only its account switches (`mail_preferences`);
+ * the page switches it sends are ignored, as there is no page to keep them on.
+ */
 export function setNotificationPrefs(
   db: Database,
   userId: string,
   prefs: NotificationPrefs,
 ): Promise<NotificationPrefsView> {
   return guarded(async () => {
-    const row = await myRow(db, userId);
-    const [updated] = await db
-      .update(profiles)
-      .set({
-        notifyTipEmails: prefs.tipEmails,
-        notifyWeeklyReports: prefs.weeklyReports,
-        notifyMilestones: prefs.milestones,
-        // Set only when sent: an older client that doesn't know them leaves them as they are.
-        ...(prefs.hideTipDetailsInPopups === undefined
-          ? {}
-          : { popupHideTipDetails: prefs.hideTipDetailsInPopups }),
-        ...(prefs.tipSound === undefined ? {} : { tipSound: prefs.tipSound }),
-      })
-      .where(eq(profiles.id, row.profile.id))
-      .returning();
+    const page = await pageOrNull(db, userId);
+    const [updated] = page
+      ? await db
+          .update(profiles)
+          .set({
+            notifyTipEmails: prefs.tipEmails,
+            notifyWeeklyReports: prefs.weeklyReports,
+            notifyMilestones: prefs.milestones,
+            // Set only when sent: an older client that doesn't know them leaves them as they are.
+            ...(prefs.hideTipDetailsInPopups === undefined
+              ? {}
+              : { popupHideTipDetails: prefs.hideTipDetailsInPopups }),
+            ...(prefs.tipSound === undefined
+              ? {}
+              : { tipSound: prefs.tipSound }),
+          })
+          .where(eq(profiles.id, page.id))
+          .returning()
+      : [NEW_PAGE_SWITCHES];
     // "News and announcements" is the marketing switch: set only when sent (older clients).
     const news =
       prefs.newsEmails === undefined ? {} : { marketing: prefs.newsEmails };
+    // The daily referral summary switch: also set only when sent.
+    const summary =
+      prefs.referralSummaryEmails === undefined
+        ? {}
+        : { referralSummary: prefs.referralSummaryEmails };
     await db
       .insert(mailPreferences)
-      .values({ userId, engagement: prefs.guideEmails, ...news })
+      .values({ userId, engagement: prefs.guideEmails, ...news, ...summary })
       .onConflictDoUpdate({
         target: mailPreferences.userId,
-        set: { engagement: prefs.guideEmails, ...news, updatedAt: new Date() },
+        set: {
+          engagement: prefs.guideEmails,
+          ...news,
+          ...summary,
+          updatedAt: new Date(),
+        },
       });
     return prefsOf(updated!, await switchesOf(db, userId));
   });
 }
 
-/** The guides switch (on unless turned off) and the news switch (off unless turned on). */
+/**
+ * The guides switch (on unless turned off), the news switch (off unless turned on) and the daily
+ * referral summary switch (on unless turned off).
+ */
 async function switchesOf(
   db: Database,
   userId: string,
-): Promise<{ guideEmails: boolean; newsEmails: boolean }> {
+): Promise<{
+  guideEmails: boolean;
+  newsEmails: boolean;
+  referralSummaryEmails: boolean;
+}> {
   const [row] = await db
     .select({
       engagement: mailPreferences.engagement,
       marketing: mailPreferences.marketing,
+      referralSummary: mailPreferences.referralSummary,
     })
     .from(mailPreferences)
     .where(eq(mailPreferences.userId, userId));
   return {
     guideEmails: row?.engagement ?? true,
     newsEmails: row?.marketing ?? false,
+    referralSummaryEmails: row?.referralSummary ?? true,
   };
 }
 
@@ -1466,13 +1526,18 @@ const prefsOf = (
     popupHideTipDetails: boolean;
     tipSound: boolean;
   },
-  switches: { guideEmails: boolean; newsEmails: boolean },
+  switches: {
+    guideEmails: boolean;
+    newsEmails: boolean;
+    referralSummaryEmails: boolean;
+  },
 ): NotificationPrefsView => ({
   tipEmails: profile.notifyTipEmails,
   weeklyReports: profile.notifyWeeklyReports,
   milestones: profile.notifyMilestones,
   guideEmails: switches.guideEmails,
   newsEmails: switches.newsEmails,
+  referralSummaryEmails: switches.referralSummaryEmails,
   hideTipDetailsInPopups: profile.popupHideTipDetails,
   tipSound: profile.tipSound,
 });

@@ -1,20 +1,23 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { look, withAxe } from './helpers';
 import { pauseClock } from './live-clock';
 import { enrolOwner } from './ops-helpers';
 import { CONNECTION_COPY } from '../../apps/web/src/lib/connection-copy';
 
 const wcag = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 async function expectAccessible(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(wcag)
-    .analyze();
-  expect(
-    violations.map(
-      ({ id, nodes }) =>
-        `${id}: ${nodes.map((node) => node.target.join(' ')).join(', ')}`,
-    ),
-  ).toEqual([]);
+  await withAxe(async () => {
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(wcag)
+      .analyze();
+    expect(
+      violations.map(
+        ({ id, nodes }) =>
+          `${id}: ${nodes.map((node) => node.target.join(' ')).join(', ')}`,
+      ),
+    ).toEqual([]);
+  });
 }
 // The receipt polls its status until it settles, and several tests here answer that poll with
 // route.fetch(). A poll still in a handler when the page closes reads a disposed response and fails
@@ -533,7 +536,11 @@ test('offline on the receipt: it checks again at once on reconnect', async ({
 }) => {
   // The receipt must still be checking after the wait below, and TipMe soon learns a "No reply"
   // tip was paid: so this receipt is always told the tip is still being checked.
+  // Offline, a check fails as it would in a browser with no network: Playwright's WebKit still
+  // hands an offline page's requests to this handler, which would answer them.
+  let offline = false;
   await page.route('**/v1/tips/*/status', async (route) => {
+    if (offline) return route.abort('internetdisconnected');
     const response = await route.fetch();
     const body = (await response.json()) as { data?: { state?: string } };
     if (body.data) body.data.state = 'waiting';
@@ -543,6 +550,7 @@ test('offline on the receipt: it checks again at once on reconnect', async ({
   await page.clock.install();
   await tip(page, { outcome: /^No reply/ });
   await expect(page.locator('.tip-status-card')).toBeVisible();
+  offline = true;
   await context.setOffline(true);
   const slip = page.locator('.tm-slip').filter({ hasText: 'Connection lost' });
   await expect(slip).toBeVisible();
@@ -556,6 +564,7 @@ test('offline on the receipt: it checks again at once on reconnect', async ({
   page.on('request', (request) => {
     if (/\/v1\/tips\/[^/]+\/status/.test(request.url())) checks += 1;
   });
+  offline = false;
   await context.setOffline(false);
   await expect.poll(() => checks, { timeout: 800 }).toBeGreaterThan(0);
   await page.clock.resume();
@@ -794,11 +803,13 @@ test('a payment that didn’t go through is a paper slip with a Not sent stamp t
   await expect(stamp).toHaveAttribute('aria-hidden', 'true');
   await expect(stamp).toHaveText(/Not\s*sent/);
   await expect(page.getByRole('status').first()).not.toContainText('Not sent');
-  expect(
-    await card.evaluate(
-      (element) => getComputedStyle(element, '::before').content,
-    ),
-  ).not.toBe('none');
+  await look(async () =>
+    expect(
+      await card.evaluate(
+        (element) => getComputedStyle(element, '::before').content,
+      ),
+    ).not.toBe('none'),
+  );
   await expect(page.getByRole('link', { name: 'Try again' })).toHaveAttribute(
     'href',
     '/@ada',

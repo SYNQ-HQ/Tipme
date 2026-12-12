@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { priceGift } from '@tipme/domain';
 import {
   checkedFeeWaiverPayload,
   currentGiftTotalOf,
@@ -23,13 +22,15 @@ const sealing = mailSealing(Buffer.alloc(32, 9));
 const WEB = 'http://localhost:3000';
 const MIN = 60_000;
 const HOUR = 60 * MIN;
+// Passed through today and ignored: per-organisation waiver rows are slice 3's (SEAM in fee-waivers.ts).
+const ORGANISATION = randomUUID();
 const tokenOf = (giftId) => `token-for-${giftId}-padded-to-twenty`;
 
 /** The pretend boundary, by hand: records every call. */
 function fakeCollection() {
   const calls = [];
   return {
-    name: 'fake',
+    name: 'mock',
     calls,
     async start(input) {
       calls.push(input);
@@ -87,7 +88,7 @@ test('giving fee waivers', async (t) => {
     organisation: org.slug,
     category: 'offering',
     amountMinor: '500000',
-    // What the summary showed: the amount, as no gift has a giver fee until O2.
+    // What the summary showed: the amount, as the organisation pays the fee (P2-5).
     totalMinor: '500000',
     shareContact: false,
     source: 'link',
@@ -95,7 +96,8 @@ test('giving fee waivers', async (t) => {
     ...extra,
   });
   const start = (collection, input, now, extra = {}) =>
-    startGift(db, collection, sealing, {
+    startGift(db, { direct: collection, collect: collection }, sealing, {
+      collectOn: true,
       ...input,
       urls: { webOrigin: WEB },
       receiptTokenOf: tokenOf,
@@ -114,11 +116,31 @@ test('giving fee waivers', async (t) => {
     async () => {
       await setUp();
       const now = new Date();
-      assert.deepEqual(await givingFeeWaiver(db, { fee: 'tip', now }), {
-        payer: 'default',
-        ruleId: null,
-        endsAt: null,
-      });
+      assert.deepEqual(
+        await givingFeeWaiver(db, {
+          fee: 'tip',
+          organisationId: ORGANISATION,
+          now,
+        }),
+        {
+          payer: 'default',
+          ruleId: null,
+          endsAt: null,
+        },
+      );
+      // Which organisation asks changes nothing until slice 3 reads per-organisation rows.
+      assert.deepEqual(
+        await givingFeeWaiver(db, {
+          fee: 'tip',
+          organisationId: randomUUID(),
+          now,
+        }),
+        await givingFeeWaiver(db, {
+          fee: 'tip',
+          organisationId: ORGANISATION,
+          now,
+        }),
+      );
       // Another kind's tip rule and Giving's withdrawal rule say nothing about the gift fee.
       await rule({ kind: 'individual', startsAt: new Date(now - HOUR) });
       const withdrawal = await rule({
@@ -126,23 +148,48 @@ test('giving fee waivers', async (t) => {
         startsAt: new Date(now - HOUR),
       });
       assert.equal(
-        (await givingFeeWaiver(db, { fee: 'tip', now })).payer,
+        (
+          await givingFeeWaiver(db, {
+            fee: 'tip',
+            organisationId: ORGANISATION,
+            now,
+          })
+        ).payer,
         'default',
       );
       assert.equal(
-        (await givingFeeWaiver(db, { fee: 'withdrawal', now })).ruleId,
+        (
+          await givingFeeWaiver(db, {
+            fee: 'withdrawal',
+            organisationId: ORGANISATION,
+            now,
+          })
+        ).ruleId,
         withdrawal,
       );
       const endsAt = new Date(now.getTime() + 24 * HOUR);
       const id = await rule({ startsAt: new Date(now - HOUR), endsAt });
-      assert.deepEqual(await givingFeeWaiver(db, { fee: 'tip', now }), {
-        payer: 'tipme',
-        ruleId: id,
-        endsAt,
-      });
+      assert.deepEqual(
+        await givingFeeWaiver(db, {
+          fee: 'tip',
+          organisationId: ORGANISATION,
+          now,
+        }),
+        {
+          payer: 'tipme',
+          ruleId: id,
+          endsAt,
+        },
+      );
       // At its end it is over (W2): the end instant is not covered.
       assert.equal(
-        (await givingFeeWaiver(db, { fee: 'tip', now: endsAt })).payer,
+        (
+          await givingFeeWaiver(db, {
+            fee: 'tip',
+            organisationId: ORGANISATION,
+            now: endsAt,
+          })
+        ).payer,
         'default',
       );
     },
@@ -162,6 +209,26 @@ test('giving fee waivers', async (t) => {
       assert.equal(collection.calls.length, 1);
       assert.equal(collection.calls[0].amountMinor, 500_000n);
       // TipMe keeps nothing on a waived gift, so card is never offered (profit guards).
+      assert.deepEqual(collection.calls[0].paymentMethods, ['bank_transfer']);
+    },
+  );
+
+  await t.test(
+    'a waived gift stores no fee and is offered bank transfer only, even at ₦12,000',
+    async () => {
+      const org = await setUp();
+      const now = new Date();
+      await rule({ startsAt: new Date(now - HOUR) });
+      const collection = fakeCollection();
+      await start(
+        collection,
+        gift(org, { amountMinor: '1200000', totalMinor: '1200000' }),
+        now,
+      );
+      const [row] = await gifts();
+      assert.equal(row.fee_bps, 0);
+      assert.equal(row.fee_minor, '0');
+      assert.equal(row.organisation_minor, '1200000');
       assert.deepEqual(collection.calls[0].paymentMethods, ['bank_transfer']);
     },
   );
@@ -196,7 +263,13 @@ test('giving fee waivers', async (t) => {
       // Started between the summary and Give: recorded, and the giver still pays the amount.
       const started = await rule({ startsAt: new Date(startAt - MIN) });
       assert.equal(
-        (await givingFeeWaiver(db, { fee: 'tip', now: summaryAt })).payer,
+        (
+          await givingFeeWaiver(db, {
+            fee: 'tip',
+            organisationId: ORGANISATION,
+            now: summaryAt,
+          })
+        ).payer,
         'default',
       );
       const collection = fakeCollection();
@@ -219,7 +292,13 @@ test('giving fee waivers', async (t) => {
         endsAt: new Date(startAt - MIN),
       });
       assert.equal(
-        (await givingFeeWaiver(db, { fee: 'tip', now: summaryAt })).payer,
+        (
+          await givingFeeWaiver(db, {
+            fee: 'tip',
+            organisationId: ORGANISATION,
+            now: summaryAt,
+          })
+        ).payer,
         'tipme',
       );
       const after = fakeCollection();
@@ -243,29 +322,6 @@ test('giving fee waivers', async (t) => {
         );
         assert.equal(collection.calls.length, 0, totalMinor);
       }
-      assert.equal((await gifts()).length, 0);
-    },
-  );
-
-  // Review I1: until O2 stores and charges a giver total, the partner is asked for the gift's amount,
-  // so a price whose giver total isn't the amount must never reach a checkout (or be stored).
-  await t.test(
-    'a giver fee (forced, as O2 might set one) is refused before anything is stored or the partner asked',
-    async () => {
-      const org = await setUp();
-      const withFee = (input) => ({
-        ...priceGift(input),
-        giverFeeMinor: 7_500n,
-        giverTotalMinor: input.amountMinor + 7_500n,
-      });
-      const collection = fakeCollection();
-      await refused(
-        start(collection, gift(org, { totalMinor: '507500' }), new Date(), {
-          priceOf: withFee,
-        }),
-        'GIVING_GIVER_TOTAL_NOT_CHARGED',
-      );
-      assert.equal(collection.calls.length, 0);
       assert.equal((await gifts()).length, 0);
     },
   );
@@ -329,7 +385,13 @@ test('giving fee waivers', async (t) => {
       await rule({ payer: 'account', startsAt: new Date(now - 1) });
       const later = new Date(now.getTime() + 10 * MIN);
       assert.equal(
-        (await givingFeeWaiver(db, { fee: 'tip', now: later })).payer,
+        (
+          await givingFeeWaiver(db, {
+            fee: 'tip',
+            organisationId: ORGANISATION,
+            now: later,
+          })
+        ).payer,
         'default',
       );
       await start(collection, input, later);

@@ -1,7 +1,8 @@
 import { sql, type SQL } from 'drizzle-orm';
-import type { Database } from '../client.js';
+import type { Database, Tx } from '../client.js';
 import { guarded } from './errors.js';
 import { getReferralSettings } from './referral-admin.js';
+import { noticeStageMoves, warnNoticeFailed } from './referral-notices.js';
 
 /*
  * Referral stages (spec 2026-12-08-referral-links-design §6, §7): moves each referred account
@@ -47,18 +48,19 @@ function businessTips(
       JOIN business_locations l ON l.id = t.${sql.raw(column)}
       JOIN business_managers m ON m.business_id = l.business_id
      WHERE m.user_id = ${sql.raw(user)} AND m.role = 'owner' AND m.removed_at IS NULL
-       AND t.completed_at >= m.created_at AND ${extra}`;
+       AND t.currency = 'NGN' AND t.completed_at >= m.created_at AND ${extra}`;
 }
 
 /**
- * Tips of the account `user` owns: its pages, and tips at, or for the team of, its businesses'
- * locations from when it joined each business as an owner.
+ * Naira tips of the account `user` owns (the thresholds are kobo, so another currency can't be
+ * compared, and it doesn't count toward the number of tips either): its pages, and tips at, or for
+ * the team of, its businesses' locations from when it joined each business as an owner.
  */
 function tipsOf(user: string, extra: SQL): SQL {
   const owned = ownedBy(user);
   return sql`
     SELECT t.id AS tip_id, t.completed_at, t.gross_minor FROM tips t
-     WHERE t.profile_id IN ${owned.profiles} AND ${extra}
+     WHERE t.profile_id IN ${owned.profiles} AND t.currency = 'NGN' AND ${extra}
     UNION
     ${businessTips(user, 'business_location_id', extra)}
     UNION
@@ -72,12 +74,43 @@ const NO_REFUND_OR_DISPUTE = sql`
 /**
  * Sets `page_live_at`, `qualified_at` and the two flags, for every referral that has not reached
  * them yet (or one referrer's, when `referrerUserId` is given). Counts are of rows changed now.
+ * With `notices`, each stage's move and its in-app notices to the referrers are one transaction, so
+ * a referral is told exactly once; a notice that fails is logged and never undoes the move.
+ * Whatever `notices` is, the stages move exactly the same.
  */
 export function advanceReferralStages(
   db: Database,
-  input: { now: Date; referrerUserId?: string },
-): Promise<{ pageLive: number; qualified: number; flagged: number }> {
+  input: { now: Date; referrerUserId?: string; notices?: boolean },
+): Promise<{
+  pageLive: number;
+  qualified: number;
+  flagged: number;
+  noticed: number;
+}> {
   const { now } = input;
+  let noticed = 0;
+  /** Runs a stage's UPDATE … RETURNING a.id; with notices on, tells the referrers in the same transaction. */
+  const moved = async (
+    stage: 'page_live' | 'qualified',
+    update: (executor: Database | Tx) => Promise<{ rows: { id: string }[] }>,
+  ): Promise<number> => {
+    if (!input.notices) return (await update(db)).rows.length;
+    return db.transaction(async (tx) => {
+      const { rows } = await update(tx);
+      try {
+        noticed += await tx.transaction((sp) =>
+          noticeStageMoves(sp, {
+            stage,
+            attributionIds: rows.map((row) => row.id),
+            now,
+          }),
+        );
+      } catch (error) {
+        warnNoticeFailed(error);
+      }
+      return rows.length;
+    });
+  };
   const only = (alias: string) =>
     input.referrerUserId
       ? sql`AND ${sql.raw(alias)}.referrer_user_id = ${input.referrerUserId}::uuid`
@@ -87,7 +120,8 @@ export function advanceReferralStages(
 
     // Page live: the earliest of the page's first publication and an owned business's verification,
     // a business counting no earlier than when the account joined it as an owner.
-    const live = await db.execute(sql`
+    const live = await moved('page_live', (executor) =>
+      executor.execute<{ id: string }>(sql`
       UPDATE referral_attributions a
          SET page_live_at = found.at
         FROM (
@@ -103,11 +137,13 @@ export function advanceReferralStages(
         ) found
        WHERE a.id = found.id AND found.at IS NOT NULL
          AND a.page_live_at IS NULL AND a.excluded_at IS NULL
-      RETURNING a.id`);
+      RETURNING a.id`),
+    );
 
     // Qualified: the completed_at of the tip at which both thresholds were first met, counting each
     // tip once (the UNION) however many ways the account owns it, inside the window from sign-up.
-    const qualified = await db.execute(sql`
+    const qualified = await moved('qualified', (executor) =>
+      executor.execute<{ id: string }>(sql`
       WITH candidates AS (
         SELECT x.id, x.user_id, x.created_at,
                x.created_at + make_interval(days => ${settings.windowDays}::int) AS ends_at
@@ -137,7 +173,8 @@ export function advanceReferralStages(
         FROM reached
        WHERE a.id = reached.attribution_id
          AND a.qualified_at IS NULL AND a.excluded_at IS NULL
-      RETURNING a.id`);
+      RETURNING a.id`),
+    );
 
     // Same bank account on both sides (any account the person or a business they own ever saved).
     const accountOf = (user: string) => {
@@ -197,9 +234,10 @@ export function advanceReferralStages(
       RETURNING id`);
 
     return {
-      pageLive: live.rows.length,
-      qualified: qualified.rows.length,
+      pageLive: live,
+      qualified,
       flagged: sameBank.rows.length + refunded.rows.length + joined.rows.length,
+      noticed,
     };
   });
 }

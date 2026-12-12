@@ -34,6 +34,9 @@ const CROSS_ORIGIN_PATHS = [
   '/v1/b/',
   // Paid Pro's public price, read by the /pro page in the browser (ADR-0015): never credentialed.
   '/v1/pro/',
+  // The public Free and Pro fee percents, read in the browser by Settings → Plan and the ops Pages
+  // tab (UI-01). Public numbers, GET only, never credentialed.
+  '/v1/plan-fees',
   // A verified business's public logo, drawn on a printed sign's canvas: the browser loads it with
   // CORS so the canvas can still be downloaded. Public bytes, GET only, never credentialed.
   '/v1/business-logos/',
@@ -49,6 +52,9 @@ const CREDENTIALED_PATHS = [
   '/v1/dev/',
   '/v1/handles/',
   '/v1/ops/',
+  // An organisation's bank (Giving slice 3a): the owner's dashboard reads and saves it from the
+  // browser, with the session cookie. (Gift checkout, `/v1/gifts`, never carries one.)
+  '/v1/giving/organisations/',
   // Referral links: the web's /r page and sign-up form post with the referral cookie (Task 8).
   '/v1/referrals/',
 ];
@@ -77,10 +83,8 @@ export async function createApp(
     },
   );
   app.use(requestContext(logger));
-  // Staging/preview: nothing but health, release and signed webhooks without the password.
   const preview =
     config.DEPLOYMENT_MODE === 'preview' ? config.PREVIEW_PASSWORD : undefined;
-  if (preview) app.use(previewGate(preview));
   // Only with known proxies: otherwise any client could choose its own rate-limit identity.
   if (config.TRUST_PROXY_HOPS > 0)
     app.set('trust proxy', config.TRUST_PROXY_HOPS);
@@ -131,6 +135,10 @@ export async function createApp(
       credentials: credentialed,
     });
   });
+  // Staging/preview: nothing but health, release and signed webhooks without the password. After
+  // CORS, so the web app can read its 401 and send the person to the password page when the ticket
+  // has run out (10 Dec 2026); CORS answers preflights itself, so they still need no ticket.
+  if (preview) app.use(previewGate(preview));
   // After CORS (a 204 the browser can read ends EventSource for good) and before any guard.
   app.use(
     liveGate({

@@ -1,5 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
+import {
+  expectAccessible,
+  fitsViewport,
+  look,
+  signUpRecipient,
+} from './helpers';
 import { sql } from './ops-helpers';
 import { settled } from './studio-probes';
 import {
@@ -21,9 +26,12 @@ import { API_ORIGIN, WEB_ORIGIN } from './stack';
 // stand-in API (profile-fixtures: /@style<id>, the board's three pages converted to v2); the switch
 // itself runs on the full stack below.
 
-/** The public page's frame-src: the allow-listed video sites (STUDIO_EMBED_ORIGINS). */
+/**
+ * The public page's frame-src: the allow-listed video sites (STUDIO_EMBED_ORIGINS), then this site
+ * and blob: documents, as on every page (giving previews, spec §6.5).
+ */
 const FRAME_SRC =
-  'frame-src https://www.youtube-nocookie.com https://www.tiktok.com https://audiomack.com';
+  "frame-src https://www.youtube-nocookie.com https://www.tiktok.com https://audiomack.com 'self' blob:";
 const VIDEO_HOSTS = [
   'youtube.com',
   'youtube-nocookie.com',
@@ -189,42 +197,44 @@ test.describe('a published Studio page', () => {
         page.getByRole('button', { name: 'Open menu' }),
         handle,
       ).toHaveCount(0);
-      const c = await page.evaluate(() => {
-        const studio = getComputedStyle(document.querySelector('.studio')!);
-        const probe = document.createElement('i');
-        probe.style.color = studio.getPropertyValue('--studio-bg');
-        document.body.append(probe);
-        const bg = getComputedStyle(probe).color;
-        probe.remove();
-        const css = (sel: string) =>
-          getComputedStyle(document.querySelector(sel)!).backgroundColor;
-        return {
-          bg,
-          header: css('.site-header'),
-          html: css('html'),
-          over: document.querySelector('.studio[data-header]') !== null,
-        };
+      await look(async () => {
+        const c = await page.evaluate(() => {
+          const studio = getComputedStyle(document.querySelector('.studio')!);
+          const probe = document.createElement('i');
+          probe.style.color = studio.getPropertyValue('--studio-bg');
+          document.body.append(probe);
+          const bg = getComputedStyle(probe).color;
+          probe.remove();
+          const css = (sel: string) =>
+            getComputedStyle(document.querySelector(sel)!).backgroundColor;
+          return {
+            bg,
+            header: css('.site-header'),
+            html: css('html'),
+            over: document.querySelector('.studio[data-header]') !== null,
+          };
+        });
+        // A page that starts with a full-bleed cover has the header over it, transparent, and
+        // frosted glass in the page's bg once the hero has scrolled past
+        // (studio-header-over-cover.spec.ts); the others run it on bg.
+        if (c.over) {
+          expect(c.header, handle).toBe('rgba(0, 0, 0, 0)');
+          await page.evaluate(() =>
+            window.scrollTo(0, document.documentElement.scrollHeight),
+          );
+          await expect
+            .poll(
+              () =>
+                page.locator('.site-header').evaluate((h) => {
+                  const g = getComputedStyle(h, '::after');
+                  return [g.opacity, /blur/.test(g.backdropFilter)];
+                }),
+              { message: handle },
+            )
+            .toEqual(['1', true]);
+        } else expect(c.header, handle).toBe(c.bg);
+        expect(c.html, handle).toBe(c.bg);
       });
-      // A page that starts with a full-bleed cover has the header over it, transparent, and
-      // frosted glass in the page's bg once the hero has scrolled past
-      // (studio-header-over-cover.spec.ts); the others run it on bg.
-      if (c.over) {
-        expect(c.header, handle).toBe('rgba(0, 0, 0, 0)');
-        await page.evaluate(() =>
-          window.scrollTo(0, document.documentElement.scrollHeight),
-        );
-        await expect
-          .poll(
-            () =>
-              page.locator('.site-header').evaluate((h) => {
-                const g = getComputedStyle(h, '::after');
-                return [g.opacity, /blur/.test(g.backdropFilter)];
-              }),
-            { message: handle },
-          )
-          .toEqual(['1', true]);
-      } else expect(c.header, handle).toBe(c.bg);
-      expect(c.html, handle).toBe(c.bg);
     }
     // Classic (and the standard page) keep today's: the nav and footer step aside.
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -569,17 +579,18 @@ test.describe('a published Studio page', () => {
       /^https:\/\/www\.youtube-nocookie\.com\/embed\//,
     );
     await expect.poll(() => seen.length).toBeGreaterThan(0);
-    // The public page may frame exactly the allow-listed sites; the rest of the site none.
+    // Only the public page may frame the allow-listed sites; every page frames itself and blob:.
     const csp = async (path: string) =>
       (await page.request.get(`${stack.origin}${path}`)).headers()[
         'content-security-policy'
       ] ?? '';
     expect(await csp('/@studiokemi')).toContain(`${FRAME_SRC};`);
     expect(FRAME_SRC).toBe(
-      `frame-src ${studio.contracts.STUDIO_EMBED_ORIGINS.join(' ')}`,
+      `frame-src ${studio.contracts.STUDIO_EMBED_ORIGINS.join(' ')} 'self' blob:`,
     );
+    // The rest of the site frames only itself and blob: documents (giving previews, spec §6.5).
     for (const path of ['/', '/@studiokemi/lekki', '/legal/terms'])
-      expect(await csp(path), path).not.toContain('frame-src');
+      expect(await csp(path), path).toContain("frame-src 'self' blob:;");
   });
 
   test('a Studio page ships at most 3 KB more script than the standard page', async ({
@@ -717,7 +728,11 @@ test.describe('a published Studio page', () => {
     }
   });
 
-  test('CLS during font swap stays ≤ 0.05', async ({ page }) => {
+  test('CLS during font swap stays ≤ 0.05', async ({ page, browserName }) => {
+    test.skip(
+      browserName === 'webkit',
+      'WebKit records no layout-shift entries (Layout Instability API), so CLS reads 0 there',
+    );
     // Twelve pages at two widths.
     test.setTimeout(360_000);
     for (const handle of [...STUDIO_HANDLES, ...STYLE_HANDLES])

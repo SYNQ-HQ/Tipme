@@ -5,6 +5,7 @@ import type { IssueSubject } from '../schema.js';
 import { matchCollectAttempt } from './collect-transfers.js';
 import { moneyText } from './collect-reserve.js';
 import { guarded } from './errors.js';
+import { matchCollectGift } from './giving-gifts.js';
 import { openIssue } from './issues.js';
 
 /*
@@ -18,7 +19,8 @@ import { openIssue } from './issues.js';
  *    or currency (different), and a `tipme-collect-` transfer we have no row for, or one we hold as
  *    never moved (extra). Rows still in flight or in review are the read-back's and staff's.
  * 2. Disputes. The partner's disputes since then against `disputes`: one on a You collect payment we
- *    don't have (a lost webhook), or ours with another amount, currency or final status.
+ *    don't have (a lost webhook), or ours with another amount, currency or final status. Any on a
+ *    You collect gift's charge is raised too (gift disputes aren't modelled yet).
  * 3. TipMe's own balance against the ledger (P18). There is no partner balance-activity read in the
  *    adapter, so the activity is what the partner reported and TipMe stored: a refund the partner
  *    paid (`refunded_minor`) with no `collect_refund.<id>` booking (an unexpected `refund.paid`,
@@ -27,7 +29,7 @@ import { openIssue } from './issues.js';
  */
 
 const WINDOW_MS = 3 * 24 * 3_600_000;
-const COLLECT_GROUP = /^tipme-collect-/;
+const COLLECT_GROUP = /^tipme-(collect|gift-transfer)-/;
 
 export interface CollectReconReader {
   name: string;
@@ -62,8 +64,11 @@ export interface CollectReconResult {
 
 type OurTransfer = {
   id: string;
-  tip_id: string;
-  profile_id: string;
+  /** A tip's transfer names its tip and profile; a gift's its gift and organisation. */
+  tip_id: string | null;
+  profile_id: string | null;
+  gift_id: string | null;
+  organisation_id: string | null;
   kind: string;
   account_reference: string;
   status: string;
@@ -71,6 +76,21 @@ type OurTransfer = {
   currency: string;
   idempotency_key: string;
 };
+
+/** What a difference about a transfer is about: its tip and profile, or its gift and organisation. */
+function subjectOf(row: {
+  tip_id: string | null;
+  profile_id: string | null;
+  gift_id: string | null;
+  organisation_id: string | null;
+}): IssueSubject {
+  return row.gift_id !== null && row.organisation_id !== null
+    ? { giftId: row.gift_id, organisationId: row.organisation_id }
+    : {
+        tipId: row.tip_id ?? undefined,
+        profileId: row.profile_id ?? undefined,
+      };
+}
 
 export function reconcileCollect(
   db: Database,
@@ -126,7 +146,8 @@ export function reconcileCollect(
       }
       const ours = (
         await db.execute<OurTransfer>(sql`
-          SELECT c.id, c.tip_id, c.profile_id, c.kind, c.account_reference, c.status,
+          SELECT c.id, c.tip_id, c.profile_id, c.gift_id, c.organisation_id, c.kind,
+                 c.account_reference, c.status,
                  c.amount_minor::text AS amount_minor, c.currency, c.idempotency_key
             FROM collect_transfers c WHERE c.account_reference = ${account}`)
       ).rows;
@@ -138,7 +159,7 @@ export function reconcileCollect(
         if (row.status !== 'paid') continue;
         checked += 1;
         const theirs = byGroup.get(row.idempotency_key) ?? [];
-        const subject = { tipId: row.tip_id, profileId: row.profile_id };
+        const subject = subjectOf(row);
         if (theirs.length === 0) {
           await raise(
             `transfer.${row.idempotency_key}.missing`,
@@ -177,7 +198,8 @@ export function reconcileCollect(
           ourKeys.get(theirs.group) ??
           (
             await db.execute<OurTransfer>(sql`
-              SELECT c.id, c.tip_id, c.profile_id, c.kind, c.account_reference, c.status,
+              SELECT c.id, c.tip_id, c.profile_id, c.gift_id, c.organisation_id, c.kind,
+                 c.account_reference, c.status,
                      c.amount_minor::text AS amount_minor, c.currency, c.idempotency_key
                 FROM collect_transfers c WHERE c.idempotency_key = ${theirs.group}`)
           ).rows[0];
@@ -186,21 +208,25 @@ export function reconcileCollect(
         // Sent, unknown or in review: the read-back or staff settle it.
         if (row && ['sent', 'unknown', 'review'].includes(row.status)) continue;
         checked += 1;
-        const profileId =
-          row?.profile_id ??
-          (
-            await db.execute<{ profile_id: string | null }>(sql`
-              SELECT profile_id FROM payment_accounts
-               WHERE provider_account_reference = ${account} LIMIT 1`)
-          ).rows[0]?.profile_id ??
-          undefined;
+        const owner = row
+          ? null
+          : (
+              await db.execute<{
+                profile_id: string | null;
+                organisation_id: string | null;
+              }>(sql`
+                SELECT profile_id, organisation_id FROM payment_accounts
+                 WHERE provider_account_reference = ${account} LIMIT 1`)
+            ).rows[0];
         await raise(
           `transfer.${theirs.group}.extra`,
           row
-            ? { tipId: row.tip_id, profileId: row.profile_id }
-            : profileId
-              ? { profileId }
-              : {},
+            ? subjectOf(row)
+            : owner?.profile_id
+              ? { profileId: owner.profile_id }
+              : owner?.organisation_id
+                ? { organisationId: owner.organisation_id }
+                : {},
           row
             ? `The partner lists ${theirs.transferRef} (group ${theirs.group}, ${money(theirs.amountMinor, theirs.currency)}, ${theirs.status}) on account ${account}, but TipMe has transfer ${row.id} as ${row.status}${row.account_reference !== account ? ` on account ${row.account_reference}` : ''}.`
             : `The partner lists ${theirs.transferRef} (group ${theirs.group}, ${money(theirs.amountMinor, theirs.currency)}, ${theirs.status}) on account ${account}, and TipMe has no record of it.`,
@@ -247,7 +273,32 @@ export function reconcileCollect(
               chargeReference: theirs.chargeReference,
             })
           : null;
-        if (!attemptId) continue;
+        if (!attemptId) {
+          // Giving phase 2 slice 1 (Task 8): a You collect gift's dispute isn't modelled, so any the
+          // partner has on a gift's charge is staff's to look at (its events were kept as gift_event).
+          const gift = theirs.chargeReference
+            ? await matchCollectGift(db, {
+                providerReference: null,
+                operationReference: null,
+                chargeReference: theirs.chargeReference,
+              })
+            : null;
+          if (!gift) continue;
+          checked += 1;
+          const [owner] = (
+            await db.execute<{ organisation_id: string }>(sql`
+              SELECT organisation_id FROM giving_gifts WHERE id = ${gift.giftId}`)
+          ).rows;
+          await raise(
+            `dispute.${theirs.partnerDisputeId}.gift`,
+            {
+              ...(owner ? { organisationId: owner.organisation_id } : {}),
+              giftId: gift.giftId,
+            },
+            `The partner has dispute ${theirs.partnerDisputeId} (${money(theirs.amountMinor, theirs.currency)}, ${theirs.status}) on You collect gift ${gift.giftId}. TipMe doesn't model gift disputes yet: nothing is held or booked.`,
+          );
+          continue;
+        }
         checked += 1;
         await raise(
           `dispute.${theirs.partnerDisputeId}.unknown`,
@@ -342,14 +393,16 @@ export function reconcileCollect(
     const unbookedTransfers = (
       await db.execute<{
         id: string;
-        tip_id: string;
-        profile_id: string;
+        tip_id: string | null;
+        profile_id: string | null;
+        gift_id: string | null;
+        organisation_id: string | null;
         amount: string;
         currency: string;
         idempotency_key: string;
       }>(sql`
-        SELECT c.id, c.tip_id, c.profile_id, c.amount_minor::text AS amount, c.currency,
-               c.idempotency_key
+        SELECT c.id, c.tip_id, c.profile_id, c.gift_id, c.organisation_id,
+               c.amount_minor::text AS amount, c.currency, c.idempotency_key
           FROM collect_transfers c
          WHERE c.status = 'paid' AND c.paid_at >= ${since.toISOString()}::timestamptz
            AND NOT EXISTS (SELECT 1 FROM ledger_transactions lt
@@ -358,7 +411,7 @@ export function reconcileCollect(
     for (const c of unbookedTransfers)
       await raise(
         `transfer_unbooked.${c.id}`,
-        { tipId: c.tip_id, profileId: c.profile_id },
+        subjectOf(c),
         `Transfer ${c.id} (group ${c.idempotency_key}, ${money(c.amount, c.currency)}) is paid, and the ledger has no booking for it.`,
       );
     return { checked, mismatches, unreadable };

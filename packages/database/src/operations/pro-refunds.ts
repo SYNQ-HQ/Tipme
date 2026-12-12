@@ -223,6 +223,10 @@ const refundKey = (refundId: string) => `tipme-pro-refund-${refundId}`;
 
 /** The partner call refunds need. */
 export interface ProRefundProvider {
+  /** How the purchase was paid, read again before a refund (only `method` is used here). */
+  verifyTransaction?(
+    providerReference: string,
+  ): Promise<{ method?: 'NGN_CARD' | 'NGN_BANK_TRANSFER' }>;
   refundPlatformCharge?(input: {
     chargeReference: string;
     amountMinor: bigint;
@@ -314,23 +318,46 @@ export async function sendProRefunds(
       | { kind: 'answered'; refundReference: string; status: string }
       | { kind: 'refused' }
       | { kind: 'lost' };
-    try {
-      const answer = await refund.call(input.provider, {
-        chargeReference: purchase.chargeReference,
-        amountMinor: row.amountMinor,
-        reference: refundKey(row.id),
-        idempotencyKey: refundKey(row.id),
-      });
-      outcome = { kind: 'answered', ...answer };
-    } catch (error) {
-      outcome =
-        error instanceof Error &&
-        ['ProRefundRefusedError', 'BachsRequestNotSentError'].includes(
-          error.name,
-        )
-          ? { kind: 'refused' }
-          : { kind: 'lost' };
+    // A month bought before TipMe read the partner's method (PR #438) is stored as paid by card,
+    // whatever it was. Ask the partner again: a bank transfer can't be refunded through it, so it
+    // is refused here with no refund call. Unreadable now: the partner's own refusal still decides.
+    // First send only: a resend (an answer lost, the partner may already have it) goes to the
+    // partner with the same key, which returns that refund or the partner's own refusal.
+    const firstSend = row.sentAt === null && row.status === 'REQUESTED';
+    let bankTransfer = false;
+    if (
+      firstSend &&
+      input.provider.verifyTransaction &&
+      purchase.providerReference
+    ) {
+      try {
+        const read = await input.provider.verifyTransaction(
+          purchase.providerReference,
+        );
+        bankTransfer = read.method === 'NGN_BANK_TRANSFER';
+      } catch {
+        // Unreadable: send as before.
+      }
     }
+    if (bankTransfer) outcome = { kind: 'refused' };
+    else
+      try {
+        const answer = await refund.call(input.provider, {
+          chargeReference: purchase.chargeReference,
+          amountMinor: row.amountMinor,
+          reference: refundKey(row.id),
+          idempotencyKey: refundKey(row.id),
+        });
+        outcome = { kind: 'answered', ...answer };
+      } catch (error) {
+        outcome =
+          error instanceof Error &&
+          ['ProRefundRefusedError', 'BachsRequestNotSentError'].includes(
+            error.name,
+          )
+            ? { kind: 'refused' }
+            : { kind: 'lost' };
+      }
     await guarded(() =>
       db.transaction(async (tx) => {
         const [locked] = await tx
@@ -341,6 +368,13 @@ export async function sendProRefunds(
         if (!locked) return;
         if (locked.status !== 'REQUESTED' && locked.status !== 'UNKNOWN')
           return;
+        if (bankTransfer)
+          // Stored as card before the method was read: correct it, so asking again is refused
+          // up front with the right words.
+          await tx
+            .update(proPeriods)
+            .set({ paidBy: 'bank_transfer' })
+            .where(eq(proPeriods.purchaseId, locked.purchaseId));
         if (
           outcome.kind === 'refused' ||
           (outcome.kind === 'answered' && outcome.status === 'failed')

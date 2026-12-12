@@ -4,7 +4,15 @@
  * as a sentence per action, with a "name: value" list for any shape it doesn't know. Raw JSON never
  * reaches the screen. No React, so the rules can be tested alone.
  */
-import { FEATURE_SWITCH_CATALOGUE, isFeatureSwitch } from '@tipme/contracts';
+import {
+  FEATURE_SWITCH_CATALOGUE,
+  isFeatureSwitch,
+  SERIOUS_ACTION_WORDS,
+} from '@tipme/contracts';
+import {
+  BANK_NAME_OUTCOME_WORDS,
+  BANK_NAME_SOURCE_WORDS,
+} from './collect-ops-words.ts';
 import { formatNaira } from './demo-amount.ts';
 import { STALE_WORDS } from './ops-answers.ts';
 
@@ -161,14 +169,30 @@ const COLLECT_SETTING_WORDS: [string, string, (v: unknown) => string][] = [
   ['reserveWarningMinor', 'reserve warning', naira],
   ['reserveCriticalMinor', 'reserve critical', naira],
 ];
-const collectSettingsMoved = (from: unknown, to: unknown): string => {
-  const a = (typeof from === 'object' && from !== null ? from : {}) as Change;
-  const b = (typeof to === 'object' && to !== null ? to : {}) as Change;
-  const moved = COLLECT_SETTING_WORDS.filter(
-    ([key, , say]) => say(a[key]) !== say(b[key]),
-  ).map(([key, name, say]) => `${name} ${say(a[key])} → ${say(b[key])}`);
-  return moved.join(', ') || 'no change';
-};
+/** Only the settings in `list` that moved, as "name from → to". */
+const settingsMoved =
+  (list: [string, string, (v: unknown) => string][]) =>
+  (from: unknown, to: unknown): string => {
+    const a = (typeof from === 'object' && from !== null ? from : {}) as Change;
+    const b = (typeof to === 'object' && to !== null ? to : {}) as Change;
+    const moved = list
+      .filter(([key, , say]) => say(a[key]) !== say(b[key]))
+      .map(([key, name, say]) => `${name} ${say(a[key])} → ${say(b[key])}`);
+    return moved.join(', ') || 'no change';
+  };
+const collectSettingsMoved = settingsMoved(COLLECT_SETTING_WORDS);
+
+/** The Giving limits (slice 3a): only those that moved. */
+const givingLimitsMoved = settingsMoved([
+  ['dailyLimitMinor', 'daily limit', naira],
+  ['firstWithdrawalCapMinor', 'first withdrawal', naira],
+  ['allowanceMinor', 'no-wait allowance', naira],
+  ['delayHours', 'wait', (v) => `${text(v)} h`],
+]);
+
+/** One organisation's own Giving fee, or the rate everyone else pays when it has none. */
+const givingFee = (bps: unknown): string =>
+  bps === null || bps === undefined ? 'the Giving rate' : pct(bps);
 
 /** Each known action's record, as a sentence. */
 const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
@@ -204,6 +228,16 @@ const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
       `Giving Pro price: ${naira(c.from)} → ${naira(c.to)} a month`,
       approved(c),
     ),
+  // Giving slice 3a: the Giving fee rates, one organisation's own fee, and the Giving limits.
+  'giving_fees.changed': (c) =>
+    parts(`Giving fees: ${planFees(c.from)} → ${planFees(c.to)}`, approved(c)),
+  'giving_fee.set': (c, s) =>
+    parts(
+      `Giving fee for organisation ${text(s)}: ${givingFee(c.from)} → ${givingFee(c.to)}`,
+      approved(c),
+    ),
+  'giving_limits.changed': (c) =>
+    parts(`Giving limits: ${givingLimitsMoved(c.from, c.to)}`, approved(c)),
 
   'username.released': (c) => `Was held for take-back ${short(c.takeBackId)}`,
   'username.free_change_used': (c) =>
@@ -429,10 +463,61 @@ const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
     ),
 };
 
-/** The server-written description of a serious action ("Refund ₦5,000 on Pro payment …"). */
+/**
+ * The server-written description of a serious action ("Refund ₦5,000 on Pro payment …"); without
+ * one, the catalogue's words for the action, then its name in words.
+ */
 function summary(c: Change): string {
   if (typeof c.summary === 'string' && c.summary) return c.summary;
-  return typeof c.action === 'string' ? words(c.action) : 'an action';
+  if (typeof c.action !== 'string') return 'an action';
+  return (
+    (SERIOUS_ACTION_WORDS as Record<string, string>)[c.action] ??
+    words(c.action)
+  );
+}
+
+/** "Partly matches" → "partly matches", for the middle of a sentence. */
+const lower = (value: string) => value.charAt(0).toLowerCase() + value.slice(1);
+const fromMap = (map: Record<string, string>, value: unknown) =>
+  typeof value === 'string' && map[value] ? lower(map[value]) : text(value);
+
+/**
+ * Actions whose whole reason is a compact record, with no written reason (bank-name check, ruling R4:
+ * the details live in the reason). Counts and ids only, never a name or a number.
+ */
+const BARE_RECORDS: Record<string, (c: Change) => string> = {
+  'collect_bank_name.viewed': (c) => {
+    const count = Number(c.count);
+    if (count === 0) return 'Viewed the list: no bank names waiting';
+    return `Viewed ${text(c.count)} bank ${count === 1 ? 'name' : 'names'}`;
+  },
+  'collect_bank_name.review_opened': (c) =>
+    parts(
+      `Review opened: ${fromMap(BANK_NAME_OUTCOME_WORDS, c.outcome)}`,
+      fromMap(BANK_NAME_SOURCE_WORDS, c.source),
+    ),
+  'collect_bank_name.refused': (c) =>
+    `Refused the bank account on review ${short(c.reviewId)} (page ${short(c.profileId)})`,
+  'giving_bank_name.refused': (c) =>
+    `Refused the organisation’s bank account on review ${short(c.reviewId)} (organisation ${short(c.organisationId)})`,
+};
+
+function bareRecord(action: string, reason: string): AuditWords | null {
+  const sentence = BARE_RECORDS[action];
+  if (!sentence || !reason.trimStart().startsWith('{')) return null;
+  let record: unknown;
+  try {
+    record = JSON.parse(reason);
+  } catch {
+    return { reason: null, detail: 'Details could not be read' };
+  }
+  if (!record || typeof record !== 'object' || Array.isArray(record))
+    return { reason: null, detail: 'Details could not be read' };
+  try {
+    return { reason: null, detail: sentence(record as Change) };
+  } catch {
+    return { reason: null, detail: fallback(record as Change) || null };
+  }
 }
 
 function granted(c: Change): string {
@@ -465,6 +550,8 @@ export function auditWords(entry: {
   reason: string | null;
 }): AuditWords {
   if (!entry.reason) return { reason: null, detail: null };
+  const bare = bareRecord(entry.action, entry.reason);
+  if (bare) return bare;
   const { reason, change } = split(entry.reason);
   if (change === null) return { reason, detail: null };
   let record: unknown;
@@ -489,8 +576,9 @@ export function auditWords(entry: {
 }
 
 /**
- * Actions that write a plain reason and no change record (referral links, spec 2026-12-08 §8), in
- * words for the log's Action column; the action's own name stays beside them.
+ * Actions that write a plain reason or a bare record, and no change record (referral links, spec
+ * 2026-12-08 §8; bank-name check), in words for the log's Action column; the action's own name stays
+ * beside them.
  */
 const ACTION_WORDS: Record<string, string> = {
   'referral.brm_made': 'Made an account a BRM',
@@ -502,6 +590,13 @@ const ACTION_WORDS: Record<string, string> = {
   'referral.excluded': 'Excluded a referral from the counts',
   'referral.reassigned': 'Changed who a referral is credited to',
   'referral.exported': 'Downloaded a BRM’s referrals as a CSV',
+  // Bank-name check (spec 2026-12-09 §3.3); approving is a serious action, read by its summary.
+  'collect_bank_name.viewed': 'Viewed the bank names waiting for a decision',
+  'collect_bank_name.review_opened':
+    'A bank account name needs a staff decision',
+  'collect_bank_name.refused': 'Refused a bank account whose name didn’t match',
+  'giving_bank_name.refused':
+    'Refused an organisation’s bank account whose name didn’t match',
 };
 
 /** An audit action in words, or null where its name is all there is (the column shows that). */

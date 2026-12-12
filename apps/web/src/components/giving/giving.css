@@ -69,6 +69,10 @@ html:has(
   --text-tertiary: var(--studio-fg3, var(--studio-fg2));
   --edge-hairline: var(--studio-hair, var(--studio-line));
   --border-material: var(--studio-border, var(--studio-line));
+  --border-field: var(
+    --studio-control,
+    var(--studio-border, var(--studio-line))
+  );
   --brand-primary: var(--studio-acc);
   --surface-signature: var(--studio-acc);
   --brand-ink: var(--studio-accText);

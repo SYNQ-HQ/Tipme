@@ -1,5 +1,6 @@
 import {
   DISPUTE_HOLD_EVENT,
+  PAYOUT_DESTINATION_REJECTED_EVENT,
   SERIOUS_ACTION_WORDS,
   type SeriousAction,
 } from '@tipme/contracts';
@@ -21,6 +22,7 @@ import { guarded } from './errors.js';
 import { enqueueMail, type MailSealing } from './mail-queue.js';
 import { qualifiedApprovers } from './serious-actions.js';
 import { personOf } from './owner.js';
+import { tellOrganisationWithdrawalOutcome } from './giving-withdraw-notices.js';
 
 type Owner = { userId: string } | { profileId: string };
 
@@ -77,6 +79,10 @@ export async function mailOwner(
   });
   return { id, created };
 }
+
+/** The greeting a mail about the page uses, as the bank-name mails write it. */
+const firstNameOf = (displayName: string) =>
+  displayName.split(/\s+/)[0] || displayName || 'there';
 
 const UUID = /^[0-9a-f-]{36}$/;
 const idOf = (value: unknown) =>
@@ -297,10 +303,17 @@ export function mailForDomainEvent(
           businessId: payouts.businessId,
           amount: payouts.amountMinor,
           groupId: payouts.withdrawalGroupId,
+          organisationId: payouts.organisationId,
         })
         .from(payouts)
         .where(eq(payouts.id, payoutId));
       if (!payout) return;
+      // An organisation's withdrawal tells its owner and the admin who asked, not a person.
+      if (payout.organisationId !== null)
+        return tellOrganisationWithdrawalOutcome(db, sealing, {
+          payoutId,
+          event: name,
+        });
       // What to tell, and the key that keeps it to once: this payout's outcome, or for a request paid
       // as parts (per-provider balances, Task 9) the request's, once every part has settled. Each
       // part's event asks; the last to settle finds them all settled, and an earlier one that also
@@ -401,6 +414,25 @@ export function mailForDomainEvent(
         type: 'dispute_hold',
         data: { heldMinor },
         dedupeKey: `dispute_hold.${disputeId}`,
+      });
+      return;
+    }
+    // Partner event gaps (spec 2026-12-11): the notice went with the bank's move to rejected; this
+    // is its email, once per bank.
+    if (name === PAYOUT_DESTINATION_REJECTED_EVENT) {
+      const profileId = idOf(payload['profileId']);
+      const destinationId = idOf(payload['destinationId']);
+      if (!profileId || !destinationId) return;
+      const [profile] = await db
+        .select({ displayName: profiles.displayName })
+        .from(profiles)
+        .where(eq(profiles.id, profileId));
+      if (!profile) return;
+      await mailOwner(db, sealing, {
+        profileId,
+        type: 'payout_bank_rejected',
+        data: { firstName: firstNameOf(profile.displayName) },
+        dedupeKey: `payout_bank_rejected.${destinationId}`,
       });
       return;
     }

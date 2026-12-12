@@ -621,19 +621,33 @@ test('business release 2 schema', async (t) => {
       // Accounts as release 1 makes them: global ones and a person's.
       const clearing = await account('provider_clearing', { kind: 'asset' });
       const ada = await account('recipient_payable', { profileId: ADA });
-      // Replay the migration's identity change on these rows, as on production's.
+      // Replay the migration's identity change on these rows, as on production's, then every later
+      // one in order (0152 adds the organisation), so this database ends on today's identity.
       const dir = new URL('../../drizzle/', import.meta.url);
-      const file = (await readdir(dir)).find((name) =>
+      const files = (await readdir(dir))
+        .filter((name) => /^\d+_[a-z0-9_]+\.sql$/.test(name))
+        .sort();
+      const from = files.findIndex((name) =>
         /^\d+_business_release2\.sql$/.test(name),
       );
-      const parts = (await readFile(new URL(file, dir), 'utf8')).split(
-        '--> statement-breakpoint',
+      assert.ok(from >= 0, 'the business release 2 migration is there');
+      const replayed = [];
+      for (const file of files.slice(from)) {
+        const parts = (await readFile(new URL(file, dir), 'utf8')).split(
+          '--> statement-breakpoint',
+        );
+        const identity = parts.filter((part) =>
+          /"ledger_accounts_identity"/.test(part),
+        );
+        if (identity.length === 0) continue;
+        assert.equal(identity.length, 2, `${file} drops and re-adds it`);
+        for (const statement of identity) await q(statement);
+        replayed.push(file);
+      }
+      assert.ok(
+        replayed.some((name) => /^\d+_giving_ledger\.sql$/.test(name)),
+        'the organisation identity change is replayed too',
       );
-      const identity = parts.filter((part) =>
-        /"ledger_accounts_identity"/.test(part),
-      );
-      assert.equal(identity.length, 2, 'the migration drops and re-adds it');
-      for (const statement of identity) await q(statement);
       const reselect = (code, profileId) =>
         q(
           `SELECT id FROM ledger_accounts
@@ -823,6 +837,39 @@ test('business release 2 schema', async (t) => {
         [payment],
       );
       assert.equal(n, 2);
+    },
+  );
+
+  await t.test(
+    'people and businesses keep one account per provider and environment, and only businesses and organisations receive only',
+    async () => {
+      const { businessId } = await setUp();
+      const account = (profileId, business, receiveOnly = false) =>
+        q(
+          `INSERT INTO payment_accounts (id, profile_id, business_id, provider, environment, status, receive_only)
+           VALUES ($1, $2, $3, 'bachs', 'sandbox', 'CREATING', $4)`,
+          [randomUUID(), profileId, business, receiveOnly],
+        );
+      await q(`DELETE FROM payment_accounts WHERE profile_id = $1`, [ADA]);
+      await account(ADA, null);
+      await refused(
+        account(ADA, null),
+        /payment_accounts_profile_provider_environment/,
+      );
+      // A person's account is never receive only.
+      await refused(
+        q(
+          `INSERT INTO payment_accounts (id, profile_id, provider, environment, status, receive_only)
+           VALUES ($1, $2, 'bachs', 'live', 'CREATING', true)`,
+          [randomUUID(), ADA],
+        ),
+        /payment_accounts_receive_only_owner/,
+      );
+      await account(null, businessId, true);
+      await refused(
+        account(null, businessId, true),
+        /payment_accounts_business_provider_environment/,
+      );
     },
   );
 

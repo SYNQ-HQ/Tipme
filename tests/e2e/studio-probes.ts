@@ -1,5 +1,6 @@
 import { deflateRawSync } from 'node:zlib';
-import { test, type Frame, type Page } from '@playwright/test';
+import { expect, test, type Frame, type Page } from '@playwright/test';
+import { look } from './helpers';
 
 /**
  * The ES modules the Studio specs use, loaded at run time (Playwright loads specs as CommonJS, so
@@ -587,6 +588,18 @@ async function openPage(page: Page, url: string) {
   await page.evaluate(() => document.fonts.ready);
 }
 
+/**
+ * Skips the running test outside Chromium (the nightly WebKit run): interaction latency is
+ * measured with the CPU throttled through the Chromium DevTools protocol, and from Event Timing
+ * entries WebKit doesn't record the same way, so a WebKit number would hold nothing to the budget.
+ */
+function chromiumMeasuresOnly(page: Page) {
+  test.skip(
+    page.context().browser()?.browserType().name() !== 'chromium',
+    'INP and CPU throttling are measured through Chromium-only APIs',
+  );
+}
+
 /** CPU throttling (4x, a mid-range phone) for what `run` does, as tests/e2e-perf/lcp.spec.ts. */
 async function throttled<T>(page: Page, run: () => Promise<T>): Promise<T> {
   const cdp = await page.context().newCDPSession(page);
@@ -623,6 +636,7 @@ export async function interactionSamples(
     reset,
   }: { samples?: number; reset?: () => Promise<void> } = {},
 ): Promise<number[]> {
+  chromiumMeasuresOnly(page);
   const out: number[] = [];
   for (let i = 0; i < samples; i += 1) {
     if (i > 0 && reset) await reset();
@@ -702,7 +716,7 @@ async function oneInteraction(
 /**
  * Every property the page animates or transitions that is not a transform or opacity (spec §13:
  * "only transform and opacity animate"), as "<property> (<where>)". Read where motion is allowed
- * (reduced motion sets every transition to 0.01 ms). `translate`, `scale` and `rotate` are
+ * (reduced motion sets every transition to 0s). `translate`, `scale` and `rotate` are
  * transforms; `visibility` is a step, not motion (the sticky bar shows with it, as C/P's test allows).
  */
 export async function animatedProperties(
@@ -1049,7 +1063,25 @@ async function stillPage(page: Page) {
  *   `opts.widths`).
  * Starting a tip is held (its requests never answered), so no tip is made. Leaves the page at
  * 1440 wide with the media settings reset.
+ *
+ * In WebKit (the nightly run) the parts that need Chromium are left out, each noted on the test:
+ * forced colours (WebKit has none), the 200% zoom and the throttled smoothness (both through the
+ * DevTools protocol; CLS also needs Layout Instability entries WebKit doesn't record). Contrast,
+ * the rest of visibility, the reduced-motion screen and fluidity run in both.
  */
+/**
+ * designTests found nothing: visibility, smoothness and fluidity always; contrast (colours, the same
+ * family as axe's colour checks) only when TIPME_UI_CHECKS=enforce (look() in ./helpers).
+ */
+export async function expectDesignTestsClean(
+  result: Awaited<ReturnType<typeof designTests>>,
+) {
+  const { contrast, ...rest } = result;
+  const all = JSON.stringify(result, null, 1);
+  expect(rest, all).toEqual({ visibility: [], smoothness: [], fluidity: [] });
+  await look(() => expect(contrast, all).toEqual([]));
+}
+
 export async function designTests(
   page: Page,
   url: string,
@@ -1081,6 +1113,17 @@ export async function designTests(
   smoothness: string[];
   fluidity: string[];
 }> {
+  const chromium =
+    page.context().browser()?.browserType().name() === 'chromium';
+  /** True in Chromium; elsewhere notes on the test that `part` was left out, and why. */
+  const chromiumOnly = (part: string) => {
+    if (!chromium)
+      test.info().annotations.push({
+        type: 'designTests',
+        description: `${part}: Chromium only`,
+      });
+    return chromium;
+  };
   const contrast: string[] = [];
   const visibility: string[] = [];
   const smoothness: string[] = [];
@@ -1152,34 +1195,38 @@ export async function designTests(
     );
   }
   // Forced colours.
-  await page.emulateMedia({ forcedColors: 'active' });
-  await open(page, url);
-  visibility.push(
-    ...at(
-      'forced colours',
-      await forcedEdgeProblems(page, surface?.forced ?? FORCED_EDGES),
-    ),
-    ...at('forced colours', await glyphDiscProblems(page)),
-  );
-  await reset();
-  // 200% zoom: a 1280 screen at 640 CSS px, device scale 2; and the C/P 195 px page.
-  await page.setViewportSize({ width: 640, height: 400 });
-  const cdp = await page.context().newCDPSession(page);
-  try {
-    await cdp.send('Emulation.setDeviceMetricsOverride', {
-      width: 640,
-      height: 400,
-      deviceScaleFactor: 2,
-      mobile: false,
-    });
+  if (chromiumOnly('forced colours (WebKit has no forced-colours mode)')) {
+    await page.emulateMedia({ forcedColors: 'active' });
     await open(page, url);
     visibility.push(
-      ...at('200% zoom', await overflowProblems(page, scope)),
-      ...at('200% zoom', await geometryProblems(page, scope)),
+      ...at(
+        'forced colours',
+        await forcedEdgeProblems(page, surface?.forced ?? FORCED_EDGES),
+      ),
+      ...at('forced colours', await glyphDiscProblems(page)),
     );
-  } finally {
-    await cdp.send('Emulation.clearDeviceMetricsOverride');
-    await cdp.detach();
+    await reset();
+  }
+  // 200% zoom: a 1280 screen at 640 CSS px, device scale 2; and the C/P 195 px page.
+  if (chromiumOnly('200% zoom (DevTools protocol)')) {
+    await page.setViewportSize({ width: 640, height: 400 });
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width: 640,
+        height: 400,
+        deviceScaleFactor: 2,
+        mobile: false,
+      });
+      await open(page, url);
+      visibility.push(
+        ...at('200% zoom', await overflowProblems(page, scope)),
+        ...at('200% zoom', await geometryProblems(page, scope)),
+      );
+    } finally {
+      await cdp.send('Emulation.clearDeviceMetricsOverride');
+      await cdp.detach();
+    }
   }
   // The C/P 195 px Tip check: a tip page's (ruling P-12).
   if (!surface) {
@@ -1192,80 +1239,86 @@ export async function designTests(
   }
 
   // Smoothness, with motion allowed and the CPU throttled.
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await throttled(page, async () => {
-    await open(page, url);
-    await stillPage(page);
-  });
-  smoothness.push(
-    ...(await animatedProperties(page, scope)).map((p) => `animates ${p}`),
-  );
-  // Hold the tip's start: the Tip shows its busy state and no tip is made.
-  const hold = () => undefined;
-  await page.route('**/v1/tip-quotes', hold);
-  await page.route('**/v1/tip-intents', hold);
-  try {
-    const chip = page.locator('.studio-tip .tm-amount-choice').first();
-    const tip = page.locator('.studio-tip .composer-submit').first();
-    const presses: [string, (page: Page) => Promise<void>][] = [
-      ...(surface
-        ? []
-        : ([
-            ['an amount chip', () => chip.click()],
-            ['the Tip', () => tip.click()],
-          ] as [string, (page: Page) => Promise<void>][])),
-      ...(opts.actions ?? []).map(
-        (act, i) => [`action ${i + 1}`, act] as [string, typeof act],
-      ),
-    ];
-    // Each press is sampled 3 times, each on a fresh load (the Tip's start is held, so a pressed
-    // Tip stays busy): the median is held to the budget (ruling T4-e). The layout shift is read
-    // on every load before it goes, the worst kept.
-    const shift = { cls: 0, page: 0, tip: 0 };
-    const noteShift = async () => {
-      const read = await readShift(page);
-      shift.cls = Math.max(shift.cls, read.cls);
-      shift.page = Math.max(shift.page, read.page);
-      shift.tip = Math.max(shift.tip, read.tip);
-    };
-    const fresh = async () => {
+  if (
+    chromiumOnly(
+      'smoothness: throttled INP, CLS and animated properties (DevTools protocol, Layout Instability)',
+    )
+  ) {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await throttled(page, async () => {
+      await open(page, url);
+      await stillPage(page);
+    });
+    smoothness.push(
+      ...(await animatedProperties(page, scope)).map((p) => `animates ${p}`),
+    );
+    // Hold the tip's start: the Tip shows its busy state and no tip is made.
+    const hold = () => undefined;
+    await page.route('**/v1/tip-quotes', hold);
+    await page.route('**/v1/tip-intents', hold);
+    try {
+      const chip = page.locator('.studio-tip .tm-amount-choice').first();
+      const tip = page.locator('.studio-tip .composer-submit').first();
+      const presses: [string, (page: Page) => Promise<void>][] = [
+        ...(surface
+          ? []
+          : ([
+              ['an amount chip', () => chip.click()],
+              ['the Tip', () => tip.click()],
+            ] as [string, (page: Page) => Promise<void>][])),
+        ...(opts.actions ?? []).map(
+          (act, i) => [`action ${i + 1}`, act] as [string, typeof act],
+        ),
+      ];
+      // Each press is sampled 3 times, each on a fresh load (the Tip's start is held, so a pressed
+      // Tip stays busy): the median is held to the budget (ruling T4-e). The layout shift is read
+      // on every load before it goes, the worst kept.
+      const shift = { cls: 0, page: 0, tip: 0 };
+      const noteShift = async () => {
+        const read = await readShift(page);
+        shift.cls = Math.max(shift.cls, read.cls);
+        shift.page = Math.max(shift.page, read.page);
+        shift.tip = Math.max(shift.tip, read.tip);
+      };
+      const fresh = async () => {
+        await noteShift();
+        await throttled(page, async () => {
+          await open(page, url);
+          await stillPage(page);
+        });
+      };
+      for (const [i, [name, act]] of presses.entries()) {
+        if (i > 0) await fresh();
+        const samples = await interactionSamples(page, () => act(page), {
+          reset: fresh,
+        });
+        const ms = median(samples);
+        if (ms >= 200)
+          smoothness.push(
+            `${name} took ${Math.round(ms)} ms (median of ${samples.map(Math.round).join(', ')}; INP budget 200)`,
+          );
+      }
       await noteShift();
-      await throttled(page, async () => {
-        await open(page, url);
-        await stillPage(page);
-      });
-    };
-    for (const [i, [name, act]] of presses.entries()) {
-      if (i > 0) await fresh();
-      const samples = await interactionSamples(page, () => act(page), {
-        reset: fresh,
-      });
-      const ms = median(samples);
-      if (ms >= 200)
+      // A surface's gate holds its own CLS to the budget and prints the whole page's beside it.
+      const pageFigure = surface
+        ? `; page CLS ${shift.page.toFixed(3)} (whole page, at 390)`
+        : '';
+      if (surface) {
+        const line = `designTests ${surface.scope}: CLS ${shift.cls.toFixed(3)} in scope${pageFigure}`;
+        console.log(line);
+        test.info().annotations.push({ type: 'page CLS', description: line });
+      }
+      if (shift.cls >= 0.1)
         smoothness.push(
-          `${name} took ${Math.round(ms)} ms (median of ${samples.map(Math.round).join(', ')}; INP budget 200)`,
+          `CLS ${shift.cls.toFixed(3)}${surface ? ` in ${surface.scope}${pageFigure}` : ''} (budget 0.1)`,
         );
+      if (shift.tip > 0)
+        smoothness.push(`the Tip shifts its layout (${shift.tip.toFixed(4)})`);
+    } finally {
+      await page.unroute('**/v1/tip-quotes', hold);
+      await page.unroute('**/v1/tip-intents', hold);
     }
-    await noteShift();
-    // A surface's gate holds its own CLS to the budget and prints the whole page's beside it.
-    const pageFigure = surface
-      ? `; page CLS ${shift.page.toFixed(3)} (whole page, at 390)`
-      : '';
-    if (surface) {
-      const line = `designTests ${surface.scope}: CLS ${shift.cls.toFixed(3)} in scope${pageFigure}`;
-      console.log(line);
-      test.info().annotations.push({ type: 'page CLS', description: line });
-    }
-    if (shift.cls >= 0.1)
-      smoothness.push(
-        `CLS ${shift.cls.toFixed(3)}${surface ? ` in ${surface.scope}${pageFigure}` : ''} (budget 0.1)`,
-      );
-    if (shift.tip > 0)
-      smoothness.push(`the Tip shifts its layout (${shift.tip.toFixed(4)})`);
-  } finally {
-    await page.unroute('**/v1/tip-quotes', hold);
-    await page.unroute('**/v1/tip-intents', hold);
   }
   // Reduced motion: the screen each motion setting comes to rest on is the same.
   const screens: string[][] = [];

@@ -1,5 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible, signInWithEmail, signUpRecipient } from './helpers';
+import {
+  expectAccessible,
+  look,
+  signInWithEmail,
+  signUpRecipient,
+} from './helpers';
 import { advance, pauseClock, readsSettled, recordLive } from './live-clock';
 import { API_ORIGIN } from './stack';
 
@@ -286,10 +291,12 @@ test('Settings Plan: buy by bank transfer, confirmed by the partner, then one mo
     );
     const pill = visitor.locator('.profile-identity .tm-pro-badge');
     await expect(pill.locator('path[stroke]')).toHaveCount(0);
-    const colour = await pill.evaluate(
-      (node) => getComputedStyle(node).backgroundImage,
-    );
-    expect(colour).toMatch(/rgb\(122, 50, 249\)/);
+    await look(async () => {
+      const colour = await pill.evaluate(
+        (node) => getComputedStyle(node).backgroundImage,
+      );
+      expect(colour).toMatch(/rgb\(122, 50, 249\)/);
+    });
     expect(await fits(visitor)).toBe(true);
     await expectAccessible(visitor);
   }

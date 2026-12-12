@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible } from './helpers';
+import { expectAccessible, look, lookOnly } from './helpers';
 
 // The site header over the cover (owner, 18 Nov 2026: "this header should be transparent or blend
 // into the theme on the hero"). Where a styled page starts with a full-bleed cover, the header sits
@@ -132,22 +132,26 @@ for (const width of [390, 820, 1440])
       const top = await state(page);
       if (style === 'sprint' && width >= 1024) {
         // Desktop Sprint: today's header, solid in bg above the half-width photo.
-        expect(top.background).toBe(top.bg);
         expect(top.heroTop).toBe(top.headerBottom);
-        expect(top.wordmark).toBe('rgb(122, 50, 249)');
-        expect(top.glass.display).toBe('none');
+        await look(() => {
+          expect(top.background).toBe(top.bg);
+          expect(top.wordmark).toBe('rgb(122, 50, 249)');
+          expect(top.glass.display).toBe('none');
+        });
         await expectAccessible(page);
         return;
       }
-      expect(top.background).toBe('rgba(0, 0, 0, 0)');
-      expect(top.glass.opacity).toBe('0');
       // The cover runs up under the header.
       expect(top.heroTop).toBeLessThanOrEqual(0);
       expect(top.heroTop).toBeLessThanOrEqual(top.headerBottom);
-      // White over the scrim, or the band's label colour; the wordmark in the same ink.
-      const ink = band ? top.accLabel : 'rgb(255, 255, 255)';
-      expect(top.color).toBe(ink);
-      expect(top.wordmark).toBe(ink);
+      await look(() => {
+        expect(top.background).toBe('rgba(0, 0, 0, 0)');
+        expect(top.glass.opacity).toBe('0');
+        // White over the scrim, or the band's label colour; the wordmark in the same ink.
+        const ink = band ? top.accLabel : 'rgb(255, 255, 255)';
+        expect(top.color).toBe(ink);
+        expect(top.wordmark).toBe(ink);
+      });
       // The logo alone, ending where the unit test proves the scrim (72 px).
       expect(top.keys).toBe(1);
       expect(top.keysBottom).toBeLessThanOrEqual(72);
@@ -157,23 +161,26 @@ for (const width of [390, 820, 1440])
       // you scroll"), today's words, the purple "me", still at the top of the screen. Read
       // together, once the scroll has been drawn.
       await page.evaluate((y) => window.scrollTo(0, y), top.heroBottom + 40);
-      await expect
-        .poll(async () => {
-          const s = await state(page);
-          return [s.background, s.color, s.wordmark, s.glass.opacity];
-        })
-        .toEqual(['rgba(0, 0, 0, 0)', top.fg, 'rgb(122, 50, 249)', '1']);
+      await look(async () => {
+        await expect
+          .poll(async () => {
+            const s = await state(page);
+            return [s.background, s.color, s.wordmark, s.glass.opacity];
+          })
+          .toEqual(['rgba(0, 0, 0, 0)', top.fg, 'rgb(122, 50, 249)', '1']);
+        const past = await state(page);
+        // The page's bg, translucent, over a blur, with a hairline in the page's line colour.
+        expect(past.glass.blur).toMatch(/blur\(\d+px\)/);
+        const glass = rgba(past.glass.background);
+        expect(glass.a, past.glass.background).toBeLessThan(1);
+        expect(glass.rgb).toBe(past.bg);
+        // A hairline: 0.5 px, which a 1x screen draws as 1 px.
+        expect(past.glass.line).toMatch(
+          new RegExp(`^(0\\.5|1)px solid ${esc(past.line)}$`),
+        );
+      });
       const past = await state(page);
       expect(past.headerBottom).toBe(76);
-      // The page's bg, translucent, over a blur, with a hairline in the page's line colour.
-      expect(past.glass.blur).toMatch(/blur\(\d+px\)/);
-      const glass = rgba(past.glass.background);
-      expect(glass.a, past.glass.background).toBeLessThan(1);
-      expect(glass.rgb).toBe(past.bg);
-      // A hairline: 0.5 px, which a 1x screen draws as 1 px.
-      expect(past.glass.line).toMatch(
-        new RegExp(`^(0\\.5|1)px solid ${esc(past.line)}$`),
-      );
       expect(past.keys).toBe(1);
       await expectAccessible(page);
     });
@@ -218,20 +225,22 @@ test('the focus ring on the logo shows over the cover and on bg', async ({
       .locator('.site-header')
       .getByRole('link', { name: 'TipMe home' });
     await expect(logo, `${width}`).toBeFocused();
-    await expect(logo, `${width}`).toHaveCSS(
-      'outline-color',
-      'rgb(255, 255, 255)',
-    );
     await expect(logo, `${width}`).toHaveCSS('outline-style', 'solid');
+    await look(() =>
+      expect(logo, `${width}`).toHaveCSS('outline-color', 'rgb(255, 255, 255)'),
+    );
     const { heroBottom, fg } = await state(page);
     await page.evaluate((y) => window.scrollTo(0, y), heroBottom + 40);
-    await expect(logo, `${width}`).toHaveCSS('outline-color', fg);
+    await expect(logo, `${width}`).toHaveCSS('outline-style', 'solid');
+    await look(() => expect(logo, `${width}`).toHaveCSS('outline-color', fg));
   }
 });
 
 test('with reduced motion the header switches once the hero is gone, with no fade', async ({
   page,
 }) => {
+  // Read entirely through the header's colours and glass: the exact look.
+  lookOnly();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/dev/studio-lab?style=stage&mode=light');
@@ -309,12 +318,14 @@ for (const width of [390, 820, 1440])
       await page.locator('.studio[data-header="blend"]').waitFor();
       const top = await state(page);
       const at = await settled(page);
-      expect(top.background).toBe('rgba(0, 0, 0, 0)');
-      expect(top.glass.opacity).toBe('0');
-      // No scrim: the logo is in the page's own ink, with TipMe's purple "me".
-      expect(at.scrim).toBe('none');
-      expect(top.color).toBe(top.fg);
-      expect(top.wordmark).toBe('rgb(122, 50, 249)');
+      await look(() => {
+        expect(top.background).toBe('rgba(0, 0, 0, 0)');
+        expect(top.glass.opacity).toBe('0');
+        // No scrim: the logo is in the page's own ink, with TipMe's purple "me".
+        expect(at.scrim).toBe('none');
+        expect(top.color).toBe(top.fg);
+        expect(top.wordmark).toBe('rgb(122, 50, 249)');
+      });
       // The hero runs up under the header: no band of bg above it.
       expect(top.heroTop).toBeLessThanOrEqual(0);
       // The name stays where today's header leaves it, and nothing moved while the page loaded.
@@ -324,15 +335,17 @@ for (const width of [390, 820, 1440])
       await expectAccessible(page);
 
       await page.evaluate((y) => window.scrollTo(0, y), top.heroBottom + 40);
-      await expect
-        .poll(async () => {
-          const s = await state(page);
-          return [s.background, s.color, s.wordmark, s.glass.opacity];
-        })
-        .toEqual(['rgba(0, 0, 0, 0)', top.fg, 'rgb(122, 50, 249)', '1']);
-      const past = await state(page);
-      expect(past.headerBottom).toBe(76);
-      expect(rgba(past.glass.background).rgb).toBe(past.bg);
+      await look(async () => {
+        await expect
+          .poll(async () => {
+            const s = await state(page);
+            return [s.background, s.color, s.wordmark, s.glass.opacity];
+          })
+          .toEqual(['rgba(0, 0, 0, 0)', top.fg, 'rgb(122, 50, 249)', '1']);
+        const past = await state(page);
+        expect(rgba(past.glass.background).rgb).toBe(past.bg);
+      });
+      expect((await state(page)).headerBottom).toBe(76);
     });
 
 // Auto (5 Dec 2026): the page can't know the visitor's scheme, CSS can. A light visitor gets the
@@ -350,16 +363,21 @@ test.describe('an Auto Creator gradient page', () => {
         await page.goto(AUTO);
         await page.locator('.studio[data-header="blend"]').waitFor();
         const top = await state(page);
-        expect(top.background, `${width}`).toBe('rgba(0, 0, 0, 0)');
-        expect(top.glass.opacity, `${width}`).toBe('0');
-        expect(top.color, `${width}`).toBe(top.fg);
-        expect(top.wordmark, `${width}`).toBe('rgb(122, 50, 249)');
         expect(top.heroTop, `${width}`).toBeLessThanOrEqual(0);
-        expect((await settled(page)).scrim, `${width}`).toBe('none');
-        await page.evaluate((y) => window.scrollTo(0, y), top.heroBottom + 40);
-        await expect
-          .poll(async () => (await state(page)).glass.opacity)
-          .toBe('1');
+        await look(async () => {
+          expect(top.background, `${width}`).toBe('rgba(0, 0, 0, 0)');
+          expect(top.glass.opacity, `${width}`).toBe('0');
+          expect(top.color, `${width}`).toBe(top.fg);
+          expect(top.wordmark, `${width}`).toBe('rgb(122, 50, 249)');
+          expect((await settled(page)).scrim, `${width}`).toBe('none');
+          await page.evaluate(
+            (y) => window.scrollTo(0, y),
+            top.heroBottom + 40,
+          );
+          await expect
+            .poll(async () => (await state(page)).glass.opacity)
+            .toBe('1');
+        });
       }
     });
   });
@@ -478,16 +496,23 @@ test('pages that start on bg, Classic and pages without a style keep today’s h
   expect(await page.locator('[data-header]').count()).toBe(0);
   await page.goto('/@tobi');
   await expect(page.locator('.site-header')).toHaveCSS('position', 'relative');
-  await expect(page.locator('.site-header')).toHaveCSS(
-    'background-color',
-    'rgb(243, 242, 238)',
+  await look(() =>
+    expect(page.locator('.site-header')).toHaveCSS(
+      'background-color',
+      'rgb(243, 242, 238)',
+    ),
   );
   expect(await page.locator('[data-header]').count()).toBe(0);
 });
 
 test('with reduced transparency asked for, the header past the hero is solid bg, not glass', async ({
   page,
+  browserName,
 }) => {
+  test.skip(
+    browserName === 'webkit',
+    'Asks for reduced transparency through the Chromium DevTools protocol',
+  );
   // Chromium has no Playwright switch for it yet: the media feature, set through the protocol.
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setEmulatedMedia', {

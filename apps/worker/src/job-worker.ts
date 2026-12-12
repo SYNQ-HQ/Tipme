@@ -56,7 +56,6 @@ import {
   renewProAutomatically,
   sendProRefunds,
   sendTipRefunds,
-  sweepPayoutSetup,
   runIssueDetectors,
   lagosDaysBefore,
   purgeAnalytics,
@@ -126,6 +125,7 @@ import {
 } from './handlers/collect-reserve.js';
 import { handleWithdrawalFreezeOpened } from './handlers/withdrawal-freeze.js';
 import { handlePayoutStart } from './handlers/payout-start.js';
+import { handlePayoutSetup } from './handlers/payout-setup.js';
 import { handleTraceProbe } from './handlers/trace-probe.js';
 import { startMailDelivery } from './mail-delivery-loop.js';
 import { mailHealthAlerter } from './handlers/mail-failover.js';
@@ -145,6 +145,7 @@ import {
 } from './live-signals.js';
 import { handleWithdrawalsSwitchChanged } from './handlers/withdrawals-switch.js';
 import { handleGivingWeekly } from './handlers/giving-weekly.js';
+import { handleReferralNotices } from './handlers/referral-notices.js';
 import { handleGivingRetention } from './handlers/giving-retention.js';
 import { handleGivingGifts } from './handlers/giving-gifts.js';
 import { handleUsernameTakeBacks } from './handlers/username-take-backs.js';
@@ -951,10 +952,11 @@ export async function startJobWorker(
             // Paid Pro (ADR-0015): open purchases on TipMe's own account, read back from the same
             // provider that made them. A page whose plan changed is revalidated and signalled.
             const pro = await reconcileProEverywhere(now);
-            // TipMe Giving (Task 18): open pretend gifts, read back (no schedule of its own).
+            // TipMe Giving (Task 18; phase 2 Task 8): open gifts at every provider held, each by its
+            // recorded name, read back (no schedule of its own).
             const gifts = await handleGivingGifts({
               db: database.db,
-              mock: mockProvider,
+              providers,
               sealing,
               now,
               minAgeMs: config.RECONCILE_MIN_AGE_MS,
@@ -1195,12 +1197,25 @@ export async function startJobWorker(
               now: () => now,
               log: (entry) => logger.info(entry),
             });
-            // Referral links (spec §10): device marks past 30 days go, then each referral moves
-            // through its stages. No switch read: expired data goes while `referrals` is off.
+            // Referral links (spec §10): device marks past 30 days go first, with no switch read:
+            // expired data goes while `referrals` is off. Stages then move whatever the switch;
+            // only the notices follow it.
             const marksPurged = await purgeExpiredDeviceMarks(database.db, {
               now,
             });
-            const referrals = await advanceReferralStages(database.db, { now });
+            const referralsOn = await featureOn(database.db, 'referrals');
+            const referrals = await advanceReferralStages(database.db, {
+              now,
+              notices: referralsOn,
+            });
+            // Welcomes for BRMs nobody has told yet, then the daily referral summaries.
+            await handleReferralNotices({
+              db: database.db,
+              sealing,
+              now: () => now,
+              referralsOn,
+              log: (entry) => logger.info(entry),
+            });
             logger.info({
               event: 'analytics.daily.completed',
               purged,
@@ -1219,9 +1234,15 @@ export async function startJobWorker(
                 key: `${config.QUEUE_PREFIX}:lock:${PAYOUT_SETUP_JOB}`,
                 ttlMs: PAYOUT_SETUP_LOCK_TTL_MS,
               },
-              () =>
-                sweepPayoutSetup(database.db, {
+              async () =>
+                handlePayoutSetup({
+                  db: database.db,
                   provider: payoutSetupProvider,
+                  sealing,
+                  bankNameBackfillOn: await featureOn(
+                    database.db,
+                    'bank_name_backfill',
+                  ),
                   log: (entry) => logger.warn({ ...entry, ...fields }),
                 }),
             );

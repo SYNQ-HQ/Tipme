@@ -1,11 +1,14 @@
+import { appendFileSync } from 'node:fs';
 import {
   expect,
+  test,
   type APIRequestContext,
   type Browser,
   type BrowserContext,
   type Cookie,
   type Page,
 } from '@playwright/test';
+import type { AxeViolation } from '../e2e/helpers';
 
 // Shared helpers for the release check (PR-010). Settings come from scripts/release-check.mjs.
 export const env = {
@@ -19,8 +22,10 @@ export const env = {
   expectVersion: process.env.RELEASE_EXPECT_VERSION ?? '',
   /** Whether this copy should take real money (--expect-live); false unless it was told so. */
   expectLive: process.env.RELEASE_EXPECT_LIVE === 'true',
-  /** `report`: the LCP budget is measured and printed but never fails (production deploys). */
+  /** `report`: the LCP budget is measured and printed but never fails (both deploys, 10 Dec 2026). */
   speedReportOnly: process.env.RELEASE_SPEED === 'report',
+  /** `report`: axe violations are listed as warnings but never fail (both deploys, 10 Dec 2026). */
+  a11yReportOnly: process.env.RELEASE_A11Y === 'report',
   insecure: process.env.RELEASE_INSECURE === '1',
   paymentProvider: process.env.RELEASE_PAYMENT_PROVIDER ?? 'mock',
   /** On the Bachs sandbox: a standing page whose Bachs account was set up by hand. */
@@ -202,5 +207,48 @@ export async function throttledLcp(
     downloadThroughput: -1,
     uploadThroughput: -1,
   });
-  return { ms: value, fromCache: [...new Set(fromCache)] };
+  // A `data:` URL (an image inlined in the CSS) is never fetched, and Chrome reports it as served
+  // from the cache even on a first visit: it is not a warm cache.
+  return {
+    ms: value,
+    fromCache: [...new Set(fromCache)].filter((u) => !u.startsWith('data:')),
+  };
+}
+
+/** How many elements a reported axe rule names before it says "and N more". */
+const A11Y_TARGETS_SHOWN = 3;
+
+/**
+ * Report-only accessibility (--a11y report): one warning per violated axe rule on `path` (rule id,
+ * impact, a few of the elements it flagged), as a test annotation, a GitHub `::warning::` line and
+ * a job summary line. It never fails the test.
+ */
+export function reportAccessibility(path: string, violations: AxeViolation[]) {
+  const summary = process.env.GITHUB_STEP_SUMMARY;
+  if (violations.length === 0) {
+    const line = `axe ${path}: no violations`;
+    test.info().annotations.push({ type: 'a11y', description: line });
+    if (summary)
+      appendFileSync(summary, `- Accessible (report only): ${line}\n`);
+    return;
+  }
+  for (const { id, impact, nodes } of violations) {
+    const targets = nodes.map((node) => node.target.join(' '));
+    const shown = targets.slice(0, A11Y_TARGETS_SHOWN).join(', ');
+    const more =
+      targets.length > A11Y_TARGETS_SHOWN
+        ? ` and ${targets.length - A11Y_TARGETS_SHOWN} more`
+        : '';
+    const line = `axe ${path}: ${id} (${impact ?? 'unknown impact'}) on ${shown}${more}`;
+    test.info().annotations.push({
+      type: 'warning',
+      description: `${line} (report only)`,
+    });
+    // Workflow commands end at a newline and treat % as an escape.
+    console.warn(
+      `::warning::${line.replace(/%/g, '%25').replace(/\r?\n/g, ' ')} (report only)`,
+    );
+    if (summary)
+      appendFileSync(summary, `- Accessibility issue (report only): ${line}\n`);
+  }
 }

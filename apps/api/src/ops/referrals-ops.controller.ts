@@ -11,6 +11,7 @@ import {
   Res,
 } from '@nestjs/common';
 import {
+  DAY_MS,
   opsCustomCodeSchema,
   opsEndBrmSchema,
   opsMakeBrmSchema,
@@ -32,12 +33,15 @@ import {
   type OpsSeriousPending,
   type ReferralSettings,
 } from '@tipme/contracts';
+import { lagosDateOf } from '@tipme/domain';
 import {
   advanceReferralStages,
   brmExportRows,
   clearFlag,
   endBrm,
+  featureOn,
   getReferralSettings,
+  type MailSealing,
   makeBrm,
   opsBrmSummaries,
   opsOpenFlags,
@@ -53,6 +57,7 @@ import type { Response } from 'express';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
+import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
 import { uuidParam } from './actions.controller.js';
 import { csv } from './email-console.controller.js';
 import { FreshCode } from './fresh-code.guard.js';
@@ -60,11 +65,15 @@ import { CurrentOps, type OpsContext } from './ops.guard.js';
 import { OpsPermission } from './permission.decorator.js';
 import { pendingOr, SERIOUS_SERVICES } from './serious-services.js';
 
-const DAY_MS = 86_400_000;
+/** The ops range form starts this many days back when it is given no start (not the referral window). */
+const OPS_DEFAULT_RANGE_DAYS = 30;
 const FLAG_QUEUE_LIMIT = 200;
+/** Lagos is +01:00 all year (no daylight saving). */
+const LAGOS_OFFSET = '+01:00';
 
-/** A Lagos calendar day's first instant. Lagos is +01:00 all year (no daylight saving). */
-const lagosMidnight = (day: string) => new Date(`${day}T00:00:00+01:00`);
+/** A Lagos calendar day's first instant. */
+const lagosMidnight = (day: string) =>
+  new Date(`${day}T00:00:00${LAGOS_OFFSET}`);
 
 /**
  * The range asked for, as instants: the web picks Lagos days, and every stage date it shows is a
@@ -75,15 +84,13 @@ export function referralRange(
   query: OpsReferralRangeQuery,
   now: Date,
 ): { from: Date; to: Date } {
-  const lagosToday = new Date(now.getTime() + 3_600_000)
-    .toISOString()
-    .slice(0, 10);
+  const lagosToday = lagosDateOf(now);
   const to = query.to
     ? lagosMidnight(query.to)
     : new Date(lagosMidnight(lagosToday).getTime() + DAY_MS);
   const from = query.from
     ? lagosMidnight(query.from)
-    : new Date(to.getTime() - 30 * DAY_MS);
+    : new Date(to.getTime() - OPS_DEFAULT_RANGE_DAYS * DAY_MS);
   return { from, to };
 }
 
@@ -101,6 +108,7 @@ export class OpsReferralsController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
     @Inject(SERIOUS_SERVICES) private readonly services: SeriousActionServices,
+    @Inject(MAIL_SEALING) private readonly sealing: MailSealing,
   ) {}
 
   @Get('brms')
@@ -112,7 +120,10 @@ export class OpsReferralsController {
     query: OpsReferralRangeQuery,
   ): Promise<ApiDataResponse<OpsBrmSummary[]>> {
     const { db } = this.database;
-    await advanceReferralStages(db, { now: new Date() });
+    await advanceReferralStages(db, {
+      now: new Date(),
+      notices: await featureOn(db, 'referrals'),
+    });
     return {
       data: await opsBrmSummaries(db, referralRange(query, new Date())),
     };
@@ -127,7 +138,11 @@ export class OpsReferralsController {
   ): Promise<ApiDataResponse<OpsReferralRow[]>> {
     const { db } = this.database;
     const referrerUserId = uuidParam(userId);
-    await advanceReferralStages(db, { now: new Date(), referrerUserId });
+    await advanceReferralStages(db, {
+      now: new Date(),
+      referrerUserId,
+      notices: await featureOn(db, 'referrals'),
+    });
     return { data: await opsReferralRows(db, { referrerUserId }) };
   }
 
@@ -163,7 +178,11 @@ export class OpsReferralsController {
   ): Promise<string> {
     const { db } = this.database;
     const brmId = uuidParam(userId);
-    await advanceReferralStages(db, { now: new Date(), referrerUserId: brmId });
+    await advanceReferralStages(db, {
+      now: new Date(),
+      referrerUserId: brmId,
+      notices: await featureOn(db, 'referrals'),
+    });
     const rows = await brmExportRows(db, { userId: brmId });
     await recordAudit(db, {
       staffUserId: ops.userId,
@@ -199,9 +218,15 @@ export class OpsReferralsController {
     @CurrentOps() ops: OpsContext,
     @Body(new ZodValidationPipe(opsMakeBrmSchema)) body: OpsMakeBrmRequest,
   ): Promise<ApiDataResponse<{ userId: string; code: string | null }>> {
-    return {
-      data: await makeBrm(this.database.db, { actorId: ops.userId, ...body }),
-    };
+    // With the `referrals` switch off nobody is told yet; the daily run tells them once it is on.
+    const made = await makeBrm(this.database.db, {
+      actorId: ops.userId,
+      ...body,
+      notify: (await featureOn(this.database.db, 'referrals'))
+        ? { sealing: this.sealing }
+        : null,
+    });
+    return { data: { userId: made.userId, code: made.code } };
   }
 
   @Post('brms/:userId/end')
@@ -218,6 +243,7 @@ export class OpsReferralsController {
       actorId: ops.userId,
       userId: uuidParam(userId),
       ...body,
+      sealing: this.sealing,
     });
   }
 

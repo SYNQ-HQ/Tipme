@@ -118,6 +118,10 @@ test('the Pro explanation lists QR designs, three handle changes and no footer l
   await expect(pro).toContainText(
     'Your page is on TipMe Pro, turned on by the TipMe team.',
   );
+  // UI-13: a month paid now would run beside the team's Pro and add nothing, so none is offered.
+  await expect(
+    pro.getByRole('button', { name: /^Get Pro|^Pay for/ }),
+  ).toHaveCount(0);
   await expect(pro).not.toContainText(/NGN|\$|£|€|upgrade/i);
   await expectAccessible(page);
 });

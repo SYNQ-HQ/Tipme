@@ -6,7 +6,11 @@ import {
   type OpsFeeWaivers,
   type OpsFeeWaiverSetRequest,
 } from '@tipme/contracts';
-import { COLLECT_SAME_BANK_WORDS } from '@tipme/contracts/copy';
+import {
+  COLLECT_SAME_BANK_WORDS,
+  GIVING_ROUTE_ISSUE_LABELS,
+  GIVING_SETTLEMENT_ISSUE_LABELS,
+} from '@tipme/contracts/copy';
 import { opsAct, opsFetch } from '@/lib/ops-staff-api';
 
 /** The signed-in staff member's role and permissions (the server checks them on every call). */
@@ -53,6 +57,10 @@ export const loadPageFeeWaivers = (profileId: string) =>
 export const loadBusinessFeeWaivers = (businessId: string) =>
   opsFetch<OpsAccountFeeWaivers>(
     `${FEE_WAIVERS}/businesses/${encodeURIComponent(businessId)}`,
+  );
+export const loadOrganisationFeeWaivers = (organisationId: string) =>
+  opsFetch<OpsAccountFeeWaivers>(
+    `${FEE_WAIVERS}/organisations/${encodeURIComponent(organisationId)}`,
   );
 /** Dates go as UTC `Z` strings (`toISOString()`); the API takes no offset. */
 export const setFeeWaiver = (body: OpsFeeWaiverSetRequest) =>
@@ -129,6 +137,8 @@ export const ISSUE_KIND_LABELS: Record<string, string> = {
   fee_waiver_ending: 'A fee waiver ends within a day',
   fee_waivers_paused: 'Fee waivers paused (low balance)',
   sign_in_code_spike: 'Sign-in code spike (no-account addresses)',
+  collect_bank_name: 'Bank name needs a decision',
+  partner_app_deauthorized: 'Partner app disconnected',
   provider_in_debt: 'Provider account in debt',
   reserve_empty: 'Payment reserve empty',
   provider_key_refused: 'Provider refused our key',
@@ -138,6 +148,9 @@ export const ISSUE_KIND_LABELS: Record<string, string> = {
   pending_recovery: 'Pending phone recovery',
   message_reported: 'Reported message',
   profile_reported: 'Reported page',
+  // Giving phase 2: each slice's labels live in its own contracts file (typed against its kinds).
+  ...GIVING_ROUTE_ISSUE_LABELS,
+  ...GIVING_SETTLEMENT_ISSUE_LABELS,
 };
 /** Split accounts (spec §7): a daily check's result, in staff words. */
 export const SPLIT_OUTCOME_LABELS: Record<string, string> = {

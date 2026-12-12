@@ -24,7 +24,9 @@ import {
 import type { Database, Tx } from '../client.js';
 import {
   collectTransfers,
+  givingOrganisations,
   issues,
+  type IssueSubject,
   tipRefunds,
   paymentAttempts,
   paymentIntents,
@@ -282,7 +284,47 @@ export interface CollectTransferRun {
   stopped?: 'paused' | 'in_debt' | 'platform';
 }
 
-type Row = typeof collectTransfers.$inferSelect;
+type StoredRow = typeof collectTransfers.$inferSelect;
+/** A tip's transfer: it names its tip and its recipient's profile (never a gift). */
+type TipRow = Omit<StoredRow, 'tipId' | 'profileId' | 'giftId'> & {
+  tipId: string;
+  profileId: string;
+  giftId: null;
+};
+/** A You collect gift's transfer (Giving slice 3): it names its gift and organisation, never a tip. */
+type GiftRow = Omit<StoredRow, 'giftId' | 'organisationId'> & {
+  giftId: string;
+  organisationId: string;
+};
+type Row = TipRow | GiftRow;
+/**
+ * The row as the machine reads it. `collect_transfers_owner` makes a row exactly one of the two, so
+ * naming neither would be corrupt data, never a state to handle.
+ */
+function rowOf(row: StoredRow): Row {
+  if (row.giftId !== null && row.organisationId !== null)
+    return { ...row, giftId: row.giftId, organisationId: row.organisationId };
+  return tipRowOf(row);
+}
+function tipRowOf(row: StoredRow): TipRow {
+  if (row.tipId === null || row.profileId === null || row.giftId !== null)
+    throw new Error('a collect transfer names a tip or a gift');
+  return { ...row, tipId: row.tipId, profileId: row.profileId, giftId: null };
+}
+/** What an issue about the row is about, by id: its tip and profile, or its gift and organisation. */
+function subjectOf(row: Row):
+  | { tipId: string; profileId: string }
+  | {
+      giftId: string;
+      organisationId: string;
+    } {
+  return row.giftId === null
+    ? { tipId: row.tipId, profileId: row.profileId }
+    : { giftId: row.giftId, organisationId: row.organisationId };
+}
+/** Who the money is for: the recipient's profile or the organisation. One per owner, per rule. */
+const ownerIdOf = (row: Row): string =>
+  row.giftId === null ? row.profileId : row.organisationId;
 type Insert = typeof collectTransfers.$inferInsert;
 /** Columns to set: a value, or SQL computed from the row itself. */
 type RowSet = { [K in keyof Insert]?: Insert[K] | SQL };
@@ -352,7 +394,7 @@ async function move(
       ),
     )
     .returning();
-  return moved ?? null;
+  return moved ? rowOf(moved) : null;
 }
 
 /**
@@ -367,10 +409,16 @@ async function move(
  */
 export function releaseWaitingTransfers(
   db: Database,
-  i: { profileId?: string; now: Date },
+  i: { profileId?: string; organisationId?: string; now: Date },
 ): Promise<number> {
   return guarded(async () => {
     const now = i.now.toISOString();
+    // A named profile or organisation has just been read as able to receive, so its backoff is skipped.
+    const scope = i.profileId
+      ? sql`w.profile_id = ${i.profileId}`
+      : i.organisationId
+        ? sql`w.organisation_id = ${i.organisationId}`
+        : sql`w.next_try_at <= ${now}::timestamptz`;
     const result = await db.execute<{ id: string }>(sql`
       UPDATE collect_transfers c
          SET status = 'ready',
@@ -382,8 +430,12 @@ export function releaseWaitingTransfers(
           SELECT w.id, ${currentAccount('w')} AS reference
             FROM collect_transfers w
            WHERE w.status = 'waiting' AND w.kind = 'share'
-             AND (w.release_after IS NULL OR w.release_after <= ${now}::timestamptz)
-             AND ${i.profileId ? sql`w.profile_id = ${i.profileId}` : sql`w.next_try_at <= ${now}::timestamptz`}
+             AND (w.release_after IS NULL OR w.release_after <= ${now}::timestamptz
+                  -- F1: an organisation that has switched to direct no longer waits (read now, no stamp).
+                  OR (w.gift_id IS NOT NULL AND EXISTS (
+                        SELECT 1 FROM giving_organisations go
+                         WHERE go.id = w.organisation_id AND go.giving_route = 'direct')))
+             AND ${scope}
              AND ${canReceive('w')}
         ) a
        WHERE c.id = a.id AND c.status = 'waiting' AND a.reference IS NOT NULL
@@ -395,15 +447,22 @@ export function releaseWaitingTransfers(
 
 /**
  * The recipient's account now, for a collect transfer row aliased `alias`: their payment account
- * for its provider and environment (the pretend provider's is the profile id).
+ * for its provider and environment (the pretend provider's is the profile id). A gift's recipient
+ * is its organisation: its receive-only account for the row's provider and environment (the
+ * pretend provider's is the organisation's id).
  */
 function currentAccount(alias: string): SQL {
   const c = sql.raw(alias);
-  return sql`COALESCE(
+  return sql`CASE WHEN ${c}.gift_id IS NOT NULL THEN COALESCE(
+    (SELECT pa.provider_account_reference FROM payment_accounts pa
+      WHERE pa.organisation_id = ${c}.organisation_id AND pa.provider = ${c}.provider
+        AND pa.environment = ${c}.environment AND pa.receive_only),
+    CASE WHEN ${c}.provider = ${PRETEND_PROVIDER} THEN ${c}.organisation_id::text END)
+  ELSE COALESCE(
     (SELECT pa.provider_account_reference FROM payment_accounts pa
       WHERE pa.profile_id = ${c}.profile_id AND pa.provider = ${c}.provider
         AND pa.environment = ${c}.environment),
-    CASE WHEN ${c}.provider = ${PRETEND_PROVIDER} THEN ${c}.profile_id::text END)`;
+    CASE WHEN ${c}.provider = ${PRETEND_PROVIDER} THEN ${c}.profile_id::text END) END`;
 }
 
 /**
@@ -414,6 +473,41 @@ function currentAccount(alias: string): SQL {
  * to be sent.
  */
 function canReceive(alias: string): SQL {
+  const c = sql.raw(alias);
+  return sql`((${c}.gift_id IS NULL AND ${tipCanReceive(alias)})
+    OR (${c}.gift_id IS NOT NULL AND ${giftCanReceive(alias)}))`;
+}
+
+/**
+ * A gift's organisation can receive it (Giving slice 3, §5.2): Task 7's `collectAccountReady`
+ * (`giving-collect-account.ts`) in SQL, for the row's provider and environment, and the organisation
+ * is `verified`: a suspended organisation's money waits (call S12).
+ */
+function giftCanReceive(alias: string): SQL {
+  const c = sql.raw(alias);
+  const bank = (account: SQL) => sql`EXISTS (
+      SELECT 1 FROM payout_destinations d
+       WHERE d.organisation_id = ${c}.organisation_id AND d.provider = ${c}.provider
+         ${account}
+         AND d.replaced_at IS NULL AND d.status = 'usable'
+         AND d.name_check IN ('matched', 'approved'))`;
+  return sql`EXISTS (
+      SELECT 1 FROM giving_organisations o
+       WHERE o.id = ${c}.organisation_id AND o.status = 'verified')
+    AND (
+      (${c}.provider = ${PRETEND_PROVIDER} AND ${bank(sql``)})
+      OR EXISTS (
+        SELECT 1 FROM payment_accounts pa
+         WHERE pa.organisation_id = ${c}.organisation_id AND pa.provider = ${c}.provider
+           AND pa.environment = ${c}.environment AND pa.receive_only
+           AND pa.status = 'ACTIVE' AND pa.manual_payouts_at IS NOT NULL
+           AND ${bank(sql`AND d.payment_account_id = pa.id`)}))
+    AND NOT EXISTS (
+      SELECT 1 FROM collect_bank_name_reviews r
+       WHERE r.organisation_id = ${c}.organisation_id AND r.status = 'open')`;
+}
+
+function tipCanReceive(alias: string): SQL {
   const c = sql.raw(alias);
   // Task 15: a legal name support changed is checked by our payment partner again first.
   return sql`EXISTS (
@@ -449,7 +543,7 @@ async function openOnce(
     prefix: string;
     kind:
       'collect_in_debt' | 'collect_transfer_stuck' | 'collect_transfer_review';
-    subject: { tipId?: string; profileId?: string };
+    subject: IssueSubject;
     note: string;
     now: Date;
   },
@@ -480,8 +574,9 @@ async function openOnce(
 }
 
 const DEBT_PREFIX = 'collect_in_debt.';
-const capabilityPrefix = (profileId: string) =>
-  `collect_transfer_stuck.capability.${profileId}.`;
+/** One per owner of the money: a recipient's profile, or an organisation. */
+const capabilityPrefix = (ownerId: string) =>
+  `collect_transfer_stuck.capability.${ownerId}.`;
 const STUCK_PREFIX = 'collect_transfer_stuck.ready.';
 
 /** R11: an open `collect_in_debt` issue stops every collect transfer until staff resolve it. */
@@ -503,6 +598,15 @@ async function lockTipOf(tx: Tx, tipId: string): Promise<void> {
     .for('update');
 }
 
+/** The row's own subject lock, before the transfer's: its tip, or for a gift the gift. */
+async function lockSubjectOf(tx: Tx, row: Row): Promise<void> {
+  if (row.giftId === null) await lockTipOf(tx, row.tipId);
+  else
+    await tx.execute(
+      sql`SELECT 1 FROM giving_gifts WHERE id = ${row.giftId} FOR UPDATE`,
+    );
+}
+
 /** The partner moved it: paid, and the held money booked as moved, in one transaction. */
 async function finishPaid(
   db: Database,
@@ -512,8 +616,9 @@ async function finishPaid(
   now: Date,
 ): Promise<Outcome> {
   return db.transaction(async (tx) => {
-    // The tip first (tip → dispute → transfer): a paid return can raise a dispute's hold.
-    await lockTipOf(tx, row.tipId);
+    // The tip first (tip → dispute → transfer): a paid return can raise a dispute's hold. A gift's
+    // transfer locks its gift: nothing else takes a gift's transfer.
+    await lockSubjectOf(tx, row);
     return (await bookPaid(tx, row, from, transferRef, now)) ? 'paid' : 'none';
   });
 }
@@ -535,6 +640,23 @@ async function bookPaid(
     paidAt: now,
   });
   if (!paid) return false;
+  if (row.giftId !== null) {
+    // A gift's share moves the organisation's held money to the clearing account, once. Refunds,
+    // returns and disputes of a gift are not modelled yet (TODO(slice 4)), so none of those steps
+    // run for it.
+    await postLedgerTransaction(tx, {
+      operationType: 'collect_transfer',
+      operationKey: `collect_transfer.${row.id}`,
+      currency: row.currency,
+      giftId: row.giftId,
+      traceId: null,
+      lines: buildCollectTransferPosting({
+        amountMinor: row.amountMinor,
+        organisationId: row.organisationId,
+      }),
+    });
+    return true;
+  }
   const owner = { amountMinor: row.amountMinor, profileId: row.profileId };
   if (row.kind === 'back' && row.refundId)
     // Task 10: the refund's money is back in TipMe's balance (held for them, never withdrawable),
@@ -604,11 +726,11 @@ export async function recordReviewTransferPaid(
   },
 ): Promise<{ transferId: string; amountMinor: string }> {
   const [found] = await tx
-    .select({ tipId: collectTransfers.tipId })
+    .select()
     .from(collectTransfers)
     .where(eq(collectTransfers.id, i.transferId));
-  // The tip first (tip → dispute → transfer), as finishPaid.
-  if (found) await lockTipOf(tx, found.tipId);
+  // The tip (or gift) first (tip → dispute → transfer), as finishPaid.
+  if (found) await lockSubjectOf(tx, rowOf(found));
   const [row] = await tx
     .select()
     .from(collectTransfers)
@@ -616,7 +738,7 @@ export async function recordReviewTransferPaid(
     .for('update');
   if (!row || row.status !== 'review' || row.reviewReason !== 'provider')
     throw new OperationError('COLLECT_ACTION_REFUSED', 'not_in_review');
-  if (!(await bookPaid(tx, row, 'review', i.transferRef, i.now)))
+  if (!(await bookPaid(tx, rowOf(row), 'review', i.transferRef, i.now)))
     throw new OperationError('COLLECT_ACTION_REFUSED', 'moved');
   // Fix round 1 (minor 1): the review it was in is settled, so its issue is too.
   const [issue] = await tx
@@ -650,7 +772,7 @@ export async function collectTransferForStaff(
     .select()
     .from(collectTransfers)
     .where(eq(collectTransfers.id, transferId));
-  return row ?? null;
+  return row ? rowOf(row) : null;
 }
 
 /** A person needs to look (P13 `provider`): TipMe may hold money it could not send. Nothing is sent. */
@@ -675,7 +797,7 @@ async function toReview(
     await openIssue(tx, {
       dedupeKey: `collect_transfer_review.${row.id}`,
       kind: 'collect_transfer_review',
-      subject: { tipId: row.tipId, profileId: row.profileId },
+      subject: subjectOf(row),
       note: `${note} Transfer ${row.id}, group ${row.idempotencyKey}.`,
       now,
     });
@@ -833,19 +955,30 @@ async function send(
  * and still bounces on their lost capability needs a person: one issue per recipient at a time.
  */
 async function capabilityStuck(tx: Tx, row: Row, now: Date): Promise<void> {
-  const [profile] = await tx
-    .select({ verifiedAt: profiles.collectVerifiedAt })
-    .from(profiles)
-    .where(eq(profiles.id, row.profileId));
+  // When the recipient became able to receive: a person's verification, an organisation's.
+  let verifiedAt: Date | null;
+  if (row.giftId === null) {
+    const [profile] = await tx
+      .select({ verifiedAt: profiles.collectVerifiedAt })
+      .from(profiles)
+      .where(eq(profiles.id, row.profileId));
+    verifiedAt = profile?.verifiedAt ?? null;
+  } else {
+    const [organisation] = await tx
+      .select({ verifiedAt: givingOrganisations.verifiedAt })
+      .from(givingOrganisations)
+      .where(eq(givingOrganisations.id, row.organisationId));
+    verifiedAt = organisation?.verifiedAt ?? null;
+  }
   const since = Math.max(
     (row.releaseAfter ?? row.createdAt).getTime(),
-    profile?.verifiedAt?.getTime() ?? now.getTime(),
+    verifiedAt?.getTime() ?? now.getTime(),
   );
   if (now.getTime() - since <= CAPABILITY_STUCK_AFTER_MS) return;
   await openOnce(tx, {
-    prefix: capabilityPrefix(row.profileId),
+    prefix: capabilityPrefix(ownerIdOf(row)),
     kind: 'collect_transfer_stuck',
-    subject: { tipId: row.tipId, profileId: row.profileId },
+    subject: subjectOf(row),
     note: `The partner keeps refusing transfer ${row.id} because the recipient's account can't receive transfers, and has for over a day. Check the account's capabilities at the partner.`,
     now,
   });
@@ -953,7 +1086,9 @@ async function refused(
         .set({ status: 'waiting', nextTryAt, updatedAt: now })
         .where(
           and(
-            eq(collectTransfers.profileId, row.profileId),
+            row.giftId === null
+              ? eq(collectTransfers.profileId, row.profileId)
+              : eq(collectTransfers.organisationId, row.organisationId),
             eq(collectTransfers.provider, row.provider),
             eq(collectTransfers.environment, row.environment),
             eq(collectTransfers.kind, 'share'),
@@ -1150,11 +1285,7 @@ async function raiseStuck(
 ): Promise<void> {
   const before = new Date(now.getTime() - STUCK_AFTER_MS);
   const stuck = await db
-    .select({
-      id: collectTransfers.id,
-      tipId: collectTransfers.tipId,
-      profileId: collectTransfers.profileId,
-    })
+    .select()
     .from(collectTransfers)
     .where(
       and(
@@ -1172,7 +1303,7 @@ async function raiseStuck(
     openOnce(tx, {
       prefix: STUCK_PREFIX,
       kind: 'collect_transfer_stuck',
-      subject: { tipId: oldest.tipId, profileId: oldest.profileId },
+      subject: subjectOf(rowOf(oldest)),
       note: `${stuck.length >= RUN_LIMIT ? `${RUN_LIMIT} or more` : stuck.length} share(s) are waiting; the oldest is transfer ${oldest.id}.`,
       now,
     }),
@@ -1182,8 +1313,8 @@ async function raiseStuck(
 /**
  * One run of the machine for one provider (every 2 minutes, `collect.transfers`). Staff's pause and
  * an open `collect_in_debt` issue stop it before anything is asked. Claimed rows with no answer and
- * lost answers come first, then ready shares: at most `perRecipientPerRun` per recipient, oldest
- * tip first. The first in-debt answer (or a FORBIDDEN that is TipMe's own) stops the run.
+ * lost answers come first, then ready shares: at most `perRecipientPerRun` per recipient (a gift's
+ * is its organisation), oldest tip or gift first. The first in-debt answer (or a FORBIDDEN that is TipMe's own) stops the run.
  */
 export async function runCollectTransfers(
   db: Database,
@@ -1244,9 +1375,14 @@ export async function runCollectTransfers(
   const ranked = await guarded(() =>
     db.execute<{ id: string }>(sql`
       SELECT id FROM (
-        SELECT c.id, t.created_at AS tip_at,
-               row_number() OVER (PARTITION BY c.profile_id ORDER BY t.created_at, c.id) AS n
-          FROM collect_transfers c JOIN tips t ON t.id = c.tip_id
+        -- A gift's transfer ranks by its gift, and its owner is the organisation.
+        SELECT c.id, coalesce(t.created_at, g.created_at) AS tip_at,
+               row_number() OVER (
+                 PARTITION BY coalesce(c.profile_id, c.organisation_id)
+                 ORDER BY coalesce(t.created_at, g.created_at), c.id) AS n
+          FROM collect_transfers c
+          LEFT JOIN tips t ON t.id = c.tip_id
+          LEFT JOIN giving_gifts g ON g.id = c.gift_id
          WHERE c.provider = ${scope.name} AND c.environment = ${scope.environment}
            AND c.kind IN ('share', 'back', 'return') AND c.status = 'ready'
            AND c.next_try_at <= ${now.toISOString()}::timestamptz
@@ -1266,10 +1402,13 @@ export async function runCollectTransfers(
     : [];
   const byId = new Map(readyRows.map((row) => [row.id, row]));
   const work: { row: Row; step: 'resolve' | 'send' }[] = [
-    ...inFlight.map((row) => ({ row, step: 'resolve' as const })),
+    ...inFlight.map((row) => ({
+      row: rowOf(row),
+      step: 'resolve' as const,
+    })),
     ...readyIds.flatMap((id) => {
       const row = byId.get(id);
-      return row ? [{ row, step: 'send' as const }] : [];
+      return row ? [{ row: rowOf(row), step: 'send' as const }] : [];
     }),
   ];
   for (const [index, { row, step }] of work.entries()) {
@@ -1390,10 +1529,10 @@ export function hasWaitingCollectTransfers(
 
 /** Where a tip's share is, for a refund or dispute (spec §6, ShareWhere in @tipme/domain). */
 export type SharePosition =
-  | { state: 'held'; row: Row }
-  | { state: 'moved'; row: Row }
-  | { state: 'in_flight'; row: Row }
-  | { state: 'gone'; row: Row | null };
+  | { state: 'held'; row: TipRow }
+  | { state: 'moved'; row: TipRow }
+  | { state: 'in_flight'; row: TipRow }
+  | { state: 'gone'; row: TipRow | null };
 
 /**
  * Proven unmoved (P27): never sent, or held in review after the partner definitely refused its last
@@ -1418,17 +1557,18 @@ export async function sharePosition(
       ),
     );
   if (!row) return { state: 'gone', row: null };
-  if (row.status === 'paid') return { state: 'moved', row };
-  if (row.status === 'cancelled') return { state: 'gone', row };
+  const share = tipRowOf(row);
+  if (share.status === 'paid') return { state: 'moved', row: share };
+  if (share.status === 'cancelled') return { state: 'gone', row: share };
   if (
-    (row.sentAt === null &&
-      (row.status === 'waiting' ||
-        row.status === 'ready' ||
-        row.status === 'review')) ||
-    (row.status === 'review' && row.refusedAt !== null)
+    (share.sentAt === null &&
+      (share.status === 'waiting' ||
+        share.status === 'ready' ||
+        share.status === 'review')) ||
+    (share.status === 'review' && share.refusedAt !== null)
   )
-    return { state: 'held', row };
-  return { state: 'in_flight', row };
+    return { state: 'held', row: share };
+  return { state: 'in_flight', row: share };
 }
 
 /**

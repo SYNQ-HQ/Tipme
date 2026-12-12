@@ -1,6 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { signUpRecipient } from './helpers';
+import {
+  allowClipboard,
+  readClipboard,
+  look,
+  lookOnly,
+  signUpRecipient,
+  withAxe,
+} from './helpers';
 import { makePagePro } from './ops-helpers';
 import {
   LONG_NAME,
@@ -36,15 +43,17 @@ const both = (
 
 const wcag = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 async function expectAccessible(page: Page, label: string) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(wcag)
-    .analyze();
-  expect(
-    violations.map(
-      ({ id, nodes }) =>
-        `${label} ${id}: ${nodes.map((n) => n.target.join(' ')).join(', ')}`,
-    ),
-  ).toEqual([]);
+  await withAxe(async () => {
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(wcag)
+      .analyze();
+    expect(
+      violations.map(
+        ({ id, nodes }) =>
+          `${label} ${id}: ${nodes.map((n) => n.target.join(' ')).join(', ')}`,
+      ),
+    ).toEqual([]);
+  });
 }
 
 const box = async (page: Page, selector: string) => {
@@ -122,7 +131,7 @@ both(
 both(
   'other pages keep the site navigation and footer',
   async ({ page }, info) => {
-    for (const path of ['/', '/for-creators', '/@not-a-person']) {
+    for (const path of ['/for-creators', '/@not-a-person']) {
       await page.goto(path);
       if (info.project.name === 'mobile')
         await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible();
@@ -219,18 +228,20 @@ test.describe('the page in each payment state', () => {
       expect(photo.width).toBe(size);
       expect(photo.height).toBe(size);
       // The ring sits on any cover, so it is the solid canvas colour.
-      const ring = await page.locator('.profile-photo').evaluate((el) => {
-        const style = getComputedStyle(el);
-        return [
-          style.borderTopColor,
-          parseFloat(style.borderTopWidth),
-          getComputedStyle(document.querySelector('.profile-page')!)
-            .backgroundColor,
-        ] as const;
+      await look(async () => {
+        const ring = await page.locator('.profile-photo').evaluate((el) => {
+          const style = getComputedStyle(el);
+          return [
+            style.borderTopColor,
+            parseFloat(style.borderTopWidth),
+            getComputedStyle(document.querySelector('.profile-page')!)
+              .backgroundColor,
+          ] as const;
+        });
+        expect(ring[0]).toBe(ring[2]);
+        expect(ring[0]).toMatch(/^rgb\(/);
+        expect(ring[1]).toBeGreaterThanOrEqual(4);
       });
-      expect(ring[0]).toBe(ring[2]);
-      expect(ring[0]).toMatch(/^rgb\(/);
-      expect(ring[1]).toBeGreaterThanOrEqual(4);
     },
   );
 
@@ -251,9 +262,7 @@ test.describe('the page in each payment state', () => {
   both(
     'closed checkout shows no Tip button, and offers Copy page link',
     async ({ page }, info) => {
-      await page
-        .context()
-        .grantPermissions(['clipboard-read', 'clipboard-write']);
+      await allowClipboard(page);
       const origin = await at('closed', '/@kemi', page);
       await expect(
         page.getByRole('heading', { name: 'Tipping opens soon' }),
@@ -274,9 +283,7 @@ test.describe('the page in each payment state', () => {
       const before = await copy.boundingBox();
       await copy.click();
       await expect(page.getByText('Link copied.').first()).toBeVisible();
-      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-        `${origin}/@kemi`,
-      );
+      expect(await readClipboard(page)).toBe(`${origin}/@kemi`);
       // The button keeps its width, and goes back after two seconds.
       expect(
         (await page.locator('.share-profile--text button').boundingBox())
@@ -296,9 +303,7 @@ test.describe('the page in each payment state', () => {
   both(
     'live payments for named pages: a page not on the list shows Tipping opens soon, with no pay button',
     async ({ page }) => {
-      await page
-        .context()
-        .grantPermissions(['clipboard-read', 'clipboard-write']);
+      await allowClipboard(page);
       const origin = await at('live', '/@unlisted', page, {
         pilotNotice: true,
       });
@@ -316,9 +321,7 @@ test.describe('the page in each payment state', () => {
         'Kemi Bello',
       );
       await page.getByRole('button', { name: 'Copy page link' }).click();
-      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-        `${origin}/@unlisted`,
-      );
+      expect(await readClipboard(page)).toBe(`${origin}/@unlisted`);
       expect(await page.locator('body').innerText()).not.toMatch(/bachs|demo/i);
       expect(await overflowing(page)).toEqual([]);
       await expectAccessible(page, 'live unlisted page');
@@ -630,6 +633,7 @@ test.describe('the page in each payment state', () => {
   test('the panel rises in, without moving the fixed Tip bar on a phone', async ({
     page,
   }) => {
+    lookOnly();
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await at('live', '/@kemi', page);
     await expect(page.locator('[data-tip-panel]')).toHaveCSS(
@@ -650,18 +654,15 @@ test.describe('the page in each payment state', () => {
 
 test('Copy page link copies the page link and says Link copied.', async ({
   page,
-  context,
   baseURL,
 }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await allowClipboard(page);
   await page.goto('/@ada');
   await share(page).click();
   await expect(
     page.getByRole('status').filter({ hasText: 'Link copied.' }),
   ).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    `${baseURL}/@ada`,
-  );
+  expect(await readClipboard(page)).toBe(`${baseURL}/@ada`);
   await expect(
     page.getByRole('status').filter({ hasText: 'Link copied.' }),
   ).toHaveCount(0, { timeout: 4000 });
@@ -742,7 +743,7 @@ test('the Tip bar never covers a focused field, an error or the Report link @mob
   await page.getByLabel(/^Other amount/).fill('5');
   await page.getByLabel(/^Other amount/).blur();
   await tipButton(page).click();
-  const error = page.getByText(/Enter an amount of NGN 2,000 or more/);
+  const error = page.getByText(/Enter ₦2,000 or more/);
   await expect(error).toBeVisible();
   await expect
     .poll(() => clearOfBar(page, '.appreciation-card .tm-field-error'))
@@ -1216,11 +1217,14 @@ test('on a short screen the footer keeps its gap below the content', async ({
   await page.setViewportSize({ width: 1280, height: 500 });
   await page.goto('/@ada');
   const foot = page.locator('.profile-foot');
-  const padding = await foot.evaluate((el) => {
-    const style = getComputedStyle(el);
-    return parseFloat(style.paddingTop) + parseFloat(style.marginTop);
+  await expect(foot).toBeVisible();
+  await look(async () => {
+    const padding = await foot.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return parseFloat(style.paddingTop) + parseFloat(style.marginTop);
+    });
+    expect(padding).toBeGreaterThanOrEqual(40);
   });
-  expect(padding).toBeGreaterThanOrEqual(40);
 });
 
 /** Computed styles of the tip panel's parts (TipForm board materials). */
@@ -1286,7 +1290,7 @@ both(
     await expect(panel.locator('.composer-extras')).toHaveAttribute('open', '');
     const open = await panelLook(page);
     // The chevron after the words turns when the drawer opens.
-    expect(open.chevron).not.toBe(closed.chevron);
+    await look(() => expect(open.chevron).not.toBe(closed.chevron));
   },
 );
 
@@ -1299,10 +1303,12 @@ test('the red edge still wins over the well on a refused amount', async ({
   await field.fill('1500');
   await tipButton(page).click();
   await expect(field).toHaveAttribute('aria-invalid', 'true');
-  const refused = await field.evaluate(
-    (el) => getComputedStyle(el).borderColor,
-  );
-  expect(refused).not.toBe(well);
+  await look(async () => {
+    const refused = await field.evaluate(
+      (el) => getComputedStyle(el).borderColor,
+    );
+    expect(refused).not.toBe(well);
+  });
 });
 
 test('the checkboxes keep their keyboard behaviour and a visible focus ring', async ({

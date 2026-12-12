@@ -621,10 +621,12 @@ export default function WithdrawPage({
             <p className="withdraw__figure" data-testid="withdraw-available">
               <Money minor={summary.availableMinor} />
             </p>
-            <p className="withdraw__lamp">
-              <Lamp tone={lamp.tone} />
-              {lamp.text}
-            </p>
+            {lamp && (
+              <p className="withdraw__lamp">
+                <Lamp tone={lamp.tone} />
+                {lamp.text}
+              </p>
+            )}
             {readyWithMoney && feeLine && (
               <p className="withdraw__fine">{feeLine}</p>
             )}

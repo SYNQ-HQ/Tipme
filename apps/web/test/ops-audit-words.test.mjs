@@ -100,6 +100,48 @@ const CASES = [
     'Giving Pro price: not set → ₦7,000 a month',
   ],
   [
+    'giving_fees.changed',
+    'g',
+    {
+      from: { freeBps: '300', proBps: '250' },
+      to: { freeBps: '400', proBps: '300' },
+      approvedBy: B,
+    },
+    'Giving fees: Free 3%, Pro 2.5% → Free 4%, Pro 3%; approved by staff …00c3d4',
+  ],
+  [
+    'giving_fee.set',
+    A,
+    { from: null, to: '400', approvedBy: null },
+    'Giving fee for organisation …00a1b2: the Giving rate → 4%',
+  ],
+  [
+    'giving_fee.set',
+    A,
+    { from: '450', to: null, approvedBy: B },
+    'Giving fee for organisation …00a1b2: 4.5% → the Giving rate; approved by staff …00c3d4',
+  ],
+  [
+    'giving_limits.changed',
+    'l',
+    {
+      from: {
+        dailyLimitMinor: '200000000',
+        firstWithdrawalCapMinor: '50000000',
+        allowanceMinor: '20000000',
+        delayHours: 24,
+      },
+      to: {
+        dailyLimitMinor: '200000000',
+        firstWithdrawalCapMinor: '50000000',
+        allowanceMinor: '10000000',
+        delayHours: 48,
+      },
+      approvedBy: B,
+    },
+    'Giving limits: no-wait allowance ₦200,000 → ₦100,000, wait 24 h → 48 h; approved by staff …00c3d4',
+  ],
+  [
     'username.released',
     'amaka',
     { takeBackId: A },

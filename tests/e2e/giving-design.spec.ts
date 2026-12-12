@@ -115,7 +115,7 @@ async function expectStill(page: Page) {
         const durations = style.transitionDuration.split(',');
         return properties.some((property, index) => {
           const name = property.trim();
-          // Seconds; reduced motion's global rule leaves 0.01 ms, which nobody sees.
+          // Seconds; reduced motion's global rule sets every transition to 0s.
           const ms =
             parseFloat(durations[index % durations.length] ?? '0') * 1000;
           return (name === 'transform' || name === 'all') && ms > 1;

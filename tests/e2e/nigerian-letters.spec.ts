@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { look } from './helpers';
 import { NIGERIAN_NAME, startStack, type Stack } from './profile-fixtures';
 
 // The owner's fix of 17 Nov 2026: DM Serif Display and Manrope lack ₦, Yoruba ẹ ọ ṣ and Hausa
@@ -51,7 +52,12 @@ test.afterAll(async () => {
 for (const tag of ['', ' @mobile'])
   test(`a Yoruba and Hausa name and its ₦ amounts are drawn in the page's own fonts, never a system font${tag}`, async ({
     page,
+    browserName,
   }) => {
+    test.skip(
+      browserName === 'webkit',
+      'Reads the fonts that drew each letter through the Chromium DevTools protocol',
+    );
     await page.goto(`${stack.origin}/@eniola`);
     const heading = page.getByRole('heading', { level: 1 });
     await expect(heading).toHaveText(NIGERIAN_NAME);
@@ -62,11 +68,14 @@ for (const tag of ['', ' @mobile'])
       name.every((f) => f.isCustomFont),
       JSON.stringify(name),
     ).toBe(true);
-    expect(names(name)).toEqual(['DM Serif Display', 'Inter']);
-    // Ẹ, ọ, Ɗ and ɗ: exactly four letters come from Inter.
-    expect(name.find((f) => f.familyName.startsWith('Inter'))?.glyphCount).toBe(
-      4,
-    );
+    // Which faces, by name, is the look; no system font (above) is the behaviour.
+    await look(() => {
+      expect(names(name)).toEqual(['DM Serif Display', 'Inter']);
+      // Ẹ, ọ, Ɗ and ɗ: exactly four letters come from Inter.
+      expect(
+        name.find((f) => f.familyName.startsWith('Inter'))?.glyphCount,
+      ).toBe(4);
+    });
 
     // The role, in Manrope, takes ṣ and ẹ from Inter too.
     const role = await fontsDrawing(page, '.profile-role');
@@ -74,37 +83,46 @@ for (const tag of ['', ' @mobile'])
       role.every((f) => f.isCustomFont),
       JSON.stringify(role),
     ).toBe(true);
-    expect(names(role)).toEqual(['Inter', 'Manrope']);
+    await look(() => expect(names(role)).toEqual(['Inter', 'Manrope']));
 
     // An amount key: every glyph (₦ and the figures) in Inter, with tabular figures.
     const key = page.locator('.amount-options .money span').first();
     await expect(key).toHaveText('₦1,000');
-    expect(await fontsDrawing(page, '.amount-options .money span')).toEqual([
-      { familyName: 'Inter', isCustomFont: true, glyphCount: 6 },
-    ]);
-    const style = await key.evaluate((el) => {
-      const s = getComputedStyle(el);
-      return { family: s.fontFamily, numeric: s.fontVariantNumeric };
-    });
-    expect(style.family).toMatch(/^"?interMoney"?,/);
-    expect(style.numeric).toContain('tabular-nums');
-
-    // The typed amount uses the same face; its hint is the darker #5d5a54 (8 Dec 2026, was #6e6a63),
-    // at the money's own weight.
-    const other = page.getByLabel(/^Other amount/);
+    const keyFonts = await fontsDrawing(page, '.amount-options .money span');
     expect(
-      await other.evaluate((el) => getComputedStyle(el).fontFamily),
-    ).toMatch(/^"?interMoney"?,/);
-    expect(
-      await other.evaluate((el) => getComputedStyle(el, '::placeholder').color),
-    ).toBe('rgb(93, 90, 84)');
-    expect(
-      await other.evaluate(
-        (el) =>
-          getComputedStyle(el, '::placeholder').fontWeight ===
-          getComputedStyle(el).fontWeight,
-      ),
+      keyFonts.every((f) => f.isCustomFont),
+      JSON.stringify(keyFonts),
     ).toBe(true);
+    const other = page.getByLabel(/^Other amount/);
+    await look(async () => {
+      expect(keyFonts).toEqual([
+        { familyName: 'Inter', isCustomFont: true, glyphCount: 6 },
+      ]);
+      const style = await key.evaluate((el) => {
+        const s = getComputedStyle(el);
+        return { family: s.fontFamily, numeric: s.fontVariantNumeric };
+      });
+      expect(style.family).toMatch(/^"?interMoney"?,/);
+      expect(style.numeric).toContain('tabular-nums');
+
+      // The typed amount uses the same face; its hint is the darker #5d5a54 (8 Dec 2026, was
+      // #6e6a63), at the money's own weight.
+      expect(
+        await other.evaluate((el) => getComputedStyle(el).fontFamily),
+      ).toMatch(/^"?interMoney"?,/);
+      expect(
+        await other.evaluate(
+          (el) => getComputedStyle(el, '::placeholder').color,
+        ),
+      ).toBe('rgb(93, 90, 84)');
+      expect(
+        await other.evaluate(
+          (el) =>
+            getComputedStyle(el, '::placeholder').fontWeight ===
+            getComputedStyle(el).fontWeight,
+        ),
+      ).toBe(true);
+    });
 
     // Both Inter faces loaded: the money face, and the backup only because this page needs it.
     const loaded = await page.evaluate(() =>
@@ -139,7 +157,8 @@ test('both Inter faces share one file, downloaded once and never preloaded', asy
   const backup = await page.evaluate(() =>
     [...document.fonts]
       .filter((f) => f.family.replace(/"/g, '') === 'interGlyphs')
-      .map((f) => f.unicodeRange),
+      // WebKit writes the hex digits in lower case (U+20a6); the range is the same.
+      .map((f) => f.unicodeRange.toUpperCase()),
   );
   expect(backup).toEqual([
     'U+20A6, U+300-36F, U+180-24F, U+250-2AF, U+1E00-1EFF',

@@ -18,7 +18,7 @@ import {
   type DatabaseFailure,
   type OperationErrorCode,
 } from '@tipme/database';
-import { GIVING_COPY } from '@tipme/contracts/copy';
+import { GIVING_COPY, GIVING_ROUTE_COPY } from '@tipme/contracts/copy';
 import { CURRENT_FEE_POLICY, withdrawalMinimumMinor } from '@tipme/domain';
 import type { ErrorReporter, Logger } from '@tipme/observability';
 import { WITHDRAW_FEE_COPY } from '@tipme/contracts/copy';
@@ -147,6 +147,8 @@ const messages: Record<ApiErrorCode, string> = {
     'Another staff change is in progress and nothing was changed. Please try again in a moment.',
   ISSUE_SAME_BANK_CLEAR:
     'Clear this from You collect → Transfers. It needs a second person.',
+  ISSUE_BANK_NAME_DECIDE:
+    'Approve or refuse this from You collect → Bank names.',
   ISSUE_OWN_ALERT:
     'Someone else has to close this one, because it records your own action. With nobody else, it closes by itself after 30 days.',
   PAYOUT_CHANGED:
@@ -224,6 +226,8 @@ const messages: Record<ApiErrorCode, string> = {
     'A deleted page’s hold on this username hasn’t ended yet, so it can’t be handed over.',
   ALREADY_BRM: 'This account is a BRM already.',
   CODE_TAKEN: 'That code is taken. A code never repeats, even switched off.',
+  BRM_ACCOUNT_NOT_FOUND:
+    'That account no longer exists, so it can’t be made a BRM again.',
   HANDOVER_LINK_NOT_FOUND: 'This username has no open claim link.',
   HANDOVER_ACCOUNT_UNAVAILABLE: 'This account can’t take a username right now.',
   CLAIM_LINK_INVALID:
@@ -387,6 +391,23 @@ const messages: Record<ApiErrorCode, string> = {
     'Your payment setup changed while you were saving. Please add your bank details again.',
   PAGE_NOT_SET_UP: 'This page isn’t set up yet.',
   INTERNAL_ERROR: 'Something went wrong.',
+  // Giving slice 2
+  GIVING_ROUTE_UNCHANGED: 'The organisation already receives gifts this way.',
+  GIVING_ROUTE_UNAVAILABLE: GIVING_ROUTE_COPY.errors.routeUnavailable,
+  GIVING_ROUTE_NOT_READY:
+    'The organisation’s account with our payment partner isn’t ready for gifts yet.',
+  GIVING_ROUTE_SWITCH_PENDING:
+    'A change to how gifts reach this organisation is already waiting for approval.',
+  // Giving slice 3.
+  GIVING_BANK_NAME_MISMATCH:
+    'The name on this bank account doesn’t match your organisation’s registered name. Check the account number, or use an account in your organisation’s name.',
+  GIVING_REGISTERED_NAME_MISSING:
+    'Your organisation’s registered name isn’t on file yet, so the bank can’t be checked. Add it to your verification first.',
+  GIVING_BANK_NEEDED: 'Add your organisation’s bank account first.',
+  GIVING_WITHDRAW_NOT_ALLOWED:
+    'You can’t withdraw for this organisation. Ask an owner.',
+  GIVING_SETTLEMENT_NOT_ALLOWED:
+    'You can’t change how this organisation is paid. Ask an owner.',
 };
 
 /** Body-parser errors use the `http-errors` shape: a numeric status plus `expose` for client errors. */
@@ -523,6 +544,7 @@ const operationErrors: Partial<
   BRM_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
   REFERRAL_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
   ALREADY_BRM: { status: 409, code: 'ALREADY_BRM' },
+  BRM_ACCOUNT_NOT_FOUND: { status: 404, code: 'BRM_ACCOUNT_NOT_FOUND' },
   CODE_TAKEN: { status: 409, code: 'CODE_TAKEN' },
   HANDOVER_LINK_NOT_FOUND: { status: 404, code: 'HANDOVER_LINK_NOT_FOUND' },
   HANDOVER_ACCOUNT_UNAVAILABLE: {
@@ -786,6 +808,29 @@ const operationErrors: Partial<
     code: 'VALIDATION_FAILED',
     fields: ['line'],
   },
+  // Giving slice 2
+  GIVING_ROUTE_UNCHANGED: { status: 409, code: 'GIVING_ROUTE_UNCHANGED' },
+  GIVING_ROUTE_UNAVAILABLE: { status: 409, code: 'GIVING_ROUTE_UNAVAILABLE' },
+  GIVING_ROUTE_NOT_READY: { status: 409, code: 'GIVING_ROUTE_NOT_READY' },
+  GIVING_ROUTE_SWITCH_PENDING: {
+    status: 409,
+    code: 'GIVING_ROUTE_SWITCH_PENDING',
+  },
+  // Giving slice 3: a bank or withdrawal state to fix (409), or a role that may not (403).
+  GIVING_BANK_NAME_MISMATCH: { status: 409, code: 'GIVING_BANK_NAME_MISMATCH' },
+  GIVING_REGISTERED_NAME_MISSING: {
+    status: 409,
+    code: 'GIVING_REGISTERED_NAME_MISSING',
+  },
+  GIVING_BANK_NEEDED: { status: 409, code: 'GIVING_BANK_NEEDED' },
+  GIVING_WITHDRAW_NOT_ALLOWED: {
+    status: 403,
+    code: 'GIVING_WITHDRAW_NOT_ALLOWED',
+  },
+  GIVING_SETTLEMENT_NOT_ALLOWED: {
+    status: 403,
+    code: 'GIVING_SETTLEMENT_NOT_ALLOWED',
+  },
 };
 
 function classify(exception: unknown): {
@@ -803,6 +848,12 @@ function classify(exception: unknown): {
       exception.detail === 'use_same_bank_clear'
     )
       return { status: 409, code: 'ISSUE_SAME_BANK_CLEAR' };
+    // Spec 2026-12-09 §3.4: likewise a bank-name review, decided only from You collect → Bank names.
+    if (
+      exception.code === 'INVALID_INPUT' &&
+      exception.detail === 'use_bank_name_decide'
+    )
+      return { status: 409, code: 'ISSUE_BANK_NAME_DECIDE' };
     const mapped = operationErrors[exception.code];
     if (mapped) return mapped;
     return { status: 500, code: 'INTERNAL_ERROR' };

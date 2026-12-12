@@ -217,3 +217,64 @@ test('the embedded Inter files are the ones the component register records', asy
       .digest('hex'),
   );
 });
+
+const SETTLEMENT = {
+  kind: 'settlement',
+  organisationId: '0b7e3a52-6a1c-4c53-9a3e-1f2d4b6c8e90',
+  organisationName: 'Grace Assembly',
+  branchId: null,
+  branchName: null,
+  from: '2026-12-01',
+  to: '2026-12-12',
+  generatedAt: '2026-12-12T09:00:00.000Z',
+  totalMinor: '0',
+  count: 0,
+  averageMinor: '0',
+  byCategory: [],
+  byBranch: null,
+  bySource: {},
+  byMethod: {},
+  gifts: [],
+  giftsLimited: false,
+  settlement: {
+    givenMinor: '1700000000',
+    giftFeesMinor: '51000000',
+    withdrawalFeesMinor: '10000',
+    paidOutMinor: '599500000',
+    openingPending: {
+      heldMinor: '0',
+      inAccountMinor: '3700000',
+      inWithdrawalMinor: '5995000',
+    },
+    pending: {
+      heldMinor: '194000000',
+      inAccountMinor: '755000000',
+      inWithdrawalMinor: '99500000',
+    },
+    withdrawals: [
+      {
+        reference: 'TMW-3F2A-91BC',
+        asked: '2026-12-03 10:15',
+        paid: '2026-12-03 10:21',
+        amountMinor: '599500000',
+        feeMinor: '5000',
+        status: 'paid',
+      },
+    ],
+    withdrawalsLimited: true,
+  },
+};
+
+test('the settlement PDF draws its notes, both Pending columns and the one-cell limit row', async () => {
+  const text = pdfTextOf(
+    await drawGivingReportPdf(SETTLEMENT, { compress: false }),
+  );
+  assert.ok(text.includes('Given is confirmed gifts, with their fee.'));
+  assert.ok(text.includes('Start of the period'));
+  assert.ok(text.includes('End of the period'));
+  assert.ok(text.includes('TMW-3F2A-91BC'));
+  assert.ok(text.includes('Only the first 1 withdrawals are listed'));
+  assert.equal(text.includes('\uFFFD'), false);
+  const pdf = await renderGivingReportPdf(SETTLEMENT);
+  assert.equal(pdf.subarray(0, 5).toString('latin1'), '%PDF-');
+});

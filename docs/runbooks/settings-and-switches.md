@@ -46,6 +46,7 @@ other needs a reason and a fresh code. Every change is in the audit log and the 
 | `ADULT_PLATFORM_LINKS`    | `adult_platform_links`  | no    | on      | OnlyFans and Fansly links on Pro pages (`adult-platform-links.md`)                                                                                                                                                                                                                                                                                        | A P S   |
 | `SUPPORTER_RECOGNITION`   | `supporter_recognition` | no    | on      | The repeat supporters' tick box on Pro pages (`supporter-recognition.md`)                                                                                                                                                                                                                                                                                 | A P S   |
 | `GIVING`                  | `giving`                | yes   | off     | TipMe Giving (plan 2026-11-26-tipme-giving-phase1): organisations register and receive gifts through a QR code or link, on pretend money until the money flow is decided. Built (Task 20), off everywhere; **do not turn on in production** (owner, 23 Nov 2026): staging only until O1 is answered in writing. See "Giving: turning it on and off" below | A W     |
+| `GIVING_COLLECT`          | `giving_collect`        | yes   | off     | You collect for Giving (phase 2 slice 1): organisations on You collect take gifts through TipMe's own account with our payment partner. Needs `giving` on. Built (plan Task 7: a confirmed gift is booked as money held for the organisation); off everywhere, **staging only**. See "Giving: turning it on and off" below                                | A W     |
 | `REFERRALS`               | `referrals`             | no    | off     | Referral links (spec 2026-12-08): every account gets a link and code and a Referrals page with counts. Off, `/v1/referrals/*` answers 404                                                                                                                                                                                                                 | A W     |
 | `REFERRAL_DEVICE_MATCH`   | `referral_device_match` | no    | off     | Also remember a referral by a hashed device mark. Off, no device script runs and no device hash is stored; it also needs `referrals` on (only while both are on)                                                                                                                                                                                          | A W     |
 
@@ -163,12 +164,23 @@ serious action `feature_switch.set` (a reason, a fresh code and a second person 
 in production: staging only until O1 is answered in writing. The launch gates still open are O1 in writing, O2, the
 load test and a two-person switch-on. Nothing here is an approval: D-04, D-06, D-07 and D-11 stay open.
 
-**Fees and fee waivers (plan Task 19, built).** The giver's fee line is built but never shows yet: the summary shows it
-only when the giver pays a fee, and every gift's giver fee is 0 until O2 decides who pays it (`priceGift`, `TODO(O2)`).
+- **Name a second holder of `giving.route`** (a second staff member) before `giving` or `giving_collect` goes on in production, so a route switch always has a second approver (owner, 11 Dec 2026).
+
+**You collect for Giving (`giving_collect`, phase 2 slice 1).** A money switch, off by default, **staging only**: in
+production it also needs the partner's written agreement on file (P2-9), and nothing in this slice turns it on there.
+It is built (plan Task 7 removed the not-built mark), so staff can turn it on with a second person. It needs `giving` on. An organisation
+registered while it is on starts on You collect (`giving_organisations.giving_route = 'collect'`); while it is off, on
+direct. Migration 0151 moved every organisation that already existed to You collect. Each gift copies the route when it
+starts, and every later step reads the gift's route, never the organisation's. Off, organisations on You collect take no
+new gifts; gifts already paid are still recorded.
+
+**Fees and fee waivers (plan Task 19, built).** The giver never pays a fee: the organisation pays TipMe's fee all-in,
+out of the gift (P2-5), so the giver's summary shows the amount and a total equal to it, with no fee line (`priceGift`).
 A Giving fee waiver is recorded: a gift started while a TipMe-pays Giving rule is in force stores that rule on the gift
 (`fee_waiver_id`), and a repeat start keeps it. Giving rules are **kind-scope only**: an organisation-scope Giving rule
 is refused. On Ops → Fees, "Who pays the fees" marks the Giving row "(not live)" and shows no monthly cost
-("—"): what a waived gift costs TipMe is open (O1, O2), so the estimate is 0.
+("—"). The figure a TipMe-pays Giving rule asks staff to confirm is the last 30 days' gift fees (successful gifts), and
+for a gift TipMe already covered, the partner's fee TipMe paid on it (`estimateFeeWaiverMonthlyCost`).
 
 **Off** (the default):
 
@@ -205,6 +217,39 @@ is refused. On Ops → Fees, "Who pays the fees" marks the Giving row "(not live
 **Turning it off again** stops the API routes and the jobs above within 15 seconds (the switch is cached that long, like every switch).
 The public pages may take up to about 5 minutes to follow, because the public page cache keeps a page 30 seconds
 before revalidating and expires it after 300 seconds. It deletes nothing: organisations, gifts and settings stay in the database.
+
+#### Giving routes
+
+Phase 2 slice 2. Staff-only. Nothing here is a regulatory approval, and production stays off.
+
+- **The default route.** New organisations start on the default route. Ops → Giving → Settings shows it. Changing it
+  needs `giving.route`, a fresh code and a reason, and is audited. It is not a serious action (no second person): it
+  moves no money and touches only organisations registered afterwards. While `giving_collect` is off, the card says so,
+  and new organisations take the direct route.
+- **An organisation's own account.** The direct route needs the organisation's own account with the payment partner. Staff with
+  `giving.route` can open it from the organisation's route panel in Ops → Giving, with a reason, so a You collect
+  organisation can get ready before a switch. The owner of the organisation finishes the partner's hosted set-up from
+  the dashboard (**How gifts reach you**). HQ admins see its state and can press **Check again**; staff with `giving.manage` can press **Check again** on the route panel, which reads the account back and moves no money (it asks for a fresh code, as it writes what the partner says). The panel shows each
+  route's account apart. Ready to take direct gifts means: the account is active, card and NGN bank transfer are both
+  active, fees are collected by TipMe, and payouts are set to TipMe-controlled (manual). A live copy offers neither set-up nor
+  direct gifts (`GIVING_ROUTE_UNAVAILABLE`).
+- **Switching.** On the organisation's route panel, **Switch to Direct…** or **Switch to You collect…** (`giving_route.switch`,
+  `giving.route`, a reason, a fresh code) is a serious action: a second approver confirms it, its
+  owner is told by email and in the app, and the history keeps every switch. A gift copies its route when it starts,
+  so gifts already started finish on the route they began on.
+- **The refusals**, all `409`, in this order: `GIVING_ROUTE_UNCHANGED` (already on that route), `GIVING_ROUTE_UNAVAILABLE`
+  (that route is not wired or switched on here), `GIVING_ROUTE_NOT_READY` (the organisation is not verified, or the new
+  route's account is not ready), `GIVING_ROUTE_SWITCH_PENDING` (a switch is already waiting for its approver). A pending
+  organisation cannot be switched: verify it first.
+- **A lone holder acts alone, with the alert** (S12, owner decision, 11 Dec 2026). The serious-action rule stands: while
+  `giving.route` is held by the owner role only, the owner switches alone, and the usual alert goes out. That is accepted
+  on staging. Before `giving` or `giving_collect` goes on in production a second staff member must hold `giving.route`
+  (the production checklist under "Giving: turning it on and off").
+- **Money already held.** Switching to direct does not move money. Money TipMe holds for an organisation from You collect gifts
+  is released by slice 3's rule (a held gift of an organisation on the direct route waits no longer), not by the
+  switch itself. Direct gifts book the organisation's share as payable to it on the same ledger, and slice 3's
+  withdrawals pay it out.
+- **The owner's check.** `docs/runbooks/giving-direct-sandbox-check.md` (staging, the partner's sandbox, test money).
 
 ### Release day and after
 
@@ -433,3 +478,31 @@ audited as `card_costs.changed` with from, to and approver. Bounds: rate 0 to 10
 kobo; the cost already in force is refused. Checkouts read it as it was when the tip was quoted
 (`cardCostAt(db, quote.createdAt)`, never cached), so a change applies to tips quoted after it. Change it when the
 partner's card price or the exchange rate moves.
+
+## Giving fees and limits (Giving slice 3a)
+
+Staff settings for TipMe Giving, under permission `giving.fees`, behind the `giving` switch (404 when off).
+Screens: Ops → Giving → Fees and Limits (`/ops/giving/fees`, `/ops/giving/limits`); an organisation's own fee
+is on its page, in the Money panel (`/ops/giving/organisations/:id`). **Every change needs a second person**:
+each is a serious action (a reason of 10 to 500 characters, a fresh code, another holder of `giving.fees`
+approves in Approvals; a lone admin acts alone and the alert says so), audited. A change applies to gifts
+that start or settle after it; a gift keeps the fee it started with. A change that is already in force is
+refused. Reading needs no fresh code.
+
+- **Gift fee per plan** (`giving_fees.change`; `GET`/`POST /v1/ops/giving/fees`; table `giving_fee_rates`,
+  append-only history). What TipMe keeps of each gift, payment processing included: Free and Pro, each 150 to
+  1000 basis points (1.5% to 10%). With no row the coded defaults apply: Free 3%, Pro 2.5%.
+- **An organisation's own fee** (`giving_fee.set`; `POST /v1/ops/giving/organisations/:id/fee`;
+  `giving_organisations.custom_fee_bps`). 150 to 1000 basis points; it overrides the plan rate on Free and Pro
+  alike. Clearing it (set `null`) returns the organisation to the plan rate. Staff who are also admins of that
+  organisation can't ask for its fee.
+- **Limits** (`giving_limits.change`; `GET`/`POST /v1/ops/giving/limits`; table `giving_limit_settings`,
+  append-only history). Four values, set together: the daily withdrawal limit (₦10,000 to ₦50,000,000, per
+  organisation); the first withdrawal limit (from the minimum withdrawal up to the daily limit); the allowance
+  with no wait (the first gifts an organisation receives arrive with no wait; 0 turns it off); and the release
+  wait (0 to 168 hours, halved for each clean gift day). Defaults with no row: daily ₦2,000,000, first
+  withdrawal ₦500,000, allowance ₦200,000, wait 24 hours.
+- **Money panel** (`GET /v1/ops/giving/organisations/:id/money`, `giving.manage`). Read-only: the fee in force,
+  each partner account apart (kind, status, last six of the reference, balance read from the partner, or
+  "couldn't be read"), the bank (name, last four, name-check state), what TipMe holds for the organisation
+  (`held_for_recipients`) and owes it (`organisation_payable`), and the release wait a gift settling now would get.

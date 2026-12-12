@@ -14,7 +14,10 @@ import {
   seedBusiness,
   seedManager,
 } from '../../packages/database/test/integration/business-fixtures.mjs';
+import { seedOrganisation } from '../../packages/database/test/integration/giving-fixtures.mjs';
 import { GROSS, reportedReversal } from './reversal-fixtures.mjs';
+import { givingRouteWired } from './serious-gating-giving-route.mjs';
+import { givingSettlementWired } from './serious-gating-giving-settlement.mjs';
 import {
   MAIL_SEAL_KEY,
   OPS_TOTP_KEY,
@@ -120,6 +123,19 @@ beforeEach(async () => {
   reads.lockHeldDuringRead.length = 0;
   // Take-backs name the request that approved them; the requests go below.
   await q(`UPDATE handle_take_backs SET approval_request_id = NULL`);
+  // Route switches name the request that approved them and are append-only: cleared with triggers off.
+  const client = await database.pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SET LOCAL session_replication_role = replica');
+    await client.query(`DELETE FROM giving_route_switches`);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
   for (const table of [
     'ops_sessions',
     'ops_lockouts',
@@ -419,6 +435,8 @@ const referral = async (accounts = {}) => {
   return { attributionId, referrer, referred };
 };
 
+const slice = { q, db: () => database.db, person };
+
 const wired = {
   // You collect staff screens (plan Task 15): a transfer the partner's answer put in review.
   'collect_transfer.retry': async () => {
@@ -502,6 +520,53 @@ const wired = {
     return {
       payload: { profileId },
       happened: async () => (await shareStatus(rowId)) === 'waiting',
+    };
+  },
+  // Bank-name check, Task 7: a bank whose name only partly matches the legal name waits for staff.
+  'collect_bank_name.approve': async () => {
+    const [{ id: userId }] = await q(
+      `INSERT INTO users (id) VALUES (gen_random_uuid()) RETURNING id`,
+    );
+    const legalName = { first: 'Grace', last: 'Nwosu' };
+    const handle = `bnk_${randomUUID().replaceAll('-', '').slice(0, 10)}`;
+    const [{ id: profileId }] = await q(
+      `INSERT INTO profiles (id, user_id, handle, handle_lower, display_name, page_state, collection_mode,
+              collect_legal_name, created_at)
+       VALUES (gen_random_uuid(), $1, $2, $2, 'Grace Nwosu', 'live', 'collect', $3, now()) RETURNING id`,
+      [userId, handle, JSON.stringify(legalName)],
+    );
+    const digest = ops.legalNameDigest(legalName);
+    await ops.setPayoutDestination(database.db, {
+      sealing,
+      profileId,
+      provider: 'bachs',
+      destinationRef: `dest_${handle}`,
+      bankCode: '058',
+      bankName: 'Guaranty Trust Bank',
+      last4: '6789',
+      status: 'usable',
+      accountHash: ops.bankAccountHash(sealing, '058', randomUUID()),
+      nameDigest: digest,
+      nameCheck: 'review',
+      nameReview: {
+        outcome: 'partial',
+        legalNameDigest: digest,
+        bankAccountName: 'GRACE ADA NWOSU',
+      },
+    });
+    const [{ id: reviewId }] = await q(
+      `SELECT id FROM collect_bank_name_reviews WHERE profile_id = $1 AND status = 'open'`,
+      [profileId],
+    );
+    return {
+      payload: { reviewId },
+      happened: async () =>
+        (
+          await q(
+            `SELECT status FROM collect_bank_name_reviews WHERE id = $1`,
+            [reviewId],
+          )
+        )[0].status === 'approved',
     };
   },
   // Task 10 RI3: the partner paid a refund TipMe had failed; nothing was booked.
@@ -1254,6 +1319,9 @@ const wired = {
         ).length > 0,
     };
   },
+  // Giving phase 2: each slice's fixtures live in its own file.
+  ...givingRouteWired(slice),
+  ...givingSettlementWired(slice),
 };
 
 test('every serious action in the catalogue is wired here', () => {
@@ -1515,6 +1583,52 @@ test('I4: a page owner on staff cannot approve their own fee, by id or by mailbo
     });
   assert.equal((await approve(pending.requestId, third)).status, 'approved');
   assert.equal(await feeOf(), 322);
+});
+
+test('fee_waiver.set for an organisation needs fees.manage and a second person; its own owner cannot approve', async () => {
+  const requester = await person();
+  const approver = await person();
+  const without = await person({ roleId: await roleWith([HARMLESS]) });
+  // Grace Assembly's owner is also on staff.
+  const graceOwner = await person();
+  const { organisationId } = await seedOrganisation(database.pool, {
+    name: 'Grace Assembly',
+    ownerId: graceOwner,
+  });
+  const payload = {
+    scope: 'account',
+    kind: 'giving',
+    organisationId,
+    fee: 'withdrawal',
+    payer: 'tipme',
+  };
+  await assert.rejects(ask(without, 'fee_waiver.set', payload), {
+    code: 'PERMISSION_NOT_HELD',
+  });
+  const pending = await ask(requester, 'fee_waiver.set', payload);
+  assert.equal(pending.state, 'pending');
+  assert.equal(
+    (
+      await q(`SELECT 1 FROM fee_waivers WHERE organisation_id = $1`, [
+        organisationId,
+      ])
+    ).length,
+    0,
+  );
+  await assert.rejects(approve(pending.requestId, graceOwner), {
+    code: 'APPROVAL_SUBJECT',
+  });
+  assert.equal((await approve(pending.requestId, approver)).status, 'approved');
+  const [rule] = await q(
+    `SELECT payer, scope, kind, fee FROM fee_waivers WHERE organisation_id = $1`,
+    [organisationId],
+  );
+  assert.deepEqual(rule, {
+    payer: 'tipme',
+    scope: 'account',
+    kind: 'giving',
+    fee: 'withdrawal',
+  });
 });
 
 test('referral.exclude and referral.reassign: a referral that changed while the request waited makes it stale', async () => {

@@ -8,8 +8,7 @@ import { summaryLines, type GiveDraft } from '@/lib/giving/give-flow';
 
 /**
  * The summary shown before paying (spec §6.1 step 5): who the gift goes to (with the branch), the
- * amount, a fee line only when the giver pays a fee (`giverFeeMinor > 0n`; none until O2, and none
- * when TipMe pays it under a Giving fee waiver) and the total, then "Give ₦…", which starts
+ * amount and the total (the amount: the giver pays no fee, P2-5), then "Give ₦…", which starts
  * the gift (Task 18) and opens our payment partner's page. `onGive` resolves true when it is leaving
  * for that page (the button stays busy), false when the gift didn't start (`error` says why). The
  * look preview passes `giveEnabled={false}`. An organisation that can't take gifts never shows it.
@@ -17,15 +16,12 @@ import { summaryLines, type GiveDraft } from '@/lib/giving/give-flow';
 export function GiveSummary({
   page,
   draft,
-  giverFeeMinor,
   giveEnabled,
   onGive,
   error = '',
 }: {
   page: PublicGivingPage;
   draft: GiveDraft;
-  /** What the giver pays on top of the amount; the start sends the same total (Task 19). */
-  giverFeeMinor: bigint;
   giveEnabled: boolean;
   onGive: (draft: GiveDraft) => Promise<boolean>;
   error?: string;
@@ -41,7 +37,7 @@ export function GiveSummary({
     addEventListener('pageshow', restored);
     return () => removeEventListener('pageshow', restored);
   }, []);
-  const lines = summaryLines(draft, page, giverFeeMinor);
+  const lines = summaryLines(draft, page);
   const name = page.organisation.name;
   return (
     <div className="give-summary" data-testid="give-summary">
@@ -54,12 +50,6 @@ export function GiveSummary({
           <dt>{GIVING_COPY.page.amountLine}</dt>
           <dd className="money">{lines.amount}</dd>
         </div>
-        {lines.fee !== null && (
-          <div>
-            <dt>{GIVING_COPY.page.feeLine}</dt>
-            <dd className="money">{lines.fee}</dd>
-          </div>
-        )}
         <div className="give-summary__total">
           <dt>{GIVING_COPY.page.totalLine}</dt>
           <dd className="money">{lines.total}</dd>

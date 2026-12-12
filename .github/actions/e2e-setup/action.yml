@@ -1,7 +1,15 @@
 name: E2E setup
 description: >-
   Everything `pnpm test:e2e` needs on a fresh runner, shared by the e2e shards and the e2e burn-in:
-  pnpm and Node, dependencies, Chromium, Postgres and Redis, and the Turbo cache. Run after checkout.
+  pnpm and Node, dependencies, the browser (Chromium unless `browser` says webkit), Postgres and Redis,
+  and the Turbo cache. Run after checkout.
+inputs:
+  browser:
+    description: >-
+      The Playwright browser to install: chromium (every pull request) or webkit (the nightly WebKit
+      job, .github/workflows/webkit-nightly.yml, which also sets E2E_BROWSER=webkit).
+    required: false
+    default: chromium
 runs:
   using: composite
   steps:
@@ -19,13 +27,18 @@ runs:
         path: |
           ~/.cache/ms-playwright
           ~/.cache/playwright-apt
-        key: playwright-chromium-apt-${{ hashFiles('pnpm-lock.yaml') }}
-    - name: Install Chromium and its system packages (from the cache when present)
+        key: playwright-${{ inputs.browser }}-apt-${{ hashFiles('pnpm-lock.yaml') }}
+    - name: Install ${{ inputs.browser }} and its system packages (from the cache when present)
       shell: bash
+      env:
+        BROWSER: ${{ inputs.browser }}
       run: |
+        case "$BROWSER" in chromium | webkit) ;; *) echo "browser must be chromium or webkit, not $BROWSER"; exit 1 ;; esac
         mkdir -p ~/.cache/playwright-apt
         sudo cp ~/.cache/playwright-apt/*.deb /var/cache/apt/archives/ 2>/dev/null || true
-        pnpm exec playwright install --with-deps chromium
+        # Some runners have no working Ubuntu source, so the browser's packages are not found (10 Dec).
+        bash scripts/ci-apt-sources.sh
+        pnpm exec playwright install --with-deps "$BROWSER"
         cp /var/cache/apt/archives/*.deb ~/.cache/playwright-apt/ 2>/dev/null || true
     - run: docker compose up -d --wait postgres redis
       shell: bash

@@ -2,14 +2,26 @@
 import Link from 'next/link';
 import { useEffect, useId, useState, type JSX } from 'react';
 import type { GivingOrganisationDetail, MyGivingRoles } from '@tipme/contracts';
-import { GIVING_COPY } from '@tipme/contracts/copy';
+import {
+  GIVING_COPY,
+  GIVING_ROUTE_COPY,
+  GIVING_SETTLEMENT_COPY,
+} from '@tipme/contracts/copy';
 import { givingMay } from '@tipme/domain';
 import { Button, EmptySlip, Skeleton, Slip, StateLine } from '@tipme/ui';
 import NotFound from '@/app/not-found';
 import { BusinessLogoTile } from '@/components/business/business-logo-tile';
 import { clearJoinLink, takeJoinCode } from '@/lib/business/join-link';
 import { usePrivateLogo } from '@/lib/business/logo';
+import { hashTarget } from '@/lib/giving/get-ready';
+import { mayReadBank } from '@/lib/giving/settlement-bank';
 import { chooseOrganisation } from '@/lib/giving/dashboard-period';
+import {
+  settlementHref,
+  useOrganisationBank,
+  type BankHandle,
+} from '@/lib/giving/giving-settlement-api';
+import { mayReadSettlement } from '@/lib/giving/giving-settlement-view';
 import {
   acceptGivingInvitation,
   announceGivingRolesChanged,
@@ -18,6 +30,7 @@ import {
   loadGivingOrganisation,
   loadGivingRoles,
 } from '@/lib/giving/setup-api';
+import { GetReadyChecklist } from './get-ready';
 import { GivingOverviewSection } from './overview';
 import { AdminsSection } from './sections/admins';
 import { BranchesSection } from './sections/branches';
@@ -26,16 +39,27 @@ import { CodesSection } from './sections/codes';
 import { LookSection } from './sections/look';
 import { PlanSection } from './sections/plan';
 import { ProfileSection } from './sections/profile';
+import { RouteSection } from './sections/giving-route-section';
 import { SettingsSection } from './sections/settings';
+import { SettlementBankSection } from './sections/settlement-bank';
 import { VerificationSection } from './sections/verification';
 
 const COPY = GIVING_COPY.setup;
+/** The section headings: setup's, plus slice 2's "How gifts reach you" and slice 3's Settlement. */
+const SECTION_TITLES = {
+  ...COPY.sections,
+  route: GIVING_ROUTE_COPY.dashboard.title,
+  settlement: GIVING_SETTLEMENT_COPY.nav,
+} as const;
 
 export type SectionProps = {
   organisation: GivingOrganisationDetail;
   /** A write answered with the organisation: every section and the heading show it at once. */
   onChange: (next: GivingOrganisationDetail) => void;
 };
+
+/** What every section is given: the owner's bank, read once and shared with the checklist. */
+export type SectionHandles = SectionProps & { bank: BankHandle };
 
 /**
  * The setup sections (spec §3's table), each shown only to the roles that may use it: the owner and
@@ -44,8 +68,8 @@ export type SectionProps = {
  * views sit above these, in overview.tsx).
  */
 const SECTIONS: readonly {
-  id: keyof typeof COPY.sections;
-  Card: (props: SectionProps) => JSX.Element;
+  id: keyof typeof SECTION_TITLES;
+  Card: (props: SectionHandles) => JSX.Element;
   shows: (organisation: GivingOrganisationDetail) => boolean;
 }[] = [
   {
@@ -57,6 +81,19 @@ const SECTIONS: readonly {
     id: 'plan',
     Card: PlanSection,
     shows: (o) => givingMay(o.role, 'manage_verification_plan'),
+  },
+  {
+    id: 'settlement',
+    Card: SettlementLink,
+    // Slice 3b: the owner, HQ admins, Finance and branch admins (a branch admin's is its branch's).
+    shows: (o) => mayReadSettlement(o.role),
+  },
+  {
+    id: 'bank',
+    Card: SettlementBankSection,
+    // Checked against the registered name TipMe verified, so only once verified. The owner changes
+    // it; HQ admins, Finance and Viewers see it.
+    shows: (o) => mayReadBank(o.role) && o.status === 'verified',
   },
   {
     id: 'profile',
@@ -91,11 +128,33 @@ const SECTIONS: readonly {
     shows: (o) => givingMay(o.role, 'edit_profile'),
   },
   {
+    id: 'route',
+    Card: RouteSection,
+    shows: (o) => givingMay(o.role, 'edit_profile') && o.status === 'verified',
+  },
+  {
     id: 'settings',
     Card: SettingsSection,
     shows: (o) => givingMay(o.role, 'edit_profile'),
   },
 ];
+
+/** Slice 3b: the way to the Settlement view, next to Plan. */
+function SettlementLink({ organisation }: SectionHandles) {
+  return (
+    <div className="giving-settlement-link">
+      <p className="tm-hint">{GIVING_SETTLEMENT_COPY.navLead}</p>
+      <p>
+        <Link
+          href={settlementHref(organisation.id)}
+          data-testid="giving-settlement-link"
+        >
+          {GIVING_SETTLEMENT_COPY.navLink}
+        </Link>
+      </p>
+    </div>
+  );
+}
 
 /** `#join=<code>` (Task 4's invitation link): accept or decline it with this account. */
 function JoinInvitation({ onJoined }: { onJoined: (id: string) => void }) {
@@ -218,6 +277,21 @@ export function GivingShell() {
   }, [chosen, attempt]);
   const current = loaded?.id === chosen ? loaded : null;
   const detail = current?.detail ?? null;
+  // A notice's `#verification` link opens before the organisation has loaded, so the browser has
+  // nothing to scroll to. Once a detail renders, go to what the address names. No smooth scroll:
+  // reduced motion holds.
+  const detailId = detail?.id;
+  useEffect(() => {
+    if (!detailId) return;
+    const target = hashTarget(window.location.hash);
+    if (target)
+      document.getElementById(target)?.scrollIntoView({ block: 'start' });
+  }, [detailId]);
+  // Only the seats that may see a verified organisation's bank read it (the rest are refused).
+  const bank = useOrganisationBank(
+    detail?.id ?? '',
+    detail !== null && mayReadBank(detail.role) && detail.status === 'verified',
+  );
   const logo = usePrivateLogo(
     detail ? givingImagePreviewPath(detail.id, 'logo') : '',
     detail?.logoPath,
@@ -307,9 +381,11 @@ export function GivingShell() {
       ) : (
         <>
           {/* Task 11: the money views come first, for every role (a branch admin's are their branch's). */}
+          <GetReadyChecklist organisation={detail} bank={bank} />
           <GivingOverviewSection key={detail.id} organisation={detail} />
           <GivingSections
             organisation={detail}
+            bank={bank}
             onChange={(next) =>
               setLoaded({ id: next.id, attempt, detail: next })
             }
@@ -320,11 +396,14 @@ export function GivingShell() {
   );
 }
 
-function GivingSections({ organisation, onChange }: SectionProps) {
+function GivingSections({ organisation, onChange, bank }: SectionHandles) {
   const shown = SECTIONS.filter((section) => section.shows(organisation));
-  if (shown.length === 0) return <p className="tm-hint">{COPY.readOnlyRole}</p>;
+  // Finance and Viewers set nothing up, even where they read the bank card (spec §8) or Settlement:
+  // they are still told setup is the owner's and admins'.
+  const setsUp = shown.some(({ id }) => id !== 'bank' && id !== 'settlement');
   return (
     <>
+      {!setsUp && <p className="tm-hint">{COPY.readOnlyRole}</p>}
       {shown.map(({ id, Card }) => (
         <section
           key={`${organisation.id}-${id}`}
@@ -332,8 +411,8 @@ function GivingSections({ organisation, onChange }: SectionProps) {
           aria-labelledby={`${id}-title`}
           className="business-section giving-section"
         >
-          <h2 id={`${id}-title`}>{COPY.sections[id]}</h2>
-          <Card organisation={organisation} onChange={onChange} />
+          <h2 id={`${id}-title`}>{SECTION_TITLES[id]}</h2>
+          <Card organisation={organisation} onChange={onChange} bank={bank} />
         </section>
       ))}
     </>

@@ -33,3 +33,9 @@ export const disputesKey = (prefix: string) =>
 /** Which dispute an evidence key submitted. */
 export const disputeEvidenceKey = (prefix: string, key: string) =>
   `mockprovider:${prefix}:dispute-evidence:${key}`;
+/** The name the pretend partner resolves for an account number, as set by markResolvedName. */
+export const resolvedNameKey = (prefix: string, accountNumber: string) =>
+  `mockprovider:${prefix}:resolved-name:${accountNumber}`;
+/** The name and number a pretend destination was added with, read back by payoutDestinationDetails. */
+export const destinationDetailsKey = (prefix: string, destinationRef: string) =>
+  `mockprovider:${prefix}:destination-details:${destinationRef}`;

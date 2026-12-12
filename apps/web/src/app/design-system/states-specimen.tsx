@@ -13,8 +13,7 @@ import {
   useKeyResult,
 } from '@tipme/ui';
 
-const amountError =
-  'Enter an amount of NGN 2,000 or more, like 2,000 or 2,500.50.';
+const amountError = 'Enter ₦2,000 or more, like ₦5,000.';
 const withdrawalSteps = ['Requested', 'Sent to our payment partner', 'Paid'];
 
 /**
@@ -205,7 +204,7 @@ function AmountFieldSpecimen() {
     <div className="states-specimen__field">
       <InputField
         id="ds-states-amount"
-        label="Other amount (NGN 2,000 or more)"
+        label="Other amount (₦2,000 or more)"
         inputMode="decimal"
         defaultValue="1,500"
         // As on the tip form: typing clears the error, and the field must keep focus and value.

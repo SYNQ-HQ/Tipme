@@ -14,6 +14,10 @@ import { GivingAdminsController } from './giving-admins.controller.js';
 import { GivingBranchesController } from './giving-branches.controller.js';
 import { GivingCategoriesController } from './giving-categories.controller.js';
 import { GivingDashboardController } from './giving-dashboard.controller.js';
+import {
+  GivingDirectAccountService,
+  directAccountPortProvider,
+} from './giving-direct-account.service.js';
 import { GivingEnabledGuard } from './giving-enabled.guard.js';
 import { GivingImagesController } from './giving-images.controller.js';
 import { GivingManageController } from './giving-manage.controller.js';
@@ -21,7 +25,10 @@ import { GivingPageRefresher } from './giving-page-refresher.js';
 import { GivingProController } from './giving-pro.controller.js';
 import { GivingPublicController } from './giving-public.controller.js';
 import { GivingReportsController } from './giving-reports.controller.js';
+import { GivingRouteController } from './giving-route.controller.js';
 import { GivingRolesController } from './giving-roles.controller.js';
+import { GivingSettlementController } from './giving-settlement.controller.js';
+import { GivingWithdrawController } from './giving-withdraw.controller.js';
 import { GivingVerificationController } from './giving-verification.controller.js';
 
 /**
@@ -47,6 +54,11 @@ import { GivingVerificationController } from './giving-verification.controller.j
     GivingDashboardController,
     GivingProController,
     GivingReportsController,
+    GivingRouteController,
+    // Slice 3a: an organisation's bank and receive-only account.
+    GivingSettlementController,
+    // Slice 3b: who may withdraw, and the organisation's withdrawal API.
+    GivingWithdrawController,
   ],
   providers: [
     GivingEnabledGuard,
@@ -56,7 +68,13 @@ import { GivingVerificationController } from './giving-verification.controller.j
     RateLimitGuard,
     GiftRateLimit,
     giftCollectionProvider,
+    directAccountPortProvider,
+    GivingDirectAccountService,
   ],
-  exports: [GivingEnabledGuard, GivingPageRefresher],
+  exports: [
+    GivingEnabledGuard,
+    GivingPageRefresher,
+    GivingDirectAccountService,
+  ],
 })
 export class GivingModule {}

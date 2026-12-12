@@ -54,15 +54,19 @@ import {
   revealGivingContact,
   setGivingSettings,
   suspendGivingOrganisation,
+  type GiftCollections,
   type PhotoStore,
   type SeriousActionServices,
 } from '@tipme/database';
 import { CURRENT_FEE_POLICY } from '@tipme/domain';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
+import { sendDocumentInline } from '../giving/document-response.js';
 import { GivingEnabledGuard } from '../giving/giving-enabled.guard.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
+import { GIFT_COLLECTIONS } from '../giving/gift-collection.provider.js';
+import { givingReadinessNow } from '../giving/giving-readiness.js';
 import { PHOTO_STORE } from '../profiles/photo-store.provider.js';
 import { ProfileRevalidator } from '../profiles/revalidate.js';
 import { FreshCode } from './fresh-code.guard.js';
@@ -84,7 +88,8 @@ type Detail = ApiDataResponse<OpsGivingOrganisationDetail>;
  * contacts masked (`search.view`); verifying is a serious action (`giving.verify`); asking for more,
  * suspending and restoring are one person with a fresh code and a reason (`giving.manage`); opening
  * a document, or revealing the contacts, is `private.view` with a fresh code and a reason, audited
- * (rulings G-R2, G-R28). Staff never act here on an organisation they run (G-R29). With the
+ * (rulings G-R2, G-R28). Ruling G-R41 is lifted for viewing (10 Dec): staff open the documents here,
+ * each open audited; the settings read stays without them. Staff never act here on an organisation they run (G-R29). With the
  * `giving` switch off, every route here is an unknown path. Refreshing the public page after a
  * change is Task 8's (ruling G-R17): the actions already return the slug for it. Task 16 adds the
  * overview, the organisations list and the gift lookup (`search.view`, masked) and the settings
@@ -98,6 +103,7 @@ export class OpsGivingController {
     @Inject(SERIOUS_SERVICES) private readonly services: SeriousActionServices,
     @Inject(ProfileRevalidator)
     private readonly revalidator: ProfileRevalidator,
+    @Inject(GIFT_COLLECTIONS) private readonly collections: GiftCollections,
     @Optional()
     @Inject(PHOTO_STORE)
     private readonly store: PhotoStore | null = null,
@@ -141,8 +147,9 @@ export class OpsGivingController {
 
   /**
    * Task 16: the grace days and the largest gift, with their history. `fees.manage` without a
-   * fresh code (OPS_FRESH_CODE_EXEMPT): days, amounts, reasons and staff ids. TODO(O1): the
-   * documents an organisation sends are added here once O1 is answered (ruling G-R41).
+   * fresh code (OPS_FRESH_CODE_EXEMPT): days, amounts, reasons and staff ids. Ruling G-R41 is lifted
+   * for viewing (10 Dec): the documents an organisation sends are opened through `private.view`
+   * above, not here.
    */
   @Get('settings')
   @RateLimit('ops_read')
@@ -191,7 +198,7 @@ export class OpsGivingController {
   @Header('Cache-Control', 'private, no-store')
   async detail(@Param('id') id: string): Promise<Detail> {
     return {
-      data: await opsGivingOrganisation(this.database.db, organisationIdOf(id)),
+      data: await this.organisation(organisationIdOf(id)),
     };
   }
 
@@ -252,7 +259,7 @@ export class OpsGivingController {
     this.revalidator.revalidateGiving(answer.result.revalidateGiving);
     return {
       data: {
-        ...(await opsGivingOrganisation(this.database.db, organisationId)),
+        ...(await this.organisation(organisationId)),
         ...(answer.result.actedAlone ? { actedAlone: true as const } : {}),
       },
     };
@@ -277,9 +284,7 @@ export class OpsGivingController {
       reason: body.reason,
       sealing: this.services.sealing,
     });
-    return {
-      data: await opsGivingOrganisation(this.database.db, organisationId),
-    };
+    return { data: await this.organisation(organisationId) };
   }
 
   @Post('organisations/:id/suspend')
@@ -345,14 +350,18 @@ export class OpsGivingController {
       },
       this.store ?? undefined,
     );
-    response
-      .status(200)
-      .setHeader('Content-Type', document.contentType)
-      .setHeader('Content-Disposition', 'inline')
-      .setHeader('Cache-Control', 'private, no-store')
-      .setHeader('X-Content-Type-Options', 'nosniff')
-      .setHeader('Content-Security-Policy', "default-src 'none'")
-      .end(document.bytes);
+    sendDocumentInline(response, document);
+  }
+
+  /** The organisation as staff see it, with what this copy can take gifts on right now. */
+  private async organisation(
+    organisationId: string,
+  ): Promise<OpsGivingOrganisationDetail> {
+    return opsGivingOrganisation(
+      this.database.db,
+      organisationId,
+      await givingReadinessNow(this.database.db, this.collections),
+    );
   }
 
   private async readSettings(): Promise<OpsGivingSettings> {
@@ -385,10 +394,7 @@ export class OpsGivingController {
 
   /** The organisation as staff see it, after its public page was refreshed (suspend, restore). */
   private async refreshed(organisationId: string): Promise<Detail> {
-    const detail = await opsGivingOrganisation(
-      this.database.db,
-      organisationId,
-    );
+    const detail = await this.organisation(organisationId);
     this.revalidator.revalidateGiving(detail.slug);
     return { data: detail };
   }

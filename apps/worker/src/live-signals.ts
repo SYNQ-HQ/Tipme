@@ -1,6 +1,7 @@
 import {
   DISPUTE_HOLD_EVENT,
   OPS_GRANTS_ENDED_EVENT,
+  PAYOUT_DESTINATION_REJECTED_EVENT,
   PAYOUT_START_EVENT,
   PLATFORM_REFUSAL_EVENT,
   WITHDRAWAL_FREEZE_OPENED_EVENT,
@@ -106,6 +107,9 @@ const OUTBOX_SIGNALS: Readonly<Record<string, Mapping>> = {
   [WITHDRAWAL_FREEZE_OPENED_EVENT]: toProfile('withdrawals.changed'),
   // You collect (Task 9): written with the hold, so the recipient's balance has changed.
   [DISPUTE_HOLD_EVENT]: toProfile('withdrawals.changed'),
+  // Written with the in-app notice: the bell re-reads. Whoever settled the bank signals
+  // payments.changed itself (the sweep, the webhook), and a Settings read is the page reading.
+  [PAYOUT_DESTINATION_REJECTED_EVENT]: toProfile('notifications.changed'),
   // TipMe-wide: every open dashboard re-reads, each after its own random wait (live-refetch.ts).
   [WITHDRAWALS_SWITCH_EVENT]: toAll('withdrawals.changed'),
 };

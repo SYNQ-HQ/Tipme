@@ -46,11 +46,47 @@ test('the live rates are read from the API answer, and a bad answer is refused',
     assert.equal(planFeePercentsOf(bad), null, JSON.stringify(bad));
 });
 
-test('the home, creators, Pro, settings and ops copy read the live rates, never the old constants', async () => {
+test('the home page fee lines read the live rates, never literal 5% or 3%', async () => {
+  // landing-page.tsx starts getPlanFees() once on the server and hands the pending rates down; each
+  // fee line waits for them behind its own small boundary (WithFees).
+  assert.match(
+    await source('components/landing/landing-page.tsx'),
+    /const fees = getPlanFees\(\);[\s\S]*<PlayBento fees=\{fees\}[\s\S]*<Pricing[^>]*fees=\{fees\}[\s\S]*<Faq fees=\{fees\}/,
+  );
+  const rate = /\{fees\.freePercent\}%[\s\S]*\{fees\.proPercent\}%/;
+  assert.match(
+    await source('components/landing/pricing.tsx'),
+    /\{f\.freePercent\}% of each tip[\s\S]*\{f\.proPercent\}% of each tip/,
+  );
+  assert.match(await source('lib/landing/copy.ts'), rate);
+  assert.match(
+    await source('components/landing/fee-calc.tsx'),
+    /feePercent\(plan, fees\)/,
+  );
+  assert.match(await source('lib/landing/money.ts'), /fees\.proPercent/);
+  for (const path of [
+    'components/landing/pricing.tsx',
+    'components/landing/faq.tsx',
+    'components/landing/fee-calc.tsx',
+    'components/landing/landing-page.tsx',
+    'lib/landing/money.ts',
+  ]) {
+    const text = await source(path);
+    assert.doesNotMatch(text, /FREE_SHARE_PERCENT|PRO_SHARE_PERCENT/, path);
+    // No literal 5% or 3% in the rendered copy (comments and CSS percentages aside).
+    assert.doesNotMatch(text, />\s*[35]% of each tip|\b[35]% per tip/, path);
+  }
+  // Only the faq builder's source may not carry them either.
+  assert.doesNotMatch(
+    await source('lib/landing/copy.ts'),
+    /'[^']*\b[35]% (of each tip|per tip)/,
+  );
+});
+
+test('the creators, Pro, settings and ops copy read the live rates, never the old constants', async () => {
   const live = {
-    'app/page.tsx':
-      /<PlanFeePercent plan="free" \/>%[\s\S]*<PlanFeePercent plan="pro" \/>%/,
-    'app/for-creators/page.tsx': /<PlanFeePercent plan="free" \/>%/,
+    'app/for-creators/page.tsx':
+      /<PlanFeePercent plan="free" \/>(\s*<\/Suspense>)?\s*%/,
     'app/pro/page.tsx': /await getPlanFees\(\)/,
     'app/dashboard/settings/sections/plan.tsx': /usePlanFees\(\)/,
     'app/ops/pages/page.tsx': /usePlanFees\(\)/,
@@ -75,9 +111,20 @@ test('the copy says payment processing is included, and each withdrawal costs th
     WITHDRAWAL_FEE_COPY,
     'Each withdrawal costs ₦50, charged by our payment partner.',
   );
-  const home = await source('app/page.tsx');
-  assert.match(home, /payment\s+processing/);
-  assert.doesNotMatch(home, /withdrawal\s+fees/);
+  // The home page's fee text lives in these landing files (fee lines, FAQ, calculator).
+  for (const path of [
+    'lib/landing/copy.ts',
+    'components/landing/pricing.tsx',
+    'components/landing/faq.tsx',
+    'components/landing/fee-calc.tsx',
+    'components/landing/play-bento.tsx',
+    'components/landing/landing-page.tsx',
+  ]) {
+    const text = await source(path);
+    assert.doesNotMatch(text, /withdrawal\s+fees/, path);
+  }
+  const faq = await source('lib/landing/copy.ts');
+  assert.match(faq, /payment\s+processing/);
   const creators = await source('app/for-creators/page.tsx');
   assert.match(creators, /payment processing included/);
   assert.match(creators, /WITHDRAWAL_FEE_COPY/);

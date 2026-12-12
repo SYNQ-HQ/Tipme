@@ -6,7 +6,7 @@ import {
   type Request,
   type Route,
 } from '@playwright/test';
-import { expectAccessible, signUpRecipient } from './helpers';
+import { expectAccessible, look, signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
 import { contrastProblems, geometryProblems } from './studio-probes';
@@ -492,7 +492,9 @@ test('the placeholders show in the starter headings and are not saved', async ({
     await expect(input).toHaveAttribute('placeholder', hints[i]!);
     await expect(input).toHaveValue('');
     // The hint is readable: the placeholder colour at 4.5:1 on the field.
-    expect(await placeholderContrast(input)).toBeGreaterThanOrEqual(4.5);
+    await look(async () =>
+      expect(await placeholderContrast(input)).toBeGreaterThanOrEqual(4.5),
+    );
     await item.locator('[data-block-handle]').click();
   }
   // The paragraph has no hint.
@@ -566,7 +568,9 @@ for (const width of [320, 390, 430, 720, 1024])
       await expect(starter).toBeVisible();
       await starter.scrollIntoViewIfNeeded();
       expect(await geometryProblems(page, '.pst-starter')).toEqual([]);
-      expect(await contrastProblems(page, '.pst-starter')).toEqual([]);
+      await look(async () =>
+        expect(await contrastProblems(page, '.pst-starter')).toEqual([]),
+      );
       const box = (await starter.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(

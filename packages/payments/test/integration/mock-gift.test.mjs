@@ -79,3 +79,66 @@ test('an empty, unknown or repeated method list is refused', async () => {
       JSON.stringify(paymentMethods),
     );
 });
+
+// Phase 2 slice 1 (Task 6): You collect gifts start on TipMe's own pretend account.
+const collectStart = (mock, attemptId, extra = {}) =>
+  mock.initializeCollectCheckout({
+    attemptId,
+    amountMinor: 600_000n,
+    currency: 'NGN',
+    successUrl: 'http://localhost:3000/gift/x',
+    cancelUrl: 'http://localhost:3000/gift/x',
+    idempotencyKey: `tipme-gift-${attemptId}`,
+    ...extra,
+  });
+
+test("a collect checkout keeps the gift's methods", async () => {
+  const mock = provider();
+  const giftId = randomUUID();
+  const first = await collectStart(mock, giftId, {
+    paymentMethods: ['bank_transfer', 'card'],
+  });
+  assert.match(
+    first.providerReference,
+    /^platform:mock_collect_[0-9a-f-]{36}$/,
+  );
+  assert.deepEqual(await mock.giftCheckoutMethods(first.providerReference), [
+    'bank_transfer',
+    'card',
+  ]);
+  // The same attempt twice gives the same reference.
+  const again = await collectStart(mock, giftId, {
+    paymentMethods: ['bank_transfer', 'card'],
+  });
+  assert.equal(again.providerReference, first.providerReference);
+  for (const paymentMethods of [[], ['cash'], ['card', 'card']])
+    await assert.rejects(
+      collectStart(mock, randomUUID(), { paymentMethods }),
+      /payment methods/,
+    );
+});
+
+test("a tip's collect checkout, with no methods given, still verifies as card", async () => {
+  const mock = provider();
+  const { providerReference } = await collectStart(mock, randomUUID());
+  assert.equal(await mock.giftCheckoutMethods(providerReference), null);
+  await mock.chooseScenario(providerReference, 'succeed');
+  await mock.settle(providerReference);
+  const read = await mock.verifyTransaction(providerReference);
+  assert.equal(read.status, 'succeeded');
+  assert.equal(read.method, 'NGN_CARD');
+});
+
+test("a gift checkout on an organisation's account reads back TipMe's platform fee", async () => {
+  const mock = provider();
+  const withFee = await start(mock, randomUUID(), {
+    accountReference: 'mock_acct_0b9f3c1e-0000-4000-8000-000000000001',
+    platformFeeMinor: 30_000n,
+  });
+  const read = await mock.verifyTransaction(withFee.providerReference);
+  assert.equal(read.platformFeeMinor, 30_000n);
+  // Without them (phase 1) there is no platformFeeMinor key at all.
+  const plain = await start(mock, randomUUID());
+  const plainRead = await mock.verifyTransaction(plain.providerReference);
+  assert.equal('platformFeeMinor' in plainRead, false);
+});

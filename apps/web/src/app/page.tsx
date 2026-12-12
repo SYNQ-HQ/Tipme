@@ -1,30 +1,32 @@
-import { ActionLink, Container } from '@tipme/ui';
-import { HeaderClaimGate } from '@/components/header-claim-gate';
-import { HowLever } from '@/components/how-lever';
-import {
-  HomeClaim,
-  HomeDemo,
-  MINIMUM_TIP_TEXT,
-  TippedSteps,
-  TippingSteps,
-} from '@/components/marketing';
-import { PaymentModeSlot } from '@/components/payment-mode-slot';
-import { PlanFeePercent } from '@/components/plan-fee-percent';
-import {
-  GetTippedWords,
-  ReleaseFlagsSlot,
-} from '@/components/release-flags-slot';
-import Link from 'next/link';
+import type { Viewport } from 'next';
+import { LandingPage } from '@/components/landing/landing-page';
 import { ViewTracker } from '@/components/view-tracker';
 import { HOME_DESCRIPTION, SITE_DESCRIPTION } from '@/lib/payment-mode-copy';
 import { marketingMetadata, siteOrigin } from '@/lib/metadata';
 import { homeStructuredData, serializeJsonLd } from '@/lib/structured-data';
+import { MarketingSheet } from '@/components/marketing/marketing-sheet';
 
-export const metadata = marketingMetadata(
-  'TipMe — A little tip goes a long way',
-  HOME_DESCRIPTION,
-  '/',
-);
+const TITLE = 'TipMe — A little tip goes a long way';
+// The share card says it in fewer words than the search description (the prototype's og tag).
+const SHARE_DESCRIPTION =
+  'One link and one QR code. Get tipped in naira, dollars, euros or pounds, with no app and no account.';
+
+const base = marketingMetadata(TITLE, HOME_DESCRIPTION, '/');
+export const metadata = {
+  ...base,
+  // Absolute: the layout's "%s | TipMe" template must not add to Home's own title (with the
+  // @header/@footer slots in the root layout, Home's title is now templated like a child's).
+  title: { absolute: TITLE },
+  // No icons key (owner, 12 Dec): Home wears the site favicon, the layout's heart on a white tile.
+  openGraph: { ...base.openGraph, description: SHARE_DESCRIPTION },
+  twitter: {
+    ...base.twitter,
+    card: 'summary_large_image',
+    description: SHARE_DESCRIPTION,
+  },
+} satisfies typeof base;
+
+export const viewport: Viewport = { themeColor: '#7A32F9' };
 
 // Server-rendered once. The CSP already allows inline scripts, and a ld+json block never runs,
 // so it needs no nonce. Update it when the giving product launches.
@@ -37,84 +39,19 @@ const homeJsonLd = serializeJsonLd(
   }),
 );
 
-// Built to the ScreenHome board. The headline, the claim field and the example cards are plain
-// server HTML: the headline is the largest paint, so it never waits for client JavaScript.
+// The homepage: the approved landing prototype, ported (docs: .claude/skills/tipme-landing). The
+// shared header and footer are not rendered here (the root layout's @header and @footer slots
+// are empty on "/"); every other page keeps them.
 export default function Home() {
   return (
-    <main id="main" tabIndex={-1} className="home-page marketing-page">
+    <>
+      <MarketingSheet page="home" />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: homeJsonLd }}
       />
       <ViewTracker name="landing_viewed" />
-      <HeaderClaimGate />
-      <Container>
-        <section className="home-hero" aria-labelledby="hero-title">
-          <div className="home-hero__copy">
-            {/* The owner's wording and capitals (DECISION-LOG, 3 Nov 2026). */}
-            <h1 id="hero-title" className="home-title">
-              Let People Celebrate You for the things you do.
-            </h1>
-            <p className="home-lede">
-              Your personalized link and QR code to receive global payments
-              (USD, EUR, GBP, NGN, Stablecoins), so people can tip you in a few
-              taps. They don’t need an account.
-            </p>
-            <HomeClaim />
-            <p className="home-note">
-              {/* Whether tipping is open follows the payment mode, not a fixed promise. */}
-              <PaymentModeSlot fallback="Free to start.">
-                {(_mode, copy) =>
-                  ['Free to start.', copy.homeRecipientNotice]
-                    .filter(Boolean)
-                    .join(' ')
-                }
-              </PaymentModeSlot>
-            </p>
-            {/* Business sign-up (owner, 14 Nov 2026): one quiet line to the business path. */}
-            <ReleaseFlagsSlot>
-              {(flags) =>
-                flags.businessSignup && (
-                  <p className="home-business-line">
-                    Signing up a business? Get one QR code for each place, and
-                    tips reach your staff.{' '}
-                    <Link href="/sign-up?for=business">
-                      Start with your business
-                      <span aria-hidden="true"> →</span>
-                    </Link>
-                  </p>
-                )
-              }
-            </ReleaseFlagsSlot>
-          </div>
-          <HomeDemo />
-        </section>
-
-        <section
-          className="home-how"
-          id="how-it-works"
-          aria-labelledby="how-title"
-        >
-          <HowLever tipped={<TippedSteps />} tipping={<TippingSteps />} />
-        </section>
-      </Container>
-
-      <Container>
-        <section className="home-band" aria-labelledby="band-title">
-          <div>
-            <h2 id="band-title">Appreciation goes a long way.</h2>
-            <p>
-              TipMe keeps <PlanFeePercent plan="free" />% of each tip on Free,
-              or <PlanFeePercent plan="pro" />% on Pro, and that covers payment
-              processing. You receive the rest, and see every tip and note. The
-              smallest tip is <span className="money">{MINIMUM_TIP_TEXT}</span>.
-            </p>
-          </div>
-          <ActionLink variant="secondary" href="/sign-up">
-            <GetTippedWords />
-          </ActionLink>
-        </section>
-      </Container>
-    </main>
+      <LandingPage />
+    </>
   );
 }

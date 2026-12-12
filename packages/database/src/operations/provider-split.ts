@@ -142,6 +142,8 @@ function splitOwnersSql(set: PayoutProviderSet<NamedProvider>): SQL | null {
     ? sql`UNION
           SELECT profile_id, business_id FROM payment_accounts
            WHERE provider_account_reference IS NOT NULL
+             -- TODO(giving cross-provider): organisation money across providers (its own split and issues)
+             AND organisation_id IS NULL
              AND (provider, environment::text) IN (${sql.join(accounts, sql`, `)})`
     : sql``;
   return sql`

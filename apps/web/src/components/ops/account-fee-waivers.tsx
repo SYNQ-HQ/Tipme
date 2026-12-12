@@ -19,6 +19,7 @@ import { naira } from '@/lib/money';
 import { outcomeIsUnknown, refusalWords } from '@/lib/ops-answers';
 import {
   loadBusinessFeeWaivers,
+  loadOrganisationFeeWaivers,
   loadPageFeeWaivers,
   setFeeWaiver,
 } from '@/lib/ops-client';
@@ -73,7 +74,8 @@ function settingWords(
   );
 }
 
-type Owner = { profileId: string } | { businessId: string };
+type Owner =
+  { profileId: string } | { businessId: string } | { organisationId: string };
 
 const CHOICES = ['inherit', 'tipme', 'account'] as const;
 type Choice = (typeof CHOICES)[number];
@@ -209,16 +211,27 @@ export function AccountFeeWaivers({ owner }: { owner: Owner }) {
   const id = useId();
   const [state, setState] = useState<OpsAccountFeeWaivers | null>(null);
   const [outcome, setOutcome] = useState<ActionOutcomeState | null>(null);
+  const isOrganisation = 'organisationId' in owner;
   const isBusiness = 'businessId' in owner;
-  const accountId = isBusiness ? owner.businessId : owner.profileId;
-  const kind: FeeWaiverKindName = isBusiness ? 'business' : 'individual';
+  const accountId = isOrganisation
+    ? owner.organisationId
+    : isBusiness
+      ? owner.businessId
+      : owner.profileId;
+  const kind: FeeWaiverKindName = isOrganisation
+    ? 'giving'
+    : isBusiness
+      ? 'business'
+      : 'individual';
 
   const load = useCallback(
     () =>
-      isBusiness
-        ? loadBusinessFeeWaivers(accountId)
-        : loadPageFeeWaivers(accountId),
-    [isBusiness, accountId],
+      isOrganisation
+        ? loadOrganisationFeeWaivers(accountId)
+        : isBusiness
+          ? loadBusinessFeeWaivers(accountId)
+          : loadPageFeeWaivers(accountId),
+    [isOrganisation, isBusiness, accountId],
   );
   useEffect(() => {
     let current = true;
@@ -243,7 +256,11 @@ export function AccountFeeWaivers({ owner }: { owner: Owner }) {
     const answer = await setFeeWaiver({
       scope: 'account',
       kind,
-      ...(isBusiness ? { businessId: accountId } : { profileId: accountId }),
+      ...(isOrganisation
+        ? { organisationId: accountId }
+        : isBusiness
+          ? { businessId: accountId }
+          : { profileId: accountId }),
       fee,
       payer: choice,
       ...(endsAt === null ? {} : { endsAt }),

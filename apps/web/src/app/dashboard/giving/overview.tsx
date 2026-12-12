@@ -5,8 +5,9 @@ import type {
   GiftRow,
   GivingOrganisationDetail,
   GivingOverview,
+  GivingPaidOut,
 } from '@tipme/contracts';
-import { GIVING_COPY } from '@tipme/contracts/copy';
+import { GIVING_COPY, GIVING_SETTLEMENT_COPY } from '@tipme/contracts/copy';
 import {
   GIVING_FREE_RANGE_DAYS,
   branchesInForce,
@@ -20,6 +21,11 @@ import { GivingRing } from '@/components/giving/giving-ring';
 import { Money } from '@/components/money';
 import { formatNaira } from '@/lib/demo-amount';
 import { givingHref, overviewPath } from '@/lib/giving/dashboard-api';
+import {
+  paidOutPath,
+  settlementHref,
+} from '@/lib/giving/giving-settlement-api';
+import { readsOrganisationMoney } from '@/lib/giving/giving-settlement-view';
 import {
   lagosToday,
   periodDays,
@@ -93,8 +99,8 @@ export function RecentGifts({
 
 /**
  * The Giving view (spec §6.5): cards, then the trend, then the breakdowns, then recent gifts.
- * Confirmed gifts only. TODO(O1): no Paid out card until O1 decides how organisations are paid;
- * it never mixes with these totals (the Settlement view is its own place).
+ * Confirmed gifts only. The Paid out card (slice 3b) is read apart and never mixes with these
+ * totals; it links to the Settlement view.
  */
 export function GivingOverviewSection({
   organisation,
@@ -193,7 +199,7 @@ export function GivingOverviewSection({
       ) : !data ? (
         <Skeleton label={COPY.loading} />
       ) : (
-        <OverviewBody organisation={organisation} data={data} />
+        <OverviewBody organisation={organisation} data={data} period={period} />
       )}
       <nav className="giving-quick" aria-label={COPY.quickTitle}>
         <Link href={givingHref.transactions(organisation.id)}>
@@ -226,12 +232,51 @@ export function GivingOverviewSection({
   );
 }
 
+/**
+ * Paid out in the period (slice 3b): money paid to the organisation's bank, by its paid time. For
+ * the owner, HQ admins and Finance only, apart from the gift totals, with a link to Settlement.
+ */
+function PaidOutCard({
+  organisationId,
+  period,
+}: {
+  organisationId: string;
+  period: { from: string; to: string };
+}) {
+  const P = GIVING_SETTLEMENT_COPY.paidOut;
+  const { data, error, reload } = usePanel<GivingPaidOut>(
+    paidOutPath(organisationId, period),
+  );
+  return (
+    <div className="giving-panel giving-paid-out" data-testid="giving-paid-out">
+      <h3>{P.title}</h3>
+      {error === 'load' && !data ? (
+        <LoadFailed title={P.loadFailed} onRetry={reload} />
+      ) : !data ? (
+        <Skeleton label={P.loading} />
+      ) : (
+        <p className="giving-paid-out__figure">
+          <strong>
+            <Money minor={data.paidOutMinor} />
+          </strong>
+        </p>
+      )}
+      <p className="tm-hint">{P.hint}</p>
+      <p className="giving-paid-out__link">
+        <Link href={settlementHref(organisationId)}>{P.link}</Link>
+      </p>
+    </div>
+  );
+}
+
 function OverviewBody({
   organisation,
   data,
+  period,
 }: {
   organisation: GivingOrganisationDetail;
   data: GivingOverview;
+  period: { from: string; to: string };
 }) {
   const tally = (t: { count: number; totalMinor: string }) =>
     COPY.tally(formatNaira(t.totalMinor), t.count);
@@ -254,11 +299,13 @@ function OverviewBody({
             <Money minor={data.averageMinor} />
           </strong>
         </li>
-        {/* TODO(O1): the Paid out card, after O1 (spec §6.5). */}
       </ul>
       <p className="tm-hint">
         {data.count === 0 ? COPY.noGifts : COPY.countsOnly}
       </p>
+      {readsOrganisationMoney(organisation.role) && (
+        <PaidOutCard organisationId={organisation.id} period={period} />
+      )}
       {data.count > 0 && (
         <>
           <div className="giving-panel">

@@ -230,7 +230,7 @@ export function AppreciationForm({
   const form = useRef<HTMLFormElement>(null);
   const onProfile = surface === 'profile';
 
-  const minimumRule = `Enter an amount of ${options.rangeText}, like ${presets[0]?.label ?? '1,000'} or 2,500.50.`;
+  const { minimumRule } = options;
   const amount =
     selection === 'other'
       ? options.parse(custom)

@@ -6,6 +6,7 @@ import { startTelemetry } from '../../packages/observability/dist/index.js';
 import { InMemorySpanExporter } from '../../packages/observability/dist/testing.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import * as ops from '../../packages/database/dist/index.js';
+import { seedOrganisationBank } from '../../packages/database/test/integration/giving-fixtures.mjs';
 import {
   WEB,
   browserHeaders,
@@ -498,6 +499,127 @@ test('a lone admin verifies at once and is told so', async () => {
   assert.ok(revalidations.some((body) => body.giving === slug));
 });
 
+test('the owner reads a saved document inline, never cached; others get 404', async () => {
+  const org = await sent();
+  const base = `/v1/me/giving/organisations/${org.id}/verification`;
+  const [{ id: docId }] = await q(
+    `SELECT d.id FROM giving_documents d JOIN giving_verifications v ON v.id = d.verification_id
+      WHERE v.organisation_id = $1 AND d.kind = 'registration_certificate'`,
+    [org.id],
+  );
+  const response = await fetch(`${stack.api}${base}/documents/${docId}`, {
+    headers: { cookie: ada.cookie },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/pdf');
+  assert.match(response.headers.get('cache-control'), /no-store/);
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(
+    response.headers.get('content-security-policy'),
+    "default-src 'none'",
+  );
+  assert.match(response.headers.get('content-disposition'), /^inline/);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), PDF);
+  const stranger = await signIn(stack.api, '+2348036600991');
+  const refused = await call(
+    'GET',
+    `${base}/documents/${docId}`,
+    stranger.cookie,
+  );
+  assert.equal(refused.status, 404);
+  assert.equal(refused.body.error.code, 'GIVING_ORGANISATION_NOT_FOUND');
+  // A malformed id is checked only after the owner check, so a stranger learns nothing from it.
+  const strangerMalformed = await call(
+    'GET',
+    `${base}/documents/not-a-uuid`,
+    stranger.cookie,
+  );
+  assert.equal(strangerMalformed.status, 404);
+  assert.equal(
+    strangerMalformed.body.error.code,
+    'GIVING_ORGANISATION_NOT_FOUND',
+  );
+  const malformed = await call(
+    'GET',
+    `${base}/documents/not-a-uuid`,
+    ada.cookie,
+  );
+  assert.equal(malformed.status, 404);
+  assert.equal(malformed.body.error.code, 'GIVING_DOCUMENT_NOT_FOUND');
+});
+
+test('the owner document read is limited to 120 an hour per person, not per address (giving_document_read)', async () => {
+  const org = await sent();
+  const base = `/v1/me/giving/organisations/${org.id}/verification`;
+  const [{ id: docId }] = await q(
+    `SELECT d.id FROM giving_documents d JOIN giving_verifications v ON v.id = d.verification_id
+      WHERE v.organisation_id = $1 AND d.kind = 'registration_certificate'`,
+    [org.id],
+  );
+  // Every read counts, refused ones too: a stranger's 120 reads answer 404, the 121st 429.
+  const stranger = await signIn(stack.api, '+2348036600992');
+  for (let i = 0; i < 120; i += 1) {
+    const response = await call(
+      'GET',
+      `${base}/documents/${docId}`,
+      stranger.cookie,
+    );
+    assert.equal(response.status, 404, `read ${i + 1}`);
+  }
+  const limited = await call(
+    'GET',
+    `${base}/documents/${docId}`,
+    stranger.cookie,
+  );
+  assert.equal(limited.status, 429);
+  assert.equal(limited.body.error.code, 'RATE_LIMITED');
+  // The owner, on the same address, still reads it: the count is per person.
+  const owner = await fetch(`${stack.api}${base}/documents/${docId}`, {
+    headers: { cookie: ada.cookie },
+  });
+  assert.equal(owner.status, 200);
+});
+
+test('one fresh code covers the reveal and every document open; each open is its own audit entry with the same reason', async () => {
+  const org = await sent();
+  const viewer = await staffWith(['private.view']);
+  const docs = await q(
+    `SELECT d.id FROM giving_documents d JOIN giving_verifications v ON v.id = d.verification_id
+      WHERE v.organisation_id = $1 ORDER BY d.id`,
+    [org.id],
+  );
+  assert.equal(docs.length, 2);
+  const base = `/v1/ops/giving/organisations/${org.id}`;
+  const reveal = await call('POST', `${base}/reveal`, viewer.cookie, {
+    reason: REASON,
+  });
+  assert.equal(reveal.status, 200, reveal.text);
+  const open = (id) =>
+    call('POST', `${base}/documents/${id}/open`, viewer.cookie, {
+      reason: REASON,
+    });
+  for (const { id } of docs) assert.equal((await open(id)).status, 200);
+  const rows = await q(
+    `SELECT action, reason FROM audit_events
+      WHERE action IN ('giving.reveal','giving_document.open') AND staff_user_id = $1
+      ORDER BY created_at`,
+    [viewer.id],
+  );
+  assert.deepEqual(rows.map((row) => row.action).sort(), [
+    'giving.reveal',
+    'giving_document.open',
+    'giving_document.open',
+  ]);
+  assert.ok(rows.every((row) => row.reason === REASON));
+  await q(
+    `UPDATE ops_sessions SET last_totp_at = now() - interval '6 minutes' WHERE user_id = $1`,
+    [viewer.id],
+  );
+  const stale = await open(docs[0].id);
+  assert.equal(stale.status, 403);
+  assert.equal(stale.body.error.code, 'FRESH_CODE_REQUIRED');
+});
+
 test('fix round 1 (I2): the contact person is behind a private.view reveal with a reason, audited', async () => {
   const org = await sent();
   const reader = await staffWith(['search.view']);
@@ -866,6 +988,84 @@ test('Task 16: the settings read is fees.manage without a fresh code; a change n
   assert.equal(page.body.data.maxMinor, '50000000');
 });
 
+test('phase 2 (Task 9): staff see an organisation\u2019s route and whether it takes gifts, and a gift\u2019s price and booking', async () => {
+  const org = await registered();
+  await q(
+    `UPDATE giving_organisations SET giving_route = 'collect', status = 'pending', verified_at = NULL WHERE id = $1`,
+    [org.id],
+  );
+  const reader = await staffWith(['search.view']);
+  const path = `/v1/ops/giving/organisations/${org.id}`;
+  const read = async () => (await call('GET', path, reader.cookie)).body.data;
+  await setSwitch(database.pool, 'giving_collect', false);
+  // Not verified comes before the switch.
+  let detail = await read();
+  assert.equal(detail.route, 'collect');
+  assert.equal(detail.takingGifts, false);
+  assert.equal(detail.notTakingReason, 'not_verified');
+  await q(
+    `UPDATE giving_organisations SET status = 'verified', verified_at = now() WHERE id = $1`,
+    [org.id],
+  );
+  detail = await read();
+  assert.equal(detail.route, 'collect');
+  assert.equal(detail.takingGifts, false);
+  assert.equal(detail.notTakingReason, 'collect_off');
+  await setSwitch(database.pool, 'giving_collect', true);
+  // With the switch on, a You collect organisation still needs a checked bank.
+  detail = await read();
+  assert.equal(detail.takingGifts, false);
+  assert.equal(detail.notTakingReason, 'account_not_ready');
+  await seedOrganisationBank(database.pool, org.id);
+  detail = await read();
+  assert.equal(detail.takingGifts, true);
+  assert.equal(detail.notTakingReason, null);
+
+  // A booked collect gift: the price snapshot and the booking.
+  const [category] = await q(
+    `SELECT id FROM giving_categories WHERE organisation_id = $1 AND slug = 'offering'`,
+    [org.id],
+  );
+  const giftId = randomUUID();
+  await q(
+    `INSERT INTO giving_gifts (id, organisation_id, category_id, reference, amount_minor, currency, status,
+       verified_at, method, source, provider, idempotency_key, route, fee_bps, fee_minor, organisation_minor)
+     VALUES ($1, $2, $3, 'TMG-BKDG-EDAB', 600000, 'NGN', 'successful', now(), 'card', 'link', 'mock',
+       gen_random_uuid()::text, 'collect', 300, 18000, 582000)`,
+    [giftId, org.id, category.id],
+  );
+  const lookup = async () =>
+    (
+      await call(
+        'GET',
+        '/v1/ops/giving/gifts?reference=TMG-BKDG-EDAB',
+        reader.cookie,
+      )
+    ).body.data;
+  assert.equal((await lookup()).booked, false);
+  await database.db.transaction((tx) =>
+    ops.bookGiftPayment(
+      tx,
+      {
+        id: giftId,
+        organisationId: org.id,
+        route: 'collect',
+        amountMinor: 600_000n,
+        currency: 'NGN',
+        feeMinor: 18_000n,
+        organisationMinor: 582_000n,
+      },
+      9_000n,
+    ),
+  );
+  const gift = await lookup();
+  assert.equal(gift.route, 'collect');
+  assert.equal(gift.feeMinor, '18000');
+  assert.equal(gift.organisationMinor, '582000');
+  assert.equal(gift.booked, true);
+  await setSwitch(database.pool, 'giving_collect', false);
+});
+
 test('with giving off, the ops and verification routes answer as an unknown path', async () => {
   const org = await registered();
   const reader = await staffWith();
@@ -881,6 +1081,11 @@ test('with giving off, the ops and verification routes answer as an unknown path
       ['GET', '/v1/ops/giving/settings', reader.cookie],
       ['POST', '/v1/ops/giving/settings', reader.cookie],
       ['GET', `/v1/me/giving/organisations/${org.id}/verification`, ada.cookie],
+      [
+        'GET',
+        `/v1/me/giving/organisations/${org.id}/verification/documents/${randomUUID()}`,
+        ada.cookie,
+      ],
       [
         'POST',
         `/v1/me/giving/organisations/${org.id}/verification/submit`,

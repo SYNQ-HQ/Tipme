@@ -20,6 +20,19 @@ import {
   type IssueSeverity,
   type IssueSubject,
 } from '../schema.js';
+import type {
+  GIVING_ROUTE_ISSUE_KINDS,
+  GIVING_SETTLEMENT_ISSUE_KINDS,
+} from '@tipme/contracts';
+import {
+  GIVING_ROUTE_ISSUE_SEVERITY,
+  GIVING_ROUTE_ISSUE_SUMMARY,
+} from './giving-route-issues.js';
+import {
+  GIVING_SETTLEMENT_ISSUE_SEVERITY,
+  GIVING_SETTLEMENT_ISSUE_SUMMARY,
+} from './giving-settlement-issues.js';
+import type { GivingIssueSummaryInput } from './giving-issue-summary.js';
 import { enqueueOutbox } from './outbox.js';
 import { recordAudit } from './audit.js';
 import { guarded, OperationError } from './errors.js';
@@ -139,7 +152,24 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
   fee_waivers_paused: 'money',
   same_bank_notice: 'account',
   sign_in_code_spike: 'account',
+  collect_bank_name: 'account',
+  partner_app_deauthorized: 'account',
+  // Giving phase 2: each slice adds its severities in its own file, never in this list.
+  ...GIVING_ROUTE_ISSUE_SEVERITY,
+  ...GIVING_SETTLEMENT_ISSUE_SEVERITY,
 };
+
+// Giving phase 2: each slice's summaries live in its own file, never as a case below.
+const GIVING_SLICE_SUMMARY: Record<
+  string,
+  (input: GivingIssueSummaryInput) => string
+> = {
+  ...GIVING_ROUTE_ISSUE_SUMMARY,
+  ...GIVING_SETTLEMENT_ISSUE_SUMMARY,
+};
+type GivingSliceKind = (
+  typeof GIVING_ROUTE_ISSUE_KINDS | typeof GIVING_SETTLEMENT_ISSUE_KINDS
+)[number];
 
 /** Plain words for the inbox. Ids and the public handle only: never names, messages or numbers. */
 function summaryOf(
@@ -280,8 +310,25 @@ function summaryOf(
       return "Fee waivers paused: TipMe's balance is low.";
     case 'sign_in_code_spike':
       return 'More sign-in codes than usual went this hour to email addresses with no TipMe account. Someone may be using sign-in to flood inboxes, which harms our sender reputation. Nothing was blocked: check the mail provider and the API logs.';
+    case 'collect_bank_name':
+      return `${page}'s bank account name didn't clearly match their legal name. Their withdrawals wait until staff approve or refuse it from You collect → Bank names.`;
     case 'support_request':
       return `A support request from ${page}. Reveal it to read their words and how to reach them.`;
+    case 'partner_app_deauthorized':
+      // Ids only (spec 2026-12-11): the subject holds the account, the API log the event id.
+      return 'Our payment partner said an app connection to TipMe was disconnected. TipMe uses no app connections, so check the partner dashboard, and the API log webhook.app_deauthorized for the event id.';
+    default: {
+      // Only the slices' kinds reach here: a kind with no case above that is not a slice kind fails
+      // this `satisfies`, and a slice kind with no summary fails typecheck in its own file.
+      kind satisfies GivingSliceKind;
+      const input: GivingIssueSummaryInput = {
+        page,
+        handle,
+        subject,
+        otherHandle,
+      };
+      return GIVING_SLICE_SUMMARY[kind]!(input);
+    }
   }
 }
 
@@ -558,6 +605,8 @@ export function runIssueDetectors(
           eq(paymentAccounts.provider, 'bachs'),
           eq(paymentAccounts.status, 'UNKNOWN'),
           isNull(paymentAccounts.providerAccountReference),
+          // Slice 2 (S4): an organisation's account is retried on its owner's next press; no person's issue.
+          isNull(paymentAccounts.organisationId),
           sql`NOT EXISTS (
             SELECT 1 FROM issues i
              WHERE i.dedupe_key = 'payment_account_unresolved.' || ${paymentAccounts.id}
@@ -839,12 +888,14 @@ export function autoResolveIssues(
          AND EXISTS (
            SELECT 1 FROM payment_accounts a
             WHERE a.profile_id = (i.subject->>'profileId')::uuid
+              AND a.organisation_id IS NULL -- Slice 2 (S4): an organisation's account is retried on its owner's next press; no person's issue.
               AND a.provider = 'bachs'
               AND a.status <> 'UNKNOWN'
               AND a.provider_account_reference IS NOT NULL)
          AND NOT EXISTS (
            SELECT 1 FROM payment_accounts a
             WHERE a.profile_id = (i.subject->>'profileId')::uuid
+              AND a.organisation_id IS NULL -- Slice 2 (S4): an organisation's account is retried on its owner's next press; no person's issue.
               AND a.provider = 'bachs'
               AND a.status = 'UNKNOWN'
               AND a.provider_account_reference IS NULL)
@@ -1116,6 +1167,10 @@ export function resolveIssue(
       // severity releases nothing, and a direct page's `same_bank` hold would be left with no way out.
       if (current.status === 'open' && current.kind === 'collect_same_bank')
         throw new OperationError('INVALID_INPUT', 'use_same_bank_clear');
+      // Spec 2026-12-09 §3.4: a bank-name review is decided only by staff approving it (a second
+      // person) or refusing it. Closed here, its `bank_name` hold would stay with no way out.
+      if (current.status === 'open' && current.kind === 'collect_bank_name')
+        throw new OperationError('INVALID_INPUT', 'use_bank_name_decide');
       // Releasing a freeze sends the next withdrawal to the current bank, which may be the thief's.
       const takeover = current.kind === 'account_takeover_reported';
       if (

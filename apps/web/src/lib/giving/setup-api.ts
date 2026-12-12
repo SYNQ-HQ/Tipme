@@ -7,6 +7,7 @@ import type {
   GivingCategoryInput,
   GivingCategoryRow,
   GivingCategoryUpdate,
+  GivingDocumentKind,
   GivingInvitationAccepted,
   GivingInvitationCreated,
   GivingInvitationRequest,
@@ -18,13 +19,19 @@ import type {
   GivingOrganisationUpdate,
   GivingPro,
   GivingRegistration,
+  GivingVerificationInput,
+  GivingVerificationView,
   MyGivingRoles,
   ProPurchase,
 } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { branchesInForce } from '@tipme/domain';
 import { newUuid } from '@/lib/random-id';
-import { apiFetch, type SessionResult } from '@/lib/session-client';
+import {
+  apiFetch,
+  apiFetchFile,
+  type SessionResult,
+} from '@/lib/session-client';
 import { givingCodes, type GivingCode } from './codes';
 
 // TipMe Giving, Task 10: the setup screens' calls (Tasks 3, 4, 6, 7 and the look). Every one is under
@@ -57,6 +64,15 @@ export const registerGivingOrganisation = (body: GivingRegistration) =>
 
 export const loadGivingOrganisation = (id: string) =>
   apiFetch<GivingOrganisationDetail>(base(id));
+
+/** The owner's own saved verification document, as a file (never cached; the bytes stay in memory). */
+export const loadGivingDocument = (
+  organisationId: string,
+  documentId: string,
+) =>
+  apiFetchFile(
+    `${base(organisationId)}/verification/documents/${encodeURIComponent(documentId)}`,
+  );
 
 export const updateGivingOrganisation = (
   id: string,
@@ -235,6 +251,37 @@ export async function loadGivingCodes(
     (code) => code.path === prefix || code.path.startsWith(`${prefix}/`),
   );
 }
+
+// ---- Verification (the owner's alone; anyone else gets the unknown organisation's 404) ----
+
+export const loadGivingVerification = (id: string) =>
+  apiFetch<GivingVerificationView>(`${base(id)}/verification`);
+
+/** The details, replaced as a whole. */
+export const saveGivingVerification = (
+  id: string,
+  body: GivingVerificationInput,
+) =>
+  apiFetch<GivingVerificationView>(`${base(id)}/verification`, {
+    method: 'PUT',
+    body,
+  });
+
+export const uploadGivingDocument = (
+  id: string,
+  kind: GivingDocumentKind,
+  file: Blob,
+) =>
+  apiFetch<{ documentId: string }>(
+    `${base(id)}/verification/documents?kind=${kind}`,
+    { method: 'POST', file },
+  );
+
+export const submitGivingVerification = (id: string) =>
+  apiFetch<GivingVerificationView>(`${base(id)}/verification/submit`, {
+    method: 'POST',
+    body: {},
+  });
 
 // ---- What a refusal says ----
 

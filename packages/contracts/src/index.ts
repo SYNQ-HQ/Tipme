@@ -49,7 +49,20 @@ export * from './studio-gate.js';
 export * from './studio-styles.js';
 export * from './studio-photo-accent.js';
 export * from './giving.js';
+export * from './giving-route.js';
+export * from './giving-settlement.js';
+export * from './giving-route-copy.js';
+export * from './giving-settlement-copy.js';
 export * from './template-copy.js';
 export * from './tip-pill.js';
 export * from './studio-templates.js';
 export * from './referrals.js';
+// The referral notices' (and the rejected-bank notice's) words live in copy.ts (no zod), so a client page can import them on their
+// own. They are re-exported here rather than from referrals.ts, which source-importing tests load.
+export {
+  PAYOUT_BANK_REJECTED_NOTICE,
+  REFERRAL_NOTICE_COPY,
+  REFERRAL_NOTIFICATION_KINDS,
+  referralWho,
+} from './copy.js';
+export type { ReferralNotificationKind } from './copy.js';

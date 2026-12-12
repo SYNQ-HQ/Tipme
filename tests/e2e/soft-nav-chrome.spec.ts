@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { look } from './helpers';
 import { startStack, type Stack } from './profile-fixtures';
 
 // Moving on within the site keeps the page someone left mounted, hidden, for the way back (Next 16:
@@ -22,7 +23,10 @@ const push = async (page: Page, href: string) => {
 /** The way it was left: the old page is still in the document, hidden. */
 const expectKeptHidden = async (page: Page, label: string) =>
   expect(
-    page.locator('body > main[style*="display: none"]'),
+    // Most pages are a <main>; Home is a .lp wrapper that holds its own nav, <main> and footer.
+    page.locator(
+      'body > main[style*="display: none"], body > .lp[style*="display: none"]',
+    ),
     `${label}: Next keeps the page left behind, hidden`,
   ).not.toHaveCount(0);
 
@@ -49,16 +53,52 @@ async function expectSiteHeader(page: Page, label: string) {
       .getByRole('link', { name: 'How it works' }),
     label,
   ).toBeVisible();
-  const h = await header(page);
-  // tokens.css --canvas; the wordmark at 2.5rem (globals.css .brand__mark).
-  expect(h.background, `${label}: solid`).toBe('rgb(243, 242, 238)');
-  expect(h.scrim, `${label}: no scrim over a cover`).toBe('none');
-  expect(h.glass, `${label}: no glass`).toBe('none');
-  expect(h.color, `${label}: today's words`).not.toBe('rgb(255, 255, 255)');
-  expect(h.logo, `${label}: the full-size logo`).toBe('40px');
-  expect(h.html, `${label}: the site's own page colour`).toBe(
-    'rgb(243, 242, 238)',
-  );
+  await look(async () => {
+    const h = await header(page);
+    // tokens.css --canvas; the wordmark at 2.5rem (globals.css .brand__mark).
+    expect(h.background, `${label}: solid`).toBe('rgb(243, 242, 238)');
+    expect(h.scrim, `${label}: no scrim over a cover`).toBe('none');
+    expect(h.glass, `${label}: no glass`).toBe('none');
+    expect(h.color, `${label}: today's words`).not.toBe('rgb(255, 255, 255)');
+    expect(h.logo, `${label}: the full-size logo`).toBe('40px');
+    expect(h.html, `${label}: the site's own page colour`).toBe(
+      'rgb(243, 242, 238)',
+    );
+  });
+}
+
+/** Home: its own nav and footer, the shared header out of sight, the landing's root state set. */
+async function expectLanding(page: Page, label: string) {
+  // Visible, not style-free: coming back, React leaves an empty style="" on the shown tree.
+  await expect(page.locator('.lp'), label).toBeVisible();
+  await expect(
+    page.getByRole('navigation', { name: 'Main', exact: true }),
+    label,
+  ).toBeVisible();
+  await expect(page.locator('.site-header'), label).toBeHidden();
+  await expect(page.locator('.site-footer'), label).toBeHidden();
+  await expect(page.locator('html'), label).toHaveClass(/\btm-landing\b/);
+}
+
+/** Everything the landing puts on <html> is gone once another page is on screen. */
+async function expectLandingRootCleared(page: Page, label: string) {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const root = document.documentElement;
+          return {
+            attrs: ['data-theme', 'data-scene', 'data-period', 'data-special']
+              .filter((a) => root.hasAttribute(a))
+              .join(),
+            classes: ['lite', 'js', 'tm-landing']
+              .filter((c) => root.classList.contains(c))
+              .join(),
+          };
+        }),
+      label,
+    )
+    .toEqual({ attrs: '', classes: '' });
 }
 
 /** A styled page with a photo cover: the logo alone, over the cover, white on its scrim. */
@@ -69,20 +109,26 @@ async function expectOverCover(page: Page, label: string) {
     page.getByRole('button', { name: 'Open menu' }),
     label,
   ).toHaveCount(0);
-  const h = await header(page);
-  expect(h.background, `${label}: transparent`).toBe('rgba(0, 0, 0, 0)');
-  expect(h.color, `${label}: white over the cover`).toBe('rgb(255, 255, 255)');
-  expect(h.scrim, `${label}: the scrim`).not.toBe('none');
+  await look(async () => {
+    const h = await header(page);
+    expect(h.background, `${label}: transparent`).toBe('rgba(0, 0, 0, 0)');
+    expect(h.color, `${label}: white over the cover`).toBe(
+      'rgb(255, 255, 255)',
+    );
+    expect(h.scrim, `${label}: the scrim`).not.toBe('none');
+  });
 }
 
 /** The standard page's header: the logo alone, at the profile's size, solid. */
 async function expectStandardTipHeader(page: Page, label: string) {
   await page.locator('main.profile-page:not([style])').waitFor();
   await expect(page.locator('.site-header .site-nav'), label).toBeHidden();
-  const h = await header(page);
-  expect(h.background, `${label}: solid`).toBe('rgb(243, 242, 238)');
-  expect(h.scrim, `${label}: no scrim`).toBe('none');
-  expect(h.logo, `${label}: the profile's logo`).toBe('30px');
+  await look(async () => {
+    const h = await header(page);
+    expect(h.background, `${label}: solid`).toBe('rgb(243, 242, 238)');
+    expect(h.scrim, `${label}: no scrim`).toBe('none');
+    expect(h.logo, `${label}: the profile's logo`).toBe('30px');
+  });
 }
 
 test.describe('on the full stack', () => {
@@ -101,7 +147,7 @@ test.describe('on the full stack', () => {
       .click();
     await page.waitForURL((url) => url.pathname === '/');
     await expectKeptHidden(page, '/@ada → /');
-    await expectSiteHeader(page, '/@ada → /');
+    await expectLanding(page, '/@ada → /');
 
     await page.goto('/@ada');
     await page.getByRole('main').waitFor();
@@ -128,7 +174,7 @@ test.describe('on the full stack', () => {
       .click();
     await page.waitForURL((url) => url.pathname === '/');
     await expectKeptHidden(page, 'lab → /');
-    await expectSiteHeader(page, 'lab → /');
+    await expectLanding(page, 'lab → /');
 
     await page.goto(lab);
     await expectOverCover(page, 'the lab');
@@ -148,17 +194,14 @@ test.describe('on the full stack', () => {
     page,
   }) => {
     await page.goto('/');
-    await expectSiteHeader(page, '/');
-    await page
-      .locator('.site-footer')
-      .getByRole('link', { name: 'Try the demo' })
-      .click();
-    await page.waitForURL((url) => url.pathname === '/@ada');
+    await expectLanding(page, '/');
+    await push(page, '/@ada');
     await expectKeptHidden(page, '/ → /@ada');
     await expectStandardTipHeader(page, '/ → /@ada');
+    await expectLandingRootCleared(page, '/ → /@ada');
 
     await page.goto('/');
-    await expectSiteHeader(page, '/');
+    await expectLanding(page, '/');
     await page.evaluate(() =>
       (
         window as unknown as { next: { router: { push(h: string): void } } }
@@ -166,6 +209,7 @@ test.describe('on the full stack', () => {
     );
     await page.waitForURL(/\/dev\/studio-lab/);
     await expectOverCover(page, '/ → the lab');
+    await expectLandingRootCleared(page, '/ → the lab');
   });
 });
 
@@ -192,7 +236,7 @@ test.describe('on a published styled page', () => {
       .click();
     await page.waitForURL((url) => url.pathname === '/');
     await expectKeptHidden(page, '/@stylestage → /');
-    await expectSiteHeader(page, '/@stylestage → /');
+    await expectLanding(page, '/@stylestage → /');
 
     // Stage to Clear on a gradient: Clear starts on its own bg, so the header is solid there.
     await page.goto(`${stack.origin}/@stylestage`);
@@ -208,13 +252,104 @@ test.describe('on a published styled page', () => {
         .hasAttribute('data-header'),
     );
     if (clear) await expectOverCover(page, '/@stylestage → /@styleclear');
-    else {
-      const h = await header(page);
-      expect(h.background, 'clear: on its bg, not transparent').not.toBe(
-        'rgba(0, 0, 0, 0)',
-      );
-      expect(h.scrim, 'clear: no scrim').toBe('none');
-    }
+    else
+      await look(async () => {
+        const h = await header(page);
+        expect(h.background, 'clear: on its bg, not transparent').not.toBe(
+          'rgba(0, 0, 0, 0)',
+        );
+        expect(h.scrim, 'clear: no scrim').toBe('none');
+      });
     await expect(page.locator('.site-header .site-nav')).toBeHidden();
+  });
+});
+
+// Read at the moment the next page arrives, not a frame later. Safari (WebKit's slower frames on
+// CI) read the page left behind's header here: reduced motion's global rule gave every element a
+// 0.01 ms transition of every property, so the logo's size and the header's colours each started
+// a transition from the old page's value, and that is what the browser reported and drew first.
+test.describe('with reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  test('the header has the next page’s look the moment it arrives', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const onArrival = (to: string) =>
+      page.evaluate(
+        (to) =>
+          new Promise<{ logo: string; background: string; moving: string[] }>(
+            (done) => {
+              new MutationObserver((records, observer) => {
+                const arrived = records.some((r) =>
+                  [...r.addedNodes].some(
+                    (n) =>
+                      n instanceof HTMLElement &&
+                      (n.tagName === 'MAIN' || n.classList.contains('lp')),
+                  ),
+                );
+                if (!arrived) return;
+                observer.disconnect();
+                const h = document.querySelector('.site-header')!;
+                done({
+                  logo: getComputedStyle(h.querySelector('.brand__mark')!)
+                    .height,
+                  background: getComputedStyle(h).backgroundColor,
+                  // Transitions only (an animation the header means to run is not a lag), named
+                  // by property and element so a failure says what moved.
+                  moving: document
+                    .getAnimations()
+                    .filter(
+                      (a): a is CSSTransition =>
+                        a instanceof CSSTransition &&
+                        h.contains((a.effect as KeyframeEffect).target),
+                    )
+                    .map(
+                      (a) =>
+                        `${a.transitionProperty} on ${(a.effect as KeyframeEffect).target?.className}`,
+                    ),
+                });
+              }).observe(document.body, { childList: true });
+              (
+                window as unknown as {
+                  next: { router: { push(h: string): void } };
+                }
+              ).next.router.push(to);
+            },
+          ),
+        to,
+      );
+
+    await page.goto('/@ada');
+    await page.locator('main.profile-page:not([style])').waitFor();
+    const pro = await onArrival('/pro');
+    expect(
+      pro.moving,
+      '/@ada → /pro: no transition runs in the header',
+    ).toEqual([]);
+    await look(() =>
+      expect(pro.logo, '/@ada → /pro: the full-size logo').toBe('40px'),
+    );
+
+    await page.goto('/');
+    await page.locator('.lp:not([style])').waitFor();
+    const ada = await onArrival('/@ada');
+    expect(ada.moving, '/ → /@ada: no transition runs in the header').toEqual(
+      [],
+    );
+    await look(() =>
+      expect(ada.logo, "/ → /@ada: the profile's logo").toBe('30px'),
+    );
+
+    await page.goto('/dev/studio-lab?style=stage&mode=light');
+    await page
+      .locator('main:not([style]) .studio[data-header="over"]')
+      .waitFor();
+    const home = await onArrival('/');
+    expect(home.moving, 'lab → /: no transition runs in the header').toEqual(
+      [],
+    );
+    // Home has its own nav; the shared header is out of sight.
+    await expectLanding(page, 'lab → /');
   });
 });

@@ -224,3 +224,90 @@ test('category and branch workbooks carry their own breakdown, not the transacti
     ['Summary', 'By branch'],
   );
 });
+
+const SETTLEMENT = {
+  kind: 'settlement',
+  organisationId: '0b7e3a52-6a1c-4c53-9a3e-1f2d4b6c8e90',
+  organisationName: 'Grace Assembly',
+  branchId: null,
+  branchName: null,
+  from: '2026-12-01',
+  to: '2026-12-12',
+  generatedAt: '2026-12-12T09:00:00.000Z',
+  totalMinor: '0',
+  count: 0,
+  averageMinor: '0',
+  byCategory: [],
+  byBranch: null,
+  bySource: {},
+  byMethod: {},
+  gifts: [],
+  giftsLimited: false,
+  settlement: {
+    givenMinor: '1700000000',
+    giftFeesMinor: '51000000',
+    withdrawalFeesMinor: '10000',
+    paidOutMinor: '599500000',
+    openingPending: {
+      heldMinor: '0',
+      inAccountMinor: '3700000',
+      inWithdrawalMinor: '5995000',
+    },
+    pending: {
+      heldMinor: '194000000',
+      inAccountMinor: '755000000',
+      inWithdrawalMinor: '99500000',
+    },
+    withdrawals: [
+      {
+        reference: 'TMW-3F2A-91BC',
+        asked: '2026-12-03 10:15',
+        paid: '2026-12-03 10:21',
+        amountMinor: '599500000',
+        feeMinor: '5000',
+        status: 'paid',
+      },
+    ],
+    withdrawalsLimited: true,
+  },
+};
+
+test('the settlement workbook: opening and closing Pending, the withdrawals, and the one-cell notes', () => {
+  const sheets = givingReportSheets(SETTLEMENT);
+  assert.deepEqual(
+    sheets.map((sheet) => sheet.name),
+    ['Summary', 'Pending', 'Withdrawals'],
+  );
+  assert.deepEqual(sheets[1].rows[0], [
+    'What',
+    'Start of the period (₦)',
+    'End of the period (₦)',
+  ]);
+  assert.deepEqual(sheets[1].rows[2], [
+    'In your organisation’s account',
+    37000,
+    7550000,
+  ]);
+  const summary = sheets[0].rows.flat();
+  assert.ok(
+    summary.some((cell) =>
+      String(cell).startsWith('Given is confirmed gifts, with their fee.'),
+    ),
+  );
+  assert.equal(
+    summary.some((cell) => /Given gifts are/.test(String(cell))),
+    false,
+  );
+  const withdrawals = sheets[2].rows;
+  assert.equal(withdrawals[1][0], 'TMW-3F2A-91BC');
+  // The "only the first N" note is one cell under the table; it is in the file.
+  const last = withdrawals[withdrawals.length - 1];
+  assert.equal(last.length, 1);
+  assert.match(last[0], /Only the first 1 withdrawals are listed/);
+  const parts = readStoredZip(writeXlsx(sheets));
+  assert.ok(
+    parts
+      .get('xl/worksheets/sheet3.xml')
+      .includes('Only the first 1 withdrawals'),
+  );
+});

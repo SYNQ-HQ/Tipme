@@ -4,15 +4,19 @@ import { crc32 } from 'node:zlib';
 import { startTelemetry } from '../../packages/observability/dist/index.js';
 import { InMemorySpanExporter } from '../../packages/observability/dist/testing.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
+import { randomUUID } from 'node:crypto';
 import {
   DEMO_PROFILES,
+  bookGiftPayment,
   mailSealing,
+  requestOrganisationWithdrawal,
   sealSecret,
   seedDemoProfiles,
 } from '../../packages/database/dist/index.js';
 import {
   seedGift,
   seedOrganisation,
+  seedOrganisationBank,
 } from '../../packages/database/test/integration/giving-fixtures.mjs';
 import {
   MAIL_SEAL_KEY,
@@ -271,7 +275,7 @@ test('a branch admin gets their branch only; another branch reads like an unknow
 });
 
 test('Free and branches off are 409 GIVING_PRO_REQUIRED as JSON; unknown kinds and bad periods', async () => {
-  const unknown = await call(`${base()}/reports/settlement.pdf?${NOV}`);
+  const unknown = await call(`${base()}/reports/refunds.pdf?${NOV}`);
   assert.equal(unknown.status, 404);
   assert.equal(unknown.body.error.code, 'NOT_FOUND');
   const docx = await call(`${base()}/reports/summary.docx?${NOV}`);
@@ -301,4 +305,123 @@ test('Free and branches off are 409 GIVING_PRO_REQUIRED as JSON; unknown kinds a
       [org.organisationId],
     );
   }
+});
+
+// Task 16: the Pro settlement report, for the owner, HQ admin and Finance only.
+test('the settlement report: PDF and Excel with the withdrawal rows, for the owner and HQ, never a branch admin or Viewer', async () => {
+  const { pool, db } = database;
+  const own = await seedOrganisation(pool, {
+    ownerId: ADA.userId,
+    plan: 'pro',
+    name: 'Hope Chapel',
+    branchesOn: true,
+    branches: [{ slug: 'surulere', name: 'Surulere' }],
+  });
+  await seedOrganisationBank(pool, own.organisationId);
+  const amountMinor = 5_000_000n;
+  const feeMinor = 150_000n;
+  const { giftId } = await seedGift(pool, {
+    organisationId: own.organisationId,
+    categoryId: own.categories.tithe,
+    amountMinor,
+    createdAt: new Date(Date.now() - 3_600_000),
+  });
+  await pool.query(
+    `UPDATE giving_gifts SET route = 'direct', fee_bps = 300, fee_minor = $2,
+            organisation_minor = $3, charge_reference = 'ch_' || id::text WHERE id = $1`,
+    [giftId, String(feeMinor), String(amountMinor - feeMinor)],
+  );
+  await db.transaction((tx) =>
+    bookGiftPayment(
+      tx,
+      {
+        id: giftId,
+        organisationId: own.organisationId,
+        route: 'direct',
+        amountMinor,
+        currency: 'NGN',
+        feeMinor,
+        organisationMinor: amountMinor - feeMinor,
+      },
+      0n,
+    ),
+  );
+  await requestOrganisationWithdrawal(db, {
+    providers: {
+      active: {
+        name: 'mock',
+        capabilities: { connectedAccounts: false },
+        payoutCapability: async () => ({
+          status: 'active',
+          requirementsDue: [],
+        }),
+        payoutBalance: async () => ({ availableMinor: 900_000_000n }),
+        quotePayoutFee: async () => ({ feeMinor: 5_000n, exact: false }),
+        initiatePayout: async () => ({
+          providerReference: `mock_out_${randomUUID()}`,
+          status: 'pending',
+        }),
+        findPayoutByReference: async () => null,
+        fetchPayoutStatus: async () => ({ status: 'not_found' }),
+      },
+      withdrawOnly: [],
+    },
+    idempotencyKey: randomUUID(),
+    organisationId: own.organisationId,
+    userId: ADA.userId,
+    amountMinor: 1_000_000n,
+  });
+  await pool.query(
+    `INSERT INTO giving_admins (id, organisation_id, user_id, role, branch_id)
+     VALUES (gen_random_uuid(), $1, $2, 'hq_admin', NULL),
+            (gen_random_uuid(), $1, $3, 'viewer', NULL),
+            (gen_random_uuid(), $1, $4, 'branch_admin', $5)`,
+    [
+      own.organisationId,
+      await userOf(HQ_PHONE),
+      await userOf(VIEWER_PHONE),
+      await userOf(BRANCH_PHONE),
+      own.branches.surulere,
+    ],
+  );
+  const day = (offset) =>
+    new Date(Date.now() + 3_600_000 + offset * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+  const period = `from=${day(-1)}&to=${day(0)}`;
+  const path = (kind, format) =>
+    `/v1/me/giving/organisations/${own.organisationId}/reports/${kind}.${format}?${period}`;
+
+  const xlsx = await call(path('settlement', 'xlsx'), ada.cookie);
+  assert.equal(xlsx.status, 200);
+  assert.match(
+    xlsx.disposition,
+    /^attachment; filename="tipme-giving-settlement-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.xlsx"$/,
+  );
+  const parts = readStoredZip(xlsx.bytes);
+  const text = [...parts.values()].join('\n');
+  assert.match(text, /Withdrawals/);
+  assert.match(text, /TMW-[0-9A-F]{4}-[0-9A-F]{4}/);
+  assert.match(text, /On its way/);
+  assert.doesNotMatch(text, /bachs|@example\.com/i);
+  const pdf = await call(path('settlement', 'pdf'), hq.cookie);
+  assert.equal(pdf.status, 200);
+  assert.equal(pdf.bytes.subarray(0, 5).toString('latin1'), '%PDF-');
+
+  for (const [who, cookie] of [
+    ['branch admin', branchAdmin.cookie],
+    ['viewer', viewer.cookie],
+  ]) {
+    const refused = await call(path('settlement', 'pdf'), cookie);
+    assert.equal(refused.status, 403, who);
+    assert.equal(refused.body.error.code, 'GIVING_SETTLEMENT_NOT_ALLOWED', who);
+    assert.equal(refused.disposition, null, who);
+  }
+  await pool.query(
+    `UPDATE giving_organisations SET plan = 'free' WHERE id = $1`,
+    [own.organisationId],
+  );
+  const free = await call(path('settlement', 'xlsx'), ada.cookie);
+  assert.equal(free.status, 409);
+  assert.equal(free.body.error.code, 'GIVING_PRO_REQUIRED');
 });

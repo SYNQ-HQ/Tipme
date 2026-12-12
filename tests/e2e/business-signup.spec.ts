@@ -20,11 +20,17 @@ test('home line → For businesses → four steps → waiting on the business, w
 }, testInfo) => {
   const who = identity(testInfo);
   const slug = `suya-${randomUUID().slice(0, 8)}`;
-  await page.goto('/');
-  await page
+  // Lite mode: the same links without the 3D hero, whose start-up (three.js, drawn in software in
+  // headless runs) can hold the page for seconds, even after this click has left Home.
+  await page.goto('/?lite=1');
+  // The hero's business line comes first; the businesses band further down has the same link. It
+  // streams in with the release flags, pointing at /for-businesses until they arrive: wait for them.
+  const business = page
     .getByRole('main')
     .getByRole('link', { name: 'Start with your business' })
-    .click();
+    .first();
+  await expect(business).toHaveAttribute('href', '/sign-up?for=business');
+  await business.click();
   await page.waitForURL(/\/sign-up\?for=business$/);
   // The link picked the path: no question, the business's own four steps.
   const steps = page.getByRole('list', { name: 'Signing up your business' });
@@ -69,15 +75,16 @@ test('home line → For businesses → four steps → waiting on the business, w
   );
 });
 
-test('home’s “Get tipped” runs today’s three steps to the welcome', async ({
+test('home’s claim form runs today’s three steps to the welcome', async ({
   page,
 }, testInfo) => {
   const who = identity(testInfo);
   await page.goto('/');
-  const main = page.getByRole('main');
-  await main.getByLabel('Your username').fill(who.handle);
-  // The claim form's button reads "Claim username" (owner, 18 Nov 2026).
-  await main.getByRole('button', { name: 'Claim username' }).click();
+  // The hero's claim form (components/landing/claim-form.tsx), once hydrated.
+  const claim = page.locator('form#claim');
+  await expect(claim).toHaveAttribute('data-ready', 'true');
+  await claim.getByLabel('usetipme.xyz/@').fill(who.handle);
+  await claim.getByRole('button', { name: 'Claim it' }).click();
   await page.waitForURL(/\/sign-up\?handle=/);
   await expect(
     page

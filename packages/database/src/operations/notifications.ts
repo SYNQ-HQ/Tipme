@@ -1,5 +1,5 @@
 import type { NotificationView } from '@tipme/contracts';
-import { withdrawalMinimumMinor } from '@tipme/domain';
+import { nairaText, withdrawalMinimumMinor } from '@tipme/domain';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Database } from '../client.js';
 import {
@@ -13,9 +13,6 @@ import {
 import { guarded } from './errors.js';
 import { newId } from './ids.js';
 import { enqueueMail, type MailSealing } from './mail-queue.js';
-
-const ngn = (minor: bigint) =>
-  `NGN ${new Intl.NumberFormat('en').format(Number(minor / 100n))}.${String(minor % 100n).padStart(2, '0')}`;
 
 /**
  * Tells the recipient about a confirmed tip: an in-app notification, and an email in the pretend
@@ -68,7 +65,8 @@ export function notifyTipSucceeded(
           kind: 'tip',
           tipId: input.tipId,
           title: 'You got a tip',
-          body: `${ngn(row.net)} from ${row.label ?? 'Anonymous'}`,
+          // ₦1,900, kobo only when there are some: the way money is written on every page (UI-03).
+          body: `${nairaText(row.net)} from ${row.label ?? 'Anonymous'}`,
           ...(input.now ? { createdAt: input.now } : {}),
         })
         .onConflictDoNothing()
@@ -121,6 +119,7 @@ export function listNotifications(
       momentId: row.momentId,
       reportId: row.reportId,
       invitationId: row.invitationId,
+      givingOrganisationId: row.givingOrganisationId,
       title: row.title,
       body: row.body,
       read: row.readAt !== null,

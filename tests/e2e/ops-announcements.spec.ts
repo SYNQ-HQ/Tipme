@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible, identity, signUpRecipient } from './helpers';
+import { expectAccessible, identity, look, signUpRecipient } from './helpers';
 import {
   advance,
   liveTimeline,
@@ -96,14 +96,16 @@ test('staff write an announcement, preview and test it, and a second person appr
     await expect(
       light.getByRole('link', { name: 'Email settings' }),
     ).toBeVisible();
-    await expect(light.locator('body')).toHaveCSS(
-      'background-color',
-      'rgb(243, 242, 238)',
-    );
-    await expect(dark.locator('body')).toHaveCSS(
-      'background-color',
-      'rgb(20, 18, 16)',
-    );
+    await look(async () => {
+      await expect(light.locator('body')).toHaveCSS(
+        'background-color',
+        'rgb(243, 242, 238)',
+      );
+      await expect(dark.locator('body')).toHaveCSS(
+        'background-color',
+        'rgb(20, 18, 16)',
+      );
+    });
 
     // A test to the staff member's own address.
     await main.getByRole('button', { name: 'Send a test to me' }).click();

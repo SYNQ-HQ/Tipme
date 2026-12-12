@@ -39,7 +39,11 @@ import {
   type SharePosition,
 } from './collect-transfers.js';
 
-type CollectTransferRow = typeof collectTransfers.$inferSelect;
+/** A tip's transfer (sharePosition only reads those): it names its tip and profile. */
+type CollectTransferRow = typeof collectTransfers.$inferSelect & {
+  tipId: string;
+  profileId: string;
+};
 import { tellDisputeHold } from './dispute-hold.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';

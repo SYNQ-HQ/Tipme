@@ -15,6 +15,7 @@ import {
   registerOrganisation,
   removeGivingAdmin,
   revokeGivingInvitation,
+  setMayWithdraw,
 } from '../../dist/index.js';
 import { useDatabase } from './helpers.mjs';
 
@@ -1021,6 +1022,143 @@ test('giving admins and invitations', async (t) => {
         ),
         'INVITATION_INVALID',
       );
+    },
+  );
+  await t.test(
+    'only the owner allows an HQ admin to withdraw, audited once per change, shown in the list',
+    async () => {
+      const id = await setUp();
+      const hq = await person({ name: 'Tobi Adeyemi' });
+      const hqSeat = await addAdmin(id, hq, 'hq_admin');
+      const finance = await person();
+      await makePro(id);
+      await addAdmin(id, finance, 'finance');
+      const may = (user, adminId, mayWithdraw) =>
+        setMayWithdraw(database.db, {
+          organisationId: id,
+          ownerUserId: user,
+          adminId,
+          mayWithdraw,
+        });
+      const flag = async () =>
+        (await listGivingAdmins(database.db, ADA.userId, id)).find(
+          (row) => row.adminId === hqSeat,
+        ).mayWithdraw;
+      assert.equal(await flag(), false);
+      // The HQ admin can't allow themselves; the code is the owner's answer.
+      assert.equal(
+        await errorOf(may(hq, hqSeat, true)),
+        'GIVING_OWNER_REQUIRED',
+      );
+      assert.equal(await flag(), false);
+      await may(ADA.userId, hqSeat, true);
+      assert.equal(await flag(), true);
+      // The same answer again changes nothing and writes nothing more.
+      await may(ADA.userId, hqSeat, true);
+      await may(ADA.userId, hqSeat, false);
+      assert.equal(await flag(), false);
+      const rows = await q(
+        `SELECT action, actor_user_id, subject_id FROM giving_audit_events
+          WHERE organisation_id = $1 AND action = 'giving.may_withdraw_changed' ORDER BY created_at, id`,
+        [id],
+      );
+      assert.deepEqual(
+        rows.map((row) => [row.actor_user_id, row.subject_id]),
+        [
+          [ADA.userId, hqSeat],
+          [ADA.userId, hqSeat],
+        ],
+      );
+    },
+  );
+
+  await t.test(
+    'a branch admin, Finance or the owner can’t be allowed',
+    async () => {
+      const id = await setUp();
+      await makePro(id, { branchesOn: true });
+      const branch = await addBranch(id);
+      const branchAdmin = await addAdmin(id, await person(), 'branch_admin', {
+        branchId: branch,
+      });
+      const finance = await addAdmin(id, await person(), 'finance');
+      const [{ id: ownerSeat }] = await q(
+        `SELECT id FROM giving_admins WHERE organisation_id = $1 AND role = 'owner'`,
+        [id],
+      );
+      for (const adminId of [branchAdmin, finance, ownerSeat])
+        assert.equal(
+          await errorOf(
+            setMayWithdraw(database.db, {
+              organisationId: id,
+              ownerUserId: ADA.userId,
+              adminId,
+              mayWithdraw: true,
+            }),
+          ),
+          'INVALID_INPUT',
+        );
+      assert.equal(
+        await errorOf(
+          setMayWithdraw(database.db, {
+            organisationId: id,
+            ownerUserId: ADA.userId,
+            adminId: randomUUID(),
+            mayWithdraw: true,
+          }),
+        ),
+        'NOT_A_GIVING_ADMIN',
+      );
+      const [{ n }] = await q(
+        `SELECT count(*)::int AS n FROM giving_admins WHERE organisation_id = $1 AND may_withdraw`,
+        [id],
+      );
+      assert.equal(n, 0);
+    },
+  );
+
+  await t.test(
+    'removing the admin clears it, a role change away from HQ admin is refused while allowed, and a new seat starts without it',
+    async () => {
+      const id = await setUp();
+      const hq = await person({ name: 'Tobi Adeyemi' });
+      const hqSeat = await addAdmin(id, hq, 'hq_admin');
+      await setMayWithdraw(database.db, {
+        organisationId: id,
+        ownerUserId: ADA.userId,
+        adminId: hqSeat,
+        mayWithdraw: true,
+      });
+      // The table never lets a seat that isn't an HQ admin hold it.
+      await assert.rejects(
+        q(`UPDATE giving_admins SET role = 'finance' WHERE id = $1`, [hqSeat]),
+        /giving_admins_may_withdraw/,
+      );
+      await removeGivingAdmin(database.db, ADA.userId, id, hqSeat);
+      const [row] = await q(
+        `SELECT may_withdraw, removed_at FROM giving_admins WHERE id = $1`,
+        [hqSeat],
+      );
+      assert.equal(row.may_withdraw, false);
+      assert.ok(row.removed_at);
+      // The removed seat can't be allowed again, and a seat they take later starts without it.
+      assert.equal(
+        await errorOf(
+          setMayWithdraw(database.db, {
+            organisationId: id,
+            ownerUserId: ADA.userId,
+            adminId: hqSeat,
+            mayWithdraw: true,
+          }),
+        ),
+        'NOT_A_GIVING_ADMIN',
+      );
+      const again = await addAdmin(id, hq, 'hq_admin');
+      const [fresh] = await q(
+        `SELECT may_withdraw FROM giving_admins WHERE id = $1`,
+        [again],
+      );
+      assert.equal(fresh.may_withdraw, false);
     },
   );
 });

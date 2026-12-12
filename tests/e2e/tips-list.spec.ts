@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   expectAccessible,
   fitsViewport,
+  look,
   signUpRecipient,
   tipAsVisitor,
 } from './helpers';
@@ -122,23 +123,27 @@ test('tips: each amount is set in the money face (Inter), and a desktop shows th
   await page.goto('/dashboard/tips');
   await expect(page.getByText('₦3,800 from 2 tips so far')).toBeVisible();
   // The owner, 17 Nov 2026: money is set in Inter, which draws ₦ (DM Serif Display does not).
-  expect(
-    await editorial(page.locator('.tip-row__money strong .money').first()),
-  ).toMatch(/^"?interMoney"?,/);
-  expect(await editorial(page.locator('.tips-total strong .money'))).toMatch(
-    /^"?interMoney"?,/,
-  );
+  await look(async () => {
+    expect(
+      await editorial(page.locator('.tip-row__money strong .money').first()),
+    ).toMatch(/^"?interMoney"?,/);
+    expect(await editorial(page.locator('.tips-total strong .money'))).toMatch(
+      /^"?interMoney"?,/,
+    );
+  });
   await expect(page.locator('.tips-total strong')).toHaveText(/^₦[\d,]+$/);
   const aside = (await page.locator('.tips-aside').boundingBox())!;
   const day = (await page.locator('.tips-day').first().boundingBox())!;
   expect(aside.x).toBeGreaterThanOrEqual(day.x + day.width);
   // One paper card per day: the rows sit between hairlines inside it, not as separate cards.
-  expect(
-    await page
-      .locator('.tips-list')
-      .first()
-      .evaluate((list) => getComputedStyle(list).borderTopStyle),
-  ).toBe('solid');
+  await look(async () =>
+    expect(
+      await page
+        .locator('.tips-list')
+        .first()
+        .evaluate((list) => getComputedStyle(list).borderTopStyle),
+    ).toBe('solid'),
+  );
   // A phone keeps today's order: the header, the controls, then the list.
   await page.setViewportSize({ width: 390, height: 844 });
   // The resize from 1280 re-lays out the page (the sticky aside becomes a plain block, the scroll position

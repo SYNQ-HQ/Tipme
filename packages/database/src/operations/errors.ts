@@ -179,9 +179,11 @@ export type OperationErrorCode =
   | 'GIVING_COLLECTION_NOT_CHOSEN'
   // Task 19: the summary's total is not the gift's price now (409, as WITHDRAWAL_FEE_CHANGED).
   | 'GIVING_TOTAL_CHANGED'
-  // Review I1: a price whose giver total isn't the gift's amount (a giver fee) can't be charged until
-  // O2 stores and charges the giver total. Ours, not the giver's: unmapped, so 500 INTERNAL_ERROR.
-  | 'GIVING_GIVER_TOTAL_NOT_CHARGED'
+  // Giving slice 2
+  | 'GIVING_ROUTE_UNCHANGED'
+  | 'GIVING_ROUTE_UNAVAILABLE'
+  | 'GIVING_ROUTE_NOT_READY'
+  | 'GIVING_ROUTE_SWITCH_PENDING'
   | 'GIFT_NOT_FOUND'
   | 'OWNER_REQUIRED'
   | 'INVITATION_INVALID'
@@ -247,9 +249,16 @@ export type OperationErrorCode =
   // code that exists (even switched off), no open BRM period, and a referral, code or flag not found.
   | 'ACCOUNT_NOT_FOUND'
   | 'ALREADY_BRM'
+  | 'BRM_ACCOUNT_NOT_FOUND'
   | 'CODE_TAKEN'
   | 'BRM_NOT_FOUND'
-  | 'REFERRAL_NOT_FOUND';
+  | 'REFERRAL_NOT_FOUND'
+  // Giving slice 3: an organisation's bank and withdrawals (the statuses are in api-exception.filter).
+  | 'GIVING_BANK_NAME_MISMATCH'
+  | 'GIVING_REGISTERED_NAME_MISSING'
+  | 'GIVING_BANK_NEEDED'
+  | 'GIVING_WITHDRAW_NOT_ALLOWED'
+  | 'GIVING_SETTLEMENT_NOT_ALLOWED';
 
 /**
  * Expected business outcomes callers map to responses; never carries request values. `detail` is

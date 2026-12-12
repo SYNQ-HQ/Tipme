@@ -720,3 +720,146 @@ test('an existing quote reads collection_mode direct', async () => {
     /tip_quotes_collection_mode/,
   );
 });
+
+// You collect bank-name check (spec 2026-12-09, Task 2): the columns, the sealed review table and the
+// kinds the later tasks write. The database refuses what the design forbids.
+const DIGEST = 'a'.repeat(64);
+
+async function destinationRow() {
+  const [profile] = await q(`SELECT id FROM profiles WHERE handle = 'ada'`);
+  const id = randomUUID();
+  await q(
+    `INSERT INTO payout_destinations (id, profile_id, provider, destination_reference, bank_code, bank_name, account_last4, status)
+     VALUES ($1, $2, $3, $4, '044', 'Test Bank', '1234', 'usable')`,
+    [id, profile.id, `bnc${id.slice(0, 8).replace(/-/g, '')}`, `ref-${id}`],
+  );
+  return { id, profileId: profile.id };
+}
+
+async function newIssue(kind) {
+  const id = randomUUID();
+  await q(
+    `INSERT INTO issues (id, kind, severity, status, summary, subject, dedupe_key, opened_at)
+     VALUES ($1, $2, 'account', 'open', 'x', '{}'::jsonb, $3, now())`,
+    [id, kind, `${kind}.${id}`],
+  );
+  return id;
+}
+
+test('name_check accepts matched, review and approved only', async () => {
+  for (const value of ['matched', 'review', 'approved']) {
+    const { id } = await destinationRow();
+    await q(`UPDATE payout_destinations SET name_check = $2 WHERE id = $1`, [
+      id,
+      value,
+    ]);
+  }
+  const { id } = await destinationRow();
+  await assert.rejects(
+    q(`UPDATE payout_destinations SET name_check = 'other' WHERE id = $1`, [
+      id,
+    ]),
+    (error) => error.code === '23514',
+  );
+});
+
+test('name_check_tries defaults to 0 and cannot go negative', async () => {
+  const { id } = await destinationRow();
+  const [row] = await q(
+    `SELECT name_check, name_check_tries FROM payout_destinations WHERE id = $1`,
+    [id],
+  );
+  assert.equal(row.name_check, null);
+  assert.equal(row.name_check_tries, 0);
+  await assert.rejects(
+    q(`UPDATE payout_destinations SET name_check_tries = -1 WHERE id = $1`, [
+      id,
+    ]),
+    (error) => error.code === '23514',
+  );
+});
+
+async function openReview(profileId, extra = {}) {
+  const issueId = await newIssue('collect_bank_name');
+  const id = randomUUID();
+  await q(
+    `INSERT INTO collect_bank_name_reviews
+       (id, profile_id, issue_id, destination_reference, source, outcome, legal_name_digest, bank_name_sealed)
+     VALUES ($1, $2, $3, 'ref', 'add', 'partial', $4, 'v1.x.y.z')`,
+    [id, profileId, issueId, extra.digest ?? DIGEST],
+  );
+  return id;
+}
+
+test('a decided review cannot keep the bank name', async () => {
+  const profileId = (await destinationRow()).profileId;
+  await q(`DELETE FROM collect_bank_name_reviews WHERE profile_id = $1`, [
+    profileId,
+  ]);
+  const id = await openReview(profileId);
+  await assert.rejects(
+    q(
+      `UPDATE collect_bank_name_reviews SET status = 'approved', decided_at = now() WHERE id = $1`,
+      [id],
+    ),
+    (error) => error.code === '23514',
+  );
+  await q(
+    `UPDATE collect_bank_name_reviews SET status = 'approved', decided_at = now(), bank_name_sealed = NULL WHERE id = $1`,
+    [id],
+  );
+});
+
+test('a review needs a hex digest, and open means undecided', async () => {
+  const profileId = (await destinationRow()).profileId;
+  await q(`DELETE FROM collect_bank_name_reviews WHERE profile_id = $1`, [
+    profileId,
+  ]);
+  await assert.rejects(
+    openReview(profileId, { digest: 'not-a-digest' }),
+    (error) => error.code === '23514',
+  );
+  const id = await openReview(profileId);
+  await assert.rejects(
+    q(`UPDATE collect_bank_name_reviews SET decided_at = now() WHERE id = $1`, [
+      id,
+    ]),
+    (error) => error.code === '23514',
+  );
+});
+
+test('one open review per profile', async () => {
+  const profileId = (await destinationRow()).profileId;
+  await q(`DELETE FROM collect_bank_name_reviews WHERE profile_id = $1`, [
+    profileId,
+  ]);
+  await openReview(profileId);
+  await assert.rejects(
+    openReview(profileId),
+    (error) => error.code === '23505',
+  );
+});
+
+test('a bank_name hold inserts', async () => {
+  const { profileId } = await destinationRow();
+  const issueId = await newIssue('collect_bank_name');
+  await q(
+    `INSERT INTO withdrawal_holds (id, profile_id, reason, issue_id) VALUES ($1, $2, 'bank_name', $3)`,
+    [randomUUID(), profileId, issueId],
+  );
+});
+
+test('the three bank-name notice kinds insert', async () => {
+  const [user] = await q(
+    `SELECT user_id AS id FROM profiles WHERE handle = 'ada'`,
+  );
+  for (const kind of [
+    'collect_bank_review',
+    'collect_bank_approved',
+    'collect_bank_refused',
+  ])
+    await q(
+      `INSERT INTO notifications (id, user_id, kind, title, body) VALUES ($1, $2, $3, 't', 'b')`,
+      [randomUUID(), user.id, kind],
+    );
+});

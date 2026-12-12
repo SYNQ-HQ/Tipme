@@ -40,8 +40,13 @@ async function openDialog(page: Page, className: string, fullWindow = false) {
 
 // Classic scrollbars, which take up room, as on Linux CI. A Mac's float over the page and would hide
 // a dialog centred on the page minus its scrollbar rather than on the window.
+// A Chromium switch: WebKit (the nightly run, E2E_BROWSER=webkit) refuses to start with it, and
+// its scrollbars on Linux take up room already.
 test.use({
-  launchOptions: { args: ['--disable-features=OverlayScrollbar'] },
+  launchOptions:
+    process.env.E2E_BROWSER === 'webkit'
+      ? {}
+      : { args: ['--disable-features=OverlayScrollbar'] },
 });
 
 const WIDE = { width: 1440, height: 900 };

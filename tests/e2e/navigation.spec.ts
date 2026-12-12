@@ -5,6 +5,8 @@ import { expect, test, type Locator } from '@playwright/test';
 // it says "Coming soon" and has no page to go to; Infrastructure follows it, also coming soon. Business follows
 // BUSINESS_ENABLED (PR B1): the e2e stack has it on, so it keeps those words; "Business" with a
 // "Coming soon" pill while it is off is tested on a stand-in stack in business-setup.spec.ts.
+// Home has its own nav (components/landing), so the shared
+// header is checked on another marketing page.
 
 async function expectFourRows(nav: Locator) {
   const individual = nav.getByRole('link', { name: /^Individual\s*Receive/ });
@@ -60,7 +62,7 @@ async function expectFourRows(nav: Locator) {
 test("Who it's for opens a menu of Individual, Business, Giving and Infrastructure (coming soon)", async ({
   page,
 }) => {
-  await page.goto('/');
+  await page.goto('/for-creators');
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
   const who = nav.getByRole('button', { name: "Who it's for" });
   await expect(who).toHaveAttribute('aria-expanded', 'false');
@@ -75,12 +77,31 @@ test("Who it's for opens a menu of Individual, Business, Giving and Infrastructu
   ).toBeHidden();
 });
 
+// Safari on a Mac doesn't focus a button that is clicked: focus stays on the page, so Escape is
+// pressed outside the header. It must still put the choices away.
+test("Escape puts Who it's for away when the click left focus on the page (Safari)", async ({
+  page,
+}) => {
+  await page.goto('/for-creators');
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  const who = nav.getByRole('button', { name: "Who it's for" });
+  await who.click();
+  await expect(who).toHaveAttribute('aria-expanded', 'true');
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  expect(
+    await page.evaluate(() => document.activeElement === document.body),
+  ).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(who).toHaveAttribute('aria-expanded', 'false');
+  await expect(who).toBeFocused();
+});
+
 test(
   'on a phone the menu button opens the same choices as raised cards',
   { tag: '@mobile' },
   async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'mobile', 'Phone width only.');
-    await page.goto('/');
+    await page.goto('/for-creators');
     await page.getByRole('button', { name: 'Open menu' }).click();
     const nav = page.getByRole('navigation', { name: 'Main navigation' });
     await expectFourRows(nav);
@@ -104,7 +125,7 @@ test(
   { tag: '@mobile' },
   async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'mobile', 'Phone width only.');
-    await page.goto('/');
+    await page.goto('/for-creators');
     const open = page.getByRole('button', { name: 'Open menu' });
     await expect(open).toHaveAttribute('aria-expanded', 'false');
     await open.click();

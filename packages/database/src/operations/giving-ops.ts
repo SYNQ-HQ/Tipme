@@ -16,6 +16,7 @@ import {
   type OpsGivingOverview,
   type OpsGivingQueueRow,
 } from '@tipme/contracts';
+import { type GivingReadiness, type GivingRoute } from '@tipme/domain';
 import { createHash } from 'node:crypto';
 import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
@@ -27,15 +28,19 @@ import {
   givingOrganisations,
   givingVerifications,
   issues,
+  notifications,
   users,
 } from '../schema.js';
 import { recordAudit } from './audit.js';
+import { idFromKey } from './collect-guards.js';
 import { mailOwner } from './account-mail.js';
 import { maskPhoneLast4 } from './business-ops.js';
 import { maskEmail } from './email-address.js';
+import { givingReadinessFor } from './giving-account-readiness.js';
 import { recordGivingAudit } from './giving-audit.js';
 import { verificationViewOf } from './giving-verification.js';
 import { guarded, OperationError } from './errors.js';
+import { GIVING_COPY } from '@tipme/contracts/copy';
 import { resolveIssue } from './issues.js';
 import { readMailboxes, sharesMailbox } from './staff.js';
 import type { MailSealing } from './mail-queue.js';
@@ -153,6 +158,7 @@ async function refuseOwnOrganisation(
 export function opsGivingOrganisation(
   db: Database | Tx,
   organisationId: string,
+  readiness: GivingReadiness,
 ): Promise<OpsGivingOrganisationDetail> {
   return guarded(async () => {
     const id = idOf(organisationId);
@@ -192,7 +198,17 @@ export function opsGivingOrganisation(
     const last4 = org.contactPhone
       ? maskPhoneLast4(org.contactPhone)
       : undefined;
+    const route = org.givingRoute as GivingRoute;
+    const taking = await givingReadinessFor(db, {
+      organisationId: id,
+      verified: org.status === 'verified',
+      route,
+      readiness,
+    });
     return {
+      route,
+      takingGifts: taking.takingGifts,
+      notTakingReason: taking.reason,
       id: org.id,
       slug: org.slug,
       name: org.name,
@@ -398,6 +414,33 @@ async function ownerOf(tx: Tx, organisationId: string) {
   return row?.userId ?? null;
 }
 
+/** The owner's in-app notice of the outcome, once per key (the mail's own dedupe suffix). */
+async function tellOwnerInApp(
+  tx: Tx,
+  input: {
+    userId: string;
+    kind: 'giving_verified' | 'giving_more_needed';
+    organisationId: string;
+    title: string;
+    body: string;
+    key: string;
+    now: Date;
+  },
+): Promise<void> {
+  await tx
+    .insert(notifications)
+    .values({
+      id: idFromKey(input.key),
+      userId: input.userId,
+      kind: input.kind,
+      givingOrganisationId: input.organisationId,
+      title: input.title,
+      body: input.body,
+      createdAt: input.now,
+    })
+    .onConflictDoNothing();
+}
+
 /**
  * The serious action's work (`giving.verify`), in the caller's transaction: a pending organisation
  * whose submission is waiting becomes verified (its slug, name and type lock: Task 3), the
@@ -462,7 +505,7 @@ export async function verifyGivingOrganisation(
       now: input.now,
     });
   const owner = await ownerOf(tx, input.organisationId);
-  if (owner)
+  if (owner) {
     await mailOwner(tx, input.sealing, {
       userId: owner,
       type: 'giving_verification_outcome',
@@ -474,6 +517,16 @@ export async function verifyGivingOrganisation(
       dedupeKey: `giving_verification_outcome.verified.${submission.id}`,
       now: input.now,
     });
+    await tellOwnerInApp(tx, {
+      userId: owner,
+      kind: 'giving_verified',
+      organisationId: input.organisationId,
+      title: GIVING_COPY.notices.verifiedTitle(org.name),
+      body: GIVING_COPY.notices.verifiedBody,
+      key: `giving_verified.${submission.id}`,
+      now: input.now,
+    });
+  }
   await recordAudit(tx, {
     staffUserId: input.staffUserId,
     action: 'giving.verified',
@@ -530,7 +583,8 @@ export function requestMoreVerification(
       });
       const owner = await ownerOf(tx, input.organisationId);
       // One email per round: each sending again has its own submitted time.
-      if (owner)
+      if (owner) {
+        const round = `${submission.id}.${submission.submittedAt?.getTime() ?? 0}`;
         await mailOwner(tx, input.sealing, {
           userId: owner,
           type: 'giving_verification_outcome',
@@ -539,9 +593,19 @@ export function requestMoreVerification(
             outcome: 'more_needed',
             staffRequest: input.note,
           },
-          dedupeKey: `giving_verification_outcome.more_needed.${submission.id}.${submission.submittedAt?.getTime() ?? 0}`,
+          dedupeKey: `giving_verification_outcome.more_needed.${round}`,
           now,
         });
+        await tellOwnerInApp(tx, {
+          userId: owner,
+          kind: 'giving_more_needed',
+          organisationId: input.organisationId,
+          title: GIVING_COPY.notices.moreTitle(org.name),
+          body: GIVING_COPY.notices.moreBody(input.note),
+          key: `giving_more_needed.${round}`,
+          now,
+        });
+      }
       await recordAudit(tx, {
         staffUserId: input.staffUserId,
         action: 'giving.more_requested',
@@ -557,8 +621,9 @@ export function requestMoreVerification(
 
 /**
  * Pauses a verified organisation (its page stops taking gifts; Task 8 shows it). The row keeps
- * `verified_at` and gains `suspended_at` and the reason, as the table's checks require. Suspending a
- * suspended one changes nothing; a pending one is GIVING_NOT_VERIFIED.
+ * `verified_at` and gains `suspended_at` and the reason, as the table's checks require, and
+ * `last_suspended_at`, which a restore keeps. Suspending a suspended one changes nothing; a pending
+ * one is GIVING_NOT_VERIFIED.
  */
 export function suspendGivingOrganisation(
   db: Database,
@@ -582,6 +647,7 @@ export function suspendGivingOrganisation(
         .set({
           status: 'suspended',
           suspendedAt: now,
+          lastSuspendedAt: now,
           suspendedReason: input.reason,
         })
         .where(eq(givingOrganisations.id, input.organisationId));
@@ -838,6 +904,10 @@ type GiftSql = {
   created_at: Date | string;
   verified_at: Date | string | null;
   receipt_email_hint: string | null;
+  route: GivingRoute;
+  fee_minor: string | null;
+  organisation_minor: string | null;
+  booked: boolean;
 };
 
 /**
@@ -855,7 +925,10 @@ export function opsGiftByReference(
       SELECT g.reference, o.id AS organisation_id, o.slug AS organisation_slug,
              o.name AS organisation_name, b.name AS branch, c.name AS category,
              g.amount_minor::text AS amount_minor, g.status, g.method, g.created_at, g.verified_at,
-             g.receipt_email_hint
+             g.receipt_email_hint, g.route, g.fee_minor::text AS fee_minor,
+             g.organisation_minor::text AS organisation_minor,
+             EXISTS (SELECT 1 FROM ledger_transactions t
+                      WHERE t.gift_id = g.id AND t.operation_type = 'gift_payment') AS booked
         FROM giving_gifts g
         JOIN giving_organisations o ON o.id = g.organisation_id
         JOIN giving_categories c ON c.id = g.category_id
@@ -879,6 +952,10 @@ export function opsGiftByReference(
       createdAt: iso(row.created_at),
       verifiedAt: row.verified_at ? iso(row.verified_at) : null,
       emailHint: row.receipt_email_hint,
+      route: row.route,
+      feeMinor: row.fee_minor,
+      organisationMinor: row.organisation_minor,
+      booked: row.booked,
     };
   });
 }

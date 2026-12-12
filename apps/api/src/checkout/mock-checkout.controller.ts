@@ -85,7 +85,7 @@ export class MockCheckoutController {
       methods?: ('card' | 'bank_transfer')[];
     }>
   > {
-    if (GIFT_REFERENCE.test(reference)) {
+    if (await this.isGift(reference)) {
       const gift = await this.findGift(reference);
       // Like an expired hosted session: a decided gift can't be paid here.
       if (gift.status !== 'pending') throw new NotFoundException();
@@ -127,7 +127,7 @@ export class MockCheckoutController {
   ): Promise<ApiDataResponse<{ returnUrl: string }>> {
     if (PRO_REFERENCE.test(reference))
       return this.payPro(reference, body, request);
-    if (GIFT_REFERENCE.test(reference))
+    if (await this.isGift(reference))
       return this.payGift(reference, body, request);
     const checkout = await this.find(reference);
     // Only the first choice plays; a repeat (back button, double tap) just returns to the receipt.
@@ -270,6 +270,21 @@ export class MockCheckoutController {
     }
     // No receipt token here: the tab that started the gift keeps it (as for tips).
     return { data: { returnUrl } };
+  }
+
+  /**
+   * A gift's checkout: `mock_gift_` (direct), or a `platform:mock_collect_` one that a gift owns
+   * (You collect). Any other collect reference is a tip's.
+   */
+  private async isGift(reference: string): Promise<boolean> {
+    if (GIFT_REFERENCE.test(reference)) return true;
+    if (!COLLECT_REFERENCE.test(reference)) return false;
+    return (
+      (await findGiftByReference(this.database.db, {
+        provider: 'mock',
+        providerReference: reference,
+      })) !== null
+    );
   }
 
   private async findGift(reference: string) {

@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { WebVitalSummary } from './analytics.js';
 import { OPS_PERMISSIONS } from './ops-catalogue.js';
+import { GIVING_ROUTE_ISSUE_KINDS } from './giving-route-copy.js';
+import { GIVING_SETTLEMENT_ISSUE_KINDS } from './giving-settlement-copy.js';
 import type { ProfileReportReason } from './profiles.js';
 
 // Staff admin area (PR-009, ADR-0010).
@@ -309,6 +311,15 @@ export const ISSUE_KINDS = [
   // Sign-in codes (owner, 9 Dec 2026): more codes than usual sent in an hour to addresses with no
   // account. An alert for staff (mail flooding, sender reputation); nothing is blocked.
   'sign_in_code_spike',
+  // You collect bank-name check (spec 2026-12-09): the bank's account name did not match the
+  // recipient's legal name; the recipient's withdrawals wait for a staff decision.
+  'collect_bank_name',
+  // Partner event gaps (spec 2026-12-11): the partner said an app connection was disconnected.
+  // TipMe uses none, so staff look into it.
+  'partner_app_deauthorized',
+  // Giving phase 2: each slice adds its kinds in its own file, never in this list.
+  ...GIVING_ROUTE_ISSUE_KINDS,
+  ...GIVING_SETTLEMENT_ISSUE_KINDS,
 ] as const;
 export type OpsIssueKind = (typeof ISSUE_KINDS)[number];
 /**

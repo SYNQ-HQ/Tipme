@@ -40,9 +40,14 @@ export const FEATURE_SWITCHES = [
   // churches and organisations. Built (plan Task 20) and off everywhere; never on in production in
   // this plan.
   'giving',
+  // TipMe Giving phase 2 slice 1 (spec 2026-12 §5.2): organisations on You collect take gifts through
+  // TipMe's own account. Built once a confirmed gift is booked (plan Task 7, C7); off everywhere.
+  'giving_collect',
   // Referral links (spec 2026-12-08-referral-links-design §9): links, codes and counts; no money.
   'referrals',
   'referral_device_match',
+  // You collect bank-name check (spec 2026-12-09): reviews the bank names already saved.
+  'bank_name_backfill',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -235,6 +240,14 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     // Task 19); the line shows only once O2 gives the giver a fee. The e2e stack seeds it on
     // (playwright.config.ts).
   },
+  giving_collect: {
+    label: 'You collect for Giving',
+    description:
+      'Organisations on You collect take gifts through TipMe’s own account with our payment partner, and TipMe holds the money for them. Needs TipMe Giving on. Off, those organisations take no new gifts; gifts already paid are still recorded. In production it also needs the partner’s written agreement on file.',
+    money: true,
+    default: false,
+    env: onOff('GIVING_COLLECT'),
+  },
   referrals: {
     label: 'Referral links',
     description:
@@ -250,6 +263,14 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     money: false,
     default: false,
     env: onOff('REFERRAL_DEVICE_MATCH'),
+  },
+  bank_name_backfill: {
+    label: 'Check existing You collect bank names',
+    description:
+      'TipMe checks the bank account names already saved by You collect recipients against their legal names, and sends the ones that do not match to staff for a decision. Off, only bank accounts added from now on are checked.',
+    money: false,
+    default: false,
+    env: onOff('BANK_NAME_BACKFILL'),
   },
 };
 

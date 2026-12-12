@@ -44,7 +44,13 @@ import {
   givingVerificationOutcome,
   givingWeeklySummary,
 } from './types/giving.js';
+import { givingRouteSwitched } from './types/giving-route.js';
 import { emailVerificationLink } from './types/email-verification-link.js';
+import { givingWithdrawalCode } from './types/giving-withdrawal-code.js';
+import {
+  givingWithdrawalFailed,
+  givingWithdrawalPaid,
+} from './types/giving-withdrawal-outcome.js';
 import { payoutDestinationChanged } from './types/payout-destination-changed.js';
 import {
   accountResetConfirm,
@@ -75,6 +81,9 @@ import { collectReminder } from './types/collect-reminder.js';
 import { collectVerified } from './types/collect-verified.js';
 import { collectReserveAlert } from './types/collect-reserve.js';
 import { collectNameRecheck } from './types/collect-name-recheck.js';
+import { collectBankReview } from './types/collect-bank-review.js';
+import { collectBankRefused } from './types/collect-bank-refused.js';
+import { payoutBankRejected } from './types/payout-bank-rejected.js';
 import {
   usernameTakeBackCancelled,
   usernameTakeBackDone,
@@ -82,6 +91,11 @@ import {
   usernameTakeBackReminder,
   usernameAssigned,
 } from './types/username-take-back.js';
+import {
+  referralBrmEnded,
+  referralBrmMade,
+  referralSummary,
+} from './types/referrals.js';
 import { weeklyReport } from './types/weekly-report.js';
 import { monthlyRecap } from './types/monthly-recap.js';
 import { announcement, serviceNotice } from './types/announcement.js';
@@ -95,6 +109,9 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     collectVerified,
     collectReserveAlert,
     collectNameRecheck,
+    collectBankReview,
+    collectBankRefused,
+    payoutBankRejected,
     proRenewalReminder,
     proGraceStarted,
     proEnded,
@@ -157,9 +174,16 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     givingProEnded,
     givingProReceipt,
     givingWeeklySummary,
+    givingRouteSwitched,
     shareProposed,
+    referralBrmMade,
+    referralBrmEnded,
+    referralSummary,
     announcement,
     serviceNotice,
+    givingWithdrawalCode,
+    givingWithdrawalPaid,
+    givingWithdrawalFailed,
   ].map((type) => [type.id, type]),
 );
 

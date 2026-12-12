@@ -19,3 +19,18 @@ test('a public profile is /@username, a campaign link, or the /people route behi
   ])
     assert.equal(onProfilePage(path), false, path);
 });
+
+test('the header logo does not prefetch Home from a profile page', async () => {
+  // Home's payload and script (~37 KB) were prefetched on every tip page by the logo, which pushed
+  // the Studio first-load weight past its estimate (CI, 11 Dec 2026).
+  const { readFileSync } = await import('node:fs');
+  const nav = readFileSync(
+    new URL('../src/components/navigation.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.doesNotMatch(nav, /<Brand \/>/);
+  assert.match(
+    nav,
+    /<NavLink className="brand" href="\/" aria-label="TipMe home">/,
+  );
+});

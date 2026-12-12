@@ -140,7 +140,7 @@ async function liveCopy(info, t, { webhookStatus = 401 } = {}) {
   const record = join(dir, 'suite.json');
   writeFileSync(
     join(dir, 'pnpm'),
-    `#!/usr/bin/env bash\necho "{\\"full\\":\\"$RELEASE_FULL\\",\\"provider\\":\\"$RELEASE_PAYMENT_PROVIDER\\",\\"expectLive\\":\\"$RELEASE_EXPECT_LIVE\\",\\"speed\\":\\"$RELEASE_SPEED\\"}" > "${record}"\n`,
+    `#!/usr/bin/env bash\necho "{\\"full\\":\\"$RELEASE_FULL\\",\\"provider\\":\\"$RELEASE_PAYMENT_PROVIDER\\",\\"expectLive\\":\\"$RELEASE_EXPECT_LIVE\\",\\"speed\\":\\"$RELEASE_SPEED\\",\\"a11y\\":\\"$RELEASE_A11Y\\"}" > "${record}"\n`,
   );
   chmodSync(join(dir, 'pnpm'), 0o755);
   return {
@@ -251,14 +251,30 @@ test('a mock copy is not asked about the Bachs webhook', async (t) => {
   assert.deepEqual(copy.posts, []);
 });
 
-test('the speed budget is enforced unless told to report only, and --speed is handed to the suite', async (t) => {
+// While the UI is redone (owner, 10 Dec 2026) the script itself reports by default: staging's
+// deploy runs main's workflow file (workflow_run), which may not pass the flags yet.
+test('the speed budget only reports by default, enforces when told to, and --speed is handed to the suite', async (t) => {
   const copy = await liveCopy({}, t);
   assert.equal((await check(copy)).code, 0);
-  assert.equal(copy.suite()?.speed, 'enforce');
-  const report = await check(copy, ['--speed', 'report']);
-  assert.equal(report.code, 0, report.stderr);
   assert.equal(copy.suite()?.speed, 'report');
+  const enforce = await check(copy, ['--speed', 'enforce']);
+  assert.equal(enforce.code, 0, enforce.stderr);
+  assert.equal(copy.suite()?.speed, 'enforce');
   const bad = await check(copy, ['--speed', 'ignore']);
   assert.equal(bad.code, 2);
   assert.match(bad.stderr, /--speed must be enforce or report/);
+});
+
+test('accessibility only reports by default, enforces when told to, and --a11y is handed to the suite', async (t) => {
+  const copy = await liveCopy({}, t);
+  assert.equal((await check(copy)).code, 0);
+  assert.equal(copy.suite()?.a11y, 'report');
+  const enforce = await check(copy, ['--a11y', 'enforce']);
+  assert.equal(enforce.code, 0, enforce.stderr);
+  assert.equal(copy.suite()?.a11y, 'enforce');
+  // The two switches are independent.
+  assert.equal(copy.suite()?.speed, 'report');
+  const bad = await check(copy, ['--a11y', 'ignore']);
+  assert.equal(bad.code, 2);
+  assert.match(bad.stderr, /--a11y must be enforce or report/);
 });

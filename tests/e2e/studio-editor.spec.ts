@@ -1,5 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
+import {
+  expectAccessible,
+  fitsViewport,
+  look,
+  signUpRecipient,
+} from './helpers';
 import { sql } from './ops-helpers';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
 
@@ -701,9 +706,11 @@ test('the style cards: a 2 px focus ring, transform-only motion, none when reduc
   // Motion: the lift and press animate transform only (no layout, no colour). The suite runs
   // with reduced motion, so full motion is asked for here first.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  expect(
-    await creator.evaluate((el) => getComputedStyle(el).transitionProperty),
-  ).toBe('transform');
+  await look(async () =>
+    expect(
+      await creator.evaluate((el) => getComputedStyle(el).transitionProperty),
+    ).toBe('transform'),
+  );
   // Keyboard focus draws a 2 px ring around the miniature.
   await card(page, 'Classic').focus();
   await page.keyboard.press('End');
@@ -717,7 +724,7 @@ test('the style cards: a 2 px focus ring, transform-only motion, none when reduc
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await creator.hover();
-  // The app's global reduced-motion rule leaves a 0.01 ms transition; nothing lifts.
+  // The app's global reduced-motion rule sets every transition to 0s; nothing lifts.
   const [duration, transform] = await creator.evaluate((el) => [
     parseFloat(getComputedStyle(el).transitionDuration),
     getComputedStyle(el).transform,
