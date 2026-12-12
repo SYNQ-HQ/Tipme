@@ -12,7 +12,6 @@ const sources = [
     .map((name) => new URL(name, landing).pathname),
   '../src/lib/landing/creators.ts',
   '../src/app/pro/page.tsx',
-  '../src/components/marketing/pro-switch-demo.tsx',
   '../src/components/marketing/where-you-meet-people.tsx',
 ];
 
@@ -31,11 +30,9 @@ test('every example handle in the marketing components is reserved', () => {
       for (const match of list[1].matchAll(/'([a-z0-9_]{3,30})'/g))
         found.add(match[1]);
   }
-  // The Pro switch demo prints Zainab's address (the old home's sample note "from utee" went with
-  // the old home page); the home page prints no example address (its handle text is the visitor's own name), and ada and
-  // tobi stay reserved in the domain list.
-  for (const handle of ['zainab'])
-    assert.ok(found.has(handle), `${handle} should be found in the examples`);
+  // The Pro switch demo that printed Zainab's address came out with the staging redesign (#423,
+  // 12 Dec 2026); the home page prints no example address (its handle text is the visitor's own
+  // name), and ada, tobi and zainab stay reserved in the domain list.
   for (const handle of found)
     assert.equal(isReservedHandle(handle), true, `${handle} must be reserved`);
 });

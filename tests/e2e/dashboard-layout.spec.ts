@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { signUpRecipient, tipAsVisitor } from './helpers';
+import { look, signUpRecipient, tipAsVisitor } from './helpers';
 import { sql } from './ops-helpers';
 import { accountOf, seedBusiness, seedMember } from './business-fixtures';
 
@@ -131,13 +131,13 @@ test('Work and Business: section titles below the page title, one black primary 
           'font-size',
         ),
       ),
-    ),
-  ).toBeLessThanOrEqual(20);
-  // Saving or continuing is black in the dashboard, inside a card or not (theme rollout slice 3).
-  await expect(main.getByRole('button', { name: 'Save' })).toHaveCSS(
-    'background-color',
-    'rgb(0, 0, 0)',
-  );
+    ).toBeLessThanOrEqual(20);
+    // Saving or continuing is black in the dashboard, inside a card or not (theme rollout slice 3).
+    await expect(main.getByRole('button', { name: 'Save' })).toHaveCSS(
+      'background-color',
+      'rgb(0, 0, 0)',
+    );
+  });
 
   await page.goto('/dashboard/business');
   const details = main.getByRole('heading', { level: 2, name: 'Details' });

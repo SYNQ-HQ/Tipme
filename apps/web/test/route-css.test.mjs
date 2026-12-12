@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { STUDIO_STYLE_IDS } from '@tipme/contracts';
@@ -86,16 +86,28 @@ const homeHtml = new URL('server/app/index.html', built);
 // 12 Dec: +10 KB for the nav logo's two masks carried in the landing sheet (~9.4 KB gzip), so the
 // logo is in the first frame on a slow phone (it painted empty until the PNGs arrived), and the
 // phone menu (~0.6 KB). A vector logo would bring this back down to about 36 KB.
-const HOME_CSS_BUDGET = 44 * 1024;
+// 12 Dec: +6 KB when the staging redesign (#423) came out of dev: the live site's marketing-page
+// rules are back in globals.css, as they are on production today. Speed is report-only while the
+// UI is redone (owner, 10 Dec 2026); moving those rules into their pages' own sheets brings it down.
+const HOME_CSS_BUDGET = 50 * 1024;
+
+/**
+ * The stylesheets a page's HTML links, in any attribute order: the route's own come as
+ * `<link rel="stylesheet" href>`, a next/dynamic sheet's as `<link href rel="stylesheet">`.
+ */
+const linkedSheets = (html) =>
+  [...html.matchAll(/<link\b[^>]*>/g)]
+    .map(([tag]) => tag)
+    .filter((tag) => /\brel="stylesheet"/.test(tag))
+    .map((tag) => /\bhref="\/_next\/([^"]+\.css)"/.exec(tag)?.[1])
+    .filter(Boolean);
 
 test(
   `the home page downloads at most ${HOME_CSS_BUDGET / 1024} KB of stylesheet (gzip) before it can paint`,
   { skip: !existsSync(homeHtml) && 'no production build (run pnpm build)' },
   () => {
     const html = readFileSync(homeHtml, 'utf8');
-    const sheets = [
-      ...html.matchAll(/<link rel="stylesheet" href="\/_next\/([^"]+\.css)"/g),
-    ].map((m) => m[1]);
+    const sheets = linkedSheets(html);
     assert.ok(sheets.length > 0, 'the home page links its stylesheets');
     const bytes = sheets.reduce(
       (sum, sheet) =>
@@ -123,9 +135,7 @@ test(
   { skip: !existsSync(homeHtml) && 'no production build (run pnpm build)' },
   () => {
     const html = readFileSync(homeHtml, 'utf8');
-    for (const [, sheet] of html.matchAll(
-      /<link rel="stylesheet" href="\/_next\/([^"]+\.css)"/g,
-    ))
+    for (const sheet of linkedSheets(html))
       assert.doesNotMatch(
         readFileSync(new URL(sheet, built), 'utf8'),
         /\.studio\[data-style|\.profile-page--studio/,
@@ -323,11 +333,12 @@ test(
 // render-blocking, in the HTML of the page that renders them, and never by a prefetch.
 /**
  * Route folder (under src/app; '' is the home page) → the sheet its page renders, and a rule only
- * that page's own stylesheets hold (Home, the landing, is the only marketing page that loads this way since the staging redesign, #423, came out of dev on 12 Dec 2026).
+ * that page's own stylesheets hold (Home, the landing, is the only marketing page loaded this way since the staging redesign, #423, came out of dev on 12 Dec 2026).
  */
 const MARKETING_SHEETS = {
   '': { sheet: 'home', rules: ['.lp'], landing: true },
-};const pageOf = (route) => (route ? `${route}/page` : 'page');
+};
+const pageOf = (route) => (route ? `${route}/page` : 'page');
 const src = new URL('../src/', import.meta.url);
 const marketingDir = new URL('components/marketing/', src);
 /** The stylesheets only the marketing sheets may import, by their exact paths. */

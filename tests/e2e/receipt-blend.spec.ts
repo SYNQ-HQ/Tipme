@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { look, lookOnly, withAxe } from './helpers';
 
 // The tip receipt (/tip/[tipId]) is one purple from the top of the screen to the bottom of the page
 // (owner, 22 Nov 2026): the site header is clear over it with white words and keys, and the footer

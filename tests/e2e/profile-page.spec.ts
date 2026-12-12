@@ -1,6 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { allowClipboard, readClipboard, signUpRecipient } from './helpers';
+import {
+  allowClipboard,
+  readClipboard,
+  look,
+  lookOnly,
+  signUpRecipient,
+  withAxe,
+} from './helpers';
 import { makePagePro } from './ops-helpers';
 import {
   LONG_NAME,
