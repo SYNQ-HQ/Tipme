@@ -9943,6 +9943,21 @@ ul.giving-verification__documents {
 }
 /* giving:T12 end */
 
+/* giving:slice3a start — the owner's bank card (spec 2026-12-09 §8): the state on a slip, then the
+   three-step form; the full-width keys come from the shared form layout. */
+.giving-bank {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.giving-bank__account {
+  margin: 0 0 var(--space-2);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+/* giving:slice3a end */
+
 /* giving:T11 start — TipMe Giving, the organisation's dashboard (Task 11, spec §6.5): cards, then the
    trend, then the breakdowns, then recent gifts; transactions, a gift and the audit log. On the
    Business page's rhythm; purple only on the largest ring segment and the lit bar. */

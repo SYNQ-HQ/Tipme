@@ -6,22 +6,29 @@ import {
   type GivingVerificationDocument,
   type GivingVerificationInput,
   type GivingVerificationView,
+  type OrganisationBankView,
 } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 
 // TipMe Giving, get-ready (spec 2026-12-10): the checklist an organisation's owner sees while it is
 // pending, and the small rules the verification form shares with the server. Pure, so unit tests
-// load it. The checklist is the owner's alone: suspended and verified organisations, and HQ admins,
-// get none.
+// load it. The checklist is the owner's alone, and only until the organisation takes gifts: a
+// suspended organisation, a verified one whose bank is checked, and HQ admins get none.
 
 export type GetReadyStepId =
-  'created' | 'categories' | 'send' | 'checking' | 'verified';
+  'created' | 'categories' | 'send' | 'checking' | 'verified' | 'bank';
 export type GetReadyStepState = 'done' | 'current' | 'waiting';
 
 type Standing = Pick<
   GivingOrganisationDetail,
   'role' | 'status' | 'verification'
->;
+> & {
+  /**
+   * The organisation's bank as its owner reads it: null when there is none, undefined while it has
+   * not been read (a verified owner is shown no checklist until it has, so no step flashes).
+   */
+  bank?: Pick<OrganisationBankView, 'nameCheck'> | null;
+};
 
 const STEP_IDS: GetReadyStepId[] = [
   'created',
@@ -29,15 +36,28 @@ const STEP_IDS: GetReadyStepId[] = [
   'send',
   'checking',
   'verified',
+  'bank',
 ];
 
-/** Null unless the viewer owns a pending organisation. Creating one seeds its categories, so both are done. */
+/** TipMe has checked the bank's name (itself, or staff did): the step is done. */
+const bankDone = (bank: Standing['bank']): boolean =>
+  bank?.nameCheck === 'matched' || bank?.nameCheck === 'approved';
+
+/**
+ * Null unless the viewer owns the organisation and it is not yet taking gifts: pending (the
+ * verification steps, then the bank waiting), or verified with no checked bank (every step before
+ * the bank done, the bank next). Creating one seeds its categories, so both are done.
+ */
 export function getReadySteps(
   o: Standing,
 ): { id: GetReadyStepId; state: GetReadyStepState }[] | null {
-  if (o.role !== 'owner' || o.status !== 'pending') return null;
-  const current: GetReadyStepId =
-    o.verification === 'submitted' ? 'checking' : 'send';
+  if (o.role !== 'owner') return null;
+  let current: GetReadyStepId;
+  if (o.status === 'pending')
+    current = o.verification === 'submitted' ? 'checking' : 'send';
+  else if (o.status === 'verified' && o.bank !== undefined && !bankDone(o.bank))
+    current = 'bank';
+  else return null;
   const at = STEP_IDS.indexOf(current);
   return STEP_IDS.map((id, i) => ({
     id,
@@ -49,6 +69,8 @@ export function getReadySteps(
 export function verificationWait(
   o: Standing,
 ): { href: '#verification'; label: string } | null {
+  // The verification wait belongs to a pending organisation; a verified one's next step is its bank.
+  if (o.status !== 'pending') return null;
   const steps = getReadySteps(o);
   if (!steps) return null;
   const next = steps.find((s) => s.state === 'current');

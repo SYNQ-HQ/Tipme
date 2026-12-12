@@ -267,6 +267,15 @@ export const apiErrorCodes = [
   'ACCOUNT_CHANGED',
   'PAGE_NOT_SET_UP',
   'INTERNAL_ERROR',
+  // Giving slice 3: an organisation's bank and withdrawals. The bank's name did not match the
+  // organisation's registered name (409); no registered name on file to check it against (409); a
+  // withdrawal needs a bank first (409); an admin who may not withdraw (403); a settlement action
+  // the caller may not take (403).
+  'GIVING_BANK_NAME_MISMATCH',
+  'GIVING_REGISTERED_NAME_MISSING',
+  'GIVING_BANK_NEEDED',
+  'GIVING_WITHDRAW_NOT_ALLOWED',
+  'GIVING_SETTLEMENT_NOT_ALLOWED',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];
 

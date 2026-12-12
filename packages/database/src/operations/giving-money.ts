@@ -16,6 +16,7 @@ import { postLedgerTransaction } from './ledger.js';
  * operation key `gift_payment.<giftId>` makes a repeat a no-op. A collect gift is posted from its
  * price snapshot and the partner's actual fee from the read-back (`buildGiftCollectPosting`).
  * `booked` says the gift's posting exists (made now or before); a direct gift answers false.
+ * `paidIn` is the environment the payment was confirmed in, which the gift's transfer is sent in.
  */
 export async function bookGiftPayment(
   tx: Tx,
@@ -29,6 +30,7 @@ export async function bookGiftPayment(
     organisationMinor: bigint | null;
   },
   actualProviderFeeMinor: bigint,
+  paidIn?: 'sandbox' | 'live',
 ): Promise<{ booked: boolean }> {
   if (gift.route === 'direct') {
     return bookDirectGift(tx, gift, actualProviderFeeMinor);
@@ -56,6 +58,7 @@ export async function bookGiftPayment(
     organisationId: gift.organisationId,
     organisationMinor: gift.organisationMinor,
     currency: gift.currency,
+    paidIn,
   });
   return { booked: true };
 }

@@ -1715,6 +1715,14 @@ export const payoutDestinations = pgTable(
     // A person's bank, or (business release 2, R2-B) a business's: exactly one of the two.
     profileId: uuid('profile_id').references(() => profiles.id),
     businessId: uuid('business_id').references(() => businesses.id),
+    // Giving phase 2 slice 3: an organisation's bank, and the partner account it was registered on
+    // (null before the organisation has one).
+    organisationId: uuid('organisation_id').references(
+      () => givingOrganisations.id,
+    ),
+    paymentAccountId: uuid('payment_account_id').references(
+      () => paymentAccounts.id,
+    ),
     provider: text('provider').notNull(),
     destinationReference: text('destination_reference').notNull(),
     bankCode: text('bank_code').notNull(),
@@ -1757,9 +1765,21 @@ export const payoutDestinations = pgTable(
     uniqueIndex('payout_destinations_business_active')
       .on(table.businessId, table.provider)
       .where(sql`replaced_at IS NULL AND business_id IS NOT NULL`),
+    uniqueIndex('payout_destinations_organisation_account_active')
+      .on(table.paymentAccountId)
+      .where(sql`replaced_at IS NULL AND payment_account_id IS NOT NULL`),
+    uniqueIndex('payout_destinations_organisation_accountless_active')
+      .on(table.organisationId, table.provider)
+      .where(
+        sql`replaced_at IS NULL AND organisation_id IS NOT NULL AND payment_account_id IS NULL`,
+      ),
     check(
       'payout_destinations_owner',
-      sql`(profile_id IS NULL) <> (business_id IS NULL)`,
+      sql`num_nonnulls(profile_id, business_id, organisation_id) = 1`,
+    ),
+    check(
+      'payout_destinations_account_owner',
+      sql`payment_account_id IS NULL OR organisation_id IS NOT NULL`,
     ),
   ],
 );
@@ -1773,9 +1793,11 @@ export const collectBankNameReviews = pgTable(
   'collect_bank_name_reviews',
   {
     id: uuid('id').primaryKey(),
-    profileId: uuid('profile_id')
-      .notNull()
-      .references(() => profiles.id),
+    // A person's bank, or (Giving slice 3) an organisation's: exactly one of the two.
+    profileId: uuid('profile_id').references(() => profiles.id),
+    organisationId: uuid('organisation_id').references(
+      () => givingOrganisations.id,
+    ),
     issueId: uuid('issue_id')
       .notNull()
       .references(() => issues.id),
@@ -1817,6 +1839,13 @@ export const collectBankNameReviews = pgTable(
     uniqueIndex('collect_bank_name_reviews_one_open')
       .on(table.profileId)
       .where(sql`status = 'open'`),
+    check(
+      'collect_bank_name_reviews_owner',
+      sql`num_nonnulls(profile_id, organisation_id) = 1`,
+    ),
+    uniqueIndex('collect_bank_name_reviews_organisation_open')
+      .on(table.organisationId)
+      .where(sql`status = 'open' AND organisation_id IS NOT NULL`),
   ],
 );
 
@@ -4860,13 +4889,15 @@ export const collectTransfers = pgTable(
   {
     id: uuid('id').primaryKey(),
     kind: text('kind').notNull(),
-    tipId: uuid('tip_id')
-      .notNull()
-      .references(() => tips.id),
-    profileId: uuid('profile_id')
-      .notNull()
-      .references(() => profiles.id),
+    // A tip's transfer names its tip and profile; a gift's (Giving slice 3, kind 'share' only) names
+    // its gift and organisation instead (`collect_transfers_owner`).
+    tipId: uuid('tip_id').references(() => tips.id),
+    profileId: uuid('profile_id').references(() => profiles.id),
     businessId: uuid('business_id').references(() => businesses.id),
+    giftId: uuid('gift_id').references(() => givingGifts.id),
+    organisationId: uuid('organisation_id').references(
+      () => givingOrganisations.id,
+    ),
     refundId: uuid('refund_id').references(() => tipRefunds.id),
     disputeId: uuid('dispute_id').references(() => disputes.id),
     accountReference: text('account_reference'),
@@ -4918,9 +4949,16 @@ export const collectTransfers = pgTable(
     // The plan's exact keys, so a key can never name another tip, refund or dispute.
     check(
       'collect_transfers_key',
-      sql`(kind = 'share' AND idempotency_key = 'tipme-collect-' || tip_id::text)
-        OR (kind = 'back' AND idempotency_key = 'tipme-collect-back-' || coalesce(refund_id, dispute_id)::text)
-        OR (kind = 'return' AND idempotency_key = 'tipme-collect-return-' || refund_id::text)`,
+      sql`(kind = 'share' AND tip_id IS NOT NULL AND idempotency_key = 'tipme-collect-' || tip_id::text)
+        OR (kind = 'back' AND tip_id IS NOT NULL AND idempotency_key = 'tipme-collect-back-' || coalesce(refund_id, dispute_id)::text)
+        OR (kind = 'return' AND tip_id IS NOT NULL AND idempotency_key = 'tipme-collect-return-' || refund_id::text)
+        OR (kind = 'share' AND gift_id IS NOT NULL AND idempotency_key = 'tipme-gift-transfer-' || gift_id::text)`,
+    ),
+    // A tip's transfer, or a gift share to its organisation: never a mixture.
+    check(
+      'collect_transfers_owner',
+      sql`(tip_id IS NOT NULL AND profile_id IS NOT NULL AND gift_id IS NULL AND organisation_id IS NULL)
+        OR (kind = 'share' AND gift_id IS NOT NULL AND organisation_id IS NOT NULL AND tip_id IS NULL AND profile_id IS NULL AND business_id IS NULL)`,
     ),
     // A row in review says why (P13).
     check(
@@ -4953,7 +4991,13 @@ export const collectTransfers = pgTable(
       .on(table.tipId)
       .where(sql`kind = 'share'`),
     index('collect_transfers_due').on(table.status, table.nextTryAt),
+    uniqueIndex('collect_transfers_one_gift_share')
+      .on(table.giftId)
+      .where(sql`kind = 'share' AND gift_id IS NOT NULL`),
     index('collect_transfers_profile').on(table.profileId, table.status),
+    index('collect_transfers_organisation')
+      .on(table.organisationId, table.status)
+      .where(sql`organisation_id IS NOT NULL`),
   ],
 );
 
@@ -5212,6 +5256,8 @@ export const givingOrganisations = pgTable(
     verifiedBy: uuid('verified_by').references(() => users.id),
     suspendedAt: timestamp('suspended_at', { withTimezone: true }),
     suspendedReason: text('suspended_reason'),
+    // Set on every suspension, never cleared by a restore: counting clean days starts after it.
+    lastSuspendedAt: timestamp('last_suspended_at', { withTimezone: true }),
     logoPath: text('logo_path'),
     logoVersion: integer('logo_version').notNull().default(0),
     coverPath: text('cover_path'),
@@ -5228,6 +5274,8 @@ export const givingOrganisations = pgTable(
       .notNull(),
     // How this organisation's gifts are taken (§5.2): straight to it, or through TipMe's account.
     givingRoute: text('giving_route').notNull().default('direct'),
+    // TipMe's agreed fee for this organisation (Giving slice 3), in basis points; null = the plan's rate.
+    customFeeBps: integer('custom_fee_bps'),
     studioStyle: text('studio_style').notNull().default('classic'),
     studioAccent: text('studio_accent'),
     weeklySummary: boolean('weekly_summary').notNull().default(false),
@@ -5276,6 +5324,10 @@ export const givingOrganisations = pgTable(
       sql`status = 'pending' OR verified_at IS NOT NULL`,
     ),
     check('giving_organisations_plan', sql`plan IN ('free', 'pro')`),
+    check(
+      'giving_organisations_custom_fee',
+      sql`custom_fee_bps IS NULL OR custom_fee_bps BETWEEN 150 AND 1000`,
+    ),
     check(
       'giving_organisations_quick_picks',
       sql`cardinality(quick_picks_minor) = 3`,
@@ -5980,6 +6032,85 @@ export const referralSettings = pgTable(
     check(
       'referral_settings_positive',
       sql`${table.minTips} > 0 AND ${table.minTotalMinor} >= 0 AND ${table.windowDays} > 0`,
+    ),
+  ],
+);
+
+/**
+ * TipMe's fee on a Giving gift on each plan (Giving slice 3), append-only, in basis points. The rates
+ * in force are the latest row whose `effective_from` has passed; with no row the coded defaults apply.
+ * A gift records the rate it used, so a change applies to new gifts only.
+ */
+export const givingFeeRates = pgTable(
+  'giving_fee_rates',
+  {
+    id: uuid('id').primaryKey(),
+    freeBps: integer('free_bps').notNull(),
+    proBps: integer('pro_bps').notNull(),
+    effectiveFrom: timestamp('effective_from', {
+      withTimezone: true,
+    }).notNull(),
+    staffUserId: uuid('staff_user_id').references(() => users.id),
+    approvedBy: uuid('approved_by').references(() => users.id),
+    reason: text('reason').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('giving_fee_rates_effective_from').on(table.effectiveFrom),
+    check(
+      'giving_fee_rates_free_bps',
+      sql`${table.freeBps} BETWEEN 150 AND 1000`,
+    ),
+    check(
+      'giving_fee_rates_pro_bps',
+      sql`${table.proBps} BETWEEN 150 AND 1000`,
+    ),
+    check('giving_fee_rates_reason', sql`char_length(${table.reason}) > 0`),
+  ],
+);
+
+/**
+ * An organisation's withdrawal limits and release wait (Giving slice 3), append-only. The settings in
+ * force are the latest row whose `effective_from` has passed; with no row the coded defaults apply.
+ */
+export const givingLimitSettings = pgTable(
+  'giving_limit_settings',
+  {
+    id: uuid('id').primaryKey(),
+    dailyLimitMinor: minor('daily_limit_minor').notNull(),
+    firstWithdrawalCapMinor: minor('first_withdrawal_cap_minor').notNull(),
+    allowanceMinor: minor('allowance_minor').notNull(),
+    delayHours: integer('delay_hours').notNull(),
+    effectiveFrom: timestamp('effective_from', {
+      withTimezone: true,
+    }).notNull(),
+    staffUserId: uuid('staff_user_id').references(() => users.id),
+    approvedBy: uuid('approved_by').references(() => users.id),
+    reason: text('reason').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('giving_limit_settings_effective_from').on(table.effectiveFrom),
+    // ₦10,000 to ₦50,000,000 a day; the first withdrawal within the day's limit.
+    check(
+      'giving_limit_settings_daily',
+      sql`${table.dailyLimitMinor} BETWEEN 1000000 AND 5000000000`,
+    ),
+    check(
+      'giving_limit_settings_first_withdrawal_cap',
+      sql`${table.firstWithdrawalCapMinor} > 0 AND ${table.firstWithdrawalCapMinor} <= ${table.dailyLimitMinor}`,
+    ),
+    check(
+      'giving_limit_settings_allowance',
+      sql`${table.allowanceMinor} BETWEEN 0 AND 5000000000`,
+    ),
+    check(
+      'giving_limit_settings_delay',
+      sql`${table.delayHours} BETWEEN 0 AND 168`,
+    ),
+    check(
+      'giving_limit_settings_reason',
+      sql`char_length(${table.reason}) > 0`,
     ),
   ],
 );

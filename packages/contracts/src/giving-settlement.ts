@@ -1,2 +1,189 @@
-// Slice 3's DTOs and schemas live here (Giving phase 2 foundation). Empty until slice 3 adds them.
-export {};
+// Slice 3's DTOs and schemas live here (Giving phase 2 foundation). Its words and list values are in
+// giving-settlement-copy.ts, which may not import zod.
+import { z } from 'zod';
+import { opsReasonSchema } from './ops.js';
+import { payoutDestinationUpdateSchema } from './payment-accounts.js';
+
+/** The bounds of a Giving gift fee, in basis points (the table and `givingFeeBpsProblem` agree). */
+export const GIVING_FEE_MIN_BPS = 150;
+export const GIVING_FEE_MAX_BPS = 1000;
+
+// Whole basis points as a string of digits, 150 to 1000 (150 to 999 or 1000).
+const feeBps = z
+  .string()
+  .regex(/^[1-9][0-9]{2,3}$/)
+  .refine(
+    (value) =>
+      Number(value) >= GIVING_FEE_MIN_BPS &&
+      Number(value) <= GIVING_FEE_MAX_BPS,
+  );
+
+/** One stored pair of Giving gift fee rates, for staff. */
+export interface GivingFeeRatesRow {
+  id: string;
+  freeBps: number;
+  proBps: number;
+  effectiveFrom: string;
+  setBy: string | null;
+  approvedBy: string | null;
+  reason: string;
+  createdAt: string;
+}
+
+/**
+ * `GET /v1/ops/giving/fees`: the gift fee rates in force (from the setting, or the coded defaults
+ * when none is stored), their history, and a change waiting for a second person, if any. An
+ * organisation's own fee is on its own detail; it overrides these on Free and Pro alike.
+ */
+export interface GivingFeeSettings {
+  current: {
+    freeBps: number;
+    proBps: number;
+    source: 'setting' | 'default';
+    effectiveFrom: string | null;
+  };
+  history: GivingFeeRatesRow[];
+  limits: { minBps: number; maxBps: number };
+  waitingRequestId: string | null;
+}
+
+/** `POST /v1/ops/giving/fees`: new rates for new gifts, with a reason. */
+export const givingFeeChangeSchema = opsReasonSchema
+  .extend({ freeBps: feeBps, proBps: feeBps })
+  .strict();
+export type GivingFeeChangeRequest = z.infer<typeof givingFeeChangeSchema>;
+
+/**
+ * `POST /v1/ops/giving/organisations/:organisationId/fee`: one organisation's own fee, in basis
+ * points as a string, or `null` to clear it (back to the plan rate).
+ */
+export const organisationFeeSetSchema = opsReasonSchema
+  .extend({ customBps: feeBps.nullable() })
+  .strict();
+export type OrganisationFeeSetRequest = z.infer<
+  typeof organisationFeeSetSchema
+>;
+
+/** The answer to setting or clearing one organisation's fee. */
+export interface OrganisationFee {
+  organisationId: string;
+  customBps: string | null;
+}
+
+const limitMinor = z.string().regex(/^(0|[1-9][0-9]{0,11})$/);
+
+/** The four limits on an organisation's gifts; amounts are integer strings of kobo. */
+export interface GivingLimitValues {
+  /** The most an organisation can withdraw in a Lagos day. */
+  dailyLimitMinor: string;
+  /** The most it can withdraw the first time. */
+  firstWithdrawalCapMinor: string;
+  /** The first gifts it receives that arrive with no wait; 0 turns it off. */
+  allowanceMinor: string;
+  /** The wait for a new gift's share, in hours, before halving per clean day. */
+  delayHours: number;
+}
+
+export interface GivingLimitSettingsRow extends GivingLimitValues {
+  id: string;
+  effectiveFrom: string;
+  setBy: string | null;
+  approvedBy: string | null;
+  reason: string;
+  createdAt: string;
+}
+
+/**
+ * `GET /v1/ops/giving/limits`: the limits in force (a stored row, or the coded defaults), their
+ * history, the minimum withdrawal (the floor of the first-withdrawal limit), and a change waiting
+ * for a second person, if any.
+ */
+export interface GivingLimitSettings {
+  current: GivingLimitValues & {
+    source: 'setting' | 'default';
+    effectiveFrom: string | null;
+  };
+  history: GivingLimitSettingsRow[];
+  minWithdrawalMinor: string;
+  waitingRequestId: string | null;
+}
+
+/**
+ * `POST /v1/ops/giving/limits`: the whole set, with a reason. The shape is checked here; the bounds
+ * (₦10,000 to ₦50,000,000 a day, the first limit from the minimum withdrawal up to the daily limit,
+ * 0 to 168 hours) are the server's, in the serious action.
+ */
+export const givingLimitsChangeSchema = opsReasonSchema
+  .extend({
+    dailyLimitMinor: limitMinor,
+    firstWithdrawalCapMinor: limitMinor,
+    allowanceMinor: limitMinor,
+    delayHours: z.number().int().min(0).max(168),
+  })
+  .strict();
+export type GivingLimitsChangeRequest = z.infer<
+  typeof givingLimitsChangeSchema
+>;
+
+/**
+ * `GET /v1/ops/giving/organisations/:organisationId/money` (`giving.manage`): one organisation's
+ * money for staff. The fee in force (its own, or its plan's), each partner account apart with its
+ * balance read live (null when the read fails or no provider is set), its bank, what TipMe holds
+ * and owes it, and the release wait a gift settling now would get. Amounts are integer strings of
+ * kobo; fees are basis points.
+ */
+export interface OpsOrganisationMoney {
+  fee: {
+    /** What a new gift pays now: the organisation's own fee, else its plan's rate. */
+    inForceBps: number;
+    /** Its own fee in basis points as a string, or null for the plan rate. */
+    customBps: string | null;
+    freeBps: number;
+    proBps: number;
+  };
+  accounts: {
+    kind: 'receive_only' | 'merchant';
+    status: string;
+    /** The last six characters of the partner's reference. */
+    referenceEnd: string | null;
+    balanceMinor: string | null;
+  }[];
+  bank: {
+    bankName: string;
+    last4: string;
+    /** TipMe's own name check: matched, review, approved; null when not checked. */
+    nameCheck: string | null;
+  } | null;
+  /** `held_for_recipients`: what TipMe holds for the organisation. */
+  heldMinor: string;
+  /** `organisation_payable`: what TipMe owes the organisation. */
+  owedMinor: string;
+  waitHoursNow: number;
+}
+
+/**
+ * `PUT /v1/giving/organisations/:organisationId/settlement/bank` (owner only): the organisation's
+ * bank, in the shape a person's bank takes: the account's bank and number, the name the owner saw
+ * resolved, and the code sent to the owner's own address. The bank's name is read again by TipMe,
+ * never taken from this body.
+ */
+export const organisationBankUpdateSchema = payoutDestinationUpdateSchema;
+export type OrganisationBankUpdateRequest = z.infer<
+  typeof organisationBankUpdateSchema
+>;
+
+/**
+ * All anyone sees of the organisation's bank (the owner, HQ admins, Finance and Viewers): never the number or a partner reference.
+ * `nameCheck` is TipMe's own check of the account's name against the registered name: `review`
+ * means TipMe is looking at it and withdrawals wait. `heldUntil` is when withdrawals to a bank
+ * that replaced another begin (24 hours after it was saved); null for a first bank or once past.
+ * `settingUp` is true while the bank can't be paid to yet for a reason that isn't the name check:
+ * the payment partner hasn't accepted it, or the organisation's account there isn't ready.
+ */
+export interface OrganisationBankView {
+  bankName: string;
+  last4: string;
+  nameCheck: 'matched' | 'review' | 'approved';
+  heldUntil: string | null;
+  settingUp: boolean;
+}

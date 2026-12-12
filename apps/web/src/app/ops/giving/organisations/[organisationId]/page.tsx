@@ -11,6 +11,7 @@ import {
   OPS_GIVING_DETAILS_COPY as DETAILS,
 } from '@tipme/contracts/copy';
 import { Badge, Card, EmptyWell, Skeleton, Slip } from '@tipme/ui';
+import { OrgMoneyPanel } from './org-money-panel';
 import { DocumentPreview } from '@/components/giving/document-preview';
 import {
   ActionOutcome,
@@ -492,6 +493,7 @@ export default function OpsGivingOrganisationPage() {
           />
         </Section>
       )}
+      <OrgMoneyPanel organisationId={organisationId} />
     </section>
   );
 }

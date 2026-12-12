@@ -4,6 +4,8 @@ import {
   COLLECT_BANK_NAME_NOTICES,
   recordedProviderName,
   type OpsCollectBankName,
+  type OpsCollectBankNameOrganisation,
+  type OpsCollectBankNamePage,
 } from '@tipme/contracts';
 import { compareBankName, nameWords } from '@tipme/domain';
 import {
@@ -20,6 +22,8 @@ import {
 import type { Database, Tx } from '../client.js';
 import {
   collectBankNameReviews,
+  givingOrganisations,
+  givingVerifications,
   issues,
   notifications,
   payoutDestinations,
@@ -271,7 +275,10 @@ async function lockedReview(tx: Tx, reviewId: string) {
     .select()
     .from(collectBankNameReviews)
     .where(eq(collectBankNameReviews.id, reviewId));
-  return profile && review ? { profile, review } : null;
+  if (!profile || !review) return null;
+  // An organisation's review has no page: it is decided in giving-settlement-reviews.ts.
+  if (review.profileId === null) return null;
+  return { profile, review: { ...review, profileId: review.profileId } };
 }
 
 /** What an approval is pinned on: the review's state and the bank it is about. */
@@ -529,7 +536,8 @@ export const BANK_NAME_QUEUE_LIMIT = 200;
 
 /**
  * The open reviews for staff, oldest first (spec §3.3): the bank's account name beside the typed legal
- * name, which is why this list exists. The sealed name is opened here and goes nowhere else. A review
+ * name, which is why this list exists. A person's page and an organisation (Giving slice 3) share the
+ * queue, each row with its `kind`. The sealed name is opened here and goes nowhere else. A review
  * whose bank is gone (an account reset) is skipped: nothing is left to decide.
  */
 export function bankNameReviewsForStaff(
@@ -537,58 +545,142 @@ export function bankNameReviewsForStaff(
   input: { sealing: MailSealing; limit?: number },
 ): Promise<OpsCollectBankName[]> {
   return guarded(async () => {
-    const rows = await db
-      .select({
-        reviewId: collectBankNameReviews.id,
-        profileId: collectBankNameReviews.profileId,
-        handle: profiles.handle,
-        legalName: profiles.collectLegalName,
-        sealed: collectBankNameReviews.bankNameSealed,
-        bankName: payoutDestinations.bankName,
-        last4: payoutDestinations.accountLast4,
-        source: collectBankNameReviews.source,
-        outcome: collectBankNameReviews.outcome,
-        openedAt: collectBankNameReviews.createdAt,
-        withdrawalsHeld: sql<boolean>`EXISTS (
+    const limit = input.limit ?? BANK_NAME_QUEUE_LIMIT;
+    const [pages, organisations] = await Promise.all([
+      pageBankNameRows(db, input.sealing, limit),
+      organisationBankNameRows(db, input.sealing, limit),
+    ]);
+    return [...pages, ...organisations]
+      .sort(
+        (a, b) =>
+          a.openedAt.localeCompare(b.openedAt) ||
+          a.reviewId.localeCompare(b.reviewId),
+      )
+      .slice(0, limit);
+  });
+}
+
+async function pageBankNameRows(
+  db: Database,
+  sealing: MailSealing,
+  limit: number,
+): Promise<OpsCollectBankNamePage[]> {
+  const rows = await db
+    .select({
+      reviewId: collectBankNameReviews.id,
+      profileId: profiles.id,
+      handle: profiles.handle,
+      legalName: profiles.collectLegalName,
+      sealed: collectBankNameReviews.bankNameSealed,
+      bankName: payoutDestinations.bankName,
+      last4: payoutDestinations.accountLast4,
+      source: collectBankNameReviews.source,
+      outcome: collectBankNameReviews.outcome,
+      openedAt: collectBankNameReviews.createdAt,
+      withdrawalsHeld: sql<boolean>`EXISTS (
           SELECT 1 FROM withdrawal_holds h
            WHERE h.issue_id = ${collectBankNameReviews.issueId}
              AND h.reason = 'bank_name' AND h.released_at IS NULL)`,
-      })
-      .from(collectBankNameReviews)
-      .innerJoin(profiles, eq(profiles.id, collectBankNameReviews.profileId))
-      .innerJoin(
-        payoutDestinations,
-        and(
-          eq(payoutDestinations.profileId, collectBankNameReviews.profileId),
-          eq(
-            payoutDestinations.destinationReference,
-            collectBankNameReviews.destinationReference,
-          ),
-          isNull(payoutDestinations.replacedAt),
+    })
+    .from(collectBankNameReviews)
+    .innerJoin(profiles, eq(profiles.id, collectBankNameReviews.profileId))
+    .innerJoin(
+      payoutDestinations,
+      and(
+        eq(payoutDestinations.profileId, collectBankNameReviews.profileId),
+        eq(
+          payoutDestinations.destinationReference,
+          collectBankNameReviews.destinationReference,
         ),
-      )
-      .where(eq(collectBankNameReviews.status, 'open'))
-      .orderBy(
-        asc(collectBankNameReviews.createdAt),
-        asc(collectBankNameReviews.id),
-      )
-      .limit(input.limit ?? BANK_NAME_QUEUE_LIMIT);
-    return rows.map((row) => ({
-      reviewId: row.reviewId,
-      profileId: row.profileId,
-      handle: row.handle,
-      legalName: parseLegalName(row.legalName),
-      bankAccountName: row.sealed
-        ? openBankName(input.sealing, row.sealed)
-        : null,
-      bankName: row.bankName,
-      last4: row.last4,
-      source: row.source as 'add' | 'backfill',
-      outcome: row.outcome as 'partial' | 'none' | 'unavailable',
-      openedAt: row.openedAt.toISOString(),
-      withdrawalsHeld: row.withdrawalsHeld,
-    }));
-  });
+        isNull(payoutDestinations.replacedAt),
+      ),
+    )
+    .where(eq(collectBankNameReviews.status, 'open'))
+    .orderBy(
+      asc(collectBankNameReviews.createdAt),
+      asc(collectBankNameReviews.id),
+    )
+    .limit(limit);
+  return rows.map((row) => ({
+    kind: 'page' as const,
+    reviewId: row.reviewId,
+    profileId: row.profileId,
+    handle: row.handle,
+    legalName: parseLegalName(row.legalName),
+    bankAccountName: row.sealed ? openBankName(sealing, row.sealed) : null,
+    bankName: row.bankName,
+    last4: row.last4,
+    source: row.source as 'add' | 'backfill',
+    outcome: row.outcome as 'partial' | 'none' | 'unavailable',
+    openedAt: row.openedAt.toISOString(),
+    withdrawalsHeld: row.withdrawalsHeld,
+  }));
+}
+
+/** An organisation's open reviews: its approved registered name, beside the bank's name. */
+async function organisationBankNameRows(
+  db: Database,
+  sealing: MailSealing,
+  limit: number,
+): Promise<OpsCollectBankNameOrganisation[]> {
+  const rows = await db
+    .select({
+      reviewId: collectBankNameReviews.id,
+      organisationId: givingOrganisations.id,
+      organisationName: givingOrganisations.name,
+      // The approved name, as registeredNameOf reads it: the one the bank was checked against,
+      // never a submission still waiting for its check.
+      registeredName: sql<
+        string | null
+      >`(SELECT v.registered_name FROM ${givingVerifications} v
+           WHERE v.organisation_id = ${givingOrganisations.id} AND v.state = 'approved'
+           ORDER BY v.decided_at DESC NULLS LAST
+           LIMIT 1)`,
+      sealed: collectBankNameReviews.bankNameSealed,
+      bankName: payoutDestinations.bankName,
+      last4: payoutDestinations.accountLast4,
+      outcome: collectBankNameReviews.outcome,
+      openedAt: collectBankNameReviews.createdAt,
+      nameCheck: payoutDestinations.nameCheck,
+    })
+    .from(collectBankNameReviews)
+    .innerJoin(
+      givingOrganisations,
+      eq(givingOrganisations.id, collectBankNameReviews.organisationId),
+    )
+    .innerJoin(
+      payoutDestinations,
+      and(
+        eq(
+          payoutDestinations.organisationId,
+          collectBankNameReviews.organisationId,
+        ),
+        eq(
+          payoutDestinations.destinationReference,
+          collectBankNameReviews.destinationReference,
+        ),
+        isNull(payoutDestinations.replacedAt),
+      ),
+    )
+    .where(eq(collectBankNameReviews.status, 'open'))
+    .orderBy(
+      asc(collectBankNameReviews.createdAt),
+      asc(collectBankNameReviews.id),
+    )
+    .limit(limit);
+  return rows.map((row) => ({
+    kind: 'organisation' as const,
+    reviewId: row.reviewId,
+    organisationId: row.organisationId,
+    organisationName: row.organisationName,
+    registeredName: row.registeredName?.trim() ? row.registeredName : null,
+    bankAccountName: row.sealed ? openBankName(sealing, row.sealed) : null,
+    bankName: row.bankName,
+    last4: row.last4,
+    outcome: row.outcome as 'partial' | 'none' | 'unavailable',
+    openedAt: row.openedAt.toISOString(),
+    withdrawalsHeld: row.nameCheck === 'review',
+  }));
 }
 
 /**

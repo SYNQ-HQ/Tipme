@@ -108,8 +108,9 @@ test('reconciles gifts at every provider held, each by its recorded name, and su
     minAgeMs: 120_000,
     givingOn: true,
     reconcile: async (_db, input) => {
-      const { name } = input.collection;
-      calls.push(name);
+      const { name, environment } = input.collection;
+      // A Bachs adapter's own environment goes with its gifts (their shares are sent in it).
+      calls.push([name, environment]);
       const read = await input.collection.verify(`${name}_ref`);
       if (name === 'bachs')
         // A partner's read-back, as a gift's: an unknown status is pending; its extras are kept.
@@ -127,7 +128,10 @@ test('reconciles gifts at every provider held, each by its recorded name, and su
         : { checked: 3, successful: 1, failed: 0, errors: 1 };
     },
   });
-  assert.deepEqual(calls, ['mock', 'bachs']);
+  assert.deepEqual(calls, [
+    ['mock', undefined],
+    ['bachs', 'sandbox'],
+  ]);
   assert.deepEqual(reads, [
     ['mock', 'mock_ref'],
     ['bachs', 'bachs_ref'],

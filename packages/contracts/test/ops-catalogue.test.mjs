@@ -410,3 +410,18 @@ test('giving.route and giving.fees are held by the owner only', () => {
     assert.equal(OPS_CATALOGUE[name].sensitive, true, name);
   }
 });
+
+test('the Giving fee actions are changed under giving.fees', () => {
+  for (const action of ['giving_fees.change', 'giving_fee.set']) {
+    assert.ok(GIVING_SETTLEMENT_SERIOUS_ACTIONS.includes(action), action);
+    assert.ok(SERIOUS_ACTIONS.includes(action), action);
+    assert.equal(SERIOUS_ACTION_PERMISSIONS[action], 'giving.fees', action);
+  }
+});
+
+test('the Giving limits action is changed under giving.fees', () => {
+  const action = 'giving_limits.change';
+  assert.ok(GIVING_SETTLEMENT_SERIOUS_ACTIONS.includes(action), action);
+  assert.ok(SERIOUS_ACTIONS.includes(action), action);
+  assert.equal(SERIOUS_ACTION_PERMISSIONS[action], 'giving.fees', action);
+});

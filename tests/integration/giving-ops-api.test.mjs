@@ -6,6 +6,7 @@ import { startTelemetry } from '../../packages/observability/dist/index.js';
 import { InMemorySpanExporter } from '../../packages/observability/dist/testing.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import * as ops from '../../packages/database/dist/index.js';
+import { seedOrganisationBank } from '../../packages/database/test/integration/giving-fixtures.mjs';
 import {
   WEB,
   browserHeaders,
@@ -1011,6 +1012,11 @@ test('phase 2 (Task 9): staff see an organisation\u2019s route and whether it ta
   assert.equal(detail.takingGifts, false);
   assert.equal(detail.notTakingReason, 'collect_off');
   await setSwitch(database.pool, 'giving_collect', true);
+  // With the switch on, a You collect organisation still needs a checked bank.
+  detail = await read();
+  assert.equal(detail.takingGifts, false);
+  assert.equal(detail.notTakingReason, 'account_not_ready');
+  await seedOrganisationBank(database.pool, org.id);
   detail = await read();
   assert.equal(detail.takingGifts, true);
   assert.equal(detail.notTakingReason, null);

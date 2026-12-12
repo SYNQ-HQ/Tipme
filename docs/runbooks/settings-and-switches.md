@@ -478,3 +478,31 @@ audited as `card_costs.changed` with from, to and approver. Bounds: rate 0 to 10
 kobo; the cost already in force is refused. Checkouts read it as it was when the tip was quoted
 (`cardCostAt(db, quote.createdAt)`, never cached), so a change applies to tips quoted after it. Change it when the
 partner's card price or the exchange rate moves.
+
+## Giving fees and limits (Giving slice 3a)
+
+Staff settings for TipMe Giving, under permission `giving.fees`, behind the `giving` switch (404 when off).
+Screens: Ops → Giving → Fees and Limits (`/ops/giving/fees`, `/ops/giving/limits`); an organisation's own fee
+is on its page, in the Money panel (`/ops/giving/organisations/:id`). **Every change needs a second person**:
+each is a serious action (a reason of 10 to 500 characters, a fresh code, another holder of `giving.fees`
+approves in Approvals; a lone admin acts alone and the alert says so), audited. A change applies to gifts
+that start or settle after it; a gift keeps the fee it started with. A change that is already in force is
+refused. Reading needs no fresh code.
+
+- **Gift fee per plan** (`giving_fees.change`; `GET`/`POST /v1/ops/giving/fees`; table `giving_fee_rates`,
+  append-only history). What TipMe keeps of each gift, payment processing included: Free and Pro, each 150 to
+  1000 basis points (1.5% to 10%). With no row the coded defaults apply: Free 3%, Pro 2.5%.
+- **An organisation's own fee** (`giving_fee.set`; `POST /v1/ops/giving/organisations/:id/fee`;
+  `giving_organisations.custom_fee_bps`). 150 to 1000 basis points; it overrides the plan rate on Free and Pro
+  alike. Clearing it (set `null`) returns the organisation to the plan rate. Staff who are also admins of that
+  organisation can't ask for its fee.
+- **Limits** (`giving_limits.change`; `GET`/`POST /v1/ops/giving/limits`; table `giving_limit_settings`,
+  append-only history). Four values, set together: the daily withdrawal limit (₦10,000 to ₦50,000,000, per
+  organisation); the first withdrawal limit (from the minimum withdrawal up to the daily limit); the allowance
+  with no wait (the first gifts an organisation receives arrive with no wait; 0 turns it off); and the release
+  wait (0 to 168 hours, halved for each clean gift day). Defaults with no row: daily ₦2,000,000, first
+  withdrawal ₦500,000, allowance ₦200,000, wait 24 hours.
+- **Money panel** (`GET /v1/ops/giving/organisations/:id/money`, `giving.manage`). Read-only: the fee in force,
+  each partner account apart (kind, status, last six of the reference, balance read from the partner, or
+  "couldn't be read"), the bank (name, last four, name-check state), what TipMe holds for the organisation
+  (`held_for_recipients`) and owes it (`organisation_payable`), and the release wait a gift settling now would get.

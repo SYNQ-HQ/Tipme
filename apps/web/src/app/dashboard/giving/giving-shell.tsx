@@ -10,7 +10,12 @@ import { BusinessLogoTile } from '@/components/business/business-logo-tile';
 import { clearJoinLink, takeJoinCode } from '@/lib/business/join-link';
 import { usePrivateLogo } from '@/lib/business/logo';
 import { hashTarget } from '@/lib/giving/get-ready';
+import { mayReadBank } from '@/lib/giving/settlement-bank';
 import { chooseOrganisation } from '@/lib/giving/dashboard-period';
+import {
+  useOrganisationBank,
+  type BankHandle,
+} from '@/lib/giving/giving-settlement-api';
 import {
   acceptGivingInvitation,
   announceGivingRolesChanged,
@@ -30,6 +35,7 @@ import { PlanSection } from './sections/plan';
 import { ProfileSection } from './sections/profile';
 import { RouteSection } from './sections/giving-route-section';
 import { SettingsSection } from './sections/settings';
+import { SettlementBankSection } from './sections/settlement-bank';
 import { VerificationSection } from './sections/verification';
 
 const COPY = GIVING_COPY.setup;
@@ -45,6 +51,9 @@ export type SectionProps = {
   onChange: (next: GivingOrganisationDetail) => void;
 };
 
+/** What every section is given: the owner's bank, read once and shared with the checklist. */
+export type SectionHandles = SectionProps & { bank: BankHandle };
+
 /**
  * The setup sections (spec §3's table), each shown only to the roles that may use it: the owner and
  * HQ admins set up the organisation; a branch admin sees only their branch's categories and code;
@@ -53,7 +62,7 @@ export type SectionProps = {
  */
 const SECTIONS: readonly {
   id: keyof typeof SECTION_TITLES;
-  Card: (props: SectionProps) => JSX.Element;
+  Card: (props: SectionHandles) => JSX.Element;
   shows: (organisation: GivingOrganisationDetail) => boolean;
 }[] = [
   {
@@ -65,6 +74,13 @@ const SECTIONS: readonly {
     id: 'plan',
     Card: PlanSection,
     shows: (o) => givingMay(o.role, 'manage_verification_plan'),
+  },
+  {
+    id: 'bank',
+    Card: SettlementBankSection,
+    // Checked against the registered name TipMe verified, so only once verified. The owner changes
+    // it; HQ admins, Finance and Viewers see it.
+    shows: (o) => mayReadBank(o.role) && o.status === 'verified',
   },
   {
     id: 'profile',
@@ -241,6 +257,11 @@ export function GivingShell() {
     if (target)
       document.getElementById(target)?.scrollIntoView({ block: 'start' });
   }, [detailId]);
+  // Only the seats that may see a verified organisation's bank read it (the rest are refused).
+  const bank = useOrganisationBank(
+    detail?.id ?? '',
+    detail !== null && mayReadBank(detail.role) && detail.status === 'verified',
+  );
   const logo = usePrivateLogo(
     detail ? givingImagePreviewPath(detail.id, 'logo') : '',
     detail?.logoPath,
@@ -330,10 +351,11 @@ export function GivingShell() {
       ) : (
         <>
           {/* Task 11: the money views come first, for every role (a branch admin's are their branch's). */}
-          <GetReadyChecklist organisation={detail} />
+          <GetReadyChecklist organisation={detail} bank={bank} />
           <GivingOverviewSection key={detail.id} organisation={detail} />
           <GivingSections
             organisation={detail}
+            bank={bank}
             onChange={(next) =>
               setLoaded({ id: next.id, attempt, detail: next })
             }
@@ -344,11 +366,14 @@ export function GivingShell() {
   );
 }
 
-function GivingSections({ organisation, onChange }: SectionProps) {
+function GivingSections({ organisation, onChange, bank }: SectionHandles) {
   const shown = SECTIONS.filter((section) => section.shows(organisation));
-  if (shown.length === 0) return <p className="tm-hint">{COPY.readOnlyRole}</p>;
+  // Finance and Viewers set nothing up, even where they read the bank card (spec §8): they are
+  // still told setup is the owner's and admins'.
+  const setsUp = shown.some(({ id }) => id !== 'bank');
   return (
     <>
+      {!setsUp && <p className="tm-hint">{COPY.readOnlyRole}</p>}
       {shown.map(({ id, Card }) => (
         <section
           key={`${organisation.id}-${id}`}
@@ -357,7 +382,7 @@ function GivingSections({ organisation, onChange }: SectionProps) {
           className="business-section giving-section"
         >
           <h2 id={`${id}-title`}>{SECTION_TITLES[id]}</h2>
-          <Card organisation={organisation} onChange={onChange} />
+          <Card organisation={organisation} onChange={onChange} bank={bank} />
         </section>
       ))}
     </>

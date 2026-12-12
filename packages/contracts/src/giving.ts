@@ -639,7 +639,7 @@ export interface PublicGivingPage {
     coverPath: string | null;
     /** Verified and in good standing: a suspended organisation reads false (no badge). */
     verified: boolean;
-    /** Verified and this copy can collect gifts. TODO(O1): and settlement details set. */
+    /** Verified, this copy can collect gifts, and the route's account is ready (§5). */
     takingGifts: boolean;
     look: { style: StudioStyleId; accent: StudioAccentId | null };
   };

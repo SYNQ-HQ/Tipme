@@ -425,6 +425,20 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     reason:
       'An organisation’s route, account statuses and counts, and its switches with masked staff ids: no contact, card or bank details; changes nothing.',
   },
+  // TipMe Giving slice 3 (Task 2): the gift fee rates, read on every visit.
+  'OpsGivingFeeSettingsController.state': {
+    verb: 'GET',
+    permission: 'giving.fees',
+    reason:
+      'The Giving gift fee rates and their history: rates, reasons and staff ids, nobody’s private details; changes nothing.',
+  },
+  // TipMe Giving slice 3 (Task 3): the organisation limits and release wait, read on every visit.
+  'OpsGivingLimitSettingsController.state': {
+    verb: 'GET',
+    permission: 'giving.fees',
+    reason:
+      'The Giving limits and wait and their history: amounts, hours, reasons and staff ids, nobody’s private details; changes nothing.',
+  },
   'OpsSwitchesController.list': {
     verb: 'GET',
     permission: 'switches.manage',

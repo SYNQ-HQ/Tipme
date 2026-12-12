@@ -340,6 +340,14 @@ for (const viewport of [PHONE, DESKTOP]) {
           'The contact person, the note on authority and the documents show when you reveal details.',
         );
         await expect(verification).not.toContainText(CONTACT_PERSON);
+        // The money panel needs a fresh code too, but opening the page never asks for one: it
+        // offers the code itself, and nothing of the money is shown.
+        const money = main.getByTestId('org-money');
+        await expect(money).toContainText('Enter a code to see this');
+        await expect(money).not.toContainText('Held for it');
+        await expect(
+          page.getByRole('dialog', { name: 'Enter a fresh code' }),
+        ).toHaveCount(0);
 
         // A blob frame the page's policy refused would show only in the console.
         const refusals: string[] = [];

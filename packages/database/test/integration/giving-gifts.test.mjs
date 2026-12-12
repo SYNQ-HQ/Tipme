@@ -17,6 +17,7 @@ import {
 import {
   seedOrganisation,
   seedOrganisationAccount,
+  seedOrganisationBank,
   seedUser,
 } from './giving-fixtures.mjs';
 import { useDatabase } from './helpers.mjs';
@@ -93,6 +94,8 @@ test('giving gifts', async (t) => {
       await seedOrganisationAccount(database.pool, org.organisationId, {
         provider: 'fake',
       });
+    // A checked bank, so an organisation that is or becomes You collect takes gifts.
+    await seedOrganisationBank(database.pool, org.organisationId);
     const [{ slug }] = await q(
       `SELECT slug FROM giving_organisations WHERE id = $1`,
       [org.organisationId],

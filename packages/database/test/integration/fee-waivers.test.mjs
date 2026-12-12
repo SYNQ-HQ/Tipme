@@ -31,7 +31,11 @@ import {
 } from '../../dist/index.js';
 import { openTestDatabase } from '../../dist/test-support.js';
 import { seedBusiness, seedManager } from './business-fixtures.mjs';
-import { seedGift, seedOrganisation } from './giving-fixtures.mjs';
+import {
+  seedGift,
+  seedOrganisation,
+  seedOrganisationBank,
+} from './giving-fixtures.mjs';
 import { ADA, TOBI, useDatabase } from './helpers.mjs';
 
 // Fee waivers (spec 2026-11-23 §4, plan Task 2): the append-only rule table and its reads. The
@@ -1361,6 +1365,8 @@ test('the Giving tip-fee estimate counts each gift fee, and a gift TipMe already
     route: 'collect',
     plan: 'free',
   });
+  // A You collect organisation takes gifts only with a checked bank (spec §5).
+  await seedOrganisationBank(db.pool, org.organisationId);
   const [{ slug }] = (
     await db.pool.query(`SELECT slug FROM giving_organisations WHERE id = $1`, [
       org.organisationId,

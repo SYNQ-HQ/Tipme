@@ -18,6 +18,8 @@ import { when } from '@/lib/ops-client';
 import { opsAct, opsFetch } from '@/lib/ops-staff-api';
 
 const PATH = '/v1/ops/collect/bank-names';
+/** An organisation's rows are decided on Giving's own routes (reviews of a page keep theirs). */
+const ORGANISATION_PATH = '/v1/ops/giving/bank-name-reviews';
 
 /** What the page says above the list after a decision: the decided row has left the list. */
 type PageNote =
@@ -25,8 +27,9 @@ type PageNote =
 
 /**
  * The bank-name review queue (spec 2026-12-09 §3.3): the bank's account name beside the legal name,
- * the one place staff see both. Approving lets money leave, so a second person agrees; refusing only
- * stops it, so one person does it. Each asks for a reason and, through the fetch, a fresh code.
+ * the one place staff see both. A Giving organisation's bank waits here too, marked Organisation, with
+ * its registered name. Approving lets money leave, so a second person agrees; refusing only stops it,
+ * so one person does it. Each asks for a reason and, through the fetch, a fresh code.
  */
 export default function CollectBankNamesPage() {
   const [rows, setRows] = useState<OpsCollectBankName[] | null>(null);
@@ -65,9 +68,10 @@ export default function CollectBankNamesPage() {
       <h1>Bank names</h1>
       <p className="tm-hint">
         A bank account whose name doesn’t clearly match the person’s legal name
-        waits here, and their withdrawals are held. Approve it (a second person
-        has to agree) or refuse it (the bank account is removed and they’re
-        asked to add one in their own name).
+        (or an organisation’s registered name) waits here, and their withdrawals
+        are held. Approve it (a second person has to agree) or refuse it (the
+        bank account is removed and they’re asked to add one in their own name,
+        or the registered name).
       </p>
       {notice?.kind === 'outcome' && <ActionOutcome outcome={notice.outcome} />}
       {notice?.kind === 'stale' && (
@@ -97,18 +101,27 @@ export default function CollectBankNamesPage() {
             >
               <span className="ops-row__head">
                 <Badge>{BANK_NAME_OUTCOME_WORDS[row.outcome]}</Badge>
-                <strong>@{row.handle}</strong>
+                {row.kind === 'organisation' ? (
+                  <>
+                    <Badge>Organisation</Badge>
+                    <strong>{row.organisationName}</strong>
+                  </>
+                ) : (
+                  <strong>@{row.handle}</strong>
+                )}
                 {row.withdrawalsHeld && (
                   <span className="tm-hint">Withdrawals held</span>
                 )}
               </span>
               <dl className="ops-facts ops-bank-name__names">
                 <div>
-                  <dt>Legal name</dt>
+                  <dt>
+                    {row.kind === 'organisation'
+                      ? 'Registered name'
+                      : 'Legal name'}
+                  </dt>
                   <dd>
-                    {row.legalName ? (
-                      `${row.legalName.first} ${row.legalName.last}`
-                    ) : (
+                    {nameOnRecord(row) ?? (
                       <span className="tm-hint">Not on record</span>
                     )}
                   </dd>
@@ -124,15 +137,16 @@ export default function CollectBankNamesPage() {
               </dl>
               <span className="tm-hint">
                 {`${row.bankName} ••${row.last4}`} ·{' '}
-                {BANK_NAME_SOURCE_WORDS[row.source]} · opened{' '}
-                {when(row.openedAt)}
+                {row.kind === 'page' &&
+                  `${BANK_NAME_SOURCE_WORDS[row.source]} · `}
+                opened {when(row.openedAt)}
               </span>
               {waiting[row.reviewId] ? (
                 <ActionOutcome outcome={waiting[row.reviewId]!} />
               ) : (
                 <Decide
                   row={row}
-                  canApprove={row.legalName !== null}
+                  canApprove={nameOnRecord(row) !== null}
                   onDecided={decided}
                   onStale={stale}
                 />
@@ -145,6 +159,16 @@ export default function CollectBankNamesPage() {
   );
 }
 
+/** The legal name a person typed, or the registered name an organisation gave; null when none is on record. */
+function nameOnRecord(row: OpsCollectBankName): string | null {
+  if (row.kind === 'organisation') return row.registeredName;
+  return row.legalName ? `${row.legalName.first} ${row.legalName.last}` : null;
+}
+
+/** Who a decision is about, in the words of its notices. */
+const subjectOf = (row: OpsCollectBankName) =>
+  row.kind === 'organisation' ? row.organisationName : `@${row.handle}`;
+
 /**
  * Approve or refuse, one form at a time: the other button steps aside while a reason is written, so
  * the two can't be confused.
@@ -156,7 +180,7 @@ function Decide({
   onStale,
 }: {
   row: OpsCollectBankName;
-  /** No legal name on record: an approval could only fail, so only Refuse is offered. */
+  /** No legal or registered name on record: an approval could only fail, so only Refuse is offered. */
   canApprove: boolean;
   onDecided: (
     row: OpsCollectBankName,
@@ -171,7 +195,8 @@ function Decide({
     done: string,
     meanwhile?: string,
   ): Promise<string | null> => {
-    const answer = await opsAct(`${PATH}/${row.reviewId}/${decision}`, {
+    const base = row.kind === 'organisation' ? ORGANISATION_PATH : PATH;
+    const answer = await opsAct(`${base}/${row.reviewId}/${decision}`, {
       method: 'POST',
       body: { reason },
     });
@@ -196,7 +221,7 @@ function Decide({
           send(
             'approve',
             reason,
-            `The bank-name hold on @${row.handle} is lifted. Other holds and our payment partner’s own check still apply.`,
+            `The bank-name hold on ${subjectOf(row)} is lifted. Other holds and our payment partner’s own check still apply.`,
             'Their withdrawals stay held.',
           )
         }
@@ -215,7 +240,7 @@ function Decide({
           send(
             'refuse',
             reason,
-            `@${row.handle}’s bank account is refused and removed. They’re told to add one in their own name.`,
+            `${subjectOf(row)}’s bank account is refused and removed. ${row.kind === 'organisation' ? 'The owner is' : 'They’re'} told to add one in ${row.kind === 'organisation' ? 'the registered name' : 'their own name'}.`,
           )
         }
       />
@@ -232,7 +257,8 @@ function Decide({
       </Button>
       {!canApprove && (
         <span className="tm-hint">
-          No legal name is on record, so this review can only be refused.
+          No {row.kind === 'organisation' ? 'registered' : 'legal'} name is on
+          record, so this review can only be refused.
         </span>
       )}
     </div>

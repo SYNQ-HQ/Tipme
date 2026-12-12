@@ -12,6 +12,7 @@ import {
 import {
   seedOrganisation,
   seedOrganisationAccount,
+  seedOrganisationBank,
   seedUser,
 } from './giving-fixtures.mjs';
 import { useDatabase } from './helpers.mjs';
@@ -66,6 +67,16 @@ test('switching an organisation between routes', async (t) => {
       ownerId,
       route: 'collect',
       ...options,
+    });
+    // Slice 3a merged after this suite: You collect is ready only with a receive-only account and
+    // a checked bank on it, so every organisation here can be switched (back) to You collect.
+    const receiveOnly = await seedOrganisationAccount(
+      database.pool,
+      org.organisationId,
+      { receiveOnly: true },
+    );
+    await seedOrganisationBank(database.pool, org.organisationId, {
+      paymentAccountId: receiveOnly,
     });
     return { ...org, staff };
   };

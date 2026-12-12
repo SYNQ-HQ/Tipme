@@ -2,6 +2,7 @@ import type { JSX, ReactNode } from 'react';
 import type { GivingOrganisationDetail } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { Lamp } from '@tipme/ui';
+import type { BankHandle } from '@/lib/giving/giving-settlement-api';
 import {
   getReadySteps,
   type GetReadyStepId,
@@ -20,6 +21,7 @@ function hintOf(
   id: GetReadyStepId,
   state: GetReadyStepState,
   verification: GivingOrganisationDetail['verification'],
+  bankChecking: boolean,
 ): ReactNode {
   if (id === 'categories')
     return <a href="#categories">{WORDS.categoriesLink}</a>;
@@ -27,20 +29,33 @@ function hintOf(
   if (id === 'send')
     return verification === 'more_needed' ? WORDS.moreHint : WORDS.sendHint;
   if (id === 'checking') return WORDS.checkingHint;
+  if (id === 'bank')
+    return bankChecking ? (
+      WORDS.bankCheckingHint
+    ) : (
+      <>
+        {WORDS.bankHint} <a href="#bank">{WORDS.bankLink}</a>
+      </>
+    );
   return null;
 }
 
 /**
- * The owner's checklist while the organisation is pending (spec 2026-12-10): where they are on the
- * way to taking gifts, each step linked to the part of the page that moves it on. Nothing for
- * anyone else, nor once the organisation is verified or suspended.
+ * The owner's checklist until the organisation takes gifts (spec 2026-12-10, slice 3a): where they
+ * are on the way, each step linked to the part of the page that moves it on. Verified, the last
+ * step is the organisation's bank. Nothing for anyone else, once the bank is checked, or while
+ * suspended.
  */
 export function GetReadyChecklist({
   organisation,
+  bank,
 }: {
   organisation: GivingOrganisationDetail;
+  bank: BankHandle;
 }): JSX.Element | null {
-  const steps = getReadySteps(organisation);
+  // A verified owner's checklist is the bank's: it waits for the bank to be read.
+  const read = bank.read.kind === 'ready' ? bank.read.bank : undefined;
+  const steps = getReadySteps({ ...organisation, bank: read });
   if (!steps) return null;
   return (
     <section
@@ -53,7 +68,12 @@ export function GetReadyChecklist({
       <ol aria-label={WORDS.title} className="giving-ready__steps">
         {steps.map(({ id, state }) => {
           const name = WORDS.steps[id];
-          const hint = hintOf(id, state, organisation.verification);
+          const hint = hintOf(
+            id,
+            state,
+            organisation.verification,
+            read?.nameCheck === 'review',
+          );
           return (
             <li
               key={id}
@@ -63,8 +83,10 @@ export function GetReadyChecklist({
               <Lamp tone={state === 'done' ? 'purple' : 'off'} />
               <span className="giving-ready__body">
                 <span>
-                  {id === 'send' && state === 'current' ? (
-                    <a href="#verification">{name}</a>
+                  {state === 'current' && (id === 'send' || id === 'bank') ? (
+                    <a href={id === 'send' ? '#verification' : '#bank'}>
+                      {name}
+                    </a>
                   ) : (
                     name
                   )}

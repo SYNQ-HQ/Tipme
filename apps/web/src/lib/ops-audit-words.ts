@@ -169,14 +169,30 @@ const COLLECT_SETTING_WORDS: [string, string, (v: unknown) => string][] = [
   ['reserveWarningMinor', 'reserve warning', naira],
   ['reserveCriticalMinor', 'reserve critical', naira],
 ];
-const collectSettingsMoved = (from: unknown, to: unknown): string => {
-  const a = (typeof from === 'object' && from !== null ? from : {}) as Change;
-  const b = (typeof to === 'object' && to !== null ? to : {}) as Change;
-  const moved = COLLECT_SETTING_WORDS.filter(
-    ([key, , say]) => say(a[key]) !== say(b[key]),
-  ).map(([key, name, say]) => `${name} ${say(a[key])} → ${say(b[key])}`);
-  return moved.join(', ') || 'no change';
-};
+/** Only the settings in `list` that moved, as "name from → to". */
+const settingsMoved =
+  (list: [string, string, (v: unknown) => string][]) =>
+  (from: unknown, to: unknown): string => {
+    const a = (typeof from === 'object' && from !== null ? from : {}) as Change;
+    const b = (typeof to === 'object' && to !== null ? to : {}) as Change;
+    const moved = list
+      .filter(([key, , say]) => say(a[key]) !== say(b[key]))
+      .map(([key, name, say]) => `${name} ${say(a[key])} → ${say(b[key])}`);
+    return moved.join(', ') || 'no change';
+  };
+const collectSettingsMoved = settingsMoved(COLLECT_SETTING_WORDS);
+
+/** The Giving limits (slice 3a): only those that moved. */
+const givingLimitsMoved = settingsMoved([
+  ['dailyLimitMinor', 'daily limit', naira],
+  ['firstWithdrawalCapMinor', 'first withdrawal', naira],
+  ['allowanceMinor', 'no-wait allowance', naira],
+  ['delayHours', 'wait', (v) => `${text(v)} h`],
+]);
+
+/** One organisation's own Giving fee, or the rate everyone else pays when it has none. */
+const givingFee = (bps: unknown): string =>
+  bps === null || bps === undefined ? 'the Giving rate' : pct(bps);
 
 /** Each known action's record, as a sentence. */
 const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
@@ -212,6 +228,16 @@ const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
       `Giving Pro price: ${naira(c.from)} → ${naira(c.to)} a month`,
       approved(c),
     ),
+  // Giving slice 3a: the Giving fee rates, one organisation's own fee, and the Giving limits.
+  'giving_fees.changed': (c) =>
+    parts(`Giving fees: ${planFees(c.from)} → ${planFees(c.to)}`, approved(c)),
+  'giving_fee.set': (c, s) =>
+    parts(
+      `Giving fee for organisation ${text(s)}: ${givingFee(c.from)} → ${givingFee(c.to)}`,
+      approved(c),
+    ),
+  'giving_limits.changed': (c) =>
+    parts(`Giving limits: ${givingLimitsMoved(c.from, c.to)}`, approved(c)),
 
   'username.released': (c) => `Was held for take-back ${short(c.takeBackId)}`,
   'username.free_change_used': (c) =>
@@ -472,6 +498,8 @@ const BARE_RECORDS: Record<string, (c: Change) => string> = {
     ),
   'collect_bank_name.refused': (c) =>
     `Refused the bank account on review ${short(c.reviewId)} (page ${short(c.profileId)})`,
+  'giving_bank_name.refused': (c) =>
+    `Refused the organisation’s bank account on review ${short(c.reviewId)} (organisation ${short(c.organisationId)})`,
 };
 
 function bareRecord(action: string, reason: string): AuditWords | null {
@@ -567,6 +595,8 @@ const ACTION_WORDS: Record<string, string> = {
   'collect_bank_name.review_opened':
     'A bank account name needs a staff decision',
   'collect_bank_name.refused': 'Refused a bank account whose name didn’t match',
+  'giving_bank_name.refused':
+    'Refused an organisation’s bank account whose name didn’t match',
 };
 
 /** An audit action in words, or null where its name is all there is (the column shows that). */

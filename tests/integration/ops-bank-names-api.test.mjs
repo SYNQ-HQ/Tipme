@@ -190,6 +190,7 @@ test('the queue shows both names side by side', async () => {
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.deepEqual((await response.json()).data, [
     {
+      kind: 'page',
       reviewId,
       profileId: TOBI.id,
       handle: 'tobi',

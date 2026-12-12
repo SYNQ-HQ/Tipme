@@ -172,6 +172,7 @@ export function collectTransfersForStaff(
       status: OpsCollectTransferStatus;
       review_reason: string | null;
       handle: string | null;
+      organisation_name: string | null;
       amount_minor: string;
       currency: string;
       idempotency_key: string;
@@ -182,12 +183,16 @@ export function collectTransfersForStaff(
       created_at: Date;
       updated_at: Date;
     }>(sql`
-      SELECT c.id, c.kind, c.status, c.review_reason, p.handle, c.amount_minor::text AS amount_minor,
+      SELECT c.id, c.kind, c.status, c.review_reason, p.handle, o.name AS organisation_name,
+             c.amount_minor::text AS amount_minor,
              c.currency, c.idempotency_key, c.attempts, c.refused_at, c.sent_at, c.created_at, c.updated_at,
              (SELECT d.account_last4 FROM payout_destinations d
-               WHERE d.profile_id = c.profile_id AND d.provider = c.provider AND d.replaced_at IS NULL
+               WHERE (d.profile_id = c.profile_id OR d.organisation_id = c.organisation_id)
+                 AND d.provider = c.provider AND d.replaced_at IS NULL
                LIMIT 1) AS last4
-        FROM collect_transfers c JOIN profiles p ON p.id = c.profile_id
+        FROM collect_transfers c
+        LEFT JOIN profiles p ON p.id = c.profile_id
+        LEFT JOIN giving_organisations o ON o.id = c.organisation_id
        WHERE ${input.status ? sql`c.status = ${input.status}` : sql`TRUE`}
        ORDER BY c.created_at DESC, c.id
        LIMIT ${LIST_LIMIT}`);
@@ -197,6 +202,7 @@ export function collectTransfersForStaff(
       status: r.status,
       reviewReason: r.review_reason,
       handle: r.handle,
+      organisationName: r.organisation_name,
       amountMinor: r.amount_minor,
       currency: r.currency,
       group: r.idempotency_key,

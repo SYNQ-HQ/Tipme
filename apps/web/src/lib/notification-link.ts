@@ -1,6 +1,7 @@
 import {
   GIVING_COPY,
   GIVING_ROUTE_COPY,
+  GIVING_SETTLEMENT_COPY,
   REFERRAL_NOTICE_COPY,
   REFERRAL_NOTIFICATION_KINDS,
   WITHDRAW_SPLIT_COPY,
@@ -58,6 +59,15 @@ export function notificationLink(
         ? {
             href: `/dashboard/giving?org=${encodeURIComponent(givingOrganisationId)}#route`,
             label: GIVING_ROUTE_COPY.dashboard.title,
+          }
+        : null;
+    // Giving settlement: staff decided the bank's name check, so the owner opens the bank section.
+    case 'giving_bank_approved':
+    case 'giving_bank_refused':
+      return givingOrganisationId
+        ? {
+            href: `/dashboard/giving?org=${encodeURIComponent(givingOrganisationId)}#bank`,
+            label: GIVING_SETTLEMENT_COPY.bankLink,
           }
         : null;
     default:

@@ -562,10 +562,15 @@ export class WebhookService {
       : null;
     if (!bachs.verifyTransaction) return this.storeGiftEvent(event);
     const { verifyTransaction } = bachs;
-    return this.confirmGiftFromEvent(event, gift, named, (reference) =>
-      Promise.resolve(verifyTransaction.call(bachs, reference)).then(
-        giftVerifiedOf,
-      ),
+    return this.confirmGiftFromEvent(
+      event,
+      gift,
+      named,
+      (reference) =>
+        Promise.resolve(verifyTransaction.call(bachs, reference)).then(
+          giftVerifiedOf,
+        ),
+      bachs.environment,
     );
   }
 
@@ -581,6 +586,7 @@ export class WebhookService {
     gift: { giftId: string; providerReference: string | null },
     named: string | null,
     verify: (reference: string) => Promise<GiftVerified>,
+    environment: 'sandbox' | 'live' | undefined,
     rereadAfterAdopting = false,
   ): Promise<string> {
     const { db } = this.database;
@@ -613,6 +619,8 @@ export class WebhookService {
         sealing: this.sealing,
         now: new Date(),
         givingOn,
+        // The adapter that took the payment: a You collect gift's transfer is sent in its environment.
+        environment,
         ...(adopt ? { adoptReference: reference } : {}),
       });
     let result = await confirm();
@@ -666,6 +674,7 @@ export class WebhookService {
       gift,
       named,
       (reference) => collection.verify(reference),
+      collection.environment,
       true,
     );
   }

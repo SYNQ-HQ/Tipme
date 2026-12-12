@@ -1,0 +1,98 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+import type {
+  OrganisationBankUpdateRequest,
+  OrganisationBankView,
+  PayoutBank,
+  PayoutBankResolveRequest,
+  PayoutBankResolveResponse,
+} from '@tipme/contracts';
+import { apiFetch } from '@/lib/session-client';
+
+// TipMe Giving, slice 3a: the owner's bank calls. Owner only: another seat reads 403
+// GIVING_SETTLEMENT_NOT_ALLOWED and no seat reads the unknown organisation's 404.
+
+const base = (id: string) =>
+  `/v1/giving/organisations/${encodeURIComponent(id)}/settlement`;
+
+/** The bank with its name check and hold, or null before one is added. */
+export const loadOrganisationBank = (id: string) =>
+  apiFetch<OrganisationBankView | null>(`${base(id)}/bank`);
+
+/** The bank's own name for an account, for the owner to confirm before adding it. */
+export const resolveOrganisationBank = (
+  id: string,
+  body: PayoutBankResolveRequest,
+) =>
+  apiFetch<PayoutBankResolveResponse>(`${base(id)}/bank/resolve`, {
+    method: 'POST',
+    body,
+  });
+
+/** Emails a code to the acting owner's own address. */
+export const sendOrganisationBankCode = (id: string) =>
+  apiFetch<{ sent: true }>(`${base(id)}/bank/code`, { method: 'POST' });
+
+/** Saves the bank; its name is read again by TipMe, never taken from this body. */
+export const saveOrganisationBank = (
+  id: string,
+  body: OrganisationBankUpdateRequest,
+) =>
+  apiFetch<OrganisationBankView | null>(`${base(id)}/bank`, {
+    method: 'PUT',
+    body,
+  });
+
+/** The banks a bank can be chosen from (the same list as a person's). */
+export const loadPayoutBanks = () => apiFetch<PayoutBank[]>('/v1/payout-banks');
+
+/** What the page has read of the organisation's bank. */
+export type BankRead =
+  | { kind: 'loading' }
+  | { kind: 'failed' }
+  | { kind: 'ready'; bank: OrganisationBankView | null };
+
+export type BankHandle = {
+  read: BankRead;
+  /** Reads it again; the answer replaces what is shown. */
+  reload: () => Promise<void>;
+  /** A save answered with the bank: shown at once. */
+  set: (bank: OrganisationBankView | null) => void;
+};
+
+/**
+ * The owner's bank, read once for the organisation and shared by the checklist and the card, so a
+ * save moves both. Only an owner reads it (`enabled`): anyone else's read would be refused.
+ */
+export function useOrganisationBank(
+  organisationId: string,
+  enabled: boolean,
+): BankHandle {
+  const [read, setRead] = useState<{ id: string; state: BankRead } | null>(
+    null,
+  );
+  const settle = useCallback(
+    (result: Awaited<ReturnType<typeof loadOrganisationBank>>) =>
+      setRead({
+        id: organisationId,
+        state: result.ok
+          ? { kind: 'ready', bank: result.data }
+          : { kind: 'failed' },
+      }),
+    [organisationId],
+  );
+  const load = useCallback(
+    async () => settle(await loadOrganisationBank(organisationId)),
+    [organisationId, settle],
+  );
+  useEffect(() => {
+    if (enabled) void loadOrganisationBank(organisationId).then(settle);
+  }, [enabled, organisationId, settle]);
+  return {
+    // Kept with the organisation it belongs to, so switching never shows the last one's bank.
+    read: read?.id === organisationId ? read.state : { kind: 'loading' },
+    reload: load,
+    set: (bank) =>
+      setRead({ id: organisationId, state: { kind: 'ready', bank } }),
+  };
+}

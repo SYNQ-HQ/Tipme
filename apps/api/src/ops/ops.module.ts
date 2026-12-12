@@ -39,6 +39,9 @@ import { OpsSplitAccountsController } from './split-accounts.controller.js';
 import { OpsBusinessProPriceController } from './business-pro-price.controller.js';
 import { OpsGivingProPriceController } from './giving-pro-price.controller.js';
 import { OpsGivingRouteController } from './giving-route.controller.js';
+import { OpsGivingFeeSettingsController } from './giving-fee-settings.controller.js';
+import { OpsGivingLimitSettingsController } from './giving-limit-settings.controller.js';
+import { OpsGivingSettlementOpsController } from './giving-settlement-ops.controller.js';
 import { OpsAnnouncementsController } from './announcements.controller.js';
 import { OpsAccountResetController } from './account-reset.controller.js';
 import { OpsReferralsController } from './referrals-ops.controller.js';
@@ -94,6 +97,12 @@ import { seriousServicesProvider } from './serious-services.js';
     OpsGivingRouteController,
     // Referral links (plan 2026-12-08, Task 7): BRMs, flags and the rule; works while the switch is off.
     OpsReferralsController,
+    // TipMe Giving slice 3 (Task 2): the gift fee rates and an organisation's own fee, behind the `giving` switch.
+    OpsGivingFeeSettingsController,
+    // TipMe Giving slice 3 (Task 3): the organisation limits and release wait, behind the `giving` switch.
+    OpsGivingLimitSettingsController,
+    // TipMe Giving slice 3 (Task 4): one organisation's money for staff, behind the `giving` switch.
+    OpsGivingSettlementOpsController,
   ],
   providers: [
     CsrfGuard,

@@ -75,12 +75,14 @@ test('the queue is read through opsFetch, which asks for the fresh code the rout
 test('the screen sets the two names side by side, with its words', () => {
   const page = source('app/ops/collect/bank-names/page.tsx');
   assert.match(page, /'\/v1\/ops\/collect\/bank-names'/);
-  assert.match(page, />\s*Legal name\s*</);
+  assert.match(page, /'Legal name'/);
+  assert.match(page, /'Registered name'/);
   assert.match(page, />\s*Name at the bank\s*</);
   assert.match(page, /BANK_NAME_OUTCOME_WORDS\[row\.outcome\]/);
   assert.match(page, /BANK_NAME_SOURCE_WORDS\[row\.source\]/);
   assert.match(page, /No bank names waiting\./);
-  assert.match(page, /`\$\{PATH\}\/\$\{row\.reviewId\}\/\$\{decision\}`/);
+  assert.match(page, /'\/v1\/ops\/giving\/bank-name-reviews'/);
+  assert.match(page, /`\$\{base\}\/\$\{row\.reviewId\}\/\$\{decision\}`/);
   assert.match(page, /send\(\s*'approve',/);
   assert.match(page, /send\(\s*'refuse',/);
   assert.match(page, /open="Approve"/);
@@ -146,6 +148,14 @@ const ROWS = [
     },
     'Refused the bank account on review …00c3d4 (page …00a1b2)',
   ],
+  [
+    {
+      action: 'giving_bank_name.refused',
+      subjectId: A,
+      reason: JSON.stringify({ reviewId: B, organisationId: A }),
+    },
+    'Refused the organisation’s bank account on review …00c3d4 (organisation …00a1b2)',
+  ],
 ];
 
 for (const [row, expected] of ROWS)
@@ -186,6 +196,7 @@ test('audit words name no provider', () => {
     'collect_bank_name.viewed',
     'collect_bank_name.review_opened',
     'collect_bank_name.refused',
+    'giving_bank_name.refused',
   ];
   for (const action of actions) {
     const words = auditActionWords({ action, subjectId: A });
@@ -253,7 +264,7 @@ test('the approve words say only the bank-name hold is lifted', () => {
   const page = source('app/ops/collect/bank-names/page.tsx');
   assert.match(
     page,
-    /The bank-name hold on @\$\{row\.handle\} is lifted\. Other holds and our payment partner’s own check still apply\./,
+    /The bank-name hold on \$\{subjectOf\(row\)\} is lifted\. Other holds and our payment partner’s own check still apply\./,
   );
   assert.doesNotMatch(page, /withdrawals can start again/);
   const registered = readFileSync(
@@ -271,9 +282,9 @@ test('the approve words say only the bank-name hold is lifted', () => {
 });
 
 // Final review M9: no legal name on record, so Approve could only fail.
-test('Approve is hidden when there is no legal name on record', () => {
+test('Approve is hidden when there is no legal or registered name on record', () => {
   const page = source('app/ops/collect/bank-names/page.tsx');
-  assert.match(page, /canApprove=\{row\.legalName !== null\}/);
+  assert.match(page, /canApprove=\{nameOnRecord\(row\) !== null\}/);
   assert.match(
     page,
     /\{canApprove && \(\s*<Button[\s\S]*?>\s*Approve\s*<\/Button>/,

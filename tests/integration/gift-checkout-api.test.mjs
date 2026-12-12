@@ -14,6 +14,7 @@ import { giftTokenOf } from '../../apps/api/dist/giving/gift-token.js';
 import {
   seedOrganisation,
   seedOrganisationAccount,
+  seedOrganisationBank,
   seedUser,
 } from '../../packages/database/test/integration/giving-fixtures.mjs';
 import {
@@ -477,6 +478,8 @@ test("a You collect gift starts on TipMe's own pretend checkout", async (t) => {
     slug: 'grace-collect',
     route: 'collect',
   });
+  // A You collect organisation takes gifts only with a checked bank.
+  await seedOrganisationBank(database.pool, collect.organisationId);
   const answer = await give(
     body({
       organisation: 'grace-collect',
@@ -646,6 +649,16 @@ test('a sandbox copy charges a direct gift on the organisation’s account, and 
   const collect = await seedOrganisation(database.pool, {
     slug: 'grace-collect-sandbox',
     route: 'collect',
+  });
+  // On the real partner: an active receive-only account and a checked bank registered on it.
+  const receiveOnly = await seedOrganisationAccount(
+    database.pool,
+    collect.organisationId,
+    { receiveOnly: true, provider: 'bachs' },
+  );
+  await seedOrganisationBank(database.pool, collect.organisationId, {
+    provider: 'bachs',
+    paymentAccountId: receiveOnly,
   });
   const started = await realFetch(`${api}/v1/gifts`, {
     method: 'POST',

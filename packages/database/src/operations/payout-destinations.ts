@@ -8,6 +8,7 @@ import type { Database, Tx } from '../client.js';
 import {
   businesses,
   businessManagers,
+  givingOrganisations,
   issues,
   notifications,
   paymentAccounts,
@@ -35,6 +36,7 @@ import { newId } from './ids.js';
 import { markResolved, openIssue } from './issues.js';
 import { enqueueOutbox } from './outbox.js';
 import { managerOf } from './business-access.js';
+import { givingOwnerUserId } from './giving-access.js';
 import { holdsOf, withdrawalsFrozen } from './payouts.js';
 import type { MoneyOwner } from './owner.js';
 import type { MailSealing } from './mail-queue.js';
@@ -228,289 +230,371 @@ export function setPayoutDestination(
    */
   sharedBank: boolean;
 }> {
+  return guarded(() =>
+    db.transaction((tx) => savePayoutDestinationIn(tx, input)),
+  );
+}
+
+/**
+ * `setPayoutDestination`'s work, in the caller's transaction. @internal: an organisation's bank is
+ * saved only through `setOrganisationBank` (giving-settlement-bank.ts), which takes the
+ * organisation's row lock first, checks the seat and runs the bank-name review around this. For an
+ * organisation `paymentAccountId` is the partner account the bank was registered on (null at an
+ * accountless provider), one current row per account; `userId` is the acting owner, whose email
+ * change holds a bank change as a business owner's does.
+ */
+export async function savePayoutDestinationIn(
+  tx: Tx,
+  input: DestinationInput &
+    (
+      | { profileId: string }
+      | { businessId: string; userId: string }
+      | {
+          organisationId: string;
+          paymentAccountId: string | null;
+          userId: string;
+        }
+    ),
+): Promise<{ replaced: boolean; sharedBank: boolean }> {
   const now = input.now ?? new Date();
   if (
     input.destinationRef.trim() === '' ||
     input.bankName.trim() === '' ||
     !/^\d{4}$/.test(input.last4) ||
     !STATUSES.has(input.status) ||
+    // A business's or an organisation's bank never has a hash (You collect's, for a person's).
     (input.accountHash !== undefined &&
-      (!/^[0-9a-f]{64}$/.test(input.accountHash) || 'businessId' in input)) ||
-    // The name check is You collect's (a business's bank never has one). A partner refusal stands
-    // (spec §2 item 6): a review never turns a rejected bank into one waiting for staff.
+      (!/^[0-9a-f]{64}$/.test(input.accountHash) ||
+        'businessId' in input ||
+        'organisationId' in input)) ||
+    // The name check is You collect's, and an organisation's (a business's bank never has one). A
+    // partner refusal stands (spec §2 item 6): a review never turns a rejected bank into one
+    // waiting for staff.
     (input.nameCheck !== undefined &&
       (!NAME_CHECKS.has(input.nameCheck) ||
         'businessId' in input ||
         (input.nameCheck === 'review' && input.status === 'rejected'))) ||
+    // An organisation's review is opened by `setOrganisationBank`, never by this save.
     (input.nameReview !== undefined &&
-      (input.nameCheck !== 'review' ||
+      ('organisationId' in input ||
+        input.nameCheck !== 'review' ||
         input.nameReview.outcome !== 'partial' ||
         !/^[0-9a-f]{64}$/.test(input.nameReview.legalNameDigest) ||
         input.nameReview.bankAccountName.trim() === ''))
   )
-    return Promise.reject(new OperationError('INVALID_INPUT'));
-  const owner: MoneyOwner =
-    'businessId' in input
-      ? { businessId: input.businessId }
-      : { profileId: input.profileId };
-  return guarded(() =>
-    db.transaction(async (tx) => {
-      let actingUserId: string | null;
-      if ('businessId' in input) {
-        const [business] = await tx
-          .select({ id: businesses.id })
-          .from(businesses)
-          .where(eq(businesses.id, input.businessId))
-          .for('update');
-        if (!business) throw new OperationError('NOT_A_MANAGER');
-        await managerOf(tx, input.userId, input.businessId, { owner: true });
-        const [frozen] = await tx
-          .select({ id: withdrawalHolds.id })
-          .from(withdrawalHolds)
-          .where(and(holdsOf(owner), isNull(withdrawalHolds.releasedAt)))
-          .limit(1);
-        if (frozen) throw new OperationError('WITHDRAWALS_PAUSED');
-        actingUserId = input.userId;
-      } else {
-        const [profile] = await tx
-          .select({
-            userId: profiles.userId,
-            mode: profiles.collectionMode,
-          })
-          .from(profiles)
-          .where(eq(profiles.id, input.profileId))
-          .for('update');
-        if (!profile) throw new OperationError('NO_PAGE');
-        if (input.nameCheck !== undefined && profile.mode !== 'collect')
-          throw new OperationError('INVALID_INPUT');
-        if (input.accountReference !== undefined) {
-          const [account] = await tx
-            .select({ id: paymentAccounts.id })
-            .from(paymentAccounts)
-            .where(
-              and(
-                eq(paymentAccounts.profileId, input.profileId),
-                eq(paymentAccounts.provider, input.provider),
-                eq(
-                  paymentAccounts.providerAccountReference,
-                  input.accountReference,
-                ),
-              ),
-            )
-            .limit(1);
-          if (!account) throw new OperationError('ACCOUNT_CHANGED');
+    throw new OperationError('INVALID_INPUT');
+  const owner: SaveOwner =
+    'organisationId' in input
+      ? {
+          organisationId: input.organisationId,
+          paymentAccountId: input.paymentAccountId,
         }
-        // The name lock (Task 13): a collect recipient's bank goes only through the route that has
-        // our payment partner check it against their locked name.
-        if (profile.mode === 'collect' && input.accountHash === undefined)
-          throw new OperationError('NAME_LOCKED');
-        // Whoever is signed in may be the thief. Checked under the same lock the freeze takes.
-        if (await withdrawalsFrozen(tx, { profileId: input.profileId }))
-          throw new OperationError('WITHDRAWALS_PAUSED');
-        actingUserId = profile.userId;
-      }
-      // Shared: an email change in progress finishes first, and is seen here.
-      if (actingUserId) {
-        const [acting] = await tx
-          .select({ changedAt: users.emailChangedAt })
-          .from(users)
-          .where(eq(users.id, actingUserId))
-          .for('share');
-        if (heldUntil(acting?.changedAt ?? null, now))
-          throw new OperationError('BANK_CHANGE_HELD');
-      }
-      // C1b (You collect): an answer for a destination saved under another name proves nothing.
-      if (input.nameDigest !== undefined) {
-        const [other] = await tx
-          .select({ id: payoutDestinations.id })
-          .from(payoutDestinations)
-          .where(
-            and(
-              destinationOf(owner),
-              eq(payoutDestinations.provider, input.provider),
-              eq(payoutDestinations.destinationReference, input.destinationRef),
-              sql`${payoutDestinations.nameDigest} IS DISTINCT FROM ${input.nameDigest}`,
-            ),
-          )
-          .limit(1);
-        if (other) throw new OperationError('BANK_RECHECK_LATER');
-      }
-      const [current] = await tx
-        .select()
-        .from(payoutDestinations)
+      : 'businessId' in input
+        ? { businessId: input.businessId }
+        : { profileId: input.profileId };
+  let actingUserId: string | null;
+  if ('organisationId' in input) {
+    // The organisation's row lock is the caller's (setOrganisationBank takes it first). As for a
+    // business, an owner whose own page is frozen as a suspected takeover may not move the bank.
+    const [ownPage] = await tx
+      .select({ id: profiles.id })
+      .from(profiles)
+      .where(eq(profiles.userId, input.userId));
+    if (ownPage && (await withdrawalsFrozen(tx, { profileId: ownPage.id })))
+      throw new OperationError('WITHDRAWALS_PAUSED');
+    actingUserId = input.userId;
+  } else if ('businessId' in input) {
+    const [business] = await tx
+      .select({ id: businesses.id })
+      .from(businesses)
+      .where(eq(businesses.id, input.businessId))
+      .for('update');
+    if (!business) throw new OperationError('NOT_A_MANAGER');
+    await managerOf(tx, input.userId, input.businessId, { owner: true });
+    const [frozen] = await tx
+      .select({ id: withdrawalHolds.id })
+      .from(withdrawalHolds)
+      .where(
+        and(
+          holdsOf({ businessId: input.businessId }),
+          isNull(withdrawalHolds.releasedAt),
+        ),
+      )
+      .limit(1);
+    if (frozen) throw new OperationError('WITHDRAWALS_PAUSED');
+    actingUserId = input.userId;
+  } else {
+    const [profile] = await tx
+      .select({
+        userId: profiles.userId,
+        mode: profiles.collectionMode,
+      })
+      .from(profiles)
+      .where(eq(profiles.id, input.profileId))
+      .for('update');
+    if (!profile) throw new OperationError('NO_PAGE');
+    if (input.nameCheck !== undefined && profile.mode !== 'collect')
+      throw new OperationError('INVALID_INPUT');
+    if (input.accountReference !== undefined) {
+      const [account] = await tx
+        .select({ id: paymentAccounts.id })
+        .from(paymentAccounts)
         .where(
           and(
-            destinationOf(owner),
-            eq(payoutDestinations.provider, input.provider),
-            isNull(payoutDestinations.replacedAt),
+            eq(paymentAccounts.profileId, input.profileId),
+            eq(paymentAccounts.provider, input.provider),
+            eq(
+              paymentAccounts.providerAccountReference,
+              input.accountReference,
+            ),
           ),
         )
-        .for('update');
-      const sameAccount =
-        current?.destinationReference === input.destinationRef;
-      // The bank-name review (spec 2026-12-09 §3.3, BC-14, BC-17), before anything is written:
-      // - `review` without its details is a later provider's save of the add that opened the
-      //   profile's review, and joins it; with no open review there is nothing to join.
-      // - Every other save supersedes an open review (a new add brings its own check), except the
-      //   same account sent again with no check: it says nothing new about the name, so the review
-      //   stands and the row stays under it (below).
-      if ('profileId' in owner) {
-        if (input.nameCheck === 'review' && input.nameReview === undefined) {
-          if (!(await bankNameReviewOpen(tx, owner.profileId)))
-            throw new OperationError('INVALID_INPUT');
-        } else if (!(sameAccount && input.nameCheck === undefined))
-          await supersedeBankNameReviewIn(tx, {
-            profileId: owner.profileId,
-            now,
-          });
-      }
-      // A row under a name review waits for staff whatever the partner says. A save with no check
-      // keeps the row's own check, so it can't lift a review either.
-      const nameCheck =
-        input.nameCheck ?? (sameAccount ? current.nameCheck : null);
-      const status: PayoutDestinationStatus =
-        nameCheck === 'review' ? 'pending_review' : input.status;
-      const openReview = async () => {
-        if (!input.nameReview || !('profileId' in owner)) return;
-        await openBankNameReviewIn(tx, {
-          profileId: owner.profileId,
-          destinationRef: input.destinationRef,
-          source: 'add',
-          outcome: input.nameReview.outcome,
-          legalNameDigest: input.nameReview.legalNameDigest,
-          sealedBankName: sealBankName(
-            input.sealing,
-            input.nameReview.bankAccountName,
-          ),
-          now,
-        });
-      };
-      // The same account sent again by a page saved before bank saves were hashed: its existing row
-      // gets the hash first, so the check below counts that row as this page's first use of the
-      // account, and a page that copied it meanwhile is the later one (spec 2026-12-05 §4.5).
-      if (
-        sameAccount &&
-        current.status !== 'rejected' &&
-        current.accountHash === null &&
-        input.accountHash !== undefined
+        .limit(1);
+      if (!account) throw new OperationError('ACCOUNT_CHANGED');
+    }
+    // The name lock (Task 13): a collect recipient's bank goes only through the route that has
+    // our payment partner check it against their locked name.
+    if (profile.mode === 'collect' && input.accountHash === undefined)
+      throw new OperationError('NAME_LOCKED');
+    // Whoever is signed in may be the thief. Checked under the same lock the freeze takes.
+    if (await withdrawalsFrozen(tx, { profileId: input.profileId }))
+      throw new OperationError('WITHDRAWALS_PAUSED');
+    actingUserId = profile.userId;
+  }
+  // Shared: an email change in progress finishes first, and is seen here.
+  if (actingUserId) {
+    const [acting] = await tx
+      .select({ changedAt: users.emailChangedAt })
+      .from(users)
+      .where(eq(users.id, actingUserId))
+      .for('share');
+    if (heldUntil(acting?.changedAt ?? null, now))
+      throw new OperationError('BANK_CHANGE_HELD');
+  }
+  // C1b (You collect): an answer for a destination saved under another name proves nothing.
+  if (input.nameDigest !== undefined) {
+    const [other] = await tx
+      .select({ id: payoutDestinations.id })
+      .from(payoutDestinations)
+      .where(
+        and(
+          destinationOf(owner),
+          eq(payoutDestinations.provider, input.provider),
+          eq(payoutDestinations.destinationReference, input.destinationRef),
+          sql`${payoutDestinations.nameDigest} IS DISTINCT FROM ${input.nameDigest}`,
+        ),
       )
-        await tx
-          .update(payoutDestinations)
-          .set({ accountHash: input.accountHash })
-          .where(eq(payoutDestinations.id, current.id));
-      // Final review M5: a bank shared with another page holds this page, the one saving it, in this
-      // transaction (a collect page's waiting shares, a direct page's withdrawals), before the bank
-      // is saved as usable, so no release between the two can send anything first. Undone with
-      // everything else if the save is refused.
-      const sharedBank =
-        'profileId' in owner && input.accountHash !== undefined
-          ? await flagSharedBankIn(tx, {
-              profileId: owner.profileId,
-              accountHash: input.accountHash,
-              now,
-            })
-          : false;
-      // `now` was read before the account lock the check took (and still holds). A new hashed row
-      // is stamped no earlier than every row of the account committed meanwhile, so the order of
-      // first uses is the order the saves really happened in.
-      const createdAt =
-        input.accountHash === undefined
-          ? now
-          : sql`GREATEST(${now.toISOString()}::timestamptz,
+      .limit(1);
+    if (other) throw new OperationError('BANK_RECHECK_LATER');
+  }
+  const [current] = await tx
+    .select()
+    .from(payoutDestinations)
+    .where(
+      and(
+        destinationOf(owner),
+        eq(payoutDestinations.provider, input.provider),
+        isNull(payoutDestinations.replacedAt),
+      ),
+    )
+    .for('update');
+  const sameAccount = current?.destinationReference === input.destinationRef;
+  // The bank-name review (spec 2026-12-09 §3.3, BC-14, BC-17), before anything is written:
+  // - `review` without its details is a later provider's save of the add that opened the
+  //   profile's review, and joins it; with no open review there is nothing to join.
+  // - Every other save supersedes an open review (a new add brings its own check), except the
+  //   same account sent again with no check: it says nothing new about the name, so the review
+  //   stands and the row stays under it (below).
+  if ('profileId' in owner) {
+    if (input.nameCheck === 'review' && input.nameReview === undefined) {
+      if (!(await bankNameReviewOpen(tx, owner.profileId)))
+        throw new OperationError('INVALID_INPUT');
+    } else if (!(sameAccount && input.nameCheck === undefined))
+      await supersedeBankNameReviewIn(tx, {
+        profileId: owner.profileId,
+        now,
+      });
+  }
+  // A row under a name review waits for staff whatever the partner says. A save with no check
+  // keeps the row's own check, so it can't lift a review either.
+  const nameCheck = input.nameCheck ?? (sameAccount ? current.nameCheck : null);
+  // An organisation's row keeps the partner's word: `name_check` is what holds its withdrawals.
+  const status: PayoutDestinationStatus =
+    nameCheck === 'review' && !('organisationId' in owner)
+      ? 'pending_review'
+      : input.status;
+  const openReview = async () => {
+    if (!input.nameReview || !('profileId' in owner)) return;
+    await openBankNameReviewIn(tx, {
+      profileId: owner.profileId,
+      destinationRef: input.destinationRef,
+      source: 'add',
+      outcome: input.nameReview.outcome,
+      legalNameDigest: input.nameReview.legalNameDigest,
+      sealedBankName: sealBankName(
+        input.sealing,
+        input.nameReview.bankAccountName,
+      ),
+      now,
+    });
+  };
+  // The same account sent again by a page saved before bank saves were hashed: its existing row
+  // gets the hash first, so the check below counts that row as this page's first use of the
+  // account, and a page that copied it meanwhile is the later one (spec 2026-12-05 §4.5).
+  if (
+    sameAccount &&
+    current.status !== 'rejected' &&
+    current.accountHash === null &&
+    input.accountHash !== undefined
+  )
+    await tx
+      .update(payoutDestinations)
+      .set({ accountHash: input.accountHash })
+      .where(eq(payoutDestinations.id, current.id));
+  // Final review M5: a bank shared with another page holds this page, the one saving it, in this
+  // transaction (a collect page's waiting shares, a direct page's withdrawals), before the bank
+  // is saved as usable, so no release between the two can send anything first. Undone with
+  // everything else if the save is refused.
+  const sharedBank =
+    'profileId' in owner && input.accountHash !== undefined
+      ? await flagSharedBankIn(tx, {
+          profileId: owner.profileId,
+          accountHash: input.accountHash,
+          now,
+        })
+      : false;
+  // `now` was read before the account lock the check took (and still holds). A new hashed row
+  // is stamped no earlier than every row of the account committed meanwhile, so the order of
+  // first uses is the order the saves really happened in.
+  const createdAt =
+    input.accountHash === undefined
+      ? now
+      : sql`GREATEST(${now.toISOString()}::timestamptz,
                 (SELECT max(d.created_at) + interval '1 microsecond' FROM payout_destinations d
                   WHERE d.account_hash = ${input.accountHash}))`;
-      // The same account sent again: the provider's newest word on it, and nothing has changed.
-      // Rejected is permanent (provider docs), so nothing raises a rejected row.
-      if (sameAccount) {
-        if (current.status !== 'rejected') {
-          await tx
-            .update(payoutDestinations)
-            .set({
-              status,
-              ...(input.nameCheck !== undefined
-                ? { nameCheck: input.nameCheck }
-                : {}),
-              ...(input.accountHash ? { accountHash: input.accountHash } : {}),
-            })
-            .where(eq(payoutDestinations.id, current.id));
-          await openReview();
-        }
-        return { replaced: false, sharedBank };
-      }
-      // A refused number must not strand an account that works.
-      if (input.status === 'rejected' && current?.status === 'usable')
-        throw new OperationError('PAYOUT_DESTINATION_REFUSED');
-      if (current)
-        await tx
-          .update(payoutDestinations)
-          .set({ replacedAt: now })
-          .where(eq(payoutDestinations.id, current.id));
-      const id = newId();
-      await tx.insert(payoutDestinations).values({
-        id,
-        ...('businessId' in owner
-          ? { profileId: null, businessId: owner.businessId }
-          : { profileId: owner.profileId, businessId: null }),
-        provider: input.provider,
-        destinationReference: input.destinationRef,
-        bankCode: input.bankCode,
-        bankName: input.bankName,
-        accountLast4: input.last4,
-        status,
-        accountHash: input.accountHash ?? null,
-        nameDigest: input.nameDigest ?? null,
-        nameCheck,
-        createdAt,
-      });
+  // The same account sent again: the provider's newest word on it, and nothing has changed.
+  // Rejected is permanent (provider docs), so nothing raises a rejected row.
+  if (sameAccount) {
+    if (current.status !== 'rejected') {
+      await tx
+        .update(payoutDestinations)
+        .set({
+          status,
+          ...(input.nameCheck !== undefined
+            ? { nameCheck: input.nameCheck }
+            : {}),
+          ...(input.accountHash ? { accountHash: input.accountHash } : {}),
+        })
+        .where(eq(payoutDestinations.id, current.id));
       await openReview();
-      if (current) {
-        const data = {
-          bankName: input.bankName,
-          last4: input.last4,
-          previousBankName: current.bankName,
-          previousLast4: current.accountLast4,
-        };
-        if ('businessId' in owner) {
-          const owners = await tx
-            .select({ userId: businessManagers.userId, name: businesses.name })
-            .from(businessManagers)
-            .innerJoin(
-              businesses,
-              eq(businesses.id, businessManagers.businessId),
-            )
-            .where(
-              and(
-                eq(businessManagers.businessId, owner.businessId),
-                eq(businessManagers.role, 'owner'),
-                isNull(businessManagers.removedAt),
-              ),
-            );
-          for (const each of owners)
-            await mailOwner(tx, input.sealing, {
-              userId: each.userId,
-              type: 'payout_destination_changed',
-              data: { ...data, businessName: each.name },
-              dedupeKey: `payout_destination_changed.${input.changeId ?? id}.${each.userId}`,
-              now,
-            });
-        } else
-          await mailOwner(tx, input.sealing, {
-            profileId: owner.profileId,
-            type: 'payout_destination_changed',
-            data,
-            dedupeKey: `payout_destination_changed.${input.changeId ?? id}`,
-            now,
-          });
-      }
-      return { replaced: Boolean(current), sharedBank };
-    }),
-  );
+    }
+    return { replaced: false, sharedBank };
+  }
+  // A refused number must not strand an account that works.
+  if (input.status === 'rejected' && current?.status === 'usable')
+    throw new OperationError('PAYOUT_DESTINATION_REFUSED');
+  if (current)
+    await tx
+      .update(payoutDestinations)
+      .set({ replacedAt: now })
+      .where(eq(payoutDestinations.id, current.id));
+  const id = newId();
+  await tx.insert(payoutDestinations).values({
+    id,
+    ...('organisationId' in owner
+      ? {
+          profileId: null,
+          businessId: null,
+          organisationId: owner.organisationId,
+          paymentAccountId: owner.paymentAccountId,
+        }
+      : 'businessId' in owner
+        ? { profileId: null, businessId: owner.businessId }
+        : { profileId: owner.profileId, businessId: null }),
+    provider: input.provider,
+    destinationReference: input.destinationRef,
+    bankCode: input.bankCode,
+    bankName: input.bankName,
+    accountLast4: input.last4,
+    status,
+    accountHash: input.accountHash ?? null,
+    nameDigest: input.nameDigest ?? null,
+    nameCheck,
+    createdAt,
+  });
+  await openReview();
+  if (current) {
+    const data = {
+      bankName: input.bankName,
+      last4: input.last4,
+      previousBankName: current.bankName,
+      previousLast4: current.accountLast4,
+    };
+    if ('businessId' in owner) {
+      const owners = await tx
+        .select({ userId: businessManagers.userId, name: businesses.name })
+        .from(businessManagers)
+        .innerJoin(businesses, eq(businesses.id, businessManagers.businessId))
+        .where(
+          and(
+            eq(businessManagers.businessId, owner.businessId),
+            eq(businessManagers.role, 'owner'),
+            isNull(businessManagers.removedAt),
+          ),
+        );
+      for (const each of owners)
+        await mailOwner(tx, input.sealing, {
+          userId: each.userId,
+          type: 'payout_destination_changed',
+          data: { ...data, businessName: each.name },
+          dedupeKey: `payout_destination_changed.${input.changeId ?? id}.${each.userId}`,
+          now,
+        });
+    } else if ('organisationId' in owner) {
+      // The organisation's owner, told once per change whatever number of accounts it reached.
+      const [organisation] = await tx
+        .select({ name: givingOrganisations.name })
+        .from(givingOrganisations)
+        .where(eq(givingOrganisations.id, owner.organisationId));
+      const ownerUserId = await givingOwnerUserId(tx, owner.organisationId);
+      if (organisation && ownerUserId)
+        await mailOwner(tx, input.sealing, {
+          userId: ownerUserId,
+          type: 'payout_destination_changed',
+          data: { ...data, organisationName: organisation.name.slice(0, 80) },
+          dedupeKey: `payout_destination_changed.${input.changeId ?? id}.${ownerUserId}`,
+          now,
+        });
+    } else
+      await mailOwner(tx, input.sealing, {
+        profileId: owner.profileId,
+        type: 'payout_destination_changed',
+        data,
+        dedupeKey: `payout_destination_changed.${input.changeId ?? id}`,
+        now,
+      });
+  }
+  return { replaced: Boolean(current), sharedBank };
 }
 
-const destinationOf = (owner: MoneyOwner) =>
-  'businessId' in owner
-    ? eq(payoutDestinations.businessId, owner.businessId)
-    : eq(payoutDestinations.profileId, owner.profileId);
+/**
+ * Whose money a save is for: a person or a business, or one partner account of an organisation (a
+ * row each; null at an accountless provider, where the organisation's own id stands in).
+ */
+type SaveOwner =
+  MoneyOwner | { organisationId: string; paymentAccountId: string | null };
+
+const destinationOf = (owner: SaveOwner) =>
+  'organisationId' in owner
+    ? and(
+        eq(payoutDestinations.organisationId, owner.organisationId),
+        owner.paymentAccountId === null
+          ? isNull(payoutDestinations.paymentAccountId)
+          : eq(payoutDestinations.paymentAccountId, owner.paymentAccountId),
+      )
+    : 'businessId' in owner
+      ? eq(payoutDestinations.businessId, owner.businessId)
+      : eq(payoutDestinations.profileId, owner.profileId);
 
 export function getPayoutDestination(
   db: Database,
@@ -556,8 +640,10 @@ export function getPayoutDestination(
 }
 
 /**
- * Records the end of a review. Only a pending, current row moves: a read revives nothing. A row
- * under TipMe's own name review stays put: the partner's read says nothing about the name.
+ * Records the end of a review. Only a pending, current row moves: a read revives nothing. A
+ * person's row under TipMe's own name review stays put: the partner's read says nothing about the
+ * name. An organisation's row moves even then: its name check (`name_check`) is its hold, read apart
+ * from the status, which is the partner's word alone (giving-settlement-bank.ts).
  *
  * A person's bank that moves to rejected is told to them here (spec 2026-12-11), in the same
  * transaction: every path that settles a bank (the sweep, a Settings read, an event) comes through
@@ -579,7 +665,10 @@ export function settlePendingPayoutDestination(
           and(
             eq(payoutDestinations.id, input.id),
             eq(payoutDestinations.status, 'pending_review'),
-            sql`${payoutDestinations.nameCheck} IS DISTINCT FROM 'review'`,
+            or(
+              sql`${payoutDestinations.nameCheck} IS DISTINCT FROM 'review'`,
+              isNotNull(payoutDestinations.organisationId),
+            ),
             isNull(payoutDestinations.replacedAt),
           ),
         )
@@ -878,6 +967,128 @@ export async function refreshPendingDestination(
   }
 }
 
+/** An organisation's bank still pending at the partner, with the account it was added on. */
+interface PendingOrganisationBank {
+  id: string;
+  organisationId: string;
+  destinationRef: string;
+  accountReference: string | null;
+}
+
+/**
+ * An organisation's banks (Giving slice 3a) still pending at the partner, at most `limit`, in no
+ * set order. Each is read on the account it was added on (`payment_account_id`), in `environment`;
+ * with `environment: null` (the pretend provider, which has no accounts) the organisation's own id
+ * stands in for the account, as it did when the bank was added. Rows under a name review count:
+ * for an organisation the status is the partner's word alone.
+ */
+async function pendingOrganisationBanks(
+  db: Database,
+  input: {
+    provider: string;
+    environment: PaymentAccountEnvironment | null;
+    organisationId?: string | undefined;
+    limit: number;
+  },
+): Promise<PendingOrganisationBank[]> {
+  if (input.limit <= 0) return [];
+  const rows = await guarded(() =>
+    db
+      .select({
+        id: payoutDestinations.id,
+        organisationId: payoutDestinations.organisationId,
+        destinationRef: payoutDestinations.destinationReference,
+        accountReference: paymentAccounts.providerAccountReference,
+      })
+      .from(payoutDestinations)
+      .leftJoin(
+        paymentAccounts,
+        eq(paymentAccounts.id, payoutDestinations.paymentAccountId),
+      )
+      .where(
+        and(
+          eq(payoutDestinations.provider, input.provider),
+          eq(payoutDestinations.status, 'pending_review'),
+          isNull(payoutDestinations.replacedAt),
+          isNotNull(payoutDestinations.organisationId),
+          input.organisationId
+            ? eq(payoutDestinations.organisationId, input.organisationId)
+            : undefined,
+          input.environment === null
+            ? isNull(payoutDestinations.paymentAccountId)
+            : eq(paymentAccounts.environment, input.environment),
+        ),
+      )
+      .orderBy(sql`random()`)
+      .limit(input.limit),
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    organisationId: row.organisationId!,
+    destinationRef: row.destinationRef,
+    accountReference:
+      input.environment === null ? row.organisationId : row.accountReference,
+  }));
+}
+
+/** Reads one organisation bank at the partner and settles it; a failed read is logged, never thrown. */
+async function refreshOrganisationBank(
+  db: Database,
+  provider: Pick<PayoutSetupProvider, 'payoutDestinationStatus'>,
+  row: PendingOrganisationBank,
+  input: {
+    log?: PayoutSetupLog | undefined;
+    onReadFailure?: ((error: unknown) => void) | undefined;
+  },
+): Promise<boolean> {
+  if (!row.accountReference) return false;
+  try {
+    const status = await provider.payoutDestinationStatus(
+      row.accountReference,
+      row.destinationRef,
+    );
+    return await settlePendingPayoutDestination(db, { id: row.id, status });
+  } catch (error) {
+    input.log?.({
+      event: 'payout_destination.read_failed',
+      provider: 'bachs',
+      error: errorName(error),
+    });
+    input.onReadFailure?.(error);
+    return false;
+  }
+}
+
+/**
+ * Re-reads one organisation's banks still pending at the partner (a read right after the add can lag
+ * at the partner and save `pending_review`), at most `limit`, and settles each the partner has
+ * decided. Safe to repeat: a settled row is not pending any more. A failed read is logged and left
+ * for the next read or sweep, never thrown. Returns how many moved.
+ */
+export async function refreshPendingOrganisationBanks(
+  db: Database,
+  provider: Pick<PayoutSetupProvider, 'name' | 'payoutDestinationStatus'>,
+  input: {
+    organisationId: string;
+    /** Null on the pretend provider, which has no accounts. */
+    environment: PaymentAccountEnvironment | null;
+    limit: number;
+    log?: PayoutSetupLog | undefined;
+  },
+): Promise<number> {
+  const rows = await pendingOrganisationBanks(db, {
+    provider: recordedProviderName(provider.name),
+    environment: input.environment,
+    organisationId: input.organisationId,
+    limit: input.limit,
+  });
+  let settled = 0;
+  for (const row of rows)
+    if (await refreshOrganisationBank(db, provider, row, { log: input.log }))
+      settled += 1;
+  return settled;
+}
+
 const SWEEP_PAGE = 100;
 
 /**
@@ -1016,6 +1227,8 @@ export async function sweepPayoutSetup(
     if (page.length < SWEEP_PAGE) break;
   }
 
+  const maxReads =
+    input.maxDestinationReads ?? PAYOUT_SWEEP_MAX_DESTINATION_READS;
   const pending: {
     id: string;
     profileId: string | null;
@@ -1047,26 +1260,57 @@ export async function sweepPayoutSetup(
         ),
       )
       .orderBy(sql`random()`)
-      .limit(input.maxDestinationReads ?? PAYOUT_SWEEP_MAX_DESTINATION_READS),
+      .limit(maxReads),
   );
+  // An organisation's banks (Giving slice 3a) are read on their own accounts. Both kinds share the
+  // run's reads: each is drawn at random up to the whole budget, then the two are shuffled together
+  // and cut to it, so neither crowds the other out for good.
+  const organisationRows = await pendingOrganisationBanks(db, {
+    provider: stored,
+    environment,
+    limit: maxReads,
+  });
+  const reads = [
+    ...pending.map((row) => ({ kind: 'page' as const, row })),
+    ...organisationRows.map((row) => ({
+      kind: 'organisation' as const,
+      row,
+    })),
+  ]
+    .map((read) => ({ read, order: Math.random() }))
+    .sort((a, b) => a.order - b.order)
+    .map(({ read }) => read)
+    .slice(0, maxReads);
   let limitedInARow = 0;
-  for (const row of pending) {
-    // A business's destination (R2-B) is not this sweep's: skip it, never stop the sweep.
-    if (row.profileId === null) continue;
+  for (const read of reads) {
     let limited = false;
-    if (
-      await refreshPendingDestination(db, input.provider, {
-        profileId: row.profileId,
-        accountReference: row.accountReference,
-        log: input.log,
-        onReadFailure: (error) => {
-          totals.destinationReadsFailed += 1;
-          limited = isRateLimited(error);
-        },
-      })
-    ) {
-      totals.destinationsSettled += 1;
-      changed.add(row.profileId);
+    const onReadFailure = (error: unknown) => {
+      totals.destinationReadsFailed += 1;
+      limited = isRateLimited(error);
+    };
+    if (read.kind === 'organisation') {
+      if (
+        await refreshOrganisationBank(db, input.provider, read.row, {
+          log: input.log,
+          onReadFailure,
+        })
+      )
+        totals.destinationsSettled += 1;
+    } else {
+      const row = read.row;
+      // A business's destination (R2-B) is not this sweep's: skip it, never stop the sweep.
+      if (row.profileId === null) continue;
+      if (
+        await refreshPendingDestination(db, input.provider, {
+          profileId: row.profileId,
+          accountReference: row.accountReference,
+          log: input.log,
+          onReadFailure,
+        })
+      ) {
+        totals.destinationsSettled += 1;
+        changed.add(row.profileId);
+      }
     }
     limitedInARow = limited ? limitedInARow + 1 : 0;
     if (limitedInARow >= PAYOUT_SWEEP_MAX_RATE_LIMITED_IN_A_ROW) {

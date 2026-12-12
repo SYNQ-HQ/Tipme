@@ -10,7 +10,10 @@ import {
   GIVING_SETTLEMENT_COPY,
   OPS_GIVING_DETAILS_COPY,
 } from '../dist/copy.js';
-import { GIVING_AUDIT_ACTIONS } from '../dist/index.js';
+import {
+  GIVING_AUDIT_ACTIONS,
+  GIVING_SETTLEMENT_AUDIT_ACTIONS,
+} from '../dist/index.js';
 
 const ORG = 'Grace Assembly';
 const banned = /bachs|wallet|licen[cs]ed|regulated|approved|insured|protected/i;
@@ -148,4 +151,54 @@ test('the route lines are the spec sentences with a full stop', () => {
       'giving_direct_account_action_needed',
     ],
   );
+});
+
+test('every settlement audit action has words', () => {
+  assert.ok(GIVING_SETTLEMENT_AUDIT_ACTIONS.length >= 4);
+  for (const action of GIVING_SETTLEMENT_AUDIT_ACTIONS) {
+    assert.ok(GIVING_SETTLEMENT_AUDIT_WORDS[action]?.length > 0, action);
+  }
+});
+
+test('the owner’s bank words: the step, the card and its states are clean and exact', () => {
+  const words = GIVING_SETTLEMENT_COPY.bank;
+  assert.equal(
+    GIVING_COPY.setup.getReady.steps.bank,
+    GIVING_SETTLEMENT_COPY.getReady.bank,
+  );
+  assert.equal(GIVING_COPY.setup.sections.bank, 'Your organisation’s bank');
+  assert.equal(words.checking.title, 'We’re checking this bank’s name');
+  assert.equal(
+    words.account('Guaranty Trust Bank', '6789'),
+    'Guaranty Trust Bank ••6789',
+  );
+  assert.match(words.held.body('12 Dec, 10:30'), /12 Dec, 10:30/);
+  // Nothing promises an email that isn't sent, or withdrawals 3a doesn't make.
+  assert.doesNotMatch(words.checking.body, /email/i);
+  assert.doesNotMatch(
+    GIVING_SETTLEMENT_COPY.bankNotices.approved.body,
+    /withdraw/i,
+  );
+  // A name staff accepted doesn't claim it matches.
+  assert.doesNotMatch(words.ready.acceptedBody, /matches/);
+  // Still being set up: our payment partner, never its name.
+  assert.match(words.settingUp.body, /our payment partner/i);
+  // No refusal, state or step line names the partner or promises approval, licence or safety.
+  for (const word of [
+    ...everyString(words),
+    ...everyString(GIVING_SETTLEMENT_COPY.getReady),
+    ...everyString(GIVING_COPY.setup.getReady),
+  ])
+    assert.doesNotMatch(word, banned, word);
+  // Every refusal the owner's bank routes can answer has its words.
+  for (const code of [
+    'GIVING_BANK_NAME_MISMATCH',
+    'GIVING_REGISTERED_NAME_MISSING',
+    'GIVING_SETTLEMENT_NOT_ALLOWED',
+    'WITHDRAWALS_PAUSED',
+    'BANK_NAME_UNKNOWN',
+    'CODE_INVALID',
+    'TOO_MANY_CODES',
+  ])
+    assert.equal(typeof words.refusals[code], 'string', code);
 });

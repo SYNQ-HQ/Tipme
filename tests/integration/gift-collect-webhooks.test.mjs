@@ -11,7 +11,11 @@ import {
   signWebhook,
   SIGNATURE_HEADER,
 } from '../../packages/payments/dist/index.js';
-import { seedOrganisation } from '../../packages/database/test/integration/giving-fixtures.mjs';
+import {
+  seedOrganisation,
+  seedOrganisationAccount,
+  seedOrganisationBank,
+} from '../../packages/database/test/integration/giving-fixtures.mjs';
 import {
   REDIS_URL,
   Redis,
@@ -60,6 +64,13 @@ beforeEach(async () => {
   await ops.seedDemoProfiles(database.db);
   await setSwitch(database.pool, 'you_collect', true);
   org = await seedOrganisation(database.pool, { route: 'collect' });
+  await seedOrganisationBank(database.pool, org.organisationId);
+  // A You collect organisation on the partner has its receive-only account there: a gift's share
+  // takes that account's environment (and refuses to guess without one).
+  await seedOrganisationAccount(database.pool, org.organisationId, {
+    provider: 'bachs',
+    receiveOnly: true,
+  });
 });
 
 /** A You collect gift on the partner, as startGift leaves it (`reference: null`: its start's answer was lost). */
@@ -185,6 +196,26 @@ test("a collect gift's platform payment is read back and booked, never sent to P
     (key) => !Object.hasOwn(event, key),
   );
   assert.deepEqual(extra, []);
+});
+
+test('a gift paid through the webhook is sent in the environment its adapter is in, without an account lookup', async () => {
+  // No receive-only account to look up: the environment can only come from the payment's adapter.
+  await q(
+    `DELETE FROM payment_accounts WHERE organisation_id = $1 AND receive_only`,
+    [org.organisationId],
+  );
+  const gift = await collectGift();
+  assert.equal(
+    await service().applyBachs(payment(gift), reads(gift)),
+    'gift_successful',
+  );
+  assert.deepEqual(
+    await q(
+      `SELECT provider, environment FROM collect_transfers WHERE gift_id = $1`,
+      [gift.giftId],
+    ),
+    [{ provider: 'bachs', environment: 'sandbox' }],
+  );
 });
 
 test('a gift whose start answer was lost is recorded from the payment webhook, once', async () => {
@@ -357,7 +388,11 @@ test('mock: a signed payment for a pretend You collect gift reaches the gift, re
     prefix: stack.prefix,
   });
   const slug = `grace-${short()}`;
-  await seedOrganisation(database.pool, { slug, route: 'collect' });
+  const other = await seedOrganisation(database.pool, {
+    slug,
+    route: 'collect',
+  });
+  await seedOrganisationBank(database.pool, other.organisationId);
   const started = await fetch(`${stack.api}/v1/gifts`, {
     method: 'POST',
     headers: {

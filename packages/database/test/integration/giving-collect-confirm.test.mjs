@@ -5,11 +5,13 @@ import {
   confirmGift,
   mailSealing,
   organisationHeld,
+  reconcileGifts,
   startGift,
 } from '../../dist/index.js';
 import {
   seedOrganisation,
   seedOrganisationAccount,
+  seedOrganisationBank,
   seedUser,
 } from './giving-fixtures.mjs';
 import { useDatabase } from './helpers.mjs';
@@ -76,6 +78,9 @@ test('confirming a You collect gift', async (t) => {
     await seedOrganisationAccount(database.pool, org.organisationId, {
       provider: 'fake',
     });
+    // A You collect organisation takes gifts only with a checked bank.
+    if (route === 'collect')
+      await seedOrganisationBank(database.pool, org.organisationId);
     const [{ slug }] = await q(
       `SELECT slug FROM giving_organisations WHERE id = $1`,
       [org.organisationId],
@@ -219,6 +224,19 @@ test('confirming a You collect gift', async (t) => {
       await q(
         `UPDATE giving_organisations SET status = 'suspended', suspended_at = now(), suspended_reason = 'Set by a test'
           WHERE id = $1`,
+        [org.organisationId],
+      );
+      assert.equal((await confirm(row.id, paid())).outcome, 'successful');
+      assert.equal((await transactions()).length, 1);
+    },
+  );
+
+  await t.test(
+    'a gift started before the bank went to review is still booked',
+    async () => {
+      const { org, row } = await setUp();
+      await q(
+        `UPDATE payout_destinations SET name_check = 'review' WHERE organisation_id = $1`,
         [org.organisationId],
       );
       assert.equal((await confirm(row.id, paid())).outcome, 'successful');
@@ -388,6 +406,54 @@ test('confirming a You collect gift', async (t) => {
         ).outcome,
         'successful',
       );
+    },
+  );
+
+  await t.test(
+    'a gift on the partner is booked in the environment its payment was confirmed in, from the webhook or reconciliation',
+    async () => {
+      // A gift recorded as the partner's ('bachs', no environment of its own), for an organisation
+      // with no receive-only account there: only the payment can say which environment it was in.
+      const onPartner = async () => {
+        const { org, row } = await setUp();
+        await q(`UPDATE giving_gifts SET provider = 'bachs' WHERE id = $1`, [
+          row.id,
+        ]);
+        return { org, row };
+      };
+      const shareEnvironment = async (giftId) =>
+        (
+          await q(
+            `SELECT environment FROM collect_transfers WHERE gift_id = $1`,
+            [giftId],
+          )
+        )[0]?.environment;
+      // A payment event names its adapter's environment.
+      const fromEvent = await onPartner();
+      const result = await confirm(fromEvent.row.id, paid(), {
+        environment: 'live',
+      });
+      assert.equal(result.outcome, 'successful');
+      assert.equal(await shareEnvironment(fromEvent.row.id), 'live');
+      // Reconciliation passes its collection's.
+      const fromReconcile = await onPartner();
+      const totals = await reconcileGifts(db, {
+        collection: {
+          ...fakeCollection('bachs'),
+          environment: 'sandbox',
+          verify: async () => paid(),
+        },
+        sealing,
+        now: new Date(),
+        minAgeMs: 0,
+      });
+      assert.deepEqual(totals, {
+        checked: 1,
+        successful: 1,
+        failed: 0,
+        errors: 0,
+      });
+      assert.equal(await shareEnvironment(fromReconcile.row.id), 'sandbox');
     },
   );
 });
