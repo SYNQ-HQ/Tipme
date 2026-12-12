@@ -832,7 +832,7 @@ export const GIVING_COPY = {
     },
   },
   // Task 11: the organisation's dashboard (spec §6.5). Amounts arrive formatted (₦5,000). Successful
-  // gifts only in totals. TODO(O1): no Paid out card, step or refund wording until O1 is decided.
+  // gifts only in totals. Paid out's words are GIVING_SETTLEMENT_COPY's. TODO(slice 4): refund wording.
   dashboard: {
     overviewTitle: 'Giving',
     period: 'Period',

@@ -9958,6 +9958,180 @@ ul.giving-verification__documents {
 }
 /* giving:slice3a end */
 
+/* giving:slice3b start — Settlement (spec §11): the totals as plain ruled lines (Given, Fees, Paid
+   out, Pending), Withdraw beside the heading, the withdraw sheet on paper, and the withdrawals in
+   the money pages' table. The Paid out card sits apart from the gift totals on the Giving view. */
+.giving-settlement__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.giving-settlement__head h1 {
+  margin: 0;
+}
+
+.giving-settlement h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.giving-settlement__totals {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.giving-settlement__totals > li {
+  display: grid;
+  gap: var(--space-1);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.giving-settlement__totals dl {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.giving-settlement__line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.giving-settlement__line > span,
+.giving-settlement__line dt {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.giving-settlement__line--head > span {
+  font-weight: 700;
+}
+
+.giving-settlement__line dt {
+  color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
+}
+
+.giving-settlement__line small {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-quiet);
+}
+
+.giving-settlement__line strong,
+.giving-settlement__line dd {
+  margin: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.giving-settlement__line--head strong .money {
+  font-size: 1.125rem;
+}
+
+.giving-settlement__status {
+  display: grid;
+  min-width: 0;
+}
+
+@media (max-width: 40rem) {
+  .giving-settlement__status {
+    text-align: right;
+  }
+}
+
+.giving-settlement__parts {
+  display: grid;
+  gap: 2px;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-quiet);
+}
+
+.giving-withdraw {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 36rem;
+  padding: var(--space-5);
+}
+
+.giving-withdraw__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.giving-withdraw__head h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.giving-withdraw__fee {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.giving-withdraw__fee p {
+  margin: 0;
+}
+
+.giving-withdraw__keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.giving-paid-out__figure,
+.giving-paid-out__link,
+.giving-paid-out .tm-hint {
+  margin: 0;
+}
+
+.giving-paid-out__figure .money {
+  font-size: clamp(1.125rem, 4.5vw, 1.5rem);
+  font-weight: 700;
+}
+
+.giving-paid-out__link a,
+.giving-settlement-link a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.giving-settlement-link p {
+  margin: 0;
+}
+
+.giving-gift__fee {
+  margin: 0;
+  color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
+}
+
+.giving-can-withdraw {
+  display: grid;
+  gap: var(--space-1);
+}
+/* giving:slice3b end */
+
 /* giving:T11 start — TipMe Giving, the organisation's dashboard (Task 11, spec §6.5): cards, then the
    trend, then the breakdowns, then recent gifts; transactions, a gift and the audit log. On the
    Business page's rhythm; purple only on the largest ring segment and the lit bar. */

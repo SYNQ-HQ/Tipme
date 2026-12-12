@@ -202,3 +202,55 @@ test('the owner’s bank words: the step, the card and its states are clean and 
   ])
     assert.equal(typeof words.refusals[code], 'string', code);
 });
+
+test('slice 3b’s Settlement, Withdraw and Paid out words are clean, exact and never say safe', () => {
+  const words = everyString(GIVING_SETTLEMENT_COPY);
+  assert.ok(words.length > 40);
+  for (const word of words) {
+    assert.doesNotMatch(word, banned, word);
+    assert.doesNotMatch(word, /\bsafe|protected/i, word);
+  }
+  const s = GIVING_SETTLEMENT_COPY;
+  assert.equal(
+    s.settlement.differences,
+    'We’re checking a difference between our records. We’ll tell you when it’s sorted.',
+  );
+  assert.equal(s.gift.paidOutToAccount, 'Sent to your organisation’s account');
+  assert.equal(s.gift.paidOutToBank, 'Paid to your bank');
+  assert.equal(
+    s.gift.feeLine('₦3,000', '₦97,000'),
+    'Fee ₦3,000 · To your organisation ₦97,000',
+  );
+  assert.equal(
+    s.withdraw.tipmePays('₦50'),
+    'Fee ₦0. TipMe pays the ₦50 withdrawal fee.',
+  );
+  assert.equal(
+    s.withdrawals.status.part_paid,
+    'Part paid, part back in your balance',
+  );
+  assert.equal(s.nav, 'Settlement');
+  assert.equal(s.admins.canWithdraw, 'Can withdraw');
+  // Every refusal a withdrawal can answer has its words.
+  for (const code of [
+    'GIVING_WITHDRAW_NOT_ALLOWED',
+    'GIVING_BANK_NEEDED',
+    'WITHDRAWAL_FIRST_CAP',
+    'WITHDRAWAL_DAILY_LIMIT',
+    'INSUFFICIENT_BALANCE',
+    'WITHDRAWAL_TOO_SMALL',
+    'WITHDRAWAL_BELOW_FEE',
+    'WITHDRAWAL_FEE_CHANGED',
+    'WITHDRAWALS_PAUSED',
+    'WITHDRAWALS_SWITCHED_OFF',
+    'PAYOUT_DESTINATION_NEEDED',
+    'PAYOUT_SETUP_NEEDED',
+    'PAYOUT_PROVIDER_UNAVAILABLE',
+    'CODE_INVALID',
+    'SIGN_IN_LOCKED',
+    'TOO_MANY_CODES',
+    'EMAIL_VERIFICATION_REQUIRED',
+    'IDEMPOTENCY_CONFLICT',
+  ])
+    assert.equal(typeof s.withdraw.refusals[code], 'string', code);
+});
