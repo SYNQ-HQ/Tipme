@@ -211,11 +211,14 @@ test('a staff grant keeps Pro after a paid month ends; removing it during a paid
   assert.equal((await mails(db, 'pro_ended')).length, 0);
 
   const second = await pay(db, at(40 * DAY));
+  // Removed during the second paid month, on the test's calendar, not today's: on the real clock
+  // this passed only until the first month's grace ended (12 Dec 2026, 09:00 UTC).
   const removed = await setPagePlan(db.db, {
     staffUserId,
     profileId: ADA,
     plan: 'free',
     reason: 'The pilot ended this week',
+    now: at(41 * DAY),
   });
   assert.equal(removed.plan, 'pro');
   assert.equal(removed.changed, false);

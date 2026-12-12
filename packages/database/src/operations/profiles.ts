@@ -481,6 +481,8 @@ export function setPagePlan(
     profileId: string;
     plan: PagePlan;
     reason: string;
+    /** The time the change is made; the real clock unless a test fixes it. */
+    now?: Date;
   },
 ): Promise<OpsPage & { handleLower: string; changed: boolean }> {
   return guarded(() =>
@@ -496,7 +498,7 @@ export function setPagePlan(
         )
         .for('update');
       if (!current) throw new OperationError('NO_PAGE');
-      const now = new Date();
+      const now = input.now ?? new Date();
       // Paid Pro (ADR-0015): staff set their grant; a paid month keeps Pro on whatever it says.
       const { changed, grantChanged } = await setStaffPro(
         tx,
