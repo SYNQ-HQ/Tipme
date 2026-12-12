@@ -10,6 +10,7 @@ import {
   NavIcon,
   type NavIconName,
 } from '@/components/dashboard-poster/nav-icons';
+import { SoundToggle } from '@/components/dashboard-poster/sound-toggle';
 import { isCurrent, type NavLink } from '@/lib/dashboard-nav';
 import { PosterAvatar, PosterMore, type PosterWho } from './poster-more';
 
@@ -159,8 +160,7 @@ export function PosterFrame({
               ))}
             </nav>
             {badge}
-            {/* The sound button (Task 3). */}
-            <span data-slot="sound" />
+            <SoundToggle />
             <button
               type="button"
               className="dps-icon"

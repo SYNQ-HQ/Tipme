@@ -133,6 +133,23 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.dps')).toBeHidden();
   });
 
+  test('@alone sound: the toggle starts off and is remembered', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard');
+    const sound = page.getByRole('button', { name: 'Sound' });
+    await expect(sound).toHaveAttribute('aria-pressed', 'false');
+    await sound.click();
+    await expect(sound).toHaveAttribute('aria-pressed', 'true');
+    await page.reload();
+    await expect(sound).toHaveAttribute('aria-pressed', 'true');
+    expect(await page.evaluate(() => localStorage.getItem('tm-dp-sound'))).toBe(
+      '1',
+    );
+  });
+
   test.describe('shell on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
