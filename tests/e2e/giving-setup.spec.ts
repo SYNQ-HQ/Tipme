@@ -769,14 +769,16 @@ test('Finance sees the setup note and only the bank, read-only; the account menu
       exact: false,
     }),
   ).toBeVisible();
-  // Task 11: Finance sees the money views, and no setup section: only the organisation's bank,
-  // which Finance may read (slice 3a, spec §8) and never change.
+  // Task 11: Finance sees the money views, and no setup section: only the link to Settlement
+  // (slice 3b) and the organisation's bank, which Finance may read (slice 3a, spec §8) and never
+  // change.
   await expect(
     page.getByRole('region', { name: 'Giving', exact: true }),
   ).toBeVisible();
   await expect(
     page.locator('section.giving-section:not(#overview)'),
-  ).toHaveCount(1);
+  ).toHaveCount(2);
+  await expect(page.locator('section.giving-section#settlement')).toBeVisible();
   const bankSection = page.locator('section.giving-section#bank');
   await expect(bankSection.getByTestId('giving-bank')).toBeVisible();
   await expect(

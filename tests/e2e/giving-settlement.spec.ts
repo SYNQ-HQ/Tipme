@@ -68,7 +68,7 @@ test('settlement end to end: a bank, a gift, its transfer, a withdrawal, and tot
   page,
   browser,
 }, testInfo) => {
-  testInfo.setTimeout(testInfo.timeout + 120_000);
+  testInfo.setTimeout(testInfo.timeout + 240_000);
   const who = await signUpRecipient(page, testInfo, { live: false });
   const { userId } = await accountOf(who.email);
   const org = await seedOrganisation({
@@ -127,7 +127,8 @@ test('settlement end to end: a bank, a gift, its transfer, a withdrawal, and tot
   expect(gift).toMatchObject({ route: 'collect' });
 
   // 3. The worker sends the gift's transfer to the organisation's account (inside the no-wait
-  // allowance, so nothing waits). Waiting is on the row, not on a clock.
+  // allowance, so nothing waits). Waiting is on the row, not on a clock. The worker's transfer job
+  // runs every 2 minutes, so a gift that lands just after a run waits up to that long.
   await expect
     .poll(
       async () =>
@@ -137,7 +138,7 @@ test('settlement end to end: a bank, a gift, its transfer, a withdrawal, and tot
             [gift!.giftId],
           )
         )[0]?.status,
-      { timeout: 60_000, intervals: [500, 1_000, 2_000] },
+      { timeout: 150_000, intervals: [1_000, 2_000, 5_000] },
     )
     .toBe('paid');
 
