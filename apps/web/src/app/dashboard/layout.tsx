@@ -10,6 +10,9 @@ import './dashboard.css';
 // page, /dashboard linked it with its route and the nav's Home link prefetch preloaded it, unused,
 // on every other dashboard page (preload-warnings e2e, route-css.test.mjs).
 import '@/components/dashboard-poster/dashboard-poster.css';
+// The poster Home's lower half (coin pit, numbers, tips, moments, business band, footer), the
+// same way: all under .dp (the footer under .dps), linked here only.
+import '@/components/dashboard-poster/dashboard-poster-lower.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },

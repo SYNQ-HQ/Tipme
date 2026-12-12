@@ -320,3 +320,74 @@ test.describe('with the switch on', () => {
     await expect(balance).toHaveText('₦0');
   });
 });
+
+// The lower half (plan 2026-12-12-dashboard-home-fidelity, Tasks 10–14): pit, numbers, tips,
+// moments, all-time tips, the business band and the footer. Its own block, with the switch on.
+test.describe('the lower half, with the switch on', () => {
+  test.beforeAll(async () => {
+    await setPosterSwitch(true);
+  });
+  test.afterAll(async () => {
+    await setPosterSwitch(false);
+  });
+
+  /** Signs up, has one ₦2,000 tip land, and opens the poster once it is in the balance. */
+  async function withOneTip(
+    page: Page,
+    browser: Browser,
+    testInfo: Parameters<typeof signUpRecipient>[1],
+    tip: { name?: string; message?: string } = { name: 'Ada M.' },
+  ) {
+    const who = await signUpRecipient(page, testInfo);
+    await tipAsVisitor(browser, who.handle, tip);
+    await expect(async () => {
+      const balance = await posterReady(page);
+      await expect(balance).not.toHaveText('₦0', { timeout: 1000 });
+    }).toPass({ timeout: 20_000 });
+    return who;
+  }
+
+  test('@alone numbers: Today, This week and seven bars', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    await withOneTip(page, browser, testInfo);
+    await expect(
+      page.getByRole('heading', { name: 'Your numbers.' }),
+    ).toBeVisible();
+    await expect(page.locator('.dp-stat')).toHaveCount(2);
+    const bars = page.locator('.dp-chart button');
+    await expect(bars).toHaveCount(7);
+    await expect(bars.last()).toHaveAttribute('aria-label', /^Today: ₦/);
+    await page.getByRole('link', { name: 'Earnings' }).click();
+    await expect(page).toHaveURL(/\/dashboard\/earnings$/);
+  });
+
+  test('@alone numbers: a reset page with tips still shows its numbers', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    await withOneTip(page, browser, testInfo);
+    // The page as it reads after a confirmed reset (account-reset.spec.ts runs the real one).
+    await page.goto('about:blank');
+    await page.route('**/v1/me/profile', async (route) => {
+      try {
+        const response = await route.fetch();
+        const body = await response.json();
+        await route.fulfill({
+          response,
+          json: { data: { ...body.data, afterReset: { freeRename: true } } },
+        });
+      } catch {
+        await route.fallback().catch(() => {});
+      }
+    });
+    await posterReady(page);
+    await expect(page.getByTestId('reset-setup')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Your numbers.' }),
+    ).toBeVisible();
+  });
+});

@@ -113,7 +113,17 @@ const key = (r) => `${r.file} | ${r.selector}`;
 // own weights (owner 11 Dec: home follows reference/index.html exactly). Everything else, the
 // rest of the site included, stays under the 8 Dec rule above.
 const LANDING_HOME = /^components\/landing\//;
-const enforced = all.filter((r) => !LANDING_HOME.test(r.file));
+// The dashboard poster's sheets keep the dashboard skill's reference sizes too, sub-13px labels
+// included (owner override 12 Dec 2026: "The reference and the dashboard skill wins"). Named one
+// sheet at a time, never the whole folder.
+const EXEMPT_SHEETS = [
+  /^components\/dashboard-poster\/dashboard-poster-lower\.css$/,
+];
+const enforced = all.filter(
+  (r) =>
+    !LANDING_HOME.test(r.file) &&
+    !EXEMPT_SHEETS.some((sheet) => sheet.test(r.file)),
+);
 
 // Text below 13 px that stays: drawings and marks, where a bigger letter would break the picture.
 const MINIATURES = new Map([

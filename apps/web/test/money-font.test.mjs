@@ -126,12 +126,18 @@ function inMoneyElement(node, sourceFile) {
 // fallback. Everything else on the poster stays in the money face. Only the `dp-amt` class
 // matches (see moneyElement), never a whole file.
 const LANDING_HOME = 'components/landing/';
+// The third (owner override 12 Dec 2026, "The reference and the dashboard skill wins"): the poster
+// Home's lower half sets its amounts in Manrope, as the skill's reference does. Named folder by
+// folder, so the rest of the poster and the app stay in the money face.
+const POSTER_MANROPE = ['components/dashboard-poster/lower/'];
 
 /** Every place a page writes an amount as text outside the money face: "file:line text". */
 function moneyOutsideTheFace() {
   const found = [];
   for (const url of files(src)) {
     if (url.pathname.includes(`/src/${LANDING_HOME}`)) continue;
+    if (POSTER_MANROPE.some((dir) => url.pathname.includes(`/src/${dir}`)))
+      continue;
     const text = readFileSync(url, 'utf8');
     const sourceFile = ts.createSourceFile(
       url.pathname,
