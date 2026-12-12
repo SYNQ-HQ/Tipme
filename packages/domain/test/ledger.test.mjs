@@ -3,6 +3,8 @@ import { describe, it, test } from 'node:test';
 import {
   buildPaymentPosting,
   buildPayoutPosting,
+  buildUserPayoutFeePosting,
+  buildUserPayoutFeeRefundPosting,
   buildRefundReversalPosting,
   buildReversalPosting,
   isBalanced,
@@ -564,4 +566,49 @@ describe('a refund under the 14 Nov 2026 rule', () => {
       RangeError,
     );
   });
+});
+
+test('an organisation payout is organisation_payable debited, balanced, and has one owner', () => {
+  const lines = buildPayoutPosting({
+    amountMinor: 100_000n,
+    organisationId: 'org-1',
+  });
+  assert.ok(isBalanced(lines));
+  assert.deepEqual(lines, [
+    {
+      account: 'organisation_payable',
+      side: 'debit',
+      amountMinor: 100_000n,
+      organisationId: 'org-1',
+    },
+    { account: 'provider_clearing', side: 'credit', amountMinor: 100_000n },
+  ]);
+  const fee = buildUserPayoutFeePosting({
+    feeMinor: 5_000n,
+    organisationId: 'org-1',
+  });
+  assert.equal(fee[0].account, 'organisation_payable');
+  assert.equal(fee[0].side, 'debit');
+  const refund = buildUserPayoutFeeRefundPosting({
+    feeMinor: 5_000n,
+    organisationId: 'org-1',
+  });
+  assert.equal(refund[0].account, 'organisation_payable');
+  assert.equal(refund[0].side, 'credit');
+  assert.ok(isBalanced(fee) && isBalanced(refund));
+  for (const build of [
+    (owner) => buildPayoutPosting({ amountMinor: 1n, ...owner }),
+    (owner) => buildUserPayoutFeePosting({ feeMinor: 1n, ...owner }),
+    (owner) => buildUserPayoutFeeRefundPosting({ feeMinor: 1n, ...owner }),
+  ]) {
+    assert.throws(
+      () => build({ organisationId: 'o', profileId: 'p' }),
+      RangeError,
+    );
+    assert.throws(
+      () => build({ organisationId: 'o', businessId: 'b' }),
+      RangeError,
+    );
+    assert.throws(() => build({}), RangeError);
+  }
 });

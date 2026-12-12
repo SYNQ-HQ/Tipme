@@ -125,3 +125,11 @@ export function compareOrganisationBankName(
     return 'partial';
   return 'none';
 }
+
+/**
+ * The order an organisation's accounts are drained in by a withdrawal (slice 3b): the receive-only
+ * account first, then the merchant one.
+ */
+export const GIVING_WITHDRAWAL_ORDER = ['receive_only', 'merchant'] as const;
+export type GivingWithdrawalAccountKind =
+  (typeof GIVING_WITHDRAWAL_ORDER)[number];

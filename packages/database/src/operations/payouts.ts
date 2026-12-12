@@ -1821,6 +1821,7 @@ export function businessWithdrawalQuote(
 }
 
 type Route = Awaited<ReturnType<typeof payoutRoute>>;
+export type { Route as PayoutRoute };
 
 /**
  * Whether a withdraw-only provider's part can be paid to the bank the screen shows (the active

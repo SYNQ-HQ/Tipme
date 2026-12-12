@@ -218,7 +218,7 @@ export const emailCodes = pgTable(
   (table) => [
     check(
       'email_codes_purpose',
-      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination')`,
+      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal')`,
     ),
     index('email_codes_email_created').on(table.email, table.createdAt),
     index('email_codes_inbox_created').on(table.inbox, table.createdAt),
@@ -1580,6 +1580,10 @@ export const payouts = pgTable(
     // A person's withdrawal, or (business release 2, R2-B) a business's: exactly one of the two.
     profileId: uuid('profile_id').references(() => profiles.id),
     businessId: uuid('business_id').references(() => businesses.id),
+    // Giving phase 2, slice 3b: an organisation's withdrawal. Exactly one of the three.
+    organisationId: uuid('organisation_id').references(
+      () => givingOrganisations.id,
+    ),
     currency: currency(),
     amountMinor: minor('amount_minor').notNull(),
     status: payoutStatus('status').notNull(),
@@ -1651,10 +1655,16 @@ export const payouts = pgTable(
       .on(table.withdrawalGroupId)
       .where(sql`withdrawal_group_id IS NOT NULL`),
     check('payouts_amount_positive', sql`amount_minor > 0`),
-    check('payouts_owner', sql`(profile_id IS NULL) <> (business_id IS NULL)`),
+    check(
+      'payouts_owner',
+      sql`num_nonnulls(profile_id, business_id, organisation_id) = 1`,
+    ),
     index('payouts_business_created')
       .on(table.businessId, table.createdAt.desc(), table.id.desc())
       .where(sql`business_id IS NOT NULL`),
+    index('payouts_organisation_created')
+      .on(table.organisationId, table.createdAt.desc(), table.id.desc())
+      .where(sql`organisation_id IS NOT NULL`),
     check('payouts_fee_not_negative', sql`fee_minor IS NULL OR fee_minor >= 0`),
     check('payouts_fee_payer', sql`fee_payer IN ('tipme', 'user')`),
     check(
@@ -3895,6 +3905,10 @@ export const feeWaivers = pgTable(
     kind: text('kind').notNull(),
     profileId: uuid('profile_id').references(() => profiles.id),
     businessId: uuid('business_id').references(() => businesses.id),
+    // Giving phase 2, slice 3b: an organisation's own withdrawal fee waiver (account scope).
+    organisationId: uuid('organisation_id').references(
+      () => givingOrganisations.id,
+    ),
     fee: text('fee').notNull(),
     payer: text('payer').notNull(),
     startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
@@ -3920,9 +3934,10 @@ export const feeWaivers = pgTable(
     ),
     check(
       'fee_waivers_account',
-      sql`(${table.scope} = 'kind' AND ${table.profileId} IS NULL AND ${table.businessId} IS NULL)
-        OR (${table.scope} = 'account' AND ${table.kind} = 'individual' AND ${table.profileId} IS NOT NULL AND ${table.businessId} IS NULL)
-        OR (${table.scope} = 'account' AND ${table.kind} = 'business' AND ${table.businessId} IS NOT NULL AND ${table.profileId} IS NULL)`,
+      sql`(${table.scope} = 'kind' AND ${table.profileId} IS NULL AND ${table.businessId} IS NULL AND ${table.organisationId} IS NULL)
+        OR (${table.scope} = 'account' AND ${table.kind} = 'individual' AND ${table.profileId} IS NOT NULL AND ${table.businessId} IS NULL AND ${table.organisationId} IS NULL)
+        OR (${table.scope} = 'account' AND ${table.kind} = 'business' AND ${table.businessId} IS NOT NULL AND ${table.profileId} IS NULL AND ${table.organisationId} IS NULL)
+        OR (${table.scope} = 'account' AND ${table.kind} = 'giving' AND ${table.fee} = 'withdrawal' AND ${table.organisationId} IS NOT NULL AND ${table.profileId} IS NULL AND ${table.businessId} IS NULL)`,
     ),
     check(
       'fee_waivers_inherit',
@@ -3946,6 +3961,9 @@ export const feeWaivers = pgTable(
     index('fee_waivers_business_key')
       .on(table.businessId, table.fee, table.startsAt.desc())
       .where(sql`business_id IS NOT NULL`),
+    index('fee_waivers_organisation_key')
+      .on(table.organisationId, table.fee, table.startsAt.desc())
+      .where(sql`organisation_id IS NOT NULL`),
   ],
 );
 
@@ -5486,9 +5504,15 @@ export const givingAdmins = pgTable(
     removedAt: timestamp('removed_at', { withTimezone: true }),
     // Set by a Pro lapse for an admin beyond the free limit; a renewal clears it.
     lapseSuspendedAt: timestamp('lapse_suspended_at', { withTimezone: true }),
+    // Set only by the owner: an HQ admin the owner allows to withdraw (spec §8).
+    mayWithdraw: boolean('may_withdraw').notNull().default(false),
   },
   (table) => [
     check('giving_admins_role', sql`role IN (${quotedList(GIVING_ROLES)})`),
+    check(
+      'giving_admins_may_withdraw',
+      sql`NOT may_withdraw OR role = 'hq_admin'`,
+    ),
     foreignKey({
       name: 'giving_admins_branch_org',
       columns: [table.branchId, table.organisationId],

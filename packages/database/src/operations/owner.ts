@@ -36,3 +36,47 @@ export const ownerColumns = (owner: MoneyOwner) =>
   'businessId' in owner
     ? { profileId: null, businessId: owner.businessId }
     : { profileId: owner.profileId, businessId: null };
+
+/** A payout's owner (Giving phase 2): a person, a business or an organisation. Only the payout path takes it. */
+export type PayoutOwner = MoneyOwner | { organisationId: string };
+
+/**
+ * The owner of a payout row. Unlike `ownerOf`, an organisation's row is accepted; a row with none
+ * or more than one owner is broken, never a guess.
+ */
+export function payoutOwnerOf(row: {
+  profileId: string | null;
+  businessId: string | null;
+  organisationId: string | null;
+}): PayoutOwner {
+  const named = [row.profileId, row.businessId, row.organisationId].filter(
+    (id) => id !== null,
+  );
+  if (named.length !== 1) throw new OperationError('NOT_A_PERSON');
+  if (row.organisationId !== null)
+    return { organisationId: row.organisationId };
+  return ownerOf(row);
+}
+
+/** The columns to write for a payout's owner: one set, the others null. */
+export const payoutOwnerColumns = (
+  owner: PayoutOwner,
+): {
+  profileId: string | null;
+  businessId: string | null;
+  organisationId: string | null;
+} =>
+  'organisationId' in owner
+    ? {
+        profileId: null,
+        businessId: null,
+        organisationId: owner.organisationId,
+      }
+    : { ...ownerColumns(owner), organisationId: null };
+
+export function ownerKind(
+  owner: PayoutOwner,
+): 'person' | 'business' | 'organisation' {
+  if ('organisationId' in owner) return 'organisation';
+  return 'businessId' in owner ? 'business' : 'person';
+}
