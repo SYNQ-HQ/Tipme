@@ -25,7 +25,7 @@ const REASON = 'The owner’s new Giving rates, agreed today';
 /** The pretend boundary, by hand. */
 function fakeCollection() {
   return {
-    name: 'fake',
+    name: 'mock',
     async start(input) {
       const providerReference = `fake_gift_${input.giftId}`;
       return {
