@@ -21,7 +21,7 @@
 //   S1  the receive-only account       key tipme-org-acct-<id>
 //   S2  the bank on it                 the partner checks the account name
 //   S3  one gift transfer              key tipme-gift-transfer-<giftId>, the same key again gives the same transfer
-//   S4  one withdrawal                 key tipme-withdrawal-<id> (a payout from the account to the bank)
+//   S4  one withdrawal                 key tipme-withdrawal-check-<runId> (a payout from the account to the bank)
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 

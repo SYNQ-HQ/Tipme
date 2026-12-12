@@ -139,7 +139,7 @@ test('settlement end to end: a bank, a gift, its transfer, a withdrawal, and tot
         )[0]?.status,
       { timeout: 60_000, intervals: [500, 1_000, 2_000] },
     )
-    .toMatch(/^(sent|paid)$/);
+    .toBe('paid');
 
   // 4. The owner withdraws ₦100,000 with a code emailed to them.
   await page.goto(`/dashboard/giving/settlement?org=${org.organisationId}`);
@@ -175,16 +175,24 @@ test('settlement end to end: a bank, a gift, its transfer, a withdrawal, and tot
   await expect(
     detail(totals, COPY.settlement.rows.withdrawalFees),
   ).toContainText('₦50');
-  const [given, fees, paidOut, pending] = await Promise.all(
-    ['given', 'fees', 'paidOut', 'pending'].map(async (row) =>
-      koboOf((await total(totals, row).textContent()) ?? ''),
-    ),
-  );
-  expect(given! - fees!).toBe(paidOut! + pending!);
+  // Fees and Pending show only their lines (no figure of their own): sum the lines' figures.
+  const linesOf = async (row: string) =>
+    (await totals.locator(`[data-row="${row}"] dd`).allTextContents())
+      .map(koboOf)
+      .reduce((sum, kobo) => sum + kobo, 0n);
+  const given = koboOf((await total(totals, 'given').textContent()) ?? '');
+  const paidOut = koboOf((await total(totals, 'paidOut').textContent()) ?? '');
+  const fees = await linesOf('fees');
+  const pending = await linesOf('pending');
+  // ₦4,500 gift fee (3% of ₦150,000) and the ₦50 withdrawal fee.
   expect(fees).toBe(455_000n);
+  expect(given - fees).toBe(paidOut + pending);
+  // The row shows what reaches the bank: the ₦100,000 asked less the ₦50 fee, with the fee apart.
   const withdrawals = page.getByTestId('settlement-withdrawals');
   await expect(withdrawals.getByRole('row')).toHaveCount(2);
-  await expect(withdrawals.getByRole('row').nth(1)).toContainText('₦100,000');
+  const row = withdrawals.getByRole('row').nth(1);
+  await expect(row.locator('td').nth(1)).toHaveText('₦99,950');
+  await expect(row.locator('td').nth(2)).toHaveText('₦50');
 
   // The gift's timeline ends in Paid out, saying where the money went.
   await page.goto(
