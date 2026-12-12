@@ -60,7 +60,10 @@ export function dayBars(
   }));
 }
 
-/** The words for an activity row's state, as today's activity list says them. */
+/**
+ * The words for an activity row's state: the same as today's activity list
+ * (components/dashboard/activity-list.tsx), checked by payment-mode-copy.test.mjs.
+ */
 export const STATE_TEXT: Readonly<Record<string, string>> = {
   paid: 'Paid',
   confirming: 'Confirming',
