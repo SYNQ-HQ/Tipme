@@ -15,3 +15,6 @@ da348d4d61d0931d518d5dce2db33717b82bd1fa:packages/payments/test/bachs-disputes.t
 # False positives on feat/indexnow: the made-up 32-character IndexNow key (hex digits in order) in the key file and ping tests.
 0bea67d30ea3133e72addeeb9d2fb5c46f4435a0:apps/web/test/indexnow.test.mjs:generic-api-key:7
 62f39fc2202243c3d751ccd76409c0f8e689f2bf:scripts/indexnow-ping.test.mjs:generic-api-key:18
+# False positive on feat/design-rework: the design tool's page id (a UUID in a data-key attribute) on a dead
+# loader script in the exported homepage board; the line has since been removed.
+4bb462e2aec5e1672db0de5a041cbe5ac9c511f6:docs/design/redesign/boards/HomepageV2.dc.html:generic-api-key:17
