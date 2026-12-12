@@ -11,6 +11,7 @@
 /* Tokens: the base scene, light theme (COMPONENTS §1 :root). */
 .dps {
   --bg: #f4f2ee;
+  --dps-page-bg: #f4f2ee;
   --fg: #0b0b0b;
   --sub: #45423d;
   --mute: #77736c;
@@ -56,6 +57,7 @@
    Before the scenes, so a scene's own tokens win: scenes look the same in both themes. */
 .dps[data-theme='dark'] {
   --bg: #0b0b0b;
+  --dps-page-bg: #0b0b0b;
   --fg: #ffffff;
   --sub: #c9c6c0;
   --mute: #8f8b85;
@@ -600,15 +602,17 @@ html:has(
     height: 62px;
     margin: 0 auto;
     border-radius: 22px;
-    background: var(--p);
-    box-shadow:
-      0 14px 26px -10px rgba(122, 50, 249, 0.8),
-      0 0 0 5px var(--bg);
   }
 
+  /* Paint sits at the tab bar link reset's specificity (0,2,1), or the reset's background: none wins.
+     The reference's tab bar is outside its scene, so the 5px ring is the page colour, not the scene's. */
   .dps .dps-tabbar .dps-qrb {
     justify-content: center;
+    background: var(--p);
     color: #ffffff;
+    box-shadow:
+      0 14px 26px -10px rgba(122, 50, 249, 0.8),
+      0 0 0 5px var(--dps-page-bg);
   }
 
   .dps .dps-qrb svg {
