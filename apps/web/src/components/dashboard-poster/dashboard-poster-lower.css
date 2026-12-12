@@ -864,6 +864,40 @@
   font-size: 15px;
 }
 
+/* The coin pit. */
+.dp .dp-pit {
+  position: relative;
+  margin: 70px 0 10px;
+}
+.dp .dp-pith {
+  margin: 0 0 6px;
+  font-weight: 500;
+  font-size: clamp(32px, 4vw, 54px);
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+}
+.dp .dp-pit p {
+  margin: 0 0 18px;
+  font-weight: 500;
+  font-size: clamp(20px, 2vw, 28px);
+  letter-spacing: -0.02em;
+}
+.dp .dp-pit canvas {
+  display: block;
+  width: 100%;
+  height: 340px;
+  border-radius: 40px;
+  background: #0b0b0b;
+  touch-action: pan-y;
+  box-shadow: inset 0 -30px 60px -30px rgba(122, 50, 249, 0.6);
+}
+@media (max-width: 860px) {
+  .dp .dp-pit canvas {
+    height: 280px;
+    border-radius: 30px;
+  }
+}
+
 /* Reduced motion: the bars stand at their height at once; nothing else moves on its own. */
 @media (prefers-reduced-motion: reduce) {
   .dp .dp-bar,

@@ -7,12 +7,14 @@ import type {
   WeeklyReportData,
 } from '@tipme/contracts';
 import { useRecipient } from '@/components/account/recipient-context';
+import { posterCopyState, shownBalanceMinor } from '@/lib/poster-home';
 import { showNumbers } from '@/lib/poster-home-lower';
 import { track } from '@/lib/analytics';
 import { apiFetch } from '@/lib/session-client';
 import { homeSetup } from '@/lib/reset-setup';
 import { AllTimeCard } from './all-time-card';
 import { BusinessBand } from './business-band';
+import { CoinPit } from './coin-pit';
 import { LatestNotePaper } from './latest-note';
 import { MomentCard } from './moment-card';
 import { Numbers } from './numbers';
@@ -49,9 +51,9 @@ function useStudioOn(plan: string | undefined): boolean {
 
 /**
  * The poster Home below the tapes and banners (plan 2026-12-12-dashboard-home-fidelity, Tasks
- * 10–13), in the reference's order (SCREENS.home): the setup steps when there are any, "Your
- * numbers." and "Your tips." on every Home but the first day, then moments, all-time tips and the
- * business band.
+ * 10–13), in the reference's order (SCREENS.home): the setup steps when there are any, the coin
+ * pit, "Your numbers." and "Your tips." on every Home but the first day, then moments, all-time
+ * tips and the business band.
  */
 export function PosterHomeLower({
   summary,
@@ -107,6 +109,9 @@ export function PosterHomeLower({
         collect={collect}
         collectKnown={collectKnown}
       />
+      {/* Not for a new page (reference: no pit while fresh); ₦0 with tips is an empty pit. */}
+      {posterCopyState({ summary, activityCount: activity.length }) !==
+        'new' && <CoinPit shownMinor={shownBalanceMinor(summary)} />}
       {showNumbers(setup) && (
         <>
           <Numbers summary={summary} />

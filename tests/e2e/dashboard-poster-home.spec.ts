@@ -479,4 +479,45 @@ test.describe('the lower half, with the switch on', () => {
       band.getByRole('link', { name: 'Add your business' }),
     ).toHaveAttribute('href', '/dashboard/business/apply');
   });
+
+  test('@alone pit: a balance draws the pit; a new account has none', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    const { handle } = await signUpRecipient(page, testInfo);
+    await posterReady(page);
+    await expect(page.locator('.dp-pit')).toHaveCount(0);
+    await tipAsVisitor(browser, handle, { name: 'Ada M.' });
+    await expect(async () => {
+      await posterReady(page);
+      await expect(page.locator('.dp-pit canvas')).toBeVisible({
+        timeout: 1000,
+      });
+    }).toPass({ timeout: 20_000 });
+  });
+
+  test.describe('with motion reduced', () => {
+    test.use({ reducedMotion: 'reduce' });
+    test('@alone pit: lite and reduced motion draw a still pile', async ({
+      page,
+      browser,
+    }, testInfo) => {
+      test.setTimeout(90_000);
+      await withOneTip(page, browser, testInfo);
+      await page.goto('/dashboard?lite=1');
+      const pit = page.locator('.dp-pit');
+      await expect(pit.locator('canvas')).toBeVisible();
+      await expect(pit).toContainText('Each coin is ₦5,000.');
+      await pit.scrollIntoViewIfNeeded();
+      // The run module sets this while its loop runs (coin-pit-run.ts): never loaded here.
+      expect(
+        await page.evaluate(
+          () =>
+            (window as Window & { __dpPitRunning?: boolean }).__dpPitRunning ===
+            true,
+        ),
+      ).toBe(false);
+    });
+  });
 });
