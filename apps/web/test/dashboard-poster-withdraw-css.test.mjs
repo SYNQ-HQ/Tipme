@@ -89,3 +89,57 @@ test('both sheets are imported only by the dashboard layout', () => {
     assert.deepEqual(hits, ['app/dashboard/layout.tsx'], name);
   }
 });
+
+/** The declarations of `selector` in the top sheet, at the top level or inside `media`. */
+function props(selector, media = null) {
+  const found = blocks(read(SHEETS[0])).filter(
+    ({ head, parents }) =>
+      head.split(',').some((s) => s.trim() === selector) &&
+      (media === null
+        ? parents.length === 0
+        : parents.some(
+            (p) => p.replace(/\s+/g, '') === media.replace(/\s+/g, ''),
+          )),
+  );
+  const map = new Map();
+  for (const { body } of found)
+    for (const d of body
+      .split(';')
+      .map((x) => x.trim())
+      .filter(Boolean)) {
+      const at = d.indexOf(':');
+      map.set(
+        d.slice(0, at).trim(),
+        d
+          .slice(at + 1)
+          .trim()
+          .replace(/\s+/g, ''),
+      );
+    }
+  return map;
+}
+
+test('the hold circle is 230px, 210px on phones', () => {
+  assert.equal(props('.dpw .dpw-hcirc').get('width'), '230px');
+  assert.equal(props('.dpw .dpw-hcirc').get('height'), '230px');
+  const phone = props('.dpw .dpw-hcirc', '@media (max-width: 860px)');
+  assert.equal(phone.get('width'), '210px');
+  assert.equal(phone.get('height'), '210px');
+});
+
+test('the giant amount is the reference size on phones and desktops', () => {
+  assert.equal(
+    props('.dpw .dpw-amt input').get('font-size'),
+    'clamp(64px,14vw,200px)',
+  );
+  assert.equal(
+    props('.dpw .dpw-amt input', '@media (min-width: 861px)').get('font-size'),
+    'clamp(64px,10.5vw,156px)',
+  );
+});
+
+test('chips are 44px targets, Continue 58px, the bank card radius 22px', () => {
+  assert.equal(props('.dpw .dpw-chipbtn').get('min-height'), '44px');
+  assert.equal(props('.dpw .dpw-continue').get('height'), '58px');
+  assert.equal(props('.dpw .dpw-bank').get('border-radius'), '22px');
+});

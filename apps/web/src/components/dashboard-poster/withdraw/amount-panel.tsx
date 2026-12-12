@@ -1,46 +1,190 @@
 'use client';
-import type { ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { COLLECT_COPY } from '@tipme/contracts/copy';
+import { withdrawalMinimumMinor } from '@tipme/domain';
 import type { WithdrawModel } from '@/app/dashboard/withdraw/use-withdraw';
-import { Money } from '@/components/money';
+import {
+  CollectHeldNotes,
+  withAmount,
+} from '@/components/dashboard/collect-status';
 import { bankLine } from '@/lib/withdrawal-bank';
+import { collectDailyLine, collectDelayLine } from '@/lib/withdraw-state';
+import { amountHint, amountWidthEm, quickAmounts } from '@/lib/poster-withdraw';
+import { Banner } from '../banner';
+import { buzz, shake } from '../effects';
 import { BankCard } from './bank-card';
+import { HoldCircle } from './hold-circle';
 
 /**
- * The amount panel (Task 2 builds the reference's field, chips, hint, hold circle and Continue).
- * Task 1 stub: the field and today's words, plainly. It sends nothing.
+ * The amount panel (reference #/withdraw `.card.wmain`, COMPONENTS §9–§11): "How much?", the giant
+ * field, the quick amounts, the hint, the hold circle, the bank card and Continue. Every number and
+ * check is useWithdraw()'s; an amount over what can go, or too small, is refused here (red hint,
+ * shake, buzz) and nothing opens. Only an amount with figures goes on to `onContinue`.
  */
 export function AmountPanel({
   model,
   pilotNotice,
+  online,
+  onContinue,
 }: {
   model: WithdrawModel;
   pilotNotice?: ReactNode;
+  online: boolean;
+  onContinue: () => void;
 }) {
-  const { derived } = model;
-  if (!derived) return null;
-  const bank = derived.ready ? bankLine(derived.ready.destination) : null;
+  const field = useRef<HTMLDivElement>(null);
+  // "Enter an amount to withdraw.": said only after Continue (or the circle) with nothing typed.
+  const [empty, setEmpty] = useState(false);
+  const { derived, collect } = model;
+  const summary = model.balance.data;
+  if (!derived || !summary) return null;
+  const {
+    state,
+    ready,
+    available,
+    withdrawable,
+    chosen,
+    tooSmall,
+    figures,
+    lamp,
+    feeLine,
+  } = derived;
+  const hintId = `${model.id}-hint`;
+  const inputId = `${model.id}-amount`;
+  const shown = model.raw.replace(/^₦\s*/, '');
+  const hint = empty
+    ? { text: 'Enter an amount to withdraw.', bad: true }
+    : amountHint({
+        chosen,
+        withdrawable,
+        available,
+        tooSmallShown: model.checked && tooSmall,
+        error: model.error,
+      });
+  const bank = ready ? bankLine(ready.destination) : null;
+
+  const refuse = () => {
+    if (field.current) shake(field.current);
+    buzz([20, 40, 20]);
+  };
+  // Continue and the circle's tap: the same checks, and the sheet only for an amount that can go.
+  const tryContinue = () => {
+    if (chosen === null || chosen <= BigInt(0)) {
+      setEmpty(true);
+      refuse();
+      return;
+    }
+    if (chosen > withdrawable || tooSmall) {
+      model.check();
+      refuse();
+      return;
+    }
+    if (figures !== null) onContinue();
+  };
+  const type = (text: string) => {
+    setEmpty(false);
+    model.type(text);
+  };
+  const choose = (minor: bigint) => {
+    setEmpty(false);
+    model.choose(minor);
+  };
+
   return (
-    <div className="dpw-main">
-      <label htmlFor={`${model.id}-amount`} className="dpw-label">
+    <div className="dpw-main dpw-wmain">
+      <label htmlFor={inputId} className="dpw-label">
         How much?
       </label>
-      <div className="dpw-amtin">
-        <span>₦</span>
+      <div className="dpw-amt" ref={field}>
+        <span aria-hidden="true">₦</span>
         <input
-          id={`${model.id}-amount`}
-          inputMode="decimal"
+          id={inputId}
+          className="money"
+          inputMode="numeric"
           autoComplete="off"
           placeholder="0"
-          value={model.raw}
-          onChange={(event) => model.type(event.target.value)}
+          aria-describedby={hintId}
+          aria-invalid={hint.bad || undefined}
+          value={shown}
+          style={{ width: `${amountWidthEm(shown || '0')}em` }}
+          onChange={(event) => type(event.target.value)}
           onBlur={model.check}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') model.check();
+          }}
         />
       </div>
-      <p className="dpw-hint">
-        Available: <Money minor={derived.withdrawable} />
+      <div className="dpw-chips" role="group" aria-label="Quick amounts">
+        {quickAmounts(withdrawable, withdrawalMinimumMinor()).map((q) => (
+          <button
+            key={q.label}
+            type="button"
+            className="dpw-chipbtn"
+            aria-pressed={chosen === q.minor}
+            onClick={() => choose(q.minor)}
+          >
+            {q.label}
+          </button>
+        ))}
+      </div>
+      <p id={hintId} className="dpw-hint" data-bad={hint.bad || undefined}>
+        {hint.text}
       </p>
-      {bank && <BankCard line={bank} href="/dashboard/settings#get-paid" />}
+      {withdrawable < available && lamp && (
+        <p className="dpw-fine">{lamp.text}</p>
+      )}
+      {feeLine && <p className="dpw-fine">{feeLine}</p>}
+      {(summary.onItsWayMinor !== '0' || summary.refundHeldMinor !== '0') && (
+        <p className="dpw-fine">
+          <CollectHeldNotes summary={summary} className="dpw-held-note" />
+        </p>
+      )}
+      {collectDelayLine(collect) && (
+        <p className="dpw-fine" data-testid="collect-delay">
+          {collectDelayLine(collect)}
+        </p>
+      )}
+      {collectDailyLine(collect) && (
+        <p className="dpw-fine" data-testid="collect-daily-limit">
+          {collectDailyLine(collect)}
+        </p>
+      )}
+      {collect?.firstWithdrawalCapMinor && (
+        <p className="dpw-fine" data-testid="first-withdrawal-cap">
+          {withAmount(
+            COLLECT_COPY.firstWithdrawalCap,
+            collect.firstWithdrawalCapMinor,
+          )}
+        </p>
+      )}
+      {state.review && (
+        <p className="dpw-tag dpw-tag-warn">
+          <i className="dpw-dot" aria-hidden="true" />
+          Being checked. {state.review}
+        </p>
+      )}
+      {state.extraNotices.map((notice) => (
+        <Banner key={notice.title} icon="info" title={notice.title}>
+          {notice.body}
+        </Banner>
+      ))}
+      <HoldCircle
+        withdrawable={withdrawable}
+        chosen={chosen}
+        disabled={!online || !state.canWithdraw || model.busy}
+        onAmount={(minor) => (minor > BigInt(0) ? choose(minor) : type(''))}
+        onSend={tryContinue}
+      />
+      {bank && <BankCard line={bank} />}
       {pilotNotice}
+      <button
+        type="button"
+        className="dpw-continue"
+        disabled={!online || !state.canWithdraw || model.busy}
+        onClick={tryContinue}
+      >
+        Continue
+      </button>
     </div>
   );
 }

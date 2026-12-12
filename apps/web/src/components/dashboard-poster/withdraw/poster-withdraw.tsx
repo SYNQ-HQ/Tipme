@@ -2,7 +2,8 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { useWithdraw } from '@/app/dashboard/withdraw/use-withdraw';
-import { posterWithdrawPhase, WITHDRAW_TIMING } from '@/lib/poster-withdraw';
+import { useOnline } from '@/components/use-online';
+import { posterWithdrawPhase, withdrawChip } from '@/lib/poster-withdraw';
 import { Chip } from '../chip';
 import { Pill } from '../pill';
 import { AmountPanel } from './amount-panel';
@@ -16,6 +17,7 @@ import { StatePanel } from './state-panel';
  */
 export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
   const model = useWithdraw();
+  const online = useOnline();
   const { balance, collect, collecting, onItsWay, latest, derived } = model;
   const phase = posterWithdrawPhase({
     balanceFailed: balance.error === 'load',
@@ -31,7 +33,7 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
   return (
     <div className="dp dpw">
       <section className="dpw-hd" aria-labelledby="dpw-hi">
-        <Chip>{WITHDRAW_TIMING}</Chip>
+        <Chip>{withdrawChip(derived?.firstNote ?? null)}</Chip>
         <h1 id="dpw-hi" className="dp-hi">
           Send it home.
         </h1>
@@ -61,14 +63,19 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
         // The frame at once, never a skeleton (SCREENS §16 loading).
         <div className="dpw-main" aria-busy="true">
           <p className="dpw-label">How much?</p>
-          <div className="dpw-amtin" aria-hidden="true">
+          <div className="dpw-amt" aria-hidden="true">
             <span>₦</span>
           </div>
         </div>
       ) : (
         <>
           {phase === 'amount' ? (
-            <AmountPanel model={model} pilotNotice={pilotNotice} />
+            <AmountPanel
+              model={model}
+              pilotNotice={pilotNotice}
+              online={online}
+              onContinue={() => {}}
+            />
           ) : (
             <StatePanel model={model} phase={phase} pilotNotice={pilotNotice} />
           )}
