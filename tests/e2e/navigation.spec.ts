@@ -5,6 +5,8 @@ import { expect, test, type Locator } from '@playwright/test';
 // it says "Coming soon" and has no page to go to; Infrastructure follows it, also coming soon. Business follows
 // BUSINESS_ENABLED (PR B1): the e2e stack has it on, so it keeps those words; "Business" with a
 // "Coming soon" pill while it is off is tested on a stand-in stack in business-setup.spec.ts.
+// Home has its own nav (components/landing), so the shared
+// header is checked on another marketing page.
 
 async function expectFourRows(nav: Locator) {
   const individual = nav.getByRole('link', { name: /^Individual\s*Receive/ });
@@ -60,7 +62,7 @@ async function expectFourRows(nav: Locator) {
 test("Who it's for opens a menu of Individual, Business, Giving and Infrastructure (coming soon)", async ({
   page,
 }) => {
-  await page.goto('/');
+  await page.goto('/for-creators');
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
   const who = nav.getByRole('button', { name: "Who it's for" });
   await expect(who).toHaveAttribute('aria-expanded', 'false');
@@ -80,7 +82,7 @@ test("Who it's for opens a menu of Individual, Business, Giving and Infrastructu
 test("Escape puts Who it's for away when the click left focus on the page (Safari)", async ({
   page,
 }) => {
-  await page.goto('/');
+  await page.goto('/for-creators');
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
   const who = nav.getByRole('button', { name: "Who it's for" });
   await who.click();
@@ -99,7 +101,7 @@ test(
   { tag: '@mobile' },
   async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'mobile', 'Phone width only.');
-    await page.goto('/');
+    await page.goto('/for-creators');
     await page.getByRole('button', { name: 'Open menu' }).click();
     const nav = page.getByRole('navigation', { name: 'Main navigation' });
     await expectFourRows(nav);
@@ -123,7 +125,7 @@ test(
   { tag: '@mobile' },
   async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'mobile', 'Phone width only.');
-    await page.goto('/');
+    await page.goto('/for-creators');
     const open = page.getByRole('button', { name: 'Open menu' });
     await expect(open).toHaveAttribute('aria-expanded', 'false');
     await open.click();

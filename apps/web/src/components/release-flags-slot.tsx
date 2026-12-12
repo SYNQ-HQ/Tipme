@@ -57,6 +57,8 @@ export function HeaderBusinessStart() {
     <ReleaseFlagsSlot>
       {(flags) =>
         flags.businessSignup && (
+          // A plain link, unchanged: the @header/@footer slot catch-alls make this rule read every URL as a page.
+          // eslint-disable-next-line @next/next/no-html-link-for-pages
           <a
             className="nav-guest nav-business-start"
             href="/sign-up?for=business"

@@ -63,7 +63,7 @@ export const SITE_DESCRIPTION =
 /** The share card is prerendered once and shown on every page of every copy. */
 export const SHARE_CARD_ALT = 'TipMe. A little tip goes a long way.';
 export const HOME_DESCRIPTION =
-  'Get tipped with a link or QR code. TipMe lets people and teams receive tips from the people who appreciate them.';
+  'Get tipped with a link or QR code. People tip you in naira, dollars, euros or pounds, from their phone, with no app and no account.';
 
 const TEST: PaymentModeCopy = {
   payable: true,

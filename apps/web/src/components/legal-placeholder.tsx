@@ -26,7 +26,7 @@ export function LegalPlaceholder({
           <p>
             We are finalising our full {title.toLowerCase()} and will publish it
             here. Questions in the meantime? Start from{' '}
-            <Link href="/#how-it-works">how TipMe works</Link>.
+            <Link href="/#how">how TipMe works</Link>.
           </p>
           {children}
         </Surface>

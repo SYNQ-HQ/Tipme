@@ -399,6 +399,8 @@ export default async function ProPage() {
             <p>Your page is yours on Free. Pro is there when you want more.</p>
           </div>
           <div className="pro-cta__actions">
+            {/* A plain link, unchanged: the @header/@footer slot catch-alls make this rule read every URL as a page. */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a
               className="tm-button tm-button--inverse tm-button--lg"
               href="/sign-up"

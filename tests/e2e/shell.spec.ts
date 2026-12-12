@@ -3,11 +3,16 @@ import { expect, test } from '@playwright/test';
 test('marketing is responsive, keyboard accessible and clearly a preview', async ({
   page,
 }, testInfo) => {
-  await page.goto('/');
+  // Lite Home (no 3D): on CI's software GL the 3D start-up can hold the page past the checks.
+  await page.goto('/?lite=1');
   await expect(page).toHaveTitle('TipMe — A little tip goes a long way');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'Let people celebrate you for the things you do.',
+    'A little tip goes a long way.',
   );
+  // Clearly a preview: the test-mode notice is on the page.
+  await expect(
+    page.getByText(/Payments are in test mode/).first(),
+  ).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(
     page.getByRole('link', { name: 'Skip to content' }),

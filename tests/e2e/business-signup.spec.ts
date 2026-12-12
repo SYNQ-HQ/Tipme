@@ -20,7 +20,9 @@ test('home line → For businesses → four steps → waiting on the business, w
 }, testInfo) => {
   const who = identity(testInfo);
   const slug = `suya-${randomUUID().slice(0, 8)}`;
-  await page.goto('/');
+  // Lite mode: the same links without the 3D hero, whose start-up (three.js, drawn in software in
+  // headless runs) can hold the page for seconds, even after this click has left Home.
+  await page.goto('/?lite=1');
   // The hero's business line comes first; the businesses band further down has the same link.
   await page
     .getByRole('main')
@@ -71,15 +73,16 @@ test('home line → For businesses → four steps → waiting on the business, w
   );
 });
 
-test('home’s “Get tipped” runs today’s three steps to the welcome', async ({
+test('home’s claim form runs today’s three steps to the welcome', async ({
   page,
 }, testInfo) => {
   const who = identity(testInfo);
   await page.goto('/');
-  const main = page.getByRole('main');
-  await main.getByLabel('Your username').fill(who.handle);
-  // The claim form's button reads "Claim username" (owner, 18 Nov 2026).
-  await main.getByRole('button', { name: 'Claim username' }).click();
+  // The hero's claim form (components/landing/claim-form.tsx), once hydrated.
+  const claim = page.locator('form#claim');
+  await expect(claim).toHaveAttribute('data-ready', 'true');
+  await claim.getByLabel('usetipme.xyz/@').fill(who.handle);
+  await claim.getByRole('button', { name: 'Claim it' }).click();
   await page.waitForURL(/\/sign-up\?handle=/);
   await expect(
     page

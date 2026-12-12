@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 // The description is the one in payment-mode-copy.ts (HOME_DESCRIPTION). It holds in every
 // payment mode, so the spec pins the words.
 const HOME_DESCRIPTION =
-  'Get tipped with a link or QR code. TipMe lets people and teams receive tips from the people who appreciate them.';
+  'Get tipped with a link or QR code. People tip you in naira, dollars, euros or pounds, from their phone, with no app and no account.';
 
 test('the home page has one JSON-LD script naming TipMe, and a description that says what it does', async ({
   page,
@@ -15,7 +15,11 @@ test('the home page has one JSON-LD script naming TipMe, and a description that 
   );
   await expect(page.locator('meta[property="og:description"]')).toHaveAttribute(
     'content',
-    HOME_DESCRIPTION,
+    'One link and one QR code. Get tipped in naira, dollars, euros or pounds, with no app and no account.',
+  );
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+    'content',
+    '#7A32F9',
   );
   const scripts = page.locator('script[type="application/ld+json"]');
   await expect(scripts).toHaveCount(1);

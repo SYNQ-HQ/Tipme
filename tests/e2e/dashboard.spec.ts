@@ -379,7 +379,7 @@ test('the recovery-email reminder shows on Home and Settings, not on Withdraw or
   ).toBeVisible();
 });
 
-test('the dashboard has a slim footer with Privacy and Terms, and the home page keeps the full one', async ({
+test('the dashboard has a slim footer with Privacy and Terms, and a marketing page keeps the full one', async ({
   page,
 }, testInfo) => {
   // X1 (ScreenAudit "Across the app": the full marketing footer inside the signed-in app).
@@ -395,7 +395,8 @@ test('the dashboard has a slim footer with Privacy and Terms, and the home page 
     '/legal/privacy',
   );
   await expectAccessible(page);
-  await page.goto('/');
+  // Home has its own footer (components/landing); a marketing page keeps the shared full one.
+  await page.goto('/for-creators');
   await expect(page.locator('.site-footer .footer-card')).toBeVisible();
   // The full footer already lists them, so the slim one's copy is not there twice.
   await expect(page.getByRole('navigation', { name: 'Legal' })).toHaveCount(0);

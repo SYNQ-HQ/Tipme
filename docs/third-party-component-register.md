@@ -123,3 +123,15 @@ Decision: ADOPTED (pinned exact).
 - **Output:** 111,688 bytes (sha256 `6138f66e0d81bb6d981a827359c1eb18ae55939b9f1a06f6d5b19020492d8321`) and 112,288 bytes (sha256 `61ae364bebb800dae6d8eb1d662f43e006d01594f310ad6a4e065a766ec0174a`). A rebuild was byte-for-byte the same.
 - **Loading:** read by the API from disk for each report; each PDF embeds only the glyphs it uses. Inter's name is not reserved.
 - **Tests:** `apps/api/test/giving-pdf.test.mjs` renders with `compress: false`, reads the text back through the PDF's ToUnicode maps, and checks "Ɗanjuma Ƙofar Ɓauchi", "Ṣọla Adéwálé" and ₦ (never "NGN").
+
+## three.js for the home page hero (landing home port, Task 5)
+
+`three` 0.160.0 (MIT, https://github.com/mrdoob/three.js), a dependency of `@tipme/web`, with `@types/three` 0.160.0 (MIT, DefinitelyTyped) as a development dependency. Both pinned exact (no caret).
+- **Use:** draws the 3D hero (a heart, currency coins, a padlock, a QR block and a bell) on the home page. Only `apps/web/src/components/landing/hero-scene.ts` imports it, with three addons from `three/examples/jsm` (`RoundedBoxGeometry`, `RoomEnvironment`, `BufferGeometryUtils`), all from the npm package. No CDN script and no import map (the production CSP forbids both).
+- **Loading:** lazy. `hero-stage.tsx` fetches the module with `import()` after the page's `load` event and an idle moment, so three.js is never in the first bundle and never blocks the LCP (the poster SVG shows until the first frame).
+- **Lite mode:** not loaded at all when `window.tmLite` is set (`?lite=1`, Data Saver, slow connection or weak device); the poster stays and the hint says "Lite view, to save your data and battery."
+- **Reduced motion:** one still frame, no animation loop; taps still turn an object, one frame each. Off-screen the loop pauses (IntersectionObserver). No WebGL: the poster stays.
+- **Cleanup:** leaving the page disposes the renderer (and loses its context), geometries, materials, textures and observers, removes listeners and cancels the animation frame.
+- **Size:** measure at the heavy-check step (no build is run for this task).
+- **Tests:** `apps/web/test/landing-hero3d.test.mjs`.
+- **Decision:** ADOPTED (pinned exact).
