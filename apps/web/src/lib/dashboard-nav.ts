@@ -103,9 +103,6 @@ const WITHDRAW: NavLink = {
   phone: false,
 };
 
-const isPosterTab = (href: string) =>
-  (POSTER_TAB_HREFS as readonly string[]).includes(href);
-
 /**
  * The poster frame's top-row tabs: the reference's seven, in its order. Withdraw is a tab there,
  * though today's nav reaches it from Home only; the rest come from `all`, with its labels.
@@ -118,9 +115,38 @@ export function posterTabs(all: readonly NavLink[]): NavLink[] {
   });
 }
 
-/** Every link that is not a top-row tab, in `all`'s order (the More sheet's links). */
+/** The phone tab bar's own pages (poster-frame.tsx): More holds every other one. */
+export const TABBAR_HREFS: readonly string[] = [
+  '/dashboard',
+  '/dashboard/tips',
+  '/dashboard/qr',
+  '/dashboard/withdraw',
+];
+
+/**
+ * The More sheet's links, as the reference's moreSheet(): every page the phone tab bar lacks, in
+ * `all`'s order (Earnings and Campaigns first) with Settings moved before What's new and Get help.
+ * More is the only way to these on a phone and up to 1100px, so none of them may be left out.
+ */
 export function moreLinks(all: readonly NavLink[]): NavLink[] {
-  return all.filter((link) => !isPosterTab(link.href));
+  const rest = all.filter((link) => !TABBAR_HREFS.includes(link.href));
+  const settings = rest.filter((link) => link.href === '/dashboard/settings');
+  const others = rest.filter((link) => link.href !== '/dashboard/settings');
+  const tail = others.findIndex((link) => link.href === WHATS_NEW);
+  return tail === -1
+    ? [...others, ...settings]
+    : [...others.slice(0, tail), ...settings, ...others.slice(tail)];
+}
+
+/**
+ * The frame's theme on a page: only Home (the purple poster) is built for the dark theme. Every
+ * other page is still today's screen with no dark tokens, so it stays light until it is remade.
+ */
+export function themeFor(
+  pathname: string,
+  theme: 'light' | 'dark',
+): 'light' | 'dark' {
+  return pathname === '/dashboard' ? theme : 'light';
 }
 
 /** The frame's scene per page: Home is the purple poster; every other page keeps the cream. */

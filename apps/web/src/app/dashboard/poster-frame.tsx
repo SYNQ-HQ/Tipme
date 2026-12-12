@@ -19,7 +19,12 @@ import {
 } from '@/components/dashboard-poster/sound-toggle';
 import { PosterFooter } from '@/components/dashboard-poster/lower/poster-footer';
 import { readDashboardLite } from '@/lib/dashboard-lite';
-import { isCurrent, type NavLink } from '@/lib/dashboard-nav';
+import {
+  isCurrent,
+  TABBAR_HREFS,
+  themeFor,
+  type NavLink,
+} from '@/lib/dashboard-nav';
 import { PosterAvatar, PosterMore, type PosterWho } from './poster-more';
 
 // The poster dashboard's frame (plan 2026-12-12-dashboard-home-fidelity, Task 1): the reference's
@@ -81,14 +86,6 @@ export function usePosterTheme(): [PosterTheme, () => void] {
   return [theme, toggle];
 }
 
-/** The phone tab bar's More is current on every page that is not one of its own four. */
-const TABBAR_OWN = [
-  '/dashboard',
-  '/dashboard/tips',
-  '/dashboard/qr',
-  '/dashboard/withdraw',
-];
-
 export function PosterFrame({
   pathname,
   tabs,
@@ -128,7 +125,8 @@ export function PosterFrame({
   const moreOpen = openAt === pathname;
   const openMore = () => setOpenAt(pathname);
   const closeMore = useCallback(() => setOpenAt(null), []);
-  const moreCurrent = !TABBAR_OWN.some((href) => isCurrent(pathname, href));
+  // More is current on every page that is not one of the tab bar's own four.
+  const moreCurrent = !TABBAR_HREFS.some((href) => isCurrent(pathname, href));
   const welcome = pathname === '/dashboard/welcome';
   // Sparks and the tap sound on every pill, tab, icon button and sticker in the frame (MOTION §2).
   const view = useRef<HTMLDivElement>(null);
@@ -184,14 +182,17 @@ export function PosterFrame({
             </nav>
             {badge}
             <SoundToggle />
-            <button
-              type="button"
-              className="dps-icon"
-              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-              onClick={onTheme}
-            >
-              <NavIcon name={theme === 'dark' ? 'sun' : 'moon'} />
-            </button>
+            {/* Only Home is built for the dark theme so far (themeFor): the button is there only. */}
+            {themeFor(pathname, 'dark') === 'dark' && (
+              <button
+                type="button"
+                className="dps-icon"
+                aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+                onClick={onTheme}
+              >
+                <NavIcon name={theme === 'dark' ? 'sun' : 'moon'} />
+              </button>
+            )}
             {bell}
             {who && (
               <button

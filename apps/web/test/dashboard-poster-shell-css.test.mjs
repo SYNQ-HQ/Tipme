@@ -160,7 +160,8 @@ const ruleIn = (at, selector) =>
       )
       .flatMap(({ body }) => declarations(body)),
   );
-const PHONE = /^@media \(max-width: 1023px\)$/;
+// The tab bar shows up to 1100px, where the tabs hide (review C1; the reference starts it at 1023px).
+const PHONE = /^@media \(max-width: 1100px\)$/;
 
 test('the tab bar is the reference’s', () => {
   const bar = ruleIn(PHONE, '.dps .dps-tabbar');
@@ -191,4 +192,33 @@ test('the More sheet is the reference’s', () => {
   assert.equal(rule('.dps .dps-sheet h2').get('font-weight'), '600');
   const phone = ruleIn(/^@media \(max-width: 700px\)$/, '.dps .dps-sheet');
   assert.equal(phone.get('border-radius'), '28px 28px 0 0');
+});
+
+test('every width has a nav: the tab bar shows wherever the tabs hide (review C1)', () => {
+  const hide = css.match(
+    /@media \(max-width: (\d+)px\) \{\s*\.dps \.dps-tabs \{\s*display: none;/,
+  );
+  assert.ok(hide, 'the tabs hide at some width');
+  // The media block the fixed tab bar sits in: the last one opened before it.
+  const at = css.search(/\.dps \.dps-tabbar \{\s*position: fixed;/);
+  assert.notEqual(at, -1, 'the tab bar is fixed below some width');
+  const bar = [
+    ...css.slice(0, at).matchAll(/@media \(max-width: (\d+)px\) \{/g),
+  ].at(-1);
+  assert.equal(Number(bar[1]), Number(hide[1]));
+});
+
+test('a visible focus ring on the purple scene and the dark theme (review I3)', () => {
+  const flat = css.replace(/\s+/g, ' ');
+  for (const scope of [
+    ".dps[data-scene='purple'] .dps-nav :focus-visible",
+    ".dps[data-scene='purple'] .dps-tabbar :focus-visible",
+    ".dps[data-scene='purple'] .dp-stkfab:focus-visible",
+    ".dps[data-theme='dark'] .dps-nav :focus-visible",
+  ])
+    assert.ok(flat.includes(scope), scope);
+  assert.match(
+    flat,
+    /\.dps\[data-theme='dark'\] \.dps-nav :focus-visible \{ outline: 2\.5px solid #fff(fff)?; outline-offset: 3px; \}/,
+  );
 });

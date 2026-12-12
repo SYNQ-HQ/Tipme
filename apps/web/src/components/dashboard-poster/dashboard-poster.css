@@ -791,8 +791,8 @@
 .dp .dp-stkfab:hover {
   transform: rotate(3deg) scale(1.08);
 }
-@media (max-width: 1023px) {
-  /* Above the tab bar; 44px tall (the reference's 40px raised to a 44px target). */
+@media (max-width: 1100px) {
+  /* Above the tab bar (shown up to 1100px); 44px tall (the reference's 40px raised to a 44px target). */
   .dp .dp-stkfab {
     right: 12px;
     bottom: calc(92px + env(safe-area-inset-bottom));

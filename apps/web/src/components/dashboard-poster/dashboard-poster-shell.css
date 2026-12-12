@@ -511,12 +511,14 @@ html:has(
   padding: 0 20px 60px;
 }
 
+/* The tabs hide at 1100px (the reference) and the tab bar takes over at the same width, so no width
+   is left with neither (the reference's bar starts at 1023px, which left 1024–1100px with no nav). */
 @media (max-width: 1100px) {
   .dps .dps-tabs {
     display: none;
   }
 }
-@media (max-width: 1023px) {
+@media (max-width: 1100px) {
   .dps.dashboard-page {
     padding-bottom: calc(110px + env(safe-area-inset-bottom));
   }
@@ -654,4 +656,15 @@ html:has(
   .dps .dps-tabs a:hover {
     transform: none;
   }
+}
+
+/* Keyboard focus: the app's ring is brand purple, the purple scene's own colour, so on the purple
+   scene and on the dark theme the top row, the tab bar and the sticker button ring in white
+   (review I3; the reference's ring is var(--p), which it never puts on purple). */
+.dps[data-scene='purple'] .dps-nav :focus-visible,
+.dps[data-scene='purple'] .dps-tabbar :focus-visible,
+.dps[data-scene='purple'] .dp-stkfab:focus-visible,
+.dps[data-theme='dark'] .dps-nav :focus-visible {
+  outline: 2.5px solid #fff;
+  outline-offset: 3px;
 }

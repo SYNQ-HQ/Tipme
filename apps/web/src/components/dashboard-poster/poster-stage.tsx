@@ -52,6 +52,8 @@ export function PosterStage() {
         stop?.();
         stop = undefined;
       }
+      // The attempt is over, mounted or not: e2e waits for this before it checks for errors.
+      if (!off) stage.dataset.tried = '';
     };
     const whenIdle = () => {
       if ('requestIdleCallback' in window)

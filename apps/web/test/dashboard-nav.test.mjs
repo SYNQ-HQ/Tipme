@@ -6,6 +6,7 @@ import {
   moreLinks,
   posterTabs,
   sceneFor,
+  themeFor,
 } from '../src/lib/dashboard-nav.ts';
 
 // The dashboard's navigation (plan 2026-12-12-dashboard-home-fidelity, Task 1): today's links, and
@@ -30,10 +31,22 @@ test('posterTabs keeps the reference’s seven in order', () => {
   );
 });
 
-test('moreLinks holds every other link', () => {
+test('moreLinks: every page the tab bar lacks, as the reference’s moreSheet() (review C1)', () => {
+  // The phone tab bar holds Home, Tips, My QR and Withdraw; More holds the rest, Earnings and
+  // Campaigns first and Settings (with its recovery-email dot) before What's new and Get help.
   assert.deepEqual(
     moreLinks(everything).map((link) => link.label),
-    ['My page', 'Referrals', 'Business', 'Giving', 'What’s new', 'Get help'],
+    [
+      'Earnings',
+      'Campaigns',
+      'My page',
+      'Referrals',
+      'Business',
+      'Giving',
+      'Settings',
+      'What’s new',
+      'Get help',
+    ],
   );
   const noReferrals = links('ada', {
     business: true,
@@ -58,4 +71,15 @@ test('isCurrent unchanged', () => {
   assert.equal(isCurrent('/dashboard/tips', '/dashboard'), false);
   assert.equal(isCurrent('/dashboard/tips/abc', '/dashboard/tips'), true);
   assert.equal(isCurrent('/@ada', '/@ada'), false);
+});
+
+test('themeFor: only Home takes the dark theme; every other page stays light (review C2)', () => {
+  assert.equal(themeFor('/dashboard', 'dark'), 'dark');
+  assert.equal(themeFor('/dashboard', 'light'), 'light');
+  for (const page of [
+    '/dashboard/tips',
+    '/dashboard/withdraw',
+    '/dashboard/settings',
+  ])
+    assert.equal(themeFor(page, 'dark'), 'light', page);
 });

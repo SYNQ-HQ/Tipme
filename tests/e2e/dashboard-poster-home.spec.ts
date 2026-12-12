@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { accountOf, seedBusiness } from './business-fixtures';
 import { fitsViewport, signUpRecipient, tipAsVisitor } from './helpers';
 import { sql } from './ops-helpers';
 import { API_ORIGIN } from './stack';
@@ -272,13 +273,31 @@ test.describe('with the switch on', () => {
     await expect(stickers).toHaveCount(0);
   });
 
+  /** Every script the page loads that carries three.js (its renderer's own error prefix). */
+  function watchThree(page: Page) {
+    const found: string[] = [];
+    page.on('response', async (response) => {
+      if (response.request().resourceType() !== 'script') return;
+      const body = await response.text().catch(() => '');
+      if (body.includes('WebGLRenderer')) found.push(response.url());
+    });
+    return found;
+  }
+
   test('@alone stage: lite shows the poster and loads no 3D', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
+    const three = watchThree(page);
     await page.goto('/dashboard?lite=1', { waitUntil: 'load' });
     await expect(page.locator('.dp')).toBeVisible({ timeout: 15_000 });
     await page.waitForTimeout(2000);
+    // No three.js chunk was asked for at all (review I4), and the poster shows.
+    expect(three).toEqual([]);
+    await expect(page.locator('.dp-stage')).not.toHaveAttribute(
+      'data-tried',
+      '',
+    );
     await expect(page.locator('.dp-stage canvas')).toHaveCount(0);
     await expect(page.locator('.dp-poster')).toBeVisible();
   });
@@ -289,16 +308,22 @@ test.describe('with the switch on', () => {
     const errors: Error[] = [];
     page.on('pageerror', (error) => errors.push(error));
     await signUpRecipient(page, testInfo);
+    const three = watchThree(page);
     await page.goto('/dashboard?lite=0');
     await expect(page.locator('.dp')).toBeVisible({ timeout: 15_000 });
+    // The import and mount have run to the end (poster-stage.tsx sets data-tried), review I4.
+    await expect(page.locator('.dp-stage')).toHaveAttribute('data-tried', '', {
+      timeout: 20_000,
+    });
     await expect
-      .poll(
-        async () =>
-          (await page.locator('.dp-stage canvas').count()) +
-          ((await page.locator('.dp-poster.dp-gone').count()) === 0 ? 1 : 0),
-        { timeout: 20_000 },
-      )
+      .poll(() => three.length, { timeout: 10_000 })
       .toBeGreaterThan(0);
+    // Either the scene drew a frame (canvas, poster gone) or the poster is still shown.
+    const mounted = (await page.locator('.dp-poster.dp-gone').count()) === 1;
+    if (mounted)
+      expect(await page.locator('.dp-stage canvas').count()).toBeGreaterThan(0);
+    else await expect(page.locator('.dp-poster')).toBeVisible();
+    await page.waitForTimeout(1000);
     expect(errors).toEqual([]);
   });
 
@@ -358,6 +383,92 @@ test.describe('with the switch on', () => {
     );
   });
 
+  test('@alone shell: every width has a nav, and More reaches Earnings, Campaigns and Settings', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    await signUpRecipient(page, testInfo);
+    // A phone, the 1024–1100px band the tabs and the old tab bar both skipped, and a desktop.
+    for (const width of [390, 1060, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/dashboard');
+      await expect(page.locator('main.dps')).toBeVisible();
+      await expect(
+        page
+          .getByRole('navigation', { name: 'Dashboard' })
+          .filter({ visible: true }),
+      ).toHaveCount(1);
+      await page
+        .locator('.dps-me, .dps-tabbar button')
+        .filter({ visible: true })
+        .first()
+        .click();
+      const sheet = page.getByRole('dialog', { name: 'More' });
+      await expect(sheet).toBeVisible();
+      for (const name of ['Earnings', 'Campaigns', /^Settings/])
+        await expect(sheet.getByRole('link', { name })).toHaveCount(1);
+      // No recovery email yet: Settings in More carries the attention dot.
+      await expect(
+        sheet.getByRole('link', { name: /^Settings/ }).locator('.dps-dot'),
+      ).toHaveCount(1);
+      await page.keyboard.press('Escape');
+      await expect(sheet).toBeHidden();
+    }
+  });
+
+  test('@alone shell: the account switcher opens in full inside More', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    const me = await signUpRecipient(page, testInfo, { live: false });
+    const { userId } = await accountOf(me.email);
+    await seedBusiness({ owner: userId, name: `Suya ${testInfo.workerIndex}` });
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/dashboard');
+      await page
+        .locator('.dps-me, .dps-tabbar button')
+        .filter({ visible: true })
+        .first()
+        .click();
+      const sheet = page.getByRole('dialog', { name: 'More' });
+      await sheet.getByRole('button', { name: /^Account:/ }).click();
+      const menu = page.getByRole('menu');
+      await expect(menu).toBeVisible();
+      const signOut = menu.getByRole('menuitem', { name: 'Sign out' });
+      await signOut.scrollIntoViewIfNeeded();
+      await expect(signOut).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+    }
+  });
+
+  test.describe('with a dark system theme', () => {
+    test.use({ colorScheme: 'dark' });
+    test('@alone theme: only Home turns dark; other pages stay light and have no toggle', async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await signUpRecipient(page, testInfo);
+      await page.goto('/dashboard');
+      await expect(page.locator('main.dps')).toHaveAttribute(
+        'data-theme',
+        'dark',
+      );
+      await expect(
+        page.getByRole('button', { name: /^Switch to .* theme$/ }),
+      ).toBeVisible();
+      await page.goto('/dashboard/tips');
+      await expect(page.locator('main.dps')).toHaveAttribute(
+        'data-theme',
+        'light',
+      );
+      await expect(
+        page.getByRole('button', { name: /^Switch to .* theme$/ }),
+      ).toHaveCount(0);
+    });
+  });
+
   test.describe('shell on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
@@ -392,7 +503,14 @@ test.describe('with the switch on', () => {
       await more.click();
       const sheet = page.getByRole('dialog', { name: 'More' });
       await expect(sheet).toBeVisible();
-      for (const name of ['What’s new', 'Get help', 'My page'])
+      for (const name of [
+        'Earnings',
+        'Campaigns',
+        'What’s new',
+        'Get help',
+        'My page',
+        /^Settings/,
+      ])
         await expect(sheet.getByRole('link', { name })).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(sheet).toBeHidden();
@@ -410,6 +528,21 @@ test.describe('with the switch on', () => {
       const greeting = await page.locator('#dp-greeting').boundingBox();
       expect(box?.height).toBe(230);
       expect(box && greeting && box.y < greeting.y).toBe(true);
+    });
+
+    test('@alone shell phone: the bell stays on screen beside the Test mode badge', async ({
+      page,
+    }, testInfo) => {
+      await signUpRecipient(page, testInfo);
+      await page.goto('/dashboard');
+      const nav = page.locator('.dps-nav');
+      await expect(nav.getByText('Test mode')).toBeVisible();
+      const bell = nav.getByRole('button', { name: /^Notifications/ });
+      await expect(bell).toBeVisible();
+      const box = await bell.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(390);
     });
 
     test('@alone shell phone: no sideways scroll', async ({

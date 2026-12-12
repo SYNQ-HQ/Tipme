@@ -59,6 +59,7 @@ import {
   moreLinks,
   posterTabs,
   sceneFor,
+  themeFor,
   WHATS_NEW,
 } from '@/lib/dashboard-nav';
 import { PosterFrame, usePosterTheme } from './poster-frame';
@@ -436,7 +437,7 @@ export function DashboardShell({
         className="dashboard-page dps"
         data-area="recipient"
         data-scene={sceneFor(pathname) ?? undefined}
-        data-theme={theme}
+        data-theme={themeFor(pathname, theme)}
       >
         {live(
           <PosterFrame
