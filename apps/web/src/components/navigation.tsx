@@ -4,11 +4,20 @@ import { usePathname } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Container, Surface } from '@tipme/ui';
 import { escapeFor } from '@/lib/escape-for';
-import { Brand } from './brand';
+import { Wordmark } from './brand';
 import { GuestActions, NavAccount } from './nav-account';
 import { NavLink, onProfilePage } from './nav-link';
 import { WhoWords } from './who-words';
 import { WHO } from '@/lib/who-choices';
+
+/** The logo home: like Brand, but no prefetch of Home's payload and script from a profile page. */
+function HomeBrand() {
+  return (
+    <NavLink className="brand" href="/" aria-label="TipMe home">
+      <Wordmark className="brand__mark" label={null} />
+    </NavLink>
+  );
+}
 
 function MenuIcon({ path, className }: { path: string; className?: string }) {
   return (
@@ -145,7 +154,7 @@ export function Navigation({
       }}
     >
       <Container className="nav-shell">
-        <Brand />
+        <HomeBrand />
         <Button
           className="menu-toggle"
           variant="secondary"
@@ -166,7 +175,7 @@ export function Navigation({
           {/* Phone only, in the open menu (PhonePages): the logo and a close button, in the places
               the closed header's own logo and button hold. */}
           <div className="site-nav__bar">
-            <Brand />
+            <HomeBrand />
             <Button
               className="menu-toggle menu-toggle--close"
               variant="secondary"
@@ -180,7 +189,7 @@ export function Navigation({
             </Button>
           </div>
           {/* The steps live on Home (the owner, 3 Nov 2026); on Home the page glides down to them. */}
-          <NavLink href="/#how-it-works" onClick={close}>
+          <NavLink href="/#how" onClick={close}>
             How it works
           </NavLink>
           <div

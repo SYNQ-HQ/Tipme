@@ -1,0 +1,1234 @@
+/* The home page's server sections: nav, hero, statement, money journey, creator strip, business band, pricing, FAQ, wordmark and footer. Ported from the prototype, every rule scoped under .lp. */
+
+/* Nav */
+.lp .nav {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20px 0;
+}
+.lp .logo {
+  display: inline-flex;
+  align-items: center;
+  /* The site's logo (components/brand), in the landing's theme: ink as text, the heart purple. */
+  --logo-ink: var(--fg);
+  --logo-accent: var(--p);
+}
+.lp .logo .wordmark {
+  height: 32px;
+}
+/* The nav logo's two masks ride in this sheet (348px wide, alpha only, made from
+   public/brand/tipme-wordmark-*.png), so the logo is in the first frame: as files they arrive after
+   first paint on a slow phone and the logo box paints empty until then. */
+.lp .logo .wordmark::before,
+.lp .menuh .wordmark::before {
+  mask-image: url('data:image/png;base64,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');
+}
+.lp .logo .wordmark::after,
+.lp .menuh .wordmark::after {
+  mask-image: url('data:image/png;base64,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');
+}
+.lp .links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+  align-items: center;
+  font-weight: 600;
+  font-size: 15px;
+}
+.lp .links a {
+  text-decoration: none;
+}
+.lp .links a:hover {
+  color: var(--p);
+}
+.lp .theme {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line);
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.lp .theme svg {
+  width: 20px;
+  height: 20px;
+}
+@media (max-width: 760px) {
+  .lp .links .hide-s {
+    display: none;
+  }
+}
+
+/* Phone menu: the bar keeps the logo and the menu button; the rest moves into a full-screen
+   dialog that slides in from the right (transform only). */
+.lp .menub {
+  display: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+}
+.lp .menub svg {
+  width: 20px;
+  height: 20px;
+}
+.lp .menu {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 20px calc(28px + env(safe-area-inset-bottom));
+  background: var(--bg);
+  color: var(--fg);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transform: translateX(100%);
+  visibility: hidden;
+  transition:
+    transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1),
+    visibility 0s linear 0.5s;
+}
+.lp .menu.open {
+  transform: none;
+  visibility: visible;
+  transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.lp .menuh {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 46px;
+  --logo-ink: var(--fg);
+  --logo-accent: var(--p);
+}
+.lp .menuh .wordmark {
+  height: 32px;
+}
+.lp .menux {
+  display: inline-flex;
+}
+.lp .menul {
+  list-style: none;
+  margin: 36px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lp .menul a {
+  display: block;
+  padding: 10px 0;
+  font-weight: 800;
+  font-size: 34px;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  text-decoration: none;
+}
+.lp .menul li {
+  transform: translateX(28px);
+  opacity: 0;
+  transition:
+    transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 0.3s ease;
+}
+.lp .menu.open .menul li {
+  transform: none;
+  opacity: 1;
+  transition-delay: calc(0.12s + var(--i) * 0.04s);
+}
+.lp .menuf {
+  margin-top: auto;
+  padding-top: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.lp .menut {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  font-size: 15px;
+}
+.lp .menuf .pill {
+  width: 100%;
+}
+/* Raised while open and until the slide out ends (menu-closing), so the panel stays over the page. */
+html.menu-open .lp .nav,
+html.menu-closing .lp .nav {
+  z-index: 60;
+}
+/* Without JavaScript the menu button is a link to the panel, which shows as the page's target. */
+html:not(.js) .lp .nav {
+  z-index: 60;
+}
+html:not(.js) .lp .menu:target {
+  transform: none;
+  opacity: 1;
+  visibility: visible;
+}
+html:not(.js) .lp .menu:target .menul li {
+  transform: none;
+  opacity: 1;
+}
+@media (max-width: 760px) {
+  .lp .menub {
+    display: inline-flex;
+  }
+  .lp .links > .theme,
+  .lp .links > .pill {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp .menu {
+    transform: none;
+    opacity: 0;
+    transition:
+      opacity 0.2s ease,
+      visibility 0s linear 0.2s;
+  }
+  .lp .menu.open {
+    opacity: 1;
+    transition: opacity 0.2s ease;
+  }
+  .lp .menul li,
+  .lp .menu.open .menul li {
+    transform: none;
+    opacity: 1;
+    transition: none;
+  }
+}
+
+/* Hero */
+.lp .hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 10px;
+  align-items: center;
+  min-height: min(86vh, 820px);
+  padding-bottom: 40px;
+}
+.lp .hero h1 {
+  margin: 0;
+  font-weight: 500;
+  font-size: clamp(46px, 6vw, 86px);
+  line-height: 0.96;
+  letter-spacing: -0.05em;
+}
+.lp .copy {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  position: relative;
+  z-index: 2;
+}
+.lp .copy .lede {
+  margin: 0;
+  max-width: 470px;
+  font-size: clamp(17px, 1.4vw, 20px);
+  font-weight: 500;
+  color: var(--sub);
+}
+.lp .claim {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.lp .field {
+  flex: 1 1 250px;
+  max-width: 360px;
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  font-weight: 600;
+}
+.lp .field label {
+  color: var(--sub);
+}
+.lp .field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  height: 100%;
+  font-weight: 700;
+  outline: none;
+}
+/* Not in the prototype (its input has no ring at all): the page's focus ring, on the pill. */
+.lp .field:focus-within {
+  outline: 3px solid var(--p);
+  outline-offset: 3px;
+}
+.lp .small {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--sub);
+}
+.lp .stage {
+  position: relative;
+  height: min(78vh, 720px);
+  min-height: 420px;
+}
+.lp .stage .hint {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sub);
+}
+@media (max-width: 860px) {
+  .lp .hero {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+  .lp .stage {
+    order: -1;
+    height: 420px;
+    min-height: 0;
+  }
+}
+
+/* Special-date chip, poster, swipe hint, section head */
+.lp .spec {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding: 9px 16px 9px 12px;
+  border-radius: 999px;
+  background: var(--p);
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.01em;
+}
+.lp .spec svg {
+  width: 16px;
+  height: 16px;
+}
+.lp .poster {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  transition: opacity 0.6s ease;
+}
+.lp .poster svg {
+  width: min(92%, 560px);
+  height: auto;
+}
+.lp .swipe {
+  display: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sub);
+  margin-top: 6px;
+}
+@media (max-width: 700px) {
+  .lp .swipe {
+    display: block;
+  }
+}
+.lp .head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+
+/* Statement */
+.lp .stmt {
+  padding: clamp(110px, 16vw, 220px) 0;
+}
+@media (max-width: 860px) {
+  .lp .stmt {
+    min-height: 92svh;
+    display: flex;
+    align-items: center;
+  }
+}
+.lp .stmt p {
+  margin: 0;
+  font-weight: 500;
+  font-size: clamp(46px, 8.4vw, 124px);
+  line-height: 0.98;
+  letter-spacing: -0.055em;
+  max-width: 1120px;
+}
+.lp .stmt .w {
+  display: inline-block;
+  opacity: 0.14;
+  transform: translateY(0.12em);
+  transition:
+    opacity 0.25s linear,
+    transform 0.35s ease;
+}
+.lp .stmt .w.p {
+  color: var(--hl);
+  transition: color 0.7s ease;
+}
+
+/* Money journey */
+.lp .journey {
+  background: var(--block);
+  color: var(--blockfg);
+  border-radius: 40px;
+  padding: clamp(28px, 4vw, 56px);
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.lp .journey .h2 {
+  max-width: 760px;
+}
+.lp .journey p {
+  margin: 0;
+  max-width: 620px;
+  color: var(--blocksub);
+  font-weight: 500;
+  font-size: 18px;
+}
+.lp .journey svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.lp .jmob {
+  display: none !important;
+}
+@media (max-width: 640px) {
+  .lp .jdesk {
+    display: none !important;
+  }
+  .lp .jmob {
+    display: block !important;
+    max-width: 420px;
+    margin: 0 auto;
+  }
+}
+.lp .jt {
+  font-family: var(--font-manrope-face), sans-serif;
+  font-weight: 700;
+}
+.lp .proof {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lp .proof li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px 10px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.14);
+  font-weight: 700;
+  font-size: 14px;
+  color: #fff;
+}
+.lp .proof li svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: #b58cff;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Creator strip */
+.lp .people {
+  padding-top: clamp(70px, 9vw, 110px);
+}
+.lp .peoplehead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 40px;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+.lp .belt {
+  position: relative;
+  margin-top: 30px;
+  padding: 8px 0 34px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 6%,
+    #000 94%,
+    transparent
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 6%,
+    #000 94%,
+    transparent
+  );
+}
+.lp .belt .row {
+  display: flex;
+  gap: 12px;
+  width: max-content;
+  animation: beltmove 60s linear infinite;
+}
+.lp .belt:hover .row,
+.lp .belt:focus-within .row {
+  animation-play-state: paused;
+}
+@keyframes beltmove {
+  to {
+    transform: translateX(calc(-50% - 6px));
+  }
+}
+.lp .person {
+  position: relative;
+  flex: 0 0 auto;
+  width: clamp(200px, 19vw, 260px);
+  aspect-ratio: 3/4;
+  border-radius: 30px;
+  overflow: hidden;
+  background: var(--card);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  text-decoration: none;
+  transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.lp .person:nth-child(even) {
+  transform: translateY(22px);
+}
+.lp .person:hover {
+  transform: translateY(-6px) rotate(-1.2deg);
+}
+.lp .person img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lp .person .ph {
+  position: absolute;
+  inset: 0;
+  padding-bottom: 36%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background:
+    repeating-linear-gradient(
+      135deg,
+      rgba(122, 50, 249, 0.16) 0 12px,
+      rgba(122, 50, 249, 0.08) 12px 24px
+    ),
+    linear-gradient(160deg, #d9c8ff, #9b6bff);
+  color: #fff;
+}
+.lp .person .ph svg {
+  width: 44%;
+  height: auto;
+  opacity: 0.9;
+}
+.lp .person .ph small {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(11, 11, 11, 0.35);
+}
+.lp .person .cap {
+  position: relative;
+  padding: 60px 18px 18px;
+  background: linear-gradient(180deg, transparent, rgba(11, 11, 11, 0.82) 55%);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lp .person .role {
+  align-self: flex-start;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #7a32f9;
+  margin-bottom: 6px;
+}
+.lp .person b {
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+.lp .person .hd {
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.8;
+}
+.lp .person .tipbtn {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #fff;
+  color: #0b0b0b;
+  font-weight: 800;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.5);
+}
+.lp .person.empty .tipbtn {
+  opacity: 0.55;
+}
+.lp .peoplecap {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sub);
+}
+@media (max-width: 860px) {
+  .lp .belt {
+    -webkit-mask-image: none;
+    mask-image: none;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    margin: 30px -20px 0;
+    padding: 0 20px 30px;
+    scrollbar-width: none;
+  }
+  .lp .belt::-webkit-scrollbar {
+    display: none;
+  }
+  .lp .belt .row {
+    animation: none;
+  }
+  .lp .belt .row .dup {
+    display: none;
+  }
+  .lp .person {
+    scroll-snap-align: start;
+    width: 68vw;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp .belt {
+    overflow-x: auto;
+  }
+  .lp .belt .row {
+    animation: none;
+  }
+  .lp .belt .row .dup {
+    display: none;
+  }
+}
+
+/* Business band */
+.lp .biz {
+  background: var(--p);
+  color: #fff;
+  border-radius: 40px;
+  padding: clamp(28px, 4.5vw, 64px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+  align-items: center;
+  justify-content: space-between;
+}
+.lp .biz h2 {
+  max-width: 640px;
+}
+.lp .biz ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lp .biz li {
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.13);
+  font-weight: 700;
+  font-size: 14px;
+}
+.lp .qrs {
+  display: flex;
+  gap: 10px;
+  max-width: 100%;
+}
+@media (max-width: 860px) {
+  .lp .qrs div {
+    translate: none !important;
+  }
+}
+.lp .qrs div {
+  width: clamp(72px, 22vw, 112px);
+  background: #fff;
+  border-radius: 22px;
+  padding: 14px;
+  transform: rotate(var(--r));
+}
+
+/* Pricing */
+.lp .plans {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 28px;
+}
+.lp .plan {
+  flex: 1 1 300px;
+  min-width: 0;
+  border-radius: 32px;
+  padding: 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--card);
+  position: relative;
+}
+.lp .plan.pro {
+  background: var(--block);
+  color: var(--blockfg);
+}
+.lp .plan.bz {
+  background: var(--p);
+  color: #fff;
+}
+.lp .pname {
+  font-weight: 700;
+  font-size: 18px;
+}
+.lp .price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+}
+.lp .price ins {
+  text-decoration: none;
+  font-weight: 600;
+  font-size: clamp(60px, 6.4vw, 92px);
+  line-height: 0.95;
+  letter-spacing: -0.06em;
+}
+.lp .price del {
+  font-weight: 700;
+  font-size: 26px;
+  letter-spacing: -0.03em;
+  text-decoration: line-through;
+  text-decoration-thickness: 3px;
+  opacity: 0.65;
+}
+.lp .price .wasrow {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+/* The discount beside a struck price: the page's purple tag (as .drop), white text (AA). */
+.lp .off {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--p);
+  color: #fff;
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+/* On a purple block (the Business plan and band) the tag turns white with ink text, as .drop does. */
+.lp .plan.bz .off,
+.lp .biz .off {
+  background: #fff;
+  color: #0b0b0b;
+}
+.lp .price .per {
+  flex-basis: 100%;
+  font-weight: 600;
+  font-size: 15px;
+  opacity: 0.86;
+}
+.lp .plan.pro .price ins {
+  color: #b58cff;
+}
+.lp .drop {
+  align-self: flex-start;
+  margin-bottom: -4px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #fff;
+  color: #0b0b0b;
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+.lp .plan.pro .drop {
+  background: var(--p);
+  color: #fff;
+}
+.lp .plan ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-weight: 600;
+}
+.lp .plan li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.lp .plan li::before {
+  content: '';
+  flex: 0 0 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--p);
+  margin-top: 7px;
+}
+.lp .plan.bz li::before {
+  background: #fff;
+}
+.lp .fee {
+  font-weight: 700;
+  font-size: 17px;
+  padding: 14px 0;
+  border-top: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  border-color: color-mix(in srgb, currentColor 22%, transparent);
+}
+@media (max-width: 700px) {
+  .lp #plans {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    margin: 28px -20px 0;
+    padding: 40px 20px 16px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .lp #plans::-webkit-scrollbar {
+    display: none;
+  }
+  .lp #plans .plan {
+    flex: 0 0 84%;
+    scroll-snap-align: center;
+  }
+  /* Phones: each card as tall as its own content, everything a little tighter, the button right
+     under the list (not pushed to the foot of the tallest card). */
+  .lp #plans {
+    align-items: flex-start;
+  }
+  .lp #plans .plan {
+    padding: 22px 22px 24px;
+    gap: 10px;
+    border-radius: 28px;
+  }
+  .lp #plans .price {
+    gap: 2px 12px;
+  }
+  .lp #plans .price ins {
+    font-size: 52px;
+  }
+  .lp #plans .price del {
+    font-size: 20px;
+  }
+  .lp #plans .price .per {
+    font-size: 14px;
+  }
+  .lp #plans .fee {
+    font-size: 15px;
+    padding: 10px 0;
+  }
+  .lp #plans .plan ul {
+    gap: 6px;
+    font-size: 15px;
+    line-height: 1.3;
+  }
+  .lp #plans .plan li::before {
+    margin-top: 5px;
+  }
+  .lp #plans .plan .pill {
+    margin-top: 6px;
+  }
+}
+
+/* FAQ */
+.lp .faqgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 40px;
+  align-items: start;
+}
+.lp .faq details {
+  border-top: 1.5px solid var(--line);
+}
+.lp .faq details:last-child {
+  border-bottom: 1.5px solid var(--line);
+}
+.lp .faq summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 22px 4px;
+  font-weight: 700;
+  font-size: 19px;
+  letter-spacing: -0.015em;
+}
+.lp .faq summary::-webkit-details-marker {
+  display: none;
+}
+.lp .faq summary::after {
+  content: '+';
+  flex: 0 0 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--chip);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 600;
+  transition:
+    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    background 0.3s ease;
+}
+.lp .faq details[open] summary::after {
+  transform: rotate(45deg);
+  background: var(--p);
+  color: #fff;
+}
+.lp .faq .a {
+  padding: 0 4px 24px;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 17px;
+  max-width: 680px;
+}
+.lp .faq .a ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+@media (min-width: 861px) {
+  .lp .faqhead {
+    position: sticky;
+    top: 24px;
+  }
+}
+@media (max-width: 860px) {
+  .lp .faqgrid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+}
+
+/* Wordmark and footer */
+.lp .mega {
+  padding: clamp(40px, 6vw, 90px) 0 clamp(28px, 4vw, 56px);
+  overflow-x: clip;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(10px, 2vw, 24px);
+}
+.lp .mrow {
+  display: flex;
+  white-space: nowrap;
+  font-weight: 800;
+  font-size: clamp(44px, 8vw, 120px);
+  letter-spacing: -0.05em;
+  line-height: 1;
+  transform: translateX(-20%);
+  color: transparent;
+  -webkit-text-stroke: 1.5px var(--fg);
+  opacity: 0.45;
+}
+.lp .mrow span {
+  padding-right: 0.45em;
+}
+.lp .mword {
+  display: flex;
+  justify-content: center;
+  font-weight: 800;
+  font-size: clamp(110px, 26vw, 400px);
+  line-height: 0.82;
+  letter-spacing: -0.07em;
+  padding: 0.08em 0;
+}
+.lp .mword span {
+  display: inline-block;
+  transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.lp .mword span:hover {
+  transform: translateY(-0.08em) rotate(-8deg) scale(1.06);
+}
+.lp .mword .pp {
+  color: var(--p);
+}
+.lp footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  justify-content: space-between;
+  align-items: center;
+  padding: 28px 0 40px;
+  margin-top: 72px;
+  border-top: 1.5px solid var(--line);
+  font-weight: 600;
+  font-size: 15px;
+}
+.lp footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+}
+.lp footer a {
+  text-decoration: none;
+}
+.lp footer a:hover {
+  color: var(--p);
+}
+
+/* Small details the prototype set inline */
+.lp .pill-sm {
+  height: 46px;
+  font-size: 14px;
+}
+.lp .journey,
+.lp .biz {
+  position: relative;
+}
+.lp .journeynote {
+  color: var(--blocksub);
+}
+.lp .faqhead {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.lp .faqhead .small,
+.lp .peoplehead .small,
+.lp .pricenote {
+  margin: 0;
+}
+.lp .peoplehead h2 {
+  max-width: 640px;
+}
+.lp .peoplehead .small {
+  max-width: 380px;
+}
+.lp .pricenote {
+  max-width: 360px;
+}
+.lp .bizcopy {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  flex: 1 1 440px;
+}
+.lp .bizprice {
+  font-weight: 700;
+  font-size: 18px;
+}
+.lp .bizprice del {
+  opacity: 0.86;
+  text-decoration-thickness: 2px;
+  margin-left: 6px;
+}
+.lp .biz .pill,
+.lp .plan .pill {
+  align-self: flex-start;
+}
+.lp .plan .pill {
+  margin-top: auto;
+}
+.lp .recipientnote {
+  margin: 0;
+}
+
+/* The special-date chip: hidden until <html data-special> is set (before first paint). */
+.lp .spec,
+.lp .spec [data-for] {
+  display: none;
+}
+html[data-special] .lp .spec {
+  display: inline-flex;
+}
+html[data-special='festive'] .lp .spec [data-for='festive'],
+html[data-special='valentine'] .lp .spec [data-for='valentine'],
+html[data-special='independence'] .lp .spec [data-for='independence'] {
+  display: inline;
+}
+
+/* Final CTA: "Get your link." over the smoke shader, with four coins to throw. The heading, button and line sit above the coins (z-index 4 against 1, 3 while held). */
+.lp .final {
+  position: relative;
+  overflow: hidden;
+  background: var(--block);
+  color: var(--blockfg);
+  border-radius: 40px;
+  padding: clamp(56px, 9vw, 120px) 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+  text-align: center;
+}
+.lp .final .h2 {
+  font-size: clamp(46px, 7vw, 100px);
+  letter-spacing: -0.055em;
+}
+.lp .final .small {
+  color: var(--blocksub);
+}
+.lp #final .h2,
+.lp #finalCta,
+.lp #final .small {
+  position: relative;
+  z-index: 4;
+}
+.lp .finalcta {
+  height: 58px;
+  padding: 0 34px;
+  font-size: 17px;
+}
+.lp .orb {
+  position: absolute;
+  width: clamp(70px, 10vw, 140px);
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 32% 28%,
+    #b58cff 0 14%,
+    #7a32f9 46%,
+    #4a16b5 100%
+  );
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 800;
+  font-size: clamp(28px, 4vw, 56px);
+  animation: lp-bob 5s ease-in-out infinite alternate;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 1;
+  transition:
+    scale 0.3s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.3s ease;
+}
+@keyframes lp-bob {
+  to {
+    transform: translateY(-14px) rotate(8deg);
+  }
+}
+/* A grabbed, freed or tapped coin's states are in effects.css (set only by FinalFx's script). */
+@media (max-width: 600px) {
+  .lp #final {
+    padding: 150px 20px;
+    gap: 22px;
+  }
+  .lp #final .orb {
+    width: 62px;
+    font-size: 24px;
+  }
+  .lp #final .orb.o1:not(.free) {
+    left: 6% !important;
+    top: 5% !important;
+    right: auto !important;
+    bottom: auto !important;
+  }
+  .lp #final .orb.o2:not(.free) {
+    right: 8% !important;
+    top: 7% !important;
+    left: auto !important;
+    bottom: auto !important;
+  }
+  .lp #final .orb.o3:not(.free) {
+    right: 12% !important;
+    bottom: 5% !important;
+    top: auto !important;
+    left: auto !important;
+  }
+  .lp #final .orb.o4:not(.free) {
+    left: 10% !important;
+    bottom: 7% !important;
+    top: auto !important;
+    right: auto !important;
+  }
+  .lp #final .orb.o5:not(.free) {
+    left: calc(50% - 31px) !important;
+    top: 9% !important;
+    right: auto !important;
+    bottom: auto !important;
+  }
+  .lp #final .orb:not(.free) {
+    translate: none !important;
+  }
+}
+/* Not inline, so the lite and no-WebGL rules below can hide it. */
+.lp #fx {
+  display: block;
+}
+/* Lite mode and no WebGL: the shader is not drawn; a still purple gradient stands in. */
+html.lite .lp #fx {
+  display: none;
+}
+html.lite .lp .final,
+.lp .final[data-fx='off'] {
+  background: radial-gradient(
+    120% 90% at 30% 15%,
+    #4a16b5 0,
+    #1a0b3d 38%,
+    #0b0b0b 70%
+  );
+}
+.lp .final[data-fx='off'] #fx {
+  display: none;
+}

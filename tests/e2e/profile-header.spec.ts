@@ -107,7 +107,7 @@ test.describe('the standard tip page', () => {
 });
 
 test.describe('the full header stays everywhere else', () => {
-  for (const path of ['/', '/pro'])
+  for (const path of ['/pro'])
     test(`${path} keeps today's header at 390 and 1440`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(path);
@@ -120,7 +120,6 @@ test.describe('the full header stays everywhere else', () => {
       await expect(
         nav.getByRole('button', { name: "Who it's for" }),
       ).toBeVisible();
-      // On Home "Get tipped" steps aside while the hero's claim form is on screen (header.spec.ts).
       await expect(
         nav.getByRole('link', { name: /Get tipped/, includeHidden: true }),
       ).toHaveCount(1);

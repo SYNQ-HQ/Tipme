@@ -98,7 +98,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: '/how-it-works',
-        destination: '/#how-it-works',
+        destination: '/#how',
         permanent: true,
       },
     ];

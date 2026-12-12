@@ -109,6 +109,12 @@ function weight(decls) {
 }
 const key = (r) => `${r.file} | ${r.selector}`;
 
+// The one exemption: the marketing home page keeps the prototype's 11 to 12.5px labels and its
+// own weights (owner 11 Dec: home follows reference/index.html exactly). Everything else, the
+// rest of the site included, stays under the 8 Dec rule above.
+const LANDING_HOME = /^components\/landing\//;
+const enforced = all.filter((r) => !LANDING_HOME.test(r.file));
+
 // Text below 13 px that stays: drawings and marks, where a bigger letter would break the picture.
 const MINIATURES = new Map([
   [
@@ -174,7 +180,7 @@ const MINIATURES = new Map([
 ]);
 
 test('no text in the web app is set below 13 px, apart from the named miniatures', () => {
-  const small = all.filter(
+  const small = enforced.filter(
     (r) =>
       r.file !== 'packages/ui/src/components.css' && (size(r.decls) ?? 13) < 13,
   );
@@ -299,7 +305,7 @@ test('quiet text and text at 13 px or less take the quiet weight (500), not Manr
   );
   assert.match(tokens, /--weight-quiet:\s*500;/);
   const missing = [];
-  for (const r of all) {
+  for (const r of enforced) {
     if (
       STYLE_OWN.test(r.file) ||
       KEEP.has(key(r)) ||

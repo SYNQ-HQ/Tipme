@@ -475,8 +475,9 @@ test.describe('other pages keep their own header and footer', () => {
     });
   }
 
-  test('Home', async ({ page }) => {
-    await page.goto('/');
+  // Home has its own nav and footer (components/landing); a marketing page keeps the shared ones.
+  test('a marketing page (/for-creators)', async ({ page }) => {
+    await page.goto('/for-creators');
     await expectUsual(page);
     const howItWorks = page
       .getByRole('navigation', { name: 'Main navigation' })

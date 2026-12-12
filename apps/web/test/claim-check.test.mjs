@@ -18,23 +18,20 @@ import { handleFromSearch } from '../src/lib/handle-hint.ts';
 // Home's claim field (owner, 18 Nov 2026): "Claim username", a live check once they stop typing,
 // and a nudge on the button when the name is free.
 
-test('the claim button says "Claim username"', () => {
+test('the claim button label stays "Claim username" for the sign-up flow', () => {
   assert.equal(CLAIM_BUTTON_LABEL, 'Claim username');
+});
+
+// The home page's own claim form (components/landing/claim-form.tsx) does no availability check:
+// it validates the name itself (noValidate) and hands it to sign-up, which does the live check.
+test('the landing claim form hands the name to sign-up and makes no API call', () => {
   const source = readFileSync(
-    new URL('../src/components/home-claim.tsx', import.meta.url),
+    new URL('../src/components/landing/claim-form.tsx', import.meta.url),
     'utf8',
   );
-  assert.match(source, /CLAIM_BUTTON_LABEL/);
-  assert.doesNotMatch(source, /Get tipped/);
-  // The live check owns validation: the browser's own pattern would refuse "@kemi" it calls free.
   assert.match(source, /noValidate/);
-  assert.doesNotMatch(source, /pattern=/);
-  // Home passes no other words: the nav keeps "Get tipped", this form does not.
-  const home = readFileSync(
-    new URL('../src/app/page.tsx', import.meta.url),
-    'utf8',
-  );
-  assert.doesNotMatch(home, /<HomeClaim label=/);
+  assert.match(source, /action="\/sign-up"/);
+  assert.doesNotMatch(source, /fetch\(|claimCandidate|checkHandle/);
 });
 
 test('only a name that can pass the handle rule is checked, lowercased', () => {

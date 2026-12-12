@@ -255,8 +255,8 @@ test.describe('the rest of the site', () => {
   test('a tall marketing page: the footer follows the content', async ({
     page,
   }) => {
-    await check(page, '/', false);
     await check(page, '/pro', false);
+    await check(page, '/for-creators', false);
   });
 
   test('a business staff tip page and its location page', async ({
