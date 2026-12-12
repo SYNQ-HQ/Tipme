@@ -424,3 +424,33 @@ test('with it on, an owner reads and changes the Business Pro price through the 
   assert.equal(changed.actedAlone, true);
   assert.equal(await price(), 500000n);
 });
+
+test('the Business Pro price is public', async () => {
+  // Dashboard Home's business band (plan 2026-12-12-dashboard-home-fidelity, Task 9): no session.
+  const [row] = await q(
+    `SELECT amount_minor FROM pro_prices WHERE plan = 'business' ORDER BY effective_from DESC LIMIT 1`,
+  );
+  assert.ok(row, 'a Business Pro price is seeded');
+  const response = await fetch(`${stack.api}/v1/pro/business-price`);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'public, max-age=60');
+  assert.deepEqual((await response.json()).data, {
+    amountMinor: String(row.amount_minor),
+    currency: 'NGN',
+    interval: 'month',
+  });
+  // With no Business Pro row, the band has nothing to say (TRUNCATE is test-only; beforeEach
+  // puts the seeded rows back).
+  const client = await database.pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`SET LOCAL tipme.allow_truncate = 'on'`);
+    await client.query('TRUNCATE pro_prices CASCADE');
+    await client.query('COMMIT');
+  } finally {
+    client.release();
+  }
+  const unset = await fetch(`${stack.api}/v1/pro/business-price`);
+  assert.equal(unset.status, 404);
+  assert.equal((await unset.json()).error.code, 'BUSINESS_PRO_PRICE_NOT_SET');
+});
