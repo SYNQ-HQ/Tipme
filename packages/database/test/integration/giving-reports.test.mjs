@@ -520,6 +520,8 @@ test('giving reports', async (t) => {
         { from: lagosDay(-1), to: lagosDay(0) },
       );
       assert.equal(list.rows.length, 4);
+      // Made within moments of each other, yet each is known by its own reference.
+      assert.equal(new Set(list.rows.map((r) => r.reference)).size, 4);
       // A failed withdrawal paid nothing.
       assert.equal(list.rows[1].status, 'failed');
       assert.equal(list.rows[1].feeMinor, '0');

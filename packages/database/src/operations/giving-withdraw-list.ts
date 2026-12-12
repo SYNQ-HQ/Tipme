@@ -21,9 +21,14 @@ const PART_STATUS: Record<
   REVERSED: 'failed',
 };
 
-/** The reference a withdrawal is known by: its group id, in the shape of a gift's. */
-export const withdrawalReference = (groupId: string): string =>
-  `TMW-${groupId.slice(0, 4).toUpperCase()}-${groupId.slice(4, 8).toUpperCase()}`;
+/**
+ * The reference a withdrawal is known by, in the shape of a gift's. From the random tail of its
+ * group id: the head of a time-ordered id is the clock, the same for withdrawals made together.
+ */
+export const withdrawalReference = (groupId: string): string => {
+  const tail = groupId.replaceAll('-', '').slice(-8).toUpperCase();
+  return `TMW-${tail.slice(0, 4)}-${tail.slice(4)}`;
+};
 
 /** A grouped withdrawal as the organisation reads it (the list's and the settlement report's rows). */
 export function withdrawalRowOf(row: {
