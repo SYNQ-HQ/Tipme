@@ -3,7 +3,8 @@ import { expect, test } from '@playwright/test';
 test('marketing is responsive, keyboard accessible and clearly a preview', async ({
   page,
 }, testInfo) => {
-  await page.goto('/');
+  // Lite Home (no 3D): on CI's software GL the 3D start-up can hold the page past the checks.
+  await page.goto('/?lite=1');
   await expect(page).toHaveTitle('TipMe — A little tip goes a long way');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'A little tip goes a long way.',
