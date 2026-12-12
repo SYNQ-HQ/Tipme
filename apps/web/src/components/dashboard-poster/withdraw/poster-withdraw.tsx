@@ -1,12 +1,13 @@
 'use client';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useWithdraw } from '@/app/dashboard/withdraw/use-withdraw';
 import { useOnline } from '@/components/use-online';
 import { posterWithdrawPhase, withdrawChip } from '@/lib/poster-withdraw';
 import { Chip } from '../chip';
 import { Pill } from '../pill';
-import { AmountPanel } from './amount-panel';
+import { AmountPanel, WithdrawOutcome } from './amount-panel';
+import { ConfirmSheet } from './confirm-sheet';
 import { WithdrawLower } from './lower';
 import { StatePanel } from './state-panel';
 
@@ -18,6 +19,8 @@ import { StatePanel } from './state-panel';
 export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
   const model = useWithdraw();
   const online = useOnline();
+  const [confirming, setConfirming] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
   const { balance, collect, collecting, onItsWay, latest, derived } = model;
   const phase = posterWithdrawPhase({
     balanceFailed: balance.error === 'load',
@@ -69,17 +72,27 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
         </div>
       ) : (
         <>
+          <WithdrawOutcome model={model} />
           {phase === 'amount' ? (
             <AmountPanel
               model={model}
               pilotNotice={pilotNotice}
               online={online}
-              onContinue={() => {}}
+              onContinue={() => setConfirming(true)}
+              fieldRef={field}
             />
           ) : (
             <StatePanel model={model} phase={phase} pilotNotice={pilotNotice} />
           )}
           <WithdrawLower model={model} />
+          <ConfirmSheet
+            open={confirming && phase === 'amount'}
+            onClose={() => setConfirming(false)}
+            model={model}
+            online={online}
+            onSent={() => {}}
+            onBlocked={() => field.current?.focus()}
+          />
         </>
       )}
     </div>

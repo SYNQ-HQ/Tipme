@@ -116,3 +116,39 @@ export function amountHint(input: {
 export function amountWidthEm(text: string): number {
   return Math.max(2, text.length * 0.6 + 0.3);
 }
+
+/** The confirm sheet's hold bar (reference withdrawReview): 1.1 s. */
+export const WITHDRAW_HOLD_MS = 1100;
+
+export type ConfirmRow = {
+  label: string;
+  value: { minor: bigint } | { text: string };
+};
+
+/**
+ * The confirm sheet's rows (reference withdrawReview's .kv, with today's summary figures): where it
+ * goes, when, the fee ("Free" only when TipMe pays, as today's summary says it), what arrives and
+ * what is left. Not shown: the name on the account (plan flag F1).
+ */
+export function confirmRows(input: {
+  bank: string;
+  arrives: string;
+  feeMinor: bigint;
+  feePaidBy: 'user' | 'tipme';
+  receiveMinor: bigint;
+  leftMinor: bigint;
+}): ConfirmRow[] {
+  return [
+    { label: 'To', value: { text: input.bank } },
+    { label: 'Arrives', value: { text: input.arrives } },
+    {
+      label: 'Transfer fee',
+      value:
+        input.feePaidBy === 'tipme'
+          ? { text: 'Free' }
+          : { minor: input.feeMinor },
+    },
+    { label: 'You’ll receive', value: { minor: input.receiveMinor } },
+    { label: 'Left in your balance', value: { minor: input.leftMinor } },
+  ];
+}

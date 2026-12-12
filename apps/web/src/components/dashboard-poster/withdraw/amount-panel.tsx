@@ -1,6 +1,7 @@
 'use client';
+import Link from 'next/link';
 import { useRef, useState, type ReactNode } from 'react';
-import { COLLECT_COPY } from '@tipme/contracts/copy';
+import { COLLECT_COPY, WITHDRAW_SPLIT_COPY } from '@tipme/contracts/copy';
 import { withdrawalMinimumMinor } from '@tipme/domain';
 import type { WithdrawModel } from '@/app/dashboard/withdraw/use-withdraw';
 import {
@@ -10,7 +11,9 @@ import {
 import { bankLine } from '@/lib/withdrawal-bank';
 import { collectDailyLine, collectDelayLine } from '@/lib/withdraw-state';
 import { amountHint, amountWidthEm, quickAmounts } from '@/lib/poster-withdraw';
+import { PartList } from '@/components/dashboard/withdraw-parts';
 import { Banner } from '../banner';
+import { NavIcon } from '../nav-icons';
 import { buzz, shake } from '../effects';
 import { BankCard } from './bank-card';
 import { HoldCircle } from './hold-circle';
@@ -26,11 +29,14 @@ export function AmountPanel({
   pilotNotice,
   online,
   onContinue,
+  fieldRef,
 }: {
   model: WithdrawModel;
   pilotNotice?: ReactNode;
   online: boolean;
   onContinue: () => void;
+  /** The amount input, so the page can give it focus back (a blocked send, Try again). */
+  fieldRef?: React.Ref<HTMLInputElement>;
 }) {
   const field = useRef<HTMLDivElement>(null);
   // "Enter an amount to withdraw.": said only after Continue (or the circle) with nothing typed.
@@ -98,6 +104,7 @@ export function AmountPanel({
       <div className="dpw-amt" ref={field}>
         <span aria-hidden="true">₦</span>
         <input
+          ref={fieldRef}
           id={inputId}
           className="money"
           inputMode="numeric"
@@ -186,5 +193,48 @@ export function AmountPanel({
         Continue
       </button>
     </div>
+  );
+}
+
+/**
+ * What a send left on the page, in today's words (withdraw-view.tsx's slips, as poster banners):
+ * "Withdrawal requested" after a request that arrived, and "Not confirmed" after one that may have.
+ * Shown whatever the panel below is, so withdrawing everything doesn't take the words away.
+ */
+export function WithdrawOutcome({ model }: { model: WithdrawModel }) {
+  const { done, unsure, copy } = model;
+  return (
+    <>
+      {done && (
+        <div className="dp-banner dpw-done" role="status">
+          <div className="dp-banner-ic">
+            <NavIcon name="withdraw" />
+          </div>
+          <div className="dp-banner-txt">
+            <b>Withdrawal requested</b>
+            <small>
+              <span className="money">{done.amount}</span>
+              {copy.withdrawDoneSuffix}{' '}
+              <Link href="/dashboard">Back to your dashboard</Link>
+              {done.parts && (
+                <>
+                  <span className="dpw-split" data-testid="withdraw-split-done">
+                    {WITHDRAW_SPLIT_COPY.mayArrive(done.parts.length)}
+                  </span>
+                  <PartList parts={done.parts} />
+                </>
+              )}
+            </small>
+          </div>
+        </div>
+      )}
+      {unsure && (
+        <div className="dpw-unsure" role="status">
+          <span className="dpw-tag dpw-tag-warn">Not confirmed</span>
+          <b>{unsure.title}</b>
+          <p>{unsure.body}</p>
+        </div>
+      )}
+    </>
   );
 }

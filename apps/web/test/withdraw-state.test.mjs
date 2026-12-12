@@ -610,6 +610,14 @@ test('the withdraw screen shows “Free” for the fee when TipMe pays, and no f
   );
   assert.match(src, /figures\.feePaidBy === 'tipme' \? \(\s*'Free'/);
   assert.doesNotMatch(src, /Paid by TipMe/);
+  // The poster Withdraw's confirm sheet says it through confirmRows, under the same rule.
+  const poster = await readFile(
+    new URL('../src/lib/poster-withdraw.ts', import.meta.url),
+    'utf8',
+  );
+  assert.match(poster, /feePaidBy === 'tipme'\s*\?\s*\{ text: 'Free' \}/);
+  assert.equal(poster.match(/'Free'/g)?.length, 1);
+  assert.doesNotMatch(poster, /Paid by TipMe/);
 });
 
 // You collect (owner, 23 Nov 2026; ADR-0016): each tip's share moves to the recipient's own account

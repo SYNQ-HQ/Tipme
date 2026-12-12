@@ -4,6 +4,8 @@ import {
   amountHint,
   amountWidthEm,
   circleAmount,
+  confirmRows,
+  WITHDRAW_HOLD_MS,
   posterWithdrawPhase,
   quickAmounts,
   withdrawChip,
@@ -202,4 +204,50 @@ test('amountWidthEm grows with the text, never under 2em', () => {
   assert.equal(amountWidthEm('0'), 2);
   assert.equal(amountWidthEm('1,900'), 3.3);
   assert.ok(Math.abs(amountWidthEm('100,000') - 4.5) < 1e-9);
+});
+
+// Task 3: the confirm sheet (reference withdrawReview; plan flag F1: no name row).
+test('confirmRows: where, when, the fee, what arrives and what is left, in order', () => {
+  assert.equal(WITHDRAW_HOLD_MS, 1100);
+  const user = confirmRows({
+    bank: 'GTBank ••6789',
+    arrives: WITHDRAW_TIMING,
+    feeMinor: 5_000n,
+    feePaidBy: 'user',
+    receiveMinor: 995_000n,
+    leftMinor: 50_000n,
+  });
+  assert.deepEqual(user, [
+    { label: 'To', value: { text: 'GTBank ••6789' } },
+    { label: 'Arrives', value: { text: 'Usually within about 30 minutes' } },
+    { label: 'Transfer fee', value: { minor: 5_000n } },
+    { label: 'You’ll receive', value: { minor: 995_000n } },
+    { label: 'Left in your balance', value: { minor: 50_000n } },
+  ]);
+  const tipme = confirmRows({
+    bank: 'GTBank ••6789',
+    arrives: 'First withdrawals can take a few hours.',
+    feeMinor: 0n,
+    feePaidBy: 'tipme',
+    receiveMinor: 1_000_000n,
+    leftMinor: 0n,
+  });
+  assert.deepEqual(tipme[2], {
+    label: 'Transfer fee',
+    value: { text: 'Free' },
+  });
+  assert.deepEqual(tipme[3], {
+    label: 'You’ll receive',
+    value: { minor: 1_000_000n },
+  });
+  // "Free" only when TipMe pays: a user-paid ₦0 fee is still a figure.
+  const zero = confirmRows({
+    bank: 'x',
+    arrives: 'y',
+    feeMinor: 0n,
+    feePaidBy: 'user',
+    receiveMinor: 1n,
+    leftMinor: 0n,
+  });
+  assert.deepEqual(zero[2].value, { minor: 0n });
 });

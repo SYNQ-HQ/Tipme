@@ -293,6 +293,133 @@
   opacity: 0.6;
 }
 
+/* What a send left on the page: today's "Withdrawal requested" and "Not confirmed" as poster
+   banners (the white .dp-banner; the black unsure card). */
+.dpw .dpw-done .dpw-split {
+  display: block;
+  margin-top: 6px;
+}
+.dpw .dpw-unsure {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: #0b0b0b;
+  color: #fff;
+}
+.dpw .dpw-unsure p {
+  margin: 0;
+  color: #c9c6c0;
+  font-weight: 500;
+}
+
+/* The confirm sheet (reference .sheet 256–266 at the page's light tokens, withdrawReview
+   1879–1880, .kv 278–281, .hold 334–336). */
+.dpw .dpw-sheet {
+  --bg: #f4f2ee;
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --line: rgba(11, 11, 11, 0.12);
+}
+.dpw .dpw-sum {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+}
+.dpw .dpw-mute {
+  color: #77736c;
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpw .dpw-sum-amt {
+  font-weight: 600;
+  font-size: 60px;
+  letter-spacing: -0.06em;
+  line-height: 0.95;
+}
+.dpw .dpw-sum-amt .money {
+  font-family: inherit;
+}
+.dpw .dpw-kv {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 4px 18px;
+  border-radius: 22px;
+  background: #fff;
+}
+.dpw .dpw-kv-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+.dpw .dpw-kv-row:first-child {
+  border-top: 0;
+}
+.dpw .dpw-kv-row dt {
+  color: var(--sub);
+  font-weight: 600;
+}
+.dpw .dpw-kv-row dd {
+  margin: 0 0 0 auto;
+  font-weight: 700;
+  text-align: right;
+}
+.dpw .dpw-note {
+  margin: 0;
+  color: #77736c;
+  font-weight: 600;
+  font-size: 13px;
+  text-align: center;
+}
+.dpw .dpw-alert {
+  margin: 0;
+  color: #c0262d;
+  font-weight: 700;
+  text-align: center;
+}
+.dpw .dpw-hold {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 62px;
+  border: 0;
+  border-radius: 999px;
+  background: #7a32f9;
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  font-size: 16px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dpw .dpw-hold::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #5a22cc;
+  transform: scaleX(var(--h, 0));
+  transform-origin: left;
+}
+.dpw .dpw-hold span {
+  position: relative;
+}
+.dpw .dpw-hold:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.dpw .dpw-hold:focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 4px;
+}
+
 @media (min-width: 861px) {
   .dpw .dpw-wmain {
     min-height: 330px;

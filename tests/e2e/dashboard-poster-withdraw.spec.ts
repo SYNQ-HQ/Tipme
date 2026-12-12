@@ -218,6 +218,121 @@ test.describe('with the switch on', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
+  test('@alone confirm: the sheet says where, what arrives and what is left', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await withOneTip(page, browser, testInfo);
+    const poster = page.locator('.dpw');
+    await poster.getByRole('button', { name: 'All of it' }).click();
+    await poster.getByRole('button', { name: 'Continue' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Check and confirm' });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.locator('.dpw-sum-amt')).toHaveText('₦1,900');
+    const row = (label: string) =>
+      sheet.locator('.dpw-kv-row').filter({ hasText: label }).locator('dd');
+    await expect(row('To')).toHaveText(/••\d{4}/);
+    await expect(row('Transfer fee')).toHaveText('₦50');
+    await expect(row('You’ll receive')).toHaveText('₦1,850');
+    await expect(row('Left in your balance')).toHaveText('₦0');
+  });
+
+  test('@alone confirm: a full hold sends exactly one request with a key; a short press sends none', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await withOneTip(page, browser, testInfo);
+    const posts = recordPosts(page);
+    const poster = page.locator('.dpw');
+    await poster.getByRole('button', { name: 'All of it' }).click();
+    await poster.getByRole('button', { name: 'Continue' }).click();
+    const hold = page.getByRole('button', {
+      name: 'Press and hold to withdraw ₦1,900',
+    });
+    await hold.focus();
+    await page.keyboard.down(' ');
+    await page.waitForTimeout(300);
+    await page.keyboard.up(' ');
+    await page.waitForTimeout(500);
+    expect(posts).toHaveLength(0);
+    await page.keyboard.down(' ');
+    await page.waitForTimeout(1500);
+    await page.keyboard.up(' ');
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0]?.headers()['idempotency-key']).toBeTruthy();
+    await page.waitForTimeout(3000);
+    expect(posts).toHaveLength(1);
+  });
+
+  test('@alone confirm: Not confirmed, then the same key again', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await withOneTip(page, browser, testInfo);
+    const posts = recordPosts(page);
+    let first = true;
+    await page.route('**/v1/me/withdrawals', (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      if (first) {
+        first = false;
+        return route.fulfill({ status: 500 });
+      }
+      return route.continue();
+    });
+    const poster = page.locator('.dpw');
+    const holdToSend = async () => {
+      await poster.getByRole('button', { name: 'All of it' }).click();
+      await poster.getByRole('button', { name: 'Continue' }).click();
+      const hold = page.getByRole('button', {
+        name: 'Press and hold to withdraw ₦1,900',
+      });
+      await hold.focus();
+      await page.keyboard.down(' ');
+      await page.waitForTimeout(1500);
+      await page.keyboard.up(' ');
+    };
+    await holdToSend();
+    const unsure = poster.locator('.dpw-unsure');
+    await expect(unsure).toBeVisible();
+    await expect(unsure).toContainText('Not confirmed');
+    await expect(unsure).not.toHaveText(/money|balance|paid|safe/i);
+    await holdToSend();
+    await expect.poll(() => posts.length).toBe(2);
+    expect(posts[1]?.headers()['idempotency-key']).toBe(
+      posts[0]?.headers()['idempotency-key'],
+    );
+  });
+
+  test('@alone confirm: a changed fee is said in the sheet', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await withOneTip(page, browser, testInfo);
+    await page.route('**/v1/me/withdrawals', (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({
+            status: 409,
+            json: { error: { code: 'WITHDRAWAL_FEE_CHANGED', message: 'x' } },
+          })
+        : route.continue(),
+    );
+    const poster = page.locator('.dpw');
+    await poster.getByRole('button', { name: 'All of it' }).click();
+    await poster.getByRole('button', { name: 'Continue' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Check and confirm' });
+    const hold = sheet.getByRole('button', {
+      name: 'Press and hold to withdraw ₦1,900',
+    });
+    await hold.focus();
+    await page.keyboard.down(' ');
+    await page.waitForTimeout(1500);
+    await page.keyboard.up(' ');
+    await expect(sheet.getByRole('alert')).toHaveText(
+      'The transfer fee changed. Check the new amount and confirm again.',
+    );
+    await expect(sheet).toBeVisible();
+  });
+
   test('@alone frame: a failed read says That didn’t load.', async ({
     page,
   }, testInfo) => {

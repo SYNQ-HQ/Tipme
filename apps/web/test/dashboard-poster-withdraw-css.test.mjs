@@ -143,3 +143,12 @@ test('chips are 44px targets, Continue 58px, the bank card radius 22px', () => {
   assert.equal(props('.dpw .dpw-continue').get('height'), '58px');
   assert.equal(props('.dpw .dpw-bank').get('border-radius'), '22px');
 });
+
+test('the hold bar is 62px, round, filled from the left by --h', () => {
+  assert.equal(props('.dpw .dpw-hold').get('height'), '62px');
+  assert.equal(props('.dpw .dpw-hold').get('border-radius'), '999px');
+  assert.equal(
+    props('.dpw .dpw-hold::before').get('transform'),
+    'scaleX(var(--h,0))',
+  );
+});
