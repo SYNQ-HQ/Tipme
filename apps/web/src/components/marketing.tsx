@@ -19,7 +19,6 @@ const [SMALL_TIP, DEFAULT_TIP, LARGE_TIP] = STANDARD_TIP_PRESETS_MINOR;
 /** The smallest tip, from the fee policy, for the sentence that states it. */
 export const MINIMUM_TIP_TEXT = naira(CURRENT_FEE_POLICY.minTipMinor);
 
-
 function AmountKeys({ dark = false }: { dark?: boolean }) {
   return (
     <div className="home-keys" data-tone={dark ? 'dark' : undefined}>
