@@ -109,7 +109,7 @@ async function loadCase(db: Database | Tx, issueId: string) {
     .from(withdrawalHolds)
     .where(
       and(
-        holdsOf(owner, payout.createdAt),
+        holdsOf(owner, payout.createdAt, payoutId),
         eq(withdrawalHolds.reason, 'account_takeover'),
       ),
     )
@@ -118,7 +118,10 @@ async function loadCase(db: Database | Tx, issueId: string) {
     .select({ id: withdrawalHolds.id })
     .from(withdrawalHolds)
     .where(
-      and(holdsOf(owner, payout.createdAt), isNull(withdrawalHolds.releasedAt)),
+      and(
+        holdsOf(owner, payout.createdAt, payoutId),
+        isNull(withdrawalHolds.releasedAt),
+      ),
     )
     .limit(1);
   const [touched] = await db
@@ -126,7 +129,7 @@ async function loadCase(db: Database | Tx, issueId: string) {
     .from(withdrawalHolds)
     .where(
       and(
-        holdsOf(owner, payout.createdAt),
+        holdsOf(owner, payout.createdAt, payoutId),
         or(
           isNull(withdrawalHolds.releasedAt),
           gte(withdrawalHolds.createdAt, payout.createdAt),

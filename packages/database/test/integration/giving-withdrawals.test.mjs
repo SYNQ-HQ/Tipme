@@ -1194,3 +1194,239 @@ test('a waived withdrawal across both accounts has no fee for the organisation',
     { group_part: 2, fee_payer: 'tipme', fee: '0', waived: '0' },
   ]);
 });
+
+// Task 18 (owner, 12 Dec): the asker's takeover hold is checked again when the payout starts, as a
+// person's own hold is. The asker is the actor of the request's `giving.withdrawal_requested`.
+
+const [ADA, TOBI] = DEMO_PROFILES;
+
+/** Freezes a person's withdrawals as taken over, as staff do. */
+const freeze = (db, profileId) =>
+  freezeWithdrawals(db, {
+    profileId,
+    staffUserId: STAFF,
+    reason: 'Reported taken over (test fixture)',
+  });
+
+/** Releases every open hold on a person, as closing the takeover report does. */
+const release = (database, profileId) =>
+  database.pool.query(
+    `UPDATE withdrawal_holds SET released_at = now()
+      WHERE profile_id = $1 AND released_at IS NULL`,
+    [profileId],
+  );
+
+const heldIssues = (q, payoutId) =>
+  q(
+    `SELECT id FROM issues WHERE status = 'open' AND kind = 'payout_held'
+        AND subject->>'payoutId' = $1`,
+    [payoutId],
+  );
+
+/** Ada owns Grace Assembly and asks for ₦100,000; then her account is frozen as taken over. */
+async function frozenAfterAsking(t) {
+  const s = await setUp(t, { organisation: { ownerId: ADA.userId } });
+  const { payoutId } = await withdraw(s.db, {
+    organisationId: s.organisationId,
+    userId: ADA.userId,
+    amountMinor: 100_000n * NAIRA,
+  });
+  await freeze(s.db, ADA.id);
+  return { ...s, payoutId };
+}
+
+test('an asker frozen after asking holds the payout at start', async (t) => {
+  const { db, q, payoutId } = await frozenAfterAsking(t);
+  const provider = pretend();
+  assert.equal(await startPayout(db, { payoutId, provider }), 'held');
+  assert.equal(provider.calls.creates, 0);
+  const [payout] = await q(
+    `SELECT status, start_uncertain_at FROM payouts WHERE id = $1`,
+    [payoutId],
+  );
+  assert.deepEqual(payout, { status: 'REQUESTED', start_uncertain_at: null });
+  assert.equal((await heldIssues(q, payoutId)).length, 1);
+});
+
+test('a two-part request holds both parts at start when the asker is frozen', async (t) => {
+  const { db, q, organisationId, database } = await setUp(t, {
+    collectGift: false,
+    bank: null,
+    organisation: { merchantAccount: false, ownerId: ADA.userId },
+  });
+  const accounts = [
+    ['acct_receive3', true],
+    ['acct_merchant3', false],
+  ];
+  for (const [reference, receiveOnly] of accounts) {
+    const paymentAccountId = await seedOrganisationAccount(
+      database.pool,
+      organisationId,
+      { provider: 'bachs', receiveOnly, reference },
+    );
+    await seedOrganisationBank(database.pool, organisationId, {
+      provider: 'bachs',
+      paymentAccountId,
+    });
+  }
+  const json = (body) =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  const bachs = createBachsProvider({
+    apiKey: 'sk_sandbox_made_up_for_this_test',
+    environment: 'sandbox',
+    fetchImpl: async (url, init) => {
+      const account = new Headers(init.headers).get('x-account-id');
+      if (init.method === 'GET' && url.pathname.startsWith('/v1/accounts/'))
+        return json({
+          id: decodeURIComponent(url.pathname.split('/').pop()),
+          capabilities: {
+            payouts: { status: 'active' },
+            transfers: { status: 'active' },
+          },
+          requirements: { currently_due: [] },
+        });
+      if (init.method === 'GET' && url.pathname === '/v1/balances')
+        return json({
+          account_id: account,
+          balances: [
+            {
+              currency: 'NGN',
+              available_balance: '300000.00',
+              pending_balance: '0.00',
+            },
+          ],
+        });
+      throw new Error(`the partner must not be called: ${url.href}`);
+    },
+  });
+  const result = await requestOrganisationWithdrawal(db, {
+    providers: { active: bachs, withdrawOnly: [] },
+    organisationId,
+    userId: ADA.userId,
+    idempotencyKey: randomUUID(),
+    amountMinor: 450_000n * NAIRA,
+  });
+  assert.equal(result.parts.length, 2);
+  await freeze(db, ADA.id);
+  const provider = pretend();
+  const parts = await q(`SELECT id FROM payouts ORDER BY group_part`);
+  for (const { id } of parts) {
+    assert.equal(await startPayout(db, { payoutId: id, provider }), 'held');
+    assert.equal((await heldIssues(q, id)).length, 1);
+  }
+  assert.equal(provider.calls.creates, 0);
+  assert.deepEqual(
+    (await q(`SELECT DISTINCT status FROM payouts`)).map((r) => r.status),
+    ['REQUESTED'],
+  );
+});
+
+test('staff resume only after the asker’s hold is released', async (t) => {
+  const { db, database, q, organisationId, payoutId } =
+    await frozenAfterAsking(t);
+  assert.equal(
+    await startPayout(db, { payoutId, provider: pretend() }),
+    'held',
+  );
+  const [{ id: issueId }] = await heldIssues(q, payoutId);
+  const provider = pretend();
+  const ask = () =>
+    resumeHeldPayout(db, {
+      issueId,
+      reason: REASON,
+      staffUserId: STAFF,
+      provider: () => provider,
+    });
+  const held = await ask();
+  assert.equal(held.outcome, 'not_offered');
+  assert.equal(held.view.holdActive, true);
+  assert.equal(held.view.takeoverReported, true);
+  await release(database, ADA.id);
+  // Released, but it was queued while frozen: it still waits for staff, as a person's does.
+  assert.equal(await startPayout(db, { payoutId, provider }), 'held');
+  assert.equal((await ask()).outcome, 'resumed');
+  const jobs = await q(
+    `SELECT payload FROM outbox_events WHERE event_type = 'payouts.start' AND aggregate_id = $1
+      ORDER BY created_at`,
+    [payoutId],
+  );
+  assert.equal(jobs.length, 2);
+  assert.deepEqual(jobs[1].payload, { payoutId, organisationId });
+  assert.equal(await startPayout(db, { payoutId, provider }), 'started');
+  assert.equal(provider.calls.creates, 1);
+});
+
+test('staff can fail a held organisation payout while the asker is frozen', async (t) => {
+  const { db, q, organisationId, payoutId } = await frozenAfterAsking(t);
+  assert.equal(
+    await startPayout(db, { payoutId, provider: pretend() }),
+    'held',
+  );
+  const [{ id: issueId }] = await heldIssues(q, payoutId);
+  assert.equal(
+    (await organisationBalanceIn(db, organisationId)).availableMinor,
+    OWED - 100_000n * NAIRA,
+  );
+  await q(
+    `UPDATE payouts SET created_at = now() - interval '31 minutes' WHERE id = $1`,
+    [payoutId],
+  );
+  const done = await markPayoutFailedAbsent(db, {
+    issueId,
+    reason: REASON,
+    staffUserId: STAFF,
+    dashboardVerified: true,
+    provider: () => pretend(),
+  });
+  assert.equal(done.outcome, 'marked_failed');
+  assert.equal(
+    (await organisationBalanceIn(db, organisationId)).availableMinor,
+    OWED,
+  );
+});
+
+/** Grace Assembly owned by Ada, with Tobi an HQ admin allowed to withdraw. */
+async function withTobi(t) {
+  const s = await setUp(t, { organisation: { ownerId: ADA.userId } });
+  await s.database.pool.query(
+    `INSERT INTO giving_admins (id, organisation_id, user_id, role, may_withdraw)
+     VALUES ($1, $2, $3, 'hq_admin', true)`,
+    [randomUUID(), s.organisationId, TOBI.userId],
+  );
+  return s;
+}
+
+test('an owner’s own unfrozen request still starts, and another admin’s hold doesn’t hold it', async (t) => {
+  const { db, q, organisationId } = await withTobi(t);
+  const { payoutId } = await withdraw(db, {
+    organisationId,
+    userId: ADA.userId,
+    amountMinor: 100_000n * NAIRA,
+  });
+  await freeze(db, TOBI.id);
+  const provider = pretend();
+  assert.equal(await startPayout(db, { payoutId, provider }), 'started');
+  assert.equal(provider.calls.creates, 1);
+  assert.equal((await heldIssues(q, payoutId)).length, 0);
+});
+
+test('an HQ admin removed after asking is still checked at start', async (t) => {
+  const { db, database, q, organisationId } = await withTobi(t);
+  const { payoutId } = await withdraw(db, {
+    organisationId,
+    userId: TOBI.userId,
+    amountMinor: 100_000n * NAIRA,
+  });
+  await database.pool.query(
+    `UPDATE giving_admins SET removed_at = now() WHERE user_id = $1`,
+    [TOBI.userId],
+  );
+  await freeze(db, TOBI.id);
+  const provider = pretend();
+  assert.equal(await startPayout(db, { payoutId, provider }), 'held');
+  assert.equal(provider.calls.creates, 0);
+  assert.equal((await heldIssues(q, payoutId)).length, 1);
+});

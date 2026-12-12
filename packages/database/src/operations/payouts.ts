@@ -114,13 +114,33 @@ export type { MoneyOwner, PayoutOwner } from './owner.js';
  * when any of its owners' accounts is frozen as taken over, since that owner may be the thief.
  * `ownersSince` also counts owners removed after that time: one removed after a payout was
  * requested is still the person who may have requested it.
+ *
+ * An organisation has no holds of its own; a suspension stops its money instead (call S12, checked
+ * by the quote, the request and the start). Given one of its payouts, it has the takeover holds of
+ * the person who asked for that payout's request (Task 18, owner 12 Dec): the actor of the
+ * `giving.withdrawal_requested` audit on any part of the request, still checked once they have
+ * left the organisation, since the hold is about who asked. Without a payout, none.
  */
-export function holdsOf(owner: PayoutOwner, ownersSince?: Date): SQL {
+export function holdsOf(
+  owner: PayoutOwner,
+  ownersSince?: Date,
+  payoutId?: string,
+): SQL {
   if ('profileId' in owner)
     return sql`${withdrawalHolds.profileId} = ${owner.profileId}`;
-  // Giving slice 3b: an organisation has no withdrawal holds; a suspension stops its money instead
-  // (call S12, checked by the quote, the request and the start).
-  if ('organisationId' in owner) return sql`FALSE`;
+  if ('organisationId' in owner) {
+    if (payoutId === undefined) return sql`FALSE`;
+    return sql`(${withdrawalHolds.reason} = 'account_takeover' AND ${withdrawalHolds.profileId} IN (
+      SELECT p.id FROM profiles p JOIN giving_audit_events a ON a.actor_user_id = p.user_id
+       WHERE a.organisation_id = ${owner.organisationId}
+         AND a.action = 'giving.withdrawal_requested'
+         AND a.subject_id IN (
+           SELECT part.id::text FROM payouts part
+            WHERE part.id = ${payoutId}::uuid
+               OR part.withdrawal_group_id = (
+                    SELECT asked.withdrawal_group_id FROM payouts asked
+                     WHERE asked.id = ${payoutId}::uuid))))`;
+  }
   const removed = ownersSince
     ? sql`(m.removed_at IS NULL OR m.removed_at > ${ownersSince.toISOString()}::timestamptz)`
     : sql`m.removed_at IS NULL`;

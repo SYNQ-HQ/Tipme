@@ -532,8 +532,9 @@ async function claimStart(
     .where(
       and(
         // A business's: its owners' takeover holds, owners when it was requested included (R2-B).
-        // An organisation has none (Giving slice 3b): its suspension is checked below.
-        holdsOf(payoutOwnerOf(payout), payout.createdAt),
+        // An organisation's: the takeover holds of whoever asked for it (Task 18). Its suspension is
+        // checked below.
+        holdsOf(payoutOwnerOf(payout), payout.createdAt, payout.id),
         or(
           isNull(withdrawalHolds.releasedAt),
           gte(withdrawalHolds.createdAt, payout.createdAt),
