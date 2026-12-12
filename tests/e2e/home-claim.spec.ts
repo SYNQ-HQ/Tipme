@@ -22,8 +22,16 @@ test('an empty submit shakes the field and stays on the page', async ({
   page,
 }) => {
   await open(page);
+  // The shake class lasts half a second, so note it as it is added rather than poll for it.
+  await form(page)
+    .locator('.field')
+    .evaluate((el) => {
+      new MutationObserver(() => {
+        if (el.classList.contains('shake')) el.setAttribute('data-shook', '');
+      }).observe(el, { attributes: true, attributeFilter: ['class'] });
+    });
   await button(page).click();
-  await expect(form(page).locator('.field')).toHaveClass(/\bshake\b/);
+  await expect(form(page).locator('.field')).toHaveAttribute('data-shook', '');
   await expect(field(page)).toBeFocused();
   await expect(page).toHaveURL(/\/$/);
 });
