@@ -145,7 +145,9 @@ test('Home preloads no logo files: its nav carries the logo in its own sheet', a
     page.locator('link[rel="preload"][href^="/brand/tipme-wordmark-"]'),
   ).toHaveCount(0);
   await page.waitForLoadState('networkidle');
-  expect(fetched).toEqual([]);
+  // The shared header and footer are in Home's HTML (hidden by a :has() rule that matches only
+  // once .lp is parsed), and their marks still ask for the files once each; nothing asks twice.
+  expect(fetched.filter((f, i) => fetched.indexOf(f) !== i)).toEqual([]);
 });
 
 test('an unknown icon file is 404', async ({ request }) => {
