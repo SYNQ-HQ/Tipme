@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type {
   ActivityRow,
@@ -8,15 +7,14 @@ import type {
   WeeklyReportData,
 } from '@tipme/contracts';
 import { useRecipient } from '@/components/account/recipient-context';
-import { AddBusinessLink } from '@/components/business/add-business-link';
-import { Moments } from '@/components/dashboard/moments';
-import { RecapTeaser } from '@/components/dashboard/recap-teaser';
-import { formatNaira } from '@/lib/demo-amount';
 import { showNumbers } from '@/lib/poster-home-lower';
 import { track } from '@/lib/analytics';
 import { apiFetch } from '@/lib/session-client';
 import { homeSetup } from '@/lib/reset-setup';
+import { AllTimeCard } from './all-time-card';
+import { BusinessBand } from './business-band';
 import { LatestNotePaper } from './latest-note';
+import { MomentCard } from './moment-card';
 import { Numbers } from './numbers';
 import { ProfileCard } from './profile-card';
 import { SectionHead } from './section-head';
@@ -51,8 +49,9 @@ function useStudioOn(plan: string | undefined): boolean {
 
 /**
  * The poster Home below the tapes and banners (plan 2026-12-12-dashboard-home-fidelity, Tasks
- * 10–13), in the reference's order (SCREENS.home): the setup steps when there are any, then "Your
- * numbers." and "Your tips." on every Home but the first day.
+ * 10–13), in the reference's order (SCREENS.home): the setup steps when there are any, "Your
+ * numbers." and "Your tips." on every Home but the first day, then moments, all-time tips and the
+ * business band.
  */
 export function PosterHomeLower({
   summary,
@@ -134,27 +133,20 @@ export function PosterHomeLower({
           </section>
         </>
       )}
-      <div className="dp-later">
-        {latestWeek && weekLabel && (
-          <Link
-            className="week-teaser"
-            href={`/dashboard/reports/${latestWeek.week}`}
-          >
-            <strong>{weekLabel}</strong>
-            <span className="week-teaser__figure money">
-              {formatNaira(latestWeek.data.totalNetMinor)}
-            </span>
-            <span>
-              from {latestWeek.data.tipCount}{' '}
-              {latestWeek.data.tipCount === 1 ? 'tip' : 'tips'}
-              <b>See your week</b>
-            </span>
-          </Link>
-        )}
-        {profile.plan === 'pro' && <RecapTeaser />}
-        <Moments />
-        <AddBusinessLink />
+      {/* As the reference, on a new page too: the first-tip line and a count of 0. */}
+      <div className="dp-grid dp-grid-gap">
+        <div className="dp-c6 dp-rl">
+          <MomentCard />
+        </div>
+        <div className="dp-c6 dp-rr">
+          <AllTimeCard
+            pro={profile.plan === 'pro'}
+            latestWeek={latestWeek}
+            weekLabel={weekLabel}
+          />
+        </div>
       </div>
+      <BusinessBand />
     </div>
   );
 }

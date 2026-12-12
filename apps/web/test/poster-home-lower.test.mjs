@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   dayBars,
+  momentCopy,
   rowTag,
   rowWhen,
   showNumbers,
@@ -103,4 +104,30 @@ test("rowWhen: the reference's words, in Lagos", () => {
   assert.equal(rowWhen('2026-12-05T17:20:00Z', now), '5 Dec, 18:20');
   // 23:30 UTC on 10 Dec is 00:30 on 11 Dec in Lagos: today, not yesterday.
   assert.equal(rowWhen('2026-12-10T23:30:00Z', now), 'Today, 00:30');
+});
+
+test('momentCopy: the newest moment, shared only for 14 days; none says the first-tip line', () => {
+  const now = Date.parse('2026-12-12T12:00:00Z');
+  const first = {
+    id: null,
+    title: 'Your first tip will be a moment worth keeping.',
+    shared: false,
+  };
+  assert.deepEqual(momentCopy(null, now), first);
+  assert.deepEqual(momentCopy([], now), first);
+  const moment = (sharedAt) => ({
+    id: 'm1',
+    key: 'milestone.1',
+    kind: 'milestone',
+    title: 'Your first tip!',
+    sharedAt,
+    createdAt: '2026-12-01T12:00:00Z',
+  });
+  assert.deepEqual(momentCopy([moment('2026-12-09T12:00:00Z')], now), {
+    id: 'm1',
+    title: 'Your first tip!',
+    shared: true,
+  });
+  assert.equal(momentCopy([moment('2026-11-22T12:00:00Z')], now).shared, false);
+  assert.equal(momentCopy([moment(null)], now).shared, false);
 });

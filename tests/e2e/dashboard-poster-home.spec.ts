@@ -422,4 +422,61 @@ test.describe('the lower half, with the switch on', () => {
     await card.getByRole('button', { name: 'Copy link' }).click();
     await expect(card.getByRole('status')).toHaveText('Link copied');
   });
+
+  test('@alone moments: the first tip’s moment can be shared, and taken off again', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    await withOneTip(page, browser, testInfo);
+    const moment = page.locator('.dp-moment');
+    const share = moment.getByRole('switch', {
+      name: 'Share this moment on my page',
+    });
+    await expect(share).toHaveAttribute('aria-checked', 'false');
+    await expect(moment).toContainText('Share on my page');
+    await share.click();
+    await expect(share).toHaveAttribute('aria-checked', 'true');
+    await expect(moment.getByRole('status')).toHaveText('Shared on your page');
+    await share.click();
+    await expect(share).toHaveAttribute('aria-checked', 'false');
+    await expect(moment.getByRole('status')).toHaveText(
+      'Removed from your page',
+    );
+  });
+
+  test('@alone all-time: the count is the real one', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const { handle } = await withOneTip(page, browser, testInfo);
+    await tipAsVisitor(browser, handle, { name: 'Bola' });
+    await expect(async () => {
+      await posterReady(page);
+      await expect(page.locator('.dp-allt .dp-n')).toHaveText('2', {
+        timeout: 2000,
+      });
+    }).toPass({ timeout: 30_000 });
+  });
+
+  test('@alone band: the business price comes from the API', async ({
+    page,
+  }, testInfo) => {
+    // playwright.config.ts runs the API with BUSINESS_ENABLED=true, so the roles read answers.
+    await signUpRecipient(page, testInfo);
+    const response = await fetch(`${API_ORIGIN}/v1/pro/business-price`);
+    expect(response.status).toBe(200);
+    const { data } = (await response.json()) as {
+      data: { amountMinor: string };
+    };
+    const naira = `₦${(Number(data.amountMinor) / 100).toLocaleString('en-NG')}`;
+    await posterReady(page);
+    const band = page.locator('.dp-biz');
+    await expect(band).toContainText('Business is now');
+    await expect(band).toContainText(`${naira} a month.`);
+    await expect(
+      band.getByRole('link', { name: 'Add your business' }),
+    ).toHaveAttribute('href', '/dashboard/business/apply');
+  });
 });

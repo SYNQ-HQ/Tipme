@@ -123,3 +123,31 @@ export function rowWhen(iso: string, now: Date): string {
   });
   return `${date}, ${time(at)}`;
 }
+
+/** A shared moment shows on the public page for 14 days. */
+export const MOMENT_ON_PAGE_MS = 14 * 86_400_000;
+
+/**
+ * The moments card's words (reference SCREENS.home): the newest moment's title, and whether it is
+ * on the page now (shared in the last 14 days). With none yet, the reference's first-tip line.
+ */
+export function momentCopy(
+  moments:
+    readonly { id: string; title: string; sharedAt: string | null }[] | null,
+  now: number,
+): { title: string; id: string | null; shared: boolean } {
+  const newest = moments?.[0];
+  if (!newest)
+    return {
+      title: 'Your first tip will be a moment worth keeping.',
+      id: null,
+      shared: false,
+    };
+  return {
+    title: newest.title,
+    id: newest.id,
+    shared:
+      newest.sharedAt !== null &&
+      now - Date.parse(newest.sharedAt) < MOMENT_ON_PAGE_MS,
+  };
+}
