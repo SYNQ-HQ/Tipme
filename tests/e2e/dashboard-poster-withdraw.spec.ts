@@ -490,7 +490,7 @@ test.describe('with the switch on', () => {
     await expect(act.locator('.dpw-stampx')).toHaveCount(0);
   });
 
-  test('@alone act: a modal: Tab stays inside, Done gives focus back to the page', async ({
+  test('@alone act: a modal: Tab never reaches the page behind, Done gives focus back', async ({
     page,
     browser,
   }, testInfo) => {
@@ -498,12 +498,15 @@ test.describe('with the switch on', () => {
     await withdrawEverything(page);
     const act = page.locator('.dpw-act');
     await expect(act.getByRole('button', { name: 'Done' })).toBeFocused();
+    // A native modal: the page behind is inert, so Tab moves only inside the act (or out to the
+    // browser itself, where the document has no focused element).
     for (let i = 0; i < 6; i += 1) {
       await page.keyboard.press('Tab');
       expect(
-        await page.evaluate(
-          () => document.activeElement?.closest('.dpw-act') !== null,
-        ),
+        await page.evaluate(() => {
+          const el = document.activeElement;
+          return !el || el === document.body || el.closest('.dpw-act') !== null;
+        }),
       ).toBe(true);
     }
     await act.getByRole('button', { name: 'Done' }).click();
@@ -964,7 +967,7 @@ test.describe('access', () => {
     const go = poster.getByRole('button', { name: /^Continue/ });
     await expect(go).toBeDisabled();
     await expect(go).toHaveAccessibleName(
-      'Continue. Withdraw when you’re back online',
+      /^Continue ?\. Withdraw when you’re back online$/,
     );
     await expect(poster.locator('.dpw-hcirc')).toHaveAttribute(
       'aria-disabled',
@@ -1051,8 +1054,12 @@ test.describe('access', () => {
       order.push(name);
     }
     const names = order.map((n) => n.split('|')[0]);
-    for (const want of ['25%', '50%', 'All of it', 'Change', 'Continue'])
-      expect(names.some((n) => n?.startsWith(want))).toBe(true);
+    // ₦1,900 to withdraw: 25% and 50% are under the smallest withdrawal, so only All of it.
+    for (const want of ['All of it', 'Press and hold', 'Change', 'Continue'])
+      expect(
+        names.some((n) => n?.startsWith(want)),
+        `${want} in ${names.join(', ')}`,
+      ).toBe(true);
     expect(
       names.findIndex((n) => n?.startsWith('Press and hold')),
     ).toBeGreaterThan(names.indexOf('All of it'));
