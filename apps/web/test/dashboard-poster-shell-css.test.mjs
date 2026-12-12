@@ -149,3 +149,46 @@ test('type sizes are the reference’s', () => {
   assert.equal(rule('.dps .dps-tabs a').get('font-size'), '14px');
   assert.equal(rule('.dps .dps-tabs a').get('font-weight'), '700');
 });
+
+/** Declarations of `selector` inside blocks nested in an at-rule whose head matches `at`. */
+const ruleIn = (at, selector) =>
+  new Map(
+    all
+      .filter(
+        ({ head, parents }) =>
+          parents.some((p) => at.test(p)) && selectors(head).includes(selector),
+      )
+      .flatMap(({ body }) => declarations(body)),
+  );
+const PHONE = /^@media \(max-width: 1023px\)$/;
+
+test('the tab bar is the reference’s', () => {
+  const bar = ruleIn(PHONE, '.dps .dps-tabbar');
+  assert.equal(bar.get('height'), '68px');
+  assert.equal(bar.get('border-radius'), '26px');
+  assert.equal(bar.get('grid-template-columns'), 'repeat(5, 1fr)');
+  assert.equal(bar.get('display'), 'grid');
+  const qr = ruleIn(PHONE, '.dps .dps-qrb');
+  assert.equal(qr.get('width'), '62px');
+  assert.equal(qr.get('height'), '62px');
+  assert.equal(qr.get('border-radius'), '22px');
+  assert.equal(qr.get('top'), '-14px');
+  // Shown only on phones: outside that media block the bar is hidden.
+  const outside = all.filter(
+    ({ head, parents }) =>
+      !parents.some((p) => PHONE.test(p)) &&
+      selectors(head).includes('.dps .dps-tabbar'),
+  );
+  for (const { body } of outside)
+    assert.equal(new Map(declarations(body)).get('display'), 'none');
+  assert.equal(ruleIn(PHONE, '.dps .dps-me').get('display'), 'none');
+});
+
+test('the More sheet is the reference’s', () => {
+  const sheet = rule('.dps .dps-sheet');
+  assert.equal(sheet.get('width'), 'min(480px, 100%)');
+  assert.equal(rule('.dps .dps-sheet h2').get('font-size'), '19px');
+  assert.equal(rule('.dps .dps-sheet h2').get('font-weight'), '600');
+  const phone = ruleIn(/^@media \(max-width: 700px\)$/, '.dps .dps-sheet');
+  assert.equal(phone.get('border-radius'), '28px 28px 0 0');
+});

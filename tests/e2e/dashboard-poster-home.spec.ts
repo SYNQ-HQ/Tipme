@@ -100,6 +100,90 @@ test.describe('with the switch on', () => {
     await expect(page.locator('main.dps')).not.toHaveAttribute('data-scene');
   });
 
+  test('@alone shell desktop: the account chip opens More', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard');
+    const name = ((await page.locator('.dps-me').textContent()) ?? '').trim();
+    expect(name.length).toBeGreaterThan(0);
+    await page
+      .getByRole('button', { name: new RegExp(name.split(' ')[0]) })
+      .click();
+    const sheet = page.getByRole('dialog', { name: 'More' });
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('link', { name: 'Get help' }).click();
+    await expect(page).toHaveURL(/\/dashboard\/help$/);
+    await expect(page.locator('.site-header')).toBeHidden();
+  });
+
+  test('@alone shell: leaving the dashboard brings the site header back', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const { handle } = await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard');
+    await expect(page.locator('main.dps')).toBeVisible();
+    await page.locator('.dps-me').click();
+    const sheet = page.getByRole('dialog', { name: 'More' });
+    await sheet.getByRole('link', { name: 'My page' }).click();
+    await expect(page).toHaveURL(new RegExp(`/@${handle}$`, 'i'));
+    await expect(page.locator('.site-header')).toBeVisible();
+    await expect(page.locator('.dps')).toBeHidden();
+  });
+
+  test.describe('shell on a phone', () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test('@alone shell phone: the tab bar has Home, Tips, My QR, Withdraw and More', async ({
+      page,
+    }, testInfo) => {
+      await signUpRecipient(page, testInfo);
+      await page.goto('/dashboard');
+      const bar = page.getByRole('navigation', { name: 'Dashboard' });
+      await expect(bar).toBeVisible();
+      for (const name of ['Home', 'Tips', 'My QR', 'Withdraw'])
+        await expect(bar.getByRole('link', { name })).toBeVisible();
+      await expect(bar.getByRole('button', { name: 'More' })).toBeVisible();
+      await expect(bar.getByRole('link', { name: 'My QR' })).toHaveAttribute(
+        'href',
+        '/dashboard/qr',
+      );
+      await expect(bar.getByRole('link', { name: 'Home' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+    });
+
+    test('@alone shell phone: More opens a sheet with every other page and closes on Escape', async ({
+      page,
+    }, testInfo) => {
+      await signUpRecipient(page, testInfo);
+      await page.goto('/dashboard');
+      const more = page
+        .getByRole('navigation', { name: 'Dashboard' })
+        .getByRole('button', { name: 'More' });
+      await more.click();
+      const sheet = page.getByRole('dialog', { name: 'More' });
+      await expect(sheet).toBeVisible();
+      for (const name of ['What’s new', 'Get help', 'My page'])
+        await expect(sheet.getByRole('link', { name })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(sheet).toBeHidden();
+      await expect(more).toBeFocused();
+    });
+
+    test('@alone shell phone: no sideways scroll', async ({
+      page,
+    }, testInfo) => {
+      await signUpRecipient(page, testInfo);
+      await page.goto('/dashboard');
+      await expect(page.locator('main.dps')).toBeVisible();
+      expect(await fitsViewport(page)).toBe(true);
+    });
+  });
+
   test('@alone a new account sees ₦0, the first-tip sentence and Share link', async ({
     page,
   }, testInfo) => {

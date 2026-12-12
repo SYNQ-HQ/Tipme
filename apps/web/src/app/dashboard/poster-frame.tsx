@@ -1,7 +1,17 @@
 'use client';
 import Link from 'next/link';
-import { useCallback, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  useCallback,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
+import {
+  NavIcon,
+  type NavIconName,
+} from '@/components/dashboard-poster/nav-icons';
 import { isCurrent, type NavLink } from '@/lib/dashboard-nav';
+import { PosterAvatar, PosterMore, type PosterWho } from './poster-more';
 
 // The poster dashboard's frame (plan 2026-12-12-dashboard-home-fidelity, Task 1): the reference's
 // desktop top row (tipme-dashboard skill, COMPONENTS §2; every-screen.html `.navx`) in place of
@@ -11,9 +21,6 @@ export type PosterTheme = 'light' | 'dark';
 
 // The reference's key (and the landing's), so one choice holds on both.
 const THEME_KEY = 'tm-theme';
-const MOON = 'M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z';
-const SUN =
-  'M12 4v2M12 18v2M4 12h2M18 12h2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8z';
 
 // Who to tell when the theme changes in this tab (storage events only reach other tabs).
 const themeListeners = new Set<() => void>();
@@ -61,10 +68,21 @@ export function usePosterTheme(): [PosterTheme, () => void] {
   return [theme, toggle];
 }
 
+/** The phone tab bar's More is current on every page that is not one of its own four. */
+const TABBAR_OWN = [
+  '/dashboard',
+  '/dashboard/tips',
+  '/dashboard/qr',
+  '/dashboard/withdraw',
+];
+
 export function PosterFrame({
   pathname,
   tabs,
+  more,
   needsFix,
+  newUpdates,
+  who,
   theme,
   onTheme,
   badge,
@@ -75,24 +93,44 @@ export function PosterFrame({
 }: {
   pathname: string;
   tabs: NavLink[];
-  /** The More sheet's links (Task 2 draws the sheet). */
+  /** The More sheet's links. */
   more: NavLink[];
   /** The links whose page needs the person's attention: a dot on the tab. */
   needsFix: ReadonlySet<string>;
-  /** Whether What's new has an update the person has not seen (shown in More, Task 2). */
+  /** Whether What's new has an update the person has not seen (a dot in More). */
   newUpdates: boolean;
+  /** The signed-in page, for the account chip and More; null until it has loaded. */
+  who: PosterWho | null;
   theme: PosterTheme;
   onTheme: () => void;
   badge: ReactNode;
   bell: ReactNode;
+  /** The account switcher, or Sign out: at the foot of the More sheet. */
   account: ReactNode;
   banners: ReactNode;
   children: ReactNode;
 }) {
+  // Open on one address only: moving to another page closes it.
+  const [openAt, setOpenAt] = useState<string | null>(null);
+  const moreOpen = openAt === pathname;
+  const openMore = () => setOpenAt(pathname);
+  const closeMore = useCallback(() => setOpenAt(null), []);
+  const moreCurrent = !TABBAR_OWN.some((href) => isCurrent(pathname, href));
+  const welcome = pathname === '/dashboard/welcome';
+  const tab = (href: string, label: string, icon: NavIconName) => (
+    <Link
+      href={href}
+      aria-current={isCurrent(pathname, href) ? 'page' : undefined}
+    >
+      <NavIcon name={icon} />
+      {label}
+    </Link>
+  );
+
   return (
     <>
       {/* The welcome is a moment of its own: no top row around it (as in today's shell). */}
-      {pathname !== '/dashboard/welcome' && (
+      {!welcome && (
         <div className="dps-wrap">
           <header className="dps-nav">
             <Link
@@ -129,12 +167,22 @@ export function PosterFrame({
               aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
               onClick={onTheme}
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d={theme === 'dark' ? SUN : MOON} />
-              </svg>
+              <NavIcon name={theme === 'dark' ? 'sun' : 'moon'} />
             </button>
             {bell}
-            {account}
+            {who && (
+              <button
+                type="button"
+                className="dps-me"
+                aria-haspopup="dialog"
+                aria-expanded={moreOpen}
+                onClick={openMore}
+              >
+                <PosterAvatar who={who} size={34} />
+                {who.name.trim().split(/\s+/)[0]}
+                {who.pro && <span className="dps-tag">Pro</span>}
+              </button>
+            )}
           </header>
         </div>
       )}
@@ -142,6 +190,43 @@ export function PosterFrame({
         {banners}
         {children}
       </div>
+      {!welcome && (
+        <nav className="dps-tabbar" aria-label="Dashboard">
+          {tab('/dashboard', 'Home', 'home')}
+          {tab('/dashboard/tips', 'Tips', 'tips')}
+          <Link
+            className="dps-qrb"
+            href="/dashboard/qr"
+            aria-label="My QR"
+            aria-current={
+              isCurrent(pathname, '/dashboard/qr') ? 'page' : undefined
+            }
+          >
+            <NavIcon name="qr" />
+          </Link>
+          {tab('/dashboard/withdraw', 'Withdraw', 'withdraw')}
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={moreOpen}
+            aria-current={moreCurrent ? 'page' : undefined}
+            onClick={openMore}
+          >
+            <NavIcon name="more" />
+            More
+          </button>
+        </nav>
+      )}
+      <PosterMore
+        open={moreOpen}
+        onClose={closeMore}
+        more={more}
+        needsFix={needsFix}
+        newUpdates={newUpdates}
+        who={who}
+      >
+        {account}
+      </PosterMore>
     </>
   );
 }

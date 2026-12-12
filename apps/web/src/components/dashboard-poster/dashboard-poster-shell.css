@@ -272,13 +272,61 @@ html:has(
   font-size: 14px;
 }
 
-/* The account button (COMPONENTS §2 .mebtn), raised to 44px. */
-.dps .hat-switcher__button,
-.dps .dps-signout {
+/* Icons (the reference's svg.i). */
+.dps .dps-i {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The avatar (the reference's .av.sm). */
+.dps .dps-av {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--p);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.dps .dps-av img,
+.dps .dps-av .avatar--initials {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.dps .dps-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--pl);
+  color: var(--hl);
+  font-weight: 800;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* The account chip (COMPONENTS §2 .mebtn), raised to 44px. It opens More. */
+.dps .dps-me {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
+  height: 44px;
   padding: 0 14px 0 4px;
   border: 0;
   border-radius: 999px;
@@ -289,8 +337,149 @@ html:has(
   cursor: pointer;
 }
 
+/* The phone tab bar: hidden on a desktop (shown in the phone block below). */
+.dps .dps-tabbar {
+  display: none;
+}
+
+/* The More sheet (COMPONENTS §15): from the right on a desktop. A native modal dialog. */
+.dps .dps-sheet {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 90;
+  display: none;
+  flex-direction: column;
+  width: min(480px, 100%);
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: -30px 0 60px -30px rgba(0, 0, 0, 0.4);
+  transition: transform 0.45s var(--ease);
+}
+
+.dps .dps-sheet[open] {
+  display: flex;
+}
+@starting-style {
+  .dps .dps-sheet[open] {
+    transform: translateX(104%);
+  }
+}
+
+.dps .dps-sheet::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.dps .dps-sheet .dps-sh {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 18px 8px;
+}
+
+.dps .dps-sheet h2 {
+  flex: 1;
+  margin: 0;
+  font-weight: 600;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+
+.dps .dps-sheet .dps-sb {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  padding: 8px 22px 28px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.dps .dps-grab {
+  display: none;
+}
+
+.dps .dps-morelist a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 52px;
+  padding: 15px 6px;
+  border-bottom: 1px solid var(--line);
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 16px;
+  text-decoration: none;
+}
+
+.dps .dps-morelist a:last-child {
+  border-bottom: 0;
+}
+
+.dps .dps-morelist .dps-dot {
+  margin-left: auto;
+}
+
+.dps .dps-ic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--card);
+}
+
+/* Who is signed in (the reference's card at the foot of More). */
+.dps .dps-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 22px;
+  border-radius: 28px;
+  background: var(--card);
+}
+
+.dps .dps-who > span:last-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.dps .dps-who b {
+  display: block;
+}
+
+.dps .dps-mute {
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+/* Sign out: a black pill. */
 .dps .dps-signout {
-  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: #0b0b0b;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.dps[data-theme='dark'] .dps-signout {
+  background: #ffffff;
+  color: #0b0b0b;
 }
 
 /* The page under the top row (the reference's .view). */
@@ -306,19 +495,137 @@ html:has(
   }
 }
 @media (max-width: 1023px) {
+  .dps.dashboard-page {
+    padding-bottom: calc(110px + env(safe-area-inset-bottom));
+  }
+
   .dps .dps-nav {
     padding: 14px 0;
+  }
+
+  .dps .dps-me {
+    display: none;
+  }
+
+  /* The floating tab bar (COMPONENTS §2): Home, Tips, the raised QR, Withdraw, More. */
+  .dps .dps-tabbar {
+    position: fixed;
+    right: 12px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    left: 12px;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    align-items: end;
+    height: 68px;
+    padding: 0 6px 8px;
+    border-radius: 26px;
+    background: var(--block);
+    color: var(--blockfg);
+    box-shadow: 0 20px 40px -20px rgba(0, 0, 0, 0.55);
+  }
+
+  .dps[data-theme='dark'] .dps-tabbar {
+    background: #1d1d1d;
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.08),
+      0 20px 40px -20px rgba(0, 0, 0, 0.8);
+  }
+
+  /* Raised to a 44px target: the reference's items are only as tall as icon and label. */
+  .dps .dps-tabbar a,
+  .dps .dps-tabbar button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 3px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: rgba(255, 255, 255, 0.6);
+    font: inherit;
+    font-weight: 700;
+    font-size: 11px;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .dps .dps-tabbar [aria-current='page'] {
+    color: #ffffff;
+  }
+
+  .dps .dps-tabbar [aria-current='page'] svg {
+    stroke: #b58cff;
+  }
+
+  .dps .dps-qrb {
+    position: relative;
+    top: -14px;
+    justify-content: center;
+    width: 62px;
+    height: 62px;
+    margin: 0 auto;
+    border-radius: 22px;
+    background: var(--p);
+    box-shadow:
+      0 14px 26px -10px rgba(122, 50, 249, 0.8),
+      0 0 0 5px var(--bg);
+  }
+
+  .dps .dps-tabbar .dps-qrb {
+    justify-content: center;
+    color: #ffffff;
+  }
+
+  .dps .dps-qrb svg {
+    width: 26px;
+    height: 26px;
   }
 
   .dps .dps-view {
     padding: 0 16px 20px;
   }
 }
+@media (max-width: 700px) {
+  .dps .dps-sheet {
+    inset: auto 0 0;
+    width: 100%;
+    height: auto;
+    max-height: 92vh;
+    border-radius: 28px 28px 0 0;
+    box-shadow: 0 -30px 60px -30px rgba(0, 0, 0, 0.4);
+  }
+  @starting-style {
+    .dps .dps-sheet[open] {
+      transform: translateY(104%);
+    }
+  }
+
+  .dps .dps-grab {
+    display: block;
+    width: 42px;
+    height: 5px;
+    margin: 10px auto 0;
+    border-radius: 99px;
+    background: var(--line);
+  }
+
+  .dps .dps-sheet .dps-sb {
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  }
+
+  .dps .dps-sheet__top {
+    touch-action: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .dps,
   .dps .dps-tabs a,
   .dps .dps-icon,
-  .dps .bell > .tm-button {
+  .dps .bell > .tm-button,
+  .dps .dps-sheet {
     transition: none;
   }
 

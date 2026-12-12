@@ -445,6 +445,14 @@ export function DashboardShell({
             more={moreLinks(navLinks)}
             needsFix={needsFix}
             newUpdates={newUpdates}
+            who={
+              profile && {
+                name: profile.displayName,
+                handle: profile.handle,
+                pro: profile.plan === 'pro',
+                avatarPath: profile.avatarPath ?? null,
+              }
+            }
             theme={theme}
             onTheme={toggleTheme}
             badge={badge}
