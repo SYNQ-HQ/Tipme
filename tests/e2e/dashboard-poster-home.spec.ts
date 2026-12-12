@@ -520,4 +520,19 @@ test.describe('the lower half, with the switch on', () => {
       ).toBe(false);
     });
   });
+
+  // Needs the poster frame (plan Task 1) to render PosterFooter after its children.
+  test('@alone footer: the poster footer replaces the site footer', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await posterReady(page);
+    await expect(page.locator('.site-footer')).toBeHidden();
+    const foot = page.locator('.dps-foot');
+    await expect(foot.getByRole('link', { name: 'Privacy' })).toBeVisible();
+    await expect(foot.getByRole('link', { name: 'Terms' })).toBeVisible();
+    await expect(page.locator('.dps-mega')).toBeVisible();
+    expect(await fitsViewport(page)).toBe(true);
+  });
 });

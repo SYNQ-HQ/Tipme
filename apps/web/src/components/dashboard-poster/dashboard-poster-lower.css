@@ -921,3 +921,39 @@
     transform: scaleY(var(--s, 1));
   }
 }
+
+/* The poster frame's footer: Home's quiet last line and the giant wordmark (reference .mega). */
+.dps .dps-foot {
+  display: block;
+}
+.dps .dps-foot-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  margin-top: 44px;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dps .dps-foot-line a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+}
+.dps .dps-mega {
+  overflow: hidden;
+  text-align: center;
+  font-weight: 800;
+  font-size: clamp(120px, 31vw, 460px);
+  letter-spacing: -0.07em;
+  line-height: 0.74;
+  height: 0.56em;
+  margin-top: clamp(40px, 7vw, 90px);
+  user-select: none;
+}
+.dps .dps-mega span {
+  color: var(--hl);
+}

@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+// The poster Home's lower sheet (plan 2026-12-12-dashboard-home-fidelity, Tasks 10–14): the values
+// the reference (reference/every-screen.html) sets, checked where a slip would be easy to miss.
+
+const css = readFileSync(
+  new URL(
+    '../src/components/dashboard-poster/dashboard-poster-lower.css',
+    import.meta.url,
+  ),
+  'utf8',
+).replace(/\/\*[\s\S]*?\*\//g, '');
+
+/** The declarations of the first rule whose selector is exactly `selector`. */
+function rule(selector) {
+  const at = css.search(
+    new RegExp(
+      `(^|[}\\s])${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{`,
+    ),
+  );
+  assert.notEqual(at, -1, `no rule for ${selector}`);
+  const open = css.indexOf('{', at);
+  const body = css.slice(open + 1, css.indexOf('}', open));
+  return Object.fromEntries(
+    body
+      .split(';')
+      .map((d) => d.trim().replace(/\s+/g, ' '))
+      .filter((d) => d.includes(':'))
+      .map((d) => [
+        d.slice(0, d.indexOf(':')).trim(),
+        d.slice(d.indexOf(':') + 1).trim(),
+      ]),
+  );
+}
+
+test("the wordmark is the reference's", () => {
+  const mega = rule('.dps .dps-mega');
+  assert.equal(mega['font-size'], 'clamp(120px, 31vw, 460px)');
+  assert.equal(mega.height, '0.56em');
+  assert.equal(mega.overflow, 'hidden');
+  assert.equal(mega['font-weight'], '800');
+  assert.equal(mega['letter-spacing'], '-0.07em');
+  assert.equal(mega['line-height'], '0.74');
+  assert.equal(mega['margin-top'], 'clamp(40px, 7vw, 90px)');
+  assert.equal(rule('.dps .dps-mega span').color, 'var(--hl)');
+});
+
+test("the footer line is the reference's quiet line, its links 44px to tap", () => {
+  const line = rule('.dps .dps-foot-line');
+  assert.equal(line['margin-top'], '44px');
+  assert.equal(line['font-size'], '13px');
+  assert.equal(rule('.dps .dps-foot-line a')['min-height'], '44px');
+});
+
+test('every lower rule sits under .dp, the footer under .dps', () => {
+  const heads = [...css.matchAll(/([^{}]+)\{/g)]
+    .map((m) => m[1].trim())
+    .filter((head) => !head.startsWith('@') && !/^(from|to|\d+%)/.test(head));
+  for (const head of heads)
+    for (const selector of head.split(','))
+      assert.match(selector.trim(), /^\.dps? /, selector.trim());
+});
