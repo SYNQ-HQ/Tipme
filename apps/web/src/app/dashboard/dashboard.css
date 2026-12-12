@@ -10130,6 +10130,14 @@ ul.giving-verification__documents {
   display: grid;
   gap: var(--space-1);
 }
+
+/* Beside the name on a phone, before Remove; on a wide row, under the name with Remove on the right. */
+@media (min-width: 40rem) {
+  .giving-can-withdraw {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
 /* giving:slice3b end */
 
 /* giving:T11 start — TipMe Giving, the organisation's dashboard (Task 11, spec §6.5): cards, then the

@@ -6,6 +6,7 @@ import {
   mayReadSettlement,
   paidOutWords,
   readsOrganisationMoney,
+  refusalStep,
   settlementRows,
   withdrawFeeLines,
   withdrawRefusalWords,
@@ -223,4 +224,29 @@ test('who reads Settlement: owner, HQ admin, Finance and branch admins; not a Vi
   assert.equal(mayReadSettlement('viewer'), false);
   assert.equal(readsOrganisationMoney('branch_admin'), false);
   assert.equal(readsOrganisationMoney('finance'), true);
+});
+
+test('where a refused withdrawal leaves the sheet', () => {
+  // A wrong or locked code: stay on the code; nothing was asked.
+  for (const code of ['CODE_INVALID', 'SIGN_IN_LOCKED', 'RATE_LIMITED'])
+    assert.equal(refusalStep(code), 'code', code);
+  // About the amount or the account: back to the amount, figures read again.
+  for (const code of [
+    'INSUFFICIENT_BALANCE',
+    'WITHDRAWAL_FIRST_CAP',
+    'WITHDRAWAL_DAILY_LIMIT',
+    'WITHDRAWAL_FEE_CHANGED',
+    'WITHDRAWALS_PAUSED',
+  ])
+    assert.equal(refusalStep(code), 'amount', code);
+  // No longer allowed to withdraw: the sheet ends there, with no form.
+  assert.equal(refusalStep('GIVING_WITHDRAW_NOT_ALLOWED'), 'refused');
+  // Anything else may have followed a request that arrived: stay, and read the list again.
+  assert.equal(refusalStep('INTERNAL_ERROR'), 'unsure');
+  assert.equal(refusalStep('NETWORK'), 'unsure');
+});
+
+test('the held line names You collect as the route, not an instruction', () => {
+  const held = settlementRows(totals)[3].lines[0];
+  assert.match(held.hint, /^Gifts on You collect/);
 });

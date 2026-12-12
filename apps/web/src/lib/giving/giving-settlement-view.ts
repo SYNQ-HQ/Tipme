@@ -250,3 +250,40 @@ export function withdrawRefusalWords(code: string, message?: string): string {
   const refusals: Record<string, string> = W.refusals;
   return refusals[code] ?? W.refusals.fallback;
 }
+
+/** Refusals about the amount or the account: nothing was recorded; choose the amount again. */
+const AMOUNT_REFUSALS: ReadonlySet<string> = new Set([
+  'INSUFFICIENT_BALANCE',
+  'WITHDRAWAL_FIRST_CAP',
+  'WITHDRAWAL_DAILY_LIMIT',
+  'WITHDRAWAL_TOO_SMALL',
+  'WITHDRAWAL_BELOW_FEE',
+  'WITHDRAWAL_FEE_CHANGED',
+  'GIVING_BANK_NEEDED',
+  'WITHDRAWALS_PAUSED',
+  'WITHDRAWALS_SWITCHED_OFF',
+  'PAYOUT_DESTINATION_NEEDED',
+  'PAYOUT_SETUP_NEEDED',
+  'PAYOUT_PROVIDER_UNAVAILABLE',
+]);
+
+/**
+ * Where a refused withdrawal leaves the sheet: `code` for a wrong or locked code (nothing was
+ * asked); `amount` for a refusal about the amount or the account (figures read again, a new key);
+ * `refused` when this person may no longer withdraw (the sheet ends, no form); `unsure` for
+ * anything else, which may have followed a request that arrived (the key stays, the list is read
+ * again).
+ */
+export function refusalStep(
+  code: string,
+): 'code' | 'amount' | 'refused' | 'unsure' {
+  if (
+    code === 'CODE_INVALID' ||
+    code === 'SIGN_IN_LOCKED' ||
+    code === 'RATE_LIMITED'
+  )
+    return 'code';
+  if (code === 'GIVING_WITHDRAW_NOT_ALLOWED') return 'refused';
+  if (AMOUNT_REFUSALS.has(code)) return 'amount';
+  return 'unsure';
+}

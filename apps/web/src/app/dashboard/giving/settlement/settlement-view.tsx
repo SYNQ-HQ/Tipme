@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   GivingOrganisationDetail,
   OrganisationSettlement,
@@ -77,6 +77,9 @@ function Settlement({
   const [sheet, setSheet] = useState(false);
   // Bumped after a withdrawal is asked for, so the list and the totals read again.
   const [asked, setAsked] = useState(0);
+  // The Withdraw button stays on the page while the sheet is open (as the business sheet's trigger
+  // does), so closing the sheet hands focus straight back to it.
+  const opener = useRef<HTMLButtonElement>(null);
 
   if (error === 'load' && !data)
     return (
@@ -108,9 +111,11 @@ function Settlement({
     <>
       <div className="giving-settlement__head">
         <h1>{S.title}</h1>
-        {mayWithdraw && !sheet && (
+        {mayWithdraw && (
           <Button
+            ref={opener}
             variant="primary"
+            aria-expanded={sheet}
             onClick={() => setSheet(true)}
             data-testid="giving-withdraw-open"
           >
@@ -127,7 +132,11 @@ function Settlement({
       {sheet && (
         <WithdrawSheet
           organisationId={organisation.id}
-          onClose={() => setSheet(false)}
+          onClose={() => {
+            setSheet(false);
+            // The button never unmounts, so focus goes straight back to it.
+            opener.current?.focus();
+          }}
           onAsked={() => {
             setAsked((n) => n + 1);
             void reload();

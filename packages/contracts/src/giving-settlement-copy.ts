@@ -100,8 +100,7 @@ export const GIVING_SETTLEMENT_COPY = {
       paidOutHint: 'Paid to your bank',
       pending: 'Pending',
       held: 'Waiting for release',
-      heldHint:
-        'You collect gifts in their wait before they reach your account',
+      heldHint: 'Gifts on You collect, waiting out their release time',
       inAccount: 'In your organisation’s account',
       inWithdrawal: 'On its way to your bank',
       inWithdrawalHint: 'Its withdrawal fee is in Withdrawal fees',
@@ -172,6 +171,7 @@ export const GIVING_SETTLEMENT_COPY = {
     doneParts: (n: string) =>
       `It may arrive as ${n} payments. Each shows in Withdrawals.`,
     doneClose: 'Done',
+    refusedTitle: 'You can’t withdraw for this organisation',
     notSent: 'Not sent',
     inReview: 'A withdrawal is being checked by our payment partner.',
     // What the sheet says before anything can be asked for, by the quote's state.
@@ -263,7 +263,6 @@ export const GIVING_SETTLEMENT_COPY = {
   // The owner's "Can withdraw" switch on each HQ admin (spec §8).
   admins: {
     canWithdraw: 'Can withdraw',
-    canWithdrawHint: 'Only the owner can change this.',
     allowed: (name: string) => `${name} can withdraw now.`,
     stopped: (name: string) => `${name} can no longer withdraw.`,
     notSaved: 'That didn’t save. Please try again.',

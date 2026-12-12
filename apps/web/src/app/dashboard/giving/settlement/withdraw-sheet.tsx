@@ -14,6 +14,7 @@ import {
   sendWithdrawalCode,
 } from '@/lib/giving/giving-settlement-api';
 import {
+  refusalStep,
   withdrawFeeLines,
   withdrawRefusalWords,
   withdrawSheetState,
@@ -28,26 +29,12 @@ import {
 
 const W = GIVING_SETTLEMENT_COPY.withdraw;
 
-/** Refusals about the amount: the figures are read again and the amount is chosen again. */
-const AMOUNT_REFUSALS: ReadonlySet<string> = new Set([
-  'INSUFFICIENT_BALANCE',
-  'WITHDRAWAL_FIRST_CAP',
-  'WITHDRAWAL_DAILY_LIMIT',
-  'WITHDRAWAL_TOO_SMALL',
-  'WITHDRAWAL_BELOW_FEE',
-  'WITHDRAWAL_FEE_CHANGED',
-  'GIVING_BANK_NEEDED',
-  'WITHDRAWALS_PAUSED',
-  'WITHDRAWALS_SWITCHED_OFF',
-  'PAYOUT_DESTINATION_NEEDED',
-  'PAYOUT_SETUP_NEEDED',
-  'PAYOUT_PROVIDER_UNAVAILABLE',
-]);
-
 type Step =
   | { kind: 'amount' }
   | { kind: 'code' }
-  | { kind: 'done'; amount: string; account: string; parts: PartView[] | null };
+  | { kind: 'done'; amount: string; account: string; parts: PartView[] | null }
+  /** This person may not withdraw (any more): the sheet ends here, with no form. */
+  | { kind: 'refused'; words: string };
 
 /**
  * The organisation's withdraw sheet (spec §8), after a business's withdraw: the amount, its fee
@@ -77,6 +64,14 @@ export function WithdrawSheet({
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const key = useRef<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  // Focus follows the sheet: to its heading when it opens and at each step, and to the code field
+  // on the code step, so a keyboard or screen reader never lands on a part that has gone.
+  useEffect(() => {
+    if (step.kind === 'code') document.getElementById(`${id}-code`)?.focus();
+    else heading.current?.focus();
+  }, [step.kind, id]);
 
   const load = useCallback(async () => {
     const result = await loadOrganisationQuote(organisationId);
@@ -120,7 +115,10 @@ export function WithdrawSheet({
   const askCode = async (): Promise<boolean> => {
     const result = await sendWithdrawalCode(organisationId);
     if (result.ok) return true;
-    setError(withdrawRefusalWords(result.code, result.message));
+    const words = withdrawRefusalWords(result.code, result.message);
+    if (refusalStep(result.code) === 'refused')
+      setStep({ kind: 'refused', words });
+    else setError(words);
     return false;
   };
 
@@ -150,7 +148,12 @@ export function WithdrawSheet({
     const result = await sendWithdrawalCode(organisationId);
     setBusy(false);
     if (result.ok) setNote(W.newCode);
-    else setCodeError(withdrawRefusalWords(result.code, result.message));
+    else {
+      const words = withdrawRefusalWords(result.code, result.message);
+      if (refusalStep(result.code) === 'refused')
+        setStep({ kind: 'refused', words });
+      else setCodeError(words);
+    }
   };
 
   const withdraw = async (event: FormEvent) => {
@@ -189,26 +192,29 @@ export function WithdrawSheet({
       return;
     }
     const words = withdrawRefusalWords(result.code, result.message);
-    // A wrong code keeps the sheet on the code; the request was never made.
-    if (
-      result.code === 'CODE_INVALID' ||
-      result.code === 'SIGN_IN_LOCKED' ||
-      result.code === 'RATE_LIMITED'
-    ) {
-      setCodeError(words);
-      return;
+    switch (refusalStep(result.code)) {
+      case 'code':
+        // A wrong or locked code: the request was never made.
+        setCodeError(words);
+        return;
+      case 'refused':
+        key.current = null;
+        setStep({ kind: 'refused', words });
+        return;
+      case 'amount':
+        // Refused before anything was recorded: a new request needs a new key and a new code.
+        key.current = null;
+        setStep({ kind: 'amount' });
+        setError(words);
+        await load();
+        return;
+      case 'unsure':
+        // It may have followed a request that arrived: the key stays, so asking again with the same
+        // amount can't withdraw twice, and the list is read again so "check your withdrawals" is true.
+        setCodeError(words);
+        onAsked();
+        return;
     }
-    if (AMOUNT_REFUSALS.has(result.code)) {
-      // Refused before anything was recorded: a new request needs a new key and a new code.
-      key.current = null;
-      setStep({ kind: 'amount' });
-      setError(words);
-      await load();
-      return;
-    }
-    // Anything else may have followed a request that arrived: the key stays, so asking again with
-    // the same amount can't withdraw twice.
-    setCodeError(words);
   };
 
   return (
@@ -220,13 +226,24 @@ export function WithdrawSheet({
       data-testid="giving-withdraw-sheet"
     >
       <div className="giving-withdraw__head">
-        <h2 id={`${id}-title`}>{W.title}</h2>
+        <h2 id={`${id}-title`} ref={heading} tabIndex={-1}>
+          {W.title}
+        </h2>
         <Button variant="quiet" onClick={onClose}>
           {W.close}
         </Button>
       </div>
       {quote === undefined ? (
         <Skeleton label={W.loading} />
+      ) : step.kind === 'refused' ? (
+        <>
+          <Slip tone="error" title={W.refusedTitle}>
+            {step.words}
+          </Slip>
+          <Button variant="secondary" onClick={onClose}>
+            {W.close}
+          </Button>
+        </>
       ) : step.kind === 'done' ? (
         <>
           <Slip tone="done" title={W.doneTitle}>

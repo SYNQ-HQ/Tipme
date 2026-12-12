@@ -174,7 +174,7 @@ function Gift({ organisation }: { organisation: GivingOrganisationDetail }) {
         >
           {G.downloadReceipt}
         </ActionLink>
-        {/* TODO(O1): refund, with two people, following the You collect refund rules (§6.5). */}
+        {/* TODO(slice 4): refund, with two people, following the You collect refund rules (§6.5). */}
       </div>
     </Surface>
   );
