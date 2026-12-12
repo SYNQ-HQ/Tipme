@@ -13,6 +13,10 @@ const view = readFileSync(join(src, VIEW), 'utf8');
 // (releaseFailedPayout), so its line may say so too, only in partsView's failed case.
 const STATE = 'lib/withdraw-state.ts';
 const state = readFileSync(join(src, STATE), 'utf8');
+// The poster Withdraw's money act (plan 2026-12-12-dashboard-withdraw-fidelity, Task 4) says it only
+// for a withdrawal the API reports failed, in actWords's failed case.
+const POSTER = 'lib/poster-withdraw.ts';
+const poster = readFileSync(join(src, POSTER), 'utf8');
 
 function sourceFiles(dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -38,7 +42,9 @@ test('“back in your balance” appears only on Withdraw and in the design-syst
     .sort();
   for (const path of found)
     assert.ok(
-      [VIEW, STATE, 'app/design-system/states-specimen.tsx'].includes(path),
+      [VIEW, STATE, POSTER, 'app/design-system/states-specimen.tsx'].includes(
+        path,
+      ),
       `${path} says “back in your balance”`,
     );
 });
@@ -124,6 +130,24 @@ test('a split request’s failed part says its money is back, only in partsView�
     );
     const lastCase = [
       ...state.slice(from, match.index).matchAll(/case '([a-z_]+)':/g),
+    ].at(-1);
+    assert.equal(lastCase?.[1], 'failed', 'the line is the failed case');
+  }
+});
+
+test('the poster’s act says the money is back only in actWords’s failed case', () => {
+  const from = poster.indexOf('export function actWords(');
+  assert.notEqual(from, -1, 'poster-withdraw.ts has actWords');
+  const to = poster.indexOf('\n}\n', from);
+  const matches = [...poster.matchAll(/back in your balance/gi)];
+  assert.equal(matches.length, 1, 'one failed line');
+  for (const match of matches) {
+    assert.ok(
+      match.index > from && match.index < to,
+      'the line is inside actWords',
+    );
+    const lastCase = [
+      ...poster.slice(from, match.index).matchAll(/case '([a-z_]+)':/g),
     ].at(-1);
     assert.equal(lastCase?.[1], 'failed', 'the line is the failed case');
   }

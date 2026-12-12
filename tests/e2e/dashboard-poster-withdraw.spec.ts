@@ -8,6 +8,7 @@ import {
   type TestInfo,
 } from '@playwright/test';
 import { signUpRecipient, tipAsVisitor } from './helpers';
+import { WITHDRAWALS_SPREAD_MS } from '../../apps/web/src/lib/live-timing';
 import { setPosterSwitch } from './poster-switch';
 
 const TOO_SMALL =
@@ -20,6 +21,43 @@ async function withOneTip(page: Page, browser: Browser, testInfo: TestInfo) {
   await page.goto('/dashboard/withdraw');
   await expect(page.locator('.dpw').getByLabel('How much?')).toBeVisible();
   return handle;
+}
+
+/** "All of it", Continue, and a full hold on the confirm sheet's bar (Space held 1.5 s). */
+async function withdrawEverything(page: Page) {
+  const poster = page.locator('.dpw');
+  await poster.getByRole('button', { name: 'All of it' }).click();
+  await poster.getByRole('button', { name: 'Continue' }).click();
+  await page
+    .getByRole('button', { name: 'Press and hold to withdraw ₦1,900' })
+    .focus();
+  await page.keyboard.down(' ');
+  await page.waitForTimeout(1500);
+  await page.keyboard.up(' ');
+}
+
+/** The withdrawal list as the API sends it, with every row's state set to `state`. */
+async function listSays(page: Page, state: string) {
+  await page.route('**/v1/me/events', (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await page.route('**/v1/me/withdrawals*', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        data: {
+          ...body.data,
+          items: body.data.items.map((item: Record<string, unknown>) => ({
+            ...item,
+            state,
+          })),
+        },
+      },
+    });
+  });
 }
 
 /** Every withdrawal request the page sends, as it is sent. */
@@ -331,6 +369,91 @@ test.describe('with the switch on', () => {
       'The transfer fee changed. Check the new amount and confirm again.',
     );
     await expect(sheet).toBeVisible();
+  });
+
+  test('@alone act: a pretend payout plays Leaving TipMe, then Landed. only once it is paid', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(WITHDRAWALS_SPREAD_MS + 120_000);
+    await withOneTip(page, browser, testInfo);
+    await withdrawEverything(page);
+    const act = page.locator('.dpw-act');
+    await expect(act.getByRole('heading', { level: 2 })).toHaveText(
+      'Leaving TipMe',
+    );
+    // The pretend partner pays within seconds; the list re-reads on withdrawals.changed.
+    await expect(act.getByRole('heading', { level: 2 })).toHaveText('Landed.', {
+      timeout: WITHDRAWALS_SPREAD_MS + 30_000,
+    });
+    await expect(act.locator('.dpw-slip')).toContainText('Landed');
+    await act.getByRole('button', { name: 'Done' }).click();
+    await expect(act).toHaveCount(0);
+    await expect(
+      page.locator('.dpw').getByRole('region', { name: 'Your withdrawals' }),
+    ).toContainText('₦1,850');
+  });
+
+  test('@alone act: a withdrawal still on its way never says Landed.', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    await withOneTip(page, browser, testInfo);
+    await listSays(page, 'processing');
+    await withdrawEverything(page);
+    const act = page.locator('.dpw-act');
+    await expect(act.getByRole('heading', { level: 2 })).toHaveText(
+      'On its way',
+      { timeout: 10_000 },
+    );
+    await page.waitForTimeout(8000);
+    await expect(act.getByText('Landed.')).toHaveCount(0);
+    await expect(act.locator('.dpw-stampx')).toHaveCount(0);
+  });
+
+  test('@alone act: a failed withdrawal says it didn’t go through', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    await withOneTip(page, browser, testInfo);
+    await listSays(page, 'failed');
+    await withdrawEverything(page);
+    const act = page.locator('.dpw-act');
+    await expect(act.getByRole('heading', { level: 2 })).toHaveText(
+      'That didn’t go through.',
+      { timeout: 10_000 },
+    );
+    await expect(
+      act.getByText('Your money is back in your balance.'),
+    ).toBeVisible();
+    await expect(act.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(act.getByRole('link', { name: 'Get help' })).toHaveAttribute(
+      'href',
+      '/dashboard/help',
+    );
+    await expect(act.getByText('Landed.')).toHaveCount(0);
+  });
+
+  test('@alone act: closing early, then landing, shows a toast', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(WITHDRAWALS_SPREAD_MS + 120_000);
+    await withOneTip(page, browser, testInfo);
+    await withdrawEverything(page);
+    const act = page.locator('.dpw-act');
+    await expect(act.getByRole('heading', { level: 2 })).toHaveText(
+      'Leaving TipMe',
+    );
+    await act.getByRole('button', { name: 'Close' }).click();
+    await expect(act).toHaveCount(0);
+    await expect(
+      page
+        .getByRole('status')
+        .filter({ hasText: '₦1,850 landed in your bank' }),
+    ).toBeVisible({ timeout: WITHDRAWALS_SPREAD_MS + 30_000 });
   });
 
   test('@alone frame: a failed read says That didn’t load.', async ({

@@ -1,15 +1,92 @@
 'use client';
 import Link from 'next/link';
-import { useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
+import type { WithdrawalRow } from '@tipme/contracts';
 import { useWithdraw } from '@/app/dashboard/withdraw/use-withdraw';
 import { useOnline } from '@/components/use-online';
-import { posterWithdrawPhase, withdrawChip } from '@/lib/poster-withdraw';
+import { readDashboardLite } from '@/lib/dashboard-lite';
+import { formatNaira } from '@/lib/demo-amount';
+import {
+  actWords,
+  beatOf,
+  LEAVING_MS,
+  nextBeat,
+  posterWithdrawPhase,
+  withdrawChip,
+  type ActBeat,
+} from '@/lib/poster-withdraw';
+import { bankLine } from '@/lib/withdrawal-bank';
+import { reducedMotion } from '../effects';
 import { Chip } from '../chip';
 import { Pill } from '../pill';
 import { AmountPanel, WithdrawOutcome } from './amount-panel';
+import { burst } from './burst';
 import { ConfirmSheet } from './confirm-sheet';
+import { MoneyAct } from './money-act';
+import { PosterToast } from './toast';
 import { WithdrawLower } from './lower';
 import { StatePanel } from './state-panel';
+
+/** A withdrawal just asked for, as the money act follows it. */
+type Act = {
+  payoutId: string;
+  status: string;
+  amountMinor: bigint;
+  receiveMinor: bigint;
+  beforeMinor: bigint;
+  bank: string;
+  open: boolean;
+  /** What the act shows: only ever moved on by nextBeat from the real beat. */
+  shown: ActBeat;
+  /** "Leaving TipMe" has had its moment (LEAVING_MS, or at once under reduced motion). */
+  settled: boolean;
+};
+
+const FINAL: readonly ActBeat[] = ['landed', 'failed', 'reversed'];
+const noSubscribe = () => () => {};
+
+/**
+ * The money act's state (plan Task 4): the beat follows the withdrawal's own row in the list (re-read
+ * live on withdrawals.changed, and at once while one is in flight) or the request's answer before
+ * it is listed. A timer only holds the first beat; it never moves the act past what the row says.
+ * Closed early: a landing or a failure still on this page is said in a toast.
+ */
+function useMoneyAct(rows: WithdrawalRow[] | null) {
+  const [act, setAct] = useState<Act | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const row = act
+    ? (rows?.find((x) => x.payoutId === act.payoutId) ?? null)
+    : null;
+  const real = act ? beatOf(row, act.status) : null;
+  const payoutId = act?.payoutId ?? null;
+
+  // The leaving beat's moment, once per act.
+  useEffect(() => {
+    if (!payoutId) return;
+    const timer = window.setTimeout(
+      () =>
+        setAct((a) =>
+          a && a.payoutId === payoutId ? { ...a, settled: true } : a,
+        ),
+      reducedMotion() ? 0 : LEAVING_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [payoutId]);
+
+  // Moved on during render (React's "adjusting state when a prop changes"), from the real beat only.
+  if (act && act.settled && real) {
+    const shown = nextBeat(act.shown, real);
+    if (shown !== act.shown) setAct({ ...act, shown });
+  }
+
+  return { act, setAct, toast, setToast };
+}
 
 /**
  * The poster Withdraw behind the dashboard_poster switch (plan 2026-12-12-dashboard-withdraw-
@@ -21,6 +98,34 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
   const online = useOnline();
   const [confirming, setConfirming] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  // Where the money starts and goes, as they were when the person confirmed.
+  const confirmed = useRef<{ before: bigint; bank: string }>({
+    before: BigInt(0),
+    bank: '',
+  });
+  const { act, setAct, toast, setToast } = useMoneyAct(model.history.rows);
+  // Lite mode (MOTION §9): no coin flight, no burst. Read in the browser only.
+  const lite = useSyncExternalStore(
+    noSubscribe,
+    () => readDashboardLite(window),
+    () => false,
+  );
+
+  // A landing or failure after the act was closed, still on this page: a toast (and the burst).
+  const shown = act?.shown ?? null;
+  const actOpen = act?.open ?? false;
+  const told = useRef<string | null>(null);
+  useEffect(() => {
+    if (!act || actOpen || !shown || !FINAL.includes(shown)) return;
+    if (told.current === act.payoutId) return;
+    told.current = act.payoutId;
+    if (shown === 'landed') {
+      setToast(`${formatNaira(act.receiveMinor)} landed in your bank`);
+      if (!reducedMotion() && !lite && canvas.current) burst(canvas.current);
+    } else
+      setToast(actWords(shown, { amount: '', receive: '', bank: '' }).title);
+  }, [act, actOpen, shown, lite, setToast]);
   const { balance, collect, collecting, onItsWay, latest, derived } = model;
   const phase = posterWithdrawPhase({
     balanceFailed: balance.error === 'load',
@@ -78,7 +183,14 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
               model={model}
               pilotNotice={pilotNotice}
               online={online}
-              onContinue={() => setConfirming(true)}
+              onContinue={() => {
+                const ready = derived?.ready;
+                confirmed.current = {
+                  before: derived?.available ?? BigInt(0),
+                  bank: (ready && bankLine(ready.destination)) ?? 'Your bank',
+                };
+                setConfirming(true);
+              }}
               fieldRef={field}
             />
           ) : (
@@ -90,11 +202,49 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
             onClose={() => setConfirming(false)}
             model={model}
             online={online}
-            onSent={() => {}}
+            onSent={(r) => {
+              // Reaching an ending after a close means it was already told.
+              told.current = null;
+              setAct({
+                payoutId: r.payoutId,
+                status: r.status,
+                amountMinor: r.amountMinor,
+                receiveMinor: r.receiveMinor,
+                beforeMinor: confirmed.current.before,
+                bank: confirmed.current.bank,
+                open: true,
+                shown: 'leaving',
+                settled: false,
+              });
+            }}
             onBlocked={() => field.current?.focus()}
           />
         </>
       )}
+      {act?.open && (
+        <MoneyAct
+          key={act.payoutId}
+          beat={act.shown}
+          amountMinor={act.amountMinor}
+          receiveMinor={act.receiveMinor}
+          beforeMinor={act.beforeMinor}
+          bank={act.bank}
+          lite={lite}
+          burstCanvas={canvas}
+          onClose={() => {
+            // Closed at an ending: nothing more to tell.
+            if (FINAL.includes(act.shown)) told.current = act.payoutId;
+            setAct({ ...act, open: false });
+          }}
+          onRetry={() => {
+            told.current = act.payoutId;
+            setAct({ ...act, open: false });
+            field.current?.focus();
+          }}
+        />
+      )}
+      {toast && <PosterToast text={toast} onDone={() => setToast(null)} />}
+      <canvas ref={canvas} className="dpw-burst" aria-hidden="true" />
     </div>
   );
 }

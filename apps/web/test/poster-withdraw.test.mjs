@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  actWords,
+  beatOf,
+  LEAVING_MS,
+  nextBeat,
   amountHint,
   amountWidthEm,
   circleAmount,
@@ -250,4 +254,102 @@ test('confirmRows: where, when, the fee, what arrives and what is left, in order
     leftMinor: 0n,
   });
   assert.deepEqual(zero[2].value, { minor: 0n });
+});
+
+// Task 4: the money act moves only on the real withdrawal (SKILL hard rule 7; MOTION §4).
+const row = (state) => ({ payoutId: 'p1', state });
+
+test('beatOf: a row says where the money is; without one, the request status', () => {
+  assert.equal(beatOf(row('requested'), null), 'leaving');
+  assert.equal(beatOf(row('processing'), null), 'way');
+  assert.equal(beatOf(row('in_review'), null), 'checking');
+  assert.equal(beatOf(row('sent'), null), 'landed');
+  assert.equal(beatOf(row('failed'), null), 'failed');
+  assert.equal(beatOf(row('reversed'), null), 'reversed');
+  assert.equal(beatOf(null, 'PROCESSING'), 'way');
+  assert.equal(beatOf(null, 'PAID'), 'landed');
+  assert.equal(beatOf(null, 'FAILED'), 'failed');
+  assert.equal(beatOf(null, 'REVERSED'), 'reversed');
+  assert.equal(beatOf(null, 'REQUESTED'), 'leaving');
+  assert.equal(beatOf(null, null), 'leaving');
+  assert.equal(beatOf(null, 'SOMETHING_NEW'), 'leaving');
+  // The row wins over the request's first answer.
+  assert.equal(beatOf(row('processing'), 'PAID'), 'way');
+  assert.equal(beatOf(row('sent'), 'PROCESSING'), 'landed');
+});
+
+test('nextBeat: final beats stay; never back to leaving; never landed from a row on its way', () => {
+  for (const end of ['landed', 'failed', 'reversed'])
+    for (const real of [
+      'leaving',
+      'way',
+      'checking',
+      'landed',
+      'failed',
+      'reversed',
+    ])
+      assert.equal(nextBeat(end, real), end);
+  assert.equal(nextBeat('way', 'leaving'), 'way');
+  assert.equal(nextBeat('checking', 'leaving'), 'checking');
+  assert.equal(nextBeat('leaving', 'leaving'), 'leaving');
+  assert.equal(nextBeat('leaving', 'way'), 'way');
+  assert.equal(nextBeat('way', 'checking'), 'checking');
+  assert.equal(nextBeat('checking', 'way'), 'way');
+  assert.equal(nextBeat('way', 'landed'), 'landed');
+  assert.notEqual(nextBeat('way', 'way'), 'landed');
+  assert.equal(nextBeat('leaving', 'failed'), 'failed');
+  assert.equal(LEAVING_MS, 2500);
+});
+
+test('actWords: the six beats in the skill’s words, no provider named', () => {
+  const o = { amount: '₦1,900', receive: '₦1,850', bank: 'GTBank ••6789' };
+  assert.deepEqual(actWords('leaving', o), {
+    title: 'Leaving TipMe',
+    say: 'Hold tight. Your money is on the move.',
+    stamp: null,
+    dark: false,
+  });
+  assert.deepEqual(actWords('way', o), {
+    title: 'On its way',
+    say: 'Out of TipMe and heading to GTBank ••6789.',
+    stamp: null,
+    dark: false,
+  });
+  assert.deepEqual(actWords('checking', o), {
+    title: 'Being checked',
+    say: 'Our payment partner is checking it.',
+    stamp: null,
+    dark: false,
+  });
+  // Plan flag F9: a person who signs in by phone has no email, so no receipt clause.
+  assert.deepEqual(actWords('landed', o), {
+    title: 'Landed.',
+    say: '₦1,850 is in your bank.',
+    stamp: 'LANDED',
+    dark: true,
+  });
+  assert.deepEqual(actWords('failed', o), {
+    title: 'That didn’t go through.',
+    say: 'Your money is back in your balance.',
+    stamp: null,
+    dark: true,
+  });
+  assert.deepEqual(actWords('reversed', o), {
+    title: 'That didn’t go through.',
+    say: 'The payment was reversed. Your balance shows where the money is.',
+    stamp: null,
+    dark: true,
+  });
+  for (const beat of [
+    'leaving',
+    'way',
+    'checking',
+    'landed',
+    'failed',
+    'reversed',
+  ])
+    assert.doesNotMatch(
+      JSON.stringify(actWords(beat, o)),
+      /bachs|paystack|flutterwave/i,
+    );
 });

@@ -1,5 +1,6 @@
 // The poster Withdraw's decisions (plan 2026-12-12-dashboard-withdraw-fidelity): pure, so they are
 // unit tested, and taken from today's Withdraw page (withdraw-view.tsx) without changing its rules.
+import type { WithdrawalRow } from '@tipme/contracts';
 import { FIRST_WITHDRAWAL_COPY } from '@tipme/contracts/copy';
 import { formatNaira } from './demo-amount.ts';
 import { TOO_SMALL } from './withdraw-state.ts';
@@ -151,4 +152,116 @@ export function confirmRows(input: {
     { label: 'You’ll receive', value: { minor: input.receiveMinor } },
     { label: 'Left in your balance', value: { minor: input.leftMinor } },
   ];
+}
+
+/** The money act's beats (MOTION §4), each only from what the API says about the withdrawal. */
+export type ActBeat =
+  'leaving' | 'way' | 'checking' | 'landed' | 'failed' | 'reversed';
+
+/** The act holds "Leaving TipMe" this long after it opens (a timer may delay a beat, never cause one). */
+export const LEAVING_MS = 2500;
+
+/**
+ * Where the money is, from the withdrawal's row in the list (re-read live on withdrawals.changed)
+ * or, before the row is listed, the request's own answer. Anything unknown is still leaving.
+ */
+export function beatOf(
+  row: Pick<WithdrawalRow, 'state'> | null,
+  requestStatus: string | null,
+): ActBeat {
+  if (row)
+    switch (row.state) {
+      case 'processing':
+        return 'way';
+      case 'in_review':
+        return 'checking';
+      case 'sent':
+        return 'landed';
+      case 'failed':
+        return 'failed';
+      case 'reversed':
+        return 'reversed';
+      default:
+        return 'leaving';
+    }
+  switch (requestStatus) {
+    case 'PROCESSING':
+      return 'way';
+    case 'PAID':
+      return 'landed';
+    case 'FAILED':
+      return 'failed';
+    case 'REVERSED':
+      return 'reversed';
+    default:
+      return 'leaving';
+  }
+}
+
+const FINAL: readonly ActBeat[] = ['landed', 'failed', 'reversed'];
+
+/**
+ * The beat to show next: an ending stays (a stale read never takes it back), the act never goes
+ * back to leaving, and otherwise it follows the real beat (on its way and being checked both ways).
+ */
+export function nextBeat(shown: ActBeat, real: ActBeat): ActBeat {
+  if (FINAL.includes(shown)) return shown;
+  if (real === 'leaving') return shown;
+  return real;
+}
+
+/**
+ * The act's words per beat (the skill's money act; plan flag F9: no "We’ve emailed you" clause,
+ * since a person who signs in by phone has no email to send the receipt to). Only a failed
+ * withdrawal says the money is back in the balance: a failed payout is released (money-safety
+ * proofs), a reversed one isn't said to be.
+ */
+export function actWords(
+  beat: ActBeat,
+  o: { amount: string; receive: string; bank: string },
+): { title: string; say: string; stamp: 'LANDED' | null; dark: boolean } {
+  switch (beat) {
+    case 'way':
+      return {
+        title: 'On its way',
+        say: `Out of TipMe and heading to ${o.bank}.`,
+        stamp: null,
+        dark: false,
+      };
+    case 'checking':
+      return {
+        title: 'Being checked',
+        say: 'Our payment partner is checking it.',
+        stamp: null,
+        dark: false,
+      };
+    case 'landed':
+      return {
+        title: 'Landed.',
+        say: `${o.receive} is in your bank.`,
+        stamp: 'LANDED',
+        dark: true,
+      };
+    case 'failed':
+      return {
+        title: 'That didn’t go through.',
+        say: 'Your money is back in your balance.',
+        stamp: null,
+        dark: true,
+      };
+    case 'reversed':
+      return {
+        title: 'That didn’t go through.',
+        say: 'The payment was reversed. Your balance shows where the money is.',
+        stamp: null,
+        dark: true,
+      };
+    default:
+      return {
+        title: 'Leaving TipMe',
+        say: 'Hold tight. Your money is on the move.',
+        stamp: null,
+        dark: false,
+      };
+  }
 }

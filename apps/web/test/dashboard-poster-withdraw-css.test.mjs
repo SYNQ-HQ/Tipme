@@ -152,3 +152,12 @@ test('the hold bar is 62px, round, filled from the left by --h', () => {
     'scaleX(var(--h,0))',
   );
 });
+
+test('the money act covers the page, black once it lands, still under reduced motion', () => {
+  assert.equal(props('.dpw .dpw-act').get('position'), 'fixed');
+  assert.equal(props('.dpw .dpw-act').get('z-index'), '110');
+  assert.equal(props('.dpw .dpw-act.landed').get('background'), '#0b0b0b');
+  const reduced = '@media (prefers-reduced-motion: reduce)';
+  assert.equal(props('.dpw .dpw-stampx', reduced).get('animation'), 'none');
+  assert.equal(props('.dpw .dpw-runner', reduced).get('animation'), 'none');
+});
