@@ -80,3 +80,9 @@ export function ownerKind(
   if ('organisationId' in owner) return 'organisation';
   return 'businessId' in owner ? 'business' : 'person';
 }
+
+/** The owner's own id, whichever kind it is: read with `ownerKind` to know which column it names. */
+export function ownerId(owner: PayoutOwner): string {
+  if ('organisationId' in owner) return owner.organisationId;
+  return 'businessId' in owner ? owner.businessId : owner.profileId;
+}

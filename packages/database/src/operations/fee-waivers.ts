@@ -45,7 +45,7 @@ import {
 import { recordAudit } from './audit.js';
 import { OperationError } from './errors.js';
 import { newId } from './ids.js';
-import type { MoneyOwner } from './owner.js';
+import type { MoneyOwner, PayoutOwner } from './owner.js';
 import { withAuditChange } from './staff.js';
 
 /*
@@ -67,7 +67,8 @@ export type FeeWaiverKey =
   | {
       scope: 'account';
       kind: FeeWaiverKind;
-      owner: MoneyOwner;
+      /** Giving slice 3b: an organisation's rule is read here; its write path is Task 11b's. */
+      owner: PayoutOwner;
       fee: FeeWaiverFee;
     };
 
@@ -90,14 +91,23 @@ function toRow(r: Stored): FeeWaiverRow {
   };
 }
 
-/** A person's page follows `individual` rules, a business's balance `business` ones (W5). */
-const kindOf = (owner: MoneyOwner): FeeWaiverKind =>
-  'businessId' in owner ? 'business' : 'individual';
+/**
+ * A person's page follows `individual` rules, a business's balance `business` ones (W5), and an
+ * organisation's withdrawals `giving` ones (Giving slice 3b).
+ */
+const kindOf = (owner: PayoutOwner): FeeWaiverKind =>
+  'organisationId' in owner
+    ? 'giving'
+    : 'businessId' in owner
+      ? 'business'
+      : 'individual';
 
-const ownerIs = (owner: MoneyOwner): SQL =>
-  'businessId' in owner
-    ? eq(feeWaivers.businessId, owner.businessId)
-    : eq(feeWaivers.profileId, owner.profileId);
+const ownerIs = (owner: PayoutOwner): SQL =>
+  'organisationId' in owner
+    ? eq(feeWaivers.organisationId, owner.organisationId)
+    : 'businessId' in owner
+      ? eq(feeWaivers.businessId, owner.businessId)
+      : eq(feeWaivers.profileId, owner.profileId);
 
 function keyIs(key: FeeWaiverKey): SQL {
   const common = and(
@@ -106,7 +116,12 @@ function keyIs(key: FeeWaiverKey): SQL {
     eq(feeWaivers.fee, key.fee),
   )!;
   return key.scope === 'kind'
-    ? and(common, isNull(feeWaivers.profileId), isNull(feeWaivers.businessId))!
+    ? and(
+        common,
+        isNull(feeWaivers.profileId),
+        isNull(feeWaivers.businessId),
+        isNull(feeWaivers.organisationId),
+      )!
     : and(common, ownerIs(key.owner))!;
 }
 
@@ -132,11 +147,12 @@ async function latestStarted(
 
 /**
  * Who pays `fee` for `owner` at `now` (§4): the account's rule, else its kind's rule, else today's
- * default. Reads one row per key, so the cost does not grow with the history.
+ * default. Reads one row per key, so the cost does not grow with the history. An organisation
+ * (Giving slice 3b) reads its own withdrawal rule, then the kind-wide `giving` one.
  */
 export async function feeWaiverFor(
   db: Database | Tx,
-  input: { owner: MoneyOwner; fee: FeeWaiverFee; now: Date },
+  input: { owner: PayoutOwner; fee: FeeWaiverFee; now: Date },
 ): Promise<FeeWaiverResolution> {
   const kind = kindOf(input.owner);
   // One after the other: a transaction is one connection.
@@ -511,7 +527,7 @@ const DAY_MS = 86_400_000;
  * the fee of each successful gift confirmed then (all-in: the partner's fee comes out of it, so it
  * is what a waiver gives up), and for a gift TipMe already covered (no fee stored, and what it
  * would have charged isn't kept), the partner's fee TipMe paid, from the gift's `gift_payment`
- * posting; Giving has no withdrawal fee yet, so 0. Team tips count too: their fee is charged like a person's tip. A withdrawal TipMe already
+ * posting; for Giving's withdrawal fee, the organisations' non-FAILED withdrawals' fees. Team tips count too: their fee is charged like a person's tip. A withdrawal TipMe already
  * covered counts the fee it would have charged (`waived_fee_minor`) instead of its user fee, which
  * is then 0 (W8), and a tip it covered counts `waived_platform_fee_minor` (R23), so each counts
  * once and renewing a waiver doesn't read as free.
@@ -523,6 +539,26 @@ export async function estimateFeeWaiverMonthlyCost(
   const { kind, fee, now } = input;
   const until = lagosDayStart(now);
   const since = new Date(until.getTime() - ESTIMATE_DAYS * DAY_MS);
+  if (kind === 'giving' && fee === 'withdrawal') {
+    // Giving slice 3b (§7): the fee each organisation withdrawal asked for in the window charged,
+    // or would have charged under a waiver (`waived_fee_minor`); a failed one charged nothing. Only
+    // the part carrying the fee has one, so a request in two parts counts once.
+    const [row] = await db
+      .select({
+        total: sql<string>`coalesce(sum(CASE WHEN ${payouts.feeWaiverId} IS NOT NULL
+          THEN ${payouts.waivedFeeMinor} ELSE ${payouts.userFeeMinor} END), 0)::text`,
+      })
+      .from(payouts)
+      .where(
+        and(
+          ne(payouts.status, 'FAILED'),
+          isNotNull(payouts.organisationId),
+          gte(payouts.createdAt, since),
+          lt(payouts.createdAt, until),
+        ),
+      );
+    return BigInt(row?.total ?? '0');
+  }
   if (kind === 'giving') {
     if (fee !== 'tip') return 0n;
     // The partner's fee a gift's posting records (`buildGiftCollectPosting`): read only for a

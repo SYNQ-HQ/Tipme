@@ -169,6 +169,7 @@ export * from './operations/giving-settlement-ops.js';
 export * from './operations/giving-settlement-reviews.js';
 export * from './operations/giving-settlement-bank.js';
 export * from './operations/giving-withdraw-routes.js';
+export * from './operations/giving-withdraw-limits.js';
 export * from './operations/giving-settlement-account.js';
 export * from './operations/giving-gifts.js';
 export * from './operations/giving-money.js';

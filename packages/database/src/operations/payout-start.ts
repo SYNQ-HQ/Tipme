@@ -7,6 +7,7 @@ import { and, asc, eq, gte, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   businesses,
+  givingOrganisations,
   issues,
   paymentAccounts,
   payoutDestinations,
@@ -35,7 +36,8 @@ import {
   setPayoutReview,
   type PayoutFailure,
 } from './payouts.js';
-import { ownerOf, personOf } from './owner.js';
+import { ownerId, ownerKind, payoutOwnerOf } from './owner.js';
+import { organisationMayPayOut } from './giving-withdraw-limits.js';
 
 /**
  * How long "the provider has no such payout" stays no proof after a start with no answer. The
@@ -530,7 +532,8 @@ async function claimStart(
     .where(
       and(
         // A business's: its owners' takeover holds, owners when it was requested included (R2-B).
-        holdsOf(ownerOf(payout), payout.createdAt),
+        // An organisation has none (Giving slice 3b): its suspension is checked below.
+        holdsOf(payoutOwnerOf(payout), payout.createdAt),
         or(
           isNull(withdrawalHolds.releasedAt),
           gte(withdrawalHolds.createdAt, payout.createdAt),
@@ -545,7 +548,13 @@ async function claimStart(
       ),
     )
     .limit(1);
-  if (hold) {
+  // Call S12 (Giving slice 3b): a suspended organisation's withdrawals wait, also one it asked for
+  // before the suspension. Staff decide it from the issue, as for a hold.
+  const owner = payoutOwnerOf(payout);
+  const suspended =
+    ownerKind(owner) === 'organisation' &&
+    !(await organisationMayPayOut(tx, ownerId(owner)));
+  if (hold || suspended) {
     await openIssue(tx, {
       dedupeKey: `payout_held.${payout.id}`,
       kind: 'payout_held',
@@ -598,19 +607,32 @@ function claimFeeCredit(
 ): Promise<string | null> {
   return guarded(() =>
     db.transaction(async (tx) => {
-      // The lock a withdrawal takes: the person's profile, or the business (R2-B).
-      if (payout.businessId !== null)
-        await tx
-          .select({ id: businesses.id })
-          .from(businesses)
-          .where(eq(businesses.id, payout.businessId))
-          .for('update');
-      else
-        await tx
-          .select({ id: profiles.id })
-          .from(profiles)
-          .where(eq(profiles.id, personOf(payout.profileId)))
-          .for('update');
+      // The lock a withdrawal takes: the person's profile, the business (R2-B), or the
+      // organisation (Giving slice 3b).
+      const owner = payoutOwnerOf(payout);
+      switch (ownerKind(owner)) {
+        case 'business':
+          await tx
+            .select({ id: businesses.id })
+            .from(businesses)
+            .where(eq(businesses.id, ownerId(owner)))
+            .for('update');
+          break;
+        case 'organisation':
+          await tx
+            .select({ id: givingOrganisations.id })
+            .from(givingOrganisations)
+            .where(eq(givingOrganisations.id, ownerId(owner)))
+            .for('update');
+          break;
+        case 'person':
+          await tx
+            .select({ id: profiles.id })
+            .from(profiles)
+            .where(eq(profiles.id, ownerId(owner)))
+            .for('update');
+          break;
+      }
       const [credit] = await tx
         .select({ reference: providerFeeCredits.transferReference })
         .from(providerFeeCredits)

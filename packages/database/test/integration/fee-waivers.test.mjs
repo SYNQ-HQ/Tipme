@@ -1510,6 +1510,35 @@ test('the individual withdrawal estimate counts each request once at the fee the
   );
 });
 
+test('the Giving withdrawal estimate counts organisation withdrawals', async (t) => {
+  const db = await setup(t);
+  const { organisationId } = await seedOrganisation(db.pool);
+  // Giving slice 3b (§7): an organisation pays ₦50 on each withdrawal it asks for. Each paid one
+  // in the window counts, and a failed one not at all.
+  const orgPayout = ({ status = 'PAID' }) =>
+    db.pool.query(
+      `INSERT INTO payouts (id, organisation_id, currency, amount_minor, status, idempotency_key,
+                            request_fingerprint, fee_payer, user_fee_minor)
+       VALUES ($1, $2, 'NGN', 100000, $3::payout_status, $4, 'fp', 'user', 5000)`,
+      [randomUUID(), organisationId, status, randomUUID()],
+    );
+  await orgPayout({});
+  await orgPayout({});
+  await orgPayout({ status: 'FAILED' });
+  // A person's withdrawal is never Giving's.
+  await seedPayout(db, { profileId: ADA, userFeeMinor: 5_000n });
+  const estimate = () =>
+    estimateFeeWaiverMonthlyCost(db.db, {
+      kind: 'giving',
+      fee: 'withdrawal',
+      now: new Date(),
+    });
+  // Today's withdrawals count from tomorrow.
+  assert.equal(await estimate(), 0n);
+  await intoYesterday(db);
+  assert.equal(await estimate(), 10_000n);
+});
+
 test('setFeeWaiver refuses a kind-wide TipMe-pays rule without confirmCost', async (t) => {
   const { db, set, rows } = await actionSetup(t);
   const kindTip = {
