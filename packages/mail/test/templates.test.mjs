@@ -541,6 +541,7 @@ const CODE_TYPES = [
   'sign_in_code',
   'email_change_code',
   'payout_destination_code',
+  'giving_withdrawal_code',
   'recovery_email_code',
   'recovery_change_code',
   'recovery_code',
@@ -721,6 +722,7 @@ const PREVIOUS_SAMPLES = {
   sign_in_code: { code: '482915' },
   email_change_code: { code: '482915' },
   payout_destination_code: { code: '482915' },
+  giving_withdrawal_code: { code: '482915' },
   payout_destination_changed: {
     bankName: 'Guaranty Trust Bank',
     last4: '1234',
@@ -1562,4 +1564,19 @@ test('the bank-name emails say the notices’ words and name no provider, bank, 
     assert.throws(() =>
       renderMail(id, { firstName: 'Ada', bankAccountName: 'ADA OKAFOR' }, ctx),
     );
+});
+
+test('the organisation withdrawal code mail names no partner and implies no approval', () => {
+  const out = renderMail('giving_withdrawal_code', { code: '482913' }, ctx);
+  assert.equal(out.subject, 'Confirm your organisation’s withdrawal');
+  assert.ok(out.text.includes('482913'), out.text);
+  assert.doesNotMatch(
+    `${out.subject} ${out.text} ${out.html}`,
+    /bachs|licen[cs]ed|regulated|approved|insured|protected/i,
+  );
+  assert.ok(
+    !out.subject.includes('482913'),
+    'the code is never in the subject',
+  );
+  assert.equal(out.snapshot, null, 'a security mail keeps no snapshot');
 });

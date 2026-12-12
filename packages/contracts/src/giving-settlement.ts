@@ -187,3 +187,49 @@ export interface OrganisationBankView {
   heldUntil: string | null;
   settingUp: boolean;
 }
+
+/**
+ * `POST /v1/giving/organisations/:organisationId/settlement/withdrawals`: what to withdraw, who
+ * pays the transfer fee as the quote showed it (as a person's), and the code emailed to the asker.
+ * The idempotency key is a header.
+ */
+export const organisationWithdrawalRequestSchema = z
+  .object({
+    amountMinor: z.string().regex(/^\d{1,12}$/),
+    feePaidBy: z.enum(['user', 'tipme']).optional(),
+    emailCode: z.string().regex(/^\d{6}$/),
+  })
+  .strict();
+export type OrganisationWithdrawalRequest = z.infer<
+  typeof organisationWithdrawalRequestSchema
+>;
+
+/** `PUT .../admins/:adminId/may-withdraw` (owner only): allow or stop an HQ admin withdrawing. */
+export const mayWithdrawSchema = z
+  .object({ mayWithdraw: z.boolean() })
+  .strict();
+export type MayWithdrawRequest = z.infer<typeof mayWithdrawSchema>;
+
+/** `GET .../settlement/withdrawals?cursor`: the cursor is the last row's group id. */
+export const organisationWithdrawalsQuerySchema = z
+  .object({ cursor: z.uuid().optional() })
+  .strict();
+
+/**
+ * One withdrawal the organisation asked for. A request paid as one payout has `groupId` = that
+ * payout's id. `amountMinor` is what is sent across the parts and `feeMinor` what the organisation
+ * paid (one transfer fee). `status` is `on_the_way` until every part is settled, `paid` when all
+ * were, `part_paid` when some failed and some paid, `failed` when none paid.
+ */
+export interface OrganisationWithdrawalRow {
+  groupId: string;
+  reference: string;
+  createdAt: string;
+  amountMinor: string;
+  feeMinor: string;
+  parts: {
+    amountMinor: string;
+    status: 'requested' | 'processing' | 'paid' | 'failed';
+  }[];
+  status: 'on_the_way' | 'paid' | 'part_paid' | 'failed';
+}

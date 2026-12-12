@@ -28,6 +28,7 @@ import { GivingReportsController } from './giving-reports.controller.js';
 import { GivingRouteController } from './giving-route.controller.js';
 import { GivingRolesController } from './giving-roles.controller.js';
 import { GivingSettlementController } from './giving-settlement.controller.js';
+import { GivingWithdrawController } from './giving-withdraw.controller.js';
 import { GivingVerificationController } from './giving-verification.controller.js';
 
 /**
@@ -56,6 +57,8 @@ import { GivingVerificationController } from './giving-verification.controller.j
     GivingRouteController,
     // Slice 3a: an organisation's bank and receive-only account.
     GivingSettlementController,
+    // Slice 3b: who may withdraw, and the organisation's withdrawal API.
+    GivingWithdrawController,
   ],
   providers: [
     GivingEnabledGuard,

@@ -203,6 +203,10 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | PUT | `/v1/giving/organisations/{organisationId}/settlement/bank` | yes | `auth_verify` | – |
 | POST | `/v1/giving/organisations/{organisationId}/settlement/bank/code` | yes | `auth_code` | – |
 | POST | `/v1/giving/organisations/{organisationId}/settlement/bank/resolve` | yes | `bank_resolve` | – |
+| GET | `/v1/giving/organisations/{organisationId}/settlement/quote` | n/a (read) | – | – |
+| GET | `/v1/giving/organisations/{organisationId}/settlement/withdrawals` | n/a (read) | – | – |
+| POST | `/v1/giving/organisations/{organisationId}/settlement/withdrawals` | yes | `auth_verify` | – |
+| POST | `/v1/giving/organisations/{organisationId}/settlement/withdrawals/code` | yes | `auth_code` | – |
 | DELETE | `/v1/me/account` | yes | – | – |
 | GET | `/v1/me/account` | n/a (read) | – | – |
 | POST | `/v1/me/account-reset/confirm` | yes | `auth_verify` | – |
@@ -280,6 +284,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/giving/organisations/{id}` | n/a (read) | – | – |
 | PATCH | `/v1/me/giving/organisations/{id}` | yes | – | – |
 | GET | `/v1/me/giving/organisations/{id}/admins` | n/a (read) | – | – |
+| PUT | `/v1/me/giving/organisations/{id}/admins/{adminId}/may-withdraw` | yes | – | – |
 | POST | `/v1/me/giving/organisations/{id}/admins/{adminId}/remove` | yes | – | – |
 | GET | `/v1/me/giving/organisations/{id}/audit` | n/a (read) | – | – |
 | GET | `/v1/me/giving/organisations/{id}/branches` | n/a (read) | – | – |

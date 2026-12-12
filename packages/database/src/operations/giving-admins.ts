@@ -18,7 +18,7 @@ import {
 import { GIVING_ROLE_WORDS } from '@tipme/mail';
 import { sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
-import { givingAdminOf } from './giving-access.js';
+import { givingAdminOf, givingSeatOf } from './giving-access.js';
 import { recordGivingAudit } from './giving-audit.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
@@ -354,7 +354,8 @@ export function acceptGivingInvitation(
         });
       if (open?.paused) {
         await tx.execute(sql`
-          UPDATE giving_admins SET removed_at = ${now} WHERE id = ${open.id}`);
+          UPDATE giving_admins SET removed_at = ${now}, may_withdraw = false
+           WHERE id = ${open.id}`);
         await recordGivingAudit(tx, {
           organisationId: row.organisation_id,
           actorUserId: userId,
@@ -450,9 +451,10 @@ export function listGivingAdmins(
       display_name: string | null;
       created_at: Date | string;
       paused: boolean;
+      may_withdraw: boolean;
     }>(sql`
       SELECT a.id, a.role, a.branch_id, a.user_id, p.display_name, a.created_at,
-             a.lapse_suspended_at IS NOT NULL AS paused
+             a.lapse_suspended_at IS NOT NULL AS paused, a.may_withdraw
         FROM giving_admins a
         LEFT JOIN profiles p ON p.user_id = a.user_id AND p.page_state <> 'deleted'
        WHERE a.organisation_id = ${organisationId} AND a.removed_at IS NULL
@@ -464,9 +466,72 @@ export function listGivingAdmins(
       name: row.display_name || 'A TipMe user',
       you: row.user_id === userId,
       joinedAt: new Date(row.created_at).toISOString(),
+      mayWithdraw: row.may_withdraw,
       ...(row.paused ? { paused: true as const } : {}),
     }));
   });
+}
+
+/**
+ * Giving slice 3b (spec §8): the owner, and only the owner, allows a named HQ admin to withdraw
+ * (or stops them). Only an open HQ admin can be allowed (a branch admin, Finance or Viewer is
+ * INVALID_INPUT); allowing is also refused for a seat a Pro lapse paused. Stopping works for any
+ * open seat. A seat's removal clears it too (`removeGivingAdmin`), and the table's check keeps it
+ * to HQ admins. Writes `giving.may_withdraw_changed` only when the answer changes.
+ */
+export function setMayWithdraw(
+  db: Database,
+  input: {
+    organisationId: string;
+    ownerUserId: string;
+    adminId: string;
+    mayWithdraw: boolean;
+    now?: Date;
+  },
+): Promise<void> {
+  const now = input.now ?? new Date();
+  return guarded(() =>
+    db.transaction(async (tx) => {
+      await givingAdminOf(tx, input.ownerUserId, input.organisationId, {
+        action: 'manage_branches_admins',
+      });
+      await lockOrganisation(tx, input.organisationId);
+      const seat = await givingSeatOf(
+        tx,
+        input.ownerUserId,
+        input.organisationId,
+      );
+      if (seat.role !== 'owner')
+        throw new OperationError('GIVING_OWNER_REQUIRED');
+      if (!UUID.test(input.adminId))
+        throw new OperationError('NOT_A_GIVING_ADMIN');
+      const result = await tx.execute<{
+        role: string;
+        may_withdraw: boolean;
+        paused: boolean;
+      }>(sql`
+        SELECT role, may_withdraw, lapse_suspended_at IS NOT NULL AS paused
+          FROM giving_admins
+         WHERE id = ${input.adminId} AND organisation_id = ${input.organisationId}
+           AND removed_at IS NULL
+           FOR UPDATE`);
+      const row = result.rows[0];
+      if (!row) throw new OperationError('NOT_A_GIVING_ADMIN');
+      if (input.mayWithdraw && (row.role !== 'hq_admin' || row.paused))
+        throw new OperationError('INVALID_INPUT');
+      if (row.may_withdraw === input.mayWithdraw) return;
+      await tx.execute(sql`
+        UPDATE giving_admins SET may_withdraw = ${input.mayWithdraw}
+         WHERE id = ${input.adminId}`);
+      await recordGivingAudit(tx, {
+        organisationId: input.organisationId,
+        actorUserId: input.ownerUserId,
+        action: 'giving.may_withdraw_changed',
+        subjectId: input.adminId,
+        now,
+      });
+    }),
+  );
 }
 
 function stateOf(
@@ -559,7 +624,8 @@ export function removeGivingAdmin(
       if (row.role === 'owner')
         throw new OperationError('GIVING_OWNER_REQUIRED');
       await tx.execute(sql`
-        UPDATE giving_admins SET removed_at = ${now} WHERE id = ${adminId}`);
+        UPDATE giving_admins SET removed_at = ${now}, may_withdraw = false
+         WHERE id = ${adminId}`);
       await tx.execute(sql`
         UPDATE giving_invitations SET revoked_at = ${now}
          WHERE organisation_id = ${organisationId} AND invited_by = ${row.user_id}

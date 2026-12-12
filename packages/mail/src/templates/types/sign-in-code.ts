@@ -5,7 +5,7 @@ import { letter } from '../layout.js';
 const code = z.string().regex(/^\d{6}$/);
 
 /** Each code email: the same layout, what it is for, and how to treat it. */
-function codeMail(input: {
+export function codeMail(input: {
   id: string;
   subject: string;
   heading: string;

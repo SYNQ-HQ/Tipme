@@ -46,6 +46,7 @@ import {
 } from './types/giving.js';
 import { givingRouteSwitched } from './types/giving-route.js';
 import { emailVerificationLink } from './types/email-verification-link.js';
+import { givingWithdrawalCode } from './types/giving-withdrawal-code.js';
 import { payoutDestinationChanged } from './types/payout-destination-changed.js';
 import {
   accountResetConfirm,
@@ -176,6 +177,7 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     referralSummary,
     announcement,
     serviceNotice,
+    givingWithdrawalCode,
   ].map((type) => [type.id, type]),
 );
 

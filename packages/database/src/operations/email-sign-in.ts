@@ -56,7 +56,8 @@ export type EmailCodePurpose =
   | 'recovery_email'
   | 'recovery'
   | 'recovery_new_email'
-  | 'payout_destination';
+  | 'payout_destination'
+  | 'giving_withdrawal';
 
 const hmacOf = (secret: string, email: string, purpose: string, code: string) =>
   createHmac('sha256', secret)

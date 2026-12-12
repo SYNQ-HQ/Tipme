@@ -308,6 +308,8 @@ export interface GivingAdminRow {
   name: string;
   you: boolean;
   joinedAt: string;
+  /** Whether the owner allowed this HQ admin to withdraw (spec §8); always false for other roles. */
+  mayWithdraw: boolean;
   /**
    * Suspended by a Giving Pro lapse (Task 14): no access until a renewal, and no Free seat held.
    * The owner can remove it to bring someone else in.
