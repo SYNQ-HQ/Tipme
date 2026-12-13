@@ -86,7 +86,7 @@ test.describe('with the switch on', () => {
       'page',
     );
     // A page not remade yet keeps the cream scene.
-    await page.goto('/dashboard/earnings');
+    await page.goto('/dashboard/settings');
     await expect(page.locator('main.dps')).toBeVisible();
     await expect(page.locator('main.dps')).not.toHaveAttribute('data-scene');
   });

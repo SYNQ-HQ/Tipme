@@ -20,7 +20,7 @@ test("@alone with the switch off, Tips is today's page", async ({
   await tipAsVisitor(browser, handle, { name: 'Ada M.' });
   await page.goto('/dashboard/tips');
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Your tips' }),
+    page.locator('main').getByRole('heading', { level: 1, name: 'Your tips' }),
   ).toBeVisible();
   await expect(page.locator('.dpt')).toHaveCount(0);
   await page.locator('a.tip-row').first().click();
@@ -55,6 +55,9 @@ test.describe('with the switch on', () => {
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
+    await page.route('**/v1/me/events', (route) =>
+      route.fulfill({ status: 204 }),
+    );
     // The list is held until the test has seen the loading frame.
     const held: Route[] = [];
     let release = false;
@@ -66,8 +69,17 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.dpt')).toBeVisible();
     await expect.poll(() => held.length).toBeGreaterThan(0);
     await expect(page.getByLabel('Loading your tips')).toHaveCount(0);
+    // The frame is there and says it is still reading.
+    await expect(page.locator('.dpt .dpt-feed')).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
     release = true;
     for (const route of held.splice(0)) await route.continue();
+    await expect(page.locator('.dpt .dpt-feed')).toHaveAttribute(
+      'aria-busy',
+      'false',
+    );
     await expect(page.getByLabel('Loading your tips')).toHaveCount(0);
   });
 
