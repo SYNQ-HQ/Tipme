@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { PosterNews } from '@/components/dashboard-poster/news/poster-news';
+import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import WhatsNewPage from './whats-new-view';
 
 export const metadata: Metadata = { title: 'What’s new' };
@@ -7,4 +9,7 @@ export const metadata: Metadata = { title: 'What’s new' };
 // so this segment has nothing to prerender for instant navigation.
 export const instant = false;
 
-export default WhatsNewPage;
+/** The poster What's new while the dashboard_poster switch is on, today's page otherwise. */
+export default async function Page() {
+  return (await getDashboardPosterOn()) ? <PosterNews /> : <WhatsNewPage />;
+}

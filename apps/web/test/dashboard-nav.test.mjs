@@ -66,6 +66,8 @@ test('sceneFor: purple on Home and Withdraw, lilac on Tips and a tip, cream else
   assert.equal(sceneFor('/dashboard/tips'), 'lilac');
   assert.equal(sceneFor('/dashboard/tips/abc'), 'lilac');
   assert.equal(sceneFor('/dashboard/earnings'), null);
+  assert.equal(sceneFor('/dashboard/whats-new'), 'purple');
+  assert.equal(sceneFor('/dashboard/help'), null);
 });
 
 test('isCurrent unchanged', () => {
@@ -81,6 +83,8 @@ test('themeFor: Home, Withdraw and Tips take the dark theme; every other page st
     '/dashboard/withdraw',
     '/dashboard/tips',
     '/dashboard/tips/abc',
+    '/dashboard/whats-new',
+    '/dashboard/help',
   ]) {
     assert.equal(themeFor(page, 'dark'), 'dark', page);
     assert.equal(themeFor(page, 'light'), 'light', page);

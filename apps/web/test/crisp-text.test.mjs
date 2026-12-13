@@ -132,6 +132,10 @@ const EXEMPT_SHEETS = [
   /^components\/dashboard-poster\/dashboard-poster-tips-sheet\.css$/,
   // The poster notifications sheet, same override.
   /^components\/dashboard-poster\/dashboard-poster-notifs\.css$/,
+  // The poster What's new, Get help and 404, same override.
+  /^components\/dashboard-poster\/dashboard-poster-news\.css$/,
+  /^components\/dashboard-poster\/dashboard-poster-help\.css$/,
+  /^components\/dashboard-poster\/dashboard-poster-lost\.css$/,
 ];
 const enforced = all.filter(
   (r) =>

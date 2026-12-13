@@ -62,6 +62,7 @@ import {
   themeFor,
   WHATS_NEW,
 } from '@/lib/dashboard-nav';
+import { DarkReadyContext } from './dark-ready';
 import { PosterFrame, usePosterTheme } from './poster-frame';
 
 /** The dot after an update goes live, with words for screen readers. */
@@ -412,6 +413,8 @@ export function DashboardShell({
   // keeps today's shell).
   const posterOn = poster === true && !(accountOnly && !profile);
   const [theme, toggleTheme] = usePosterTheme();
+  // A page outside DARK_READY that is built for dark anyway (the 404): dark-ready.tsx.
+  const [darkPage, setDarkPage] = useState(false);
 
   const live = (frame: ReactNode) => (
     // Around the bar too: the bell is live. It connects once the profile has loaded.
@@ -437,7 +440,7 @@ export function DashboardShell({
         className="dashboard-page dps"
         data-area="recipient"
         data-scene={sceneFor(pathname) ?? undefined}
-        data-theme={themeFor(pathname, theme)}
+        data-theme={darkPage ? theme : themeFor(pathname, theme)}
       >
         {live(
           <PosterFrame
@@ -455,6 +458,7 @@ export function DashboardShell({
               }
             }
             theme={theme}
+            darkPage={darkPage}
             onTheme={toggleTheme}
             badge={badge}
             bell={signedIn && <NotificationBell variant="poster" />}
@@ -467,7 +471,9 @@ export function DashboardShell({
               </>
             }
           >
-            {content}
+            <DarkReadyContext.Provider value={setDarkPage}>
+              {content}
+            </DarkReadyContext.Provider>
           </PosterFrame>,
         )}
       </main>

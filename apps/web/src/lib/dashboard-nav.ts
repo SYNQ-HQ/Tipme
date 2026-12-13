@@ -147,6 +147,8 @@ const isTips = (pathname: string) =>
 const isDarkReady = (pathname: string) =>
   pathname === '/dashboard' ||
   pathname === '/dashboard/withdraw' ||
+  pathname === '/dashboard/whats-new' ||
+  pathname === '/dashboard/help' ||
   isTips(pathname);
 
 /** The frame's theme on a page: the saved or system theme on a remade page, light elsewhere. */
@@ -158,11 +160,15 @@ export function themeFor(
 }
 
 /**
- * The frame's scene per page: Home and Withdraw are purple posters, Tips (and a tip's link) lilac
+ * The frame's scene per page: Home, Withdraw and What's new are purple posters, Tips (and a tip's link) lilac
  * (DESIGN §5 scene table); every other page keeps the cream.
  */
 export function sceneFor(pathname: string): 'purple' | 'lilac' | null {
-  if (pathname === '/dashboard' || pathname === '/dashboard/withdraw')
+  if (
+    pathname === '/dashboard' ||
+    pathname === '/dashboard/withdraw' ||
+    pathname === '/dashboard/whats-new'
+  )
     return 'purple';
   return isTips(pathname) ? 'lilac' : null;
 }
