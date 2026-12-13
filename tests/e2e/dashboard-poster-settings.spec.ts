@@ -174,6 +174,12 @@ test.describe('with the switch on', () => {
     ).toBeVisible();
     await handle.getByRole('link', { name: 'See Pro' }).click();
     await expect(page.locator('.dpst #pro')).toBeVisible();
+    // Plan opens on the Free and Pro tiles: a new page is on Free, and no price is struck through.
+    const tiles = page.locator('.dpst .dpst-planx');
+    await expect(tiles).toHaveCount(2);
+    await expect(tiles.first()).toHaveClass(/is-current/);
+    await expect(tiles.first().getByText('Current plan')).toBeVisible();
+    await expect(page.locator('.dpst .dpst-plans2 del')).toHaveCount(0);
   });
 
   test('@alone close: with money in the balance the sheet says withdraw it first', async ({

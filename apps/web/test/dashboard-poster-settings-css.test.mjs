@@ -246,3 +246,35 @@ test('lite mode stops the pulse and the switch spring, as on the other poster sc
     'the switch knob does not spring in lite',
   );
 });
+
+test('Plan: the reference’s Free and Pro tiles, the current one black (reference .planx)', () => {
+  const all = blocks(read(NAME)).filter((b) => !b.parents.length);
+  const tile = ruleFor(all, '.dpst .dpst-planx');
+  assert.match(tile[0].body, /border-radius:\s*24px/);
+  const on = ruleFor(all, '.dpst .dpst-planx.is-current');
+  assert.match(on[0].body, /background:\s*var\(--block\)/);
+  // Never a struck-through "was" price.
+  assert.doesNotMatch(read(NAME), /\.dpst-planx del|line-through/);
+});
+
+test('Getting paid: the saved bank is the reference’s .bankcard row', () => {
+  const all = blocks(read(NAME)).filter((b) => !b.parents.length);
+  const row = ruleFor(all, '.dpst .dpst-bankcard');
+  assert.match(row[0].body, /border-radius:\s*22px/);
+  assert.match(row[0].body, /background:\s*var\(--card2\)/);
+});
+
+test('Pro locks read as the reference’s lock chip, and card styles as its swatches', () => {
+  const all = blocks(read(NAME)).filter((b) => !b.parents.length);
+  const lock = all.find(
+    (b) =>
+      b.head.includes('dpst-lock') ||
+      b.head.includes(":has(> a[href='#plan'])"),
+  );
+  assert.ok(lock, 'a lock chip rule');
+  assert.match(lock.body, /color:\s*var\(--hl\)/);
+  assert.match(lock.body, /font-weight:\s*800/);
+  const swatch = ruleFor(all, '.dpst.dp .miy-style__swatch');
+  assert.match(swatch[0].body, /width:\s*40px/);
+  assert.match(swatch[0].body, /border-radius:\s*50%/);
+});

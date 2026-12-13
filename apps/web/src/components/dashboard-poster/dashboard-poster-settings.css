@@ -688,6 +688,219 @@
     animation: dpst-toast-still 2.8s steps(1, end) forwards;
   }
 }
+/* Plan (reference .plans2, .planx): Free and Pro side by side, the current one black. Prices are
+   the server's; there is never a struck-through "was" price (the product has none). */
+.dpst .dpst-plans2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+@media (max-width: 700px) {
+  .dpst .dpst-plans2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.dpst .dpst-planx {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  border-radius: 24px;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.dpst .dpst-planx.is-current {
+  background: var(--block);
+  color: var(--blockfg);
+  box-shadow: none;
+}
+.dpst .dpst-planx > b {
+  font-size: 16px;
+}
+.dpst .dpst-planx-pr {
+  font-weight: 600;
+  font-size: 40px;
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+.dpst .dpst-planx-fee {
+  font-weight: 600;
+}
+.dpst .dpst-planx-fee:empty {
+  display: none;
+}
+.dpst .dpst-planx ul {
+  margin: 4px 0 0;
+  padding: 0 0 0 18px;
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.dpst .dpst-planx-tag {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: 24px;
+  margin-top: auto;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 12px;
+}
+.dpst.dp .dpst-planx .dpst-planx-go {
+  align-self: flex-start;
+  margin-top: auto;
+}
+/* The tiles carry what each plan includes; today's Pro card keeps paying, renewing and its link
+   to the full list ("More about Pro"), without repeating the list. */
+.dpst.dp .settings-plan .tm-hint:has(+ .settings-list),
+.dpst.dp .settings-plan .settings-list {
+  display: none;
+}
+.dpst.dp .settings-section .dpst-bizprice {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.dpst.dp .dpst-bizprice b {
+  font-weight: 600;
+  font-size: 32px;
+  letter-spacing: -0.04em;
+}
+.dpst.dp .dpst-bizprice span {
+  color: var(--mute);
+  font-weight: 600;
+}
+
+/* Getting paid: the saved bank as the reference's .bankcard row, with Change as its .link. */
+.dpst .dpst-bankcard {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 22px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.dpst .dpst-bankcard-ic {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  background: var(--fg);
+  color: var(--bg);
+}
+.dpst .dpst-bankcard-txt {
+  flex: 1;
+  min-width: 0;
+}
+.dpst .dpst-bankcard-txt b {
+  display: block;
+  font-size: 15px;
+}
+.dpst .dpst-bankcard-txt small {
+  display: block;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpst .dpst-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--hl);
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* A Pro-locked group (reference .lock): today's "part of TipMe Pro" line on a Free page, as the
+   purple chip with a lock. The words and the See Plan link are today's. */
+.dpst.dp .miy-thanks .settings-form > .tm-hint:has(> a[href='#plan']) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--hl);
+  font-weight: 800;
+  font-size: 12.5px;
+}
+.dpst.dp .miy-thanks .settings-form > .tm-hint:has(> a[href='#plan'])::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+/* Card styles (Pro) as the reference's .swatches: 40px rounds, the chosen one ringed in purple. The
+   radio stays in the label for the keyboard and screen readers; only its look moves. */
+.dpst.dp .miy-styles {
+  gap: 14px;
+}
+.dpst.dp .miy-style {
+  position: relative;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  font-weight: 700;
+  font-size: 13px;
+}
+.dpst.dp .miy-style input {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  margin: 0 0 0 -20px;
+  opacity: 0;
+  cursor: pointer;
+}
+.dpst.dp .miy-style__swatch {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.dpst.dp .miy-style__swatch[data-style='violet'] {
+  background: #7a32f9;
+}
+.dpst.dp .miy-style__swatch[data-style='night'] {
+  background: #0b0b0b;
+}
+.dpst.dp .miy-style input:checked + .miy-style__swatch {
+  box-shadow:
+    0 0 0 3px var(--card),
+    0 0 0 5.5px var(--p);
+}
+.dpst.dp .miy-style input:focus-visible + .miy-style__swatch {
+  outline: 3px solid #7a32f9;
+  outline-offset: 6px;
+}
+.dps[data-theme='dark']
+  .dpst.dp
+  .miy-style
+  input:focus-visible
+  + .miy-style__swatch {
+  outline-color: #b58cff;
+}
+
 /* Forced colours: appearance:none drops the system look, so the switch draws its own in system
    colours (an edged track, a filled knob, Highlight when on). */
 @media (forced-colors: active) {

@@ -13,8 +13,6 @@ import {
   PageState,
 } from '@/app/dashboard/settings/sections/my-page';
 import { MakeItYoursSection } from '@/app/dashboard/settings/sections/make-it-yours';
-import { GettingPaidSection } from '@/app/dashboard/settings/sections/getting-paid';
-import { PlanSection } from '@/app/dashboard/settings/sections/plan';
 import { NotificationsSection } from '@/app/dashboard/settings/sections/notifications';
 import {
   PendingRecovery,
@@ -35,6 +33,8 @@ import {
   type PosterSettingsSection,
 } from '@/lib/poster-settings';
 import { CloseAccount } from './close-account';
+import { PosterGettingPaid } from './getting-paid';
+import { PosterPlan } from './plan';
 
 const PATH = '/dashboard/settings';
 
@@ -58,10 +58,10 @@ function PosterDataSection() {
 const SECTION: Record<PosterSettingsSection, () => JSX.Element> = {
   page: MyPageSection,
   yours: MakeItYoursSection,
-  paid: GettingPaidSection,
+  paid: PosterGettingPaid,
   notifications: NotificationsSection,
   security: SecuritySection,
-  plan: PlanSection,
+  plan: PosterPlan,
   data: PosterDataSection,
 };
 
