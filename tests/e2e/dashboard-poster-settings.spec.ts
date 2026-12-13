@@ -392,7 +392,7 @@ test.describe('with the switch on', () => {
     const sheet = page.getByRole('dialog', { name: 'Close your account?' });
     await expect(sheet).toBeVisible();
     await expect(sheet.getByText('Withdraw ₦199,800 first')).toBeVisible();
-    await expect(sheet.getByLabel('Type DELETE to confirm')).toHaveCount(0);
+    await expect(sheet.getByLabel('Type CLOSE to confirm')).toHaveCount(0);
     await expect(
       sheet.getByRole('link', { name: 'Go to Withdraw' }),
     ).toHaveAttribute('href', '/dashboard/withdraw');
@@ -401,7 +401,7 @@ test.describe('with the switch on', () => {
     await expect(open).toBeFocused();
   });
 
-  test('@alone close: an unreadable balance shows no delete form, only a way to try again', async ({
+  test('@alone close: an unreadable balance shows no close form, only a way to try again', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -414,28 +414,59 @@ test.describe('with the switch on', () => {
     await expect(
       sheet.getByText('We couldn’t check your balance. Please try again.'),
     ).toBeVisible();
-    await expect(sheet.getByLabel('Type DELETE to confirm')).toHaveCount(0);
+    await expect(sheet.getByLabel('Type CLOSE to confirm')).toHaveCount(0);
     await expect(
       sheet.getByRole('button', { name: 'Try again' }),
     ).toBeVisible();
   });
 
-  test('@alone close: with nothing held the sheet is today’s delete form, and a wrong word is refused', async ({
+  test('@alone close: with nothing held the sheet is the close form, one word throughout, and a wrong word is refused', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openPoster(page, testInfo, '/dashboard/settings#data');
     await page.getByRole('button', { name: 'Close my account' }).click();
     const sheet = page.getByRole('dialog', { name: 'Close your account?' });
-    const field = sheet.getByLabel('Type DELETE to confirm');
+    // Closing keeps tip records and erases the person's details: "close" throughout (owner, 13 Dec).
+    await expect(
+      sheet.getByRole('heading', {
+        name: 'Close your account',
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(sheet).not.toContainText(/delet/i);
+    const field = sheet.getByLabel('Type CLOSE to confirm');
     await expect(field).toBeVisible();
-    await field.fill('delete');
-    await sheet
-      .getByRole('button', { name: 'Delete my page and account' })
-      .click();
+    let sent = 0;
+    await page.route('**/v1/me/account', (route) => {
+      sent += 1;
+      return route.continue();
+    });
+    await field.fill('close');
+    await sheet.getByRole('button', { name: 'Close my account' }).click();
     await expect(field).toHaveAttribute('aria-invalid', 'true');
-    await expect(sheet.getByText('Type DELETE to confirm.')).toBeVisible();
-    // Nothing was deleted: the page is still here.
+    await expect(sheet.getByText('Type CLOSE to confirm.')).toBeVisible();
+    expect(sent).toBe(0);
+    // The server's refusal, in the same word.
+    await page.unroute('**/v1/me/account');
+    let body: unknown = null;
+    await page.route('**/v1/me/account', (route) => {
+      body = route.request().postDataJSON();
+      return route.fulfill({
+        status: 409,
+        json: { error: { code: 'HAS_BALANCE', message: 'x' } },
+      });
+    });
+    await field.fill('CLOSE');
+    await sheet.getByRole('button', { name: 'Close my account' }).click();
+    await expect(
+      sheet.getByText(
+        'You can’t close your account while money is still confirming or in your balance.',
+      ),
+    ).toBeVisible();
+    // The API's own confirm value is unchanged.
+    expect(body).toEqual({ confirm: 'DELETE' });
+    // Nothing was closed: the page is still here.
     await page.keyboard.press('Escape');
     await expect(page).toHaveURL(/\/dashboard\/settings/);
   });

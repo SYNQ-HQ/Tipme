@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  CLOSE_ACCOUNT_WORDS,
   POSTER_SETTINGS_SECTIONS,
   businessCardAction,
   closeAccountHold,
@@ -380,4 +381,30 @@ test('planNotices: an unread plan, and a payment started but not finished', () =
     planNotices({ ...quiet, hasPlan: false, openPending: true }),
     [],
   );
+});
+
+test('CLOSE_ACCOUNT_WORDS: one word, "close", throughout the poster flow', () => {
+  // Owner, 13 Dec: the account is closed, not erased. Money and tip records are kept (they name ids
+  // only) and the person's details are erased (packages/database deleteAccount), so every word the
+  // poster's form says is "close", never "delete".
+  // Every word shown (the refusals' keys are the API's codes, never shown).
+  const shown = [
+    ...Object.values(CLOSE_ACCOUNT_WORDS).filter((v) => typeof v === 'string'),
+    ...Object.values(CLOSE_ACCOUNT_WORDS.refusals),
+  ];
+  for (const line of shown) assert.doesNotMatch(line, /delet/i);
+  assert.equal(CLOSE_ACCOUNT_WORDS.word, 'CLOSE');
+  assert.equal(CLOSE_ACCOUNT_WORDS.label, 'Type CLOSE to confirm');
+  assert.equal(CLOSE_ACCOUNT_WORDS.mismatch, 'Type CLOSE to confirm.');
+  assert.equal(CLOSE_ACCOUNT_WORDS.heading, 'Close your account');
+  assert.equal(CLOSE_ACCOUNT_WORDS.submit, 'Close my account');
+  // What is kept is said plainly: past tip records stay, without the person's details.
+  assert.match(CLOSE_ACCOUNT_WORDS.body, /Records of past tips are kept/);
+  for (const code of [
+    'HAS_BALANCE',
+    'STAFF_CANNOT_DELETE',
+    'BUSINESS_LAST_OWNER',
+    'other',
+  ])
+    assert.ok(CLOSE_ACCOUNT_WORDS.refusals[code], code);
 });

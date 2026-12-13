@@ -1,6 +1,7 @@
 // The poster Settings' decisions (SCREENS.md §8, plan 2026-12-13 dashboard remake): pure, so they
 // are unit tested. Relative imports only: node --test reads this file.
 
+import type { AccountEndWords } from './account-end-words.ts';
 import { proFeatureGroups } from './pro-features.ts';
 
 /**
@@ -84,6 +85,30 @@ export function closeAccountHold(
   ].some((minor) => BigInt(minor) > ZERO);
   return held ? { kind: 'waiting' } : null;
 }
+
+/**
+ * The close-account form's words in the poster Settings: "close" throughout, never "delete" (owner,
+ * 13 Dec 2026). Closing keeps money and tip records (they name ids only, as the law requires) and
+ * erases the person's details and page (packages/database deleteAccount), so the account is closed,
+ * not erased. The person types CLOSE; the request still sends the API's own `DELETE`.
+ */
+export const CLOSE_ACCOUNT_WORDS: AccountEndWords = {
+  heading: 'Close your account',
+  body: 'This removes your page and your details. Records of past tips are kept, as the law requires, without your details. Your username is held for 90 days.',
+  word: 'CLOSE',
+  label: 'Type CLOSE to confirm',
+  mismatch: 'Type CLOSE to confirm.',
+  submit: 'Close my account',
+  refusals: {
+    HAS_BALANCE:
+      'You can’t close your account while money is still confirming or in your balance.',
+    STAFF_CANNOT_DELETE:
+      'Staff accounts can’t be closed. Ask an owner to remove your staff access first.',
+    BUSINESS_LAST_OWNER:
+      'You’re the only owner of a business on TipMe. Make someone else an owner of it first.',
+    other: 'We couldn’t close your account. Please try again.',
+  },
+};
 
 /** A section's title, as the nav shows it: what the section swap announces politely. */
 export function sectionTitle(id: PosterSettingsSection): string {
