@@ -12,6 +12,8 @@ export function drawQrCard(
     size: number;
     /** The lettering's family (`interfaceFont()`), with Arial behind it; Arial alone when absent. */
     fontFamily?: string;
+    /** False leaves out "Scan to tip", the name and the link (the poster's switch); default true. */
+    lettered?: boolean;
   },
 ): void {
   const { size, style } = input;
@@ -38,7 +40,11 @@ export function drawQrCard(
     pixels.width,
   );
   const x = Math.round((size - pixels.width) / 2);
-  const y = Math.round(size * 0.18);
+  // Without the lettering the code sits in the middle of the card.
+  const y =
+    input.lettered === false
+      ? Math.round((size - pixels.width) / 2)
+      : Math.round(size * 0.18);
   const pad = Math.round(size * 0.02);
   ctx.fillStyle = style.light;
   ctx.beginPath();
@@ -51,6 +57,7 @@ export function drawQrCard(
   );
   ctx.fill();
   ctx.putImageData(image, x, y);
+  if (input.lettered === false) return;
   ctx.fillStyle = style.frameText;
   ctx.textAlign = 'center';
   ctx.font = `600 ${Math.round(size * 0.045)}px ${family}`;
