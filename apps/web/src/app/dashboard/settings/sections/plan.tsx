@@ -267,8 +267,13 @@ function useBalanceFacts(enabled: boolean): {
   return facts;
 }
 
-/** What Pro includes, the current plan, and paying for a month when buying is open. */
-export function ProPlan() {
+/**
+ * The plan and paying for it: the reads, the purchase that came back from the checkout, and every
+ * action. Today's Pro card below and the poster's Plan tiles (dashboard-poster/settings/plan.tsx)
+ * both use it, so paying has one path. `resumeHref`/`openHref` are the checkout links a notice may
+ * offer, read here so the checkout link stays in this file (pay-path.test.mjs).
+ */
+export function useProPlan() {
   const planFeeRead = usePlanFees();
   const { profile, setProfile } = useRecipient();
   const [pro, setPro] = useState<MyPro | null>(null);
@@ -278,7 +283,6 @@ export function ProPlan() {
   const [problem, setProblem] = useState('');
   const [renew, setRenew] = useState(false);
   const [renewOff, setRenewOff] = useState<'done' | 'failed' | null>(null);
-  const renewId = useId();
 
   const load = useCallback(async () => {
     const result = await readMyPro();
@@ -305,26 +309,12 @@ export function ProPlan() {
   }, [load]);
 
   const onPro = (pro?.plan ?? profile.plan) === 'pro';
-  const feeLine = planFeeLine(planFeeRead, onPro);
   const price = pro?.price ?? null;
   const grace = inGrace(pro?.current ?? null);
   const canBuy = offersProPurchase(pro);
   const following = followed?.kind === 'confirming';
   const open = !followed && pro?.openPurchase ? pro.openPurchase : null;
   const paidMonth = pro?.source === 'paid' || Boolean(pro?.current);
-  const buyLabel = price ? (
-    paidMonth ? (
-      <span>
-        Pay for next month · <Money minor={price.amountMinor} />
-      </span>
-    ) : (
-      <span>
-        Get Pro · <Money minor={price.amountMinor} /> a month
-      </span>
-    )
-  ) : (
-    ''
-  );
   const fromDate = pro?.current ? dateOf(pro.current.endsAt) : 'today';
   // Both behind the server's flags (off by default): with them off the screen is unchanged. A You
   // collect recipient is offered the balance only when it covers the month (proPayOptions).
@@ -341,6 +331,14 @@ export function ProPlan() {
     }).includes('balance');
   const renewOn = Boolean(pro?.autoRenew?.on);
   const renewOffered = Boolean(pro?.autoRenew?.available) && !renewOn;
+  const resumeHref =
+    followed?.kind === 'confirming' &&
+    followed.purchase?.status === 'PENDING' &&
+    followed.purchase.checkoutUrl
+      ? followed.purchase.checkoutUrl
+      : null;
+  const openHref =
+    open?.status === 'PENDING' && open.checkoutUrl ? open.checkoutUrl : null;
 
   const buy = async () => {
     if (!price) return;
@@ -387,6 +385,86 @@ export function ProPlan() {
       setRenewOff('done');
     } else setRenewOff('failed');
   };
+
+  return {
+    planFeeRead,
+    pro,
+    loadFailed,
+    load,
+    followed,
+    checkAgain,
+    onPro,
+    price,
+    grace,
+    canBuy,
+    following,
+    open,
+    paidMonth,
+    fromDate,
+    balanceOn,
+    renewOn,
+    renewOffered,
+    renew,
+    setRenew,
+    renewOff,
+    busy,
+    confirmingBuy,
+    setConfirmingBuy,
+    problem,
+    resumeHref,
+    openHref,
+    buy,
+    buyFromBalance,
+    stopRenewing,
+  };
+}
+
+/** What Pro includes, the current plan, and paying for a month when buying is open. */
+export function ProPlan() {
+  const {
+    planFeeRead,
+    pro,
+    loadFailed,
+    load,
+    followed,
+    checkAgain,
+    onPro,
+    price,
+    grace,
+    canBuy,
+    following,
+    open,
+    paidMonth,
+    fromDate,
+    balanceOn,
+    renewOn,
+    renewOffered,
+    renew,
+    setRenew,
+    renewOff,
+    busy,
+    confirmingBuy,
+    setConfirmingBuy,
+    problem,
+    buy,
+    buyFromBalance,
+    stopRenewing,
+  } = useProPlan();
+  const renewId = useId();
+  const feeLine = planFeeLine(planFeeRead, onPro);
+  const buyLabel = price ? (
+    paidMonth ? (
+      <span>
+        Pay for next month · <Money minor={price.amountMinor} />
+      </span>
+    ) : (
+      <span>
+        Get Pro · <Money minor={price.amountMinor} /> a month
+      </span>
+    )
+  ) : (
+    ''
+  );
 
   return (
     <Card id="pro" className="settings-section settings-plan">
