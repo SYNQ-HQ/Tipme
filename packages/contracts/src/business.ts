@@ -530,10 +530,19 @@ export interface MemberWeek {
   /** Integer minor units as a string; only with share_amounts, at least 3 tips, and not hidden. */
   amountMinor?: string;
 }
+/**
+ * A location's naira total for the week (owner, 13 Dec 2026, replacing Q5): integer minor units as
+ * a string, only with at least 3 tips; `hidden` when it would give one person's amount away by
+ * subtraction from the amounts shown beside it.
+ */
+export type TotalShown =
+  { totalMinor: string } | { fewerThan: 3 } | { hidden: true };
 export interface LocationInsights {
   week: string;
   locationId: string;
   tips: Shown;
+  /** The week's net to the people here, summed as each person's `amountMinor` is. */
+  total: TotalShown;
   people: MemberWeek[];
   /**
    * True when no person's row can be shown without giving someone's count away by subtraction:

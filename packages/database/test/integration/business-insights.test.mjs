@@ -641,6 +641,77 @@ test('what the business sees', async (t) => {
     },
   );
 
+  await t.test(
+    "the week's naira total: 3 tips or more, never one person's amount by subtraction",
+    async () => {
+      const s = await setUp();
+      const sum = (tips) => tips.reduce((all, tip) => all + tip.net, 0n);
+      const tobi = [
+        await paid('tobi', s.tobiMember, lagos('2026-10-12T12:00:00')),
+        await paid('tobi', s.tobiMember, lagos('2026-10-13T12:00:00')),
+      ];
+      // 2 tips: "fewer than 3", never naira.
+      assert.deepEqual((await insights(s)).total, { fewerThan: 3 });
+
+      // 3 tips, all Tobi's: the total would be Tobi's amount, and Tobi doesn't share.
+      tobi.push(await paid('tobi', s.tobiMember, lagos('2026-10-14T12:00:00')));
+      let result = await insights(s);
+      assert.deepEqual(result.total, { hidden: true });
+      assert.doesNotMatch(
+        JSON.stringify(result),
+        new RegExp(sum(tobi).toString()),
+      );
+
+      // Chioma's 3 too, nobody sharing: two people's amounts in one total, which shows.
+      const chioma = [];
+      for (const day of ['12', '13', '14'])
+        chioma.push(
+          await paid(
+            'chioma',
+            s.chiomaMember,
+            lagos(`2026-10-${day}T15:00:00`),
+            {
+              tipMinor: 350000n,
+            },
+          ),
+        );
+      result = await insights(s);
+      assert.deepEqual(result.total, {
+        totalMinor: sum([...tobi, ...chioma]).toString(),
+      });
+
+      // Tobi shares: the total minus Tobi's amount would be Chioma's, so it is withheld.
+      await setShareAmounts(db, TOBI.userId, s.tobiMember, true);
+      result = await insights(s);
+      assert.equal(row(result, 'Tobi').amountMinor, sum(tobi).toString());
+      assert.deepEqual(result.total, { hidden: true });
+
+      // Chioma shares as well: the total is only the sum of what shows.
+      await setShareAmounts(db, s.chioma.userId, s.chiomaMember, true);
+      result = await insights(s);
+      assert.equal(row(result, 'Chioma').amountMinor, sum(chioma).toString());
+      assert.deepEqual(result.total, {
+        totalMinor: sum([...tobi, ...chioma]).toString(),
+      });
+
+      // Emeka's one tip, then Emeka leaves: the rest of the total would be Emeka's, so withheld.
+      const emeka = await paid(
+        'emeka',
+        s.emekaMember,
+        lagos('2026-10-15T12:00:00'),
+      );
+      await leaveMember(database, s.emekaMember);
+      result = await insights(s);
+      assert.deepEqual(result.total, { hidden: true });
+      assert.doesNotMatch(JSON.stringify(result), new RegExp(`"${emeka.net}"`));
+
+      // Ikoyi had no tips: "fewer than 3", like its count.
+      assert.deepEqual((await insights(s, WEEK, s.ikoyi)).total, {
+        fewerThan: 3,
+      });
+    },
+  );
+
   await t.test('a location manager of VI gets 404 for Ikoyi', async () => {
     const s = await setUp();
     await seedManager(database, {

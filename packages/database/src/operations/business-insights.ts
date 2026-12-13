@@ -11,6 +11,7 @@ import {
   type MyMembership,
   type Shown,
   type ShownOrHidden,
+  type TotalShown,
 } from '@tipme/contracts';
 import { LAGOS_TIME_ZONE, lagosWeekRange, onShift } from '@tipme/domain';
 import { sql } from 'drizzle-orm';
@@ -21,6 +22,8 @@ import { OperationError, guarded } from './errors.js';
 // TipMe for businesses, PR B7: what the business sees. The privacy core (plan B7, M5, M6, Q5):
 // - every count goes through `shownCount`, so 1 and 2 never leave the server as numbers;
 // - naira only for a person who shares them, and only in a week with at least 3 of their tips;
+// - the location's naira total only with at least 3 tips, and never when it would give one
+//   person's amount away by subtraction (owner, 13 Dec 2026);
 // - nothing from a supporter: no name, message, time, single amount or reference;
 // - people who left fold into the location total, with no row, name or notes.
 
@@ -141,6 +144,23 @@ export function withheldCounts(
 }
 
 /**
+ * The location's naira total for the week (owner, 13 Dec 2026, replacing Q5). "At least 3 people
+ * tipped" is read as at least 3 tips: supporters are anonymous guests, so the same MIN_GROUP rule
+ * as `shownCount` applies. And the subtraction guard (coordinator's ruling): `unshown` is how many
+ * people with tips that week have no amount shown (people who left count, one each). With exactly
+ * one, the total minus the amounts shown is that person's amount, so it is withheld.
+ */
+export function locationTotal(week: {
+  tips: number;
+  netMinor: bigint;
+  unshown: number;
+}): TotalShown {
+  if (week.tips < MIN_GROUP) return { fewerThan: 3 };
+  if (week.unshown === 1) return { hidden: true };
+  return { totalMinor: week.netMinor.toString() };
+}
+
+/**
  * One location's week, for a manager of it. A location manager of another location, someone who
  * doesn't manage the business, or another business's location: NOT_A_MANAGER (404).
  */
@@ -189,12 +209,16 @@ export async function locationInsights(
     ) as Record<BusinessNoteTag, number>;
     let visibleNotes = 0;
     let leftTips = 0;
+    let net = 0n;
+    const leftPeople = new Set<string>();
     for (const row of rows.rows) {
       const key = `${row.dow}:${row.hour}`;
       byHour.set(key, (byHour.get(key) ?? 0) + 1);
+      net += BigInt(row.net);
       // Someone who left counts in the total and the hours only (M6).
       if (!row.active) {
         leftTips += 1;
+        leftPeople.add(row.member_id);
         continue;
       }
       let person = people.get(row.member_id);
@@ -253,6 +277,16 @@ export async function locationInsights(
           : {}),
       }),
     );
+    const shownAmounts = weekRows.filter(
+      (person) => person.amountMinor !== undefined,
+    ).length;
+    const total = locationTotal({
+      tips: rows.rows.length,
+      netMinor: net,
+      unshown:
+        (withheld === null ? people.size : people.size - shownAmounts) +
+        leftPeople.size,
+    });
     // Never order by a count the business can't see: everyone under 3 sorts by name together.
     weekRows.sort(
       (a, b) =>
@@ -293,6 +327,7 @@ export async function locationInsights(
       week: q.week,
       locationId: q.locationId,
       tips: shownCount(rows.rows.length),
+      total,
       ...(withheld === null
         ? { people: [], peopleHidden: true as const }
         : { people: weekRows }),

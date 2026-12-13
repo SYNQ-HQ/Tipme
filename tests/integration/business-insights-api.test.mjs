@@ -138,6 +138,8 @@ test('the owner reads the week: counts, notes, no amounts, never cached', async 
   assert.equal(insights.body.data.people.length, 1);
   assert.equal(insights.body.data.people[0].shownName, 'Tobi');
   assert.equal(insights.body.data.people[0].amountMinor, undefined);
+  // Every tip is Tobi's and Tobi doesn't share: the naira total would be Tobi's amount (13 Dec).
+  assert.deepEqual(insights.body.data.total, { hidden: true });
   const notes = await read('notes', ada.cookie);
   assert.equal(notes.status, 200);
   assert.equal(notes.cache, 'private, no-store');
@@ -239,10 +241,12 @@ test('sharing amounts: the person only, with CSRF; the business then sees their 
   ).rows[0].net;
   const insights = await read('insights', ada.cookie);
   assert.equal(insights.body.data.people[0].amountMinor, net);
+  // Everyone's amount shows, so the week's total (3 tips) shows too: it is only their sum.
+  assert.deepEqual(insights.body.data.total, { totalMinor: net });
   const off = await share(tobi.cookie, tobiMember, { share: false });
   assert.equal((await off.json()).data.shareAmounts, false);
-  assert.equal(
-    (await read('insights', ada.cookie)).body.data.people[0].amountMinor,
-    undefined,
-  );
+  const hidden = (await read('insights', ada.cookie)).body.data;
+  assert.equal(hidden.people[0].amountMinor, undefined);
+  assert.deepEqual(hidden.total, { hidden: true });
+  assert.doesNotMatch(JSON.stringify(hidden), new RegExp(`"${net}"`));
 });
