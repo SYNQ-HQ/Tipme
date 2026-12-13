@@ -109,7 +109,7 @@ export function earningsFigures(
   db: Database,
   profileId: string,
   input: {
-    unit: 'week' | 'month' | 'year';
+    unit: 'week' | 'month' | 'year' | 'all';
     /** The page's plan now: Pro reads what Pro kept, Free what Pro would have kept. */
     basis: FeePlan;
     now: Date;
@@ -172,9 +172,28 @@ export function earningsFigures(
             ? -1
             : (a.name ?? '').localeCompare(b.name ?? '');
       });
+    // The best month, for all time only: a Free page has no chart to name it.
+    let best: EarningsFigures['best'] = null;
+    if (input.unit === 'all') {
+      const months = await db.execute<{
+        start: string;
+        net: string;
+        tips: number;
+      }>(sql`
+        SELECT to_char(date_trunc('month', t.completed_at AT TIME ZONE ${ZONE}), 'YYYY-MM-DD') AS start,
+               SUM(q.recipient_net_minor)::text AS net, COUNT(*)::int AS tips
+          FROM tips t
+          JOIN payment_intents i ON i.id = t.intent_id
+          JOIN tip_quotes q ON q.id = i.quote_id
+         WHERE t.profile_id = ${profileId} AND t.status = 'SUCCEEDED' AND t.completed_at IS NOT NULL
+         GROUP BY 1 ORDER BY SUM(q.recipient_net_minor) DESC, 1 DESC LIMIT 1`);
+      const top = months.rows[0];
+      if (top) best = { from: top.start, netMinor: top.net, tips: top.tips };
+    }
     return {
       currency: 'NGN',
       unit: input.unit,
+      best,
       from,
       to,
       tips,

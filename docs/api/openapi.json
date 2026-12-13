@@ -6200,7 +6200,8 @@
               "enum": [
                 "week",
                 "month",
-                "year"
+                "year",
+                "all"
               ]
             }
           }

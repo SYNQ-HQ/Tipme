@@ -127,6 +127,12 @@ test('earnings: Free gets the basics and 403 for the Pro views; Pro gets them', 
       /^(EARNINGS|RECAP)_PRO_REQUIRED$/,
     );
   }
+  // Free reads its own figures for all time only (the owner, 13 Dec 2026): what Pro would have kept.
+  const freeAll = await get('/v1/me/earnings/figures?unit=all', cookie);
+  assert.equal(freeAll.status, 200);
+  const freeData = (await freeAll.json()).data;
+  assert.equal(freeData.unit, 'all');
+  assert.ok('best' in freeData && 'proKept' in freeData);
   await setPlan('ada', 'pro');
   const period = await get('/v1/me/earnings/period?period=month', cookie);
   assert.equal(period.status, 200);

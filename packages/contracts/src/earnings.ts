@@ -24,9 +24,12 @@ export const earningsTrendQuerySchema = z
   .strict();
 export type EarningsTrendQuery = z.infer<typeof earningsTrendQuerySchema>;
 
-/** The span the figures cover: the trend's 12 weeks, 12 months, or the years that have tips. */
+/**
+ * The span the figures cover: the trend's 12 weeks, 12 months, or the years that have tips (Pro);
+ * `all`, every tip so far, is the one span a Free page can read.
+ */
 export const earningsFiguresQuerySchema = z
-  .object({ unit: z.enum(['week', 'month', 'year']) })
+  .object({ unit: z.enum(['week', 'month', 'year', 'all']) })
   .strict();
 export type EarningsFiguresQuery = z.infer<typeof earningsFiguresQuerySchema>;
 
@@ -128,7 +131,7 @@ export interface EarningsProKept {
 /** The figures under the Earnings chart (Pro): the span, from the same tips the chart counts. */
 export interface EarningsFigures {
   currency: 'NGN';
-  unit: 'week' | 'month' | 'year';
+  unit: 'week' | 'month' | 'year' | 'all';
   from: string;
   to: string;
   tips: number;
@@ -142,6 +145,8 @@ export interface EarningsFigures {
   averageGrossMinor: string | null;
   /** Biggest first; only the sources that have tips. */
   sources: EarningsSource[];
+  /** The month that kept most, for `all` only (the other spans have the chart's own best); else null. */
+  best: { from: string; netMinor: string; tips: number } | null;
   /** Null when no tip could be counted. */
   proKept: EarningsProKept | null;
 }

@@ -144,7 +144,7 @@ export class InsightsController {
 
   /**
    * What supporters gave, the fees, where tips came from and what Pro kept, over the trend's span
-   * (Pro). The page's plan is read on this request, as the gate is.
+   * (Pro), or all time (Free too). The page's plan is read on this request, as the gate is.
    */
   @Get('earnings/figures')
   @Header('Cache-Control', 'private, no-store')
@@ -154,11 +154,13 @@ export class InsightsController {
     query: EarningsFiguresQuery,
   ): Promise<ApiDataResponse<EarningsFigures>> {
     const { profileId, pro } = await this.page(auth);
-    if (!pro) throw new CodedHttpException(403, 'EARNINGS_PRO_REQUIRED');
+    // Free reads all time only (owner, 13 Dec 2026); the weeks, months and years are Pro's.
+    if (!pro && query.unit !== 'all')
+      throw new CodedHttpException(403, 'EARNINGS_PRO_REQUIRED');
     return {
       data: await earningsFigures(this.database.db, profileId, {
         unit: query.unit,
-        basis: 'pro',
+        basis: pro ? 'pro' : 'free',
         now: new Date(),
       }),
     };

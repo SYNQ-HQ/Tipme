@@ -225,9 +225,10 @@ export async function firstTipYear(
 export async function trendSpan(
   db: Database,
   profileId: string,
-  unit: 'week' | 'month' | 'year',
+  unit: 'week' | 'month' | 'year' | 'all',
   today: string,
 ): Promise<{ from: string; to: string }> {
+  if (unit === 'all') return { from: '2000-01-01', to: today };
   if (unit === 'year')
     return {
       from: `${await firstTipYear(db, profileId, today)}-01-01`,

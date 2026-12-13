@@ -206,3 +206,48 @@ test('figures: no tips gives zeros, no average, no sources and no Pro figure', a
     [['2026-01-01', 0, false]],
   );
 });
+
+test('figures: a Free page reads all time, its best month, and what Pro would have kept', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const { db, pool } = database;
+  await pool.query("UPDATE profiles SET plan = 'free' WHERE id = $1", [ADA.id]);
+  const tip = makeTip(db, pool);
+  const now = lagos('2026-12-13T12:00:00');
+  const a = await tip(300000n, lagos('2026-12-08T10:00:00'));
+  const b = await tip(200000n, lagos('2026-12-09T10:00:00'));
+  const c = await tip(400000n, lagos('2025-03-05T10:00:00'));
+  await tip(900000n, lagos('2026-12-05T10:00:00'), { pendingOnly: true });
+  const all = await earningsFigures(db, ADA.id, {
+    unit: 'all',
+    basis: 'free',
+    now,
+  });
+  assert.equal(all.unit, 'all');
+  assert.equal(all.tips, 3);
+  assert.equal(all.grossMinor, (a.gross + b.gross + c.gross).toString());
+  assert.equal(all.feesMinor, (a.fees + b.fees + c.fees).toString());
+  // The best month by what was kept: December 2026 (a + b) beats March 2025 (c).
+  assert.deepEqual(all.best, {
+    from: '2026-12-01',
+    netMinor: (a.net + b.net).toString(),
+    tips: 2,
+  });
+  // Free: the fee taken less what today's Pro rate (3%) would take, from the quotes' own amounts.
+  const pro = (x) => (x * 300n + 5000n) / 10000n;
+  assert.equal(all.proKept.basis, 'free');
+  assert.equal(all.proKept.counted, 3);
+  assert.equal(
+    all.proKept.amountMinor,
+    [a, b, c].reduce((s, x) => s + (x.fees - pro(x.gross)), 0n).toString(),
+  );
+  assert.equal(all.proKept.freeBps, 500);
+  assert.equal(all.proKept.proBps, 300);
+  // The span and best only for all time; a week keeps no best (the chart has its own).
+  const week = await earningsFigures(db, ADA.id, {
+    unit: 'week',
+    basis: 'free',
+    now,
+  });
+  assert.equal(week.best, null);
+});
