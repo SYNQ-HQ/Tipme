@@ -70,7 +70,7 @@ export function ProKeptCard({
       ) : (
         <>
           <p>{freeProWords(kept, priceMinor)}</p>
-          <Pill tone="black" href={PLAN_HREF}>
+          <Pill tone="purple" href={PLAN_HREF}>
             Go Pro
           </Pill>
         </>

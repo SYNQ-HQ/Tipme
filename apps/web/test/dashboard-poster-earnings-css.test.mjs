@@ -125,3 +125,19 @@ test('the ink scene gives the page root (.dp) its tokens, so Earnings is ink, no
   assert.match(block.body, /--bg:\s*#0b0b0b/);
   assert.match(block.body, /--fg:\s*#ffffff/);
 });
+
+test('the Free card’s Go Pro is the reference’s .pill.p on ink: purple #7A32F9, white text', () => {
+  const sheet = read('../dashboard-poster/dashboard-poster.css');
+  const rule = sheet.match(/\.dp \.dp-pill-purple\s*\{([^}]*)\}/);
+  assert.ok(rule, '.dp .dp-pill-purple is defined');
+  assert.match(rule[1], /background:\s*#7a32f9/i);
+  assert.match(rule[1], /color:\s*#fff\b/i);
+  const card = readFileSync(
+    new URL(
+      '../src/components/dashboard-poster/earnings/earnings-sources.tsx',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  assert.match(card, /<Pill tone="purple" href=\{PLAN_HREF\}>\s*Go Pro/);
+});
