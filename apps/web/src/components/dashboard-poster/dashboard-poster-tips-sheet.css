@@ -203,6 +203,9 @@
   text-align: right;
   overflow-wrap: anywhere;
 }
+.dpt .dpt-sheet .dpt-kv-money {
+  white-space: nowrap;
+}
 
 .dpt .dpt-sheet .dpt-stepcard {
   padding: 18px 20px;
