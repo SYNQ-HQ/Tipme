@@ -102,3 +102,26 @@ test('the mail link is a 44px tap target', () => {
   assert.ok(Number.parseFloat(link.get('min-height')) >= 44);
   assert.match(link.get('display'), /inline-(flex|block)/);
 });
+
+test("pages on the frame's own scene (Get help, Lost) take the frame's colours, not Home's purple", () => {
+  const block = blocks(read('dashboard-poster-shell.css')).find((b) =>
+    b.head.split(',').some((s) => s.trim() === '.dps:not([data-scene]) .dp'),
+  );
+  assert.ok(block, 'the shell has a .dps:not([data-scene]) .dp rule');
+  for (const token of [
+    '--bg',
+    '--fg',
+    '--sub',
+    '--mute',
+    '--line',
+    '--chip',
+    '--hl',
+    '--pbtn',
+    '--pl',
+  ])
+    assert.match(
+      block.body,
+      new RegExp(`${token}:\\s*inherit`),
+      `${token} comes from the frame`,
+    );
+});
