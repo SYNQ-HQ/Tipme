@@ -101,6 +101,17 @@ test.describe('with the switch on', () => {
     await page.goto('/dashboard/tips');
     await expect(page.locator('main.dps[data-scene="lilac"]')).toBeVisible();
     await expect(page.locator('.dpt')).toBeVisible();
+    // Lilac with black text, not the purple scene's tokens on the page root.
+    await expect(page.locator('.dpt')).toHaveCSS(
+      'background-color',
+      'rgb(233, 221, 255)',
+    );
+    await expect(page.locator('.dpt')).toHaveCSS('color', 'rgb(11, 11, 11)');
+    const chipText = await page
+      .locator('.dpt button.dpt-fchip, .dpt .dpt-fchip, .dpt .dpt-filter button')
+      .first()
+      .evaluate((el) => getComputedStyle(el).color);
+    expect(chipText).not.toBe('rgb(255, 255, 255)');
     const nav = page.getByRole('navigation', { name: 'Dashboard' });
     await expect(nav.getByRole('link', { name: 'Tips' })).toHaveAttribute(
       'aria-current',

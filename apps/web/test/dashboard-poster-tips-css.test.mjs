@@ -188,3 +188,22 @@ test('the sheet body keeps every child at its own height (a tall tip must scroll
   assert.ok(rule, 'a rule for the body children');
   assert.match(rule.body, /flex-shrink:\s*0/);
 });
+
+test('the lilac scene gives the page root (.dp) its tokens, so Tips is lilac with black text', () => {
+  const shell = readFileSync(
+    new URL(
+      '../src/components/dashboard-poster/dashboard-poster-shell.css',
+      import.meta.url,
+    ),
+    'utf8',
+  ).replace(/\/\*[\s\S]*?\*\//g, '');
+  const block = blocks(shell).find((b) =>
+    b.head
+      .split(',')
+      .some((s) => s.trim() === ".dps[data-scene='lilac'] .dp"),
+  );
+  assert.ok(block, "the shell has a .dps[data-scene='lilac'] .dp rule");
+  assert.match(block.body, /--bg:\s*#e9ddff/);
+  assert.match(block.body, /--fg:\s*#0b0b0b/);
+  assert.match(block.body, /--chip:\s*rgba\(11, 11, 11, 0\.08\)/);
+});
