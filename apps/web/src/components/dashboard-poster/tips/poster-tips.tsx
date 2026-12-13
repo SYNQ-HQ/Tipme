@@ -13,7 +13,6 @@ import { TipsBar } from './tips-bar';
 import { TipsFeed } from './tips-feed';
 import { TipsHead } from './tips-head';
 import { TipsTape } from './tips-tape';
-import { StickerBomb } from '../sticker-bomb';
 
 /** The tip a /dashboard/tips/<id> path names, or null on the list. */
 const tipIdOf = (path: string) =>
@@ -127,7 +126,6 @@ export function PosterTips({ openTipId }: { openTipId?: string }) {
           <TipsFeed model={model} phase={phase} onOpen={openTip} />
         </>
       )}
-      <StickerBomb />
       {open && (
         <TipSheet
           key={open}
