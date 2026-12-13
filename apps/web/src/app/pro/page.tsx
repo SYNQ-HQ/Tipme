@@ -1,3 +1,4 @@
+import { STUDIO_FREE_STYLES, STUDIO_STYLE_IDS } from '@tipme/contracts';
 import { CURRENT_FEE_POLICY, WITHDRAWAL_FEE_COPY_MINOR } from '@tipme/domain';
 import { Container, ProBadge } from '@tipme/ui';
 import { ProOffer } from '@/components/marketing/pro-offer';
@@ -25,6 +26,11 @@ const GROUPS: { title: string; line: string; items: Item[] }[] = [
       {
         name: 'Every animated cover, in any colour',
         detail: 'Choose Slow loop or Plays once.',
+      },
+      {
+        // Owner, 13 Dec 2026: Page Studio itself is free; Pro opens every style in it.
+        name: 'Every Page Studio style',
+        detail: `All ${STUDIO_STYLE_IDS.length} page styles. Free has ${STUDIO_FREE_STYLES.length}.`,
       },
       {
         name: 'QR studio',

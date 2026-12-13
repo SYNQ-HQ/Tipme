@@ -57,13 +57,16 @@ test('proUnlocks: only what the /pro page lists, with the live fee and no stamp 
     [
       'Keep 97%',
       'Your own minimum',
-      'Animated covers',
+      'Every page style',
       'Every QR style',
       'Earnings analytics',
       'Answered first',
     ],
   );
   assert.equal(read[0].line, 'of every tip, not 95%');
+  // Owner, 13 Dec 2026: Page Studio is free (4 styles), so the reference's "Page Studio" stamp
+  // names what Pro adds there: every style, and the animated covers.
+  assert.equal(read[2].line, 'and animated covers');
   const unread = proUnlocks(null);
   assert.equal(unread.length, 5);
   assert.ok(!unread.some((u) => /^Keep/.test(u.title)));

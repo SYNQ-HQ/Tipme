@@ -61,7 +61,7 @@ export function proUnlocks(
         ]
       : []),
     { title: 'Your own minimum', line: 'and up to four amounts' },
-    { title: 'Animated covers', line: 'in any colour' },
+    { title: 'Every page style', line: 'and animated covers' },
     { title: 'Every QR style', line: 'and print formats' },
     { title: 'Earnings analytics', line: 'week, month and year' },
     { title: 'Answered first', line: 'when you need help' },
