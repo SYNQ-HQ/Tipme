@@ -45,12 +45,26 @@ export const qrStyleSchema = z.enum([...FREE_QR_STYLES, ...PRO_QR_STYLES]);
 
 // The look of a Free style's card (poster My QR, 13 Dec 2026): the colour of the code, the colour of
 // the card, and whether the card is lettered. `null` is the style's own colours, which is what every
-// page has until it picks one. None of these is a Pro choice (the reference locks only styles).
+// page has until it picks one (the poster's paper card then shows the reference's defaults: a white
+// card, black code with purple corners; a Pro design keeps its own colours). None of these is a Pro
+// choice (the reference locks only styles). Since 13 Dec 2026 the code colour applies to the Pro
+// designs too (not the photo mosaic, whose code is the photo's own light and dark).
 export const QR_CODE_COLOURS = ['classic', 'purple', 'black'] as const;
 export const QR_CARD_COLOURS = ['white', 'black', 'purple'] as const;
 export type QrCodeColour = (typeof QR_CODE_COLOURS)[number];
 export type QrCardColour = (typeof QR_CARD_COLOURS)[number];
 export const qrCodeColourSchema = z.enum(QR_CODE_COLOURS).nullable();
+/**
+ * Each code colour as [modules, corners] (reference QCOLORS k, p, m). The API recolours the Pro
+ * designs with these, and refuses any pairing that would not read on the white behind the code.
+ */
+export const QR_CODE_COLOUR_INKS: Readonly<
+  Record<QrCodeColour, { readonly body: string; readonly eye: string }>
+> = {
+  classic: { body: '#0b0b0b', eye: '#7a32f9' },
+  purple: { body: '#7a32f9', eye: '#0b0b0b' },
+  black: { body: '#0b0b0b', eye: '#0b0b0b' },
+};
 export const qrCardColourSchema = z.enum(QR_CARD_COLOURS).nullable();
 
 export const isProQrStyle = (id: string): id is ProQrStyle =>

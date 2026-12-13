@@ -12,6 +12,9 @@ import {
   CAMPAIGN_SLUG_PATTERN,
   QR_ART_SIZES,
   QR_ART_THUMB_SIZE,
+  QR_CODE_COLOUR_INKS,
+  QR_CODE_COLOURS,
+  type QrCodeColour,
   type ApiDataResponse,
   type QrArtCatalogue,
 } from '@tipme/contracts';
@@ -152,6 +155,11 @@ export class QrArtController {
     size: QR_ART_SIZES,
     campaign:
       "The ending of one of the page's campaigns, running or stopped: the code then leads to that campaign's link. Ignored on a Free page's preview.",
+    colour: {
+      values: QR_CODE_COLOURS,
+      description:
+        "A code colour (My QR Colours): the design's modules and corners in it, the shape kept. Ignored by the photo mosaic, which keeps the photo's own colours.",
+    },
     headers: {
       'X-Qr-Preview': 'Present (1) when the picture is a marked preview.',
     },
@@ -162,6 +170,7 @@ export class QrArtController {
     @Param('file') file: string,
     @Query('size') sizeText: string | undefined,
     @Query('campaign') campaignText: string | undefined,
+    @Query('colour') colourText: string | undefined,
     @Res() response: Response,
   ): Promise<void> {
     const size = sizeText === undefined ? DEFAULT_SIZE : Number(sizeText);
@@ -178,6 +187,11 @@ export class QrArtController {
         !CAMPAIGN_SLUG_PATTERN.test(campaignText))
     )
       throw new CodedHttpException(400, 'VALIDATION_FAILED');
+    if (
+      colourText !== undefined &&
+      !(QR_CODE_COLOURS as readonly unknown[]).includes(colourText)
+    )
+      throw new CodedHttpException(400, 'VALIDATION_FAILED');
     await this.send(
       auth,
       file,
@@ -185,6 +199,7 @@ export class QrArtController {
       response,
       'private, no-store',
       campaignText,
+      colourText as QrCodeColour | undefined,
     );
   }
 
@@ -195,6 +210,7 @@ export class QrArtController {
     response: Response,
     cache: string,
     campaign?: string,
+    colour?: QrCodeColour,
   ): Promise<void> {
     const art = artOf(file);
     if (!art) throw new CodedHttpException(404, 'NOT_FOUND');
@@ -224,6 +240,10 @@ export class QrArtController {
       id: art.id,
       size,
       ...(photo ? { photo } : {}),
+      // The mosaic keeps the photo's own colours (the renderer refuses a colour for it).
+      ...(colour && art.kind !== 'photo'
+        ? { colour: QR_CODE_COLOUR_INKS[colour] }
+        : {}),
       allowLocalHttp: this.localHttp(),
     };
     let png: Buffer;

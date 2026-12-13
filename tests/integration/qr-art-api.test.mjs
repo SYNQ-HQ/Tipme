@@ -478,3 +478,28 @@ test('a Free page’s preview ignores the campaign: it still encodes only the ho
     `${WEB}/?src=qr-preview`,
   );
 });
+
+test('a code colour recolours the design and still encodes the page; anything else is refused', async () => {
+  const page = await livePage('+2348031270031', 'colour_art');
+  await setPlan(page.profileId, 'pro');
+  for (const colour of ['classic', 'purple', 'black']) {
+    const response = await art(
+      page.cookie,
+      'heart.png',
+      `?size=1024&colour=${colour}`,
+    );
+    assert.equal(response.status, 200, colour);
+    assert.equal(await decode(response), `${WEB}/@colour_art?src=qr`, colour);
+  }
+  for (const query of [
+    '?colour=red',
+    '?colour=a&colour=b',
+    '?colour=%23c9aeff',
+  ])
+    assert.equal(
+      (await art(page.cookie, 'heart.png', `?size=1024&${query.slice(1)}`))
+        .status,
+      400,
+      query,
+    );
+});
