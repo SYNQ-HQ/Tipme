@@ -159,3 +159,82 @@ test('weekdayBars: seven bars Monday first, counts as the text, the best day mar
     false,
   );
 });
+
+import {
+  bpsPercent,
+  feesWords,
+  proKeptWords,
+  sourceShares,
+} from '../src/lib/poster-earnings.ts';
+
+test('rangeWords and trendBars: the years view is "By year", each bar its year', () => {
+  assert.equal(rangeWords('year'), 'By year');
+  const bars = trendBars(
+    [week('2025-01-01', '100', 1), week('2026-01-01', '300', 2, false)],
+    'year',
+  );
+  assert.deepEqual(
+    bars.map((b) => b.label),
+    ['2025', '2026'],
+  );
+  assert.equal(bars[0].name, '2025');
+  assert.equal(bars[1].name, '2026 (so far)');
+  assert.equal(bars[1].best, true);
+});
+
+test('sourceShares: whole percent of what was kept, biggest first, named plainly', () => {
+  const rows = sourceShares([
+    { kind: 'page', name: null, netMinor: '600', tips: 3 },
+    { kind: 'campaign', name: 'Instagram bio', netMinor: '300', tips: 2 },
+    { kind: 'celebration', name: null, netMinor: '100', tips: 1 },
+  ]);
+  assert.deepEqual(
+    rows.map((r) => [r.label, r.percent]),
+    [
+      ['Your page', 60],
+      ['Instagram bio', 30],
+      ['Celebrations', 10],
+    ],
+  );
+  assert.equal(rows[0].width, '60.0%');
+  // The business source is named plainly too; nothing kept at all gives no rows.
+  assert.equal(
+    sourceShares([{ kind: 'business', name: null, netMinor: '5', tips: 1 }])[0]
+      .label,
+    'Through a business',
+  );
+  assert.deepEqual(sourceShares([]), []);
+  assert.deepEqual(
+    sourceShares([{ kind: 'page', name: null, netMinor: '0', tips: 0 }]),
+    [],
+  );
+});
+
+test('bpsPercent: basis points as a plain percent, no trailing zeros', () => {
+  assert.equal(bpsPercent(300), '3');
+  assert.equal(bpsPercent(150), '1.5');
+  assert.equal(bpsPercent(200), '2');
+});
+
+test('feesWords: the fees as a whole percent of what supporters gave', () => {
+  assert.equal(feesWords('1000', '30'), '3% on Pro');
+  assert.equal(feesWords('0', '0'), null);
+  // Rounded half up, as the reference rounds.
+  assert.equal(feesWords('1000', '25'), '3% on Pro');
+});
+
+test('proKeptWords: the 2% difference between the rates, over the span', () => {
+  const kept = { freeBps: 500, proBps: 300 };
+  assert.equal(
+    proKeptWords(kept, 'week', null),
+    'That’s the 2% difference between Pro’s 3% fee and Free’s 5%, over last 12 weeks.',
+  );
+  assert.equal(
+    proKeptWords(kept, 'year', '300000'),
+    'That’s the 2% difference between Pro’s 3% fee and Free’s 5%, over the years. Pro costs ₦3,000 a month.',
+  );
+  assert.equal(
+    proKeptWords({ freeBps: 450, proBps: 300 }, 'month', null),
+    'That’s the 1.5% difference between Pro’s 3% fee and Free’s 4.5%, over last 12 months.',
+  );
+});

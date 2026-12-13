@@ -2,7 +2,9 @@
 // figure comes from the API's trend points: integer minor units as decimal strings, added and
 // compared as BigInt, never as floats. Relative imports only: node --test reads this file.
 
-export type TrendUnit = 'week' | 'month';
+import { formatNaira } from './demo-amount.ts';
+
+export type TrendUnit = 'week' | 'month' | 'year';
 
 export interface TrendPointLike {
   from: string;
@@ -58,7 +60,11 @@ const dayMonth = (date: string) =>
 
 /** "Last 12 weeks": the span the chart and the big number cover. */
 export const rangeWords = (unit: TrendUnit): string =>
-  unit === 'week' ? 'Last 12 weeks' : 'Last 12 months';
+  unit === 'week'
+    ? 'Last 12 weeks'
+    : unit === 'month'
+      ? 'Last 12 months'
+      : 'By year';
 
 /** The points added up: what was kept and how many tips it came from. */
 export function trendTotal(points: readonly TrendPointLike[]): {
@@ -125,17 +131,21 @@ export function trendBars(
     return {
       key: point.from,
       label:
-        unit === 'week'
-          ? last
-            ? 'This wk'
-            : dayMonth(point.from)
-          : last
-            ? 'This mo'
-            : (SHORT[monthOf(point.from)] ?? ''),
+        unit === 'year'
+          ? point.from.slice(0, 4)
+          : unit === 'week'
+            ? last
+              ? 'This wk'
+              : dayMonth(point.from)
+            : last
+              ? 'This mo'
+              : (SHORT[monthOf(point.from)] ?? ''),
       name:
-        unit === 'week'
-          ? `Week of ${dayMonth(point.from)}${so}`
-          : `${LONG[monthOf(point.from)] ?? ''} ${point.from.slice(0, 4)}${so}`,
+        unit === 'year'
+          ? `${point.from.slice(0, 4)}${so}`
+          : unit === 'week'
+            ? `Week of ${dayMonth(point.from)}${so}`
+            : `${LONG[monthOf(point.from)] ?? ''} ${point.from.slice(0, 4)}${so}`,
       minor: point.netMinor,
       tips: point.tips,
       scale,
@@ -204,4 +214,80 @@ export function weekdayBars(
       max === 0 ? 0.02 : Math.max(0.02, Math.round((tips / max) * 1000) / 1000),
     best: bestDay?.weekday === day,
   }));
+}
+
+export interface SourceLike {
+  kind: 'campaign' | 'business' | 'celebration' | 'page';
+  name: string | null;
+  netMinor: string;
+  tips: number;
+}
+
+export interface SourceShare {
+  key: string;
+  label: string;
+  /** Whole percent of what was kept. */
+  percent: number;
+  /** The bar's width, one decimal ("60.0%"), as the reference draws it. */
+  width: string;
+}
+
+const SOURCE_WORDS = {
+  page: 'Your page',
+  business: 'Through a business',
+  celebration: 'Celebrations',
+} as const;
+
+/**
+ * "Where tips came from" (reference sources()): each source's share of what was kept, in the order
+ * the API gave (biggest first). Only sources TipMe can tell apart arrive; none when nothing was kept.
+ */
+export function sourceShares(sources: readonly SourceLike[]): SourceShare[] {
+  let total = BigInt(0);
+  for (const source of sources) total += BigInt(source.netMinor);
+  if (total === BigInt(0)) return [];
+  return sources.map((source, index) => {
+    const tenths = Number((BigInt(source.netMinor) * BigInt(1000)) / total);
+    return {
+      key: `${source.kind}-${source.name ?? ''}-${index}`,
+      label:
+        source.kind === 'campaign'
+          ? (source.name ?? 'A campaign')
+          : SOURCE_WORDS[source.kind],
+      percent: Math.round(tenths / 10),
+      width: `${(tenths / 10).toFixed(1)}%`,
+    };
+  });
+}
+
+/** Basis points as a plain percent: 300 is "3", 150 is "1.5". */
+export const bpsPercent = (bps: number): string =>
+  String(Math.round(bps) / 100);
+
+/** The reference's "3% on Pro": the fees as a whole percent of what supporters gave; null with none. */
+export function feesWords(
+  grossMinor: string,
+  feesMinor: string,
+): string | null {
+  const gross = BigInt(grossMinor);
+  if (gross <= BigInt(0)) return null;
+  const percent =
+    (BigInt(feesMinor) * BigInt(200) + gross) / (gross * BigInt(2));
+  return `${percent.toString()}% on Pro`;
+}
+
+/**
+ * The words under "Pro kept ₦X more for you" (reference): the difference between the rates in
+ * force, over the span, and the Pro price when it is known.
+ */
+export function proKeptWords(
+  rates: { freeBps: number; proBps: number },
+  unit: TrendUnit,
+  priceMinor: string | null,
+): string {
+  const over = unit === 'year' ? 'the years' : rangeWords(unit).toLowerCase();
+  const price = priceMinor
+    ? ` Pro costs ${formatNaira(priceMinor)} a month.`
+    : '';
+  return `That’s the ${bpsPercent(rates.freeBps - rates.proBps)}% difference between Pro’s ${bpsPercent(rates.proBps)}% fee and Free’s ${bpsPercent(rates.freeBps)}%, over ${over}.${price}`;
 }
