@@ -148,6 +148,10 @@ test('the share card is the reference’s 4:5-wide clipped paper, tilted −2deg
   assert.match(card.body, /background:\s*#7a32f9/i);
   const month = rule(all, '.dpr .dpr-card.dpr-k');
   assert.match(month.body, /background:\s*#0b0b0b/i);
+  // The drawn card inside is the shared 4:5 image (owner, 13 Dec), its heart drawn in.
+  const canvas = rule(all, '.dpr .dpr-card canvas');
+  assert.match(canvas.body, /aspect-ratio:\s*4\s*\/\s*5/);
+  assert.equal(rule(all, '.dpr .dpr-card .dp-stk'), undefined);
 });
 
 test('the sheet sits on the page’s own light tokens (the reference’s cream), black in the dark theme', () => {

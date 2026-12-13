@@ -6,8 +6,8 @@ import { useMonthRecap } from '@/app/dashboard/reports/month/[month]/use-month-r
 import { usePaidTipsIn } from '@/components/dashboard/range-tips';
 import { useNotesIn } from '@/components/dashboard/week-notes';
 import { Money } from '@/components/money';
-import { naira } from '@/lib/money';
-import { monthNameOf, recapShareable } from '@/lib/month-share';
+import { recapShareable } from '@/lib/month-share';
+import { monthPosterCard, posterCardLabel } from '@/lib/poster-share-card';
 import {
   bestWeekStamp,
   isMonthRecapPath,
@@ -42,8 +42,8 @@ export function PosterMonth() {
 
 function MonthPoster({ month }: { month: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  // The read, the total switch (off unless switched on) and the share are today's monthly recap's
-  // (use-month-recap.ts).
+  // The read, the total switch and the share are today's monthly recap's (use-month-recap.ts), with
+  // the poster's 4:5 card and the total on unless switched off (owner, 13 Dec).
   const {
     profile,
     pro,
@@ -54,7 +54,7 @@ function MonthPoster({ month }: { month: string }) {
     showTotal,
     setShowTotal,
     share,
-  } = useMonthRecap(month, canvas);
+  } = useMonthRecap(month, canvas, { poster: true });
   const [sheet, setSheet] = useState(false);
   const name = monthOnly(month);
   // The month's paid tips (Week by week, the Best week amount) and its notes (the tape and the
@@ -151,7 +151,7 @@ function MonthPoster({ month }: { month: string }) {
       }
     : bestWeekStamp(recap.bestWeek);
   const facts = recapShareable(recap, profile, { showTotal: false });
-  const label = `Card: ${profile.displayName}, ${monthNameOf(recap.month)}, ${tipsWord(recap.tipCount)}${showTotal ? `, ${naira(recap.totalNetMinor)}` : ''}`;
+  const label = posterCardLabel(monthPosterCard(recap, profile, { showTotal }));
 
   return page(
     <>

@@ -1,14 +1,13 @@
 'use client';
-import { useId, type CSSProperties, type RefObject } from 'react';
+import { useId, type RefObject } from 'react';
 import { NavIcon } from '../nav-icons';
 import { PosterSheet } from '../poster-sheet';
-import { PosterSticker } from '../poster-sticker';
 
 /**
- * "Your card" (reference shareCardSheet): the card on clipped paper with a heart sticker, the "Show
- * my total on the card" switch, then Share and Download image. The card is today's drawn image
- * (week-card.ts / month-card.ts) on `canvas`, so what is shown is exactly what is shared; `label`
- * says what is on it. The month's card is black, the week's purple.
+ * "Your card" (reference shareCardSheet): the card on clipped paper, the "Show my total on the card"
+ * switch, then Share and Download image. The card is the poster's drawn 4:5 image
+ * (poster-share-card.ts, heart sticker included) on `canvas`, so what is shown is exactly what is
+ * shared; `label` says what is on it. The month's card is black, the week's purple.
  */
 export function ShareCardSheet({
   open,
@@ -43,10 +42,6 @@ export function ShareCardSheet({
         className={`dp-paper dpr-card${kind === 'month' ? ' dpr-k' : ''}`}
         data-testid="share-card"
       >
-        <PosterSticker
-          kind="heart"
-          style={{ '--sr': '12deg' } as CSSProperties}
-        />
         <canvas ref={canvas} role="img" aria-label={label} />
       </div>
       <div className="dpr-row">

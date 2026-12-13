@@ -191,7 +191,8 @@
 }
 
 /* The card on clipped paper (reference .sharecard 741–748): purple for the week, black for the
-   month, tilted −2deg, a heart sticker on its edge. The drawn card fills it. */
+   month, tilted −2deg. The drawn 4:5 card fills it, its heart sticker drawn in, so the preview is
+   exactly the shared image. */
 .dpr .dpr-card {
   position: relative;
   width: min(300px, 100%);
@@ -208,13 +209,8 @@
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 1 / 1;
+  aspect-ratio: 4 / 5;
   border-radius: 3px;
-}
-.dpr .dpr-card .dp-stk {
-  right: -18px;
-  top: 44px;
-  width: 74px;
 }
 
 /* "Show my total on the card" (reference .row with border 0 and padding 0, .sw 156–159). */

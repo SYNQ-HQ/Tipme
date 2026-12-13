@@ -5,13 +5,12 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useWeekReport } from '@/app/dashboard/reports/[week]/use-week-report';
 import { usePaidTipsIn } from '@/components/dashboard/range-tips';
 import { Money } from '@/components/money';
-import { formatNaira } from '@/lib/demo-amount';
 import { isoWeekRange } from '@/lib/iso-week';
+import { posterCardLabel, weekPosterCard } from '@/lib/poster-share-card';
 import {
   bestDayName,
   isWeekReportPath,
   weekFromList,
-  tipsWord,
   weekChange,
   weekChip,
   weekHeadline,
@@ -42,7 +41,7 @@ export function PosterWeek() {
 
 function WeekPoster({ week }: { week: string }) {
   // The reads and the share are today's weekly report's (use-week-report.ts).
-  const { profile, report, error, notes, drawCard, share } =
+  const { profile, report, error, notes, drawPoster, share } =
     useWeekReport(week);
   const [sheet, setSheet] = useState(false);
   // The reference's default: the total is on the card until it is switched off.
@@ -55,9 +54,10 @@ function WeekPoster({ week }: { week: string }) {
     week,
     range ? { start: range.start - 7 * 86_400_000, end: range.end } : null,
   );
+  // The preview is the shared 4:5 card (owner, 13 Dec), drawn at half size.
   useEffect(() => {
-    if (canvas.current) drawCard(canvas.current, showTotal, 540);
-  }, [drawCard, showTotal]);
+    if (canvas.current) void drawPoster(canvas.current, showTotal, 540);
+  }, [drawPoster, showTotal]);
 
   const chip = weekChip(week);
   const sticker = (
@@ -112,7 +112,7 @@ function WeekPoster({ week }: { week: string }) {
   const change = fromList.prevLine
     ? { text: fromList.prevLine, tone: '' }
     : weekChange(report.changePct);
-  const label = `Card: ${profile.displayName}, ${chip.replace('Your week · ', '')}, ${tipsWord(report.tipCount)}${showTotal ? `, ${formatNaira(report.totalNetMinor)}` : ''}`;
+  const label = posterCardLabel(weekPosterCard(report, profile, { showTotal }));
 
   return (
     <div className="dp dpr">
@@ -221,8 +221,10 @@ function WeekPoster({ week }: { week: string }) {
         label={label}
         showTotal={showTotal}
         onShowTotal={setShowTotal}
-        onShare={() => void share({ showTotal })}
-        onDownload={() => void share({ showTotal, download: true })}
+        onShare={() => void share({ showTotal, poster: true })}
+        onDownload={() =>
+          void share({ showTotal, download: true, poster: true })
+        }
       />
     </div>
   );
