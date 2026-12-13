@@ -254,17 +254,29 @@ export function useQr() {
     wake.current = lock ?? null;
   };
 
+  // Leaving real full screen resets focus to the page after the effect has already run, so
+  // the opener takes it back once the exit has settled.
+  const refocusOpener = () => {
+    requestAnimationFrame(() => opener.current?.focus());
+  };
   const closeFullScreen = () => {
     setFullOpen(false);
     void wake.current?.release().catch(() => undefined);
     wake.current = null;
     if (document.fullscreenElement)
-      void document.exitFullscreen().catch(() => undefined);
+      void document
+        .exitFullscreen()
+        .catch(() => undefined)
+        .then(refocusOpener);
+    else refocusOpener();
   };
   // The browser's own Escape ends real full screen: the view closes with it.
   useEffect(() => {
     const onChange = () => {
-      if (!document.fullscreenElement) setFullOpen(false);
+      if (!document.fullscreenElement) {
+        setFullOpen(false);
+        requestAnimationFrame(() => opener.current?.focus());
+      }
     };
     document.addEventListener('fullscreenchange', onChange);
     return () => document.removeEventListener('fullscreenchange', onChange);
