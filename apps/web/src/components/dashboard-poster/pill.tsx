@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { NavIcon } from './nav-icons';
 
-export type PosterPillTone = 'white' | 'black' | 'outline';
+export type PosterPillTone = 'white' | 'black' | 'outline' | 'purple';
 
 /**
  * A poster action: white first, black second, outlined third, with the reference's icon before
@@ -20,7 +20,7 @@ export function Pill({
   tone: PosterPillTone;
   href?: string;
   onClick?: () => void;
-  icon?: 'withdraw' | 'share' | 'qr';
+  icon?: 'withdraw' | 'share' | 'qr' | 'plus';
   disabled?: boolean;
   /** Why it is disabled: read with the label, and shown on hover. */
   reason?: string;

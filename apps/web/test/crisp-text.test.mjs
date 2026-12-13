@@ -130,6 +130,9 @@ const EXEMPT_SHEETS = [
   // bylines).
   /^components\/dashboard-poster\/dashboard-poster-tips\.css$/,
   /^components\/dashboard-poster\/dashboard-poster-tips-sheet\.css$/,
+  // The poster Campaigns, under the same override of 12 Dec 2026 (its 12.5 px table headings and
+  // sub-lines).
+  /^components\/dashboard-poster\/dashboard-poster-campaigns\.css$/,
 ];
 const enforced = all.filter(
   (r) =>

@@ -1,40 +1,16 @@
 'use client';
 import Link from 'next/link';
-import { useState, useSyncExternalStore } from 'react';
-import type { CampaignList, CampaignResults } from '@tipme/contracts';
+import type { CampaignResults } from '@tipme/contracts';
 import { Card, Skeleton } from '@tipme/ui';
-import { usePanel } from '@/components/dashboard/use-panel';
+import { madeOn } from '@/lib/poster-campaigns';
 import { campaignLink } from '@/lib/campaign-link';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { Money } from '@/components/money';
+import { useCampaigns, useOrigin } from './use-campaigns';
 
-const noSubscription = () => () => undefined;
-export const useOrigin = () =>
-  useSyncExternalStore(
-    noSubscription,
-    () => location.origin,
-    () => '',
-  );
-
-const SHORT = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-/** "12 Oct" in Lagos time. */
-export function madeOn(iso: string): string {
-  const local = new Date(Date.parse(iso) + 3_600_000);
-  return `${local.getUTCDate()} ${SHORT[local.getUTCMonth()] ?? ''}`;
-}
+// Re-exported: the campaign pages import them from here.
+export { useOrigin };
+export { madeOn };
 
 /** Counts only. Under 3 tips the API sends neither the count nor the amount. */
 export function ResultCells({ results }: { results: CampaignResults }) {
@@ -60,11 +36,7 @@ export function ResultCells({ results }: { results: CampaignResults }) {
 }
 
 export default function CampaignsPage() {
-  const origin = useOrigin();
-  const panel = usePanel<CampaignList>('/v1/me/campaigns', {
-    live: ['tips.changed'],
-  });
-  const [showStopped, setShowStopped] = useState(false);
+  const { origin, panel, showStopped, setShowStopped } = useCampaigns();
   const list = panel.data;
   if (panel.error === 'load' && !list)
     return (

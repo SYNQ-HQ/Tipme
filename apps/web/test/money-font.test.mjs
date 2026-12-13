@@ -130,11 +130,12 @@ const LANDING_HOME = 'components/landing/';
 // Home's lower half sets its amounts in Manrope, as the skill's reference does. Named folder by
 // folder, so the rest of the poster and the app stay in the money face.
 // The poster Withdraw's amounts too, under the same override (its giant amount and act number),
-// and the poster Tips' (its count and amounts).
+// and the poster Tips' (its count and amounts) and the poster Campaigns' (its table amounts).
 const POSTER_MANROPE = [
   'components/dashboard-poster/lower/',
   'components/dashboard-poster/withdraw/',
   'components/dashboard-poster/tips/',
+  'components/dashboard-poster/campaigns/',
 ];
 
 /** Every place a page writes an amount as text outside the money face: "file:line text". */

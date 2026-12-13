@@ -24,6 +24,9 @@ import '@/components/dashboard-poster/dashboard-poster-withdraw-lower.css';
 // linked here only (dashboard-poster-tips-css.test.mjs).
 import '@/components/dashboard-poster/dashboard-poster-tips.css';
 import '@/components/dashboard-poster/dashboard-poster-tips-sheet.css';
+// The poster Campaigns' sheet (head, tape, table and the New campaign sheet), the same way: all
+// under .dpc, linked here only (dashboard-poster-campaigns-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-campaigns.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },

@@ -145,6 +145,32 @@
   background: #0b0b0b;
 }
 
+/* The ink scene (Campaigns): the reference's tokens (every-screen.html 416 and 419) verbatim, the
+   dark set on #0b0b0b, the same in both themes (this block sits after the dark one). Its tape is
+   purple (576, 577), set in the Campaigns sheet. */
+.dps[data-scene='ink'] {
+  --bg: #0b0b0b;
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #8f8b85;
+  --card: #171717;
+  --card2: #121212;
+  --block: #1d1d1d;
+  --line: rgba(255, 255, 255, 0.14);
+  --chip: #262626;
+  --hl: #b58cff;
+  --pbtn: #7a32f9;
+  --pl: #2a1a48;
+  --bar: #3d2b63;
+  --ok: #4ade80;
+  --okbg: rgba(74, 222, 128, 0.12);
+  --warn: #fbbf24;
+  --warnbg: rgba(251, 191, 36, 0.12);
+  --bad: #f87171;
+  --badbg: rgba(248, 113, 113, 0.12);
+  --paper: #1f1d1a;
+}
+
 /* The frame owns the page: the site header and footer step aside while it is shown. */
 html:has(
     .dps:not(
@@ -180,6 +206,18 @@ html:has(
     )
 ) {
   background: #e9ddff;
+}
+
+/* The same on the ink scene. */
+html:has(
+  .dps[data-scene='ink']:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+) {
+  background: #0b0b0b;
 }
 
 /* The top row (COMPONENTS §2). */
