@@ -8,6 +8,8 @@ import { TipSheet } from './tip-sheet';
 import { TipsBar } from './tips-bar';
 import { TipsFeed } from './tips-feed';
 import { TipsHead } from './tips-head';
+import { TipsTape } from './tips-tape';
+import { StickerBomb } from '../sticker-bomb';
 
 /** Page size on the poster (the reference's 33); today's page keeps the API's 20. */
 const POSTER_PAGE = 33;
@@ -41,7 +43,7 @@ export function PosterTips({ openTipId }: { openTipId?: string }) {
   return (
     <div className="dp dpt">
       <TipsHead model={model} />
-      {/* The tape of notes sits here (Task 3). */}
+      <TipsTape model={model} />
       {phase === 'failed' ? (
         // SCREENS §16 failed, as Home's: a black scene block, one white pill and a way to tell us.
         <section className="dp-failed" aria-labelledby="dpt-failed">
@@ -61,6 +63,7 @@ export function PosterTips({ openTipId }: { openTipId?: string }) {
           <TipsFeed model={model} phase={phase} onOpen={openTip} />
         </>
       )}
+      <StickerBomb />
       {open && <TipSheet tipId={open} onClose={closeTip} />}
     </div>
   );

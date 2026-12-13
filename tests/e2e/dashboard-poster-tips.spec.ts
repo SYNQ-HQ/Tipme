@@ -83,6 +83,48 @@ test.describe('with the switch on', () => {
     await expect(page.getByLabel('Loading your tips')).toHaveCount(0);
   });
 
+  test('@alone head: count, sentence and stamps from real tips', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { handle } = await signUpRecipient(page, testInfo);
+    await tipAsVisitor(browser, handle, {
+      name: 'Ada M.',
+      message: 'Thanks for the patience.',
+    });
+    await tipAsVisitor(browser, handle, { name: 'Bayo' });
+    await tipAsVisitor(browser, handle, {});
+    await page.goto('/dashboard/tips');
+    const poster = page.locator('.dpt');
+    await expect(
+      poster.getByRole('heading', { level: 1, name: 'Every tip. Every note.' }),
+    ).toBeVisible();
+    await expect(poster.getByTestId('tips-count')).toHaveText('3tips');
+    await expect(poster.getByTestId('tips-sentence')).toContainText(
+      '1 came with a note.',
+    );
+    const stamps = poster.getByTestId('tips-stamps');
+    await expect(stamps.locator('.dp-stamp').first()).toContainText('Today');
+    await expect(stamps.locator('.dp-stamp').first()).toContainText('3 tips');
+    await expect(poster.locator('.dp-tape').first()).toContainText(
+      '“Thanks for the patience.”',
+    );
+  });
+
+  test('@alone head: a new account reads Share your link', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard/tips');
+    const poster = page.locator('.dpt');
+    await expect(poster.getByTestId('tips-sentence')).toContainText(
+      'Share your link. Your first tip lands right here.',
+    );
+    await expect(poster.getByTestId('tips-count')).toHaveText('0tips');
+    await expect(poster.getByTestId('tips-stamps')).toHaveCount(0);
+    await expect(poster.locator('.dp-tape')).toHaveCount(0);
+  });
+
   test('@alone frame: a failed read says That didn’t load.', async ({
     page,
   }, testInfo) => {
