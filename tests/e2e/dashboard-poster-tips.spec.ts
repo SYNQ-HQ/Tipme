@@ -680,12 +680,13 @@ test.describe('offline, motion and keyboard', () => {
     await expect(dialog).toBeVisible();
     const sheetSmall = await dialog.evaluate((root) =>
       [...root.querySelectorAll<HTMLElement>('button, a[href], input')]
-        .filter((el) => el.getBoundingClientRect().width > 0)
-        .filter((el) => {
-          const box = el.getBoundingClientRect();
-          return box.width < 44 || box.height < 44;
-        })
-        .map((el) => `${el.tagName}.${el.className}`),
+        // Layout size, not the drawn box: the sheet is still sliding in (a transform) when it shows.
+        .filter((el) => el.offsetWidth > 0 && el.offsetHeight > 0)
+        .filter((el) => el.offsetWidth < 44 || el.offsetHeight < 44)
+        .map(
+          (el) =>
+            `${el.tagName}.${el.className} ${el.offsetWidth}x${el.offsetHeight}`,
+        ),
     );
     expect(sheetSmall).toEqual([]);
   });

@@ -180,3 +180,11 @@ test('keyboard focus is a 3px purple ring (white in the dark sheet), 4px away', 
   );
   assert.match(dark.body, /outline-color:\s*#ffffff/i);
 });
+
+test('the sheet body keeps every child at its own height (a tall tip must scroll, not squash the buttons)', () => {
+  const rule = blocks(read('dashboard-poster-tips-sheet.css')).find((b) =>
+    b.head.split(',').some((s) => s.trim() === '.dpt .dpt-sheet .dps-sb > *'),
+  );
+  assert.ok(rule, 'a rule for the body children');
+  assert.match(rule.body, /flex-shrink:\s*0/);
+});

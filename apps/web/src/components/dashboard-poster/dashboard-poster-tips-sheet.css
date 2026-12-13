@@ -340,3 +340,9 @@
     animation: none;
   }
 }
+
+/* The sheet body is a flex column that scrolls: a tall tip must scroll, not squash the pills (the
+   "Something wrong with this tip?" link was 0px tall at 390px, as dp-pill has overflow hidden). */
+.dpt .dpt-sheet .dps-sb > * {
+  flex-shrink: 0;
+}
