@@ -66,6 +66,8 @@ test('sceneFor: purple on Home and Withdraw, lilac on Tips and a tip, cream else
   assert.equal(sceneFor('/dashboard/tips'), 'lilac');
   assert.equal(sceneFor('/dashboard/tips/abc'), 'lilac');
   assert.equal(sceneFor('/dashboard/earnings'), null);
+  // Settings is L1 on the frame's own base scene (SCREENS.md §8).
+  assert.equal(sceneFor('/dashboard/settings'), null);
 });
 
 test('isCurrent unchanged', () => {
@@ -75,16 +77,17 @@ test('isCurrent unchanged', () => {
   assert.equal(isCurrent('/@ada', '/@ada'), false);
 });
 
-test('themeFor: Home, Withdraw and Tips take the dark theme; every other page stays light (review C2)', () => {
+test('themeFor: Home, Withdraw, Tips and Settings take the dark theme; every other page stays light (review C2)', () => {
   for (const page of [
     '/dashboard',
     '/dashboard/withdraw',
     '/dashboard/tips',
     '/dashboard/tips/abc',
+    '/dashboard/settings',
   ]) {
     assert.equal(themeFor(page, 'dark'), 'dark', page);
     assert.equal(themeFor(page, 'light'), 'light', page);
   }
-  for (const page of ['/dashboard/settings', '/dashboard/earnings'])
+  for (const page of ['/dashboard/earnings', '/dashboard/settings/other'])
     assert.equal(themeFor(page, 'dark'), 'light', page);
 });

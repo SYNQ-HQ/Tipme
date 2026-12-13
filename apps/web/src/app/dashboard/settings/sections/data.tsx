@@ -10,7 +10,7 @@ import { SettingsChapter } from './section';
 // Your data and page (ScreenSettings): a copy of your tips, and deleting the page.
 
 /** The same file, and the same request, as Download as CSV on Tips. */
-function TipsExport() {
+export function TipsExport() {
   const [note, setNote] = useState('');
   const download = async () => {
     setNote('Preparing your file…');
@@ -49,7 +49,7 @@ function TipsExport() {
  * Where your page has worked (plan B9 Task 24): every business and location, left ones included.
  * Shown only while businesses are on (the roles read answers 404 when they are off).
  */
-function WorkExport() {
+export function WorkExport() {
   const [on, setOn] = useState(false);
   const [note, setNote] = useState('');
   useEffect(() => {
