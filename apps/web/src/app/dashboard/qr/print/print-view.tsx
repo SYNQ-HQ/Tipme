@@ -98,11 +98,16 @@ export default function PrintCardPage({
     picked ??
     (size === 'sticker' ? 'sticker' : size === 'tent' ? 'tent' : 'counter');
   const formats = size ? [...QR_FORMATS, QR_TENT_FORMAT] : QR_FORMATS;
+  // From the poster, a Pro design prints in the saved code colour, as My QR shows it (not the photo
+  // mosaic, which keeps the photo's own colours).
   const art = useArtImage(
     proDesign && !waiting ? profile.qrStyle : null,
     1400,
     undefined,
     campaign ?? undefined,
+    poster && profile.qrStyle !== 'mosaic'
+      ? (profile.qrCodeColour ?? undefined)
+      : undefined,
   );
   // The Free card is lettered in the page's own font once it has loaded (Arial if it never does).
   const [font, setFont] = useState<{ family?: string } | null>(null);

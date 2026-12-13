@@ -51,30 +51,75 @@
   padding: 50px 10px 30px;
   border-radius: 32px;
 }
+/* The paper card (reference .qrcardx 306-313 and 486): white, black (.dk) or purple (.pp) paper,
+   "Scan to tip", the white code box, the handle and the link. The paper's shadow, grain and clip
+   come from .dp-paper, as the reference's .paper wins over .qrcardx's own shadow. */
 .dpq .dpq-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
   width: min(320px, 100%);
-  padding: 10px;
+  padding: 22px 22px 20px;
   border-radius: 4px;
   background: #fff;
   color: #0b0b0b;
   transform: rotate(-3deg);
-  transition: transform 0.6s var(--spring);
+  transition:
+    transform 0.6s var(--spring),
+    background-color 0.3s ease,
+    color 0.3s ease;
+}
+.dpq .dpq-card.dk {
+  background: #0b0b0b;
+  color: #fff;
+}
+.dpq .dpq-card.pp {
+  background: #7a32f9;
+  color: #fff;
 }
 .dpq .dpq-card:hover {
   transform: rotate(0deg) scale(1.02);
 }
-.dpq .dpq-canvas {
+.dpq .dpq-qrbox {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 10px;
+  border-radius: 20px;
+  background: #fff;
+}
+.dpq .dpq-qrbox svg {
   display: block;
   width: 100%;
-  height: auto;
-  border-radius: 16px;
+  height: 100%;
+}
+/* Reference .scan, .h and .u. The link is 13px, not the reference's 12.5px: the crisp-text rule. */
+.dpq .dpq-scan {
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.dpq .dpq-h {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+  font-size: 21px;
+  letter-spacing: -0.03em;
+  text-align: center;
+}
+.dpq .dpq-u {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  font-size: 13px;
+  opacity: 0.6;
+  text-align: center;
 }
 .dpq .dpq-plate {
   position: relative;
-  aspect-ratio: 1 / 1;
   overflow: hidden;
-  border-radius: 16px;
-  background: #fff;
 }
 .dpq .dpq-image {
   display: block;
@@ -454,8 +499,8 @@
   background: #fff;
   animation: dpq-pop 0.5s var(--spring);
 }
-.dpq .dpq-full-q canvas,
-.dpq .dpq-full-q img {
+.dpq .dpq-full-q img,
+.dpq .dpq-full-svg svg {
   display: block;
   width: 100%;
   height: auto;

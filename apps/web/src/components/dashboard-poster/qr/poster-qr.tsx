@@ -24,10 +24,11 @@ export function PosterQr() {
     design,
     art,
     previewing,
-    preview,
-    big,
     stage,
     style,
+    paper,
+    paperPicture,
+    lettered,
     setSaved,
     fullOpen,
     opener,
@@ -44,14 +45,14 @@ export function PosterQr() {
   const [printing, setPrinting] = useState(false);
   const [printSrc, setPrintSrc] = useState<string | null>(null);
 
-  // Print card: a copy of what is on the page now (the canvas card, or the API's picture).
+  // Print card: a copy of what is on the page now (the paper card, or the API's picture).
   const openPrint = async () => {
-    // The card is drawn in the page's font once it has loaded: wait, so the copy is never blank.
+    // The card is lettered in the page's font once it has loaded: wait, so the copy is never blank.
     await document.fonts?.ready;
     setPrintSrc(
       design
         ? (art.url ?? null)
-        : (preview.current?.toDataURL('image/png') ?? null),
+        : (await paperPicture(640)).toDataURL('image/png'),
     );
     setPrinting(true);
   };
@@ -76,7 +77,9 @@ export function PosterQr() {
             previewing={previewing}
             label={label}
             style={style}
-            preview={preview}
+            paper={paper}
+            lettered={lettered}
+            handle={profile.handle}
           />
         </div>
         <div className="dp-c5 dp-rr">
@@ -118,7 +121,13 @@ export function PosterQr() {
             // eslint-disable-next-line @next/next/no-img-element -- a private image from the API
             <img src={art.url ?? undefined} alt={`QR code for ${label}`} />
           ) : (
-            <canvas ref={big} role="img" aria-label={`QR code for ${label}`} />
+            // The card's own code, large (reference qfull: the code box's drawing, on white).
+            <div
+              className="dpq-full-svg"
+              role="img"
+              aria-label={`QR code for ${label}`}
+              dangerouslySetInnerHTML={{ __html: paper.svg }}
+            />
           )}
         </div>
         <b className="dpq-full-handle">@{profile.handle}</b>

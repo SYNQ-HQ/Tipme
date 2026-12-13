@@ -43,8 +43,8 @@ function Action({
  * the download or share, Print card and Copy link. The styles are today's (the three free ones and
  * the Pro designs), so the code a person picks is the one the page already saves. Above them is
  * "Which link?" (the page or one of its campaigns); below, Colours, Card and the lettering switch
- * (saved on the profile), and "SVG for print" beside the download. Colours and the lettering are
- * the free styles' look: a Pro design is a picture the server draws, so they wait while one is shown.
+ * (saved on the profile), and "SVG for print" beside the download. The card colour and the
+ * lettering are the paper card's, so they hold for every style.
  */
 export function QrControls({
   model,
@@ -62,7 +62,7 @@ export function QrControls({
     target,
     setTarget,
     codeColour,
-    cardColour,
+    paper,
     lettered,
     chooseCodeColour,
     chooseCardColour,
@@ -188,8 +188,8 @@ export function QrControls({
           </p>
         )}
       </div>
-      {/* The look (reference Colours, Card and the switch). A Pro design is drawn by the server, so
-          these wait, with their reason, while one is shown. */}
+      {/* The look (reference Colours, Card and the switch). The card and the lettering are the paper
+          card's, so they hold for a design too. */}
       <div className="dpq-field">
         <span className="dpq-lab">Colours</span>
         <div className="dpq-swatches" role="group" aria-label="Code colours">
@@ -198,9 +198,14 @@ export function QrControls({
               key={option.id}
               type="button"
               className="dpq-swbtn"
-              aria-pressed={codeColour === option.id}
+              // Nothing saved is the reference's default, black with purple corners.
+              aria-pressed={
+                design
+                  ? design.kind !== 'photo' && codeColour === option.id
+                  : (codeColour ?? 'classic') === option.id
+              }
               aria-label={option.label}
-              disabled={design !== null}
+              disabled={design?.kind === 'photo'}
               style={{ background: option.swatch }}
               onClick={() => void chooseCodeColour(option.id)}
             />
@@ -215,9 +220,8 @@ export function QrControls({
               key={option.id}
               type="button"
               className="dpq-swbtn"
-              aria-pressed={cardColour === option.id}
+              aria-pressed={paper.card.id === option.id}
               aria-label={option.label}
-              disabled={design !== null}
               style={{ background: option.swatch }}
               onClick={() => void chooseCardColour(option.id)}
             />
@@ -234,14 +238,12 @@ export function QrControls({
           aria-checked={lettered}
           aria-labelledby={`${id}-letters`}
           className="dpq-sw"
-          disabled={design !== null}
           onClick={() => void setLettering(!lettered)}
         />
       </div>
-      {design !== null && (
+      {design?.kind === 'photo' && (
         <p className="dpq-hint">
-          Colours and the lettering are for the free styles. A design keeps its
-          own look.
+          The photo mosaic keeps your photo’s own colours.
         </p>
       )}
       {previewing && design && (

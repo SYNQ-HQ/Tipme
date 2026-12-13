@@ -23,7 +23,8 @@ import {
   qrTarget,
   qrTargets,
 } from '@/lib/poster-qr';
-import { drawQrCard } from '@/lib/qr-card';
+import { drawPaperCard, drawQrCard } from '@/lib/qr-card';
+import { paperCard, paperCode, paperCodeSvg } from '@/lib/qr-paper';
 import { applyLook, type CardColour, type CodeColour } from '@/lib/qr-look';
 import { qrSvg } from '@/lib/qr-svg';
 import { styleById } from '@/lib/qr-render';
@@ -128,12 +129,30 @@ export function useQr({ extras = false }: { extras?: boolean } = {}) {
       }),
     [current, codeColour, cardColour],
   );
+  // The poster's paper card (owner, 13 Dec 2026): the reference's card and code. The card is white,
+  // black or purple (white until one is picked), never the style's frame; the code takes the free
+  // style's shape and the picked colours, black with purple corners until one is picked.
+  const paper = useMemo(() => {
+    const code = paperCode(isFree(current) ? current : 'purple', codeColour);
+    return {
+      code,
+      card: paperCard(cardColour),
+      svg: url ? paperCodeSvg(url, code) : '',
+    };
+  }, [current, codeColour, cardColour, url]);
   // A plan change (staff turning Pro on, a live update) draws it again, without a reload.
+  // A chosen code colour is drawn into a Pro design by the API (not the photo mosaic: its code is
+  // the photo's own light and dark). Nothing chosen keeps the design's own colours.
+  const artColour =
+    extras && design && design.kind !== 'photo'
+      ? (codeColour ?? undefined)
+      : undefined;
   const art = useArtImage(
     design ? design.id : null,
     1024,
     profile.plan,
     target === PAGE_LINK ? undefined : target,
+    artColour,
   );
   // What the API actually drew wins over what this page last believed about its plan.
   const previewing =
@@ -244,6 +263,7 @@ export function useQr({ extras = false }: { extras?: boolean } = {}) {
       design.id,
       1400,
       target === PAGE_LINK ? undefined : target,
+      artColour,
     );
     if ('error' in result) {
       setSaved(result.error);
@@ -268,17 +288,36 @@ export function useQr({ extras = false }: { extras?: boolean } = {}) {
     setTimeout(() => URL.revokeObjectURL(download.href), 1000);
   };
 
-  const share = async () => {
+  /** The paper card as a picture, as the poster shows it (Share image, the Print card sheet). */
+  const paperPicture = async (width: number) => {
     const canvas = document.createElement('canvas');
-    drawQrCard(canvas, {
-      url,
+    await drawPaperCard(canvas, {
+      code: { svg: paper.svg },
+      card: paper.card,
+      handle: profile.handle,
       label,
-      name: profile.displayName,
-      style,
-      size: 1080,
-      fontFamily: font?.family,
       lettered,
+      width,
+      fontFamily: font?.family,
     });
+    return canvas;
+  };
+
+  const share = async () => {
+    let canvas: HTMLCanvasElement;
+    if (extras) canvas = await paperPicture(1080);
+    else {
+      canvas = document.createElement('canvas');
+      drawQrCard(canvas, {
+        url,
+        label,
+        name: profile.displayName,
+        style,
+        size: 1080,
+        fontFamily: font?.family,
+        lettered,
+      });
+    }
     const blob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob(resolve, 'image/png'),
     );
@@ -315,7 +354,15 @@ export function useQr({ extras = false }: { extras?: boolean } = {}) {
   // "SVG for print" (reference qrsvg): the free styles' code as a vector, in the saved colours.
   const downloadSvg = () => {
     if (design) return;
-    const blob = new Blob([qrSvg(url, style)], { type: 'image/svg+xml' });
+    // The poster's file is the code its card shows, with the quiet zone print needs.
+    const blob = new Blob(
+      [
+        extras
+          ? paperCodeSvg(url, paper.code, { print: true })
+          : qrSvg(url, style),
+      ],
+      { type: 'image/svg+xml' },
+    );
     const download = document.createElement('a');
     download.href = URL.createObjectURL(blob);
     download.download = qrFileName(profile.handle, target, 'svg');
@@ -376,7 +423,7 @@ export function useQr({ extras = false }: { extras?: boolean } = {}) {
 
   const fullScreen = async () => {
     if (!stage.current || (design && !art.ready)) return;
-    if (!design && big.current)
+    if (!extras && !design && big.current)
       drawQrCard(big.current, {
         url,
         label,
@@ -444,6 +491,8 @@ export function useQr({ extras = false }: { extras?: boolean } = {}) {
     chooseCardColour,
     setLettering,
     downloadSvg,
+    paper,
+    paperPicture,
     link,
     label,
     pro,

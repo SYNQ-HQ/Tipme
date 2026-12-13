@@ -24,9 +24,16 @@ type Decode = (
   h: number,
 ) => { data: string } | null;
 const jsQR = createRequire(resolve('apps/web/package.json'))('jsqr') as Decode;
-const sharp = createRequire(resolve('apps/api/package.json'))('sharp') as (
-  input: Buffer,
-) => {
+type Sharp = {
+  resize(w: number, h: number): Sharp;
+  flatten(o: { background: string }): Sharp;
+  extend(o: {
+    top: number;
+    bottom: number;
+    left: number;
+    right: number;
+    background: string;
+  }): Sharp;
   ensureAlpha(): {
     raw(): {
       toBuffer(o: { resolveWithObject: true }): Promise<{
@@ -36,6 +43,10 @@ const sharp = createRequire(resolve('apps/api/package.json'))('sharp') as (
     };
   };
 };
+const sharp = createRequire(resolve('apps/api/package.json'))('sharp') as (
+  input: Buffer,
+  options?: { density: number },
+) => Sharp;
 
 /** What a phone would read from a screenshot of this element. */
 async function scan(element: Locator): Promise<string | undefined> {
@@ -57,6 +68,23 @@ async function scanCanvas(canvas: Locator): Promise<string | undefined> {
   const { data, info } = await sharp(
     Buffer.from(url.split(',')[1] ?? '', 'base64'),
   )
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data;
+}
+
+/** What a phone would read from the paper card's code: its own vector, flat, on its white box. */
+async function scanCard(page: Page): Promise<string | undefined> {
+  const svg = await page
+    .locator('.dpq .dpq-card .dpq-qrbox svg')
+    .evaluate((el) => el.outerHTML)
+    .catch(() => null);
+  if (!svg) return undefined;
+  const { data, info } = await sharp(Buffer.from(svg), { density: 300 })
+    .resize(400, 400)
+    .extend({ top: 16, bottom: 16, left: 16, right: 16, background: '#fff' })
+    .flatten({ background: '#fff' })
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
@@ -187,13 +215,52 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.dpq-link')).toHaveText(
       `${WEB_HOST}/@${handle}`,
     );
-    // The exact address, read from the canvas itself (the card on the page is tilted, with grain).
-    const canvas = page.locator('.dpq canvas.dpq-canvas');
+    // The exact address, read from the card's own vector (the card on the page is tilted, with grain).
     await expect
-      .poll(() => scanCanvas(canvas))
+      .poll(() => scanCard(page))
       .toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
-    // A looser smoke check on the card as it hangs: the code is there to see.
-    await expect(canvas).toBeVisible();
+    await expect(page.locator('.dpq .dpq-card .dpq-qrbox')).toBeVisible();
+  });
+
+  test('@alone the card is the reference’s paper card: white, lettered, the code in its white box', async ({
+    page,
+  }, testInfo) => {
+    const { handle } = await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard/qr');
+    const card = page.getByTestId('qr-card');
+    // White paper with the clip (.dp-paper), never the Purple style's purple frame.
+    await expect(card).toHaveClass(/dp-paper/);
+    await expect(card).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(card.locator('.dpq-scan')).toHaveText('Scan to tip');
+    await expect(card.locator('.dpq-scan')).toHaveCSS(
+      'text-transform',
+      'uppercase',
+    );
+    await expect(card.locator('.dpq-h')).toHaveText(`@${handle}`);
+    await expect(card.locator('.dpq-u')).toHaveText(`${WEB_HOST}/@${handle}`);
+    // The default Purple style is the reference Rounded: purple rounded corners and the heart mark.
+    const svg = card.locator('.dpq-qrbox svg');
+    await expect(svg.locator('rect[rx="2"][stroke="#7a32f9"]')).toHaveCount(3);
+    await expect(svg.locator('rect[rx="1.8"][fill="#7a32f9"]')).toHaveCount(1);
+    await expect(
+      page
+        .getByRole('group', { name: 'Code colours' })
+        .getByRole('button', { name: 'Black with purple corners' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await expect(
+      page.getByRole('button', { name: 'White card' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    // The heart sticker overlaps the card's top-right corner.
+    const sticker = await page
+      .locator('.dpq-stage .dp-stk')
+      .first()
+      .boundingBox();
+    const box = await card.boundingBox();
+    expect(sticker && box).toBeTruthy();
+    if (sticker && box) {
+      expect(sticker.x + sticker.width).toBeGreaterThan(box.x + box.width - 10);
+      expect(sticker.y).toBeLessThan(box.y + 20);
+    }
   });
 
   test('@alone styles: a free style saves and is still chosen after a reload', async ({
@@ -287,7 +354,7 @@ test.describe('with the switch on', () => {
     await page.goto('/dashboard/qr');
     // The card is drawn once the page's font has loaded: print a copy of the drawn card.
     await expect
-      .poll(() => scanCanvas(page.locator('.dpq canvas.dpq-canvas')))
+      .poll(() => scanCard(page))
       .toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
     const opener = page.getByRole('button', { name: 'Print card' });
     await opener.click();
@@ -348,16 +415,16 @@ test.describe('with the switch on', () => {
       'Your page link',
       'Front window',
     ]);
-    const canvas = page.locator('.dpq canvas.dpq-canvas');
+    const card = page.locator('.dpq .dpq-card');
     await expect
-      .poll(() => scanCanvas(canvas))
+      .poll(() => scanCard(page))
       .toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
     await which.selectOption({ label: 'Front window' });
     await expect(page.locator('.dpq-link')).toHaveText(
       `${WEB_HOST}/@${handle}/${ending}`,
     );
     await expect
-      .poll(() => scanCanvas(canvas))
+      .poll(() => scanCard(page))
       .toBe(`${WEB_ORIGIN}/@${handle}/${ending}?src=qr`);
     await page.getByRole('button', { name: 'Copy link' }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
@@ -385,10 +452,10 @@ test.describe('with the switch on', () => {
     const { handle } = await signUpRecipient(page, testInfo);
     await newCampaign(page, 'The page', 'page');
     await page.goto('/dashboard/qr');
-    const canvas = page.locator('.dpq canvas.dpq-canvas');
+    const card = page.locator('.dpq .dpq-card');
     await page.getByLabel('Which link?').selectOption({ label: 'The page' });
     await expect
-      .poll(() => scanCanvas(canvas))
+      .poll(() => scanCard(page))
       .toBe(`${WEB_ORIGIN}/@${handle}/page?src=qr`);
     await page.goto('/dashboard/qr/print?c=page');
     await expect
@@ -428,25 +495,110 @@ test.describe('with the switch on', () => {
     ).toHaveAttribute('alt', /QR code for .*Heart modules design/);
   });
 
+  test('@alone which link: a stopped campaign stays, marked (stopped), and its code is still drawn', async ({
+    page,
+  }, testInfo) => {
+    const { handle } = await signUpRecipient(page, testInfo);
+    await sql(`UPDATE profiles SET plan = 'pro' WHERE handle_lower = $1`, [
+      handle,
+    ]);
+    const ending = `s${testInfo.workerIndex}${Date.now().toString(36)}`;
+    await newCampaign(page, 'Pop-up', ending);
+    const main = page.getByRole('main');
+    await main.getByRole('tab', { name: 'Results' }).click();
+    await main.getByRole('button', { name: 'Stop this campaign' }).click();
+    await expect(main.getByText(/^Stopped /)).toBeVisible();
+    await page.goto('/dashboard/qr');
+    const which = page.getByLabel('Which link?');
+    await expect(which.locator('option')).toHaveText([
+      'Your page link',
+      'Pop-up (stopped)',
+    ]);
+    await which.selectOption({ label: 'Pop-up (stopped)' });
+    await expect(page.locator('.dpq-link')).toHaveText(
+      `${WEB_HOST}/@${handle}/${ending}`,
+    );
+    await expect
+      .poll(() => scanCard(page))
+      .toBe(`${WEB_ORIGIN}/@${handle}/${ending}?src=qr`);
+    // A Pro design for it is drawn too (the server checks it is this page's own campaign).
+    const drawn = page.waitForResponse(
+      (r) =>
+        r.url().includes('/v1/me/qr-art/heart.png') &&
+        r.url().includes(`campaign=${ending}`),
+    );
+    await page
+      .getByRole('group', { name: 'QR style' })
+      .getByRole('button', { name: 'Heart modules' })
+      .click();
+    expect((await drawn).status()).toBe(200);
+    await expect(
+      page.locator('.dpq-plate img.dpq-image').last(),
+    ).toHaveAttribute('alt', /QR code for .*Heart modules design/);
+    // The print page keeps it too.
+    await page.goto(`/dashboard/qr/print?c=${ending}`);
+    await expect(
+      page.locator('.qr-format, canvas.print-card__canvas').first(),
+    ).toBeVisible();
+  });
+
+  test('@alone Share image is the paper card as shown, and it reads the link', async ({
+    page,
+  }, testInfo) => {
+    const { handle } = await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard/qr');
+    await expect
+      .poll(() => scanCard(page))
+      .toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
+    // No share sheet in the test browser: the picture downloads instead.
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'canShare', { value: () => false });
+    });
+    const downloading = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Share image' }).click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe(`tipme-${handle}.png`);
+    const png = (await import('node:fs')).readFileSync(await download.path());
+    const { data, info } = await sharp(png)
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    expect(
+      jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data,
+    ).toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
+    // The white card of the reference (its top-left corner pixel, inside the rounded corner).
+    const at = (x: number, y: number) =>
+      [
+        ...data.subarray(
+          (y * info.width + x) * 4,
+          (y * info.width + x) * 4 + 3,
+        ),
+      ].join(',');
+    expect(at(40, 40)).toBe('255,255,255');
+  });
+
   test('@alone colours: code colour, card colour and the lettering switch save and survive a reload', async ({
     page,
   }, testInfo) => {
     const { handle } = await signUpRecipient(page, testInfo);
     await page.goto('/dashboard/qr');
-    const canvas = page.locator('.dpq canvas.dpq-canvas');
-    // Today's look: the Purple style's own frame, nothing pressed.
-    await expect.poll(() => pixelOf(canvas, 4, 4)).toBe('122,50,249');
+    const card = page.getByTestId('qr-card');
+    // The reference's default: a white card.
+    await expect(card).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await page.getByRole('button', { name: 'Black card' }).click();
     await expect(page.getByTestId('qr-status')).toHaveText('Card colour saved');
-    await expect.poll(() => pixelOf(canvas, 4, 4)).toBe('11,11,11');
+    await expect(card).toHaveCSS('background-color', 'rgb(11, 11, 11)');
     await page
       .getByRole('group', { name: 'Code colours' })
       .getByRole('button', { name: 'Purple', exact: true })
       .click();
     await expect(page.getByTestId('qr-status')).toHaveText('Colour saved');
+    await expect(
+      card.locator('.dpq-qrbox svg path[fill="#7a32f9"]').first(),
+    ).toBeAttached();
     // Whatever the colours, the code still reads the page's link.
     await expect
-      .poll(() => scanCanvas(canvas))
+      .poll(() => scanCard(page))
       .toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
     const letters = page.getByRole('switch', {
       name: 'Show “Scan to tip” and my handle',
@@ -457,6 +609,8 @@ test.describe('with the switch on', () => {
       'Name and link hidden on the card',
     );
     await expect(letters).toHaveAttribute('aria-checked', 'false');
+    await expect(card.locator('.dpq-scan')).toHaveCount(0);
+    await expect(card.locator('.dpq-h')).toHaveCount(0);
     await page.reload();
     await expect(
       page.getByRole('button', { name: 'Black card' }),
@@ -469,7 +623,7 @@ test.describe('with the switch on', () => {
     await expect(
       page.getByRole('switch', { name: 'Show “Scan to tip” and my handle' }),
     ).toHaveAttribute('aria-checked', 'false');
-    await expect.poll(() => pixelOf(canvas, 4, 4)).toBe('11,11,11');
+    await expect(card).toHaveCSS('background-color', 'rgb(11, 11, 11)');
     // Saved on the server, not in this browser: the API itself answers with the look.
     const mine = await page.request.get(`${API_ORIGIN}/v1/me/profile`);
     expect(mine.ok()).toBe(true);
@@ -487,7 +641,61 @@ test.describe('with the switch on', () => {
     ]);
   });
 
-  test('@alone colours wait while a Pro design is looked at, and a Free page cannot keep one', async ({
+  test('@alone colours: a code colour recolours a Pro design on the card and in its download', async ({
+    page,
+  }, testInfo) => {
+    const { handle } = await signUpRecipient(page, testInfo);
+    await sql(
+      `UPDATE profiles SET plan = 'pro', qr_style = 'jewel' WHERE handle_lower = $1`,
+      [handle],
+    );
+    await page.goto('/dashboard/qr');
+    const image = page.locator('.dpq-qrbox img.dpq-image').last();
+    await expect(image).toHaveAttribute('alt', /Jewel design/);
+    const colours = page.getByRole('group', { name: 'Code colours' });
+    // Nothing chosen: the design keeps its own colours, no swatch pressed.
+    for (const name of ['Black with purple corners', 'Purple', 'All black'])
+      await expect(
+        colours.getByRole('button', { name, exact: true }),
+      ).toHaveAttribute('aria-pressed', 'false');
+    const drawn = page.waitForResponse(
+      (r) =>
+        r.url().includes('/v1/me/qr-art/jewel.png') &&
+        r.url().includes('colour=purple'),
+    );
+    await colours.getByRole('button', { name: 'Purple', exact: true }).click();
+    const response = await drawn;
+    expect(response.status()).toBe(200);
+    const { data, info } = await sharp(await response.body())
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    expect(
+      jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data,
+    ).toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
+    // Its modules are now TipMe purple (Jewel's own are four dark jewel tones).
+    let purple = 0;
+    for (let i = 0; i < data.length; i += 4)
+      if (
+        Math.abs(data[i]! - 122) < 20 &&
+        Math.abs(data[i + 1]! - 50) < 20 &&
+        Math.abs(data[i + 2]! - 249) < 20
+      )
+        purple += 1;
+    expect(purple).toBeGreaterThan((info.width * info.height) / 10);
+    await expect(page.getByTestId('qr-status')).toHaveText('Colour saved');
+    // The download carries the colour too.
+    const asked = page.waitForRequest(
+      (r) =>
+        r.url().includes('/v1/me/qr-art/jewel.png') &&
+        r.url().includes('size=1400') &&
+        r.url().includes('colour=purple'),
+    );
+    await page.getByRole('button', { name: 'Download image' }).click();
+    await asked;
+  });
+
+  test('@alone a Pro design sits in the same paper card: card colour and lettering still apply', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -496,15 +704,15 @@ test.describe('with the switch on', () => {
       .getByRole('group', { name: 'QR style' })
       .getByRole('button', { name: 'Heart modules (Pro)' })
       .click();
+    const card = page.getByTestId('qr-card');
+    await expect(card.locator('.dpq-qrbox img.dpq-image').last()).toBeVisible();
+    await expect(card.locator('.dpq-scan')).toHaveText('Scan to tip');
     await expect(
       page.getByRole('button', { name: 'Black card' }),
-    ).toBeDisabled();
+    ).toBeEnabled();
     await expect(
       page.getByRole('switch', { name: 'Show “Scan to tip” and my handle' }),
-    ).toBeDisabled();
-    await expect(page.locator('.dpq')).toContainText(
-      'Colours and the lettering are for the free styles',
-    );
+    ).toBeEnabled();
     // No vector for a design.
     await expect(
       page.getByRole('button', { name: 'SVG for print' }),
@@ -517,7 +725,7 @@ test.describe('with the switch on', () => {
     const { handle } = await signUpRecipient(page, testInfo);
     await page.goto('/dashboard/qr');
     await expect
-      .poll(() => scanCanvas(page.locator('.dpq canvas.dpq-canvas')))
+      .poll(() => scanCard(page))
       .toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
     const downloading = page.waitForEvent('download');
     await page.getByRole('button', { name: 'SVG for print' }).click();

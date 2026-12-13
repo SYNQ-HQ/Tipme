@@ -6,9 +6,17 @@ import { artFailure } from './poster-qr';
 // The Pro QR designs are drawn by the API and only shown here. Nothing in this file knows how
 // a design looks: it asks for the picture and keeps the last good one while the next loads.
 
-/** `campaign`: a link ending, so the code leads to that campaign's link instead of the page's. */
-export const artPath = (id: string, size: number, campaign?: string) =>
-  `/v1/me/qr-art/${id}.png?size=${size}${campaign ? `&campaign=${encodeURIComponent(campaign)}` : ''}`;
+/**
+ * `campaign`: a link ending, so the code leads to that campaign's link instead of the page's.
+ * `colour`: a code colour (My QR Colours), drawn by the API over the design's own.
+ */
+export const artPath = (
+  id: string,
+  size: number,
+  campaign?: string,
+  colour?: string,
+) =>
+  `/v1/me/qr-art/${id}.png?size=${size}${campaign ? `&campaign=${encodeURIComponent(campaign)}` : ''}${colour ? `&colour=${encodeURIComponent(colour)}` : ''}`;
 export const artSrc = (path: string) => apiUrl(path);
 
 export type ArtResult =
@@ -24,9 +32,10 @@ export async function fetchArt(
   id: string,
   size: number,
   campaign?: string,
+  colour?: string,
 ): Promise<ArtResult> {
   try {
-    const response = await fetch(artSrc(artPath(id, size, campaign)), {
+    const response = await fetch(artSrc(artPath(id, size, campaign, colour)), {
       credentials: 'include',
       cache: 'no-store',
     });
@@ -74,9 +83,13 @@ export function useArtImage(
   size: number,
   refresh?: string,
   campaign?: string,
+  colour?: string,
 ) {
-  // A picture belongs to its design and its link: switching the link never shows the old code as ready.
-  const key = id ? (campaign ? `${id}@${campaign}` : id) : null;
+  // A picture belongs to its design, its link and its colour: switching either never shows the old
+  // code as ready.
+  const key = id
+    ? `${id}${campaign ? `@${campaign}` : ''}${colour ? `~${colour}` : ''}`
+    : null;
   const [state, setState] = useState<ArtState>({
     id: null,
     url: null,
@@ -89,7 +102,7 @@ export function useArtImage(
   useEffect(() => {
     if (!id) return;
     let live = true;
-    void fetchArt(id, size, campaign).then((result) => {
+    void fetchArt(id, size, campaign, colour).then((result) => {
       if (!live) return;
       if ('error' in result) {
         setState((old) => ({
@@ -118,7 +131,7 @@ export function useArtImage(
     return () => {
       live = false;
     };
-  }, [id, size, refresh, campaign, key]);
+  }, [id, size, refresh, campaign, colour, key]);
   useEffect(
     () => () => {
       if (current.current) URL.revokeObjectURL(current.current);
