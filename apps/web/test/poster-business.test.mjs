@@ -11,6 +11,8 @@ import {
   isBusinessApplyPath,
   keepShownWeek,
   nairaBig,
+  placeHead,
+  placeStampValue,
   staffAmounts,
   weekNaira,
   tapeWord,
@@ -125,6 +127,48 @@ test('weekNaira: the business’s naira when its week read gives one; the count 
 test('weekAcross: no place carries naira, only counts', () => {
   const week = weekAcross([{ id: 'a', name: 'A', tips: { n: 4 } }]);
   assert.equal('naira' in week, false);
+});
+
+test('placeStampValue: a place’s naira big with its count under, or its count and "amount private this week" (owner, 13 Dec)', () => {
+  assert.deepEqual(placeStampValue({ n: 4 }, { totalMinor: '760000' }), {
+    value: '₦7,600',
+    note: '4 tips this week',
+  });
+  assert.deepEqual(placeStampValue({ n: 4 }, { hidden: true }), {
+    value: '4 tips',
+    note: 'amount private this week',
+  });
+  // Under 3 stays "Fewer than 3", never the number.
+  assert.deepEqual(placeStampValue({ fewerThan: 3 }, { hidden: true }), {
+    value: 'Fewer than 3',
+    note: 'amount private this week',
+  });
+  // The business week read not there (loading or failed): the count, as before.
+  assert.deepEqual(placeStampValue({ n: 4 }, undefined), {
+    value: '4 tips',
+    note: 'this week',
+  });
+});
+
+test('placeHead: "This week at Lekki.", the naira or "Amount private this week", the count', () => {
+  assert.deepEqual(placeHead('Lekki', { n: 4 }, { totalMinor: '760000' }), {
+    title: 'This week at Lekki.',
+    naira: '760000',
+    count: '4 tips',
+    note: null,
+  });
+  assert.deepEqual(placeHead('Lekki', { fewerThan: 3 }, { hidden: true }), {
+    title: 'This week at Lekki.',
+    naira: null,
+    count: 'Fewer than 3',
+    note: 'Amount private this week',
+  });
+  assert.deepEqual(placeHead('Lekki', { n: 0 }, undefined), {
+    title: 'This week at Lekki.',
+    naira: null,
+    count: '0 tips',
+    note: null,
+  });
 });
 
 test('nairaBig: whole naira while counting, the exact amount once there', () => {

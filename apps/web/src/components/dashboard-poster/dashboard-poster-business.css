@@ -127,6 +127,41 @@
   font-variant-numeric: tabular-nums;
   text-shadow: none;
 }
+/* A place's stamp opens its week (owner, 13 Dec 2026): a button that keeps the stamp's look. */
+.dpb button.dp-stamp {
+  margin: 0;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dpb button.dp-stamp:focus-visible {
+  outline: 3px solid #b58cff;
+  outline-offset: 4px;
+}
+/* The head of a place's week, over today's This week section. */
+.dpb .dpb-placehd {
+  margin: 0 0 18px;
+}
+.dpb .dpb-placehd h3 {
+  margin: 0;
+  font-weight: 600;
+  font-size: clamp(22px, 2.4vw, 30px);
+  letter-spacing: -0.03em;
+}
+.dpb .dpb-placehd b {
+  display: block;
+  margin-top: 6px;
+  font-weight: 600;
+  font-size: clamp(36px, 5vw, 56px);
+  letter-spacing: -0.05em;
+  line-height: 1;
+}
+.dpb .dpb-placehd p {
+  margin: 6px 0 0;
+  font-weight: 600;
+  color: var(--sub);
+}
 /* A failed week: no count rather than a made-up 0, and a way to try again. */
 .dpb .dpb-unknown {
   margin: 10px 0 0;

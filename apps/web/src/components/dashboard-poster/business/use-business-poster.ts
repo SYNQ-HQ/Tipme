@@ -4,8 +4,8 @@ import type {
   BusinessDetail,
   BusinessShareRow,
   LocationInsights,
+  BusinessWeek,
   MemberRow,
-  TotalShown,
 } from '@tipme/contracts';
 import { loadBusinessCodes } from '@/lib/business/codes-api';
 import {
@@ -91,36 +91,37 @@ export function useWeekAcross(business: BusinessDetail): {
 }
 
 /**
- * The business's week in naira (owner, 13 Dec 2026): the week read, `undefined` while it loads,
- * null when it failed. A failed live re-read keeps what is shown, as the places' week does.
+ * The business's week in naira, and each place's (owner, 13 Dec 2026): the week read, `undefined`
+ * while it loads, null when it failed. A failed live re-read keeps what is shown, as the places'
+ * week does.
  */
-export function useBusinessWeekTotal(
+export function useBusinessWeek(
   business: BusinessDetail,
   attempt: number,
-): TotalShown | null | undefined {
+): BusinessWeek | null | undefined {
   const week = currentWeek();
   const key = `${business.id}|${week}|${attempt}`;
   const [loaded, setLoaded] = useState<{
     key: string;
-    total: TotalShown | null;
+    data: BusinessWeek | null;
   } | null>(null);
   const revision = useBusinessRevision();
   useEffect(() => {
     let live = true;
     void loadBusinessWeek(business.id, week).then((result) => {
       if (!live) return;
-      const total = result.ok ? result.data.total : null;
+      const data = result.ok ? result.data : null;
       setLoaded((shown) =>
-        total === null && revision > 0 && shown?.key === key
+        data === null && revision > 0 && shown?.key === key
           ? shown
-          : { key, total },
+          : { key, data },
       );
     });
     return () => {
       live = false;
     };
   }, [business.id, week, key, revision]);
-  return loaded?.key === key ? loaded.total : undefined;
+  return loaded?.key === key ? loaded.data : undefined;
 }
 
 /**

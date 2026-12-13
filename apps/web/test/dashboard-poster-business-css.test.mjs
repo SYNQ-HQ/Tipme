@@ -226,3 +226,17 @@ test('round 4: the tip count under the giant naira (owner, 13 Dec), in the numbe
   assert.match(count, /font-variant-numeric:\s*tabular-nums/);
   assert.match(count, /text-shadow:\s*none/);
 });
+
+test('place money: a stamp is a button that looks like the stamp; the place head', () => {
+  const button = bodyOf('.dpb button.dp-stamp');
+  assert.match(button, /font:\s*inherit/);
+  assert.match(button, /border:\s*0/);
+  assert.match(button, /text-align:\s*left/);
+  assert.match(button, /cursor:\s*pointer/);
+  assert.match(
+    bodyOf('.dpb button.dp-stamp:focus-visible'),
+    /outline:\s*3px solid/,
+  );
+  const head = bodyOf('.dpb .dpb-placehd');
+  assert.match(head, /margin:\s*0 0 18px/);
+});

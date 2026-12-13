@@ -6,6 +6,7 @@ import type {
   BusinessDetail,
   BusinessShareRow,
   BusinessStatus,
+  BusinessWeek,
   MemberRow,
 } from '@tipme/contracts';
 import { BUSINESS_SECTIONS } from '@/app/dashboard/business/sections';
@@ -17,11 +18,17 @@ import { WaitingSteps } from '@/components/business/waiting-steps';
 import { Money } from '@/components/money';
 import { useWebOrigin } from '@/lib/business/codes-api';
 import {
+  currentWeek,
+  setInsightsView,
+  useInsightsView,
+} from '@/lib/business/insights-api';
+import {
   isBusinessHomePath,
   nairaBig,
   placeCards,
+  placeHead,
+  placeStampValue,
   placesChip,
-  stampValue,
   staffRows,
   tapeWord,
   weekBig,
@@ -38,7 +45,7 @@ import { useBusinessMoment } from './moment';
 import { QrCode } from './qr-code';
 import { PlusIcon } from './plus-icon';
 import {
-  useBusinessWeekTotal,
+  useBusinessWeek,
   usePlaceCodes,
   useStaff,
   useWeekAcross,
@@ -243,6 +250,7 @@ function BusinessHome() {
         statusTag={statusTag}
         preview={preview}
         picker={picker}
+        onChange={onChange}
       >
         {signup && detail.you.celebrate && <VerifiedMoment business={detail} />}
         {signup && detail.status === 'pending' && (
@@ -252,25 +260,6 @@ function BusinessHome() {
           <OwnPageCard businessName={detail.name} />
         )}
       </Loaded>
-      {/* Today's sections, each unchanged, on the reference's cards: every change to the business
-          (details, locations, managers, people, shifts, codes, shares, money) is made here. */}
-      <div className="dpb-sections">
-        {BUSINESS_SECTIONS.filter(
-          (section) => section.needs !== 'owner' || detail.you.role === 'owner',
-        ).map(({ id, title, Card }) => (
-          <section
-            key={id}
-            id={id}
-            aria-labelledby={`${id}-title`}
-            className="business-section dpb-card dpb-sec"
-          >
-            <h2 id={`${id}-title`} className="dpb-h2">
-              {title}
-            </h2>
-            <Card business={detail} onChange={onChange} />
-          </section>
-        ))}
-      </div>
     </div>
   );
 }
@@ -282,6 +271,7 @@ function Loaded({
   statusTag,
   preview,
   picker,
+  onChange,
   children,
 }: {
   business: BusinessDetail;
@@ -289,20 +279,25 @@ function Loaded({
   statusTag: ReactNode;
   preview: ReactNode;
   picker: ReactNode;
+  onChange: (next: BusinessDetail) => void;
   children: ReactNode;
 }) {
   // A share proposal the API took, from today's Share of tips section: the money moment.
   const { canvasRef, fire } = useBusinessMoment();
   const { members, shares } = useStaff(business, fire);
   const { week, amounts, attempt, retry } = useWeekAcross(business);
-  const total = useBusinessWeekTotal(business, attempt);
+  const money = useBusinessWeek(business, attempt);
   return (
     <>
       <canvas ref={canvasRef} className="dpb-burst" aria-hidden="true" />
       <Home
         business={business}
         week={week}
-        naira={weekNaira(week, total)}
+        naira={weekNaira(
+          week,
+          money === undefined ? undefined : (money?.total ?? null),
+        )}
+        money={money}
         retry={retry}
         shares={shares}
         logoTile={logoTile}
@@ -318,13 +313,95 @@ function Loaded({
         shares={shares}
         amounts={amounts}
       />
+      {/* Today's sections, each unchanged, on the reference's cards: every change to the business
+          (details, locations, managers, people, shifts, codes, shares, money) is made here. */}
+      <div className="dpb-sections">
+        {BUSINESS_SECTIONS.filter(
+          (section) =>
+            section.needs !== 'owner' || business.you.role === 'owner',
+        ).map(({ id, title, Card }) => (
+          <section
+            key={id}
+            id={id}
+            aria-labelledby={`${id}-title`}
+            className="business-section dpb-card dpb-sec"
+          >
+            <h2 id={`${id}-title`} className="dpb-h2">
+              {title}
+            </h2>
+            {id === 'this-week' && (
+              <PlaceWeekHead business={business} money={money} />
+            )}
+            <Card business={business} onChange={onChange} />
+          </section>
+        ))}
+      </div>
     </>
   );
+}
+
+/** The id of the place head's title, focused when a stamp opens that place's week. */
+const PLACE_HEAD = 'dpb-place-week';
+
+/**
+ * A place's week (owner, 13 Dec 2026), over today's This week section, for the place and week it
+ * shows: "This week at Lekki.", the place's naira or "Amount private this week", its count. Only
+ * for this week, which is the week the business week read is about.
+ */
+function PlaceWeekHead({
+  business,
+  money,
+}: {
+  business: BusinessDetail;
+  money: BusinessWeek | null | undefined;
+}) {
+  const view = useInsightsView();
+  if (!view || view.businessId !== business.id || view.week !== currentWeek())
+    return null;
+  const location = business.locations.find(
+    (entry) => entry.id === view.locationId,
+  );
+  const place = money?.places.find(
+    (entry) => entry.locationId === view.locationId,
+  );
+  if (!location || !place) return null;
+  const head = placeHead(location.name, place.tips, place.amount);
+  return (
+    <div className="dpb-placehd" data-testid="business-place-week">
+      <h3 id={PLACE_HEAD} tabIndex={-1}>
+        {head.title}
+      </h3>
+      {head.naira !== null && (
+        <b className="dp-num">
+          <Money minor={head.naira} />
+        </b>
+      )}
+      <p>
+        {head.count}
+        {head.note && <> · {head.note}</>}
+      </p>
+    </div>
+  );
+}
+
+/** A stamp opens its place's week: today's This week section, that place picked, scrolled to. */
+function openPlaceWeek(businessId: string, locationId: string) {
+  setInsightsView({ businessId, locationId, week: currentWeek() });
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // After the section re-renders with the place picked.
+  requestAnimationFrame(() => {
+    document.getElementById('this-week')?.scrollIntoView({
+      behavior: reduce ? 'auto' : 'smooth',
+      block: 'start',
+    });
+    document.getElementById(PLACE_HEAD)?.focus({ preventScroll: true });
+  });
 }
 
 function Home({
   business,
   week,
+  money,
   naira: headline,
   retry,
   shares,
@@ -335,6 +412,7 @@ function Home({
 }: {
   business: BusinessDetail;
   week: WeekAcross;
+  money: BusinessWeek | null | undefined;
   naira: string | 'loading' | null;
   retry: () => void;
   shares: BusinessShareRow[] | null | undefined;
@@ -433,14 +511,22 @@ function Home({
         )}
         {ready && ready.places.length > 0 && (
           <div className="dp-stamps dp-rv" data-testid="business-stamps">
-            {ready.places.map((place, index) => (
-              <Stamp
-                key={place.id}
-                label={`#${index + 1} ${place.name}`}
-                value={stampValue(place.tips)}
-                change={{ text: 'this week', tone: '' }}
-              />
-            ))}
+            {ready.places.map((place, index) => {
+              const stamp = placeStampValue(
+                place.tips,
+                money?.places.find((entry) => entry.locationId === place.id)
+                  ?.amount,
+              );
+              return (
+                <Stamp
+                  key={place.id}
+                  label={`#${index + 1} ${place.name}`}
+                  value={stamp.value}
+                  change={{ text: stamp.note, tone: '' }}
+                  onClick={() => openPlaceWeek(business.id, place.id)}
+                />
+              );
+            })}
           </div>
         )}
       </Head>

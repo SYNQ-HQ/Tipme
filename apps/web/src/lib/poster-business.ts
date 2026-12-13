@@ -3,6 +3,7 @@ import type {
   BusinessShareRow,
   MemberRow,
   MemberWeek,
+  PlaceWeekMoney,
   Shown,
   TotalShown,
 } from '@tipme/contracts';
@@ -154,6 +155,42 @@ export function applyChipParts(priceMinor: string | null): {
 /** A place's stamp: "12 tips", or "Fewer than 3". */
 export const stampValue = (tips: Shown): string =>
   'n' in tips ? `${tips.n} ${tipCountWord(tips.n)}` : 'Fewer than 3';
+
+type PlaceAmount = PlaceWeekMoney['amount'];
+
+/**
+ * A place's stamp with its money (owner, 13 Dec 2026): its naira big and "4 tips this week" under
+ * it where the business week read gives the place's naira; its count and "amount private this
+ * week" where it keeps it private; the count and "this week" while that read is missing.
+ */
+export function placeStampValue(
+  tips: Shown,
+  amount: PlaceAmount | undefined,
+): { value: string; note: string } {
+  if (amount && 'totalMinor' in amount)
+    return {
+      value: formatNaira(amount.totalMinor),
+      note: `${stampValue(tips)} this week`,
+    };
+  return {
+    value: stampValue(tips),
+    note: amount ? 'amount private this week' : 'this week',
+  };
+}
+
+/** The head of a place's week, over today's This week section: its naira or why not, its count. */
+export function placeHead(
+  name: string,
+  tips: Shown,
+  amount: PlaceAmount | undefined,
+): { title: string; naira: string | null; count: string; note: string | null } {
+  return {
+    title: `This week at ${name}.`,
+    naira: amount && 'totalMinor' in amount ? amount.totalMinor : null,
+    count: stampValue(tips),
+    note: amount && 'hidden' in amount ? 'Amount private this week' : null,
+  };
+}
 
 /** Under the giant count: the places whose count is under 3, which the total leaves out. */
 export function weekFewerLine(fewer: number): string | null {
