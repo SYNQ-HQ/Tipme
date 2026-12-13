@@ -198,6 +198,8 @@ export function planTiles(input: {
   openPending: boolean;
   /** Auto-renew is on for the paid month (the server's read). */
   renewOn: boolean;
+  /** Next month is already paid: its own line gives the date, so the tile doesn't repeat it. */
+  nextPaid: boolean;
   fees: FeeRead;
 }): [PlanTile, PlanTile] {
   const fees = input.fees.state === 'read' ? input.fees.fees : null;
@@ -218,7 +220,10 @@ export function planTiles(input: {
       priceMinor: input.priceMinor,
       feePercent: fees?.proPercent ?? null,
       until: input.onPro ? input.paidUntil : null,
-      movesToFree: input.onPro && !input.renewOn ? input.paidUntil : null,
+      movesToFree:
+        input.onPro && !input.renewOn && !input.nextPaid
+          ? input.paidUntil
+          : null,
       action: buying
         ? input.paidMonth
           ? 'next'

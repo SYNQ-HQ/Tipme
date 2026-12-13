@@ -3,10 +3,12 @@ import { usePathname } from 'next/navigation';
 import {
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
   type JSX,
+  type ReactNode,
 } from 'react';
 import {
   MyPageSection,
@@ -76,6 +78,33 @@ const SECTION: Record<PosterSettingsSection, () => JSX.Element> = {
  * A login with no page keeps today's account-only Settings inside the same frame.
  */
 const noSubscribe = () => () => {};
+
+/**
+ * One kept section (owner, 13 Dec: drafts survive a section switch). When it is hidden, any sheet
+ * left open in it closes: a modal dialog stays in the top layer even inside `display: none`, and
+ * would leave the whole page inert. Closing it fires the dialog's close event, so the sheet's own
+ * onClose resets its state and it opens afresh next time.
+ */
+function SectionPane({
+  shown,
+  children,
+}: {
+  shown: boolean;
+  children: ReactNode;
+}) {
+  const pane = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (shown) return;
+    pane.current
+      ?.querySelectorAll<HTMLDialogElement>('dialog[open]')
+      .forEach((dialog) => dialog.close());
+  }, [shown]);
+  return (
+    <div ref={pane} className="dpst-pane" hidden={!shown}>
+      {children}
+    </div>
+  );
+}
 
 export function PosterSettings() {
   const path = usePathname();
@@ -220,9 +249,9 @@ function PosterPageSettings() {
           {kept.map((id) => {
             const Section = SECTION[id];
             return (
-              <div key={id} className="dpst-pane" hidden={id !== current}>
+              <SectionPane key={id} shown={id === current}>
                 <Section />
-              </div>
+              </SectionPane>
             );
           })}
         </div>

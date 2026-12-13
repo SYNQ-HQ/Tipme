@@ -254,6 +254,7 @@ function PlanTiles() {
     following: plan.following,
     openPending: plan.open !== null,
     renewOn: plan.renewOn,
+    nextPaid: Boolean(pro?.next),
     fees: plan.planFeeRead,
   });
   const notices = planNotices({

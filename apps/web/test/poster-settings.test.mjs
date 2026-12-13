@@ -150,6 +150,7 @@ const freePage = {
   following: false,
   openPending: false,
   renewOn: false,
+  nextPaid: false,
   fees,
 };
 
@@ -224,6 +225,8 @@ test('planTiles: on Pro with auto-renew off, the tile says when it moves to Free
   // Free never says it.
   assert.equal(planTiles(pro)[0].movesToFree, null);
   assert.equal(planTiles(freePage)[1].movesToFree, null);
+  // Next month already paid: "Next month is paid: Pro until X" already gives that date.
+  assert.equal(planTiles({ ...pro, nextPaid: true })[1].movesToFree, null);
 });
 
 test('planTiles: a Free page whose month ended pays for the next month, as today', () => {

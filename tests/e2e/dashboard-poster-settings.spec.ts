@@ -490,6 +490,35 @@ test.describe('with the switch on', () => {
     await expect(open).toBeFocused();
   });
 
+  test('@alone close: a sheet left open when its section is hidden closes, and the page stays usable', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPoster(page, testInfo, '/dashboard/settings#page');
+    const sections = page.getByRole('navigation', {
+      name: 'Settings sections',
+    });
+    await sections.getByRole('link', { name: 'Your data and page' }).click();
+    await expect(page).toHaveURL(/#data$/);
+    const open = page.getByRole('button', { name: 'Close my account' });
+    await open.click();
+    const sheet = page.getByRole('dialog', { name: 'Close your account?' });
+    await expect(sheet.getByLabel('Type CLOSE to confirm')).toBeVisible();
+    // Back to My page with the sheet still open: its section is kept but hidden, so the sheet
+    // must close with it, or the whole page would stay behind a modal.
+    await page.goBack();
+    await expect(page).toHaveURL(/#page$/);
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await sections.getByRole('link', { name: 'Plan' }).click();
+    await expect(page.locator('.dpst #pro')).toBeVisible();
+    // Back in the section, the sheet opens again from the start.
+    await sections.getByRole('link', { name: 'Your data and page' }).click();
+    await open.click();
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByLabel('Type CLOSE to confirm')).toBeVisible();
+    await expect(sheet.getByLabel('Type CLOSE to confirm')).toHaveValue('');
+  });
+
   test('@alone close: an unreadable balance shows no close form, only a way to try again', async ({
     page,
   }, testInfo) => {
