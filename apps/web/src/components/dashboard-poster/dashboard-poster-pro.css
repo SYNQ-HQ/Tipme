@@ -1,0 +1,276 @@
+/*
+ * The poster Pro (SCREENS §14): the head with the price, the tape, the stamps of what Pro unlocks and
+ * the checkout sheet. Values are ported from the tipme-dashboard skill's reference (every-screen.html
+ * SCREENS.pro, with html.ltype): .lhd 565-569, .lbig 520 and 803-807, .benefits/.lstamp 531-535 and
+ * 790-792, .sheet 256-266. Linked only by app/dashboard/layout.tsx; every rule sits under .dppro
+ * (the root is div.dp.dppro on Home's purple scene, so the .dp tokens apply unchanged).
+ */
+
+/* The heading block (reference .lhd). */
+.dppro .dppro-hd {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: clamp(10px, 2vw, 28px) 0 clamp(30px, 3.4vw, 50px);
+  min-width: 0;
+}
+.dppro .dppro-hd .dp-say {
+  max-width: 30ch;
+}
+.dppro .dppro-hd .dp-stk {
+  width: clamp(58px, 7vw, 96px);
+}
+
+/* The price: the giant number and "a month" after it, wrapping below on a narrow room. */
+.dppro .dppro-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5em;
+  max-width: 100%;
+  min-width: 0;
+}
+.dppro .dppro-hd .dp-giant {
+  margin-top: 2px;
+  text-shadow: none;
+}
+.dppro .dppro-unit {
+  font-weight: 500;
+  font-size: clamp(22px, 2.4vw, 34px);
+  letter-spacing: -0.03em;
+}
+/* "Price coming soon" and the dots while it loads: a giant word, not a number. */
+.dppro .dppro-soon {
+  font-weight: 600;
+  font-size: clamp(44px, 9vw, 120px);
+  letter-spacing: -0.065em;
+  line-height: 0.9;
+  text-shadow: none;
+}
+
+/* The tape sits 34px below the head and 84px above the stamps (reference .ltape.gap). */
+.dppro .dppro-tapegap .dp-tape {
+  margin-top: 34px;
+  margin-bottom: 84px;
+}
+
+/* What Pro unlocks (reference .benefits 790-792, .lstamp 531-535, hover 732-733). */
+.dppro .dppro-stamps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 0 0 40px;
+  padding: 0;
+  list-style: none;
+}
+.dppro .dppro-stamp {
+  --r: -2.5deg;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 230px;
+  padding: 14px 20px 16px;
+  border-radius: 22px;
+  background: #0b0b0b;
+  color: #fff;
+  transform: rotate(var(--r));
+  transition: transform 0.45s var(--spring);
+}
+.dppro .dppro-stamp-w {
+  background: #fff;
+  color: #0b0b0b;
+}
+.dppro .dppro-stamp:hover {
+  transform: rotate(0deg) scale(1.12);
+}
+.dppro .dppro-stamp span {
+  font-weight: 700;
+  font-size: 12.5px;
+  opacity: 0.8;
+}
+.dppro .dppro-stamp b {
+  font-weight: 800;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.dppro .dppro-stamp small {
+  font-weight: 800;
+  font-size: 12.5px;
+  opacity: 0.8;
+}
+.dppro .dppro-fine {
+  margin: 0 0 32px;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--mute);
+}
+
+/* The burst for "You're Pro." (Withdraw's .dpw-burst) and its toast (Withdraw's .dpw-toast). */
+.dppro .dppro-burst {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  pointer-events: none;
+}
+.dppro .dpw-toast {
+  position: fixed;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 100;
+  padding: 12px 18px;
+  border-radius: 999px;
+  background: #fff;
+  color: #0b0b0b;
+  font-weight: 700;
+  font-size: 14px;
+  transform: translateX(-50%);
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+}
+
+/* The checkout sheet: the light tokens on the sheet, the dark ones under the dark theme. */
+.dppro .dppro-sheet {
+  --bg: #f4f2ee;
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --mute: #77736c;
+  --line: rgba(11, 11, 11, 0.12);
+  --chip: #e8e5df;
+  --pbtn: #7a32f9;
+}
+.dppro .dppro-sheet :focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 4px;
+}
+.dps[data-theme='dark'] .dppro .dppro-sheet {
+  --bg: #0b0b0b;
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #8f8b85;
+  --line: rgba(255, 255, 255, 0.12);
+  --chip: #262626;
+}
+.dps[data-theme='dark'] .dppro .dppro-sheet :focus-visible {
+  outline-color: #ffffff;
+}
+.dppro .dppro-sheet .dps-sb > * {
+  flex-shrink: 0;
+}
+.dppro .dppro-sum {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+}
+.dppro .dppro-sum .dppro-mute {
+  color: #77736c;
+  font-weight: 600;
+  font-size: 13px;
+}
+.dppro .dppro-sum-amt {
+  font-weight: 600;
+  font-size: 60px;
+  letter-spacing: -0.06em;
+  line-height: 0.95;
+}
+.dppro .dppro-sum-amt .money {
+  font-family: inherit;
+}
+.dppro .dppro-sum-per {
+  font-weight: 500;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+.dppro .dppro-kv {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 4px 18px;
+  list-style: none;
+  border-radius: 22px;
+  background: #fff;
+  font-size: 15px;
+}
+.dppro .dppro-kv li {
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+  color: var(--sub);
+  font-weight: 600;
+}
+.dppro .dppro-kv li:first-child {
+  border-top: 0;
+}
+.dppro .dppro-kv b {
+  color: var(--fg);
+}
+.dppro .dppro-note {
+  margin: 0;
+  color: #77736c;
+  font-weight: 600;
+  font-size: 13px;
+  text-align: center;
+}
+.dppro .dppro-alert {
+  margin: 0;
+  color: #c0262d;
+  font-weight: 700;
+  text-align: center;
+}
+.dps[data-theme='dark'] .dppro .dppro-sum .dppro-mute,
+.dps[data-theme='dark'] .dppro .dppro-note {
+  color: #8f8b85;
+}
+.dps[data-theme='dark'] .dppro .dppro-kv {
+  background: #171717;
+}
+.dps[data-theme='dark'] .dppro .dppro-alert {
+  color: #f87171;
+}
+/* The one key: the reference's purple pill, 62px. */
+.dppro .dppro-go {
+  width: 100%;
+  min-height: 62px;
+  border: 0;
+  border-radius: 999px;
+  background: #7a32f9;
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  font-size: 16px;
+  cursor: pointer;
+  transition: transform 0.3s var(--spring);
+}
+.dppro .dppro-go:hover:not(:disabled) {
+  transform: scale(1.03);
+}
+.dppro .dppro-go:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* On a phone the stamps take the row two to a line. */
+@media (max-width: 700px) {
+  .dppro .dppro-stamp {
+    flex: 1 1 calc(50% - 14px);
+    max-width: none;
+  }
+  .dppro .dppro-sum-amt {
+    font-size: 52px;
+  }
+}
+
+/* Reduced motion: the stamps stay at their lean, the key does not grow. */
+@media (prefers-reduced-motion: reduce) {
+  .dppro .dppro-stamp,
+  .dppro .dppro-go {
+    transition: none;
+  }
+  .dppro .dppro-stamp:hover {
+    transform: rotate(var(--r));
+  }
+  .dppro .dppro-go:hover:not(:disabled) {
+    transform: none;
+  }
+}

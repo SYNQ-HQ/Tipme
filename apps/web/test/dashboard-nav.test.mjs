@@ -41,6 +41,7 @@ test('moreLinks: every page the tab bar lacks, as the reference’s moreSheet() 
       'Campaigns',
       'My page',
       'Referrals',
+      'TipMe Pro',
       'Business',
       'Giving',
       'Settings',
@@ -66,6 +67,7 @@ test('sceneFor: purple on Home and Withdraw, lilac on Tips and a tip, cream else
   assert.equal(sceneFor('/dashboard/tips'), 'lilac');
   assert.equal(sceneFor('/dashboard/tips/abc'), 'lilac');
   assert.equal(sceneFor('/dashboard/earnings'), null);
+  assert.equal(sceneFor('/dashboard/pro'), 'purple');
 });
 
 test('isCurrent unchanged', () => {
@@ -81,10 +83,24 @@ test('themeFor: Home, Withdraw and Tips take the dark theme; every other page st
     '/dashboard/withdraw',
     '/dashboard/tips',
     '/dashboard/tips/abc',
+    '/dashboard/pro',
   ]) {
     assert.equal(themeFor(page, 'dark'), 'dark', page);
     assert.equal(themeFor(page, 'light'), 'light', page);
   }
   for (const page of ['/dashboard/settings', '/dashboard/earnings'])
     assert.equal(themeFor(page, 'dark'), 'light', page);
+});
+
+test('moreLinks: TipMe Pro sits in the More sheet before Business, as the reference lists it; the bar itself is unchanged', () => {
+  const labels = moreLinks(everything).map((link) => link.label);
+  assert.equal(labels.indexOf('TipMe Pro'), labels.indexOf('Business') - 1);
+  assert.ok(!everything.some((link) => link.label === 'TipMe Pro'));
+  assert.equal(
+    moreLinks(everything).find((link) => link.label === 'TipMe Pro')?.href,
+    '/dashboard/pro',
+  );
+  // Without Business, Work or Giving it still comes before Settings.
+  const plain = moreLinks(links('ada')).map((link) => link.label);
+  assert.equal(plain.indexOf('TipMe Pro'), plain.indexOf('Settings') - 1);
 });

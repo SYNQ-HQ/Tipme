@@ -3,6 +3,8 @@
 
 export const WHATS_NEW = '/dashboard/whats-new';
 export const REFERRALS = '/dashboard/referrals';
+/** The poster Pro (SCREENS §14): in the More sheet only, never in today's bar. */
+export const PRO = '/dashboard/pro';
 
 export type NavLink = { href: string; label: string; phone: boolean };
 
@@ -133,9 +135,26 @@ export function moreLinks(all: readonly NavLink[]): NavLink[] {
   const settings = rest.filter((link) => link.href === '/dashboard/settings');
   const others = rest.filter((link) => link.href !== '/dashboard/settings');
   const tail = others.findIndex((link) => link.href === WHATS_NEW);
-  return tail === -1
-    ? [...others, ...settings]
-    : [...others.slice(0, tail), ...settings, ...others.slice(tail)];
+  const ordered =
+    tail === -1
+      ? [...others, ...settings]
+      : [...others.slice(0, tail), ...settings, ...others.slice(tail)];
+  // TipMe Pro is listed as the reference's moreSheet() has it: before the business pages, or before
+  // Settings when there are none. It is not in `all`, so today's bar never shows it.
+  const before = ordered.findIndex((link) =>
+    [
+      '/dashboard/business',
+      '/dashboard/work',
+      '/dashboard/giving',
+      '/dashboard/settings',
+    ].includes(link.href),
+  );
+  const at = before === -1 ? ordered.length : before;
+  return [
+    ...ordered.slice(0, at),
+    { href: PRO, label: 'TipMe Pro', phone: false },
+    ...ordered.slice(at),
+  ];
 }
 
 /** A page of the tip list: Tips itself, or one tip's link (/dashboard/tips/<id>). */
@@ -147,6 +166,7 @@ const isTips = (pathname: string) =>
 const isDarkReady = (pathname: string) =>
   pathname === '/dashboard' ||
   pathname === '/dashboard/withdraw' ||
+  pathname === PRO ||
   isTips(pathname);
 
 /** The frame's theme on a page: the saved or system theme on a remade page, light elsewhere. */
@@ -162,7 +182,11 @@ export function themeFor(
  * (DESIGN §5 scene table); every other page keeps the cream.
  */
 export function sceneFor(pathname: string): 'purple' | 'lilac' | null {
-  if (pathname === '/dashboard' || pathname === '/dashboard/withdraw')
+  if (
+    pathname === '/dashboard' ||
+    pathname === '/dashboard/withdraw' ||
+    pathname === PRO
+  )
     return 'purple';
   return isTips(pathname) ? 'lilac' : null;
 }
