@@ -4,7 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 import { setPosterSwitch } from './poster-switch';
-import { WEB_ORIGIN } from './stack';
+import { API_ORIGIN, WEB_ORIGIN } from './stack';
 
 // The poster My QR behind the dashboard_poster switch (plan 2026-12-13-dashboard-qr-fidelity):
 // /dashboard/qr picks it on the server while the switch is on, and today's page otherwise.
@@ -417,7 +417,10 @@ test.describe('with the switch on', () => {
     await page.getByRole('button', { name: 'Black card' }).click();
     await expect(page.getByTestId('qr-status')).toHaveText('Card colour saved');
     await expect.poll(() => pixelOf(canvas, 4, 4)).toBe('11,11,11');
-    await page.getByRole('button', { name: 'Purple', exact: true }).click();
+    await page
+      .getByRole('group', { name: 'Code colours' })
+      .getByRole('button', { name: 'Purple', exact: true })
+      .click();
     await expect(page.getByTestId('qr-status')).toHaveText('Colour saved');
     // Whatever the colours, the code still reads the page's link.
     await expect
@@ -437,22 +440,29 @@ test.describe('with the switch on', () => {
       page.getByRole('button', { name: 'Black card' }),
     ).toHaveAttribute('aria-pressed', 'true');
     await expect(
-      page.getByRole('button', { name: 'Purple', exact: true }),
+      page
+        .getByRole('group', { name: 'Code colours' })
+        .getByRole('button', { name: 'Purple', exact: true }),
     ).toHaveAttribute('aria-pressed', 'true');
     await expect(
       page.getByRole('switch', { name: 'Show “Scan to tip” and my handle' }),
     ).toHaveAttribute('aria-checked', 'false');
     await expect.poll(() => pixelOf(canvas, 4, 4)).toBe('11,11,11');
-    // Saved on the server, not in this browser: another browser reads the same look.
-    const row = await sql(
-      `SELECT qr_code_colour, qr_card_colour, qr_show_handle FROM profiles WHERE handle_lower = $1`,
-      [handle],
-    );
-    expect(row.rows[0]).toEqual({
-      qr_code_colour: 'purple',
-      qr_card_colour: 'black',
-      qr_show_handle: false,
-    });
+    // Saved on the server, not in this browser: the API itself answers with the look.
+    const mine = await page.request.get(`${API_ORIGIN}/v1/me/profile`);
+    expect(mine.ok()).toBe(true);
+    const { data } = (await mine.json()) as {
+      data: {
+        qrCodeColour: string | null;
+        qrCardColour: string | null;
+        qrShowHandle: boolean;
+      };
+    };
+    expect([data.qrCodeColour, data.qrCardColour, data.qrShowHandle]).toEqual([
+      'purple',
+      'black',
+      false,
+    ]);
   });
 
   test('@alone colours wait while a Pro design is looked at, and a Free page cannot keep one', async ({
@@ -527,7 +537,7 @@ test.describe('with the switch on', () => {
     await open.click();
     await page.waitForURL(/\/dashboard\/qr\/print\?size=tent$/);
     await expect(page.locator('.print-size--tent canvas')).toBeVisible();
-    await page.goBack();
+    await page.goto('/dashboard/qr');
     await page.getByRole('button', { name: 'Print card' }).click();
     await dialog
       .getByRole('group', { name: 'Size' })
