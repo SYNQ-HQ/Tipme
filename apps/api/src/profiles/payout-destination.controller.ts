@@ -96,6 +96,11 @@ type DestinationProvider = Pick<
 @UseGuards(SessionGuard, CsrfGuard)
 export class PayoutDestinationController {
   private banksCache: { banks: PayoutBank[]; at: number } | null = null;
+  /**
+   * The holder-name lookup's limit (review M1): it runs after the email code is spent, so a slow
+   * partner skips the name instead of holding the bank change. Public only for tests.
+   */
+  holderNameTimeoutMs = 3_000;
 
   constructor(
     @Inject(API_CONFIG) private readonly config: ApiConfig,
@@ -233,8 +238,8 @@ export class PayoutDestinationController {
     if (checked !== 'ok') throw new CodedHttpException(400, 'CODE_INVALID');
 
     // The holder name shown to them (owner, 13 Dec 2026) is the bank's own answer, never the one
-    // the browser sent. Best effort: no answer, or a failed lookup, saves the bank with none, as
-    // before, and the backfill can fill it later.
+    // the browser sent. Best effort, within holderNameTimeoutMs: no answer, a timeout, a 429 or any
+    // failure saves the bank with none, as before, and the backfill can fill it later.
     const accountName = await this.holderName(body);
 
     // Spec 2026-12-05 §4.5: the same-bank check covers direct pages. The keyed hash comes from the
@@ -312,25 +317,42 @@ export class PayoutDestinationController {
           profileId,
           provider,
           sealing: this.sealing,
+          log: (entry) => this.logger.warn(entry),
         }),
       }
     );
   }
 
-  /** The bank's holder name for the account, or null. Never throws, never logs the name. */
+  /**
+   * The bank's holder name for the account, or null. Never throws, never logs the name, and never
+   * reports the key (a 401/403 here is left to the add that follows, which does).
+   */
   private async holderName(account: {
     accountNumber: string;
     bankCode: string;
   }): Promise<string | null> {
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        const error = new Error('Holder name lookup timed out');
+        error.name = 'TimeoutError';
+        reject(error);
+      }, this.holderNameTimeoutMs);
+    });
     try {
-      const resolved = await this.provider.resolveBankAccount({
-        accountNumber: account.accountNumber,
-        bankCode: account.bankCode,
-      });
+      const resolved = await Promise.race([
+        this.provider.resolveBankAccount({
+          accountNumber: account.accountNumber,
+          bankCode: account.bankCode,
+        }),
+        timeout,
+      ]);
       return resolved ? cleanAccountName(resolved.accountName) : null;
     } catch (error) {
       this.logFailure('account_name', error);
       return null;
+    } finally {
+      clearTimeout(timer);
     }
   }
 

@@ -296,3 +296,59 @@ test('a You collect bank keeps the name the bank resolved, read back only on the
   assert.ok(sealed && !sealed.includes('OKEKE'));
   assert.ok(!JSON.stringify(logs).includes('OKEKE'));
 });
+
+// Review M1: the lookup sits after the email code is spent, so it is short and never fails the add.
+test('a slow or rate-limited lookup skips the name and never fails the bank change', async (t) => {
+  const database = await setUp(t);
+  await directAccount(database);
+  const logs = [];
+  const slow = direct(
+    database,
+    fakePartner({ resolveBankAccount: () => new Promise(() => {}) }),
+    logs,
+  );
+  slow.holderNameTimeoutMs = 50;
+  const started = Date.now();
+  const first = await slow.update(auth, {
+    bankCode: '058',
+    accountNumber: accountNumber(1),
+    accountName: 'TOBI ADEYEMI',
+    emailCode: await freshCode(database),
+  });
+  assert.ok(Date.now() - started < 2_000);
+  assert.equal(first.data.status, 'usable');
+  assert.equal(first.data.accountName, null);
+
+  const limited = direct(
+    database,
+    fakePartner({
+      resolveBankAccount: async () => {
+        throw new BachsApiError(429);
+      },
+    }),
+    logs,
+  );
+  const second = await limited.update(auth, {
+    bankCode: '058',
+    accountNumber: accountNumber(2),
+    accountName: 'TOBI ADEYEMI',
+    emailCode: await freshCode(database),
+  });
+  assert.equal(second.data.status, 'usable');
+  assert.equal(second.data.accountName, null);
+  assert.deepEqual(await sealedNames(database), [null, null]);
+  const skipped = logs.filter(
+    (entry) =>
+      entry.event === 'payout_destination.provider_failed' &&
+      entry.step === 'account_name',
+  );
+  assert.deepEqual(
+    skipped.map((entry) => entry.error),
+    ['TimeoutError', 'BachsApiError'],
+  );
+});
+
+test("the 3-second lookup limit is the controller's default", async (t) => {
+  const database = await setUp(t);
+  assert.equal(direct(database, fakePartner(), []).holderNameTimeoutMs, 3_000);
+});

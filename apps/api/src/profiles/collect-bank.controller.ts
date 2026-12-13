@@ -190,6 +190,7 @@ export class CollectBankController {
           profileId,
           provider: this.provider.name,
           sealing: this.sealing,
+          log: (entry) => this.logger.warn(entry),
         }),
         // Task 15 fix round 2: after a name change, the bank is added again under the new name.
         readdBank: await collectBankNeedsReadding(this.database.db, {
