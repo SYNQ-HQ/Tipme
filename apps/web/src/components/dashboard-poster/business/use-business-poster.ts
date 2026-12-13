@@ -1,0 +1,140 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+import type {
+  BusinessDetail,
+  BusinessShareRow,
+  MemberRow,
+  Shown,
+} from '@tipme/contracts';
+import { loadBusinessCodes } from '@/lib/business/codes-api';
+import { currentWeek, loadInsights } from '@/lib/business/insights-api';
+import { loadMembers } from '@/lib/business/members-api';
+import { loadBusinessShares } from '@/lib/business/shares-api';
+import {
+  useBusinessLive,
+  useBusinessRevision,
+} from '@/lib/business/use-business-live';
+import { weekAcross, type WeekAcross } from '@/lib/poster-business';
+
+// The poster Business's reads: today's own calls (insights, codes, members, shares), read only.
+// Nothing here writes; every change still happens in today's sections below the head.
+
+/**
+ * This week across every place the person can see (a location manager sees one): today's
+ * insights read once per location, added up by weekAcross(). Re-read on `business.changed`.
+ */
+export function useWeekAcross(business: BusinessDetail): {
+  week: WeekAcross;
+  retry: () => void;
+} {
+  const [attempt, setAttempt] = useState(0);
+  const week = currentWeek();
+  const key = `${business.id}|${week}|${attempt}|${business.locations
+    .map((location) => location.id)
+    .join(',')}`;
+  const [loaded, setLoaded] = useState<{
+    key: string;
+    tips: Record<string, Shown | null>;
+  } | null>(null);
+  const revision = useBusinessRevision();
+  useEffect(() => {
+    let live = true;
+    const tips: Record<string, Shown | null> = {};
+    void Promise.all(
+      business.locations.map((location) =>
+        loadInsights(business.id, location.id, week).then((result) => {
+          tips[location.id] = result.ok ? result.data.tips : null;
+        }),
+      ),
+    ).then(() => {
+      if (live) setLoaded({ key, tips });
+    });
+    return () => {
+      live = false;
+    };
+    // `key` carries the business, the week, the attempt and the locations.
+  }, [key, revision]);
+  const tips = loaded?.key === key ? loaded.tips : null;
+  return {
+    week: weekAcross(
+      business.locations.map((location) => ({
+        id: location.id,
+        name: location.name,
+        tips: tips ? tips[location.id] : undefined,
+      })),
+    ),
+    retry: () => setAttempt((n) => n + 1),
+  };
+}
+
+/**
+ * Each open location's code path (location id → path), from today's codes read. Null until it
+ * answers, and always null before TipMe verifies the business: no code is drawn then (M12).
+ */
+export function usePlaceCodes(
+  business: BusinessDetail,
+): Record<string, string> | null {
+  const verified = business.status === 'verified';
+  const [loaded, setLoaded] = useState<{
+    id: string;
+    codes: Record<string, string> | null;
+  } | null>(null);
+  const revision = useBusinessRevision();
+  useEffect(() => {
+    if (!verified) return;
+    let live = true;
+    void loadBusinessCodes(business.id).then((answer) => {
+      if (!live) return;
+      setLoaded({
+        id: business.id,
+        codes:
+          answer.state === 'ready'
+            ? Object.fromEntries(
+                answer.codes.location.map((entry) => [
+                  entry.locationId,
+                  entry.path,
+                ]),
+              )
+            : null,
+      });
+    });
+    return () => {
+      live = false;
+    };
+  }, [business.id, verified, revision]);
+  return verified && loaded?.id === business.id ? loaded.codes : null;
+}
+
+/**
+ * The team (today's members read) and each person's share (today's shares read). `undefined`
+ * while loading; members null when the read failed, shares null while sharing isn't open.
+ */
+export function useStaff(business: BusinessDetail): {
+  members: MemberRow[] | null | undefined;
+  shares: BusinessShareRow[] | null | undefined;
+} {
+  const [loaded, setLoaded] = useState<{
+    id: string;
+    members?: MemberRow[] | null;
+    shares?: BusinessShareRow[] | null;
+  } | null>(null);
+  const reload = useCallback(() => {
+    const id = business.id;
+    void loadMembers(id).then((result) =>
+      setLoaded((now) => ({
+        ...(now?.id === id ? now : { id }),
+        members: result.ok ? result.data : null,
+      })),
+    );
+    void loadBusinessShares(id).then((result) =>
+      setLoaded((now) => ({
+        ...(now?.id === id ? now : { id }),
+        shares: result.ok && Array.isArray(result.data) ? result.data : null,
+      })),
+    );
+  }, [business.id]);
+  useEffect(reload, [reload]);
+  useBusinessLive(reload);
+  const mine = loaded?.id === business.id ? loaded : null;
+  return { members: mine?.members, shares: mine?.shares };
+}
