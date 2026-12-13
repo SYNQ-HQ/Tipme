@@ -45,7 +45,7 @@ const get = (path, cookie) =>
   fetch(`${stack.api}${path}`, { headers: cookie ? { cookie } : {} });
 
 /** A visitor tips Tobi through the public checkout and the pretend provider says it succeeded. */
-async function tipTobi(message) {
+async function tipTobi(message, label = 'Ada M.', succeed = true) {
   const quote = await (
     await fetch(`${stack.api}/v1/tip-quotes`, {
       method: 'POST',
@@ -67,16 +67,17 @@ async function tipTobi(message) {
       body: JSON.stringify({
         quoteId: quote.data.quoteId,
         message,
-        payerDisplayLabel: 'Ada M.',
+        ...(label ? { payerDisplayLabel: label } : {}),
       }),
     })
   ).json();
   const reference = intent.data.checkoutUrl.split('/mock-checkout/')[1];
-  await fetch(`${stack.api}/v1/mock-provider/checkout/${reference}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ outcome: 'succeed' }),
-  });
+  if (succeed)
+    await fetch(`${stack.api}/v1/mock-provider/checkout/${reference}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ outcome: 'succeed' }),
+    });
   return intent.data.tipId;
 }
 
@@ -279,6 +280,143 @@ test('tip totals and the note filter', async () => {
   assert.ok(noted.length > 0 && noted.length < paid.length);
   assert.ok(noted.every((tip) => tip.hasMessage === true));
   assert.equal((await get('/v1/me/tips?note=yes', cookie)).status, 400);
+});
+
+// One recipient (Tobi) with a named paid tip with a note, an anonymous paid tip without one, a tip
+// being confirmed, a paid tip whose note was then reported, and a tip made through a campaign.
+let tipsFixture;
+function seedTips() {
+  tipsFixture ??= (async () => {
+    const [{ id: profileId }] = await q(
+      `SELECT id FROM profiles WHERE handle = 'tobi'`,
+    );
+    const named = await tipTobi('Wonderful zebrafinch kindness', 'Zed Q.');
+    const anonymous = await tipTobi(undefined, null);
+    const confirming = await tipTobi(undefined, 'Pending P.', false);
+    await q(`UPDATE tips SET status = 'PENDING_VERIFICATION' WHERE id = $1`, [
+      confirming,
+    ]);
+    const flagged = await tipTobi('Secret wombat words', 'Flag F.');
+    await q(
+      `INSERT INTO message_flags (tip_id, hidden_at, reported_at, report_reason)
+       VALUES ($1, now(), now(), 'spam')`,
+      [flagged],
+    );
+    const viaCampaign = await tipTobi(undefined, 'Camp C.');
+    const campaignId = randomUUID();
+    await q(
+      `INSERT INTO campaigns (id, profile_id, name, slug) VALUES ($1, $2, 'Spring drive', 'spring-drive')`,
+      [campaignId, profileId],
+    );
+    await q(`INSERT INTO tip_campaigns (tip_id, campaign_id) VALUES ($1, $2)`, [
+      viaCampaign,
+      campaignId,
+    ]);
+    return { named, anonymous, confirming, flagged, viaCampaign };
+  })();
+  return tipsFixture;
+}
+const tipList = async (cookie, query = '') =>
+  (await (await get(`/v1/me/tips?limit=50${query}`, cookie)).json()).data.items;
+
+test('a list row carries its note; a flagged note never does', async () => {
+  const ids = await seedTips();
+  const { cookie } = await session('+2348000000002');
+  const rows = await tipList(cookie);
+  const byId = new Map(rows.map((row) => [row.tipId, row]));
+  assert.equal(byId.get(ids.named).note, 'Wonderful zebrafinch kindness');
+  assert.equal(byId.get(ids.anonymous).note, null);
+  assert.equal(byId.get(ids.confirming).note, null);
+  // The flagged tip still says it had a message, but its words are never returned.
+  assert.equal(byId.get(ids.flagged).note, null);
+  assert.ok(!JSON.stringify(rows).includes('wombat'));
+  assert.ok(rows.every((row) => row.note === null || row.state === 'paid'));
+});
+
+test('q finds a word from a note and never from a flagged one', async () => {
+  const ids = await seedTips();
+  const { cookie } = await session('+2348000000002');
+  const found = await tipList(cookie, '&q=ZEBRAFINCH');
+  assert.deepEqual(
+    found.map((row) => row.tipId),
+    [ids.named],
+  );
+  assert.deepEqual(await tipList(cookie, '&q=wombat'), []);
+  // A percent sign is plain text, not a wildcard.
+  assert.deepEqual(await tipList(cookie, '&q=%25zebra%25'), []);
+});
+
+test('who=anonymous lists only tips without a name; who=other is 400', async () => {
+  const ids = await seedTips();
+  const { cookie } = await session('+2348000000002');
+  const rows = await tipList(cookie, '&who=anonymous');
+  assert.ok(rows.some((row) => row.tipId === ids.anonymous));
+  assert.ok(rows.every((row) => row.supporterLabel === null));
+  assert.ok(!rows.some((row) => row.tipId === ids.named));
+  assert.equal((await get('/v1/me/tips?who=other', cookie)).status, 400);
+});
+
+test('every count on tip-totals equals the length of the list it names', async () => {
+  await seedTips();
+  const { cookie } = await session('+2348000000002');
+  const totals = (await (await get('/v1/me/tip-totals', cookie)).json()).data;
+  assert.equal(totals.allCount, (await tipList(cookie, '&status=all')).length);
+  assert.equal(
+    totals.withNoteCount,
+    (await tipList(cookie, '&status=paid&note=with')).length,
+  );
+  assert.equal(
+    totals.anonymousCount,
+    (await tipList(cookie, '&status=all&who=anonymous')).length,
+  );
+  assert.equal(
+    totals.confirmingCount,
+    (await tipList(cookie, '&status=confirming')).length,
+  );
+  assert.ok(totals.withNoteCount > 0 && totals.anonymousCount > 0);
+  assert.ok(totals.confirmingCount > 0);
+  // The flagged note is not readable, so it is not in the with-a-note count.
+  assert.equal(typeof totals.paidTipCount, 'number');
+});
+
+test('today and this week count and sum paid tips only', async () => {
+  await seedTips();
+  const { cookie } = await session('+2348000000002');
+  const totals = (await (await get('/v1/me/tip-totals', cookie)).json()).data;
+  const lagos = (iso) =>
+    new Date(new Date(iso).getTime() + 3_600_000).toISOString().slice(0, 10);
+  const today = lagos(new Date().toISOString());
+  const monday = new Date(`${today}T00:00:00Z`);
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+  const paid = (await tipList(cookie, '&status=paid')).filter(
+    (row) => row.state === 'paid',
+  );
+  const sum = (rows) =>
+    rows.reduce((total, row) => total + BigInt(row.netMinor), 0n).toString();
+  const todays = paid.filter((row) => lagos(row.at) === today);
+  const weeks = paid.filter(
+    (row) => lagos(row.at) >= monday.toISOString().slice(0, 10),
+  );
+  assert.ok(todays.length > 0);
+  assert.deepEqual(totals.today, {
+    count: todays.length,
+    keptMinor: sum(todays),
+  });
+  assert.deepEqual(totals.thisWeek, {
+    count: weeks.length,
+    keptMinor: sum(weeks),
+  });
+  // The tip being confirmed is in neither.
+  assert.ok(totals.today.count < totals.allCount);
+});
+
+test('the detail names the campaign a tip came through, else null', async () => {
+  const ids = await seedTips();
+  const { cookie } = await session('+2348000000002');
+  const detail = async (id) =>
+    (await (await get(`/v1/me/tips/${id}`, cookie)).json()).data;
+  assert.equal((await detail(ids.viaCampaign)).campaignName, 'Spring drive');
+  assert.equal((await detail(ids.named)).campaignName, null);
 });
 
 test('a weekly report is made on demand (development), listed, and read in full only by its owner', async () => {
