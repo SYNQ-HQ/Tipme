@@ -438,9 +438,9 @@ test.describe('with the switch on', () => {
     const sheet = page.getByRole('dialog', { name: 'Enter your code' });
     await expect(sheet).toBeVisible();
     // Today's plain code field is not drawn in the card any more.
-    await expect(page.getByLabel('Code sent to the new address')).toHaveCount(
-      0,
-    );
+    await expect(
+      page.getByRole('textbox', { name: 'Code sent to the new address' }),
+    ).toHaveCount(0);
     const boxes = digitBoxes(sheet);
     for (const box of boxes) {
       await expect(box).toHaveAttribute('inputmode', 'numeric');
