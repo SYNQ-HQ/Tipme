@@ -16,7 +16,7 @@ export function notifIcon(kind: string): NotifIcon {
   if (kind === 'tip' || kind === 'moment') return 'heart';
   if (kind === 'weekly_report') return 'cal';
   if (
-    /withdraw|payout|^collect_|^giving_bank_|share|fee_waiver|dispute_hold|same_bank/.test(
+    /withdraw|payout|^collect_|^giving_bank_|share|fee_waiver|dispute_hold|same_bank|^payment_account_/.test(
       kind,
     )
   )

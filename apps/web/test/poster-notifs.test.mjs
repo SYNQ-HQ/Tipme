@@ -20,6 +20,7 @@ test('notifIcon: money leaving or arriving is the withdraw arrow', () => {
     'business_share_held_back',
     'fee_waiver_started',
     'dispute_hold',
+    'payment_account_setup_failed',
   ])
     assert.equal(notifIcon(kind), 'withdraw', kind);
 });

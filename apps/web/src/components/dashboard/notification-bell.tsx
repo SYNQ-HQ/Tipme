@@ -257,6 +257,8 @@ export function NotificationBell({ variant }: { variant?: 'poster' } = {}) {
       return;
     }
     setOpen(true);
+    // Not the last open's rows: they were read before the POST and would show the unread tint.
+    if (variant === 'poster') setAll(null);
     const result = await apiFetch<NotificationView[]>('/v1/me/notifications');
     if (result.ok) setAll(result.data);
     if (unread.length > 0) {
@@ -270,10 +272,15 @@ export function NotificationBell({ variant }: { variant?: 'poster' } = {}) {
 
   const label = `Notifications, ${unread.length === 0 ? 'none' : unread.length} unread`;
   if (variant === 'poster') {
+    // A followed link closes the sheet at once (it is modal, and the page it leads to is behind
+    // it); focus stays with the page that opens, not the bell.
+    const leave = () => setOpen(false);
     const hint = needsRecoveryEmail && (
       <p className="dpnt-hint">
-        <Link href="/dashboard/settings#recovery">Add a recovery email</Link> so
-        you can get back in if you lose access to your email.
+        <Link href="/dashboard/settings#recovery" onClick={leave}>
+          Add a recovery email
+        </Link>{' '}
+        so you can get back in if you lose access to your email.
       </p>
     );
     const now = new Date();
@@ -307,7 +314,7 @@ export function NotificationBell({ variant }: { variant?: 'poster' } = {}) {
             ) : (
               <ul className="dpnt-list">
                 {all.map((n) => (
-                  <NotifRow key={n.id} n={n} now={now} />
+                  <NotifRow key={n.id} n={n} now={now} onNavigate={leave} />
                 ))}
               </ul>
             )}

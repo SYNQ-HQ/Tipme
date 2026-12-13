@@ -126,3 +126,8 @@ test('the bell’s dot is the reference’s 9px purple badge', () => {
   assert.equal(dot.get('width'), '9px');
   assert.equal(dot.get('background'), 'var(--p)');
 });
+
+test('rows are 16px apart (the sheet body’s gap) and the small text is the reference’s 12.5px', () => {
+  assert.equal(props('.dpnt .dpnt-sheet .dpnt-list').get('gap'), '16px');
+  assert.equal(props('.dpnt .dpnt-txt small').get('font-size'), '12.5px');
+});

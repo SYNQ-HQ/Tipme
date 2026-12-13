@@ -17,7 +17,16 @@ const ICON: Record<NotifIcon, NavIconName> = {
  * icon tile, the title in bold, the body, and when. A row with a next step is a link (flag S8);
  * one before its read POST carries the lilac tint.
  */
-export function NotifRow({ n, now }: { n: NotificationView; now: Date }) {
+export function NotifRow({
+  n,
+  now,
+  onNavigate,
+}: {
+  n: NotificationView;
+  now: Date;
+  /** A link was followed: the sheet closes, as the More sheet does. */
+  onNavigate?: () => void;
+}) {
   const link = notificationLink(n.kind, n.givingOrganisationId);
   const inner = (
     <>
@@ -37,6 +46,7 @@ export function NotifRow({ n, now }: { n: NotificationView; now: Date }) {
         <Link
           href={link.href}
           className="dpnt-item"
+          onClick={onNavigate}
           data-unread={n.read ? undefined : ''}
         >
           {inner}
