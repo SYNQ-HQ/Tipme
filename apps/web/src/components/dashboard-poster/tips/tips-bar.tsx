@@ -1,8 +1,12 @@
 'use client';
 import type { TipsModel } from '@/app/dashboard/tips/use-tips';
 import { tipsChips } from '@/lib/poster-tips';
+import { useOnline } from '@/components/use-online';
 import { buzz } from '../effects';
 import { useRopeMode } from './use-rope-mode';
+
+/** Why CSV and Load more wait while the device is offline. */
+export const OFFLINE_REASON = 'Try again when you’re back online';
 
 const icon = {
   viewBox: '0 0 24 24',
@@ -24,6 +28,7 @@ const icon = {
 export function TipsBar({ model }: { model: TipsModel }) {
   const [ropes, setRopes] = useRopeMode();
   const chips = tipsChips(model.totals.data);
+  const online = useOnline();
   return (
     <>
       <div className="dpt-bar dp-rv">
@@ -88,12 +93,15 @@ export function TipsBar({ model }: { model: TipsModel }) {
           <button
             type="button"
             className="dp-pill dp-pill-black dpt-csv"
+            disabled={!online}
+            title={online ? undefined : OFFLINE_REASON}
             onClick={() => void model.downloadCsv()}
           >
             <svg {...icon}>
               <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />
             </svg>
             CSV
+            {!online && <span className="dp-sr">. {OFFLINE_REASON}</span>}
           </button>
         </div>
       </div>
