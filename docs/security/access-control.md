@@ -255,6 +255,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/me/businesses/{id}/shares/{agreementId}/accept` | yes | – | – |
 | POST | `/v1/me/businesses/{id}/shares/{agreementId}/decline` | yes | – | – |
 | POST | `/v1/me/businesses/{id}/verified-seen` | yes | – | – |
+| GET | `/v1/me/businesses/{id}/week` | n/a (read) | – | – |
 | GET | `/v1/me/campaigns` | n/a (read) | – | – |
 | POST | `/v1/me/campaigns` | yes | – | – |
 | GET | `/v1/me/campaigns/{id}` | n/a (read) | – | – |
