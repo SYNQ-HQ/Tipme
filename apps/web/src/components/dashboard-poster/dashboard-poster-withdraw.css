@@ -399,6 +399,32 @@
   font-weight: 700;
   text-align: center;
 }
+
+/* The dark theme (reference html[data-theme="dark"] 37): the sheets sit on the root tokens, so
+   they turn black; the purple page, its black cards and the Landed act look the same. */
+.dps[data-theme='dark'] .dpw .dpw-sheet {
+  --bg: #0b0b0b;
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #8f8b85;
+  --line: rgba(255, 255, 255, 0.12);
+  --chip: #262626;
+}
+.dps[data-theme='dark'] .dpw .dpw-sum .dpw-mute,
+.dps[data-theme='dark'] .dpw .dpw-note {
+  color: #8f8b85;
+}
+.dps[data-theme='dark'] .dpw .dpw-kv {
+  background: #171717;
+}
+.dps[data-theme='dark'] .dpw .dpw-alert,
+.dps[data-theme='dark'] .dpw .dpw-sheet .tm-field-error {
+  color: #f87171;
+}
+.dps[data-theme='dark'] .dpw .dpw-sheet .tm-input {
+  background: #121212;
+  color: #ffffff;
+}
 .dpw .dpw-hold {
   position: relative;
   overflow: hidden;

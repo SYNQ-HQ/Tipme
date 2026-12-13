@@ -182,7 +182,7 @@ export function PosterFrame({
             </nav>
             {badge}
             <SoundToggle />
-            {/* Only Home is built for the dark theme so far (themeFor): the button is there only. */}
+            {/* Only the remade pages are built for the dark theme so far (themeFor): the button is there only. */}
             {themeFor(pathname, 'dark') === 'dark' && (
               <button
                 type="button"

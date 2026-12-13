@@ -424,19 +424,21 @@ test.describe('with the switch on', () => {
 
   test.describe('with a dark system theme', () => {
     test.use({ colorScheme: 'dark' });
-    test('@alone theme: only Home turns dark; other pages stay light and have no toggle', async ({
+    test('@alone theme: Home and Withdraw turn dark; other pages stay light and have no toggle', async ({
       page,
     }, testInfo) => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await signUpRecipient(page, testInfo);
-      await page.goto('/dashboard');
-      await expect(page.locator('main.dps')).toHaveAttribute(
-        'data-theme',
-        'dark',
-      );
-      await expect(
-        page.getByRole('button', { name: /^Switch to .* theme$/ }),
-      ).toBeVisible();
+      for (const path of ['/dashboard', '/dashboard/withdraw']) {
+        await page.goto(path);
+        await expect(page.locator('main.dps')).toHaveAttribute(
+          'data-theme',
+          'dark',
+        );
+        await expect(
+          page.getByRole('button', { name: /^Switch to .* theme$/ }),
+        ).toBeVisible();
+      }
       await page.goto('/dashboard/tips');
       await expect(page.locator('main.dps')).toHaveAttribute(
         'data-theme',

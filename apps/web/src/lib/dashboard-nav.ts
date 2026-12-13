@@ -138,15 +138,16 @@ export function moreLinks(all: readonly NavLink[]): NavLink[] {
     : [...others.slice(0, tail), ...settings, ...others.slice(tail)];
 }
 
-/**
- * The frame's theme on a page: only Home (the purple poster) is built for the dark theme. Every
- * other page is still today's screen with no dark tokens, so it stays light until it is remade.
- */
+/** The remade pages, built for the dark theme. Every other page is still today's screen with no
+ * dark tokens, so it stays light until it is remade. */
+const DARK_READY = new Set(['/dashboard', '/dashboard/withdraw']);
+
+/** The frame's theme on a page: the saved or system theme on a remade page, light elsewhere. */
 export function themeFor(
   pathname: string,
   theme: 'light' | 'dark',
 ): 'light' | 'dark' {
-  return pathname === '/dashboard' ? theme : 'light';
+  return DARK_READY.has(pathname) ? theme : 'light';
 }
 
 /**
