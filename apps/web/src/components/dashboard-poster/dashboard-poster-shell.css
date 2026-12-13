@@ -117,6 +117,21 @@
   --badbg: rgba(248, 113, 113, 0.12);
 }
 
+/* A page on the frame's own scene (Get help, Lost): .dp sets Home's purple tokens on the page
+   root, so they are handed back to the frame's light or dark ones here. */
+.dps:not([data-scene]) .dp {
+  --bg: inherit;
+  --fg: inherit;
+  --sub: inherit;
+  --mute: inherit;
+  --line: inherit;
+  --chip: inherit;
+  --hl: inherit;
+  --pbtn: inherit;
+  --pl: inherit;
+  --paper: inherit;
+}
+
 /* The lilac scene (Tips): the reference's tokens (every-screen.html 420) verbatim, the same in both
    themes (this block sits after the dark one). Its chip (.spec) is black (578). The page roots
    (.dp, which sets the purple scene's tokens on itself) take the scene's tokens too, so a lilac
