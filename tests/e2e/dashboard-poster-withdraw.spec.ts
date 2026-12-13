@@ -403,6 +403,47 @@ test.describe('with the switch on', () => {
     ).toContainText('₦1,850');
   });
 
+  test('@alone act: Landed says the receipt was emailed to an account with a verified email', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(WITHDRAWALS_SPREAD_MS + 120_000);
+    await withOneTip(page, browser, testInfo);
+    await withdrawEverything(page);
+    const act = page.locator('.dpw-act');
+    await expect(act.getByRole('heading', { level: 2 })).toHaveText('Landed.', {
+      timeout: WITHDRAWALS_SPREAD_MS + 30_000,
+    });
+    await expect(act.locator('.dpw-lsay')).toHaveText(
+      '₦1,850 is in your bank. We’ve emailed you the receipt.',
+    );
+  });
+
+  test('@alone act: Landed leaves the receipt line out when no email will be sent', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(WITHDRAWALS_SPREAD_MS + 120_000);
+    const { handle } = await signUpRecipient(page, testInfo);
+    await tipAsVisitor(browser, handle, { name: 'Ada M.', message: 'Thanks' });
+    // Phone-only in effect: no verified email, which is when the paid email is not sent.
+    await sql(
+      `UPDATE users SET email_verified_at = NULL
+        WHERE id = (SELECT user_id FROM profiles WHERE handle = $1)`,
+      [handle],
+    );
+    await page.goto('/dashboard/withdraw');
+    await expect(page.locator('.dpw').getByLabel('How much?')).toBeVisible();
+    await withdrawEverything(page);
+    const act = page.locator('.dpw-act');
+    await expect(act.getByRole('heading', { level: 2 })).toHaveText('Landed.', {
+      timeout: WITHDRAWALS_SPREAD_MS + 30_000,
+    });
+    await expect(act.locator('.dpw-lsay')).toHaveText(
+      '₦1,850 is in your bank.',
+    );
+  });
+
   test('@alone act: a withdrawal still on its way never says Landed.', async ({
     page,
     browser,
@@ -811,6 +852,50 @@ test.describe('lower', () => {
         : route.fulfill({ json: { data: answer(route.request().url()) } }),
     );
   };
+
+  test('@alone lower: a sent row says how long it took, and plain Sent with no paid time', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    const ago = (minutes: number) =>
+      new Date(Date.now() - minutes * 60_000).toISOString();
+    const sent = (
+      id: string,
+      amountMinor: string,
+      requested: number,
+      took: number | null,
+    ) =>
+      withdrawal({
+        payoutId: id,
+        requestedAt: ago(requested),
+        paidAt: took === null ? null : ago(requested - took),
+        amountMinor,
+        state: 'sent',
+        bank: { bankName: 'GTBank', last4: '4821' },
+      });
+    await fakeWithdrawals(page, () => ({
+      nextCursor: null,
+      items: [
+        sent('a', '1100000', 9000, 120),
+        sent('b', '1200000', 9000, 3 * 24 * 60 + 30),
+        sent('c', '1300000', 9000, null),
+      ],
+    }));
+    await page.goto('/dashboard/withdraw');
+    const history = page
+      .locator('.dpw')
+      .getByRole('region', { name: 'Your withdrawals' });
+    const tag = (amount: string) =>
+      history
+        .getByRole('listitem')
+        .filter({ hasText: amount })
+        .first()
+        .locator('.dpw-tag');
+    await expect(tag('₦11,000')).toHaveText('Sent in 2 h');
+    await expect(tag('₦12,000')).toHaveText('Sent in 3 days');
+    await expect(tag('₦13,000')).toHaveText('Sent');
+    await expect(page.locator('.dpw .dp-tape')).toContainText('landed in 2 h');
+  });
 
   test('@alone lower: rows say what the API says', async ({
     page,

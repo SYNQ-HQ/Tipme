@@ -4,6 +4,8 @@ import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTips, useTipsTape } from '@/app/dashboard/tips/use-tips';
 import { POSTER_PAGE, posterTipsPhase } from '@/lib/poster-tips';
+import { useOnline } from '@/components/use-online';
+import { Banner } from '../banner';
 import { Pill } from '../pill';
 import { PosterToast } from '../withdraw/toast';
 import { TipSheet } from './tip-sheet';
@@ -26,6 +28,7 @@ const tipIdOf = (path: string) =>
 export function PosterTips({ openTipId }: { openTipId?: string }) {
   const model = useTips({ limit: POSTER_PAGE });
   const tape = useTipsTape(POSTER_PAGE);
+  const online = useOnline();
   // The URL says which tip is open (the reference's #/tips/<id>), so a card tap, Back and a link
   // from one tip to another all agree. Next keeps usePathname in step with pushState/replaceState.
   const path = usePathname();
@@ -97,6 +100,13 @@ export function PosterTips({ openTipId }: { openTipId?: string }) {
   return (
     <div className="dp dpt">
       <TipsHead model={model} />
+      {!online && (
+        <Banner
+          icon="info"
+          title="You’re offline. Showing what we last had."
+          testId="offline"
+        />
+      )}
       <TipsTape rows={tape.data?.items ?? null} />
       {phase === 'failed' ? (
         // SCREENS §16 failed, as Home's: a black scene block, one white pill and a way to tell us.

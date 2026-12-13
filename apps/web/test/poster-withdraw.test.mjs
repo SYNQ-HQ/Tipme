@@ -331,6 +331,19 @@ test('actWords: the six beats in the skill’s words, no provider named', () => 
     stamp: 'LANDED',
     dark: true,
   });
+  // Only when the receipt email really goes (a verified email on the account): the reference's line.
+  assert.equal(
+    actWords('landed', { ...o, receiptEmailed: true }).say,
+    '₦1,850 is in your bank. We’ve emailed you the receipt.',
+  );
+  assert.equal(
+    actWords('landed', { ...o, receiptEmailed: false }).say,
+    '₦1,850 is in your bank.',
+  );
+  assert.equal(
+    actWords('failed', { ...o, receiptEmailed: true }).say,
+    'Your money is back in your balance.',
+  );
   assert.deepEqual(actWords('failed', o), {
     title: 'That didn’t go through.',
     say: 'Your money is back in your balance.',
