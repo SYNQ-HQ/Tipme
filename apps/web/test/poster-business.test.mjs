@@ -268,3 +268,28 @@ test('tentLines: the table card follows the form, with the reference’s stand-i
     },
   );
 });
+
+test('roundedQr: the reference’s Rounded code (QSTYLES[1]): finders and the heart’s square left out of the modules', async () => {
+  const { roundedQr } = await import('../src/lib/poster-business-qr.ts');
+  const qr = roundedQr('https://usetipme.xyz/b/yellow/vi');
+  assert.equal(qr.n % 4, 1, 'a QR code is 4k+17 modules wide');
+  assert.deepEqual(qr.eyes, [
+    [0, 0],
+    [qr.n - 7, 0],
+    [0, qr.n - 7],
+  ]);
+  const starts = [...qr.d.matchAll(/M([\d.]+) ([\d.]+)h0/g)].map((m) => [
+    Number(m[1]) - 0.5,
+    Number(m[2]),
+  ]);
+  assert.ok(starts.length > 50, 'it draws modules');
+  const lo = Math.floor(qr.n / 2) - 3;
+  const hi = Math.floor(qr.n / 2) + 3;
+  for (const [x, y] of starts) {
+    assert.ok(!(x < 7 && y < 7), `module ${x},${y} in a finder`);
+    assert.ok(
+      !(x >= lo && x <= hi && y >= lo && y <= hi),
+      `module ${x},${y} under the heart`,
+    );
+  }
+});

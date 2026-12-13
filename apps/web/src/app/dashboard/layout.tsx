@@ -24,6 +24,9 @@ import '@/components/dashboard-poster/dashboard-poster-withdraw-lower.css';
 // linked here only (dashboard-poster-tips-css.test.mjs).
 import '@/components/dashboard-poster/dashboard-poster-tips.css';
 import '@/components/dashboard-poster/dashboard-poster-tips-sheet.css';
+// The poster Business (Create your business and the business home), the same way: all under .dpb,
+// linked here only (dashboard-poster-business-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-business.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },
