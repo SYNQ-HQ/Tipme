@@ -118,6 +118,8 @@ export function proFeatureGroups(minTip: string): ProFeatureGroup[] {
 }
 
 /** The same list with the minimum tip given in minor units (kobo), written as /pro writes it. */
-export function proFeatureGroupsFor(minTipMinor: number | bigint): ProFeatureGroup[] {
+export function proFeatureGroupsFor(
+  minTipMinor: number | bigint,
+): ProFeatureGroup[] {
   return proFeatureGroups(formatNaira(minTipMinor));
 }
