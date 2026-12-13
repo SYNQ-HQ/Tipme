@@ -303,7 +303,7 @@ test.describe('with the switch on', () => {
     await expect(days).toHaveAttribute('data-amounts', 'true');
     await expect(days.getByRole('button', { name: /: ₦/ })).toHaveCount(7);
     await expect(root.getByTestId('week-stamps')).toContainText(
-      '0 the week before',
+      'Nothing the week before',
     );
     await card.click();
     await expect(page).toHaveURL(/\/dashboard\/tips\/[^/]+$/);
