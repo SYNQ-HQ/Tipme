@@ -96,15 +96,18 @@ test('a listed person sees the new dashboard by default and may turn it off and 
   assert.deepEqual(await dashboardPreviewFor(db, PERSON), {
     listed: false,
     useNew: false,
+    entryId: null,
   });
-  await addDashboardPreviewEmail(db, {
+  const added = await addDashboardPreviewEmail(db, {
     staffId: STAFF,
     email: 'preview.person@example.com',
     reason: REASON,
   });
+  // The live entry's id: a preview ticket is bound to it.
   assert.deepEqual(await dashboardPreviewFor(db, PERSON), {
     listed: true,
     useNew: true,
+    entryId: added.id,
   });
   assert.equal(
     await setDashboardPreviewChoice(db, { userId: PERSON, useNew: false }),
@@ -113,11 +116,13 @@ test('a listed person sees the new dashboard by default and may turn it off and 
   assert.deepEqual(await dashboardPreviewFor(db, PERSON), {
     listed: true,
     useNew: false,
+    entryId: added.id,
   });
   await setDashboardPreviewChoice(db, { userId: PERSON, useNew: true });
   assert.deepEqual(await dashboardPreviewFor(db, PERSON), {
     listed: true,
     useNew: true,
+    entryId: added.id,
   });
 });
 
@@ -163,6 +168,7 @@ test('removing the email ends the preview at once, keeps the row as history, and
   assert.deepEqual(await dashboardPreviewFor(db, PERSON), {
     listed: false,
     useNew: false,
+    entryId: null,
   });
   const [kept] = await rows(
     `SELECT removed_by, remove_reason FROM dashboard_preview_emails`,
@@ -196,4 +202,6 @@ test('removing the email ends the preview at once, keeps the row as history, and
     reason: REASON,
   });
   assert.equal(again.ok, true);
+  assert.notEqual(again.id, entry.id);
+  assert.equal((await dashboardPreviewFor(db, PERSON)).entryId, again.id);
 });

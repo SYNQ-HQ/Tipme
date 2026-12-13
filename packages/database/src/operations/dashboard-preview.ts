@@ -124,13 +124,14 @@ export function removeDashboardPreviewEmail(
 }
 
 /**
- * Whether this person's verified sign-in email is listed, and their choice (the new dashboard unless
+ * Whether this person's verified sign-in email is listed (and the live entry's id, which a preview
+ * ticket is bound to: removing and re-adding the email ends older tickets), and their choice (the new dashboard unless
  * they turned it off). Not listed: `useNew` is false, whatever they chose before.
  */
 export async function dashboardPreviewFor(
   db: Pick<Database, 'select'>,
   userId: string,
-): Promise<{ listed: boolean; useNew: boolean }> {
+): Promise<{ listed: boolean; useNew: boolean; entryId: string | null }> {
   const [row] = await db
     .select({
       listed: dashboardPreviewEmails.id,
@@ -149,8 +150,9 @@ export async function dashboardPreviewFor(
       eq(dashboardPreviewChoices.userId, users.id),
     )
     .where(and(eq(users.id, userId), isNotNull(users.emailVerifiedAt)));
-  const listed = Boolean(row?.listed);
-  return { listed, useNew: listed && (row?.useNew ?? true) };
+  const entryId = row?.listed ?? null;
+  const listed = entryId !== null;
+  return { listed, useNew: listed && (row?.useNew ?? true), entryId };
 }
 
 /** A listed person's choice. False (and nothing stored) when they are not listed. */

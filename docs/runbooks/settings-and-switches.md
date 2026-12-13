@@ -170,7 +170,11 @@ Emails show masked, as everywhere in Ops.
 - **Switch on:** everyone sees the new dashboard, as before, and nobody is offered the toggle.
 - **Removing an email** takes effect on that person's next page load.
 - `/health/release` still carries only the switch, never the list. The website asks `GET /v1/dashboard-preview` with a
-  signed ticket from its own cookie (`tipme_dashboard_preview`), since it can't read the API's session.
+  sealed ticket from its own HttpOnly cookie (`tipme_dashboard_preview`), since it can't read the API's session. A ticket
+  lasts 30 days, is renewed on each visit, and stops working once its email is removed, even if the email is added
+  again. On staging the website sends its preview key with it.
+- Write the reason without the email: the reason is shown in full and kept in the audit log. Adding an address that is
+  already listed is refused, so a guess at a masked address can be confirmed by staff who manage the list (accepted).
 
 ### Giving: turning it on and off
 

@@ -3,7 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import * as ops from '../../packages/database/dist/index.js';
+import { previewServerKey } from '../../packages/domain/dist/index.js';
 import {
+  dashboardPreviewKey,
+  signDashboardPreviewTicket,
+} from '../../apps/api/dist/dashboard/dashboard-preview-ticket.js';
+import {
+  AUTH_CODE_SECRET,
   WEB,
   browserHeaders,
   opsSignIn,
@@ -204,7 +210,8 @@ test('switch off: a listed person sees the new dashboard by default and can swit
   assert.equal(listed.canChoose, true);
   assert.equal(listed.useNew, true);
   assert.equal(listed.on, true);
-  assert.match(listed.ticket, /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+  // Opaque: one sealed token, no readable id.
+  assert.match(listed.ticket, /^[A-Za-z0-9_-]{40,300}$/);
   assert.equal(await check(listed.ticket), true);
 
   const off = await call(session.cookie, 'PUT', '/v1/me/dashboard-preview', {
@@ -291,4 +298,138 @@ test('a missing, forged or signed-out ticket is today’s dashboard; /health/rel
   assert.equal(typeof release.data.dashboardPoster, 'boolean');
   const text = JSON.stringify(release);
   assert.ok(!/@example\.com|preview/i.test(text), 'no list on the public read');
+});
+
+/** Lists an email through Ops and returns the live entry for its masked form. */
+async function listThroughOps(email, masked) {
+  const staff = await opsSignIn(stack.api, database.db, phone());
+  const answer = await call(staff.cookie, 'POST', LIST, {
+    email,
+    reason: REASON,
+  });
+  assert.equal(answer.status, 200);
+  const entry = (await answer.json()).data.dashboardPreview.find(
+    (e) => e.email === masked,
+  );
+  assert.ok(entry, `listed as ${masked}`);
+  return { staff, entry };
+}
+
+test('a listed person who chose today’s dashboard is false on the public route, with a valid ticket', async () => {
+  await setSwitch(database.pool, 'dashboard_poster', false);
+  const email = `c-${randomUUID().slice(0, 8)}@example.com`;
+  const session = await person(email);
+  await listThroughOps(email, 'c•••@example.com');
+  const { ticket } = await mine(session);
+  assert.equal(await check(ticket), true);
+  const off = await call(session.cookie, 'PUT', '/v1/me/dashboard-preview', {
+    useNew: false,
+  });
+  assert.equal(off.status, 200);
+  // The same, still unexpired ticket: the choice decides, read now.
+  assert.equal(await check(ticket), false);
+});
+
+test('an email typed with capitals and spaces matches the verified account end to end', async () => {
+  await setSwitch(database.pool, 'dashboard_poster', false);
+  const id = randomUUID().slice(0, 8);
+  const session = await person(`mixed.${id}@example.com`);
+  await listThroughOps(`  Mixed.${id}@Example.COM `, 'm•••@example.com');
+  const answer = await mine(session);
+  assert.equal(answer.canChoose, true);
+  assert.equal(answer.on, true);
+  assert.equal(await check(answer.ticket), true);
+});
+
+test('removing and re-adding an email ends every ticket issued before', async () => {
+  await setSwitch(database.pool, 'dashboard_poster', false);
+  const email = `a-${randomUUID().slice(0, 8)}@example.com`;
+  const session = await person(email);
+  const { staff, entry } = await listThroughOps(email, 'a•••@example.com');
+  const old = (await mine(session)).ticket;
+  assert.equal(await check(old), true);
+  await call(staff.cookie, 'POST', `${LIST}/${entry.id}/remove`, {
+    reason: 'The staging test is finished now',
+  });
+  await call(staff.cookie, 'POST', LIST, { email, reason: REASON });
+  // Listed again: the old ticket stays dead, a new visit's ticket works.
+  assert.equal(await check(old), false);
+  const fresh = (await mine(session)).ticket;
+  assert.notEqual(fresh, old);
+  assert.equal(await check(fresh), true);
+});
+
+test('a ticket older than 30 days is today’s dashboard; each visit issues a fresh one', async () => {
+  await setSwitch(database.pool, 'dashboard_poster', false);
+  const email = `e-${randomUUID().slice(0, 8)}@example.com`;
+  const session = await person(email);
+  const { entry } = await listThroughOps(email, 'e•••@example.com');
+  const [user] = await q(`SELECT id FROM users WHERE email = $1`, [email]);
+  const key = dashboardPreviewKey(AUTH_CODE_SECRET);
+  const day = 86_400_000;
+  const sealed = (age) =>
+    signDashboardPreviewTicket(key, {
+      entryId: entry.id,
+      userId: user.id,
+      issuedAt: Date.now() - age,
+    });
+  assert.equal(await check(sealed(29 * day)), true);
+  assert.equal(await check(sealed(31 * day)), false);
+  // Two visits, two tickets: the newer one restarts the 30 days.
+  assert.notEqual((await mine(session)).ticket, (await mine(session)).ticket);
+});
+
+test('the public route is rate-limited per address', async () => {
+  const limited = await startStack({
+    databaseUrl: database.url,
+    apiEnv: { WEB_ORIGIN: WEB, RATE_LIMIT_DASHBOARD_PREVIEW_PER_MIN: '3' },
+  });
+  try {
+    // The limiter fails open while Redis is still connecting; wait until the API is ready.
+    const deadline = Date.now() + 10_000;
+    while (
+      Date.now() < deadline &&
+      (await fetch(`${limited.api}/health/ready`)).status !== 200
+    )
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    const statuses = [];
+    for (let i = 0; i < 4; i++)
+      statuses.push(
+        (
+          await fetch(`${limited.api}/v1/dashboard-preview`, {
+            headers: { 'x-tipme-dashboard-preview': 'forged' },
+          })
+        ).status,
+      );
+    assert.deepEqual(statuses, [200, 200, 200, 429]);
+  } finally {
+    await limited.stop();
+  }
+});
+
+test('behind the preview gate (staging) the route needs the web server’s preview key', async () => {
+  const PASSWORD = 'staging-preview-password-for-tests-only!';
+  const gated = await startStack({
+    databaseUrl: database.url,
+    apiEnv: {
+      WEB_ORIGIN: 'https://staging.example.test',
+      DEPLOYMENT_MODE: 'preview',
+      PREVIEW_PASSWORD: PASSWORD,
+      PREVIEW_COOKIE_DOMAIN: 'staging.example.test',
+    },
+  });
+  try {
+    const ask = (headers) =>
+      fetch(`${gated.api}/v1/dashboard-preview`, {
+        headers: { 'x-tipme-dashboard-preview': 'forged', ...headers },
+      });
+    assert.equal((await ask({})).status, 401);
+    const keyed = await ask({
+      'x-tipme-preview-key': previewServerKey(PASSWORD),
+    });
+    assert.equal(keyed.status, 200);
+    assert.deepEqual((await keyed.json()).data, { on: false });
+  } finally {
+    await gated.stop();
+  }
 });

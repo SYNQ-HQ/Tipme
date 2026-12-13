@@ -1186,7 +1186,8 @@
             }
           }
         },
-        "x-tipme-access": "public"
+        "x-tipme-access": "public",
+        "x-tipme-rate-limit": "dashboard_preview"
       }
     },
     "/v1/dev/inbox": {

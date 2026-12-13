@@ -21,6 +21,7 @@ import {
   setDashboardPreviewChoice,
 } from '@tipme/database';
 import { CsrfGuard } from '../auth/csrf.guard.js';
+import { RateLimit } from '../checkout/rate-limit.guard.js';
 import {
   CurrentUser,
   SessionGuard,
@@ -65,9 +66,14 @@ export class DashboardPreviewController {
       canChoose,
       useNew: mine.useNew,
       on: global || mine.useNew,
+      // A fresh one on every read: each dashboard visit renews the 30 days while listed.
       ticket:
-        canChoose && mine.useNew
-          ? signDashboardPreviewTicket(this.key, userId)
+        canChoose && mine.useNew && mine.entryId
+          ? signDashboardPreviewTicket(this.key, {
+              entryId: mine.entryId,
+              userId,
+              issuedAt: Date.now(),
+            })
           : null,
     };
   }
@@ -101,18 +107,23 @@ export class DashboardPreviewController {
 
   /**
    * For the web server, on each dashboard page load: the ticket from its cookie, in a header. True
-   * only while the ticket's person is listed and chose the new dashboard, read from the database
-   * each time, so a removal takes effect on the next load. A missing or bad ticket is false, decided
-   * before any database read. Says nothing about the switch (/health/release does).
+   * only while the ticket's person is listed under the same entry it was issued for and chose the new
+   * dashboard, read from the database each time, so a removal (or a removal and re-adding) takes
+   * effect on the next load. A missing, bad or expired ticket is false, decided before any database
+   * read. Rate-limited per address (the web server's, in practice). Says nothing about the switch
+   * (/health/release does).
    */
   @Get('v1/dashboard-preview')
   @Header('Cache-Control', 'no-store')
+  @RateLimit('dashboard_preview')
   async check(
     @Headers(DASHBOARD_PREVIEW_HEADER) ticket: string | undefined,
   ): Promise<ApiDataResponse<DashboardPreviewCheck>> {
-    const userId = readDashboardPreviewTicket(this.key, ticket);
-    if (!userId) return { data: { on: false } };
-    const mine = await dashboardPreviewFor(this.database.db, userId);
-    return { data: { on: mine.useNew } };
+    const facts = readDashboardPreviewTicket(this.key, ticket, Date.now());
+    if (!facts) return { data: { on: false } };
+    const mine = await dashboardPreviewFor(this.database.db, facts.userId);
+    return {
+      data: { on: mine.useNew && mine.entryId === facts.entryId },
+    };
   }
 }
