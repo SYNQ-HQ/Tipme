@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 import { setPosterSwitch } from './poster-switch';
-import { API_ORIGIN } from './stack';
+import { API_ORIGIN, WEB_ORIGIN } from './stack';
 
 // The poster Page Studio behind the dashboard_poster switch (reference every-screen.html #/studio):
 // /dashboard/studio picks it on the server while the switch is on, and today's editor otherwise.
@@ -126,6 +126,39 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.dpst .dpst-live-line')).toHaveText(
       'Name, bio, amounts and your thank-you go live as soon as you save them.',
     );
+    // A real phone (owner, 13 Dec): the page drawn at the screen's own size, never scaled (sharp
+    // text), in a phone's 9:19.5 shape, with the island; the whole page scrolls inside it, down
+    // to the Tip button.
+    const iframe = page.locator('iframe[title="Preview of your page"]');
+    const drawn = await iframe.evaluate((el) => ({
+      transform: getComputedStyle(el).transform,
+      width: (el as HTMLIFrameElement).width,
+      height: (el as HTMLIFrameElement).height,
+      shownWidth: (el as HTMLElement).offsetWidth,
+      shownHeight: (el as HTMLElement).offsetHeight,
+    }));
+    expect(drawn.transform).toBe('none');
+    expect(String(drawn.shownWidth)).toBe(drawn.width);
+    expect(String(drawn.shownHeight)).toBe(drawn.height);
+    expect(drawn.shownWidth).toBeLessThanOrEqual(326);
+    expect(
+      Math.abs(drawn.shownHeight / drawn.shownWidth - 19.5 / 9),
+    ).toBeLessThan(0.01);
+    await expect(page.locator('.dpst .dpst-island')).toBeVisible();
+    const tip = phone(page).locator('form button[type="submit"]').first();
+    await tip.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const tipBox = await boxOf(tip);
+    const screenHeight = await tip.evaluate(() => window.innerHeight);
+    expect(tipBox.y).toBeGreaterThanOrEqual(0);
+    expect(tipBox.y + tipBox.height).toBeLessThanOrEqual(screenHeight);
+    // The phone as drawn, kept beside the run's results to check its sharpness by eye.
+    await testInfo.attach('phone', {
+      body: await page
+        .locator('.dpst .dpst-ph')
+        .screenshot({ path: testInfo.outputPath('phone.png') }),
+      contentType: 'image/png',
+    });
+
     // Today's draft controls stay.
     await expect(page.getByRole('button', { name: /^Publish/ })).toBeVisible();
     await expect(
@@ -308,16 +341,44 @@ test.describe('with the switch on', () => {
     expect((await myProfile(page)).tipAmounts.presetsMinor[0]).toBe('200000');
   });
 
-  test('@alone Cover and Page colour change the draft, Undo takes it back, and Free keeps 3 covers unlocked', async ({
+  test('@alone Cover and Page colour change the draft, Undo takes it back, and Free keeps the Pro animations locked', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);
     await signUpRecipient(page, testInfo);
     await openStudio(page);
     const covers = page.getByRole('radiogroup', { name: 'Cover', exact: true });
-    // Every cover type is free today: none is disabled and the card has no Pro lock.
-    await expect(covers.getByRole('radio')).toHaveCount(3);
-    await expect(covers.locator('[aria-disabled="true"]')).toHaveCount(0);
+    // Your cover, Gradient, Plain; the reference's eight; today's six animated covers.
+    await expect(covers.getByRole('radio')).toHaveCount(17);
+    for (const name of [
+      'Night',
+      'Rising hearts',
+      'Indigo grid',
+      'Danfo',
+      'Harmattan',
+      'Lagoon',
+      'City lights',
+      'Sunburst',
+      'Drifting',
+      'Rising',
+      'Ripple',
+    ])
+      await expect(
+        covers.getByRole('radio', { name, exact: true }),
+      ).not.toHaveAttribute('aria-disabled', 'true');
+    // Only the Pro animations are locked on Free, as in Settings › My page.
+    for (const name of ['Pulse', 'Night sky', 'Sunrise'])
+      await expect(
+        covers.getByRole('radio', { name, exact: true }),
+      ).toHaveAttribute('aria-disabled', 'true');
+    // aria-disabled keeps it focusable; the tap explains the lock, so skip Playwright's enabled check.
+    await covers
+      .getByRole('radio', { name: 'Pulse', exact: true })
+      .click({ force: true });
+    await expect(toast(page)).toHaveText(
+      'Pulse comes with Pro. Free includes Drifting, Rising and Ripple.',
+    );
+
     await covers.getByRole('radio', { name: 'Plain', exact: true }).click();
     await expect
       .poll(async () => (await savedDraft(page)).cover, {
@@ -325,16 +386,36 @@ test.describe('with the switch on', () => {
       })
       .toBe('plain');
 
+    // A reference cover is today's cover choice: saved at once, and the draft shows Your cover.
+    await covers.getByRole('radio', { name: 'Danfo', exact: true }).click();
+    await expect(toast(page)).toHaveText('Danfo saved · live now');
+    await expect
+      .poll(async () => (await myProfile(page)).coverChoice?.design)
+      .toBe('danfo');
+    await expect
+      .poll(async () => (await savedDraft(page)).cover, {
+        timeout: 10_000,
+      })
+      .toBe('yours');
+    await expect(
+      covers.getByRole('radio', { name: 'Danfo', exact: true }),
+    ).toHaveAttribute('aria-checked', 'true');
+
     const colours = page.getByRole('radiogroup', {
       name: 'Page colour',
       exact: true,
     });
-    await colours.getByRole('radio', { name: 'Blue', exact: true }).click();
+    // The reference's five page colours lead, all free.
+    for (const name of ['TipMe purple', 'Black', 'Pine', 'Ember', 'Magenta'])
+      await expect(
+        colours.getByRole('radio', { name, exact: true }),
+      ).not.toHaveAttribute('aria-disabled', 'true');
+    await colours.getByRole('radio', { name: 'Pine', exact: true }).click();
     await expect
       .poll(async () => (await savedDraft(page)).accent, {
         timeout: 10_000,
       })
-      .toBe('blue');
+      .toBe('pine');
     // The photo accent is Pro: locked on Free.
     await expect(
       colours.getByRole('radio', { name: 'From your photo', exact: true }),
@@ -353,7 +434,46 @@ test.describe('with the switch on', () => {
       .poll(async () => (await savedDraft(page)).accent, {
         timeout: 10_000,
       })
-      .not.toBe('blue');
+      .not.toBe('pine');
+  });
+
+  test('@alone a page colour and a reference cover reach the public page once published', async ({
+    page,
+  }, testInfo) => {
+    await quietEvents(page);
+    const { handle } = await signUpRecipient(page, testInfo);
+    await openStudio(page);
+    await page
+      .getByRole('radiogroup', { name: 'Cover', exact: true })
+      .getByRole('radio', { name: 'Lagoon', exact: true })
+      .click();
+    await expect(toast(page)).toHaveText('Lagoon saved · live now');
+    await page
+      .getByRole('radiogroup', { name: 'Page colour', exact: true })
+      .getByRole('radio', { name: 'Magenta', exact: true })
+      .click();
+    await expect
+      .poll(async () => (await savedDraft(page)).accent, {
+        timeout: 10_000,
+      })
+      .toBe('magenta');
+    const mine = await page.request.get(`${API_ORIGIN}/v1/me/studio`);
+    const published = await page.request.post(
+      `${API_ORIGIN}/v1/me/studio/publish`,
+      {
+        headers: { origin: WEB_ORIGIN, 'x-tipme-csrf': '1' },
+        data: { rev: (await mine.json()).data.rev },
+      },
+    );
+    expect(published.status(), await published.text()).toBe(200);
+    await expect(async () => {
+      await page.goto(`/@${handle}`);
+      // The Lagoon design is a picture (/covers/lagoon.webp, through the image optimiser).
+      const html = await page.content();
+      expect(html).toMatch(/covers(%2F|\/)lagoon\.webp/);
+      // Magenta's fill, as the page's own colour.
+      expect(html).toContain('#be185d');
+    }).toPass({ timeout: 100_000, intervals: [2000] });
   });
 
   test('@alone the thank-you line saves; Violet and Night are Pro on Free', async ({
