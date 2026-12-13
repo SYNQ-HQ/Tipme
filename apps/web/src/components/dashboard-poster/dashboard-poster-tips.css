@@ -196,32 +196,232 @@
   display: none;
 }
 
-/* The list's container until the feed is built (Task 5). */
-.dpt .dpt-ropes,
+/* The feed (reference .wall/.wnote/.wpill 586–595, .ropes/.rrow/.rcard 664–669, .empty 231). */
+.dpt .dpt-feed {
+  min-width: 0;
+}
+.dpt .dpt-new {
+  margin: 0 0 14px;
+}
+
+/* The wall: three columns of 280px or more, paper tilted, pills tilted half as much. */
 .dpt .dpt-wall {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
+  columns: 3 280px;
+  column-gap: 26px;
+  padding: 0 6px;
 }
 .dpt .dpt-card {
   min-height: 44px;
-  padding: 12px 16px;
   border: 0;
-  border-radius: 16px;
-  background: var(--card);
-  color: var(--fg);
   font: inherit;
-  font-weight: 700;
+  text-align: left;
   cursor: pointer;
 }
+.dpt .dpt-wall .dpt-card {
+  width: 100%;
+  break-inside: avoid;
+  transform: rotate(var(--r));
+  transition: transform 0.5s var(--spring);
+}
+.dpt .dpt-wall .dpt-card:hover {
+  transform: rotate(0deg) scale(1.04);
+}
+
+/* Paper notes: DM Serif for the words, the amount in brand purple. */
+.dpt .dpt-note {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 40px 0 16px;
+  padding: 28px 20px 16px;
+  border-radius: 3px;
+  background: #fffdf9;
+  color: #0b0b0b;
+}
+.dpt .dpt-note .a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  font-size: 15px;
+  color: #7a32f9;
+}
+.dpt .dpt-note q {
+  font-family: var(--font-dm-serif), serif;
+  font-size: clamp(21px, 1.9vw, 26px);
+  line-height: 1.08;
+  quotes: none;
+}
+.dpt .dpt-note small {
+  font-weight: 700;
+  font-size: 12.5px;
+  color: #5b5852;
+}
+
+/* Black pills: "₦X from Name", then when. */
+.dpt .dpt-pill {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 14px 18px;
+  border-radius: 22px;
+  background: #0b0b0b;
+  color: #fff;
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.dpt .dpt-pill b {
+  font-weight: 800;
+  font-size: 22px;
+  letter-spacing: -0.04em;
+}
+.dpt .dpt-pill span {
+  opacity: 0.75;
+}
+
+/* Tags: Checking is amber with a blinking dot, Declined and Expired red. */
+.dpt .dpt-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.dpt .dpt-tag-warn {
+  background: var(--warnbg);
+  color: var(--warn);
+}
+.dpt .dpt-tag-bad {
+  background: var(--badbg);
+  color: var(--bad);
+}
+.dpt .dpt-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.dpt .dpt-tag-warn .dpt-dot {
+  animation: dpt-blink 1.4s ease-in-out infinite;
+}
+@keyframes dpt-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* The ropes: a row of cards hung from a rope laid out by script (lib/tip-ropes.ts). */
+.dpt .dpt-ropes {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 0 40px;
+}
+.dpt .dpt-rrow {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  padding: 0 4px;
+}
+.dpt .dpt-ropesvg {
+  position: absolute;
+  left: -60px;
+  top: 0;
+  width: calc(100% + 120px);
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 0;
+  filter: drop-shadow(0 4px 3px rgba(0, 0, 0, 0.28));
+}
+.dpt .dpt-ropesvg.front {
+  z-index: 6;
+  filter: none;
+}
+.dpt .dpt-rcard {
+  min-width: 0;
+  width: auto;
+  transform-origin: 50% -28px;
+  transform: rotate(calc(var(--r, 0deg) + var(--a, 0deg)));
+  transition: none;
+  animation: none;
+  will-change: transform;
+}
+.dpt .dpt-ropes .dpt-note {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+.dpt .dpt-ropes .dpt-pill {
+  margin-bottom: 0;
+}
+.dpt .dpt-rfill {
+  flex: 1 1 0;
+}
+
+/* Empty: no tips yet (on the scene) and nothing matches (on a white card). */
 .dpt .dpt-empty {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 28px;
-  border-radius: 32px;
-  background: var(--card);
+  align-items: center;
+  gap: 10px;
+  padding: 40px 20px;
+  text-align: center;
+}
+.dpt .dpt-empty b {
+  font-size: 17px;
 }
 .dpt .dpt-empty span {
   color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpt .dpt-empty svg {
+  width: 44px;
+  height: 41px;
+}
+.dpt .dpt-nomatch {
+  border-radius: 32px;
+  background: var(--card);
+}
+.dpt .dpt-none .dp-lpill {
+  background: #0b0b0b;
+  color: #fff;
+}
+.dpt .dpt-shared:empty {
+  display: none;
+}
+.dpt .dpt-shared {
+  margin: 0;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpt .dpt-morewrap {
+  display: flex;
+  justify-content: center;
+  padding: 14px 0 40px;
+}
+.dpt .dpt-more {
+  min-height: 44px;
+}
+
+/* Reduced motion: the cards hang still, nothing blinks or tilts on hover. */
+@media (prefers-reduced-motion: reduce) {
+  .dpt .dpt-rcard {
+    will-change: auto;
+  }
+  .dpt .dpt-tag-warn .dpt-dot {
+    animation: none;
+  }
+  .dpt .dpt-wall .dpt-card {
+    transition: none;
+  }
+  .dpt .dpt-wall .dpt-card:hover {
+    transform: rotate(var(--r));
+  }
 }

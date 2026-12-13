@@ -1,3 +1,5 @@
+import { dateOf, dayKey, timeOf } from './lagos-time.ts';
+
 // The poster Tips' decisions as pure functions (plan 2026-12-13-dashboard-tips-fidelity). Relative
 // imports only: node --test reads this file.
 
@@ -128,4 +130,22 @@ export function writeRopeMode(storage: Writer | null, on: boolean): void {
   } catch {
     // Storage refused (private mode): the choice lasts until the page is left.
   }
+}
+
+/**
+ * When a tip came, as the reference's when() says it, on Lagos time: "Just now", "12 min ago",
+ * "Today, 09:05", "Yesterday, 18:40", "5 Nov, 14:05".
+ */
+export function tipWhen(iso: string, now: number): string {
+  const at = new Date(iso).getTime();
+  const time = timeOf(iso);
+  const today = dayKey(new Date(now).toISOString());
+  if (dayKey(iso) === today) {
+    const minutes = Math.round((now - at) / 60000);
+    if (minutes < 60) return minutes <= 1 ? 'Just now' : `${minutes} min ago`;
+    return `Today, ${time}`;
+  }
+  if (dayKey(iso) === dayKey(new Date(now - 86_400_000).toISOString()))
+    return `Yesterday, ${time}`;
+  return `${dateOf(iso)}, ${time}`;
 }

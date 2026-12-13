@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   expect,
   test,
@@ -230,6 +231,116 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.dpt-wall')).toBeVisible();
     await page.getByRole('button', { name: 'On ropes' }).click();
     await expect(page.locator('.dpt-wall')).toHaveCount(0);
+  });
+
+  test('@alone feed: notes hang as paper, the rest as black pills', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await withMixedTips(page, browser, testInfo);
+    // One note among four tips: a paper, three pills; each hangs on a drawn rope.
+    await expect(page.locator('.dpt-card.dpt-note')).toHaveCount(1);
+    await expect(page.locator('.dpt-card.dpt-pill')).toHaveCount(3);
+    await expect(page.locator('.dpt-ropesvg path').first()).toBeAttached();
+    expect(await page.locator('.dpt-ropesvg path').count()).toBeGreaterThan(0);
+    await expect(
+      page.getByRole('button', { name: /₦2,000 tip from Ada M\./ }),
+    ).toBeVisible();
+    // The one still being checked says so in words.
+    await expect(page.locator('.dpt-tag-warn')).toHaveText('Checking');
+  });
+
+  test('@alone feed: a hidden note becomes a pill', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await withMixedTips(page, browser, testInfo);
+    const note = page.locator('.dpt-card.dpt-note');
+    await expect(note).toHaveCount(1);
+    const described = await note.getAttribute('aria-describedby');
+    const tipId = described?.replace('dpt-note-', '');
+    expect(tipId).toBeTruthy();
+    await sql(
+      `INSERT INTO message_flags (tip_id, hidden_at) VALUES ($1, now())`,
+      [tipId],
+    );
+    await page.reload();
+    await expect(page.locator('.dpt-card.dpt-pill')).toHaveCount(4);
+    await expect(page.locator('.dpt-card.dpt-note')).toHaveCount(0);
+    await expect(page.locator('.dpt')).not.toContainText(
+      'Thanks for the patience.',
+    );
+    await expect(page.locator('.dp-tape')).toHaveCount(0);
+  });
+
+  test('@alone feed: Load more brings the next 33', async ({
+    page,
+  }, testInfo) => {
+    const { handle } = await signUpRecipient(page, testInfo);
+    const [{ id: profileId }] = await sql<{ id: string }>(
+      `SELECT id FROM profiles WHERE handle = $1`,
+      [handle],
+    );
+    for (let n = 0; n < 35; n += 1) {
+      const quoteId = randomUUID();
+      const intentId = randomUUID();
+      await sql(
+        `INSERT INTO tip_quotes (id, profile_id, currency, tip_minor, platform_fee_minor, provider_fee_minor, payer_total_minor, recipient_net_minor, fee_policy_version, expires_at)
+         VALUES ($1, $2, 'NGN', 200000, 0, 0, 200000, 200000, 'test', now())`,
+        [quoteId, profileId],
+      );
+      await sql(
+        `INSERT INTO payment_intents (id, quote_id, profile_id, idempotency_key, request_fingerprint, status, expires_at)
+         VALUES ($1, $2, $3, $4, 'test', 'SUCCEEDED', now())`,
+        [intentId, quoteId, profileId, randomUUID()],
+      );
+      await sql(
+        `INSERT INTO tips (id, intent_id, profile_id, currency, gross_minor, status, completed_at)
+         VALUES (gen_random_uuid(), $1, $2, 'NGN', 200000, 'SUCCEEDED', now() - ($3 || ' minutes')::interval)`,
+        [intentId, profileId, String(n)],
+      );
+    }
+    await page.route('**/v1/me/events', (route) =>
+      route.fulfill({ status: 204 }),
+    );
+    await page.goto('/dashboard/tips');
+    await expect(page.locator('.dpt-card')).toHaveCount(33);
+    await page.getByRole('button', { name: 'Load more' }).click();
+    await expect(page.locator('.dpt-card')).toHaveCount(35);
+    await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(
+      0,
+    );
+  });
+
+  test('@alone feed: a new tip appears live on the first page', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { handle } = await signUpRecipient(page, testInfo);
+    await tipAsVisitor(browser, handle, { name: 'Ada M.' });
+    await page.goto('/dashboard/tips');
+    await expect(page.locator('.dpt-card')).toHaveCount(1);
+    await tipAsVisitor(browser, handle, { name: 'Bayo' });
+    await expect(page.locator('.dpt-card')).toHaveCount(2, { timeout: 20_000 });
+  });
+
+  test('@alone feed: a new account shows No tips yet and Share my link', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard/tips');
+    const poster = page.locator('.dpt');
+    await expect(poster.getByText('No tips yet')).toBeVisible();
+    await expect(
+      poster.getByText(
+        'Share your link or put your QR where people can see it.',
+      ),
+    ).toBeVisible();
+    await expect(
+      poster.getByRole('button', { name: 'Share my link' }),
+    ).toBeVisible();
+    // The bar shows even with no tips.
+    await expect(poster.getByRole('button', { name: 'CSV' })).toBeVisible();
   });
 
   test('@alone frame: a failed read says That didn’t load.', async ({
