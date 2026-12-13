@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { expect, test, type Download, type Page } from '@playwright/test';
 import { signUpRecipient, tipAsVisitor } from './helpers';
 import { sql } from './ops-helpers';
 import { setPosterSwitch } from './poster-switch';
@@ -38,6 +39,14 @@ const RECAP = {
   bestDay: { weekday: 4, tips: 8 },
   notes: 21,
 };
+
+/** A downloaded PNG's width and height, from its IHDR chunk. */
+async function pngSize(download: Download) {
+  const path = await download.path();
+  if (!path) throw new Error('the download was not saved');
+  const png = await readFile(path);
+  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+}
 
 /** The signed-in recipient's profile id (guarded: the spec typechecks under tsconfig.tools.json). */
 async function profileIdOf(handle: string): Promise<string> {
@@ -106,6 +115,8 @@ test("@alone with the switch off, the week and the month are today's pages", asy
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Share my week' }).click();
   expect((await download).suggestedFilename()).toBe(`tipme-week-${WEEK}.png`);
+  // Today's square card, unchanged.
+  expect(await pngSize(await download)).toEqual({ width: 1080, height: 1080 });
 
   await page.goto(`/dashboard/reports/month/${MONTH}`);
   const total = page.getByRole('checkbox', {
@@ -201,10 +212,25 @@ test.describe('with the switch on', () => {
     await expect(
       sheet.getByRole('button', { name: 'Download image' }),
     ).toBeVisible();
-    // Download image saves the drawn card without the share sheet.
+    // Download image saves the drawn card without the share sheet: the 4:5 poster card.
     const download = page.waitForEvent('download');
     await sheet.getByRole('button', { name: 'Download image' }).click();
     expect((await download).suggestedFilename()).toBe(`tipme-week-${WEEK}.png`);
+    expect(await pngSize(await download)).toEqual({
+      width: 1080,
+      height: 1350,
+    });
+    // The preview is the same 4:5 card.
+    const shape = await card.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const canvas = el as HTMLCanvasElement;
+      return {
+        drawn: canvas.width / canvas.height,
+        shown: Math.round((box.width / box.height) * 100) / 100,
+      };
+    });
+    expect(shape.drawn).toBe(0.8);
+    expect(shape.shown).toBeCloseTo(0.8, 1);
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
     await expect(open).toBeFocused();
@@ -368,7 +394,7 @@ test.describe('with the switch on', () => {
     }
   });
 
-  test('@alone month: the ink poster with the recap’s own numbers; the total is off the card until switched on', async ({
+  test('@alone month: the ink poster with the recap’s own numbers; the total is on the card until switched off', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);
@@ -417,14 +443,25 @@ test.describe('with the switch on', () => {
     const toggle = sheet.getByRole('switch', {
       name: 'Show my total on the card',
     });
-    // Off unless switched on (the recap card's rule), kept for this browser.
-    await expect(toggle).toHaveAttribute('aria-checked', 'false');
-    await expect(sheet.getByRole('img')).not.toHaveAttribute('aria-label', /₦/);
-    await toggle.click();
+    // On unless switched off (owner, 13 Dec; today's recap keeps off), kept for this browser.
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
     await expect(sheet.getByRole('img')).toHaveAttribute(
       'aria-label',
-      /₦271,067/,
+      `Card: My November on TipMe, ₦271,067, 34 tips · 21 notes, @${handle}`,
     );
+    // Download image saves the 4:5 poster card.
+    const download = page.waitForEvent('download');
+    await sheet.getByRole('button', { name: 'Download image' }).click();
+    expect((await download).suggestedFilename()).toBe(
+      `tipme-month-${MONTH}.png`,
+    );
+    expect(await pngSize(await download)).toEqual({
+      width: 1080,
+      height: 1350,
+    });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await expect(sheet.getByRole('img')).not.toHaveAttribute('aria-label', /₦/);
     await sheet.getByRole('button', { name: 'Close' }).click();
     await expect(sheet).toBeHidden();
     await page.reload();
@@ -433,7 +470,7 @@ test.describe('with the switch on', () => {
       page
         .getByRole('dialog', { name: 'Your card' })
         .getByRole('switch', { name: 'Show my total on the card' }),
-    ).toHaveAttribute('aria-checked', 'true');
+    ).toHaveAttribute('aria-checked', 'false');
   });
 
   test('@alone month: a recap not made yet is said neutrally; a failed read offers Try again', async ({
