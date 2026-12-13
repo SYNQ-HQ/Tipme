@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import {
+  expect,
+  request as apiRequest,
+  test,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 import { expectAccessible, signUpRecipient } from './helpers';
 import {
   accountOf,
@@ -10,7 +16,8 @@ import {
   seedBusiness,
   seedMember,
 } from './business-fixtures';
-import { sql } from './ops-helpers';
+import { sql, withDatabase } from './ops-helpers';
+import { API_ORIGIN, WEB_ORIGIN } from './stack';
 import { setPosterSwitch } from './poster-switch';
 
 // The poster Business behind the dashboard_poster switch (the reference's #/business on the ink
@@ -87,9 +94,12 @@ async function quietEvents(page: Page) {
 async function ownerWithTips(
   page: Page,
   testInfo: Parameters<typeof signUpRecipient>[1],
-  { status = 'verified' }: { status?: 'verified' | 'pending' } = {},
+  {
+    status = 'verified',
+    live = false,
+  }: { status?: 'verified' | 'pending'; live?: boolean } = {},
 ) {
-  await quietEvents(page);
+  if (!live) await quietEvents(page);
   const who = await signUpRecipient(page, testInfo);
   const { userId, profileId } = await accountOf(who.email);
   const business = await seedBusiness({
@@ -195,8 +205,9 @@ test.describe('with the switch on', () => {
       'Verified business',
     );
     // Three tips at Victoria Island and none at Lekki: the total is the places' own counts. No
-    // naira: Lekki is under 3, and Victoria Island's total would be Kemi's, who doesn't share.
+    // naira: every tip is Kemi's, who doesn't share, so the total would be her amount.
     await expect(page.getByTestId('business-week')).toHaveText('3tips');
+    await expect(page.getByTestId('business-week-count')).toHaveCount(0);
     const stamps = page.getByTestId('business-stamps').locator('.dp-stamp');
     await expect(stamps).toHaveCount(2);
     await expect(stamps.nth(0)).toContainText('#1 Victoria Island');
@@ -212,9 +223,10 @@ test.describe('with the switch on', () => {
     );
     await expect(places.nth(1).locator('svg')).toHaveCount(1);
     // And each one scans to its own location page, the heart and all (M7).
-    expect(await scan(places.nth(1).locator('svg'))).toContain(
-      `/b/${business.slug}/vi`,
-    );
+    // Polled: a frame taken while the card still settles from its reveal can miss the finders.
+    await expect
+      .poll(() => scan(places.nth(1).locator('svg')))
+      .toContain(`/b/${business.slug}/vi`);
     // Staff: Kemi at Victoria Island, the business's accepted 10%.
     const staff = page.getByTestId('business-staff');
     await expect(staff).toContainText('Kemi');
@@ -247,7 +259,7 @@ test.describe('with the switch on', () => {
     await expectAccessible(page);
   });
 
-  test('@alone home: naira first where every place shows its total; a sharing person shows theirs', async ({
+  test('@alone home: the business’s naira with its count; a quiet place keeps the other place’s private', async ({
     page,
   }, testInfo) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -258,7 +270,11 @@ test.describe('with the switch on', () => {
       owner: userId,
       status: 'verified',
       name: 'The Yellow Chilli',
-      locations: [{ slug: 'vi', name: 'Victoria Island' }],
+      // Lekki has no tips this week: a quiet place doesn't hold the naira back (owner, 13 Dec).
+      locations: [
+        { slug: 'vi', name: 'Victoria Island' },
+        { slug: 'lekki', name: 'Lekki' },
+      ],
     });
     const vi = business.locations[0];
     if (!vi) throw new Error('the business was seeded without its place');
@@ -284,13 +300,19 @@ test.describe('with the switch on', () => {
     if (!row) throw new Error('no tips were paid');
     await page.goto('/dashboard/business');
     await expect(page.getByTestId('business-week')).toHaveText(naira(row.net));
+    // The tip count always shows under the naira.
+    await expect(page.getByTestId('business-week-count')).toHaveText('3 tips');
     await expect(page.getByTestId('business-staff-amount')).toHaveText(
       `This week: ${naira(row.net)}`,
     );
-    // The stamp still counts the tips.
-    await expect(
-      page.getByTestId('business-stamps').locator('.dp-stamp'),
-    ).toContainText('3 tips');
+    // Lekki is quiet, so Victoria Island's naira would be the business total: both stay private,
+    // with their counts (owner, 13 Dec).
+    const stamps = page.getByTestId('business-stamps').locator('.dp-stamp');
+    await expect(stamps.nth(0)).toContainText('3 tips');
+    await expect(stamps.nth(1)).toContainText('0 tips');
+    await expect(page.getByTestId('business-stamps')).not.toContainText('₦');
+    await expect(stamps.nth(0)).toContainText('amount private this week');
+    await expect(stamps.nth(1)).toContainText('amount private this week');
   });
 
   test('@alone home: a business waiting to be verified draws no codes and says why', async ({
@@ -542,5 +564,146 @@ test.describe('with the switch on', () => {
     const tobi = staff.locator('.dpb-row', { hasText: 'Tobi' });
     await expect(tobi).toContainText('Proposed 20%');
     await expect(tobi.locator('.dpb-pct')).toHaveCount(0);
+  });
+
+  test('@alone a staff member’s answer reaches the staff card live (owner, 13 Dec)', async ({
+    page,
+  }, testInfo) => {
+    const { business } = await ownerWithTips(page, testInfo, { live: true });
+    const lekki = business.locations[0];
+    if (!lekki) throw new Error('the business was seeded without Lekki');
+    const tobiProfile = await profileOf('tobi');
+    const { memberId } = await seedMember({
+      locationId: lekki.id,
+      profileId: tobiProfile,
+      shownName: 'Tobi',
+    });
+    await page.goto('/dashboard/business');
+    const staff = page.getByTestId('business-staff');
+    const shares = page.getByRole('region', { name: 'Share of tips' });
+    await shares.getByText('80/20', { exact: true }).click();
+    await shares
+      .getByLabel('To', { exact: true })
+      .selectOption({ label: 'Tobi' });
+    await shares.getByRole('button', { name: 'Send to Tobi' }).click();
+    const tobi = staff.locator('.dpb-row', { hasText: 'Tobi' });
+    await expect(tobi).toContainText('Proposed 20%');
+    // Tobi suggests 10% on his own Work page, in another session: no reload here.
+    const [agreement] = await sql<{ id: string }>(
+      `SELECT id FROM share_agreements WHERE member_id = $1 AND proposed_by = 'business'
+        ORDER BY proposed_at DESC LIMIT 1`,
+      [memberId],
+    );
+    if (!agreement) throw new Error('the proposal was not saved');
+    const [owner] = await sql<{ user_id: string }>(
+      `SELECT user_id FROM profiles WHERE id = $1`,
+      [tobiProfile],
+    );
+    if (!owner) throw new Error('no account for @tobi');
+    const token = await withDatabase(
+      async (db, ops) =>
+        (
+          await ops.createSession(db, {
+            userId: owner.user_id,
+            deviceLabel: 'e2e: Tobi answers',
+          })
+        ).token as string,
+    );
+    const tobiApi = await apiRequest.newContext();
+    try {
+      const countered = await tobiApi.post(
+        `${API_ORIGIN}/v1/me/work/shares/${agreement.id}/counter`,
+        {
+          headers: {
+            origin: WEB_ORIGIN,
+            'x-tipme-csrf': '1',
+            cookie: `tipme_session=${token}`,
+          },
+          data: { businessBps: 1000 },
+        },
+      );
+      expect(countered.status(), await countered.text()).toBe(201);
+    } finally {
+      await tobiApi.dispose();
+    }
+    await expect(tobi).toContainText('They suggest 10%');
+  });
+
+  test('@alone a place’s stamp shows its naira and opens that place’s week (owner, 13 Dec)', async ({
+    page,
+  }, testInfo) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await quietEvents(page);
+    const who = await signUpRecipient(page, testInfo);
+    const { userId, profileId } = await accountOf(who.email);
+    const business = await seedBusiness({
+      owner: userId,
+      status: 'verified',
+      name: 'The Yellow Chilli',
+      locations: [
+        { slug: 'vi', name: 'Victoria Island' },
+        { slug: 'lekki', name: 'Lekki' },
+      ],
+    });
+    const [vi, lekki] = business.locations;
+    if (!vi || !lekki)
+      throw new Error('the business was seeded without its places');
+    const kemi = await seedMember({
+      locationId: vi.id,
+      profileId,
+      shownName: 'Kemi',
+    });
+    const tobi = await seedMember({
+      locationId: lekki.id,
+      profileId: await profileOf('tobi'),
+      shownName: 'Tobi',
+    });
+    // Both share their amounts: each place's total is only what its people show.
+    await sql(
+      `UPDATE business_members SET share_amounts = true WHERE id = ANY($1::uuid[])`,
+      [[kemi.memberId, tobi.memberId]],
+    );
+    for (let i = 0; i < 3; i += 1) {
+      await payAtBusiness(page.request, {
+        handle: who.handle,
+        memberId: kemi.memberId,
+      });
+      await payAtBusiness(page.request, {
+        handle: 'tobi',
+        memberId: tobi.memberId,
+        amountMinor: '300000',
+      });
+    }
+    const netOf = async (memberId: string) => {
+      const [row] = await sql<{ net: string }>(
+        `SELECT sum(q.recipient_net_minor)::text AS net
+           FROM tips t JOIN payment_intents i ON i.id = t.intent_id
+           JOIN tip_quotes q ON q.id = i.quote_id
+          WHERE t.business_member_id = $1 AND t.status = 'SUCCEEDED'`,
+        [memberId],
+      );
+      if (!row?.net) throw new Error('no tips were paid');
+      return row.net;
+    };
+    const lekkiNet = await netOf(tobi.memberId);
+    await page.goto('/dashboard/business');
+    const stamp = page
+      .getByTestId('business-stamps')
+      .getByRole('button', { name: /Lekki/ });
+    await expect(stamp).toContainText(naira(lekkiNet));
+    await expect(stamp).toContainText('3 tips this week');
+    await stamp.click();
+    // Today's This week section, Lekki picked, under the place's own head.
+    const head = page.getByTestId('business-place-week');
+    await expect(head).toContainText('This week at Lekki.');
+    await expect(head).toContainText(naira(lekkiNet));
+    await expect(head).toContainText('3 tips');
+    await expect(
+      page.getByRole('heading', { name: 'This week at Lekki.' }),
+    ).toBeFocused();
+    await expect(page.locator('#this-week').getByLabel('Location')).toHaveValue(
+      lekki.id,
+    );
+    await expect(page.locator('#this-week')).toBeInViewport();
   });
 });
