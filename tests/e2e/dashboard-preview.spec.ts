@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { signUpRecipient } from './helpers';
+import { signOutOfDashboard, signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 import { API_ORIGIN } from './stack';
 
@@ -129,7 +129,10 @@ test('@alone switch off: a listed person starts on the new dashboard and can swi
     // Today's is drawn first (no ticket yet); the shell keeps the ticket and draws the new one.
     await page.goto('/dashboard');
     let sheet = await openMore(page);
-    expect(await previewCookie(page)).toBeDefined();
+    // Kept by the website's own route: scripts can't read it.
+    const kept = await previewCookie(page);
+    expect(kept?.httpOnly).toBe(true);
+    expect(kept?.sameSite).toBe('Lax');
     const inMore = sheet.getByRole('switch', { name: TOGGLE });
     await expect(inMore).toBeChecked();
 
@@ -151,7 +154,8 @@ test('@alone switch off: a listed person starts on the new dashboard and can swi
     await page.reload();
     await expect(page.locator('main.dps')).toBeVisible();
 
-    // Taken off the list: today's from the next page load, and no toggle.
+    // Taken off the list: today's from the next page load, and no toggle. The cookie may stay
+    // until sign-out or expiry, but its ticket no longer works.
     await sql(
       `UPDATE dashboard_preview_emails
        SET removed_at = now(), removed_by = added_by, remove_reason = $2
@@ -164,6 +168,11 @@ test('@alone switch off: a listed person starts on the new dashboard and can swi
       page.getByRole('heading', { name: 'Get your page ready to share' }),
     ).toBeVisible();
     await expect(page.getByRole('switch', { name: TOGGLE })).toHaveCount(0);
+
+    // Signing out clears the cookie (its ticket names this person), dead or not.
+    // Business sign-up is on in the e2e stack: Sign out sits in the account menu.
+    await signOutOfDashboard(page);
+    await page.waitForURL(/\/sign-in/);
     await expect.poll(() => previewCookie(page)).toBeUndefined();
   } finally {
     await clearList();
