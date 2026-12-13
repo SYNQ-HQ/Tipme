@@ -162,8 +162,9 @@ export interface ProPurchase {
  * What Pro kept for this page in the last 12 weeks (plan `pro`), or would have kept (plan `free`),
  * owner 13 Dec 2026. Worked out on the server from each confirmed tip's recorded fee: on Pro, what
  * the Free rate in force then would have taken less the fee taken; on Free, the fee taken less what
- * today's Pro rate would take. Tips priced under a staff deal, a fee-free reward or a fee waiver, and
- * any whose stored figures disagree, are left out (`leftOut`), never estimated.
+ * today's Pro rate would take. Refunded or charged-back tips are not counted (the person kept
+ * nothing of them). Tips priced under a staff deal, a fee-free reward or a fee waiver, tips shared
+ * with a business, and any whose stored figures disagree are left out (`leftOut`), never estimated.
  */
 export interface ProSavings {
   amountMinor: string;
@@ -173,7 +174,7 @@ export interface ProSavings {
   to: string;
   /** Tips the amount is made of. */
   counted: number;
-  /** Tips of this plan that couldn't be worked out from what was stored. */
+  /** Tips of this plan left out: a deal, reward or waiver, a business share, or figures that disagree. */
   leftOut: number;
 }
 
