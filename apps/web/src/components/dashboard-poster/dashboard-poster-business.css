@@ -487,6 +487,97 @@
   justify-items: start;
 }
 
+/* The create card's code is a sample (owner, 13 Dec 2026): a band across it says so (C1). */
+.dpb .dpb-qrbox {
+  position: relative;
+  width: 100%;
+}
+.dpb .dpb-sample {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  padding: 6px 18px;
+  border-radius: 6px;
+  background: #0b0b0b;
+  color: #fff;
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform: translate(-50%, -50%) rotate(-12deg);
+}
+
+/* Sent: the stamp slams onto the table card (Withdraw's .dpw-stampx, reference stamp), worded
+   "SENT": the business isn't open until TipMe verifies it. */
+.dpb .dpb-tentwrap {
+  position: relative;
+}
+.dpb .dpb-stampx {
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  z-index: 3;
+  margin-left: -1.4em;
+  padding: 0.08em 0.22em 0.12em;
+  border: 0.09em solid currentColor;
+  border-radius: 0.18em;
+  background: rgba(122, 50, 249, 0.9);
+  color: #fff;
+  font-weight: 800;
+  font-size: clamp(40px, 6vw, 84px);
+  letter-spacing: -0.04em;
+  line-height: 1;
+  box-shadow: 0 20px 40px -16px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+  transform: rotate(-13deg) scale(3.4);
+  opacity: 0;
+  animation: dpb-slam 0.55s cubic-bezier(0.2, 1.5, 0.4, 1) forwards;
+}
+@keyframes dpb-slam {
+  0% {
+    transform: rotate(-13deg) scale(3.4);
+    opacity: 0;
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(-13deg) scale(1);
+    opacity: 0.95;
+  }
+}
+/* The burst's canvas (Withdraw's .dpw-burst). */
+.dpb .dpb-burst {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  pointer-events: none;
+}
+
+/* The business's logo tile (today's, as the reference's .av 68): the uploaded logo, or the
+   initial. */
+.dpb .dpb-logo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--p);
+  color: #fff;
+  font-weight: 800;
+  font-size: 16px;
+}
+.dpb .dpb-logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 /* Today's sections below the head, each on the reference's card. */
 .dpb .dpb-sections {
   display: grid;
@@ -662,5 +753,11 @@
   }
   .dpb.dp .tm-button:active {
     transform: none;
+  }
+  /* The stamp shows its end state at once (MOTION §9). */
+  .dpb .dpb-stampx {
+    animation: none;
+    transform: rotate(-13deg);
+    opacity: 0.95;
   }
 }

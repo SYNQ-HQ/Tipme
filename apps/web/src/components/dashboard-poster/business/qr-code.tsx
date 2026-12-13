@@ -1,6 +1,6 @@
 'use client';
 import { useMemo } from 'react';
-import { roundedQr } from '@/lib/poster-business-qr';
+import { roundedQr, sampleQr } from '@/lib/poster-business-qr';
 
 const HEART =
   'M16 29C6 21 1 15 1 9a7.5 7.5 0 0 1 15-2 7.5 7.5 0 0 1 15 2c0 6-5 12-15 20z';
@@ -8,10 +8,15 @@ const HEART =
 /**
  * A QR code as the reference draws a place's code (qrSvg, "Rounded", colours "k"): white square,
  * black rounded modules, purple finders and the heart in the middle. Decorative: the card around
- * it names the address in words.
+ * it names the address in words. With `sample`, a fixed drawing that decodes to nothing (the
+ * Create card: owner, 13 Dec 2026), never what was typed.
  */
-export function QrCode({ text }: { text: string }) {
-  const { n, d, eyes } = useMemo(() => roundedQr(text), [text]);
+export function QrCode(props: { text: string } | { sample: true }) {
+  const text = 'text' in props ? props.text : null;
+  const { n, d, eyes, logo } = useMemo(
+    () => (text === null ? sampleQr() : roundedQr(text)),
+    [text],
+  );
   const cx = n / 2;
   return (
     <svg
@@ -44,10 +49,10 @@ export function QrCode({ text }: { text: string }) {
       ))}
       <path d={d} fill="#0b0b0b" />
       <rect
-        x={cx - 3.2}
-        y={cx - 3.2}
-        width={6.4}
-        height={6.4}
+        x={cx - logo / 2}
+        y={cx - logo / 2}
+        width={logo}
+        height={logo}
         rx={1.8}
         fill="#7a32f9"
       />

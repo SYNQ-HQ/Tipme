@@ -178,3 +178,33 @@ test('the reference’s values: table card, place cards, cards, the ink stamps a
   assert.match(word, /font-size:\s*clamp\(56px, 10vw, 160px\)/);
   assert.match(word, /font-weight:\s*500/);
 });
+
+test('fix round: the sample band, the SENT stamp (still under reduced motion), the burst, the logo tile', () => {
+  // The "Sample" band lies across the create card's code (C1).
+  const band = bodyOf('.dpb .dpb-sample');
+  assert.match(band, /position:\s*absolute/);
+  assert.match(band, /transform:\s*translate\(-50%, -50%\) rotate\(-12deg\)/);
+  assert.match(band, /background:\s*#0b0b0b/);
+  // The stamp slams like Withdraw's (dpw-stampx), and stands still under reduced motion.
+  assert.match(bodyOf('.dpb .dpb-stampx'), /animation:\s*dpb-slam/);
+  const still = blocks(read()).filter(
+    (b) =>
+      inReduced(b) &&
+      b.head.split(',').some((s) => s.trim() === '.dpb .dpb-stampx'),
+  );
+  assert.ok(
+    still.some(
+      (b) =>
+        /animation:\s*none/.test(b.body) && /opacity:\s*0\.95/.test(b.body),
+    ),
+    'the stamp shows its end state at once',
+  );
+  // The burst's canvas covers the screen and never takes a tap.
+  const canvas = bodyOf('.dpb .dpb-burst');
+  assert.match(canvas, /position:\s*fixed/);
+  assert.match(canvas, /pointer-events:\s*none/);
+  // The logo tile is the reference's avatar (.av 68): 40px round, purple, white initial.
+  const logo = bodyOf('.dpb .dpb-logo');
+  assert.match(logo, /width:\s*40px/);
+  assert.match(logo, /border-radius:\s*50%/);
+});

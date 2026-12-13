@@ -10,6 +10,7 @@ import type {
 } from '@tipme/contracts';
 import { BUSINESS_SECTIONS } from '@/app/dashboard/business/sections';
 import { useBusinessPage } from '@/app/dashboard/business/use-business-page';
+import { BusinessLogoTile } from '@/components/business/business-logo-tile';
 import { OwnPageCard } from '@/components/business/own-page-card';
 import { VerifiedMoment } from '@/components/business/verified-moment';
 import { WaitingSteps } from '@/components/business/waiting-steps';
@@ -20,14 +21,16 @@ import {
   placesChip,
   stampValue,
   staffRows,
+  tapeWord,
+  weekBig,
   weekFewerLine,
 } from '@/lib/poster-business';
-import { tipCountWord } from '@/lib/poster-tips';
 import { Chip } from '../chip';
 import { useCountUp } from '../lower/use-count-up';
 import { PosterSticker } from '../poster-sticker';
 import { Stamp } from '../stamp';
 import { Tape } from '../tape';
+import { useBusinessMoment } from './moment';
 import { QrCode } from './qr-code';
 import { PlusIcon } from './plus-icon';
 import { usePlaceCodes, useStaff, useWeekAcross } from './use-business-poster';
@@ -92,6 +95,7 @@ function BusinessHome() {
     chosen,
     setChosen,
     detail,
+    logo,
     account,
     accountOnly,
     signup,
@@ -106,6 +110,21 @@ function BusinessHome() {
         <Head chip={<Chip>Business</Chip>} labelled={false}>
           <p className="dp-sr" role="status">
             Loading your business
+          </p>
+        </Head>
+      </div>
+    );
+
+  // Business is off here, or the roles read failed: today's one line, and no offer.
+  if (roles === null)
+    return (
+      <div className="dp dpb">
+        <Head chip={<Chip>Business</Chip>}>
+          <h1 id="dpb-hi" className="dp-hi dp-rl">
+            You don’t manage a business on TipMe.
+          </h1>
+          <p className="dpb-note dp-rl">
+            When you do, its locations, team and codes show here.
           </p>
         </Head>
       </div>
@@ -127,22 +146,24 @@ function BusinessHome() {
             You don’t manage a business on TipMe. When you do, its locations,
             team and codes show here.
           </p>
-          {roles && (
-            <div className="dp-acts dp-rl">
-              <Link
-                className="dp-pill dpb-pill-p"
-                href="/dashboard/business/apply"
-              >
-                Create your business
-              </Link>
-            </div>
-          )}
+          <div className="dp-acts dp-rl">
+            <Link
+              className="dp-pill dpb-pill-p"
+              href="/dashboard/business/apply"
+            >
+              Create your business
+            </Link>
+          </div>
         </Head>
       </div>
     );
 
   const status = detail?.status ?? current.status;
   const name = detail?.name ?? current.name;
+  // Today's logo tile (the uploaded logo, or the initial), beside the chip.
+  const logoTile = (
+    <BusinessLogoTile name={name} src={logo} className="dpb-logo" />
+  );
   const statusTag = (
     <span
       className={`dpb-tag dpb-tag-${STATUS_TONE[status]}`}
@@ -186,6 +207,7 @@ function BusinessHome() {
         <Head
           chip={
             <>
+              {logoTile}
               <Chip>{name}</Chip>
               {statusTag}
             </>
@@ -208,6 +230,7 @@ function BusinessHome() {
     <div className="dp dpb">
       <Loaded
         business={detail}
+        logoTile={logoTile}
         statusTag={statusTag}
         preview={preview}
         picker={picker}
@@ -246,23 +269,29 @@ function BusinessHome() {
 /** The head, the tape, the sign-up cards, the places and the staff, once the detail is read. */
 function Loaded({
   business,
+  logoTile,
   statusTag,
   preview,
   picker,
   children,
 }: {
   business: BusinessDetail;
+  logoTile: ReactNode;
   statusTag: ReactNode;
   preview: ReactNode;
   picker: ReactNode;
   children: ReactNode;
 }) {
-  const { members, shares } = useStaff(business);
+  // A share proposal the API took, from today's Share of tips section: the money moment.
+  const moment = useBusinessMoment();
+  const { members, shares } = useStaff(business, moment.fire);
   return (
     <>
+      <canvas ref={moment.canvas} className="dpb-burst" aria-hidden="true" />
       <Home
         business={business}
         shares={shares}
+        logoTile={logoTile}
         statusTag={statusTag}
         preview={preview}
         picker={picker}
@@ -277,12 +306,14 @@ function Loaded({
 function Home({
   business,
   shares,
+  logoTile,
   statusTag,
   preview,
   picker,
 }: {
   business: BusinessDetail;
   shares: BusinessShareRow[] | null | undefined;
+  logoTile: ReactNode;
   statusTag: ReactNode;
   preview: ReactNode;
   picker: ReactNode;
@@ -291,6 +322,7 @@ function Home({
   const origin = useWebOrigin();
   const ready = week.state === 'ready' ? week : null;
   const counted = useCountUp(ready ? ready.total : null);
+  const big = weekBig(week.state === 'loading', counted);
   const fewer = ready ? weekFewerLine(ready.fewer) : null;
   const owner = business.you.role === 'owner';
   const canPropose = Array.isArray(shares) && shares.length > 0;
@@ -301,12 +333,14 @@ function Home({
       <Head
         chip={
           <>
+            {logoTile}
             <Chip>{placesChip(business.name, business.locations.length)}</Chip>
             {statusTag}
           </>
         }
       >
         <h1 id="dpb-hi" className="dp-hi dp-rl">
+          <span className="dp-sr">{business.name}: </span>
           This week, across every place.
         </h1>
         {week.state === 'failed' ? (
@@ -321,10 +355,8 @@ function Home({
             data-testid="business-week"
             aria-busy={week.state === 'loading' ? true : undefined}
           >
-            <span>{counted ?? 0}</span>
-            <span className="dpb-unit">
-              {tipCountWord(ready ? ready.total : 0)}
-            </span>
+            <span>{big.digits}</span>
+            {big.unit && <span className="dpb-unit">{big.unit}</span>}
           </div>
         )}
         <p className="dp-say dp-rl">
@@ -373,7 +405,7 @@ function Home({
               id: location.id,
               content: (
                 <>
-                  {location.name} <b>{location.closed ? 'closed' : 'open'}</b>
+                  {location.name} <b>{tapeWord(location.closed)}</b>
                 </>
               ),
             })),

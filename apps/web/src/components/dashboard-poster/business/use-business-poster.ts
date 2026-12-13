@@ -14,7 +14,12 @@ import {
   useBusinessLive,
   useBusinessRevision,
 } from '@/lib/business/use-business-live';
-import { weekAcross, type WeekAcross } from '@/lib/poster-business';
+import { SHARES_CHANGED, type SharesChange } from '@/lib/business/shares-event';
+import {
+  keepShownWeek,
+  weekAcross,
+  type WeekAcross,
+} from '@/lib/poster-business';
 
 // The poster Business's reads: today's own calls (insights, codes, members, shares), read only.
 // Nothing here writes; every change still happens in today's sections below the head.
@@ -47,7 +52,9 @@ export function useWeekAcross(business: BusinessDetail): {
         }),
       ),
     ).then(() => {
-      if (live) setLoaded({ key, tips });
+      // Today's rule: a failed live re-read keeps what is shown; only a first read fails.
+      if (live)
+        setLoaded((shown) => keepShownWeek(shown, { key, tips }, revision > 0));
     });
     return () => {
       live = false;
@@ -109,7 +116,10 @@ export function usePlaceCodes(
  * The team (today's members read) and each person's share (today's shares read). `undefined`
  * while loading; members null when the read failed, shares null while sharing isn't open.
  */
-export function useStaff(business: BusinessDetail): {
+export function useStaff(
+  business: BusinessDetail,
+  onProposed?: () => void,
+): {
   members: MemberRow[] | null | undefined;
   shares: BusinessShareRow[] | null | undefined;
 } {
@@ -135,6 +145,17 @@ export function useStaff(business: BusinessDetail): {
   }, [business.id]);
   useEffect(reload, [reload]);
   useBusinessLive(reload);
+  // A share change made in today's Share of tips section below: re-read, and mark a proposal sent
+  // with the moment (owner, 13 Dec 2026).
+  useEffect(() => {
+    const changed = (event: Event) => {
+      reload();
+      if ((event as CustomEvent<SharesChange>).detail?.kind === 'proposed')
+        onProposed?.();
+    };
+    window.addEventListener(SHARES_CHANGED, changed);
+    return () => window.removeEventListener(SHARES_CHANGED, changed);
+  }, [reload, onProposed]);
   const mine = loaded?.id === business.id ? loaded : null;
   return { members: mine?.members, shares: mine?.shares };
 }

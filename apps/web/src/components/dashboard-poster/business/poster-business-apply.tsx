@@ -1,17 +1,21 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useId, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { Button, InputField, Slip, StateLine } from '@tipme/ui';
 import { useApplyForm } from '@/app/dashboard/business/apply/use-apply-form';
 import { Money } from '@/components/money';
 import { businessProPrice } from '@/lib/api-client';
-import { useWebOrigin } from '@/lib/business/codes-api';
 import type { SetupField } from '@/lib/business/setup-form';
-import { isBusinessApplyPath, tentLines } from '@/lib/poster-business';
+import {
+  applyChipParts,
+  isBusinessApplyPath,
+  tentLines,
+} from '@/lib/poster-business';
 import { Chip } from '../chip';
 import { PosterSticker } from '../poster-sticker';
 import { Tape } from '../tape';
+import { useBusinessMoment } from './moment';
 import { QrCode } from './qr-code';
 
 /**
@@ -57,15 +61,17 @@ function ApplyPoster() {
     done,
     submit,
   } = useApplyForm();
-  const priceMinor = useBusinessPrice();
-  const origin = useWebOrigin();
+  const chip = applyChipParts(useBusinessPrice());
   const tent = tentLines(form, host);
-  // The card's code: the first location's own address once both parts are typed; until then the
-  // site itself, so a stand-in address never points at somebody else's business.
-  const tentUrl =
-    origin && form.slug && form.locationSlug
-      ? `${origin}/b/${form.slug}/${form.locationSlug}`
-      : origin || 'https://usetipme.xyz';
+  // Sent: the stamp "SENT" (not "OPEN": it isn't open until TipMe verifies it) and the moment,
+  // once, when the API has answered yes (owner, 13 Dec 2026).
+  const moment = useBusinessMoment();
+  const celebrated = useRef(false);
+  useEffect(() => {
+    if (!made || celebrated.current) return;
+    celebrated.current = true;
+    moment.fire();
+  }, [made, moment]);
 
   const field = (
     key: keyof typeof form,
@@ -212,6 +218,7 @@ function ApplyPoster() {
 
   return (
     <div className="dp dpb">
+      <canvas ref={moment.canvas} className="dpb-burst" aria-hidden="true" />
       <section className="dpb-hd" aria-labelledby="dpb-hi">
         <PosterSticker
           kind="bell"
@@ -219,11 +226,11 @@ function ApplyPoster() {
         />
         <div className="dp-rl">
           <Chip>
-            For teams
-            {priceMinor !== null && (
+            {chip.lead}
+            {chip.price !== null && (
               <>
-                {' · '}
-                <Money minor={priceMinor} /> a month
+                {' · Business Pro '}
+                <Money minor={chip.price} /> a month
               </>
             )}
           </Chip>
@@ -264,16 +271,34 @@ function ApplyPoster() {
           </div>
         </div>
         <div className="dpb-c5 dp-rr">
-          <span className="dpb-mute dpb-tentcap">Your first table card</span>
-          <div
-            className="dpb-tent dp-paper"
-            style={{ transform: 'rotate(2deg)' }}
-            data-testid="business-tent"
-          >
-            <span className="dpb-scan">Scan to tip</span>
-            <QrCode text={tentUrl} />
-            <b>{tent.name}</b>
-            <small>{tent.place}</small>
+          <span className="dpb-mute dpb-tentcap">
+            Your first table card (sample)
+          </span>
+          <div className="dpb-tentwrap">
+            <div
+              className="dpb-tent dp-paper"
+              style={{ transform: 'rotate(2deg)' }}
+              data-testid="business-tent"
+            >
+              <span className="dpb-scan">Scan to tip</span>
+              {/* A sample that decodes to nothing, never the typed address: no code goes up
+                  before TipMe verifies the business (M12). */}
+              <div className="dpb-qrbox">
+                <QrCode sample />
+                <span className="dpb-sample">Sample</span>
+              </div>
+              <b>{tent.name}</b>
+              <small>{tent.place}</small>
+            </div>
+            {made && (
+              <div
+                className="dpb-stampx"
+                aria-hidden="true"
+                data-testid="business-sent"
+              >
+                SENT
+              </div>
+            )}
           </div>
         </div>
       </div>
