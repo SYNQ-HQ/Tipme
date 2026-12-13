@@ -9,6 +9,7 @@ import {
 } from 'react';
 import type { MyTipRow } from '@tipme/contracts';
 import type { TipsModel } from '@/app/dashboard/tips/use-tips';
+import { useOnline } from '@/components/use-online';
 import { readDashboardLite } from '@/lib/dashboard-lite';
 import type { PosterTipsPhase } from '@/lib/poster-tips';
 import {
@@ -25,6 +26,7 @@ import { Pill } from '../pill';
 import { useShareLink } from '../use-share-link';
 import { HEART_PATH } from '../lower/icons';
 import { TipCard } from './tip-card';
+import { OFFLINE_REASON } from './tips-bar';
 import { useRopeMode } from './use-rope-mode';
 
 const noSubscribe = () => () => {};
@@ -159,6 +161,12 @@ function Ropes({
       const inst = Math.max(-2600, Math.min(2600, scrollAcc / dt));
       scrollAcc = 0;
       scrollV = smoothScroll(scrollV, inst, dt);
+      // Tests only: an automated browser can count the steps (it never runs the loop unless
+      // ?lite=0 turns lite off), so a loop that should be still can be shown to be still.
+      if (navigator.webdriver) {
+        const w = window as unknown as { __tmRopeFrames?: number };
+        w.__tmRopeFrames = (w.__tmRopeFrames ?? 0) + 1;
+      }
       stepSwing(
         swing.current.map((c) => c.s),
         dt,
@@ -307,6 +315,7 @@ export function TipsFeed({
   onOpen: (tipId: string, from?: HTMLElement) => void;
 }) {
   const [ropes] = useRopeMode();
+  const online = useOnline();
   const { share, shared } = useShareLink();
   const lite = useSyncExternalStore(
     noSubscribe,
@@ -365,9 +374,12 @@ export function TipsFeed({
           <button
             type="button"
             className="dp-lpill dpt-more"
+            disabled={!online}
+            title={online ? undefined : OFFLINE_REASON}
             onClick={() => void model.showMore()}
           >
             Load more
+            {!online && <span className="dp-sr">. {OFFLINE_REASON}</span>}
           </button>
         </div>
       )}

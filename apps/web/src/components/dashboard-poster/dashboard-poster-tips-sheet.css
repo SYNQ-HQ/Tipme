@@ -203,6 +203,9 @@
   text-align: right;
   overflow-wrap: anywhere;
 }
+.dpt .dpt-sheet .dpt-kv-money {
+  white-space: nowrap;
+}
 
 .dpt .dpt-sheet .dpt-stepcard {
   padding: 18px 20px;
@@ -339,4 +342,10 @@
   .dpt .dpw-toast {
     animation: none;
   }
+}
+
+/* The sheet body is a flex column that scrolls: a tall tip must scroll, not squash the pills (the
+   "Something wrong with this tip?" link was 0px tall at 390px, as dp-pill has overflow hidden). */
+.dpt .dpt-sheet .dps-sb > * {
+  flex-shrink: 0;
 }
