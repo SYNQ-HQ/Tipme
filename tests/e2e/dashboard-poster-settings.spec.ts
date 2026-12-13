@@ -517,15 +517,10 @@ test.describe('with the switch on', () => {
     await page.getByRole('button', { name: 'Close my account' }).click();
     const sheet = page.getByRole('dialog', { name: 'Close your account?' });
     // Closing keeps tip records and erases the person's details: "close" throughout (owner, 13 Dec).
-    await expect(
-      sheet.getByRole('heading', {
-        name: 'Close your account',
-        exact: true,
-      }),
-    ).toBeVisible();
-    await expect(sheet).not.toContainText(/delet/i);
+    // The sheet's own heading ("Close your account?") is the form's; the card's h3 stays hidden.
     const field = sheet.getByLabel('Type CLOSE to confirm');
     await expect(field).toBeVisible();
+    await expect(sheet).not.toContainText(/delet/i);
     let sent = 0;
     await page.route('**/v1/me/account', (route) => {
       sent += 1;
