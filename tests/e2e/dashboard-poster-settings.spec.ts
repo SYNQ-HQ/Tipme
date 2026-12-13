@@ -180,6 +180,144 @@ test.describe('with the switch on', () => {
     await expect(tiles.first()).toHaveClass(/is-current/);
     await expect(tiles.first().getByText('Current plan')).toBeVisible();
     await expect(page.locator('.dpst .dpst-plans2 del')).toHaveCount(0);
+    // What each plan includes, as the reference's bullets (owner, 13 Dec).
+    await expect(tiles.first().locator('li')).toHaveText([
+      'Your own username, link and QR code',
+      /^Tips from ₦[\d,]+$/,
+      'Withdraw to your bank',
+    ]);
+    await expect(tiles.nth(1).locator('li')).toHaveText([
+      'Set your own minimum tip',
+      'Make your page yours',
+      'Lots of QR code styles',
+      'More charts and insights',
+    ]);
+    // The old Pro card is gone: no second plan card, no long list.
+    await expect(
+      page.locator('.dpst').getByRole('heading', { name: 'TipMe Pro' }),
+    ).toHaveCount(0);
+    await expect(page.locator('.dpst .settings-plan')).toHaveCount(0);
+  });
+
+  test('@alone plan: Go Pro and every notice live on the tiles (mocked plan)', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const plan = {
+      plan: 'free',
+      source: null,
+      current: null,
+      next: null,
+      openPurchase: null,
+      price: { amountMinor: '300000', currency: 'NGN', interval: 'month' },
+      methods: ['card'],
+      billingOn: true,
+      autoRenew: { available: true, on: false },
+    };
+    await page.route('**/v1/me/pro', (route) =>
+      route.fulfill({ json: { data: plan } }),
+    );
+    await openPoster(page, testInfo, '/dashboard/settings#plan');
+    const pro = page.locator('.dpst #pro');
+    await expect(pro.locator('.dpst-planx-pr')).toHaveText('₦3,000');
+    // Go Pro opens today's confirm step on the tile; nothing is paid from here.
+    await pro.getByRole('button', { name: 'Go Pro' }).click();
+    await expect(
+      pro.getByText(/for one month of Pro, from today/),
+    ).toBeVisible();
+    await expect(
+      pro.getByRole('checkbox', { name: 'Renew automatically on this card' }),
+    ).toBeVisible();
+    await expect(
+      pro.getByRole('button', { name: 'Continue to payment' }),
+    ).toBeVisible();
+    await pro.getByRole('button', { name: 'Not now' }).click();
+    await expect(pro.getByRole('button', { name: 'Go Pro' })).toBeVisible();
+
+    // A payment started and not finished: a banner offers to continue it, and the tile offers no
+    // second purchase.
+    await page.unroute('**/v1/me/pro');
+    await page.route('**/v1/me/pro', (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            ...plan,
+            openPurchase: {
+              purchaseId: 'p1',
+              status: 'PENDING',
+              amountMinor: '300000',
+              currency: 'NGN',
+              checkoutUrl: 'https://checkout.invalid/p1',
+              expiresAt: null,
+              paidAt: null,
+            },
+          },
+        },
+      }),
+    );
+    await page.reload();
+    const banner = page.locator('.dpst .dpst-plan-notices .dp-banner');
+    await expect(banner).toContainText('You started a payment');
+    await expect(
+      banner.getByRole('link', { name: 'Continue to payment' }),
+    ).toHaveAttribute('href', 'https://checkout.invalid/p1');
+    await expect(
+      page.locator('.dpst #pro').getByRole('button', { name: 'Go Pro' }),
+    ).toHaveCount(0);
+  });
+
+  test('@alone plan: on a paid Pro month the tile has the date, auto-renew and the next month', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const ends = new Date(Date.now() + 20 * 86_400_000).toISOString();
+    const grace = new Date(Date.now() + 23 * 86_400_000).toISOString();
+    await page.route('**/v1/me/pro', (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            plan: 'pro',
+            source: 'paid',
+            current: {
+              startsAt: new Date().toISOString(),
+              endsAt: ends,
+              graceEndsAt: grace,
+              paidBy: 'card',
+            },
+            next: null,
+            openPurchase: null,
+            price: {
+              amountMinor: '300000',
+              currency: 'NGN',
+              interval: 'month',
+            },
+            methods: ['card'],
+            billingOn: true,
+            autoRenew: { available: true, on: true },
+          },
+        },
+      }),
+    );
+    await page.route('**/v1/me/pro/auto-renew/off', (route) =>
+      route.fulfill({ json: { data: { on: false } } }),
+    );
+    await openPoster(page, testInfo, '/dashboard/settings#plan');
+    const pro = page.locator('.dpst #pro');
+    await expect(pro).toHaveClass(/is-current/);
+    await expect(pro.getByText(/^Current plan · until /)).toBeVisible();
+    await expect(
+      pro.getByRole('button', { name: 'Pay for next month' }),
+    ).toBeVisible();
+    await pro.getByRole('button', { name: 'Turn off auto-renew' }).click();
+    await expect(
+      page.locator('.dpst .dpst-plan-notices .dp-banner'),
+    ).toContainText('Auto-renew is off');
+    // No sideways scroll on a phone.
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
   });
 
   test('@alone close: with money in the balance the sheet says withdraw it first', async ({

@@ -754,13 +754,69 @@
 }
 .dpst.dp .dpst-planx .dpst-planx-go {
   align-self: flex-start;
-  margin-top: auto;
 }
-/* The tiles carry what each plan includes; today's Pro card keeps paying, renewing and its link
-   to the full list ("More about Pro"), without repeating the list. */
-.dpst.dp .settings-plan .tm-hint:has(+ .settings-list),
-.dpst.dp .settings-plan .settings-list {
-  display: none;
+/* What the old Pro card did, on the Pro tile (owner, 13 Dec): paying sits at the foot of the tile,
+   its notes small and in the tile's own colour, so they read on the black current tile too. */
+.dpst .dpst-planx-buy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.dpst .dpst-planx-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dpst .dpst-planx-note {
+  margin: 0;
+  color: inherit;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.45;
+  opacity: 0.8;
+}
+.dpst .dpst-planx-renew {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.dpst .dpst-planx-problem {
+  margin: 0;
+  color: var(--bad);
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpst .dpst-planx.is-current .dpst-planx-problem,
+.dpst.dp .dpst-planx.is-current .tip-remember small {
+  color: inherit;
+}
+.dpst.dp .dpst-planx .tip-remember {
+  align-self: stretch;
+}
+/* The current tile's tag already takes the free space; what follows it stays with it. */
+.dpst .dpst-planx-tag ~ .dpst-planx-buy {
+  margin-top: 0;
+}
+/* "Not now": the reference's quiet link pill, in the tile's colour. */
+.dpst.dp .dpst-pill-q {
+  min-height: 44px;
+  padding: 0 4px;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+.dpst.dp .dpst-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+.dpst .dpst-plan-notices {
+  margin-bottom: 4px;
 }
 .dpst.dp .settings-section .dpst-bizprice {
   display: flex;

@@ -300,3 +300,38 @@ test('Plan: the Business price is bold in the text colour, and its pill is black
   );
   assert.match(src, /dpst-pill dpst-pill-k/);
 });
+
+test('Plan: no old Pro card; its actions live on the tiles and its notices are poster banners (owner, 13 Dec)', () => {
+  const src = readFileSync(
+    new URL(
+      '../src/components/dashboard-poster/settings/plan.tsx',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  assert.doesNotMatch(src, /<ProPlan\b|\bProPlan\b/);
+  assert.doesNotMatch(src, /\bSlip\b/);
+  // Today's purchase state, shared with the old card (one source of truth for paying).
+  assert.match(src, /useProPlan\(\)/);
+  assert.match(src, /planNotices\(/);
+  assert.match(src, /<Banner\b/);
+  // Every action the old card held.
+  for (const action of [
+    'Go Pro',
+    'Pay for next month',
+    'Continue to payment',
+    'from your balance',
+    'Not now',
+    'Turn off auto-renew',
+    'Renew automatically on this card',
+    'Ask for Pro',
+    'Check again',
+    'Try again',
+    'More about Pro',
+  ])
+    assert.ok(src.includes(action), action);
+  // Old links to #pro still land on the Pro tile.
+  assert.match(src, /id=\{tile\.id === 'pro' \? 'pro' : undefined\}/);
+  // A checkout link is read only by today's plan code (pay-path.test.mjs).
+  assert.doesNotMatch(src, /checkoutUrl/);
+});

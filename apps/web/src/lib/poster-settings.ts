@@ -123,15 +123,19 @@ export type PlanTile = {
   feePercent: number | null;
   /** On Pro: the ISO date the paid month runs to, when there is one. */
   until: string | null;
-  /** Today's real actions only: buy (Settings' own Pro purchase), ask (billing closed). */
-  action: 'buy' | 'ask' | null;
+  /**
+   * Today's real actions only (the old Pro card's): buy a first month, pay for the next one after
+   * a paid month, or ask for Pro while buying is closed.
+   */
+  action: 'buy' | 'next' | 'ask' | null;
 };
 
 /**
  * The reference's Free and Pro tiles from today's reads (/v1/me/pro, /v1/plan-fees). There is no
  * "was" price: the product has none, so nothing is struck through. Free has no action (the product
- * has no switch to Free); Pro offers today's purchase when it is for sale, or asking for Pro while
- * buying is closed, and nothing while the plan is still being read.
+ * has no switch to Free). Pro offers today's purchase when it is for sale and no payment is being
+ * confirmed or already started ("Pay for next month" after a paid month, as the old Pro card
+ * did), asking for Pro while buying is closed, and nothing while the plan is still being read.
  */
 export function planTiles(input: {
   onPro: boolean;
@@ -139,9 +143,16 @@ export function planTiles(input: {
   paidUntil: string | null;
   canBuy: boolean;
   billingOn: boolean | null;
+  /** A paid month ran (or runs) on this page: the button pays for the next one. */
+  paidMonth: boolean;
+  /** A payment back from the checkout is still being confirmed. */
+  following: boolean;
+  /** A payment was started and not finished: the notice offers to continue it instead. */
+  openPending: boolean;
   fees: FeeRead;
 }): [PlanTile, PlanTile] {
   const fees = input.fees.state === 'read' ? input.fees.fees : null;
+  const buying = input.canBuy && !input.following && !input.openPending;
   return [
     {
       id: 'free',
@@ -157,15 +168,90 @@ export function planTiles(input: {
       priceMinor: input.priceMinor,
       feePercent: fees?.proPercent ?? null,
       until: input.onPro ? input.paidUntil : null,
-      action: input.onPro
-        ? null
-        : input.canBuy
-          ? 'buy'
-          : input.billingOn === false
-            ? 'ask'
-            : null,
+      action: buying
+        ? input.paidMonth
+          ? 'next'
+          : 'buy'
+        : !input.onPro && !input.canBuy && input.billingOn === false
+          ? 'ask'
+          : null,
     },
   ];
+}
+
+/**
+ * What each plan includes, as the reference's bullets (#/settings/plan .planx ul), in its words
+ * where they are true today (the reference's "handle" is the product's "username"). Each line is a
+ * shortened fact of /pro: the minimum tip is the caller's read (CURRENT_FEE_POLICY), never written
+ * here. The full list stays at "More about Pro".
+ */
+export function planIncludes(minTip: string): {
+  free: readonly string[];
+  pro: readonly string[];
+} {
+  return {
+    free: [
+      'Your own username, link and QR code',
+      `Tips from ${minTip}`,
+      'Withdraw to your bank',
+    ],
+    pro: [
+      'Set your own minimum tip',
+      'Make your page yours',
+      'Lots of QR code styles',
+      'More charts and insights',
+    ],
+  };
+}
+
+/** A payment back from the checkout, as today's Pro card follows it (sections/plan.tsx). */
+type FollowedRead = {
+  kind: 'confirming' | 'paid' | 'failed' | 'expired' | 'review' | 'gave-up';
+  balance?: boolean;
+};
+
+export type PlanNotice =
+  | 'renew-off'
+  | 'renew-still-on'
+  | 'grace'
+  | 'confirming'
+  | 'confirming-balance'
+  | 'paid'
+  | 'failed'
+  | 'expired'
+  | 'review'
+  | 'gave-up'
+  | 'load-failed'
+  | 'open';
+
+/**
+ * The notices above the tiles: every slip today's Pro card shows, in its order, now as poster
+ * banners. A failed re-read keeps the plan already on screen (no error), and a started payment is
+ * offered only once the plan is read.
+ */
+export function planNotices(input: {
+  hasPlan: boolean;
+  loadFailed: boolean;
+  followed: FollowedRead | null;
+  /** Set only while the paid month has ended and its grace days run. */
+  graceEndsAt: string | null;
+  openPending: boolean;
+  renewOff: 'done' | 'failed' | null;
+  renewOn: boolean;
+}): PlanNotice[] {
+  const out: PlanNotice[] = [];
+  if (input.renewOff === 'done' && !input.renewOn) out.push('renew-off');
+  if (input.renewOff === 'failed') out.push('renew-still-on');
+  if (input.graceEndsAt) out.push('grace');
+  if (input.followed)
+    out.push(
+      input.followed.kind === 'confirming' && input.followed.balance
+        ? 'confirming-balance'
+        : input.followed.kind,
+    );
+  if (input.loadFailed && !input.hasPlan) out.push('load-failed');
+  if (input.hasPlan && input.openPending) out.push('open');
+  return out;
 }
 
 /**
