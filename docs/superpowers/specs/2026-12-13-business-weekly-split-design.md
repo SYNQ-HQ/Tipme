@@ -1,6 +1,6 @@
 # Businesses: "Split this week's tips" (design)
 
-**Date:** 13 Dec 2026 · **Status:** design for the owner, partner and legal. Nothing goes on screen until the partner and legal approve. · **Base:** `origin/dev` at `43a68751`
+**Date:** 13 Dec 2026 · **Status:** the owner answered the product questions on 13 Dec (section 7); waiting on the partner and legal. Nothing goes on screen until the partner and legal approve. · **Base:** `origin/dev` at `43a68751`
 
 **Who reads this.** The owner decides. A builder writes the plan from it later. Sections marked **(engineering)** are for the builder; the rest is plain words. Users never see the provider's name: in the product it is always "our payment partner", and the copy examples below say "the partner".
 
@@ -112,14 +112,16 @@
 4. What must the tip page tell the supporter? Suggested copy: "Shared among the 4 people on today at The Yellow Chilli, as the business sets it. Paid through the partner."
 5. What records must be kept, and for how long, if a staff member disputes their share?
 
-## 7. Owner's open questions (most important first)
+## 7. Owner's answers (13 Dec 2026)
 
-1. **After the week or in advance?** Must the owner split the week's money after seeing it (A, TipMe holds up to 10 days), or is setting the shares for the week in advance enough (B, paid within about 2 days)?
-2. **Who is in the split?** Only people on shift when the tip was paid (today's rule), or everyone who worked at that location that week?
-3. **Staff protection limits.** Are "at least half an equal part, at most three equal parts" the right floor and ceiling, or do you want different ones?
-4. **Staff consent.** Should a staff member have to accept a weight below an equal part, like a business share today, or just be told with 7 days' notice?
-5. **Can an owner or manager who also works shifts take part in the split?** If yes, capped at an equal part?
-6. **Fallback (A only).** If the owner doesn't split by Wednesday, is an equal split among that week's staff right?
-7. **Business share on team tips.** Q10 says team tips carry no business share. Keep that?
-8. **Who sets the rule.** Only owners, or location managers too?
-9. **Rollout.** Staging first with the partner's sandbox, then one pilot business, before anyone else sees it?
+The owner answered every question on 13 Dec ("go with your picks"). This settles the product shape only; the partner and legal questions in sections 5 and 6 are still open, and nothing is built until they approve.
+
+1. **In advance (B).** The owner sets the shares for the week ahead. Team tips are paid out within about 2 days. TipMe does not hold a week's tips waiting for a split.
+2. **Who is in the split:** only staff on shift when the tip was paid (today's rule).
+3. **Staff limits:** kept. At least half an equal part, at most three equal parts.
+4. **Staff consent:** a staff member must accept a weight below an equal part before it applies, as with a business share today.
+5. **Owners or managers on shift:** may take part, capped at an equal part.
+6. **Fallback:** not needed. With shares set in advance, nothing waits on the owner after the week.
+7. **Business share on team tips:** none. Q10 stays: team tips go to staff only.
+8. **Who sets the rule:** owners only, for the first release.
+9. **Rollout:** staging with the partner's sandbox first, then one pilot business, then everyone else.
