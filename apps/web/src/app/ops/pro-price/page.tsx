@@ -8,6 +8,7 @@ import type { SessionResult } from '@/lib/session-client';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { Money } from '@/components/money';
 import { PLAN_WORD, PriceCard, who } from '@/components/ops/pro-price-card';
+import { priceRowNotes } from '@/lib/ops-old-price';
 
 /** Each price this screen sets: personal Pro always; Business Pro once its route answers. */
 const PLANS = {
@@ -26,7 +27,10 @@ const PLANS = {
 } as const;
 type Plan = keyof typeof PLANS;
 
-/** Both histories as one list, newest first, each row with its plan and the price it replaced. */
+/**
+ * Both histories as one list, newest first, each row with its plan, the price it replaced (only when
+ * the price moved) and the old price it shows or took away.
+ */
 function mergedHistory(states: OpsProPrice[]) {
   const rows = states.flatMap((state) => state.history);
   const newestFirst = [...rows].sort(
@@ -43,7 +47,7 @@ function mergedHistory(states: OpsProPrice[]) {
           (other.effectiveFrom === row.effectiveFrom &&
             other.createdAt < row.createdAt)),
     );
-    return { row, was: before ? BigInt(before.amountMinor) : null };
+    return { row, notes: priceRowNotes(row, before ?? null) };
   });
 }
 
@@ -148,25 +152,25 @@ export default function PricesPage() {
           </EmptyWell>
         ) : (
           <ol aria-labelledby={`${id}-history`} className="ops-list">
-            {history.map(({ row, was }) => (
+            {history.map(({ row, notes }) => (
               <li key={row.id}>
                 <strong>
                   <Money minor={BigInt(row.amountMinor)} /> a month
                 </strong>{' '}
                 · {PLAN_WORD[row.plan]} · {when(row.effectiveFrom)} · {who(row)}
-                {was !== null && (
+                {notes.was !== null && (
                   <>
                     {' '}
-                    · was <Money minor={was} />
+                    · was <Money minor={notes.was} />
                   </>
                 )}
-                {row.oldAmountMinor && (
+                {notes.old?.kind === 'shows' && (
                   <>
                     {' '}
-                    · shown struck through from{' '}
-                    <Money minor={BigInt(row.oldAmountMinor)} />
+                    · shows <Money minor={notes.old.minor} /> struck through
                   </>
                 )}
+                {notes.old?.kind === 'removed' && <> · old price removed</>}
                 <br />
                 <span className="tm-hint">{row.reason}</span>
               </li>

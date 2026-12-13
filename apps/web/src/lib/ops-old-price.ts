@@ -37,3 +37,56 @@ export function oldPriceFromInput(
     };
   return { ok: true, oldMinor };
 }
+
+/** "₦5,000": whole naira, as the Prices screen writes them. */
+const naira = (minor: bigint) =>
+  `₦${(minor / HUNDRED).toLocaleString('en-NG')}`;
+
+const minorOrNull = (value: string | null | undefined): bigint | null =>
+  value ? BigInt(value) : null;
+
+/** What a history row says beside its price. */
+export interface PriceRowNotes {
+  /** The price it replaced, only when the price itself moved. */
+  was: bigint | null;
+  /** The old price this row shows, or that it took one away. */
+  old: { kind: 'shows'; minor: bigint } | { kind: 'removed' } | null;
+}
+
+/**
+ * A history row's notes against the row before it (same plan): "was ₦X" only when the price moved,
+ * so a change of the old price alone never reads "₦3,000 · was ₦3,000".
+ */
+export function priceRowNotes(
+  row: { amountMinor: string; oldAmountMinor?: string | null },
+  before: { amountMinor: string; oldAmountMinor?: string | null } | null,
+): PriceRowNotes {
+  const amount = BigInt(row.amountMinor);
+  const beforeAmount = before ? BigInt(before.amountMinor) : null;
+  const old = minorOrNull(row.oldAmountMinor);
+  return {
+    was: beforeAmount !== null && beforeAmount !== amount ? beforeAmount : null,
+    old:
+      old !== null
+        ? { kind: 'shows', minor: old }
+        : minorOrNull(before?.oldAmountMinor) !== null
+          ? { kind: 'removed' }
+          : null,
+  };
+}
+
+/** The outcome line after a change: a new price, or the same price with its old price changed. */
+export function changedWords(
+  title: string,
+  priceMinor: bigint,
+  oldMinor: bigint | null,
+  livePriceMinor: bigint | null,
+): string {
+  if (priceMinor !== livePriceMinor)
+    return `The ${title} price is now ${naira(priceMinor)} a month for new months${
+      oldMinor !== null ? `, with ${naira(oldMinor)} shown struck through` : ''
+    }.`;
+  return oldMinor !== null
+    ? `The ${title} price stays ${naira(priceMinor)} a month; it now shows ${naira(oldMinor)} struck through.`
+    : `The ${title} price stays ${naira(priceMinor)} a month; it no longer shows an old price.`;
+}

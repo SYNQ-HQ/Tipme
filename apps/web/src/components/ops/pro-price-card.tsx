@@ -10,7 +10,7 @@ import {
 import { Money } from '@/components/money';
 import { when } from '@/lib/ops-client';
 import { refusalWords } from '@/lib/ops-answers';
-import { oldPriceFromInput } from '@/lib/ops-old-price';
+import { changedWords, oldPriceFromInput } from '@/lib/ops-old-price';
 import { opsAct } from '@/lib/ops-staff-api';
 
 // One Pro price's staff card, shared by Prices (personal and Business Pro) and Giving Pro's price
@@ -128,7 +128,7 @@ export function PriceCard({
     setOutcome(
       outcomeOf(
         answer,
-        `The ${words.title} price is now ${naira(shown)} a month for new months.`,
+        changedWords(words.title, shown, old.oldMinor, live),
         `The price in ${words.shownOn} stays the same until then.`,
       ),
     );

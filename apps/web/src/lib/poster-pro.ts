@@ -16,23 +16,9 @@ export type PriceView =
   | { kind: 'loading' }
   /** No price is set (`none`), or it could not be read (`error`): never a made-up number. */
   | { kind: 'unconfirmed'; why: 'none' | 'error' }
-  | {
-      kind: 'price';
-      amountMinor: string;
-      /** The old price staff set, shown struck through ("was ₦5,000"); null when none. */
-      oldAmountMinor: string | null;
-      canBuy: boolean;
-    };
+  | { kind: 'price'; amountMinor: string; canBuy: boolean };
 
 const DIGITS = /^[0-9]{1,15}$/;
-
-/** The old price only while it is a number above the price: never a struck price that isn't. */
-function oldPriceOf(price: PublicProPrice): string | null {
-  const old = price.oldAmountMinor;
-  if (old === undefined || !DIGITS.test(old) || !DIGITS.test(price.amountMinor))
-    return null;
-  return BigInt(old) > BigInt(price.amountMinor) ? old : null;
-}
 
 /**
  * What the screen shows for the price. Buying is offered only when buying is switched on for
@@ -48,7 +34,6 @@ export function priceView(
   return {
     kind: 'price',
     amountMinor: read.price.amountMinor,
-    oldAmountMinor: oldPriceOf(read.price),
     canBuy: read.price.billingOn && mineBillingOn !== false,
   };
 }

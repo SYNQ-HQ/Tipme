@@ -39,26 +39,26 @@ test('priceView: loading, unconfirmed (none or failed) and a price, from the pri
   assert.deepEqual(priceView({ kind: 'price', price }, null), {
     kind: 'price',
     amountMinor: '300000',
-    oldAmountMinor: null,
     canBuy: true,
   });
 });
 
-test('priceView: the old price staff set, only while it is above the price', () => {
-  const view = (oldAmountMinor) =>
+test('priceView: no struck price on this screen, even when staff set an old price', () => {
+  // The reference's #/pro shows the price alone; the old price belongs to Settings > Plan's Pro tile.
+  assert.deepEqual(
     priceView(
       {
         kind: 'price',
-        price: { amountMinor: '300000', billingOn: true, oldAmountMinor },
+        price: {
+          amountMinor: '300000',
+          billingOn: true,
+          oldAmountMinor: '500000',
+        },
       },
       null,
-    ).oldAmountMinor;
-  assert.equal(view('500000'), '500000');
-  assert.equal(view(undefined), null);
-  // Never a struck price at or under the price, nor one that isn't a number.
-  assert.equal(view('300000'), null);
-  assert.equal(view('200000'), null);
-  assert.equal(view('5,000'), null);
+    ),
+    { kind: 'price', amountMinor: '300000', canBuy: true },
+  );
 });
 
 test('savingsLine: the server’s number, Pro or Free words, nothing when missing or zero', () => {

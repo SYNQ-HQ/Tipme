@@ -17,7 +17,7 @@ const PROVIDER = /bachs|paystack|flutterwave|stripe/i;
 /** The public price read: a mock amount, so no test depends on what staff set. */
 async function answerPrice(
   page: Page,
-  answer: { billingOn: boolean; oldAmountMinor?: string } | 'none' | 'error',
+  answer: { billingOn: boolean } | 'none' | 'error',
 ) {
   await page.route('**/v1/pro/price', (route) => {
     if (answer === 'none')
@@ -33,10 +33,6 @@ async function answerPrice(
       body: JSON.stringify({
         data: {
           amountMinor: '470000',
-          // Present only when staff set an old price, as the server answers.
-          ...(answer.oldAmountMinor
-            ? { oldAmountMinor: answer.oldAmountMinor }
-            : {}),
           currency: 'NGN',
           interval: 'month',
           billingOn: answer.billingOn,
@@ -150,20 +146,18 @@ test.describe('with the switch on', () => {
         .getByRole('list', { name: 'What Pro unlocks' })
         .getByRole('listitem'),
     ).toHaveCount(6);
-    // No saving from the server: no saving line, no struck price, no price-drop tag.
+    // No saving from the server: no saving line.
     await expect(root.getByTestId('pro-savings')).toHaveCount(0);
     await expect(root).not.toContainText(/have kept/i);
-    await expect(root.getByTestId('pro-old-price')).toHaveCount(0);
-    await expect(root.getByTestId('pro-price-drop')).toHaveCount(0);
     await expect(root).not.toContainText(PROVIDER);
     const nav = page.getByRole('navigation', { name: 'Dashboard' });
     await expect(nav).toBeVisible();
   });
 
-  test('@alone free: the server’s saving in bold, the old price struck through and "Price drop"', async ({
+  test('@alone free: the server’s saving, the amount in bold', async ({
     page,
   }, testInfo) => {
-    await answerPrice(page, { billingOn: true, oldAmountMinor: '500000' });
+    await answerPrice(page, { billingOn: true });
     await answerPlan(page, 'free', savings('469100'));
     await openPro(page, testInfo);
     await page.goto('/dashboard/pro');
@@ -175,21 +169,13 @@ test.describe('with the switch on', () => {
     const amount = line.locator('em');
     await expect(amount).toHaveText('₦4,691 more');
     await expect(amount).toHaveCSS('font-weight', '700');
-    // The old price: a real <del> after the price, read as "was ₦5,000".
-    const old = root.getByTestId('pro-price').getByTestId('pro-old-price');
-    await expect(old).toHaveText('was ₦5,000');
-    expect(await old.evaluate((el) => el.tagName)).toBe('DEL');
+    // The price alone, as the reference's #/pro: no struck price here.
     await expect(root.getByTestId('pro-price')).toContainText('₦4,700');
-    await expect(root.getByTestId('pro-price-drop')).toHaveText('Price drop');
-    // Never white on white: the tag's text differs from its own background.
-    const tag = root.getByTestId('pro-price-drop');
-    expect(await tag.evaluate((el) => getComputedStyle(el).color)).not.toBe(
-      await tag.evaluate((el) => getComputedStyle(el).backgroundColor),
-    );
+    await expect(root.getByTestId('pro-price').locator('del')).toHaveCount(0);
     await expect(root).not.toContainText(PROVIDER);
   });
 
-  test('@alone pro: "Pro has kept" the server’s saving; no old price, no tag', async ({
+  test('@alone pro: "Pro has kept" the server’s saving', async ({
     page,
   }, testInfo) => {
     await answerPrice(page, { billingOn: true });
@@ -206,22 +192,16 @@ test.describe('with the switch on', () => {
     await expect(root.getByTestId('pro-savings').locator('em')).toHaveText(
       '₦16,185 more',
     );
-    await expect(root.getByTestId('pro-old-price')).toHaveCount(0);
-    await expect(root.getByTestId('pro-price-drop')).toHaveCount(0);
   });
 
-  test('@alone a zero saving, or an old price not above the price, shows nothing', async ({
-    page,
-  }, testInfo) => {
-    await answerPrice(page, { billingOn: true, oldAmountMinor: '470000' });
+  test('@alone a zero saving shows nothing', async ({ page }, testInfo) => {
+    await answerPrice(page, { billingOn: true });
     await answerPlan(page, 'free', savings('0'));
     await openPro(page, testInfo);
     await page.goto('/dashboard/pro');
     const root = page.locator('.dppro');
     await expect(root.getByTestId('pro-price')).toContainText('₦4,700');
     await expect(root.getByTestId('pro-savings')).toHaveCount(0);
-    await expect(root.getByTestId('pro-old-price')).toHaveCount(0);
-    await expect(root.getByTestId('pro-price-drop')).toHaveCount(0);
   });
 
   test('@alone checkout: Go Pro opens the sheet, Escape closes it and focus returns', async ({
