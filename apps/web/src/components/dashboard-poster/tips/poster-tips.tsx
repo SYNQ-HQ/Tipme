@@ -124,9 +124,11 @@ export function PosterTips({ openTipId }: { openTipId?: string }) {
           tipId={open}
           onClose={closeTip}
           onMissing={missingTip}
-          onChanged={() => {
-            // A hidden or reported note must leave every card (also on Load more pages), the tape
-            // and the counts at once.
+          onChanged={(tipId) => {
+            // A hidden or reported note leaves every card (also on Load more pages) and the tape
+            // at once, even if the re-read below fails; then everything is read again.
+            model.dropNote(tipId);
+            tape.dropNote(tipId);
             refresh();
             void model.totals.reload();
           }}

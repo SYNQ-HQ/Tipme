@@ -296,9 +296,6 @@ test.describe('with the switch on', () => {
       page.getByRole('button', { name: /from Chidi, .*being checked$/ }),
     ).toBeVisible();
     // A screen reader hears the state too, not only the tag's colour.
-    await expect(
-      page.getByRole('button', { name: /from Chidi, .*being checked$/ }),
-    ).toBeVisible();
   });
 
   test('@alone feed: a hidden note becomes a pill', async ({
@@ -729,6 +726,131 @@ test.describe('the tip sheet', () => {
     await expect(page.getByText('Thanks for the lovely evening')).toHaveCount(
       0,
     );
+  });
+
+  test('@alone sheet: hiding a note on a Load more page clears its card and the tape', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { handle } = await signUpRecipient(page, testInfo);
+    await page.route('**/v1/me/events', (route) =>
+      route.fulfill({ status: 204 }),
+    );
+    // The oldest tip has a note; 35 more sit between it and a newest tip that has a note too, so
+    // the oldest is on the second page and the newest on the first (and so on the tape).
+    await tipAsVisitor(browser, handle, {
+      name: 'Ada M.',
+      message: 'Old note words.',
+    });
+    const [{ id: profileId }] = await sql<{ id: string }>(
+      `SELECT id FROM profiles WHERE handle = $1`,
+      [handle],
+    );
+    // The oldest by an hour, the 35 just before now, the newest made after them.
+    await sql(
+      `UPDATE tips SET created_at = now() - interval '1 hour',
+                       completed_at = now() - interval '1 hour'
+        WHERE profile_id = $1`,
+      [profileId],
+    );
+    for (let n = 0; n < 35; n += 1) {
+      const quoteId = randomUUID();
+      const intentId = randomUUID();
+      await sql(
+        `INSERT INTO tip_quotes (id, profile_id, currency, tip_minor, platform_fee_minor, provider_fee_minor, payer_total_minor, recipient_net_minor, fee_policy_version, expires_at)
+         VALUES ($1, $2, 'NGN', 200000, 0, 0, 200000, 200000, 'test', now())`,
+        [quoteId, profileId],
+      );
+      await sql(
+        `INSERT INTO payment_intents (id, quote_id, profile_id, idempotency_key, request_fingerprint, status, expires_at)
+         VALUES ($1, $2, $3, $4, 'test', 'SUCCEEDED', now())`,
+        [intentId, quoteId, profileId, randomUUID()],
+      );
+      await sql(
+        `INSERT INTO tips (id, intent_id, profile_id, currency, gross_minor, status, completed_at, created_at)
+         VALUES (gen_random_uuid(), $1, $2, 'NGN', 200000, 'SUCCEEDED', now() - ($3 || ' seconds')::interval, now() - ($3 || ' seconds')::interval)`,
+        [intentId, profileId, String(n + 5)],
+      );
+    }
+    await tipAsVisitor(browser, handle, {
+      name: 'Bayo',
+      message: 'Fresh note words.',
+    });
+    await page.goto('/dashboard/tips');
+    await expect(page.locator('.dpt-card')).toHaveCount(33);
+    await expect(page.locator('.dp-tape').first()).toContainText(
+      'Fresh note words.',
+    );
+    await expect(page.locator('.dp-tape').first()).not.toContainText(
+      'Old note words.',
+    );
+    await page.getByRole('button', { name: 'Load more' }).click();
+    await expect(page.locator('.dpt-card')).toHaveCount(37);
+    const old = page.locator('.dpt-card.dpt-note', {
+      hasText: 'Old note words.',
+    });
+    await expect(old).toHaveCount(1);
+    await old.click();
+    const dialog = page.getByRole('dialog', { name: 'Tip' });
+    // The page reads every loaded page again: the second page's read has a cursor.
+    const secondPage = page.waitForResponse(
+      (res) =>
+        res.request().method() === 'GET' &&
+        new URL(res.url()).pathname === '/v1/me/tips' &&
+        new URL(res.url()).searchParams.has('cursor'),
+    );
+    await dialog.getByRole('button', { name: 'Hide this note' }).click();
+    await expect(dialog.getByText('You hid this note.')).toBeVisible();
+    await secondPage;
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText('Old note words.')).toHaveCount(0);
+    await expect(page.locator('.dpt-card.dpt-note')).toHaveCount(1);
+    await expect(page.locator('.dpt-card')).toHaveCount(37);
+    // Hiding the first page's note takes it off the tape too.
+    await page
+      .locator('.dpt-card.dpt-note', { hasText: 'Fresh note words.' })
+      .click();
+    await dialog.getByRole('button', { name: 'Hide this note' }).click();
+    await expect(dialog.getByText('You hid this note.')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('Fresh note words.')).toHaveCount(0);
+    await expect(page.locator('.dp-tape')).toHaveCount(0);
+  });
+
+  test('@alone sheet: a hidden note is gone at once even when the re-read fails', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await withTips(page, browser, testInfo, [
+      { name: 'Ada M.', message: 'Gone note words.' },
+      { name: 'Bayo', message: 'Kept note words.' },
+    ]);
+    await page.route('**/v1/me/events', (route) =>
+      route.fulfill({ status: 204 }),
+    );
+    await page.goto('/dashboard/tips');
+    await expect(page.locator('.dpt-card')).toHaveCount(2);
+    await expect(page.locator('.dp-tape').first()).toContainText(
+      'Gone note words.',
+    );
+    // From now on every list read fails; the tip itself and the hide still work.
+    let failed = 0;
+    await page.route('**/v1/me/tips?*', (route) => {
+      failed += 1;
+      return route.fulfill({ status: 500, body: '{}' });
+    });
+    await page
+      .locator('.dpt-card.dpt-note', { hasText: 'Gone note words.' })
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'Tip' });
+    await dialog.getByRole('button', { name: 'Hide this note' }).click();
+    await expect(dialog.getByText('You hid this note.')).toBeVisible();
+    await expect.poll(() => failed).toBeGreaterThan(0);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText('Gone note words.')).toHaveCount(0);
+    await expect(page.getByText('Kept note words.').first()).toBeVisible();
   });
 
   test('@alone sheet: it never names the payment provider', async ({

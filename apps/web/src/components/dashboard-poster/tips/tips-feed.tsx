@@ -218,6 +218,11 @@ function Ropes({
     <div
       className="dpt-ropes"
       ref={box}
+      onBlur={(e) => {
+        // Focus really left (the element is still there): a later relayout must not pull it back.
+        // A card that was removed by a live tip keeps its place in `focused` to be restored.
+        if ((e.target as HTMLElement).isConnected) focused.current = null;
+      }}
       onFocus={(e) => {
         focused.current =
           (e.target as HTMLElement).closest<HTMLElement>('[data-tip]')?.dataset

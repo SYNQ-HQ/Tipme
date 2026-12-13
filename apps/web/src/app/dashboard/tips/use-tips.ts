@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { LiveEventType, MyTipRow, TipTotals } from '@tipme/contracts';
 import { useRecipient } from '@/components/account/recipient-context';
 import { usePanel, type Panel } from '@/components/dashboard/use-panel';
@@ -40,6 +40,8 @@ export interface TipsModel {
   reload(): Promise<void>;
   /** Reads again every page on screen (after a hide or report), not only the first. */
   refreshAll(): Promise<void>;
+  /** A note was hidden or reported: it leaves every row on screen at once. */
+  dropNote(tipId: string): void;
   totals: Panel<TipTotals>;
   newTips: boolean;
   inPlace: boolean;
@@ -109,11 +111,28 @@ export function useTips(options: { limit?: number } = {}): TipsModel {
     // list of the same path needs asking again (a read of the old path would be thrown away).
     if (!searched) void reload();
   };
-  const items = data ? [...data.items, ...(extra?.items ?? [])] : null;
+  // Tips whose note was hidden or reported on this page: their note is gone from every row at once,
+  // before any re-read answers (a failed re-read must not leave it showing).
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const dropNote = (tipId: string) =>
+    setGone((prev) => new Set(prev).add(tipId));
+  // Rows once each (a tip arriving between two page reads may sit on both), minus gone notes.
+  const items = data
+    ? withoutNotes(dedupe([...data.items, ...(extra?.items ?? [])]), gone)
+    : null;
   const next = extra ? extra.next : (data?.nextCursor ?? null);
+
+  // The newest of showMore and refreshAll, and the list they were asked about: an older answer
+  // never replaces a newer filter, search or "Load more".
+  const stamp = useRef(0);
+  const pathNow = useRef(path);
+  useEffect(() => {
+    pathNow.current = path;
+  }, [path]);
 
   const showMore = async () => {
     if (!next) return;
+    stamp.current += 1;
     const result = await apiFetch<Page>(listPath(next));
     if (result.ok)
       setMore({
@@ -128,6 +147,7 @@ export function useTips(options: { limit?: number } = {}): TipsModel {
   // rows of "Load more" pages must lose it too. A page that fails to read leaves the old ones.
   const refreshAll = async () => {
     const loaded = extra?.pages ?? 0;
+    const mine = ++stamp.current;
     const reading = reload();
     if (loaded > 0) {
       const first = await apiFetch<Page>(listPath());
@@ -145,7 +165,8 @@ export function useTips(options: { limit?: number } = {}): TipsModel {
           rows = [...rows, ...result.data.items];
           cursor = result.data.nextCursor;
         }
-        if (complete) setMore({ path, items: rows, next: cursor, pages });
+        if (complete && mine === stamp.current && pathNow.current === path)
+          setMore({ path, items: rows, next: cursor, pages });
       }
     }
     await reading;
@@ -185,6 +206,7 @@ export function useTips(options: { limit?: number } = {}): TipsModel {
     error,
     reload,
     refreshAll,
+    dropNote,
     totals,
     newTips,
     inPlace,
@@ -200,8 +222,32 @@ export function useTips(options: { limit?: number } = {}): TipsModel {
  * list below is filtered or searched (the reference builds it once from every tip). It is read
  * again on new tips and by `reload()` after a note is hidden or reported, so a hidden note leaves it.
  */
-export function useTipsTape(limit: number): Panel<Page> {
-  return usePanel<Page>(`/v1/me/tips?${filterQuery.all}&limit=${limit}`, {
-    live: TIPS_CHANGED,
-  });
+export function useTipsTape(
+  limit: number,
+): Panel<Page> & { dropNote(tipId: string): void } {
+  const panel = usePanel<Page>(
+    `/v1/me/tips?${filterQuery.all}&limit=${limit}`,
+    { live: TIPS_CHANGED },
+  );
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  return {
+    ...panel,
+    data: panel.data
+      ? { ...panel.data, items: withoutNotes(panel.data.items, gone) }
+      : null,
+    dropNote: (tipId) => setGone((prev) => new Set(prev).add(tipId)),
+  };
 }
+
+const dedupe = (rows: MyTipRow[]) => {
+  const seen = new Set<string>();
+  return rows.filter((r) => !seen.has(r.tipId) && seen.add(r.tipId));
+};
+
+/** The rows with the note taken off those whose id is in `gone`. */
+const withoutNotes = (rows: MyTipRow[], gone: ReadonlySet<string>) =>
+  gone.size === 0
+    ? rows
+    : rows.map((r) =>
+        gone.has(r.tipId) ? { ...r, note: null, hasMessage: false } : r,
+      );

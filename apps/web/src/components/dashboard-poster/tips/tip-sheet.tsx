@@ -54,7 +54,7 @@ export function TipSheet({
   /** The tip does not exist: the page closes the sheet and says so. */
   onMissing?: () => void;
   /** The note was hidden or reported: the page's own list and tape must read again. */
-  onChanged?: () => void;
+  onChanged?: (tipId: string) => void;
 }) {
   const copy = paymentModeCopy(usePaymentMode());
   const {
@@ -80,7 +80,7 @@ export function TipSheet({
           fineNote={copy.tipFineNote}
           reload={async () => {
             await reload();
-            onChanged?.();
+            onChanged?.(tipId);
           }}
         />
       ) : failed ? (
