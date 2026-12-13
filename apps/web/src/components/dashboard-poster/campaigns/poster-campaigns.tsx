@@ -107,7 +107,12 @@ export function PosterCampaigns() {
           </div>
         </section>
       ) : phase === 'loading' || !list ? (
-        <div className="dpc-card dpc-loading" role="status">
+        <div
+          className="dpc-card dpc-loading"
+          role="status"
+          aria-busy="true"
+          data-testid="campaigns-loading"
+        >
           Loading your campaigns
         </div>
       ) : (
