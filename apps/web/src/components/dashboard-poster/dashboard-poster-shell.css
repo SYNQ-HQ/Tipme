@@ -118,8 +118,11 @@
 }
 
 /* The lilac scene (Tips): the reference's tokens (every-screen.html 420) verbatim, the same in both
-   themes (this block sits after the dark one). Its chip (.spec) is black (578). */
-.dps[data-scene='lilac'] {
+   themes (this block sits after the dark one). Its chip (.spec) is black (578). The page roots
+   (.dp, which sets the purple scene's tokens on itself) take the scene's tokens too, so a lilac
+   page is never painted purple. */
+.dps[data-scene='lilac'],
+.dps[data-scene='lilac'] .dp {
   --bg: #e9ddff;
   --fg: #0b0b0b;
   --sub: #3d2f5c;

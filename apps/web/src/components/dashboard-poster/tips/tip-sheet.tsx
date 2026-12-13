@@ -162,10 +162,11 @@ function Body({
             <dt>{row.label}</dt>
             <dd>
               {row.minor !== undefined ? (
-                <>
+                // One unit: the minus never wraps away from its amount on a phone.
+                <span className="dpt-kv-money">
                   {row.minus && '−'}
                   <Money minor={row.minor} />
-                </>
+                </span>
               ) : (
                 row.value
               )}
