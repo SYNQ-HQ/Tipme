@@ -82,3 +82,99 @@ export function closeAccountHold(
   ].some((minor) => BigInt(minor) > ZERO);
   return held ? { kind: 'waiting' } : null;
 }
+
+/** A section's title, as the nav shows it: what the section swap announces politely. */
+export function sectionTitle(id: PosterSettingsSection): string {
+  return POSTER_SETTINGS_SECTIONS.find((s) => s.id === id)?.title ?? '';
+}
+
+export type CloseAccountStage =
+  | { kind: 'reading' }
+  | { kind: 'failed' }
+  | { kind: 'withdraw'; minor: bigint }
+  | { kind: 'waiting' }
+  | { kind: 'form' };
+
+/**
+ * What the close-account sheet shows. It fails closed: while the balance is being read, or when it
+ * couldn't be read, there is no delete form (the server would still refuse, but the sheet never
+ * offers what it can't check). A read balance decides as closeAccountHold does.
+ */
+export function closeAccountStage(
+  read: 'reading' | 'failed' | CloseAccountMoney,
+): CloseAccountStage {
+  if (read === 'reading') return { kind: 'reading' };
+  if (read === 'failed') return { kind: 'failed' };
+  return closeAccountHold(read) ?? { kind: 'form' };
+}
+
+/** The live fee read (lib/plan-fee-line.ts PlanFeeRead), as far as the tiles need it. */
+type FeeRead =
+  | { state: 'reading' }
+  | { state: 'failed' }
+  | { state: 'read'; fees: { freePercent: number; proPercent: number } };
+
+export type PlanTile = {
+  id: 'free' | 'pro';
+  current: boolean;
+  /** Decimal minor units: Free is 0; Pro is the server's price, or null when none was sent. */
+  priceMinor: string | null;
+  /** TipMe's share of each tip as staff set it; null until read (never a guess). */
+  feePercent: number | null;
+  /** On Pro: the ISO date the paid month runs to, when there is one. */
+  until: string | null;
+  /** Today's real actions only: buy (Settings' own Pro purchase), ask (billing closed). */
+  action: 'buy' | 'ask' | null;
+};
+
+/**
+ * The reference's Free and Pro tiles from today's reads (/v1/me/pro, /v1/plan-fees). There is no
+ * "was" price: the product has none, so nothing is struck through. Free has no action (the product
+ * has no switch to Free); Pro offers today's purchase when it is for sale, or asking for Pro while
+ * buying is closed, and nothing while the plan is still being read.
+ */
+export function planTiles(input: {
+  onPro: boolean;
+  priceMinor: string | null;
+  paidUntil: string | null;
+  canBuy: boolean;
+  billingOn: boolean | null;
+  fees: FeeRead;
+}): [PlanTile, PlanTile] {
+  const fees = input.fees.state === 'read' ? input.fees.fees : null;
+  return [
+    {
+      id: 'free',
+      current: !input.onPro,
+      priceMinor: '0',
+      feePercent: fees?.freePercent ?? null,
+      until: null,
+      action: null,
+    },
+    {
+      id: 'pro',
+      current: input.onPro,
+      priceMinor: input.priceMinor,
+      feePercent: fees?.proPercent ?? null,
+      until: input.onPro ? input.paidUntil : null,
+      action: input.onPro
+        ? null
+        : input.canBuy
+          ? 'buy'
+          : input.billingOn === false
+            ? 'ask'
+            : null,
+    },
+  ];
+}
+
+/**
+ * The Business card's action: none while TipMe for businesses is off (the roles read is null),
+ * adding a business for someone who manages none, opening it for someone who does.
+ */
+export function businessCardAction(
+  roles: { manages: readonly unknown[] } | null,
+): 'apply' | 'open' | null {
+  if (!roles) return null;
+  return roles.manages.length > 0 ? 'open' : 'apply';
+}

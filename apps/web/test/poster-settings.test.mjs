@@ -2,8 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   POSTER_SETTINGS_SECTIONS,
+  businessCardAction,
   closeAccountHold,
+  closeAccountStage,
+  planTiles,
   sectionForHash,
+  sectionTitle,
 } from '../src/lib/poster-settings.ts';
 
 // The poster Settings (SCREENS.md §8): one section at a time, picked by the URL's hash, and the
@@ -107,4 +111,108 @@ test('closeAccountHold: a debt (below zero) does not hold the account, as on the
 
 test('closeAccountHold: an unread balance leaves the decision to the server', () => {
   assert.equal(closeAccountHold(null), null);
+});
+
+test('sectionTitle: the nav’s words for a section, for the polite announcement', () => {
+  assert.equal(sectionTitle('plan'), 'Plan');
+  assert.equal(sectionTitle('security'), 'Sign-in and security');
+});
+
+test('closeAccountStage: fails closed: no delete form while the balance is read or unreadable', () => {
+  assert.deepEqual(closeAccountStage('reading'), { kind: 'reading' });
+  assert.deepEqual(closeAccountStage('failed'), { kind: 'failed' });
+});
+
+test('closeAccountStage: a read balance decides as closeAccountHold does', () => {
+  assert.deepEqual(closeAccountStage(zero), { kind: 'form' });
+  assert.deepEqual(closeAccountStage({ ...zero, availableMinor: '700' }), {
+    kind: 'withdraw',
+    minor: 700n,
+  });
+  assert.deepEqual(closeAccountStage({ ...zero, keptMinor: '1' }), {
+    kind: 'waiting',
+  });
+});
+
+const fees = { state: 'read', fees: { freePercent: 5, proPercent: 3 } };
+const freePage = {
+  onPro: false,
+  priceMinor: '300000',
+  paidUntil: null,
+  canBuy: true,
+  billingOn: true,
+  fees,
+};
+
+test('planTiles: Free is current on a Free page; Pro offers today’s purchase at the server’s price', () => {
+  const [free, pro] = planTiles(freePage);
+  assert.deepEqual(free, {
+    id: 'free',
+    current: true,
+    priceMinor: '0',
+    feePercent: 5,
+    until: null,
+    action: null,
+  });
+  assert.deepEqual(pro, {
+    id: 'pro',
+    current: false,
+    priceMinor: '300000',
+    feePercent: 3,
+    until: null,
+    action: 'buy',
+  });
+});
+
+test('planTiles: no "was" price anywhere, only the price the server sent', () => {
+  for (const tile of planTiles(freePage))
+    assert.deepEqual(Object.keys(tile).sort(), [
+      'action',
+      'current',
+      'feePercent',
+      'id',
+      'priceMinor',
+      'until',
+    ]);
+  const [, pro] = planTiles({ ...freePage, priceMinor: null, canBuy: false });
+  assert.equal(pro.priceMinor, null);
+});
+
+test('planTiles: on Pro, Pro is current with its paid-until date and nothing to switch to', () => {
+  const [free, pro] = planTiles({
+    ...freePage,
+    onPro: true,
+    paidUntil: '2027-01-02T00:00:00.000Z',
+    canBuy: true,
+  });
+  assert.equal(free.current, false);
+  assert.equal(free.action, null);
+  assert.equal(pro.current, true);
+  assert.equal(pro.until, '2027-01-02T00:00:00.000Z');
+  assert.equal(pro.action, null);
+});
+
+test('planTiles: buying closed means asking for Pro; an unread plan offers nothing yet', () => {
+  assert.equal(
+    planTiles({ ...freePage, canBuy: false, billingOn: false })[1].action,
+    'ask',
+  );
+  assert.equal(
+    planTiles({ ...freePage, canBuy: false, billingOn: null })[1].action,
+    null,
+  );
+});
+
+test('planTiles: fees only as read; never a guessed percentage', () => {
+  for (const state of [{ state: 'reading' }, { state: 'failed' }]) {
+    const [free, pro] = planTiles({ ...freePage, fees: state });
+    assert.equal(free.feePercent, null);
+    assert.equal(pro.feePercent, null);
+  }
+});
+
+test('businessCardAction: hidden while business is off; apply with none, open with one', () => {
+  assert.equal(businessCardAction(null), null);
+  assert.equal(businessCardAction({ manages: [] }), 'apply');
+  assert.equal(businessCardAction({ manages: [{}] }), 'open');
 });

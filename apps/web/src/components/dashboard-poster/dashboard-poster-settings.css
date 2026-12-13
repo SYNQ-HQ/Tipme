@@ -94,6 +94,8 @@
 .dpst .dpst-nav a[aria-current] {
   background: var(--card);
   color: var(--fg);
+  /* Not by colour alone (review M-4): the current section is also bolder. */
+  font-weight: 700;
   box-shadow: 0 2px 10px -6px rgba(0, 0, 0, 0.25);
 }
 .dpst .dpst-body {
@@ -431,9 +433,17 @@
   border: 0;
   border-radius: 999px;
   background: var(--chip);
+  /* The off track keeps 3:1 against the card, as a field's edge does (review I-1). */
+  box-shadow: inset 0 0 0 1.5px var(--dpst-field);
   appearance: none;
   cursor: pointer;
   transition: background-color 0.25s ease;
+}
+/* A 44px target: 6px above and below the 32px track, so a slip of the thumb still lands. */
+.dpst.dp .tip-remember input[type='checkbox']::before {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
 }
 .dpst.dp .tip-remember input[type='checkbox']::after {
   content: '';
@@ -449,6 +459,7 @@
 }
 .dpst.dp .tip-remember input[type='checkbox']:checked {
   background: var(--p);
+  box-shadow: none;
 }
 .dpst.dp .tip-remember input[type='checkbox']:checked::after {
   transform: translateX(20px);
@@ -674,10 +685,39 @@
     transition: none;
   }
   .dpst.dp .settings-saved:not(:empty) {
-    animation: none;
     animation: dpst-toast-still 2.8s steps(1, end) forwards;
   }
 }
+/* Forced colours: appearance:none drops the system look, so the switch draws its own in system
+   colours (an edged track, a filled knob, Highlight when on). */
+@media (forced-colors: active) {
+  .dpst.dp .tip-remember input[type='checkbox'] {
+    forced-color-adjust: none;
+    background: Canvas;
+    box-shadow: inset 0 0 0 2px CanvasText;
+  }
+  .dpst.dp .tip-remember input[type='checkbox']::after {
+    background: CanvasText;
+    box-shadow: none;
+  }
+  .dpst.dp .tip-remember input[type='checkbox']:checked {
+    background: Highlight;
+    box-shadow: none;
+  }
+  .dpst.dp .tip-remember input[type='checkbox']:checked::after {
+    background: HighlightText;
+  }
+}
+
+/* Lite (MOTION §9, as Tips and Withdraw): no pulsing live dot, no springing switch. The root
+   carries data-lite when readDashboardLite says so. */
+.dpst.dp[data-lite] .settings-section .page-state--live::before {
+  animation: none;
+}
+.dpst.dp[data-lite] .tip-remember input[type='checkbox']::after {
+  transition: none;
+}
+
 @keyframes dpst-toast-still {
   to {
     visibility: hidden;

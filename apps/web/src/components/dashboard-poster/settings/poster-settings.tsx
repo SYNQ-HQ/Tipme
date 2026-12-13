@@ -1,28 +1,37 @@
 'use client';
 import { usePathname } from 'next/navigation';
-import { useContext, useEffect, useRef, useState, type JSX } from 'react';
+import {
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type JSX,
+} from 'react';
 import {
   MyPageSection,
   PageState,
 } from '@/app/dashboard/settings/sections/my-page';
 import { MakeItYoursSection } from '@/app/dashboard/settings/sections/make-it-yours';
 import { GettingPaidSection } from '@/app/dashboard/settings/sections/getting-paid';
+import { PlanSection } from '@/app/dashboard/settings/sections/plan';
 import { NotificationsSection } from '@/app/dashboard/settings/sections/notifications';
 import {
   PendingRecovery,
   SecuritySection,
 } from '@/app/dashboard/settings/sections/security';
-import { PlanSection } from '@/app/dashboard/settings/sections/plan';
 import { TipsExport, WorkExport } from '@/app/dashboard/settings/sections/data';
 import { SettingsChapter } from '@/app/dashboard/settings/sections/section';
 import { SettingsView } from '@/app/dashboard/settings/settings-view';
 import type { RecoveryEmailStatus } from '@tipme/contracts';
 import { RecipientContext } from '@/components/account/recipient-context';
 import { RECOVERY_EMAIL_CHANGED } from '@/lib/owner-attention';
+import { readDashboardLite } from '@/lib/dashboard-lite';
 import { apiFetch } from '@/lib/session-client';
 import {
   POSTER_SETTINGS_SECTIONS,
   sectionForHash,
+  sectionTitle,
   type PosterSettingsSection,
 } from '@/lib/poster-settings';
 import { CloseAccount } from './close-account';
@@ -64,13 +73,21 @@ const SECTION: Record<PosterSettingsSection, () => JSX.Element> = {
  * component with its own reads and rules; the poster Settings sheet restyles them as 32px cards.
  * A login with no page keeps today's account-only Settings inside the same frame.
  */
+const noSubscribe = () => () => {};
+
 export function PosterSettings() {
   const path = usePathname();
   const recipient = useContext(RecipientContext);
+  // Lite mode (MOTION §9), as Tips and Withdraw read it: the sheet stills the pulse and the spring.
+  const lite = useSyncExternalStore(
+    noSubscribe,
+    () => readDashboardLite(window),
+    () => false,
+  );
   // Next keeps a visited route mounted but hidden: draw nothing on another page.
   if (path && path !== PATH) return null;
   return (
-    <div className="dp dpst">
+    <div className="dp dpst" data-lite={lite ? '' : undefined}>
       {recipient ? <PosterPageSettings /> : <SettingsView />}
     </div>
   );
@@ -102,28 +119,51 @@ function useNeedsRecoveryEmail() {
 
 function PosterPageSettings() {
   const needsRecovery = useNeedsRecoveryEmail();
-  const [current, setCurrent] = useState<PosterSettingsSection>('page');
+  // The first render already draws the hash's section (review I-2): a link to #recovery never
+  // mounts My page and its reads first. This only draws in the browser, after the profile loads.
+  const [current, setCurrent] = useState<PosterSettingsSection>(() =>
+    typeof location === 'undefined' ? 'page' : sectionForHash(location.hash),
+  );
+  // The part a link points into (#handle), counted so the same link twice scrolls twice.
+  const [part, setPart] = useState<{ id: string; n: number } | null>(() => {
+    if (typeof location === 'undefined') return null;
+    const id = location.hash.slice(1);
+    return id && !POSTER_SETTINGS_SECTIONS.some((s) => s.id === id)
+      ? { id, n: 0 }
+      : null;
+  });
+  // Said politely when the section changes (review M-2); empty on the first render.
+  const [spoken, setSpoken] = useState('');
+  const shown = useRef(current);
   const body = useRef<HTMLDivElement>(null);
+  const nav = useRef<HTMLElement>(null);
   const first = useRef(true);
 
-  // The hash picks the section; a link to one part (#handle) opens its section, then scrolls to it
-  // once it is drawn (a card that loads later, like Get paid, scrolls itself as today).
+  // The hash picks the section; a link to one part (#handle) opens its section, then scrolls to it.
   useEffect(() => {
     const read = () => {
-      setCurrent(sectionForHash(location.hash));
+      const next = sectionForHash(location.hash);
+      if (next !== shown.current) setSpoken(sectionTitle(next));
+      shown.current = next;
+      setCurrent(next);
       const id = location.hash.slice(1);
       if (id && !POSTER_SETTINGS_SECTIONS.some((s) => s.id === id))
-        requestAnimationFrame(() =>
-          document.getElementById(id)?.scrollIntoView({ block: 'start' }),
-        );
+        setPart((was) => ({ id, n: (was?.n ?? 0) + 1 }));
     };
-    read();
     window.addEventListener('hashchange', read);
     return () => window.removeEventListener('hashchange', read);
   }, []);
 
-  // A new section starts at its top: when the body's top is above the screen, bring it back.
+  // A new section starts at its top: when the body's top is above the screen, bring it back. On a
+  // phone the current pill is brought into the row's view, without moving the page.
   useEffect(() => {
+    const row = nav.current;
+    const pill = row?.querySelector<HTMLElement>('[aria-current]');
+    if (row && pill && row.scrollWidth > row.clientWidth) {
+      const r = row.getBoundingClientRect();
+      const p = pill.getBoundingClientRect();
+      row.scrollLeft += p.left - r.left - (r.width - p.width) / 2;
+    }
     if (first.current) {
       first.current = false;
       return;
@@ -133,6 +173,13 @@ function PosterPageSettings() {
       el.scrollIntoView({ block: 'start' });
   }, [current]);
 
+  // After the section holding the part has rendered (this effect runs after that commit), scroll to
+  // the part. A card that loads later (Get paid) scrolls itself again once drawn, as today.
+  useEffect(() => {
+    if (part)
+      document.getElementById(part.id)?.scrollIntoView({ block: 'start' });
+  }, [part]);
+
   const Section = SECTION[current];
   return (
     <>
@@ -140,8 +187,11 @@ function PosterPageSettings() {
         <h1 className="dpst-h1">Settings</h1>
       </header>
       <PendingRecovery />
+      <p className="sr-only" aria-live="polite">
+        {spoken}
+      </p>
       <div className="dpst-grid">
-        <nav className="dpst-nav" aria-label="Settings sections">
+        <nav ref={nav} className="dpst-nav" aria-label="Settings sections">
           {POSTER_SETTINGS_SECTIONS.map(({ id, title }) => (
             <a
               key={id}

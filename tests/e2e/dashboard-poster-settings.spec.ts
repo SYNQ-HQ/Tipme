@@ -49,6 +49,10 @@ test("@alone with the switch off, Settings is today's page", async ({
   page,
 }, testInfo) => {
   await setPosterSwitch(false);
+  // Live events answered empty before sign-up, as on every poster spec (common rule 7).
+  await page.route('**/v1/me/events', (route) =>
+    route.fulfill({ status: 204 }),
+  );
   await signUpRecipient(page, testInfo);
   await page.goto('/dashboard/settings');
   await expect(
@@ -196,6 +200,25 @@ test.describe('with the switch on', () => {
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
     await expect(open).toBeFocused();
+  });
+
+  test('@alone close: an unreadable balance shows no delete form, only a way to try again', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPoster(page, testInfo, '/dashboard/settings#data');
+    await page.route('**/v1/me/dashboard', (route) =>
+      route.fulfill({ status: 500, json: { error: { code: 'INTERNAL' } } }),
+    );
+    await page.getByRole('button', { name: 'Close my account' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Close your account?' });
+    await expect(
+      sheet.getByText('We couldn’t check your balance. Please try again.'),
+    ).toBeVisible();
+    await expect(sheet.getByLabel('Type DELETE to confirm')).toHaveCount(0);
+    await expect(
+      sheet.getByRole('button', { name: 'Try again' }),
+    ).toBeVisible();
   });
 
   test('@alone close: with nothing held the sheet is today’s delete form, and a wrong word is refused', async ({

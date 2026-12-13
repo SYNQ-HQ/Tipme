@@ -105,9 +105,14 @@ test('reduced motion stops every animation and transition in the settings sheet'
     const kinds = ['animation', 'transition'].filter((k) =>
       new RegExp(`(^|;|\\s)${k}(-[a-z]+)?:\\s*(?!none)[^\\s;]`).test(b.body),
     );
+    // A one-step animation (steps(1, end)) never moves: the toast still leaves, without a slide.
     for (const k of kinds)
       assert.ok(
-        stopped.some((r) => new RegExp(`${k}:\\s*none`).test(r.body)),
+        stopped.some((r) =>
+          new RegExp(
+            `${k}:\\s*(none|[\\w-]+ [\\d.]+m?s steps\\(1, end\\))`,
+          ).test(r.body),
+        ),
         `"${b.head}" has ${k} but no reduced-motion ${k}: none`,
       );
   }
@@ -172,4 +177,72 @@ test('keyboard focus is a 3px purple ring, 4px away (lighter purple in the dark)
     (b) => b.head === ".dps[data-theme='dark'] .dpst :focus-visible",
   );
   assert.match(dark.body, /outline-color:\s*#b58cff/i);
+});
+
+const SWITCH = ".dpst.dp .tip-remember input[type='checkbox']";
+const ruleFor = (all, selector, where = () => true) =>
+  all.filter(
+    (b) => where(b) && b.head.split(',').some((s) => s.trim() === selector),
+  );
+
+test('a switch is a 44px target, and its off track has a 3:1 edge (review I-1)', () => {
+  const all = blocks(read(NAME)).filter((b) => !b.parents.length);
+  const hit = ruleFor(all, `${SWITCH}::before`);
+  assert.ok(hit.length, 'a hit-area ::before on the switch');
+  assert.match(hit[0].body, /position:\s*absolute/);
+  // 32px tall plus 6px above and below: 44px.
+  assert.match(hit[0].body, /inset:\s*-6px\s/);
+  const off = ruleFor(all, SWITCH);
+  assert.ok(
+    off.some((b) =>
+      /box-shadow:\s*inset 0 0 0 1\.5px var\(--dpst-field\)/.test(b.body),
+    ),
+    'the off track carries the 3:1 field edge',
+  );
+});
+
+test('switches keep a cue in forced colours', () => {
+  const all = blocks(read(NAME));
+  const forced = all.filter((b) =>
+    b.parents.some((p) => /forced-colors:\s*active/.test(p)),
+  );
+  assert.ok(
+    forced.some((b) => b.head.includes("input[type='checkbox']")),
+    'a forced-colors rule for the switch',
+  );
+});
+
+test('the current section is marked by more than colour (review M-4)', () => {
+  const all = blocks(read(NAME)).filter((b) => !b.parents.length);
+  const current = ruleFor(all, '.dpst .dpst-nav a[aria-current]');
+  assert.ok(current.some((b) => /font-weight:\s*(7|8)00/.test(b.body)));
+});
+
+test('no rule declares animation twice (review M-5)', () => {
+  for (const b of blocks(read(NAME)))
+    assert.ok(
+      (b.body.match(/(^|;|\s)animation:/g) ?? []).length <= 1,
+      `"${b.head}" declares animation more than once`,
+    );
+});
+
+test('lite mode stops the pulse and the switch spring, as on the other poster screens (review M-8)', () => {
+  const all = blocks(read(NAME));
+  const lite = all.filter((b) => b.head.includes('.dpst.dp[data-lite]'));
+  assert.ok(
+    lite.some(
+      (b) =>
+        b.head.includes('.page-state--live::before') &&
+        /animation:\s*none/.test(b.body),
+    ),
+    'the live dot stays still in lite',
+  );
+  assert.ok(
+    lite.some(
+      (b) =>
+        b.head.includes("input[type='checkbox']::after") &&
+        /transition:\s*none/.test(b.body),
+    ),
+    'the switch knob does not spring in lite',
+  );
 });

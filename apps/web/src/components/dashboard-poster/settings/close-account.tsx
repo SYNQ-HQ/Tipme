@@ -5,48 +5,56 @@ import type { DashboardSummary } from '@tipme/contracts';
 import { Card } from '@tipme/ui';
 import { DeletePage } from '@/app/dashboard/settings/sections/data';
 import { Money } from '@/components/money';
-import { closeAccountHold, type CloseAccountHold } from '@/lib/poster-settings';
+import {
+  closeAccountStage,
+  type CloseAccountMoney,
+} from '@/lib/poster-settings';
 import { apiFetch } from '@/lib/session-client';
 import { NavIcon } from '../nav-icons';
 import { PosterSheet } from '../poster-sheet';
 
-/** What the sheet knows about the balance: still reading, or the guard's answer. */
-type Read = { state: 'reading' } | { state: 'read'; hold: CloseAccountHold };
+/** What the sheet knows about the balance: still reading, unreadable, or the balance itself. */
+type Read = 'reading' | 'failed' | CloseAccountMoney;
 
 /**
  * Close your account (SCREENS.md §8; the reference's data card and close-acct sheet): a red-tinted
  * pill at the bottom of Your data and page, confirmed in a sheet. The sheet reads the balance when
  * it opens: with money in it, "Withdraw ₦X first" and a way to Withdraw; with money still settling,
  * today's words; otherwise today's delete form (DeletePage, unchanged: type DELETE, the server's
- * own refusals). An unread balance shows the form too, and the server still refuses HAS_BALANCE.
+ * own refusals). It fails closed (review M-1): while the balance is read, or when it can't be, there
+ * is no form, only a way to try again. Each opening reads afresh; closing forgets the last answer.
  */
 export function CloseAccount() {
   const [open, setOpen] = useState(false);
-  const [read, setRead] = useState<Read>({ state: 'reading' });
+  const [read, setRead] = useState<Read>('reading');
+  const [round, setRound] = useState(0);
   const opener = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
     let current = true;
-    setRead({ state: 'reading' });
     void apiFetch<DashboardSummary>('/v1/me/dashboard').then((result) => {
-      if (!current) return;
-      setRead({
-        state: 'read',
-        hold: closeAccountHold(result.ok ? result.data : null),
-      });
+      if (current) setRead(result.ok ? result.data : 'failed');
     });
     return () => {
       current = false;
     };
-  }, [open]);
+  }, [open, round]);
+
+  const again = () => {
+    setRead('reading');
+    setRound((n) => n + 1);
+  };
 
   const close = () => {
     setOpen(false);
+    // The next opening starts from "Checking", never from this answer.
+    setRead('reading');
     // Back to the pill that opened it, however the sheet was closed.
     requestAnimationFrame(() => opener.current?.focus());
   };
 
+  const stage = closeAccountStage(read);
   return (
     <>
       <Card className="settings-section dpst-danger">
@@ -72,11 +80,20 @@ export function CloseAccount() {
         title="Close your account?"
         className="dpst-sheet"
       >
-        {!open ? null : read.state === 'reading' ? (
+        {!open ? null : stage.kind === 'reading' ? (
           <p className="dpst-sheet-note" role="status">
             Checking your balance…
           </p>
-        ) : read.hold?.kind === 'withdraw' ? (
+        ) : stage.kind === 'failed' ? (
+          <>
+            <p className="dpst-sheet-note" role="alert">
+              We couldn’t check your balance. Please try again.
+            </p>
+            <button type="button" className="dpst-pill" onClick={again}>
+              Try again
+            </button>
+          </>
+        ) : stage.kind === 'withdraw' ? (
           <>
             <div className="dpst-hold" role="status">
               <span className="dpst-hold-ic" aria-hidden="true">
@@ -84,7 +101,7 @@ export function CloseAccount() {
               </span>
               <span className="dpst-hold-txt">
                 <b>
-                  Withdraw <Money minor={read.hold.minor} /> first
+                  Withdraw <Money minor={stage.minor} /> first
                 </b>
                 <small>You can’t close an account with money in it.</small>
               </span>
@@ -93,7 +110,7 @@ export function CloseAccount() {
               Go to Withdraw
             </Link>
           </>
-        ) : read.hold?.kind === 'waiting' ? (
+        ) : stage.kind === 'waiting' ? (
           <div className="dpst-hold" role="status">
             <span className="dpst-hold-ic" aria-hidden="true">
               <NavIcon name="clock" />
