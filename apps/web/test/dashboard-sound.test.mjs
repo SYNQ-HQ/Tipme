@@ -121,3 +121,9 @@ test('coin is throttled to one per 70 ms', () => {
   const perCoin = SOUND_RECIPES.coin.tones.length;
   assert.equal(log.oscillators / perCoin, 2);
 });
+
+test('the admin’s slammed stamp has the reference’s thud (admin.html: 120 Hz falling to 42 Hz)', () => {
+  assert.deepEqual(SOUND_RECIPES.thud, {
+    tones: [{ f: 120, dur: 0.22, type: 'sine', vol: 0.3, to: 42 }],
+  });
+});

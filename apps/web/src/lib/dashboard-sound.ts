@@ -5,7 +5,7 @@
 
 export const SOUND_KEY = 'tm-dp-sound';
 
-export type SoundName = 'tap' | 'coin' | 'whoosh';
+export type SoundName = 'tap' | 'coin' | 'whoosh' | 'thud';
 
 type Tone = {
   /** Frequency in Hz; `spread` adds up to that many more at random (the coin's chime). */
@@ -33,6 +33,8 @@ export const SOUND_RECIPES: Record<
     ],
   },
   whoosh: { tones: [], noise: { dur: 0.32, vol: 0.1, f0: 300, f1: 2400 } },
+  // A slammed stamp (admin.html's oslam): a low sine falling to 42 Hz.
+  thud: { tones: [{ f: 120, dur: 0.22, type: 'sine', vol: 0.3, to: 42 }] },
 };
 
 const COIN_GAP_MS = 70;

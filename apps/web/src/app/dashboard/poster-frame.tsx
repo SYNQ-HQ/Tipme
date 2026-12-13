@@ -31,7 +31,12 @@ import {
   themeFor,
   type NavLink,
 } from '@/lib/dashboard-nav';
-import { PosterAvatar, PosterMore, type PosterWho } from './poster-more';
+import {
+  PosterAvatar,
+  PosterMore,
+  type PosterMoreGroup,
+  type PosterWho,
+} from './poster-more';
 
 // The poster dashboard's frame (plan 2026-12-12-dashboard-home-fidelity, Task 1): the reference's
 // desktop top row (tipme-dashboard skill, COMPONENTS §2; every-screen.html `.navx`) in place of
@@ -106,6 +111,15 @@ export function PosterFrame({
   account,
   banners,
   children,
+  logo = { href: '/dashboard', label: 'TipMe dashboard home' },
+  navLabel = 'Dashboard',
+  strip,
+  current = (href: string) => isCurrent(pathname, href),
+  allTab,
+  moreTitle,
+  moreGroups,
+  meLabel,
+  tabbar,
 }: {
   pathname: string;
   tabs: NavLink[];
@@ -125,6 +139,25 @@ export function PosterFrame({
   account: ReactNode;
   banners: ReactNode;
   children: ReactNode;
+  // The admin (plan 2026-12-14-ops-poster-shell) draws the same frame with its own parts; left
+  // out, each is the dashboard's.
+  /** The wordmark's link and name. */
+  logo?: { href: string; label: string };
+  /** The top row's and the tab bar's accessible name. */
+  navLabel?: string;
+  /** A strip above the top row (the admin's "Staff area" line). */
+  strip?: ReactNode;
+  /** Whether a top-row tab is the open page's. */
+  current?: (href: string) => boolean;
+  /** A last tab that opens the More sheet (the admin's "All 25"). */
+  allTab?: string;
+  /** The More sheet's title and grouped links (the admin's All screens). */
+  moreTitle?: string;
+  moreGroups?: PosterMoreGroup[];
+  /** The account chip's words when there is no page to show (the admin's role). */
+  meLabel?: string;
+  /** The phone tab bar's items, given the way to open More. */
+  tabbar?: (more: { open: () => void; expanded: boolean }) => ReactNode;
 }) {
   // Open on one address only: moving to another page closes it.
   const [openAt, setOpenAt] = useState<string | null>(null);
@@ -161,25 +194,20 @@ export function PosterFrame({
 
   return (
     <StickerFrame.Provider value={true}>
+      {strip}
       {/* The welcome is a moment of its own: no top row around it (as in today's shell). */}
       {!welcome && (
         <div className="dps-wrap">
           <header className="dps-nav">
-            <Link
-              className="dps-logo"
-              href="/dashboard"
-              aria-label="TipMe dashboard home"
-            >
+            <Link className="dps-logo" href={logo.href} aria-label={logo.label}>
               tip<span>me</span>
             </Link>
-            <nav className="dps-tabs" aria-label="Dashboard">
+            <nav className="dps-tabs" aria-label={navLabel}>
               {tabs.map((link) => (
                 <Link
                   key={link.href}
                   href={link.href}
-                  aria-current={
-                    isCurrent(pathname, link.href) ? 'page' : undefined
-                  }
+                  aria-current={current(link.href) ? 'page' : undefined}
                 >
                   {link.label}
                   {needsFix.has(link.href) && (
@@ -189,6 +217,16 @@ export function PosterFrame({
                   )}
                 </Link>
               ))}
+              {allTab && (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={moreOpen}
+                  onClick={openMore}
+                >
+                  {allTab}
+                </button>
+              )}
             </nav>
             {badge}
             <SoundToggle />
@@ -217,6 +255,20 @@ export function PosterFrame({
                 {who.pro && <span className="dps-tag">Pro</span>}
               </button>
             )}
+            {!who && meLabel && (
+              <button
+                type="button"
+                className="dps-me"
+                aria-haspopup="dialog"
+                aria-expanded={moreOpen}
+                onClick={openMore}
+              >
+                <span className="dps-av" aria-hidden="true">
+                  {(Array.from(meLabel)[0] ?? '').toUpperCase()}
+                </span>
+                {meLabel}
+              </button>
+            )}
           </header>
         </div>
       )}
@@ -227,30 +279,36 @@ export function PosterFrame({
         <PosterFooter />
       </div>
       {!welcome && (
-        <nav className="dps-tabbar" aria-label="Dashboard">
-          {tab('/dashboard', 'Home', 'home')}
-          {tab('/dashboard/tips', 'Tips', 'tips')}
-          <Link
-            className="dps-qrb"
-            href="/dashboard/qr"
-            aria-label="My QR"
-            aria-current={
-              isCurrent(pathname, '/dashboard/qr') ? 'page' : undefined
-            }
-          >
-            <NavIcon name="qr" />
-          </Link>
-          {tab('/dashboard/withdraw', 'Withdraw', 'withdraw')}
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            aria-expanded={moreOpen}
-            aria-current={moreCurrent ? 'page' : undefined}
-            onClick={openMore}
-          >
-            <NavIcon name="more" />
-            More
-          </button>
+        <nav className="dps-tabbar" aria-label={navLabel}>
+          {tabbar ? (
+            tabbar({ open: openMore, expanded: moreOpen })
+          ) : (
+            <>
+              {tab('/dashboard', 'Home', 'home')}
+              {tab('/dashboard/tips', 'Tips', 'tips')}
+              <Link
+                className="dps-qrb"
+                href="/dashboard/qr"
+                aria-label="My QR"
+                aria-current={
+                  isCurrent(pathname, '/dashboard/qr') ? 'page' : undefined
+                }
+              >
+                <NavIcon name="qr" />
+              </Link>
+              {tab('/dashboard/withdraw', 'Withdraw', 'withdraw')}
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={moreOpen}
+                aria-current={moreCurrent ? 'page' : undefined}
+                onClick={openMore}
+              >
+                <NavIcon name="more" />
+                More
+              </button>
+            </>
+          )}
         </nav>
       )}
       <PosterMore
@@ -260,6 +318,8 @@ export function PosterFrame({
         needsFix={needsFix}
         newUpdates={newUpdates}
         who={who}
+        title={moreTitle}
+        groups={moreGroups}
       >
         {account}
       </PosterMore>

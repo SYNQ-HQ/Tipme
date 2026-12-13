@@ -37,3 +37,8 @@ test('a pointer that moves more than 10 px drops the hold (a scroll or a drag, n
   assert.equal(movedOffHold(at, { x: 100, y: 211 }), true);
   assert.equal(movedOffHold(at, { x: 89, y: 200 }), true);
 });
+
+test('a hold may take longer: the admin’s giant word fills over 1.4 s', () => {
+  assert.equal(holdProgress(0, 700, 1400), 0.5);
+  assert.equal(holdProgress(0, 1400, 1400), 1);
+});

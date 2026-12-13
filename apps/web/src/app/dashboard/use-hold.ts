@@ -34,13 +34,13 @@ export function movedOffHold(
 }
 
 /**
- * Press and hold an element for 0.9 s to call `onDone`. Letting go, or the pointer leaving, before
+ * Press and hold an element for 0.9 s (or `ms`) to call `onDone`. Letting go, or the pointer leaving, before
  * then cancels it, and so does moving it more than 10 px (the page scrolling fires pointercancel,
  * since the element lets the page pan up and down). Enter or Space calls `onDone` at once. The fill is written to the element's
  * `--h` (0 to 1) each frame, so the page doesn't re-render while it fills; `holding` is true while
  * a hold is under way. Nothing happens while `enabled` is false.
  */
-export function useHold(onDone: () => void, enabled: boolean) {
+export function useHold(onDone: () => void, enabled: boolean, ms = HOLD_MS) {
   const target = useRef<HTMLElement | null>(null);
   const frame = useRef(0);
   const done = useRef(onDone);
@@ -81,7 +81,7 @@ export function useHold(onDone: () => void, enabled: boolean) {
         stop();
         return;
       }
-      const progress = holdProgress(startedAt, now);
+      const progress = holdProgress(startedAt, now, ms);
       paint(progress);
       if (progress >= 1) {
         stop();

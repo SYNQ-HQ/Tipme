@@ -40,22 +40,22 @@ export function PosterAvatar({ who, size }: { who: PosterWho; size: number }) {
 // A pull down past this many pixels closes the phone sheet (COMPONENTS §15).
 const SWIPE_CLOSE = 110;
 
-export function PosterMore({
+/**
+ * The reference's sheet (COMPONENTS §15): from the right on a desktop, from the foot on a phone,
+ * with the handle, a title and a close button. A native modal dialog. The More sheet, and the
+ * admin's confirm sheet, are this.
+ */
+export function PosterSheet({
   open,
   onClose,
-  more,
-  needsFix,
-  newUpdates,
-  who,
+  title,
+  testId,
   children,
 }: {
   open: boolean;
   onClose: () => void;
-  more: NavLink[];
-  needsFix: ReadonlySet<string>;
-  newUpdates: boolean;
-  who: PosterWho | null;
-  /** The account switcher, or Sign out. */
+  title: string;
+  testId?: string;
   children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -94,6 +94,7 @@ export function PosterMore({
       ref={dialog}
       className="dps-sheet"
       aria-labelledby={titleId}
+      data-testid={testId}
       // Escape (and the browser's own close) end here: keep the state in step.
       onClose={onClose}
       // A click on the backdrop lands on the dialog itself.
@@ -110,7 +111,7 @@ export function PosterMore({
       >
         <div className="dps-grab" aria-hidden="true" />
         <div className="dps-sh">
-          <h2 id={titleId}>More</h2>
+          <h2 id={titleId}>{title}</h2>
           <button
             type="button"
             className="dps-icon"
@@ -121,7 +122,62 @@ export function PosterMore({
           </button>
         </div>
       </div>
-      <div className="dps-sb">
+      <div className="dps-sb">{children}</div>
+    </dialog>
+  );
+}
+
+/** A group of links in the admin's All screens sheet (admin.html's `.omore`). */
+export type PosterMoreGroup = {
+  label: string;
+  links: { href: string; label: string; current: boolean }[];
+};
+
+export function PosterMore({
+  open,
+  onClose,
+  more,
+  needsFix,
+  newUpdates,
+  who,
+  title = 'More',
+  groups,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  more: NavLink[];
+  needsFix: ReadonlySet<string>;
+  newUpdates: boolean;
+  who: PosterWho | null;
+  /** The sheet's title: More on the dashboard, the admin's "All 25 screens". */
+  title?: string;
+  /** The admin's grouped list, in place of the dashboard's `more` links. */
+  groups?: PosterMoreGroup[];
+  /** The account switcher, or Sign out. */
+  children: ReactNode;
+}) {
+  return (
+    <PosterSheet open={open} onClose={onClose} title={title}>
+      {groups ? (
+        <div className="dps-omore">
+          {groups.map((group) => (
+            <div key={group.label}>
+              <h3>{group.label}</h3>
+              {group.links.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  aria-current={link.current ? 'page' : undefined}
+                  onClick={onClose}
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </div>
+          ))}
+        </div>
+      ) : (
         <div className="dps-morelist">
           {more.map((link) => (
             <Link key={link.href} href={link.href} onClick={onClose}>
@@ -142,19 +198,19 @@ export function PosterMore({
             </Link>
           ))}
         </div>
-        {who && (
-          <div className="dps-who">
-            <PosterAvatar who={who} size={34} />
-            <span>
-              <b>{who.name}</b>
-              <span className="dps-mute">
-                @{who.handle} · {who.pro ? 'Pro' : 'Free'}
-              </span>
+      )}
+      {who && (
+        <div className="dps-who">
+          <PosterAvatar who={who} size={34} />
+          <span>
+            <b>{who.name}</b>
+            <span className="dps-mute">
+              @{who.handle} · {who.pro ? 'Pro' : 'Free'}
             </span>
-          </div>
-        )}
-        {children}
-      </div>
-    </dialog>
+          </span>
+        </div>
+      )}
+      {children}
+    </PosterSheet>
   );
 }
