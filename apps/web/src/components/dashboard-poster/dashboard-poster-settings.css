@@ -735,6 +735,7 @@
 .dpst .dpst-planx ul {
   margin: 4px 0 0;
   padding: 0 0 0 18px;
+  list-style: disc outside;
   font-weight: 600;
   font-size: 14px;
   line-height: 1.7;

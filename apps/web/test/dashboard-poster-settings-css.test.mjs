@@ -255,6 +255,9 @@ test('Plan: the reference’s Free and Pro tiles, the current one black (referen
   assert.match(on[0].body, /background:\s*var\(--block\)/);
   // Never a struck-through "was" price.
   assert.doesNotMatch(read(NAME), /\.dpst-planx del|line-through/);
+  // The owner asked for the reference's bullet points: the list shows its discs.
+  const list = ruleFor(all, '.dpst .dpst-planx ul');
+  assert.match(list[0].body, /list-style:\s*disc/);
 });
 
 test('Getting paid: the saved bank is the reference’s .bankcard row', () => {
