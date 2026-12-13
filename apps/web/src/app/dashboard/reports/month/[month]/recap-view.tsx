@@ -1,84 +1,29 @@
 'use client';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
-import type { MonthlyRecapData } from '@tipme/contracts';
+import { useRef } from 'react';
 import { Button, Card, Skeleton, Slip } from '@tipme/ui';
 import { LoadFailed } from '@/components/dashboard/load-failed';
-import { useRecipient } from '@/components/account/recipient-context';
-import { usePanel } from '@/components/dashboard/use-panel';
-import { usePaymentMode } from '@/components/payment-mode-context';
-import { track } from '@/lib/analytics';
 import { naira } from '@/lib/money';
-import { drawMonthCard } from '@/lib/month-card';
 import { monthNameOf, recapShareable } from '@/lib/month-share';
-import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import { Money } from '@/components/money';
-
-// A per-viewer convenience: whether this browser shows the total on the card. Nothing is sent.
-const TOTAL_STORAGE_NAME = 'tipme.recapTotal.v1';
-const readTotal = () => {
-  try {
-    return localStorage.getItem(TOTAL_STORAGE_NAME) === '1';
-  } catch {
-    return false;
-  }
-};
+import { useMonthRecap } from './use-month-recap';
 
 export default function MonthlyRecapPage() {
   const { month } = useParams<{ month: string }>();
-  const { profile } = useRecipient();
-  const copy = paymentModeCopy(usePaymentMode());
-  const pro = profile.plan === 'pro';
+  const preview = useRef<HTMLCanvasElement>(null);
+  // The read, the total switch and the share, shared with the poster recap (use-month-recap.ts).
   const {
-    data: recap,
+    profile,
+    pro,
+    recap,
     error,
     failedStatus,
     reload,
-  } = usePanel<MonthlyRecapData>(`/v1/me/recaps/${encodeURIComponent(month)}`);
-  // The dashboard renders only in the browser (dashboard-shell), so this reads no server value.
-  const [showTotal, setShowTotal] = useState(readTotal);
-  const preview = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    if (!recap || !preview.current) return;
-    drawMonthCard(
-      preview.current,
-      recapShareable(recap, profile, { showTotal }),
-      copy.weekCardSuffix,
-      540,
-    );
-  }, [recap, profile, showTotal, copy.weekCardSuffix]);
-
-  const share = async () => {
-    if (!recap) return;
-    const canvas = document.createElement('canvas');
-    drawMonthCard(
-      canvas,
-      recapShareable(recap, profile, { showTotal }),
-      copy.weekCardSuffix,
-    );
-    track('report_shared', { surface: 'report' });
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, 'image/png'),
-    );
-    if (!blob) return;
-    const name = `tipme-month-${recap.month}.png`;
-    const file = new File([blob], name, { type: 'image/png' });
-    if (
-      typeof navigator.share === 'function' &&
-      navigator.canShare?.({ files: [file] })
-    ) {
-      await navigator
-        .share({ files: [file], title: 'My month on TipMe' })
-        .catch(() => undefined);
-      return;
-    }
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  };
+    showTotal,
+    setShowTotal,
+    share,
+  } = useMonthRecap(month, preview);
 
   if (!pro)
     return (
@@ -163,17 +108,7 @@ export default function MonthlyRecapPage() {
           <input
             type="checkbox"
             checked={showTotal}
-            onChange={(event) => {
-              setShowTotal(event.target.checked);
-              try {
-                localStorage.setItem(
-                  TOTAL_STORAGE_NAME,
-                  event.target.checked ? '1' : '0',
-                );
-              } catch {
-                // Only this browser's choice; the card still works without it.
-              }
-            }}
+            onChange={(event) => setShowTotal(event.target.checked)}
           />
           Show my total on the card
         </label>

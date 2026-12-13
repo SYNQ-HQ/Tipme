@@ -40,3 +40,15 @@ test('a first week shows no comparison', () => {
   );
   assert.equal(shared.changeText, null);
 });
+
+test('the shareable week keeps its total by default, and leaves it out when switched off', () => {
+  const owner = { displayName: 'Kemi', handle: 'kemi' };
+  assert.equal(shareableWeek(report, owner).total, 'NGN 6,545.00');
+  assert.equal(
+    shareableWeek(report, owner, { showTotal: true }).total,
+    'NGN 6,545.00',
+  );
+  const hidden = shareableWeek(report, owner, { showTotal: false });
+  assert.equal(hidden.total, null);
+  assert.equal(JSON.stringify(hidden).includes('6,545'), false);
+});
