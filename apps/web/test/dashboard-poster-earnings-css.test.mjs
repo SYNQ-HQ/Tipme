@@ -116,3 +116,12 @@ test('the chart scrolls to its latest column when it arrives', () => {
   );
   assert.match(bars, /scrollLeft\s*=\s*[^;]*scrollWidth/);
 });
+
+test('the ink scene gives the page root (.dp) its tokens, so Earnings is ink, not Home purple', () => {
+  const block = blocks(read('dashboard-poster-shell.css')).find((b) =>
+    b.head.split(',').some((s) => s.trim() === ".dps[data-scene='ink'] .dp"),
+  );
+  assert.ok(block, "the shell has a .dps[data-scene='ink'] .dp rule");
+  assert.match(block.body, /--bg:\s*#0b0b0b/);
+  assert.match(block.body, /--fg:\s*#ffffff/);
+});

@@ -150,7 +150,8 @@
 
 /* The ink scene (Earnings): the reference's tokens (every-screen.html 416–417), the same in both
    themes (this block sits after the dark one). */
-.dps[data-scene='ink'] {
+.dps[data-scene='ink'],
+.dps[data-scene='ink'] .dp {
   --bg: #0b0b0b;
   --fg: #ffffff;
   --sub: #c9c6c0;
