@@ -292,7 +292,11 @@ function seedTips() {
     );
     const named = await tipTobi('Wonderful zebrafinch kindness', 'Zed Q.');
     const anonymous = await tipTobi(undefined, null);
-    const confirming = await tipTobi(undefined, 'Pending P.', false);
+    const confirming = await tipTobi(
+      'Pending pangolin words',
+      'Pending P.',
+      false,
+    );
     await q(`UPDATE tips SET status = 'PENDING_VERIFICATION' WHERE id = $1`, [
       confirming,
     ]);
@@ -326,10 +330,13 @@ test('a list row carries its note; a flagged note never does', async () => {
   const byId = new Map(rows.map((row) => [row.tipId, row]));
   assert.equal(byId.get(ids.named).note, 'Wonderful zebrafinch kindness');
   assert.equal(byId.get(ids.anonymous).note, null);
+  // An unpaid tip's message is never returned, even though it exists.
   assert.equal(byId.get(ids.confirming).note, null);
-  // The flagged tip still says it had a message, but its words are never returned.
+  // A flagged message is neither returned nor counted as a readable one.
+  assert.equal(byId.get(ids.flagged).hasMessage, false);
   assert.equal(byId.get(ids.flagged).note, null);
   assert.ok(!JSON.stringify(rows).includes('wombat'));
+  assert.ok(!JSON.stringify(rows).includes('pangolin'));
   assert.ok(rows.every((row) => row.note === null || row.state === 'paid'));
 });
 
@@ -342,6 +349,8 @@ test('q finds a word from a note and never from a flagged one', async () => {
     [ids.named],
   );
   assert.deepEqual(await tipList(cookie, '&q=wombat'), []);
+  // A tip still being confirmed has a message, but its words are not searchable.
+  assert.deepEqual(await tipList(cookie, '&q=pangolin'), []);
   // A percent sign is plain text, not a wildcard.
   assert.deepEqual(await tipList(cookie, '&q=%25zebra%25'), []);
 });
@@ -382,10 +391,25 @@ test('every count on tip-totals equals the length of the list it names', async (
 test('today and this week count and sum paid tips only', async () => {
   await seedTips();
   const { cookie } = await session('+2348000000002');
+  const lagosToday = () =>
+    new Date(Date.now() + 3_600_000).toISOString().slice(0, 10);
+  // Read everything inside one Lagos day, so a run across midnight reads again.
+  for (let attempt = 0; ; attempt += 1) {
+    const before = lagosToday();
+    try {
+      await checkPeriods(cookie, before);
+    } catch (error) {
+      if (lagosToday() === before || attempt > 0) throw error;
+      continue;
+    }
+    if (lagosToday() === before || attempt > 0) break;
+  }
+});
+
+async function checkPeriods(cookie, today) {
   const totals = (await (await get('/v1/me/tip-totals', cookie)).json()).data;
   const lagos = (iso) =>
     new Date(new Date(iso).getTime() + 3_600_000).toISOString().slice(0, 10);
-  const today = lagos(new Date().toISOString());
   const monday = new Date(`${today}T00:00:00Z`);
   monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
   const paid = (await tipList(cookie, '&status=paid')).filter(
@@ -408,7 +432,7 @@ test('today and this week count and sum paid tips only', async () => {
   });
   // The tip being confirmed is in neither.
   assert.ok(totals.today.count < totals.allCount);
-});
+}
 
 test('the detail names the campaign a tip came through, else null', async () => {
   const ids = await seedTips();

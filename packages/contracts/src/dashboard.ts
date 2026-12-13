@@ -50,7 +50,7 @@ export interface MyTipRow {
   hasMessage: boolean;
   /**
    * The message body, only when the tip is paid and the message is neither hidden nor reported;
-   * otherwise null (`hasMessage` still says a message exists).
+   * otherwise null. `hasMessage` is false for a flagged message, true for an unpaid tip's message.
    */
   note: string | null;
   grossMinor: string;
