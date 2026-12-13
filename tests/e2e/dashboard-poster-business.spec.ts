@@ -186,7 +186,8 @@ test.describe('with the switch on', () => {
         name: 'The Yellow Chilli: This week, across every place.',
       }),
     ).toBeVisible();
-    await expect(page.getByTestId('business-logo-tile')).toHaveText('T');
+    // The head's tile (today's Details section below draws its own).
+    await expect(page.locator('.dpb-logo')).toHaveText('T');
     await expect(page.locator('.dpb .dp-chip')).toHaveText(
       'The Yellow Chilli · 2 locations',
     );
