@@ -51,3 +51,177 @@
   margin-top: 34px;
   margin-bottom: 64px;
 }
+
+/* The filter bar (reference .lbar 585, 660–661). */
+.dpt .dpt-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 6px 0 10px;
+}
+.dpt .dpt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Chips (reference .chipbtn 137–139), 44px tall for the target size (was 38). */
+.dpt .dpt-chipbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.dpt .dpt-chipbtn[aria-pressed='true'] {
+  background: var(--fg);
+  color: var(--bg);
+  box-shadow: none;
+}
+.dpt .dpt-chipbtn .n {
+  font-size: 12px;
+  opacity: 0.6;
+}
+/* On ropes | No ropes (reference .seg 140–142), buttons 44px (was 36), so the segment is 52px. */
+.dpt .dpt-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--chip);
+}
+.dpt .dpt-seg button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sub);
+  font: inherit;
+  font-weight: 700;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+.dpt .dpt-seg button[aria-pressed='true'] {
+  background: var(--card);
+  color: var(--fg);
+  box-shadow: 0 2px 8px -4px rgba(0, 0, 0, 0.3);
+}
+/* Search and CSV (reference 1370, .inpwrap 150–155). */
+.dpt .dpt-find {
+  display: flex;
+  gap: 8px;
+  flex: 1 1 300px;
+  min-width: 0;
+  max-width: 460px;
+}
+.dpt .dpt-inpwrap {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.dpt .dpt-inpwrap:focus-within {
+  box-shadow: inset 0 0 0 2px #7a32f9;
+}
+.dpt .dpt-inpwrap span {
+  display: flex;
+  padding-left: 16px;
+  color: var(--mute);
+}
+.dpt .dpt-inpwrap input {
+  flex: 1;
+  min-width: 0;
+  height: 50px;
+  padding: 0 16px 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+}
+.dpt .dpt-inpwrap input:focus {
+  outline: none;
+}
+.dpt .dpt-csv {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 50px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: #0b0b0b;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+@media (max-width: 860px) {
+  .dpt .dpt-find {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+}
+.dpt .dpt-status {
+  margin: 0 0 10px;
+  color: var(--sub);
+  font-size: 14px;
+}
+.dpt .dpt-status:empty {
+  display: none;
+}
+
+/* The list's container until the feed is built (Task 5). */
+.dpt .dpt-ropes,
+.dpt .dpt-wall {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.dpt .dpt-card {
+  min-height: 44px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.dpt .dpt-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 28px;
+  border-radius: 32px;
+  background: var(--card);
+}
+.dpt .dpt-empty span {
+  color: var(--mute);
+}

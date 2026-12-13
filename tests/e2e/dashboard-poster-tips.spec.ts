@@ -1,5 +1,13 @@
-import { expect, test, type Route } from '@playwright/test';
+import {
+  expect,
+  test,
+  type Browser,
+  type Page,
+  type Route,
+} from '@playwright/test';
 import { signUpRecipient, tipAsVisitor } from './helpers';
+import { sql } from './ops-helpers';
+import { startTip } from '../shared/tip-flow';
 import { setPosterSwitch } from './poster-switch';
 
 // The poster Tips behind the dashboard_poster switch (plan 2026-12-13-dashboard-tips-fidelity):
@@ -10,6 +18,41 @@ import { setPosterSwitch } from './poster-switch';
 // these tests (today's tips specs expect today's Tips). The file runs in order in one worker: the
 // switch-off test first, then the rest with the switch on.
 test.describe.configure({ mode: 'serial' });
+
+/**
+ * A recipient with four tips: one with a note, one anonymous, one named and one still being
+ * checked (set by SQL: a real one settles within seconds). Opens the poster Tips.
+ */
+async function withMixedTips(
+  page: Page,
+  browser: Browser,
+  testInfo: Parameters<typeof signUpRecipient>[1],
+) {
+  const { handle } = await signUpRecipient(page, testInfo);
+  await tipAsVisitor(browser, handle, {
+    name: 'Ada M.',
+    message: 'Thanks for the patience.',
+  });
+  await tipAsVisitor(browser, handle, {});
+  await tipAsVisitor(browser, handle, { name: 'Bayo' });
+  // The fourth is left at the checkout (awaiting payment), then moved to being checked.
+  const supporter = await browser.newContext();
+  const visit = await supporter.newPage();
+  await visit.goto(`/@${handle}`);
+  await startTip(visit, { name: 'Chidi' });
+  await visit.waitForURL(/\/mock-checkout\//);
+  await supporter.close();
+  await sql(
+    `UPDATE tips SET status = 'PENDING_VERIFICATION'
+      WHERE id = (SELECT id FROM tips WHERE status = 'AWAITING_PAYMENT'
+                  ORDER BY created_at DESC LIMIT 1)`,
+  );
+  await page.route('**/v1/me/events', (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await page.goto('/dashboard/tips');
+  await expect(page.locator('.dpt-card').first()).toBeVisible();
+}
 
 test("@alone with the switch off, Tips is today's page", async ({
   page,
@@ -123,6 +166,70 @@ test.describe('with the switch on', () => {
     await expect(poster.getByTestId('tips-count')).toHaveText('0tips');
     await expect(poster.getByTestId('tips-stamps')).toHaveCount(0);
     await expect(poster.locator('.dp-tape')).toHaveCount(0);
+  });
+
+  test('@alone bar: each chip lists what its count says', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await withMixedTips(page, browser, testInfo);
+    const chips = page.getByRole('group', { name: 'Filter tips' });
+    const cards = page.locator('.dpt-card');
+    const counts: Record<string, number> = {};
+    for (const name of ['All', 'With a note', 'Anonymous', 'Being checked']) {
+      const chip = chips.getByRole('button', {
+        name: new RegExp(`^${name} \\d+$`),
+      });
+      await expect(chip).toBeVisible();
+      const n = Number(await chip.locator('.n').textContent());
+      counts[name] = n;
+      await chip.click();
+      await expect(chip).toHaveAttribute('aria-pressed', 'true');
+      await expect(cards).toHaveCount(n);
+    }
+    expect(counts).toEqual({
+      All: 4,
+      'With a note': 1,
+      Anonymous: 1,
+      'Being checked': 1,
+    });
+  });
+
+  test('@alone bar: search finds a note’s words', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await withMixedTips(page, browser, testInfo);
+    const search = page.getByLabel('Search tips');
+    await search.fill('patience');
+    await expect(page.locator('.dpt-card')).toHaveCount(1);
+    await search.fill('zzz');
+    await expect(page.getByText('Nothing matches')).toBeVisible();
+    await expect(page.locator('.dpt-card')).toHaveCount(0);
+  });
+
+  test('@alone bar: CSV downloads', async ({ page, browser }, testInfo) => {
+    await withMixedTips(page, browser, testInfo);
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'CSV' }).click();
+    expect((await download).suggestedFilename()).toMatch(/^tipme-tips-/);
+    await expect(page.locator('.dpt').getByRole('status')).toContainText(
+      'Downloaded.',
+    );
+  });
+
+  test('@alone bar: the layout choice is remembered', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await withMixedTips(page, browser, testInfo);
+    await expect(page.locator('.dpt-wall')).toHaveCount(0);
+    await page.getByRole('button', { name: 'No ropes' }).click();
+    await expect(page.locator('.dpt-wall')).toBeVisible();
+    await page.reload();
+    await expect(page.locator('.dpt-wall')).toBeVisible();
+    await page.getByRole('button', { name: 'On ropes' }).click();
+    await expect(page.locator('.dpt-wall')).toHaveCount(0);
   });
 
   test('@alone frame: a failed read says That didn’t load.', async ({
