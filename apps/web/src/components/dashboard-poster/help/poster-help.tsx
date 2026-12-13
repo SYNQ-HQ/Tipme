@@ -1,11 +1,17 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
+import { CURRENT_FEE_POLICY } from '@tipme/domain';
 import { SUPPORT_BODY_LIMIT, SUPPORT_TOPIC_WORDS } from '@tipme/contracts';
 import { useHelp } from '@/app/dashboard/help/use-help';
 import { madeOn } from '@/app/dashboard/campaigns/campaigns-view';
 import { useRecipient } from '@/components/account/recipient-context';
 import { PILOT_NOTICE_SUPPORT_EMAIL } from '@/lib/pilot';
-import { HELP_STAMPS, quickAnswers, requestTag } from '@/lib/poster-help';
+import {
+  HELP_STAMPS,
+  quickAnswers,
+  requestTag,
+  smallestTipMinor,
+} from '@/lib/poster-help';
 import { usePlanFees } from '@/lib/use-plan-fees';
 import { NavIcon } from '../nav-icons';
 import { PosterSticker } from '../poster-sticker';
@@ -59,7 +65,7 @@ export function PosterHelp() {
     }
     if (await help.send()) {
       setPicked(null);
-      setToast('Sent. A real person will reply by email.');
+      setToast('Sent. TipMe support will reply by email.');
     }
   };
 
@@ -67,7 +73,10 @@ export function PosterHelp() {
   const answers = quickAnswers({
     keepFree: fees.state === 'read' ? rate(fees.fees.freePercent) : null,
     keepPro: fees.state === 'read' ? rate(fees.fees.proPercent) : null,
-    minTipMinor: profile.tipAmounts ? BigInt(profile.tipAmounts.minMinor) : null,
+    minTipMinor: smallestTipMinor(
+      profile.tipAmounts,
+      CURRENT_FEE_POLICY.minTipMinor,
+    ),
   });
   const requests = help.mine.data?.requests ?? null;
   const proLine = help.mine.data?.proLine ?? null;

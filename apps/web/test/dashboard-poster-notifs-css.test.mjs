@@ -131,3 +131,9 @@ test('rows are 16px apart (the sheet body’s gap) and the small text is the ref
   assert.equal(props('.dpnt .dpnt-sheet .dpnt-list').get('gap'), '16px');
   assert.equal(props('.dpnt .dpnt-txt small').get('font-size'), '12.5px');
 });
+
+test('the hint link is a 44px tap target', () => {
+  const link = props('.dpnt .dpnt-hint a');
+  assert.ok(Number.parseFloat(link.get('min-height')) >= 44);
+  assert.match(link.get('display'), /inline-(flex|block)/);
+});

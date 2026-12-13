@@ -4,6 +4,7 @@ import {
   HELP_STAMPS,
   quickAnswers,
   requestTag,
+  smallestTipMinor,
 } from '../src/lib/poster-help.ts';
 
 // The poster Get help's words (plan 2026-12-13-dashboard-small-screens-1, Task 3; flags S3, S6, S7).
@@ -63,4 +64,10 @@ test('quickAnswers: nothing the product cannot promise', () => {
   const text = JSON.stringify(quickAnswers(all));
   for (const word of ['abroad', 'minutes', '30 min', 'dollars', '3 times'])
     assert.ok(!text.includes(word), word);
+});
+
+test('smallestTipMinor: the page’s own minimum, else the live floor', () => {
+  assert.equal(smallestTipMinor({ minMinor: '300000' }, 200000n), 300000n);
+  assert.equal(smallestTipMinor(null, 200000n), 200000n);
+  assert.equal(smallestTipMinor(undefined, 200000n), 200000n);
 });

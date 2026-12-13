@@ -26,6 +26,14 @@ export function requestTag(status: MySupportRequest['status']): {
     : { word: 'Closed', tone: 'ok' };
 }
 
+/** The smallest tip on a page: its own minimum when it set one, else the live floor every page has. */
+export function smallestTipMinor(
+  tipAmounts: { minMinor: string } | null | undefined,
+  floorMinor: bigint,
+): bigint {
+  return tipAmounts ? BigInt(tipAmounts.minMinor) : floorMinor;
+}
+
 /**
  * Quick answers (flag S7): only what live data backs. The keep percentages come from TipMe's live
  * plan fees and the smallest tip from this page's own live minimum; an answer whose figure is not

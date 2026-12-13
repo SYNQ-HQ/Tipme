@@ -130,8 +130,9 @@
   font-size: 14px;
 }
 .dpnt .dpnt-hint a {
-  display: inline-block;
-  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--hl);
   font-weight: 700;
 }

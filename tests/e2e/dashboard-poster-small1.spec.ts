@@ -41,6 +41,14 @@ test("@alone frame: with the switch off, What's new, Get help and a missing page
     page.getByRole('heading', { name: 'We can’t find that page.' }),
   ).toBeVisible();
   await expect(page.getByRole('link', { name: 'Go to TipMe' })).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Get your own page' }),
+  ).toHaveAttribute('href', '/sign-up');
+  await expect(
+    page.getByText(
+      'Check the link, or ask the person for their TipMe link or QR code.',
+    ),
+  ).toBeVisible();
   await expect(page.locator('.dpl')).toHaveCount(0);
 });
 
@@ -170,7 +178,7 @@ test('@alone help: a stamp opens the card and focuses the field; an empty send m
   await expect(
     page
       .getByRole('status')
-      .filter({ hasText: 'Sent. A real person will reply by email.' }),
+      .filter({ hasText: 'Sent. TipMe support will reply by email.' }),
   ).toBeVisible();
   await expect(poster.locator('.dph-row').first()).toContainText(
     'A withdrawal',
@@ -228,9 +236,14 @@ test('@alone lost: the missing page says Lost., its two links go home and to tip
   await page.goto('/dashboard/settings');
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
   await expect(page.locator('.dpl')).toHaveCount(0);
-  // A public missing page is the site's, not the dashboard's.
-  await page.goto('/@definitely-nobody-xyz');
+  // A public missing page is the site's, not the dashboard's. /@handle shows the one "isn't
+  // available" screen and never names the handle (see tests/e2e/quality.spec.ts, "A deeper path").
+  await page.goto('/@nobody');
+  await expect(
+    page.getByRole('heading', { name: 'This page isn’t available right now' }),
+  ).toBeVisible();
   await expect(page.locator('main.dps')).toHaveCount(0);
+  await expect(page.locator('.dpl')).toHaveCount(0);
 });
 
 test.describe('with a dark system theme', () => {

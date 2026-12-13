@@ -96,3 +96,14 @@ function props(selector) {
       }
   return map;
 }
+
+test('reduced motion turns the sheet’s animations and transitions off, not only will-change', () => {
+  const rm = blocks(read(SHEET)).filter((b) =>
+    b.parents.some((p) => p.includes('prefers-reduced-motion: reduce')),
+  );
+  assert.ok(rm.length > 0, 'a reduced-motion block exists');
+  const all = rm.map((b) => b.body).join(' ');
+  assert.match(all, /animation:\s*none/);
+  assert.match(all, /transition:\s*none/);
+  assert.match(all, /will-change:\s*auto/);
+});

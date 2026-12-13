@@ -96,3 +96,9 @@ function props(selector) {
       }
   return map;
 }
+
+test('the mail link is a 44px tap target', () => {
+  const link = props('.dph .dph-mail a');
+  assert.ok(Number.parseFloat(link.get('min-height')) >= 44);
+  assert.match(link.get('display'), /inline-(flex|block)/);
+});

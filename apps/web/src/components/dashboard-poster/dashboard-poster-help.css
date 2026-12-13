@@ -299,8 +299,9 @@
   font-size: 13px;
 }
 .dph .dph-mail a {
-  display: inline-block;
-  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--hl);
   font-weight: 700;
 }

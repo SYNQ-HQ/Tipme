@@ -113,8 +113,16 @@
   font-size: 13px;
 }
 
-/* Still under reduced motion: the cards hang without swinging. */
+/* Under reduced motion the cards hang without swinging (news-rope.tsx stops the swing) and no
+   animation or transition in the sheet runs. */
 @media (prefers-reduced-motion: reduce) {
+  .dpn,
+  .dpn *,
+  .dpn *::before,
+  .dpn *::after {
+    animation: none !important;
+    transition: none !important;
+  }
   .dpn .dpn-rcard {
     will-change: auto;
   }
