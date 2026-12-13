@@ -9,6 +9,7 @@ import type { EditFromFrame } from '@/app/studio-preview/preview-message';
 import { STANDARD_TIP_AMOUNTS } from '@/lib/tip-amounts';
 import {
   LIVE_LINE,
+  posterScreen,
   presetEdit,
   profileEdit,
   savedWords,
@@ -16,6 +17,8 @@ import {
 import { apiFetch } from '@/lib/session-client';
 import { formatNaira } from '@/lib/demo-amount';
 
+/** The phone's bezel (12 each side) and room for its tilt and side buttons. */
+const PHONE_EDGES = 2 * 12 + 16;
 const AMOUNTS_PRO = 'Choosing your own amounts is part of TipMe Pro.';
 const NOT_SAVED = 'We couldn’t save. Please try again.';
 const FIELD_LABEL = {
@@ -71,6 +74,25 @@ export function StudioPhone({
   useEffect(() => {
     latest.current = profile;
   }, [profile]);
+
+  // The phone's screen for the column's room (its bezels and tilt aside): the page is drawn at
+  // exactly that size, so nothing is scaled and its text stays sharp (owner, 13 Dec).
+  const wrap = useRef<HTMLDivElement>(null);
+  const [screen, setScreen] = useState(() => posterScreen(Infinity));
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const measure = () => {
+      const next = posterScreen(el.clientWidth - PHONE_EDGES);
+      setScreen((last) =>
+        last.w === next.w && last.h === next.h ? last : next,
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // The wipe across the phone after a new look is published (SCREENS §9), not under reduced motion.
   const [wipe, setWipe] = useState(0);
@@ -137,9 +159,11 @@ export function StudioPhone({
       );
   };
 
-  const frame = wide ? device : 'small';
+  // Desktop is the laptop; on a phone-sized screen there is only the phone.
+  const desktop = wide && device === 'desktop';
+  const frame = desktop ? 'desktop' : 'phone';
   return (
-    <div className="dpst-phwrap" data-device={frame}>
+    <div ref={wrap} className="dpst-phwrap" data-device={frame}>
       <p
         className="pst-preview-pro"
         role="status"
@@ -154,13 +178,15 @@ export function StudioPhone({
       </p>
       <div className="dpst-ph" data-device={frame}>
         <div className="dpst-phs">
+          {!desktop && <span className="dpst-island" aria-hidden="true" />}
           <StudioPreview
             draft={draft}
             images={studio.images}
             profile={profile}
             draftCover={studio.draftCover}
             photoAccent={photoAccent}
-            frame={frame}
+            frame={desktop ? 'desktop' : 'poster'}
+            screen={screen}
             {...(coverFromPreview ? { onCoverFile } : {})}
             spots={spots}
             go={go}

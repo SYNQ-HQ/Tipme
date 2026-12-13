@@ -32,6 +32,8 @@ import { previewCover } from './preview-cover';
 export type PreviewDevice = 'phone' | 'desktop';
 
 const NO_SHEETS: readonly StudioStyleId[] = [];
+/** The poster phone's screen before its column is measured: the reference's (350 less 2 × 12). */
+const POSTER_DEFAULT = { w: 326, h: 706 };
 
 /** The page sizes the preview draws (CSS px), before it is scaled into its frame. */
 export const PREVIEW_PAGE: Record<PreviewDevice, { w: number; h: number }> = {
@@ -44,7 +46,9 @@ export const PREVIEW_PAGE: Record<PreviewDevice, { w: number; h: number }> = {
  * own document (/studio-preview, in a frame) from the draft being edited, so each style's layout
  * follows the preview's width and only that style's sheet and fonts load. `frame` is the canvas's
  * size: 'small' is the phone tab's 174 × 290 phone (r22, padding 6), 'phone' the desktop's
- * 312 × 520 (r40, padding 10), 'desktop' a 1280 px page scaled to the room it has.
+ * 312 × 520 (r40, padding 10), 'desktop' a 1280 px page scaled to the room it has. 'poster' is
+ * the poster Studio's phone: the page drawn at `screen`'s own size, unscaled, so its text stays
+ * sharp; the poster draws the phone around it.
  *
  * The design check's spots are marked on the page with their numbers, and "Show me" (`go`, a new
  * `round` each press) brings the frame into view and the spot into the frame's (design
@@ -63,6 +67,7 @@ export function StudioPreview({
   onShown,
   preload = NO_SHEETS,
   edit,
+  screen,
 }: {
   draft: StudioDocument;
   images: StudioImage[];
@@ -70,7 +75,9 @@ export function StudioPreview({
   /** The Studio's draft cover: the preview draws the cover Publish would show (`previewCover`). */
   draftCover?: StudioDraftCover;
   photoAccent: PhotoAccentValues | PhotoAccentFailed | null;
-  frame: 'small' | 'phone' | 'desktop';
+  frame: 'small' | 'phone' | 'desktop' | 'poster';
+  /** The poster phone's screen (CSS px, whole pixels): the page's own size there. */
+  screen?: { w: number; h: number };
   /**
    * A photo chosen on the preview's cover (spec 2026-12-07-studio-cover-upload §4.4). Given, the
    * frame puts a file input over its cover box; without it the preview is a picture only.
@@ -93,9 +100,17 @@ export function StudioPreview({
   const iframe = useRef<HTMLIFrameElement>(null);
   const room = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const page = PREVIEW_PAGE[frame === 'desktop' ? 'desktop' : 'phone'];
-  const shownWidth = frame === 'small' ? 174 : frame === 'phone' ? 312 : width;
-  const scale = shownWidth > 0 ? shownWidth / page.w : 0;
+  const poster = frame === 'poster' ? (screen ?? POSTER_DEFAULT) : null;
+  const page =
+    poster ?? PREVIEW_PAGE[frame === 'desktop' ? 'desktop' : 'phone'];
+  const shownWidth = poster
+    ? poster.w
+    : frame === 'small'
+      ? 174
+      : frame === 'phone'
+        ? 312
+        : width;
+  const scale = poster ? 1 : shownWidth > 0 ? shownWidth / page.w : 0;
 
   useEffect(() => {
     if (frame !== 'desktop') return;
@@ -282,7 +297,8 @@ export function StudioPreview({
           {...(reachable ? {} : { 'aria-hidden': true, tabIndex: -1 })}
           width={page.w}
           height={page.h}
-          style={{ transform: `scale(${scale})` }}
+          // The poster phone draws the page at its own size: no transform, so text stays sharp.
+          style={poster ? undefined : { transform: `scale(${scale})` }}
         />
       </div>
     </div>

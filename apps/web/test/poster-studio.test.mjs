@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  COVER_ANIMATIONS,
   STUDIO_ACCENTS,
   STUDIO_ACCENT_IDS,
+  coverDesignChoiceSchema,
   STUDIO_STYLE_IDS,
   contrastRatio,
   pickPhotoAccent,
@@ -16,6 +18,12 @@ import {
   coverSwatches,
   coverSwatchesFrom,
   coverThumbs,
+  REFERENCE_COVERS,
+  coverPickBody,
+  coverPicks,
+  pageColourChoices,
+  posterScreen,
+  selectedCoverKey,
   headSentence,
   inPlaceText,
   presetEdit,
@@ -267,4 +275,144 @@ test('Gradient and Plain thumbnails come from the style’s own cover tokens (re
     },
   );
   assert.equal(coverSwatchesFrom({ bg: '#ffffff' }).gradient, null);
+});
+
+// Owner, 13 Dec: a real phone. The page is drawn at the screen's own size (no scale, so its text
+// stays sharp) in a phone's shape, 9:19.5, as wide as the reference's .ph allows (350 less its
+// 12px bezel on each side), and narrower only where the column is.
+test('the phone screen is a real phone: 9:19.5, at most 326 wide, whole pixels, never scaled', () => {
+  assert.deepEqual(posterScreen(1000), { w: 326, h: 706 });
+  assert.deepEqual(posterScreen(326), { w: 326, h: 706 });
+  const narrow = posterScreen(300.6);
+  assert.deepEqual(narrow, { w: 300, h: 650 });
+  for (const room of [240, 280, 311.4, 326, 500]) {
+    const { w, h } = posterScreen(room);
+    assert.ok(Number.isInteger(w) && Number.isInteger(h));
+    assert.ok(Math.abs(h / w - 19.5 / 9) < 0.01, `${w}×${h}`);
+  }
+  // Never smaller than a small phone's page.
+  assert.equal(posterScreen(100).w, 240);
+});
+
+// Owner, 13 Dec: the reference's five page colours beside today's accents.
+test('page colours: the reference five first, then today’s eight, then From your photo', () => {
+  const classic = pageColourChoices('classic', 'free', true);
+  // Classic's own colour is TipMe purple: its swatch is the null one, not a second purple.
+  assert.deepEqual(
+    classic.slice(0, 5).map((c) => c.value),
+    [null, 'black', 'pine', 'ember', 'magenta'],
+  );
+  assert.equal(classic[0].fill, '#7a32f9');
+  const clear = pageColourChoices('clear', 'free', true);
+  assert.deepEqual(
+    clear.slice(0, 5).map((c) => c.value),
+    ['purple', 'black', 'pine', 'ember', 'magenta'],
+  );
+  assert.deepEqual(
+    clear.slice(5, 13).map((c) => c.value),
+    ['ink', 'blue', 'lagoon', 'green', 'violet', 'rose', 'coral', 'amber'],
+  );
+  assert.equal(clear.at(-1).value, 'photo');
+  // The five are free; only From your photo keeps its Pro lock.
+  assert.ok(clear.slice(0, 13).every((c) => !c.disabled));
+  assert.equal(clear.at(-1).disabled, true);
+  assert.equal(pageColourChoices('clear', 'pro', true).at(-1).disabled, false);
+});
+
+// Owner, 13 Dec: the reference's eight sample covers and today's animated covers, beside Your
+// cover, Gradient and Plain. Each is today's cover choice (PUT /v1/me/cover-design).
+test('the reference covers are today’s designs, each a valid cover choice', () => {
+  assert.deepEqual(
+    REFERENCE_COVERS.map((c) => c.name),
+    [
+      'Night',
+      'Rising hearts',
+      'Indigo grid',
+      'Danfo',
+      'Harmattan',
+      'Lagoon',
+      'City lights',
+      'Sunburst',
+    ],
+  );
+  for (const pick of coverPicks('free')) {
+    const body = coverPickBody(pick);
+    assert.equal(
+      coverDesignChoiceSchema.safeParse(body).success,
+      true,
+      `${pick.name}: ${JSON.stringify(body)}`,
+    );
+  }
+  assert.deepEqual(coverPickBody(coverPicks('free')[0]), {
+    design: 'dark',
+    colour: null,
+  });
+  assert.deepEqual(coverPickBody(coverPicks('free')[1]), {
+    design: 'rising',
+    colour: 'rose',
+  });
+});
+
+test('animated covers: Free plays its three, the other three are Pro, as in Settings', () => {
+  const free = coverPicks('free').filter((p) => p.kind === 'animation');
+  assert.deepEqual(
+    free.map((p) => p.animation),
+    COVER_ANIMATIONS.map((a) => a.id),
+  );
+  assert.deepEqual(
+    free.filter((p) => p.locked).map((p) => p.animation),
+    COVER_ANIMATIONS.filter((a) => a.pro).map((a) => a.id),
+  );
+  assert.ok(coverPicks('pro').every((p) => !p.locked));
+  const rise = free.find((p) => p.animation === 'rise');
+  assert.deepEqual(coverPickBody(rise), {
+    design: null,
+    colour: null,
+    animation: 'rise',
+  });
+});
+
+test('the cover shown chosen: the draft’s Gradient or Plain, else the saved design or animation, unless a photo covers it', () => {
+  const choice = (c) => ({
+    design: null,
+    colour: null,
+    animation: null,
+    hasPhoto: false,
+    ...c,
+  });
+  assert.equal(
+    selectedCoverKey('plain', choice({ design: 'danfo' }), false),
+    'plain',
+  );
+  assert.equal(
+    selectedCoverKey('yours', choice({ design: 'danfo' }), false),
+    'design:danfo',
+  );
+  assert.equal(
+    selectedCoverKey(
+      'yours',
+      choice({ design: 'rising', colour: 'rose' }),
+      false,
+    ),
+    'design:rising',
+  );
+  // Rising hearts in another colour isn't the reference's.
+  assert.equal(
+    selectedCoverKey(
+      'yours',
+      choice({ design: 'rising', colour: 'ocean' }),
+      false,
+    ),
+    'yours',
+  );
+  assert.equal(
+    selectedCoverKey('yours', choice({ animation: 'pulse' }), false),
+    'animation:pulse',
+  );
+  // A photo beats any design: Your cover.
+  assert.equal(
+    selectedCoverKey('yours', choice({ design: 'danfo' }), true),
+    'yours',
+  );
+  assert.equal(selectedCoverKey('yours', undefined, false), 'yours');
 });

@@ -1,6 +1,8 @@
 'use client';
 import {
+  useEffect,
   useId,
+  useRef,
   useState,
   type CSSProperties,
   type MouseEvent,
@@ -8,7 +10,8 @@ import {
 } from 'react';
 import {
   CLASSIC_PURPLE,
-  STUDIO_ACCENTS,
+  COVER_ANIMATIONS,
+  fixedAccent,
   THANKS_LINE_LIMIT,
   THANKS_STYLES,
   firstNameOf,
@@ -21,6 +24,7 @@ import {
   type ThanksStyle,
   type TipAmounts,
 } from '@tipme/contracts';
+import { useRecipient } from '@/components/account/recipient-context';
 import { ProfileCover } from '@/components/profile/cover';
 import {
   StudioCoverPicker,
@@ -28,8 +32,8 @@ import {
 } from '@/app/dashboard/studio/cover-picker';
 import { ICONS, RadioGroup } from '@/app/dashboard/studio/segmented';
 import {
-  accentChoices,
   accentNote,
+  coverHasPhoto,
   coverNeedsFraming,
   selectedAccent,
   withAccent,
@@ -40,9 +44,14 @@ import { classicTokens } from '@/components/studio-styles/classic-tokens';
 import { formatNaira } from '@/lib/demo-amount';
 import { STANDARD_TIP_AMOUNTS } from '@/lib/tip-amounts';
 import {
+  coverPickBody,
+  coverPicks,
   coverSwatches,
   coverSwatchesFrom,
   coverThumbs,
+  pageColourChoices,
+  selectedCoverKey,
+  type CoverPick,
   savedWords,
   startIndex,
   thanksBody,
@@ -102,26 +111,123 @@ function shake(el: HTMLElement) {
   el.classList.add('dpst-shake');
 }
 
+/** A pick's thumbnail: the cover itself, drawn still. */
+const pickCover = (pick: CoverPick): ResolvedCover =>
+  pick.kind === 'design'
+    ? {
+        kind: 'design',
+        design: pick.design,
+        ...(pick.colour ? { colour: pick.colour } : {}),
+      }
+    : { kind: 'animated', animation: pick.animation, play: 'still' };
+
+const FREE_ANIMATIONS = COVER_ANIMATIONS.filter((a) => !a.pro).map(
+  (a) => a.name,
+);
+/** Settings › My page's words for a Pro animation on Free. */
+const animationPro = (name: string) =>
+  `${name} comes with Pro. Free includes ${FREE_ANIMATIONS.slice(0, -1).join(', ')} and ${FREE_ANIMATIONS.at(-1)}.`;
+/** A choice moved through with the arrow keys saves once it rests. */
+const PICK_SETTLE_MS = 450;
+
 /**
- * Cover (reference .covers): the draft's cover types as thumbnails, in the style's order. Every
- * one is free today, so there is no lock. Your cover opens today's cover photo picker under it,
- * whose photo stays a draft until Publish.
+ * Cover (reference .covers): the draft's cover types (Your cover, Gradient, Plain, as the style
+ * offers them), then the reference's eight sample covers and today's animated covers (owner,
+ * 13 Dec). The types are the draft's, as today. A sample or an animated cover is today's cover
+ * choice (`PUT /v1/me/cover-design`, as Settings › My page saves it): it shows as Your cover, so
+ * the draft's cover becomes Your cover. A photo beats any design, so with one in play the photo's
+ * removal becomes the draft (Publish takes it off). Only the Pro animations are locked on Free,
+ * as in Settings. Your cover opens today's cover photo picker under it.
  */
 export function CoverCard({
   editor,
+  say,
   cover,
   liveCover,
   pageColour,
 }: {
   editor: StudioEditorModel;
+  say(text: string): void;
   cover: CoverPickerProps;
   /** The cover Publish would show, for the Your cover thumbnail. */
   liveCover: ResolvedCover | undefined;
   pageColour: string;
 }) {
   const id = useId();
-  const { draft, readOnly, studio, photoAccent } = editor;
+  const { draft, readOnly, studio, photoAccent, plan } = editor;
+  const { profile, setProfile } = useRecipient();
   const notice = studio.check.notices.find((n) => n.rule === 'cover-photo');
+  const photoInPlay = coverHasPhoto(cover.draftCover, cover.liveHasPhoto);
+  const picks = coverPicks(plan);
+  // A pick on its way: shown chosen at once, saved once the arrow keys rest.
+  const [picking, setPicking] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const latest = useRef({ photoInPlay, remove: cover.remove, studio });
+  useEffect(() => {
+    latest.current = { photoInPlay, remove: cover.remove, studio };
+  });
+  const selected =
+    picking ?? selectedCoverKey(draft.cover, profile.coverChoice, photoInPlay);
+
+  const save = async (pick: CoverPick) => {
+    const result = await apiFetch<MyProfile>('/v1/me/cover-design', {
+      method: 'PUT',
+      body: coverPickBody(pick),
+    });
+    if (!result.ok) {
+      setPicking(null);
+      say(
+        result.code === 'COVER_DESIGN_PRO_REQUIRED'
+          ? pick.kind === 'animation'
+            ? animationPro(pick.name)
+            : 'This cover is part of TipMe Pro.'
+          : NOT_SAVED,
+      );
+      return;
+    }
+    setProfile(result.data);
+    const now = latest.current;
+    if (now.photoInPlay) {
+      // The photo comes off at Publish; until then the live page keeps it.
+      await now.remove();
+      say(`${pick.name} chosen. Publish to replace your photo.`);
+    } else {
+      say(`${pick.name} saved · live now`);
+      // The check's facts (the cover kind) follow the saved cover.
+      void now.studio.refreshCover();
+    }
+    setPicking(null);
+  };
+
+  const choose = (next: string) => {
+    const pick = picks.find((p) => p.key === next);
+    clearTimeout(timer.current);
+    if (!pick) {
+      setPicking(null);
+      editor.setCoverChoice(next as typeof draft.cover);
+      studio.change(withCover(draft, next as typeof draft.cover));
+      return;
+    }
+    setPicking(pick.key);
+    if (draft.cover !== 'yours') {
+      editor.setCoverChoice('yours');
+      studio.change(withCover(draft, 'yours'));
+    }
+    timer.current = setTimeout(() => void save(pick), PICK_SETTLE_MS);
+  };
+
+  const locked = (event: MouseEvent<HTMLElement>) => {
+    const el = (event.target as HTMLElement).closest<HTMLElement>(
+      '[role="radio"][aria-disabled="true"]',
+    );
+    if (!el || readOnly) return;
+    const pick = picks.find((p) => p.name === el.getAttribute('aria-label'));
+    if (!pick) return;
+    shake(el);
+    say(animationPro(pick.name));
+  };
+
   // Gradient and Plain as the style draws them (its cover tokens), when the tokens carry them.
   const swatches: CoverSwatches =
     draft.style === 'classic'
@@ -142,41 +248,55 @@ export function CoverCard({
           ? { background: swatches.gradient }
           : {}),
     }) as CSSProperties;
+  const types = coverThumbs(draft.style);
   return (
     <Card title="Cover" titleId={`${id}-cover`}>
-      <RadioGroup
-        labelledBy={`${id}-cover`}
-        items={coverThumbs(draft.style).map((c) => ({
-          value: c.value,
-          key: c.value,
-          label: c.label,
-        }))}
-        value={draft.cover}
-        readOnly={readOnly}
-        onChange={(next) => {
-          editor.setCoverChoice(next);
-          studio.change(withCover(draft, next));
-        }}
-        className="dpst-covers"
-        itemClassName="dpst-cv"
-        render={(item) => (
-          <>
-            <span
-              className="dpst-cv-art"
-              data-cover={item.value}
-              style={artStyle(item.value)}
-              aria-hidden="true"
-            >
-              {item.value === 'yours' && liveCover ? (
-                <ProfileCover cover={liveCover} />
-              ) : null}
-            </span>
-            <span className="dpst-cv-name" aria-hidden="true">
-              {item.label}
-            </span>
-          </>
-        )}
-      />
+      <div onClickCapture={locked}>
+        <RadioGroup<string>
+          labelledBy={`${id}-cover`}
+          items={[
+            ...types.map((c) => ({
+              value: c.value as string,
+              key: c.value,
+              label: c.label,
+            })),
+            ...picks.map((p) => ({
+              value: p.key,
+              key: p.key,
+              label: p.name,
+              disabled: p.locked,
+            })),
+          ]}
+          value={selected}
+          readOnly={readOnly}
+          onChange={choose}
+          className="dpst-covers"
+          itemClassName="dpst-cv"
+          render={(item) => {
+            const pick = picks.find((p) => p.key === item.value);
+            return (
+              <>
+                <span
+                  className="dpst-cv-art"
+                  data-cover={pick ? pick.kind : item.value}
+                  style={pick ? undefined : artStyle(item.value)}
+                  aria-hidden="true"
+                >
+                  {pick ? (
+                    <ProfileCover cover={pickCover(pick)} sizes="160px" />
+                  ) : item.value === 'yours' && liveCover ? (
+                    <ProfileCover cover={liveCover} />
+                  ) : null}
+                </span>
+                <span className="dpst-cv-name" aria-hidden="true">
+                  {pick?.locked && ICONS.lock}
+                  {item.label}
+                </span>
+              </>
+            );
+          }}
+        />
+      </div>
       {draft.cover === 'yours' && (
         <StudioCoverPicker
           {...cover}
@@ -206,7 +326,7 @@ export function ColourCard({
   const id = useId();
   const { draft, plan, readOnly, studio, photoAccent } = editor;
   const hasAvatar = studio.context.hasAvatar;
-  const choices = accentChoices(draft.style, plan, hasAvatar);
+  const choices = pageColourChoices(draft.style, plan, hasAvatar);
   const note = accentNote(draft, { plan, hasAvatar, photoAccent });
   // The check's readability findings about the colour (SCREENS §9: "That colour makes your name
   // hard to read"), in the check's own words.
@@ -254,7 +374,7 @@ export function ColourCard({
                             ? CLASSIC_PURPLE.light.label
                             : c.value === 'photo'
                               ? '#ffffff'
-                              : STUDIO_ACCENTS[c.value].light.label,
+                              : fixedAccent(c.value).light.label,
                       }
                     : undefined
                 }

@@ -186,6 +186,7 @@ function PosterStudioEditor({ initial }: { initial: MyStudio }) {
         <div className="dpst-c7 dpst-col dp-rr">
           <CoverCard
             editor={editor}
+            say={say}
             liveCover={cover}
             pageColour={accentHex}
             cover={{

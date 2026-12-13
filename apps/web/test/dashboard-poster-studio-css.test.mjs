@@ -213,3 +213,28 @@ test('the hand-drawn phone is gone: the real preview sits in the frame', () => {
     /box-shadow:\s*none/,
   );
 });
+
+// Owner, 13 Dec: "a real phone". The page is drawn unscaled at the screen's size (studio-phone);
+// the frame adds the dynamic island and the side buttons, keeping the black bezel, 54px corners
+// and -2deg tilt. Desktop is a laptop: its screen on a base.
+test('the phone has a dynamic island and side buttons; desktop is a laptop on a base', () => {
+  const island = rule('.dpst .dpst-island');
+  assert.ok(island, 'a .dpst-island rule');
+  assert.match(island.body, /position:\s*absolute/);
+  assert.match(island.body, /border-radius:\s*999px/);
+  assert.match(island.body, /background:\s*#0b0b0b/);
+  assert.match(island.body, /pointer-events:\s*none/);
+  const ph = rule('.dpst .dpst-ph');
+  assert.match(ph.body, /position:\s*relative/);
+  assert.match(ph.body, /border-radius:\s*54px/);
+  assert.match(ph.body, /rotate\(-2deg\)/);
+  for (const side of ['.dpst .dpst-ph::before', '.dpst .dpst-ph::after']) {
+    const b = rule(side);
+    assert.ok(b, side);
+    assert.match(b.body, /position:\s*absolute/);
+  }
+  const laptop = rule(".dpst .dpst-ph[data-device='desktop']::after");
+  assert.ok(laptop, 'the laptop base');
+  // The wrapper takes the column's width, so the phone can measure the room it has.
+  assert.match(rule('.dpst .dpst-phwrap').body, /align-self:\s*stretch/);
+});

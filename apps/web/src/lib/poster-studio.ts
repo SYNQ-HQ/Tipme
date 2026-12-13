@@ -1,4 +1,7 @@
 import {
+  COVER_ANIMATIONS,
+  STUDIO_PAGE_COLOURS,
+  STUDIO_PAGE_COLOUR_IDS,
   accentValues,
   cleanThanksLine,
   studioTokens,
@@ -9,11 +12,17 @@ import {
   type StudioAccentValues,
   type StudioCoverType,
   type StudioStyleId,
+  type CoverDesignChoice,
+  type MyProfile,
   type ThanksStyle,
   type TipAmounts,
   type TipAmountsRequest,
 } from '@tipme/contracts';
-import { coverChoices } from '../app/dashboard/studio/style-tab-model.ts';
+import {
+  accentChoices,
+  coverChoices,
+  type AccentChoice,
+} from '../app/dashboard/studio/style-tab-model.ts';
 import { modeTokens } from '../components/studio-styles/style-tokens.ts';
 import { amountOptions } from './tip-amounts.ts';
 
@@ -242,4 +251,139 @@ export function coverSwatches(
   return coverSwatchesFrom(
     modeTokens(style, studioTokens(style, accent, photo), 'light'),
   );
+}
+
+/** The reference's .ph is 350 wide with a 12px bezel each side: its screen is 326. */
+export const POSTER_SCREEN_MAX = 326;
+const POSTER_SCREEN_MIN = 240;
+/** A phone's shape (owner, 13 Dec: "a real phone"): 9:19.5, as today's tall phones. */
+const PHONE_RATIO = 19.5 / 9;
+
+/**
+ * The phone's screen for the room the column has (CSS px, bezel excluded): as wide as the
+ * reference's phone allows, never under a small phone's page, in a phone's shape, in whole
+ * pixels. The page is drawn at exactly this size, unscaled, so its text stays sharp.
+ */
+export function posterScreen(room: number): { w: number; h: number } {
+  const w = Math.max(
+    POSTER_SCREEN_MIN,
+    Math.min(POSTER_SCREEN_MAX, Math.floor(room)),
+  );
+  return { w, h: Math.round(w * PHONE_RATIO) };
+}
+
+/**
+ * The Page colour card's swatches (owner, 13 Dec): the reference's five (purple, black, pine,
+ * ember, magenta) first, then today's eight and "From your photo" (Pro), as the Style tab gives
+ * them. On a style whose own colour is TipMe purple (Classic, Creator) the purple swatch is that
+ * own colour (no accent), so there is one purple. The five are free.
+ */
+export function pageColourChoices(
+  style: StudioStyleId,
+  plan: Plan,
+  hasAvatar: boolean,
+): AccentChoice[] {
+  const today = accentChoices(style, plan ?? 'free', hasAvatar);
+  const own = today.find((c) => c.value === null);
+  const five: AccentChoice[] = STUDIO_PAGE_COLOUR_IDS.map((id) =>
+    id === 'purple' && own
+      ? own
+      : {
+          value: id,
+          name: STUDIO_PAGE_COLOURS[id].name,
+          fill: STUDIO_PAGE_COLOURS[id].light.fill,
+          disabled: false,
+        },
+  );
+  return [...five, ...today.filter((c) => c.value !== null)];
+}
+
+/**
+ * The reference's eight sample covers (every-screen.html COVERS), each today's cover design of
+ * the same name: Night is Dark (TipMe's near-black design), Rising hearts takes Rose (the
+ * reference's pink on plum). None is Pro today.
+ */
+export const REFERENCE_COVERS: readonly {
+  name: string;
+  design: string;
+  colour: string | null;
+}[] = [
+  { name: 'Night', design: 'dark', colour: null },
+  { name: 'Rising hearts', design: 'rising', colour: 'rose' },
+  { name: 'Indigo grid', design: 'indigo', colour: null },
+  { name: 'Danfo', design: 'danfo', colour: null },
+  { name: 'Harmattan', design: 'harmattan', colour: null },
+  { name: 'Lagoon', design: 'lagoon', colour: null },
+  { name: 'City lights', design: 'citylights', colour: null },
+  { name: 'Sunburst', design: 'sunburst', colour: null },
+];
+
+/** A cover chosen on the Cover card beside Your cover, Gradient and Plain. */
+export type CoverPick =
+  | {
+      kind: 'design';
+      key: string;
+      name: string;
+      design: string;
+      colour: string | null;
+      locked: false;
+    }
+  | {
+      kind: 'animation';
+      key: string;
+      name: string;
+      animation: string;
+      /** A Pro animation on a Free page (Settings › My page's rule). */
+      locked: boolean;
+    };
+
+/** The reference's eight, then today's animated covers (Free plays three; three are Pro). */
+export function coverPicks(plan: Plan): CoverPick[] {
+  return [
+    ...REFERENCE_COVERS.map((c): CoverPick => ({
+      kind: 'design',
+      key: `design:${c.design}`,
+      name: c.name,
+      design: c.design,
+      colour: c.colour,
+      locked: false,
+    })),
+    ...COVER_ANIMATIONS.map((a): CoverPick => ({
+      kind: 'animation',
+      key: `animation:${a.id}`,
+      name: a.name,
+      animation: a.id,
+      locked: a.pro && plan !== 'pro',
+    })),
+  ];
+}
+
+/** The pick as today's cover choice (`PUT /v1/me/cover-design`): an animation plays once. */
+export function coverPickBody(pick: CoverPick): CoverDesignChoice {
+  return pick.kind === 'design'
+    ? { design: pick.design, colour: pick.colour }
+    : { design: null, colour: null, animation: pick.animation };
+}
+
+/**
+ * The cover shown chosen: the draft's Gradient or Plain; else, unless a photo covers it (a photo
+ * beats any design), the saved design or animation when it is one of the picks; else Your cover.
+ */
+export function selectedCoverKey(
+  cover: StudioCoverType,
+  choice: MyProfile['coverChoice'],
+  photoInPlay: boolean,
+): string {
+  if (cover !== 'yours') return cover;
+  if (photoInPlay || !choice) return 'yours';
+  if (choice.animation)
+    return COVER_ANIMATIONS.some((a) => a.id === choice.animation)
+      ? `animation:${choice.animation}`
+      : 'yours';
+  const match = REFERENCE_COVERS.find(
+    (c) =>
+      c.design === choice.design &&
+      (c.colour === null || c.colour === choice.colour),
+  );
+  return match ? `design:${match.design}` : 'yours';
 }

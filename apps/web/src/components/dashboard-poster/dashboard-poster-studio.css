@@ -132,6 +132,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  align-self: stretch;
   gap: 14px;
   min-width: 0;
 }
@@ -145,7 +146,10 @@
   grid-column: span 12;
   align-items: stretch;
 }
+/* A real phone (owner, 13 Dec): the reference's black bezel, 54px corners and tilt, around a
+   9:19.5 screen the page fills unscaled; side buttons on its edges, an island on its screen. */
 .dpst .dpst-ph {
+  position: relative;
   width: max-content;
   max-width: 100%;
   margin: 0 auto;
@@ -162,26 +166,72 @@
 .dpst .dpst-ph:focus-within {
   transform: rotate(0deg);
 }
-.dpst .dpst-ph[data-device='desktop'] {
-  width: 100%;
-  border-radius: 24px;
-  transform: none;
+/* Left: the action button and the two volume buttons; right: the side button. */
+.dpst .dpst-ph::before,
+.dpst .dpst-ph::after {
+  content: '';
+  position: absolute;
+  width: 4px;
+  border-radius: 2px;
+  background: #2a2a2a;
+}
+.dpst .dpst-ph::before {
+  left: -5px;
+  top: 112px;
+  height: 30px;
+  box-shadow:
+    0 52px 0 #2a2a2a,
+    0 104px 0 #2a2a2a;
+}
+.dpst .dpst-ph::after {
+  right: -5px;
+  top: 176px;
+  height: 92px;
 }
 .dpst .dpst-phs {
   position: relative;
   overflow: hidden;
   border-radius: 42px;
 }
-.dpst .dpst-ph[data-device='small'] .dpst-phs {
-  border-radius: 22px;
-}
-.dpst .dpst-ph[data-device='desktop'] .dpst-phs {
-  border-radius: 14px;
+.dpst .dpst-island {
+  position: absolute;
+  top: 11px;
+  left: 50%;
+  z-index: 3;
+  width: 92px;
+  height: 27px;
+  border-radius: 999px;
+  background: #0b0b0b;
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 .dpst .dpst-phs .pst-frame__screen {
   margin: 0;
   border-radius: 0;
   box-shadow: none;
+}
+/* Desktop: a laptop, its screen in a thin black bezel on a base. */
+.dpst .dpst-ph[data-device='desktop'] {
+  width: 100%;
+  margin-bottom: 18px;
+  border-radius: 22px 22px 10px 10px;
+  transform: none;
+}
+.dpst .dpst-ph[data-device='desktop']::before {
+  content: none;
+}
+.dpst .dpst-ph[data-device='desktop']::after {
+  top: auto;
+  right: -6%;
+  bottom: -16px;
+  left: -6%;
+  width: auto;
+  height: 16px;
+  border-radius: 2px 2px 18px 18px;
+  background: linear-gradient(#3a3a3a, #1b1b1b);
+}
+.dpst .dpst-ph[data-device='desktop'] .dpst-phs {
+  border-radius: 12px;
 }
 
 /* After a new look is published: a short purple wipe across the phone only (SCREENS §9). */
