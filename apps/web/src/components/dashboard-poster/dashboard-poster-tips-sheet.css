@@ -1,9 +1,293 @@
 /*
  * The poster Tips' tip sheet (plan 2026-12-13-dashboard-tips-fidelity, Task 7; Builder B). Linked
  * only by app/dashboard/layout.tsx; every rule sits under .dpt (light root tokens on
- * .dpt .dpt-sheet, the dark ones under .dps[data-theme='dark'] .dpt .dpt-sheet).
+ * .dpt .dpt-sheet, the dark ones under .dps[data-theme='dark'] .dpt .dpt-sheet). Reference:
+ * every-screen.html .sheet 256–266, .tamt/.tnote 273–277 and 473, .kv 278–281, .steps 282–290,
+ * dark 37. The tape/feed's own classes are dpt-*; the sheet's are scoped under .dpt-sheet.
  */
 
+/* The light sheet sits on the page's root tokens, not the lilac scene's. */
 .dpt .dpt-sheet {
+  --bg: #f4f2ee;
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --mute: #77736c;
+  --line: rgba(11, 11, 11, 0.12);
+  --chip: #e8e5df;
+  --card: #ffffff;
+  --p: #7a32f9;
+  --pl: #efe6ff;
+  --hl: #7a32f9;
+  --ok: #1f9d55;
+  --okbg: #e3f5ea;
+  --warn: #b45309;
+  --warnbg: #fdf0dc;
+  --bad: #c0262d;
+  --badbg: #fbe3e4;
+}
+
+/* In the dark theme the sheet turns black; the lilac page behind it looks the same. */
+.dps[data-theme='dark'] .dpt .dpt-sheet {
+  --bg: #0b0b0b;
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #8f8b85;
+  --line: rgba(255, 255, 255, 0.12);
+  --chip: #262626;
+  --card: #171717;
+  --pl: #2a1a48;
+  --hl: #b58cff;
+  --ok: #4ade80;
+  --okbg: rgba(74, 222, 128, 0.12);
+  --warn: #fbbf24;
+  --warnbg: rgba(251, 191, 36, 0.12);
+  --bad: #f87171;
+  --badbg: rgba(248, 113, 113, 0.12);
+}
+
+/* Keyboard focus on the sheet: brand purple on the light sheet, white on the black one. */
+.dpt .dpt-sheet :focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 4px;
+}
+.dps[data-theme='dark'] .dpt .dpt-sheet :focus-visible {
+  outline-color: #ffffff;
+}
+
+.dpt .dpt-sheet .dpt-tamt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 0 4px;
+  text-align: center;
+}
+.dpt .dpt-sheet .dpt-smute {
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpt .dpt-sheet .dpt-samt {
+  display: block;
+  font-weight: 600;
+  font-size: 64px;
+  letter-spacing: -0.06em;
+  line-height: 0.95;
+}
+.dpt .dpt-sheet .dpt-samt .money {
+  font-family: inherit;
+}
+
+/* The note on clipped paper (.tnote: the paper stays #FFFDF9 / #0b0b0b in both themes). */
+.dpt .dpt-sheet .dpt-snote {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 34px 0 0;
+  padding: 26px 22px 18px;
+  border-radius: 3px;
+  background: #fffdf9;
+  color: #0b0b0b;
+  transform: rotate(-1.2deg);
+}
+.dpt .dpt-sheet .dpt-snote q {
+  display: block;
+  font-family: var(--font-dm-serif), serif;
+  font-size: 24px;
+  line-height: 1.15;
+  quotes: none;
+  overflow-wrap: anywhere;
+}
+.dpt .dpt-sheet .dpt-snote small {
+  color: #5b5852;
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpt .dpt-sheet .dpt-shidden {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 600;
+  text-align: center;
+}
+
+/* Today's note controls (hide, report) in the sheet's tokens. */
+.dpt .dpt-sheet .message-controls {
+  display: grid;
+  gap: 12px;
+}
+.dpt .dpt-sheet .note-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.dpt .dpt-sheet .tm-hint {
+  color: var(--mute);
+}
+.dpt .dpt-sheet .tm-field label {
+  color: var(--fg);
+}
+.dps[data-theme='dark'] .dpt .dpt-sheet .tm-input {
+  background: #121212;
+  color: #ffffff;
+}
+
+.dpt .dpt-sheet .dpt-kv {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 4px 18px;
+  border-radius: 22px;
+  background: var(--card);
+  font-size: 15px;
+}
+.dpt .dpt-sheet .dpt-kv-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+.dpt .dpt-sheet .dpt-kv-row:first-child {
+  border-top: 0;
+}
+.dpt .dpt-sheet .dpt-kv-row dt {
+  color: var(--sub);
+  font-weight: 600;
+}
+.dpt .dpt-sheet .dpt-kv-row dd {
+  margin: 0 0 0 auto;
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.dpt .dpt-sheet .dpt-stepcard {
+  padding: 18px 20px;
+  border-radius: 28px;
+  background: var(--card);
+}
+.dpt .dpt-sheet .dpt-steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+.dpt .dpt-sheet .dpt-steps li {
   position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 14px;
+}
+.dpt .dpt-sheet .dpt-steps li::before {
+  content: '';
+  position: absolute;
+  left: 11px;
+  top: 24px;
+  bottom: 0;
+  width: 2px;
+  background: var(--line);
+}
+.dpt .dpt-sheet .dpt-steps li:last-child {
+  padding-bottom: 0;
+}
+.dpt .dpt-sheet .dpt-steps li:last-child::before {
+  display: none;
+}
+.dpt .dpt-sheet .dpt-steps i {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--p);
+  color: #fff;
+}
+.dpt .dpt-sheet .dpt-steps i svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dpt .dpt-sheet .dpt-steps .dpt-off i {
+  background: var(--chip);
+  color: var(--mute);
+}
+.dpt .dpt-sheet .dpt-steps .dpt-bad i {
+  background: var(--badbg);
+  color: var(--bad);
+}
+.dpt .dpt-sheet .dpt-steps b {
+  display: block;
+  font-size: 14.5px;
+}
+.dpt .dpt-sheet .dpt-steps small {
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpt .dpt-sheet .dpt-steps .dpt-bad b {
+  color: var(--bad);
+}
+
+.dpt .dpt-sheet .dpt-sfine {
+  margin: 0;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* "Something wrong with this tip?": the reference's ghost pill (a hairline, no fill), 48px. */
+.dpt .dpt-sheet .dp-pill-outline {
+  width: 100%;
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+
+.dpt .dpt-sheet .dpt-sheet-fail {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 24px 0;
+  text-align: center;
+  font-weight: 700;
+}
+.dpt .dpt-sheet .dpt-sheet-load {
+  min-height: 240px;
+}
+
+/* The toast for a tip that is not there: Withdraw's (.dpw-toast), which sits outside .dpw here. */
+.dpt .dpw-toast {
+  position: fixed;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 100;
+  padding: 12px 18px;
+  border-radius: 999px;
+  background: #fff;
+  color: #0b0b0b;
+  font-weight: 700;
+  font-size: 14px;
+  transform: translateX(-50%);
+  animation: dpt-toast-in 0.35s var(--ease);
+}
+@keyframes dpt-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 30px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dpt .dpw-toast {
+    animation: none;
+  }
 }

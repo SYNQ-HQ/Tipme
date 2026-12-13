@@ -1,9 +1,11 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTips } from '@/app/dashboard/tips/use-tips';
 import { posterTipsPhase } from '@/lib/poster-tips';
 import { Pill } from '../pill';
+import { PosterToast } from '../withdraw/toast';
 import { TipSheet } from './tip-sheet';
 import { TipsBar } from './tips-bar';
 import { TipsFeed } from './tips-feed';
@@ -11,6 +13,10 @@ import { TipsHead } from './tips-head';
 
 /** Page size on the poster (the reference's 33); today's page keeps the API's 20. */
 const POSTER_PAGE = 33;
+
+/** The tip a /dashboard/tips/<id> path names, or null on the list. */
+const tipIdOf = (path: string) =>
+  /^\/dashboard\/tips\/([^/]+)\/?$/.exec(path)?.[1] ?? null;
 
 /**
  * The poster Tips behind the dashboard_poster switch (plan 2026-12-13-dashboard-tips-fidelity): the
@@ -20,7 +26,16 @@ const POSTER_PAGE = 33;
  */
 export function PosterTips({ openTipId }: { openTipId?: string }) {
   const model = useTips({ limit: POSTER_PAGE });
-  const [open, setOpen] = useState<string | null>(openTipId ?? null);
+  // The URL says which tip is open (the reference's #/tips/<id>), so a card tap, Back and a link
+  // from one tip to another all agree. Next keeps usePathname in step with pushState/replaceState.
+  const path = usePathname();
+  const open = path ? tipIdOf(path) : (openTipId ?? null);
+  // True while the open sheet's URL entry was pushed by a card tap on this page.
+  const pushed = useRef(false);
+  useEffect(() => {
+    if (!open) pushed.current = false;
+  }, [open]);
+  const [toast, setToast] = useState<string | null>(null);
   const phase = posterTipsPhase({
     failed: model.error === 'load' && model.items === null,
     items: model.items,
@@ -29,14 +44,22 @@ export function PosterTips({ openTipId }: { openTipId?: string }) {
   });
 
   const openTip = (tipId: string) => {
-    setOpen(tipId);
+    pushed.current = true;
     history.pushState(null, '', `/dashboard/tips/${tipId}`);
   };
-  // Closing returns the URL to the list without a reload (the reference's closeSheet).
-  const closeTip = () => {
-    setOpen(null);
-    history.replaceState(null, '', '/dashboard/tips');
-  };
+  // Closing returns the URL to the list without a reload (the reference's closeSheet). An entry a
+  // card tap pushed is left by going Back, so no duplicate is left behind; a tip link's own entry
+  // is replaced.
+  const closeTip = useCallback(() => {
+    if (pushed.current) {
+      pushed.current = false;
+      history.back();
+    } else history.replaceState(null, '', '/dashboard/tips');
+  }, []);
+  const missingTip = useCallback(() => {
+    setToast('We couldn’t find that tip');
+    closeTip();
+  }, [closeTip]);
 
   return (
     <div className="dp dpt">
@@ -61,7 +84,15 @@ export function PosterTips({ openTipId }: { openTipId?: string }) {
           <TipsFeed model={model} phase={phase} onOpen={openTip} />
         </>
       )}
-      {open && <TipSheet tipId={open} onClose={closeTip} />}
+      {open && (
+        <TipSheet
+          key={open}
+          tipId={open}
+          onClose={closeTip}
+          onMissing={missingTip}
+        />
+      )}
+      {toast && <PosterToast text={toast} onDone={() => setToast(null)} />}
     </div>
   );
 }
