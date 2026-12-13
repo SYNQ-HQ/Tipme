@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useTips } from '@/app/dashboard/tips/use-tips';
-import { posterTipsPhase } from '@/lib/poster-tips';
+import { POSTER_PAGE, posterTipsPhase } from '@/lib/poster-tips';
 import { Pill } from '../pill';
 import { TipSheet } from './tip-sheet';
 import { TipsBar } from './tips-bar';
@@ -10,9 +10,6 @@ import { TipsFeed } from './tips-feed';
 import { TipsHead } from './tips-head';
 import { TipsTape } from './tips-tape';
 import { StickerBomb } from '../sticker-bomb';
-
-/** Page size on the poster (the reference's 33); today's page keeps the API's 20. */
-const POSTER_PAGE = 33;
 
 /**
  * The poster Tips behind the dashboard_poster switch (plan 2026-12-13-dashboard-tips-fidelity): the

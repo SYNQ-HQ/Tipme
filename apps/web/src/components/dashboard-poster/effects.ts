@@ -8,7 +8,7 @@ const COLOURS = ['#fff', '#0b0b0b', '#b58cff', '#7A32F9'];
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export const TAP_FX_SELECTOR =
-  '.dp-pill, .dps-tabs a, .dps-tabbar a, .dps-tabbar button, .dps-icon, .dps-me, .dp-stk, .dp-stkfab, .dp-stamp';
+  '.dp-pill, .dps-tabs a, .dps-tabbar a, .dps-tabbar button, .dps-icon, .dps-me, .dp-stk, .dp-stkfab, .dp-stamp, .dpt-chipbtn, .dpt-seg button';
 
 /** Seven hearts burst from (x, y), 30–76px out, over 480–740ms, then are removed. */
 export function sparks(x: number, y: number): void {

@@ -11,7 +11,7 @@ export function Stamp({
 }: {
   label: string;
   value: ReactNode;
-  change?: { text: string; tone: string };
+  change?: { text: ReactNode; tone: string };
 }) {
   return (
     <div className="dp-stamp">

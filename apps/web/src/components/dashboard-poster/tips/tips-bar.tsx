@@ -26,7 +26,7 @@ export function TipsBar({ model }: { model: TipsModel }) {
   const chips = tipsChips(model.totals.data);
   return (
     <>
-      <div className="dpt-bar">
+      <div className="dpt-bar dp-rv">
         <div className="dpt-chips" role="group" aria-label="Filter tips">
           {chips.map((chip) => (
             <button
@@ -36,7 +36,7 @@ export function TipsBar({ model }: { model: TipsModel }) {
               aria-pressed={model.filter === chip.value}
               onClick={() => model.setFilter(chip.value)}
             >
-              {chip.label}
+              {chip.label}{' '}
               {chip.count !== null && <span className="n">{chip.count}</span>}
             </button>
           ))}
@@ -87,7 +87,7 @@ export function TipsBar({ model }: { model: TipsModel }) {
           )}
           <button
             type="button"
-            className="dpt-csv"
+            className="dp-pill dp-pill-black dpt-csv"
             onClick={() => void model.downloadCsv()}
           >
             <svg {...icon}>
@@ -99,7 +99,12 @@ export function TipsBar({ model }: { model: TipsModel }) {
       </div>
       <p role="status" className="dpt-status">
         {model.download}
-        {model.error === 'refresh' ? ' Couldn’t refresh' : ''}
+      </p>
+      <p role="status" className="dpt-status">
+        {model.error === 'refresh' ? 'Couldn’t refresh' : ''}
+        {model.items && model.items.length === 0 && model.searched ? (
+          <span className="dp-sr">No tips match “{model.searched}”.</span>
+        ) : null}
       </p>
     </>
   );

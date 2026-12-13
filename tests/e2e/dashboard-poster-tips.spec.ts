@@ -28,6 +28,7 @@ async function withMixedTips(
   page: Page,
   browser: Browser,
   testInfo: Parameters<typeof signUpRecipient>[1],
+  { more = false }: { more?: boolean } = {},
 ) {
   const { handle } = await signUpRecipient(page, testInfo);
   await tipAsVisitor(browser, handle, {
@@ -36,7 +37,16 @@ async function withMixedTips(
   });
   await tipAsVisitor(browser, handle, {});
   await tipAsVisitor(browser, handle, { name: 'Bayo' });
-  // The fourth is left at the checkout (awaiting payment), then moved to being checked.
+  // Counts that differ per chip: 2 with a note, 3 anonymous, 1 being checked, 7 in all.
+  if (more) {
+    await tipAsVisitor(browser, handle, {
+      name: 'Dayo',
+      message: 'Lovely work.',
+    });
+    await tipAsVisitor(browser, handle, {});
+    await tipAsVisitor(browser, handle, {});
+  }
+  // The last is left at the checkout (awaiting payment), then moved to being checked.
   const supporter = await browser.newContext();
   const visit = await supporter.newPage();
   await visit.goto(`/@${handle}`);
@@ -45,8 +55,10 @@ async function withMixedTips(
   await supporter.close();
   await sql(
     `UPDATE tips SET status = 'PENDING_VERIFICATION'
-      WHERE id = (SELECT id FROM tips WHERE status = 'AWAITING_PAYMENT'
-                  ORDER BY created_at DESC LIMIT 1)`,
+      WHERE id = (SELECT t.id FROM tips t JOIN profiles p ON p.id = t.profile_id
+                  WHERE p.handle = $1 AND t.status = 'AWAITING_PAYMENT'
+                  ORDER BY t.created_at DESC LIMIT 1)`,
+    [handle],
   );
   await page.route('**/v1/me/events', (route) =>
     route.fulfill({ status: 204 }),
@@ -173,27 +185,48 @@ test.describe('with the switch on', () => {
     page,
     browser,
   }, testInfo) => {
-    await withMixedTips(page, browser, testInfo);
+    await withMixedTips(page, browser, testInfo, { more: true });
     const chips = page.getByRole('group', { name: 'Filter tips' });
     const cards = page.locator('.dpt-card');
-    const counts: Record<string, number> = {};
-    for (const name of ['All', 'With a note', 'Anonymous', 'Being checked']) {
-      const chip = chips.getByRole('button', {
-        name: new RegExp(`^${name} \\d+$`),
-      });
-      await expect(chip).toBeVisible();
-      const n = Number(await chip.locator('.n').textContent());
-      counts[name] = n;
-      await chip.click();
-      await expect(chip).toHaveAttribute('aria-pressed', 'true');
-      await expect(cards).toHaveCount(n);
-    }
-    expect(counts).toEqual({
-      All: 4,
-      'With a note': 1,
-      Anonymous: 1,
-      'Being checked': 1,
-    });
+    const feed = page.locator('.dpt-feed');
+    const chip = (name: string) =>
+      chips.getByRole('button', { name: new RegExp(`^${name} \\d+$`) });
+    const count = async (name: string) =>
+      Number(await chip(name).locator('.n').textContent());
+    expect({
+      All: await count('All'),
+      'With a note': await count('With a note'),
+      Anonymous: await count('Anonymous'),
+      'Being checked': await count('Being checked'),
+    }).toEqual({ All: 7, 'With a note': 2, Anonymous: 3, 'Being checked': 1 });
+    await expect(cards).toHaveCount(7);
+    // After each tap wait for that filter's own answer, then count and read the cards.
+    const show = async (name: string, query: RegExp) => {
+      const answered = page.waitForResponse(
+        (r) => r.url().includes('/v1/me/tips?') && query.test(r.url()),
+      );
+      await chip(name).click();
+      await answered;
+      await expect(chip(name)).toHaveAttribute('aria-pressed', 'true');
+      await expect(feed).toHaveAttribute('aria-busy', 'false');
+    };
+    await show('With a note', /note=with/);
+    await expect(cards).toHaveCount(2);
+    await expect(page.locator('.dpt-card.dpt-note')).toHaveCount(2);
+    // The tape belongs to the All list only.
+    await expect(page.locator('.dp-tape')).toHaveCount(0);
+    await show('Anonymous', /who=anonymous/);
+    await expect(cards).toHaveCount(3);
+    for (const label of await cards.evaluateAll((els) =>
+      els.map((el) => el.getAttribute('aria-label') ?? ''),
+    ))
+      expect(label).toContain('Anonymous');
+    await show('Being checked', /status=confirming/);
+    await expect(cards).toHaveCount(1);
+    await expect(cards.first()).toContainText('Chidi');
+    await expect(page.locator('.dpt-tag-warn')).toHaveText('Checking');
+    await chip('All').click();
+    await expect(cards).toHaveCount(7);
   });
 
   test('@alone bar: search finds a note’s words', async ({
@@ -341,6 +374,27 @@ test.describe('with the switch on', () => {
     ).toBeVisible();
     // The bar shows even with no tips.
     await expect(poster.getByRole('button', { name: 'CSV' })).toBeVisible();
+  });
+
+  test('@alone head: a failed count read shows no made-up 0', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await page.route('**/v1/me/events', (route) =>
+      route.fulfill({ status: 204 }),
+    );
+    await page.route('**/v1/me/tip-totals', (route) =>
+      route.fulfill({
+        status: 500,
+        json: { error: { code: 'INTERNAL', message: 'No' } },
+      }),
+    );
+    await page.goto('/dashboard/tips');
+    const poster = page.locator('.dpt');
+    await expect(
+      poster.getByRole('button', { name: /Couldn’t load your tip count/ }),
+    ).toBeVisible();
+    await expect(poster.getByTestId('tips-count')).toHaveCount(0);
   });
 
   test('@alone frame: a failed read says That didn’t load.', async ({

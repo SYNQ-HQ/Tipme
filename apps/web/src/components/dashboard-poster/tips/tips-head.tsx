@@ -1,7 +1,7 @@
 'use client';
 import type { TipsModel } from '@/app/dashboard/tips/use-tips';
 import { useRecipient } from '@/components/account/recipient-context';
-import { formatNaira } from '@/lib/demo-amount';
+import { Money } from '@/components/money';
 import { tipCountWord, stampLine, tipsSentence } from '@/lib/poster-tips';
 import { usePlanFees } from '@/lib/use-plan-fees';
 import { Chip } from '../chip';
@@ -20,6 +20,7 @@ export function TipsHead({ model }: { model: TipsModel }) {
   const totals = model.totals.data;
   const allCount = totals?.allCount ?? null;
   const counted = useCountUp(allCount);
+  const unknown = model.totals.error === 'load' && !totals;
   // What the person keeps comes from the live plan fee. A failed or pending read says nothing about
   // it (plan flag F2): never the coded default.
   const rate =
@@ -44,14 +45,29 @@ export function TipsHead({ model }: { model: TipsModel }) {
           { top: '4%', right: '6%', '--sr': '12deg' } as React.CSSProperties
         }
       />
-      <Chip>Newest first</Chip>
+      <div className="dp-rl">
+        <Chip>Newest first</Chip>
+      </div>
       <h1 id="dpt-hi" className="dp-hi dp-rl" tabIndex={-1}>
         Every tip. Every note.
       </h1>
-      <div className="dpt-big dp-rl" data-testid="tips-count">
-        <span>{counted ?? 0}</span>
-        <span className="dpt-unit">{tipCountWord(allCount ?? 0)}</span>
-      </div>
+      {unknown ? (
+        // The totals read failed: no count rather than a made-up 0, and a way to try again.
+        <div className="dpt-unknown" role="group" aria-label="Tip count">
+          <button
+            type="button"
+            className="dpt-retry"
+            onClick={() => void model.totals.reload()}
+          >
+            Couldn’t load your tip count. Try again
+          </button>
+        </div>
+      ) : (
+        <div className="dpt-big dp-rl" data-testid="tips-count">
+          <span>{counted ?? 0}</span>
+          <span className="dpt-unit">{tipCountWord(allCount ?? 0)}</span>
+        </div>
+      )}
       {sentence && (
         <p className="dp-say dp-rl" data-testid="tips-sentence">
           {sentence.lead}
@@ -65,7 +81,11 @@ export function TipsHead({ model }: { model: TipsModel }) {
             label="Today"
             value={stampLine(totals.today.count)}
             change={{
-              text: `${formatNaira(totals.today.keptMinor)} kept`,
+              text: (
+                <>
+                  <Money minor={totals.today.keptMinor} /> kept
+                </>
+              ),
               tone: '',
             }}
           />
@@ -73,7 +93,11 @@ export function TipsHead({ model }: { model: TipsModel }) {
             label="This week"
             value={stampLine(totals.thisWeek.count)}
             change={{
-              text: `${formatNaira(totals.thisWeek.keptMinor)} kept`,
+              text: (
+                <>
+                  <Money minor={totals.thisWeek.keptMinor} /> kept
+                </>
+              ),
               tone: '',
             }}
           />

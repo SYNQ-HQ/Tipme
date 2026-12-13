@@ -3,6 +3,9 @@ import { dateOf, dayKey, timeOf } from './lagos-time.ts';
 // The poster Tips' decisions as pure functions (plan 2026-12-13-dashboard-tips-fidelity). Relative
 // imports only: node --test reads this file.
 
+/** Tips on the poster's first page (the reference's 33). */
+export const POSTER_PAGE = 33;
+
 export type PosterTipsPhase =
   'failed' | 'loading' | 'none' | 'nomatch' | 'list';
 
