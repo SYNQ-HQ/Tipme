@@ -3,9 +3,11 @@ import { useState } from 'react';
 import type {
   DashboardSummary,
   EarningsPeriod,
+  EarningsFigures,
   EarningsPeriodView,
   EarningsSummary,
   EarningsTrend,
+  MyPro,
 } from '@tipme/contracts';
 import { useRecipient } from '@/components/account/recipient-context';
 import { usePanel } from '@/components/dashboard/use-panel';
@@ -47,9 +49,9 @@ export function useEarnings() {
   return { pro, summary, held, download, downloadCsv };
 }
 
-/** The 12 weeks or 12 months chart (Pro). */
+/** The 12 weeks or 12 months chart, or the years with tips (Pro). */
 export function useEarningsTrend() {
-  const [unit, setUnit] = useState<'week' | 'month'>('week');
+  const [unit, setUnit] = useState<'week' | 'month' | 'year'>('week');
   const trend = usePanel<EarningsTrend>(`/v1/me/earnings/trend?unit=${unit}`, {
     live: ['tips.changed'],
   });
@@ -74,4 +76,17 @@ export function useEarningsPeriod() {
     setAt(null);
   };
   return { period, choose, panel, view, step };
+}
+
+/** The figures under the chart for the chart's own span (Pro; poster Earnings only). */
+export function useEarningsFigures(unit: 'week' | 'month' | 'year') {
+  return usePanel<EarningsFigures>(`/v1/me/earnings/figures?unit=${unit}`, {
+    live: ['tips.changed'],
+  });
+}
+
+/** Pro's monthly price in kobo, for the words under "Pro kept"; null until it is read. */
+export function useProPriceMinor(): string | null {
+  const pro = usePanel<MyPro>('/v1/me/pro');
+  return pro.data?.price?.amountMinor ?? null;
 }

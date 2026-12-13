@@ -207,6 +207,68 @@
   color: #fff;
 }
 
+/* Where tips came from beside what Pro kept (reference grid, c6 + c6). */
+.dpe .dpe-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0 0 34px;
+}
+.dpe .dpe-sources {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+.dpe .dpe-sources li {
+  padding: 8px 0;
+}
+.dpe .dpe-sources__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpe .dpe-sources__pct {
+  font-variant-numeric: tabular-nums;
+}
+.dpe .dpe-sources__track {
+  height: 10px;
+  border-radius: 99px;
+  background: var(--chip);
+  margin-top: 6px;
+  overflow: hidden;
+}
+.dpe .dpe-sources__track i {
+  display: block;
+  height: 100%;
+  background: #7a32f9;
+  border-radius: 99px;
+}
+.dpe .dpe-prokept {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dpe .dpe-prokept p {
+  margin: 0;
+  color: var(--mute, inherit);
+}
+.dpe .dpe-protag {
+  align-self: flex-start;
+  background: #7a32f9;
+  color: #fff;
+  border-radius: 99px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+@media (max-width: 860px) {
+  .dpe .dpe-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* The Free view's preview: an example picture and what Pro adds. */
 .dpe .dpe-preview {
   display: grid;

@@ -4,14 +4,19 @@ import type { EarningsSummary } from '@tipme/contracts';
 import { CollectHeldNotes } from '@/components/dashboard/collect-status';
 import {
   useEarnings,
+  useEarningsFigures,
   useEarningsTrend,
+  useProPriceMinor,
 } from '@/app/dashboard/earnings/use-earnings';
 import { formatNaira } from '@/lib/demo-amount';
 import {
   averageMinor,
   bestPoint,
+  feesWords,
   rangeWords,
+  sourceShares,
   tipsWord,
+  trendBars,
   trendTotal,
 } from '@/lib/poster-earnings';
 import { Pill } from '../pill';
@@ -19,6 +24,7 @@ import { StickerBomb } from '../sticker-bomb';
 import { EarningsChart } from './earnings-chart';
 import { EarningsHead } from './earnings-head';
 import { EarningsPeriod } from './earnings-period';
+import { EarningsSources, ProKeptCard } from './earnings-sources';
 import { EarningsStamps, type StampFact } from './earnings-stamps';
 import { EarningsTape } from './earnings-tape';
 
@@ -69,15 +75,45 @@ function ProEarnings({ model }: { model: Model }) {
   const best = data ? bestPoint(data.points) : null;
   const average = total ? averageMinor(total.netMinor, total.tips) : null;
   const summary = model.summary.data;
-  const noun = unit === 'week' ? 'week' : 'month';
+  const bestLabel =
+    data && best ? trendBars(data.points, unit)[best.index]?.label : undefined;
+  // The figures under the chart: the same span, as the API counts it (the stamps wait for them).
+  const figuresRead = useEarningsFigures(unit);
+  const figures = figuresRead.data?.unit === unit ? figuresRead.data : null;
+  const priceMinor = useProPriceMinor();
+  const noun = unit === 'year' ? 'year' : unit === 'week' ? 'week' : 'month';
   const facts: StampFact[] = [];
-  if (total && data) {
+  if (total && data && figures) {
+    // The reference's four: what supporters gave, the average before the fee, the fees, the best.
     facts.push(
       {
-        label: 'Tips',
-        value: String(total.tips),
-        small: rangeWords(unit),
+        label: 'Supporters gave',
+        value: formatNaira(figures.grossMinor),
+        small: 'before the fee',
       },
+      {
+        label: 'Average tip',
+        value: figures.averageGrossMinor
+          ? formatNaira(figures.averageGrossMinor)
+          : '—',
+        small: tipsWord(figures.tips),
+      },
+      {
+        label: 'Fees paid',
+        value: formatNaira(figures.feesMinor),
+        small:
+          feesWords(figures.grossMinor, figures.feesMinor) ?? 'Nothing yet',
+      },
+      {
+        label: `Best ${noun}`,
+        value: best ? formatNaira(best.point.netMinor) : '—',
+        small: best ? (bestLabel ?? 'Nothing yet') : 'Nothing yet',
+      },
+    );
+  } else if (total && data && figuresRead.error === 'load') {
+    // The figures could not be read: what the chart's own points say.
+    facts.push(
+      { label: 'Tips', value: String(total.tips), small: rangeWords(unit) },
       {
         label: 'Average tip',
         value: average ? formatNaira(average) : '—',
@@ -90,14 +126,19 @@ function ProEarnings({ model }: { model: Model }) {
       },
     );
   }
-  if (summary) {
-    const now = unit === 'week' ? summary.thisWeek : summary.thisMonth;
-    facts.push({
-      label: `This ${noun}`,
-      value: formatNaira(now.netMinor),
-      small: tipsWord(now.tips),
-    });
-  }
+  const shares = figures ? sourceShares(figures.sources) : [];
+  // Where tips came from runs the tape (reference ltape); the summary's own figures until they are in.
+  const tape =
+    figures && shares.length > 0
+      ? shares.map((share) => ({
+          id: share.key,
+          content: (
+            <>
+              <b>{share.percent}%</b> {share.label}
+            </>
+          ),
+        }))
+      : null;
   return (
     <>
       <EarningsHead
@@ -114,6 +155,7 @@ function ProEarnings({ model }: { model: Model }) {
               [
                 ['week', 'Weeks'],
                 ['month', 'Months'],
+                ['year', 'Years'],
               ] as const
             ).map(([value, label]) => (
               <button
@@ -129,8 +171,18 @@ function ProEarnings({ model }: { model: Model }) {
         }
       />
       <EarningsChart trend={trend} unit={unit} />
-      <EarningsTape facts={summaryTape(summary, true)} />
+      {tape ? (
+        <EarningsTape items={tape} />
+      ) : figuresRead.error === 'load' ? (
+        <EarningsTape facts={summaryTape(summary, true)} />
+      ) : null}
       <EarningsStamps facts={facts} />
+      {figures ? (
+        <div className="dpe-pair">
+          <EarningsSources figures={figures} />
+          <ProKeptCard figures={figures} unit={unit} priceMinor={priceMinor} />
+        </div>
+      ) : null}
       <EarningsPeriod />
     </>
   );

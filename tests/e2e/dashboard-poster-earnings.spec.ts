@@ -159,9 +159,41 @@ test.describe('with the switch on', () => {
     await expect(poster.getByTestId('earnings-sentence')).toContainText(
       'Last 12 months.',
     );
-    // The stamps say what was kept, from the API's totals.
+    // The stamps are the reference's four, from the figures read (what was given, before any fee).
+    const stamps = poster.getByTestId('earnings-stamps');
+    await expect(stamps).toContainText('Supporters gave');
+    await expect(stamps).toContainText('before the fee');
+    await expect(stamps).toContainText('Average tip');
+    await expect(stamps).toContainText('Fees paid');
+    await expect(stamps).toContainText('% on Pro');
+    await expect(stamps).toContainText('Best month');
+    // Where tips came from: the one tip came through the page, all of what was kept.
+    const sources = poster.getByRole('region', {
+      name: 'Where tips came from',
+    });
+    await expect(sources).toContainText('Your page');
+    await expect(sources).toContainText('100%');
+    // Pro kept more, from the tip's own recorded fee: a naira figure, never a guess.
+    await expect(poster.getByTestId('earnings-prokept')).toContainText(
+      /Pro kept ₦[0-9,.]+ more for you/,
+    );
+    // The years range covers the years that have tips.
+    await poster.getByRole('button', { name: 'Years' }).click();
+    await expect(poster.getByRole('button', { name: 'Years' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    const years = poster.getByRole('group', { name: 'Earnings, By year' });
+    await expect(years.getByRole('button')).toHaveCount(1);
+    await expect(years).toContainText(String(new Date().getFullYear()));
+    await expect(poster.getByTestId('earnings-sentence')).toContainText(
+      'By year.',
+    );
     await expect(poster.getByTestId('earnings-stamps')).toContainText(
-      'Average tip',
+      'Best year',
+    );
+    await expect(poster.getByTestId('earnings-prokept')).toContainText(
+      'over the years',
     );
   });
 
