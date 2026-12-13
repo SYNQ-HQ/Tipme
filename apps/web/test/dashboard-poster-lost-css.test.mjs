@@ -96,4 +96,3 @@ function props(selector) {
       }
   return map;
 }
-
