@@ -21,13 +21,17 @@ import {
   PREVIEW_READY,
   PREVIEW_SHOW,
   coverFileMessage,
+  editMessage,
   isPreviewMessage,
+  lockedMessage,
+  showsEdit,
   showsCoverChange,
   shownMessage,
   type PreviewPayload,
   type PreviewSpot,
 } from './preview-message';
 import { CoverChange } from './cover-change';
+import { EditLayer } from './edit-layer';
 import { SpotMarks } from './spot-marks';
 
 /** The Lagos date, as the server reads a draft's events. */
@@ -155,6 +159,23 @@ export function PreviewFrame() {
           )
         }
       />
+      {showsEdit(payload) && payload.edit && (
+        <EditLayer
+          version={payload}
+          k={marks.scale > 0 ? Math.min(4, 1 / marks.scale) : 1}
+          amounts={payload.edit.amounts}
+          bioHidden={payload.edit.bioHidden}
+          onEdit={(field, text, index) =>
+            window.parent.postMessage(
+              editMessage(field, text, index),
+              window.location.origin,
+            )
+          }
+          onLocked={() =>
+            window.parent.postMessage(lockedMessage(), window.location.origin)
+          }
+        />
+      )}
       {showsCoverChange(payload) && (
         <CoverChange
           version={payload}

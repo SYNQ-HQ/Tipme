@@ -17,9 +17,11 @@ import {
   PREVIEW_SHOW,
   PREVIEW_SHOWN,
   coverFileFrom,
+  editFrom,
   goMessage,
   isPreviewMessage,
   marksMessage,
+  type EditFromFrame,
   type PreviewMessage,
   type PreviewPayload,
   type PreviewSpot,
@@ -60,6 +62,7 @@ export function StudioPreview({
   go = null,
   onShown,
   preload = NO_SHEETS,
+  edit,
 }: {
   draft: StudioDocument;
   images: StudioImage[];
@@ -79,6 +82,12 @@ export function StudioPreview({
   onShown?(spot: PreviewSpot, found: SpotFound): void;
   /** Style sheets the frame loads ahead of use (the Templates section's two, templates §13). */
   preload?: readonly StudioStyleId[];
+  /**
+   * Typing in place on the preview (the poster Studio): given, the frame lays its fields over the
+   * name, what you do, the bio and the amounts (`amounts`: whether they can be chosen) and hands
+   * back what was typed. Without it, today's preview is unchanged.
+   */
+  edit?: { amounts: boolean; onEdit(edit: EditFromFrame): void };
 }) {
   const paymentMode = usePaymentMode();
   const iframe = useRef<HTMLIFrameElement>(null);
@@ -100,6 +109,9 @@ export function StudioPreview({
   }, [frame, page.w]);
 
   const changeCover = Boolean(onCoverFile);
+  const editAmounts = edit ? edit.amounts : null;
+  // The frame is reachable while it holds a control of its own: the cover input or the fields.
+  const reachable = changeCover || editAmounts !== null;
   const payload = useMemo<PreviewPayload>(() => {
     const cover = previewCover(draftCover, profile);
     const shown: PublicProfile = {
@@ -127,6 +139,14 @@ export function StudioPreview({
       paymentMode,
       ...(preload.length ? { preload: [...preload] } : {}),
       ...(changeCover ? { changeCover: true } : {}),
+      ...(editAmounts !== null
+        ? {
+            edit: {
+              amounts: editAmounts,
+              bioHidden: Boolean(profile.bio) && !profile.bioPublic,
+            },
+          }
+        : {}),
     };
   }, [
     draft,
@@ -137,6 +157,7 @@ export function StudioPreview({
     paymentMode,
     preload,
     changeCover,
+    editAmounts,
   ]);
 
   // The frame says when it is ready; every change after that is posted as it happens.
@@ -183,9 +204,11 @@ export function StudioPreview({
   }, [go]);
   const answer = useRef(onShown);
   const coverFile = useRef(onCoverFile);
+  const onEdit = useRef(edit?.onEdit);
   useEffect(() => {
     answer.current = onShown;
     coverFile.current = onCoverFile;
+    onEdit.current = edit?.onEdit;
   });
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -194,6 +217,12 @@ export function StudioPreview({
       const file = coverFileFrom(event, target, window.location.origin);
       if (file) {
         coverFile.current?.(file);
+        return;
+      }
+      // Typed in place on the preview: only from this frame, on this origin.
+      const typed = editFrom(event, target, window.location.origin);
+      if (typed) {
+        onEdit.current?.(typed);
         return;
       }
       if (
@@ -237,7 +266,7 @@ export function StudioPreview({
       {/* The frame is a picture of the page: hidden from screen readers, which read this instead.
           With the cover's file input in it, the frame is reachable (its page stays inert, so the
           input is all a reader or the Tab key finds there). */}
-      {!changeCover && <p className="sr-only">Preview of your page</p>}
+      {!reachable && <p className="sr-only">Preview of your page</p>}
       <div
         className="pst-frame__screen"
         style={{
@@ -250,7 +279,7 @@ export function StudioPreview({
           className="pst-frame__page"
           src="/studio-preview"
           title="Preview of your page"
-          {...(changeCover ? {} : { 'aria-hidden': true, tabIndex: -1 })}
+          {...(reachable ? {} : { 'aria-hidden': true, tabIndex: -1 })}
           width={page.w}
           height={page.h}
           style={{ transform: `scale(${scale})` }}
