@@ -565,6 +565,42 @@ test.describe('with the switch on', () => {
     );
   });
 
+  test('@alone codes: after the recovery email is removed, focus lands on the line that says so', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPoster(page, testInfo, '/dashboard/settings#security');
+    let removed = false;
+    await page.route('**/v1/me/recovery-email', (route) =>
+      route.request().method() === 'GET'
+        ? route.fulfill({
+            json: {
+              data: removed
+                ? { confirmed: false, hint: null }
+                : { confirmed: true, hint: 'r•••@code-sheet.example' },
+            },
+          })
+        : route.continue(),
+    );
+    await page.route('**/v1/me/recovery-email/change-code', (route) =>
+      route.fulfill({ json: { data: {} } }),
+    );
+    await page.route('**/v1/me/recovery-email/remove', (route) => {
+      removed = true;
+      return route.fulfill({ json: { data: {} } });
+    });
+    await page.reload();
+    await page.getByRole('button', { name: 'Remove recovery email' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Enter your code' });
+    await pasteInto(digitBoxes(sheet)[0]!, '135790');
+    await sheet.getByRole('button', { name: 'Confirm removal' }).click();
+    await expect(sheet).toHaveCount(0);
+    // The sheet unmounts with its opener gone: focus must not fall to the page body.
+    await expect(page.locator(':focus')).toHaveText(
+      'Your recovery email was removed.',
+    );
+  });
+
   test.describe('on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 } });
 

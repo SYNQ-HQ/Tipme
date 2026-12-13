@@ -1,5 +1,5 @@
 'use client';
-import { useContext, useEffect, useId, useState } from 'react';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type {
   PendingEmailRecovery,
@@ -196,6 +196,8 @@ const codeRequestProblem = (code: string | undefined) =>
 /** The way back in if the sign-in email is lost. */
 export function RecoveryEmailCard() {
   const id = useId();
+  // After a removal the button and its sheet unmount: focus goes to the line that says it worked.
+  const noteRef = useRef<HTMLParagraphElement>(null);
   const [status, setStatus] = useState<RecoveryEmailStatus | null>(null);
   const [round, setRound] = useState(0);
   // Changed on another tab or device (live updates): read again. Not on a resync: settings.
@@ -385,7 +387,7 @@ export function RecoveryEmailCard() {
             Use a different address
           </Button>
         )}
-        <p role="status" className="tm-hint">
+        <p role="status" className="tm-hint" ref={noteRef} tabIndex={-1}>
           {note}
         </p>
       </form>
@@ -395,6 +397,7 @@ export function RecoveryEmailCard() {
             setNote('Your recovery email was removed.');
             setRound((n) => n + 1);
             window.dispatchEvent(new Event(RECOVERY_EMAIL_CHANGED));
+            requestAnimationFrame(() => noteRef.current?.focus());
           }}
         />
       )}
