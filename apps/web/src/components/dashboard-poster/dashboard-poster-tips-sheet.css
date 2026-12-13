@@ -110,7 +110,9 @@
   text-align: center;
 }
 
-/* Today's note controls (hide, report) in the sheet's tokens. */
+/* Today's note controls (hide, report) as Withdraw's sheet draws its buttons (.dpw-sheet .tm-button):
+   48px pills on the sheet's tokens. Every button has a 1.5px edge in --mute (4.1:1 on the light
+   sheet, 5.8:1 on the black one), so Cancel and Send report stay visible in both themes. */
 .dpt .dpt-sheet .message-controls {
   display: grid;
   gap: 12px;
@@ -120,10 +122,51 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
+.dpt .dpt-sheet .tm-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--mute);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+}
+.dpt .dpt-sheet .tm-button--continue {
+  background: var(--p);
+  box-shadow: none;
+  color: #fff;
+}
+.dpt .dpt-sheet .tm-button:disabled {
+  opacity: 0.45;
+}
+.dpt .dpt-sheet .tm-slip {
+  background: var(--card);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+.dpt .dpt-sheet .tm-slip__title {
+  color: var(--bad);
+}
+.dpt .dpt-sheet .tm-slip__body {
+  color: var(--sub);
+}
 .dpt .dpt-sheet .tm-hint {
   color: var(--mute);
 }
 .dpt .dpt-sheet .tm-field label {
+  color: var(--fg);
+}
+.dpt .dpt-sheet .tm-input {
+  background: var(--card);
   color: var(--fg);
 }
 .dps[data-theme='dark'] .dpt .dpt-sheet .tm-input {
@@ -223,6 +266,9 @@
   background: var(--badbg);
   color: var(--bad);
 }
+.dpt .dpt-sheet .dpt-shidden:focus {
+  outline: none;
+}
 .dpt .dpt-sheet .dpt-steps b {
   display: block;
   font-size: 14.5px;
@@ -247,6 +293,9 @@
 /* "Something wrong with this tip?": the reference's ghost pill (a hairline, no fill), 48px. */
 .dpt .dpt-sheet .dp-pill-outline {
   width: 100%;
+  height: 48px;
+  padding: 0 22px;
+  font-size: 15px;
   background: transparent;
   color: var(--fg);
   box-shadow: inset 0 0 0 1.5px var(--line);

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { MyTipDetail, TipState } from '@tipme/contracts';
 import { FEE_WAIVER_RECIPIENT_COPY } from '@tipme/contracts/copy';
 import { PROCESSING_INCLUDED_FEE_VERSIONS } from '@tipme/domain';
@@ -30,9 +30,9 @@ const lagos = (iso: string) =>
     timeStyle: 'short',
   });
 
-const Tick = () => (
+const Tick = ({ cross = false }: { cross?: boolean }) => (
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <path d="M5 12.5l4.5 4.5L19 7" />
+    <path d={cross ? 'M7 7l10 10M17 7L7 17' : 'M5 12.5l4.5 4.5L19 7'} />
   </svg>
 );
 
@@ -47,11 +47,14 @@ export function TipSheet({
   tipId,
   onClose,
   onMissing,
+  onChanged,
 }: {
   tipId: string;
   onClose: () => void;
   /** The tip does not exist: the page closes the sheet and says so. */
   onMissing?: () => void;
+  /** The note was hidden or reported: the page's own list and tape must read again. */
+  onChanged?: () => void;
 }) {
   const copy = paymentModeCopy(usePaymentMode());
   const {
@@ -72,7 +75,14 @@ export function TipSheet({
   return (
     <PosterSheet open onClose={onClose} title="Tip" className="dpt-sheet">
       {tip ? (
-        <Body tip={tip} fineNote={copy.tipFineNote} reload={reload} />
+        <Body
+          tip={tip}
+          fineNote={copy.tipFineNote}
+          reload={async () => {
+            await reload();
+            onChanged?.();
+          }}
+        />
       ) : failed ? (
         <div className="dpt-sheet-fail">
           <p>That didn’t load.</p>
@@ -111,6 +121,13 @@ function Body({
     followsCurrentRule(tip.feePolicyVersion, PROCESSING_INCLUDED_FEE_VERSIONS),
   );
   const rows = sheetRows(tip, fee);
+  // Hiding or reporting removes the focused button: focus moves to the line that says what happened.
+  const hidden = useRef<HTMLParagraphElement>(null);
+  const wasHidden = useRef(tip.messageHidden);
+  useEffect(() => {
+    if (tip.messageHidden && !wasHidden.current) hidden.current?.focus();
+    wasHidden.current = tip.messageHidden;
+  }, [tip.messageHidden]);
   const sentWhen = noteWhen(tip.at, new Date());
   return (
     <>
@@ -130,7 +147,7 @@ function Body({
           <small>— {first}</small>
         </div>
       ) : tip.messageHidden ? (
-        <p className="dpt-shidden" role="status">
+        <p className="dpt-shidden" role="status" tabIndex={-1} ref={hidden}>
           {tip.messageReported
             ? 'You reported this note. It is hidden, and TipMe is reviewing it.'
             : 'You hid this note.'}
@@ -143,7 +160,16 @@ function Body({
         {rows.map((row) => (
           <div className="dpt-kv-row" key={row.label}>
             <dt>{row.label}</dt>
-            <dd>{row.value}</dd>
+            <dd>
+              {row.minor !== undefined ? (
+                <>
+                  {row.minus && '−'}
+                  <Money minor={row.minor} />
+                </>
+              ) : (
+                row.value
+              )}
+            </dd>
           </div>
         ))}
       </dl>
@@ -160,10 +186,17 @@ function Body({
               className={`${step.on ? '' : 'dpt-off'}${step.bad ? ' dpt-bad' : ''}`.trim()}
             >
               <i>
-                <Tick />
+                <Tick cross={step.bad} />
               </i>
               <span>
                 <b>{step.label}</b>
+                <span className="dp-sr">
+                  {step.bad
+                    ? '. Did not go through'
+                    : step.on
+                      ? '. Done'
+                      : '. Not yet'}
+                </span>
                 <small>{i === 0 ? sentWhen : step.small}</small>
               </span>
             </li>

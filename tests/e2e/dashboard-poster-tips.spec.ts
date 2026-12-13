@@ -135,9 +135,12 @@ test.describe('the tip sheet', () => {
         credentials: 'include',
       });
       const body = (await read.json()) as {
-        data: { items: { tipId: string }[] };
+        data: { items: { tipId: string; state: string }[] };
       };
-      return body.data.items.map((item) => item.tipId);
+      return body.data.items.map((item) => ({
+        tipId: item.tipId,
+        state: item.state,
+      }));
     }, API_ORIGIN);
 
   /** A recipient with tips from the named supporters; the first named tip carries a note. */
@@ -150,12 +153,16 @@ test.describe('the tip sheet', () => {
     const { handle } = await signUpRecipient(page, testInfo);
     for (const supporter of supporters)
       await tipAsVisitor(browser, handle, supporter);
+    // The note and its controls belong to a paid tip: wait until every tip is paid, then read.
+    await expect
+      .poll(
+        async () =>
+          (await tipIds(page)).filter((tip) => tip.state === 'paid').length,
+      )
+      .toBe(supporters.length);
     await page.goto('/dashboard/tips');
     await expect(page.locator('.dpt')).toBeVisible();
-    await expect
-      .poll(async () => (await tipIds(page)).length)
-      .toBe(supporters.length);
-    return tipIds(page);
+    return (await tipIds(page)).map((tip) => tip.tipId);
   }
 
   test('@alone sheet: tapping a card opens the tip', async ({
@@ -237,7 +244,9 @@ test.describe('the tip sheet', () => {
     await page.goto(`/dashboard/tips/${id}`);
     await expect(page.locator('.dpt')).toBeVisible();
     await expect(page.getByRole('dialog', { name: 'Tip' })).toBeVisible();
-    await expect(page.getByText('Ada M. tipped you')).toBeVisible();
+    await expect(
+      page.getByRole('dialog', { name: 'Tip' }).getByText('Ada M. tipped you'),
+    ).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: 'Tip' })).toBeHidden();
     await expect(page).toHaveURL(/\/dashboard\/tips$/);
@@ -251,32 +260,90 @@ test.describe('the tip sheet', () => {
       { name: 'Ada M.' },
       { name: 'Kemi O.' },
     ]);
-    const [b, a] = ids; // newest first: Kemi, then Ada
-    await page.goto(`/dashboard/tips/${a}`);
+    const ada = ids[1]; // newest first: Kemi, then Ada
+    await page.goto(`/dashboard/tips/${ada}`);
     const dialog = page.getByRole('dialog', { name: 'Tip' });
     await expect(dialog.getByText('Ada M. tipped you')).toBeVisible();
-    // A client-side move to the other tip's link, as Back or a link in the app makes.
-    await page.evaluate(
-      (id) =>
-        (
-          window as unknown as {
-            next: { router: { push: (href: string) => void } };
-          }
-        ).next.router.push(`/dashboard/tips/${id}`),
-      b,
-    );
-    await expect(page).toHaveURL(new RegExp(`/dashboard/tips/${b}$`));
-    await expect(
-      page.getByRole('dialog', { name: 'Tip' }).getByText('Kemi O. tipped you'),
-    ).toBeVisible();
-    await expect(page.getByText('Ada M. tipped you')).toHaveCount(0);
+    // Close Ada's sheet, then tap Kemi's card: the page was opened on Ada's link, and still shows
+    // Kemi's tip, as the URL says.
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await page.locator('.dpt-feed button.dpt-card').first().click();
+    await expect(dialog.getByText('Kemi O. tipped you')).toBeVisible();
+    await expect(dialog.getByText('Ada M. tipped you')).toHaveCount(0);
+    // Back closes it, Forward brings Kemi's back.
+    await page.goBack();
+    await expect(dialog).toBeHidden();
+    await page.goForward();
+    await expect(dialog.getByText('Kemi O. tipped you')).toBeVisible();
+  });
+
+  test('@alone sheet: Back then Forward then Escape leaves no duplicate entry', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await withTips(page, browser, testInfo, [{ name: 'Ada M.' }]);
+    await page.goto('/dashboard');
+    await page
+      .getByRole('navigation', { name: 'Dashboard' })
+      .getByRole('link', { name: 'Tips' })
+      .click();
+    await expect(page).toHaveURL(/\/dashboard\/tips$/);
+    await page.locator('.dpt-feed button.dpt-card').first().click();
+    const dialog = page.getByRole('dialog', { name: 'Tip' });
+    await expect(dialog).toBeVisible();
+    await page.goBack();
+    await expect(dialog).toBeHidden();
+    await page.goForward();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/dashboard$/);
+  });
+
+  test('@alone sheet: closing by Close or Back puts focus back on the card', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await withTips(page, browser, testInfo, [{ name: 'Ada M.' }]);
+    const card = page.locator('.dpt-feed button.dpt-card').first();
+    const dialog = page.getByRole('dialog', { name: 'Tip' });
+    await card.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(card).toBeFocused();
+    await card.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await page.goBack();
+    await expect(dialog).toBeHidden();
+    await expect(card).toBeFocused();
   });
 
   test('@alone sheet: an unknown tip says so', async ({ page }, testInfo) => {
     await signUpRecipient(page, testInfo);
+    // The read is held until the sheet has been seen waiting, so the toast (gone after 2.4 s) is
+    // asserted right after it appears.
+    const held: Route[] = [];
+    let release = false;
+    await page.route('**/v1/me/tips/00000000-*', (route) => {
+      if (release) return route.continue();
+      held.push(route);
+    });
     await page.goto('/dashboard/tips/00000000-0000-0000-0000-000000000000');
     await expect(page.locator('.dpt')).toBeVisible();
-    await expect(page.getByText('We couldn’t find that tip')).toBeVisible();
+    await expect.poll(() => held.length).toBeGreaterThan(0);
+    await expect(page.getByRole('dialog', { name: 'Tip' })).toBeVisible();
+    release = true;
+    for (const route of held.splice(0)) await route.continue();
+    await expect(
+      page.locator('.dpt').getByRole('status').filter({
+        hasText: 'We couldn’t find that tip',
+      }),
+    ).toBeVisible();
     await expect(page.getByRole('dialog', { name: 'Tip' })).toBeHidden();
     await expect(page).toHaveURL(/\/dashboard\/tips$/);
   });
@@ -292,6 +359,8 @@ test.describe('the tip sheet', () => {
     const dialog = page.getByRole('dialog', { name: 'Tip' });
     await dialog.getByRole('button', { name: 'Hide this note' }).click();
     await expect(dialog.getByText('You hid this note.')).toBeVisible();
+    // Focus stays in the sheet, on the line that says so.
+    await expect(dialog.getByText('You hid this note.')).toBeFocused();
     await expect(dialog.locator('.dp-paper')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();

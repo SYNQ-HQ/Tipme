@@ -46,8 +46,13 @@ const at = '11 Dec, 09:49';
 
 test('sheetRows: You keep, the fee, When and Came from, in that order', () => {
   assert.deepEqual(sheetRows(tip, fee, now), [
-    { label: 'You keep', value: '₦4,850' },
-    { label: 'TipMe fee (3%, includes processing)', value: '₦150' },
+    { label: 'You keep', value: '₦4,850', minor: '485000' },
+    {
+      label: 'TipMe fee (3%, includes processing)',
+      value: '−₦150',
+      minor: '15000',
+      minus: true,
+    },
     { label: 'When', value: at },
     { label: 'Came from', value: 'Your page' },
   ]);

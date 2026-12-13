@@ -42,6 +42,15 @@ export interface FeeLine {
   minor: string;
 }
 
+export interface SheetRow {
+  label: string;
+  /** The row as text. Amount rows also carry `minor`, which the sheet draws in the money face. */
+  value: string;
+  minor?: string;
+  /** Drawn with a minus sign before the amount. */
+  minus?: boolean;
+}
+
 /**
  * The sheet's key/value rows (reference .kv 278–281): what is kept, the fee line (today's feeLine,
  * flag F9), when, where the tip came from (flag F6), and today's For and Reference rows when set.
@@ -52,10 +61,20 @@ export function sheetRows(
   },
   fee: FeeLine,
   now: Date = new Date(),
-): { label: string; value: string }[] {
-  const rows = [
-    { label: 'You keep', value: formatNaira(tip.netMinor) },
-    { label: fee.label, value: formatNaira(fee.minor) },
+): SheetRow[] {
+  const rows: SheetRow[] = [
+    {
+      label: 'You keep',
+      value: formatNaira(tip.netMinor),
+      minor: tip.netMinor,
+    },
+    // Today's fee row shows what came off with a minus sign.
+    {
+      label: fee.label,
+      value: `−${formatNaira(fee.minor)}`,
+      minor: fee.minor,
+      minus: true,
+    },
     { label: 'When', value: noteWhen(tip.at, now) },
     { label: 'Came from', value: tip.campaignName ?? 'Your page' },
   ];

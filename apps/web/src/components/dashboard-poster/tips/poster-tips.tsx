@@ -30,10 +30,26 @@ export function PosterTips({ openTipId }: { openTipId?: string }) {
   // from one tip to another all agree. Next keeps usePathname in step with pushState/replaceState.
   const path = usePathname();
   const open = path ? tipIdOf(path) : (openTipId ?? null);
-  // True while the open sheet's URL entry was pushed by a card tap on this page.
-  const pushed = useRef(false);
+  // The element that had focus when a card opened the sheet: focus goes back to it on every way
+  // of closing (the native dialog only restores it for Escape, as the parent unmounts the sheet).
+  const opener = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(false);
+  // One close at a time: a second X or Escape before Back has landed must not go Back again.
+  const closing = useRef(false);
+  // The tips whose sheet entry a card tap pushed, and the tip open now (for closeTip).
+  const pushedFor = useRef(new Set<string>());
+  const openRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!open) pushed.current = false;
+    openRef.current = open;
+  }, [open]);
+  useEffect(() => {
+    closing.current = false;
+    if (wasOpen.current && !open) {
+      const el = opener.current;
+      if (el?.isConnected) el.focus();
+      opener.current = null;
+    }
+    wasOpen.current = !!open;
   }, [open]);
   const [toast, setToast] = useState<string | null>(null);
   const phase = posterTipsPhase({
@@ -44,17 +60,23 @@ export function PosterTips({ openTipId }: { openTipId?: string }) {
   });
 
   const openTip = (tipId: string) => {
-    pushed.current = true;
+    opener.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    // Remembered, so closing knows a card tap made this entry (also after Back then Forward).
+    pushedFor.current.add(tipId);
     history.pushState(null, '', `/dashboard/tips/${tipId}`);
   };
   // Closing returns the URL to the list without a reload (the reference's closeSheet). An entry a
   // card tap pushed is left by going Back, so no duplicate is left behind; a tip link's own entry
   // is replaced.
   const closeTip = useCallback(() => {
-    if (pushed.current) {
-      pushed.current = false;
+    if (closing.current) return;
+    closing.current = true;
+    if (openRef.current && pushedFor.current.has(openRef.current))
       history.back();
-    } else history.replaceState(null, '', '/dashboard/tips');
+    else history.replaceState(null, '', '/dashboard/tips');
   }, []);
   const missingTip = useCallback(() => {
     setToast('We couldn’t find that tip');
@@ -90,6 +112,11 @@ export function PosterTips({ openTipId }: { openTipId?: string }) {
           tipId={open}
           onClose={closeTip}
           onMissing={missingTip}
+          onChanged={() => {
+            // A hidden or reported note must leave its card and the tape at once.
+            void model.reload();
+            void model.totals.reload();
+          }}
         />
       )}
       {toast && <PosterToast text={toast} onDone={() => setToast(null)} />}
