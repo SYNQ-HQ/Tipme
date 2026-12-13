@@ -201,33 +201,82 @@ export function earningsPeriod(
   });
 }
 
-/** The last 12 weeks or months, oldest first; the last one is the current, still open. */
+/** The most years the years view draws. */
+const MAX_YEARS = 12;
+
+/**
+ * The first Lagos year with a confirmed tip (the same set the chart counts), at most 12 years back
+ * from this one; this year when there is none.
+ */
+export async function firstTipYear(
+  db: Database,
+  profileId: string,
+  today: string,
+): Promise<number> {
+  const thisYear = Number(today.slice(0, 4));
+  const rows = await db.execute<{ year: number | null }>(sql`
+    SELECT MIN(EXTRACT(YEAR FROM (completed_at AT TIME ZONE ${ZONE})))::int AS year
+      FROM tips WHERE profile_id = ${profileId} AND status = 'SUCCEEDED' AND completed_at IS NOT NULL`);
+  const first = rows.rows[0]?.year ?? thisYear;
+  return Math.max(Math.min(first, thisYear), thisYear - (MAX_YEARS - 1));
+}
+
+/** The span the figures cover, in Lagos dates: the trend's first day to today. */
+export async function trendSpan(
+  db: Database,
+  profileId: string,
+  unit: 'week' | 'month' | 'year',
+  today: string,
+): Promise<{ from: string; to: string }> {
+  if (unit === 'year')
+    return {
+      from: `${await firstTipYear(db, profileId, today)}-01-01`,
+      to: today,
+    };
+  const current = earningsWindow(unit, today, today);
+  if (!current) throw new RangeError('bad date');
+  if (unit === 'week') return { from: shift(current.from, -77), to: today };
+  const y = Number(today.slice(0, 4));
+  const m = Number(today.slice(5, 7)) - 1;
+  return {
+    from: new Date(Date.UTC(y, m - 11, 1)).toISOString().slice(0, 10),
+    to: today,
+  };
+}
+
+/** The last 12 weeks or months, or the years with tips, oldest first; the last is the current, still open. */
 export function earningsTrend(
   db: Database,
   profileId: string,
-  input: { unit: 'week' | 'month'; now: Date },
+  input: { unit: 'week' | 'month' | 'year'; now: Date },
 ): Promise<EarningsTrend> {
   const today = lagosDay(input.now);
   const current = earningsWindow(input.unit, today, today);
   if (!current) throw new RangeError('bad date');
-  const starts: string[] = [];
-  if (input.unit === 'week')
-    for (let back = 11; back >= 0; back--)
-      starts.push(shift(current.from, -7 * back));
-  else {
-    const y = Number(today.slice(0, 4));
-    const m = Number(today.slice(5, 7)) - 1;
-    for (let back = 11; back >= 0; back--)
-      starts.push(
-        new Date(Date.UTC(y, m - back, 1)).toISOString().slice(0, 10),
-      );
-  }
-  const first = starts[0] ?? current.from;
-  const bucket: SQL =
-    input.unit === 'week'
-      ? sql`date_trunc('week', day)::date`
-      : sql`date_trunc('month', day)::date`;
   return guarded(async () => {
+    const starts: string[] = [];
+    if (input.unit === 'year') {
+      const first = await firstTipYear(db, profileId, today);
+      for (let year = first; year <= Number(today.slice(0, 4)); year++)
+        starts.push(`${year}-01-01`);
+    } else if (input.unit === 'week') {
+      for (let back = 11; back >= 0; back--)
+        starts.push(shift(current.from, -7 * back));
+    } else {
+      const y = Number(today.slice(0, 4));
+      const m = Number(today.slice(5, 7)) - 1;
+      for (let back = 11; back >= 0; back--)
+        starts.push(
+          new Date(Date.UTC(y, m - back, 1)).toISOString().slice(0, 10),
+        );
+    }
+    const first = starts[0] ?? current.from;
+    const bucket: SQL =
+      input.unit === 'week'
+        ? sql`date_trunc('week', day)::date`
+        : input.unit === 'month'
+          ? sql`date_trunc('month', day)::date`
+          : sql`date_trunc('year', day)::date`;
     const rows = await db.execute<{ start: string; net: string; tips: number }>(
       sql`
       WITH paid AS (${paidOf(profileId, first, today)})
