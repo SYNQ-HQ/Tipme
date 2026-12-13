@@ -13,7 +13,10 @@ import {
   sectionForHash,
   sectionTitle,
 } from '../src/lib/poster-settings.ts';
-import { proFeatureGroups } from '../src/lib/pro-features.ts';
+import {
+  proFeatureGroups,
+  proFeatureGroupsFor,
+} from '../src/lib/pro-features.ts';
 
 // The poster Settings (SCREENS.md §8): one section at a time, picked by the URL's hash, and the
 // close-account sheet's money guard.
@@ -424,4 +427,8 @@ test('keepSection: each visited section is kept (for its drafts), in the nav’s
     'plan',
     'data',
   ]);
+});
+
+test('proFeatureGroupsFor writes the minimum tip from minor units, as /pro shows it', () => {
+  assert.deepEqual(proFeatureGroupsFor(200000), proFeatureGroups('₦2,000'));
 });

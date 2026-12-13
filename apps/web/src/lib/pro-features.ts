@@ -3,6 +3,8 @@
 // poster Settings' Pro tile shows the items marked `onPlanTile` (owner, 13 Dec 2026). Relative
 // imports only: node --test reads this file.
 
+import { formatNaira } from './demo-amount.ts';
+
 export type ProFeature = {
   name: string;
   detail: string;
@@ -113,4 +115,9 @@ export function proFeatureGroups(minTip: string): ProFeatureGroup[] {
       ],
     },
   ];
+}
+
+/** The same list with the minimum tip given in minor units (kobo), written as /pro writes it. */
+export function proFeatureGroupsFor(minTipMinor: number): ProFeatureGroup[] {
+  return proFeatureGroups(formatNaira(minTipMinor));
 }

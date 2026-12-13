@@ -5,7 +5,7 @@ import { formatNaira } from '@/lib/demo-amount';
 import { WITHDRAWAL_FEE_COPY, type PlanFeePercents } from '@/lib/fee-share';
 import { getPlanFees } from '@/lib/plan-fees-api';
 import { marketingMetadata } from '@/lib/metadata';
-import { proFeatureGroups } from '@/lib/pro-features';
+import { proFeatureGroupsFor } from '@/lib/pro-features';
 
 export const metadata = marketingMetadata(
   'Pro',
@@ -15,7 +15,7 @@ export const metadata = marketingMetadata(
 
 // The ProPage board (approved 11 Nov 2026); its items live in lib/pro-features.ts, shared with the
 // poster Settings' Pro tile.
-const GROUPS = proFeatureGroups(formatNaira(CURRENT_FEE_POLICY.minTipMinor));
+const GROUPS = proFeatureGroupsFor(CURRENT_FEE_POLICY.minTipMinor);
 
 /** What Free keeps, at the live rates (owner, 18 Nov 2026). */
 const freeKeeps = ({ freePercent }: PlanFeePercents) => [
