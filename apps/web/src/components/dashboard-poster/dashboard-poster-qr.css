@@ -298,11 +298,12 @@
 }
 
 /* The full screen (reference .qfull 749-753): black, the code large on white, a tap closes. Shown
-   only while the browser has the element full screen. */
+   only while the browser has the element full screen, or as an overlay where it has none. */
 .dpq .dpq-full {
   display: none;
 }
-.dpq .dpq-full:fullscreen {
+.dpq .dpq-full:fullscreen,
+.dpq .dpq-full[data-open='true'] {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -313,6 +314,17 @@
   color: #fff;
   text-align: center;
   cursor: pointer;
+}
+/* Where the browser has no full screen (iPhone Safari) the same view covers the page. */
+.dpq .dpq-full[data-open='true'] {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+.dpq .dpq-full-title {
+  margin: 0;
+  font-size: 28px;
+  letter-spacing: -0.03em;
 }
 .dpq .dpq-full-q {
   width: min(80vw, 60vh);

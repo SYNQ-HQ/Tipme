@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  enterFullscreen,
   FULL_SCREEN_HINT,
   qrSentence,
   qrTape,
@@ -43,4 +44,30 @@ test('showsProNote: only a Free page is told there are more styles on Pro', () =
 
 test('the full screen hint is the reference’s', () => {
   assert.equal(FULL_SCREEN_HINT, 'Tap anywhere to close');
+});
+
+test('enterFullscreen: true when the browser goes full screen', async () => {
+  const el = { requestFullscreen: async () => undefined };
+  assert.equal(await enterFullscreen(el), true);
+});
+
+test('enterFullscreen: false where there is no Fullscreen API (iPhone Safari)', async () => {
+  assert.equal(await enterFullscreen({}), false);
+});
+
+test('enterFullscreen: false when the call throws or the promise rejects', async () => {
+  assert.equal(
+    await enterFullscreen({
+      requestFullscreen: () => {
+        throw new TypeError('no');
+      },
+    }),
+    false,
+  );
+  assert.equal(
+    await enterFullscreen({
+      requestFullscreen: () => Promise.reject(new Error('denied')),
+    }),
+    false,
+  );
 });

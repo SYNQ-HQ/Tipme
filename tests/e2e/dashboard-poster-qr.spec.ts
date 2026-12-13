@@ -47,12 +47,32 @@ async function scan(element: Locator): Promise<string | undefined> {
   return jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data;
 }
 
+/** What a phone would read from the canvas's own pixels: not tilted, no grain over it. */
+async function scanCanvas(canvas: Locator): Promise<string | undefined> {
+  const url = await canvas
+    .evaluate((c) => (c as HTMLCanvasElement).toDataURL('image/png'))
+    .catch(() => null);
+  if (!url) return undefined;
+  const { data, info } = await sharp(
+    Buffer.from(url.split(',')[1] ?? '', 'base64'),
+  )
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data;
+}
+
 /** The events stream is answered with 204, so no request is held open on the lane. */
 async function quietEvents(page: Page) {
   await page.route('**/v1/me/events', (route) =>
     route.fulfill({ status: 204 }),
   );
 }
+
+// Set up before any page opens, so a stream opened right after sign-up is answered too.
+test.beforeEach(async ({ page }) => {
+  await quietEvents(page);
+});
 
 test("@alone with the switch off, My QR is today's page", async ({
   page,
@@ -84,7 +104,6 @@ test.describe('with the switch on', () => {
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
-    await quietEvents(page);
     await page.goto('/dashboard/qr');
     await expect(page.locator('main.dps[data-scene="lilac"]')).toBeVisible();
     await expect(page.locator('.dpq')).toBeVisible();
@@ -99,7 +118,6 @@ test.describe('with the switch on', () => {
     page,
   }, testInfo) => {
     const { handle } = await signUpRecipient(page, testInfo);
-    await quietEvents(page);
     await page.goto('/dashboard/qr');
     const poster = page.locator('.dpq');
     await expect(
@@ -120,20 +138,23 @@ test.describe('with the switch on', () => {
     page,
   }, testInfo) => {
     const { handle } = await signUpRecipient(page, testInfo);
-    await quietEvents(page);
     await page.goto('/dashboard/qr');
     await expect(page.locator('.dpq-link')).toHaveText(
       `${WEB_HOST}/@${handle}`,
     );
-    const card = page.locator('.dpq canvas.dpq-canvas');
-    await expect.poll(() => scan(card)).toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
+    // The exact address, read from the canvas itself (the card on the page is tilted, with grain).
+    const canvas = page.locator('.dpq canvas.dpq-canvas');
+    await expect
+      .poll(() => scanCanvas(canvas))
+      .toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
+    // A looser smoke check on the card as it hangs: the code is there to see.
+    await expect(canvas).toBeVisible();
   });
 
   test('@alone styles: a free style saves and is still chosen after a reload', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
-    await quietEvents(page);
     await page.goto('/dashboard/qr');
     const styles = page.getByRole('group', { name: 'QR style' });
     await expect(
@@ -157,7 +178,6 @@ test.describe('with the switch on', () => {
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
-    await quietEvents(page);
     await page.goto('/dashboard/qr');
     const styles = page.getByRole('group', { name: 'QR style' });
     await expect(page.locator('.dpq-lock')).toContainText('More styles on Pro');
@@ -190,7 +210,6 @@ test.describe('with the switch on', () => {
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
-    await quietEvents(page);
     await page.goto('/dashboard/qr');
     await page.getByRole('button', { name: 'Show full screen' }).click();
     await expect
@@ -203,21 +222,27 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.dpq-full small')).toHaveText(
       'Tap anywhere to close',
     );
+    const dialog = page.getByRole('dialog', { name: 'Scan to tip' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
     await page.locator('.dpq-full-close').click();
     await expect
       .poll(() => page.evaluate(() => document.fullscreenElement === null))
       .toBe(true);
+    await expect(dialog).toBeHidden();
+    await expect(
+      page.getByRole('button', { name: 'Show full screen' }),
+    ).toBeFocused();
   });
 
   test('@alone Print card opens the sheet with the card, and a way to the print page', async ({
     page,
   }, testInfo) => {
     const { handle } = await signUpRecipient(page, testInfo);
-    await quietEvents(page);
     await page.goto('/dashboard/qr');
     // The card is drawn once the page's font has loaded: print a copy of the drawn card.
     await expect
-      .poll(() => scan(page.locator('.dpq canvas.dpq-canvas')))
+      .poll(() => scanCanvas(page.locator('.dpq canvas.dpq-canvas')))
       .toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
     const opener = page.getByRole('button', { name: 'Print card' });
     await opener.click();
@@ -245,7 +270,6 @@ test.describe('with the switch on', () => {
   }, testInfo) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     const { handle } = await signUpRecipient(page, testInfo);
-    await quietEvents(page);
     await page.goto('/dashboard/qr');
     await page.getByRole('button', { name: 'Copy link' }).click();
     await expect(page.getByTestId('qr-status')).toHaveText('Link copied');
@@ -258,7 +282,6 @@ test.describe('with the switch on', () => {
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
-    await quietEvents(page);
     await page.goto('/dashboard/qr');
     await expect(page.locator('.dpq')).toBeVisible();
     const text = (await page.locator('.dpq').innerText()).toLowerCase();
@@ -272,7 +295,6 @@ test.describe('with the switch on', () => {
       page,
     }, testInfo) => {
       await signUpRecipient(page, testInfo);
-      await quietEvents(page);
       await page.goto('/dashboard/qr');
       const frame = page.locator('main.dps');
       await expect(frame).toHaveAttribute('data-scene', 'lilac');

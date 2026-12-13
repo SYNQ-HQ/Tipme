@@ -14,6 +14,7 @@ import {
 } from '@tipme/contracts';
 import { useRecipient } from '@/components/account/recipient-context';
 import { interfaceFont, interfaceFontWhenReady } from '@/lib/brand-font';
+import { enterFullscreen } from '@/lib/poster-qr';
 import { drawQrCard } from '@/lib/qr-card';
 import { styleById } from '@/lib/qr-render';
 import { track } from '@/lib/analytics';
@@ -75,6 +76,10 @@ export function useQr() {
   const preview = useRef<HTMLCanvasElement>(null);
   const big = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLDivElement>(null);
+  // The full screen view is showing (browser full screen or, where that is missing, the overlay).
+  const [fullOpen, setFullOpen] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
+  const wake = useRef<{ release(): Promise<void> } | null>(null);
   const [saved, setSaved] = useState('');
   // The card is lettered in the page's own font once it has loaded (Arial if it never does).
   const [font, setFont] = useState<{ family?: string } | null>(null);
@@ -232,16 +237,38 @@ export function useQr() {
         size: 1200,
         fontFamily: font?.family,
       });
-    await stage.current.requestFullscreen().catch(() => undefined);
+    opener.current = document.activeElement as HTMLElement | null;
+    setFullOpen(true);
+    // Real full screen where the browser has it; otherwise (iPhone Safari) the on-page overlay.
+    await enterFullscreen(stage.current);
     // Keep the screen on while someone scans, where the browser allows it.
-    await (
+    const lock = await (
       navigator as Navigator & {
-        wakeLock?: { request(type: 'screen'): Promise<unknown> };
+        wakeLock?: {
+          request(type: 'screen'): Promise<{ release(): Promise<void> }>;
+        };
       }
     ).wakeLock
       ?.request('screen')
       .catch(() => undefined);
+    wake.current = lock ?? null;
   };
+
+  const closeFullScreen = () => {
+    setFullOpen(false);
+    void wake.current?.release().catch(() => undefined);
+    wake.current = null;
+    if (document.fullscreenElement)
+      void document.exitFullscreen().catch(() => undefined);
+  };
+  // The browser's own Escape ends real full screen: the view closes with it.
+  useEffect(() => {
+    const onChange = () => {
+      if (!document.fullscreenElement) setFullOpen(false);
+    };
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
 
   return {
     id,
@@ -270,5 +297,8 @@ export function useQr() {
     downloadDesign,
     share,
     fullScreen,
+    fullOpen,
+    opener,
+    closeFullScreen,
   };
 }

@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQr } from '@/app/dashboard/qr/use-qr';
 import { FULL_SCREEN_HINT } from '@/lib/poster-qr';
 import { StickerBomb } from '../sticker-bomb';
@@ -29,12 +29,25 @@ export function PosterQr() {
     stage,
     style,
     setSaved,
+    fullOpen,
+    opener,
+    closeFullScreen,
   } = model;
+  const closeBtn = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  // Focus goes to Close when the full screen opens and back to the opener when it ends.
+  useEffect(() => {
+    if (fullOpen) closeBtn.current?.focus();
+    else if (wasOpen.current) opener.current?.focus();
+    wasOpen.current = fullOpen;
+  }, [fullOpen, opener]);
   const [printing, setPrinting] = useState(false);
   const [printSrc, setPrintSrc] = useState<string | null>(null);
 
   // Print card: a copy of what is on the page now (the canvas card, or the API's picture).
-  const openPrint = () => {
+  const openPrint = async () => {
+    // The card is drawn in the page's font once it has loaded: wait, so the copy is never blank.
+    await document.fonts?.ready;
     setPrintSrc(
       design
         ? (art.url ?? null)
@@ -50,7 +63,6 @@ export function PosterQr() {
       setSaved('We couldn’t copy the link. Please copy it from the page.');
     }
   };
-  const exit = () => void document.exitFullscreen().catch(() => undefined);
 
   return (
     <div className="dp dpq">
@@ -72,15 +84,35 @@ export function PosterQr() {
             <QrControls
               model={model}
               copyLink={() => void copyLink()}
-              onPrint={openPrint}
+              onPrint={() => void openPrint()}
             />
           </div>
         </div>
       </div>
       <StickerBomb />
-      {/* The full screen (reference .qfull): black, the code large, a tap anywhere closes. Shown
-          only while the browser has it full screen; Escape closes it too. */}
-      <div ref={stage} className="dpq-full" onClick={exit}>
+      {/* The full screen (reference .qfull): black, the code large, a tap anywhere closes. The
+          browser's real full screen where it has one, else the same view as an overlay on the page.
+          Escape closes it; Tab stays on Close, the only control. */}
+      <div
+        ref={stage}
+        className="dpq-full"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`${model.id}-full-title`}
+        data-open={fullOpen ? 'true' : undefined}
+        hidden={!fullOpen}
+        onClick={closeFullScreen}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') closeFullScreen();
+          else if (e.key === 'Tab') {
+            e.preventDefault();
+            closeBtn.current?.focus();
+          }
+        }}
+      >
+        <h2 id={`${model.id}-full-title`} className="dpq-full-title">
+          Scan to tip
+        </h2>
         <div className="dpq-full-q">
           {design && !previewing && art.ready ? (
             // eslint-disable-next-line @next/next/no-img-element -- a private image from the API
@@ -91,7 +123,15 @@ export function PosterQr() {
         </div>
         <b className="dpq-full-handle">@{profile.handle}</b>
         <small>{FULL_SCREEN_HINT}</small>
-        <button type="button" className="dpq-full-close" onClick={exit}>
+        <button
+          ref={closeBtn}
+          type="button"
+          className="dpq-full-close"
+          onClick={(e) => {
+            e.stopPropagation();
+            closeFullScreen();
+          }}
+        >
           Close
         </button>
       </div>

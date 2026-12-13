@@ -35,3 +35,19 @@ export const showsProNote = (
 
 /** The full-screen hint (reference .qfull small). */
 export const FULL_SCREEN_HINT = 'Tap anywhere to close';
+
+/**
+ * Asks the browser for real full screen. False where it cannot (iPhone Safari has no element
+ * Fullscreen API) or refuses: the caller then shows the same view as an on-page overlay.
+ */
+export async function enterFullscreen(el: {
+  requestFullscreen?: () => Promise<void> | void;
+}): Promise<boolean> {
+  if (typeof el.requestFullscreen !== 'function') return false;
+  try {
+    await el.requestFullscreen();
+    return true;
+  } catch {
+    return false;
+  }
+}

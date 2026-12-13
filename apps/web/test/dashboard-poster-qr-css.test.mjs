@@ -116,10 +116,16 @@ test('reduced motion stops the card, the pills and the pop', () => {
     assert.ok(heads.includes(part), `${part} is handled`);
 });
 
-test('the full screen is hidden until the browser has it full screen', () => {
+test('the full screen is hidden until it is full screen or the overlay is open', () => {
   assert.match(rule('.dpq .dpq-full')[0].body, /display: none/);
-  const shown = blocks(read('dashboard-poster-qr.css')).find(
-    (b) => b.head === '.dpq .dpq-full:fullscreen',
-  );
+  const all = blocks(read('dashboard-poster-qr.css'));
+  const shown = all.find((b) => b.head.includes('.dpq .dpq-full:fullscreen'));
+  assert.ok(shown.head.includes(".dpq .dpq-full[data-open='true']"));
   assert.match(shown.body, /display: flex/);
+  // The overlay (no browser full screen, e.g. iPhone Safari) covers the page.
+  const overlay = all.find(
+    (b) => b.head === ".dpq .dpq-full[data-open='true']",
+  );
+  assert.match(overlay.body, /position: fixed/);
+  assert.match(overlay.body, /inset: 0/);
 });
