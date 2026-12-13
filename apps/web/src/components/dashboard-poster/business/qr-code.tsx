@@ -23,6 +23,7 @@ export function QrCode(props: { text: string } | { sample: true }) {
       viewBox={`-1 -1 ${n + 2} ${n + 2}`}
       aria-hidden="true"
       focusable="false"
+      data-sample={text === null ? 'true' : undefined}
     >
       <rect x={-1} y={-1} width={n + 2} height={n + 2} fill="#fff" />
       {eyes.map(([x, y]) => (
