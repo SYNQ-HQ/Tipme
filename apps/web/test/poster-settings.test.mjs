@@ -6,6 +6,7 @@ import {
   businessCardAction,
   closeAccountHold,
   closeAccountStage,
+  keepSection,
   planIncludes,
   planNotices,
   planTiles,
@@ -407,4 +408,17 @@ test('CLOSE_ACCOUNT_WORDS: one word, "close", throughout the poster flow', () =>
     'other',
   ])
     assert.ok(CLOSE_ACCOUNT_WORDS.refusals[code], code);
+});
+
+test('keepSection: each visited section is kept (for its drafts), in the nav’s order, once', () => {
+  assert.deepEqual(keepSection([], 'yours'), ['yours']);
+  assert.deepEqual(keepSection(['yours'], 'page'), ['page', 'yours']);
+  const kept = ['page', 'yours'];
+  // A section visited again is the same list: nothing remounts.
+  assert.equal(keepSection(kept, 'yours'), kept);
+  assert.deepEqual(keepSection(['data', 'page'], 'plan'), [
+    'page',
+    'plan',
+    'data',
+  ]);
 });

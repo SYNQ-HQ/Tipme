@@ -110,6 +110,21 @@ export const CLOSE_ACCOUNT_WORDS: AccountEndWords = {
   },
 };
 
+/**
+ * The sections kept mounted after a visit, so unsaved edits survive a section switch until the
+ * person leaves Settings (owner, 13 Dec 2026): held in the page's own state, never stored. In the
+ * nav's order; the same list back when the section is already kept, so nothing remounts.
+ */
+export function keepSection(
+  kept: readonly PosterSettingsSection[],
+  next: PosterSettingsSection,
+): readonly PosterSettingsSection[] {
+  if (kept.includes(next)) return kept;
+  return POSTER_SETTINGS_SECTIONS.map((s) => s.id).filter(
+    (id) => id === next || kept.includes(id),
+  );
+}
+
 /** A section's title, as the nav shows it: what the section swap announces politely. */
 export function sectionTitle(id: PosterSettingsSection): string {
   return POSTER_SETTINGS_SECTIONS.find((s) => s.id === id)?.title ?? '';

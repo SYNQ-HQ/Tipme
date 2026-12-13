@@ -177,7 +177,8 @@ test.describe('with the switch on', () => {
     await sections.getByRole('link', { name: 'Plan' }).click();
     await expect(page).toHaveURL(/#plan$/);
     await expect(page.locator('.dpst #pro')).toBeVisible();
-    await expect(page.locator('.dpst #photo')).toHaveCount(0);
+    // One section shown at a time: My page is kept (for its drafts) but hidden.
+    await expect(page.locator('.dpst #photo')).toBeHidden();
     await expect(sections.getByRole('link', { name: 'Plan' })).toHaveAttribute(
       'aria-current',
       'location',
@@ -191,6 +192,48 @@ test.describe('with the switch on', () => {
     await expect(
       sections.getByRole('link', { name: /^Sign-in and security/ }),
     ).toHaveAttribute('aria-current', 'location');
+  });
+
+  test('@alone drafts: typed, unsaved text survives a section switch until Settings is left', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPoster(page, testInfo, '/dashboard/settings#yours');
+    const sections = page.getByRole('navigation', {
+      name: 'Settings sections',
+    });
+    const thanks = page.getByLabel('Your thank-you line');
+    await thanks.fill('A draft thank-you, not saved');
+    // To My page and a second draft there, then back: both are as typed (owner, 13 Dec).
+    await sections.getByRole('link', { name: 'My page' }).click();
+    await expect(page).toHaveURL(/#page$/);
+    await expect(thanks).toBeHidden();
+    const craft = page.getByLabel('What you do');
+    await craft.fill('Draft barber');
+    await sections.getByRole('link', { name: 'Make it yours' }).click();
+    await expect(thanks).toBeVisible();
+    await expect(thanks).toHaveValue('A draft thank-you, not saved');
+    await sections.getByRole('link', { name: 'My page' }).click();
+    await expect(craft).toHaveValue('Draft barber');
+    // Only the shown section is in the page's reading order: the kept one is hidden.
+    await expect(
+      page.getByRole('textbox', { name: 'Your thank-you line' }),
+    ).toHaveCount(0);
+    // Leaving Settings lets the drafts go (nothing was stored).
+    await page
+      .getByRole('navigation', { name: 'Dashboard' })
+      .first()
+      .getByRole('link', { name: 'Home' })
+      .click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await page
+      .getByRole('navigation', { name: 'Dashboard' })
+      .first()
+      .getByRole('link', { name: /^Settings/ })
+      .click();
+    await expect(page.getByLabel('What you do')).not.toHaveValue(
+      'Draft barber',
+    );
   });
 
   test('@alone states: saving shows the toast; a Free username is Pro-locked and links to Plan', async ({

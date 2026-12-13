@@ -28,6 +28,7 @@ import { readDashboardLite } from '@/lib/dashboard-lite';
 import { apiFetch } from '@/lib/session-client';
 import {
   POSTER_SETTINGS_SECTIONS,
+  keepSection,
   sectionForHash,
   sectionTitle,
   type PosterSettingsSection,
@@ -127,6 +128,11 @@ function PosterPageSettings() {
   const [current, setCurrent] = useState<PosterSettingsSection>(() =>
     typeof location === 'undefined' ? 'page' : sectionForHash(location.hash),
   );
+  // Every section visited since Settings opened stays mounted (hidden while another shows), so
+  // what was typed and not saved survives a section switch; leaving Settings lets it go.
+  const [kept, setKept] = useState<readonly PosterSettingsSection[]>(() => [
+    current,
+  ]);
   // The part a link points into (#handle), counted so the same link twice scrolls twice.
   const [part, setPart] = useState<{ id: string; n: number } | null>(() => {
     if (typeof location === 'undefined') return null;
@@ -149,6 +155,7 @@ function PosterPageSettings() {
       if (next !== shown.current) setSpoken(sectionTitle(next));
       shown.current = next;
       setCurrent(next);
+      setKept((was) => keepSection(was, next));
       const id = location.hash.slice(1);
       if (id && !POSTER_SETTINGS_SECTIONS.some((s) => s.id === id))
         setPart((was) => ({ id, n: (was?.n ?? 0) + 1 }));
@@ -183,7 +190,6 @@ function PosterPageSettings() {
       document.getElementById(part.id)?.scrollIntoView({ block: 'start' });
   }, [part]);
 
-  const Section = SECTION[current];
   return (
     <>
       <header className="dpst-head">
@@ -211,7 +217,14 @@ function PosterPageSettings() {
           ))}
         </nav>
         <div ref={body} className="dpst-body settings-chapters">
-          <Section key={current} />
+          {kept.map((id) => {
+            const Section = SECTION[id];
+            return (
+              <div key={id} className="dpst-pane" hidden={id !== current}>
+                <Section />
+              </div>
+            );
+          })}
         </div>
       </div>
     </>
