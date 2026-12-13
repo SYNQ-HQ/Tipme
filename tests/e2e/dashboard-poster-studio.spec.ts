@@ -50,6 +50,10 @@ async function openStudio(page: Page) {
 
 const toast = (page: Page) => page.locator('.dpst .dpw-toast');
 
+/** The phone: today's live preview, whose name, bio and amounts open a field in place. */
+const phone = (page: Page) =>
+  page.frameLocator('iframe[title="Preview of your page"]');
+
 test("@alone with the switch off, Page Studio is today's editor", async ({
   page,
 }, testInfo) => {
@@ -94,9 +98,14 @@ test.describe('with the switch on', () => {
     expect(await heading.evaluate((el) => getComputedStyle(el).color)).not.toBe(
       'rgb(255, 255, 255)',
     );
-    // Free: the chip says Page Studio is part of Pro.
-    await expect(page.locator('.dpst .dp-chip')).toHaveText(
-      'Page Studio · Pro',
+    // Page Studio is free today (its free styles): the chip says Page Studio on every plan.
+    await expect(page.locator('.dpst .dp-chip')).toHaveText('Page Studio');
+    // One phone, and the line under it says what goes live at once.
+    await expect(
+      page.locator('iframe[title="Preview of your page"]'),
+    ).toHaveCount(1);
+    await expect(page.locator('.dpst .dpst-live-line')).toHaveText(
+      'Name, bio, amounts and your thank-you go live as soon as you save them.',
     );
     // Today's draft controls stay.
     await expect(page.getByRole('button', { name: /^Publish/ })).toBeVisible();
@@ -106,22 +115,74 @@ test.describe('with the switch on', () => {
     await expect(page.getByRole('tab', { name: /^Check/ })).toBeVisible();
   });
 
-  test('@alone the name typed on the phone is saved to the profile', async ({
+  test('@alone the name typed on the phone is saved to the profile, and nothing saves when nothing changed', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);
     await signUpRecipient(page, testInfo);
     await openStudio(page);
-    const name = page.getByRole('textbox', { name: 'Display name' });
-    await name.click();
+    let patches = 0;
+    page.on('request', (request) => {
+      if (
+        request.method() === 'PATCH' &&
+        request.url().endsWith('/v1/me/profile')
+      )
+        patches += 1;
+    });
+    const frame = phone(page);
+    await frame.getByRole('button', { name: /^Display name: / }).click();
+    const name = frame.getByRole('textbox', { name: 'Display name' });
+    await expect(name).toBeFocused();
+    // Left untouched: no save.
+    await page.keyboard.press('Enter');
+    await expect(
+      frame.getByRole('button', { name: /^Display name: / }),
+    ).toBeVisible();
+    expect(patches).toBe(0);
+
+    await frame.getByRole('button', { name: /^Display name: / }).click();
     await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.type('Ada Poster');
     await page.keyboard.press('Enter');
-    await expect(toast(page)).toHaveText('Name saved');
+    await expect(toast(page)).toHaveText('Name saved · live now');
     await expect
       .poll(async () => (await myProfile(page)).displayName)
       .toBe('Ada Poster');
-    await expect(name).toHaveText('Ada Poster');
+    await expect(
+      frame.getByRole('button', { name: 'Display name: Ada Poster' }),
+    ).toBeVisible();
+    expect(patches).toBe(1);
+  });
+
+  test('@alone Tab from the name to the bio: the name saves and the bio keeps its focus, its text and its new lines', async ({
+    page,
+  }, testInfo) => {
+    await quietEvents(page);
+    await signUpRecipient(page, testInfo);
+    await openStudio(page);
+    const frame = phone(page);
+    await frame.getByRole('button', { name: /^Display name: / }).click();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type('Tab Poster');
+    const bio = frame.getByRole('textbox', { name: 'Bio', exact: true });
+    // Name → What you do → Bio (each opens its field on focus).
+    for (let i = 0; i < 4 && !(await bio.count()); i += 1)
+      await page.keyboard.press('Tab');
+    await expect(bio).toBeFocused();
+    await page.keyboard.type('Line one');
+    // The name's save redraws the page under the bio field.
+    await expect(toast(page)).toHaveText('Name saved · live now');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Line two');
+    await expect(bio).toBeFocused();
+    await expect(bio).toHaveValue('Line one\nLine two');
+
+    await bio.evaluate((el) => (el as HTMLTextAreaElement).blur());
+    await expect(toast(page)).toHaveText('Bio saved · live now');
+    await expect
+      .poll(async () => (await myProfile(page)).bio)
+      .toBe('Line one\nLine two');
+    expect((await myProfile(page)).displayName).toBe('Tab Poster');
   });
 
   test('@alone Free: the amounts are the standard ones and say Pro; Pro types them in place', async ({
@@ -130,8 +191,8 @@ test.describe('with the switch on', () => {
     await quietEvents(page);
     const { handle } = await signUpRecipient(page, testInfo);
     await openStudio(page);
-    await page
-      .getByRole('button', { name: /^Suggested amount 1, ₦2,000\./ })
+    await phone(page)
+      .getByRole('button', { name: /^Suggested amount 1, ₦/ })
       .click();
     await expect(toast(page)).toHaveText(
       'Choosing your own amounts is part of TipMe Pro.',
@@ -140,24 +201,28 @@ test.describe('with the switch on', () => {
     await setPlan(handle, 'pro');
     await page.reload();
     await expect(page.locator('.dpst .dp-chip')).toHaveText('Page Studio');
-    const third = page.getByRole('textbox', { name: 'Suggested amount 3' });
-    await third.click();
+    const frame = phone(page);
+    await frame.getByRole('button', { name: /^Suggested amount 3: / }).click();
+    const third = frame.getByRole('textbox', { name: 'Suggested amount 3' });
+    await expect(third).toBeFocused();
     await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.type('7500');
     await page.keyboard.press('Enter');
-    await expect(toast(page)).toHaveText('Amount saved');
+    await expect(toast(page)).toHaveText('Amount saved · live now');
     await expect
       .poll(async () => (await myProfile(page)).tipAmounts.presetsMinor)
       .toEqual(['200000', '500000', '750000']);
 
     // Under the smallest tip: raised to it (here it is already the first amount, so nothing saves).
-    const first = page.getByRole('textbox', { name: 'Suggested amount 1' });
-    await first.click();
+    await frame.getByRole('button', { name: /^Suggested amount 1: / }).click();
+    await expect(
+      frame.getByRole('textbox', { name: 'Suggested amount 1' }),
+    ).toBeFocused();
     await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.type('500');
     await page.keyboard.press('Enter');
     await expect(toast(page)).toHaveText('Your smallest tip is ₦2,000');
-    await expect(first).toHaveText('2,000');
+    expect((await myProfile(page)).tipAmounts.presetsMinor[0]).toBe('200000');
   });
 
   test('@alone Cover and Page colour change the draft, Undo takes it back, and Free keeps 3 covers unlocked', async ({
@@ -192,6 +257,14 @@ test.describe('with the switch on', () => {
       colours.getByRole('radio', { name: 'From your photo', exact: true }),
     ).toHaveAttribute('aria-disabled', 'true');
 
+    // Discard says what it leaves alone: the live saves.
+    await page.getByRole('button', { name: 'Discard changes' }).click();
+    await expect(page.getByRole('dialog')).toContainText(
+      'This only undoes style, cover and colour changes (and your blocks). Your name, bio, amounts and thank-you are already live and stay.',
+    );
+    await page.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
     await page.getByRole('button', { name: /^Undo/ }).click();
     await expect
       .poll(async () => (await savedDraft(page)).accent, {
@@ -209,7 +282,7 @@ test.describe('with the switch on', () => {
     const line = page.getByLabel('Your thank-you line');
     await line.fill('Thank you. You made my day.');
     await line.press('Enter');
-    await expect(toast(page)).toHaveText('Saved');
+    await expect(toast(page)).toHaveText('Thank-you saved · live now');
     await expect
       .poll(async () => (await myProfile(page)).thanks?.line)
       .toBe('Thank you. You made my day.');
