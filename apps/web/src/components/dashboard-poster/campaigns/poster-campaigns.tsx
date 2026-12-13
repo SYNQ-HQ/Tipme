@@ -36,7 +36,8 @@ export function PosterCampaigns() {
   const list = panel.data;
   const phase = campaignsPhase({ failed: panel.error === 'load', list });
   const path = usePathname();
-  const open = (path ?? '').replace(/\/$/, '') === NEW;
+  const here = (path ?? '').replace(/\/$/, '');
+  const open = here === NEW;
   const [toast, setToast] = useState<string | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const lite = useSyncExternalStore(
@@ -91,6 +92,11 @@ export function PosterCampaigns() {
 
   const full = list ? list.used >= list.limit : false;
   const newReason = list && full ? fullReason(list.limit) : null;
+
+  // Next keeps a page you navigated away from (hidden) under cacheComponents, so a campaign's own
+  // page (/dashboard/campaigns/<id>) would still have this poster in the DOM behind it: render
+  // nothing off the list and the sheet.
+  if (here !== LIST && here !== NEW) return null;
 
   return (
     <div className="dp dpc">
