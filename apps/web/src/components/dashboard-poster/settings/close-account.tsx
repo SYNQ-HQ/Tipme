@@ -6,6 +6,7 @@ import { Card } from '@tipme/ui';
 import { DeletePage } from '@/app/dashboard/settings/sections/data';
 import { Money } from '@/components/money';
 import {
+  CLOSE_ACCOUNT_WORDS,
   closeAccountStage,
   type CloseAccountMoney,
 } from '@/lib/poster-settings';
@@ -20,8 +21,9 @@ type Read = 'reading' | 'failed' | CloseAccountMoney;
  * Close your account (SCREENS.md §8; the reference's data card and close-acct sheet): a red-tinted
  * pill at the bottom of Your data and page, confirmed in a sheet. The sheet reads the balance when
  * it opens: with money in it, "Withdraw ₦X first" and a way to Withdraw; with money still settling,
- * today's words; otherwise today's delete form (DeletePage, unchanged: type DELETE, the server's
- * own refusals). It fails closed (review M-1): while the balance is read, or when it can't be, there
+ * today's words; otherwise today's form (DeletePage) in the poster's words, "close" throughout
+ * (owner, 13 Dec: closing keeps tip records and erases the person's details, so it is a close):
+ * type CLOSE, the server's own refusals. It fails closed (review M-1): while the balance is read, or when it can't be, there
  * is no form, only a way to try again. Each opening reads afresh; closing forgets the last answer.
  */
 export function CloseAccount() {
@@ -117,15 +119,12 @@ export function CloseAccount() {
             </span>
             <span className="dpst-hold-txt">
               <b>Some of your money is still settling</b>
-              <small>
-                You can’t delete your page while money is still confirming or in
-                your balance.
-              </small>
+              <small>{CLOSE_ACCOUNT_WORDS.refusals.HAS_BALANCE}</small>
             </span>
           </div>
         ) : (
           <div className="dpst-delete">
-            <DeletePage />
+            <DeletePage words={CLOSE_ACCOUNT_WORDS} />
           </div>
         )}
       </PosterSheet>

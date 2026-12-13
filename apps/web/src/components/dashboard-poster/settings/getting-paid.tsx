@@ -18,7 +18,9 @@ const bankCardRow: SavedBankRow = (bank, change) => (
       <b>
         {bank.bankName} ••{bank.last4}
       </b>
-      <small>{holderStatusLine(bank.accountName, bank.status)}</small>
+      {holderStatusLine(bank.accountName, bank.status) && (
+        <small>{holderStatusLine(bank.accountName, bank.status)}</small>
+      )}
     </span>
     {change && (
       <button type="button" className="dpst-link" onClick={change}>

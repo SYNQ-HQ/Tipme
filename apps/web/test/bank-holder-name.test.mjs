@@ -22,3 +22,8 @@ test('settings line: the name, a dot and the state; the state alone without a na
   assert.equal(holderStatusLine(null, 'Verified'), 'Verified');
   assert.equal(holderStatusLine(undefined, 'Checking'), 'Checking');
 });
+
+test('no status yet (the bank-name check has not passed): the name alone, or nothing', () => {
+  assert.equal(holderStatusLine('Chidi Okeke', ''), 'Chidi Okeke');
+  assert.equal(holderStatusLine(null, ''), '');
+});

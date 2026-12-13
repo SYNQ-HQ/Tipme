@@ -338,3 +338,12 @@ test('Plan: no old Pro card; its actions live on the tiles and its notices are p
   // A checkout link is read only by today's plan code (pay-path.test.mjs).
   assert.doesNotMatch(src, /checkoutUrl/);
 });
+
+test('a kept section is out of the layout and the reading order; the shown one lays out as before', () => {
+  // Drafts survive a section switch (owner, 13 Dec): each visited section stays mounted in a pane,
+  // hidden while another is shown, and the shown pane adds no box of its own.
+  const all = blocks(read(NAME));
+  const rule = (head) => all.find((b) => b.head === head)?.body ?? '';
+  assert.match(rule('.dpst .dpst-pane'), /display: contents/);
+  assert.match(rule('.dpst .dpst-pane[hidden]'), /display: none/);
+});

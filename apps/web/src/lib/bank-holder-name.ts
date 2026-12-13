@@ -13,5 +13,6 @@ export function holderStatusLine(
   status: string,
 ): string {
   const shown = holderName(name);
-  return shown ? `${shown} · ${status}` : status;
+  if (!shown) return status;
+  return status ? `${shown} · ${status}` : shown;
 }

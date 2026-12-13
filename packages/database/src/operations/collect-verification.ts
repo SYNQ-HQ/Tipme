@@ -526,6 +526,7 @@ export async function collectBankView(
           sealing: input.sealing,
           log: input.log,
         }),
+        nameCheckPassed: nameChecked(current.nameCheck),
       }
     : null;
 }
@@ -534,8 +535,9 @@ export async function collectBankView(
  * TipMe's own bank-name check (spec 2026-12-09) passed: the bank's name matched the legal name, or
  * staff approved it. An unchecked bank (`null`) or one under review never verifies anyone.
  */
-const nameChecked = (nameCheck: string | null): boolean =>
-  nameCheck === 'matched' || nameCheck === 'approved';
+function nameChecked(nameCheck: string | null): boolean {
+  return nameCheck === 'matched' || nameCheck === 'approved';
+}
 
 /**
  * Sets `collect_verified_at`, once, in one transaction with its notice: only for a `collect`

@@ -507,6 +507,7 @@ test('names match: verified, held tips start moving oldest first, the page unpau
     last4: number.slice(-4),
     accountName: 'TOBI ADEYEMI',
     bankName: 'Pretend Guaranty Bank',
+    nameCheckPassed: true,
   });
   const everything = JSON.stringify([view, logs, state.calls]);
   assert.ok(!everything.includes(number), 'the account number never leaves');
@@ -539,6 +540,8 @@ test('some words match: manual review, and a later usable status verifies', asyn
       last4: accountNumber(1).slice(-4),
       accountName: 'TOBI ADEYEMI',
       bankName: 'Pretend Guaranty Bank',
+      // TipMe's own check matched; it is our payment partner's team that reviews here.
+      nameCheckPassed: true,
     },
   );
   assert.equal((await run(provider)).sent, 0);
@@ -648,6 +651,32 @@ test('the server resolves the bank name itself on add', async () => {
   assert.deepEqual(await nameChecks(TOBI), [
     { status: 'usable', name_check: 'matched' },
   ]);
+});
+
+test('the status says whether the current bank passed TipMe’s bank-name check (owner-only read)', async () => {
+  await collect(TOBI);
+  const { provider } = partner();
+  const controller = controllerFor(provider);
+  await addBank(controller, TOBI, { accountNumber: OWN_NUMBER });
+  let bank = (await controller.status({ userId: TOBI.userId })).data.bank;
+  assert.equal(bank.state, 'verified');
+  assert.equal(bank.nameCheckPassed, true);
+  // Staff approved it after a review: passed too.
+  await q(
+    `UPDATE payout_destinations SET name_check = 'approved' WHERE profile_id = $1`,
+    [TOBI.id],
+  );
+  bank = (await controller.status({ userId: TOBI.userId })).data.bank;
+  assert.equal(bank.nameCheckPassed, true);
+  // A bank the check has not run on (an older row, or the check was off): the partner's verified
+  // stands, but the web must not say "Verified" for it.
+  await q(
+    `UPDATE payout_destinations SET name_check = NULL WHERE profile_id = $1`,
+    [TOBI.id],
+  );
+  bank = (await controller.status({ userId: TOBI.userId })).data.bank;
+  assert.equal(bank.state, 'verified');
+  assert.equal(bank.nameCheckPassed, false);
 });
 
 test('no words in common is refused with nothing saved and no partner write', async () => {

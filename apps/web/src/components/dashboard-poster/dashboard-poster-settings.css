@@ -104,6 +104,14 @@
   gap: 12px;
   min-width: 0;
 }
+/* A visited section stays mounted for its drafts (owner, 13 Dec): its pane adds no box while shown,
+   and is out of the layout and the reading order while another is. */
+.dpst .dpst-pane {
+  display: contents;
+}
+.dpst .dpst-pane[hidden] {
+  display: none;
+}
 
 /* Phones and tablets: one column, the nav a scrolling pill row (reference 352). */
 @media (max-width: 1023px) {
