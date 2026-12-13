@@ -102,9 +102,24 @@ test("@alone with the switch off, the week and the month are today's pages", asy
     }),
   ).toBeVisible();
   await expect(page.locator('.dpr')).toHaveCount(0);
+  // The moved share still falls back to a download (headless has no navigator.share).
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Share my week' }).click();
+  expect((await download).suggestedFilename()).toBe(`tipme-week-${WEEK}.png`);
+
   await page.goto(`/dashboard/reports/month/${MONTH}`);
-  await expect(page.getByText('Show my total on the card')).toBeVisible();
+  const total = page.getByRole('checkbox', {
+    name: 'Show my total on the card',
+  });
+  await expect(total).toBeVisible();
   await expect(page.locator('.dpr')).toHaveCount(0);
+  // Off by default, and the choice is kept for this browser (the moved localStorage key).
+  await expect(total).not.toBeChecked();
+  await total.check();
+  await page.reload();
+  await expect(
+    page.getByRole('checkbox', { name: 'Show my total on the card' }),
+  ).toBeChecked();
 });
 
 test.describe('with the switch on', () => {
@@ -146,6 +161,13 @@ test.describe('with the switch on', () => {
     await expect(stamps).toContainText('▲ 10% kept vs the week before');
     await expect(stamps).toContainText('₦45,930');
     await expect(stamps).toContainText('Friday');
+    // The Day by day bars come from the tip list; it has none of the seeded report's tips, so
+    // the bars print no amounts and the Tips stamp keeps the report's own change.
+    const days = root.getByTestId('week-days');
+    await expect(days).toHaveAttribute('data-amounts', 'false');
+    await expect(
+      days.getByRole('img', { name: 'What you kept each day last week' }),
+    ).toBeVisible();
     // Today's facts the reference has no place for stay on the page.
     const facts = root.getByTestId('report-facts');
     await expect(facts).toContainText('10 tips!');
@@ -211,9 +233,10 @@ test.describe('with the switch on', () => {
     await expect(root.getByTestId('week-say')).toHaveText(
       'Your link is still live. Share it and next week looks different.',
     );
-    await expect(root.getByTestId('week-stamps')).toContainText(
-      'Nothing the week before',
-    );
+    const quietStamps = root.getByTestId('week-stamps');
+    await expect(quietStamps).toContainText('Nothing the week before');
+    // No best day: a dash, never ₦0.
+    await expect(quietStamps).not.toContainText('₦');
     await expect(root.getByTestId('report-facts')).toHaveCount(0);
   });
 
@@ -243,11 +266,25 @@ test.describe('with the switch on', () => {
       message: 'Thanks for the patience.',
     });
     const week = isoWeekOf(new Date());
+    // The report as the weekly job would store it for this one tip: its kept amount, one tip.
+    const [kept] = await sql<{ net: string }>(
+      `SELECT q.recipient_net_minor::text AS net
+         FROM tips t JOIN payment_intents i ON i.id = t.intent_id
+         JOIN tip_quotes q ON q.id = i.quote_id JOIN profiles p ON p.id = t.profile_id
+        WHERE p.handle = $1 AND t.status = 'SUCCEEDED'`,
+      [handle],
+    );
+    if (!kept) throw new Error('no paid tip for the handle');
     await seedWeek(handle, week, {
       ...REPORT,
       week,
+      totalNetMinor: kept.net,
+      changePct: null,
       tipCount: 1,
       notesCount: 1,
+      bestDay: null,
+      topSupporterLabel: null,
+      moments: [],
     });
     await page.goto(`/dashboard/reports/${week}`);
     const root = page.locator('.dpr');
@@ -260,6 +297,13 @@ test.describe('with the switch on', () => {
     await expect(card).toBeVisible();
     await expect(root.locator('.dp-tape')).toContainText(
       'Thanks for the patience.',
+    );
+    // The list matches the stored report: the bars say their amounts, the stamp last week's count.
+    const days = root.getByTestId('week-days');
+    await expect(days).toHaveAttribute('data-amounts', 'true');
+    await expect(days.getByRole('button', { name: /: ₦/ })).toHaveCount(7);
+    await expect(root.getByTestId('week-stamps')).toContainText(
+      '0 the week before',
     );
     await card.click();
     await expect(page).toHaveURL(/\/dashboard\/tips\/[^/]+$/);
@@ -285,6 +329,41 @@ test.describe('with the switch on', () => {
         .locator('.dpr')
         .getByRole(name === 'See all tips' ? 'link' : 'button', { name })
         .boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
+    await page.getByRole('button', { name: 'Share my week' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Your card' });
+    await expect(sheet).toBeVisible();
+    for (const target of [
+      sheet.getByRole('switch', { name: 'Show my total on the card' }),
+      sheet.getByRole('button', { name: 'Share', exact: true }),
+      sheet.getByRole('button', { name: 'Download image' }),
+    ]) {
+      const box = await target.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  test('@alone month: a phone has no sideways scroll and 44px pills', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await quietEvents(page);
+    const { handle } = await signUpRecipient(page, testInfo);
+    await seedMonth(handle);
+    await page.goto(`/dashboard/reports/month/${MONTH}`);
+    const root = page.locator('.dpr');
+    await expect(root.locator('h1')).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      ),
+    ).toBe(false);
+    for (const target of [
+      root.getByRole('button', { name: 'Share my month' }),
+      root.getByRole('link', { name: 'See your earnings' }),
+    ]) {
+      const box = await target.boundingBox();
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
     }
   });
@@ -318,6 +397,19 @@ test.describe('with the switch on', () => {
     await expect(root.getByTestId('report-facts')).toContainText(
       'Most of your tips came on Fridays',
     );
+    // The purple stamps' small text is full white on #7a32f9 (about 5.7:1).
+    const first = stamps.locator('.dp-stamp').first();
+    await expect(first).toHaveCSS('background-color', 'rgb(122, 50, 249)');
+    await expect(first.locator('small')).toHaveCSS('opacity', '1');
+    await expect(first.locator('small')).toHaveCSS(
+      'color',
+      'rgb(255, 255, 255)',
+    );
+    // Week by week comes from the tip list, which has none of the seeded recap's tips: no amounts.
+    await expect(root.getByTestId('month-weeks')).toHaveAttribute(
+      'data-amounts',
+      'false',
+    );
 
     const open = page.getByRole('button', { name: 'Share my month' });
     await open.click();
@@ -342,6 +434,42 @@ test.describe('with the switch on', () => {
         .getByRole('dialog', { name: 'Your card' })
         .getByRole('switch', { name: 'Show my total on the card' }),
     ).toHaveAttribute('aria-checked', 'true');
+  });
+
+  test('@alone month: a recap not made yet is said neutrally; a failed read offers Try again', async ({
+    page,
+  }, testInfo) => {
+    await quietEvents(page);
+    const { handle } = await signUpRecipient(page, testInfo);
+    await sql(`UPDATE profiles SET plan = 'pro' WHERE handle = $1`, [handle]);
+    let status = 404;
+    await page.route('**/v1/me/recaps/**', (route) =>
+      route.fulfill({
+        status,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: { code: 'X', message: 'x' } }),
+      }),
+    );
+    await page.goto(`/dashboard/reports/month/${MONTH}`);
+    const root = page.locator('.dpr');
+    await expect(
+      root.getByRole('heading', { name: 'This month’s recap isn’t ready yet' }),
+    ).toBeVisible();
+    await expect(
+      root.getByText('Recaps are made on the 1st for the month before.'),
+    ).toBeVisible();
+    status = 500;
+    await page.reload();
+    await expect(
+      root.getByRole('heading', { name: 'We couldn’t load your recap' }),
+    ).toBeVisible();
+    // Try again reads once more: answered for real now, it shows the recap.
+    await seedMonth(handle);
+    await page.unroute('**/v1/me/recaps/**');
+    await root.getByRole('button', { name: 'Try again' }).click();
+    await expect(
+      root.getByRole('heading', { level: 1, name: 'November, all of it.' }),
+    ).toBeVisible();
   });
 
   test('@alone month: on Free the recap says it is part of Pro', async ({
