@@ -1,0 +1,794 @@
+/*
+ * The poster Page Studio (reference every-screen.html #/studio, with html.ltype; lilac scene).
+ * Values are ported from the reference's own rules (line numbers below). Linked only by
+ * app/dashboard/layout.tsx; every rule sits under .dpst (the root is div.dp.dpst, so the .dp tokens
+ * and shared pieces apply unchanged on the lilac scene).
+ */
+
+/* The heading block (reference .lhd 565–570). */
+.dpst .dpst-hd {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: clamp(10px, 2vw, 28px) 0 clamp(30px, 3.4vw, 50px);
+  min-width: 0;
+}
+.dpst .dpst-hd .dp-say {
+  max-width: 30ch;
+}
+.dpst .dpst-hd .dp-stk {
+  width: clamp(58px, 7vw, 96px);
+}
+
+/* Today's draft line and actions, in the poster's pills (reference .pill 119–129, .ghost, .k). */
+.dpst .dpst-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 18px;
+}
+.dpst .dpst-status {
+  margin: 0;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpst .dpst-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dpst .dpst-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  min-height: 44px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 0.2s ease,
+    background-color 0.2s ease,
+    opacity 0.2s ease;
+}
+.dpst .dpst-pill:active {
+  transform: scale(0.96);
+}
+.dpst .dpst-pill-ghost {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.dpst .dpst-pill-k {
+  background: var(--fg);
+  color: var(--bg);
+}
+.dpst .dpst-pill[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+.dpst .dpst-notice:not([data-shown]) {
+  display: none;
+}
+.dpst .dpst-notice,
+.dpst .dpst-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 14px 18px;
+  border-radius: 20px;
+  background: var(--card);
+  font-weight: 600;
+  font-size: 14px;
+}
+.dpst .dpst-banner a {
+  color: var(--hl);
+  font-weight: 700;
+}
+
+/* The grid (reference .grid 107–109, 442): 12 columns, 10px apart; one column under 1024px. */
+.dpst .dpst-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 10px;
+}
+.dpst .dpst-c5 {
+  grid-column: span 5;
+  min-width: 0;
+}
+.dpst .dpst-c7 {
+  grid-column: span 7;
+  min-width: 0;
+}
+.dpst .dpst-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+@media (max-width: 1023px) {
+  .dpst .dpst-c5,
+  .dpst .dpst-c7 {
+    grid-column: span 12;
+  }
+}
+
+/* The phone (reference .ph/.phs/.cover/.pcard 758–775). */
+.dpst .dpst-ph {
+  width: min(350px, 100%);
+  margin: 0 auto;
+  border-radius: 54px;
+  background: #0b0b0b;
+  padding: 12px;
+  box-shadow:
+    0 0 0 2px #3a3a3a,
+    0 50px 90px -40px rgba(0, 0, 0, 0.6);
+  transform: rotate(-2deg);
+  transition: transform 0.6s var(--spring);
+}
+.dpst .dpst-ph:hover,
+.dpst .dpst-ph:focus-within {
+  transform: rotate(0deg);
+}
+.dpst .dpst-phs {
+  --pc: #7a32f9;
+  border-radius: 42px;
+  overflow: hidden;
+  background: #0b0b0b;
+  color: #0b0b0b;
+}
+.dpst .dpst-cover {
+  position: relative;
+  height: 140px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+  background: #0b0b0b;
+  color: var(--pc);
+  font-weight: 800;
+  font-size: 96px;
+  letter-spacing: -0.06em;
+  line-height: 0.66;
+  transition: background 0.4s ease;
+}
+.dpst .dpst-phs[data-cover='gradient'] .dpst-cover {
+  background: linear-gradient(160deg, var(--pc), #0b0b0b 75%);
+}
+.dpst .dpst-cover > :not(.dpst-me) {
+  position: absolute;
+  inset: 0;
+}
+.dpst .dpst-pcard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  margin-top: -18px;
+  padding: 0 20px 24px;
+  border-radius: 30px 30px 0 0;
+  background: #fffdf9;
+  text-align: center;
+}
+.dpst .dpst-pav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 78px;
+  height: 78px;
+  margin-top: -36px;
+  overflow: hidden;
+  border: 4px solid #fffdf9;
+  border-radius: 50%;
+  background: #0b0b0b;
+  color: #fff;
+  font-weight: 800;
+  font-size: 30px;
+}
+.dpst .dpst-pav img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Text you type in place (reference .ed/.nm/.wh/.bio 764–769). */
+.dpst .dpst-ed {
+  min-width: 40px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  outline: 2px dashed transparent;
+  outline-offset: 2px;
+  cursor: text;
+  transition: outline-color 0.2s ease;
+}
+.dpst .dpst-ed:hover {
+  outline-color: rgba(122, 50, 249, 0.5);
+}
+.dpst .dpst-ed:focus,
+.dpst .dpst-ed:focus-visible {
+  outline: 2px solid var(--pc);
+  outline-offset: 2px;
+}
+.dpst .dpst-ed:empty::before {
+  content: attr(data-ph);
+  color: #77736c;
+}
+.dpst .dpst-nm {
+  font-weight: 800;
+  font-size: 21px;
+  letter-spacing: -0.02em;
+}
+.dpst .dpst-wh {
+  color: #5b5852;
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.dpst .dpst-bio {
+  color: #45423d;
+  font-weight: 500;
+  font-size: 14px;
+}
+
+/* The amounts (reference .pchips/.pch 770–773), the message and the button (774–775). */
+.dpst .dpst-pchips {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+  margin-top: 8px;
+}
+.dpst .dpst-pch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px rgba(11, 11, 11, 0.18);
+  color: #0b0b0b;
+  font: inherit;
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpst .dpst-pch[data-on] {
+  box-shadow: inset 0 0 0 2px var(--pc);
+  color: var(--pc);
+}
+.dpst button.dpst-pch {
+  cursor: pointer;
+}
+.dpst .dpst-pch .dpst-ed {
+  min-width: 20px;
+  padding: 2px 4px;
+}
+.dpst .dpst-pmsg {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #f1eee8;
+  color: #5b5852;
+  font-weight: 600;
+  font-size: 13px;
+  text-align: left;
+}
+.dpst .dpst-pgo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
+  width: 100%;
+  height: 52px;
+  border-radius: 999px;
+  background: var(--pc);
+  color: #fff;
+  font-weight: 800;
+}
+.dpst .dpst-pay {
+  color: #77736c;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+/* Cards (reference .card 110, 440; .h2 101; .mute 104; .lock 357–358). */
+.dpst .dpst-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 26px;
+  border-radius: 32px;
+  background: var(--card);
+  color: var(--fg);
+}
+.dpst .dpst-h2 {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.dpst .dpst-mute {
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpst .dpst-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--hl);
+  font-weight: 800;
+  font-size: 12.5px;
+}
+.dpst .dpst-lock svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Cover thumbnails (reference .covers 776–779). */
+.dpst .dpst-covers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.dpst .dpst-covers button {
+  position: relative;
+  min-height: 44px;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 16px;
+  background: #0b0b0b;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  cursor: pointer;
+}
+.dpst .dpst-covers button[aria-checked='true'] {
+  box-shadow:
+    0 0 0 3px var(--card),
+    0 0 0 6px #7a32f9;
+}
+.dpst .dpst-covers button[aria-disabled='true'] {
+  cursor: default;
+}
+.dpst .dpst-cv-art {
+  position: absolute;
+  inset: 0;
+  background: #0b0b0b;
+}
+.dpst .dpst-cv-art[data-cover='gradient'] {
+  background: linear-gradient(160deg, var(--pc), #0b0b0b 75%);
+}
+.dpst .dpst-cv-art > * {
+  position: absolute;
+  inset: 0;
+}
+.dpst .dpst-cv-name {
+  position: absolute;
+  left: 6px;
+  bottom: 5px;
+  color: #fff;
+  font-weight: 800;
+  font-size: 10.5px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+
+/* Page colour swatches (reference .swatches 321–323), 44px for the target size (was 40). */
+.dpst .dpst-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.dpst .dpst-swatches button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  cursor: pointer;
+}
+.dpst .dpst-swatches button[aria-checked='true'] {
+  box-shadow:
+    0 0 0 3px var(--card),
+    0 0 0 5.5px var(--hl);
+}
+.dpst .dpst-swatches button[aria-disabled='true'] {
+  cursor: default;
+}
+.dpst .dpst-sw-dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  color: #fff;
+}
+.dpst .dpst-sw-dot[data-photo] {
+  background: conic-gradient(
+    #f59e0b,
+    #ef4444,
+    #7a32f9,
+    #0ea5e9,
+    #10b981,
+    #f59e0b
+  );
+}
+.dpst .dpst-sw-dot svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Fields (reference .field/.inp 143–148). */
+.dpst .dpst-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.dpst .dpst-field label {
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpst .dpst-inp {
+  width: 100%;
+  height: 50px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  transition: box-shadow 0.2s ease;
+}
+.dpst .dpst-inp:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--hl);
+}
+.dpst .dpst-hint {
+  color: var(--mute);
+  font-weight: 500;
+  font-size: 13px;
+}
+.dpst .dpst-hint[data-bad] {
+  color: var(--bad);
+}
+.dpst .dpst-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.dpst .dpst-check input {
+  width: 20px;
+  height: 20px;
+  accent-color: #7a32f9;
+}
+
+/* The segmented control (reference .seg 140–142), 44px for the target size (was 36 + 4). */
+.dpst .dpst-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--chip);
+}
+.dpst .dpst-seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sub);
+  font: inherit;
+  font-weight: 700;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+.dpst .dpst-seg button[aria-checked='true'] {
+  background: var(--card);
+  color: var(--fg);
+  box-shadow: 0 2px 8px -4px rgba(0, 0, 0, 0.3);
+}
+.dpst .dpst-seg button[aria-disabled='true'] {
+  cursor: default;
+}
+
+/* The thank-you card and the receipt (reference .tycard/.rcpt 780–786), on clipped paper. */
+.dpst .dpst-papers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+@media (max-width: 560px) {
+  .dpst .dpst-papers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.dpst .dpst-paperc {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dpst .dpst-tycard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 40px;
+  padding: 30px 22px 20px;
+  border-radius: 3px;
+  background: #fffdf9;
+  color: #0b0b0b;
+  transform: rotate(1.6deg);
+}
+.dpst .dpst-tycard[data-style='violet'] {
+  background: #7a32f9;
+  color: #fff;
+}
+.dpst .dpst-tycard[data-style='night'] {
+  background: #0b0b0b;
+  color: #fff;
+}
+.dpst .dpst-tycard q {
+  font-family: var(--font-dm-serif), serif;
+  font-size: 26px;
+  line-height: 1.1;
+  quotes: none;
+  overflow-wrap: anywhere;
+}
+.dpst .dpst-tycard small {
+  font-weight: 700;
+  font-size: 12.5px;
+  opacity: 0.75;
+}
+.dpst .dpst-tyempty {
+  font-weight: 600;
+  font-size: 13.5px;
+  opacity: 0.75;
+}
+.dpst .dpst-rcpt {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 40px;
+  padding: 28px 20px 26px;
+  border-radius: 3px 3px 0 0;
+  background: #fbfaf6;
+  color: #0b0b0b;
+  font-weight: 600;
+  font-size: 13.5px;
+  transform: rotate(-1.4deg);
+  -webkit-mask-image:
+    linear-gradient(#000, #000),
+    radial-gradient(circle at 8px 100%, transparent 6px, #000 6.5px);
+  -webkit-mask-size:
+    100% calc(100% - 7px),
+    16px 8px;
+  -webkit-mask-position:
+    top,
+    bottom left;
+  -webkit-mask-repeat: no-repeat, repeat-x;
+  mask-image:
+    linear-gradient(#000, #000),
+    radial-gradient(circle at 8px 100%, transparent 6px, #000 6.5px);
+  mask-size:
+    100% calc(100% - 7px),
+    16px 8px;
+  mask-position:
+    top,
+    bottom left;
+  mask-repeat: no-repeat, repeat-x;
+}
+.dpst .dpst-rcpt div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.dpst .dpst-rcpt b {
+  font-size: 22px;
+  letter-spacing: -0.03em;
+}
+
+/* Today's Style, Blocks and Check beside the live preview, in the poster's card. */
+.dpst .dpst-more {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+  margin-top: clamp(40px, 5vw, 72px);
+}
+.dpst .dpst-live {
+  grid-column: span 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.dpst .dpst-tabcard {
+  grid-column: span 7;
+  min-width: 0;
+}
+@media (min-width: 1024px) {
+  .dpst .dpst-live {
+    position: sticky;
+    top: 24px;
+  }
+}
+@media (max-width: 1023px) {
+  .dpst .dpst-live,
+  .dpst .dpst-tabcard {
+    grid-column: span 12;
+  }
+}
+.dpst .dpst-live-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+.dpst .dpst-kicker {
+  margin: 0;
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpst .dpst-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--chip);
+}
+.dpst .dpst-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sub);
+  font: inherit;
+  font-weight: 700;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+.dpst .dpst-tabs button[aria-selected='true'] {
+  background: var(--fg);
+  color: var(--bg);
+}
+.dpst .dpst-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--warnbg);
+  color: var(--warn);
+  font-size: 12px;
+  font-weight: 800;
+}
+.dpst .dpst-badge[data-pass] {
+  background: var(--okbg);
+  color: var(--ok);
+}
+.dpst .dpst-panel {
+  min-width: 0;
+}
+.dpst .dpst-off {
+  max-width: 560px;
+}
+.dpst .dpst-wait {
+  margin: 0;
+  color: var(--mute);
+  font-weight: 600;
+}
+
+/* Money on this screen is Manrope, as the reference's (owner override 12 Dec 2026). */
+.dpst .dpst-money {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A press on something locked (reference .shake). */
+.dpst .dpst-shake {
+  animation: dpst-shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+@keyframes dpst-shake {
+  20%,
+  60% {
+    transform: translateX(-7px);
+  }
+  40%,
+  80% {
+    transform: translateX(7px);
+  }
+}
+
+/* The toast (Withdraw's .dpw-toast, which sits outside .dpw here). */
+.dpst .dpw-toast {
+  position: fixed;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 100;
+  padding: 12px 18px;
+  border-radius: 999px;
+  background: #fff;
+  color: #0b0b0b;
+  font-weight: 700;
+  font-size: 14px;
+  transform: translateX(-50%);
+  animation: dpst-toast-in 0.35s var(--ease);
+}
+@keyframes dpst-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 30px);
+  }
+}
+
+.dpst :focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dpst .dpst-ph,
+  .dpst .dpst-ph:hover,
+  .dpst .dpst-ph:focus-within {
+    transition: none;
+  }
+  .dpst .dpst-ph:hover,
+  .dpst .dpst-ph:focus-within {
+    transform: rotate(-2deg);
+  }
+  .dpst .dpst-cover,
+  .dpst .dpst-ed,
+  .dpst .dpst-pill,
+  .dpst .dpst-inp,
+  .dpst .dpst-seg button,
+  .dpst .dpst-tabs button {
+    transition: none;
+  }
+  .dpst .dpst-shake,
+  .dpst .dpw-toast {
+    animation: none;
+  }
+}

@@ -130,6 +130,9 @@ const EXEMPT_SHEETS = [
   // bylines).
   /^components\/dashboard-poster\/dashboard-poster-tips\.css$/,
   /^components\/dashboard-poster\/dashboard-poster-tips-sheet\.css$/,
+  // The poster Page Studio, under the same override of 12 Dec 2026 (its 12.5 px lock chip and
+  // 10.5 px cover names, 12 px phone small print).
+  /^components\/dashboard-poster\/dashboard-poster-studio\.css$/,
 ];
 const enforced = all.filter(
   (r) =>
