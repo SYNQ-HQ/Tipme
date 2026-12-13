@@ -312,7 +312,7 @@ test('bestWeekAmount: the clipped week the recap names, when the list agrees', (
 
 test('prevWeekLine: “10 the week before”', () => {
   assert.equal(prevWeekLine(10), '10 the week before');
-  assert.equal(prevWeekLine(0), '0 the week before');
+  assert.equal(prevWeekLine(0), 'Nothing the week before');
 });
 
 const report = {

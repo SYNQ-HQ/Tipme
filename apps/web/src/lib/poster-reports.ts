@@ -331,7 +331,8 @@ export function bestWeekAmount(
 }
 
 /** The Tips stamp's small line, as the reference: "10 the week before". */
-export const prevWeekLine = (count: number) => `${count} the week before`;
+export const prevWeekLine = (count: number) =>
+  count === 0 ? 'Nothing the week before' : `${count} the week before`;
 
 /** What the paged list said about a range (components/dashboard/range-tips.ts), or null loading. */
 export type ListRead =
