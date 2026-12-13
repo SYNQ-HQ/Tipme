@@ -62,6 +62,8 @@ test('@alone notifs: two unread tips show the dot, open as unread rows, read onc
   await expect(tips).toHaveCount(2);
   for (const row of await tips.all()) {
     await expect(row).toHaveAttribute('data-unread', '');
+    // A tip row has no link, so it says nothing about a tap.
+    await expect(row.locator('.dpnt-go')).toHaveCount(0);
     await expect(row.locator('.dpnt-ico')).toHaveAttribute(
       'data-icon',
       'heart',
@@ -153,6 +155,11 @@ test('@alone notifs: a row with a next step is a link, and following it closes t
   const sheet = page.locator('.dpnt-sheet');
   const row = sheet.getByRole('link', { name: /Add a bank in your name/ });
   await expect(row).toBeVisible();
+  // It says where a tap goes (owner, 13 Dec), and the link's name says it too; the › is not read.
+  await expect(row.locator('.dpnt-go')).toBeVisible();
+  await expect(row.locator('.dpnt-go')).toContainText('Opens Settings');
+  await expect(row.locator('.dpnt-go')).toContainText('Getting paid');
+  await expect(row).toHaveAccessibleName(/Opens Settings\s*,\s*Getting paid/);
   await row.click();
   await expect(page).toHaveURL(/\/dashboard\/settings#get-paid$/);
   await expect(sheet).toHaveCount(0);

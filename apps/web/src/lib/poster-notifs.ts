@@ -1,3 +1,8 @@
+import {
+  GIVING_COPY,
+  GIVING_ROUTE_COPY,
+  GIVING_SETTLEMENT_COPY,
+} from '@tipme/contracts/copy';
 import { dateOf, dayKey, timeOf } from './lagos-time.ts';
 import { tipWhen } from './poster-tips.ts';
 
@@ -39,4 +44,67 @@ export function notifWhen(createdAt: string, now: Date): string {
   if (days >= 2 && days <= 30) return `${days} days ago`;
   if (days > 30) return `${dateOf(createdAt)}, ${timeOf(createdAt)}`;
   return tipWhen(createdAt, now.getTime());
+}
+
+// Where a tap goes, by the names the person sees: the nav's page names (dashboard-nav.ts), the
+// Settings chapters (settings/sections/section.tsx) and the Giving sections (giving-shell.tsx).
+const PAGES: Record<string, string> = {
+  '': 'Home',
+  tips: 'Tips',
+  earnings: 'Earnings',
+  campaigns: 'Campaigns',
+  qr: 'My QR',
+  withdraw: 'Withdraw',
+  referrals: 'Referrals',
+  business: 'Business',
+  work: 'Work',
+  giving: 'Giving',
+  'whats-new': 'What’s new',
+  settings: 'Settings',
+  help: 'Get help',
+};
+// #get-paid and #payments are cards in the Getting paid chapter (#paid), kept for old links.
+const SETTINGS: Record<string, string> = {
+  page: 'My page',
+  yours: 'Make it yours',
+  paid: 'Getting paid',
+  'get-paid': 'Getting paid',
+  payments: 'Getting paid',
+  notifications: 'Notifications',
+  security: 'Sign-in and security',
+  recovery: 'Sign-in and security',
+  plan: 'Plan',
+  data: 'Your data and page',
+};
+const GIVING: Record<string, string> = {
+  verification: GIVING_COPY.setup.sections.verification,
+  route: GIVING_ROUTE_COPY.dashboard.title,
+  bank: GIVING_COPY.setup.sections.bank,
+};
+
+/**
+ * What tapping a notification does, worked out from its link: "Opens Withdraw", "Opens the tip",
+ * "Opens Settings › Plan". Null for a link outside the dashboard, or a page not named here: a row
+ * says nothing rather than guess (owner, 13 Dec 2026).
+ */
+export function notifTapHint(href: string): string | null {
+  if (!href.startsWith('/dashboard')) return null;
+  const url = new URL(href, 'https://tipme.invalid');
+  const parts = url.pathname.split('/').filter(Boolean).slice(1);
+  if (url.pathname.split('/')[1] !== 'dashboard') return null;
+  const hash = url.hash.slice(1);
+  const [page = '', sub] = parts;
+  if (page === 'tips' && sub) return 'Opens the tip';
+  if (page === 'giving' && sub === 'settlement')
+    return `Opens Giving › ${GIVING_SETTLEMENT_COPY.nav}`;
+  if (sub) return null;
+  const name = PAGES[page];
+  if (!name) return null;
+  const section =
+    page === 'settings'
+      ? SETTINGS[hash]
+      : page === 'giving'
+        ? GIVING[hash]
+        : undefined;
+  return section ? `Opens ${name} › ${section}` : `Opens ${name}`;
 }

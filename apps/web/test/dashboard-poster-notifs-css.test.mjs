@@ -137,3 +137,10 @@ test('the hint link is a 44px tap target', () => {
   assert.ok(Number.parseFloat(link.get('min-height')) >= 44);
   assert.match(link.get('display'), /inline-(flex|block)/);
 });
+
+test('where a tap goes reads as a link: the sheet’s --hl, bold, the 12.5px small size', () => {
+  const go = props('.dpnt .dpnt-txt .dpnt-go');
+  assert.equal(go.get('color'), 'var(--hl)');
+  assert.equal(go.get('font-weight'), '700');
+  assert.equal(go.get('font-size'), '12.5px');
+});

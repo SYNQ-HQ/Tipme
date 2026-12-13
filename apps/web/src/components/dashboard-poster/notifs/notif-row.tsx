@@ -1,7 +1,13 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import type { NotificationView } from '@tipme/contracts';
 import { notificationLink } from '@/lib/notification-link';
-import { notifIcon, notifWhen, type NotifIcon } from '@/lib/poster-notifs';
+import {
+  notifIcon,
+  notifTapHint,
+  notifWhen,
+  type NotifIcon,
+} from '@/lib/poster-notifs';
 import { NavIcon, type NavIconName } from '../nav-icons';
 
 // The heart is the nav's Tips icon; the others carry their own names.
@@ -14,8 +20,9 @@ const ICON: Record<NotifIcon, NavIconName> = {
 
 /**
  * One row of the notifications sheet (reference .nitem 368–375, notifSheet 1911–1916): a black 38px
- * icon tile, the title in bold, the body, and when. A row with a next step is a link (flag S8);
- * one before its read POST carries the lilac tint.
+ * icon tile, the title in bold, the body, and when. A row with a next step is a link (flag S8) and
+ * says where a tap goes ("Opens Settings › Getting paid", owner 13 Dec), inside the link so its
+ * name includes it; one before its read POST carries the lilac tint.
  */
 export function NotifRow({
   n,
@@ -28,7 +35,7 @@ export function NotifRow({
   onNavigate?: () => void;
 }) {
   const link = notificationLink(n.kind, n.givingOrganisationId);
-  const inner = (
+  const inner = (go?: ReactNode) => (
     <>
       <span className="dpnt-ico" data-icon={notifIcon(n.kind)}>
         <NavIcon name={ICON[notifIcon(n.kind)]} />
@@ -37,6 +44,7 @@ export function NotifRow({
         <b>{n.title}</b>
         <small>{n.body}</small>
         <small className="dpnt-when">{notifWhen(n.createdAt, now)}</small>
+        {go}
       </span>
     </>
   );
@@ -49,13 +57,34 @@ export function NotifRow({
           onClick={onNavigate}
           data-unread={n.read ? undefined : ''}
         >
-          {inner}
+          {inner(<TapHint hint={notifTapHint(link.href)} />)}
         </Link>
       ) : (
         <div className="dpnt-item" data-unread={n.read ? undefined : ''}>
-          {inner}
+          {inner()}
         </div>
       )}
     </li>
+  );
+}
+
+/**
+ * Where a tap goes. The › between page and section is drawn, not read: a screen reader hears
+ * "Opens Settings, Getting paid".
+ */
+function TapHint({ hint }: { hint: string | null }) {
+  if (!hint) return null;
+  const [page, ...rest] = hint.split(' › ');
+  return (
+    <small className="dpnt-go">
+      {page}
+      {rest.map((part) => (
+        <span key={part}>
+          <span aria-hidden="true"> › </span>
+          <span className="sr-only">, </span>
+          {part}
+        </span>
+      ))}
+    </small>
   );
 }
