@@ -132,19 +132,31 @@ export function useTips(options: { limit?: number } = {}): TipsModel {
 
   const showMore = async () => {
     if (!next) return;
+    const asked = next;
+    const result = await apiFetch<Page>(listPath(asked));
+    if (!result.ok || pathNow.current !== path) return;
+    // Counts as the newest read: a refreshAll that started before this answer must not replace the
+    // rows with its older chain, which would drop the page just loaded.
     stamp.current += 1;
-    const result = await apiFetch<Page>(listPath(next));
-    if (result.ok)
-      setMore({
+    setMore((prev) => {
+      const base = prev?.path === path ? prev : null;
+      // The list moved while this was reading (a refresh made it deeper or shorter): leave it.
+      if ((base ? base.next : (data?.nextCursor ?? null)) !== asked)
+        return prev;
+      return {
         path,
-        items: [...(extra?.items ?? []), ...result.data.items],
+        items: [...(base?.items ?? []), ...result.data.items],
         next: result.data.nextCursor,
-        pages: (extra?.pages ?? 0) + 1,
-      });
+        pages: (base?.pages ?? 0) + 1,
+      };
+    });
   };
 
   // Reads every page on screen again, not only the first: after a note is hidden or reported the
-  // rows of "Load more" pages must lose it too. A page that fails to read leaves the old ones.
+  // rows of "Load more" pages must lose it too. The pages come from ONE cursor chain that starts at
+  // the first page, so no row is skipped at a seam between two reads taken at different moments
+  // (the chain's first page is also kept in `more`; the list shows each tip once). A page that
+  // fails to read leaves the old ones.
   const refreshAll = async () => {
     const loaded = extra?.pages ?? 0;
     const mine = ++stamp.current;
@@ -152,7 +164,7 @@ export function useTips(options: { limit?: number } = {}): TipsModel {
     if (loaded > 0) {
       const first = await apiFetch<Page>(listPath());
       if (first.ok) {
-        let rows: MyTipRow[] = [];
+        let rows: MyTipRow[] = first.data.items;
         let cursor = first.data.nextCursor;
         let pages = 0;
         let complete = true;

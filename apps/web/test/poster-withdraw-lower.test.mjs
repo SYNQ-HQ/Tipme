@@ -27,12 +27,13 @@ const row = (over = {}) => ({
   ...over,
 });
 
-test('sentIn: whole minutes under an hour, whole hours under two days, else nothing', () => {
+test('sentIn: whole minutes under an hour, whole hours under a day, then days', () => {
   assert.equal(sentIn(AT, after(18)), '18 min');
   assert.equal(sentIn(AT, after(59)), '59 min');
   assert.equal(sentIn(AT, after(120)), '2 h');
-  assert.equal(sentIn(AT, after(47 * 60 + 59)), '47 h');
-  assert.equal(sentIn(AT, after(3 * 24 * 60)), null);
+  assert.equal(sentIn(AT, after(23 * 60 + 59)), '23 h');
+  assert.equal(sentIn(AT, after(24 * 60)), '1 day');
+  assert.equal(sentIn(AT, after(3 * 24 * 60 + 300)), '3 days');
   assert.equal(sentIn(AT, null), null);
   assert.equal(sentIn(AT, after(0)), null);
 });
@@ -44,6 +45,11 @@ test('rowTag: each state the API reports, in the reference’s tones', () => {
     dot: false,
   });
   assert.deepEqual(rowTag(row({ state: 'sent', paidAt: after(5000) })), {
+    tone: 'ok',
+    text: 'Sent in 3 days',
+    dot: false,
+  });
+  assert.deepEqual(rowTag(row({ state: 'sent', paidAt: null })), {
     tone: 'ok',
     text: 'Sent',
     dot: false,

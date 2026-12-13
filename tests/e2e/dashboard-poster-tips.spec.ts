@@ -101,6 +101,17 @@ test.describe('with the switch on', () => {
     await page.goto('/dashboard/tips');
     await expect(page.locator('main.dps[data-scene="lilac"]')).toBeVisible();
     await expect(page.locator('.dpt')).toBeVisible();
+    // Lilac with black text, not the purple scene's tokens on the page root.
+    await expect(page.locator('.dpt')).toHaveCSS(
+      'background-color',
+      'rgb(233, 221, 255)',
+    );
+    await expect(page.locator('.dpt')).toHaveCSS('color', 'rgb(11, 11, 11)');
+    const chipText = await page
+      .locator('.dpt .dpt-chipbtn')
+      .first()
+      .evaluate((el) => getComputedStyle(el).color);
+    expect(chipText).not.toBe('rgb(255, 255, 255)');
     const nav = page.getByRole('navigation', { name: 'Dashboard' });
     await expect(nav.getByRole('link', { name: 'Tips' })).toHaveAttribute(
       'aria-current',
@@ -295,7 +306,6 @@ test.describe('with the switch on', () => {
     await expect(
       page.getByRole('button', { name: /from Chidi, .*being checked$/ }),
     ).toBeVisible();
-    // A screen reader hears the state too, not only the tag's colour.
   });
 
   test('@alone feed: a hidden note becomes a pill', async ({
@@ -325,10 +335,12 @@ test.describe('with the switch on', () => {
     page,
   }, testInfo) => {
     const { handle } = await signUpRecipient(page, testInfo);
-    const [{ id: profileId }] = await sql<{ id: string }>(
+    const [profile] = await sql<{ id: string }>(
       `SELECT id FROM profiles WHERE handle = $1`,
       [handle],
     );
+    if (!profile) throw new Error('no profile for the handle');
+    const profileId = profile.id;
     for (let n = 0; n < 35; n += 1) {
       const quoteId = randomUUID();
       const intentId = randomUUID();
@@ -437,6 +449,261 @@ test.describe('with the switch on', () => {
       'href',
       '/dashboard/help',
     );
+  });
+});
+
+// Offline, motion, lite, keyboard and targets (plan 2026-12-13-dashboard-tips-fidelity, Task 6).
+// `window.__tmRopeFrames` counts the swing loop's steps in an automated browser. That browser is
+// lite (so no loop) unless `?lite=0` turns lite off, which the loop tests do.
+test.describe('offline, motion and keyboard', () => {
+  test.beforeAll(async () => {
+    await setPosterSwitch(true);
+  });
+  test.afterAll(async () => {
+    await setPosterSwitch(false);
+  });
+
+  const frames = (page: Page) =>
+    page.evaluate(
+      () =>
+        (window as unknown as { __tmRopeFrames?: number }).__tmRopeFrames ?? 0,
+    );
+
+  /** `count` more completed tips for the signed-in handle, older than the ones already there. */
+  async function addTips(handle: string, count: number) {
+    const [profile] = await sql<{ id: string }>(
+      `SELECT id FROM profiles WHERE handle = $1`,
+      [handle],
+    );
+    if (!profile) throw new Error('no profile for the handle');
+    const profileId = profile.id;
+    for (let n = 0; n < count; n += 1) {
+      const quoteId = randomUUID();
+      const intentId = randomUUID();
+      await sql(
+        `INSERT INTO tip_quotes (id, profile_id, currency, tip_minor, platform_fee_minor, provider_fee_minor, payer_total_minor, recipient_net_minor, fee_policy_version, expires_at)
+         VALUES ($1, $2, 'NGN', 200000, 0, 0, 200000, 200000, 'test', now())`,
+        [quoteId, profileId],
+      );
+      await sql(
+        `INSERT INTO payment_intents (id, quote_id, profile_id, idempotency_key, request_fingerprint, status, expires_at)
+         VALUES ($1, $2, $3, $4, 'test', 'SUCCEEDED', now())`,
+        [intentId, quoteId, profileId, randomUUID()],
+      );
+      await sql(
+        `INSERT INTO tips (id, intent_id, profile_id, currency, gross_minor, status, completed_at, created_at)
+         VALUES (gen_random_uuid(), $1, $2, 'NGN', 200000, 'SUCCEEDED', now() - ($3 || ' hours')::interval, now() - ($3 || ' hours')::interval)`,
+        [intentId, profileId, String(n + 2)],
+      );
+    }
+  }
+
+  test('@alone offline: CSV and Load more say why', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { handle } = await signUpRecipient(page, testInfo);
+    await tipAsVisitor(browser, handle, { name: 'Ada M.' });
+    await addTips(handle, 34);
+    await page.route('**/v1/me/events', (route) =>
+      route.fulfill({ status: 204 }),
+    );
+    await page.goto('/dashboard/tips');
+    await expect(page.locator('.dpt-card')).toHaveCount(33);
+    await expect(page.getByTestId('offline')).toHaveCount(0);
+    await page.context().setOffline(true);
+    await expect(page.getByTestId('offline')).toHaveText(
+      'You’re offline. Showing what we last had.',
+    );
+    const csv = page.locator('.dpt-csv');
+    const more = page.getByRole('button', { name: /Load more/ });
+    await expect(csv).toBeDisabled();
+    await expect(more).toBeDisabled();
+    await expect(csv).toContainText('Try again when you’re back online');
+    await expect(more).toContainText('Try again when you’re back online');
+    // What we last had stays.
+    await expect(page.locator('.dpt-card')).toHaveCount(33);
+    await page.context().setOffline(false);
+    await expect(page.getByTestId('offline')).toHaveCount(0);
+    await expect(csv).toBeEnabled();
+    await expect(more).toBeEnabled();
+  });
+
+  test('@alone motion: reduced motion hangs the cards still', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await withMixedTips(page, browser, testInfo);
+    await page.goto('/dashboard/tips?lite=0');
+    await expect(page.locator('.dpt-card').first()).toBeVisible();
+    await page.waitForTimeout(1000);
+    expect(await frames(page)).toBe(0);
+  });
+
+  test('@alone lite: no swing', async ({ page, browser }, testInfo) => {
+    // The suite runs with reduced motion on (playwright.config.ts); the loop needs it off.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await withMixedTips(page, browser, testInfo);
+    await page.goto('/dashboard/tips?lite=1');
+    await expect(page.locator('.dpt-card').first()).toBeVisible();
+    await page.waitForTimeout(1000);
+    expect(await frames(page)).toBe(0);
+  });
+
+  test('@alone motion: the loop stops off the page', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    // The suite runs with reduced motion on (playwright.config.ts); the loop needs it off.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await withMixedTips(page, browser, testInfo);
+    await page.goto('/dashboard/tips?lite=0');
+    await expect(page.locator('.dpt-card').first()).toBeVisible();
+    await expect.poll(() => frames(page), { timeout: 5000 }).toBeGreaterThan(0);
+    // Away to Home inside the app: the ropes unmount and the loop ends with them.
+    await page
+      .getByRole('navigation', { name: 'Dashboard' })
+      .first()
+      .getByRole('link', { name: 'Home' })
+      .click();
+    await expect(page).toHaveURL(/\/dashboard\/?(\?.*)?$/);
+    const before = await frames(page);
+    await page.waitForTimeout(1000);
+    expect(await frames(page)).toBe(before);
+  });
+
+  test('@alone keyboard: Tab reaches the controls, Enter opens a tip, Escape comes back', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await withMixedTips(page, browser, testInfo);
+    await page.locator('#dpt-hi').focus();
+    const seen: string[] = [];
+    let cardId: string | null = null;
+    for (let i = 0; i < 40 && !cardId; i += 1) {
+      await page.keyboard.press('Tab');
+      const at = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement;
+        const css = getComputedStyle(el);
+        return {
+          kind: el.closest('.dpt-chips')
+            ? 'chip'
+            : el.closest('.dpt-seg')
+              ? 'seg'
+              : el.matches('input[type=search]')
+                ? 'search'
+                : el.matches('.dpt-csv')
+                  ? 'csv'
+                  : el.matches('.dpt-card')
+                    ? 'card'
+                    : 'other',
+          tip: el.getAttribute('data-tip'),
+          width: css.outlineWidth,
+          style: css.outlineStyle,
+          color: css.outlineColor,
+          offset: css.outlineOffset,
+        };
+      });
+      if (at.kind === 'other') continue;
+      if (at.kind !== 'search') {
+        // A visible ring: 3px solid brand purple, 4px away.
+        expect(at, `${at.kind} has the focus ring`).toMatchObject({
+          width: '3px',
+          style: 'solid',
+          color: 'rgb(122, 50, 249)',
+          offset: '4px',
+        });
+      }
+      seen.push(at.kind);
+      if (at.kind === 'card') cardId = at.tip;
+    }
+    expect(cardId).not.toBeNull();
+    expect(seen).toContain('chip');
+    expect(seen).toContain('seg');
+    expect(seen).toContain('search');
+    expect(seen).toContain('csv');
+    expect(seen.indexOf('csv')).toBeLessThan(seen.indexOf('card'));
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Tip' });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.locator(`.dpt-card[data-tip="${cardId}"]`)).toBeFocused();
+  });
+
+  test('@alone targets: every control is 44px or more, nothing scrolls sideways, the last card clears the tab bar', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await withMixedTips(page, browser, testInfo);
+    for (const [width, height] of [
+      [390, 844],
+      [1440, 900],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/dashboard/tips');
+      await expect(page.locator('.dpt-card').first()).toBeVisible();
+      const small = await page.evaluate(() => {
+        const out: string[] = [];
+        const controls = document.querySelectorAll<HTMLElement>(
+          '.dpt button, .dpt a[href], .dpt input, .dpt [role="button"]',
+        );
+        for (const el of controls) {
+          const box = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          if (
+            box.width === 0 ||
+            box.height === 0 ||
+            style.visibility === 'hidden' ||
+            style.display === 'none' ||
+            el.closest('[aria-hidden="true"]')
+          )
+            continue;
+          if (box.width < 44 || box.height < 44)
+            out.push(
+              `${el.tagName}.${el.className} ${Math.round(box.width)}x${Math.round(box.height)}`,
+            );
+        }
+        return out;
+      });
+      expect(small, `controls under 44px at ${width}`).toEqual([]);
+      const sideways = await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      );
+      if (width === 390) expect(sideways).toBeLessThanOrEqual(0);
+      // The last card is not under the phone tab bar.
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      const clear = await page.evaluate(() => {
+        const cards = document.querySelectorAll('.dpt-card');
+        const last = cards[cards.length - 1]!.getBoundingClientRect();
+        const bar = document.querySelector('.dps-tabbar');
+        const barBox = bar?.getBoundingClientRect();
+        const shown =
+          bar && getComputedStyle(bar).display !== 'none' && barBox!.height > 0;
+        return shown ? last.bottom <= barBox!.top : true;
+      });
+      expect(clear, `the last card clears the tab bar at ${width}`).toBe(true);
+    }
+    // The open sheet's controls too.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/dashboard/tips');
+    await page.locator('.dpt-card').first().click();
+    const dialog = page.getByRole('dialog', { name: 'Tip' });
+    await expect(dialog).toBeVisible();
+    const sheetSmall = await dialog.evaluate((root) =>
+      [...root.querySelectorAll<HTMLElement>('button, a[href], input')]
+        // Layout size, not the drawn box: the sheet is still sliding in (a transform) when it shows.
+        .filter((el) => el.offsetWidth > 0 && el.offsetHeight > 0)
+        .filter((el) => el.offsetWidth < 44 || el.offsetHeight < 44)
+        .map(
+          (el) =>
+            `${el.tagName}.${el.className} ${el.offsetWidth}x${el.offsetHeight}`,
+        ),
+    );
+    expect(sheetSmall).toEqual([]);
   });
 });
 
@@ -643,6 +910,9 @@ test.describe('the tip sheet', () => {
     await expect(dialog).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
+    // The dialog closes at once; the Back that leaves its entry lands a moment later. Wait for it,
+    // or this Back races it and one of the two is lost.
+    await expect(page).toHaveURL(/\/dashboard\/tips$/);
     await page.goBack();
     await expect(page).toHaveURL(/\/dashboard$/);
   });
@@ -742,10 +1012,12 @@ test.describe('the tip sheet', () => {
       name: 'Ada M.',
       message: 'Old note words.',
     });
-    const [{ id: profileId }] = await sql<{ id: string }>(
+    const [profile] = await sql<{ id: string }>(
       `SELECT id FROM profiles WHERE handle = $1`,
       [handle],
     );
+    if (!profile) throw new Error('no profile for the handle');
+    const profileId = profile.id;
     // The oldest by an hour, the 35 just before now, the newest made after them.
     await sql(
       `UPDATE tips SET created_at = now() - interval '1 hour',

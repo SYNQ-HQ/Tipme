@@ -455,13 +455,25 @@
 }
 
 /* Keyboard focus: the reference's brand purple ring (line 44), seen on lilac and on paper. */
-.dpt .dpt-feed :focus-visible,
-.dpt .dpt-bar :focus-visible {
-  outline: 2.5px solid #7a32f9;
-  outline-offset: 3px;
+.dpt :focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 4px;
+}
+/* The shell rings its pills white; on the lilac scene the feed and the bar keep the purple ring. */
+.dpt.dp .dpt-feed :focus-visible,
+.dpt.dp .dpt-bar :focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 4px;
 }
 
 /* The count's retry state: where the count would be. */
 .dpt .dpt-unknown {
   padding: 18px 0 10px;
+}
+
+/* Offline: CSV and Load more wait, and say why (their title and a line for screen readers). */
+.dpt .dpt-csv:disabled,
+.dpt .dpt-more:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
