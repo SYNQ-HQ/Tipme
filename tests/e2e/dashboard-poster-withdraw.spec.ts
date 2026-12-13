@@ -877,8 +877,25 @@ test.describe('states', () => {
     const bank = page.locator('.dpw .dpw-bank');
     await expect(bank.locator('.dpw-bank-name')).toHaveText('Chidi Okeke');
     await expect(bank.locator('.dpw-bank-line')).toHaveText(/ ••\d{4}$/);
-    // Nowhere else on the page: not in the hint, the lower half or the toast region.
-    await expect(page.locator('.dpw').getByText('Chidi Okeke')).toHaveCount(1);
+    // The confirm sheet says it too, as the reference's "Name on account" row under "To".
+    const poster = page.locator('.dpw');
+    await poster.getByRole('button', { name: 'All of it' }).click();
+    await poster.getByRole('button', { name: 'Continue' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Check and confirm' });
+    await expect(sheet.locator('.dpw-kv-row dt')).toHaveText([
+      'To',
+      'Name on account',
+      'Arrives',
+      'Transfer fee',
+      'You’ll receive',
+      'Left in your balance',
+    ]);
+    await expect(
+      sheet
+        .locator('.dpw-kv-row')
+        .filter({ hasText: 'Name on account' })
+        .locator('dd'),
+    ).toHaveText('Chidi Okeke');
   });
 
   test('@alone bank row: with no name stored the amount screen row is as it was', async ({
@@ -889,10 +906,21 @@ test.describe('states', () => {
     await tipAsVisitor(browser, handle, { name: 'Ada M.', message: 'Thanks' });
     await payoutDestinationSays(page);
     await page.goto('/dashboard/withdraw');
-    const bank = page.locator('.dpw .dpw-bank');
+    const poster = page.locator('.dpw');
+    const bank = poster.locator('.dpw-bank');
     await expect(bank.locator('.dpw-bank-line')).toHaveText(/ ••\d{4}$/);
     await expect(bank.locator('.dpw-bank-name')).toHaveCount(0);
     await expect(bank).toHaveText(/^\S.* ••\d{4}Change$/);
+    await poster.getByRole('button', { name: 'All of it' }).click();
+    await poster.getByRole('button', { name: 'Continue' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Check and confirm' });
+    await expect(sheet.locator('.dpw-kv-row dt')).toHaveText([
+      'To',
+      'Arrives',
+      'Transfer fee',
+      'You’ll receive',
+      'Left in your balance',
+    ]);
   });
 });
 

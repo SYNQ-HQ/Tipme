@@ -149,6 +149,8 @@ export type ConfirmRow = {
  */
 export function confirmRows(input: {
   bank: string;
+  /** The account holder's name when one is stored: the reference's "Name on account" row. */
+  holder?: string | null;
   arrives: string;
   feeMinor: bigint;
   feePaidBy: 'user' | 'tipme';
@@ -157,6 +159,14 @@ export function confirmRows(input: {
 }): ConfirmRow[] {
   return [
     { label: 'To', value: { text: input.bank } },
+    ...(input.holder?.trim()
+      ? [
+          {
+            label: 'Name on account',
+            value: { text: input.holder.trim() },
+          },
+        ]
+      : []),
     { label: 'Arrives', value: { text: input.arrives } },
     {
       label: 'Transfer fee',

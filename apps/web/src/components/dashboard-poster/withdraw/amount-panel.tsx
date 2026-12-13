@@ -22,7 +22,6 @@ import { NavIcon } from '../nav-icons';
 import { buzz, shake } from '../effects';
 import { BankCard } from './bank-card';
 import { HoldCircle } from './hold-circle';
-import { useBankHolder } from './use-bank-holder';
 
 /**
  * The amount panel (reference #/withdraw `.card.wmain`, COMPONENTS §9–§11): "How much?", the giant
@@ -34,12 +33,15 @@ export function AmountPanel({
   model,
   pilotNotice,
   online,
+  holder,
   onContinue,
   fieldRef,
 }: {
   model: WithdrawModel;
   pilotNotice?: ReactNode;
   online: boolean;
+  /** The account holder's name, when one is stored (under the bank). */
+  holder?: string | null;
   onContinue: () => void;
   /** The amount input, so the page can give it focus back (a blocked send, Try again). */
   fieldRef?: React.Ref<HTMLInputElement>;
@@ -48,7 +50,6 @@ export function AmountPanel({
   // "Enter an amount to withdraw.": said only after Continue (or the circle) with nothing typed.
   const [empty, setEmpty] = useState(false);
   const { derived, collect } = model;
-  const holder = useBankHolder(collect);
   const summary = model.balance.data;
   if (!derived || !summary) return null;
   const {
