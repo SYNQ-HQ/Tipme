@@ -9,6 +9,7 @@
 **Tech Stack:** Next.js App Router (client views inside the existing shell), plain CSS (two new sheets scoped `.dpw`), Web Animations API, canvas 2D (burst), Web Audio (existing `dashboard-sound.ts`), `node --test` unit tests, Playwright e2e (behaviour only). No API change, no new dependency.
 
 **Spec:** `.claude/skills/tipme-dashboard/` — `SKILL.md` (TYPE RULE of 12 Dec at the top; hard rules 3, 4, 5, 6, 7, 9), `DESIGN.md` (§3, §5 scene table: Withdraw = purple, §10 states, §11 voice, **§12 money facts**, §13.2–§13.4 open), `COMPONENTS.md` (§9 pills/chips/tags, §10 hold circle, §11 giant amount field, §14 money act, §15 sheets/toasts/banners), `MOTION.md` (§4 money moments: withdrawal and failed rows, §7 burst, §8 sound, §9 reduced motion/lite, §10 haptics), `SCREENS.md` §5 Withdraw and §16 errors. **Visual source of truth: `reference/every-screen.html` at `#/withdraw`** (default `html.ltype`). Line numbers below point into that file:
+
 - screen markup 1527–1555; hold circle `wireCircle` 1556–1580; `fitAmt`/`parseAmt` 1581–1582
 - confirm sheet `withdrawReview` 1877–1895; add-bank sheet 1981–1985; identity sheet 1986–1988; chips `wpct` 1979; over-balance input 2029
 - money act markup 1209–1211; `countTo` 1216; `flyCoins` 1220; `actOpen` 1231; `moneyAct` 1240–1252; `holdAct` 1271; `burst` 1869; burst canvas 855
@@ -21,37 +22,37 @@
 
 ## Section-by-section diff (reference `#/withdraw` vs today's `/dashboard/withdraw`)
 
-| # | Section | Reference | Today (`withdraw-view.tsx`) | Task |
-|---|---|---|---|---|
-| 1 | Scene | Purple full bleed L3, frame tabs with Withdraw current; footer wordmark. | Cream `.dashboard-section.withdraw` inside the poster frame's base scene. | 1 |
-| 2 | Chip | Black `.spec` chip with star: "Usually within about 30 minutes". | None. | 2 (Flag F6) |
-| 3 | Heading | `h1.lhi` "Send it home." Manrope 500 `clamp(32px,4vw,54px)` -.04em; `.lhd:has(+ .grid .wmain){padding-bottom:6px}`. | `h1` "Withdraw". | 1 |
-| 4 | Amount label | `label` "How much?" 15px 700 white, left. | InputField label "Amount (NGN)". | 2 |
-| 5 | Giant amount | `.amtin`: ₦ Manrope 600 (ltype) `clamp(34px,5vw,74px)` ≥861px / `clamp(34px,6.4vw,92px)` phones, raised `margin-top:.1em`; input 800 -.075em lh .9 `clamp(64px,10.5vw,156px)` ≥861 / `clamp(64px,14vw,200px)`; width `max(2, len×.6+.3)em`; starts "0". | `InputField` in a `Surface`. | 2 |
-| 6 | Quick amounts | `.chipbtn` 25% / 50% / All of it (38px, 13.5px 700), floored to ₦50. | Keys ₦5,000 / ₦20,000 / Everything (`aria-pressed`). | 2 (Flag F11) |
-| 7 | Hint | `#wHint` "Available: ₦X" `.mute` rgba(255,255,255,.86); red + shake on over-balance. | "Available" caption, big figure, lamp line. | 2 |
-| 8 | Hold circle | `.hcirc` 230px (210 ≤860), conic white fill on rgba(255,255,255,.22), inner black 196px (178) 21px 700 label Hold / Let go / Send / All of it; hint 15px 600 aria-live; desktop absolute `right:3%` centred, card `padding-right:320px; min-height:330px`; 2.6 s fill, 230 ms tap/hold split, ₦500 steps. | None. | 2 |
-| 9 | Bank card | Black `.bankcard` radius 22, 46px icon tile, "GTBank ••4821" bold, name line, "Change" link (`--hl`). Max 520px. | `withdraw__chip` text + Change link. | 2 (Flag F1) |
-| 10 | Continue | Black `.pill.p.block-w` 58px 16px, max 520px. | Submit "Withdraw ₦X". | 2 |
-| 11 | Fee before the gesture | Not shown on the page. | Fee line under the lamp. | 2 (kept: DESIGN §12) |
-| 12 | Collect lines, review line, pilot notice, extra notices | Not in the reference. | Fine lines (delay, daily limit, first cap, held notes), amber "Being checked", pilot notice, `ExtraNotices`. | 2 (kept, poster style) |
-| 13 | Confirm sheet | "Check and confirm": "You’re withdrawing" + 60px amount; kv To / Name on account / Arrives / Left in your balance; `.hold` bar 62px purple, `--pd` fill, 1.1 s. | No confirm; summary `dl` (fee, receive, afterwards) on the page; submit sends at once. | 3 (Flags F1, F7) |
-| 14 | Refusals | Red hint + shake + buzz `[20,40,20]`. | Field error; "Not confirmed" slip. | 2, 3 |
-| 15 | Money act | Overlay: Leaving TipMe → On its way → Landed. (black, stamp, burst, kaching). | "Withdrawal requested" slip; row lamps. | 4 (Flag F8) |
-| 16 | No bank | "Available" + big figure; banner (bank icon) "Add your bank account"; pill "Add a bank account" → add-bank sheet (bank select, 10 digits, name found). | Slip "Add your bank account" + "Go to Get paid"; You collect: `CollectBankForm` inline. | 5 (Flag F3) |
-| 17 | Identity check | Lock banner "Confirm it’s you first" + pill "Start the identity check" → three-step sheet. | `setup_needed`: "Confirm who you are" + "Continue to verify" (partner's page). | 5 (Flag F2) |
-| 18 | Being checked | Clock banner "We’re checking your details" + amber tag "Checking" (blinking dot). | `destination_pending` line; collect `Checking` line + "Check again". | 5 |
-| 19 | Nothing to withdraw | `.empty` "Nothing to withdraw yet" + line + "Share my link" pill (+ "Add sample money"). | "Nothing to withdraw right now" + body. | 5 (Flag F4) |
-| 20 | Paused / held / unavailable / needs check / held elsewhere | Not on the page (a red "Held" row tag only). | `StandingWarning`, fine lines, "Check again". | 5 (Flag F10) |
-| 21 | You collect: on its way, paused, all set | Not in the reference. | Meter with "On its way to you", lines, bank chip; warnings; "You’re all set" slip. | 5 |
-| 22 | Cards row | `.wside` 3 columns gap 10, `margin-top:26px` (1 column ≤860). | History beside the form. | 6 |
-| 23 | Your withdrawals | Card: h2 20/600; rows: 40px bank avatar, amount bold, "when · GTBank ••4821" 13px, tag Sent in N min (green) / On its way (amber, dot) / Held (red); empty "Withdrawals you make will be listed here." | `ol` with Stamps, Steps lamps, first-row note, parts, "Back in your balance", bank line, Show more, refresh-failed line. | 6 |
-| 24 | Journey card | SVG tipme → Your bank, white dot `animateMotion` 2.6 s; "Usually there in about 30 minutes"; "We’ll email you when it lands." | None. | 6 (Flags F6, F9) |
-| 25 | Why held card | Shield avatar; "Why money is sometimes held" + sentence. | None. | 6 |
-| 26 | Tape | `.ltape.gap` black −2.2°: "**₦40,000** landed in 21 min ♥ … on its way"; new account: "Share your link ♥ **A little tip** goes a long way". | None. | 6 |
-| 27 | Sticker | Coin sticker hidden on Withdraw (`.wmain .stk{display:none}`); "+ Sticker" fab. | None. | Left out (Flag F5) |
-| 28 | Loading / failed / offline | Frame at once, no skeleton; "That didn’t load."; offline paper banner, money actions disabled with reason. | `Skeleton`; `LoadFailed`; nothing offline. | 1, 7 |
-| 29 | Reduced motion, lite, keyboard, targets | MOTION §9; holds with Space/Enter held; 44px. | n/a | 7 |
+| #   | Section                                                    | Reference                                                                                                                                                                                                                                                                                                 | Today (`withdraw-view.tsx`)                                                                                              | Task                   |
+| --- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------- |
+| 1   | Scene                                                      | Purple full bleed L3, frame tabs with Withdraw current; footer wordmark.                                                                                                                                                                                                                                  | Cream `.dashboard-section.withdraw` inside the poster frame's base scene.                                                | 1                      |
+| 2   | Chip                                                       | Black `.spec` chip with star: "Usually within about 30 minutes".                                                                                                                                                                                                                                          | None.                                                                                                                    | 2 (Flag F6)            |
+| 3   | Heading                                                    | `h1.lhi` "Send it home." Manrope 500 `clamp(32px,4vw,54px)` -.04em; `.lhd:has(+ .grid .wmain){padding-bottom:6px}`.                                                                                                                                                                                       | `h1` "Withdraw".                                                                                                         | 1                      |
+| 4   | Amount label                                               | `label` "How much?" 15px 700 white, left.                                                                                                                                                                                                                                                                 | InputField label "Amount (NGN)".                                                                                         | 2                      |
+| 5   | Giant amount                                               | `.amtin`: ₦ Manrope 600 (ltype) `clamp(34px,5vw,74px)` ≥861px / `clamp(34px,6.4vw,92px)` phones, raised `margin-top:.1em`; input 800 -.075em lh .9 `clamp(64px,10.5vw,156px)` ≥861 / `clamp(64px,14vw,200px)`; width `max(2, len×.6+.3)em`; starts "0".                                                   | `InputField` in a `Surface`.                                                                                             | 2                      |
+| 6   | Quick amounts                                              | `.chipbtn` 25% / 50% / All of it (38px, 13.5px 700), floored to ₦50.                                                                                                                                                                                                                                      | Keys ₦5,000 / ₦20,000 / Everything (`aria-pressed`).                                                                     | 2 (Flag F11)           |
+| 7   | Hint                                                       | `#wHint` "Available: ₦X" `.mute` rgba(255,255,255,.86); red + shake on over-balance.                                                                                                                                                                                                                      | "Available" caption, big figure, lamp line.                                                                              | 2                      |
+| 8   | Hold circle                                                | `.hcirc` 230px (210 ≤860), conic white fill on rgba(255,255,255,.22), inner black 196px (178) 21px 700 label Hold / Let go / Send / All of it; hint 15px 600 aria-live; desktop absolute `right:3%` centred, card `padding-right:320px; min-height:330px`; 2.6 s fill, 230 ms tap/hold split, ₦500 steps. | None.                                                                                                                    | 2                      |
+| 9   | Bank card                                                  | Black `.bankcard` radius 22, 46px icon tile, "GTBank ••4821" bold, name line, "Change" link (`--hl`). Max 520px.                                                                                                                                                                                          | `withdraw__chip` text + Change link.                                                                                     | 2 (Flag F1)            |
+| 10  | Continue                                                   | Black `.pill.p.block-w` 58px 16px, max 520px.                                                                                                                                                                                                                                                             | Submit "Withdraw ₦X".                                                                                                    | 2                      |
+| 11  | Fee before the gesture                                     | Not shown on the page.                                                                                                                                                                                                                                                                                    | Fee line under the lamp.                                                                                                 | 2 (kept: DESIGN §12)   |
+| 12  | Collect lines, review line, pilot notice, extra notices    | Not in the reference.                                                                                                                                                                                                                                                                                     | Fine lines (delay, daily limit, first cap, held notes), amber "Being checked", pilot notice, `ExtraNotices`.             | 2 (kept, poster style) |
+| 13  | Confirm sheet                                              | "Check and confirm": "You’re withdrawing" + 60px amount; kv To / Name on account / Arrives / Left in your balance; `.hold` bar 62px purple, `--pd` fill, 1.1 s.                                                                                                                                           | No confirm; summary `dl` (fee, receive, afterwards) on the page; submit sends at once.                                   | 3 (Flags F1, F7)       |
+| 14  | Refusals                                                   | Red hint + shake + buzz `[20,40,20]`.                                                                                                                                                                                                                                                                     | Field error; "Not confirmed" slip.                                                                                       | 2, 3                   |
+| 15  | Money act                                                  | Overlay: Leaving TipMe → On its way → Landed. (black, stamp, burst, kaching).                                                                                                                                                                                                                             | "Withdrawal requested" slip; row lamps.                                                                                  | 4 (Flag F8)            |
+| 16  | No bank                                                    | "Available" + big figure; banner (bank icon) "Add your bank account"; pill "Add a bank account" → add-bank sheet (bank select, 10 digits, name found).                                                                                                                                                    | Slip "Add your bank account" + "Go to Get paid"; You collect: `CollectBankForm` inline.                                  | 5 (Flag F3)            |
+| 17  | Identity check                                             | Lock banner "Confirm it’s you first" + pill "Start the identity check" → three-step sheet.                                                                                                                                                                                                                | `setup_needed`: "Confirm who you are" + "Continue to verify" (partner's page).                                           | 5 (Flag F2)            |
+| 18  | Being checked                                              | Clock banner "We’re checking your details" + amber tag "Checking" (blinking dot).                                                                                                                                                                                                                         | `destination_pending` line; collect `Checking` line + "Check again".                                                     | 5                      |
+| 19  | Nothing to withdraw                                        | `.empty` "Nothing to withdraw yet" + line + "Share my link" pill (+ "Add sample money").                                                                                                                                                                                                                  | "Nothing to withdraw right now" + body.                                                                                  | 5 (Flag F4)            |
+| 20  | Paused / held / unavailable / needs check / held elsewhere | Not on the page (a red "Held" row tag only).                                                                                                                                                                                                                                                              | `StandingWarning`, fine lines, "Check again".                                                                            | 5 (Flag F10)           |
+| 21  | You collect: on its way, paused, all set                   | Not in the reference.                                                                                                                                                                                                                                                                                     | Meter with "On its way to you", lines, bank chip; warnings; "You’re all set" slip.                                       | 5                      |
+| 22  | Cards row                                                  | `.wside` 3 columns gap 10, `margin-top:26px` (1 column ≤860).                                                                                                                                                                                                                                             | History beside the form.                                                                                                 | 6                      |
+| 23  | Your withdrawals                                           | Card: h2 20/600; rows: 40px bank avatar, amount bold, "when · GTBank ••4821" 13px, tag Sent in N min (green) / On its way (amber, dot) / Held (red); empty "Withdrawals you make will be listed here."                                                                                                    | `ol` with Stamps, Steps lamps, first-row note, parts, "Back in your balance", bank line, Show more, refresh-failed line. | 6                      |
+| 24  | Journey card                                               | SVG tipme → Your bank, white dot `animateMotion` 2.6 s; "Usually there in about 30 minutes"; "We’ll email you when it lands."                                                                                                                                                                             | None.                                                                                                                    | 6 (Flags F6, F9)       |
+| 25  | Why held card                                              | Shield avatar; "Why money is sometimes held" + sentence.                                                                                                                                                                                                                                                  | None.                                                                                                                    | 6                      |
+| 26  | Tape                                                       | `.ltape.gap` black −2.2°: "**₦40,000** landed in 21 min ♥ … on its way"; new account: "Share your link ♥ **A little tip** goes a long way".                                                                                                                                                               | None.                                                                                                                    | 6                      |
+| 27  | Sticker                                                    | Coin sticker hidden on Withdraw (`.wmain .stk{display:none}`); "+ Sticker" fab.                                                                                                                                                                                                                           | None.                                                                                                                    | Left out (Flag F5)     |
+| 28  | Loading / failed / offline                                 | Frame at once, no skeleton; "That didn’t load."; offline paper banner, money actions disabled with reason.                                                                                                                                                                                                | `Skeleton`; `LoadFailed`; nothing offline.                                                                               | 1, 7                   |
+| 29  | Reduced motion, lite, keyboard, targets                    | MOTION §9; holds with Space/Enter held; 44px.                                                                                                                                                                                                                                                             | n/a                                                                                                                      | 7                      |
 
 ## Flags for the owner (no real data or feature behind it)
 
@@ -105,16 +106,16 @@ Each is left out or built as noted, with a one-line `// Not shown: <reason> (pla
 
 ### Order and parallel work
 
-| Task | Builder | Lane | Depends on | Parallel with |
-|---|---|---|---|---|
-| 1 Foundation: switch, `useWithdraw`, frame, sheets, spec | A | 6 | — | nothing (both wait) |
-| 2 Amount panel: field, chips, hint, circle, bank card, Continue | A | 6 | 1 | 5, 6 |
-| 3 Confirm sheet, hold bar, send once, refusals | A | 6 | 2 | 5, 6 |
-| 4 Money act from real states | A | 6 | 3 | 5, 6 |
-| 5 Every blocked state, add-bank sheet, You collect views | B | 7 | 1 | 2, 3, 4 |
-| 6 Lower half: withdrawals card, journey, why held, tape | B | 7 | 1 | 2, 3, 4 (and 5) |
-| 7 Offline, reduced motion, lite, keyboard, targets | A | 6 | 4, merge of 5+6 | — |
-| 8 Fidelity check side by side, fix loop, verification | A | 6 | 7 | — |
+| Task                                                            | Builder | Lane | Depends on      | Parallel with       |
+| --------------------------------------------------------------- | ------- | ---- | --------------- | ------------------- |
+| 1 Foundation: switch, `useWithdraw`, frame, sheets, spec        | A       | 6    | —               | nothing (both wait) |
+| 2 Amount panel: field, chips, hint, circle, bank card, Continue | A       | 6    | 1               | 5, 6                |
+| 3 Confirm sheet, hold bar, send once, refusals                  | A       | 6    | 2               | 5, 6                |
+| 4 Money act from real states                                    | A       | 6    | 3               | 5, 6                |
+| 5 Every blocked state, add-bank sheet, You collect views        | B       | 7    | 1               | 2, 3, 4             |
+| 6 Lower half: withdrawals card, journey, why held, tape         | B       | 7    | 1               | 2, 3, 4 (and 5)     |
+| 7 Offline, reduced motion, lite, keyboard, targets              | A       | 6    | 4, merge of 5+6 | —                   |
+| 8 Fidelity check side by side, fix loop, verification           | A       | 6    | 7               | —                   |
 
 Tasks 2–4 (top half, the money path) and Tasks 5–6 (states and the lower half) touch disjoint files: A owns `amount-panel.tsx`, `hold-circle.tsx`, `use-fill-hold.ts`, `bank-card.tsx`, `confirm-sheet.tsx`, `money-act.tsx`, `lib/poster-withdraw.ts`, `dashboard-poster-withdraw.css`; B owns `state-panel.tsx`, `add-bank-sheet.tsx`, `lower.tsx`, `lib/poster-withdraw-states.ts`, `lib/poster-withdraw-lower.ts`, `dashboard-poster-withdraw-lower.css`. `poster-withdraw.tsx` is written whole in Task 1 with the slots each half fills; neither half edits it except where a step says so (A: the chip text and the act mount; B: nothing).
 
@@ -132,27 +133,56 @@ Tasks 2–4 (top half, the money path) and Tasks 5–6 (states and the lower hal
 ### Task 1: Foundation — switch routing, `useWithdraw()`, the poster's frame, sheets and spec
 
 **Files:**
+
 - Create: `apps/web/src/app/dashboard/withdraw/use-withdraw.ts`, `apps/web/src/lib/poster-withdraw.ts`, `apps/web/test/poster-withdraw.test.mjs`, `apps/web/src/components/dashboard-poster/poster-sheet.tsx`, `apps/web/src/components/dashboard-poster/withdraw/poster-withdraw.tsx`, `.../withdraw/amount-panel.tsx` (stub), `.../withdraw/state-panel.tsx` (stub), `.../withdraw/lower.tsx` (stub), `.../withdraw/bank-card.tsx` (stub: `BankCard({ line, href })`), `apps/web/src/components/dashboard-poster/dashboard-poster-withdraw.css`, `apps/web/src/components/dashboard-poster/dashboard-poster-withdraw-lower.css`, `apps/web/test/dashboard-poster-withdraw-css.test.mjs`, `tests/e2e/poster-switch.ts`, `tests/e2e/dashboard-poster-withdraw.spec.ts`
 - Modify: `apps/web/src/app/dashboard/withdraw/page.tsx`, `apps/web/src/app/dashboard/withdraw/withdraw-view.tsx` (call the hook; JSX unchanged), `apps/web/src/lib/dashboard-nav.ts` (`sceneFor`), `apps/web/test/dashboard-nav.test.mjs`, `apps/web/src/app/dashboard/poster-more.tsx` (render through `PosterSheet`), `apps/web/src/app/dashboard/layout.tsx` (two imports), `apps/web/test/crisp-text.test.mjs`, `apps/web/test/money-font.test.mjs`, `apps/web/test/withdraw-state.test.mjs` (re-point source checks), `tests/e2e/dashboard-poster-home.spec.ts` (import `setPosterSwitch`)
 
 **Interfaces:**
+
 - Produces (`use-withdraw.ts`, `'use client'`): `useWithdraw(): WithdrawModel` — every hook call, state, `reloadAll`, `showMoreWithdrawals` and the body of today's `submit` moved verbatim from `WithdrawPage`; render-time derivations (`state`, `withdrawable`, `chosen`, `tooSmall`, `shortcuts`, `smallest`, `sendable`, `figures`, `covered`, `lamp`, `feeLine`, `firstNote`, `readyWithMoney`, `notice`, `onItsWay`) computed in the hook with today's expressions, `null` where today's render has returned early.
   ```ts
   export type SendResult =
     | { kind: 'blocked' } // empty or too small: today's early returns, nothing sent
-    | { kind: 'sent'; payoutId: string; status: string; amountMinor: bigint; receiveMinor: bigint; parts: PartView[] | null }
+    | {
+        kind: 'sent';
+        payoutId: string;
+        status: string;
+        amountMinor: bigint;
+        receiveMinor: bigint;
+        parts: PartView[] | null;
+      }
     | { kind: 'refused'; message: string | null } // field error set as today (null: the page says why)
     | { kind: 'unsure' }; // today's "Not confirmed" slip state set
   export interface WithdrawModel {
-    id: string; copy: PaymentModeCopy; pilotNotice?: never; // pilotNotice stays a prop of each view
-    balance: Panel<DashboardSummary>; latest: WithdrawalQuotePanel;
-    collect: CollectStatusView | null; collectKnown: boolean; collectFailed: boolean; collecting: boolean;
-    reloadCollect: () => Promise<void>; banks: PayoutBank[] | null; allSet: boolean; reloadAll: () => void;
-    history: { rows: WithdrawalRow[] | null; failed: boolean; refreshFailed: boolean; next: string | null; onMore: () => void };
-    raw: string; amount: number | null; error: string; checked: boolean;
-    unsure: { title: string; body: string } | null; done: { amount: string; parts: PartView[] | null } | null; busy: boolean;
-    type(text: string): void;   // today's onChange body
-    check(): void;              // today's onBlur / Enter body (setChecked(true))
+    id: string;
+    copy: PaymentModeCopy;
+    pilotNotice?: never; // pilotNotice stays a prop of each view
+    balance: Panel<DashboardSummary>;
+    latest: WithdrawalQuotePanel;
+    collect: CollectStatusView | null;
+    collectKnown: boolean;
+    collectFailed: boolean;
+    collecting: boolean;
+    reloadCollect: () => Promise<void>;
+    banks: PayoutBank[] | null;
+    allSet: boolean;
+    reloadAll: () => void;
+    history: {
+      rows: WithdrawalRow[] | null;
+      failed: boolean;
+      refreshFailed: boolean;
+      next: string | null;
+      onMore: () => void;
+    };
+    raw: string;
+    amount: number | null;
+    error: string;
+    checked: boolean;
+    unsure: { title: string; body: string } | null;
+    done: { amount: string; parts: PartView[] | null } | null;
+    busy: boolean;
+    type(text: string): void; // today's onChange body
+    check(): void; // today's onBlur / Enter body (setChecked(true))
     choose(minor: bigint): void; // today's choose
     send(): Promise<SendResult>; // today's submit body without the event
     derived: WithdrawDerived | null; // null until summary, collect and quote are read
@@ -181,10 +211,12 @@ Tasks 2–4 (top half, the money path) and Tasks 5–6 (states and the lower hal
 ### Task 2: Amount panel — field, chips, hint, hold circle, bank card, Continue (Builder A)
 
 **Files:**
+
 - Create: `apps/web/src/components/dashboard-poster/withdraw/hold-circle.tsx`, `.../withdraw/use-fill-hold.ts`
 - Modify: `.../withdraw/bank-card.tsx` (fill the Task 1 stub), `.../withdraw/amount-panel.tsx`, `.../withdraw/poster-withdraw.tsx` (chip text only), `apps/web/src/lib/poster-withdraw.ts`, `apps/web/test/poster-withdraw.test.mjs`, `dashboard-poster-withdraw.css`, `apps/web/test/dashboard-poster-withdraw-css.test.mjs`, `apps/web/src/components/dashboard-poster/effects.ts` (`buzz`), `tests/e2e/dashboard-poster-withdraw.spec.ts`
 
 **Interfaces:**
+
 - Produces (`lib/poster-withdraw.ts`; package imports such as `@tipme/contracts/copy` and `@tipme/domain` as `withdraw-state.ts` uses them, local files by relative `.ts` path):
   - `WITHDRAW_TIMING = 'Usually within about 30 minutes'` (DESIGN §12; Flag F6) and `withdrawChip(firstNote: string | null): string` → `FIRST_WITHDRAWAL_COPY.processing` when `firstNote`, else `WITHDRAW_TIMING`.
   - `quickAmounts(withdrawable: bigint, minimum: bigint): { label: '25%' | '50%' | 'All of it'; minor: bigint }[]` — 25%/50% floored to ₦50 (5,000 minor); dropped when 0, below `minimum`, or ≥ `withdrawable`; "All of it" = `withdrawable` whenever > 0.
@@ -212,10 +244,12 @@ Tasks 2–4 (top half, the money path) and Tasks 5–6 (states and the lower hal
 ### Task 3: Confirm sheet, hold bar, one request, refusals (Builder A)
 
 **Files:**
+
 - Create: `apps/web/src/components/dashboard-poster/withdraw/confirm-sheet.tsx`
 - Modify: `apps/web/src/app/dashboard/use-hold.ts`, `apps/web/test/use-hold.test.mjs`, `.../withdraw/amount-panel.tsx` (open the sheet; done and unsure banners), `apps/web/src/lib/poster-withdraw.ts`, `apps/web/test/poster-withdraw.test.mjs`, `dashboard-poster-withdraw.css`, `apps/web/test/dashboard-poster-withdraw-css.test.mjs`, `apps/web/test/withdraw-state.test.mjs` (the "Free" check also reads `confirm-sheet.tsx`), `tests/e2e/dashboard-poster-withdraw.spec.ts`
 
 **Interfaces:**
+
 - `useHold(onDone, enabled, options?: { ms?: number; keys?: 'instant' | 'hold' })` — defaults keep Home exactly (`HOLD_MS`, Enter/Space at once). `keys: 'hold'`: Space/Enter keydown (not `repeat`) starts the same fill, keyup before full cancels; `onDone` fires once per completed hold. Exported `holdKeyAction(key: string, repeat: boolean, mode: 'instant' | 'hold'): 'done' | 'start' | null` for the unit test.
 - Produces (`lib/poster-withdraw.ts`): `WITHDRAW_HOLD_MS = 1100`; `confirmRows(input: { bank: string; arrives: string; feeMinor: bigint; feePaidBy: 'user' | 'tipme'; receiveMinor: bigint; leftMinor: bigint }): { label: string; value: { minor: bigint } | { text: string } }[]` → To, Arrives, Transfer fee ("Free" only when `feePaidBy === 'tipme'`, as today's summary), You’ll receive, Left in your balance.
 - Produces (`confirm-sheet.tsx`): `ConfirmSheet({ open, onClose, model, online, onSent(result: Extract<SendResult, { kind: 'sent' }>) })` — `PosterSheet` title "Check and confirm": "You’re withdrawing" + amount (Manrope 600 60px, `.num`); `.dpw-kv` rows from `confirmRows` (bank `bankLine(ready.destination)`, arrives = `firstNote ?? WITHDRAW_TIMING`, fee/receive from `derived.figures`, left = `available − chosen`); split hint (`WITHDRAW_SPLIT_COPY.mayArrive`, test id `withdraw-split-hint`) when `partsFor(chosen) > 1`; `firstNote` (test id `first-withdrawal-note`); error `p[role=alert]` (`model.error`); `button.dpw-hold` "Hold to withdraw" (aria-label "Press and hold to withdraw ₦X", `useHold(…, enabled, { ms: WITHDRAW_HOLD_MS, keys: 'hold' })`, disabled while `busy` or `!online` or `!state.canWithdraw`); `FEE_DIFFERENCE_NOTE` when the user pays; the line "Once sent, a withdrawal can’t be cancelled. The smallest withdrawal is ₦2,000, or your whole balance if it’s less." (minimum from `smallest`). On completion: a `done` ref blocks a second call; `buzz([14,40,22])`, `playSound('whoosh')`; `const r = await model.send()` → `sent` → `onSent(r)` and close; `refused` with a message → stay open, show it, reset the bar; `refused` with null → close (the page says why); `unsure` → close; `blocked` → close and focus the field.
@@ -236,10 +270,12 @@ Tasks 2–4 (top half, the money path) and Tasks 5–6 (states and the lower hal
 ### Task 4: The money act, driven only by the real withdrawal (Builder A)
 
 **Files:**
+
 - Create: `apps/web/src/components/dashboard-poster/withdraw/money-act.tsx`, `.../withdraw/burst.ts`, `.../withdraw/toast.tsx`
 - Modify: `.../withdraw/poster-withdraw.tsx` (mount the act), `apps/web/src/lib/poster-withdraw.ts`, `apps/web/test/poster-withdraw.test.mjs`, `apps/web/src/lib/dashboard-sound.ts` + its test (`thud`, `kaching`), `dashboard-poster-withdraw.css`, `apps/web/test/dashboard-poster-withdraw-css.test.mjs`, `apps/web/test/withdraw-money-lines.test.mjs` (allow-list + guard for the failed words), `tests/e2e/dashboard-poster-withdraw.spec.ts`
 
 **Interfaces:**
+
 - Produces (`lib/poster-withdraw.ts`):
   - `type ActBeat = 'leaving' | 'way' | 'checking' | 'landed' | 'failed' | 'reversed'`.
   - `beatOf(row: WithdrawalRow | null, requestStatus: string | null): ActBeat` — a row wins: `requested` → leaving, `processing` → way, `in_review` → checking, `sent` → landed, `failed` → failed, `reversed` → reversed. No row: `PROCESSING` → way, `PAID` → landed, `FAILED` → failed, `REVERSED` → reversed, anything else → leaving.
@@ -268,22 +304,35 @@ Tasks 2–4 (top half, the money path) and Tasks 5–6 (states and the lower hal
 ### Task 5: Every blocked state, the add-bank sheet and the You collect views (Builder B, worktree B, lane 7)
 
 **Files:**
+
 - Create: `apps/web/src/lib/poster-withdraw-states.ts`, `apps/web/test/poster-withdraw-states.test.mjs`, `apps/web/src/components/dashboard-poster/withdraw/add-bank-sheet.tsx`
 - Modify: `.../withdraw/state-panel.tsx`, `dashboard-poster-withdraw-lower.css`, `apps/web/test/dashboard-poster-withdraw-css.test.mjs` (lower-sheet cases in their own `describe`), `tests/e2e/dashboard-poster-withdraw.spec.ts` (append a `describe('states')` block)
 
 **Interfaces:**
+
 - Produces (`lib/poster-withdraw-states.ts`):
   ```ts
   type StateAction =
     | { kind: 'link'; label: string; href: string }
-    | { kind: 'add-bank' } | { kind: 'check-again' } | { kind: 'share' };
+    | { kind: 'add-bank' }
+    | { kind: 'check-again' }
+    | { kind: 'share' };
   export interface StateView {
     figure: { caption: string; minor: string } | null; // "Available" + the balance, as the reference's 56px→giant figure
-    banner: { icon: 'bank' | 'lock' | 'clock' | 'info' | 'pause'; title: string; body: string; tag: 'Checking' | null } | null;
-    empty: { title: string; body: string } | null;      // the reference's .empty block
+    banner: {
+      icon: 'bank' | 'lock' | 'clock' | 'info' | 'pause';
+      title: string;
+      body: string;
+      tag: 'Checking' | null;
+    } | null;
+    empty: { title: string; body: string } | null; // the reference's .empty block
     action: StateAction | null;
   }
-  export function blockedView(state: WithdrawState, availableMinor: string, quote: WithdrawalQuoteResponse | null): StateView;
+  export function blockedView(
+    state: WithdrawState,
+    availableMinor: string,
+    quote: WithdrawalQuoteResponse | null,
+  ): StateView;
   export function collectBankView(collect: CollectStatusView): StateView;
   ```
   `blockedView`: `no_destination` → figure, bank banner (notice title/body), link pill "Add a bank account" → `notice.href`; `setup_needed` → figure, lock banner `FIRST_WITHDRAWAL_COPY.setupTitle`/`setupBody`, link pill `setupLink` → `quote.onboardingUrl ?? notice.href` (Flag F2); `destination_pending` → clock banner, tag "Checking"; `paused` → pause banner (notice words; `switched_off` and the support words both); `provider_unavailable` → info banner; `needs_check` → info banner + check-again; `held_elsewhere` → info banner; `ready` with nothing → `empty` (notice title/body) + share. All words from `state.notice`. `collectBankView`: no bank / `readdBank` → bank banner `COLLECT_COPY.withdrawNoBank` (+ `COLLECT_NAME_RECHECK_NOTICE.formLine` as body when `readdBank`) + add-bank; `checking` → clock banner `COLLECT_COPY.checking`, tag "Checking", check-again; `manual_review` → clock banner `COLLECT_COPY.manualCheck`.
@@ -309,10 +358,12 @@ Tasks 2–4 (top half, the money path) and Tasks 5–6 (states and the lower hal
 ### Task 6: Lower half — Your withdrawals, the journey card, why money is held, the tape (Builder B, lane 7)
 
 **Files:**
+
 - Create: `apps/web/src/lib/poster-withdraw-lower.ts`, `apps/web/test/poster-withdraw-lower.test.mjs`
 - Modify: `.../withdraw/lower.tsx`, `dashboard-poster-withdraw-lower.css`, `apps/web/test/dashboard-poster-withdraw-css.test.mjs`, `apps/web/test/withdraw-money-lines.test.mjs` (allow `lower.tsx` with the same failed-guard proof), `tests/e2e/dashboard-poster-withdraw.spec.ts` (append `describe('lower')`)
 
 **Interfaces:**
+
 - Produces (`lib/poster-withdraw-lower.ts`, relative `.ts` imports: `./lagos-time.ts`, `./demo-amount.ts`, `./withdrawal-bank.ts`):
   - `sentIn(requestedAt: string, paidAt: string | null): string | null` — whole minutes ≥ 1 under 60 ("21 min"), whole hours under 48 ("3 h"), else null.
   - `rowTag(row: WithdrawalRow): { tone: 'ok' | 'warn' | 'bad'; text: string; dot: boolean }` — sent → ok "Sent in {sentIn}" or "Sent"; requested/processing → warn "On its way" dot; in_review → warn "Being checked" dot (Flag F10); failed → bad "Failed"; reversed → bad "Reversed"; parts partly sent → warn `WITHDRAW_SPLIT_COPY.partlySent`.
@@ -335,9 +386,11 @@ Tasks 2–4 (top half, the money path) and Tasks 5–6 (states and the lower hal
 ### Task 7: Offline, reduced motion, lite, keyboard, targets (Builder A, after MERGE B)
 
 **Files:**
+
 - Modify: `.../withdraw/poster-withdraw.tsx`, `.../withdraw/amount-panel.tsx`, `.../withdraw/state-panel.tsx`, `.../withdraw/confirm-sheet.tsx`, `.../withdraw/money-act.tsx`, both withdraw CSS sheets, `apps/web/src/lib/poster-withdraw.ts`, `apps/web/test/poster-withdraw.test.mjs`, `apps/web/test/dashboard-poster-withdraw-css.test.mjs`, `tests/e2e/dashboard-poster-withdraw.spec.ts`
 
 **Interfaces:**
+
 - Produces: `withdrawActions(input: { online: boolean; phase: PosterWithdrawPhase }): { enabled: boolean; reason: string | null }` in `lib/poster-withdraw.ts` — offline → `{ enabled: false, reason: 'Withdraw when you’re back online' }` (Home's words); else enabled.
 - Offline (`useOnline()` from `components/use-online.ts`): `Banner` icon `info` "You’re offline. Showing what we last had." first under the heading; Continue, the circle, the hold bar, the add-bank pill and check-again disabled with `reason` read with the label (Home's `Pill` `reason` pattern); last data stays.
 - Reduced motion: both sheets' `@media (prefers-reduced-motion: reduce)` stop every animation/transition they define (tag dot blink, tape track, runner, stamp slam shown still at `rotate(-13deg)` opacity .95, sheet slide, pill hover tilt, circle press scale); the act jumps to the end state of the current beat (counts final, no coins, no burst); the circle and bar still take their time and show only the fill.
@@ -361,9 +414,11 @@ Tasks 2–4 (top half, the money path) and Tasks 5–6 (states and the lower hal
 ### Task 8: Fidelity check side by side, fix loop, full verification before push (Builder A)
 
 **Files:**
+
 - Modify: `tests/e2e/dashboard-poster-withdraw.spec.ts` (opt-in capture test, no pixel assertions), any file a fix needs (in its owning task's files, with its tests), this plan (append "Fidelity report")
 
 **Interfaces:**
+
 - Produces: `@alone fidelity shots` — runs only when `process.env.FIDELITY_SHOTS === '1'` (`test.skip(!…, 'opt-in')`): a recipient with five tips (so a balance with 25%/50% chips), two earlier withdrawals paid by the pretend partner (history and tape), then full-page and fold screenshots of `/dashboard/withdraw` at 1440×900 and 390×844, plus the confirm sheet open (desktop and phone) and the act at "Landed." (desktop and phone), and the states no bank, identity, nothing to withdraw (via `fakeQuote`), saved to `/private/tmp/claude-502/s/255453467945/scratchpad/withdraw-v1/app-withdraw-{desktop,phone}{,-full}.png`, `app-confirm-{desktop,phone}.png`, `app-landed-{desktop,phone}.png`, `app-state-{nobank,identity,nothing}-phone.png`.
 
 - [ ] **Step 1:** Add the capture test. E2E BUILD (lane 6); `cd /Users/dev/Workspace/SynqHQ/Tipme/.claude/worktrees/dashboard-withdraw && FIDELITY_SHOTS=1 E2E_LANE=6 TIPME_TEST_DATABASE=tipme_test_lane6 E2E_ALONE=1 pnpm exec node scripts/run-e2e.mjs tests/e2e/dashboard-poster-withdraw.spec.ts -g "@alone fidelity shots"` → 13 files written (`ls -la /private/tmp/claude-502/s/255453467945/scratchpad/withdraw-v1/`).
