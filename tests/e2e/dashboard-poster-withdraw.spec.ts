@@ -958,6 +958,11 @@ test.describe('access', () => {
     browser,
     context,
   }, testInfo) => {
+    // No live stream: a re-read that fails while offline would (rightly, as today) turn the quote
+    // into "can't withdraw"; this test is about the actions on the data already shown.
+    await page.route('**/v1/me/events', (route) =>
+      route.fulfill({ status: 204 }),
+    );
     await withOneTip(page, browser, testInfo);
     const poster = page.locator('.dpw');
     await context.setOffline(true);
