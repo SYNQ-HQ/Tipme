@@ -184,9 +184,12 @@ test('the poster’s list says “Back in your balance” only for a failed row,
     assert.ok(match.index > from && match.index < to, 'safe= only there');
 });
 
-test('the poster Withdraw never promises an email (phone sign-in accounts have none)', () => {
+// The one receipt-email line lives in actWords (lib/poster-withdraw), said only when the account has a
+// verified email (poster-withdraw.test.mjs). The screens never say it themselves: phone sign-in
+// accounts have none.
+test('the poster Withdraw screens never promise an email themselves', () => {
   const dir = join(src, 'components/dashboard-poster/withdraw');
-  for (const path of [...sourceFiles(dir), join(src, POSTER), join(src, LOWER)])
+  for (const path of [...sourceFiles(dir), join(src, LOWER)])
     assert.doesNotMatch(
       readFileSync(path, 'utf8'),
       /\bemail(ed)? you\b/i,

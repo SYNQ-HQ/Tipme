@@ -129,6 +129,7 @@ export function MoneyAct({
   beforeMinor,
   bank,
   lite,
+  receiptEmailed = false,
   onClose,
   onRetry,
   returnFocus,
@@ -139,6 +140,8 @@ export function MoneyAct({
   beforeMinor: bigint;
   bank: string;
   lite: boolean;
+  /** The receipt email goes to this account: the Landed line says it was sent. */
+  receiptEmailed?: boolean;
   onClose: () => void;
   onRetry: () => void;
   /** Where focus goes when the act closes (the trigger, gone with the sheet). */
@@ -149,6 +152,7 @@ export function MoneyAct({
     amount: formatNaira(amountMinor),
     receive: formatNaira(receiveMinor),
     bank,
+    receiptEmailed,
   });
   const box = useRef<HTMLDialogElement>(null);
   // The burst inside the dialog: the page's own canvas is under the top layer.
