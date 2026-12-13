@@ -18,8 +18,22 @@
 }
 
 /* The main card (reference .wmain 596–607): transparent, a left-aligned column. On desktops the
-   hold circle sits to the right (646), so the column keeps 320px clear. */
+   hold circle sits to the right (646), so the column keeps 320px clear. The reference's .wmain is a
+   .card on the purple scene, so it takes the dark card set (416): "Available" is .mute #8f8b85 and
+   an amber tag in a white banner keeps #fbbf24 (owner, 13 Dec: the reference's exact colours). */
 .dpw .dpw-main {
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #8f8b85;
+  --line: rgba(255, 255, 255, 0.14);
+  --chip: #262626;
+  --hl: #b58cff;
+  --ok: #4ade80;
+  --okbg: rgba(74, 222, 128, 0.12);
+  --warn: #fbbf24;
+  --warnbg: rgba(251, 191, 36, 0.12);
+  --bad: #f87171;
+  --badbg: rgba(248, 113, 113, 0.12);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -641,6 +655,15 @@
   background: #e3f5ea;
   color: #1f9d55;
 }
+/* The act sits outside the shell (reference 1208), so on dark its tag and its bold words take the
+   dark root set: --okbg/--ok, and ltype's .lsay em in --hl #b58cff (811). */
+.dps[data-theme='dark'] .dpw .dpw-slip .dpw-tag-ok {
+  background: rgba(74, 222, 128, 0.12);
+  color: #4ade80;
+}
+.dps[data-theme='dark'] .dpw .dpw-act .dpw-lsay em {
+  color: #b58cff;
+}
 .dpw .dpw-runner {
   position: absolute;
   top: 50%;
@@ -753,7 +776,8 @@
   pointer-events: none;
 }
 
-/* The toast (reference .toast 267–269). */
+/* The toast (reference .toast 267–269): outside the shell, on the root tokens, so var(--fg) on
+   var(--bg): black with cream words, white with black ones on dark. */
 .dpw .dpw-toast {
   position: fixed;
   bottom: calc(96px + env(safe-area-inset-bottom));
@@ -761,12 +785,16 @@
   z-index: 100;
   padding: 12px 18px;
   border-radius: 999px;
-  background: #fff;
-  color: #0b0b0b;
+  background: #0b0b0b;
+  color: #f4f2ee;
   font-weight: 700;
   font-size: 14px;
   transform: translateX(-50%);
   animation: dpw-toast-in 0.35s var(--ease);
+}
+.dps[data-theme='dark'] .dpw .dpw-toast {
+  background: #ffffff;
+  color: #0b0b0b;
 }
 @keyframes dpw-toast-in {
   from {

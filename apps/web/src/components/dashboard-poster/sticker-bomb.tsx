@@ -1,20 +1,31 @@
 'use client';
-import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { Sticker } from '@/components/landing/sticker';
 import {
   addSticker,
+  MODAL_OPEN_SELECTOR,
   moveSticker,
   parseStickers,
   peelSticker,
   STICKER_KEY,
+  stickerBombRenders,
   type BombSticker,
 } from '@/lib/sticker-bomb';
 import { shake } from './effects';
 import { playSound } from './sound-toggle';
 
-// The sticker bomb (COMPONENTS §8): "+ Sticker" slaps a random sticker somewhere on Home; drag one
-// to move it, double-click to peel it off. Kept in this browser, 24 at most. Decoration only: the
-// layer is hidden from screen readers.
+// The sticker bomb (COMPONENTS §8): "+ Sticker" slaps a random sticker somewhere on the page; drag
+// one to move it, double-click to peel it off. Kept in this browser, 24 at most, so they stay
+// across screens. The poster frame draws it on every screen but Withdraw, and hides it while a
+// sheet or dialog is open (owner, 13 Dec 2026). Decoration only: the layer is hidden from screen
+// readers.
 
 const listeners = new Set<() => void>();
 let cachedRaw: string | null = null;
@@ -53,6 +64,31 @@ function subscribe(onChange: () => void) {
 }
 
 const NONE: BombSticker[] = [];
+
+/** True inside the poster frame, which draws the one sticker bomb itself. */
+export const StickerFrame = createContext(false);
+
+// Whether a sheet or dialog is open anywhere on the page: an open <dialog> (the poster sheets use
+// showModal) or a modal dialog role. Watched with a MutationObserver, as sheets open and close.
+function modalOpen(): boolean {
+  return document.querySelector(MODAL_OPEN_SELECTOR) !== null;
+}
+
+function subscribeModal(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.body, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ['open', 'aria-modal', 'role'],
+  });
+  return () => observer.disconnect();
+}
+
+/** Whether a sheet or dialog is open now; none on the server. */
+export function useModalOpen(): boolean {
+  return useSyncExternalStore(subscribeModal, modalOpen, () => false);
+}
 const WORD_TONES = ['', ' dp-sbx-p', ' dp-sbx-k'];
 
 function BombItem({
@@ -137,7 +173,17 @@ function BombItem({
   );
 }
 
-export function StickerBomb() {
+/**
+ * The sticker layer and "+ Sticker". `fromFrame` marks the poster frame's own copy: inside the
+ * frame any other copy (a page that still draws one) draws nothing, so it is never doubled.
+ */
+export function StickerBomb({ fromFrame = false }: { fromFrame?: boolean }) {
+  const framed = useContext(StickerFrame);
+  if (!stickerBombRenders({ framed, fromFrame })) return null;
+  return <StickerLayer />;
+}
+
+function StickerLayer() {
   const stickers = useSyncExternalStore(subscribe, read, () => NONE);
   // The one just slapped down: it lands with the slap and a shake.
   const [freshId, setFreshId] = useState<string | null>(null);
