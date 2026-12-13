@@ -85,8 +85,9 @@ is provisional until D-07 and a legal check.
 
 - **Where it comes from.** The bank's own answer to an account lookup at the moment the person adds or changes the
   bank, never a name typed in the browser. Banks saved before 13 Dec 2026 are filled by a backfill run by hand
-  (`docs/runbooks/bank-name-check.md`, "Holder names for older banks"), which reads the payment partner's record of
-  the bank and writes nothing in a dry run.
+  (`docs/runbooks/bank-name-check.md`, "Holder names for older banks"), which looks up the full account number held
+  in the payment partner's record of the bank (never the record's own name), skips deleted accounts, and writes
+  nothing in a dry run.
 - **Not the bank-name check.** You collect's check still keeps only the legal name's digest (`name_digest`) and, while
   a staff review is open, the bank's name sealed in `collect_bank_name_reviews` under a different key, wiped at the
   decision. The holder name above is separate and never feeds the check.

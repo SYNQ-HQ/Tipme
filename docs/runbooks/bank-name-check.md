@@ -121,21 +121,35 @@ person's current bank and shows it only to that person (Withdraw and Settings). 
 bank lookup at the time; a direct page's bank still saves if the lookup gives no name. Banks saved before then have
 none until this backfill fills them. Businesses and organisations never keep one.
 
-It is a script, never scheduled, run by hand in the worker's container with the worker's environment. It reads the
-payment partner's record of each bank (the same read as the one-off check above, and the bank lookup when the record
-holds only the number) and never moves money. It prints counts only, never a name, number or profile id.
+It is a script, never scheduled, run by hand in the worker's container with the worker's environment. It never moves
+money, and prints counts only, never a name, number or profile id. Only a bank lookup's answer is ever stored: it reads
+the payment partner's record of each bank for the **full** account number, checks the last four digits are this
+bank's, and looks that number up. The record's own account name is never stored, because it may be the name TipMe
+sent. A record with no full number of this bank (none, masked, or another account's) is counted as having "no full
+account number to look up". Deleted accounts are never read or written.
+
+**Before the first `--write` in production**, staff do one check by hand in the partner's **sandbox** only: create a
+test destination sending a deliberately different account name from the bank's, read it back (read-only
+`GET /v1/payouts/destinations/{id}`) and confirm `account_number` comes back as the full number. Record the result
+without ids, names or numbers. If the number comes back masked or empty, the backfill can fill nothing: tell the owner
+and don't run `--write`.
 
 1. Dry run (the default): reads one batch and writes nothing.
    `node apps/worker/dist/scripts/fill-bank-account-names.js`
-2. Write: batches of 50, 250 ms between reads, at most 500 reads per run.
+2. Write: batches of 50, 250 ms before every partner call but the first (a bank costs up to two calls), at most 500
+   banks per run.
    `node apps/worker/dist/scripts/fill-bank-account-names.js --write`
    Options: `--batch=N` (1 to 200), `--max=N` (1 to 10,000), `--pause-ms=N` (0 to 60,000).
 3. Run it again to carry on. Only current banks with no name are read; a bank re-added meanwhile keeps its own.
    A failed read counts one try for that bank and the run carries on; after 5 tries the bank is left alone
    (`account_name_tries`). Three rate-limited reads in a row end the run without counting a try.
 
-The last line gives what was filled, what failed and what is `left`. When `left` reaches 0 the backfill is done.
-Banks whose page has no payment account at the partner can't be read and aren't counted.
+The last line gives what was filled, what failed (and how many had no full number to look up) and what is `left`.
+When `left` reaches 0 the backfill is done. Banks whose page has no payment account at the partner can't be read and
+aren't counted.
+
+If the API logs `payout_account_name.unreadable`, a kept name could not be opened: the sealing key
+(`MAIL_SEAL_KEY`) is wrong or was rotated. The person sees their bank without a name; fix the key.
 
 ## Open questions only the owner can answer
 
