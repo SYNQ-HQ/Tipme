@@ -60,7 +60,9 @@ test('moreLinks: every page the tab bar lacks, as the reference’s moreSheet() 
   );
 });
 
-test('sceneFor: purple on Home and Withdraw, lilac on Tips and a tip, cream elsewhere', () => {
+test('sceneFor: purple on Home and Withdraw, lilac on Tips, a tip and Page Studio, cream elsewhere', () => {
+  assert.equal(sceneFor('/dashboard/studio'), 'lilac');
+  assert.equal(sceneFor('/dashboard/studio/x'), null);
   assert.equal(sceneFor('/dashboard'), 'purple');
   assert.equal(sceneFor('/dashboard/withdraw'), 'purple');
   assert.equal(sceneFor('/dashboard/tips'), 'lilac');
@@ -75,8 +77,9 @@ test('isCurrent unchanged', () => {
   assert.equal(isCurrent('/@ada', '/@ada'), false);
 });
 
-test('themeFor: Home, Withdraw and Tips take the dark theme; every other page stays light (review C2)', () => {
+test('themeFor: Home, Withdraw, Tips and Page Studio take the dark theme; every other page stays light (review C2)', () => {
   for (const page of [
+    '/dashboard/studio',
     '/dashboard',
     '/dashboard/withdraw',
     '/dashboard/tips',

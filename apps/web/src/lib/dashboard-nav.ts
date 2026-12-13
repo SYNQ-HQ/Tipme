@@ -138,6 +138,9 @@ export function moreLinks(all: readonly NavLink[]): NavLink[] {
     : [...others.slice(0, tail), ...settings, ...others.slice(tail)];
 }
 
+/** Page Studio (SCREENS §9: L2, lilac). */
+const STUDIO = '/dashboard/studio';
+
 /** A page of the tip list: Tips itself, or one tip's link (/dashboard/tips/<id>). */
 const isTips = (pathname: string) =>
   pathname === '/dashboard/tips' || pathname.startsWith('/dashboard/tips/');
@@ -147,6 +150,7 @@ const isTips = (pathname: string) =>
 const isDarkReady = (pathname: string) =>
   pathname === '/dashboard' ||
   pathname === '/dashboard/withdraw' ||
+  pathname === STUDIO ||
   isTips(pathname);
 
 /** The frame's theme on a page: the saved or system theme on a remade page, light elsewhere. */
@@ -158,11 +162,12 @@ export function themeFor(
 }
 
 /**
- * The frame's scene per page: Home and Withdraw are purple posters, Tips (and a tip's link) lilac
- * (DESIGN §5 scene table); every other page keeps the cream.
+ * The frame's scene per page: Home and Withdraw are purple posters, Tips (and a tip's link) and
+ * Page Studio lilac (DESIGN §5 scene table; reference `studio: 'lilac'`); every other page keeps
+ * the cream.
  */
 export function sceneFor(pathname: string): 'purple' | 'lilac' | null {
   if (pathname === '/dashboard' || pathname === '/dashboard/withdraw')
     return 'purple';
-  return isTips(pathname) ? 'lilac' : null;
+  return isTips(pathname) || pathname === STUDIO ? 'lilac' : null;
 }
