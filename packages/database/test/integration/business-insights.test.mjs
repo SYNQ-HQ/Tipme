@@ -660,7 +660,7 @@ test('what the business sees', async (t) => {
         await pay('tobi', s.tobiMember, '2026-10-13T12:00:00'),
       ];
       // 2 tips across the business: "fewer than 3", never naira.
-      assert.deepEqual(await week(), { week: WEEK, total: { fewerThan: 3 } });
+      assert.deepEqual((await week()).total, { fewerThan: 3 });
       // No place carries naira of its own (owner, 13 Dec): nothing to subtract the total from.
       assert.equal('total' in (await insights(s)), false);
 
@@ -733,6 +733,87 @@ test('what the business sees', async (t) => {
         locationId: s.vi,
       });
       assert.deepEqual((await week(s.emeka.userId)).total, { hidden: true });
+    },
+  );
+
+  await t.test(
+    "place money: a place's naira only where neither a person nor a hidden place is given away",
+    async () => {
+      const s = await setUp();
+      const sum = (tips) => tips.reduce((all, tip) => all + tip.net, 0n);
+      const vi = [];
+      for (const day of ['12', '13', '14']) {
+        vi.push(
+          await paid('tobi', s.tobiMember, lagos(`2026-10-${day}T12:00:00`)),
+        );
+        vi.push(
+          await paid(
+            'chioma',
+            s.chiomaMember,
+            lagos(`2026-10-${day}T15:00:00`),
+          ),
+        );
+      }
+      const read = () =>
+        businessWeek(db, ADA.userId, s.businessId, { week: WEEK });
+      const at = (week, locationId) =>
+        week.places.find((place) => place.locationId === locationId);
+      // Ikoyi is quiet: Victoria Island's naira would be the business total, so both are private.
+      let week = await read();
+      assert.deepEqual(week.total, { totalMinor: sum(vi).toString() });
+      assert.deepEqual(at(week, s.vi), {
+        locationId: s.vi,
+        tips: { n: 6 },
+        amount: { hidden: true },
+      });
+      assert.deepEqual(at(week, s.ikoyi), {
+        locationId: s.ikoyi,
+        tips: { n: 0 },
+        amount: { hidden: true },
+      });
+
+      // Two people tip at Ikoyi too: each place stands alone, and both show.
+      const ikoyi = [];
+      for (const [handle, name] of [
+        ['femi', 'Femi'],
+        ['gbenga', 'Gbenga'],
+      ]) {
+        const page = await seedPage(handle, `${name} Ade`);
+        const memberId = (
+          await seedMember(database, {
+            locationId: s.ikoyi,
+            profileId: page.profileId,
+            shownName: name,
+          })
+        ).memberId;
+        for (const day of ['12', '13', '14'])
+          ikoyi.push(
+            await paid(handle, memberId, lagos(`2026-10-${day}T18:00:00`)),
+          );
+      }
+      week = await read();
+      assert.deepEqual(at(week, s.vi).amount, {
+        totalMinor: sum(vi).toString(),
+      });
+      assert.deepEqual(at(week, s.ikoyi), {
+        locationId: s.ikoyi,
+        tips: { n: 6 },
+        amount: { totalMinor: sum(ikoyi).toString() },
+      });
+      // A location manager of Victoria Island sees their place alone, and its naira.
+      await seedManager(database, {
+        businessId: s.businessId,
+        userId: s.emeka.userId,
+        locationId: s.vi,
+      });
+      const theirs = await businessWeek(db, s.emeka.userId, s.businessId, {
+        week: WEEK,
+      });
+      assert.deepEqual(
+        theirs.places.map((place) => place.locationId),
+        [s.vi],
+      );
+      assert.deepEqual(theirs.total, { totalMinor: sum(vi).toString() });
     },
   );
 

@@ -537,10 +537,20 @@ export interface MemberWeek {
  */
 export type TotalShown =
   { totalMinor: string } | { fewerThan: 3 } | { hidden: true };
+/**
+ * One place's week on the business's week (owner, 13 Dec 2026): its count, and its naira only
+ * when it can't give a person or a hidden place away (`placeAmounts`); else "private this week".
+ */
+export interface PlaceWeekMoney {
+  locationId: string;
+  tips: Shown;
+  amount: { totalMinor: string } | { hidden: true };
+}
 /** The business's week across the places the manager sees: the net, summed as `amountMinor` is. */
 export interface BusinessWeek {
   week: string;
   total: TotalShown;
+  places: PlaceWeekMoney[];
 }
 export const businessWeekQuerySchema = z
   .object({ week: z.string().regex(/^\d{4}-W\d{2}$/) })

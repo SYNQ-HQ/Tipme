@@ -178,6 +178,49 @@ export async function locationInsights(
   return guarded(async () => (await weekAt(db, q, range)).insights);
 }
 
+type PlaceMoney = { totalMinor: string } | { hidden: true };
+
+/**
+ * Which places show their naira (owner, 13 Dec 2026, "build it this way"). A place shows it only:
+ * 1. with at least 3 tips there;
+ * 2. with the one-unshown-person guard passing there;
+ * 3. when the places hidden can't be worked out from the business total minus the places shown:
+ *    one hidden place alone would be exactly that, so the next-smallest shown place (fewest tips,
+ *    then id) hides too, and the hidden group as a whole must pass rules 1 and 2 (3 tips between
+ *    them, not exactly one unshown person among them); else the next-smallest hides, and so on;
+ * 4. and never when the business total itself is withheld.
+ * `unshown` holds the pages (people) with tips and no amount shown at that place.
+ */
+export function placeAmounts(
+  businessShown: boolean,
+  places: { id: string; tips: number; net: bigint; unshown: Set<string> }[],
+): Map<string, PlaceMoney> {
+  const hidden = new Map<string, PlaceMoney>(
+    places.map((place) => [place.id, { hidden: true }]),
+  );
+  if (!businessShown) return hidden;
+  const passes = (group: typeof places) => {
+    const people = new Set(group.flatMap((place) => [...place.unshown]));
+    return (
+      group.reduce((sum, place) => sum + place.tips, 0) >= MIN_GROUP &&
+      people.size !== 1
+    );
+  };
+  const shown = places
+    .filter((place) => passes([place]))
+    .sort((a, b) => a.tips - b.tips || a.id.localeCompare(b.id));
+  const kept = places.filter((place) => !shown.includes(place));
+  while (kept.length > 0 && (kept.length === 1 || !passes(kept))) {
+    const next = shown.shift();
+    if (!next) return hidden;
+    kept.push(next);
+  }
+  const amounts = new Map(hidden);
+  for (const place of shown)
+    amounts.set(place.id, { totalMinor: place.net.toString() });
+  return amounts;
+}
+
 /**
  * The business's week in naira, over the places the manager sees (an owner: every place; a
  * location manager: their own). Someone who doesn't manage the business: NOT_A_MANAGER (404).
@@ -195,7 +238,7 @@ export async function businessWeek(
       manager.role === 'owner'
         ? (
             await db.execute<{ id: string }>(
-              sql`SELECT id FROM business_locations WHERE business_id = ${businessId}`,
+              sql`SELECT id FROM business_locations WHERE business_id = ${businessId} ORDER BY created_at, id`,
             )
           ).rows.map((row) => row.id)
         : manager.locationId
@@ -204,15 +247,29 @@ export async function businessWeek(
     let tips = 0;
     let net = 0n;
     const unshown = new Set<string>();
+    const weeks: {
+      id: string;
+      tips: number;
+      net: bigint;
+      unshown: Set<string>;
+    }[] = [];
     for (const locationId of places) {
       const week = await weekAt(db, { locationId, week: q.week }, range);
       tips += week.tips;
       net += week.net;
       for (const profileId of week.unshown) unshown.add(profileId);
+      weeks.push({ id: locationId, ...week });
     }
+    const total = weekTotal({ tips, netMinor: net, unshown: unshown.size });
+    const amounts = placeAmounts('totalMinor' in total, weeks);
     return {
       week: q.week,
-      total: weekTotal({ tips, netMinor: net, unshown: unshown.size }),
+      total,
+      places: weeks.map((week) => ({
+        locationId: week.id,
+        tips: shownCount(week.tips),
+        amount: amounts.get(week.id) ?? { hidden: true as const },
+      })),
     };
   });
 }

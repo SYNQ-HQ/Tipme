@@ -164,6 +164,14 @@ test('the owner reads the week: counts, notes, no amounts, never cached', async 
   assert.equal(week.status, 200);
   assert.equal(week.cache, 'private, no-store');
   assert.deepEqual(week.body.data.total, { hidden: true });
+  // With the business total withheld, every place's naira is private; counts still show.
+  assert.deepEqual(
+    week.body.data.places.map((place) => [place.tips, place.amount]),
+    business.locations.map((_, i) => [
+      i === 0 ? { n: 3 } : { n: 0 },
+      { hidden: true },
+    ]),
+  );
   const notes = await read('notes', ada.cookie);
   assert.equal(notes.status, 200);
   assert.equal(notes.cache, 'private, no-store');

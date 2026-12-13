@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { weekTotal } from '../dist/index.js';
+import { placeAmounts, weekTotal } from '../dist/index.js';
 
 // The owner's decisions of 13 Dec 2026 (replacing Q5): the business's naira total for the week,
 // only when the whole business had at least 3 tips, and never when it would give one person's
@@ -39,4 +39,80 @@ test('exactly one person not shown: the total minus the amounts shown is theirs,
   assert.deepEqual(weekTotal({ tips: 3, netMinor: 570000n, unshown: 1 }), {
     hidden: true,
   });
+});
+
+// Place money (owner, 13 Dec 2026, "build it this way"): a place's naira shows only with 3 tips
+// there, nobody given away there, and never so that the business total minus the places shown
+// works out the places hidden.
+const place = (
+  id,
+  tips,
+  unshown = ['p1', 'p2'],
+  net = BigInt(tips) * 1900n,
+) => ({
+  id,
+  tips,
+  net,
+  unshown: new Set(tips === 0 ? [] : unshown),
+});
+const shownIds = (amounts) =>
+  [...amounts].filter(([, a]) => 'totalMinor' in a).map(([id]) => id);
+
+test('placeAmounts: each place passing alone, nothing hidden, every place shows', () => {
+  const amounts = placeAmounts(true, [place('a', 3), place('b', 5)]);
+  assert.deepEqual(amounts.get('a'), { totalMinor: '5700' });
+  assert.deepEqual(amounts.get('b'), { totalMinor: '9500' });
+});
+
+test('placeAmounts: two places, one quiet: the other would be the business total, so both hide', () => {
+  const amounts = placeAmounts(true, [place('a', 6), place('q', 0)]);
+  assert.deepEqual(shownIds(amounts), []);
+  assert.deepEqual(amounts.get('a'), { hidden: true });
+  assert.deepEqual(amounts.get('q'), { hidden: true });
+});
+
+test('placeAmounts: three places, one quiet: the quiet one and the next-smallest hide', () => {
+  const amounts = placeAmounts(true, [
+    place('big', 9),
+    place('q', 0),
+    place('small', 4),
+  ]);
+  assert.deepEqual(shownIds(amounts), ['big']);
+  assert.deepEqual(amounts.get('small'), { hidden: true });
+  assert.deepEqual(amounts.get('q'), { hidden: true });
+});
+
+test('placeAmounts: a hidden pair under 3 tips between them hides the next-smallest too', () => {
+  const amounts = placeAmounts(true, [
+    place('a', 1),
+    place('b', 1),
+    place('c', 5),
+    place('d', 8),
+  ]);
+  assert.deepEqual(shownIds(amounts), ['d']);
+});
+
+test('placeAmounts: a hidden group whose rest is one person hides the next-smallest too', () => {
+  // a and b hidden on their own (one unshown person each, the same person): together still one.
+  const amounts = placeAmounts(true, [
+    place('a', 3, ['kemi']),
+    place('b', 4, ['kemi']),
+    place('c', 5),
+    place('d', 9),
+  ]);
+  assert.deepEqual(shownIds(amounts), ['d']);
+});
+
+test('placeAmounts: the business total hidden: every place hidden', () => {
+  const amounts = placeAmounts(false, [place('a', 6), place('b', 7)]);
+  assert.deepEqual(shownIds(amounts), []);
+});
+
+test('placeAmounts: a place with one person unshown hides, with the next-smallest', () => {
+  const amounts = placeAmounts(true, [
+    place('a', 5, ['kemi']),
+    place('b', 6),
+    place('c', 9),
+  ]);
+  assert.deepEqual(shownIds(amounts), ['c']);
 });
