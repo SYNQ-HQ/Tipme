@@ -253,8 +253,15 @@ test('Plan: the reference’s Free and Pro tiles, the current one black (referen
   assert.match(tile[0].body, /border-radius:\s*24px/);
   const on = ruleFor(all, '.dpst .dpst-planx.is-current');
   assert.match(on[0].body, /background:\s*var\(--block\)/);
-  // Never a struck-through "was" price.
-  assert.doesNotMatch(read(NAME), /\.dpst-planx del|line-through/);
+  // The reference's struck old price (.planx del) and its Price drop tag (violet, white text).
+  assert.match(
+    read(NAME),
+    /\.dpst \.dpst-planx-pr del \{[^}]*opacity: 0\.5;[^}]*font-size: 18px;[^}]*margin-left: 6px;/,
+  );
+  assert.match(
+    read(NAME),
+    /\.dpst \.dpst-planx-drop \{[^}]*background: #7a32f9;[^}]*color: #ffffff;/,
+  );
   // The owner asked for the reference's bullet points: the list shows its discs.
   const list = ruleFor(all, '.dpst .dpst-planx ul');
   assert.match(list[0].body, /list-style:\s*disc/);

@@ -174,7 +174,7 @@ test.describe('with the switch on', () => {
     ).toBeVisible();
     await handle.getByRole('link', { name: 'See Pro' }).click();
     await expect(page.locator('.dpst #pro')).toBeVisible();
-    // Plan opens on the Free and Pro tiles: a new page is on Free, and no price is struck through.
+    // Plan opens on the Free and Pro tiles: a new page is on Free, and with no old price stored nothing is struck through.
     const tiles = page.locator('.dpst .dpst-planx');
     await expect(tiles).toHaveCount(2);
     await expect(tiles.first()).toHaveClass(/is-current/);
@@ -264,6 +264,53 @@ test.describe('with the switch on', () => {
     await expect(
       page.locator('.dpst #pro').getByRole('button', { name: 'Go Pro' }),
     ).toHaveCount(0);
+  });
+
+  test('@alone plan: a stored old price is struck on the Pro tile with Price drop; an old price that is not higher shows nothing', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    let oldAmountMinor: string | undefined = '500000';
+    await page.route('**/v1/me/pro', (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            plan: 'free',
+            source: null,
+            current: null,
+            next: null,
+            openPurchase: null,
+            price: {
+              amountMinor: '300000',
+              currency: 'NGN',
+              interval: 'month',
+              ...(oldAmountMinor ? { oldAmountMinor } : {}),
+            },
+            methods: ['card'],
+            billingOn: true,
+            autoRenew: { available: true, on: false },
+          },
+        },
+      }),
+    );
+    await openPoster(page, testInfo, '/dashboard/settings#plan');
+    const pro = page.locator('.dpst #pro');
+    await expect(pro.locator('.dpst-planx-pr')).toContainText('₦3,000');
+    await expect(pro.locator('.dpst-planx-pr del')).toHaveText('₦5,000');
+    await expect(pro.getByText('Price drop')).toBeVisible();
+    // Free has neither.
+    const free = page.locator('.dpst .dpst-planx').first();
+    await expect(free.locator('del')).toHaveCount(0);
+    await expect(free.getByText('Price drop')).toHaveCount(0);
+
+    // An old price that is not higher than the live one: no struck price, no tag.
+    oldAmountMinor = '300000';
+    await page.reload();
+    await expect(page.locator('.dpst #pro .dpst-planx-pr')).toContainText(
+      '₦3,000',
+    );
+    await expect(page.locator('.dpst .dpst-plans2 del')).toHaveCount(0);
+    await expect(page.getByText('Price drop')).toHaveCount(0);
   });
 
   test('@alone plan: on a paid Pro month the tile has the date, auto-renew and the next month', async ({

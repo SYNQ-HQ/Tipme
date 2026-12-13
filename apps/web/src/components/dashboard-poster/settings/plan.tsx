@@ -233,7 +233,7 @@ function BuyPro({ plan, next }: { plan: Plan; next: boolean }) {
 /**
  * The reference's Free and Pro tiles (#/settings/plan .plans2): the current plan black, what each
  * includes as bullets, with today's prices and fees from the server only (/v1/me/pro,
- * /v1/plan-fees). No "was" price: the product has none. The old Pro card is gone (owner, 13 Dec):
+ * /v1/plan-fees). The stored old price is struck through only while above the price. The old Pro card is gone (owner, 13 Dec):
  * its notices are banners above the tiles, and paying, renewing and asking sit on the Pro tile.
  */
 function PlanTiles() {
@@ -245,6 +245,7 @@ function PlanTiles() {
   const tiles = planTiles({
     onPro: plan.onPro,
     priceMinor: plan.price?.amountMinor ?? null,
+    oldPriceMinor: plan.price?.oldAmountMinor ?? null,
     paidUntil: plan.grace
       ? null
       : (pro?.next?.endsAt ?? pro?.current?.endsAt ?? null),
@@ -283,10 +284,20 @@ function PlanTiles() {
             id={tile.id === 'pro' ? 'pro' : undefined}
             className={`dpst-planx${tile.current ? ' is-current' : ''}`}
           >
-            <b>{tile.id === 'free' ? 'Free' : 'Pro'}</b>
+            <b>
+              {tile.id === 'free' ? 'Free' : 'Pro'}
+              {tile.priceDrop && (
+                <span className="dpst-planx-drop">Price drop</span>
+              )}
+            </b>
             {tile.priceMinor !== null && (
               <div className="dpst-planx-pr">
                 <Money minor={tile.priceMinor} />
+                {tile.oldPriceMinor !== null && (
+                  <del>
+                    <Money minor={tile.oldPriceMinor} />
+                  </del>
+                )}
               </div>
             )}
             <span className="dpst-planx-fee">
