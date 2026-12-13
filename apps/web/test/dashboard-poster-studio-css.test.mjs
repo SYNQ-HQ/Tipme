@@ -126,7 +126,6 @@ test('every .dpst control is at least 44px tall', () => {
     '.dpst .dpst-swatches button',
     '.dpst .dpst-covers button',
     '.dpst .dpst-tabs button',
-    '.dpst .dpst-pch',
     '.dpst .dpst-inp',
   ]) {
     const heights = all()
@@ -169,4 +168,48 @@ test('keyboard focus is a 3px purple ring, 4px away', () => {
   assert.ok(focus, 'one .dpst :focus-visible rule');
   assert.match(focus.body, /outline:\s*3px solid #7a32f9/i);
   assert.match(focus.body, /outline-offset:\s*4px/);
+});
+
+test('a Publish wipes the phone in purple, and not under reduced motion', () => {
+  const found = blocks(read(SHEETS[0]));
+  const w = rule('.dpst .dpst-wipe');
+  assert.ok(w, 'a .dpst-wipe rule');
+  assert.match(w.body, /animation:\s*dpst-wipe/);
+  assert.ok(
+    found.some(
+      (b) =>
+        b.parents.some((p) => p === '@keyframes dpst-wipe') &&
+        /clip-path/.test(b.body),
+    ),
+    'the wipe keyframes move a clip-path',
+  );
+  assert.ok(
+    found.some(
+      (b) =>
+        b.head === '.dpst .dpst-wipe' &&
+        b.parents.some((p) => p.includes('prefers-reduced-motion')) &&
+        /display:\s*none/.test(b.body),
+    ),
+    'reduced motion hides the wipe',
+  );
+});
+
+test('the check line is serif, the live line sits under the phone, cover names sit on a dark pill', () => {
+  assert.match(
+    rule('.dpst .dpst-serif')?.body ?? '',
+    /font-family:\s*var\(--font-dm-serif\)/,
+  );
+  assert.ok(rule('.dpst .dpst-live-line'), 'a .dpst-live-line rule');
+  assert.match(
+    rule('.dpst .dpst-cv-name').body,
+    /background:\s*rgba\(0, 0, 0, 0\.6\d?\)/,
+  );
+});
+
+test('the hand-drawn phone is gone: the real preview sits in the frame', () => {
+  assert.doesNotMatch(read(SHEETS[0]), /\.dpst-pch|\.dpst-pcard|\.dpst-pgo/);
+  assert.match(
+    rule('.dpst .dpst-phs .pst-frame__screen')?.body ?? '',
+    /box-shadow:\s*none/,
+  );
 });

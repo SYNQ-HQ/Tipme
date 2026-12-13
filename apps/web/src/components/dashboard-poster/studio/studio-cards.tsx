@@ -1,12 +1,21 @@
 'use client';
-import { useId, useState, type MouseEvent, type ReactNode } from 'react';
 import {
+  useId,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
+import {
+  CLASSIC_PURPLE,
+  STUDIO_ACCENTS,
   THANKS_LINE_LIMIT,
   THANKS_STYLES,
   firstNameOf,
   hasLink,
   cleanThanksLine,
   shownThanks,
+  studioTokens,
   type MyProfile,
   type ResolvedCover,
   type ThanksStyle,
@@ -27,12 +36,18 @@ import {
   withCover,
 } from '@/app/dashboard/studio/style-tab-model';
 import type { StudioEditorModel } from '@/app/dashboard/studio/use-studio-editor';
+import { classicTokens } from '@/components/studio-styles/classic-tokens';
+import { formatNaira } from '@/lib/demo-amount';
 import { STANDARD_TIP_AMOUNTS } from '@/lib/tip-amounts';
 import {
+  coverSwatches,
+  coverSwatchesFrom,
   coverThumbs,
+  savedWords,
   startIndex,
   thanksBody,
   thanksLocked,
+  type CoverSwatches,
 } from '@/lib/poster-studio';
 import { apiFetch } from '@/lib/session-client';
 
@@ -105,8 +120,28 @@ export function CoverCard({
   pageColour: string;
 }) {
   const id = useId();
-  const { draft, readOnly, studio } = editor;
+  const { draft, readOnly, studio, photoAccent } = editor;
   const notice = studio.check.notices.find((n) => n.rule === 'cover-photo');
+  // Gradient and Plain as the style draws them (its cover tokens), when the tokens carry them.
+  const swatches: CoverSwatches =
+    draft.style === 'classic'
+      ? coverSwatchesFrom(
+          classicTokens(
+            studioTokens('classic', draft.accent, photoAccent).light,
+            'light',
+            draft.accent === null,
+          ),
+        )
+      : coverSwatches(draft.style, draft.accent, photoAccent);
+  const artStyle = (value: string): CSSProperties =>
+    ({
+      '--pc': pageColour,
+      ...(value === 'plain'
+        ? { background: swatches.plain }
+        : value === 'gradient' && swatches.gradient
+          ? { background: swatches.gradient }
+          : {}),
+    }) as CSSProperties;
   return (
     <Card title="Cover" titleId={`${id}-cover`}>
       <RadioGroup
@@ -129,7 +164,7 @@ export function CoverCard({
             <span
               className="dpst-cv-art"
               data-cover={item.value}
-              style={{ '--pc': pageColour } as React.CSSProperties}
+              style={artStyle(item.value)}
               aria-hidden="true"
             >
               {item.value === 'yours' && liveCover ? (
@@ -150,9 +185,9 @@ export function CoverCard({
         />
       )}
       {notice && <span className="dpst-mute">{notice.message}</span>}
-      <span className="dpst-mute">
-        TipMe checks every change so your page stays readable.
-      </span>
+      <p className="dpst-serif">
+        TipMe checks every change, so your page stays readable on every phone.
+      </p>
     </Card>
   );
 }
@@ -173,6 +208,9 @@ export function ColourCard({
   const hasAvatar = studio.context.hasAvatar;
   const choices = accentChoices(draft.style, plan, hasAvatar);
   const note = accentNote(draft, { plan, hasAvatar, photoAccent });
+  // The check's readability findings about the colour (SCREENS §9: "That colour makes your name
+  // hard to read"), in the check's own words.
+  const unreadable = studio.check.issues.filter((i) => i.at.row === 'accent');
   const locked = (event: MouseEvent<HTMLElement>) => {
     const el = (event.target as HTMLElement).closest<HTMLElement>(
       '[role="radio"][aria-disabled="true"]',
@@ -206,7 +244,20 @@ export function ColourCard({
               <span
                 className="dpst-sw-dot"
                 data-photo={c.fill === null || undefined}
-                style={c.fill ? { background: c.fill } : undefined}
+                style={
+                  c.fill
+                    ? {
+                        background: c.fill,
+                        // The check in the accent's own label colour (Amber's is dark), as today.
+                        color:
+                          c.value === null
+                            ? CLASSIC_PURPLE.light.label
+                            : c.value === 'photo'
+                              ? '#ffffff'
+                              : STUDIO_ACCENTS[c.value].light.label,
+                      }
+                    : undefined
+                }
               >
                 {checked
                   ? ICONS.check(18)
@@ -223,6 +274,17 @@ export function ColourCard({
           {note}
         </span>
       )}
+      <div role="status" className="dpst-unreadable">
+        {unreadable.map((issue) => (
+          <p
+            key={`${issue.rule}-${issue.message}`}
+            className="dpst-hint"
+            data-bad
+          >
+            {issue.message}
+          </p>
+        ))}
+      </div>
     </Card>
   );
 }
@@ -236,8 +298,7 @@ const receiptDate = () =>
     year: 'numeric',
   }).format(new Date());
 
-const naira = (minor: string) =>
-  `₦${Math.floor(Number(minor) / 100).toLocaleString('en-NG')}`;
+const naira = formatNaira;
 
 /**
  * Your thank-you (reference: line, Paper/Violet/Night, and two clipped papers: the thank-you card
@@ -258,6 +319,13 @@ export function ThanksCard({
   const stored = profile.thanks;
   const [line, setLine] = useState(stored?.line ?? '');
   const [error, setError] = useState('');
+  // A line saved elsewhere (Settings, another tab) comes in, unless this field is being typed in.
+  const [base, setBase] = useState(stored?.line ?? '');
+  const [typing, setTyping] = useState(false);
+  if ((stored?.line ?? '') !== base) {
+    setBase(stored?.line ?? '');
+    if (!typing) setLine(stored?.line ?? '');
+  }
   if (!stored) return null;
   const plan = profile.plan;
   const pro = plan === 'pro';
@@ -294,7 +362,7 @@ export function ThanksCard({
     if (result.ok) {
       setProfile(result.data);
       setLine(result.data.thanks?.line ?? '');
-      say('Saved');
+      say(savedWords('thanks'));
       return;
     }
     if (result.code === 'THANKS_PRO_REQUIRED') {
@@ -334,7 +402,11 @@ export function ThanksCard({
             setLine(event.target.value);
             setError('');
           }}
-          onBlur={() => void save({ line })}
+          onFocus={() => setTyping(true)}
+          onBlur={() => {
+            setTyping(false);
+            void save({ line });
+          }}
           onKeyDown={(event) => {
             if (event.key === 'Enter') event.currentTarget.blur();
           }}

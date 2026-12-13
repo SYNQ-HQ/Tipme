@@ -13,6 +13,7 @@ import { styleSummary } from '@/app/dashboard/studio/style-tab-model';
 import { TEMPLATE_UI } from '@/app/dashboard/studio/template-model';
 import { undoButtonName } from '@/app/dashboard/studio/undo-stack';
 import type { StudioEditorModel } from '@/app/dashboard/studio/use-studio-editor';
+import { DISCARD_KEEPS, UNDO_COVERS } from '@/lib/poster-studio';
 
 /**
  * Today's draft controls in the poster's pills (the reference has none: Page Studio keeps Draft and
@@ -52,6 +53,9 @@ export function StudioBar({ editor }: { editor: StudioEditorModel }) {
         <p className="dpst-status" role="status">
           {saveWords(studio.save, published, studio.previewing)}
         </p>
+        <span id="dpst-undo-covers" className="sr-only">
+          {UNDO_COVERS}
+        </span>
         <div className="dpst-acts">
           {studio.save === 'failed' && !readOnly && (
             <button
@@ -67,6 +71,7 @@ export function StudioBar({ editor }: { editor: StudioEditorModel }) {
             type="button"
             className="dpst-pill dpst-pill-ghost"
             aria-label={canUndo ? undoButtonName(studio.undoLabel) : undefined}
+            aria-describedby="dpst-undo-covers"
             aria-disabled={!canUndo || undefined}
             onClick={() => {
               if (canUndo) studio.undo();
@@ -132,6 +137,7 @@ export function StudioBar({ editor }: { editor: StudioEditorModel }) {
           onCancel={() => setDiscardAsk(null)}
         >
           <p>Your page stays as it is now.</p>
+          <p>{DISCARD_KEEPS}</p>
           {discardAsk.failed && (
             <p className="pst-publish__failed" role="alert">
               Your changes weren’t discarded. Try again in a moment.

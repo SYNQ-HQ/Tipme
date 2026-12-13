@@ -3,14 +3,8 @@ import Link from 'next/link';
 import type { StudioMode } from '@tipme/contracts';
 import { BlocksTab } from '@/app/dashboard/studio/blocks-tab';
 import { CheckPanel } from '@/app/dashboard/studio/check-panel';
-import {
-  ICONS,
-  ProPill,
-  RadioGroup,
-  Segmented,
-} from '@/app/dashboard/studio/segmented';
+import { ICONS, ProPill, Segmented } from '@/app/dashboard/studio/segmented';
 import { checkBadge } from '@/app/dashboard/studio/studio-editor-model';
-import { StudioPreview } from '@/app/dashboard/studio/studio-preview';
 import { StyleCards } from '@/app/dashboard/studio/style-cards';
 import {
   StarterCard,
@@ -32,20 +26,17 @@ import {
 const MODES: readonly StudioMode[] = ['light', 'dark', 'auto'];
 
 /**
- * What today's Page Studio has beyond the reference, kept and set in the poster's cards (the
- * owner's rule: keep what the product has): the live preview (the real renderer, in its frame,
- * with the design check's spots), and the Style, Blocks and Check tabs. Style holds the templates,
- * the style cards and the appearance; Cover and Page colour are the cards above.
+ * What today's Page Studio has beyond the reference, kept in the right-hand column under the
+ * reference's cards (the owner's rule: keep what the product has): the Style, Blocks and Check
+ * tabs. Style holds the templates, the style cards, the appearance and the way to block order;
+ * Cover and Page colour are the cards above, and the phone is the live preview.
  */
 export function StudioMore({ editor }: { editor: StudioEditorModel }) {
   const {
     id,
     studio,
-    wide,
     tab,
     setTab,
-    device,
-    setDevice,
     refs,
     move,
     open,
@@ -65,14 +56,6 @@ export function StudioMore({ editor }: { editor: StudioEditorModel }) {
     showSpot,
     shown,
     openCoverPicker,
-    proStyle,
-    style,
-    coverFromPreview,
-    onCoverFile,
-    spots,
-    go,
-    onShown,
-    preload,
     canUndo,
   } = editor;
   const guard = useDoublePressGuard();
@@ -84,55 +67,7 @@ export function StudioMore({ editor }: { editor: StudioEditorModel }) {
       ?.focus();
 
   return (
-    <section className="dpst-more" aria-labelledby={`${id}-preview`}>
-      <div className="dpst-live">
-        <div className="dpst-live-head">
-          <p id={`${id}-preview`} className="dpst-kicker">
-            Live preview
-          </p>
-          {wide && (
-            <RadioGroup
-              label="Preview size"
-              items={(['phone', 'desktop'] as const).map((d) => ({
-                value: d,
-                key: d,
-              }))}
-              value={device}
-              onChange={setDevice}
-              className="dpst-seg"
-              itemClassName="dpst-segb"
-              render={(item) => (item.value === 'phone' ? 'Phone' : 'Desktop')}
-            />
-          )}
-        </div>
-        <p
-          className="pst-preview-pro"
-          role="status"
-          data-shown={proStyle || undefined}
-        >
-          {proStyle && (
-            <>
-              <ProPill />
-              <span className="sr-only"> {style.name} comes with Pro.</span>
-            </>
-          )}
-        </p>
-        <div className="pst-preview">
-          <StudioPreview
-            draft={draft}
-            images={studio.images}
-            profile={profile}
-            draftCover={studio.draftCover}
-            photoAccent={photoAccent}
-            frame={wide ? device : 'small'}
-            {...(coverFromPreview ? { onCoverFile } : {})}
-            spots={spots}
-            go={go}
-            onShown={onShown}
-            preload={preload}
-          />
-        </div>
-      </div>
+    <section className="dpst-more" aria-label="Style, blocks and check">
       <div className="dpst-card dpst-tabcard">
         <div role="tablist" aria-label="Page Studio" className="dpst-tabs">
           {TABS.map((t, index) => (
