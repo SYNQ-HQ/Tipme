@@ -216,3 +216,27 @@ test('the week’s Day by day block and the month’s Week by week card have the
   assert.ok(rule(all, '.dpr .dpr-days'), 'Day by day');
   assert.match(rule(all, '.dpr .dpr-weeks').body, /border-radius:\s*40px/);
 });
+
+test('a money value inside a stamp keeps the stamp value’s size, weight and strength (the .dp-stamp span rule must not shrink it)', () => {
+  const all = blocks(read(SHEET)).filter((b) => !b.head.startsWith('@'));
+  const money = rule(all, '.dpr .dp-stamp b .money');
+  assert.ok(money, 'a rule for the money inside a stamp value');
+  assert.match(money.body, /font-size:\s*inherit/);
+  assert.match(money.body, /font-weight:\s*inherit/);
+  assert.match(money.body, /opacity:\s*1/);
+});
+
+test('the giant total uses the reference’s .lbig size on a wide screen (16.5vw, 250px at most), and still shrinks to fit', () => {
+  const all = blocks(read(SHEET)).filter((b) => !b.head.startsWith('@'));
+  const giant = rule(all, '.dpr .dp-giant');
+  assert.ok(giant, 'a rule for the giant total');
+  assert.match(giant.body, /clamp\(\s*64px,\s*16\.5vw,\s*250px\s*\)/);
+  assert.match(giant.body, /var\(--dp-room\)\s*\/\s*var\(--dp-fit/);
+  // Phones keep the shared 19vw size: the rule sits in a min-width media query.
+  const wide = blocks(read(SHEET)).find(
+    (b) =>
+      b.head === '.dpr .dp-giant' &&
+      b.parents.some((p) => /min-width:\s*861px/.test(p)),
+  );
+  assert.ok(wide, 'the 16.5vw size applies from 861px up only');
+});

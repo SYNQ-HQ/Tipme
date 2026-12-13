@@ -35,6 +35,25 @@
   font-size: 17px;
 }
 
+/* A money value in a stamp is a .money span, so the shared ".dp-stamp span" label rule (12.5px, 700,
+   .8) reached it; it keeps the stamp value's own size, weight and strength (reference .lstamp b). */
+.dpr .dp-stamp b .money {
+  font-size: inherit;
+  font-weight: inherit;
+  opacity: 1;
+}
+
+/* The giant total from 861px up is the reference's .lbig (16.5vw, 250px at most; the shared 19.6vw
+   is the home balance's), still shrunk when the amount would pass the room. Phones keep 19vw. */
+@media (min-width: 861px) {
+  .dpr .dp-giant {
+    font-size: min(
+      clamp(64px, 16.5vw, 250px),
+      calc(var(--dp-room) / var(--dp-fit, 1))
+    );
+  }
+}
+
 /* The month's first action (reference .pill.p 120–121): purple on the ink scene. */
 .dpr .dpr-pill-p {
   background: var(--pbtn);
