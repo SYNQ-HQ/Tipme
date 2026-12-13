@@ -54,7 +54,8 @@ type RateLimitedRoute =
   | 'referral_config'
   | 'referral_visits'
   | 'referral_me'
-  | 'referral_marks';
+  | 'referral_marks'
+  | 'dashboard_preview';
 
 // Looking up a bank account reveals a stranger's name, so one person gets few, on any address.
 const BANK_RESOLVES_PER_USER_PER_DAY = 10;
@@ -329,6 +330,13 @@ export class RateLimitGuard implements CanActivate {
       // The public fee rates: the web app reads them for copy (cached a minute), so a real visitor
       // never asks often; a fixed allowance that still stops a script.
       plan_fees: { limit: 120, windowMs: 60_000 },
+      // The new dashboard's preview check (owner, 13 Dec 2026): the web server asks it, only for a
+      // request carrying a preview cookie, so it is sized for that one address; still a cap on a
+      // replayed ticket.
+      dashboard_preview: {
+        limit: this.config.RATE_LIMIT_DASHBOARD_PREVIEW_PER_MIN,
+        windowMs: 60_000,
+      },
       // The referral routes, per address (see REFERRAL_ROUTE_LIMIT_PER_MIN): the code check here,
       // the remembered-code read, the switch read and the visit apart. The counter key lives only in Redis and expires with
       // its window; the address is kept with no referral record.

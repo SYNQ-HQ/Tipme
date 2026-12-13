@@ -834,3 +834,20 @@ test('every referral action the server records has words', async () => {
     [],
   );
 });
+
+// Preview emails for the new dashboard (owner, 13 Dec 2026): a plain reason, no change record, and
+// the entry's id as the subject (never the address), so the Action column says what happened.
+for (const [action, expected] of [
+  [
+    'dashboard_preview.email_added',
+    'Added a preview email for the new dashboard',
+  ],
+  [
+    'dashboard_preview.email_removed',
+    'Removed a preview email for the new dashboard',
+  ],
+])
+  test(`${action} has words in the Action column`, async () => {
+    const auditActionWords = await actionWordsOf();
+    assert.equal(auditActionWords({ action, subjectId: A }), expected);
+  });

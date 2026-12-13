@@ -550,6 +550,28 @@ html:has(
   color: #0b0b0b;
 }
 
+/* Preview emails (owner, 13 Dec 2026): "Try the new dashboard (preview)" above Sign out in More,
+   only for a listed person while the switch is off. A card like the account row above it. */
+.dps .dps-preview {
+  margin: 0;
+  padding: 14px 22px;
+  border-radius: 28px;
+  background: var(--card);
+}
+
+.dps .dps-preview .tip-remember {
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.dps .dps-preview .tip-remember small {
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+
 /* The shell's notices (paused page, attention, pilot) in the reference's banner look. */
 .dps .dps-view > .tm-slip,
 .dps .dps-view > .owner-attention .tm-slip {

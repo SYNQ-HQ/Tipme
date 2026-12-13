@@ -581,6 +581,58 @@ export const displaySettingChanges = pgTable(
   ],
 );
 
+/**
+ * Preview emails for the new dashboard (owner, 13 Dec 2026): staff list a few on the
+ * dashboard_poster switch, and a person whose verified account email is listed may try the new
+ * dashboard while the switch is off. Stored in lower case; a removed one keeps its row as history,
+ * and the same address may be listed again.
+ */
+export const dashboardPreviewEmails = pgTable(
+  'dashboard_preview_emails',
+  {
+    id: uuid('id').primaryKey(),
+    email: text('email').notNull(),
+    reason: text('reason').notNull(),
+    addedBy: uuid('added_by')
+      .notNull()
+      .references(() => users.id),
+    addedAt: timestamp('added_at', { withTimezone: true }).notNull(),
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+    removedBy: uuid('removed_by').references(() => users.id),
+    removeReason: text('remove_reason'),
+  },
+  (table) => [
+    uniqueIndex('dashboard_preview_emails_listed')
+      .on(table.email)
+      .where(sql`removed_at IS NULL`),
+    check(
+      'dashboard_preview_emails_lower',
+      sql`${table.email} = lower(${table.email})`,
+    ),
+    check(
+      'dashboard_preview_emails_reason',
+      sql`char_length(${table.reason}) > 0`,
+    ),
+    check(
+      'dashboard_preview_emails_removed',
+      sql`${table.removedAt} IS NULL OR (${table.removedBy} IS NOT NULL AND ${table.removeReason} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/**
+ * A listed person's choice between the new dashboard and today's. No row is the default: the new
+ * one. Kept when their email leaves the list (it then decides nothing), so listing them again
+ * brings back what they chose.
+ */
+export const dashboardPreviewChoices = pgTable('dashboard_preview_choices', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id),
+  useNew: boolean('use_new').notNull(),
+  changedAt: timestamp('changed_at', { withTimezone: true }).notNull(),
+});
+
 /** A staff test of a provider. Only a hash of the confirmation token is kept. */
 export const providerTests = pgTable(
   'provider_tests',

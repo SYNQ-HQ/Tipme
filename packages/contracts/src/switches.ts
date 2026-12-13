@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { parseProductionLaunchAt } from './launch.js';
+import type { OpsDashboardPreviewEmail } from './dashboard-preview.js';
 import { opsReasonSchema } from './ops.js';
 
 /**
@@ -348,6 +349,11 @@ export interface OpsFeatureSwitch {
 export interface OpsFeatureSwitches {
   switches: OpsFeatureSwitch[];
   display: OpsDisplaySetting[];
+  /**
+   * The dashboard_poster switch's preview emails (owner, 13 Dec 2026), newest first: these people
+   * may try the new dashboard while the switch is off. Masked, as every contact in Ops.
+   */
+  dashboardPreview: OpsDashboardPreviewEmail[];
 }
 
 /** `POST /v1/ops/switches/{key}`: turn it on or off, with a reason. */

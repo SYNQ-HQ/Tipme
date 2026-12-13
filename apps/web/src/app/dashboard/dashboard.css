@@ -10097,6 +10097,17 @@ body:has(
   }
 }
 
+/* Preview emails (owner, 13 Dec 2026): "Try the new dashboard (preview)" under the bar, only for a
+   listed person while the dashboard_poster switch is off. */
+.dashboard-preview-toggle {
+  margin-bottom: var(--space-6);
+}
+
+.dashboard-preview-toggle .tip-remember {
+  align-items: center;
+  min-height: 44px;
+}
+
 /* #8 The dashboard bar: what wraps lands together at the right (test pill, bell, account), never a
    bell alone on the left under the menu. */
 .dashboard-page .dashboard-bar {
