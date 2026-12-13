@@ -11,7 +11,7 @@ import {
   turnOffAutoRenew,
   type PriceState,
 } from '@/lib/pro-buy';
-import { turnedPro } from '@/lib/poster-pro';
+import { createOnce, resetsBusyOnPageshow, turnedPro } from '@/lib/poster-pro';
 
 /** Re-read the plan on these (Settings does the same for a followed purchase). */
 const PRO_SIGNALS = ['pro.changed', 'profile.changed'] as const;
@@ -36,6 +36,18 @@ export function usePosterPro() {
   const lastPlan = useRef<MyPro['plan'] | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const once = useRef(createOnce());
+
+  // Back from the hosted checkout can show this page again from the cache: free the key.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (!resetsBusyOnPageshow(e)) return;
+      once.current.leave();
+      setBusy(false);
+    };
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, []);
 
   const load = useCallback(async () => {
     const [priceRead, mineRead] = await Promise.all([readPrice(), readMyPro()]);
@@ -77,10 +89,12 @@ export function usePosterPro() {
   /** Opens the purchase at the price that was shown and goes to the checkout (a no-op on failure). */
   const buy = useCallback(
     async (amountMinor: string): Promise<boolean> => {
+      if (!once.current.enter()) return false;
       setBusy(true);
       setProblem('');
       const result = await startPurchase(amountMinor);
       if (result.ok) return true;
+      once.current.leave();
       setBusy(false);
       setProblem(result.message);
       if (result.priceChanged) void load();

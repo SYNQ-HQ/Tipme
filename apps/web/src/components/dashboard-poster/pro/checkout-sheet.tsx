@@ -1,6 +1,6 @@
 'use client';
 import { Money } from '@/components/money';
-import { keepPercent } from '@/lib/poster-pro';
+import { keepPercent, payLabel } from '@/lib/poster-pro';
 import { PosterSheet } from '../poster-sheet';
 
 /**
@@ -14,6 +14,7 @@ export function CheckoutSheet({
   onClose,
   amountMinor,
   nextMonth,
+  grace,
   fees,
   busy,
   online,
@@ -25,6 +26,8 @@ export function CheckoutSheet({
   amountMinor: string;
   /** A month already paid: this one is for the next. */
   nextMonth: boolean;
+  /** The paid month has ended and the days to pay have not. */
+  grace: boolean;
   fees: { freePercent: number; proPercent: number } | null;
   busy: boolean;
   online: boolean;
@@ -35,7 +38,7 @@ export function CheckoutSheet({
     <PosterSheet
       open={open}
       onClose={onClose}
-      title={nextMonth ? 'Pay for next month' : 'Get Pro'}
+      title={payLabel({ onPro: nextMonth, grace })}
       className="dppro-sheet"
     >
       <div className="dppro-sum">

@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  createOnce,
+  heading,
   keepPercent,
+  payLabel,
+  resetsBusyOnPageshow,
   priceView,
   proStatus,
   proUnlocks,
@@ -132,4 +136,32 @@ test('turnedPro: the moment is only when the API moves from not Pro to Pro', () 
   assert.equal(turnedPro('pro', 'pro'), false);
   assert.equal(turnedPro('free', 'pro'), true);
   assert.equal(turnedPro('pro', 'free'), false);
+});
+
+test('createOnce: a second enter before leave is refused, so two events in one frame send one request', () => {
+  const once = createOnce();
+  assert.equal(once.enter(), true);
+  assert.equal(once.enter(), false);
+  once.leave();
+  assert.equal(once.enter(), true);
+});
+
+test('resetsBusyOnPageshow: only a page shown again from the back/forward cache frees the key', () => {
+  assert.equal(resetsBusyOnPageshow({ persisted: true }), true);
+  assert.equal(resetsBusyOnPageshow({ persisted: false }), false);
+});
+
+test('heading: neutral "TipMe Pro" until the plan is known; the pitch only for a known Free plan', () => {
+  assert.equal(heading({ planKnown: false, onPro: false }), 'TipMe Pro');
+  assert.equal(heading({ planKnown: true, onPro: true }), 'You\u2019re Pro.');
+  assert.equal(
+    heading({ planKnown: true, onPro: false }),
+    'Keep more of every tip.',
+  );
+});
+
+test('payLabel: Get Pro for Free, Pay to keep Pro in the days to pay, next month only when paid ahead', () => {
+  assert.equal(payLabel({ onPro: false, grace: false }), 'Get Pro');
+  assert.equal(payLabel({ onPro: true, grace: true }), 'Pay to keep Pro');
+  assert.equal(payLabel({ onPro: true, grace: false }), 'Pay for next month');
 });

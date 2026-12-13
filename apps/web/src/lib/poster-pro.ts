@@ -114,3 +114,34 @@ export const turnedPro = (
   before: MyPro['plan'] | null,
   now: MyPro['plan'],
 ): boolean => before === 'free' && now === 'pro';
+
+/** An in-flight guard that does not wait for a render: a second `enter()` before `leave()` is refused. */
+export function createOnce(): { enter: () => boolean; leave: () => void } {
+  let inFlight = false;
+  return {
+    enter: () => {
+      if (inFlight) return false;
+      inFlight = true;
+      return true;
+    },
+    leave: () => {
+      inFlight = false;
+    },
+  };
+}
+
+/** A page shown again from the back/forward cache (Back from the hosted checkout) frees the key. */
+export const resetsBusyOnPageshow = (e: { persisted: boolean }): boolean =>
+  e.persisted;
+
+/** The heading: neutral until the plan is known, so a failed read never claims Free to a Pro person. */
+export function heading(s: { planKnown: boolean; onPro: boolean }): string {
+  if (!s.planKnown) return 'TipMe Pro';
+  return s.onPro ? 'You’re Pro.' : 'Keep more of every tip.';
+}
+
+/** The words for the one purchase: the overdue month is paid to keep Pro, not as "next month". */
+export function payLabel(s: { onPro: boolean; grace: boolean }): string {
+  if (!s.onPro) return 'Get Pro';
+  return s.grace ? 'Pay to keep Pro' : 'Pay for next month';
+}

@@ -14,7 +14,9 @@ import { PRO } from '@/lib/dashboard-nav';
 import { offersProPurchase } from '@/lib/pro-offer';
 import { ASK_FOR_PRO, inGrace, PLAN_HREF } from '@/lib/pro-buy';
 import {
+  heading,
   keepPercent,
+  payLabel,
   priceView,
   proStatus,
   proUnlocks,
@@ -180,11 +182,7 @@ function ProScreen() {
           <Chip>{onPro ? 'You’re on Pro' : 'TipMe Pro'}</Chip>
         </div>
         <h1 id="dppro-hi" className="dp-hi dp-rl" tabIndex={-1}>
-          {!settled
-            ? 'TipMe Pro'
-            : onPro
-              ? 'You’re Pro.'
-              : 'Keep more of every tip.'}
+          {heading({ planKnown: mine !== null, onPro })}
         </h1>
 
         {view.kind === 'price' && (
@@ -238,7 +236,7 @@ function ProScreen() {
                     disabled={!online}
                     reason="You’re offline"
                   >
-                    Pay for next month
+                    {payLabel({ onPro, grace })}
                   </Pill>
                 )}
                 {renewOn && (
@@ -400,6 +398,7 @@ function ProScreen() {
           onClose={closeSheet}
           amountMinor={view.amountMinor}
           nextMonth={onPro}
+          grace={grace}
           fees={live}
           busy={model.busy}
           online={online}

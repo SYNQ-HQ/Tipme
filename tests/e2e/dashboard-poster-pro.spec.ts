@@ -74,10 +74,11 @@ async function openPro(
   page: Page,
   testInfo: Parameters<typeof signUpRecipient>[1],
 ) {
-  await signUpRecipient(page, testInfo);
+  // Before sign-up, so the live stream never opens against the real server.
   await page.route('**/v1/me/events', (route) =>
     route.fulfill({ status: 204 }),
   );
+  await signUpRecipient(page, testInfo);
 }
 
 test("@alone with the switch off, /dashboard/pro goes to today's Pro page", async ({
@@ -169,21 +170,29 @@ test.describe('with the switch on', () => {
   }, testInfo) => {
     await answerPrice(page, { billingOn: true });
     await answerPlan(page, 'free');
-    await page.route('**/v1/me/pro/purchases', (route) =>
-      route.fulfill({
+    const posts: unknown[] = [];
+    await page.route('**/v1/me/pro/purchases', async (route) => {
+      if (route.request().method() === 'POST')
+        posts.push(route.request().postDataJSON());
+      // Slow enough that the second click of the double click lands while the first is in flight.
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      return route.fulfill({
         status: 409,
         contentType: 'application/json',
         body: JSON.stringify({ error: { code: 'PRO_PRICE_CHANGED' } }),
-      }),
-    );
+      });
+    });
     await openPro(page, testInfo);
     await page.goto('/dashboard/pro');
     await page.getByRole('button', { name: 'Go Pro' }).click();
     const sheet = page.getByRole('dialog', { name: 'Get Pro' });
-    await sheet.getByRole('button', { name: 'Continue to payment' }).click();
+    await sheet.getByRole('button', { name: 'Continue to payment' }).dblclick();
     await expect(sheet.getByRole('alert')).toContainText(
       'The price of Pro has changed',
     );
+    // One buy action sends one request, at the price that was shown.
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({ expectedAmountMinor: '470000' });
     await expect(page).toHaveURL(/\/dashboard\/pro$/);
   });
 
