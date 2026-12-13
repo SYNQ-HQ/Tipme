@@ -1,6 +1,6 @@
 // The sticker bomb (plan 2026-12-12-dashboard-home-fidelity, Task 6; tipme-dashboard COMPONENTS §8):
-// stickers the person slaps on Home, kept in this browser, 24 at most. Relative imports only:
-// node --test reads this file.
+// stickers the person slaps on any poster screen but Withdraw, kept in this browser, 24 at most.
+// Relative imports only: node --test reads this file.
 
 export const STICKER_KEY = 'tm-dp-stickers';
 export const MAX_STICKERS = 24;
@@ -104,4 +104,44 @@ export function peelSticker(
   id: string,
 ): BombSticker[] {
   return list.filter((s) => s.id !== id);
+}
+
+// Owner, 13 Dec 2026 (DESIGN §13 item 2, option A): "+ Sticker" and the stickers show on every
+// poster screen, drawn once by the frame, except Withdraw (stickers could cover its controls) and
+// while a sheet or dialog is open.
+
+const WITHDRAW = '/dashboard/withdraw';
+
+/** Whether the sticker bomb shows at this address: everywhere but Withdraw and its sub-paths. */
+export function stickersShownAt(pathname: string): boolean {
+  return pathname !== WITHDRAW && !pathname.startsWith(`${WITHDRAW}/`);
+}
+
+/** An open sheet or dialog: an open <dialog> (the poster sheets), or a modal dialog role. */
+export const MODAL_OPEN_SELECTOR =
+  'dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]';
+
+/** Whether the sticker bomb shows now: at its address, and with no sheet or dialog open. */
+export function stickersShown({
+  pathname,
+  modalOpen,
+}: {
+  pathname: string;
+  modalOpen: boolean;
+}): boolean {
+  return !modalOpen && stickersShownAt(pathname);
+}
+
+/**
+ * Whether one StickerBomb draws. Inside the poster frame only the frame's copy does, so a page
+ * that still draws its own (a branch made before the frame drew it) is harmless, not doubled.
+ */
+export function stickerBombRenders({
+  framed,
+  fromFrame,
+}: {
+  framed: boolean;
+  fromFrame: boolean;
+}): boolean {
+  return !framed || fromFrame;
 }

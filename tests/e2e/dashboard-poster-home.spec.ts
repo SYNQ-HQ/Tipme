@@ -248,6 +248,38 @@ test.describe('with the switch on', () => {
     await expect(stickers).toHaveCount(0);
   });
 
+  test('@alone stickers: on every screen but Withdraw, and gone while a sheet is open', async ({
+    page,
+  }, testInfo) => {
+    // Owner, 13 Dec 2026 (DESIGN §13 item 2, option A): the frame draws them, once.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signUpRecipient(page, testInfo);
+    await posterReady(page);
+    const fab = page.getByRole('button', { name: '+ Sticker' });
+    await expect(fab).toHaveCount(1);
+    await fab.click();
+    const stickers = page.locator('.dp-stklayer > *');
+    await expect(stickers).toHaveCount(1);
+    // The same sticker follows to another screen; the frame's copy is the only one.
+    await page.goto('/dashboard/settings');
+    await expect(fab).toHaveCount(1);
+    await expect(page.locator('.dp-stklayer')).toHaveCount(1);
+    await expect(stickers).toHaveCount(1);
+    // Not on Withdraw (stickers could cover its controls).
+    await page.goto('/dashboard/withdraw');
+    await expect(page.locator('main.dps')).toBeVisible();
+    await expect(fab).toHaveCount(0);
+    await expect(page.locator('.dp-stklayer')).toHaveCount(0);
+    // Not while a sheet is open: the account menu's More sheet.
+    await page.goto('/dashboard/settings');
+    await expect(fab).toBeVisible();
+    await page.locator('.dps-me').click();
+    await expect(page.locator('dialog[open]')).toBeVisible();
+    await expect(fab).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(fab).toBeVisible();
+  });
+
   /** Every script the page loads that carries three.js (its renderer's own error prefix). */
   function watchThree(page: Page) {
     const found: string[] = [];

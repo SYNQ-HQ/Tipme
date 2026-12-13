@@ -332,7 +332,7 @@ test('stickers sit below the phone tab bar, and tab labels never wrap', () => {
           .flatMap(({ body }) => declarations(body)),
       ).get('z-index'),
     );
-  const layer = z('.dp .dp-stklayer');
+  const layer = z('.dps .dp-stklayer');
   const bar = z('.dps .dps-tabbar');
   assert.ok(layer < bar, `sticker layer z-index ${layer} ≥ tab bar ${bar}`);
   const tab = new Map(
@@ -358,4 +358,25 @@ test('section heads keep Manrope in their highlight (the site’s h2 em is serif
   );
   assert.equal(em.get('font-family'), 'inherit');
   assert.equal(em.get('font-weight'), 'inherit');
+});
+
+test('the sticker bomb is styled by the frame’s sheet, so it shows on every poster screen', () => {
+  const sticker = /\.dp-(stklayer|sbx|stkfab|shk)\b/;
+  const home = all
+    .filter(({ head }) => sticker.test(head))
+    .map(({ head }) => head);
+  assert.deepEqual(home, [], 'Home’s sheet (under .dp) has no sticker rules');
+  const shell = every.filter(({ head }) => sticker.test(head));
+  for (const selector of [
+    '.dps .dp-stklayer',
+    '.dps .dp-sbx',
+    '.dps .dp-sbx.dp-in',
+    '.dps .dp-sbx-word',
+    '.dps .dp-stkfab',
+    '.dps .dp-shk',
+  ])
+    assert.ok(
+      shell.some(({ head }) => split(head).includes(selector)),
+      `${selector} is in the frame's sheet`,
+    );
 });

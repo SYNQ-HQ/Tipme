@@ -32,7 +32,6 @@ import type { TapeItem } from '@/components/dashboard-poster/tape';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { PosterStage } from '@/components/dashboard-poster/poster-stage';
 import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
-import { StickerBomb } from '@/components/dashboard-poster/sticker-bomb';
 import { useShareLink } from '@/components/dashboard-poster/use-share-link';
 import { PosterHomeLower } from '@/components/dashboard-poster/lower';
 import { useOnline } from '@/components/use-online';
@@ -668,8 +667,6 @@ export default function PosterHome() {
             </div>
           )}
         </section>
-        {/* Home only: the stickers people slap on the page. */}
-        <StickerBomb />
         <Tape items={tape} tone="black" angle={-2.2} />
         <Tape items={tape} tone="white" angle={2.6} />
         {attentionShown && (
