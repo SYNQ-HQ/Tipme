@@ -1,6 +1,6 @@
 {
-  "id": "86c222d4-b788-4396-8794-917ac44b5125",
-  "prevId": "3d3e0bfd-974f-4013-9029-7bf09900cfc4",
+  "id": "143a48dd-d0cc-4fc7-8e69-bae951a14088",
+  "prevId": "f35e0800-478b-4445-bc2b-6bbfbb08fae4",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -4020,6 +4020,157 @@
         "collect_transfers_refused": {
           "name": "collect_transfers_refused",
           "value": "refused_at IS NULL OR status IN ('review', 'cancelled')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.dashboard_preview_choices": {
+      "name": "dashboard_preview_choices",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "use_new": {
+          "name": "use_new",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "changed_at": {
+          "name": "changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "dashboard_preview_choices_user_id_users_id_fk": {
+          "name": "dashboard_preview_choices_user_id_users_id_fk",
+          "tableFrom": "dashboard_preview_choices",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.dashboard_preview_emails": {
+      "name": "dashboard_preview_emails",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "added_by": {
+          "name": "added_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "added_at": {
+          "name": "added_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_by": {
+          "name": "removed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "remove_reason": {
+          "name": "remove_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "dashboard_preview_emails_listed": {
+          "name": "dashboard_preview_emails_listed",
+          "columns": [
+            {
+              "expression": "email",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "removed_at IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "dashboard_preview_emails_added_by_users_id_fk": {
+          "name": "dashboard_preview_emails_added_by_users_id_fk",
+          "tableFrom": "dashboard_preview_emails",
+          "tableTo": "users",
+          "columnsFrom": ["added_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "dashboard_preview_emails_removed_by_users_id_fk": {
+          "name": "dashboard_preview_emails_removed_by_users_id_fk",
+          "tableFrom": "dashboard_preview_emails",
+          "tableTo": "users",
+          "columnsFrom": ["removed_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "dashboard_preview_emails_lower": {
+          "name": "dashboard_preview_emails_lower",
+          "value": "\"dashboard_preview_emails\".\"email\" = lower(\"dashboard_preview_emails\".\"email\")"
+        },
+        "dashboard_preview_emails_reason": {
+          "name": "dashboard_preview_emails_reason",
+          "value": "char_length(\"dashboard_preview_emails\".\"reason\") > 0"
+        },
+        "dashboard_preview_emails_removed": {
+          "name": "dashboard_preview_emails_removed",
+          "value": "\"dashboard_preview_emails\".\"removed_at\" IS NULL OR (\"dashboard_preview_emails\".\"removed_by\" IS NOT NULL AND \"dashboard_preview_emails\".\"remove_reason\" IS NOT NULL)"
         }
       },
       "isRLSEnabled": false
