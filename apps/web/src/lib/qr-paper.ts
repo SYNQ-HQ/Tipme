@@ -27,8 +27,12 @@ const HEART =
 const PURPLE = '#7a32f9';
 /** Reference R: the corner ring's and core's corner radius for each corner shape. */
 const RADIUS = { square: [0, 0], round: [2, 1] } as const;
-/** Printed files keep the four-module quiet zone print needs; on screen the white box gives it. */
-const PRINT_QUIET = 4;
+/**
+ * The quiet zone, in modules, drawn white inside the code itself (on screen, in the share picture and
+ * in print): the standard four, so a black or purple card is never closer than that to the code,
+ * whatever the white box's padding. The code sits a little smaller in the box than the reference's.
+ */
+const QUIET = 4;
 const PRINT_MM = 60;
 
 /** The code's look for a free style and the saved colour; nothing saved is the reference's 'k'. */
@@ -67,10 +71,12 @@ const inFinder = (n: number, r: number, c: number) =>
 
 /**
  * The modules the card draws (finders apart, the mark's square cleared) and where the mark sits, in
- * modules. High error correction, as the reference: the mark covers part of the code.
+ * modules. High error correction where the heart mark covers the middle (as the reference); medium
+ * without it, so a Classic code stays coarser and easier to read.
  */
 export function paperGrid(text: string, code: PaperCode) {
-  const { modules } = QRCode.create(text, { errorCorrectionLevel: 'H' });
+  const ec = code.mark ? 'H' : 'M';
+  const { modules } = QRCode.create(text, { errorCorrectionLevel: ec });
   const n = modules.size;
   const lo = Math.floor(n / 2) - 3;
   const hi = Math.floor(n / 2) + 3;
@@ -78,9 +84,15 @@ export function paperGrid(text: string, code: PaperCode) {
     code.mark && r >= lo && r <= hi && c >= lo && c <= hi;
   return {
     n,
+    ec,
     /** A dark module drawn in the body colour (the three corners are drawn on their own). */
     drawn: (r: number, c: number) =>
       Boolean(modules.get(r, c)) && !inFinder(n, r, c) && !cleared(r, c),
+    /**
+     * A function module (timing, alignment, format, version): drawn whole, never as a dot, as the
+     * API's designs do, since a reader finds and reads the code by them.
+     */
+    reserved: (r: number, c: number) => Boolean(modules.reservedBit[r * n + c]),
     /** The finder patterns, as the code has them (for readers of the grid). */
     finder: (r: number, c: number) =>
       Boolean(modules.get(r, c)) && inFinder(n, r, c),
@@ -103,11 +115,11 @@ export function paperCodeSvg(
     for (let x = 0; x < n; x += 1) {
       if (!grid.drawn(y, x)) continue;
       d +=
-        code.module === 'round'
+        code.module === 'round' && !grid.reserved(y, x)
           ? `M${x} ${f(y + 0.5)}a.5 .5 0 1 0 1 0a.5 .5 0 1 0-1 0z`
           : `M${x} ${y}h1.02v1.02h-1.02z`;
     }
-  const q = print ? PRINT_QUIET : 1;
+  const q = QUIET;
   const view = n + q * 2;
   let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-q} ${-q} ${view} ${view}"${print ? ` width="${PRINT_MM}mm" height="${PRINT_MM}mm" role="img" aria-label="QR code"` : ' aria-hidden="true"'}><rect x="${-q}" y="${-q}" width="${view}" height="${view}" fill="#fff"/>`;
   const [ring, core] = RADIUS[code.finder];
@@ -119,7 +131,8 @@ export function paperCodeSvg(
     s += `<rect x="${x + 0.5}" y="${y + 0.5}" width="6" height="6" rx="${ring}" fill="none" stroke="${code.eye}" stroke-width="1"/>`;
     s += `<rect x="${x + 2}" y="${y + 2}" width="3" height="3" rx="${core}" fill="${code.eye}"/>`;
   }
-  // Dots are circles of radius .5 (reference 'round'), drawn as arcs in one path.
+  // Data modules are circles of radius .5 (reference 'round'), drawn as arcs in one path; function
+  // modules are whole squares.
   s += `<path d="${d}" fill="${code.body}"/>`;
   if (grid.mark) {
     const c = n / 2;

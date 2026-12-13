@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import jsQR from 'jsqr';
+import QRCode from 'qrcode';
 import {
   paperCard,
   paperCode,
@@ -123,20 +124,55 @@ test('every look still reads the link, the heart mark included (high error corre
   assert.equal(decode(long, paperCode('purple', null)), long);
 });
 
-test('the code sits on white with its quiet zone; the print file has a size and four modules of quiet', () => {
+test('the code carries four modules of white quiet zone itself, on screen and in print, whatever the card', () => {
+  for (const id of ['purple', 'night']) {
+    const code = paperCode(id, null);
+    const n = paperGrid(URL_, code).n;
+    for (const print of [false, true]) {
+      const svg = paperCodeSvg(URL_, code, { print });
+      // The white square spans four modules past the code on every side, so dark paper (a black
+      // or purple card) never sits closer than that, with or without the box's padding.
+      assert.match(svg, new RegExp(`viewBox="-4 -4 ${n + 8} ${n + 8}"`));
+      assert.match(
+        svg,
+        new RegExp(
+          `<rect x="-4" y="-4" width="${n + 8}" height="${n + 8}" fill="#fff"/>`,
+        ),
+      );
+      // Nothing is drawn in the quiet zone.
+      const marks = svg.replace(/<rect x="-4"[^>]*fill="#fff"\/>/, '');
+      for (const [, x, y] of marks.matchAll(
+        /(?:M| x=")(-?[\d.]+)[ "](?: y=")?(-?[\d.]+)/g,
+      )) {
+        assert.ok(Number(x) >= 0 && Number(x) <= n, `${id} x ${x}`);
+        assert.ok(Number(y) >= 0 && Number(y) <= n, `${id} y ${y}`);
+      }
+    }
+  }
   const code = paperCode('night', null);
-  const screen = paperCodeSvg(URL_, code);
-  const n = paperGrid(URL_, code).n;
-  assert.match(screen, new RegExp(`viewBox="-1 -1 ${n + 2} ${n + 2}"`));
-  assert.match(
-    screen,
-    /<rect x="-1" y="-1" width="\d+" height="\d+" fill="#fff"\/>/,
-  );
   const print = paperCodeSvg(URL_, code, { print: true });
-  assert.match(print, new RegExp(`viewBox="-4 -4 ${n + 8} ${n + 8}"`));
   assert.match(print, /<svg [^>]*width="60mm" height="60mm"/);
   assert.doesNotMatch(print, /<image|<script|data:/);
   assert.equal(paperCodeSvg(URL_, code), paperCodeSvg(URL_, code));
+});
+
+test('error correction: M without a centre mark (Classic), H when the heart covers the middle', () => {
+  for (const url of [
+    URL_,
+    'http://127.0.0.1:3100/@a_thirty_character_handle_abcde/a-campaign-ending-of-thirty-c?src=qr',
+  ]) {
+    assert.equal(paperGrid(url, paperCode('night', null)).ec, 'M');
+    assert.equal(paperGrid(url, paperCode('clean', 'black')).ec, 'M');
+    assert.equal(paperGrid(url, paperCode('purple', null)).ec, 'H');
+    assert.equal(
+      paperGrid(url, paperCode('night', null)).n,
+      QRCode.create(url, { errorCorrectionLevel: 'M' }).modules.size,
+    );
+    assert.equal(
+      paperGrid(url, paperCode('purple', null)).n,
+      QRCode.create(url, { errorCorrectionLevel: 'H' }).modules.size,
+    );
+  }
 });
 
 test('the swatches the card shows are the inks the API draws a Pro design in', async () => {
@@ -147,4 +183,32 @@ test('the swatches the card shows are the inks the API draws a Pro design in', a
       body: colour.body,
       eye: colour.eye,
     });
+});
+
+test('dots are for data modules only: timing, alignment and format modules stay whole squares', () => {
+  const code = paperCode('purple', null);
+  const grid = paperGrid(URL_, code);
+  const svg = paperCodeSvg(URL_, code);
+  const squares = new Set(
+    [...svg.matchAll(/M(\d+) (\d+)h1\.02v1\.02h-1\.02z/g)].map(
+      ([, x, y]) => `${x},${y}`,
+    ),
+  );
+  const dots = new Set(
+    [...svg.matchAll(/M(\d+) ([\d.]+)a\.5 \.5/g)].map(
+      ([, x, y]) => `${x},${Number(y) - 0.5}`,
+    ),
+  );
+  let whole = 0;
+  for (let r = 0; r < grid.n; r += 1)
+    for (let c = 0; c < grid.n; c += 1) {
+      if (!grid.drawn(r, c)) continue;
+      const key = `${c},${r}`;
+      if (grid.reserved(r, c)) {
+        whole += 1;
+        assert.ok(squares.has(key) && !dots.has(key), `function ${key}`);
+      } else assert.ok(dots.has(key) && !squares.has(key), `data ${key}`);
+    }
+  // The timing rows and the alignment pattern are there to be kept whole.
+  assert.ok(whole > 10, `${whole} function modules`);
 });

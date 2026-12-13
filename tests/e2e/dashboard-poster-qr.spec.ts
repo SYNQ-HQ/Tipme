@@ -577,6 +577,61 @@ test.describe('with the switch on', () => {
     expect(at(40, 40)).toBe('255,255,255');
   });
 
+  test('@alone Share image on the black card keeps four modules of white round the code, and reads', async ({
+    page,
+  }, testInfo) => {
+    const { handle } = await signUpRecipient(page, testInfo);
+    await sql(
+      `UPDATE profiles SET qr_card_colour = 'black', qr_style = 'night' WHERE handle_lower = $1`,
+      [handle],
+    );
+    await page.goto('/dashboard/qr');
+    await expect(page.getByTestId('qr-card')).toHaveCSS(
+      'background-color',
+      'rgb(11, 11, 11)',
+    );
+    await expect
+      .poll(() => scanCard(page))
+      .toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'canShare', { value: () => false });
+    });
+    const downloading = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Share image' }).click();
+    const png = (await import('node:fs')).readFileSync(
+      await (await downloading).path(),
+    );
+    const { data, info } = await sharp(png)
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    // Read as it is, black paper right outside the white box.
+    expect(
+      jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data,
+    ).toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
+    const at = (x: number, y: number) =>
+      [
+        ...data.subarray(
+          (y * info.width + x) * 4,
+          (y * info.width + x) * 4 + 3,
+        ),
+      ].join(',');
+    expect(at(30, 30)).toBe('11,11,11');
+    // Along the middle row, from the black card inwards: the white runs at least four modules
+    // before the first dark module (the left finder). One module is the code's width / (n + 8).
+    const row = Math.round(info.height / 2);
+    // From the black card to the first pure white pixel (the box's edge is anti-aliased).
+    let x = 0;
+    while (at(x, row) !== '255,255,255') x += 1;
+    const whiteStart = x;
+    while (at(x, row) === '255,255,255') x += 1;
+    // At most this wide: version 2 (25 modules) is smaller than any code this link makes.
+    const n = 25;
+    const box = info.width - (2 * (22 * info.width)) / 320;
+    const moduleMax = box / (n + 8);
+    expect(x - whiteStart).toBeGreaterThanOrEqual(Math.floor(4 * moduleMax));
+  });
+
   test('@alone colours: code colour, card colour and the lettering switch save and survive a reload', async ({
     page,
   }, testInfo) => {
