@@ -337,7 +337,7 @@ export function refuseOrganisationBankNameReview(
         throw REFUSED('bank_changed');
       await tx
         .update(payoutDestinations)
-        .set({ status: 'rejected', replacedAt: now })
+        .set({ status: 'rejected', replacedAt: now, accountNameSealed: null })
         .where(currentBanksOf(organisationId));
       await decide(tx, {
         review,

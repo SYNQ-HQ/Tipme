@@ -243,7 +243,7 @@ export async function archiveUnusedPaymentSetup(
     // own (ruling T5-I1); the last account to leave the provider takes the bank with it.
     const replaced = await tx
       .update(payoutDestinations)
-      .set({ replacedAt: now })
+      .set({ replacedAt: now, accountNameSealed: null })
       .where(
         and(
           eq(payoutDestinations.profileId, profileId),

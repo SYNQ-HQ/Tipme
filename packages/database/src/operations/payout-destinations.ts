@@ -18,6 +18,7 @@ import {
   withdrawalHolds,
 } from '../schema.js';
 import { mailOwner } from './account-mail.js';
+import { cleanAccountName, sealAccountName } from './bank-account-names.js';
 import {
   bankNameReviewOpen,
   openBankNameReviewIn,
@@ -202,6 +203,12 @@ type DestinationInput = {
     legalNameDigest: string;
     bankAccountName: string;
   };
+  /**
+   * The bank account holder's name as the bank resolved it for this save (owner, 13 Dec 2026), kept
+   * sealed for the person's own screens. A person's bank only. Left out, a new bank has none and
+   * the same bank sent again keeps the one it has.
+   */
+  accountName?: string;
   now?: Date;
 };
 
@@ -274,6 +281,11 @@ export async function savePayoutDestinationIn(
       (!NAME_CHECKS.has(input.nameCheck) ||
         'businessId' in input ||
         (input.nameCheck === 'review' && input.status === 'rejected'))) ||
+    // The holder name is a person's own, and never blank or overlong.
+    (input.accountName !== undefined &&
+      (cleanAccountName(input.accountName) === null ||
+        'businessId' in input ||
+        'organisationId' in input)) ||
     // An organisation's review is opened by `setOrganisationBank`, never by this save.
     (input.nameReview !== undefined &&
       ('organisationId' in input ||
@@ -472,6 +484,14 @@ export async function savePayoutDestinationIn(
       : sql`GREATEST(${now.toISOString()}::timestamptz,
                 (SELECT max(d.created_at) + interval '1 microsecond' FROM payout_destinations d
                   WHERE d.account_hash = ${input.accountHash}))`;
+  // Checked above: a given name is never blank here.
+  const accountName =
+    input.accountName === undefined
+      ? null
+      : cleanAccountName(input.accountName);
+  const accountNameSealed = accountName
+    ? sealAccountName(input.sealing, accountName)
+    : undefined;
   // The same account sent again: the provider's newest word on it, and nothing has changed.
   // Rejected is permanent (provider docs), so nothing raises a rejected row.
   if (sameAccount) {
@@ -484,6 +504,7 @@ export async function savePayoutDestinationIn(
             ? { nameCheck: input.nameCheck }
             : {}),
           ...(input.accountHash ? { accountHash: input.accountHash } : {}),
+          ...(accountNameSealed ? { accountNameSealed } : {}),
         })
         .where(eq(payoutDestinations.id, current.id));
       await openReview();
@@ -493,10 +514,11 @@ export async function savePayoutDestinationIn(
   // A refused number must not strand an account that works.
   if (input.status === 'rejected' && current?.status === 'usable')
     throw new OperationError('PAYOUT_DESTINATION_REFUSED');
+  // A replaced bank keeps no holder name (CHECK payout_destinations_account_name_current).
   if (current)
     await tx
       .update(payoutDestinations)
-      .set({ replacedAt: now })
+      .set({ replacedAt: now, accountNameSealed: null })
       .where(eq(payoutDestinations.id, current.id));
   const id = newId();
   await tx.insert(payoutDestinations).values({
@@ -520,6 +542,7 @@ export async function savePayoutDestinationIn(
     accountHash: input.accountHash ?? null,
     nameDigest: input.nameDigest ?? null,
     nameCheck,
+    accountNameSealed: accountNameSealed ?? null,
     createdAt,
   });
   await openReview();
