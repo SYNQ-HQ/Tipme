@@ -297,7 +297,8 @@ test.describe('with the switch on', () => {
       'aria-disabled',
       'true',
     );
-    await styles.getByRole('radio', { name: /^Violet/ }).click();
+    // aria-disabled keeps it focusable; the tap explains the lock, so skip Playwright's enabled check.
+    await styles.getByRole('radio', { name: /^Violet/ }).click({ force: true });
     await expect(toast(page)).toHaveText(
       'Card styles and your signature are part of TipMe Pro.',
     );
