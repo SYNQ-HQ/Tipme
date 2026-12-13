@@ -198,9 +198,7 @@ test('the lilac scene gives the page root (.dp) its tokens, so Tips is lilac wit
     'utf8',
   ).replace(/\/\*[\s\S]*?\*\//g, '');
   const block = blocks(shell).find((b) =>
-    b.head
-      .split(',')
-      .some((s) => s.trim() === ".dps[data-scene='lilac'] .dp"),
+    b.head.split(',').some((s) => s.trim() === ".dps[data-scene='lilac'] .dp"),
   );
   assert.ok(block, "the shell has a .dps[data-scene='lilac'] .dp rule");
   assert.match(block.body, /--bg:\s*#e9ddff/);

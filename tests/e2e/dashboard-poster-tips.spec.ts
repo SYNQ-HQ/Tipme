@@ -108,7 +108,7 @@ test.describe('with the switch on', () => {
     );
     await expect(page.locator('.dpt')).toHaveCSS('color', 'rgb(11, 11, 11)');
     const chipText = await page
-      .locator('.dpt button.dpt-fchip, .dpt .dpt-fchip, .dpt .dpt-filter button')
+      .locator('.dpt .dpt-chipbtn')
       .first()
       .evaluate((el) => getComputedStyle(el).color);
     expect(chipText).not.toBe('rgb(255, 255, 255)');
