@@ -16,7 +16,10 @@ import { PlanSection } from '@/app/dashboard/settings/sections/plan';
 import { TipsExport, WorkExport } from '@/app/dashboard/settings/sections/data';
 import { SettingsChapter } from '@/app/dashboard/settings/sections/section';
 import { SettingsView } from '@/app/dashboard/settings/settings-view';
+import type { RecoveryEmailStatus } from '@tipme/contracts';
 import { RecipientContext } from '@/components/account/recipient-context';
+import { RECOVERY_EMAIL_CHANGED } from '@/lib/owner-attention';
+import { apiFetch } from '@/lib/session-client';
 import {
   POSTER_SETTINGS_SECTIONS,
   sectionForHash,
@@ -73,7 +76,32 @@ export function PosterSettings() {
   );
 }
 
+/**
+ * Whether the account still has no confirmed recovery email: the reference's dot on Sign-in and
+ * security. The same read and event as the frame's Settings dot (dashboard-shell).
+ */
+function useNeedsRecoveryEmail() {
+  const [needs, setNeeds] = useState(false);
+  useEffect(() => {
+    let current = true;
+    const refresh = () =>
+      void apiFetch<RecoveryEmailStatus>('/v1/me/recovery-email').then(
+        (result) => {
+          if (current) setNeeds(result.ok && !result.data.confirmed);
+        },
+      );
+    refresh();
+    window.addEventListener(RECOVERY_EMAIL_CHANGED, refresh);
+    return () => {
+      current = false;
+      window.removeEventListener(RECOVERY_EMAIL_CHANGED, refresh);
+    };
+  }, []);
+  return needs;
+}
+
 function PosterPageSettings() {
+  const needsRecovery = useNeedsRecoveryEmail();
   const [current, setCurrent] = useState<PosterSettingsSection>('page');
   const body = useRef<HTMLDivElement>(null);
   const first = useRef(true);
@@ -121,6 +149,11 @@ function PosterPageSettings() {
               aria-current={current === id ? 'location' : undefined}
             >
               {title}
+              {id === 'security' && needsRecovery && (
+                <i className="dpst-dot">
+                  <span className="sr-only"> (needs your attention)</span>
+                </i>
+              )}
             </a>
           ))}
         </nav>

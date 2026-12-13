@@ -683,3 +683,18 @@
     visibility: hidden;
   }
 }
+
+/* The section that needs attention (no recovery email yet): the reference's .setnav .dot. */
+.dpst .dpst-nav .dpst-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--p);
+}
+@media (max-width: 1023px) {
+  .dpst .dpst-nav .dpst-dot {
+    margin-left: 0;
+  }
+}

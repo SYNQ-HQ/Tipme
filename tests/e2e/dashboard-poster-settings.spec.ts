@@ -94,10 +94,16 @@ test.describe('with the switch on', () => {
       'Make it yours',
       'Getting paid',
       'Notifications',
-      'Sign-in and security',
+      // A new account has no recovery email yet: the section carries the attention dot's words.
+      /^Sign-in and security/,
       'Plan',
       'Your data and page',
     ]);
+    await expect(
+      sections
+        .getByRole('link', { name: /^Sign-in and security/ })
+        .locator('.dpst-dot'),
+    ).toHaveCount(1);
     await expect(
       sections.getByRole('link', { name: 'My page' }),
     ).toHaveAttribute('aria-current', 'location');
@@ -138,7 +144,7 @@ test.describe('with the switch on', () => {
     await page.goto('/dashboard/settings#recovery');
     await expect(page.locator('.dpst #recovery')).toBeVisible();
     await expect(
-      sections.getByRole('link', { name: 'Sign-in and security' }),
+      sections.getByRole('link', { name: /^Sign-in and security/ }),
     ).toHaveAttribute('aria-current', 'location');
   });
 
