@@ -5,6 +5,7 @@ import {
   Header,
   HttpCode,
   Inject,
+  Optional,
   Param,
   Post,
   UseGuards,
@@ -42,7 +43,9 @@ import {
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
+import { LIVE_PUBLISHER, type PublishLive } from '../live/live-publisher.js';
 import { BusinessEnabledGuard } from './business-enabled.guard.js';
+import { signalBusiness } from './business-live.js';
 import { SharesEnabledGuard } from './release2-flags.guard.js';
 
 /**
@@ -51,6 +54,11 @@ import { SharesEnabledGuard } from './release2-flags.guard.js';
  * report the business to TipMe. Off (404) unless the `business` and `business_shares` switches are on.
  * The business never learns how the staff member answered its own proposal before the start date
  * (see the operations file); a report never reaches the business.
+ *
+ * Live updates: when the staff member accepts, declines or suggests another split, the business
+ * gets a `business.changed` signal so its page re-reads. The owner overrode M14 (spec 11) on
+ * 13 Dec 2026, knowing the signal tells the business when the staff member answered. The signal
+ * carries no data; what the business then reads is unchanged.
  */
 @Controller('v1/me')
 @UseGuards(BusinessEnabledGuard, SharesEnabledGuard, SessionGuard, CsrfGuard)
@@ -58,7 +66,16 @@ export class ShareAgreementsController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
     @Inject(MAIL_SEALING) private readonly sealing: MailSealing,
+    // Optional: integration tests may build this controller without the live module.
+    @Optional()
+    @Inject(LIVE_PUBLISHER)
+    private readonly publishLive: PublishLive = async () => undefined,
   ) {}
+
+  /** A staff answer, to the business (owner override of M14, 13 Dec 2026). */
+  private answered(agreementId: string): void {
+    signalBusiness(this.database.db, this.publishLive, { agreementId });
+  }
 
   @Get('businesses/:id/shares')
   @Header('Cache-Control', 'private, no-store')
@@ -159,9 +176,9 @@ export class ShareAgreementsController {
     @CurrentUser() auth: AuthContext,
     @Param('agreementId') agreementId: string,
   ): Promise<ApiDataResponse<ShareAgreementView>> {
-    return {
-      data: await acceptShare(this.database.db, auth.userId, agreementId),
-    };
+    const data = await acceptShare(this.database.db, auth.userId, agreementId);
+    this.answered(agreementId);
+    return { data };
   }
 
   @Post('work/shares/:agreementId/decline')
@@ -171,6 +188,7 @@ export class ShareAgreementsController {
     @Param('agreementId') agreementId: string,
   ): Promise<void> {
     await declineShare(this.database.db, auth.userId, agreementId);
+    this.answered(agreementId);
   }
 
   @Post('work/shares/:agreementId/counter')
@@ -180,14 +198,14 @@ export class ShareAgreementsController {
     @Param('agreementId') agreementId: string,
     @Body(new ZodValidationPipe(shareCounterSchema)) body: ShareCounter,
   ): Promise<ApiDataResponse<ShareAgreementView>> {
-    return {
-      data: await counterShare(
-        this.database.db,
-        auth.userId,
-        agreementId,
-        body,
-      ),
-    };
+    const data = await counterShare(
+      this.database.db,
+      auth.userId,
+      agreementId,
+      body,
+    );
+    this.answered(agreementId);
+    return { data };
   }
 
   @Post('work/:memberId/report-business')
