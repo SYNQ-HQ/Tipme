@@ -146,10 +146,16 @@
   outline-offset: 2px;
   border-radius: 8px;
 }
-/* Twelve columns on a phone: every second label is hidden, as the reference's .many (214). */
+/* Twelve columns on a phone: each is a button, so each is 44px wide and the chart scrolls
+   sideways inside its card (it opens on the latest column); every label shows. */
 @media (max-width: 700px) {
-  .dpe .dp-chart.dp-many .dp-col:nth-child(even) span {
-    visibility: hidden;
+  .dpe .dp-chart.dp-many {
+    overflow-x: auto;
+    justify-content: flex-start;
+    overscroll-behavior-x: contain;
+  }
+  .dpe .dp-chart.dp-many .dp-col {
+    flex: 0 0 44px;
   }
 }
 

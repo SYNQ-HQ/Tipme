@@ -30,6 +30,7 @@ export function EarningsHead({
   onCsv,
   status,
   after,
+  failed,
 }: {
   /** "Last 12 weeks", "Last 12 months" or "All time". */
   span: string;
@@ -41,6 +42,8 @@ export function EarningsHead({
   status: string;
   /** Under the status line: what TipMe holds for them. */
   after?: ReactNode;
+  /** The total could not be read: a dash and a sentence, not a bare ₦. */
+  failed?: boolean;
 }) {
   return (
     <section className="dpe-hd" aria-labelledby="dpe-hi">
@@ -51,8 +54,17 @@ export function EarningsHead({
         What you’ve earned.
       </h1>
       <div className="dpe-big dp-rl" data-testid="earnings-total">
-        <GiantMoney minor={minor} countUp />
+        {failed ? (
+          <span aria-label="Not available">—</span>
+        ) : (
+          <GiantMoney minor={minor} countUp />
+        )}
       </div>
+      {failed && (
+        <p className="dp-say dp-rl" data-testid="earnings-sentence">
+          We couldn’t load this range.
+        </p>
+      )}
       {tips !== null && (
         <p className="dp-say dp-rl" data-testid="earnings-sentence">
           {tips === 0 ? (

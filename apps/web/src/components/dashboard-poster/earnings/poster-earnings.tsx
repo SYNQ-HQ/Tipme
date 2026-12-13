@@ -104,6 +104,7 @@ function ProEarnings({ model }: { model: Model }) {
         span={rangeWords(unit)}
         minor={total ? total.netMinor : null}
         tips={total ? total.tips : null}
+        failed={!total && trend.error === 'load'}
         onCsv={() => void model.downloadCsv()}
         status={model.download}
         after={<Held held={model.held} />}

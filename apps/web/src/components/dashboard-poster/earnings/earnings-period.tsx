@@ -128,14 +128,17 @@ export function EarningsPeriod() {
             <div>
               <dt>Average tip</dt>
               <dd>
-                {view.averageMinor ? formatNaira(view.averageMinor) : '—'}
+                {view.averageMinor && view.averageMinor !== '0'
+                  ? formatNaira(view.averageMinor)
+                  : '—'}
               </dd>
-              {view.previous.averageMinor && (
-                <dd className="dpe-sub">
-                  {formatNaira(view.previous.averageMinor)} on{' '}
-                  {previousWords(view)}
-                </dd>
-              )}
+              {view.previous.averageMinor &&
+                view.previous.averageMinor !== '0' && (
+                  <dd className="dpe-sub">
+                    {formatNaira(view.previous.averageMinor)} on{' '}
+                    {previousWords(view)}
+                  </dd>
+                )}
             </div>
             <div>
               <dt>Best day of the week</dt>

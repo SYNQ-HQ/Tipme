@@ -35,12 +35,22 @@ export function Bars({
     });
     return () => cancelAnimationFrame(frame);
   }, []);
+  useEffect(() => {
+    // A chart that scrolls sideways (Earnings on a phone) opens on its latest column; no-op otherwise.
+    const el = chart.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, []);
   const show = (index: number, column: HTMLElement) => {
-    const box = chart.current?.getBoundingClientRect();
+    const el = chart.current;
+    const box = el?.getBoundingClientRect();
     const col = column.getBoundingClientRect();
-    if (!box) return;
-    const middle = col.left - box.left + col.width / 2;
-    setOn({ index, left: Math.min(Math.max(middle, 50), box.width - 50) });
+    if (!el || !box) return;
+    // The tip sits in the chart's scrolled content, so the scroll offset counts.
+    const middle = col.left - box.left + el.scrollLeft + col.width / 2;
+    setOn({
+      index,
+      left: Math.min(Math.max(middle, 50), el.scrollWidth - 50),
+    });
   };
   const shown = on ? bars[on.index] : undefined;
   return (

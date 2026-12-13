@@ -86,3 +86,33 @@ test('the sheet are imported only by the dashboard layout', () => {
     assert.deepEqual(hits, ['app/dashboard/layout.tsx'], name);
   }
 });
+
+test('on a phone the chart scrolls inside its card with every column at least 44px wide', () => {
+  const all = blocks(read('dashboard-poster-earnings.css'));
+  const phone = all.filter((b) =>
+    b.parents.some((p) => /max-width:\s*700px/.test(p)),
+  );
+  const rule = (selector) =>
+    phone.find((b) => b.head.split(',').some((s) => s.trim() === selector));
+  const chart = rule('.dpe .dp-chart.dp-many');
+  assert.ok(chart, 'the many-column chart has a phone rule');
+  assert.match(chart.body, /overflow-x:\s*auto/);
+  assert.match(chart.body, /justify-content:\s*flex-start/);
+  const col = rule('.dpe .dp-chart.dp-many .dp-col');
+  assert.ok(col, 'the columns have a phone rule');
+  const basis = /flex:\s*0 0 (\d+)px/.exec(col.body);
+  assert.ok(basis && Number(basis[1]) >= 44, 'each column is at least 44px');
+  // Scrolling shows every label: none may be hidden to make room.
+  assert.ok(!phone.some((b) => /nth-child\(even\)/.test(b.head)));
+});
+
+test('the chart scrolls to its latest column when it arrives', () => {
+  const bars = readFileSync(
+    new URL(
+      '../src/components/dashboard-poster/lower/bars.tsx',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  assert.match(bars, /scrollLeft\s*=\s*[^;]*scrollWidth/);
+});

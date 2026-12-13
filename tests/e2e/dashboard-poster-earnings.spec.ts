@@ -17,14 +17,15 @@ type Info = Parameters<typeof signUpRecipient>[1];
 
 /** A new recipient on the given plan, the live stream answered with 204. */
 async function recipient(page: Page, testInfo: Info, plan: 'free' | 'pro') {
+  // Before sign-up: it opens the welcome and Settings pages with the live stream held.
+  await page.route('**/v1/me/events', (route) =>
+    route.fulfill({ status: 204 }),
+  );
   const { handle } = await signUpRecipient(page, testInfo);
   await sql(`UPDATE profiles SET plan = $2 WHERE handle_lower = $1`, [
     handle,
     plan,
   ]);
-  await page.route('**/v1/me/events', (route) =>
-    route.fulfill({ status: 204 }),
-  );
   return handle;
 }
 
