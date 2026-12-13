@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Page } from '@playwright/test';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { expectAccessible, signUpRecipient } from './helpers';
 import {
   accountOf,
@@ -21,6 +23,47 @@ import { setPosterSwitch } from './poster-switch';
 // these tests (today's business specs expect today's pages). The file runs in order in one worker:
 // the switch-off test first, then the rest with the switch on.
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
+
+type Decode = (
+  data: Uint8ClampedArray,
+  w: number,
+  h: number,
+) => { data: string } | null;
+const jsQR = createRequire(resolve('apps/web/package.json'))('jsqr') as Decode;
+// sharp is the API's dependency (resolved from there), as in business-codes.spec.ts.
+const sharp = createRequire(resolve('apps/api/package.json'))('sharp') as (
+  input: Buffer,
+) => {
+  ensureAlpha(): {
+    raw(): {
+      toBuffer(o: { resolveWithObject: true }): Promise<{
+        data: Buffer;
+        info: { width: number; height: number };
+      }>;
+    };
+  };
+};
+
+/** What a phone's scanner reads from a drawn code on screen: its text, or null. */
+async function scan(code: Locator): Promise<string | null> {
+  const { data, info } = await sharp(await code.screenshot())
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return (
+    jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data ?? null
+  );
+}
+
+/** A seeded person's page, by handle. */
+async function profileOf(handle: string): Promise<string> {
+  const [row] = await sql<{ id: string }>(
+    `SELECT id FROM profiles WHERE handle_lower = $1`,
+    [handle],
+  );
+  if (!row) throw new Error(`no page @${handle}`);
+  return row.id;
+}
 
 /** The live-events stream answers at once, before anything signs in (its long poll holds pages). */
 async function quietEvents(page: Page) {
@@ -128,12 +171,14 @@ test.describe('with the switch on', () => {
   }, testInfo) => {
     const { business } = await ownerWithTips(page, testInfo);
     await page.goto('/dashboard/business');
+    // The h1 names the business, for a screen reader (M6).
     await expect(
       page.getByRole('heading', {
         level: 1,
-        name: 'This week, across every place.',
+        name: 'The Yellow Chilli: This week, across every place.',
       }),
     ).toBeVisible();
+    await expect(page.getByTestId('business-logo-tile')).toHaveText('T');
     await expect(page.locator('.dpb .dp-chip')).toHaveText(
       'The Yellow Chilli · 2 locations',
     );
@@ -156,6 +201,10 @@ test.describe('with the switch on', () => {
       `/b/${business.slug}/vi`,
     );
     await expect(places.nth(1).locator('svg')).toHaveCount(1);
+    // And each one scans to its own location page, the heart and all (M7).
+    expect(await scan(places.nth(1).locator('svg'))).toContain(
+      `/b/${business.slug}/vi`,
+    );
     // Staff: Kemi at Victoria Island, the business's accepted 10%.
     const staff = page.getByTestId('business-staff');
     await expect(staff).toContainText('Kemi');
@@ -265,9 +314,14 @@ test.describe('with the switch on', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: 'One QR for each place.' }),
     ).toBeVisible();
+    // Creating is free; Business Pro's live price, when it is read (I1).
+    await expect(page.locator('.dpb .dp-chip')).toHaveText(
+      /^Free to create( · Business Pro ₦[\d,]+ a month)?$/,
+    );
     const tent = page.getByTestId('business-tent');
     await expect(tent).toContainText('Your business');
     await expect(tent).toContainText('First location');
+    await expect(tent).toContainText('Sample');
     // The form is today's: the contact email is the account's own confirmed address.
     await expect(page.getByLabel('Contact email')).toHaveValue(who.email);
     await page.getByLabel('Business name').fill('Kemi’s Kitchen');
@@ -279,6 +333,14 @@ test.describe('with the switch on', () => {
     await page.getByLabel('Location name').fill('Victoria Island');
     await expect(tent).toContainText('Kemi’s Kitchen');
     await expect(tent).toContainText('Victoria Island');
+    // C1: the card's code is a sample. It never carries the typed address, and it scans to nothing,
+    // even with the "Sample" band taken off.
+    expect(await tent.innerHTML()).not.toContain(slug);
+    expect(await tent.innerHTML()).not.toContain('/b/');
+    await tent
+      .locator('.dpb-sample')
+      .evaluate((band) => ((band as HTMLElement).style.visibility = 'hidden'));
+    expect(await scan(tent.locator('svg'))).toBeNull();
     await page
       .getByLabel('Street address')
       .fill('27 Ademola Adetokunbo, Lagos');
@@ -291,6 +353,9 @@ test.describe('with the switch on', () => {
     await expect(
       page.getByRole('link', { name: 'Go to your business' }),
     ).toBeFocused();
+    // Sent, not open: it waits for TipMe to verify it. The card is still the sample.
+    await expect(page.getByTestId('business-sent')).toHaveText('SENT');
+    await expect(tent.locator('svg[data-sample="true"]')).toHaveCount(1);
     const [row] = await sql<{ status: string }>(
       `SELECT status FROM businesses WHERE slug = $1`,
       [slug],
@@ -324,5 +389,98 @@ test.describe('with the switch on', () => {
     await expect(
       page.getByLabel('Address on TipMe', { exact: true }),
     ).toBeFocused();
+  });
+
+  test('@alone dark theme: Business stays ink, white on black', async ({
+    page,
+  }, testInfo) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await ownerWithTips(page, testInfo);
+    await page.goto('/dashboard/business');
+    await expect(page.locator('main.dps[data-theme="dark"]')).toBeVisible();
+    await expect(page.locator('main.dps[data-scene="ink"]')).toBeVisible();
+    await expect(page.locator('.dpb')).toHaveCSS(
+      'background-color',
+      'rgb(11, 11, 11)',
+    );
+    await expect(page.locator('.dpb')).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(page.getByRole('region', { name: 'Details' })).toHaveCSS(
+      'background-color',
+      'rgb(23, 23, 23)',
+    );
+    await expect(page.getByTestId('business-week')).toHaveText('3tips');
+  });
+
+  test('@alone location manager: one place, no Add a location', async ({
+    page,
+  }, testInfo) => {
+    await quietEvents(page);
+    const who = await signUpRecipient(page, testInfo, { live: false });
+    const { userId } = await accountOf(who.email);
+    const [ada] = await sql<{ user_id: string }>(
+      `SELECT user_id FROM profiles WHERE handle = 'ada'`,
+    );
+    if (!ada) throw new Error('no seeded page @ada');
+    const business = await seedBusiness({
+      owner: ada.user_id,
+      name: 'The Yellow Chilli',
+      locations: [
+        { slug: 'vi', name: 'Victoria Island' },
+        { slug: 'ikoyi', name: 'Ikoyi' },
+      ],
+    });
+    const ikoyi = business.locations[1];
+    if (!ikoyi) throw new Error('the business was seeded without Ikoyi');
+    await sql(
+      `INSERT INTO business_managers (id, business_id, user_id, role, location_id, added_by)
+       VALUES ($1, $2, $3, 'location_manager', $4, $5)`,
+      [randomUUID(), business.businessId, userId, ikoyi.id, ada.user_id],
+    );
+    await page.goto('/dashboard/business');
+    await expect(page.locator('.dpb .dp-chip')).toHaveText(
+      'The Yellow Chilli · 1 location',
+    );
+    await expect(page.getByTestId('business-week')).toHaveText('0tips');
+    const stamps = page.getByTestId('business-stamps').locator('.dp-stamp');
+    await expect(stamps).toHaveCount(1);
+    await expect(stamps.first()).toContainText('#1 Ikoyi');
+    await expect(
+      page.getByTestId('business-places').locator('.dpb-loc'),
+    ).toHaveCount(1);
+    await expect(
+      page.getByRole('link', { name: 'Add a location' }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'Add location' }),
+    ).toHaveCount(0);
+  });
+
+  test('@alone a share proposed below shows in the staff card at once, as a proposal', async ({
+    page,
+  }, testInfo) => {
+    const { business } = await ownerWithTips(page, testInfo);
+    const lekki = business.locations[0];
+    if (!lekki) throw new Error('the business was seeded without Lekki');
+    await seedMember({
+      locationId: lekki.id,
+      profileId: await profileOf('tobi'),
+      shownName: 'Tobi',
+    });
+    await page.goto('/dashboard/business');
+    const staff = page.getByTestId('business-staff');
+    await expect(staff).toContainText('Tobi');
+    const shares = page.getByRole('region', { name: 'Share of tips' });
+    await shares.getByText('80/20', { exact: true }).click();
+    await shares
+      .getByLabel('To', { exact: true })
+      .selectOption({ label: 'Tobi' });
+    await shares.getByRole('button', { name: 'Send to Tobi' }).click();
+    await expect(shares).toContainText(
+      'Sent to Tobi. Nothing changes unless they accept.',
+    );
+    // No reload: today's section told the page, and the card reads it as proposed, not in force.
+    const tobi = staff.locator('.dpb-row', { hasText: 'Tobi' });
+    await expect(tobi).toContainText('Proposed 20%');
+    await expect(tobi.locator('.dpb-pct')).toHaveCount(0);
   });
 });
