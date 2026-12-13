@@ -406,3 +406,61 @@ test('round 1: the act’s ₦ is DM Serif (ltype keeps the act’s .cur), its s
     '#7a32f9',
   );
 });
+
+// Owner, 13 Dec 2026: the reference's exact colours on Withdraw ("they are readable"). The
+// reference's .wmain is a .card on the purple scene (every-screen.html 416, 581, 596), so it takes
+// the dark card set: "Available" is .mute #8f8b85, and an amber tag in a white banner keeps the
+// card's #fbbf24 on rgba(251,191,36,.12). The toast, the act and the slip sit outside the shell
+// (848–855, 1208), on the page's root tokens, light or dark.
+describe('the reference’s exact colours (owner, 13 Dec)', () => {
+  test('the amount and state column takes the reference’s dark card set', () => {
+    const main = both('.dpw .dpw-main');
+    const want = {
+      '--fg': '#ffffff',
+      '--sub': '#c9c6c0',
+      '--mute': '#8f8b85',
+      '--line': 'rgba(255, 255, 255, 0.14)',
+      '--chip': '#262626',
+      '--hl': '#b58cff',
+      '--warn': '#fbbf24',
+      '--warnbg': 'rgba(251, 191, 36, 0.12)',
+      '--bad': '#f87171',
+      '--badbg': 'rgba(248, 113, 113, 0.12)',
+      '--ok': '#4ade80',
+      '--okbg': 'rgba(74, 222, 128, 0.12)',
+    };
+    for (const [name, value] of Object.entries(want))
+      assert.equal(main.get(name), value, `.dpw-main ${name}`);
+  });
+
+  test('"Available" and the empty block’s words are the card’s .mute, not white', () => {
+    assert.equal(both('.dpw .dpw-cap').get('color'), 'var(--mute)');
+    assert.equal(both('.dpw .dpw-mute').get('color'), 'var(--mute)');
+  });
+
+  test('an amber tag in a white banner is the reference’s #fbbf24, not a darker amber', () => {
+    assert.equal(both('.dpw .dp-banner .dpw-tag-warn').size, 0);
+    const warn = both('.dpw .dpw-tag-warn');
+    assert.equal(warn.get('background'), 'rgba(251, 191, 36, 0.12)');
+    assert.equal(warn.get('color'), '#fbbf24');
+  });
+
+  test('the toast is the root .toast: black on light, white on dark', () => {
+    const light = both('.dpw .dpw-toast');
+    assert.equal(light.get('background'), '#0b0b0b');
+    assert.equal(light.get('color'), '#f4f2ee');
+    const dark = both(".dps[data-theme='dark'] .dpw .dpw-toast");
+    assert.equal(dark.get('background'), '#ffffff');
+    assert.equal(dark.get('color'), '#0b0b0b');
+  });
+
+  test('on dark, the slip’s Landed tag and the act’s bold words take the dark root set', () => {
+    const tag = both(".dps[data-theme='dark'] .dpw .dpw-slip .dpw-tag-ok");
+    assert.equal(tag.get('background'), 'rgba(74, 222, 128, 0.12)');
+    assert.equal(tag.get('color'), '#4ade80');
+    assert.equal(
+      both(".dps[data-theme='dark'] .dpw .dpw-act .dpw-lsay em").get('color'),
+      '#b58cff',
+    );
+  });
+});
