@@ -242,3 +242,33 @@ test('Test mode is the reference’s .proto chip on one line; its detail stays o
   // 1440px); the open chip's sentence still says what test mode means.
   assert.equal(rule('.dps .test-pill__detail').get('display'), 'none');
 });
+
+test('the shell’s reminders are the reference’s banners: icon, words and a black pill', () => {
+  const banner = rule('.dps .dps-banners .dp-banner');
+  assert.equal(banner.get('border-radius'), '22px');
+  assert.equal(banner.get('background'), 'var(--paper)');
+  assert.equal(banner.get('display'), 'flex');
+  const pill = rule('.dps .dps-banners .dp-banner-pill');
+  assert.equal(pill.get('background'), 'var(--fg)');
+  assert.equal(pill.get('color'), 'var(--bg)');
+  assert.equal(pill.get('height'), '44px');
+  assert.equal(pill.get('border-radius'), '999px');
+  assert.equal(
+    rule('.dps .dps-banners .dp-banner-txt b').get('display'),
+    'block',
+  );
+  // On purple the pill stays black with white words (reference line 507).
+  const purple = rule(".dps[data-scene='purple'] .dps-banners .dp-banner");
+  assert.equal(purple.get('--fg'), '#0b0b0b');
+  assert.equal(purple.get('--bg'), '#ffffff');
+});
+
+test('the poster frame draws the reminders as banners; today’s shell keeps its slips', () => {
+  const src = readFileSync(
+    new URL('../src/app/dashboard/dashboard-shell.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.match(src, /posterAttention/);
+  assert.match(src, /<Banner[\s\S]{0,200}bannerIcon\(item\.id\)/);
+  assert.match(src, /\{attentionSlips\}/);
+});

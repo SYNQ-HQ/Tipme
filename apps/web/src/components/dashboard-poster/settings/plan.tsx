@@ -151,11 +151,14 @@ function BusinessCard() {
       )}
       <div>
         {action === 'apply' ? (
-          <Link className="dpst-pill" href="/dashboard/business/apply">
+          <Link
+            className="dpst-pill dpst-pill-k"
+            href="/dashboard/business/apply"
+          >
             Add your business
           </Link>
         ) : (
-          <Link className="dpst-pill" href="/dashboard/business">
+          <Link className="dpst-pill dpst-pill-k" href="/dashboard/business">
             Open your business
           </Link>
         )}

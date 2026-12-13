@@ -278,3 +278,25 @@ test('Pro locks read as the reference’s lock chip, and card styles as its swat
   assert.match(swatch[0].body, /width:\s*40px/);
   assert.match(swatch[0].body, /border-radius:\s*50%/);
 });
+
+test('Plan: the Business price is bold in the text colour, and its pill is black (reference .pill.k)', () => {
+  const all = blocks(read(NAME)).filter((b) => !b.parents.length);
+  const price = ruleFor(all, '.dpst.dp .dpst-bizprice b');
+  assert.match(price[0].body, /color:\s*var\(--fg\)/);
+  assert.match(price[0].body, /font-weight:\s*700/);
+  assert.match(price[0].body, /font-size:\s*32px/);
+  assert.match(price[0].body, /letter-spacing:\s*-0\.04em/);
+  const mute = ruleFor(all, '.dpst.dp .dpst-bizprice span');
+  assert.match(mute[0].body, /color:\s*var\(--mute\)/);
+  const k = ruleFor(all, '.dpst.dp .dpst-pill-k');
+  assert.match(k[0].body, /background:\s*var\(--fg\)/);
+  assert.match(k[0].body, /color:\s*var\(--bg\)/);
+  const src = readFileSync(
+    new URL(
+      '../src/components/dashboard-poster/settings/plan.tsx',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  assert.match(src, /dpst-pill dpst-pill-k/);
+});

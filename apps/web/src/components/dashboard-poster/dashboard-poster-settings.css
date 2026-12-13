@@ -333,6 +333,10 @@
   cursor: not-allowed;
   transform: none;
 }
+.dpst.dp .dpst-pill-k {
+  background: var(--fg);
+  color: var(--bg);
+}
 .dpst.dp .dpst-pill-danger,
 .dpst.dp .dpst-delete .tm-button {
   background: var(--badbg);
@@ -764,7 +768,8 @@
   gap: 8px;
 }
 .dpst.dp .dpst-bizprice b {
-  font-weight: 600;
+  color: var(--fg);
+  font-weight: 700;
   font-size: 32px;
   letter-spacing: -0.04em;
 }
