@@ -58,6 +58,7 @@ export function CollectBankCard({
             bankName: settled.bankName,
             last4: settled.last4,
             status: 'Verified',
+            accountName: settled.accountName,
           },
           () => setChanging(true),
         )}

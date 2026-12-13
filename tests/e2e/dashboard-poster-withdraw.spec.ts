@@ -767,10 +767,8 @@ test.describe('states', () => {
     await expect(pill).toBeFocused();
   });
 
-  test('@alone states: You collect, money on its way', async ({
-    page,
-  }, testInfo) => {
-    await signUpRecipient(page, testInfo);
+  /** A verified You collect recipient with money on its way, their bank as the read gives it. */
+  async function collectOnItsWay(page: Page, bank: Record<string, unknown>) {
     await page.route('**/v1/me/events**', (route) =>
       route.fulfill({ status: 204 }),
     );
@@ -793,7 +791,7 @@ test.describe('states', () => {
             newAccountDelay: null,
             allowanceMinor: '0',
             allowanceLeftMinor: '0',
-            bank: { state: 'verified', bankName: 'Opay', last4: '5629' },
+            bank,
             readdBank: false,
             disputeHeldMinor: '0',
           },
@@ -802,6 +800,17 @@ test.describe('states', () => {
     );
     await fakeSummary(page, { availableMinor: '0' });
     await page.goto('/dashboard/withdraw');
+  }
+
+  test('@alone states: You collect, money on its way', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await collectOnItsWay(page, {
+      state: 'verified',
+      bankName: 'Opay',
+      last4: '5629',
+    });
     const poster = page.locator('.dpw');
     await expect(
       poster.getByRole('heading', { name: 'On its way to you' }),
@@ -815,6 +824,77 @@ test.describe('states', () => {
     await expect(
       poster.getByText('Withdrawals go to Opay ••5629'),
     ).toBeVisible();
+    // No name stored: the row is as it was, with no second line.
+    await expect(poster.locator('.dpw-bank-name')).toHaveCount(0);
+  });
+
+  test('@alone states: You collect, the bank row shows the account holder when the read has one', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await collectOnItsWay(page, {
+      state: 'verified',
+      bankName: 'Opay',
+      last4: '5629',
+      accountName: 'Chidi Okeke',
+    });
+    const bank = page.locator('.dpw .dpw-bank');
+    await expect(bank.locator('.dpw-bank-line')).toHaveText(
+      'Withdrawals go to Opay ••5629',
+    );
+    await expect(bank.locator('.dpw-bank-name')).toHaveText('Chidi Okeke');
+  });
+
+  /** The owner's bank as GET /v1/me/payout-destination answers it. */
+  async function payoutDestinationSays(page: Page, accountName?: string) {
+    await page.route('**/v1/me/payout-destination', (route) =>
+      route.request().method() !== 'GET'
+        ? route.continue()
+        : route.fulfill({
+            json: {
+              data: {
+                destination: {
+                  status: 'usable',
+                  bankName: 'GTBank',
+                  last4: '4821',
+                  ...(accountName ? { accountName } : {}),
+                },
+                bankChangesFrom: null,
+              },
+            },
+          }),
+    );
+  }
+
+  test('@alone bank row: the amount screen shows the account holder under the bank when one is stored', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { handle } = await signUpRecipient(page, testInfo);
+    await tipAsVisitor(browser, handle, { name: 'Ada M.', message: 'Thanks' });
+    await payoutDestinationSays(page, 'Chidi Okeke');
+    await page.goto('/dashboard/withdraw');
+    const bank = page.locator('.dpw .dpw-bank');
+    await expect(bank.locator('.dpw-bank-name')).toHaveText('Chidi Okeke');
+    await expect(bank.locator('.dpw-bank-line')).toHaveText(/ ••\d{4}$/);
+    // Nowhere else on the page: not in the hint, the lower half or the toast region.
+    await expect(
+      page.locator('.dpw').getByText('Chidi Okeke'),
+    ).toHaveCount(1);
+  });
+
+  test('@alone bank row: with no name stored the amount screen row is as it was', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { handle } = await signUpRecipient(page, testInfo);
+    await tipAsVisitor(browser, handle, { name: 'Ada M.', message: 'Thanks' });
+    await payoutDestinationSays(page);
+    await page.goto('/dashboard/withdraw');
+    const bank = page.locator('.dpw .dpw-bank');
+    await expect(bank.locator('.dpw-bank-line')).toHaveText(/ ••\d{4}$/);
+    await expect(bank.locator('.dpw-bank-name')).toHaveCount(0);
+    await expect(bank).toHaveText(/^\S.* ••\d{4}Change$/);
   });
 });
 
