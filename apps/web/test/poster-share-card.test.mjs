@@ -11,7 +11,8 @@ import {
 
 // The poster Reports' share card (every-screen.html shareCardHtml, SCREENS.md "Share card"): a 4:5
 // poster, purple for the week and black for the month, with the tipme wordmark, "My week on TipMe",
-// the amount extruded (or left out), the tip count and a heart sticker. Owner, 13 Dec.
+// the amount (or left out), the tip count and a heart sticker. Owner, 13 Dec. The type is the
+// reference's default landing type (html.ltype): the amount flat at weight 600, not extruded.
 
 const REPORT = {
   week: '2026-W49',
@@ -130,7 +131,7 @@ test('the drawn card is 4:5 (1080 × 1350 by default)', () => {
   assert.equal(small.height, 675);
 });
 
-test('the week card draws the wordmark, the title, the extruded amount, the counts, the link and a heart', () => {
+test('the week card draws the wordmark, the title, the flat amount, the counts, the link and a heart', () => {
   const canvas = fakeCanvas();
   drawPosterCard(canvas, weekPosterCard(REPORT, OWNER, { showTotal: true }), {
     font: 'Manrope',
@@ -142,11 +143,20 @@ test('the week card draws the wordmark, the title, the extruded amount, the coun
   assert.ok(drawn.includes('me'));
   assert.ok(drawn.includes('My week on TipMe'));
   assert.ok(drawn.includes('₦'));
-  // The digits are drawn 14 times in the extrusion colour, then once in white on top.
-  assert.equal(drawn.filter((text) => text === '114,412').length, 15);
+  // The digits are drawn once, flat (ltype: weight 600, no extrusion).
+  assert.equal(drawn.filter((text) => text === '114,412').length, 1);
+  const fonts = canvas.calls
+    .filter(([key]) => key === '=font')
+    .map(([, value]) => value);
+  assert.ok(fonts.some((font) => /^600 /.test(font)));
+  assert.equal(
+    fonts.some((font) => /^800 \d/.test(font) && !/^800 79\.2px/.test(font)),
+    false,
+    'only the wordmark is 800',
+  );
   assert.ok(drawn.includes('11 tips · 8 notes'));
   assert.ok(drawn.includes('usetipme.xyz/@tobi · test mode'));
-  // Purple paper, black extrusion and "me" in black.
+  // Purple paper and "me" in black.
   const fills = canvas.calls
     .filter(([key]) => key === '=fillStyle')
     .map(([, value]) => String(value).toLowerCase());
@@ -165,7 +175,7 @@ test('the week card draws the wordmark, the title, the extruded amount, the coun
   );
 });
 
-test('the month card is black with purple extrusion and a lilac "me"; hidden, no amount is drawn', () => {
+test('the month card is black with a lilac "me"; hidden, no amount is drawn', () => {
   const canvas = fakeCanvas();
   drawPosterCard(canvas, monthPosterCard(RECAP, OWNER, { showTotal: false }), {
     font: 'Manrope',

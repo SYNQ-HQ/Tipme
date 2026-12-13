@@ -5,9 +5,11 @@ import { monthNameOf } from './month-share.ts';
 /**
  * The poster Reports' share card (reference every-screen.html shareCardHtml and .sharecard
  * 741–748; SCREENS.md "Share card"; owner, 13 Dec): a 4:5 poster, purple for the week and black for
- * the month, with the tipme wordmark, "My week on TipMe", the amount extruded (or left out), the
- * tip and note counts, the page link and a heart sticker. Only the poster screens draw it; today's
- * pages keep their square card (week-card.ts, month-card.ts).
+ * the month, with the tipme wordmark, "My week on TipMe", the amount (or left out), the tip and
+ * note counts, the page link and a heart sticker. The type is the reference's default landing type
+ * (html.ltype, the dashboard's standing rule): the amount is flat at weight 600, not extruded.
+ * Only the poster screens draw it; today's pages keep their square card (week-card.ts,
+ * month-card.ts).
  *
  * The card is built field by field from the person's own numbers, so a supporter's name, a note or
  * the private "Most frequent supporter" line can never reach the image.
@@ -93,8 +95,8 @@ const baseline = (lineHeight: number, size: number) =>
   (lineHeight - size * (ASCENT + DESCENT)) / 2 + size * ASCENT;
 
 const COLOURS = {
-  week: { paper: '#7a32f9', ex: '#0b0b0b', me: '#0b0b0b' },
-  month: { paper: '#0b0b0b', ex: '#7a32f9', me: '#b58cff' },
+  week: { paper: '#7a32f9', me: '#0b0b0b' },
+  month: { paper: '#0b0b0b', me: '#b58cff' },
 } as const;
 
 /** Greedy word wrap, as the browser wraps the reference's title. */
@@ -182,17 +184,17 @@ export function drawPosterCard(
 
   let titleBottom = countsTop - gap;
   if (card.amount) {
-    // The amount (.lbig at 56px, line-height .8, margin 6px 0 2px): digits 800 at −.075em, extruded
-    // by 14 copies each .0042em further down and right in --ex; the ₦ at .46em, 600, raised .7em,
-    // not extruded. A long amount shrinks to fit, as the poster's giant number does.
+    // The amount (.sharecard .lbig at 56px, margin 6px 0 2px, with ltype's flat .lbig: weight 600,
+    // −.065em, line-height .86, no extrusion); the ₦ at .46em, 600, raised .7em. A long amount
+    // shrinks to fit, as the poster's giant number does.
     const { minus, digits } = card.amount;
     const sign = `${minus}₦`;
     const measure = (size: number) => {
       ctx.font = `600 ${size * 0.46}px ${font}`;
       spacing(0, size);
       const cur = ctx.measureText(sign).width + 0.08 * size * 0.46;
-      ctx.font = `800 ${size}px ${font}`;
-      spacing(-0.075, size);
+      ctx.font = `600 ${size}px ${font}`;
+      spacing(-0.065, size);
       return cur + ctx.measureText(digits).width;
     };
     let size = 56 * s;
@@ -200,8 +202,8 @@ export function drawPosterCard(
     const natural = measure(size);
     if (natural > fits) size = (size * fits) / natural;
     const boxBottom = countsTop - gap - 2 * s;
-    const boxTop = boxBottom - 0.8 * size;
-    const y = boxTop + baseline(0.8 * size, size);
+    const boxTop = boxBottom - 0.86 * size;
+    const y = boxTop + baseline(0.86 * size, size);
     let x = left - 0.03 * size;
 
     ctx.font = `600 ${size * 0.46}px ${font}`;
@@ -210,13 +212,8 @@ export function drawPosterCard(
     ctx.fillText(sign, x, y - 0.7 * size * 0.46);
     x += ctx.measureText(sign).width + 0.08 * size * 0.46;
 
-    ctx.font = `800 ${size}px ${font}`;
-    spacing(-0.075, size);
-    ctx.fillStyle = colours.ex;
-    for (let k = 14; k >= 1; k -= 1) {
-      const d = k * 0.0042 * size;
-      ctx.fillText(digits, x + d, y + d);
-    }
+    ctx.font = `600 ${size}px ${font}`;
+    spacing(-0.065, size);
     ctx.fillStyle = '#ffffff';
     ctx.fillText(digits, x, y);
     titleBottom = boxTop - 6 * s - gap;
