@@ -85,7 +85,8 @@ test.describe('with the switch on', () => {
       'aria-current',
       'page',
     );
-    await page.goto('/dashboard/tips');
+    // A page not remade yet keeps the cream scene.
+    await page.goto('/dashboard/earnings');
     await expect(page.locator('main.dps')).toBeVisible();
     await expect(page.locator('main.dps')).not.toHaveAttribute('data-scene');
   });
@@ -424,12 +425,16 @@ test.describe('with the switch on', () => {
 
   test.describe('with a dark system theme', () => {
     test.use({ colorScheme: 'dark' });
-    test('@alone theme: Home and Withdraw turn dark; other pages stay light and have no toggle', async ({
+    test('@alone theme: Home, Withdraw and Tips turn dark; other pages stay light and have no toggle', async ({
       page,
     }, testInfo) => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await signUpRecipient(page, testInfo);
-      for (const path of ['/dashboard', '/dashboard/withdraw']) {
+      for (const path of [
+        '/dashboard',
+        '/dashboard/withdraw',
+        '/dashboard/tips',
+      ]) {
         await page.goto(path);
         await expect(page.locator('main.dps')).toHaveAttribute(
           'data-theme',
@@ -439,7 +444,7 @@ test.describe('with the switch on', () => {
           page.getByRole('button', { name: /^Switch to .* theme$/ }),
         ).toBeVisible();
       }
-      await page.goto('/dashboard/tips');
+      await page.goto('/dashboard/settings');
       await expect(page.locator('main.dps')).toHaveAttribute(
         'data-theme',
         'light',

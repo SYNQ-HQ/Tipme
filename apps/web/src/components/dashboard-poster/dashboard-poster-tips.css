@@ -1,0 +1,18 @@
+/*
+ * The poster Tips (plan 2026-12-13-dashboard-tips-fidelity): the head, the filter bar, the ropes
+ * and the wall, and the empty states. Values are ported from the tipme-dashboard skill's reference
+ * (every-screen.html #/tips, with html.ltype). Linked only by app/dashboard/layout.tsx; every rule
+ * sits under .dpt (the root is div.dp.dpt, so the .dp tokens and shared pieces apply unchanged on
+ * the lilac scene).
+ */
+
+/* The heading block (reference .lhd, 565–569). */
+.dpt .dpt-hd {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: clamp(10px, 2vw, 28px) 0 clamp(30px, 3.4vw, 50px);
+  min-width: 0;
+}

@@ -1,0 +1,9 @@
+/*
+ * The poster Tips' tip sheet (plan 2026-12-13-dashboard-tips-fidelity, Task 7; Builder B). Linked
+ * only by app/dashboard/layout.tsx; every rule sits under .dpt (light root tokens on
+ * .dpt .dpt-sheet, the dark ones under .dps[data-theme='dark'] .dpt .dpt-sheet).
+ */
+
+.dpt .dpt-sheet {
+  position: relative;
+}
