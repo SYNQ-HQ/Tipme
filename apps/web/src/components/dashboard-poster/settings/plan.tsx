@@ -18,6 +18,7 @@ import {
   planIncludes,
   planNotices,
   planTiles,
+  struckOldPrice,
   type PlanNotice,
 } from '@/lib/poster-settings';
 import { ASK_FOR_PRO } from '@/lib/pro-buy';
@@ -384,13 +385,17 @@ function PlanTiles() {
 function BusinessCard() {
   const [roles, setRoles] = useState<MyBusinessRoles | null>(null);
   const [priceMinor, setPriceMinor] = useState<string | null>(null);
+  const [oldMinor, setOldMinor] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
     void loadBusinessRoles().then((read) => {
       if (current) setRoles(read);
     });
     void businessProPrice().then((result) => {
-      if (current && result.ok) setPriceMinor(result.data.amountMinor);
+      if (current && result.ok) {
+        setPriceMinor(result.data.amountMinor);
+        setOldMinor(result.data.oldAmountMinor ?? null);
+      }
     });
     return () => {
       current = false;
@@ -398,6 +403,8 @@ function BusinessCard() {
   }, []);
   const action = businessCardAction(roles);
   if (!action) return null;
+  // The stored old price, struck only while above the live one (the Home band reads the same).
+  const was = struckOldPrice(priceMinor, oldMinor);
   return (
     <Card className="settings-section">
       <h3>Business</h3>
@@ -407,6 +414,13 @@ function BusinessCard() {
           <b>
             <Money minor={priceMinor} />
           </b>{' '}
+          {was !== null && (
+            <>
+              <del>
+                <Money minor={was} />
+              </del>{' '}
+            </>
+          )}
           <span>a month</span>
         </p>
       )}

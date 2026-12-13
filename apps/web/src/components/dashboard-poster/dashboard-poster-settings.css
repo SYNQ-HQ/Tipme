@@ -925,6 +925,9 @@
   font-size: 32px;
   letter-spacing: -0.04em;
 }
+.dpst.dp .dpst-bizprice del {
+  color: var(--mute);
+}
 .dpst.dp .dpst-bizprice span {
   color: var(--mute);
   font-weight: 600;

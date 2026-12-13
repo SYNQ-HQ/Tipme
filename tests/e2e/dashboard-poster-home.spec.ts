@@ -1211,6 +1211,39 @@ test.describe('the lower half, with the switch on', () => {
     ).toHaveAttribute('href', '/dashboard/business/apply');
   });
 
+  test('@alone band: the struck price is the stored old price, only when it is above the live price', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    let old: string | undefined = '1000000';
+    await page.route('**/v1/pro/business-price', (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            amountMinor: '500000',
+            currency: 'NGN',
+            interval: 'month',
+            ...(old ? { oldAmountMinor: old } : {}),
+          },
+        },
+      }),
+    );
+    await posterReady(page);
+    const band = page.locator('.dp-biz');
+    await expect(band.locator('del')).toHaveText('₦10,000');
+    await expect(band).toContainText('₦5,000 a month.');
+    // Not higher than the live price: no strike.
+    old = '500000';
+    await posterReady(page);
+    await expect(page.locator('.dp-biz')).toContainText('₦5,000 a month.');
+    await expect(page.locator('.dp-biz del')).toHaveCount(0);
+    // None stored: no strike.
+    old = undefined;
+    await posterReady(page);
+    await expect(page.locator('.dp-biz')).toContainText('₦5,000 a month.');
+    await expect(page.locator('.dp-biz del')).toHaveCount(0);
+  });
+
   test('@alone pit: a balance draws coins, the run loads, hiding empties it; a new account has none', async ({
     page,
     browser,

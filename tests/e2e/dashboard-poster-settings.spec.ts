@@ -354,6 +354,35 @@ test.describe('with the switch on', () => {
     await expect(page.getByText('Price drop')).toHaveCount(0);
   });
 
+  test('@alone plan: the Business card strikes the stored old Business price, only above the live one, with no tag', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    let old: string | undefined = '1000000';
+    await page.route('**/v1/pro/business-price', (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            amountMinor: '500000',
+            currency: 'NGN',
+            interval: 'month',
+            ...(old ? { oldAmountMinor: old } : {}),
+          },
+        },
+      }),
+    );
+    await openPoster(page, testInfo, '/dashboard/settings#plan');
+    const price = page.locator('.dpst .dpst-bizprice');
+    await expect(price.locator('b')).toHaveText('₦5,000');
+    await expect(price.locator('del')).toHaveText('₦10,000');
+    await expect(price.getByText('a month')).toBeVisible();
+    await expect(page.getByText('Price drop')).toHaveCount(0);
+    old = '500000';
+    await page.reload();
+    await expect(page.locator('.dpst .dpst-bizprice b')).toHaveText('₦5,000');
+    await expect(page.locator('.dpst .dpst-bizprice del')).toHaveCount(0);
+  });
+
   test('@alone plan: on a paid Pro month the tile has the date, auto-renew and the next month', async ({
     page,
   }, testInfo) => {
