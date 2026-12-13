@@ -114,6 +114,29 @@ In the worker logs:
 
 If a large share of banks lands in the queue, stop and tell the owner before deciding them one by one.
 
+## Holder names for older banks
+
+Separate from the check above. Since 13 Dec 2026 (owner) TipMe keeps the bank account holder's name, sealed, on a
+person's current bank and shows it only to that person (Withdraw and Settings). New and changed banks get it from the
+bank lookup at the time; a direct page's bank still saves if the lookup gives no name. Banks saved before then have
+none until this backfill fills them. Businesses and organisations never keep one.
+
+It is a script, never scheduled, run by hand in the worker's container with the worker's environment. It reads the
+payment partner's record of each bank (the same read as the one-off check above, and the bank lookup when the record
+holds only the number) and never moves money. It prints counts only, never a name, number or profile id.
+
+1. Dry run (the default): reads one batch and writes nothing.
+   `node apps/worker/dist/scripts/fill-bank-account-names.js`
+2. Write: batches of 50, 250 ms between reads, at most 500 reads per run.
+   `node apps/worker/dist/scripts/fill-bank-account-names.js --write`
+   Options: `--batch=N` (1 to 200), `--max=N` (1 to 10,000), `--pause-ms=N` (0 to 60,000).
+3. Run it again to carry on. Only current banks with no name are read; a bank re-added meanwhile keeps its own.
+   A failed read counts one try for that bank and the run carries on; after 5 tries the bank is left alone
+   (`account_name_tries`). Three rate-limited reads in a row end the run without counting a try.
+
+The last line gives what was filled, what failed and what is `left`. When `left` reaches 0 the backfill is done.
+Banks whose page has no payment account at the partner can't be read and aren't counted.
+
 ## Open questions only the owner can answer
 
 From spec §7: whether direct pages and businesses get the same check; whether approval needs one person or two; who

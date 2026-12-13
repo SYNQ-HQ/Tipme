@@ -73,3 +73,21 @@ Referral links: switches `referrals` and `referral_device_match`, both off by de
   written.
 - **Not an approval.** D-07 stays open and no lawyer has reviewed these periods. This register is not legal advice and
   does not describe any referral practice as lawful or approved.
+
+## Payout banks
+
+The bank account holder's name (owner, 13 Dec 2026). Nothing here describes a rule as lawful or approved; retention
+is provisional until D-07 and a legal check.
+
+| Data                     | Why                                                                                                                                       | Where                                                                                                                                                 | Who sees it                                                                                                                                                | Kept                                                                                                                                                                          |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bank account holder name | Shown to the person on their own Withdraw and Settings screens ("Chidi Okeke · GTBank •••• 4821"), so they can see the money goes to them | `payout_destinations.account_name_sealed`, sealed (AES-256-GCM) under its own key derived from the mail sealing key; a person's current bank row only | The person who owns the bank, on `GET /v1/me/payout-destination` and `GET /v1/me/collect`. Never staff, business, organisation or public reads; never logs | While the bank is the person's current bank. Wiped (database CHECK) when the bank is replaced, refused by staff or taken by an account reset, and when the account is deleted |
+
+- **Where it comes from.** The bank's own answer to an account lookup at the moment the person adds or changes the
+  bank, never a name typed in the browser. Banks saved before 13 Dec 2026 are filled by a backfill run by hand
+  (`docs/runbooks/bank-name-check.md`, "Holder names for older banks"), which reads the payment partner's record of
+  the bank and writes nothing in a dry run.
+- **Not the bank-name check.** You collect's check still keeps only the legal name's digest (`name_digest`) and, while
+  a staff review is open, the bank's name sealed in `collect_bank_name_reviews` under a different key, wiped at the
+  decision. The holder name above is separate and never feeds the check.
+- **Logs, error reports and analytics** carry no holder name: log lines name events, error types and counts only.
