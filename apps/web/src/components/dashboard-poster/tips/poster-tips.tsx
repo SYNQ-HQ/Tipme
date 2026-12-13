@@ -1,15 +1,21 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTips, useTipsTape } from '@/app/dashboard/tips/use-tips';
 import { POSTER_PAGE, posterTipsPhase } from '@/lib/poster-tips';
 import { Pill } from '../pill';
+import { PosterToast } from '../withdraw/toast';
 import { TipSheet } from './tip-sheet';
 import { TipsBar } from './tips-bar';
 import { TipsFeed } from './tips-feed';
 import { TipsHead } from './tips-head';
 import { TipsTape } from './tips-tape';
 import { StickerBomb } from '../sticker-bomb';
+
+/** The tip a /dashboard/tips/<id> path names, or null on the list. */
+const tipIdOf = (path: string) =>
+  /^\/dashboard\/tips\/([^/]+)\/?$/.exec(path)?.[1] ?? null;
 
 /**
  * The poster Tips behind the dashboard_poster switch (plan 2026-12-13-dashboard-tips-fidelity): the
@@ -20,7 +26,32 @@ import { StickerBomb } from '../sticker-bomb';
 export function PosterTips({ openTipId }: { openTipId?: string }) {
   const model = useTips({ limit: POSTER_PAGE });
   const tape = useTipsTape(POSTER_PAGE);
-  const [open, setOpen] = useState<string | null>(openTipId ?? null);
+  // The URL says which tip is open (the reference's #/tips/<id>), so a card tap, Back and a link
+  // from one tip to another all agree. Next keeps usePathname in step with pushState/replaceState.
+  const path = usePathname();
+  const open = path ? tipIdOf(path) : (openTipId ?? null);
+  // The element that had focus when a card opened the sheet: focus goes back to it on every way
+  // of closing (the native dialog only restores it for Escape, as the parent unmounts the sheet).
+  const opener = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(false);
+  // One close at a time: a second X or Escape before Back has landed must not go Back again.
+  const closing = useRef(false);
+  // The tips whose sheet entry a card tap pushed, and the tip open now (for closeTip).
+  const pushedFor = useRef(new Set<string>());
+  const openRef = useRef<string | null>(null);
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
+  useEffect(() => {
+    closing.current = false;
+    if (wasOpen.current && !open) {
+      const el = opener.current;
+      if (el?.isConnected) el.focus();
+      opener.current = null;
+    }
+    wasOpen.current = !!open;
+  }, [open]);
+  const [toast, setToast] = useState<string | null>(null);
   const phase = posterTipsPhase({
     failed: model.error === 'load' && model.items === null,
     items: model.items,
@@ -35,15 +66,33 @@ export function PosterTips({ openTipId }: { openTipId?: string }) {
     void tape.reload();
   };
 
-  const openTip = (tipId: string) => {
-    setOpen(tipId);
+  // `from` is the card that was tapped (the feed passes its element): a mouse click does not focus a
+  // button in Safari or Firefox on a Mac, so the focused element is only the fallback.
+  const openTip = (tipId: string, from?: HTMLElement | null) => {
+    const active = document.activeElement;
+    opener.current =
+      from ??
+      (active instanceof HTMLElement && active !== document.body
+        ? active
+        : null);
+    // Remembered, so closing knows a card tap made this entry (also after Back then Forward).
+    pushedFor.current.add(tipId);
     history.pushState(null, '', `/dashboard/tips/${tipId}`);
   };
-  // Closing returns the URL to the list without a reload (the reference's closeSheet).
-  const closeTip = () => {
-    setOpen(null);
-    history.replaceState(null, '', '/dashboard/tips');
-  };
+  // Closing returns the URL to the list without a reload (the reference's closeSheet). An entry a
+  // card tap pushed is left by going Back, so no duplicate is left behind; a tip link's own entry
+  // is replaced.
+  const closeTip = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    if (openRef.current && pushedFor.current.has(openRef.current))
+      history.back();
+    else history.replaceState(null, '', '/dashboard/tips');
+  }, []);
+  const missingTip = useCallback(() => {
+    setToast('We couldn’t find that tip');
+    closeTip();
+  }, [closeTip]);
 
   return (
     <div className="dp dpt">
@@ -69,7 +118,21 @@ export function PosterTips({ openTipId }: { openTipId?: string }) {
         </>
       )}
       <StickerBomb />
-      {open && <TipSheet tipId={open} onClose={closeTip} />}
+      {open && (
+        <TipSheet
+          key={open}
+          tipId={open}
+          onClose={closeTip}
+          onMissing={missingTip}
+          onChanged={() => {
+            // A hidden or reported note must leave every card (also on Load more pages), the tape
+            // and the counts at once.
+            refresh();
+            void model.totals.reload();
+          }}
+        />
+      )}
+      {toast && <PosterToast text={toast} onDone={() => setToast(null)} />}
     </div>
   );
 }
