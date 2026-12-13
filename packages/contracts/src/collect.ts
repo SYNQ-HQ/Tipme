@@ -178,6 +178,12 @@ export interface CollectBankView {
   last4: string;
   /** The bank (institution), not the account holder's name. */
   bankName: string;
+  /**
+   * TipMe's own bank-name check (spec 2026-12-09) passed for this bank: the bank's account name
+   * matched the legal name, or staff approved it. False while unchecked (older rows, or the check
+   * off) or under review. Owner-only, as the rest of this read; only then is the bank "Verified".
+   */
+  nameCheckPassed: boolean;
 }
 
 /** `GET /v1/me/collect`: their You collect state, and their bank once added. */

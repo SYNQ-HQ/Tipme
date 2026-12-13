@@ -418,6 +418,52 @@ test.describe('with the switch on', () => {
     ).toBe(true);
   });
 
+  test('@alone paid: a You collect bank says Verified only once the bank-name check has passed', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let nameCheckPassed = false;
+    await page.route('**/v1/me/collect', (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            mode: 'collect',
+            verified: true,
+            heldMinor: '0',
+            keptMinor: '0',
+            onItsWayMinor: '0',
+            refundHeldMinor: '0',
+            firstWaitingAt: null,
+            paused: false,
+            pausedReason: null,
+            pauseOn: null,
+            firstWithdrawalCapMinor: null,
+            dailyLimitMinor: null,
+            newAccountDelay: null,
+            allowanceMinor: '0',
+            allowanceLeftMinor: '0',
+            bank: {
+              state: 'verified',
+              bankName: 'Opay',
+              last4: '5629',
+              nameCheckPassed,
+            },
+            readdBank: false,
+            disputeHeldMinor: '0',
+          },
+        },
+      }),
+    );
+    await openPoster(page, testInfo, '/dashboard/settings#paid');
+    const row = page.locator('.dpst .dpst-bankcard');
+    await expect(row).toContainText('Opay ••5629');
+    // TipMe's own bank-name check hasn't passed (not run yet): no "Verified" (owner, 13 Dec).
+    await expect(row).not.toContainText('Verified');
+    nameCheckPassed = true;
+    await page.reload();
+    await expect(row.getByText('Verified', { exact: true })).toBeVisible();
+  });
+
   test('@alone close: with money in the balance the sheet says withdraw it first', async ({
     page,
   }, testInfo) => {

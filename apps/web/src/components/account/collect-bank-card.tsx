@@ -57,7 +57,8 @@ export function CollectBankCard({
           {
             bankName: settled.bankName,
             last4: settled.last4,
-            status: 'Verified',
+            // Only once TipMe's own bank-name check has passed (owner, 13 Dec).
+            status: settled.nameCheckPassed ? 'Verified' : '',
           },
           () => setChanging(true),
         )}
