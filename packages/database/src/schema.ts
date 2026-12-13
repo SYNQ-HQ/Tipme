@@ -1774,6 +1774,8 @@ export const payoutDestinations = pgTable(
       sql`name_check IS NULL OR name_check IN ('matched', 'review', 'approved')`,
     ),
     check('payout_destinations_name_check_tries', sql`name_check_tries >= 0`),
+    // Every write that sets replaced_at spreads replacedBankRow() (operations/bank-rows.ts), which
+    // clears the holder name; a writer that forgets fails here rather than keeping it.
     check(
       'payout_destinations_account_name_current',
       sql`replaced_at IS NULL OR account_name_sealed IS NULL`,

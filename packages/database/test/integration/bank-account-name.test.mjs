@@ -128,17 +128,20 @@ test("a person's save keeps the holder name sealed, and only the owner's read op
   assert.ok(!everything.includes('OKEKE'));
 });
 
-test('a wrong key reads as no name, never an error', async (t) => {
+test('a wrong key reads as no name, never an error, and says so in a log with no data', async (t) => {
   const database = await fresh(t);
   await setPayoutDestination(database.db, bank(1, { accountName: HOLDER }));
+  const logs = [];
   assert.equal(
     await payoutAccountNameOf(database.db, {
       profileId: TOBI,
       provider: 'mock',
       sealing: mailSealing(Buffer.alloc(32, 9)),
+      log: (entry) => logs.push(entry),
     }),
     null,
   );
+  assert.deepEqual(logs, [{ event: 'payout_account_name.unreadable' }]);
 });
 
 test('the same bank saved again keeps or updates its name; a new bank wipes the old one', async (t) => {
@@ -305,10 +308,24 @@ test('deleting the account wipes every holder name of the page', async (t) => {
   assert.ok(left.every((row) => row.account_name_sealed === null));
 });
 
-// The backfill (owner, 13 Dec 2026): older banks get the name through the partner's own record of
-// the destination, or a resolve of the number it holds. Reads only; never a money call.
+// The backfill (owner, 13 Dec 2026): older banks get the name only from a bank account lookup
+// (review I2): the partner's record of the destination gives the full number, which must be this
+// bank's, and that number is resolved. The record's own account_name is never stored: it may echo
+// what TipMe sent. Reads only; never a money call.
 
-/** A stand-in partner. `details` answers per destination; nothing here can reach a real origin. */
+// What TipMe sent when it created the destination, which a record could echo back.
+const SENT = 'TYPED IN THE BROWSER';
+// The bank's own answer to a lookup.
+const BANK_SAYS = 'ADAEZE NKEM OKEKE';
+
+/** The full number a destination was added with: `..._<n>` is accountNumber(n). */
+const numberOf = (destinationRef) =>
+  accountNumber(Number(/_(\d+)$/.exec(destinationRef)[1]));
+
+/**
+ * A stand-in partner. Each record holds the name TipMe sent and the full number, unless `details`
+ * says otherwise (an Error throws). Nothing here can reach a real origin.
+ */
 function partner(details = {}) {
   const calls = [];
   return {
@@ -320,20 +337,23 @@ function partner(details = {}) {
       if (answer instanceof Error) throw answer;
       return {
         status: 'usable',
-        accountName: null,
-        accountNumber: null,
+        accountName: SENT,
+        accountNumber: numberOf(destinationRef),
         ...answer,
       };
     },
     async resolveBankAccount({ accountNumber: number }) {
       calls.push(['resolve', number.slice(-4)]);
-      return { accountName: OTHER_HOLDER };
+      return { accountName: BANK_SAYS };
     },
   };
 }
 
 const rateLimited = () =>
   Object.assign(new Error('limited'), { statusCode: 429 });
+
+const nameOf = (db, profileId) =>
+  payoutAccountNameOf(db, { profileId, provider: 'mock', sealing });
 
 async function olderBanks(db) {
   await setPayoutDestination(db, bank(1));
@@ -344,29 +364,32 @@ async function olderBanks(db) {
   });
 }
 
+const totals = (extra) => ({
+  dryRun: false,
+  checked: 0,
+  filled: 0,
+  failed: 0,
+  unresolvable: 0,
+  left: 0,
+  stopped: null,
+  ...extra,
+});
+
 test('a dry run reads and counts, and writes nothing', async (t) => {
   const database = await fresh(t);
   const { pool, db } = database;
   await olderBanks(db);
-  const provider = partner({
-    dest_tobi_1: { accountName: HOLDER },
-    dest_ada_2: { accountName: OTHER_HOLDER },
-  });
   const logs = [];
   const result = await fillBankAccountNames(db, {
-    provider,
+    provider: partner(),
     sealing,
     dryRun: true,
     log: (entry) => logs.push(entry),
   });
-  assert.deepEqual(result, {
-    dryRun: true,
-    checked: 2,
-    filled: 2,
-    failed: 0,
-    left: 2,
-    stopped: null,
-  });
+  assert.deepEqual(
+    result,
+    totals({ dryRun: true, checked: 2, filled: 2, left: 2 }),
+  );
   const all = await rows(
     pool,
     `SELECT account_name_sealed, account_name_tries FROM payout_destinations`,
@@ -376,14 +399,12 @@ test('a dry run reads and counts, and writes nothing', async (t) => {
   assert.ok(!JSON.stringify(logs).includes('OKEKE'));
 });
 
-test('a run fills names, skips banks that have one, and is safe to run again', async (t) => {
+test('a run stores the bank lookup, never the name in the record', async (t) => {
   const database = await fresh(t);
   const { db } = database;
   await olderBanks(db);
   await setPayoutDestination(db, bank(3, { accountName: HOLDER }));
-  const provider = partner({
-    dest_ada_2: { accountName: OTHER_HOLDER },
-  });
+  const provider = partner();
   const logs = [];
   const first = await fillBankAccountNames(db, {
     provider,
@@ -391,93 +412,81 @@ test('a run fills names, skips banks that have one, and is safe to run again', a
     log: (entry) => logs.push(entry),
   });
   // Tobi's bank 1 was replaced by bank 3 (which has a name): only Ada's is a candidate.
-  assert.deepEqual(first, {
-    dryRun: false,
-    checked: 1,
-    filled: 1,
-    failed: 0,
-    left: 0,
-    stopped: null,
-  });
-  assert.equal(
-    await payoutAccountNameOf(db, {
-      profileId: ADA,
-      provider: 'mock',
-      sealing,
-    }),
-    OTHER_HOLDER,
-  );
-  assert.equal(
-    await payoutAccountNameOf(db, {
-      profileId: TOBI,
-      provider: 'mock',
-      sealing,
-    }),
-    HOLDER,
-  );
+  assert.deepEqual(first, totals({ checked: 1, filled: 1 }));
+  assert.equal(await nameOf(db, ADA), BANK_SAYS);
+  assert.equal(await nameOf(db, TOBI), HOLDER);
+  assert.deepEqual(provider.calls, [
+    ['details', ADA, 'dest_ada_2'],
+    ['resolve', accountNumber(2).slice(-4)],
+  ]);
   provider.calls.length = 0;
   const again = await fillBankAccountNames(db, {
     provider,
     sealing,
     log: () => {},
   });
-  assert.deepEqual(again, {
-    dryRun: false,
-    checked: 0,
-    filled: 0,
-    failed: 0,
-    left: 0,
-    stopped: null,
-  });
+  assert.deepEqual(again, totals({}));
   assert.deepEqual(provider.calls, []);
   const text = JSON.stringify(logs);
-  assert.ok(!text.includes('OKEKE'));
+  assert.ok(!text.includes('OKEKE') && !text.includes(SENT));
   assert.ok(!text.includes(TOBI) && !text.includes(ADA));
 });
 
-test('no name in the record: the number it holds is resolved, if it is this bank', async (t) => {
+test('a record with no full number of this bank is unresolvable: nothing is stored', async (t) => {
   const database = await fresh(t);
-  const { db } = database;
+  const { pool, db } = database;
   await olderBanks(db);
+  await person(pool, db, 3);
   const provider = partner({
-    // The partner's record holds only the number: it is resolved, in memory.
-    dest_tobi_1: { accountNumber: accountNumber(1) },
-    // Another account's number: never used, counted as a failure.
-    dest_ada_2: { accountNumber: accountNumber(9), accountName: HOLDER },
+    // A name and no number: the name alone is never kept.
+    dest_tobi_1: { accountNumber: null },
+    // Masked past its tail: can't be looked up.
+    dest_ada_2: { accountNumber: `******${accountNumber(2).slice(-4)}` },
+    // Another account's number: never used.
+    dest_person_3: { accountNumber: accountNumber(9) },
   });
   const result = await fillBankAccountNames(db, {
     provider,
     sealing,
     log: () => {},
   });
-  assert.equal(result.filled, 1);
-  assert.equal(result.failed, 1);
-  assert.equal(
-    await payoutAccountNameOf(db, {
-      profileId: TOBI,
-      provider: 'mock',
-      sealing,
-    }),
-    OTHER_HOLDER,
+  assert.deepEqual(
+    result,
+    totals({ checked: 3, failed: 3, unresolvable: 3, left: 3 }),
   );
-  assert.equal(
-    await payoutAccountNameOf(db, {
-      profileId: ADA,
-      provider: 'mock',
-      sealing,
-    }),
-    null,
+  assert.deepEqual(
+    provider.calls.filter(([what]) => what === 'resolve'),
+    [],
   );
+  assert.equal(await nameOf(db, TOBI), null);
+  assert.equal(await nameOf(db, ADA), null);
+  const tries = await rows(
+    pool,
+    `SELECT account_name_tries FROM payout_destinations`,
+  );
+  assert.ok(tries.every((row) => row.account_name_tries === 1));
+});
+
+test('a lookup that answers nothing stores nothing and counts a try', async (t) => {
+  const database = await fresh(t);
+  const { db } = database;
+  await setPayoutDestination(db, bank(1));
+  const provider = partner();
+  provider.resolveBankAccount = async () => null;
+  const result = await fillBankAccountNames(db, {
+    provider,
+    sealing,
+    log: () => {},
+  });
+  assert.deepEqual(result, totals({ checked: 1, failed: 1, left: 1 }));
+  assert.equal(await nameOf(db, TOBI), null);
 });
 
 test('failures are counted per bank and never block the others; five and it is left alone', async (t) => {
   const database = await fresh(t);
   const { pool, db } = database;
   await olderBanks(db);
-  const provider = partner({
-    dest_tobi_1: new Error('down'),
-    dest_ada_2: { accountName: OTHER_HOLDER },
-  });
+  const provider = partner({ dest_tobi_1: new Error('down') });
   const first = await fillBankAccountNames(db, {
     provider,
     sealing,
@@ -526,10 +535,7 @@ test('batches are capped, and three rate limits together end the run without cou
   const { pool, db } = database;
   await olderBanks(db);
   const capped = await fillBankAccountNames(db, {
-    provider: partner({
-      dest_tobi_1: { accountName: HOLDER },
-      dest_ada_2: { accountName: HOLDER },
-    }),
+    provider: partner(),
     sealing,
     maxReads: 1,
     log: () => {},
@@ -576,24 +582,41 @@ test('batches are capped, and three rate limits together end the run without cou
   assert.ok(tries.every((row) => row.account_name_tries === 0));
 });
 
-test('a pause between reads spaces the calls out', async (t) => {
+test('the pause comes between partner calls, the lookup included', async (t) => {
   const database = await fresh(t);
   const { db } = database;
   await olderBanks(db);
-  const pauses = [];
+  const provider = partner();
+  const order = [];
+  const details = provider.payoutDestinationDetails;
+  const resolve = provider.resolveBankAccount;
+  provider.payoutDestinationDetails = (...args) => {
+    order.push('details');
+    return details(...args);
+  };
+  provider.resolveBankAccount = (...args) => {
+    order.push('resolve');
+    return resolve(...args);
+  };
   await fillBankAccountNames(db, {
-    provider: partner({
-      dest_tobi_1: { accountName: HOLDER },
-      dest_ada_2: { accountName: HOLDER },
-    }),
+    provider,
     sealing,
     pauseMs: 250,
     sleep: async (ms) => {
-      pauses.push(ms);
+      order.push(ms);
     },
     log: () => {},
   });
-  assert.deepEqual(pauses, [250]);
+  // Two banks, two calls each: a pause before every call but the first.
+  assert.deepEqual(order, [
+    'details',
+    250,
+    'resolve',
+    250,
+    'details',
+    250,
+    'resolve',
+  ]);
 });
 
 test('a bank replaced while its name was read is left to the new one', async (t) => {
@@ -601,10 +624,10 @@ test('a bank replaced while its name was read is left to the new one', async (t)
   const { db } = database;
   await setPayoutDestination(db, bank(1));
   const provider = partner();
-  provider.payoutDestinationDetails = async () => {
+  provider.resolveBankAccount = async () => {
     // A re-add lands while the partner answers.
     await setPayoutDestination(db, bank(2));
-    return { status: 'usable', accountName: HOLDER, accountNumber: null };
+    return { accountName: BANK_SAYS };
   };
   const result = await fillBankAccountNames(db, {
     provider,
@@ -613,12 +636,43 @@ test('a bank replaced while its name was read is left to the new one', async (t)
     log: () => {},
   });
   assert.equal(result.filled, 0);
-  assert.equal(
-    await payoutAccountNameOf(db, {
-      profileId: TOBI,
-      provider: 'mock',
-      sealing,
-    }),
-    null,
-  );
+  assert.equal(await nameOf(db, TOBI), null);
+});
+
+// Review I1: a deleted account's bank rows stay current for the payouts that name them, so the
+// backfill must never give them a name back.
+test('a deleted account is never filled again', async (t) => {
+  const database = await fresh(t);
+  const { pool, db } = database;
+  await setPayoutDestination(db, bank(1, { accountName: HOLDER }));
+  await deleteAccount(db, { userId: DEMO_PROFILES[1].userId, sealing });
+  const provider = partner();
+  const result = await fillBankAccountNames(db, {
+    provider,
+    sealing,
+    log: () => {},
+  });
+  assert.deepEqual(result, totals({}));
+  assert.deepEqual(provider.calls, []);
+  const [row] = await stored(pool);
+  assert.equal(row.account_name_sealed, null);
+});
+
+test('an account deleted while its name was read gets no name', async (t) => {
+  const database = await fresh(t);
+  const { pool, db } = database;
+  await setPayoutDestination(db, bank(1));
+  const provider = partner();
+  provider.resolveBankAccount = async () => {
+    await deleteAccount(db, { userId: DEMO_PROFILES[1].userId, sealing });
+    return { accountName: BANK_SAYS };
+  };
+  const result = await fillBankAccountNames(db, {
+    provider,
+    sealing,
+    log: () => {},
+  });
+  assert.equal(result.filled, 0);
+  const [row] = await stored(pool);
+  assert.equal(row.account_name_sealed, null);
 });

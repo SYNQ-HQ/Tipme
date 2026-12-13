@@ -494,7 +494,12 @@ const stateOf = (
 /** The recipient's bank as they see it, from what is recorded (no partner call). */
 export async function collectBankView(
   db: Database,
-  input: { profileId: string; provider: string; sealing: MailSealing },
+  input: {
+    profileId: string;
+    provider: string;
+    sealing: MailSealing;
+    log?: (entry: { event: 'payout_account_name.unreadable' }) => void;
+  },
 ): Promise<CollectBankView | null> {
   const facts = await collectBankFacts(db, input.profileId);
   if (facts.mode !== 'collect') return null;
@@ -519,6 +524,7 @@ export async function collectBankView(
           profileId: input.profileId,
           provider: input.provider,
           sealing: input.sealing,
+          log: input.log,
         }),
       }
     : null;

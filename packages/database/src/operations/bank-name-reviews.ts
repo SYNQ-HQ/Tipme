@@ -31,6 +31,7 @@ import {
   withdrawalHolds,
 } from '../schema.js';
 import { mailOwner } from './account-mail.js';
+import { replacedBankRow } from './bank-rows.js';
 import { recordAudit } from './audit.js';
 import { idFromKey } from './collect-guards.js';
 import {
@@ -472,11 +473,7 @@ export function refuseBankNameReview(
 
       await tx
         .update(payoutDestinations)
-        .set({
-          status: 'rejected',
-          replacedAt: input.now,
-          accountNameSealed: null,
-        })
+        .set({ status: 'rejected', ...replacedBankRow(input.now) })
         .where(
           and(
             eq(payoutDestinations.profileId, review.profileId),
@@ -762,7 +759,7 @@ interface BackfillRow {
 }
 
 /** What the partner says of a bank: its account name, and whether the number is this row's. */
-export interface BankRead {
+interface BankRead {
   name: string | null;
   sameAccount: boolean;
 }
@@ -778,12 +775,12 @@ const usableName = (name: string | null): name is string =>
  * number's name (spec §4). Everything else has nothing to check by: `empty`, a failed read, counted
  * and tried again, never a review on the spot (BC-12, R6, R13). That covers no name and no usable
  * number, and a lookup that answers nothing (the partner's name check being down). Throws when a read
- * fails. The holder-name backfill (bank-account-names.ts) reads names through it too.
+ * fails.
  */
-export async function readBankName(
+async function readBankName(
   provider: BankNameBackfillProvider,
   accountRef: string,
-  row: { destinationRef: string; bankCode: string; last4: string },
+  row: BackfillRow,
 ): Promise<BankRead | 'empty'> {
   const details = await provider.payoutDestinationDetails(
     accountRef,

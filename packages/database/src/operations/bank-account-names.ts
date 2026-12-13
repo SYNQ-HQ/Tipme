@@ -2,12 +2,8 @@ import { hkdfSync } from 'node:crypto';
 import { bachsEnvironment, recordedProviderName } from '@tipme/contracts';
 import { and, asc, eq, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
-import { payoutDestinations } from '../schema.js';
-import {
-  readBankName,
-  type BankNameBackfillProvider,
-  type BankRead,
-} from './bank-name-reviews.js';
+import { payoutDestinations, profiles } from '../schema.js';
+import type { BankNameBackfillProvider } from './bank-name-reviews.js';
 import { collectAccountReference } from './collect-verification.js';
 import { guarded } from './errors.js';
 import type { MailSealing } from './mail-queue.js';
@@ -55,7 +51,13 @@ export function openAccountName(sealing: MailSealing, sealed: string): string {
  */
 export function payoutAccountNameOf(
   db: Database,
-  input: { profileId: string; provider: string; sealing: MailSealing },
+  input: {
+    profileId: string;
+    provider: string;
+    sealing: MailSealing;
+    /** Told when a kept name can't be opened (a wrong or rotated key): never the name or the seal. */
+    log?: (entry: { event: 'payout_account_name.unreadable' }) => void;
+  },
 ): Promise<string | null> {
   return guarded(async () => {
     const [row] = await db
@@ -72,6 +74,7 @@ export function payoutAccountNameOf(
     try {
       return openAccountName(input.sealing, row.sealed);
     } catch {
+      input.log?.({ event: 'payout_account_name.unreadable' });
       return null;
     }
   });
@@ -127,6 +130,10 @@ const fillCandidates = (
     isNull(payoutDestinations.accountNameSealed),
     ne(payoutDestinations.status, 'rejected'),
     lt(payoutDestinations.accountNameTries, ACCOUNT_NAME_FILL_MAX_TRIES),
+    // A deleted account's bank rows stay for its payouts, but its name went with it (review I1).
+    sql`NOT EXISTS (SELECT 1 FROM profiles p
+                     WHERE p.id = ${payoutDestinations.profileId}
+                       AND p.page_state = 'deleted')`,
     provider === 'mock' || !environment
       ? undefined
       : sql`EXISTS (SELECT 1 FROM payment_accounts pa
@@ -137,14 +144,17 @@ const fillCandidates = (
   );
 
 /**
- * Fills the holder name of banks saved before it was kept (owner, 13 Dec 2026), through the
- * partner's own record of each destination: its account name, or else a resolve of the number it
- * holds when that number is this bank's (the bank-name check's reader, `readBankName`). Reads only:
- * nothing here moves money. Run by hand (the worker's `fill-bank-account-names` script), never on
- * a schedule.
+ * Fills the holder name of banks saved before it was kept (owner, 13 Dec 2026). Only a bank
+ * account lookup's answer is ever stored (review I2): the partner's record of the destination is
+ * read for its full account number, which must end in this row's last four, and that number is
+ * resolved in memory. The record's own account_name is never stored: it may echo the name TipMe
+ * sent. A record with no full number of this bank is `unresolvable`. Reads only: nothing here moves
+ * money. Run by hand (the worker's `fill-bank-account-names` script), never on a schedule.
  *
  * - Batches: up to `maxReads` banks per run, those tried least first, then oldest; `pauseMs`
- *   between reads spaces the calls out.
+ *   comes before every partner call but the first (a bank costs up to two).
+ * - Deleted accounts are never read or written: checked when picking, and again under the page's
+ *   row lock (the lock deletion takes) at the write.
  * - Idempotent and resumable: only a current bank with no name is read, and the write lands only
  *   while that is still so, so a re-add or a name saved meanwhile wins. Run again to continue.
  * - Failures never block: a failed or empty read adds one to that bank's tries and the run goes
@@ -172,6 +182,8 @@ export async function fillBankAccountNames(
   checked: number;
   filled: number;
   failed: number;
+  /** Of `failed`: the record held no full number of this bank, so nothing could be looked up. */
+  unresolvable: number;
   left: number;
   /** Why the run ended early: the key at its limit. Null when it read its whole batch. */
   stopped: 'rate_limited' | null;
@@ -182,7 +194,13 @@ export async function fillBankAccountNames(
   const sleep =
     input.sleep ??
     ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
-  const totals = { checked: 0, filled: 0, failed: 0 };
+  const totals = { checked: 0, filled: 0, failed: 0, unresolvable: 0 };
+  let calls = 0;
+  const call = async <T>(work: () => Promise<T>): Promise<T> => {
+    if (calls > 0 && input.pauseMs) await sleep(input.pauseMs);
+    calls += 1;
+    return work();
+  };
   const rows = await guarded(() =>
     db
       .select({
@@ -211,12 +229,31 @@ export async function fillBankAccountNames(
       environment,
     });
     if (!accountRef) continue;
-    if (totals.checked > 0 && input.pauseMs) await sleep(input.pauseMs);
     totals.checked += 1;
-    let read: BankRead | 'empty' | null = null;
+    let name: string | null = null;
     let limited = false;
     try {
-      read = await readBankName(input.provider, accountRef, row);
+      const details = await call(() =>
+        input.provider.payoutDestinationDetails(accountRef, row.destinationRef),
+      );
+      const number = details.accountNumber;
+      // Only a full number that is this bank's can be looked up; a masked one, none, or another
+      // account's is unresolvable. The record's account_name is never used.
+      if (
+        number === null ||
+        !/^[0-9]{10,}$/.test(number) ||
+        number.slice(-4) !== row.last4
+      )
+        totals.unresolvable += 1;
+      else {
+        const resolved = await call(() =>
+          input.provider.resolveBankAccount({
+            accountNumber: number,
+            bankCode: row.bankCode,
+          }),
+        );
+        name = resolved ? cleanAccountName(resolved.accountName) : null;
+      }
     } catch (error) {
       limited = isRateLimited(error);
       input.log({
@@ -225,10 +262,6 @@ export async function fillBankAccountNames(
         error: errorName(error),
       });
     }
-    const name =
-      read !== null && read !== 'empty' && read.sameAccount && read.name
-        ? cleanAccountName(read.name)
-        : null;
     limitedInARow = limited ? limitedInARow + 1 : 0;
     if (name === null) {
       totals.failed += 1;
@@ -249,21 +282,34 @@ export async function fillBankAccountNames(
         );
     } else if (dryRun) totals.filled += 1;
     else {
-      // Only while the row is still current and nameless: a re-add or a save meanwhile decided it.
+      // Under the page's row lock, the lock deletion and a bank save take, and only while the page
+      // is not deleted and the row still current and nameless: a deletion, a re-add or a save
+      // meanwhile decided it.
+      const sealed = sealAccountName(input.sealing, name);
+      const { profileId } = row;
       const written = await guarded(() =>
-        db
-          .update(payoutDestinations)
-          .set({ accountNameSealed: sealAccountName(input.sealing, name) })
-          .where(
-            and(
-              eq(payoutDestinations.id, row.id),
-              isNull(payoutDestinations.replacedAt),
-              isNull(payoutDestinations.accountNameSealed),
-            ),
-          )
-          .returning({ id: payoutDestinations.id }),
+        db.transaction(async (tx) => {
+          const [page] = await tx
+            .select({ state: profiles.pageState })
+            .from(profiles)
+            .where(eq(profiles.id, profileId))
+            .for('update');
+          if (!page || page.state === 'deleted') return false;
+          const updated = await tx
+            .update(payoutDestinations)
+            .set({ accountNameSealed: sealed })
+            .where(
+              and(
+                eq(payoutDestinations.id, row.id),
+                isNull(payoutDestinations.replacedAt),
+                isNull(payoutDestinations.accountNameSealed),
+              ),
+            )
+            .returning({ id: payoutDestinations.id });
+          return updated.length > 0;
+        }),
       );
-      if (written.length > 0) totals.filled += 1;
+      if (written) totals.filled += 1;
     }
     if (limitedInARow >= PAYOUT_SWEEP_MAX_RATE_LIMITED_IN_A_ROW) {
       stopped = 'rate_limited';

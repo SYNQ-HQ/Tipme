@@ -18,6 +18,7 @@ const batch = (extra = {}) => ({
   checked: 2,
   filled: 2,
   failed: 0,
+  unresolvable: 0,
   left: 0,
   stopped: null,
   ...extra,
@@ -138,9 +139,12 @@ test('the lines it prints carry counts only', async () => {
         dryRun: false,
         filled: 1,
       });
-      return batch({ left: 0 });
+      return batch({ left: 0, failed: 1, unresolvable: 1 });
     },
   });
   for (const line of lines) assert.doesNotMatch(line, /[A-Z]{3,} [A-Z]{3,}/);
-  assert.match(lines.at(-1), /Filled 2 holder name\(s\); 0 failed; 0 left/);
+  assert.match(
+    lines.at(-1),
+    /Filled 2 holder name\(s\); 1 failed \(1 with no full account number to look up\); 0 left/,
+  );
 });

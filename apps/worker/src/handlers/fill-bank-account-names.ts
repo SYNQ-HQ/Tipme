@@ -71,11 +71,17 @@ export async function runFillBankAccountNames(deps: {
   print: (line: string) => void;
   /** Replaced in tests. */
   fill?: typeof fillBankAccountNames;
-}): Promise<{ checked: number; filled: number; failed: number; left: number }> {
+}): Promise<{
+  checked: number;
+  filled: number;
+  failed: number;
+  unresolvable: number;
+  left: number;
+}> {
   const fill = deps.fill ?? fillBankAccountNames;
   const { options } = deps;
   const log: AccountNameFillLog = (entry) => deps.print(JSON.stringify(entry));
-  const totals = { checked: 0, filled: 0, failed: 0, left: 0 };
+  const totals = { checked: 0, filled: 0, failed: 0, unresolvable: 0, left: 0 };
   for (;;) {
     const maxReads = options.write
       ? Math.min(options.batch, options.max - totals.checked)
@@ -91,6 +97,7 @@ export async function runFillBankAccountNames(deps: {
     totals.checked += result.checked;
     totals.filled += result.filled;
     totals.failed += result.failed;
+    totals.unresolvable += result.unresolvable;
     totals.left = result.left;
     if (
       !options.write ||
@@ -103,8 +110,8 @@ export async function runFillBankAccountNames(deps: {
   }
   deps.print(
     options.write
-      ? `Filled ${totals.filled} holder name(s); ${totals.failed} failed; ${totals.left} left. Run again to carry on.`
-      : `Dry run: of ${totals.checked} bank(s) read, ${totals.filled} would get a name and ${totals.failed} could not be read; ${totals.left} bank(s) have no name yet. Run again with --write to save them.`,
+      ? `Filled ${totals.filled} holder name(s); ${totals.failed} failed (${totals.unresolvable} with no full account number to look up); ${totals.left} left. Run again to carry on.`
+      : `Dry run: of ${totals.checked} bank(s) read, ${totals.filled} would get a name and ${totals.failed} could not be read (${totals.unresolvable} with no full account number to look up); ${totals.left} bank(s) have no name yet. Run again with --write to save them.`,
   );
   return totals;
 }

@@ -19,6 +19,7 @@ import {
 } from '../schema.js';
 import { mailOwner } from './account-mail.js';
 import { cleanAccountName, sealAccountName } from './bank-account-names.js';
+import { replacedBankRow } from './bank-rows.js';
 import {
   bankNameReviewOpen,
   openBankNameReviewIn,
@@ -518,7 +519,7 @@ export async function savePayoutDestinationIn(
   if (current)
     await tx
       .update(payoutDestinations)
-      .set({ replacedAt: now, accountNameSealed: null })
+      .set(replacedBankRow(now))
       .where(eq(payoutDestinations.id, current.id));
   const id = newId();
   await tx.insert(payoutDestinations).values({
