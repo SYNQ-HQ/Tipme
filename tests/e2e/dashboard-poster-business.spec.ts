@@ -55,6 +55,14 @@ async function scan(code: Locator): Promise<string | null> {
   );
 }
 
+/** Minor units as the page writes naira: ₦12,345, or ₦12,345.50 with kobo. */
+function naira(minor: string): string {
+  const value = BigInt(minor);
+  const kobo = Number(value % 100n);
+  const whole = new Intl.NumberFormat('en').format(value / 100n);
+  return `₦${whole}${kobo ? `.${String(kobo).padStart(2, '0')}` : ''}`;
+}
+
 /** A seeded person's page, by handle. */
 async function profileOf(handle: string): Promise<string> {
   const [row] = await sql<{ id: string }>(
@@ -185,7 +193,8 @@ test.describe('with the switch on', () => {
     await expect(page.getByTestId('business-status')).toHaveText(
       'Verified business',
     );
-    // Three tips at Victoria Island and none at Lekki: the total is the places' own counts.
+    // Three tips at Victoria Island and none at Lekki: the total is the places' own counts. No
+    // naira: Lekki is under 3, and Victoria Island's total would be Kemi's, who doesn't share.
     await expect(page.getByTestId('business-week')).toHaveText('3tips');
     const stamps = page.getByTestId('business-stamps').locator('.dp-stamp');
     await expect(stamps).toHaveCount(2);
@@ -211,6 +220,10 @@ test.describe('with the switch on', () => {
     await expect(staff).toContainText('Victoria Island');
     await expect(staff).toContainText('10%');
     await expect(staff).toContainText('Accepted');
+    // Kemi doesn't share amounts: Private, never naira.
+    await expect(page.getByTestId('business-staff-amount')).toHaveText(
+      'This week: Private',
+    );
     // The actions lead to today's sections, where the change is made.
     await expect(
       page.getByRole('link', { name: 'Propose a split' }),
@@ -231,6 +244,52 @@ test.describe('with the switch on', () => {
       expect(box.height).toBeGreaterThanOrEqual(44);
     }
     await expectAccessible(page);
+  });
+
+  test('@alone home: naira first where every place shows its total; a sharing person shows theirs', async ({
+    page,
+  }, testInfo) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await quietEvents(page);
+    const who = await signUpRecipient(page, testInfo);
+    const { userId, profileId } = await accountOf(who.email);
+    const business = await seedBusiness({
+      owner: userId,
+      status: 'verified',
+      name: 'The Yellow Chilli',
+      locations: [{ slug: 'vi', name: 'Victoria Island' }],
+    });
+    const vi = business.locations[0];
+    if (!vi) throw new Error('the business was seeded without its place');
+    const { memberId } = await seedMember({
+      locationId: vi.id,
+      profileId,
+      shownName: 'Kemi',
+    });
+    // Kemi shares amounts: with everyone's amount shown, the week's total is only their sum.
+    await sql(
+      `UPDATE business_members SET share_amounts = true WHERE id = $1`,
+      [memberId],
+    );
+    for (let i = 0; i < 3; i += 1)
+      await payAtBusiness(page.request, { handle: who.handle, memberId });
+    const [row] = await sql<{ net: string }>(
+      `SELECT sum(q.recipient_net_minor)::text AS net
+         FROM tips t JOIN payment_intents i ON i.id = t.intent_id
+         JOIN tip_quotes q ON q.id = i.quote_id
+        WHERE t.business_member_id = $1 AND t.status = 'SUCCEEDED'`,
+      [memberId],
+    );
+    if (!row) throw new Error('no tips were paid');
+    await page.goto('/dashboard/business');
+    await expect(page.getByTestId('business-week')).toHaveText(naira(row.net));
+    await expect(page.getByTestId('business-staff-amount')).toHaveText(
+      `This week: ${naira(row.net)}`,
+    );
+    // The stamp still counts the tips.
+    await expect(
+      page.getByTestId('business-stamps').locator('.dp-stamp'),
+    ).toContainText('3 tips');
   });
 
   test('@alone home: a business waiting to be verified draws no codes and says why', async ({
