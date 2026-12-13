@@ -6,6 +6,7 @@ import {
   type BusinessNoteTag,
   type BusinessNoteView,
   type BusinessStatus,
+  type BusinessWeek,
   type LocationInsights,
   type MemberWeek,
   type MyMembership,
@@ -22,8 +23,9 @@ import { OperationError, guarded } from './errors.js';
 // TipMe for businesses, PR B7: what the business sees. The privacy core (plan B7, M5, M6, Q5):
 // - every count goes through `shownCount`, so 1 and 2 never leave the server as numbers;
 // - naira only for a person who shares them, and only in a week with at least 3 of their tips;
-// - the location's naira total only with at least 3 tips, and never when it would give one
-//   person's amount away by subtraction (owner, 13 Dec 2026);
+// - the business's naira total only with at least 3 tips across the business, and never when it
+//   would give one person's amount away by subtraction; no place has a naira total of its own
+//   (owner, 13 Dec 2026), so there is nothing to subtract it from;
 // - nothing from a supporter: no name, message, time, single amount or reference;
 // - people who left fold into the location total, with no row, name or notes.
 
@@ -144,13 +146,14 @@ export function withheldCounts(
 }
 
 /**
- * The location's naira total for the week (owner, 13 Dec 2026, replacing Q5). "At least 3 people
+ * The business's naira total for the week (owner, 13 Dec 2026, replacing Q5). "At least 3 people
  * tipped" is read as at least 3 tips: supporters are anonymous guests, so the same MIN_GROUP rule
- * as `shownCount` applies. And the subtraction guard (coordinator's ruling): `unshown` is how many
- * people with tips that week have no amount shown (people who left count, one each). With exactly
- * one, the total minus the amounts shown is that person's amount, so it is withheld.
+ * as `shownCount` applies, across the whole business. And the subtraction guard: `unshown` is how
+ * many people with tips that week have no amount shown, across the business (a person counts once
+ * however many places they work at; people who left count too). With exactly one, the total
+ * minus the amounts shown is that person's amount, so it is withheld.
  */
-export function locationTotal(week: {
+export function weekTotal(week: {
   tips: number;
   netMinor: bigint;
   unshown: number;
@@ -172,9 +175,66 @@ export async function locationInsights(
 ): Promise<LocationInsights> {
   const range = weekOf(q.week);
   await managerOf(db, userId, businessId, { locationId: q.locationId });
+  return guarded(async () => (await weekAt(db, q, range)).insights);
+}
+
+/**
+ * The business's week in naira, over the places the manager sees (an owner: every place; a
+ * location manager: their own). Someone who doesn't manage the business: NOT_A_MANAGER (404).
+ */
+export async function businessWeek(
+  db: Database,
+  userId: string,
+  businessId: string,
+  q: { week: string },
+): Promise<BusinessWeek> {
+  const range = weekOf(q.week);
+  const manager = await managerOf(db, userId, businessId);
   return guarded(async () => {
+    const places =
+      manager.role === 'owner'
+        ? (
+            await db.execute<{ id: string }>(
+              sql`SELECT id FROM business_locations WHERE business_id = ${businessId}`,
+            )
+          ).rows.map((row) => row.id)
+        : manager.locationId
+          ? [manager.locationId]
+          : [];
+    let tips = 0;
+    let net = 0n;
+    const unshown = new Set<string>();
+    for (const locationId of places) {
+      const week = await weekAt(db, { locationId, week: q.week }, range);
+      tips += week.tips;
+      net += week.net;
+      for (const profileId of week.unshown) unshown.add(profileId);
+    }
+    return {
+      week: q.week,
+      total: weekTotal({ tips, netMinor: net, unshown: unshown.size }),
+    };
+  });
+}
+
+/**
+ * One location's week: what its managers see, and for the business's total its tips, their net
+ * and the people (by page) with tips and no amount shown.
+ */
+async function weekAt(
+  db: Database,
+  q: { locationId: string; week: string },
+  range: { from: Date; to: Date },
+): Promise<{
+  insights: LocationInsights;
+  tips: number;
+  net: bigint;
+  unshown: Set<string>;
+}> {
+  {
     const rows = await db.execute<{
       member_id: string;
+      profile_id: string;
       active: boolean;
       shown_name: string;
       share_amounts: boolean;
@@ -184,7 +244,7 @@ export async function locationInsights(
       has_note: boolean;
       tags: string[] | null;
     }>(sql`
-      SELECT t.business_member_id AS member_id, m.left_at IS NULL AS active,
+      SELECT t.business_member_id AS member_id, m.profile_id, m.left_at IS NULL AS active,
              m.shown_name, m.share_amounts,
              (SELECT q.recipient_net_minor::text
                 FROM payment_intents i JOIN tip_quotes q ON q.id = i.quote_id
@@ -195,6 +255,7 @@ export async function locationInsights(
       ${paidAt(q.locationId, range)}`);
 
     type Person = {
+      profileId: string;
       shownName: string;
       share: boolean;
       tips: number;
@@ -218,12 +279,13 @@ export async function locationInsights(
       // Someone who left counts in the total and the hours only (M6).
       if (!row.active) {
         leftTips += 1;
-        leftPeople.add(row.member_id);
+        leftPeople.add(row.profile_id);
         continue;
       }
       let person = people.get(row.member_id);
       if (!person) {
         person = {
+          profileId: row.profile_id,
           shownName: row.shown_name,
           share: row.share_amounts,
           tips: 0,
@@ -277,16 +339,14 @@ export async function locationInsights(
           : {}),
       }),
     );
-    const shownAmounts = weekRows.filter(
-      (person) => person.amountMinor !== undefined,
-    ).length;
-    const total = locationTotal({
-      tips: rows.rows.length,
-      netMinor: net,
-      unshown:
-        (withheld === null ? people.size : people.size - shownAmounts) +
-        leftPeople.size,
-    });
+    // Everyone with tips and no amount shown: the whole list when it is withheld, and leavers.
+    const unshown = new Set(leftPeople);
+    for (const [memberId, person] of people)
+      if (
+        withheld === null ||
+        !weekRows.find((week) => week.memberId === memberId)?.amountMinor
+      )
+        unshown.add(person.profileId);
     // Never order by a count the business can't see: everyone under 3 sorts by name together.
     weekRows.sort(
       (a, b) =>
@@ -323,18 +383,18 @@ export async function locationInsights(
         }
     }
 
-    return {
+    const insights: LocationInsights = {
       week: q.week,
       locationId: q.locationId,
       tips: shownCount(rows.rows.length),
-      total,
       ...(withheld === null
         ? { people: [], peopleHidden: true as const }
         : { people: weekRows }),
       ...(busiest ? { busiest } : {}),
       ...(topTag ? { topTag } : {}),
     };
-  });
+    return { insights, tips: rows.rows.length, net, unshown };
+  }
 }
 
 /**

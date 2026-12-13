@@ -11,10 +11,13 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  businessWeekQuerySchema,
   insightsQuerySchema,
   shareAmountsSchema,
   type ApiDataResponse,
   type BusinessNoteView,
+  type BusinessWeek,
+  type BusinessWeekQuery,
   type InsightsQuery,
   type LocationInsights,
   type MyMembership,
@@ -22,6 +25,7 @@ import {
 } from '@tipme/contracts';
 import {
   businessNotes,
+  businessWeek,
   locationInsights,
   setShareAmounts,
 } from '@tipme/database';
@@ -43,6 +47,14 @@ const insightsQueryPipe = new ZodValidationPipe(
   insightsQuerySchema.refine((query) => lagosWeekRange(query.week) !== null, {
     path: ['week'],
   }),
+);
+
+/** The business's week: the same refusal of a week that doesn't exist. */
+const businessWeekQueryPipe = new ZodValidationPipe(
+  businessWeekQuerySchema.refine(
+    (query) => lagosWeekRange(query.week) !== null,
+    { path: ['week'] },
+  ),
 );
 
 /**
@@ -71,6 +83,27 @@ export class BusinessInsightsController {
   ): Promise<ApiDataResponse<LocationInsights>> {
     return {
       data: await locationInsights(
+        this.database.db,
+        auth.userId,
+        businessId,
+        query,
+      ),
+    };
+  }
+
+  /**
+   * The business's week in naira across the places the manager sees (owner, 13 Dec 2026): 3 tips
+   * or more across the business, never one person's amount by subtraction.
+   */
+  @Get('businesses/:id/week')
+  @Header('Cache-Control', 'private, no-store')
+  async week(
+    @CurrentUser() auth: AuthContext,
+    @Param('id') businessId: string,
+    @Query(businessWeekQueryPipe) query: BusinessWeekQuery,
+  ): Promise<ApiDataResponse<BusinessWeek>> {
+    return {
+      data: await businessWeek(
         this.database.db,
         auth.userId,
         businessId,

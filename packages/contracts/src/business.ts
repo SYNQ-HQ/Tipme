@@ -531,18 +531,25 @@ export interface MemberWeek {
   amountMinor?: string;
 }
 /**
- * A location's naira total for the week (owner, 13 Dec 2026, replacing Q5): integer minor units as
- * a string, only with at least 3 tips; `hidden` when it would give one person's amount away by
- * subtraction from the amounts shown beside it.
+ * The business's naira total for the week (owner, 13 Dec 2026, replacing Q5): integer minor units
+ * as a string, only with at least 3 tips across the business; `hidden` when it would give one
+ * person's amount away by subtraction from the amounts shown. No place has one of its own.
  */
 export type TotalShown =
   { totalMinor: string } | { fewerThan: 3 } | { hidden: true };
+/** The business's week across the places the manager sees: the net, summed as `amountMinor` is. */
+export interface BusinessWeek {
+  week: string;
+  total: TotalShown;
+}
+export const businessWeekQuerySchema = z
+  .object({ week: z.string().regex(/^\d{4}-W\d{2}$/) })
+  .strict();
+export type BusinessWeekQuery = z.infer<typeof businessWeekQuerySchema>;
 export interface LocationInsights {
   week: string;
   locationId: string;
   tips: Shown;
-  /** The week's net to the people here, summed as each person's `amountMinor` is. */
-  total: TotalShown;
   people: MemberWeek[];
   /**
    * True when no person's row can be shown without giving someone's count away by subtraction:
