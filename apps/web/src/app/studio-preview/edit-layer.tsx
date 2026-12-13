@@ -8,7 +8,12 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { EDIT_TARGETS, type EditField } from './preview-message';
+import {
+  EDIT_PLACEHOLDERS,
+  EDIT_TARGETS,
+  type EditField,
+  type TextField,
+} from './preview-message';
 import './edit-layer.css';
 
 /** A place on the page, in the preview document's own coordinates (CSS px). */
@@ -26,9 +31,9 @@ interface Spot {
   index?: number;
   text: string;
   box: Box;
-  /** The page's own type and colours there, so the field reads as the page's text. */
+  /** The page's own type, spacing and colours there, so the field reads as the page's text. */
   look: CSSProperties;
-  /** No such text on the page yet: an "Add …" spot under the name. */
+  /** Nothing stored yet: the page draws the placeholder in this line. */
   empty?: true;
 }
 
@@ -38,11 +43,6 @@ const NAMES: Record<EditField, string> = {
   bio: 'Bio',
   amount: 'Suggested amount',
 };
-const ADD: Partial<Record<EditField, string>> = {
-  role: 'What you do',
-  bio: 'Add a short bio',
-};
-
 /** The first match the page draws (Signboard draws its first section twice, one hidden). */
 function drawn(selector: string): HTMLElement | null {
   for (const el of document.querySelectorAll<HTMLElement>(selector))
@@ -72,6 +72,10 @@ function backdrop(el: Element): string {
 function lookOf(el: Element): CSSProperties {
   const s = getComputedStyle(el);
   return {
+    padding: s.padding,
+    textIndent: s.textIndent,
+    textTransform: s.textTransform as CSSProperties['textTransform'],
+    fontStyle: s.fontStyle,
     fontFamily: s.fontFamily,
     fontSize: s.fontSize,
     fontWeight: s.fontWeight,
@@ -83,48 +87,39 @@ function lookOf(el: Element): CSSProperties {
   };
 }
 
+const placeholderOf = (field: EditField): string =>
+  field === 'role' || field === 'bio' ? EDIT_PLACEHOLDERS[field] : '';
+
 const naira = (minor: string) =>
   (BigInt(minor) / BigInt(100)).toLocaleString('en-NG');
 
-/** Every field the page draws now, in reading order: name, what you do, bio, then the amounts. */
-function measure(bioHidden: boolean): Spot[] {
+/**
+ * Every field the page draws now, in reading order: name, what you do, bio, then the amounts. Each
+ * takes its element's own box: the page draws an empty what-you-do or bio as its placeholder in
+ * its own line (`editedProfile`), so no field is ever laid over another line. A field the style
+ * doesn't draw has no spot. `stored` is what each text field holds (the page may show a
+ * placeholder or what is being typed instead); the placeholder lines are marked for their look.
+ */
+function measure(
+  stored: Record<TextField, string>,
+  placeholders: readonly ('role' | 'bio')[],
+): Spot[] {
   const spots: Spot[] = [];
-  const name = drawn(EDIT_TARGETS.displayName);
-  if (!name) return spots;
-  const nameBox = boxOf(name);
-  let below = nameBox.top + nameBox.height + 4;
-  const extra = (field: 'role' | 'bio') => {
+  for (const field of ['displayName', 'role', 'bio'] as const) {
     const el = drawn(EDIT_TARGETS[field]);
-    if (el) {
-      spots.push({
-        key: field,
-        field,
-        text: el.textContent ?? '',
-        box: boxOf(el),
-        look: lookOf(el),
-      });
-      return;
-    }
-    // Not on the page yet: an "Add …" spot under the name, the width of it.
+    if (!el) continue;
+    const empty = field !== 'displayName' && placeholders.includes(field);
+    if (empty) el.setAttribute('data-edit-placeholder', '');
+    else el.removeAttribute('data-edit-placeholder');
     spots.push({
       key: field,
       field,
-      text: '',
-      box: { top: below, left: nameBox.left, width: nameBox.width, height: 0 },
-      look: { ...lookOf(name), fontSize: '15px', fontWeight: 600 },
-      empty: true,
+      text: stored[field],
+      box: boxOf(el),
+      look: lookOf(el),
+      ...(empty ? { empty: true as const } : {}),
     });
-    below += 48;
-  };
-  spots.push({
-    key: 'displayName',
-    field: 'displayName',
-    text: name.textContent ?? '',
-    box: nameBox,
-    look: lookOf(name),
-  });
-  extra('role');
-  if (!bioHidden) extra('bio');
+  }
   const amounts = [
     ...document.querySelectorAll<HTMLInputElement>(EDIT_TARGETS.amount),
   ].filter((input) => input.closest('label')?.getClientRects().length);
@@ -144,10 +139,11 @@ function measure(bioHidden: boolean): Spot[] {
 }
 
 /**
- * One field on the page: a see-through button over the text until it is pressed or reached with
- * Tab, then a real field over it, set in the page's own type, holding what it says. Leaving it
- * posts what was typed (Enter leaves a one-line field; Escape puts it back). The field keeps its
- * own text while the page redraws under it, so a save elsewhere never takes it away.
+ * One field on the page: a see-through button the size of its text until it is pressed or reached
+ * with Tab, then a real field in that very box, set in the page's own type and spacing, holding
+ * what it says. The page draws what is typed as you go (`onTyping`), so the line grows and the
+ * field follows it. Leaving posts what was typed (Enter leaves a one-line field; Escape puts it
+ * back). The field keeps its own text while the page redraws, so a save elsewhere never takes it.
  */
 function EditSpot({
   spot,
@@ -155,12 +151,14 @@ function EditSpot({
   locked,
   onEdit,
   onLocked,
+  onTyping,
 }: {
   spot: Spot;
   k: number;
   locked: boolean;
   onEdit(field: EditField, text: string, index?: number): void;
   onLocked(): void;
+  onTyping(field: TextField, text: string | null): void;
 }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(spot.text);
@@ -179,13 +177,17 @@ function EditSpot({
     spot.index === undefined
       ? NAMES[spot.field]
       : `${NAMES.amount} ${spot.index + 1}`;
+  // Exactly the element's box: nothing reaches over the lines around it.
   const style = {
     top: spot.box.top,
     left: spot.box.left,
-    width: Math.max(spot.box.width, 44 * k),
-    minHeight: Math.max(spot.box.height, 44 * k),
+    width: spot.box.width,
+    height: spot.box.height,
     ['--edit-k' as string]: String(k),
   } as CSSProperties;
+  const typing = (next: string | null) => {
+    if (spot.field !== 'amount') onTyping(spot.field, next);
+  };
   if (!editing)
     return (
       <button
@@ -193,26 +195,21 @@ function EditSpot({
         className="edit-spot"
         data-empty={spot.empty || undefined}
         data-locked={locked || undefined}
-        style={{
-          ...style,
-          ...(spot.empty ? spot.look : {}),
-          background: undefined,
-        }}
+        style={style}
         aria-label={
           locked
             ? `${name}, ₦${spot.text}. Choosing your own amounts is part of TipMe Pro.`
             : spot.empty
-              ? `${ADD[spot.field]}`
+              ? `${name}, empty: ${placeholderOf(spot.field)}`
               : `${name}: ${spot.text}`
         }
         onFocus={start}
         onClick={locked ? onLocked : start}
-      >
-        {spot.empty ? `+ ${ADD[spot.field]}` : null}
-      </button>
+      />
     );
   const leave = () => {
     setEditing(false);
+    typing(null);
     if (!cancelled.current && text !== spot.text)
       onEdit(spot.field, text, spot.index);
   };
@@ -229,16 +226,18 @@ function EditSpot({
     ref: field,
     className: 'edit-field',
     'aria-label': name,
-    placeholder: ADD[spot.field] ?? '',
+    placeholder: placeholderOf(spot.field),
     value: text,
-    style: { ...style, ...spot.look },
-    onChange: (event: { currentTarget: { value: string } }) =>
-      setText(event.currentTarget.value),
+    style: { ...spot.look, ...style },
+    onChange: (event: { currentTarget: { value: string } }) => {
+      setText(event.currentTarget.value);
+      typing(event.currentTarget.value);
+    },
     onBlur: leave,
     onKeyDown: keys,
   };
   return spot.field === 'bio' ? (
-    <textarea {...common} rows={3} />
+    <textarea {...common} />
   ) : (
     <input
       {...common}
@@ -248,29 +247,39 @@ function EditSpot({
 }
 
 /**
- * The poster Studio's fields over the preview page (coordinator ruling I5), in a layer outside the
- * inert page, following the page as it redraws (a new draft, a saved name, late fonts).
+ * The poster Studio's fields on the preview page (coordinator ruling I5), each in its own text's
+ * box, in a layer outside the inert page, following the page as it redraws (a new draft, a saved
+ * name, what is being typed, late fonts).
  */
 export function EditLayer({
   version,
   k,
   amounts,
-  bioHidden,
+  stored,
+  placeholders,
   onEdit,
   onLocked,
+  onTyping,
 }: {
   version: unknown;
   k: number;
   amounts: boolean;
-  bioHidden: boolean;
+  stored: Record<TextField, string>;
+  placeholders: readonly ('role' | 'bio')[];
   onEdit(field: EditField, text: string, index?: number): void;
   onLocked(): void;
+  onTyping(field: TextField, text: string | null): void;
 }) {
   const [spots, setSpots] = useState<Spot[]>([]);
+  const storedKey = JSON.stringify(stored);
+  const placeholderKey = placeholders.join();
   useLayoutEffect(() => {
     let frame = 0;
     const read = () => {
-      const next = measure(bioHidden);
+      const next = measure(
+        JSON.parse(storedKey) as Record<TextField, string>,
+        placeholderKey ? (placeholderKey.split(',') as ('role' | 'bio')[]) : [],
+      );
       setSpots((last) =>
         JSON.stringify(last) === JSON.stringify(next) ? last : next,
       );
@@ -294,7 +303,7 @@ export function EditLayer({
       document.fonts.removeEventListener('loadingdone', place);
       window.clearInterval(backstop);
     };
-  }, [version, bioHidden]);
+  }, [version, storedKey, placeholderKey]);
   if (spots.length === 0) return null;
   return createPortal(
     <div className="edit-layer">
@@ -307,6 +316,7 @@ export function EditLayer({
           locked={spot.field === 'amount' && !amounts}
           onEdit={onEdit}
           onLocked={onLocked}
+          onTyping={onTyping}
         />
       ))}
     </div>,

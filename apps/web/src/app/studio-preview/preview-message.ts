@@ -57,6 +57,49 @@ export const EDIT_TARGETS: Record<EditField, string> = {
   amount: '.amount-options input[type="radio"]:not([value="other"])',
 };
 
+/** What an empty what-you-do or bio says on the page while the Studio edits it. */
+export const EDIT_PLACEHOLDERS = {
+  role: 'What you do',
+  bio: 'Add a short bio',
+} as const;
+export type TextField = Exclude<EditField, 'amount'>;
+/** The field being typed in on the preview, and what it holds so far. */
+export type Typing = { field: TextField; text: string } | null;
+
+/**
+ * The profile the preview draws while the Studio edits it in place (reference #/studio: the text
+ * itself is edited, nothing is laid over the page). What is being typed shows as you go, and an
+ * empty what-you-do or bio is drawn as its placeholder, in its own line, so its field takes that
+ * line's box and never sits on the handle or the Tip line. A hidden bio gets none. `placeholders`
+ * names the lines that show a placeholder, not the person's text.
+ */
+export function editedProfile<
+  P extends { displayName: string; role?: string; bio?: string },
+>(
+  profile: P,
+  edit: { bioHidden: boolean },
+  typing: Typing,
+): { profile: P; placeholders: ('role' | 'bio')[] } {
+  const now = (field: TextField) =>
+    typing?.field === field ? typing.text : (profile[field] ?? '');
+  const name = now('displayName');
+  const drawn: P = {
+    ...profile,
+    displayName: name.trim() ? name : profile.displayName,
+  };
+  const placeholders: ('role' | 'bio')[] = [];
+  for (const field of ['role', 'bio'] as const) {
+    if (field === 'bio' && edit.bioHidden) continue;
+    const text = now(field);
+    if (text.trim()) drawn[field] = text as P[typeof field];
+    else {
+      drawn[field] = EDIT_PLACEHOLDERS[field] as P[typeof field];
+      placeholders.push(field);
+    }
+  }
+  return { profile: drawn, placeholders };
+}
+
 export type SpotFound = 'spot' | 'block' | 'none';
 
 /**

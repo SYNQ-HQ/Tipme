@@ -5,6 +5,7 @@ import {
   PREVIEW_EDIT,
   PREVIEW_EDIT_LOCKED,
   editFrom,
+  editedProfile,
   editMessage,
   isPreviewMessage,
   lockedMessage,
@@ -83,4 +84,68 @@ test('every style’s name, what you do, bio and amounts are found by the render
   assert.match(EDIT_TARGETS.bio, /\.profile-bio/);
   assert.match(EDIT_TARGETS.bio, /\.studio-bio/);
   assert.match(EDIT_TARGETS.amount, /\.amount-options/);
+});
+
+// The fields edit the page's own text in place (reference #/studio): the page itself draws what
+// is typed and, for an empty what-you-do or bio, a placeholder in its own line, so nothing is laid
+// over the handle or the Tip line.
+const base = { displayName: 'Ada', handle: 'ada', plan: 'free' };
+
+test('an empty what-you-do and bio are drawn as placeholders in their own lines', () => {
+  const { profile, placeholders } = editedProfile(
+    base,
+    { bioHidden: false },
+    null,
+  );
+  assert.equal(profile.role, 'What you do');
+  assert.equal(profile.bio, 'Add a short bio');
+  assert.deepEqual(placeholders, ['role', 'bio']);
+  assert.equal(profile.displayName, 'Ada');
+  assert.equal(base.role, undefined, 'the stored profile is left alone');
+});
+
+test('stored text is drawn as it is, and a hidden bio gets no placeholder', () => {
+  const { profile, placeholders } = editedProfile(
+    { ...base, role: 'Chef' },
+    { bioHidden: true },
+    null,
+  );
+  assert.equal(profile.role, 'Chef');
+  assert.equal(profile.bio, undefined);
+  assert.deepEqual(placeholders, []);
+});
+
+test('what is being typed is drawn as you go; cleared, it falls back to the placeholder', () => {
+  assert.equal(
+    editedProfile(
+      base,
+      { bioHidden: false },
+      { field: 'bio', text: 'Line one\nLine two' },
+    ).profile.bio,
+    'Line one\nLine two',
+  );
+  assert.equal(
+    editedProfile(
+      base,
+      { bioHidden: false },
+      { field: 'displayName', text: 'Ada Lovelace' },
+    ).profile.displayName,
+    'Ada Lovelace',
+  );
+  const cleared = editedProfile(
+    { ...base, role: 'Chef' },
+    { bioHidden: false },
+    { field: 'role', text: '  ' },
+  );
+  assert.equal(cleared.profile.role, 'What you do');
+  assert.deepEqual(cleared.placeholders, ['role', 'bio']);
+  // A cleared name keeps the stored one on the page (the field over it shows the empty text).
+  assert.equal(
+    editedProfile(
+      base,
+      { bioHidden: false },
+      { field: 'displayName', text: '' },
+    ).profile.displayName,
+    'Ada',
+  );
 });

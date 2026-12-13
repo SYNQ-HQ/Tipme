@@ -17,7 +17,7 @@
   margin: 0;
 }
 
-/* See-through over the page's own text; a dashed purple edge says it can be typed on. */
+/* See-through, exactly the page's own text's box; a dashed purple edge says it can be typed on. */
 .edit-spot {
   padding: 0;
   border: 0;
@@ -38,11 +38,16 @@
   cursor: pointer;
 }
 
-/* No such text yet: an "Add …" spot, its words shown, under the name. */
+/*
+ * Nothing stored yet: the page itself draws the placeholder in its own line (edit-layer.tsx
+ * marks it), quieter than real text, with the dashed edge showing it can be typed on.
+ */
+[data-edit-placeholder] {
+  opacity: 0.55;
+}
+
 .edit-spot[data-empty] {
-  padding: 0 calc(12px * var(--edit-k));
   outline-color: rgb(122 50 249 / 60%);
-  opacity: 0.8;
 }
 
 .edit-spot:focus-visible,
@@ -51,17 +56,21 @@
   outline-offset: calc(2px * var(--edit-k));
 }
 
+/* In the text's own box, with its own padding (set inline from the page). */
 .edit-field {
-  padding: 0 calc(4px * var(--edit-k));
   border: 0;
   border-radius: calc(10px * var(--edit-k));
 }
 
 textarea.edit-field {
-  padding: calc(4px * var(--edit-k));
+  overflow: hidden;
   white-space: pre-wrap;
   resize: none;
-  field-sizing: content;
+}
+
+/* While the bio is typed in, the page draws its line breaks too, so the box holds every line. */
+body:has(textarea.edit-field) :is(.studio-bio, .profile-bio) {
+  white-space: pre-wrap;
 }
 
 .edit-field::placeholder {
