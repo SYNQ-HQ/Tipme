@@ -49,7 +49,7 @@ function blocks(text) {
   return found;
 }
 
-test('every rule in both withdraw sheets is scoped to .dpw', () => {
+test('every rule in both withdraw sheets is scoped to .dpw (or the dark frame around it)', () => {
   for (const name of SHEETS) {
     const all = blocks(read(name));
     assert.ok(all.length > 0, `${name} has its rules`);
@@ -59,7 +59,7 @@ test('every rule in both withdraw sheets is scoped to .dpw', () => {
       for (const selector of head.split(',').map((s) => s.trim()))
         assert.match(
           selector,
-          /^\.dpw(?![\w-])/,
+          /^(\.dps\[data-theme='dark'\] )?\.dpw(?![\w-])/,
           `${name}: "${selector}" is not under .dpw`,
         );
     }
