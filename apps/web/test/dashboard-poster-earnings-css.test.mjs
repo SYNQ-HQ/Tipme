@@ -141,3 +141,10 @@ test('the Free card’s Go Pro is the reference’s .pill.p on ink: purple #7A32
   );
   assert.match(card, /<Pill tone="purple" href=\{PLAN_HREF\}>\s*Go Pro/);
 });
+
+test('the Go Pro pill sits at its own width, left, as the reference (align-self:flex-start)', () => {
+  const sheet = read('dashboard-poster-earnings.css');
+  const rule = sheet.match(/\.dpe \.dpe-prokept \.dp-pill\s*\{([^}]*)\}/);
+  assert.ok(rule, '.dpe .dpe-prokept .dp-pill is defined');
+  assert.match(rule[1], /align-self:\s*flex-start/);
+});

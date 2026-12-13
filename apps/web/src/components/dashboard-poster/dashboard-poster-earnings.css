@@ -250,6 +250,10 @@
   flex-direction: column;
   gap: 10px;
 }
+/* Go Pro: the reference's pill.p, align-self:flex-start (line 1516). */
+.dpe .dpe-prokept .dp-pill {
+  align-self: flex-start;
+}
 .dpe .dpe-prokept p {
   margin: 0;
   color: var(--mute, inherit);
