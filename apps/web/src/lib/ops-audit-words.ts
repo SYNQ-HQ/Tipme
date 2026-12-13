@@ -597,6 +597,11 @@ const ACTION_WORDS: Record<string, string> = {
   'collect_bank_name.refused': 'Refused a bank account whose name didn’t match',
   'giving_bank_name.refused':
     'Refused an organisation’s bank account whose name didn’t match',
+  // Preview emails for the new dashboard (owner, 13 Dec 2026): the subject is the entry's id.
+  'dashboard_preview.email_added':
+    'Added a preview email for the new dashboard',
+  'dashboard_preview.email_removed':
+    'Removed a preview email for the new dashboard',
 };
 
 /** An audit action in words, or null where its name is all there is (the column shows that). */

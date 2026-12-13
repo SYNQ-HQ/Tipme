@@ -21,6 +21,10 @@ import { Button, Container, Skeleton, Slip } from '@tipme/ui';
 import { RecipientContext } from '@/components/account/recipient-context';
 import { AccountContext } from '@/components/account/account-context';
 import { HatSwitcher } from '@/components/dashboard/hat-switcher';
+import {
+  DashboardPreviewToggle,
+  useDashboardPreview,
+} from '@/components/dashboard/dashboard-preview-toggle';
 import { accountOnlyRoute } from '@/lib/account-only';
 import { loadAccountOnly } from '@/lib/account-only-api';
 import { useReleaseFlags } from '@/components/release-flags-context';
@@ -412,6 +416,17 @@ export function DashboardShell({
   // keeps today's shell).
   const posterOn = poster === true && !(accountOnly && !profile);
   const [theme, toggleTheme] = usePosterTheme();
+  // Preview emails (owner, 13 Dec 2026): a listed person flips between the two while the switch is
+  // off. Only with a page (a login with only a business keeps today's shell either way).
+  const preview = useDashboardPreview(signedIn, poster === true);
+  const previewToggle = (className?: string) =>
+    profile && (
+      <DashboardPreviewToggle
+        preview={preview.preview}
+        choose={preview.choose}
+        className={className}
+      />
+    );
 
   const live = (frame: ReactNode) => (
     // Around the bar too: the bell is live. It connects once the profile has loaded.
@@ -458,7 +473,12 @@ export function DashboardShell({
             onTheme={toggleTheme}
             badge={badge}
             bell={signedIn && <NotificationBell />}
-            account={accountSlot('dps-signout')}
+            account={
+              <>
+                {previewToggle('dps-preview')}
+                {accountSlot('dps-signout')}
+              </>
+            }
             banners={
               <>
                 {pilot}
@@ -526,6 +546,7 @@ export function DashboardShell({
               {accountSlot()}
             </div>
           )}
+          {pathname !== '/dashboard/welcome' && previewToggle()}
           {/* Withdraw carries its own beside the Withdraw action. */}
           {pilot}
           {suspendedSlip}
