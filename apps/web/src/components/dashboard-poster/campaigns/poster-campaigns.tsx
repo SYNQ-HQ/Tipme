@@ -58,6 +58,8 @@ export function PosterCampaigns() {
       opener.current = null;
     }
     wasOpen.current = open;
+    // Closed by the browser's Back: the pushed entry is gone.
+    if (!open) pushed.current = false;
   }, [open]);
 
   const openNew = () => {

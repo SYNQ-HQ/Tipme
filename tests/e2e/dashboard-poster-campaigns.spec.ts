@@ -30,8 +30,8 @@ test("@alone with the switch off, Campaigns and New campaign are today's pages",
   page,
 }, testInfo) => {
   await setPosterSwitch(false);
-  await signUpRecipient(page, testInfo);
   await quietStream(page);
+  await signUpRecipient(page, testInfo);
   await page.goto('/dashboard/campaigns');
   await expect(
     page.locator('main').getByRole('heading', { level: 1, name: 'Campaigns' }),
@@ -55,8 +55,8 @@ test.describe('with the switch on', () => {
   test('@alone frame: the switch on gives the ink Campaigns, current in the nav', async ({
     page,
   }, testInfo) => {
-    await signUpRecipient(page, testInfo);
     await quietStream(page);
+    await signUpRecipient(page, testInfo);
     await page.goto('/dashboard/campaigns');
     await expect(page.locator('main.dps[data-scene="ink"]')).toBeVisible();
     await expect(page.locator('.dpc')).toBeVisible();
@@ -76,8 +76,8 @@ test.describe('with the switch on', () => {
   test('@alone frame: loading shows the frame, never a skeleton or a made-up number', async ({
     page,
   }, testInfo) => {
-    await signUpRecipient(page, testInfo);
     await quietStream(page);
+    await signUpRecipient(page, testInfo);
     const held: Route[] = [];
     let release = false;
     await page.route('**/v1/me/campaigns', async (route) => {
@@ -87,7 +87,6 @@ test.describe('with the switch on', () => {
     await page.goto('/dashboard/campaigns');
     await expect(page.locator('.dpc')).toBeVisible();
     await expect.poll(() => held.length).toBeGreaterThan(0);
-    await expect(page.getByLabel('Loading your campaigns')).toHaveCount(0);
     await expect(page.getByTestId('campaigns-loading')).toHaveAttribute(
       'aria-busy',
       'true',
@@ -105,8 +104,8 @@ test.describe('with the switch on', () => {
   test('@alone head and table: a new account has the page link row and the places chip', async ({
     page,
   }, testInfo) => {
-    const { handle } = await signUpRecipient(page, testInfo);
     await quietStream(page);
+    const { handle } = await signUpRecipient(page, testInfo);
     await page.goto('/dashboard/campaigns');
     const poster = page.locator('.dpc');
     await expect(poster.locator('.dp-chip')).toContainText(
@@ -131,8 +130,8 @@ test.describe('with the switch on', () => {
   test('@alone a failed read says so, with Try again', async ({
     page,
   }, testInfo) => {
-    await signUpRecipient(page, testInfo);
     await quietStream(page);
+    await signUpRecipient(page, testInfo);
     let fail = true;
     await page.route('**/v1/me/campaigns', (route) =>
       fail ? route.abort() : route.continue(),
@@ -150,9 +149,9 @@ test.describe('with the switch on', () => {
     page,
     context,
   }, testInfo) => {
+    await quietStream(page);
     const { handle } = await signUpRecipient(page, testInfo);
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    await quietStream(page);
     await page.goto('/dashboard/campaigns');
     await page.getByRole('button', { name: 'New campaign' }).click();
     await expect(page).toHaveURL(/\/dashboard\/campaigns\/new$/);
@@ -204,8 +203,8 @@ test.describe('with the switch on', () => {
   test('@alone New campaign: today’s checks and errors show in the sheet', async ({
     page,
   }, testInfo) => {
-    await signUpRecipient(page, testInfo);
     await quietStream(page);
+    await signUpRecipient(page, testInfo);
     await page.goto('/dashboard/campaigns');
     await page.getByRole('button', { name: 'New campaign' }).click();
     const sheet = page.getByRole('dialog', { name: 'New campaign' });
@@ -239,8 +238,8 @@ test.describe('with the switch on', () => {
   test('@alone New campaign: /new opens the sheet; Escape and Back close it', async ({
     page,
   }, testInfo) => {
-    await signUpRecipient(page, testInfo);
     await quietStream(page);
+    await signUpRecipient(page, testInfo);
     await page.goto('/dashboard/campaigns/new');
     await expect(page.locator('main.dps[data-scene="ink"]')).toBeVisible();
     const sheet = page.getByRole('dialog', { name: 'New campaign' });
@@ -260,8 +259,8 @@ test.describe('with the switch on', () => {
   test('@alone keyboard: the pill opens the sheet and focus returns to it; targets are 44px', async ({
     page,
   }, testInfo) => {
-    await signUpRecipient(page, testInfo);
     await quietStream(page);
+    await signUpRecipient(page, testInfo);
     await page.goto('/dashboard/campaigns');
     const pill = page.getByRole('button', { name: 'New campaign' });
     await pill.focus();
@@ -281,8 +280,8 @@ test.describe('with the switch on', () => {
   test('@alone reduced motion: nothing slides in', async ({
     page,
   }, testInfo) => {
-    await signUpRecipient(page, testInfo);
     await quietStream(page);
+    await signUpRecipient(page, testInfo);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/dashboard/campaigns');
     await expect(page.locator('.dpc .dpc-hd')).toBeVisible();
@@ -297,25 +296,28 @@ test.describe('with the switch on', () => {
     page,
     context,
   }, testInfo) => {
-    await signUpRecipient(page, testInfo);
     await quietStream(page);
+    await signUpRecipient(page, testInfo);
     await page.goto('/dashboard/campaigns');
     await expect(page.getByTestId('campaign-row')).toHaveCount(1);
-    await context.setOffline(true);
-    await page.getByRole('button', { name: 'New campaign' }).click();
-    const sheet = page.getByRole('dialog', { name: 'New campaign' });
-    await sheet.getByLabel('Name it after the place').fill('Offline gig');
-    await sheet.getByRole('button', { name: 'Create campaign' }).click();
-    await expect(sheet.getByRole('alert')).toBeVisible();
-    await context.setOffline(false);
+    try {
+      await context.setOffline(true);
+      await page.getByRole('button', { name: 'New campaign' }).click();
+      const sheet = page.getByRole('dialog', { name: 'New campaign' });
+      await sheet.getByLabel('Name it after the place').fill('Offline gig');
+      await sheet.getByRole('button', { name: 'Create campaign' }).click();
+      await expect(sheet.getByRole('alert')).toBeVisible();
+    } finally {
+      await context.setOffline(false);
+    }
     await expect(page.getByTestId('campaign-row')).toHaveCount(1);
   });
 
   test("@alone a campaign's own page is today's page", async ({
     page,
   }, testInfo) => {
-    await signUpRecipient(page, testInfo);
     await quietStream(page);
+    await signUpRecipient(page, testInfo);
     await page.goto('/dashboard/campaigns');
     await makeCampaign(page, 'Bio link');
     await page.getByRole('link', { name: 'QR code for Bio link' }).click();

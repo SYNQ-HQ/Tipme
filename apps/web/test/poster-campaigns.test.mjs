@@ -140,3 +140,20 @@ test('madeOn is the Lagos day; rowSub says made and stopped days', () => {
     'Made 12 Oct · Stopped 3 Nov',
   );
 });
+
+// The New campaign sheet's focus and double-submit guards (source checks: no DOM runner here).
+test('the New campaign sheet focuses the name field in an effect and never submits twice', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(
+    new URL(
+      '../src/components/dashboard-poster/campaigns/new-campaign-sheet.tsx',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  assert.match(src, /field\.current\?\.focus\(\)/);
+  assert.doesNotMatch(src, /setAttribute\('autofocus'/);
+  assert.match(src, /disabled=\{busy \|\| done \|\| !name\.trim\(\)\}/);
+  assert.match(src, /if \(busy \|\| done\)/);
+  assert.match(src, /setDone\(true\)/);
+});

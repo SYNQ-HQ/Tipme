@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { CampaignRow } from '@tipme/contracts';
 import { CAMPAIGN_NAME_MAX } from '@tipme/contracts';
 import { useCreateCampaign } from '@/app/dashboard/campaigns/new/use-create-campaign';
@@ -19,13 +19,26 @@ export function NewCampaignSheet({
   onCreated: (row: CampaignRow) => void;
 }) {
   const id = useId();
-  const model = useCreateCampaign(onCreated);
+  // Set once a campaign is made: Create stays off until the sheet has closed (never a second POST).
+  const [done, setDone] = useState(false);
+  const model = useCreateCampaign((row) => {
+    setDone(true);
+    onCreated(row);
+  });
   const { name, ending, error, busy } = model;
   const field = useRef<HTMLInputElement>(null);
-  // The dialog opens after this effect, and a dialog gives focus to its `autofocus` element.
+  // PosterSheet (a child) opens the dialog in its own effect, which runs before this one, so the
+  // name field takes focus here, after the dialog is open.
   useEffect(() => {
-    field.current?.setAttribute('autofocus', '');
+    field.current?.focus();
   }, []);
+  const submit = (event: FormEvent) => {
+    if (busy || done) {
+      event.preventDefault();
+      return;
+    }
+    return model.submit(event);
+  };
   return (
     <PosterSheet
       open
@@ -36,7 +49,7 @@ export function NewCampaignSheet({
       <form
         aria-label="New campaign"
         className="dpc-form"
-        onSubmit={model.submit}
+        onSubmit={submit}
         noValidate
       >
         <p className="dpc-sub">
@@ -98,7 +111,7 @@ export function NewCampaignSheet({
         <button
           type="submit"
           className="dp-pill dp-pill-purple"
-          disabled={busy || !name.trim()}
+          disabled={busy || done || !name.trim()}
         >
           {busy ? 'Creating…' : 'Create campaign'}
         </button>
