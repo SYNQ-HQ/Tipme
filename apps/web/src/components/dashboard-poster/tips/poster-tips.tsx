@@ -59,11 +59,15 @@ export function PosterTips({ openTipId }: { openTipId?: string }) {
     searched: model.searched,
   });
 
-  const openTip = (tipId: string) => {
+  // `from` is the card that was tapped (the feed passes its element): a mouse click does not focus a
+  // button in Safari or Firefox on a Mac, so the focused element is only the fallback.
+  const openTip = (tipId: string, from?: HTMLElement | null) => {
+    const active = document.activeElement;
     opener.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
+      from ??
+      (active instanceof HTMLElement && active !== document.body
+        ? active
+        : null);
     // Remembered, so closing knows a card tap made this entry (also after Back then Forward).
     pushedFor.current.add(tipId);
     history.pushState(null, '', `/dashboard/tips/${tipId}`);

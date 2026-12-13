@@ -252,7 +252,7 @@ test.describe('the tip sheet', () => {
     await expect(page).toHaveURL(/\/dashboard\/tips$/);
   });
 
-  test('@alone sheet: going from one tip link to another shows the other tip', async ({
+  test('@alone sheet: tapping another card after a tip link shows that tip', async ({
     page,
     browser,
   }, testInfo) => {
@@ -276,6 +276,29 @@ test.describe('the tip sheet', () => {
     await expect(dialog).toBeHidden();
     await page.goForward();
     await expect(dialog.getByText('Kemi O. tipped you')).toBeVisible();
+  });
+
+  test('@alone sheet: the URL moving to another tip while a sheet is open swaps the tip', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const ids = await withTips(page, browser, testInfo, [
+      { name: 'Ada M.' },
+      { name: 'Kemi O.' },
+    ]);
+    const [kemi, ada] = ids;
+    await page.goto(`/dashboard/tips/${ada}`);
+    const dialog = page.getByRole('dialog', { name: 'Tip' });
+    await expect(dialog.getByText('Ada M. tipped you')).toBeVisible();
+    // Ada's sheet stays open while the address changes to Kemi's link (what a link in the app, or
+    // Back and Forward between two tip entries, does): the sheet shows Kemi's tip.
+    await page.evaluate(
+      (id) => history.pushState(null, '', `/dashboard/tips/${id}`),
+      kemi,
+    );
+    await expect(dialog.getByText('Kemi O. tipped you')).toBeVisible();
+    await expect(dialog.getByText('Ada M. tipped you')).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/dashboard/tips/${kemi}$`));
   });
 
   test('@alone sheet: Back then Forward then Escape leaves no duplicate entry', async ({
@@ -352,13 +375,24 @@ test.describe('the tip sheet', () => {
     page,
     browser,
   }, testInfo) => {
+    // No live stream: only the page's own read after Hide can take the note off its card.
+    await page.route('**/v1/me/events', (route) =>
+      route.fulfill({ status: 204 }),
+    );
     await withTips(page, browser, testInfo, [
       { name: 'Ada M.', message: 'Thanks for the lovely evening' },
     ]);
     await page.locator('.dpt-feed button.dpt-card').first().click();
     const dialog = page.getByRole('dialog', { name: 'Tip' });
+    const reread = page.waitForResponse(
+      (res) =>
+        res.request().method() === 'GET' &&
+        new URL(res.url()).pathname === '/v1/me/tips',
+    );
     await dialog.getByRole('button', { name: 'Hide this note' }).click();
     await expect(dialog.getByText('You hid this note.')).toBeVisible();
+    // The page read its list again because of the Hide.
+    await reread;
     // Focus stays in the sheet, on the line that says so.
     await expect(dialog.getByText('You hid this note.')).toBeFocused();
     await expect(dialog.locator('.dp-paper')).toHaveCount(0);
