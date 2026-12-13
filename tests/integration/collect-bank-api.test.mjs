@@ -537,7 +537,8 @@ test('some words match: manual review, and a later usable status verifies', asyn
       state: 'manual_review',
       last4: accountNumber(1).slice(-4),
       bankName: 'Pretend Guaranty Bank',
-      nameCheckPassed: false,
+      // TipMe's own check matched; it is our payment partner's team that reviews here.
+      nameCheckPassed: true,
     },
   );
   assert.equal((await run(provider)).sent, 0);
