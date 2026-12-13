@@ -233,8 +233,8 @@ export function nextBeat(shown: ActBeat, real: ActBeat): ActBeat {
 }
 
 /**
- * The act's words per beat (the skill's money act; plan flag F9: no receipt-by-email clause,
- * since a person who signs in by phone has no email to send the receipt to). Only a failed
+ * The act's words per beat (the skill's money act). The receipt-email clause is said only when
+ * receiptEmailed (a verified email): a person who signs in by phone has none. Only a failed
  * withdrawal says the money is back in the balance: a failed payout is released (money-safety
  * proofs), a reversed one isn't said to be.
  */

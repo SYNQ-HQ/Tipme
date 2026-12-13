@@ -118,7 +118,7 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
     model.history.rows,
   );
   // The withdrawal_paid email goes only to a verified email (account-mail.ts mailOwner), so the
-  // Landed line says "We’ve emailed you the receipt" only for an account that has one.
+  // Landed line mentions the receipt email only for an account that has one (actWords).
   const [receiptEmailed, setReceiptEmailed] = useState(false);
   useEffect(() => {
     let live = true;
