@@ -650,6 +650,69 @@
   margin: 0;
 }
 
+/* The code sheet (SCREENS.md §8: six-box code entry in a sheet): one group of six single-digit
+   boxes for each code. A box is the reference's code field (.ogate input: 64px, 28px / 800, centred)
+   on a six-column grid, so six fit a 390px phone with 44px or more to tap and no sideways scroll. */
+.dpst .dpst-code-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.dpst .dpst-code-body .dpst-sheet-note:empty {
+  display: none;
+}
+.dpst .dpst-code-body .dpst-code-bad {
+  color: var(--bad);
+  font-weight: 700;
+}
+.dpst .dpst-codes {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dpst .dpst-codes-label {
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpst .dpst-codes-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.dpst.dp .dpst-code-box {
+  width: 100%;
+  min-width: 0;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--dpst-field);
+  color: var(--fg);
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 28px;
+  text-align: center;
+  transition: box-shadow 0.2s ease;
+}
+.dpst.dp .dpst-code-box:focus,
+.dpst.dp .dpst-code-box:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--p);
+}
+.dpst.dp .dpst-code-box:disabled {
+  opacity: 0.45;
+}
+.dpst.dp .dpst-code-box[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 2px var(--bad);
+  animation: dpst-shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) 1;
+}
+
 /* Keyboard focus: the reference's purple ring, 3px, 4px away (white rings stay the frame's). */
 .dpst :focus-visible {
   outline: 3px solid #7a32f9;
@@ -680,6 +743,13 @@
     transition: none;
   }
   .dpst.dp .tm-input.tm-input[aria-invalid='true'] {
+    animation: none;
+  }
+  .dpst.dp .dpst-code-box,
+  .dpst.dp .dpst-code-box[aria-invalid='true'] {
+    transition: none;
+  }
+  .dpst.dp .dpst-code-box[aria-invalid='true'] {
     animation: none;
   }
   .dpst.dp .tip-remember input[type='checkbox'] {

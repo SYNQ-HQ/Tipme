@@ -34,6 +34,7 @@ import {
 } from '@/lib/poster-settings';
 import { CloseAccount } from './close-account';
 import { PosterGettingPaid } from './getting-paid';
+import { PosterCodesProvider } from './poster-codes';
 import { PosterPlan } from './plan';
 
 const PATH = '/dashboard/settings';
@@ -88,7 +89,9 @@ export function PosterSettings() {
   if (path && path !== PATH) return null;
   return (
     <div className="dp dpst" data-lite={lite ? '' : undefined}>
-      {recipient ? <PosterPageSettings /> : <SettingsView />}
+      <PosterCodesProvider value>
+        {recipient ? <PosterPageSettings /> : <SettingsView />}
+      </PosterCodesProvider>
     </div>
   );
 }
