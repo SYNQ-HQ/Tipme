@@ -22,7 +22,7 @@ const filterQuery: Record<TipsFilter, string> = {
   anonymous: 'status=all&who=anonymous',
   confirming: 'status=confirming',
 };
-type Page = { items: MyTipRow[]; nextCursor: string | null };
+export type Page = { items: MyTipRow[]; nextCursor: string | null };
 
 export interface TipsModel {
   id: string;
@@ -38,6 +38,8 @@ export interface TipsModel {
   showMore(): Promise<void>;
   error: 'load' | 'refresh' | null;
   reload(): Promise<void>;
+  /** Reads again every page on screen (after a hide or report), not only the first. */
+  refreshAll(): Promise<void>;
   totals: Panel<TipTotals>;
   newTips: boolean;
   inPlace: boolean;
@@ -64,6 +66,8 @@ export function useTips(options: { limit?: number } = {}): TipsModel {
     path: string;
     items: MyTipRow[];
     next: string | null;
+    /** How many later pages are in `items`, so a refresh reads as many again. */
+    pages: number;
   } | null>(null);
   const [now] = useState(() => Date.now());
 
@@ -116,7 +120,35 @@ export function useTips(options: { limit?: number } = {}): TipsModel {
         path,
         items: [...(extra?.items ?? []), ...result.data.items],
         next: result.data.nextCursor,
+        pages: (extra?.pages ?? 0) + 1,
       });
+  };
+
+  // Reads every page on screen again, not only the first: after a note is hidden or reported the
+  // rows of "Load more" pages must lose it too. A page that fails to read leaves the old ones.
+  const refreshAll = async () => {
+    const loaded = extra?.pages ?? 0;
+    const reading = reload();
+    if (loaded > 0) {
+      const first = await apiFetch<Page>(listPath());
+      if (first.ok) {
+        let rows: MyTipRow[] = [];
+        let cursor = first.data.nextCursor;
+        let pages = 0;
+        let complete = true;
+        for (; pages < loaded && cursor; pages += 1) {
+          const result = await apiFetch<Page>(listPath(cursor));
+          if (!result.ok) {
+            complete = false;
+            break;
+          }
+          rows = [...rows, ...result.data.items];
+          cursor = result.data.nextCursor;
+        }
+        if (complete) setMore({ path, items: rows, next: cursor, pages });
+      }
+    }
+    await reading;
   };
 
   const setFilter = (f: TipsFilter) => {
@@ -152,6 +184,7 @@ export function useTips(options: { limit?: number } = {}): TipsModel {
     showMore,
     error,
     reload,
+    refreshAll,
     totals,
     newTips,
     inPlace,
@@ -160,4 +193,15 @@ export function useTips(options: { limit?: number } = {}): TipsModel {
     downloadCsv,
     now,
   };
+}
+
+/**
+ * The notes on the tape: the All list's first page, read on its own so the tape stays put while the
+ * list below is filtered or searched (the reference builds it once from every tip). It is read
+ * again on new tips and by `reload()` after a note is hidden or reported, so a hidden note leaves it.
+ */
+export function useTipsTape(limit: number): Panel<Page> {
+  return usePanel<Page>(`/v1/me/tips?${filterQuery.all}&limit=${limit}`, {
+    live: TIPS_CHANGED,
+  });
 }

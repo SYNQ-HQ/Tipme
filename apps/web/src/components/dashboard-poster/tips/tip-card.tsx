@@ -7,6 +7,14 @@ import { tipWhen } from '@/lib/poster-tips';
 /** The wall's tilts, in the reference's order (`rot`). */
 export const TILTS = [-2.4, 1.6, -1, 2.6, -1.8, 0.8] as const;
 
+/** What a screen reader hears for a tip that is not paid (the tag says the same in words). */
+const STATE_WORDS = {
+  paid: '',
+  confirming: 'being checked',
+  failed: 'declined',
+  cancelled: 'expired',
+} as const;
+
 /** A tip that is not paid says so in words, never by colour alone (plan flag F5). */
 function Tag({ state }: { state: MyTipRow['state'] }) {
   if (state === 'paid') return null;
@@ -43,14 +51,15 @@ export function TipCard({
   /** On a rope: the rope layout sets the lean, not the wall's tilt. */
   rope: boolean;
   style?: CSSProperties;
-  onOpen: (tipId: string) => void;
+  onOpen: (tipId: string, from?: HTMLElement) => void;
 }) {
   const when = tipWhen(tip.at, now);
   const tilt = TILTS[index % TILTS.length] ?? 0;
   const vars = (
     rope ? {} : { '--r': `${tip.note ? tilt : tilt / 2}deg` }
   ) as CSSProperties;
-  const label = `${formatNaira(tip.grossMinor)} tip from ${tip.supporterLabel ?? 'Anonymous supporter'}, ${when}`;
+  const status = STATE_WORDS[tip.state];
+  const label = `${formatNaira(tip.grossMinor)} tip from ${tip.supporterLabel ?? 'Anonymous supporter'}, ${when}${status ? `, ${status}` : ''}`;
   const noteId = `dpt-note-${tip.tipId}`;
   const base = `dpt-card${rope ? ' dpt-rcard' : ''}`;
   if (tip.note)
@@ -59,10 +68,11 @@ export function TipCard({
         type="button"
         className={`${base} dpt-note dp-paper`}
         data-i={index}
+        data-tip={tip.tipId}
         style={{ ...vars, ...style }}
         aria-label={label}
         aria-describedby={noteId}
-        onClick={() => onOpen(tip.tipId)}
+        onClick={(e) => onOpen(tip.tipId, e.currentTarget)}
       >
         <span className="a">
           <Money minor={tip.grossMinor} />
@@ -77,11 +87,12 @@ export function TipCard({
   return (
     <button
       type="button"
-      className={`${base} dpt-pill`}
+      className={`${base} dpt-pill${rope ? ' dp-paper' : ''}`}
       data-i={index}
+      data-tip={tip.tipId}
       style={{ ...vars, ...style }}
       aria-label={label}
-      onClick={() => onOpen(tip.tipId)}
+      onClick={(e) => onOpen(tip.tipId, e.currentTarget)}
     >
       <b>
         <Money minor={tip.grossMinor} />

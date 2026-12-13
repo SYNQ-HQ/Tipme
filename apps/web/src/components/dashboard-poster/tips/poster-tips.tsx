@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { useTips } from '@/app/dashboard/tips/use-tips';
+import { useTips, useTipsTape } from '@/app/dashboard/tips/use-tips';
 import { POSTER_PAGE, posterTipsPhase } from '@/lib/poster-tips';
 import { Pill } from '../pill';
 import { TipSheet } from './tip-sheet';
@@ -19,6 +19,7 @@ import { StickerBomb } from '../sticker-bomb';
  */
 export function PosterTips({ openTipId }: { openTipId?: string }) {
   const model = useTips({ limit: POSTER_PAGE });
+  const tape = useTipsTape(POSTER_PAGE);
   const [open, setOpen] = useState<string | null>(openTipId ?? null);
   const phase = posterTipsPhase({
     failed: model.error === 'load' && model.items === null,
@@ -26,6 +27,13 @@ export function PosterTips({ openTipId }: { openTipId?: string }) {
     filter: model.filter,
     searched: model.searched,
   });
+
+  // Everything on screen read again: the list's loaded pages and the tape. The tip sheet calls this
+  // after a note is hidden or reported, so the note leaves the cards and the tape.
+  const refresh = () => {
+    void model.refreshAll();
+    void tape.reload();
+  };
 
   const openTip = (tipId: string) => {
     setOpen(tipId);
@@ -40,13 +48,13 @@ export function PosterTips({ openTipId }: { openTipId?: string }) {
   return (
     <div className="dp dpt">
       <TipsHead model={model} />
-      <TipsTape model={model} />
+      <TipsTape rows={tape.data?.items ?? null} />
       {phase === 'failed' ? (
         // SCREENS §16 failed, as Home's: a black scene block, one white pill and a way to tell us.
         <section className="dp-failed" aria-labelledby="dpt-failed">
           <h2 id="dpt-failed">That didn’t load.</h2>
           <div className="dp-failed-acts">
-            <Pill tone="white" onClick={() => void model.reload()}>
+            <Pill tone="white" onClick={refresh}>
               Try again
             </Pill>
             <Link className="dp-failed-link" href="/dashboard/help">

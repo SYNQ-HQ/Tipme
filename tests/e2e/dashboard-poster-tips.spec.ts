@@ -200,6 +200,11 @@ test.describe('with the switch on', () => {
       'Being checked': await count('Being checked'),
     }).toEqual({ All: 7, 'With a note': 2, Anonymous: 3, 'Being checked': 1 });
     await expect(cards).toHaveCount(7);
+    const barTop = () =>
+      chip('All').evaluate(
+        (el) => el.getBoundingClientRect().top + window.scrollY,
+      );
+    const barBefore = await barTop();
     // After each tap wait for that filter's own answer, then count and read the cards.
     const show = async (name: string, query: RegExp) => {
       const answered = page.waitForResponse(
@@ -213,9 +218,13 @@ test.describe('with the switch on', () => {
     await show('With a note', /note=with/);
     await expect(cards).toHaveCount(2);
     await expect(page.locator('.dpt-card.dpt-note')).toHaveCount(2);
-    // The tape belongs to the All list only.
-    await expect(page.locator('.dp-tape')).toHaveCount(0);
+    // The tape keeps All's notes under a filter, so the bar does not move.
+    await expect(page.locator('.dp-tape').first()).toContainText(
+      '“Thanks for the patience.”',
+    );
+    expect(Math.abs((await barTop()) - barBefore)).toBeLessThan(1);
     await show('Anonymous', /who=anonymous/);
+    expect(Math.abs((await barTop()) - barBefore)).toBeLessThan(1);
     await expect(cards).toHaveCount(3);
     for (const label of await cards.evaluateAll((els) =>
       els.map((el) => el.getAttribute('aria-label') ?? ''),
@@ -281,6 +290,14 @@ test.describe('with the switch on', () => {
     ).toBeVisible();
     // The one still being checked says so in words.
     await expect(page.locator('.dpt-tag-warn')).toHaveText('Checking');
+    // A screen reader hears the state too, not only the tag.
+    await expect(
+      page.getByRole('button', { name: /from Chidi, .*being checked$/ }),
+    ).toBeVisible();
+    // A screen reader hears the state too, not only the tag's colour.
+    await expect(
+      page.getByRole('button', { name: /from Chidi, .*being checked$/ }),
+    ).toBeVisible();
   });
 
   test('@alone feed: a hidden note becomes a pill', async ({

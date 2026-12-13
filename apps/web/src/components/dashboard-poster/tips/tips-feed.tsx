@@ -28,6 +28,13 @@ import { TipCard } from './tip-card';
 import { useRopeMode } from './use-rope-mode';
 
 const noSubscribe = () => () => {};
+
+/** Reduced motion, followed live: turning it on stops the swing at once. */
+function subscribeReduced(onChange: () => void) {
+  const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
+}
 const RESIZE_MS = 180;
 
 /** The reference's width before it is measured. */
@@ -47,10 +54,17 @@ function Ropes({
   items: MyTipRow[];
   now: number;
   lite: boolean;
-  onOpen: (tipId: string) => void;
+  onOpen: (tipId: string, from?: HTMLElement) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  const reduced = useSyncExternalStore(
+    subscribeReduced,
+    reducedMotion,
+    () => false,
+  );
+  // The tip that had focus, so a live tip that moves cards between rows doesn't drop it.
+  const focused = useRef<string | null>(null);
   const swing = useRef<{ el: HTMLElement; s: SwingState; last: number }[]>([]);
   const kick = useRef<() => void>(() => {});
   const columns = ropeColumns(width || UNMEASURED);
@@ -117,12 +131,18 @@ function Ropes({
     });
     swing.current = list;
     kick.current();
+    if (focused.current && document.activeElement === document.body)
+      root
+        .querySelector<HTMLElement>(
+          `[data-tip="${CSS.escape(focused.current)}"]`,
+        )
+        ?.focus({ preventScroll: true });
   }, [items, columns, width, phone]);
 
   // The swing loop.
   useEffect(() => {
     const root = box.current;
-    if (!root || lite || reducedMotion()) return;
+    if (!root || lite || reduced) return;
     let raf = 0;
     let lastT = 0;
     let scrollAcc = 0;
@@ -189,16 +209,24 @@ function Ropes({
       document.removeEventListener('visibilitychange', start);
       root.removeEventListener('pointermove', onMove);
     };
-  }, [lite]);
+  }, [lite, reduced]);
 
   const rows: MyTipRow[][] = [];
   for (let at = 0; at < items.length; at += columns)
     rows.push(items.slice(at, at + columns));
   return (
-    <div className="dpt-ropes" ref={box}>
+    <div
+      className="dpt-ropes"
+      ref={box}
+      onFocus={(e) => {
+        focused.current =
+          (e.target as HTMLElement).closest<HTMLElement>('[data-tip]')?.dataset
+            .tip ?? null;
+      }}
+    >
       {rows.map((row, r) => (
         <div
-          key={row[0]?.tipId ?? r}
+          key={r}
           className="dpt-rrow"
           data-r={r}
           style={{ zIndex: r % 2 ? 3 : 1 }}
@@ -244,7 +272,7 @@ function Wall({
 }: {
   items: MyTipRow[];
   now: number;
-  onOpen: (tipId: string) => void;
+  onOpen: (tipId: string, from?: HTMLElement) => void;
 }) {
   return (
     <div className="dpt-wall">
@@ -271,7 +299,7 @@ export function TipsFeed({
   model: TipsModel;
   phase: PosterTipsPhase;
   /** A card was tapped: the tip's id. */
-  onOpen: (tipId: string) => void;
+  onOpen: (tipId: string, from?: HTMLElement) => void;
 }) {
   const [ropes] = useRopeMode();
   const { share, shared } = useShareLink();
@@ -301,13 +329,9 @@ export function TipsFeed({
           </svg>
           <b>No tips yet</b>
           <span>Share your link or put your QR where people can see it.</span>
-          <button
-            type="button"
-            className="dp-lpill"
-            onClick={() => void share()}
-          >
+          <Pill tone="black" icon="share" onClick={() => void share()}>
             Share my link
-          </button>
+          </Pill>
           <p role="status" className="dpt-shared">
             {shared}
           </p>

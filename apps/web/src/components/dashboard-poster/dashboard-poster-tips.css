@@ -359,6 +359,14 @@
 .dpt .dpt-ropes .dpt-pill {
   margin-bottom: 0;
 }
+.dpt .dpt-ropes .dpt-pill {
+  padding-top: 22px;
+  border-radius: 18px;
+}
+.dpt .dpt-rcard:hover,
+.dpt .dpt-rcard:focus-visible {
+  z-index: 5 !important;
+}
 .dpt .dpt-rfill {
   flex: 1 1 0;
 }
@@ -381,16 +389,19 @@
   font-size: 13px;
 }
 .dpt .dpt-empty svg {
-  width: 44px;
-  height: 41px;
+  width: 60px;
+  height: 56px;
 }
 .dpt .dpt-nomatch {
   border-radius: 32px;
   background: var(--card);
 }
-.dpt .dpt-none .dp-lpill {
-  background: #0b0b0b;
+.dpt .dpt-none .dp-pill {
+  height: 44px;
+  padding: 0 18px;
+  background: #7a32f9;
   color: #fff;
+  font-size: 14px;
 }
 .dpt .dpt-shared:empty {
   display: none;
@@ -443,4 +454,16 @@
   font: inherit;
   font-weight: 700;
   cursor: pointer;
+}
+
+/* Keyboard focus: the reference's brand purple ring (line 44), seen on lilac and on paper. */
+.dpt .dpt-feed :focus-visible,
+.dpt .dpt-bar :focus-visible {
+  outline: 2.5px solid #7a32f9;
+  outline-offset: 3px;
+}
+
+/* The count's retry state: where the count would be. */
+.dpt .dpt-unknown {
+  padding: 18px 0 10px;
 }
