@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { signUpRecipient } from './helpers';
 import { setPosterSwitch } from './poster-switch';
 
@@ -29,6 +29,47 @@ const summary = (availableMinor: string) => ({
     tipFeeWaiver: null,
   },
 });
+
+/** A real paste into one box: a paste event carrying the text, as the browser sends it. */
+async function pasteInto(box: Locator, text: string) {
+  await box.evaluate((el, value) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', value);
+    el.dispatchEvent(
+      new ClipboardEvent('paste', {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, text);
+}
+
+/** The six boxes of the open code sheet, in order. */
+const digitBoxes = (sheet: Locator) =>
+  Array.from({ length: 6 }, (_, i) => sheet.getByLabel(`Digit ${i + 1} of 6`));
+
+/** Answers the new-email code request, and the confirm: refused once, then accepted. */
+async function mockEmailChange(page: Page) {
+  const sent: string[] = [];
+  await page.route('**/v1/me/email/code', (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({ json: { data: {} } })
+      : route.continue(),
+  );
+  await page.route('**/v1/me/email/confirm', (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const body = route.request().postDataJSON() as { code: string };
+    sent.push(body.code);
+    return sent.length === 1
+      ? route.fulfill({
+          status: 400,
+          json: { error: { code: 'CODE_INVALID', message: 'x' } },
+        })
+      : route.fulfill({ json: { data: { email: 'new@code-sheet.example' } } });
+  });
+  return sent;
+}
 
 /** Signs up (live events answered empty first, as the poster specs do) and opens the poster. */
 async function openPoster(
@@ -385,6 +426,145 @@ test.describe('with the switch on', () => {
     await expect(page).toHaveURL(/\/dashboard\/settings/);
   });
 
+  test('@alone codes: the new-email code is six boxes in a sheet, with keys, paste, a refusal and a success', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPoster(page, testInfo, '/dashboard/settings#security');
+    const sent = await mockEmailChange(page);
+    await page.getByLabel('New email address').fill('new@code-sheet.example');
+    const send = page.getByRole('button', { name: 'Send code to new address' });
+    await send.click();
+    const sheet = page.getByRole('dialog', { name: 'Enter your code' });
+    await expect(sheet).toBeVisible();
+    // Today's plain code field is not drawn in the card any more.
+    await expect(page.getByLabel('Code sent to the new address')).toHaveCount(
+      0,
+    );
+    const boxes = digitBoxes(sheet);
+    for (const box of boxes) {
+      await expect(box).toHaveAttribute('inputmode', 'numeric');
+      await expect(box).toHaveAttribute('autocomplete', 'one-time-code');
+    }
+    // Focus moved in, to the first box.
+    await expect(boxes[0]!).toBeFocused();
+    // Auto-advance: a digit fills its box and the next one has the focus.
+    await page.keyboard.type('12');
+    await expect(boxes[0]!).toHaveValue('1');
+    await expect(boxes[1]!).toHaveValue('2');
+    await expect(boxes[2]!).toBeFocused();
+    // Backspace in an empty box goes back and clears the one before.
+    await page.keyboard.press('Backspace');
+    await expect(boxes[1]!).toHaveValue('');
+    await expect(boxes[1]!).toBeFocused();
+    // A paste of six digits fills them all.
+    await pasteInto(boxes[3]!, '123 456');
+    for (const [i, box] of boxes.entries())
+      await expect(box).toHaveValue(String(i + 1));
+    // A refused code is announced in the sheet, which stays open.
+    await sheet.getByRole('button', { name: 'Change email' }).click();
+    await expect(sheet.getByRole('alert')).toHaveText(
+      'That code isn’t right or has expired.',
+    );
+    await expect(sheet).toBeVisible();
+    await expect(boxes[0]!).toHaveAttribute('aria-invalid', 'true');
+    // Fixing it: the same sheet, a new code, accepted.
+    await pasteInto(boxes[0]!, '654321');
+    await sheet.getByRole('button', { name: 'Change email' }).click();
+    await expect(sheet).toBeHidden();
+    expect(sent).toEqual(['123456', '654321']);
+    await expect(page.getByText(/^Your email was changed\./)).toBeVisible();
+  });
+
+  test('@alone codes: Escape closes the sheet and focus goes back; the card button opens it again', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPoster(page, testInfo, '/dashboard/settings#security');
+    await mockEmailChange(page);
+    await page.getByLabel('New email address').fill('new@code-sheet.example');
+    const send = page.getByRole('button', { name: 'Send code to new address' });
+    await send.click();
+    const sheet = page.getByRole('dialog', { name: 'Enter your code' });
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    // Back on the button that opened it (its words are now "Change email").
+    await expect(
+      page.getByRole('button', { name: 'Change email' }),
+    ).toBeFocused();
+    await page.getByRole('button', { name: 'Change email' }).click();
+    await expect(sheet).toBeVisible();
+    await expect(digitBoxes(sheet)[0]!).toBeFocused();
+  });
+
+  test('@alone codes: adding a recovery email asks for its code in the sheet', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPoster(page, testInfo, '/dashboard/settings#security');
+    await page.route('**/v1/me/recovery-email/code', (route) =>
+      route.fulfill({ json: { data: {} } }),
+    );
+    let body: unknown = null;
+    await page.route('**/v1/me/recovery-email', (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      body = route.request().postDataJSON();
+      return route.fulfill({ json: { data: {} } });
+    });
+    await page
+      .getByLabel('Recovery email address')
+      .fill('r@code-sheet.example');
+    await page
+      .getByRole('button', { name: 'Send code to recovery email' })
+      .click();
+    const sheet = page.getByRole('dialog', { name: 'Enter your code' });
+    await expect(sheet).toBeVisible();
+    await expect(
+      sheet.getByRole('group', { name: 'Code sent to your recovery email' }),
+    ).toBeVisible();
+    await pasteInto(digitBoxes(sheet)[0]!, '246810');
+    await sheet.getByRole('button', { name: 'Confirm recovery email' }).click();
+    await expect(sheet).toBeHidden();
+    expect(body).toEqual({ email: 'r@code-sheet.example', code: '246810' });
+  });
+
+  test('@alone codes: removing a confirmed recovery email asks for the sign-in code in the sheet', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPoster(page, testInfo, '/dashboard/settings#security');
+    await page.route('**/v1/me/recovery-email', (route) =>
+      route.request().method() === 'GET'
+        ? route.fulfill({
+            json: {
+              data: { confirmed: true, hint: 'r•••@code-sheet.example' },
+            },
+          })
+        : route.continue(),
+    );
+    await page.route('**/v1/me/recovery-email/change-code', (route) =>
+      route.fulfill({ json: { data: {} } }),
+    );
+    let body: unknown = null;
+    await page.route('**/v1/me/recovery-email/remove', (route) => {
+      body = route.request().postDataJSON();
+      return route.fulfill({ status: 400, json: { error: { code: 'X' } } });
+    });
+    await page.reload();
+    await page.getByRole('button', { name: 'Remove recovery email' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Enter your code' });
+    await expect(
+      sheet.getByRole('group', { name: 'Code sent to your sign-in email' }),
+    ).toBeVisible();
+    await pasteInto(digitBoxes(sheet)[2]!, '135790');
+    await sheet.getByRole('button', { name: 'Confirm removal' }).click();
+    expect(body).toEqual({ signInCode: '135790' });
+    await expect(sheet.getByRole('alert')).toHaveText(
+      'That code isn’t right or has expired.',
+    );
+  });
+
   test.describe('on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
@@ -404,6 +584,32 @@ test.describe('with the switch on', () => {
       ).toBeLessThanOrEqual(390);
       const box = await current.boundingBox();
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    });
+
+    test('@alone phone: the code sheet fits 390px, with boxes big enough to tap', async ({
+      page,
+    }, testInfo) => {
+      await openPoster(page, testInfo, '/dashboard/settings#security');
+      await mockEmailChange(page);
+      await page.getByLabel('New email address').fill('new@code-sheet.example');
+      await page
+        .getByRole('button', { name: 'Send code to new address' })
+        .click();
+      const sheet = page.getByRole('dialog', { name: 'Enter your code' });
+      await expect(sheet).toBeVisible();
+      const boxes = digitBoxes(sheet);
+      for (const box of boxes) {
+        const rect = await box.boundingBox();
+        expect(rect?.width ?? 0).toBeGreaterThanOrEqual(44);
+        expect(rect?.height ?? 0).toBeGreaterThanOrEqual(44);
+        expect((rect?.x ?? 0) + (rect?.width ?? 0)).toBeLessThanOrEqual(390);
+      }
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(390);
+      expect(
+        await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
     });
   });
 
