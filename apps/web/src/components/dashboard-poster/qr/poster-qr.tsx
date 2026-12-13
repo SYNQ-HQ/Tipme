@@ -16,7 +16,7 @@ import { QrTape } from './qr-tape';
  * so the encoded address is the same.
  */
 export function PosterQr() {
-  const model = useQr();
+  const model = useQr({ extras: true });
   const {
     profile,
     link,
@@ -140,6 +140,8 @@ export function PosterQr() {
         onClose={() => setPrinting(false)}
         src={printSrc}
         label={label}
+        which={model.target}
+        onDownloadSvg={design ? undefined : model.downloadSvg}
       />
     </div>
   );

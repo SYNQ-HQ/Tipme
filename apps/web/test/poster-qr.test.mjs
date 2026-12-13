@@ -71,3 +71,68 @@ test('enterFullscreen: false when the call throws or the promise rejects', async
     false,
   );
 });
+
+// The extras (plan 2026-12-13-dashboard-qr-fidelity, follow-up): which link, print sizes, file names.
+import {
+  PAGE_LINK,
+  PRINT_SIZES,
+  printHref,
+  qrFileName,
+  qrTarget,
+  qrTargets,
+} from '../src/lib/poster-qr.ts';
+
+test('qrTargets: the page link first, then each running campaign, stopped ones left out', () => {
+  const list = qrTargets([
+    { id: '1', name: 'Window', slug: 'window', stoppedAt: null },
+    { id: '2', name: 'Old', slug: 'old', stoppedAt: '2026-12-01T00:00:00Z' },
+    { id: '3', name: 'Instagram', slug: 'ig', stoppedAt: null },
+  ]);
+  assert.deepEqual(list, [
+    { id: PAGE_LINK, name: 'Your page link' },
+    { id: 'window', name: 'Window' },
+    { id: 'ig', name: 'Instagram' },
+  ]);
+  assert.deepEqual(qrTargets(null), [
+    { id: PAGE_LINK, name: 'Your page link' },
+  ]);
+});
+
+test('qrTarget: the page link, or the campaign’s real public link, as the campaign page builds it', () => {
+  assert.deepEqual(qrTarget('https://usetipme.xyz', 'ada', PAGE_LINK), {
+    link: 'https://usetipme.xyz/@ada',
+    url: 'https://usetipme.xyz/@ada?src=qr',
+    label: 'usetipme.xyz/@ada',
+  });
+  assert.deepEqual(qrTarget('https://usetipme.xyz', 'ada', 'window'), {
+    link: 'https://usetipme.xyz/@ada/window',
+    url: 'https://usetipme.xyz/@ada/window?src=qr',
+    label: 'usetipme.xyz/@ada/window',
+  });
+});
+
+test('print sizes: A6 first and the default, then the reference’s Table tent and Sticker', () => {
+  assert.deepEqual(
+    PRINT_SIZES.map((size) => size.id),
+    ['a6', 'tent', 'sticker'],
+  );
+  assert.deepEqual(
+    PRINT_SIZES.map((size) => size.name),
+    ['A6', 'Table tent', 'Sticker'],
+  );
+});
+
+test('printHref: A6 and the page link are today’s address; anything else is carried in it', () => {
+  assert.equal(printHref('a6', PAGE_LINK), '/dashboard/qr/print');
+  assert.equal(printHref('tent', PAGE_LINK), '/dashboard/qr/print?size=tent');
+  assert.equal(
+    printHref('sticker', 'window'),
+    '/dashboard/qr/print?size=sticker&c=window',
+  );
+  assert.equal(printHref('a6', 'window'), '/dashboard/qr/print?c=window');
+});
+
+test('qrFileName: the handle, the campaign if any, then -qr', () => {
+  assert.equal(qrFileName('ada', PAGE_LINK, 'svg'), 'tipme-ada-qr.svg');
+  assert.equal(qrFileName('ada', 'window', 'svg'), 'tipme-ada-window-qr.svg');
+});

@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { signUpRecipient } from './helpers';
+import { sql } from './ops-helpers';
 import { setPosterSwitch } from './poster-switch';
 import { WEB_ORIGIN } from './stack';
 
@@ -62,6 +63,28 @@ async function scanCanvas(canvas: Locator): Promise<string | undefined> {
   return jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data;
 }
 
+/** The colour of one pixel of a canvas, as "r,g,b". */
+const pixelOf = (canvas: Locator, x: number, y: number) =>
+  canvas.evaluate(
+    (c, [px, py]) => {
+      const d = (c as HTMLCanvasElement)
+        .getContext('2d')
+        ?.getImageData(px as number, py as number, 1, 1).data;
+      return d ? `${d[0]},${d[1]},${d[2]}` : '';
+    },
+    [x, y],
+  );
+
+/** Makes a campaign through Campaign Studio (Free pages may have one running). */
+async function newCampaign(page: Page, name: string, ending: string) {
+  await page.goto('/dashboard/campaigns/new');
+  const main = page.getByRole('main');
+  await main.getByLabel('Name').fill(name);
+  await main.getByLabel('Link').fill(ending);
+  await main.getByRole('button', { name: 'Create campaign' }).click();
+  await page.waitForURL(/\/dashboard\/campaigns\/[0-9a-f-]{36}$/);
+}
+
 /** The events stream is answered with 204, so no request is held open on the lane. */
 async function quietEvents(page: Page) {
   await page.route('**/v1/me/events', (route) =>
@@ -89,6 +112,28 @@ test("@alone with the switch off, My QR is today's page", async ({
     page.getByRole('button', { name: 'Show full screen' }),
   ).toBeVisible();
   await expect(page.getByRole('link', { name: 'Print card' })).toBeVisible();
+});
+
+test("@alone with the switch off, a look saved from the poster does not change today's page", async ({
+  page,
+}, testInfo) => {
+  await setPosterSwitch(false);
+  const { handle } = await signUpRecipient(page, testInfo);
+  await sql(
+    `UPDATE profiles SET qr_code_colour = 'purple', qr_card_colour = 'black', qr_show_handle = false
+      WHERE handle_lower = $1`,
+    [handle],
+  );
+  await page.goto('/dashboard/qr');
+  await expect(page.locator('.dpq')).toHaveCount(0);
+  const canvas = page.locator('canvas.qr-preview');
+  await expect.poll(() => pixelOf(canvas, 4, 4)).toBe('122,50,249');
+  await expect(page.getByLabel('Which link?')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'SVG for print' })).toHaveCount(
+    0,
+  );
+  await page.goto('/dashboard/qr/print?size=tent');
+  await expect(page.locator('.print-size')).toHaveCount(0);
 });
 
 test.describe('with the switch on', () => {
@@ -287,6 +332,235 @@ test.describe('with the switch on', () => {
     const text = (await page.locator('.dpq').innerText()).toLowerCase();
     for (const name of ['paystack', 'flutterwave', 'stripe', 'monnify'])
       expect(text).not.toContain(name);
+  });
+
+  test('@alone which link: the code, the label, the copied link and the print sheet follow the pick', async ({
+    page,
+    context,
+  }, testInfo) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const { handle } = await signUpRecipient(page, testInfo);
+    const ending = `w${testInfo.workerIndex}${Date.now().toString(36)}`;
+    await newCampaign(page, 'Front window', ending);
+    await page.goto('/dashboard/qr');
+    const which = page.getByLabel('Which link?');
+    await expect(which.locator('option')).toHaveText([
+      'Your page link',
+      'Front window',
+    ]);
+    const canvas = page.locator('.dpq canvas.dpq-canvas');
+    await expect
+      .poll(() => scanCanvas(canvas))
+      .toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
+    await which.selectOption({ label: 'Front window' });
+    await expect(page.locator('.dpq-link')).toHaveText(
+      `${WEB_HOST}/@${handle}/${ending}`,
+    );
+    await expect
+      .poll(() => scanCanvas(canvas))
+      .toBe(`${WEB_ORIGIN}/@${handle}/${ending}?src=qr`);
+    await page.getByRole('button', { name: 'Copy link' }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      `${WEB_ORIGIN}/@${handle}/${ending}`,
+    );
+    await page.getByRole('button', { name: 'Print card' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Print card' });
+    await expect
+      .poll(() => scan(dialog.getByTestId('qr-tent').locator('img')))
+      .toBe(`${WEB_ORIGIN}/@${handle}/${ending}?src=qr`);
+    await expect(
+      dialog.getByRole('link', { name: 'Open the print page' }),
+    ).toHaveAttribute('href', `/dashboard/qr/print?c=${ending}`);
+    await dialog.getByRole('link', { name: 'Open the print page' }).click();
+    await page.waitForURL(/\/dashboard\/qr\/print\?c=/);
+    await expect(page.locator('canvas.print-card__canvas')).toBeVisible();
+    await expect
+      .poll(() => scanCanvas(page.locator('canvas.print-card__canvas')))
+      .toBe(`${WEB_ORIGIN}/@${handle}/${ending}?src=qr`);
+  });
+
+  test('@alone which link: a Pro design asks the server for that campaign’s code', async ({
+    page,
+  }, testInfo) => {
+    const { handle } = await signUpRecipient(page, testInfo);
+    await sql(`UPDATE profiles SET plan = 'pro' WHERE handle_lower = $1`, [
+      handle,
+    ]);
+    const ending = `p${testInfo.workerIndex}${Date.now().toString(36)}`;
+    await newCampaign(page, 'Pro window', ending);
+    await page.goto('/dashboard/qr');
+    await page
+      .getByRole('group', { name: 'QR style' })
+      .getByRole('button', { name: 'Heart modules' })
+      .click();
+    await expect(page.getByTestId('qr-status')).toHaveText('Style saved');
+    const asked = page.waitForRequest(
+      (r) =>
+        r.url().includes('/v1/me/qr-art/heart.png') &&
+        r.url().includes(`campaign=${ending}`),
+    );
+    await page.getByLabel('Which link?').selectOption({ label: 'Pro window' });
+    await asked;
+    await expect(
+      page.locator('.dpq-plate img.dpq-image').last(),
+    ).toHaveAttribute('alt', /QR code for .*Heart modules design/);
+  });
+
+  test('@alone colours: code colour, card colour and the lettering switch save and survive a reload', async ({
+    page,
+  }, testInfo) => {
+    const { handle } = await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard/qr');
+    const canvas = page.locator('.dpq canvas.dpq-canvas');
+    // Today's look: the Purple style's own frame, nothing pressed.
+    await expect.poll(() => pixelOf(canvas, 4, 4)).toBe('122,50,249');
+    await page.getByRole('button', { name: 'Black card' }).click();
+    await expect(page.getByTestId('qr-status')).toHaveText('Card colour saved');
+    await expect.poll(() => pixelOf(canvas, 4, 4)).toBe('11,11,11');
+    await page.getByRole('button', { name: 'Purple', exact: true }).click();
+    await expect(page.getByTestId('qr-status')).toHaveText('Colour saved');
+    // Whatever the colours, the code still reads the page's link.
+    await expect
+      .poll(() => scanCanvas(canvas))
+      .toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
+    const letters = page.getByRole('switch', {
+      name: 'Show “Scan to tip” and my handle',
+    });
+    await expect(letters).toHaveAttribute('aria-checked', 'true');
+    await letters.click();
+    await expect(page.getByTestId('qr-status')).toHaveText(
+      'Name and link hidden on the card',
+    );
+    await expect(letters).toHaveAttribute('aria-checked', 'false');
+    await page.reload();
+    await expect(
+      page.getByRole('button', { name: 'Black card' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await expect(
+      page.getByRole('button', { name: 'Purple', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await expect(
+      page.getByRole('switch', { name: 'Show “Scan to tip” and my handle' }),
+    ).toHaveAttribute('aria-checked', 'false');
+    await expect.poll(() => pixelOf(canvas, 4, 4)).toBe('11,11,11');
+    // Saved on the server, not in this browser: another browser reads the same look.
+    const row = await sql(
+      `SELECT qr_code_colour, qr_card_colour, qr_show_handle FROM profiles WHERE handle_lower = $1`,
+      [handle],
+    );
+    expect(row.rows[0]).toEqual({
+      qr_code_colour: 'purple',
+      qr_card_colour: 'black',
+      qr_show_handle: false,
+    });
+  });
+
+  test('@alone colours wait while a Pro design is looked at, and a Free page cannot keep one', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard/qr');
+    await page
+      .getByRole('group', { name: 'QR style' })
+      .getByRole('button', { name: 'Heart modules (Pro)' })
+      .click();
+    await expect(
+      page.getByRole('button', { name: 'Black card' }),
+    ).toBeDisabled();
+    await expect(
+      page.getByRole('switch', { name: 'Show “Scan to tip” and my handle' }),
+    ).toBeDisabled();
+    await expect(page.locator('.dpq')).toContainText(
+      'Colours and the lettering are for the free styles',
+    );
+    // No vector for a design.
+    await expect(
+      page.getByRole('button', { name: 'SVG for print' }),
+    ).toHaveCount(0);
+  });
+
+  test('@alone SVG for print downloads the code as a vector that still reads the link', async ({
+    page,
+  }, testInfo) => {
+    const { handle } = await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard/qr');
+    await expect
+      .poll(() => scanCanvas(page.locator('.dpq canvas.dpq-canvas')))
+      .toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
+    const downloading = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'SVG for print' }).click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe(`tipme-${handle}-qr.svg`);
+    const path = await download.path();
+    const svg = (await import('node:fs')).readFileSync(path, 'utf8');
+    expect(svg).toMatch(/^<svg [^>]*viewBox=/);
+    const { data, info } = await sharp(Buffer.from(svg))
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    expect(
+      jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data,
+    ).toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
+  });
+
+  test('@alone print sizes: A6 stays the default, and Table tent and Sticker are extra', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard/qr');
+    await page.getByRole('button', { name: 'Print card' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Print card' });
+    const sizes = dialog.getByRole('group', { name: 'Size' });
+    await expect(sizes.getByRole('button')).toHaveText([
+      'A6',
+      'Table tent',
+      'Sticker',
+    ]);
+    await expect(sizes.getByRole('button', { name: 'A6' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    const open = dialog.getByRole('link', { name: 'Open the print page' });
+    await expect(open).toHaveAttribute('href', '/dashboard/qr/print');
+    await sizes.getByRole('button', { name: 'Table tent' }).click();
+    await expect(open).toHaveAttribute('href', '/dashboard/qr/print?size=tent');
+    await open.click();
+    await page.waitForURL(/\/dashboard\/qr\/print\?size=tent$/);
+    await expect(page.locator('.print-size--tent canvas')).toBeVisible();
+    await page.goBack();
+    await page.getByRole('button', { name: 'Print card' }).click();
+    await dialog
+      .getByRole('group', { name: 'Size' })
+      .getByRole('button', { name: 'Sticker' })
+      .click();
+    await dialog.getByRole('link', { name: 'Open the print page' }).click();
+    await page.waitForURL(/\/dashboard\/qr\/print\?size=sticker$/);
+    await expect(page.locator('.print-size--sticker canvas')).toBeVisible();
+    // Today's address is unchanged: A6 and no size box.
+    await page.goto('/dashboard/qr/print');
+    await expect(page.locator('canvas.print-card__canvas')).toBeVisible();
+    await expect(page.locator('.print-size')).toHaveCount(0);
+  });
+
+  test('@alone a Pro design prints as a table tent or a sticker from the sheet', async ({
+    page,
+  }, testInfo) => {
+    const { handle } = await signUpRecipient(page, testInfo);
+    await sql(
+      `UPDATE profiles SET plan = 'pro', qr_style = 'heart' WHERE handle_lower = $1`,
+      [handle],
+    );
+    await page.goto('/dashboard/qr/print?size=tent');
+    await expect(page.locator('.qr-format--tent')).toBeVisible();
+    await expect(page.getByRole('radio', { name: /Table tent/ })).toBeChecked();
+    await page.goto('/dashboard/qr/print?size=sticker');
+    await expect(page.locator('.qr-format--sticker')).toBeVisible();
+    // Today's page lists its eight formats and no tent.
+    await page.goto('/dashboard/qr/print');
+    await expect(page.getByRole('radio', { name: /Table tent/ })).toHaveCount(
+      0,
+    );
+    await expect(page.locator('.qr-format--counter')).toBeVisible();
   });
 
   test.describe('in the dark theme', () => {
