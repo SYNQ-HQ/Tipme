@@ -260,7 +260,9 @@ test.describe('with the switch on', () => {
       root.getByRole('heading', { level: 1, name: 'You’re Pro.' }),
     ).toBeVisible();
     await expect(root.getByTestId('pro-sentence')).toContainText('Paid until');
-    await expect(root.getByTestId('pro-sentence')).toContainText('Paid until 1 Feb.');
+    await expect(root.getByTestId('pro-sentence')).toContainText(
+      'Paid until 1 Feb.',
+    );
     await expect(
       root.getByRole('link', { name: 'Manage my plan' }),
     ).toHaveAttribute('href', '/dashboard/settings#plan');
