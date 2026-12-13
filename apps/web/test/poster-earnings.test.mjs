@@ -238,3 +238,32 @@ test('proKeptWords: the 2% difference between the rates, over the span', () => {
     'That’s the 1.5% difference between Pro’s 3% fee and Free’s 4.5%, over last 12 months.',
   );
 });
+
+import { freeProWords, monthYear } from '../src/lib/poster-earnings.ts';
+
+test('feesWords: the plan the page is on, "on Free" for a Free page', () => {
+  assert.equal(feesWords('1000', '50', 'free'), '5% on Free');
+  assert.equal(feesWords('1000', '30', 'pro'), '3% on Pro');
+  assert.equal(feesWords('0', '0', 'free'), null);
+});
+
+test('freeProWords: what Pro takes instead, and the live price when known', () => {
+  const rates = { freeBps: 500, proBps: 300 };
+  assert.equal(
+    freeProWords(rates, '300000'),
+    'Pro takes 3% instead of 5%, and lets you set your own minimum tip. It’s now ₦3,000 a month.',
+  );
+  assert.equal(
+    freeProWords(rates, null),
+    'Pro takes 3% instead of 5%, and lets you set your own minimum tip.',
+  );
+  assert.equal(
+    freeProWords({ freeBps: 450, proBps: 150 }, '500000'),
+    'Pro takes 1.5% instead of 4.5%, and lets you set your own minimum tip. It’s now ₦5,000 a month.',
+  );
+});
+
+test('monthYear: the best month, as "Dec 2026"', () => {
+  assert.equal(monthYear('2026-12-01'), 'Dec 2026');
+  assert.equal(monthYear('2025-03-01'), 'Mar 2025');
+});

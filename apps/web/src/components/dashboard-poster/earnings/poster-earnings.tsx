@@ -13,6 +13,7 @@ import {
   averageMinor,
   bestPoint,
   feesWords,
+  monthYear,
   rangeWords,
   sourceShares,
   tipsWord,
@@ -194,25 +195,70 @@ const EXAMPLE = [3, 5, 4, 6, 5, 7, 6, 8, 7, 9, 8, 10];
 /** Free: the all-time total, the summary's stamps and what Pro adds. */
 function FreeEarnings({ model }: { model: Model }) {
   const summary = model.summary.data;
-  const facts: StampFact[] = summary
-    ? [
-        {
-          label: 'This week',
-          value: formatNaira(summary.thisWeek.netMinor),
-          small: tipsWord(summary.thisWeek.tips),
-        },
-        {
-          label: 'This month',
-          value: formatNaira(summary.thisMonth.netMinor),
-          small: tipsWord(summary.thisMonth.tips),
-        },
-        {
-          label: 'All time',
-          value: formatNaira(summary.allTime.netMinor),
-          small: tipsWord(summary.allTime.tips),
-        },
-      ]
-    : [];
+  // The figures for all time, as the Pro view has them for its span (Free reads all time only).
+  const figuresRead = useEarningsFigures('all');
+  const figures = figuresRead.data?.unit === 'all' ? figuresRead.data : null;
+  const priceMinor = useProPriceMinor();
+  const facts: StampFact[] = [];
+  if (figures) {
+    facts.push(
+      {
+        label: 'Supporters gave',
+        value: formatNaira(figures.grossMinor),
+        small: 'before the fee',
+      },
+      {
+        label: 'Average tip',
+        value: figures.averageGrossMinor
+          ? formatNaira(figures.averageGrossMinor)
+          : '—',
+        small: tipsWord(figures.tips),
+      },
+      {
+        label: 'Fees paid',
+        value: formatNaira(figures.feesMinor),
+        small:
+          feesWords(figures.grossMinor, figures.feesMinor, 'free') ??
+          'Nothing yet',
+      },
+      {
+        label: 'Best month',
+        value: figures.best ? formatNaira(figures.best.netMinor) : '—',
+        small: figures.best ? monthYear(figures.best.from) : 'Nothing yet',
+      },
+    );
+  } else if (summary && figuresRead.error === 'load') {
+    // The figures could not be read: the summary's own totals.
+    facts.push(
+      {
+        label: 'This week',
+        value: formatNaira(summary.thisWeek.netMinor),
+        small: tipsWord(summary.thisWeek.tips),
+      },
+      {
+        label: 'This month',
+        value: formatNaira(summary.thisMonth.netMinor),
+        small: tipsWord(summary.thisMonth.tips),
+      },
+      {
+        label: 'All time',
+        value: formatNaira(summary.allTime.netMinor),
+        small: tipsWord(summary.allTime.tips),
+      },
+    );
+  }
+  const shares = figures ? sourceShares(figures.sources) : [];
+  const tape =
+    figures && shares.length > 0
+      ? shares.map((share) => ({
+          id: share.key,
+          content: (
+            <>
+              <b>{share.percent}%</b> {share.label}
+            </>
+          ),
+        }))
+      : null;
   return (
     <>
       <EarningsHead
@@ -249,8 +295,18 @@ function FreeEarnings({ model }: { model: Model }) {
           </Pill>
         </div>
       </section>
-      <EarningsTape facts={summaryTape(summary, false)} />
+      {tape ? (
+        <EarningsTape items={tape} />
+      ) : figuresRead.error === 'load' ? (
+        <EarningsTape facts={summaryTape(summary, false)} />
+      ) : null}
       <EarningsStamps facts={facts} />
+      {figures ? (
+        <div className="dpe-pair">
+          <EarningsSources figures={figures} />
+          <ProKeptCard figures={figures} unit="all" priceMinor={priceMinor} />
+        </div>
+      ) : null}
     </>
   );
 }

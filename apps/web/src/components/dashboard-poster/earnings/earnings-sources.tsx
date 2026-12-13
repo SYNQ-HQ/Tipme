@@ -1,6 +1,9 @@
 import type { EarningsFigures } from '@tipme/contracts';
 import { formatNaira } from '@/lib/demo-amount';
+import { Pill } from '../pill';
+import { PLAN_HREF } from '@/lib/pro-buy';
 import {
+  freeProWords,
   proKeptWords,
   sourceShares,
   type TrendUnit,
@@ -45,7 +48,7 @@ export function ProKeptCard({
   priceMinor,
 }: {
   figures: EarningsFigures;
-  unit: TrendUnit;
+  unit: TrendUnit | 'all';
   priceMinor: string | null;
 }) {
   const kept = figures.proKept;
@@ -56,13 +59,22 @@ export function ProKeptCard({
       aria-labelledby="dpe-prokept"
       data-testid="earnings-prokept"
     >
-      <span className="dpe-protag">Pro</span>
+      {kept.basis === 'pro' ? <span className="dpe-protag">Pro</span> : null}
       <h2 id="dpe-prokept" className="dpe-h2">
         {kept.basis === 'pro'
           ? `Pro kept ${formatNaira(kept.amountMinor)} more for you`
           : `On Pro you’d have kept ${formatNaira(kept.amountMinor)} more`}
       </h2>
-      <p>{proKeptWords(kept, unit, priceMinor)}</p>
+      {kept.basis === 'pro' ? (
+        <p>{proKeptWords(kept, unit === 'all' ? 'year' : unit, priceMinor)}</p>
+      ) : (
+        <>
+          <p>{freeProWords(kept, priceMinor)}</p>
+          <Pill tone="black" href={PLAN_HREF}>
+            Go Pro
+          </Pill>
+        </>
+      )}
     </section>
   );
 }

@@ -120,11 +120,29 @@ test.describe('with the switch on', () => {
     await expect(
       poster.getByRole('link', { name: 'See TipMe Pro' }),
     ).toHaveAttribute('href', '/pro');
-    await expect(poster.getByTestId('earnings-stamps')).toContainText(
-      'This week',
+    // The figures for all time: the reference's four stamps, on Free's rate.
+    const stamps = poster.getByTestId('earnings-stamps');
+    await expect(stamps).toContainText('Supporters gave');
+    await expect(stamps).toContainText('before the fee');
+    await expect(stamps).toContainText('Average tip');
+    await expect(stamps).toContainText('Fees paid');
+    await expect(stamps).toContainText('% on Free');
+    await expect(stamps).toContainText('Best month');
+    const sources = poster.getByRole('region', {
+      name: 'Where tips came from',
+    });
+    await expect(sources).toContainText('Your page');
+    await expect(sources).toContainText('100%');
+    // What Pro would have kept, from the tip's own fee, and the way to Pro.
+    const card = poster.getByTestId('earnings-prokept');
+    await expect(card).toContainText(/On Pro you’d have kept ₦[0-9,.]+ more/);
+    await expect(card).toContainText(
+      /Pro takes \d+(\.\d+)?% instead of \d+(\.\d+)?%/,
     );
-    await expect(poster.getByTestId('earnings-stamps')).toContainText(
-      'All time',
+    await expect(card).toContainText('lets you set your own minimum tip');
+    await expect(card.getByRole('link', { name: 'Go Pro' })).toHaveAttribute(
+      'href',
+      '/dashboard/settings#plan',
     );
   });
 

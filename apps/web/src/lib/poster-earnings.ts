@@ -264,17 +264,36 @@ export function sourceShares(sources: readonly SourceLike[]): SourceShare[] {
 export const bpsPercent = (bps: number): string =>
   String(Math.round(bps) / 100);
 
-/** The reference's "3% on Pro": the fees as a whole percent of what supporters gave; null with none. */
+/**
+ * The reference's "3% on Pro" or "5% on Free": the fees as a whole percent of what supporters
+ * gave; null with none.
+ */
 export function feesWords(
   grossMinor: string,
   feesMinor: string,
+  plan: 'free' | 'pro' = 'pro',
 ): string | null {
   const gross = BigInt(grossMinor);
   if (gross <= BigInt(0)) return null;
   const percent =
     (BigInt(feesMinor) * BigInt(200) + gross) / (gross * BigInt(2));
-  return `${percent.toString()}% on Pro`;
+  return `${percent.toString()}% on ${plan === 'pro' ? 'Pro' : 'Free'}`;
 }
+
+/** The Free card's words (reference): what Pro takes instead, and the live price when known. */
+export function freeProWords(
+  rates: { freeBps: number; proBps: number },
+  priceMinor: string | null,
+): string {
+  const price = priceMinor
+    ? ` It’s now ${formatNaira(priceMinor)} a month.`
+    : '';
+  return `Pro takes ${bpsPercent(rates.proBps)}% instead of ${bpsPercent(rates.freeBps)}%, and lets you set your own minimum tip.${price}`;
+}
+
+/** "Dec 2026" from a month's first day. */
+export const monthYear = (date: string): string =>
+  `${SHORT[monthOf(date)] ?? ''} ${date.slice(0, 4)}`;
 
 /**
  * The words under "Pro kept ₦X more for you" (reference): the difference between the rates in

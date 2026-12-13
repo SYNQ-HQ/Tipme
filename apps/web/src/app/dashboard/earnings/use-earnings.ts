@@ -78,8 +78,8 @@ export function useEarningsPeriod() {
   return { period, choose, panel, view, step };
 }
 
-/** The figures under the chart for the chart's own span (Pro; poster Earnings only). */
-export function useEarningsFigures(unit: 'week' | 'month' | 'year') {
+/** The figures under the chart for the chart's own span, or `all` (Free's; poster Earnings only). */
+export function useEarningsFigures(unit: 'week' | 'month' | 'year' | 'all') {
   return usePanel<EarningsFigures>(`/v1/me/earnings/figures?unit=${unit}`, {
     live: ['tips.changed'],
   });
