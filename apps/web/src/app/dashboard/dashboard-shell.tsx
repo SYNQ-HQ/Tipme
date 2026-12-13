@@ -202,6 +202,17 @@ export function DashboardShell({
       }
     : accountOnly;
   const signedIn = Boolean(profile || accountOnly);
+  // Preview emails (owner, 13 Dec 2026): a listed person flips between the two dashboards while the
+  // switch is off. Only with a page (a login with only a business keeps today's shell either way).
+  const preview = useDashboardPreview(signedIn, poster === true);
+  const previewToggle = (className?: string) =>
+    profile && (
+      <DashboardPreviewToggle
+        preview={preview.preview}
+        choose={preview.choose}
+        className={className}
+      />
+    );
 
   // Read on every page change too, so a finished setup clears its notice on the next click.
   const [payments, setPayments] = useState<
@@ -296,8 +307,15 @@ export function DashboardShell({
       sentence={copy.withdrawNotice}
     />
   );
-  // The account menu, or Sign out: in today's bar and the poster frame's top row.
-  const accountSlot = (signOutClass?: string) =>
+  // The account menu, or Sign out: in today's bar, and in the poster frame's More sheet, where the
+  // preview toggle sits above it (today's shell shows that toggle under its bar instead).
+  const accountSlot = (signOutClass?: string) => (
+    <>
+      {signOutClass && previewToggle('dps-preview')}
+      {accountMenu(signOutClass)}
+    </>
+  );
+  const accountMenu = (signOutClass?: string) =>
     signedIn && account && flags?.businessSignup ? (
       <HatSwitcher
         account={account}
@@ -416,17 +434,6 @@ export function DashboardShell({
   // keeps today's shell).
   const posterOn = poster === true && !(accountOnly && !profile);
   const [theme, toggleTheme] = usePosterTheme();
-  // Preview emails (owner, 13 Dec 2026): a listed person flips between the two while the switch is
-  // off. Only with a page (a login with only a business keeps today's shell either way).
-  const preview = useDashboardPreview(signedIn, poster === true);
-  const previewToggle = (className?: string) =>
-    profile && (
-      <DashboardPreviewToggle
-        preview={preview.preview}
-        choose={preview.choose}
-        className={className}
-      />
-    );
 
   const live = (frame: ReactNode) => (
     // Around the bar too: the bell is live. It connects once the profile has loaded.
@@ -473,12 +480,7 @@ export function DashboardShell({
             onTheme={toggleTheme}
             badge={badge}
             bell={signedIn && <NotificationBell />}
-            account={
-              <>
-                {previewToggle('dps-preview')}
-                {accountSlot('dps-signout')}
-              </>
-            }
+            account={accountSlot('dps-signout')}
             banners={
               <>
                 {pilot}
