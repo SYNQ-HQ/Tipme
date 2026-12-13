@@ -24,6 +24,9 @@ import '@/components/dashboard-poster/dashboard-poster-withdraw-lower.css';
 // linked here only (dashboard-poster-tips-css.test.mjs).
 import '@/components/dashboard-poster/dashboard-poster-tips.css';
 import '@/components/dashboard-poster/dashboard-poster-tips-sheet.css';
+// The poster Earnings' sheet (head, chart, tape, stamps, period card), the same way: all under
+// .dpe, linked here only (dashboard-poster-earnings-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-earnings.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },

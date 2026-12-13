@@ -33,6 +33,12 @@ export interface DayBar {
   scale: number;
   /** The highest bar, purple: only one, and only when it is above nothing. */
   best: boolean;
+  /** A second fact beside the amount in the tip and the name ("12 tips"): Earnings' bars have one. */
+  sub?: string;
+  /** The bar's full name for a screen reader, when the short label is not enough. */
+  name?: string;
+  /** What the tip and the name say instead of the amount: Earnings' counts of tips by weekday. */
+  text?: string;
 }
 
 /**

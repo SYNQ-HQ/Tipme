@@ -1,0 +1,360 @@
+/*
+ * The poster Earnings (reference every-screen.html #/earnings, with html.ltype), behind the
+ * dashboard_poster switch: the head, the range switch, the coin-stack chart in its card, the tape
+ * and stamps, the Free preview and the period card. Values are ported from the tipme-dashboard
+ * skill's reference as they are (owner, 12 Dec 2026, "The reference and the dashboard skill wins").
+ * Linked only by app/dashboard/layout.tsx; every rule sits under .dpe (the root is div.dp.dpe, so
+ * the .dp tokens and shared pieces apply unchanged on the ink scene, which looks the same in both
+ * themes).
+ */
+
+/* The heading block (reference .lhd, 566–570). */
+.dpe .dpe-hd {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: clamp(10px, 2vw, 28px) 0 clamp(30px, 3.4vw, 50px);
+  min-width: 0;
+}
+.dpe .dpe-big {
+  max-width: 100%;
+  min-width: 0;
+}
+.dpe .dpe-hd .dp-say {
+  max-width: 30ch;
+}
+/* The range switch and the CSV (reference .lacts 526–527, 555). */
+.dpe .dpe-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.dpe .dpe-acts .dp-pill {
+  height: 44px;
+  padding: 0 30px;
+  font-size: 16px;
+}
+/* The segmented control (reference .seg 140–142), buttons 44px (was 36). */
+.dpe .dpe-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--chip);
+}
+.dpe .dpe-seg button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sub);
+  font: inherit;
+  font-weight: 700;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+.dpe .dpe-seg button[aria-pressed='true'] {
+  background: var(--card);
+  color: var(--fg);
+  box-shadow: 0 2px 8px -4px rgba(0, 0, 0, 0.3);
+}
+.dpe .dpe-seg button:focus-visible,
+.dpe .dpe-step button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+/* The status line is always in the page, so a screen reader hears it when it fills. */
+.dpe .dpe-status {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14px;
+}
+.dpe .dpe-status:empty {
+  height: 0;
+  margin-bottom: -14px;
+}
+.dpe .dpe-held {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14px;
+}
+.dpe .dpe-held__note {
+  display: block;
+}
+
+/* The card (reference .card 429, 32px) and the chart's card (1481: 40px, clamp padding). */
+.dpe .dpe-card {
+  background: var(--card);
+  color: var(--fg);
+  border-radius: 32px;
+  padding: 26px;
+}
+.dpe .dpe-chartcard {
+  border-radius: 40px;
+  padding: clamp(22px, 3vw, 40px);
+}
+.dpe .dpe-period {
+  margin-top: 34px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.dpe .dpe-h2 {
+  margin: 0;
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.dpe .dpe-h3 {
+  margin: 0;
+  font-weight: 600;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+.dpe .dpe-sub {
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+/* The chart: tall (reference .chart.tall 205), and the coin stacks on the ink scene (727–730). */
+.dpe .dp-chart.dpe-tall {
+  height: 240px;
+}
+.dpe .dp-chart .dp-col .dp-bar {
+  background: repeating-linear-gradient(0deg, #3d1296 0 3px, #7a32f9 3px 13px);
+  border-radius: 12px 12px 4px 4px;
+}
+.dpe .dp-chart .dp-col.dp-hi .dp-bar {
+  background: repeating-linear-gradient(0deg, #b9b6b0 0 3px, #ffffff 3px 13px);
+}
+.dpe .dp-chart .dp-col:hover .dp-bar,
+.dpe .dp-chart .dp-col.dp-on .dp-bar {
+  filter: brightness(1.25);
+}
+.dpe .dp-chart .dp-col:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+/* Twelve columns on a phone: every second label is hidden, as the reference's .many (214). */
+@media (max-width: 700px) {
+  .dpe .dp-chart.dp-many .dp-col:nth-child(even) span {
+    visibility: hidden;
+  }
+}
+
+/* Waiting and failed reads inside a card. */
+.dpe .dpe-wait {
+  min-height: 240px;
+  border-radius: 24px;
+  background: var(--chip);
+  animation: dpe-pulse 1.4s ease-in-out infinite;
+}
+@keyframes dpe-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+.dpe .dpe-retry {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  min-height: 160px;
+  font-weight: 600;
+}
+.dpe .dpe-retry p {
+  margin: 0;
+}
+.dpe .dp-failed {
+  background: var(--card);
+}
+
+/* The tape: purple on the ink scene, black hearts (reference 576–577); 34px below the chart's card
+   and 84px above the stamps (579, 659). */
+.dpe .dpe-tapegap .dp-tape {
+  margin-top: 34px;
+  margin-bottom: 84px;
+  background: #7a32f9;
+}
+.dpe .dpe-tapegap .dp-tape b,
+.dpe .dpe-tapegap .dp-tape i {
+  color: #0b0b0b;
+}
+
+/* The stamps: purple, then white (575), 34px below (1507). */
+.dpe .dpe-stamps {
+  margin: 0 0 34px;
+}
+.dpe .dpe-stamps .dp-stamp:nth-child(odd) {
+  background: #7a32f9;
+  color: #fff;
+}
+
+/* The Free view's preview: an example picture and what Pro adds. */
+.dpe .dpe-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(20px, 3vw, 40px);
+  align-items: center;
+}
+.dpe .dpe-preview__art {
+  position: relative;
+  height: 220px;
+  padding: 16px;
+  border-radius: 24px;
+  background: var(--card2);
+}
+.dpe .dpe-preview__tag {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 12.5px;
+}
+.dpe .dpe-preview__bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 100%;
+  padding-top: 28px;
+}
+.dpe .dpe-preview__bars span {
+  flex: 1;
+  border-radius: 8px 8px 3px 3px;
+  background: var(--bar);
+}
+.dpe .dpe-preview__copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.dpe .dpe-preview__copy p {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+/* The period card (today's Earnings, in the poster's card). */
+.dpe .dpe-phead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dpe .dpe-step {
+  display: flex;
+  gap: 8px;
+}
+.dpe .dpe-step button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--chip);
+  color: var(--fg);
+  cursor: pointer;
+}
+.dpe .dpe-step button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.dpe .dpe-period .dpe-seg {
+  align-self: flex-start;
+}
+.dpe .dpe-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+}
+.dpe .dpe-tiles > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: var(--card2);
+}
+.dpe .dpe-tiles dt {
+  color: var(--mute);
+  font-weight: 700;
+  font-size: 13px;
+}
+.dpe .dpe-tiles dd {
+  margin: 0;
+  font-weight: 800;
+  font-size: clamp(24px, 2.4vw, 34px);
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.dpe .dpe-tiles dd.dpe-word {
+  font-size: clamp(20px, 1.8vw, 26px);
+}
+.dpe .dpe-tiles dd.dpe-sub {
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+.dpe .dpe-notes ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+.dpe .dpe-notes li {
+  margin: 6px 0;
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.dpe .dpe-notes p {
+  margin: 6px 0 0;
+}
+.dpe .dpe-recap {
+  align-self: flex-start;
+}
+
+@media (max-width: 860px) {
+  .dpe .dpe-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dpe .dpe-preview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dpe .dpe-acts .dp-pill {
+    flex: 1 1 auto;
+    padding: 0 18px;
+  }
+}
+
+/* Reduced motion: nothing pulses. */
+@media (prefers-reduced-motion: reduce) {
+  .dpe .dpe-wait {
+    animation: none;
+  }
+  .dpe .dpe-seg button {
+    transition: none;
+  }
+}

@@ -3,6 +3,10 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { formatNaira } from '@/lib/demo-amount';
 import type { DayBar } from '@/lib/poster-home-lower';
 
+const withSub = (bar: DayBar) =>
+  bar.text ??
+  (bar.sub ? `${formatNaira(bar.minor)} · ${bar.sub}` : formatNaira(bar.minor));
+
 /**
  * The reference's bars() (COMPONENTS §16): one button per day, growing from a sliver 40 ms apart
  * as the chart arrives (no growth with reduced motion: the CSS drops the transition), the best day
@@ -11,7 +15,16 @@ import type { DayBar } from '@/lib/poster-home-lower';
  * The reference marks the chart role="img"; here it is a labelled group, because an image's
  * children are hidden from screen readers and these bars are buttons.
  */
-export function Bars({ bars, label }: { bars: DayBar[]; label: string }) {
+export function Bars({
+  bars,
+  label,
+  className,
+}: {
+  bars: DayBar[];
+  label: string;
+  /** Extra classes on the chart: Earnings' tall one. */
+  className?: string;
+}) {
   const chart = useRef<HTMLDivElement>(null);
   const [grown, setGrown] = useState(false);
   const [on, setOn] = useState<{ index: number; left: number } | null>(null);
@@ -33,7 +46,7 @@ export function Bars({ bars, label }: { bars: DayBar[]; label: string }) {
   return (
     <div
       ref={chart}
-      className={`dp-chart${grown ? '' : ' dp-pre'}`}
+      className={`dp-chart${grown ? '' : ' dp-pre'}${bars.length > 8 ? ' dp-many' : ''}${className ? ` ${className}` : ''}`}
       role="group"
       aria-label={label}
       onMouseLeave={() => setOn(null)}
@@ -43,14 +56,14 @@ export function Bars({ bars, label }: { bars: DayBar[]; label: string }) {
         style={on ? { left: on.left } : undefined}
         aria-hidden="true"
       >
-        {shown ? formatNaira(shown.minor) : null}
+        {shown ? withSub(shown) : null}
       </div>
       {bars.map((bar, index) => (
         <button
           type="button"
           key={`${bar.label}-${index}`}
           className={`dp-col${bar.best ? ' dp-hi' : ''}${on?.index === index ? ' dp-on' : ''}`}
-          aria-label={`${bar.label}: ${formatNaira(bar.minor)}`}
+          aria-label={`${bar.name ?? bar.label}: ${withSub(bar)}`}
           onMouseEnter={(event) => show(index, event.currentTarget)}
           onFocus={(event) => show(index, event.currentTarget)}
           onClick={(event) => show(index, event.currentTarget)}
