@@ -8,8 +8,9 @@ import { dateOf, timeOf } from './lagos-time.ts';
 const MINUTE = 60_000;
 
 /**
- * How long a paid withdrawal took: "21 min" under an hour, "3 h" under two days, else nothing
- * (a long wait isn't a speed worth saying). Nothing for one not paid, or paid in under a minute.
+ * How long a paid withdrawal took, from request to payment: "21 min" under an hour, "3 h" under a
+ * day, then "1 day", "3 days" (the reference says minutes only; hours and days are the owner's
+ * addition, 13 Dec). Nothing for one not paid, or paid in under a minute: never an invented time.
  */
 export function sentIn(
   requestedAt: string,
@@ -22,7 +23,9 @@ export function sentIn(
   if (minutes < 1) return null;
   if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);
-  return hours < 48 ? `${hours} h` : null;
+  if (hours < 24) return `${hours} h`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? '1 day' : `${days} days`;
 }
 
 export interface RowTag {

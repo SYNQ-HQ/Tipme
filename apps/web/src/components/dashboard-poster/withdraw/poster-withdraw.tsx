@@ -7,7 +7,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import type { WithdrawalRow } from '@tipme/contracts';
+import type { MyAccount, WithdrawalRow } from '@tipme/contracts';
 import { useWithdraw } from '@/app/dashboard/withdraw/use-withdraw';
 import { useOnline } from '@/components/use-online';
 import { readDashboardLite } from '@/lib/dashboard-lite';
@@ -21,6 +21,7 @@ import {
   withdrawChip,
   type ActBeat,
 } from '@/lib/poster-withdraw';
+import { apiFetch } from '@/lib/session-client';
 import { bankLabel } from '@/lib/withdrawal-bank';
 import { reducedMotion } from '../effects';
 import { Banner } from '../banner';
@@ -116,6 +117,21 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
   const { act, setAct, toast, setToast, real, settledMinor } = useMoneyAct(
     model.history.rows,
   );
+  // The withdrawal_paid email goes only to a verified email (account-mail.ts mailOwner), so the
+  // Landed line says "We’ve emailed you the receipt" only for an account that has one.
+  const [receiptEmailed, setReceiptEmailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void apiFetch<MyAccount>('/v1/me/account').then((result) => {
+      if (live)
+        setReceiptEmailed(
+          result.ok && result.data.emailVerified && Boolean(result.data.email),
+        );
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
   // Lite mode (MOTION §9): no coin flight, no burst. Read in the browser only.
   const lite = useSyncExternalStore(
     noSubscribe,
@@ -260,6 +276,7 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
           beforeMinor={act.beforeMinor}
           bank={act.bank}
           lite={lite}
+          receiptEmailed={receiptEmailed}
           returnFocus={() => {
             // Try again: the amount field. Otherwise the trigger (the hold bar) closed with the
             // sheet: Continue, else the heading.
