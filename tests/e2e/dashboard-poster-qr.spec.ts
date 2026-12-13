@@ -415,7 +415,6 @@ test.describe('with the switch on', () => {
       'Your page link',
       'Front window',
     ]);
-    const card = page.locator('.dpq .dpq-card');
     await expect
       .poll(() => scanCard(page))
       .toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
@@ -452,7 +451,6 @@ test.describe('with the switch on', () => {
     const { handle } = await signUpRecipient(page, testInfo);
     await newCampaign(page, 'The page', 'page');
     await page.goto('/dashboard/qr');
-    const card = page.locator('.dpq .dpq-card');
     await page.getByLabel('Which link?').selectOption({ label: 'The page' });
     await expect
       .poll(() => scanCard(page))
