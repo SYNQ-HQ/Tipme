@@ -42,8 +42,15 @@ export function useWeekReport(week: string) {
     [report, profile, copy.weekCardSuffix],
   );
 
-  /** `download` skips the share sheet (the poster card's "Download image"). */
-  const share = async (showTotal = true, download = false) => {
+  /**
+   * `showTotal` (on unless switched off) is the poster's "Show my total on the card"; `download`
+   * skips the share sheet (the poster card's "Download image"). An options object, so a click
+   * event passed by `onClick={share}` can never switch either.
+   */
+  const share = async ({
+    showTotal = true,
+    download = false,
+  }: { showTotal?: boolean; download?: boolean } = {}) => {
     if (!report) return;
     const canvas = document.createElement('canvas');
     drawCard(canvas, showTotal);

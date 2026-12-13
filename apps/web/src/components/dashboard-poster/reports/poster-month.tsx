@@ -3,13 +3,17 @@ import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useMonthRecap } from '@/app/dashboard/reports/month/[month]/use-month-recap';
+import { usePaidTipsIn } from '@/components/dashboard/range-tips';
+import { useNotesIn } from '@/components/dashboard/week-notes';
 import { Money } from '@/components/money';
 import { naira } from '@/lib/money';
 import { monthNameOf, recapShareable } from '@/lib/month-share';
 import {
   bestWeekStamp,
   isMonthRecapPath,
+  monthFromList,
   monthOnly,
+  monthRange,
   monthSay,
   tipsWord,
 } from '@/lib/poster-reports';
@@ -19,7 +23,9 @@ import { NavIcon } from '../nav-icons';
 import { Pill } from '../pill';
 import { PosterSticker } from '../poster-sticker';
 import { Stamp } from '../stamp';
+import { ReportBars } from './report-bars';
 import { ReportFacts } from './report-facts';
+import { ReportRope, ReportTape } from './report-notes';
 import { ShareCardSheet } from './share-card-sheet';
 
 /**
@@ -51,6 +57,12 @@ function MonthPoster({ month }: { month: string }) {
   } = useMonthRecap(month, canvas);
   const [sheet, setSheet] = useState(false);
   const name = monthOnly(month);
+  // The month's paid tips (Week by week, the Best week amount) and its notes (the tape and the
+  // rope), from the same tip list Tips reads; nothing is read for a Free account, which sees the gate.
+  const range =
+    pro && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? monthRange(month) : null;
+  const list = usePaidTipsIn(month, range);
+  const notes = useNotesIn(month, range);
 
   // The head every state shares: the coin sticker and the chip, then `rest`.
   const head = (rest: ReactNode, labelled = true) => (
@@ -129,7 +141,15 @@ function MonthPoster({ month }: { month: string }) {
     );
 
   const say = monthSay(recap);
-  const best = bestWeekStamp(recap.bestWeek);
+  const fromList = monthFromList(recap, list);
+  // The reference's amount and "16 Nov week" when the list matches the recap; its tips and dates
+  // otherwise.
+  const best = fromList.best
+    ? {
+        value: <Money minor={fromList.best.minor} />,
+        small: fromList.best.small,
+      }
+    : bestWeekStamp(recap.bestWeek);
   const facts = recapShareable(recap, profile, { showTotal: false });
   const label = `Card: ${profile.displayName}, ${monthNameOf(recap.month)}, ${tipsWord(recap.tipCount)}${showTotal ? `, ${naira(recap.totalNetMinor)}` : ''}`;
 
@@ -191,6 +211,24 @@ function MonthPoster({ month }: { month: string }) {
           </div>
         </>,
       )}
+      <ReportTape notes={notes} />
+      {fromList.bars && (
+        <div
+          className="dpr-weeks dp-rv"
+          data-testid="month-weeks"
+          data-amounts={fromList.amounts}
+        >
+          <div className="dp-cardhead">
+            <h2 className="dp-h2">Week by week</h2>
+          </div>
+          <ReportBars
+            bars={fromList.bars}
+            amounts={fromList.amounts}
+            tall
+            label={`What you kept each week of ${name}`}
+          />
+        </div>
+      )}
       <ReportFacts
         facts={
           facts.bestDay
@@ -204,6 +242,15 @@ function MonthPoster({ month }: { month: string }) {
         }
         privateLine={null}
       />
+      <ReportRope
+        notes={notes}
+        most={6}
+        heading={
+          <>
+            The notes you <em>kept.</em>
+          </>
+        }
+      />
       <ShareCardSheet
         open={sheet}
         onClose={() => setSheet(false)}
@@ -213,7 +260,7 @@ function MonthPoster({ month }: { month: string }) {
         showTotal={showTotal}
         onShowTotal={setShowTotal}
         onShare={() => void share()}
-        onDownload={() => void share(true)}
+        onDownload={() => void share({ download: true })}
       />
     </>,
   );

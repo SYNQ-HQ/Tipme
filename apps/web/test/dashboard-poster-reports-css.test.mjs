@@ -198,3 +198,21 @@ test('the sheet is exempt from crisp-text and the reports folder sets its amount
   );
   assert.match(font, /'components\/dashboard-poster\/reports\/'/);
 });
+
+test('on the ink scene the purple stamps’ label and small line are full white (≈5.7:1, not 4.2:1 at .8)', () => {
+  const all = blocks(read(SHEET));
+  for (const part of ['span', 'small']) {
+    const r = rule(
+      all,
+      `.dps[data-scene='ink'] .dpr .dp-stamp:not(:nth-child(even)) ${part}`,
+    );
+    assert.ok(r, `a rule for the ink stamp ${part}`);
+    assert.match(r.body, /opacity:\s*1(?![\d.])/);
+  }
+});
+
+test('the week’s Day by day block and the month’s Week by week card have their rules', () => {
+  const all = blocks(read(SHEET));
+  assert.ok(rule(all, '.dpr .dpr-days'), 'Day by day');
+  assert.match(rule(all, '.dpr .dpr-weeks').body, /border-radius:\s*40px/);
+});

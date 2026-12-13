@@ -3,11 +3,14 @@ import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useWeekReport } from '@/app/dashboard/reports/[week]/use-week-report';
+import { usePaidTipsIn } from '@/components/dashboard/range-tips';
 import { Money } from '@/components/money';
 import { formatNaira } from '@/lib/demo-amount';
+import { isoWeekRange } from '@/lib/iso-week';
 import {
   bestDayName,
   isWeekReportPath,
+  weekFromList,
   tipsWord,
   weekChange,
   weekChip,
@@ -16,9 +19,11 @@ import {
 } from '@/lib/poster-reports';
 import { Chip } from '../chip';
 import { GiantMoney } from '../giant-money';
+import { LowerIcon } from '../lower/icons';
 import { NavIcon } from '../nav-icons';
 import { PosterSticker } from '../poster-sticker';
 import { Stamp } from '../stamp';
+import { ReportBars } from './report-bars';
 import { ReportFacts } from './report-facts';
 import { ReportRope, ReportTape } from './report-notes';
 import { ShareCardSheet } from './share-card-sheet';
@@ -43,6 +48,13 @@ function WeekPoster({ week }: { week: string }) {
   // The reference's default: the total is on the card until it is switched off.
   const [showTotal, setShowTotal] = useState(true);
   const canvas = useRef<HTMLCanvasElement>(null);
+  // The week and the one before, from the paged paid-tip list: the Day by day bars and "N the week
+  // before" (weekFromList keeps the stored report the truth for every amount).
+  const range = isoWeekRange(week);
+  const list = usePaidTipsIn(
+    week,
+    range ? { start: range.start - 7 * 86_400_000, end: range.end } : null,
+  );
   useEffect(() => {
     if (canvas.current) drawCard(canvas.current, showTotal, 540);
   }, [drawCard, showTotal]);
@@ -96,7 +108,10 @@ function WeekPoster({ week }: { week: string }) {
     bestDay: report.bestDay,
     live: profile.pageState === 'live',
   });
-  const change = weekChange(report.changePct);
+  const fromList = weekFromList(report, list);
+  const change = fromList.prevLine
+    ? { text: fromList.prevLine, tone: '' }
+    : weekChange(report.changePct);
   const label = `Card: ${profile.displayName}, ${chip.replace('Your week · ', '')}, ${tipsWord(report.tipCount)}${showTotal ? `, ${formatNaira(report.totalNetMinor)}` : ''}`;
 
   return (
@@ -142,7 +157,9 @@ function WeekPoster({ week }: { week: string }) {
           />
           <Stamp
             label="Best day"
-            value={<Money minor={report.bestDay?.netMinor ?? '0'} />}
+            value={
+              report.bestDay ? <Money minor={report.bestDay.netMinor} /> : '—'
+            }
             change={{
               text: report.bestDay ? bestDayName(report.bestDay.date) : '—',
               tone: '',
@@ -151,7 +168,31 @@ function WeekPoster({ week }: { week: string }) {
         </div>
       </section>
       <ReportTape notes={notes} />
-      {error === 'refresh' && <p className="dpr-hint">Couldn’t refresh</p>}
+      {error === 'refresh' && (
+        <p className="dpr-hint" role="status">
+          Couldn’t refresh
+        </p>
+      )}
+      {fromList.bars && (
+        <div
+          className="dp-block dpr-days dp-rv"
+          data-testid="week-days"
+          data-amounts={fromList.amounts}
+        >
+          <div className="dp-cardhead">
+            <h2 className="dp-h2">Day by day</h2>
+            <Link href="/dashboard/earnings">
+              Earnings
+              <LowerIcon name="chev" />
+            </Link>
+          </div>
+          <ReportBars
+            bars={fromList.bars}
+            amounts={fromList.amounts}
+            label="What you kept each day last week"
+          />
+        </div>
+      )}
       <ReportFacts
         facts={report.moments.map((moment) => ({
           key: moment.key,
@@ -163,7 +204,15 @@ function WeekPoster({ week }: { week: string }) {
             : null
         }
       />
-      <ReportRope notes={notes} />
+      <ReportRope
+        notes={notes}
+        most={8}
+        heading={
+          <>
+            What they <em>said.</em>
+          </>
+        }
+      />
       <ShareCardSheet
         open={sheet}
         onClose={() => setSheet(false)}
@@ -172,8 +221,8 @@ function WeekPoster({ week }: { week: string }) {
         label={label}
         showTotal={showTotal}
         onShowTotal={setShowTotal}
-        onShare={() => void share(showTotal)}
-        onDownload={() => void share(showTotal, true)}
+        onShare={() => void share({ showTotal })}
+        onDownload={() => void share({ showTotal, download: true })}
       />
     </div>
   );

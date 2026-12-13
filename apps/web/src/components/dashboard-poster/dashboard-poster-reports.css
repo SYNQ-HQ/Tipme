@@ -52,12 +52,51 @@
 .dps[data-scene='ink'] .dpr .dp-stamp:not(:nth-child(even)) {
   background: #7a32f9;
 }
+/* White at full strength there: at the shared .8 the 12.5px lines are about 4.2:1 on #7a32f9; at 1
+   about 5.7:1 (WCAG AA for small text). */
+.dps[data-scene='ink'] .dpr .dp-stamp:not(:nth-child(even)) span,
+.dps[data-scene='ink'] .dpr .dp-stamp:not(:nth-child(even)) small {
+  opacity: 1;
+}
 .dps[data-scene='ink'] .dpr .dp-tape {
   background: #7a32f9;
 }
 .dps[data-scene='ink'] .dpr .dp-tape b,
 .dps[data-scene='ink'] .dpr .dp-tape i {
   color: #0b0b0b;
+}
+
+/* "Day by day" (week): the black block (reference .block 115/441) with the reference's bars. */
+.dpr .dpr-days {
+  margin-top: 6px;
+  color: #fff;
+}
+/* "Week by week" (month): the reference's card, 40px round, tall bars (.chart.tall 205). */
+.dpr .dpr-weeks {
+  margin-top: 6px;
+  border-radius: 40px;
+  padding: clamp(22px, 3vw, 40px);
+  background: var(--card);
+  color: var(--fg);
+}
+.dpr .dp-chart.dpr-tall {
+  height: 240px;
+}
+.dpr .dp-col.dpr-still {
+  cursor: default;
+}
+/* On ink the bars are stacked coins: purple, the best one white (reference 728–729). */
+.dps[data-scene='ink'] .dpr .dp-chart .dp-bar {
+  background: repeating-linear-gradient(0deg, #3d1296 0 3px, #7a32f9 3px 13px);
+  border-radius: 12px 12px 4px 4px;
+}
+.dps[data-scene='ink'] .dpr .dp-chart .dp-col.dp-hi .dp-bar {
+  background: repeating-linear-gradient(0deg, #b9b6b0 0 3px, #ffffff 3px 13px);
+}
+.dpr .dpr-facts + .dpr-facts,
+.dpr .dpr-days + .dpr-facts,
+.dpr .dpr-weeks + .dpr-facts {
+  margin-top: 16px;
 }
 
 /* Today's facts the reference has no place for, on a black block (on ink, the reference's card). */

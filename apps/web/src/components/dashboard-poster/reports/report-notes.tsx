@@ -1,6 +1,6 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { WeekNote } from '@/components/dashboard/week-notes';
 import { readDashboardLite } from '@/lib/dashboard-lite';
 import { reportTape } from '@/lib/poster-reports';
@@ -30,10 +30,19 @@ export function ReportTape({ notes }: { notes: WeekNote[] | null }) {
 }
 
 /**
- * "What they said." and the week's notes on ropes (reference ropeHtml(d.notes.slice(0, 8))), on the
- * poster Tips' own ropes and cards. A card opens that tip's sheet on Tips (/dashboard/tips/<id>).
+ * The notes on ropes under a heading: the week's "What they said." (reference
+ * ropeHtml(d.notes.slice(0, 8))) or the month's "The notes you kept." (slice(0, 6)), on the poster
+ * Tips' own ropes and cards. A card opens that tip's sheet on Tips (/dashboard/tips/<id>).
  */
-export function ReportRope({ notes }: { notes: WeekNote[] | null }) {
+export function ReportRope({
+  notes,
+  heading,
+  most,
+}: {
+  notes: WeekNote[] | null;
+  heading: ReactNode;
+  most: number;
+}) {
   const router = useRouter();
   // The cards say "2 Dec, 12:15" against the moment the page opened.
   const [now] = useState(() => Date.now());
@@ -43,7 +52,7 @@ export function ReportRope({ notes }: { notes: WeekNote[] | null }) {
     () => false,
   );
   if (!notes || notes.length === 0) return null;
-  const items: CardTip[] = notes.slice(0, 8).map((n) => ({
+  const items: CardTip[] = notes.slice(0, most).map((n) => ({
     tipId: n.tipId,
     at: n.at,
     supporterLabel: n.who,
@@ -55,7 +64,7 @@ export function ReportRope({ notes }: { notes: WeekNote[] | null }) {
   return (
     <section aria-labelledby="dpr-said">
       <h2 id="dpr-said" className="dp-sech dp-rl">
-        What they <em>said.</em>
+        {heading}
       </h2>
       <div className="dpt dpr-rope">
         <Ropes

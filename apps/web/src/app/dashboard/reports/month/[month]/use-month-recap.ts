@@ -59,8 +59,11 @@ export function useMonthRecap(
     );
   }, [recap, profile, showTotal, copy.weekCardSuffix, preview]);
 
-  /** `download` skips the share sheet (the poster card's "Download image"). */
-  const share = async (download = false) => {
+  /**
+   * `download` skips the share sheet (the poster card's "Download image"). An options object, so a
+   * click event passed by `onClick={share}` can never switch it.
+   */
+  const share = async ({ download = false }: { download?: boolean } = {}) => {
     if (!recap) return;
     const canvas = document.createElement('canvas');
     drawMonthCard(
