@@ -18,7 +18,13 @@ import {
   SoundToggle,
 } from '@/components/dashboard-poster/sound-toggle';
 import { PosterFooter } from '@/components/dashboard-poster/lower/poster-footer';
+import {
+  StickerBomb,
+  StickerFrame,
+  useModalOpen,
+} from '@/components/dashboard-poster/sticker-bomb';
 import { readDashboardLite } from '@/lib/dashboard-lite';
+import { stickersShown } from '@/lib/sticker-bomb';
 import {
   isCurrent,
   TABBAR_HREFS,
@@ -128,6 +134,10 @@ export function PosterFrame({
   // More is current on every page that is not one of the tab bar's own four.
   const moreCurrent = !TABBAR_HREFS.some((href) => isCurrent(pathname, href));
   const welcome = pathname === '/dashboard/welcome';
+  // The sticker bomb on every screen but Withdraw, and not while a sheet or dialog is open
+  // (owner, 13 Dec 2026: DESIGN §13 item 2, option A). The stickers are kept in this browser, so
+  // the same ones follow the person from screen to screen.
+  const stickers = stickersShown({ pathname, modalOpen: useModalOpen() });
   // Sparks and the tap sound on every pill, tab, icon button and sticker in the frame (MOTION §2).
   const view = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -150,7 +160,7 @@ export function PosterFrame({
   );
 
   return (
-    <>
+    <StickerFrame.Provider value={true}>
       {/* The welcome is a moment of its own: no top row around it (as in today's shell). */}
       {!welcome && (
         <div className="dps-wrap">
@@ -253,6 +263,7 @@ export function PosterFrame({
       >
         {account}
       </PosterMore>
-    </>
+      {stickers && <StickerBomb fromFrame />}
+    </StickerFrame.Provider>
   );
 }
