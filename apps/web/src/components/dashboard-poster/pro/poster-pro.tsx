@@ -12,7 +12,12 @@ import { dateOf } from '@/lib/lagos-time';
 import { readDashboardLite } from '@/lib/dashboard-lite';
 import { PRO } from '@/lib/dashboard-nav';
 import { offersProPurchase } from '@/lib/pro-offer';
-import { ASK_FOR_PRO, inGrace, PLAN_HREF } from '@/lib/pro-buy';
+import {
+  ASK_FOR_PRO,
+  inGrace,
+  PLAN_HREF,
+  unfinishedCheckout,
+} from '@/lib/pro-buy';
 import {
   heading,
   keepPercent,
@@ -105,6 +110,7 @@ function ProScreen() {
     view.canBuy &&
     (onPro ? grace && canPayNext : mine !== null);
   const open = mine?.openPurchase ?? null;
+  const resume = unfinishedCheckout(open);
 
   // The sheet is a history entry, so Back closes it (Escape and the X close it too).
   const openSheet = () => {
@@ -343,11 +349,11 @@ function ProScreen() {
           {RETURNED[model.returned].words}
         </Banner>
       )}
-      {!model.returned && open?.checkoutUrl && open.status === 'PENDING' && (
+      {!model.returned && resume && (
         <Banner
           icon="info"
           title="Your payment isn’t finished"
-          action={{ label: 'Continue to payment', href: open.checkoutUrl }}
+          action={{ label: 'Continue to payment', href: resume }}
           testId="pro-open"
         >
           If you didn’t finish paying, you can pick up where you left off.
