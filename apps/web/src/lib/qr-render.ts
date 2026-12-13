@@ -164,8 +164,7 @@ export function renderQrPixels(
                     (Math.abs(cy) - scale * 0.3) ** 2 >
                     (scale * 0.2) ** 2
                 );
-          if (inside)
-            paint(x0 + dx, y0 + dy, inFinder(matrix.size, row, col));
+          if (inside) paint(x0 + dx, y0 + dy, inFinder(matrix.size, row, col));
         }
     }
   return { data, width };

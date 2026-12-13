@@ -379,6 +379,28 @@ test.describe('with the switch on', () => {
       .toBe(`${WEB_ORIGIN}/@${handle}/${ending}?src=qr`);
   });
 
+  test('@alone which link: a campaign ending "page" is its own link, and a stale print link falls back to the page', async ({
+    page,
+  }, testInfo) => {
+    const { handle } = await signUpRecipient(page, testInfo);
+    await newCampaign(page, 'The page', 'page');
+    await page.goto('/dashboard/qr');
+    const canvas = page.locator('.dpq canvas.dpq-canvas');
+    await page.getByLabel('Which link?').selectOption({ label: 'The page' });
+    await expect
+      .poll(() => scanCanvas(canvas))
+      .toBe(`${WEB_ORIGIN}/@${handle}/page?src=qr`);
+    await page.goto('/dashboard/qr/print?c=page');
+    await expect
+      .poll(() => scanCanvas(page.locator('canvas.print-card__canvas')))
+      .toBe(`${WEB_ORIGIN}/@${handle}/page?src=qr`);
+    // An ending that is not a running campaign prints the page's own link.
+    await page.goto('/dashboard/qr/print?c=gone');
+    await expect
+      .poll(() => scanCanvas(page.locator('canvas.print-card__canvas')))
+      .toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
+  });
+
   test('@alone which link: a Pro design asks the server for that campaign’s code', async ({
     page,
   }, testInfo) => {

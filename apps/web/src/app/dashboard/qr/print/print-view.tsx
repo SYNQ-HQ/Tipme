@@ -7,7 +7,11 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { CAMPAIGN_SLUG_PATTERN, FREE_QR_STYLES } from '@tipme/contracts';
+import {
+  CAMPAIGN_SLUG_PATTERN,
+  FREE_QR_STYLES,
+  type CampaignList,
+} from '@tipme/contracts';
 import { Button } from '@tipme/ui';
 import { useRecipient } from '@/components/account/recipient-context';
 import { interfaceFont, interfaceFontWhenReady } from '@/lib/brand-font';
@@ -16,7 +20,8 @@ import { track } from '@/lib/analytics';
 import { styleById } from '@/lib/qr-render';
 import { applyLook } from '@/lib/qr-look';
 import { useArtImage } from '@/lib/qr-art-client';
-import { PAGE_LINK, qrTarget } from '@/lib/poster-qr';
+import { PAGE_LINK, qrTarget, qrTargets } from '@/lib/poster-qr';
+import { apiFetch } from '@/lib/session-client';
 import {
   QR_FORMATS,
   QR_TENT_FORMAT,
@@ -51,10 +56,30 @@ export default function PrintCardPage({
   const size =
     sizeParam === 'tent' || sizeParam === 'sticker' ? sizeParam : null;
   const campaignParam = params.get('c');
-  const campaign =
+  const asked =
     campaignParam && CAMPAIGN_SLUG_PATTERN.test(campaignParam)
       ? campaignParam
       : null;
+  // The same rule as the picker: only a running campaign has its own link; any other ending (a
+  // stopped one, a stale bookmark) prints the page's link. Wait for the list before drawing.
+  const [running, setRunning] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (!asked) return;
+    let live = true;
+    void apiFetch<CampaignList>('/v1/me/campaigns').then((result) => {
+      if (!live) return;
+      setRunning(
+        result.ok
+          ? qrTargets(result.data.campaigns).map((target) => target.id)
+          : [],
+      );
+    });
+    return () => {
+      live = false;
+    };
+  }, [asked]);
+  const waiting = asked !== null && running === null;
+  const campaign = asked && running?.includes(asked) ? asked : null;
   // The code carries a QR tag so scans can be counted (PR-009); the printed text stays plain.
   const { url, label } = qrTarget(
     origin,
@@ -73,7 +98,7 @@ export default function PrintCardPage({
     (size === 'sticker' ? 'sticker' : size === 'tent' ? 'tent' : 'counter');
   const formats = size ? [...QR_FORMATS, QR_TENT_FORMAT] : QR_FORMATS;
   const art = useArtImage(
-    proDesign ? profile.qrStyle : null,
+    proDesign && !waiting ? profile.qrStyle : null,
     1400,
     undefined,
     campaign ?? undefined,
@@ -96,7 +121,7 @@ export default function PrintCardPage({
     };
   }, []);
   useEffect(() => {
-    if (!proDesign && origin && canvas.current && font)
+    if (!proDesign && !waiting && origin && canvas.current && font)
       drawQrCard(canvas.current, {
         url,
         label,
@@ -115,6 +140,7 @@ export default function PrintCardPage({
       });
   }, [
     poster,
+    waiting,
     profile.qrCodeColour,
     profile.qrCardColour,
     profile.qrShowHandle,
@@ -227,7 +253,7 @@ export default function PrintCardPage({
       <div className="print-hide qr-actions">
         <Button
           onClick={print}
-          disabled={proDesign && !(art.ready && !art.preview)}
+          disabled={waiting || (proDesign && !(art.ready && !art.preview))}
         >
           Print
         </Button>

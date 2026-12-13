@@ -33,7 +33,10 @@ test('a square style is a vector: every dark module once (the three corners draw
       if (matrix.isDark(r, c) && !finder(r, c))
         want.add(`${c + quiet},${r + quiet}`);
   assert.deepEqual(modulesOf(svg), want);
-  assert.match(svg, new RegExp(`viewBox="0 0 ${matrix.size + 8} ${matrix.size + 8}"`));
+  assert.match(
+    svg,
+    new RegExp(`viewBox="0 0 ${matrix.size + 8} ${matrix.size + 8}"`),
+  );
 });
 
 test('the light square is drawn behind the code, so it scans on any paper', () => {
@@ -50,7 +53,9 @@ test('code colour and corner colour come from the look: corners drawn in their o
   assert.match(svg, /fill="#0b0b0b"/);
   assert.match(svg, /fill="#7a32f9"/);
   // Three corners, each a ring and a core, in the corner colour; the body is not.
-  const corners = svg.match(/<path fill="#7a32f9" fill-rule="evenodd" d="([^"]*)"\/>/);
+  const corners = svg.match(
+    /<path fill="#7a32f9" fill-rule="evenodd" d="([^"]*)"\/>/,
+  );
   assert.ok(corners);
   assert.equal(corners[1].split('M').length - 1, 9);
   assert.doesNotMatch(svg, /<path fill="#0b0b0b" d="[^"]*h7v7/);
@@ -67,5 +72,13 @@ test('rounded and dot styles draw their own shapes, finders stay square', () => 
 });
 
 test('the same code gives the same file', () => {
-  assert.equal(qrSvg(URL_, styleById('clean')), qrSvg(URL_, styleById('clean')));
+  assert.equal(
+    qrSvg(URL_, styleById('clean')),
+    qrSvg(URL_, styleById('clean')),
+  );
+});
+
+test('the file has a physical size for print, square, in millimetres', () => {
+  const svg = qrSvg(URL_, styleById('clean'));
+  assert.match(svg, /<svg [^>]*width="\d+mm" height="\d+mm"/);
 });

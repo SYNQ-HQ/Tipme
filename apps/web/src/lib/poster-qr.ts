@@ -54,8 +54,11 @@ export async function enterFullscreen(el: {
 
 // ---- Follow-up extras: which link, print sizes, file names ----
 
-/** The "Which link?" value for the page itself (a campaign's value is its link ending). */
-export const PAGE_LINK = 'page';
+/**
+ * The "Which link?" value for the page itself. A campaign's value is its link ending, and `page`
+ * is a valid ending, so this is empty: no ending can be.
+ */
+export const PAGE_LINK = '';
 
 /** The "Which link?" options (reference select): the page link, then each running campaign. */
 export function qrTargets(
@@ -112,3 +115,25 @@ export function printHref(size: PrintSize, which: string): string {
 /** A download's name (reference qrDownload): handle, campaign ending if any, then -qr. */
 export const qrFileName = (handle: string, which: string, ext: string) =>
   `tipme-${handle}${which === PAGE_LINK ? '' : `-${which}`}-qr.${ext}`;
+
+/**
+ * Why a Pro design could not be drawn, in plain words. For one campaign, a 404 means the page has
+ * no running campaign with that ending, so it says the campaign has stopped.
+ */
+export function artFailure(
+  status: number,
+  campaign: string | undefined,
+  apiMessage: string | undefined,
+  apiCode?: string,
+) {
+  if (status === 404 && campaign)
+    return {
+      error:
+        'This campaign has stopped, so its code can’t be drawn. Choose another link.',
+      code: 'QR_CAMPAIGN_NOT_RUNNING',
+    };
+  return {
+    error: apiMessage ?? 'We couldn’t draw this design. Please retry.',
+    code: apiCode ?? (status === 404 ? 'NOT_FOUND' : 'INTERNAL_ERROR'),
+  };
+}

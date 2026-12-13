@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { apiUrl } from './session-client';
+import { artFailure } from './poster-qr';
 
 // The Pro QR designs are drawn by the API and only shown here. Nothing in this file knows how
 // a design looks: it asks for the picture and keeps the last good one while the next loads.
@@ -37,11 +38,12 @@ export async function fetchArt(
     const body = (await response.json().catch(() => null)) as {
       error?: { code?: string; message?: string };
     } | null;
-    return {
-      error:
-        body?.error?.message ?? 'We couldn’t draw this design. Please retry.',
-      code: body?.error?.code ?? 'INTERNAL_ERROR',
-    };
+    return artFailure(
+      response.status,
+      campaign,
+      body?.error?.message,
+      body?.error?.code,
+    );
   } catch {
     return {
       error: 'We couldn’t reach TipMe. Please check your connection.',

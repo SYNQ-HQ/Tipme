@@ -324,24 +324,36 @@ export function useQr({ extras = false }: { extras?: boolean } = {}) {
   };
 
   // The saved look: shown at once, saved to the profile, put back if it is refused.
+  // Each save clears only what it set, and a reply older than the latest save is ignored, so two
+  // quick taps never undo each other.
+  const lookSaves = useRef(0);
   const saveLook = async (
     draft: typeof lookDraft,
     body: Pick<MyProfile, 'qrCodeColour' | 'qrCardColour' | 'qrShowHandle'>,
     said: string,
   ) => {
+    const mine = ++lookSaves.current;
     setLookDraft((now) => ({ ...now, ...draft }));
     setSaved('');
     const result = await apiFetch<MyProfile>('/v1/me/profile', {
       method: 'PATCH',
       body,
     });
+    const latest = mine === lookSaves.current;
+    const clear = () =>
+      setLookDraft((now) => {
+        const next = { ...now };
+        for (const key of Object.keys(draft) as (keyof typeof draft)[])
+          delete next[key];
+        return next;
+      });
     if (result.ok) {
-      setProfile(result.data);
-      setLookDraft({});
-      setSaved(said);
+      if (latest) setProfile(result.data);
+      clear();
+      if (latest) setSaved(said);
     } else {
-      setLookDraft({});
-      setSaved('We couldn’t save that. Please try again.');
+      clear();
+      if (latest) setSaved('We couldn’t save that. Please try again.');
     }
   };
   const chooseCodeColour = (value: CodeColour) =>

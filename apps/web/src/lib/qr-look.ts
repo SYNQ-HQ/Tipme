@@ -49,9 +49,21 @@ export const CARD_COLOURS: readonly {
   card: string;
   text: string;
 }[] = [
-  { id: 'white', label: 'White card', swatch: '#ffffff', card: '#ffffff', text: INK },
+  {
+    id: 'white',
+    label: 'White card',
+    swatch: '#ffffff',
+    card: '#ffffff',
+    text: INK,
+  },
   { id: 'black', label: 'Black card', swatch: INK, card: INK, text: '#ffffff' },
-  { id: 'purple', label: 'Purple card', swatch: PURPLE, card: PURPLE, text: '#ffffff' },
+  {
+    id: 'purple',
+    label: 'Purple card',
+    swatch: PURPLE,
+    card: PURPLE,
+    text: '#ffffff',
+  },
 ];
 
 export const looksLikeToday = (look: QrLook) =>
@@ -66,7 +78,10 @@ export function applyLook(style: QrStyle, look: QrLook): QrStyle {
     ...style,
     ...(code ? { dark: code.body, eye: code.eye } : {}),
     ...(card
-      ? { frame: { kind: 'solid' as const, color: card.card }, frameText: card.text }
+      ? {
+          frame: { kind: 'solid' as const, color: card.card },
+          frameText: card.text,
+        }
       : {}),
   };
 }

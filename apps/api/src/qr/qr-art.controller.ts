@@ -151,7 +151,7 @@ export class QrArtController {
       'One design as a PNG, never cached: a marked preview on a Free page, the real code on a Pro page.',
     size: QR_ART_SIZES,
     campaign:
-      'The ending of one of the page\'s running campaigns: the code then leads to that campaign\'s link. Ignored on a Free page\'s preview.',
+      "The ending of one of the page's running campaigns: the code then leads to that campaign's link. Ignored on a Free page's preview.",
     headers: {
       'X-Qr-Preview': 'Present (1) when the picture is a marked preview.',
     },

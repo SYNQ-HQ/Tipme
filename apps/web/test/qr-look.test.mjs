@@ -22,11 +22,11 @@ const URL_ = 'http://127.0.0.1:3100/@tobi?src=qr';
 test('nothing chosen leaves every style exactly as it is today', () => {
   for (const id of ['purple', 'night', 'clean']) {
     const style = styleById(id);
-    assert.equal(applyLook(style, { codeColour: null, cardColour: null }), style);
     assert.equal(
-      looksLikeToday({ codeColour: null, cardColour: null }),
-      true,
+      applyLook(style, { codeColour: null, cardColour: null }),
+      style,
     );
+    assert.equal(looksLikeToday({ codeColour: null, cardColour: null }), true);
   }
 });
 
@@ -71,7 +71,11 @@ test('every colour pairing stays scannable: dark modules on the light square', (
         assert.ok(isScannableStyle(style), `${id} ${code} ${card}`);
         const matrix = qrMatrix(URL_);
         const { data, width } = renderQrPixels(matrix, style, { scale: 8 });
-        assert.equal(jsQR(data, width, width)?.data, URL_, `${id} ${code} ${card}`);
+        assert.equal(
+          jsQR(data, width, width)?.data,
+          URL_,
+          `${id} ${code} ${card}`,
+        );
       }
 });
 

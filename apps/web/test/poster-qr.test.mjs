@@ -136,3 +136,41 @@ test('qrFileName: the handle, the campaign if any, then -qr', () => {
   assert.equal(qrFileName('ada', PAGE_LINK, 'svg'), 'tipme-ada-qr.svg');
   assert.equal(qrFileName('ada', 'window', 'svg'), 'tipme-ada-window-qr.svg');
 });
+
+// Review fixes: "page" is a valid campaign ending, so the page link needs a value no ending can have.
+import { artFailure } from '../src/lib/poster-qr.ts';
+
+test('a campaign whose ending is "page" is not the page link', () => {
+  const list = qrTargets([
+    { id: '1', name: 'Page', slug: 'page', stoppedAt: null },
+  ]);
+  assert.equal(new Set(list.map((t) => t.id)).size, 2);
+  assert.notEqual(PAGE_LINK, 'page');
+  assert.equal(
+    qrTarget('https://usetipme.xyz', 'ada', 'page').link,
+    'https://usetipme.xyz/@ada/page',
+  );
+  assert.equal(printHref('a6', 'page'), '/dashboard/qr/print?c=page');
+  assert.equal(qrFileName('ada', 'page', 'svg'), 'tipme-ada-page-qr.svg');
+  // No campaign ending can equal the page link's value.
+  assert.doesNotMatch(PAGE_LINK, /^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$/);
+});
+
+test('artFailure: a campaign that is not found says it has stopped; anything else keeps the API words', () => {
+  assert.match(
+    artFailure(404, 'window', 'Not found').error,
+    /campaign has stopped/i,
+  );
+  assert.equal(artFailure(404, 'window', 'x').code, 'QR_CAMPAIGN_NOT_RUNNING');
+  assert.deepEqual(artFailure(404, undefined, 'Nope'), {
+    error: 'Nope',
+    code: 'NOT_FOUND',
+  });
+  assert.deepEqual(
+    artFailure(409, 'window', 'Add a photo', 'QR_ART_PHOTO_REQUIRED'),
+    {
+      error: 'Add a photo',
+      code: 'QR_ART_PHOTO_REQUIRED',
+    },
+  );
+});
