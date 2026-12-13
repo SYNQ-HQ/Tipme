@@ -4,27 +4,78 @@ import {
 } from '@tipme/contracts';
 
 /*
- * Preview emails for the new dashboard (owner, 13 Dec 2026). The website's server can't read the
- * API's session cookie, so the browser keeps the API's ticket for a listed person in the website's
- * own cookie; the server sends it back to the API on each dashboard page load (see
- * dashboard-poster-switch-api). The ticket only names the person: the API decides from the list and
- * their choice as they are then.
+ * Preview emails for the new dashboard (owner, 13 Dec 2026; security review M1 to M3). The
+ * website's server can't read the API's session cookie, so the API issues a listed person a sealed
+ * ticket (opaque, bound to their list entry, 30 days, renewed on each visit). The page hands it to
+ * the website's own route (/api/dashboard-preview), which keeps it in an HttpOnly, Secure, Lax
+ * cookie that scripts can't read; the server sends it back to the API on each dashboard page load
+ * (see dashboard-poster-switch-api). The API decides from the list and the choice as they are then.
  */
 
-const YEAR_SECONDS = 365 * 24 * 60 * 60;
-/** The API's shape: base64url, a dot, base64url. Anything else is never written into a cookie. */
-const TICKET = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+const DAY_SECONDS = 86_400;
+/** The API's shape: one sealed base64url token. Anything else is never written into a cookie. */
+const TICKET = /^[A-Za-z0-9_-]{40,300}$/;
+/** Plain-HTTP local development, where a Secure cookie would not be kept. */
+const LOCAL_HOST = /^(localhost|127\.0\.0\.1)(:\d+)?$/;
 
-/** The `document.cookie` line that keeps the ticket, or clears it when there is none. */
-export function previewCookie(ticket: string | null, secure: boolean): string {
-  const keep = ticket !== null && TICKET.test(ticket);
-  return [
-    `${DASHBOARD_PREVIEW_COOKIE}=${keep ? ticket : ''}`,
-    'Path=/',
-    `Max-Age=${keep ? YEAR_SECONDS : 0}`,
-    'SameSite=Lax',
-    ...(secure ? ['Secure'] : []),
-  ].join('; ');
+/** The cookie as the website's route sets it: the same 30 days the API's ticket lasts. */
+export function previewCookieSettings(host: string) {
+  return {
+    name: DASHBOARD_PREVIEW_COOKIE,
+    httpOnly: true,
+    secure: !LOCAL_HOST.test(host),
+    sameSite: 'lax' as const,
+    path: '/',
+    maxAge: 30 * DAY_SECONDS,
+  };
+}
+
+export type PreviewCookieRequest =
+  | { kind: 'set'; ticket: string }
+  | { kind: 'clear' }
+  | { kind: 'refuse'; status: 400 | 403 };
+
+/**
+ * What the website's route does with a request. Only this site's own pages: the CSRF header (which
+ * a cross-site form can't send without a preflight this route never answers) and, when the browser
+ * says, a same-origin fetch. The body is `{ ticket }`: a ticket of the API's shape, or null to clear.
+ */
+export function previewCookieRequest(input: {
+  csrf: string | null;
+  fetchSite: string | null;
+  body: unknown;
+}): PreviewCookieRequest {
+  if (input.csrf !== '1') return { kind: 'refuse', status: 403 };
+  if (input.fetchSite !== null && input.fetchSite !== 'same-origin')
+    return { kind: 'refuse', status: 403 };
+  const body = input.body;
+  if (
+    typeof body !== 'object' ||
+    body === null ||
+    Object.keys(body).length !== 1 ||
+    !('ticket' in body)
+  )
+    return { kind: 'refuse', status: 400 };
+  const ticket = (body as { ticket: unknown }).ticket;
+  if (ticket === null) return { kind: 'clear' };
+  if (typeof ticket === 'string' && TICKET.test(ticket))
+    return { kind: 'set', ticket };
+  return { kind: 'refuse', status: 400 };
+}
+
+/**
+ * What the shell does with the cookie after reading the API's answer: keep (renew) a ticket whenever
+ * one is issued; clear it when the server drew the new dashboard for someone who shouldn't see it
+ * (another person's ticket in a shared browser, or a choice made elsewhere); otherwise nothing, so
+ * everyone else sends no extra request on every load.
+ */
+export function previewCookieAction(
+  serverOn: boolean,
+  answer: MyDashboardPreview,
+): 'set' | 'clear' | 'none' {
+  if (answer.ticket) return 'set';
+  if (serverOn && !answer.on) return 'clear';
+  return 'none';
 }
 
 /** The API's answer, when every field has its type; null otherwise (then nothing changes). */
@@ -54,6 +105,14 @@ export function previewRefreshNeeded(
   return answer.on !== serverOn;
 }
 
+/** The toggle: a listed person with a page, while the switch is off. */
+export function previewToggleShown(
+  preview: MyDashboardPreview | null,
+  hasProfile: boolean,
+): boolean {
+  return hasProfile && preview?.canChoose === true;
+}
+
 /** Ops: what is missing from the add form before it is sent (the API checks the address again). */
 export function previewAddProblem(
   email: string,
@@ -64,4 +123,11 @@ export function previewAddProblem(
   if (reason.trim().length < 10)
     return 'Please write a reason of at least 10 characters.';
   return null;
+}
+
+/** Ops: the words under "Preview emails", with the switch off or on. */
+export function previewListHint(switchOn: boolean): string {
+  return switchOn
+    ? 'The switch is on, so everyone sees the new dashboard. These people are offered the choice again once it is off.'
+    : 'While the switch is off, people signed in with a verified email on this list can switch between the new dashboard and today’s. They start on the new one. Everyone else sees today’s.';
 }

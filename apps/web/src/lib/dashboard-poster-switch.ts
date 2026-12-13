@@ -1,3 +1,6 @@
+import { DASHBOARD_PREVIEW_HEADER } from '@tipme/contracts';
+import { previewServerKey } from '@tipme/domain';
+
 /**
  * Whether the poster-style dashboard Home is switched on (the `dashboard_poster` switch), from the
  * API's public /health/release. Anything unreadable is off, so today's Home stays.
@@ -40,4 +43,19 @@ export async function resolveDashboardPoster(input: {
   if (global) return true;
   if (!input.ticket) return false;
   return input.preview(input.ticket).then(dashboardPreviewOn, () => false);
+}
+
+/**
+ * The headers for the web server's own reads of the API: the preview key whenever PREVIEW_PASSWORD
+ * is set (staging's API refuses every route but /health* without it, security review C1), as the
+ * web's other server reads send it, and the preview ticket when there is one.
+ */
+export function dashboardPreviewHeaders(
+  password: string | undefined,
+  ticket?: string,
+): Record<string, string> {
+  return {
+    ...(password ? { 'x-tipme-preview-key': previewServerKey(password) } : {}),
+    ...(ticket ? { [DASHBOARD_PREVIEW_HEADER]: ticket } : {}),
+  };
 }

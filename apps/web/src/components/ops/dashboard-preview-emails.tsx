@@ -6,7 +6,7 @@ import type {
 } from '@tipme/contracts';
 import { Button, InputField, Slip, TextareaField } from '@tipme/ui';
 import { ReasonAction } from '@/components/ops/reason-action';
-import { previewAddProblem } from '@/lib/dashboard-preview';
+import { previewAddProblem, previewListHint } from '@/lib/dashboard-preview';
 import { when } from '@/lib/ops-client';
 import { outcomeIsUnknown, refusalWords } from '@/lib/ops-answers';
 import { opsAct } from '@/lib/ops-staff-api';
@@ -88,11 +88,7 @@ export function DashboardPreviewEmails({
       data-testid="dashboard-preview-emails"
     >
       <h3 id={`${id}-title`}>Preview emails</h3>
-      <p className="tm-hint">
-        {switchOn
-          ? 'The switch is on, so everyone sees the new dashboard. These people are offered the choice again once it is off.'
-          : 'While the switch is off, people signed in with a verified email on this list can switch between the new dashboard and today’s. They start on the new one. Everyone else sees today’s.'}
-      </p>
+      <p className="tm-hint">{previewListHint(switchOn)}</p>
       {done && (
         <Slip dense tone="neutral" title="Saved">
           {done}
@@ -137,7 +133,7 @@ export function DashboardPreviewEmails({
           id={`${id}-reason`}
           name="reason"
           label="Reason for adding it"
-          hint="Recorded in the audit log with your name and the time."
+          hint="Recorded in the audit log with your name and the time. Don’t type the full email here."
           maxLength={500}
         />
         {error && (

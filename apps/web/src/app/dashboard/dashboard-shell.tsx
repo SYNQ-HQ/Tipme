@@ -23,6 +23,7 @@ import { AccountContext } from '@/components/account/account-context';
 import { HatSwitcher } from '@/components/dashboard/hat-switcher';
 import {
   DashboardPreviewToggle,
+  keepPreviewTicket,
   useDashboardPreview,
 } from '@/components/dashboard/dashboard-preview-toggle';
 import { accountOnlyRoute } from '@/lib/account-only';
@@ -205,14 +206,14 @@ export function DashboardShell({
   // Preview emails (owner, 13 Dec 2026): a listed person flips between the two dashboards while the
   // switch is off. Only with a page (a login with only a business keeps today's shell either way).
   const preview = useDashboardPreview(signedIn, poster === true);
-  const previewToggle = (className?: string) =>
-    profile && (
-      <DashboardPreviewToggle
-        preview={preview.preview}
-        choose={preview.choose}
-        className={className}
-      />
-    );
+  const previewToggle = (className?: string) => (
+    <DashboardPreviewToggle
+      preview={preview.preview}
+      hasProfile={Boolean(profile)}
+      choose={preview.choose}
+      className={className}
+    />
+  );
 
   // Read on every page change too, so a finished setup clears its notice on the next click.
   const [payments, setPayments] = useState<
@@ -283,14 +284,16 @@ export function DashboardShell({
 
   const signOut = async () => {
     await apiFetch('/v1/auth/sign-out', { method: 'POST', body: {} });
+    // The new dashboard's preview ticket names this person: never left for the next one.
+    await keepPreviewTicket(null);
     router.replace('/sign-in');
   };
 
   // A session ended elsewhere (sign out other devices): the same redirect as a signed-out load.
-  const signedOutElsewhere = useCallback(
-    () => router.replace(`/sign-in?next=${encodeURIComponent(pathname)}`),
-    [router, pathname],
-  );
+  const signedOutElsewhere = useCallback(() => {
+    void keepPreviewTicket(null);
+    router.replace(`/sign-in?next=${encodeURIComponent(pathname)}`);
+  }, [router, pathname]);
 
   const navLinks =
     accountOnly && !profile

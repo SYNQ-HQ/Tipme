@@ -115,3 +115,28 @@ test('anything unreadable is today’s dashboard', async () => {
     false,
   );
 });
+
+// Security review C1: staging's API refuses every route but /health* without the preview key, so
+// the web server's reads carry it whenever PREVIEW_PASSWORD is set, as its other server reads do.
+const { dashboardPreviewHeaders } =
+  await import('../src/lib/dashboard-poster-switch.ts');
+const { previewServerKey } = await import('@tipme/domain');
+
+test('with the preview gate on, the reads carry the server preview key beside the ticket', () => {
+  const password = 'staging-preview-password-for-tests-only!';
+  assert.deepEqual(dashboardPreviewHeaders(password, 'TICKET'), {
+    'x-tipme-preview-key': previewServerKey(password),
+    'x-tipme-dashboard-preview': 'TICKET',
+  });
+  assert.deepEqual(dashboardPreviewHeaders(password), {
+    'x-tipme-preview-key': previewServerKey(password),
+  });
+});
+
+test('with no gate, only the ticket (or nothing) is sent', () => {
+  for (const password of [undefined, ''])
+    assert.deepEqual(dashboardPreviewHeaders(password, 'TICKET'), {
+      'x-tipme-dashboard-preview': 'TICKET',
+    });
+  assert.deepEqual(dashboardPreviewHeaders(undefined), {});
+});
