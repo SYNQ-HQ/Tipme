@@ -209,6 +209,14 @@ export function RecoveryEmailCard() {
   const [signInCode, setSignInCode] = useState('');
   const [step, setStep] = useState<'idle' | 'code'>('idle');
   const [note, setNote] = useState('');
+  // After a removal, focus goes to the note once the re-read has taken the remove button and its
+  // code sheet away: while that modal sheet is still open, focus can't leave it.
+  const focusNote = useRef(false);
+  useEffect(() => {
+    if (!focusNote.current || status?.confirmed !== false) return;
+    focusNote.current = false;
+    noteRef.current?.focus();
+  }, [status]);
   const [busy, setBusy] = useState(false);
   // The poster's code sheet: opens when the codes are sent; closing it keeps the digits.
   const poster = usePosterCodes();
@@ -397,7 +405,7 @@ export function RecoveryEmailCard() {
             setNote('Your recovery email was removed.');
             setRound((n) => n + 1);
             window.dispatchEvent(new Event(RECOVERY_EMAIL_CHANGED));
-            requestAnimationFrame(() => noteRef.current?.focus());
+            focusNote.current = true;
           }}
         />
       )}
