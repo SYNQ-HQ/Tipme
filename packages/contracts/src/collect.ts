@@ -172,12 +172,17 @@ export interface CollectBankAddResponse {
   state: CollectBankState;
 }
 
-/** All a recipient sees of their bank here: the bank's name and the last four digits. */
+/** All a recipient sees of their bank here: the bank, the last four digits and the holder's name. */
 export interface CollectBankView {
   state: CollectBankState;
   last4: string;
   /** The bank (institution), not the account holder's name. */
   bankName: string;
+  /**
+   * The account holder's name as the bank gave it (owner, 13 Dec 2026): this person's own, never in
+   * a staff, business or public read. Null until it is known.
+   */
+  accountName: string | null;
 }
 
 /** `GET /v1/me/collect`: their You collect state, and their bank once added. */

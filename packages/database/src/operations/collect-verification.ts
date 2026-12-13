@@ -19,6 +19,7 @@ import {
 } from '../schema.js';
 import { mailOwner } from './account-mail.js';
 import { recordAudit } from './audit.js';
+import { payoutAccountNameOf } from './bank-account-names.js';
 import { idFromKey } from './collect-guards.js';
 import { releaseWaitingTransfers } from './collect-transfers.js';
 import type { CollectionMode } from './collection-mode.js';
@@ -493,7 +494,12 @@ const stateOf = (
 /** The recipient's bank as they see it, from what is recorded (no partner call). */
 export async function collectBankView(
   db: Database,
-  input: { profileId: string; provider: string },
+  input: {
+    profileId: string;
+    provider: string;
+    sealing: MailSealing;
+    log?: (entry: { event: 'payout_account_name.unreadable' }) => void;
+  },
 ): Promise<CollectBankView | null> {
   const facts = await collectBankFacts(db, input.profileId);
   if (facts.mode !== 'collect') return null;
@@ -509,7 +515,18 @@ export async function collectBankView(
     facts.verifiedAt !== null && facts.nameRecheckAt === null,
   );
   return state
-    ? { state, last4: current.last4, bankName: current.bankName }
+    ? {
+        state,
+        last4: current.last4,
+        bankName: current.bankName,
+        // The person's own read (GET /v1/me/collect): the holder name is theirs to see.
+        accountName: await payoutAccountNameOf(db, {
+          profileId: input.profileId,
+          provider: input.provider,
+          sealing: input.sealing,
+          log: input.log,
+        }),
+      }
     : null;
 }
 

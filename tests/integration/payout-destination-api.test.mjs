@@ -491,6 +491,7 @@ test("the bank name comes from the provider's list, and an unknown bank is refus
     status: 'usable',
     bankName: 'Providus Bank',
     last4: '6789',
+    accountName: 'TOBI ADEYEMI',
   });
 });
 
@@ -1157,6 +1158,7 @@ test('through HTTP: signed-in and CSRF only, and the request log holds no accoun
     status: 'usable',
     bankName: bank.name,
     last4: '6789',
+    accountName: 'PRETEND ACCOUNT HOLDER',
   });
 
   const read = await send(
@@ -1490,6 +1492,7 @@ test('a pending replacement still takes the slot', async (t) => {
     status: 'pending_review',
     bankName: 'Guaranty Trust Bank',
     last4: '9999',
+    accountName: 'TOBI ADEYEMI',
   });
   assert.equal((await notices(database)).length, 1);
 });

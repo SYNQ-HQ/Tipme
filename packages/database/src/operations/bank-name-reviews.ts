@@ -31,6 +31,7 @@ import {
   withdrawalHolds,
 } from '../schema.js';
 import { mailOwner } from './account-mail.js';
+import { replacedBankRow } from './bank-rows.js';
 import { recordAudit } from './audit.js';
 import { idFromKey } from './collect-guards.js';
 import {
@@ -472,7 +473,7 @@ export function refuseBankNameReview(
 
       await tx
         .update(payoutDestinations)
-        .set({ status: 'rejected', replacedAt: input.now })
+        .set({ status: 'rejected', ...replacedBankRow(input.now) })
         .where(
           and(
             eq(payoutDestinations.profileId, review.profileId),

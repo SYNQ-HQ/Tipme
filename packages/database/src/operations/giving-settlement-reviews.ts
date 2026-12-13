@@ -10,6 +10,7 @@ import {
   notifications,
   payoutDestinations,
 } from '../schema.js';
+import { replacedBankRow } from './bank-rows.js';
 import { recordAudit } from './audit.js';
 import { sealBankName } from './bank-name-reviews.js';
 import { registeredNameOf } from './giving-settlement-bank.js';
@@ -337,7 +338,7 @@ export function refuseOrganisationBankNameReview(
         throw REFUSED('bank_changed');
       await tx
         .update(payoutDestinations)
-        .set({ status: 'rejected', replacedAt: now })
+        .set({ status: 'rejected', ...replacedBankRow(now) })
         .where(currentBanksOf(organisationId));
       await decide(tx, {
         review,

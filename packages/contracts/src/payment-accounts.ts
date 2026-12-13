@@ -88,3 +88,18 @@ export type PayoutDestinationState = {
   /** ISO time a bank can next be added or changed, after a sign-in email change; null if now. */
   bankChangesFrom: string | null;
 };
+
+/**
+ * A person's own bank (`/v1/me/payout-destination`), with the account holder's name as the bank
+ * gave it (owner, 13 Dec 2026): theirs alone, never in a business, staff or public read. Null until
+ * it is known.
+ */
+export type OwnPayoutDestinationView = PayoutDestinationView & {
+  accountName: string | null;
+};
+
+export type OwnPayoutDestinationState = {
+  destination: OwnPayoutDestinationView | null;
+  /** ISO time a bank can next be added or changed, after a sign-in email change; null if now. */
+  bankChangesFrom: string | null;
+};
