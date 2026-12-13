@@ -11,12 +11,12 @@ import {
 } from '@nestjs/common';
 import type {
   ApiDataResponse,
+  OwnPayoutDestinationState,
+  OwnPayoutDestinationView,
   PayoutBank,
   PayoutBankResolveRequest,
   PayoutBankResolveResponse,
-  PayoutDestinationState,
   PayoutDestinationUpdateRequest,
-  PayoutDestinationView,
 } from '@tipme/contracts';
 import {
   payoutBankResolveSchema,
@@ -26,10 +26,12 @@ import {
 import {
   bankAccountAt,
   bankAccountHash,
+  cleanAccountName,
   collectionModeOf,
   getBachsAccountRecoveryTarget,
   getPaymentAccountRecipient,
   getPayoutDestination,
+  payoutAccountNameOf,
   payoutBankChangesFrom,
   reportProviderKeyRefused,
   refreshPendingDestination,
@@ -170,7 +172,7 @@ export class PayoutDestinationController {
   @RateLimit('bank_read')
   async current(
     @CurrentUser() auth: AuthContext,
-  ): Promise<ApiDataResponse<PayoutDestinationState>> {
+  ): Promise<ApiDataResponse<OwnPayoutDestinationState>> {
     const { profileId } = await this.recipient(auth.userId);
     const { reference } = await this.accountRoute(profileId);
     await refreshPendingDestination(this.database.db, this.provider, {
@@ -195,7 +197,7 @@ export class PayoutDestinationController {
     @CurrentUser() auth: AuthContext,
     @Body(new ZodValidationPipe(payoutDestinationUpdateSchema))
     body: PayoutDestinationUpdateRequest,
-  ): Promise<ApiDataResponse<PayoutDestinationView | null>> {
+  ): Promise<ApiDataResponse<OwnPayoutDestinationView | null>> {
     const recipient = await this.recipient(auth.userId);
     // You collect (Task 13): a collect recipient's bank goes through /v1/me/collect/bank, where our
     // payment partner checks it against their locked name. This form is not theirs.
@@ -229,6 +231,11 @@ export class PayoutDestinationController {
     if (checked === 'held')
       throw new CodedHttpException(409, 'BANK_CHANGE_HELD');
     if (checked !== 'ok') throw new CodedHttpException(400, 'CODE_INVALID');
+
+    // The holder name shown to them (owner, 13 Dec 2026) is the bank's own answer, never the one
+    // the browser sent. Best effort: no answer, or a failed lookup, saves the bank with none, as
+    // before, and the backfill can fill it later.
+    const accountName = await this.holderName(body);
 
     // Spec 2026-12-05 §4.5: the same-bank check covers direct pages. The keyed hash comes from the
     // number in this request, and is all of it that is kept beyond the last four digits.
@@ -273,6 +280,7 @@ export class PayoutDestinationController {
           accountReference,
           // A page saving an account another page uses is the one held (spec 2026-12-05 §4.5, D10).
           accountHash,
+          ...(accountName ? { accountName } : {}),
         });
       },
     });
@@ -286,18 +294,44 @@ export class PayoutDestinationController {
     return { data: await this.view(profileId) };
   }
 
-  private async view(profileId: string): Promise<PayoutDestinationView | null> {
+  /** Their own bank, with its holder name: this route's signed-in owner only. */
+  private async view(
+    profileId: string,
+  ): Promise<OwnPayoutDestinationView | null> {
+    const provider = recordedProviderName(this.provider.name);
     const current = await getPayoutDestination(this.database.db, {
       profileId,
-      provider: recordedProviderName(this.provider.name),
+      provider,
     });
     return (
       current && {
         status: current.status,
         bankName: current.bankName,
         last4: current.last4,
+        accountName: await payoutAccountNameOf(this.database.db, {
+          profileId,
+          provider,
+          sealing: this.sealing,
+        }),
       }
     );
+  }
+
+  /** The bank's holder name for the account, or null. Never throws, never logs the name. */
+  private async holderName(account: {
+    accountNumber: string;
+    bankCode: string;
+  }): Promise<string | null> {
+    try {
+      const resolved = await this.provider.resolveBankAccount({
+        accountNumber: account.accountNumber,
+        bankCode: account.bankCode,
+      });
+      return resolved ? cleanAccountName(resolved.accountName) : null;
+    } catch (error) {
+      this.logFailure('account_name', error);
+      return null;
+    }
   }
 
   private async listBanks(): Promise<PayoutBank[]> {
