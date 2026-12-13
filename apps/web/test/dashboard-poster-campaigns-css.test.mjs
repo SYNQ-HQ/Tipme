@@ -86,3 +86,12 @@ test('the sheet is imported only by the dashboard layout', () => {
     assert.deepEqual(hits, ['app/dashboard/layout.tsx'], name);
   }
 });
+
+test('the ink scene gives the page root (.dp) its tokens, so Campaigns is ink, not Home purple', () => {
+  const block = blocks(read('dashboard-poster-shell.css')).find((b) =>
+    b.head.split(',').some((s) => s.trim() === ".dps[data-scene='ink'] .dp"),
+  );
+  assert.ok(block, "the shell has a .dps[data-scene='ink'] .dp rule");
+  assert.match(block.body, /--bg:\s*#0b0b0b/);
+  assert.match(block.body, /--fg:\s*#ffffff/);
+});
