@@ -14,9 +14,11 @@ import { BusinessLogoTile } from '@/components/business/business-logo-tile';
 import { OwnPageCard } from '@/components/business/own-page-card';
 import { VerifiedMoment } from '@/components/business/verified-moment';
 import { WaitingSteps } from '@/components/business/waiting-steps';
+import { Money } from '@/components/money';
 import { useWebOrigin } from '@/lib/business/codes-api';
 import {
   isBusinessHomePath,
+  nairaBig,
   placeCards,
   placesChip,
   stampValue,
@@ -24,6 +26,7 @@ import {
   tapeWord,
   weekBig,
   weekFewerLine,
+  type WeekAcross,
 } from '@/lib/poster-business';
 import { Chip } from '../chip';
 import { useCountUp } from '../lower/use-count-up';
@@ -283,13 +286,16 @@ function Loaded({
   children: ReactNode;
 }) {
   // A share proposal the API took, from today's Share of tips section: the money moment.
-  const moment = useBusinessMoment();
-  const { members, shares } = useStaff(business, moment.fire);
+  const { canvasRef, fire } = useBusinessMoment();
+  const { members, shares } = useStaff(business, fire);
+  const { week, amounts, retry } = useWeekAcross(business);
   return (
     <>
-      <canvas ref={moment.canvas} className="dpb-burst" aria-hidden="true" />
+      <canvas ref={canvasRef} className="dpb-burst" aria-hidden="true" />
       <Home
         business={business}
+        week={week}
+        retry={retry}
         shares={shares}
         logoTile={logoTile}
         statusTag={statusTag}
@@ -298,13 +304,20 @@ function Loaded({
       />
       <div className="dpb-today">{children}</div>
       <Places business={business} />
-      <Staff business={business} members={members} shares={shares} />
+      <Staff
+        business={business}
+        members={members}
+        shares={shares}
+        amounts={amounts}
+      />
     </>
   );
 }
 
 function Home({
   business,
+  week,
+  retry,
   shares,
   logoTile,
   statusTag,
@@ -312,16 +325,26 @@ function Home({
   picker,
 }: {
   business: BusinessDetail;
+  week: WeekAcross;
+  retry: () => void;
   shares: BusinessShareRow[] | null | undefined;
   logoTile: ReactNode;
   statusTag: ReactNode;
   preview: ReactNode;
   picker: ReactNode;
 }) {
-  const { week, retry } = useWeekAcross(business);
   const origin = useWebOrigin();
   const ready = week.state === 'ready' ? week : null;
-  const counted = useCountUp(ready ? ready.total : null);
+  // Naira first (owner, 13 Dec 2026): the week's total where every place shows its own; the tip
+  // count otherwise, as before. The count-up runs in whole naira.
+  const naira = ready?.naira ?? null;
+  const counted = useCountUp(
+    naira !== null
+      ? Number(BigInt(naira) / BigInt(100))
+      : ready
+        ? ready.total
+        : null,
+  );
   const big = weekBig(week.state === 'loading', counted);
   const fewer = ready ? weekFewerLine(ready.fewer) : null;
   const owner = business.you.role === 'owner';
@@ -355,8 +378,17 @@ function Home({
             data-testid="business-week"
             aria-busy={week.state === 'loading' ? true : undefined}
           >
-            <span>{big.digits}</span>
-            {big.unit && <span className="dpb-unit">{big.unit}</span>}
+            {naira !== null ? (
+              <>
+                <span className="dpb-cur">₦</span>
+                <span>{nairaBig(naira, counted)}</span>
+              </>
+            ) : (
+              <>
+                <span>{big.digits}</span>
+                {big.unit && <span className="dpb-unit">{big.unit}</span>}
+              </>
+            )}
           </div>
         )}
         <p className="dp-say dp-rl">
@@ -486,19 +518,25 @@ function Places({ business }: { business: BusinessDetail }) {
   );
 }
 
-/** "Your staff": today's team, each with the business's share of their tips where there is one. */
+/**
+ * "Your staff": today's team, each with the business's share of their tips where there is one,
+ * and their week in naira where the insights read gives it (they share it, 3 tips or more, not
+ * withheld); everyone else reads "Private" (owner, 13 Dec 2026).
+ */
 function Staff({
   business,
   members,
   shares,
+  amounts,
 }: {
   business: BusinessDetail;
   members: MemberRow[] | null | undefined;
   shares: BusinessShareRow[] | null | undefined;
+  amounts: Record<string, string> | null;
 }) {
   const rows =
     members && shares !== undefined
-      ? staffRows(members, shares, business.locations)
+      ? staffRows(members, shares, business.locations, amounts)
       : null;
   return (
     <>
@@ -545,6 +583,19 @@ function Staff({
                 {row.tag && (
                   <span className={`dpb-tag dpb-tag-${row.tag.tone}`}>
                     {row.tag.text}
+                  </span>
+                )}
+                {row.amount && (
+                  <span
+                    className={`dpb-tag dpb-tag-${row.amount === 'private' ? 'k' : 'ok'}`}
+                    data-testid="business-staff-amount"
+                  >
+                    <span className="dp-sr">This week: </span>
+                    {row.amount === 'private' ? (
+                      'Private'
+                    ) : (
+                      <Money minor={row.amount.minor} />
+                    )}
                   </span>
                 )}
               </li>

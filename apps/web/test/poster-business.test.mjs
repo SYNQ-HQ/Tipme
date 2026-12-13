@@ -10,6 +10,8 @@ import {
   applyChipParts,
   isBusinessApplyPath,
   keepShownWeek,
+  nairaBig,
+  staffAmounts,
   tapeWord,
   weekBig,
   isBusinessHomePath,
@@ -74,6 +76,7 @@ test('weekAcross: adds the counts it may show, counts the places under 3, ranks 
       state: 'ready',
       total: 17,
       fewer: 1,
+      naira: null,
       places: [
         { id: 'c', name: 'C', tips: { n: 12 } },
         { id: 'd', name: 'D', tips: { n: 5 } },
@@ -97,8 +100,87 @@ test('weekAcross: ties keep the locations’ own order; no places is a ready 0',
     state: 'ready',
     total: 0,
     fewer: 0,
+    naira: null,
     places: [],
   });
+});
+
+test('weekAcross: the naira total only when every place shows its own (owner, 13 Dec)', () => {
+  const ready = weekAcross([
+    { id: 'a', name: 'A', tips: { n: 4 }, total: { totalMinor: '760000' } },
+    { id: 'b', name: 'B', tips: { n: 9 }, total: { totalMinor: '1710050' } },
+  ]);
+  assert.equal(ready.state === 'ready' && ready.naira, '2470050');
+  assert.equal(ready.state === 'ready' && ready.total, 13);
+  // A place under 3, or one whose total would give a person away: the count, never a part-sum.
+  for (const total of [{ fewerThan: 3 }, { hidden: true }]) {
+    const week = weekAcross([
+      { id: 'a', name: 'A', tips: { n: 4 }, total: { totalMinor: '760000' } },
+      { id: 'b', name: 'B', tips: { n: 3 }, total },
+    ]);
+    assert.equal(
+      week.state === 'ready' && week.naira,
+      null,
+      JSON.stringify(total),
+    );
+  }
+  // Large sums stay exact (BigInt), well past 2^53 kobo.
+  const big = weekAcross([
+    {
+      id: 'a',
+      name: 'A',
+      tips: { n: 3 },
+      total: { totalMinor: '9007199254740993' },
+    },
+    {
+      id: 'b',
+      name: 'B',
+      tips: { n: 3 },
+      total: { totalMinor: '9007199254740993' },
+    },
+  ]);
+  assert.equal(big.state === 'ready' && big.naira, '18014398509481986');
+});
+
+test('nairaBig: whole naira while counting, the exact amount once there', () => {
+  assert.equal(nairaBig('2470050', 24700), '24,700.50');
+  assert.equal(nairaBig('2470000', 24700), '24,700');
+  assert.equal(nairaBig('2470000', 1234), '1,234');
+  assert.equal(nairaBig('2470000', null), '0');
+});
+
+test('staffAmounts: each sharing person’s amount from the insights read; nothing until every place answers', () => {
+  const vi = {
+    people: [
+      { memberId: 'm1', amountMinor: '570000' },
+      { memberId: 'm2' },
+      { left: true, amountMinor: '1' },
+    ],
+  };
+  const ikoyi = { people: [{ memberId: 'm3', amountMinor: '380000' }] };
+  assert.deepEqual(staffAmounts([vi, ikoyi]), {
+    m1: '570000',
+    m3: '380000',
+  });
+  assert.equal(staffAmounts([vi, undefined]), null);
+  assert.equal(staffAmounts([vi, null]), null);
+  assert.deepEqual(staffAmounts([]), {});
+});
+
+test('staffRows: with the amounts read, a sharing person’s naira; everyone else reads Private', () => {
+  const rows = staffRows(
+    [
+      { memberId: 'm1', shownName: 'Ada', locationId: 'l1' },
+      { memberId: 'm2', shownName: 'Tobi', locationId: 'l1' },
+    ],
+    null,
+    locations,
+    { m1: '570000' },
+  );
+  assert.deepEqual(
+    rows.map((row) => row.amount),
+    [{ minor: '570000' }, 'private'],
+  );
 });
 
 test('stampValue: a count, or "Fewer than 3", never a number under 3', () => {
@@ -201,6 +283,7 @@ test('staffRows: each person, their place, the business share and where it stand
       place: 'Victoria Island',
       percent: '10%',
       tag: { tone: 'ok', text: 'Accepted' },
+      amount: null,
     },
     // A pending row is a proposal, never the share in force: its percent sits in its tag (M1).
     {
@@ -210,6 +293,7 @@ test('staffRows: each person, their place, the business share and where it stand
       place: 'Lekki',
       percent: null,
       tag: { tone: 'warn', text: 'Proposed 20%' },
+      amount: null,
     },
     {
       memberId: 'm3',
@@ -218,6 +302,7 @@ test('staffRows: each person, their place, the business share and where it stand
       place: 'Victoria Island',
       percent: null,
       tag: { tone: 'p', text: 'They suggest 30%' },
+      amount: null,
     },
     {
       memberId: 'm4',
@@ -226,6 +311,7 @@ test('staffRows: each person, their place, the business share and where it stand
       place: 'Victoria Island',
       percent: '0%',
       tag: { tone: 'k', text: 'No change' },
+      amount: null,
     },
     {
       memberId: 'm5',
@@ -234,6 +320,7 @@ test('staffRows: each person, their place, the business share and where it stand
       place: 'Victoria Island',
       percent: null,
       tag: null,
+      amount: null,
     },
   ]);
 });
@@ -253,6 +340,7 @@ test('staffRows: with sharing not open, no share and no tag', () => {
         place: '',
         percent: null,
         tag: null,
+        amount: null,
       },
     ],
   );

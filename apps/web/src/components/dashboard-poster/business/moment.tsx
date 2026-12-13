@@ -11,15 +11,15 @@ import { burst } from '../withdraw/burst';
  * mode; the sound plays only if the person turned sound on.
  */
 export function useBusinessMoment(): {
-  canvas: React.RefObject<HTMLCanvasElement | null>;
+  canvasRef: React.RefObject<HTMLCanvasElement | null>;
   fire: () => void;
 } {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const fire = useCallback(() => {
-    if (!reducedMotion() && !readDashboardLite(window) && canvas.current)
-      burst(canvas.current);
+    if (!reducedMotion() && !readDashboardLite(window) && canvasRef.current)
+      burst(canvasRef.current);
     playSound('kaching');
     buzz([14, 40, 22]);
   }, []);
-  return { canvas, fire };
+  return { canvasRef, fire };
 }

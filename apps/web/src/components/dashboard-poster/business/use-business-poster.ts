@@ -3,8 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import type {
   BusinessDetail,
   BusinessShareRow,
+  LocationInsights,
   MemberRow,
-  Shown,
 } from '@tipme/contracts';
 import { loadBusinessCodes } from '@/lib/business/codes-api';
 import { currentWeek, loadInsights } from '@/lib/business/insights-api';
@@ -17,6 +17,7 @@ import {
 import { SHARES_CHANGED, type SharesChange } from '@/lib/business/shares-event';
 import {
   keepShownWeek,
+  staffAmounts,
   weekAcross,
   type WeekAcross,
 } from '@/lib/poster-business';
@@ -26,10 +27,12 @@ import {
 
 /**
  * This week across every place the person can see (a location manager sees one): today's
- * insights read once per location, added up by weekAcross(). Re-read on `business.changed`.
+ * insights read once per location, added up by weekAcross(), and each sharing person's amount
+ * from the same reads (staffAmounts). Re-read on `business.changed`.
  */
 export function useWeekAcross(business: BusinessDetail): {
   week: WeekAcross;
+  amounts: Record<string, string> | null;
   retry: () => void;
 } {
   const [attempt, setAttempt] = useState(0);
@@ -39,16 +42,16 @@ export function useWeekAcross(business: BusinessDetail): {
     .join(',')}`;
   const [loaded, setLoaded] = useState<{
     key: string;
-    tips: Record<string, Shown | null>;
+    tips: Record<string, LocationInsights | null>;
   } | null>(null);
   const revision = useBusinessRevision();
   useEffect(() => {
     let live = true;
-    const tips: Record<string, Shown | null> = {};
+    const tips: Record<string, LocationInsights | null> = {};
     void Promise.all(
       business.locations.map((location) =>
         loadInsights(business.id, location.id, week).then((result) => {
-          tips[location.id] = result.ok ? result.data.tips : null;
+          tips[location.id] = result.ok ? result.data : null;
         }),
       ),
     ).then(() => {
@@ -61,15 +64,22 @@ export function useWeekAcross(business: BusinessDetail): {
     };
     // `key` carries the business, the week, the attempt and the locations.
   }, [key, revision]);
-  const tips = loaded?.key === key ? loaded.tips : null;
+  const reads = business.locations.map((location) =>
+    loaded?.key === key ? loaded.tips[location.id] : undefined,
+  );
   return {
     week: weekAcross(
-      business.locations.map((location) => ({
-        id: location.id,
-        name: location.name,
-        tips: tips ? tips[location.id] : undefined,
-      })),
+      business.locations.map((location, index) => {
+        const read = reads[index];
+        return {
+          id: location.id,
+          name: location.name,
+          tips: read ? read.tips : read,
+          ...(read ? { total: read.total } : {}),
+        };
+      }),
     ),
+    amounts: staffAmounts(reads),
     retry: () => setAttempt((n) => n + 1),
   };
 }

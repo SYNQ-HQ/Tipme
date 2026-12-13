@@ -208,3 +208,14 @@ test('fix round: the sample band, the SENT stamp (still under reduced motion), t
   assert.match(logo, /width:\s*40px/);
   assert.match(logo, /border-radius:\s*50%/);
 });
+
+test('round 3: the giant naira’s ₦ (.lbig .cur 521, html.ltype 806)', () => {
+  const cur = bodyOf('.dpb .dpb-cur');
+  assert.match(cur, /font-family:\s*inherit/);
+  assert.match(cur, /font-weight:\s*600/);
+  assert.match(cur, /font-size:\s*0\.46em/);
+  assert.match(cur, /vertical-align:\s*0\.7em/);
+  assert.match(cur, /letter-spacing:\s*0\b/);
+  assert.match(cur, /margin-right:\s*0\.08em/);
+  assert.match(cur, /text-shadow:\s*none/);
+});

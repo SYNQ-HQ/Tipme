@@ -107,6 +107,16 @@
   letter-spacing: -0.03em;
   text-shadow: none;
 }
+/* The giant naira's ₦ (reference .lbig .cur 521, html.ltype 806): the number's own face. */
+.dpb .dpb-cur {
+  margin-right: 0.08em;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 0.46em;
+  letter-spacing: 0;
+  vertical-align: 0.7em;
+  text-shadow: none;
+}
 /* A failed week: no count rather than a made-up 0, and a way to try again. */
 .dpb .dpb-unknown {
   margin: 10px 0 0;

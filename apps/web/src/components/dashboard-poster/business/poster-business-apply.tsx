@@ -65,13 +65,13 @@ function ApplyPoster() {
   const tent = tentLines(form, host);
   // Sent: the stamp "SENT" (not "OPEN": it isn't open until TipMe verifies it) and the moment,
   // once, when the API has answered yes (owner, 13 Dec 2026).
-  const moment = useBusinessMoment();
+  const { canvasRef, fire } = useBusinessMoment();
   const celebrated = useRef(false);
   useEffect(() => {
     if (!made || celebrated.current) return;
     celebrated.current = true;
-    moment.fire();
-  }, [made, moment]);
+    fire();
+  }, [made, fire]);
 
   const field = (
     key: keyof typeof form,
@@ -218,7 +218,7 @@ function ApplyPoster() {
 
   return (
     <div className="dp dpb">
-      <canvas ref={moment.canvas} className="dpb-burst" aria-hidden="true" />
+      <canvas ref={canvasRef} className="dpb-burst" aria-hidden="true" />
       <section className="dpb-hd" aria-labelledby="dpb-hi">
         <PosterSticker
           kind="bell"
