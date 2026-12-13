@@ -335,10 +335,12 @@ test.describe('with the switch on', () => {
     page,
   }, testInfo) => {
     const { handle } = await signUpRecipient(page, testInfo);
-    const [{ id: profileId }] = await sql<{ id: string }>(
+    const [profile] = await sql<{ id: string }>(
       `SELECT id FROM profiles WHERE handle = $1`,
       [handle],
     );
+    if (!profile) throw new Error('no profile for the handle');
+    const profileId = profile.id;
     for (let n = 0; n < 35; n += 1) {
       const quoteId = randomUUID();
       const intentId = randomUUID();
@@ -469,10 +471,12 @@ test.describe('offline, motion and keyboard', () => {
 
   /** `count` more completed tips for the signed-in handle, older than the ones already there. */
   async function addTips(handle: string, count: number) {
-    const [{ id: profileId }] = await sql<{ id: string }>(
+    const [profile] = await sql<{ id: string }>(
       `SELECT id FROM profiles WHERE handle = $1`,
       [handle],
     );
+    if (!profile) throw new Error('no profile for the handle');
+    const profileId = profile.id;
     for (let n = 0; n < count; n += 1) {
       const quoteId = randomUUID();
       const intentId = randomUUID();
@@ -1008,10 +1012,12 @@ test.describe('the tip sheet', () => {
       name: 'Ada M.',
       message: 'Old note words.',
     });
-    const [{ id: profileId }] = await sql<{ id: string }>(
+    const [profile] = await sql<{ id: string }>(
       `SELECT id FROM profiles WHERE handle = $1`,
       [handle],
     );
+    if (!profile) throw new Error('no profile for the handle');
+    const profileId = profile.id;
     // The oldest by an hour, the 35 just before now, the newest made after them.
     await sql(
       `UPDATE tips SET created_at = now() - interval '1 hour',
