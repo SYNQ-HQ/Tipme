@@ -5,6 +5,9 @@ import {
   PHOTO_ACCENT_BAND,
   STUDIO_ACCENTS,
   STUDIO_ACCENT_IDS,
+  STUDIO_CURATED_ACCENT_IDS,
+  STUDIO_PAGE_COLOURS,
+  STUDIO_PAGE_COLOUR_IDS,
   STUDIO_FREE_STYLES,
   STUDIO_STYLES,
   STUDIO_STYLE_IDS,
@@ -57,6 +60,11 @@ test('eleven styles: the canvas nine, then Creator and Professional; Classic, Cl
     'rose',
     'coral',
     'amber',
+    'purple',
+    'black',
+    'pine',
+    'ember',
+    'magenta',
     'photo',
   ]);
   assert.deepEqual(STUDIO_FREE_STYLES, [
@@ -226,7 +234,7 @@ test('the accent set is the canvas table', () => {
       '#f5c25a',
     ],
   };
-  assert.deepEqual(Object.keys(STUDIO_ACCENTS), CURATED);
+  assert.deepEqual(Object.keys(STUDIO_ACCENTS), STUDIO_CURATED_ACCENT_IDS);
   for (const [id, [name, lf, ll, lt, df, dl, dt]] of Object.entries(table)) {
     const a = STUDIO_ACCENTS[id];
     assert.equal(a.name, name);
@@ -444,7 +452,8 @@ test('every style × accent × mode meets its contrast minimums (exhaustive)', (
   let combinations = 0;
   const failures = [];
   for (const style of STUDIO_STYLE_IDS)
-    // The 8 curated accents, plus `null`: the style's default (TipMe purple on Classic).
+    // The 8 curated accents and the 5 page colours, plus `null`: the style's default (TipMe
+    // purple on Classic).
     for (const accent of [...CURATED, null])
       for (const mode of MODES) {
         // Creator's Tip draws the light pair in dark too (studioDeep): the exhaustive proof
@@ -465,8 +474,8 @@ test('every style × accent × mode meets its contrast minimums (exhaustive)', (
           failures.push(`${style} · ${accent ?? 'default'} · ${mode} · ${f}`);
         combinations += 1;
       }
-  // 11 styles × (8 curated + the default) × 2 modes.
-  assert.equal(combinations, 198);
+  // 11 styles × (8 curated + 5 page colours + the default) × 2 modes.
+  assert.equal(combinations, 308);
   assert.deepEqual(failures, []);
 });
 
@@ -1422,4 +1431,38 @@ test("Horizon's on-photo Tip edge is proven against the scrim's two ends", () =>
   // Amber light already holds on both ends: its edge is its fill.
   const amber = studioTokens('horizon', 'amber').light;
   assert.equal(amber.tipPhotoEdge, amber.acc);
+});
+
+// The poster Page Studio's page colours (reference every-screen.html #/studio .swatches): the
+// reference's five, stored as accents beside today's eight, which stay as they are.
+test('the five page colours are the reference swatches, stored as accents', () => {
+  assert.deepEqual(STUDIO_CURATED_ACCENT_IDS, [
+    'ink',
+    'blue',
+    'lagoon',
+    'green',
+    'violet',
+    'rose',
+    'coral',
+    'amber',
+  ]);
+  assert.deepEqual(STUDIO_PAGE_COLOUR_IDS, [
+    'purple',
+    'black',
+    'pine',
+    'ember',
+    'magenta',
+  ]);
+  assert.deepEqual(
+    STUDIO_PAGE_COLOUR_IDS.map((id) => STUDIO_PAGE_COLOURS[id].light.fill),
+    // Ember is the reference's #c2410c a touch darker: Tiles' chip border on it and its text on
+    // the light pages need it (3:1, 4.5:1).
+    ['#7a32f9', '#0b0b0b', '#1f6f5c', '#bb3e0b', '#be185d'],
+  );
+  for (const id of STUDIO_PAGE_COLOUR_IDS)
+    for (const mode of MODES) {
+      const a = accentValues('clear', id, mode);
+      assert.deepEqual(a, STUDIO_PAGE_COLOURS[id][mode], `${id} ${mode}`);
+      assert.ok(contrastRatio(a.label, a.fill) >= 4.5, `${id} ${mode} label`);
+    }
 });
