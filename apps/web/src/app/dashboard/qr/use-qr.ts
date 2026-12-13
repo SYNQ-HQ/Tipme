@@ -69,7 +69,8 @@ export function useQr({ extras = false }: { extras?: boolean } = {}) {
     };
   }, [extras]);
   const targets = qrTargets(campaigns);
-  // A campaign that has stopped, or never loaded, is the page link: never a dead link on a card.
+  // A campaign that never loaded (or is gone) is the page link: never a dead link on a card. A
+  // stopped one stays a choice: its link still opens the page.
   const target = targets.some((t) => t.id === which) ? which : PAGE_LINK;
   // The code carries a QR tag so scans can be counted (PR-009); the printed text stays plain.
   const { link, url, label } = qrTarget(origin, profile.handle, target);

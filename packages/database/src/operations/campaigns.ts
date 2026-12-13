@@ -66,6 +66,23 @@ export async function runningCampaignId(
   return row?.id ?? null;
 }
 
+/**
+ * One of the page's own campaigns by its link ending, running or stopped (My QR "Which link?"): a
+ * stopped campaign's link still opens the page, so its code can still be drawn and printed.
+ */
+export async function ownCampaignId(
+  tx: Database | Tx,
+  profileId: string,
+  slug: string | undefined,
+): Promise<string | null> {
+  if (!slug || campaignSlugProblem(slug) === 'format') return null;
+  const [row] = await tx
+    .select({ id: campaigns.id })
+    .from(campaigns)
+    .where(and(eq(campaigns.profileId, profileId), eq(campaigns.slug, slug)));
+  return row?.id ?? null;
+}
+
 /** Records which campaign a new tip came from; a replayed or unknown one records nothing. */
 export async function attributeTip(
   tx: Tx,

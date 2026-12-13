@@ -82,7 +82,7 @@ import {
   qrTargets,
 } from '../src/lib/poster-qr.ts';
 
-test('qrTargets: the page link first, then each running campaign, stopped ones left out', () => {
+test('qrTargets: the page link first, then each running campaign, then the stopped ones marked (stopped)', () => {
   const list = qrTargets([
     { id: '1', name: 'Window', slug: 'window', stoppedAt: null },
     { id: '2', name: 'Old', slug: 'old', stoppedAt: '2026-12-01T00:00:00Z' },
@@ -92,6 +92,8 @@ test('qrTargets: the page link first, then each running campaign, stopped ones l
     { id: PAGE_LINK, name: 'Your page link' },
     { id: 'window', name: 'Window' },
     { id: 'ig', name: 'Instagram' },
+    // A stopped campaign's link still opens the page, so its printed codes keep working.
+    { id: 'old', name: 'Old (stopped)' },
   ]);
   assert.deepEqual(qrTargets(null), [
     { id: PAGE_LINK, name: 'Your page link' },
@@ -156,12 +158,12 @@ test('a campaign whose ending is "page" is not the page link', () => {
   assert.doesNotMatch(PAGE_LINK, /^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$/);
 });
 
-test('artFailure: a campaign that is not found says it has stopped; anything else keeps the API words', () => {
-  assert.match(
+test('artFailure: a campaign that is not found says so (a stopped one is still drawn); anything else keeps the API words', () => {
+  assert.equal(
     artFailure(404, 'window', 'Not found').error,
-    /campaign has stopped/i,
+    'We couldn’t find this campaign, so its code can’t be drawn. Choose another link.',
   );
-  assert.equal(artFailure(404, 'window', 'x').code, 'QR_CAMPAIGN_NOT_RUNNING');
+  assert.equal(artFailure(404, 'window', 'x').code, 'QR_CAMPAIGN_NOT_FOUND');
   assert.deepEqual(artFailure(404, undefined, 'Nope'), {
     error: 'Nope',
     code: 'NOT_FOUND',

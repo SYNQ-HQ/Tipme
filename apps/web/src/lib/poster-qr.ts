@@ -60,7 +60,11 @@ export async function enterFullscreen(el: {
  */
 export const PAGE_LINK = '';
 
-/** The "Which link?" options (reference select): the page link, then each running campaign. */
+/**
+ * The "Which link?" options (reference select): the page link, each running campaign, then each
+ * stopped one marked "(stopped)". A stopped campaign's link still opens the page (its tips are no
+ * longer counted for it), so a code already printed for it keeps working and can be printed again.
+ */
 export function qrTargets(
   campaigns:
     | readonly {
@@ -71,11 +75,15 @@ export function qrTargets(
       }[]
     | null,
 ): { id: string; name: string }[] {
+  const list = campaigns ?? [];
   return [
     { id: PAGE_LINK, name: 'Your page link' },
-    ...(campaigns ?? [])
+    ...list
       .filter((c) => c.stoppedAt === null)
       .map((c) => ({ id: c.slug, name: c.name })),
+    ...list
+      .filter((c) => c.stoppedAt !== null)
+      .map((c) => ({ id: c.slug, name: `${c.name} (stopped)` })),
   ];
 }
 
@@ -118,7 +126,7 @@ export const qrFileName = (handle: string, which: string, ext: string) =>
 
 /**
  * Why a Pro design could not be drawn, in plain words. For one campaign, a 404 means the page has
- * no running campaign with that ending, so it says the campaign has stopped.
+ * no campaign with that ending (a stopped one is still drawn), so it says the campaign is not found.
  */
 export function artFailure(
   status: number,
@@ -129,8 +137,8 @@ export function artFailure(
   if (status === 404 && campaign)
     return {
       error:
-        'This campaign has stopped, so its code can’t be drawn. Choose another link.',
-      code: 'QR_CAMPAIGN_NOT_RUNNING',
+        'We couldn’t find this campaign, so its code can’t be drawn. Choose another link.',
+      code: 'QR_CAMPAIGN_NOT_FOUND',
     };
   return {
     error: apiMessage ?? 'We couldn’t draw this design. Please retry.',

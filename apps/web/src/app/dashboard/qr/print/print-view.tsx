@@ -60,15 +60,16 @@ export default function PrintCardPage({
     campaignParam && CAMPAIGN_SLUG_PATTERN.test(campaignParam)
       ? campaignParam
       : null;
-  // The same rule as the picker: only a running campaign has its own link; any other ending (a
-  // stopped one, a stale bookmark) prints the page's link. Wait for the list before drawing.
-  const [running, setRunning] = useState<string[] | null>(null);
+  // The same rule as the picker: one of the page's campaigns (running or stopped, whose link still
+  // opens the page) has its own link; any other ending (a stale bookmark) prints the page's link.
+  // Wait for the list before drawing.
+  const [known, setKnown] = useState<string[] | null>(null);
   useEffect(() => {
     if (!asked) return;
     let live = true;
     void apiFetch<CampaignList>('/v1/me/campaigns').then((result) => {
       if (!live) return;
-      setRunning(
+      setKnown(
         result.ok
           ? qrTargets(result.data.campaigns).map((target) => target.id)
           : [],
@@ -78,8 +79,8 @@ export default function PrintCardPage({
       live = false;
     };
   }, [asked]);
-  const waiting = asked !== null && running === null;
-  const campaign = asked && running?.includes(asked) ? asked : null;
+  const waiting = asked !== null && known === null;
+  const campaign = asked && known?.includes(asked) ? asked : null;
   // The code carries a QR tag so scans can be counted (PR-009); the printed text stays plain.
   const { url, label } = qrTarget(
     origin,

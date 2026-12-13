@@ -424,7 +424,7 @@ test('a Pro design for one campaign encodes that campaign’s link; a plain requ
   );
 });
 
-test('a campaign that is not yours, is stopped, or is not a link ending is refused', async () => {
+test('a campaign that is not yours or is not a link ending is refused; your stopped one is drawn', async () => {
   const mine = await livePage('+2348031270025', 'camp_mine');
   const theirs = await livePage('+2348031270026', 'camp_theirs');
   await setPlan(mine.profileId, 'pro');
@@ -439,7 +439,14 @@ test('a campaign that is not yours, is stopped, or is not a link ending is refus
   });
   const oldId = (await stopped.json()).data.id;
   await call('POST', `/v1/me/campaigns/${oldId}/stop`, mine.cookie);
-  for (const slug of ['theirs', 'old', 'nope', 'Bad%20Slug', '../x'])
+  // A stopped campaign's link still opens the page, so its code is still drawn (My QR picker).
+  assert.equal(
+    await decode(
+      await art(mine.cookie, 'heart.png', '?size=1024&campaign=old'),
+    ),
+    `${WEB}/@camp_mine/old?src=qr`,
+  );
+  for (const slug of ['theirs', 'nope', 'Bad%20Slug', '../x'])
     assert.equal(
       (
         await art(

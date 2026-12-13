@@ -19,7 +19,7 @@ import {
   getMyProfile,
   myAvatar,
   myProfileId,
-  runningCampaignId,
+  ownCampaignId,
   type PhotoStore,
 } from '@tipme/database';
 import type { Response } from 'express';
@@ -151,7 +151,7 @@ export class QrArtController {
       'One design as a PNG, never cached: a marked preview on a Free page, the real code on a Pro page.',
     size: QR_ART_SIZES,
     campaign:
-      "The ending of one of the page's running campaigns: the code then leads to that campaign's link. Ignored on a Free page's preview.",
+      "The ending of one of the page's campaigns, running or stopped: the code then leads to that campaign's link. Ignored on a Free page's preview.",
     headers: {
       'X-Qr-Preview': 'Present (1) when the picture is a marked preview.',
     },
@@ -171,7 +171,7 @@ export class QrArtController {
     )
       throw new CodedHttpException(400, 'VALIDATION_FAILED');
     // One code for one of the page's campaigns (My QR "Which link?"): the ending is checked here,
-    // against the page's own running campaigns, never taken on trust from the browser.
+    // against the page's own campaigns (running or stopped), never taken on trust from the browser.
     if (
       campaignText !== undefined &&
       (typeof campaignText !== 'string' ||
@@ -200,11 +200,12 @@ export class QrArtController {
     if (!art) throw new CodedHttpException(404, 'NOT_FOUND');
     const profile = await getMyProfile(this.database.db, auth.userId);
     const preview = profile.plan !== 'pro';
-    // A preview encodes only the TipMe home page, so there is no campaign to check or carry.
+    // A preview encodes only the TipMe home page, so there is no campaign to check or carry. A
+    // stopped campaign is still the page's own: its link opens the page, so its code can be drawn.
     if (
       campaign &&
       !preview &&
-      !(await runningCampaignId(
+      !(await ownCampaignId(
         this.database.db,
         await myProfileId(this.database.db, auth.userId),
         campaign,
