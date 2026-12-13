@@ -24,6 +24,9 @@ import '@/components/dashboard-poster/dashboard-poster-withdraw-lower.css';
 // linked here only (dashboard-poster-tips-css.test.mjs).
 import '@/components/dashboard-poster/dashboard-poster-tips.css';
 import '@/components/dashboard-poster/dashboard-poster-tips-sheet.css';
+// The poster Reports (weekly report and monthly recap, and their card sheet), the same way: all
+// under .dpr, linked here only (dashboard-poster-reports-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-reports.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },

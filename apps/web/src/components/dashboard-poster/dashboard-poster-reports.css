@@ -1,0 +1,232 @@
+/*
+ * The poster Reports: the weekly report (purple scene) and the monthly recap (ink scene), behind the
+ * dashboard_poster switch. Values are ported from the tipme-dashboard skill's reference
+ * (every-screen.html SCREENS.week, SCREENS.month and shareCardSheet, with html.ltype). Linked only
+ * by app/dashboard/layout.tsx; every rule sits under .dpr (the root is div.dp.dpr, so the .dp
+ * tokens and shared pieces apply unchanged), the dark frame around it, or the ink scene around it.
+ * The week's notes hang on the poster Tips' own ropes, inside a .dpt wrapper for their rules.
+ */
+
+/* The heading block (reference .lhd 565–569). */
+.dpr .dpr-hd {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: clamp(10px, 2vw, 28px) 0 clamp(30px, 3.4vw, 50px);
+  min-width: 0;
+}
+.dpr .dpr-hd .dp-say {
+  max-width: 30ch;
+}
+.dpr .dpr-hd .dp-stamps {
+  margin-top: 12px;
+}
+.dpr .dpr-hd .dp-stk {
+  width: clamp(58px, 7vw, 96px);
+}
+.dpr .dpr-hd .dp-failed {
+  margin: 8px 0 0;
+}
+.dpr .dpr-hd .dp-failed p {
+  margin: 0;
+  font-weight: 600;
+  font-size: 17px;
+}
+
+/* The month's first action (reference .pill.p 120–121): purple on the ink scene. */
+.dpr .dpr-pill-p {
+  background: var(--pbtn);
+  color: #fff;
+}
+
+/* The tape sits 34px under the head and 84px over what follows (reference .ltape.gap 579, 659). */
+.dpr .dpr-tapegap .dp-tape {
+  margin-top: 34px;
+  margin-bottom: 84px;
+}
+
+/* On the ink scene the black stamps and the tape turn purple, the tape's names and hearts black
+   (reference 575–577). */
+.dps[data-scene='ink'] .dpr .dp-stamp:not(:nth-child(even)) {
+  background: #7a32f9;
+}
+.dps[data-scene='ink'] .dpr .dp-tape {
+  background: #7a32f9;
+}
+.dps[data-scene='ink'] .dpr .dp-tape b,
+.dps[data-scene='ink'] .dpr .dp-tape i {
+  color: #0b0b0b;
+}
+
+/* Today's facts the reference has no place for, on a black block (on ink, the reference's card). */
+.dpr .dpr-facts {
+  display: grid;
+  gap: 18px;
+  margin-top: 6px;
+  color: #fff;
+}
+.dps[data-scene='ink'] .dpr .dpr-facts {
+  background: #171717;
+}
+.dpr .dpr-facts ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.dpr .dpr-private p {
+  margin: 0;
+  font-weight: 600;
+  font-size: 17px;
+}
+.dpr .dpr-hint {
+  margin: 6px 0 0;
+  font-weight: 600;
+  font-size: 14px;
+  opacity: 0.8;
+}
+
+/* "What they said." and the ropes (reference .sech, #tlist). */
+.dpr .dpr-rope {
+  margin-top: 6px;
+}
+
+/* The card sheet sits on the page's own light tokens (the reference's cream sheet). */
+.dpr .dpr-sheet {
+  --bg: #f4f2ee;
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --mute: #77736c;
+  --line: rgba(11, 11, 11, 0.12);
+  --chip: #e8e5df;
+  --card: #ffffff;
+  --p: #7a32f9;
+  --pd: #5a22cc;
+  --hl: #7a32f9;
+}
+/* In the dark theme the sheet turns black; the scene behind it looks the same. */
+.dps[data-theme='dark'] .dpr .dpr-sheet {
+  --bg: #0b0b0b;
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #8f8b85;
+  --line: rgba(255, 255, 255, 0.12);
+  --chip: #262626;
+  --card: #171717;
+  --hl: #b58cff;
+}
+.dpr .dpr-sheet :focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 4px;
+}
+.dps[data-theme='dark'] .dpr .dpr-sheet :focus-visible {
+  outline-color: #ffffff;
+}
+.dpr .dpr-sheet .dps-sb > * {
+  flex-shrink: 0;
+}
+
+/* The card on clipped paper (reference .sharecard 741–748): purple for the week, black for the
+   month, tilted −2deg, a heart sticker on its edge. The drawn card fills it. */
+.dpr .dpr-card {
+  position: relative;
+  width: min(300px, 100%);
+  margin: 44px auto 6px;
+  padding: 0;
+  border-radius: 3px;
+  background: #7a32f9;
+  transform: rotate(-2deg);
+}
+.dpr .dpr-card.dpr-k {
+  background: #0b0b0b;
+}
+.dpr .dpr-card canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  border-radius: 3px;
+}
+.dpr .dpr-card .dp-stk {
+  right: -18px;
+  top: 44px;
+  width: 74px;
+}
+
+/* "Show my total on the card" (reference .row with border 0 and padding 0, .sw 156–159). */
+.dpr .dpr-sheet .dpr-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.dpr .dpr-sheet .dpr-txt {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.dpr .dpr-sheet .dpr-txt b {
+  font-weight: 700;
+  font-size: 15px;
+}
+.dpr .dpr-sheet .dpr-txt small {
+  color: var(--sub);
+  font-size: 13px;
+}
+.dpr .dpr-sheet .dp-sw:not([aria-checked='true'])::before {
+  background: var(--chip);
+}
+
+/* Share and Download image (reference .pill and .pill.p 118–121), 48px tall. */
+.dpr .dpr-sheet .dpr-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dpr .dpr-sheet .dpr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 0.2s ease,
+    background-color 0.2s ease;
+}
+.dpr .dpr-sheet .dpr-btn:active {
+  transform: scale(0.96);
+}
+.dpr .dpr-sheet .dpr-btn-p {
+  background: var(--p);
+  color: #fff;
+}
+.dpr .dpr-sheet .dpr-btn-p:hover {
+  background: var(--pd);
+}
+.dpr .dpr-sheet .dpr-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dpr .dpr-sheet .dpr-btn {
+    transition: none;
+  }
+}

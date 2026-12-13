@@ -15,6 +15,12 @@ const STATE_WORDS = {
   cancelled: 'expired',
 } as const;
 
+/** What a card shows of a tip: the poster Reports hang a week's notes with the same card. */
+export type CardTip = Pick<
+  MyTipRow,
+  'tipId' | 'at' | 'supporterLabel' | 'note' | 'grossMinor' | 'state'
+>;
+
 /** A tip that is not paid says so in words, never by colour alone (plan flag F5). */
 function Tag({ state }: { state: MyTipRow['state'] }) {
   if (state === 'paid') return null;
@@ -44,7 +50,7 @@ export function TipCard({
   style,
   onOpen,
 }: {
-  tip: MyTipRow;
+  tip: CardTip;
   /** Its place in the whole list: the data-i the rope layout reads. */
   index: number;
   now: number;

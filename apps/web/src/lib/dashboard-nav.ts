@@ -142,12 +142,23 @@ export function moreLinks(all: readonly NavLink[]): NavLink[] {
 const isTips = (pathname: string) =>
   pathname === '/dashboard/tips' || pathname.startsWith('/dashboard/tips/');
 
+/** A monthly recap (/dashboard/reports/month/<month>). */
+const isMonthRecap = (pathname: string) =>
+  /^\/dashboard\/reports\/month\/[^/]+\/?$/.test(pathname);
+
+/** A weekly report (/dashboard/reports/<week>); "month" is the recaps' own segment. */
+const isWeekReport = (pathname: string) =>
+  /^\/dashboard\/reports\/[^/]+\/?$/.test(pathname) &&
+  !/^\/dashboard\/reports\/month\/?$/.test(pathname);
+
 /** The remade pages, built for the dark theme. Every other page is still today's screen with no
  * dark tokens, so it stays light until it is remade. */
 const isDarkReady = (pathname: string) =>
   pathname === '/dashboard' ||
   pathname === '/dashboard/withdraw' ||
-  isTips(pathname);
+  isTips(pathname) ||
+  isWeekReport(pathname) ||
+  isMonthRecap(pathname);
 
 /** The frame's theme on a page: the saved or system theme on a remade page, light elsewhere. */
 export function themeFor(
@@ -158,11 +169,17 @@ export function themeFor(
 }
 
 /**
- * The frame's scene per page: Home and Withdraw are purple posters, Tips (and a tip's link) lilac
- * (DESIGN §5 scene table); every other page keeps the cream.
+ * The frame's scene per page: Home, Withdraw and a weekly report are purple posters, Tips (and a
+ * tip's link) lilac, a monthly recap ink (DESIGN §5 scene table; the reference's scene map, week
+ * purple and month ink); every other page keeps the cream.
  */
-export function sceneFor(pathname: string): 'purple' | 'lilac' | null {
-  if (pathname === '/dashboard' || pathname === '/dashboard/withdraw')
+export function sceneFor(pathname: string): 'purple' | 'lilac' | 'ink' | null {
+  if (
+    pathname === '/dashboard' ||
+    pathname === '/dashboard/withdraw' ||
+    isWeekReport(pathname)
+  )
     return 'purple';
+  if (isMonthRecap(pathname)) return 'ink';
   return isTips(pathname) ? 'lilac' : null;
 }
