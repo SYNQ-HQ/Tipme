@@ -56,10 +56,17 @@ const overlaps = (a: Box, b: Box) =>
   b.x < a.x + a.width &&
   a.y < b.y + b.height &&
   b.y < a.y + a.height;
+/**
+ * A box in the preview page's own coordinates. The phone around the preview is tilted (-2deg), so
+ * screen boxes (`boundingBox`) are the tilted boxes' upright hulls and grow into their neighbours;
+ * the page's own boxes are the ones its lines are laid out with.
+ */
 async function boxOf(locator: Locator): Promise<Box> {
-  const box = await locator.boundingBox();
-  expect(box, 'drawn on the page').not.toBeNull();
-  return box as Box;
+  await expect(locator).toBeVisible();
+  return locator.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  });
 }
 
 /** The phone: today's live preview, whose name, bio and amounts open a field in place. */
