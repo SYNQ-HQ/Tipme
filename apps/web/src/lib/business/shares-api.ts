@@ -7,6 +7,7 @@ import type {
   ShareReport,
 } from '@tipme/contracts';
 import { apiFetch } from '@/lib/session-client';
+import { announceSharesChanged } from './shares-event';
 
 // Business PR R2-C1: the web's calls for the share agreement. Off (404) unless both flags are on.
 
@@ -25,6 +26,10 @@ export const proposeShare = (
   apiFetch<BusinessShareRow>(shares(businessId), {
     method: 'POST',
     body: { memberId, businessBps },
+  }).then((result) => {
+    // The rest of the page (the poster's staff card) re-reads; nothing else changes.
+    if (result.ok) announceSharesChanged('proposed');
+    return result;
   });
 export const answerSuggestedShare = (
   businessId: string,
@@ -34,7 +39,10 @@ export const answerSuggestedShare = (
   apiFetch<BusinessShareRow>(
     `${shares(businessId)}/${encodeURIComponent(agreementId)}/${answer}`,
     { method: 'POST', body: {} },
-  );
+  ).then((result) => {
+    if (result.ok) announceSharesChanged('answered');
+    return result;
+  });
 
 /** Option B: what this person has shared with each business they work at (theirs alone). */
 export const loadMySharedTips = () =>

@@ -60,6 +60,49 @@ export function weekAcross(
   return { state: 'ready', total, fewer, places };
 }
 
+/** The giant count: a dash while loading (never a made-up 0), the unit agreeing with the digits. */
+export function weekBig(
+  loading: boolean,
+  counted: number | null,
+): { digits: string; unit: string } {
+  if (loading) return { digits: '–', unit: '' };
+  const n = counted ?? 0;
+  return { digits: String(n), unit: tipCountWord(n) };
+}
+
+type WeekLoad<T> = { key: string; tips: Record<string, T | null> };
+
+/**
+ * Today's rule for live re-reads: a failed re-read keeps what is shown, for the same business,
+ * week and attempt; only a first read shows the failure.
+ */
+export function keepShownWeek<T>(
+  shown: WeekLoad<T> | null,
+  next: WeekLoad<T>,
+  reread: boolean,
+): WeekLoad<T> {
+  const failed = Object.values(next.tips).some((tips) => tips === null);
+  return reread && failed && shown?.key === next.key ? shown : next;
+}
+
+/** A location on the tape: on TipMe, or closed on TipMe (today's "Closed"), never hours. */
+export const tapeWord = (closed: boolean): string =>
+  closed ? 'Closed on TipMe' : 'on TipMe';
+
+/**
+ * The Create chip (owner, 13 Dec 2026): creating is free; Business Pro's price is the live one,
+ * left out when it couldn't be read.
+ */
+export function applyChipParts(priceMinor: string | null): {
+  lead: string;
+  price: string | null;
+} {
+  return {
+    lead: 'Free to create',
+    price: priceMinor !== null && /^\d+$/.test(priceMinor) ? priceMinor : null,
+  };
+}
+
 /** A place's stamp: "12 tips", or "Fewer than 3". */
 export const stampValue = (tips: Shown): string =>
   'n' in tips ? `${tips.n} ${tipCountWord(tips.n)}` : 'Fewer than 3';
@@ -133,8 +176,8 @@ function shareTag(row: BusinessShareRow): StaffTag {
       return { tone: 'ok', text: 'Accepted' };
     case 'pending':
       return row.proposedBy === 'member'
-        ? { tone: 'p', text: 'They suggest' }
-        : { tone: 'warn', text: 'Proposed' };
+        ? { tone: 'p', text: `They suggest ${row.businessPercent ?? 0}%` }
+        : { tone: 'warn', text: `Proposed ${row.businessPercent ?? 0}%` };
     case 'no_change':
       return { tone: 'k', text: 'No change' };
   }
@@ -158,11 +201,14 @@ export function staffRows(
       place:
         locations.find((location) => location.id === member.locationId)?.name ??
         '',
-      percent: share
-        ? share.state === 'no_change'
+      // Only a share that applies is the big number; a proposal states its percent in its tag.
+      percent: !share
+        ? null
+        : share.state === 'no_change'
           ? '0%'
-          : `${share.businessPercent ?? 0}%`
-        : null,
+          : share.state === 'in_force'
+            ? `${share.businessPercent ?? 0}%`
+            : null,
       tag: share ? shareTag(share) : null,
     };
   });

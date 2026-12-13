@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import jsQR from 'jsqr';
 import {
+  announceSharesChanged,
+  SHARES_CHANGED,
+} from '../src/lib/business/shares-event.ts';
+import { roundedQr, sampleQr } from '../src/lib/poster-business-qr.ts';
+import {
+  applyChipParts,
   isBusinessApplyPath,
+  keepShownWeek,
+  tapeWord,
+  weekBig,
   isBusinessHomePath,
   placeCards,
   placesChip,
@@ -192,21 +202,22 @@ test('staffRows: each person, their place, the business share and where it stand
       percent: '10%',
       tag: { tone: 'ok', text: 'Accepted' },
     },
+    // A pending row is a proposal, never the share in force: its percent sits in its tag (M1).
     {
       memberId: 'm2',
       name: 'Emeka',
       initial: 'E',
       place: 'Lekki',
-      percent: '20%',
-      tag: { tone: 'warn', text: 'Proposed' },
+      percent: null,
+      tag: { tone: 'warn', text: 'Proposed 20%' },
     },
     {
       memberId: 'm3',
       name: 'Halima',
       initial: 'H',
       place: 'Victoria Island',
-      percent: '30%',
-      tag: { tone: 'p', text: 'They suggest' },
+      percent: null,
+      tag: { tone: 'p', text: 'They suggest 30%' },
     },
     {
       memberId: 'm4',
@@ -269,8 +280,7 @@ test('tentLines: the table card follows the form, with the reference’s stand-i
   );
 });
 
-test('roundedQr: the reference’s Rounded code (QSTYLES[1]): finders and the heart’s square left out of the modules', async () => {
-  const { roundedQr } = await import('../src/lib/poster-business-qr.ts');
+test('roundedQr: the reference’s Rounded code (QSTYLES[1]): finders and the heart’s square left out of the modules', () => {
   const qr = roundedQr('https://usetipme.xyz/b/yellow/vi');
   assert.equal(qr.n % 4, 1, 'a QR code is 4k+17 modules wide');
   assert.deepEqual(qr.eyes, [
@@ -278,18 +288,128 @@ test('roundedQr: the reference’s Rounded code (QSTYLES[1]): finders and the he
     [qr.n - 7, 0],
     [0, qr.n - 7],
   ]);
-  const starts = [...qr.d.matchAll(/M([\d.]+) ([\d.]+)h0/g)].map((m) => [
-    Number(m[1]) - 0.5,
-    Number(m[2]),
-  ]);
-  assert.ok(starts.length > 50, 'it draws modules');
-  const lo = Math.floor(qr.n / 2) - 3;
-  const hi = Math.floor(qr.n / 2) + 3;
-  for (const [x, y] of starts) {
+  assert.ok(qr.cells.length > 50, 'it draws modules');
+  for (const [x, y] of qr.cells) {
     assert.ok(!(x < 7 && y < 7), `module ${x},${y} in a finder`);
     assert.ok(
-      !(x >= lo && x <= hi && y >= lo && y <= hi),
+      !(x >= qr.lo && x <= qr.hi && y >= qr.lo && y <= qr.hi),
       `module ${x},${y} under the heart`,
     );
   }
+});
+
+/**
+ * Pixels of a drawn code as the poster draws it: round black modules, purple finders, the purple
+ * square with the white heart (as a white square) in the middle, on white with a quiet zone.
+ */
+function raster(qr, S = 10, margin = 6) {
+  const W = (qr.n + 2 * margin) * S;
+  const px = new Uint8ClampedArray(W * W * 4).fill(255);
+  const set = (x, y, [r, g, b]) => {
+    if (x < 0 || y < 0 || x >= W || y >= W) return;
+    const i = (y * W + x) * 4;
+    px[i] = r;
+    px[i + 1] = g;
+    px[i + 2] = b;
+  };
+  const to = (v) => Math.round((v + margin) * S);
+  for (const [x, y] of qr.cells)
+    for (let py = to(y); py < to(y + 1); py += 1)
+      for (let qx = to(x); qx < to(x + 1); qx += 1) {
+        const dx = qx / S - margin - x - 0.5 + 0.5 / S;
+        const dy = py / S - margin - y - 0.5 + 0.5 / S;
+        if (dx * dx + dy * dy <= 0.25) set(qx, py, [11, 11, 11]);
+      }
+  const rect = (x0, y0, w, h, c) => {
+    for (let py = to(y0); py < to(y0 + h); py += 1)
+      for (let qx = to(x0); qx < to(x0 + w); qx += 1) set(qx, py, c);
+  };
+  const purple = [122, 50, 249];
+  for (const [ex, ey] of qr.eyes) {
+    rect(ex, ey, 7, 7, purple);
+    rect(ex + 1, ey + 1, 5, 5, [255, 255, 255]);
+    rect(ex + 2, ey + 2, 3, 3, purple);
+  }
+  const c = qr.n / 2;
+  rect(c - qr.logo / 2, c - qr.logo / 2, qr.logo, qr.logo, purple);
+  rect(
+    c - qr.logo / 4,
+    c - qr.logo / 4,
+    qr.logo / 2,
+    qr.logo / 2,
+    [255, 255, 255],
+  );
+  return { px, W };
+}
+const decode = (qr) => {
+  const { px, W } = raster(qr);
+  return jsQR(px, W, W)?.data ?? null;
+};
+
+test('roundedQr decodes to its address, the longest slugs and ?src=qr included (M7)', () => {
+  for (const url of [
+    'https://usetipme.xyz/b/biz-1a2b3c4d/vi?src=qr',
+    `http://localhost:3000/b/${'a'.repeat(40)}/${'b'.repeat(30)}?src=qr`,
+    'https://usetipme.xyz/b/the-yellow-chilli-restaurant-and-lounge/victoria-island-annex-two?src=qr',
+  ])
+    assert.equal(decode(roundedQr(url)), url, url);
+});
+
+test('sampleQr: the create card’s code looks like a code but decodes to nothing (C1)', () => {
+  const sample = sampleQr();
+  assert.ok(sample.cells.length > 100, 'it looks like a code');
+  assert.equal(decode(sample), null);
+  // A fixed drawing: the same every time, whatever is typed.
+  assert.deepEqual(sampleQr(), sample);
+});
+
+test('weekBig: no made-up 0 while loading; one tip, two tips (M2)', () => {
+  assert.deepEqual(weekBig(true, null), { digits: '–', unit: '' });
+  assert.deepEqual(weekBig(false, 1), { digits: '1', unit: 'tip' });
+  assert.deepEqual(weekBig(false, 2), { digits: '2', unit: 'tips' });
+  assert.deepEqual(weekBig(false, null), { digits: '0', unit: 'tips' });
+});
+
+test('keepShownWeek: a failed live re-read keeps what is shown; a first failure shows (M3)', () => {
+  const shown = { key: 'k', tips: { a: { n: 4 } } };
+  const failed = { key: 'k', tips: { a: null } };
+  const fresh = { key: 'k', tips: { a: { n: 5 } } };
+  assert.equal(keepShownWeek(shown, failed, true), shown);
+  assert.equal(keepShownWeek(null, failed, true), failed);
+  assert.equal(keepShownWeek(shown, failed, false), failed);
+  assert.equal(keepShownWeek(shown, fresh, true), fresh);
+  // A different business, week or attempt is never kept.
+  assert.equal(
+    keepShownWeek({ key: 'other', tips: { a: { n: 4 } } }, failed, true),
+    failed,
+  );
+});
+
+test('tapeWord: a location is on TipMe or closed on TipMe, never opening hours (M8)', () => {
+  assert.equal(tapeWord(false), 'on TipMe');
+  assert.equal(tapeWord(true), 'Closed on TipMe');
+});
+
+test('applyChipParts: creating is free; Business Pro’s live price only when it was read (I1)', () => {
+  assert.deepEqual(applyChipParts(null), {
+    lead: 'Free to create',
+    price: null,
+  });
+  assert.deepEqual(applyChipParts('500000'), {
+    lead: 'Free to create',
+    price: '500000',
+  });
+  assert.deepEqual(applyChipParts('not money'), {
+    lead: 'Free to create',
+    price: null,
+  });
+});
+
+test('announceSharesChanged: a share change is told to the page, with what happened (I2)', () => {
+  const target = new EventTarget();
+  const heard = [];
+  target.addEventListener(SHARES_CHANGED, (event) => heard.push(event.detail));
+  announceSharesChanged('proposed', target);
+  announceSharesChanged('answered', target);
+  assert.deepEqual(heard, [{ kind: 'proposed' }, { kind: 'answered' }]);
 });
