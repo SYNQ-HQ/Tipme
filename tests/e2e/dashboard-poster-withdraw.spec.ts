@@ -878,9 +878,7 @@ test.describe('states', () => {
     await expect(bank.locator('.dpw-bank-name')).toHaveText('Chidi Okeke');
     await expect(bank.locator('.dpw-bank-line')).toHaveText(/ ••\d{4}$/);
     // Nowhere else on the page: not in the hint, the lower half or the toast region.
-    await expect(
-      page.locator('.dpw').getByText('Chidi Okeke'),
-    ).toHaveCount(1);
+    await expect(page.locator('.dpw').getByText('Chidi Okeke')).toHaveCount(1);
   });
 
   test('@alone bank row: with no name stored the amount screen row is as it was', async ({
