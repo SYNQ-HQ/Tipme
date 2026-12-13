@@ -6184,6 +6184,57 @@
         ]
       }
     },
+    "/v1/me/earnings/figures": {
+      "get": {
+        "operationId": "Insights.figures",
+        "tags": [
+          "Insights"
+        ],
+        "parameters": [
+          {
+            "name": "unit",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "week",
+                "month",
+                "year"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/v1/me/earnings/period": {
       "get": {
         "operationId": "Insights.period",
@@ -6259,7 +6310,8 @@
               "type": "string",
               "enum": [
                 "week",
-                "month"
+                "month",
+                "year"
               ]
             }
           }

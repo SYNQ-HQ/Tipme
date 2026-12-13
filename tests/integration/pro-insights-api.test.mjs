@@ -116,6 +116,8 @@ test('earnings: Free gets the basics and 403 for the Pro views; Pro gets them', 
   for (const path of [
     '/v1/me/earnings/period?period=month&at=2026-10-01',
     '/v1/me/earnings/trend?unit=week',
+    '/v1/me/earnings/trend?unit=year',
+    '/v1/me/earnings/figures?unit=week',
     '/v1/me/recaps',
   ]) {
     const refused = await get(path, cookie);
@@ -131,6 +133,27 @@ test('earnings: Free gets the basics and 403 for the Pro views; Pro gets them', 
   assert.equal((await period.json()).data.byWeekday.length, 7);
   const trend = await get('/v1/me/earnings/trend?unit=month', cookie);
   assert.equal((await trend.json()).data.points.length, 12);
+  // The years selector: the years with tips, at least this year.
+  const years = await get('/v1/me/earnings/trend?unit=year', cookie);
+  assert.equal(years.status, 200);
+  const yearData = (await years.json()).data;
+  assert.equal(yearData.unit, 'year');
+  assert.ok(yearData.points.length >= 1);
+  // The figures under the chart: the same span, the amounts as kobo strings.
+  for (const unit of ['week', 'month', 'year']) {
+    const figures = await get(`/v1/me/earnings/figures?unit=${unit}`, cookie);
+    assert.equal(figures.status, 200, unit);
+    const data = (await figures.json()).data;
+    assert.equal(data.unit, unit);
+    assert.match(data.grossMinor, /^\d+$/);
+    assert.match(data.feesMinor, /^\d+$/);
+    assert.ok(Array.isArray(data.sources));
+    assert.ok('proKept' in data && 'averageGrossMinor' in data);
+  }
+  assert.equal(
+    (await get('/v1/me/earnings/figures?unit=day', cookie)).status,
+    400,
+  );
   assert.equal(
     (await get('/v1/me/earnings/period?period=week&at=2999-01-01', cookie))
       .status,

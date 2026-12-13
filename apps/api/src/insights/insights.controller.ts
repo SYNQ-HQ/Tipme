@@ -17,6 +17,7 @@ import {
   campaignCreateSchema,
   campaignPageSchema,
   campaignRenameSchema,
+  earningsFiguresQuerySchema,
   earningsPeriodQuerySchema,
   earningsTrendQuerySchema,
   supportRequestSchema,
@@ -29,6 +30,8 @@ import {
   type CampaignPageSettings,
   type CampaignRenameRequest,
   type CampaignRow,
+  type EarningsFigures,
+  type EarningsFiguresQuery,
   type EarningsPeriodQuery,
   type EarningsPeriodView,
   type EarningsSummary,
@@ -42,6 +45,7 @@ import {
 import {
   campaignDetail,
   createCampaign,
+  earningsFigures,
   earningsPeriod,
   earningsSummary,
   earningsTrend,
@@ -133,6 +137,28 @@ export class InsightsController {
     return {
       data: await earningsTrend(this.database.db, profileId, {
         unit: query.unit,
+        now: new Date(),
+      }),
+    };
+  }
+
+  /**
+   * What supporters gave, the fees, where tips came from and what Pro kept, over the trend's span
+   * (Pro). The page's plan is read on this request, as the gate is.
+   */
+  @Get('earnings/figures')
+  @Header('Cache-Control', 'private, no-store')
+  async figures(
+    @CurrentUser() auth: AuthContext,
+    @Query(new ZodValidationPipe(earningsFiguresQuerySchema))
+    query: EarningsFiguresQuery,
+  ): Promise<ApiDataResponse<EarningsFigures>> {
+    const { profileId, pro } = await this.page(auth);
+    if (!pro) throw new CodedHttpException(403, 'EARNINGS_PRO_REQUIRED');
+    return {
+      data: await earningsFigures(this.database.db, profileId, {
+        unit: query.unit,
+        basis: 'pro',
         now: new Date(),
       }),
     };
