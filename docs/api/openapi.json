@@ -11115,6 +11115,39 @@
                       "geometry",
                       "paper"
                     ]
+                  },
+                  "qrCodeColour": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "classic",
+                          "purple",
+                          "black"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "qrCardColour": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "white",
+                          "black",
+                          "purple"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "qrShowHandle": {
+                    "type": "boolean"
                   }
                 },
                 "additionalProperties": false
@@ -11272,6 +11305,16 @@
                 1024,
                 1400
               ]
+            }
+          },
+          {
+            "name": "campaign",
+            "in": "query",
+            "required": false,
+            "description": "The ending of one of the page's running campaigns: the code then leads to that campaign's link. Ignored on a Free page's preview.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$"
             }
           }
         ],

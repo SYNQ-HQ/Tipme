@@ -2,7 +2,13 @@ import type { TakeBackKind } from './usernames.js';
 import { z } from 'zod';
 import type { PublicStudio } from './studio-document.js';
 import type { ResolvedCover } from './covers.js';
-import { qrStyleSchema } from './qr.js';
+import {
+  qrCardColourSchema,
+  qrCodeColourSchema,
+  qrStyleSchema,
+  type QrCardColour,
+  type QrCodeColour,
+} from './qr.js';
 import type { ThanksChoice } from './thanks.js';
 import type { SocialLink } from './social-links.js';
 
@@ -38,6 +44,9 @@ export const profilePatchSchema = z
     phonePublic: z.boolean(),
     emailPublic: z.boolean(),
     qrStyle: qrStyleSchema,
+    qrCodeColour: qrCodeColourSchema,
+    qrCardColour: qrCardColourSchema,
+    qrShowHandle: z.boolean(),
   })
   .partial()
   .strict();
@@ -95,6 +104,15 @@ export interface MyProfile {
   emailPublic: boolean;
   pageState: PageState;
   qrStyle: string;
+  /**
+   * The code's colour on a Free style's card; null is the style's own. Optional until the release
+   * after this one (the web app deploys before the API): absent reads as null.
+   */
+  qrCodeColour?: QrCodeColour | null;
+  /** The card's colour; null is the style's own. Optional, as `qrCodeColour`. */
+  qrCardColour?: QrCardColour | null;
+  /** Whether the card shows "Scan to tip", the name and the link. Optional: absent reads as true. */
+  qrShowHandle?: boolean;
   phone: string | null;
   email: string | null;
   emailVerified: boolean;

@@ -43,6 +43,16 @@ export type ProQrStyle = (typeof PRO_QR_STYLES)[number];
 
 export const qrStyleSchema = z.enum([...FREE_QR_STYLES, ...PRO_QR_STYLES]);
 
+// The look of a Free style's card (poster My QR, 13 Dec 2026): the colour of the code, the colour of
+// the card, and whether the card is lettered. `null` is the style's own colours, which is what every
+// page has until it picks one. None of these is a Pro choice (the reference locks only styles).
+export const QR_CODE_COLOURS = ['classic', 'purple', 'black'] as const;
+export const QR_CARD_COLOURS = ['white', 'black', 'purple'] as const;
+export type QrCodeColour = (typeof QR_CODE_COLOURS)[number];
+export type QrCardColour = (typeof QR_CARD_COLOURS)[number];
+export const qrCodeColourSchema = z.enum(QR_CODE_COLOURS).nullable();
+export const qrCardColourSchema = z.enum(QR_CARD_COLOURS).nullable();
+
 export const isProQrStyle = (id: string): id is ProQrStyle =>
   (PRO_QR_STYLES as readonly string[]).includes(id);
 

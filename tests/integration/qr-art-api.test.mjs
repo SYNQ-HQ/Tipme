@@ -348,3 +348,126 @@ test('the mosaic note is not shown on a Free preview, whose code is the short ho
   const items = (await (await art(long.cookie, '')).json()).data.items;
   assert.equal(items.find((item) => item.id === 'mosaic').note, null);
 });
+
+test('a page starts with today’s look: the style’s own colours, the lettering shown', async () => {
+  const page = await livePage('+2348031270021', 'look_default');
+  const me = await myProfile(page.cookie);
+  assert.equal(me.qrCodeColour, null);
+  assert.equal(me.qrCardColour, null);
+  assert.equal(me.qrShowHandle, true);
+});
+
+test('a Free page saves code colour, card colour and the lettering switch, and gets them back on any device', async () => {
+  const page = await livePage('+2348031270022', 'look_free');
+  const saved = await call('PATCH', '/v1/me/profile', page.cookie, {
+    qrCodeColour: 'purple',
+    qrCardColour: 'black',
+    qrShowHandle: false,
+  });
+  assert.equal(saved.status, 200);
+  const body = (await saved.json()).data;
+  assert.equal(body.qrCodeColour, 'purple');
+  assert.equal(body.qrCardColour, 'black');
+  assert.equal(body.qrShowHandle, false);
+  // A second sign-in (another device) reads the same look.
+  const other = await signIn(stack.api, '+2348031270022');
+  const again = await myProfile(other.cookie);
+  assert.deepEqual(
+    [again.qrCodeColour, again.qrCardColour, again.qrShowHandle],
+    ['purple', 'black', false],
+  );
+  // A colour can be put back to the style's own with null; the other settings stay.
+  const cleared = await call('PATCH', '/v1/me/profile', page.cookie, {
+    qrCodeColour: null,
+  });
+  assert.equal(cleared.status, 200);
+  const after = (await cleared.json()).data;
+  assert.deepEqual(
+    [after.qrCodeColour, after.qrCardColour, after.qrShowHandle],
+    [null, 'black', false],
+  );
+});
+
+test('an unknown colour, or a lettering switch that is not true or false, is refused', async () => {
+  const page = await livePage('+2348031270023', 'look_bad');
+  for (const body of [
+    { qrCodeColour: 'red' },
+    { qrCardColour: '#ff0000' },
+    { qrShowHandle: 'yes' },
+    { qrShowHandle: null },
+  ]) {
+    const refused = await call('PATCH', '/v1/me/profile', page.cookie, body);
+    assert.equal(refused.status, 400, JSON.stringify(body));
+  }
+  const me = await myProfile(page.cookie);
+  assert.equal(me.qrCodeColour, null);
+  assert.equal(me.qrShowHandle, true);
+});
+
+test('a Pro design for one campaign encodes that campaign’s link; a plain request still encodes the page', async () => {
+  const page = await livePage('+2348031270024', 'camp_art');
+  await setPlan(page.profileId, 'pro');
+  const made = await call('POST', '/v1/me/campaigns', page.cookie, {
+    name: 'Window',
+    slug: 'window',
+  });
+  assert.equal(made.status, 201);
+  assert.equal(
+    await decode(
+      await art(page.cookie, 'heart.png', '?size=1024&campaign=window'),
+    ),
+    `${WEB}/@camp_art/window?src=qr`,
+  );
+  assert.equal(
+    await decode(await art(page.cookie, 'heart.png', '?size=1024')),
+    `${WEB}/@camp_art?src=qr`,
+  );
+});
+
+test('a campaign that is not yours, is stopped, or is not a link ending is refused', async () => {
+  const mine = await livePage('+2348031270025', 'camp_mine');
+  const theirs = await livePage('+2348031270026', 'camp_theirs');
+  await setPlan(mine.profileId, 'pro');
+  await setPlan(theirs.profileId, 'pro');
+  await call('POST', '/v1/me/campaigns', theirs.cookie, {
+    name: 'Theirs',
+    slug: 'theirs',
+  });
+  const stopped = await call('POST', '/v1/me/campaigns', mine.cookie, {
+    name: 'Old',
+    slug: 'old',
+  });
+  const oldId = (await stopped.json()).data.id;
+  await call('POST', `/v1/me/campaigns/${oldId}/stop`, mine.cookie);
+  for (const slug of ['theirs', 'old', 'nope', 'Bad%20Slug', '../x'])
+    assert.equal(
+      (
+        await art(
+          mine.cookie,
+          'heart.png',
+          `?size=1024&campaign=${encodeURIComponent(slug)}`,
+        )
+      ).status,
+      slug === 'Bad%20Slug' || slug === '../x' ? 400 : 404,
+      slug,
+    );
+  assert.equal(
+    (await art(mine.cookie, 'heart.png', '?size=1024&campaign=a&campaign=b'))
+      .status,
+    400,
+  );
+});
+
+test('a Free page’s preview ignores the campaign: it still encodes only the home page', async () => {
+  const page = await livePage('+2348031270027', 'camp_free');
+  await call('POST', '/v1/me/campaigns', page.cookie, {
+    name: 'Door',
+    slug: 'door',
+  });
+  assert.equal(
+    await decode(
+      await art(page.cookie, 'heart.png', '?size=1024&campaign=door'),
+    ),
+    `${WEB}/?src=qr-preview`,
+  );
+});

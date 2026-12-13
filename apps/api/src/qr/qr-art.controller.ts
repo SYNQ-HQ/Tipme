@@ -9,12 +9,19 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  CAMPAIGN_SLUG_PATTERN,
   QR_ART_SIZES,
   QR_ART_THUMB_SIZE,
   type ApiDataResponse,
   type QrArtCatalogue,
 } from '@tipme/contracts';
-import { getMyProfile, myAvatar, type PhotoStore } from '@tipme/database';
+import {
+  getMyProfile,
+  myAvatar,
+  myProfileId,
+  runningCampaignId,
+  type PhotoStore,
+} from '@tipme/database';
 import type { Response } from 'express';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import {
@@ -70,8 +77,8 @@ export class QrArtController {
     return this.config.NODE_ENV !== 'production';
   }
 
-  private realLink(handle: string) {
-    return `${this.webOrigin}/@${handle}?src=qr`;
+  private realLink(handle: string, campaign?: string) {
+    return `${this.webOrigin}/@${handle}${campaign ? `/${campaign}` : ''}?src=qr`;
   }
 
   @Get()
@@ -143,6 +150,8 @@ export class QrArtController {
     description:
       'One design as a PNG, never cached: a marked preview on a Free page, the real code on a Pro page.',
     size: QR_ART_SIZES,
+    campaign:
+      'The ending of one of the page\'s running campaigns: the code then leads to that campaign\'s link. Ignored on a Free page\'s preview.',
     headers: {
       'X-Qr-Preview': 'Present (1) when the picture is a marked preview.',
     },
@@ -152,6 +161,7 @@ export class QrArtController {
     @CurrentUser() auth: AuthContext,
     @Param('file') file: string,
     @Query('size') sizeText: string | undefined,
+    @Query('campaign') campaignText: string | undefined,
     @Res() response: Response,
   ): Promise<void> {
     const size = sizeText === undefined ? DEFAULT_SIZE : Number(sizeText);
@@ -160,7 +170,22 @@ export class QrArtController {
       !(QR_ART_SIZES as readonly number[]).includes(size)
     )
       throw new CodedHttpException(400, 'VALIDATION_FAILED');
-    await this.send(auth, file, size, response, 'private, no-store');
+    // One code for one of the page's campaigns (My QR "Which link?"): the ending is checked here,
+    // against the page's own running campaigns, never taken on trust from the browser.
+    if (
+      campaignText !== undefined &&
+      (typeof campaignText !== 'string' ||
+        !CAMPAIGN_SLUG_PATTERN.test(campaignText))
+    )
+      throw new CodedHttpException(400, 'VALIDATION_FAILED');
+    await this.send(
+      auth,
+      file,
+      size,
+      response,
+      'private, no-store',
+      campaignText,
+    );
   }
 
   private async send(
@@ -169,11 +194,23 @@ export class QrArtController {
     size: number,
     response: Response,
     cache: string,
+    campaign?: string,
   ): Promise<void> {
     const art = artOf(file);
     if (!art) throw new CodedHttpException(404, 'NOT_FOUND');
     const profile = await getMyProfile(this.database.db, auth.userId);
     const preview = profile.plan !== 'pro';
+    // A preview encodes only the TipMe home page, so there is no campaign to check or carry.
+    if (
+      campaign &&
+      !preview &&
+      !(await runningCampaignId(
+        this.database.db,
+        await myProfileId(this.database.db, auth.userId),
+        campaign,
+      ))
+    )
+      throw new CodedHttpException(404, 'NOT_FOUND');
     const photo =
       art.kind === 'photo'
         ? ((await myAvatar(
@@ -197,7 +234,7 @@ export class QrArtController {
             : {
                 ...options,
                 preview: false,
-                url: this.realLink(profile.handle),
+                url: this.realLink(profile.handle, campaign),
               },
         ),
       );

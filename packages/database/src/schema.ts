@@ -669,6 +669,10 @@ export const profiles = pgTable(
     phonePublic: boolean('phone_public').notNull().default(false),
     emailPublic: boolean('email_public').notNull().default(false),
     qrStyle: text('qr_style').notNull().default('purple'),
+    // The look of a Free style's card (poster My QR): null colours are the style's own.
+    qrCodeColour: text('qr_code_colour'),
+    qrCardColour: text('qr_card_colour'),
+    qrShowHandle: boolean('qr_show_handle').notNull().default(true),
     // The page's photo version (PR-013): only ever goes up, so a photo URL is never reused, not
     // even after removing a photo and adding another.
     avatarVersion: integer('avatar_version').notNull().default(0),
@@ -751,6 +755,14 @@ export const profiles = pgTable(
       sql`page_state IN ('live', 'not_live', 'deleted')`,
     ),
     check('profiles_plan', sql`plan IN ('free', 'pro')`),
+    check(
+      'profiles_qr_code_colour',
+      sql`qr_code_colour IN ('classic', 'purple', 'black')`,
+    ),
+    check(
+      'profiles_qr_card_colour',
+      sql`qr_card_colour IN ('white', 'black', 'purple')`,
+    ),
     check('profiles_cover_motion', sql`cover_motion IN ('once', 'loop')`),
     check(
       'profiles_handle_changes',

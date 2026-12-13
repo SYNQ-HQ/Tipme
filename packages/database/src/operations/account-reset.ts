@@ -1066,6 +1066,9 @@ export function confirmAccountReset(
           phonePublic: false,
           emailPublic: false,
           qrStyle: 'purple',
+          qrCodeColour: null,
+          qrCardColour: null,
+          qrShowHandle: true,
           pageState: 'not_live',
         })
         .where(eq(profiles.id, profileId));
