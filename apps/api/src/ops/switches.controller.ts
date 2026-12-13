@@ -14,8 +14,12 @@ import {
   featureSwitchBuilt,
   isDisplaySetting,
   isFeatureSwitch,
+  opsDashboardPreviewAddSchema,
+  opsDashboardPreviewRemoveSchema,
   opsDisplaySettingSetSchema,
   opsFeatureSwitchSetSchema,
+  type OpsDashboardPreviewAddRequest,
+  type OpsDashboardPreviewRemoveRequest,
   type OpsDisplaySettingSetRequest,
   type ApiDataResponse,
   type FeatureSwitch,
@@ -25,7 +29,10 @@ import {
   type OpsSeriousPending,
 } from '@tipme/contracts';
 import {
+  addDashboardPreviewEmail,
   displaySettingOverview,
+  listDashboardPreviewEmails,
+  removeDashboardPreviewEmail,
   featureSwitchOverview,
   requestSeriousAction,
   setDisplaySetting,
@@ -34,7 +41,10 @@ import {
 } from '@tipme/database';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { CodedHttpException } from '../http/coded.exception.js';
-import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
+import {
+  ValidationFailedException,
+  ZodValidationPipe,
+} from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { FeatureSwitches } from '../switches/feature-switches.service.js';
 import { FreshCode } from './fresh-code.guard.js';
@@ -57,11 +67,12 @@ export class OpsSwitchesController {
   ) {}
 
   private async read(): Promise<OpsFeatureSwitches> {
-    const [switches, display] = await Promise.all([
+    const [switches, display, dashboardPreview] = await Promise.all([
       featureSwitchOverview(this.database.db),
       displaySettingOverview(this.database.db),
+      listDashboardPreviewEmails(this.database.db),
     ]);
-    return { switches, display };
+    return { switches, display, dashboardPreview };
   }
 
   @Get()
@@ -97,6 +108,52 @@ export class OpsSwitchesController {
       }),
     );
     this.switches.changed();
+    return { data: await this.read() };
+  }
+
+  /**
+   * The dashboard_poster switch's preview emails (owner, 13 Dec 2026): people who may try the new
+   * dashboard while the switch is off. The same permission as setting that switch, a reason and a
+   * fresh code, audited. Not money. A malformed address, or one listed already, is VALIDATION_FAILED
+   * on `email`.
+   */
+  @Post('dashboard-preview/emails')
+  @HttpCode(200)
+  @RateLimit('ops_request')
+  @FreshCode()
+  @OpsPermission('switches.manage')
+  async addPreviewEmail(
+    @CurrentOps() ops: OpsContext,
+    @Body(new ZodValidationPipe(opsDashboardPreviewAddSchema))
+    body: OpsDashboardPreviewAddRequest,
+  ): Promise<ApiDataResponse<OpsFeatureSwitches>> {
+    const added = await addDashboardPreviewEmail(this.database.db, {
+      staffId: ops.userId,
+      email: body.email,
+      reason: body.reason,
+    });
+    if (!added.ok) throw new ValidationFailedException(['email']);
+    return { data: await this.read() };
+  }
+
+  /** Takes one off the list: that person sees today's dashboard from their next page load. */
+  @Post('dashboard-preview/emails/:id/remove')
+  @HttpCode(200)
+  @RateLimit('ops_request')
+  @FreshCode()
+  @OpsPermission('switches.manage')
+  async removePreviewEmail(
+    @CurrentOps() ops: OpsContext,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(opsDashboardPreviewRemoveSchema))
+    body: OpsDashboardPreviewRemoveRequest,
+  ): Promise<ApiDataResponse<OpsFeatureSwitches>> {
+    const removed = await removeDashboardPreviewEmail(this.database.db, {
+      staffId: ops.userId,
+      id,
+      reason: body.reason,
+    });
+    if (!removed) throw new CodedHttpException(404, 'NOT_FOUND');
     return { data: await this.read() };
   }
 
