@@ -69,7 +69,15 @@ textarea.edit-field {
 }
 
 /* While the bio is typed in, the page draws its line breaks too, so the box holds every line. */
-body:has(textarea.edit-field) :is(.studio-bio, .profile-bio) {
+body:has(
+    textarea.edit-field:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  )
+  :is(.studio-bio, .profile-bio) {
   white-space: pre-wrap;
 }
 
