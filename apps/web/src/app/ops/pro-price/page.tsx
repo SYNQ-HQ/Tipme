@@ -118,12 +118,14 @@ export default function PricesPage() {
           words={PLANS.personal}
           state={states.personal}
           onChanged={load}
+          withOld
         />
         {states.business && (
           <PriceCard
             words={PLANS.business}
             state={states.business}
             onChanged={load}
+            withOld
           />
         )}
       </div>
@@ -156,6 +158,13 @@ export default function PricesPage() {
                   <>
                     {' '}
                     · was <Money minor={was} />
+                  </>
+                )}
+                {row.oldAmountMinor && (
+                  <>
+                    {' '}
+                    · shown struck through from{' '}
+                    <Money minor={BigInt(row.oldAmountMinor)} />
                   </>
                 )}
                 <br />

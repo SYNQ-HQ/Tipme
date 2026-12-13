@@ -41,6 +41,37 @@
   font-size: clamp(22px, 2.4vw, 34px);
   letter-spacing: -0.03em;
 }
+/*
+ * The old price staff set, struck through after the price (reference .planx del, line 365: weight
+ * 600, a step under the price). Opacity .75 rather than the reference's .5: on the purple scene .5
+ * reads under 3:1; .75 keeps white over #7A32F9 above 3:1 for this large text.
+ */
+.dppro .dppro-was {
+  font-weight: 600;
+  font-size: clamp(22px, 2.4vw, 34px);
+  letter-spacing: -0.02em;
+  opacity: 0.75;
+}
+/* "Price drop" beside the chip, only with an old price (reference .tag, line 165). */
+.dppro .dppro-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.dppro .dppro-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  background: #0b0b0b;
+  color: #fff;
+}
+
 /* "Price coming soon" and the dots while it loads: a giant word, not a number. */
 .dppro .dppro-soon {
   font-weight: 600;

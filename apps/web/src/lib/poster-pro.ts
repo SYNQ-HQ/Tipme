@@ -1,4 +1,5 @@
 import type { MyPro, PublicProPrice } from '@tipme/contracts';
+import { formatNaira } from './demo-amount.ts';
 
 // The poster Pro's decisions as pure functions (dashboard poster remake, SCREENS §14). Relative
 // imports only: node --test reads this file. No price and no fee is written here: the price is the
@@ -15,7 +16,23 @@ export type PriceView =
   | { kind: 'loading' }
   /** No price is set (`none`), or it could not be read (`error`): never a made-up number. */
   | { kind: 'unconfirmed'; why: 'none' | 'error' }
-  | { kind: 'price'; amountMinor: string; canBuy: boolean };
+  | {
+      kind: 'price';
+      amountMinor: string;
+      /** The old price staff set, shown struck through ("was ₦5,000"); null when none. */
+      oldAmountMinor: string | null;
+      canBuy: boolean;
+    };
+
+const DIGITS = /^[0-9]{1,15}$/;
+
+/** The old price only while it is a number above the price: never a struck price that isn't. */
+function oldPriceOf(price: PublicProPrice): string | null {
+  const old = price.oldAmountMinor;
+  if (old === undefined || !DIGITS.test(old) || !DIGITS.test(price.amountMinor))
+    return null;
+  return BigInt(old) > BigInt(price.amountMinor) ? old : null;
+}
 
 /**
  * What the screen shows for the price. Buying is offered only when buying is switched on for
@@ -31,8 +48,42 @@ export function priceView(
   return {
     kind: 'price',
     amountMinor: read.price.amountMinor,
+    oldAmountMinor: oldPriceOf(read.price),
     canBuy: read.price.billingOn && mineBillingOn !== false,
   };
+}
+
+/** The savings sentence in three parts, so the amount can be set in bold (the reference's em). */
+export interface SavingsLine {
+  before: string;
+  amount: string;
+  after: string;
+}
+
+/**
+ * What Pro kept, or would have kept, in the last 12 weeks (owner, 13 Dec 2026): the server's number
+ * only (`GET /v1/me/pro` savings), worded by the plan. Null, and nothing shown, while it is missing,
+ * zero or not a number.
+ */
+export function savingsLine(
+  pro: { plan: MyPro['plan']; savings?: MyPro['savings'] } | null,
+): SavingsLine | null {
+  const amountMinor = pro?.savings?.amountMinor;
+  if (!pro || amountMinor === undefined || !DIGITS.test(amountMinor))
+    return null;
+  if (BigInt(amountMinor) <= BigInt(0)) return null;
+  const amount = `${formatNaira(amountMinor)} more`;
+  return pro.plan === 'pro'
+    ? {
+        before: 'Pro has kept ',
+        amount,
+        after: ' for you in the last 12 weeks.',
+      }
+    : {
+        before: 'On Pro you’d have kept ',
+        amount,
+        after: ' in the last 12 weeks.',
+      };
 }
 
 /** What a person keeps of each tip at a rate: 100 minus it, to two places (97.5, not 97.50000001). */

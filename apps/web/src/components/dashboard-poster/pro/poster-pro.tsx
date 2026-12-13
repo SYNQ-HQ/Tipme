@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { useOnline } from '@/components/use-online';
+import { formatNaira } from '@/lib/demo-amount';
 import { dateOf } from '@/lib/lagos-time';
 import { readDashboardLite } from '@/lib/dashboard-lite';
 import { PRO } from '@/lib/dashboard-nav';
@@ -25,6 +26,7 @@ import {
   priceView,
   proStatus,
   proUnlocks,
+  savingsLine,
 } from '@/lib/poster-pro';
 import { usePlanFees } from '@/lib/use-plan-fees';
 import { Banner } from '../banner';
@@ -165,6 +167,9 @@ function ProScreen() {
   };
 
   const keep = live ? keepPercent(live.proPercent) : null;
+  // The server's own number (GET /v1/me/pro), or nothing: never worked out here.
+  const saved = savingsLine(mine);
+  const old = view.kind === 'price' ? view.oldAmountMinor : null;
   const unlocks = proUnlocks(live);
   const stamped = onPro ? 'Unlocked' : 'Unlocks';
 
@@ -184,8 +189,13 @@ function ProScreen() {
             { top: '34%', right: '3%', '--sr': '-10deg' } as React.CSSProperties
           }
         />
-        <div className="dp-rl">
+        <div className="dp-rl dppro-chips">
           <Chip>{onPro ? 'You’re on Pro' : 'TipMe Pro'}</Chip>
+          {old && (
+            <span className="dppro-tag" data-testid="pro-price-drop">
+              Price drop
+            </span>
+          )}
         </div>
         <h1 id="dppro-hi" className="dp-hi dp-rl" tabIndex={-1}>
           {heading({ planKnown: mine !== null, onPro })}
@@ -194,8 +204,21 @@ function ProScreen() {
         {view.kind === 'price' && (
           <div className="dppro-price dp-rl" data-testid="pro-price">
             <GiantMoney minor={view.amountMinor} />
+            {old && (
+              <del className="dppro-was" data-testid="pro-old-price">
+                <span className="dp-sr">was </span>
+                {formatNaira(old)}
+              </del>
+            )}
             <span className="dppro-unit">a month</span>
           </div>
+        )}
+        {saved && (
+          <p className="dp-say dp-rl" data-testid="pro-savings">
+            {saved.before}
+            <em>{saved.amount}</em>
+            {saved.after}
+          </p>
         )}
         {view.kind === 'loading' && (
           <div className="dppro-price dp-rl" aria-busy="true">
