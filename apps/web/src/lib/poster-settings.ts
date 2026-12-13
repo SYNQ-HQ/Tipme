@@ -1,6 +1,9 @@
 // The poster Settings' decisions (SCREENS.md §8, plan 2026-12-13 dashboard remake): pure, so they
 // are unit tested. Relative imports only: node --test reads this file.
 
+import type { AccountEndWords } from './account-end-words.ts';
+import { proFeatureGroups } from './pro-features.ts';
+
 /**
  * The seven sections, as today's Settings has them (sections/section.tsx), in its order. Each id is
  * the hash that opens it, so today's links (/dashboard/settings#paid) keep working.
@@ -83,6 +86,45 @@ export function closeAccountHold(
   return held ? { kind: 'waiting' } : null;
 }
 
+/**
+ * The close-account form's words in the poster Settings: "close" throughout, never "delete" (owner,
+ * 13 Dec 2026). Closing keeps money and tip records (they name ids only, as the law requires) and
+ * erases the person's details and page (packages/database deleteAccount), so the account is closed,
+ * not erased. The person types CLOSE; the request still sends the API's own `DELETE`.
+ */
+export const CLOSE_ACCOUNT_WORDS: AccountEndWords = {
+  heading: 'Close your account',
+  body: 'This removes your page and your details. Records of past tips are kept, as the law requires, without your details. Your username is held for 90 days.',
+  word: 'CLOSE',
+  label: 'Type CLOSE to confirm',
+  mismatch: 'Type CLOSE to confirm.',
+  submit: 'Close my account',
+  refusals: {
+    HAS_BALANCE:
+      'You can’t close your account while money is still confirming or in your balance.',
+    STAFF_CANNOT_DELETE:
+      'Staff accounts can’t be closed. Ask an owner to remove your staff access first.',
+    BUSINESS_LAST_OWNER:
+      'You’re the only owner of a business on TipMe. Make someone else an owner of it first.',
+    other: 'We couldn’t close your account. Please try again.',
+  },
+};
+
+/**
+ * The sections kept mounted after a visit, so unsaved edits survive a section switch until the
+ * person leaves Settings (owner, 13 Dec 2026): held in the page's own state, never stored. In the
+ * nav's order; the same list back when the section is already kept, so nothing remounts.
+ */
+export function keepSection(
+  kept: readonly PosterSettingsSection[],
+  next: PosterSettingsSection,
+): readonly PosterSettingsSection[] {
+  if (kept.includes(next)) return kept;
+  return POSTER_SETTINGS_SECTIONS.map((s) => s.id).filter(
+    (id) => id === next || kept.includes(id),
+  );
+}
+
 /** A section's title, as the nav shows it: what the section swap announces politely. */
 export function sectionTitle(id: PosterSettingsSection): string {
   return POSTER_SETTINGS_SECTIONS.find((s) => s.id === id)?.title ?? '';
@@ -131,6 +173,11 @@ export type PlanTile = {
   /** On Pro: the ISO date the paid month runs to, when there is one. */
   until: string | null;
   /**
+   * On Pro with a paid-until date and auto-renew not on: the date the page moves to Free ("You'll
+   * move to Free on 12 Jan", owner 13 Dec). Null otherwise; there is no "Switch to Free".
+   */
+  movesToFree: string | null;
+  /**
    * Today's real actions only (the old Pro card's): buy a first month, pay for the next one after
    * a paid month, or ask for Pro while buying is closed.
    */
@@ -170,6 +217,10 @@ export function planTiles(input: {
   following: boolean;
   /** A payment was started and not finished: the notice offers to continue it instead. */
   openPending: boolean;
+  /** Auto-renew is on for the paid month (the server's read). */
+  renewOn: boolean;
+  /** Next month is already paid: its own line gives the date, so the tile doesn't repeat it. */
+  nextPaid: boolean;
   fees: FeeRead;
 }): [PlanTile, PlanTile] {
   const fees = input.fees.state === 'read' ? input.fees.fees : null;
@@ -184,6 +235,7 @@ export function planTiles(input: {
       priceDrop: false,
       feePercent: fees?.freePercent ?? null,
       until: null,
+      movesToFree: null,
       action: null,
     },
     {
@@ -194,6 +246,10 @@ export function planTiles(input: {
       priceDrop: old !== null,
       feePercent: fees?.proPercent ?? null,
       until: input.onPro ? input.paidUntil : null,
+      movesToFree:
+        input.onPro && !input.renewOn && !input.nextPaid
+          ? input.paidUntil
+          : null,
       action: buying
         ? input.paidMonth
           ? 'next'
@@ -206,10 +262,11 @@ export function planTiles(input: {
 }
 
 /**
- * What each plan includes, as the reference's bullets (#/settings/plan .planx ul), in its words
- * where they are true today (the reference's "handle" is the product's "username"). Each line is a
- * shortened fact of /pro: the minimum tip is the caller's read (CURRENT_FEE_POLICY), never written
- * here. The full list stays at "More about Pro".
+ * What each plan includes, as the reference's bullets (#/settings/plan .planx ul). Free's lines are
+ * true on both routes ("Tips reach your bank": a direct page's tips go straight to the bank, You
+ * collect's are paid to it). Pro's are /pro's own feature names, the ones marked for the tile, in
+ * /pro's order (owner, 13 Dec 2026). The minimum tip is the caller's read (CURRENT_FEE_POLICY),
+ * never written here. The full list stays at "More about Pro".
  */
 export function planIncludes(minTip: string): {
   free: readonly string[];
@@ -219,14 +276,12 @@ export function planIncludes(minTip: string): {
     free: [
       'Your own username, link and QR code',
       `Tips from ${minTip}`,
-      'Withdraw to your bank',
+      'Tips reach your bank',
     ],
-    pro: [
-      'Set your own minimum tip',
-      'Make your page yours',
-      'Lots of QR code styles',
-      'More charts and insights',
-    ],
+    pro: proFeatureGroups(minTip)
+      .flatMap((group) => group.items)
+      .filter((item) => item.onPlanTile)
+      .map((item) => item.name),
   };
 }
 

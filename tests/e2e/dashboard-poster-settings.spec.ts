@@ -177,7 +177,8 @@ test.describe('with the switch on', () => {
     await sections.getByRole('link', { name: 'Plan' }).click();
     await expect(page).toHaveURL(/#plan$/);
     await expect(page.locator('.dpst #pro')).toBeVisible();
-    await expect(page.locator('.dpst #photo')).toHaveCount(0);
+    // One section shown at a time: My page is kept (for its drafts) but hidden.
+    await expect(page.locator('.dpst #photo')).toBeHidden();
     await expect(sections.getByRole('link', { name: 'Plan' })).toHaveAttribute(
       'aria-current',
       'location',
@@ -191,6 +192,48 @@ test.describe('with the switch on', () => {
     await expect(
       sections.getByRole('link', { name: /^Sign-in and security/ }),
     ).toHaveAttribute('aria-current', 'location');
+  });
+
+  test('@alone drafts: typed, unsaved text survives a section switch until Settings is left', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPoster(page, testInfo, '/dashboard/settings#yours');
+    const sections = page.getByRole('navigation', {
+      name: 'Settings sections',
+    });
+    const thanks = page.getByLabel('Your thank-you line');
+    await thanks.fill('A draft thank-you, not saved');
+    // To My page and a second draft there, then back: both are as typed (owner, 13 Dec).
+    await sections.getByRole('link', { name: 'My page' }).click();
+    await expect(page).toHaveURL(/#page$/);
+    await expect(thanks).toBeHidden();
+    const craft = page.getByLabel('What you do');
+    await craft.fill('Draft barber');
+    await sections.getByRole('link', { name: 'Make it yours' }).click();
+    await expect(thanks).toBeVisible();
+    await expect(thanks).toHaveValue('A draft thank-you, not saved');
+    await sections.getByRole('link', { name: 'My page' }).click();
+    await expect(craft).toHaveValue('Draft barber');
+    // Only the shown section is in the page's reading order: the kept one is hidden.
+    await expect(
+      page.getByRole('textbox', { name: 'Your thank-you line' }),
+    ).toHaveCount(0);
+    // Leaving Settings lets the drafts go (nothing was stored).
+    await page
+      .getByRole('navigation', { name: 'Dashboard' })
+      .first()
+      .getByRole('link', { name: 'Home' })
+      .click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await page
+      .getByRole('navigation', { name: 'Dashboard' })
+      .first()
+      .getByRole('link', { name: /^Settings/ })
+      .click();
+    await expect(page.getByLabel('What you do')).not.toHaveValue(
+      'Draft barber',
+    );
   });
 
   test('@alone states: saving shows the toast; a Free username is Pro-locked and links to Plan', async ({
@@ -221,18 +264,21 @@ test.describe('with the switch on', () => {
     await expect(tiles.first()).toHaveClass(/is-current/);
     await expect(tiles.first().getByText('Current plan')).toBeVisible();
     await expect(page.locator('.dpst .dpst-plans2 del')).toHaveCount(0);
-    // What each plan includes, as the reference's bullets (owner, 13 Dec).
+    // What each plan includes, as the reference's bullets (owner, 13 Dec): Free's true on both
+    // routes, Pro's in /pro's own feature names and order.
     await expect(tiles.first().locator('li')).toHaveText([
       'Your own username, link and QR code',
       /^Tips from ₦[\d,]+$/,
-      'Withdraw to your bank',
+      'Tips reach your bank',
     ]);
     await expect(tiles.nth(1).locator('li')).toHaveText([
-      'Set your own minimum tip',
-      'Make your page yours',
-      'Lots of QR code styles',
-      'More charts and insights',
+      'Every animated cover, in any colour',
+      'QR studio',
+      'Your own tip amounts',
+      'Earnings analytics',
     ]);
+    // No Pro badge anywhere in Plan (owner, 13 Dec).
+    await expect(page.locator('.dpst .tm-pro-badge')).toHaveCount(0);
     // The old Pro card is gone: no second plan card, no long list.
     await expect(
       page.locator('.dpst').getByRole('heading', { name: 'TipMe Pro' }),
@@ -429,12 +475,69 @@ test.describe('with the switch on', () => {
     await expect(
       page.locator('.dpst .dpst-plan-notices .dp-banner'),
     ).toContainText('Auto-renew is off');
+    // With auto-renew off, the tile says when the page moves to Free, dated as the page dates
+    // things; there is no "Switch to Free" (owner, 13 Dec).
+    const day = new Date(ends).toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'Africa/Lagos',
+    });
+    await expect(pro.locator('.dpst-planx-tofree')).toHaveText(
+      `You’ll move to Free on ${day}.`,
+    );
+    await expect(pro.getByText(/Switch to Free/)).toHaveCount(0);
     // No sideways scroll on a phone.
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
     ).toBe(true);
+  });
+
+  test('@alone paid: a You collect bank says Verified only once the bank-name check has passed', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let nameCheckPassed = false;
+    await page.route('**/v1/me/collect', (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            mode: 'collect',
+            verified: true,
+            heldMinor: '0',
+            keptMinor: '0',
+            onItsWayMinor: '0',
+            refundHeldMinor: '0',
+            firstWaitingAt: null,
+            paused: false,
+            pausedReason: null,
+            pauseOn: null,
+            firstWithdrawalCapMinor: null,
+            dailyLimitMinor: null,
+            newAccountDelay: null,
+            allowanceMinor: '0',
+            allowanceLeftMinor: '0',
+            bank: {
+              state: 'verified',
+              bankName: 'Opay',
+              last4: '5629',
+              nameCheckPassed,
+            },
+            readdBank: false,
+            disputeHeldMinor: '0',
+          },
+        },
+      }),
+    );
+    await openPoster(page, testInfo, '/dashboard/settings#paid');
+    const row = page.locator('.dpst .dpst-bankcard');
+    await expect(row).toContainText('Opay ••5629');
+    // TipMe's own bank-name check hasn't passed (not run yet): no "Verified" (owner, 13 Dec).
+    await expect(row).not.toContainText('Verified');
+    nameCheckPassed = true;
+    await page.reload();
+    await expect(row.getByText('Verified', { exact: true })).toBeVisible();
   });
 
   test('@alone close: with money in the balance the sheet says withdraw it first', async ({
@@ -454,7 +557,7 @@ test.describe('with the switch on', () => {
     const sheet = page.getByRole('dialog', { name: 'Close your account?' });
     await expect(sheet).toBeVisible();
     await expect(sheet.getByText('Withdraw ₦199,800 first')).toBeVisible();
-    await expect(sheet.getByLabel('Type DELETE to confirm')).toHaveCount(0);
+    await expect(sheet.getByLabel('Type CLOSE to confirm')).toHaveCount(0);
     await expect(
       sheet.getByRole('link', { name: 'Go to Withdraw' }),
     ).toHaveAttribute('href', '/dashboard/withdraw');
@@ -463,7 +566,36 @@ test.describe('with the switch on', () => {
     await expect(open).toBeFocused();
   });
 
-  test('@alone close: an unreadable balance shows no delete form, only a way to try again', async ({
+  test('@alone close: a sheet left open when its section is hidden closes, and the page stays usable', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPoster(page, testInfo, '/dashboard/settings#page');
+    const sections = page.getByRole('navigation', {
+      name: 'Settings sections',
+    });
+    await sections.getByRole('link', { name: 'Your data and page' }).click();
+    await expect(page).toHaveURL(/#data$/);
+    const open = page.getByRole('button', { name: 'Close my account' });
+    await open.click();
+    const sheet = page.getByRole('dialog', { name: 'Close your account?' });
+    await expect(sheet.getByLabel('Type CLOSE to confirm')).toBeVisible();
+    // Back to My page with the sheet still open: its section is kept but hidden, so the sheet
+    // must close with it, or the whole page would stay behind a modal.
+    await page.goBack();
+    await expect(page).toHaveURL(/#page$/);
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await sections.getByRole('link', { name: 'Plan' }).click();
+    await expect(page.locator('.dpst #pro')).toBeVisible();
+    // Back in the section, the sheet opens again from the start.
+    await sections.getByRole('link', { name: 'Your data and page' }).click();
+    await open.click();
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByLabel('Type CLOSE to confirm')).toBeVisible();
+    await expect(sheet.getByLabel('Type CLOSE to confirm')).toHaveValue('');
+  });
+
+  test('@alone close: an unreadable balance shows no close form, only a way to try again', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -476,28 +608,54 @@ test.describe('with the switch on', () => {
     await expect(
       sheet.getByText('We couldn’t check your balance. Please try again.'),
     ).toBeVisible();
-    await expect(sheet.getByLabel('Type DELETE to confirm')).toHaveCount(0);
+    await expect(sheet.getByLabel('Type CLOSE to confirm')).toHaveCount(0);
     await expect(
       sheet.getByRole('button', { name: 'Try again' }),
     ).toBeVisible();
   });
 
-  test('@alone close: with nothing held the sheet is today’s delete form, and a wrong word is refused', async ({
+  test('@alone close: with nothing held the sheet is the close form, one word throughout, and a wrong word is refused', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openPoster(page, testInfo, '/dashboard/settings#data');
     await page.getByRole('button', { name: 'Close my account' }).click();
     const sheet = page.getByRole('dialog', { name: 'Close your account?' });
-    const field = sheet.getByLabel('Type DELETE to confirm');
+    // Closing keeps tip records and erases the person's details: "close" throughout (owner, 13 Dec).
+    // The sheet's own heading ("Close your account?") is the form's; the card's h3 stays hidden.
+    const field = sheet.getByLabel('Type CLOSE to confirm');
     await expect(field).toBeVisible();
-    await field.fill('delete');
-    await sheet
-      .getByRole('button', { name: 'Delete my page and account' })
-      .click();
+    await expect(sheet).not.toContainText(/delet/i);
+    let sent = 0;
+    await page.route('**/v1/me/account', (route) => {
+      sent += 1;
+      return route.continue();
+    });
+    await field.fill('close');
+    await sheet.getByRole('button', { name: 'Close my account' }).click();
     await expect(field).toHaveAttribute('aria-invalid', 'true');
-    await expect(sheet.getByText('Type DELETE to confirm.')).toBeVisible();
-    // Nothing was deleted: the page is still here.
+    await expect(sheet.getByText('Type CLOSE to confirm.')).toBeVisible();
+    expect(sent).toBe(0);
+    // The server's refusal, in the same word.
+    await page.unroute('**/v1/me/account');
+    let body: unknown = null;
+    await page.route('**/v1/me/account', (route) => {
+      body = route.request().postDataJSON();
+      return route.fulfill({
+        status: 409,
+        json: { error: { code: 'HAS_BALANCE', message: 'x' } },
+      });
+    });
+    await field.fill('CLOSE');
+    await sheet.getByRole('button', { name: 'Close my account' }).click();
+    await expect(
+      sheet.getByText(
+        'You can’t close your account while money is still confirming or in your balance.',
+      ),
+    ).toBeVisible();
+    // The API's own confirm value is unchanged.
+    expect(body).toEqual({ confirm: 'DELETE' });
+    // Nothing was closed: the page is still here.
     await page.keyboard.press('Escape');
     await expect(page).toHaveURL(/\/dashboard\/settings/);
   });

@@ -255,6 +255,8 @@ function PlanTiles() {
     paidMonth: plan.paidMonth,
     following: plan.following,
     openPending: plan.open !== null,
+    renewOn: plan.renewOn,
+    nextPaid: Boolean(pro?.next),
     fees: plan.planFeeRead,
   });
   const notices = planNotices({
@@ -332,6 +334,11 @@ function PlanTiles() {
                 {pro?.next && (
                   <p className="dpst-planx-note">
                     Next month is paid: Pro until {dateOf(pro.next.endsAt)}.
+                  </p>
+                )}
+                {tile.movesToFree && (
+                  <p className="dpst-planx-note dpst-planx-tofree">
+                    You’ll move to Free on {dateOf(tile.movesToFree)}.
                   </p>
                 )}
                 {plan.renewOn && (

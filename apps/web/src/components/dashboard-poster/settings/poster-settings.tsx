@@ -3,10 +3,12 @@ import { usePathname } from 'next/navigation';
 import {
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
   type JSX,
+  type ReactNode,
 } from 'react';
 import {
   MyPageSection,
@@ -28,6 +30,7 @@ import { readDashboardLite } from '@/lib/dashboard-lite';
 import { apiFetch } from '@/lib/session-client';
 import {
   POSTER_SETTINGS_SECTIONS,
+  keepSection,
   sectionForHash,
   sectionTitle,
   type PosterSettingsSection,
@@ -75,6 +78,33 @@ const SECTION: Record<PosterSettingsSection, () => JSX.Element> = {
  * A login with no page keeps today's account-only Settings inside the same frame.
  */
 const noSubscribe = () => () => {};
+
+/**
+ * One kept section (owner, 13 Dec: drafts survive a section switch). When it is hidden, any sheet
+ * left open in it closes: a modal dialog stays in the top layer even inside `display: none`, and
+ * would leave the whole page inert. Closing it fires the dialog's close event, so the sheet's own
+ * onClose resets its state and it opens afresh next time.
+ */
+function SectionPane({
+  shown,
+  children,
+}: {
+  shown: boolean;
+  children: ReactNode;
+}) {
+  const pane = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (shown) return;
+    pane.current
+      ?.querySelectorAll<HTMLDialogElement>('dialog[open]')
+      .forEach((dialog) => dialog.close());
+  }, [shown]);
+  return (
+    <div ref={pane} className="dpst-pane" hidden={!shown}>
+      {children}
+    </div>
+  );
+}
 
 export function PosterSettings() {
   const path = usePathname();
@@ -127,6 +157,11 @@ function PosterPageSettings() {
   const [current, setCurrent] = useState<PosterSettingsSection>(() =>
     typeof location === 'undefined' ? 'page' : sectionForHash(location.hash),
   );
+  // Every section visited since Settings opened stays mounted (hidden while another shows), so
+  // what was typed and not saved survives a section switch; leaving Settings lets it go.
+  const [kept, setKept] = useState<readonly PosterSettingsSection[]>(() => [
+    current,
+  ]);
   // The part a link points into (#handle), counted so the same link twice scrolls twice.
   const [part, setPart] = useState<{ id: string; n: number } | null>(() => {
     if (typeof location === 'undefined') return null;
@@ -149,6 +184,7 @@ function PosterPageSettings() {
       if (next !== shown.current) setSpoken(sectionTitle(next));
       shown.current = next;
       setCurrent(next);
+      setKept((was) => keepSection(was, next));
       const id = location.hash.slice(1);
       if (id && !POSTER_SETTINGS_SECTIONS.some((s) => s.id === id))
         setPart((was) => ({ id, n: (was?.n ?? 0) + 1 }));
@@ -183,7 +219,6 @@ function PosterPageSettings() {
       document.getElementById(part.id)?.scrollIntoView({ block: 'start' });
   }, [part]);
 
-  const Section = SECTION[current];
   return (
     <>
       <header className="dpst-head">
@@ -211,7 +246,14 @@ function PosterPageSettings() {
           ))}
         </nav>
         <div ref={body} className="dpst-body settings-chapters">
-          <Section key={current} />
+          {kept.map((id) => {
+            const Section = SECTION[id];
+            return (
+              <SectionPane key={id} shown={id === current}>
+                <Section />
+              </SectionPane>
+            );
+          })}
         </div>
       </div>
     </>
