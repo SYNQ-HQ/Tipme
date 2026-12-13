@@ -666,7 +666,10 @@ test.describe('with the switch on', () => {
     await colours.getByRole('button', { name: 'Purple', exact: true }).click();
     const response = await drawn;
     expect(response.status()).toBe(200);
-    const { data, info } = await sharp(await response.body())
+    // The page has read that body already: ask again for the same picture, with the same cookies.
+    const again = await page.request.get(response.url());
+    expect(again.ok()).toBe(true);
+    const { data, info } = await sharp(await again.body())
       .ensureAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true });
