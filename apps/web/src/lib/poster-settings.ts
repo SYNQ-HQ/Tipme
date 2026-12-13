@@ -1,6 +1,8 @@
 // The poster Settings' decisions (SCREENS.md §8, plan 2026-12-13 dashboard remake): pure, so they
 // are unit tested. Relative imports only: node --test reads this file.
 
+import { proFeatureGroups } from './pro-features.ts';
+
 /**
  * The seven sections, as today's Settings has them (sections/section.tsx), in its order. Each id is
  * the hash that opens it, so today's links (/dashboard/settings#paid) keep working.
@@ -124,6 +126,11 @@ export type PlanTile = {
   /** On Pro: the ISO date the paid month runs to, when there is one. */
   until: string | null;
   /**
+   * On Pro with a paid-until date and auto-renew not on: the date the page moves to Free ("You'll
+   * move to Free on 12 Jan", owner 13 Dec). Null otherwise; there is no "Switch to Free".
+   */
+  movesToFree: string | null;
+  /**
    * Today's real actions only (the old Pro card's): buy a first month, pay for the next one after
    * a paid month, or ask for Pro while buying is closed.
    */
@@ -149,6 +156,8 @@ export function planTiles(input: {
   following: boolean;
   /** A payment was started and not finished: the notice offers to continue it instead. */
   openPending: boolean;
+  /** Auto-renew is on for the paid month (the server's read). */
+  renewOn: boolean;
   fees: FeeRead;
 }): [PlanTile, PlanTile] {
   const fees = input.fees.state === 'read' ? input.fees.fees : null;
@@ -160,6 +169,7 @@ export function planTiles(input: {
       priceMinor: '0',
       feePercent: fees?.freePercent ?? null,
       until: null,
+      movesToFree: null,
       action: null,
     },
     {
@@ -168,6 +178,7 @@ export function planTiles(input: {
       priceMinor: input.priceMinor,
       feePercent: fees?.proPercent ?? null,
       until: input.onPro ? input.paidUntil : null,
+      movesToFree: input.onPro && !input.renewOn ? input.paidUntil : null,
       action: buying
         ? input.paidMonth
           ? 'next'
@@ -180,10 +191,11 @@ export function planTiles(input: {
 }
 
 /**
- * What each plan includes, as the reference's bullets (#/settings/plan .planx ul), in its words
- * where they are true today (the reference's "handle" is the product's "username"). Each line is a
- * shortened fact of /pro: the minimum tip is the caller's read (CURRENT_FEE_POLICY), never written
- * here. The full list stays at "More about Pro".
+ * What each plan includes, as the reference's bullets (#/settings/plan .planx ul). Free's lines are
+ * true on both routes ("Tips reach your bank": a direct page's tips go straight to the bank, You
+ * collect's are paid to it). Pro's are /pro's own feature names, the ones marked for the tile, in
+ * /pro's order (owner, 13 Dec 2026). The minimum tip is the caller's read (CURRENT_FEE_POLICY),
+ * never written here. The full list stays at "More about Pro".
  */
 export function planIncludes(minTip: string): {
   free: readonly string[];
@@ -193,14 +205,12 @@ export function planIncludes(minTip: string): {
     free: [
       'Your own username, link and QR code',
       `Tips from ${minTip}`,
-      'Withdraw to your bank',
+      'Tips reach your bank',
     ],
-    pro: [
-      'Set your own minimum tip',
-      'Make your page yours',
-      'Lots of QR code styles',
-      'More charts and insights',
-    ],
+    pro: proFeatureGroups(minTip)
+      .flatMap((group) => group.items)
+      .filter((item) => item.onPlanTile)
+      .map((item) => item.name),
   };
 }
 

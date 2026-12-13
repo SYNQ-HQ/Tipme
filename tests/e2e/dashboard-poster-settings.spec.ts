@@ -221,18 +221,21 @@ test.describe('with the switch on', () => {
     await expect(tiles.first()).toHaveClass(/is-current/);
     await expect(tiles.first().getByText('Current plan')).toBeVisible();
     await expect(page.locator('.dpst .dpst-plans2 del')).toHaveCount(0);
-    // What each plan includes, as the reference's bullets (owner, 13 Dec).
+    // What each plan includes, as the reference's bullets (owner, 13 Dec): Free's true on both
+    // routes, Pro's in /pro's own feature names and order.
     await expect(tiles.first().locator('li')).toHaveText([
       'Your own username, link and QR code',
       /^Tips from ₦[\d,]+$/,
-      'Withdraw to your bank',
+      'Tips reach your bank',
     ]);
     await expect(tiles.nth(1).locator('li')).toHaveText([
-      'Set your own minimum tip',
-      'Make your page yours',
-      'Lots of QR code styles',
-      'More charts and insights',
+      'Every animated cover, in any colour',
+      'QR studio',
+      'Your own tip amounts',
+      'Earnings analytics',
     ]);
+    // No Pro badge anywhere in Plan (owner, 13 Dec).
+    await expect(page.locator('.dpst .tm-pro-badge')).toHaveCount(0);
     // The old Pro card is gone: no second plan card, no long list.
     await expect(
       page.locator('.dpst').getByRole('heading', { name: 'TipMe Pro' }),
@@ -353,6 +356,17 @@ test.describe('with the switch on', () => {
     await expect(
       page.locator('.dpst .dpst-plan-notices .dp-banner'),
     ).toContainText('Auto-renew is off');
+    // With auto-renew off, the tile says when the page moves to Free, dated as the page dates
+    // things; there is no "Switch to Free" (owner, 13 Dec).
+    const day = new Date(ends).toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'Africa/Lagos',
+    });
+    await expect(pro.locator('.dpst-planx-tofree')).toHaveText(
+      `You’ll move to Free on ${day}.`,
+    );
+    await expect(pro.getByText(/Switch to Free/)).toHaveCount(0);
     // No sideways scroll on a phone.
     expect(
       await page.evaluate(

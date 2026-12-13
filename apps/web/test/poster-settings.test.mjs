@@ -11,6 +11,7 @@ import {
   sectionForHash,
   sectionTitle,
 } from '../src/lib/poster-settings.ts';
+import { proFeatureGroups } from '../src/lib/pro-features.ts';
 
 // The poster Settings (SCREENS.md §8): one section at a time, picked by the URL's hash, and the
 // close-account sheet's money guard.
@@ -146,6 +147,7 @@ const freePage = {
   paidMonth: false,
   following: false,
   openPending: false,
+  renewOn: false,
   fees,
 };
 
@@ -157,6 +159,7 @@ test('planTiles: Free is current on a Free page; Pro offers today’s purchase a
     priceMinor: '0',
     feePercent: 5,
     until: null,
+    movesToFree: null,
     action: null,
   });
   assert.deepEqual(pro, {
@@ -165,6 +168,7 @@ test('planTiles: Free is current on a Free page; Pro offers today’s purchase a
     priceMinor: '300000',
     feePercent: 3,
     until: null,
+    movesToFree: null,
     action: 'buy',
   });
 });
@@ -176,6 +180,7 @@ test('planTiles: no "was" price anywhere, only the price the server sent', () =>
       'current',
       'feePercent',
       'id',
+      'movesToFree',
       'priceMinor',
       'until',
     ]);
@@ -203,6 +208,20 @@ test('planTiles: on Pro, Pro is current with its paid-until date; a paid month o
       .action,
     null,
   );
+});
+
+test('planTiles: on Pro with auto-renew off, the tile says when it moves to Free', () => {
+  const until = '2027-01-12T00:00:00.000Z';
+  const pro = { ...freePage, onPro: true, paidUntil: until, paidMonth: true };
+  // Off (never on, or just turned off): Free from the paid-until date.
+  assert.equal(planTiles(pro)[1].movesToFree, until);
+  // On: it renews, so nothing moves.
+  assert.equal(planTiles({ ...pro, renewOn: true })[1].movesToFree, null);
+  // No paid-until date (staff turned Pro on, or the month has ended into its grace days): nothing.
+  assert.equal(planTiles({ ...pro, paidUntil: null })[1].movesToFree, null);
+  // Free never says it.
+  assert.equal(planTiles(pro)[0].movesToFree, null);
+  assert.equal(planTiles(freePage)[1].movesToFree, null);
 });
 
 test('planTiles: a Free page whose month ended pays for the next month, as today', () => {
@@ -245,23 +264,57 @@ test('businessCardAction: hidden while business is off; apply with none, open wi
   assert.equal(businessCardAction({ manages: [{}] }), 'open');
 });
 
-test('planIncludes: the reference’s bullets, from today’s product only, the minimum tip passed in', () => {
+test('planIncludes: Free’s bullets, true on both routes; the minimum tip passed in', () => {
   const lines = planIncludes('₦2,000');
+  // "Tips reach your bank" (owner, 13 Dec): true on a direct page (straight to the bank) and on You
+  // collect (TipMe pays the bank), where "Withdraw" is not.
   assert.deepEqual(lines.free, [
     'Your own username, link and QR code',
     'Tips from ₦2,000',
-    'Withdraw to your bank',
-  ]);
-  assert.deepEqual(lines.pro, [
-    'Set your own minimum tip',
-    'Make your page yours',
-    'Lots of QR code styles',
-    'More charts and insights',
+    'Tips reach your bank',
   ]);
   // The minimum is whatever the caller reads, never a number written here.
   assert.equal(planIncludes('₦1,500').free[1], 'Tips from ₦1,500');
   for (const line of [...lines.free, ...lines.pro])
     assert.doesNotMatch(line, /handle|%|a month/);
+});
+
+test('planIncludes: Pro’s bullets are /pro’s own feature names, four of them, in /pro’s order', () => {
+  // Owner, 13 Dec: the exact names on /pro, read from the one list /pro draws, so they can't drift.
+  const lines = planIncludes('₦2,000');
+  assert.deepEqual(lines.pro, [
+    'Every animated cover, in any colour',
+    'QR studio',
+    'Your own tip amounts',
+    'Earnings analytics',
+  ]);
+  const names = proFeatureGroups('₦2,000').flatMap((group) =>
+    group.items.map((item) => item.name),
+  );
+  let last = -1;
+  for (const line of lines.pro) {
+    const at = names.indexOf(line);
+    assert.ok(at > last, `${line} is on /pro, after the line before it`);
+    last = at;
+  }
+  // Nothing marked "Coming" on /pro is sold on the tile.
+  const coming = proFeatureGroups('₦2,000')
+    .flatMap((group) => group.items)
+    .filter((item) => item.coming)
+    .map((item) => item.name);
+  for (const line of lines.pro) assert.ok(!coming.includes(line));
+});
+
+test('proFeatureGroups: /pro’s groups, with the minimum tip passed in', () => {
+  const groups = proFeatureGroups('₦1,500');
+  assert.deepEqual(
+    groups.map((group) => group.title),
+    ['Personalise', 'Understand', 'Grow', 'Support'],
+  );
+  const amounts = groups[0].items.find(
+    (item) => item.name === 'Your own tip amounts',
+  );
+  assert.match(amounts.detail, /from ₦1,500/);
 });
 
 const quiet = {
