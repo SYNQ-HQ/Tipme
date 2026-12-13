@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  averageMinor,
+  bestPoint,
+  rangeWords,
+  trendBars,
+  trendTotal,
+} from '../src/lib/poster-earnings.ts';
+
+// The poster Earnings' decisions as pure functions: every figure comes from the API's trend
+// points (integer minor units as strings), added and compared as BigInt, never as floats.
+
+const week = (from, netMinor, tips, complete = true) => ({
+  from,
+  netMinor,
+  tips,
+  complete,
+});
+const points = [
+  week('2026-11-23', '150000', 3),
+  week('2026-11-30', '0', 0),
+  week('2026-12-07', '420000', 7, false),
+];
+
+test('rangeWords: the span in words, as the reference says it', () => {
+  assert.equal(rangeWords('week'), 'Last 12 weeks');
+  assert.equal(rangeWords('month'), 'Last 12 months');
+});
+
+test('trendTotal: adds the points as BigInt and counts the tips', () => {
+  assert.deepEqual(trendTotal(points), { netMinor: '570000', tips: 10 });
+  assert.deepEqual(trendTotal([]), { netMinor: '0', tips: 0 });
+  // Larger than a float keeps every digit.
+  assert.equal(
+    trendTotal([week('a', '9007199254740993', 1), week('b', '1', 1)]).netMinor,
+    '9007199254740994',
+  );
+});
+
+test('bestPoint: the biggest point, the first one on a tie; null when nothing was kept', () => {
+  assert.equal(bestPoint(points)?.index, 2);
+  assert.equal(bestPoint([week('a', '5', 1), week('b', '5', 1)])?.index, 0);
+  assert.equal(bestPoint([week('a', '0', 0)]), null);
+  assert.equal(bestPoint([]), null);
+});
+
+test('averageMinor: the total over the tips, rounded half up to the kobo; null with no tips', () => {
+  assert.equal(averageMinor('570000', 10), '57000');
+  assert.equal(averageMinor('5', 2), '3');
+  assert.equal(averageMinor('4', 3), '1');
+  assert.equal(averageMinor('0', 0), null);
+});
+
+test('trendBars: weeks are labelled by their first day, the current one "This wk"', () => {
+  const bars = trendBars(points, 'week');
+  assert.deepEqual(
+    bars.map((b) => b.label),
+    ['23 Nov', '30 Nov', 'This wk'],
+  );
+  assert.equal(bars[2].name, 'Week of 7 Dec (so far)');
+  assert.equal(bars[0].name, 'Week of 23 Nov');
+  assert.equal(bars[2].open, true);
+});
+
+test('trendBars: months are labelled by their short name, the current one "This mo"', () => {
+  const bars = trendBars(
+    [week('2026-10-01', '100', 1), week('2026-11-01', '200', 2, false)],
+    'month',
+  );
+  assert.deepEqual(
+    bars.map((b) => b.label),
+    ['Oct', 'This mo'],
+  );
+  assert.equal(bars[0].name, 'October 2026');
+  assert.equal(bars[1].name, 'November 2026 (so far)');
+});
+
+test('trendBars: scale is the share of the biggest, never under 0.02; the best bar is marked', () => {
+  const bars = trendBars(points, 'week');
+  assert.deepEqual(
+    bars.map((b) => b.scale),
+    [0.357, 0.02, 1],
+  );
+  assert.deepEqual(
+    bars.map((b) => b.best),
+    [false, false, true],
+  );
+  // Nothing kept: every bar a sliver, none marked best.
+  const none = trendBars([week('2026-12-07', '0', 0)], 'week');
+  assert.equal(none[0].scale, 0.02);
+  assert.equal(none[0].best, false);
+});
+
+import {
+  periodTitle,
+  previousWords,
+  tipsWord,
+  weekdayBars,
+} from '../src/lib/poster-earnings.ts';
+
+const view = (over) => ({
+  period: 'month',
+  from: '2026-11-01',
+  complete: true,
+  previous: { from: '2026-10-01' },
+  ...over,
+});
+
+test('tipsWord: "1 tip", "2 tips"', () => {
+  assert.equal(tipsWord(0), '0 tips');
+  assert.equal(tipsWord(1), '1 tip');
+  assert.equal(tipsWord(7), '7 tips');
+});
+
+test('periodTitle: the month by name, the year, or the week by its first day', () => {
+  assert.equal(periodTitle(view({})), 'November 2026');
+  assert.equal(
+    periodTitle(view({ period: 'year', from: '2026-01-01' })),
+    '2026',
+  );
+  assert.equal(
+    periodTitle(view({ period: 'week', from: '2026-12-07' })),
+    'Week of 7 Dec',
+  );
+});
+
+test('previousWords: what the change is against, as today’s page says it', () => {
+  assert.equal(previousWords(view({})), 'October');
+  assert.equal(
+    previousWords(view({ complete: false })),
+    'the same days before',
+  );
+  assert.equal(
+    previousWords(view({ period: 'year', previous: { from: '2025-01-01' } })),
+    '2025',
+  );
+  assert.equal(previousWords(view({ period: 'week' })), 'the week before');
+});
+
+test('weekdayBars: seven bars Monday first, counts as the text, the best day marked', () => {
+  const bars = weekdayBars([1, 0, 4, 2, 0, 0, 3], { weekday: 2, tips: 4 });
+  assert.deepEqual(
+    bars.map((b) => b.label),
+    ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+  );
+  assert.equal(bars[2].name, 'Wednesday');
+  assert.equal(bars[2].text, '4 tips');
+  assert.equal(bars[0].text, '1 tip');
+  assert.deepEqual(
+    bars.map((b) => b.best),
+    [false, false, true, false, false, false, false],
+  );
+  assert.equal(bars[1].scale, 0.02);
+  assert.equal(bars[2].scale, 1);
+  // No best day (too few tips): none marked.
+  assert.equal(
+    weekdayBars([1, 0, 0, 0, 0, 0, 0], null).some((b) => b.best),
+    false,
+  );
+});

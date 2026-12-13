@@ -142,12 +142,17 @@ export function moreLinks(all: readonly NavLink[]): NavLink[] {
 const isTips = (pathname: string) =>
   pathname === '/dashboard/tips' || pathname.startsWith('/dashboard/tips/');
 
+/** Earnings, the page itself. */
+const isEarnings = (pathname: string) =>
+  pathname === '/dashboard/earnings' || pathname === '/dashboard/earnings/';
+
 /** The remade pages, built for the dark theme. Every other page is still today's screen with no
  * dark tokens, so it stays light until it is remade. */
 const isDarkReady = (pathname: string) =>
   pathname === '/dashboard' ||
   pathname === '/dashboard/withdraw' ||
-  isTips(pathname);
+  isTips(pathname) ||
+  isEarnings(pathname);
 
 /** The frame's theme on a page: the saved or system theme on a remade page, light elsewhere. */
 export function themeFor(
@@ -158,11 +163,12 @@ export function themeFor(
 }
 
 /**
- * The frame's scene per page: Home and Withdraw are purple posters, Tips (and a tip's link) lilac
- * (DESIGN §5 scene table); every other page keeps the cream.
+ * The frame's scene per page: Home and Withdraw are purple posters, Tips (and a tip's link) lilac,
+ * Earnings ink (DESIGN §5 scene table); every other page keeps the cream.
  */
-export function sceneFor(pathname: string): 'purple' | 'lilac' | null {
+export function sceneFor(pathname: string): 'purple' | 'lilac' | 'ink' | null {
   if (pathname === '/dashboard' || pathname === '/dashboard/withdraw')
     return 'purple';
+  if (isEarnings(pathname)) return 'ink';
   return isTips(pathname) ? 'lilac' : null;
 }

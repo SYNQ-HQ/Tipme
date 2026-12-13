@@ -60,12 +60,13 @@ test('moreLinks: every page the tab bar lacks, as the reference’s moreSheet() 
   );
 });
 
-test('sceneFor: purple on Home and Withdraw, lilac on Tips and a tip, cream elsewhere', () => {
+test('sceneFor: purple on Home and Withdraw, lilac on Tips and a tip, ink on Earnings, cream elsewhere', () => {
   assert.equal(sceneFor('/dashboard'), 'purple');
   assert.equal(sceneFor('/dashboard/withdraw'), 'purple');
   assert.equal(sceneFor('/dashboard/tips'), 'lilac');
   assert.equal(sceneFor('/dashboard/tips/abc'), 'lilac');
-  assert.equal(sceneFor('/dashboard/earnings'), null);
+  assert.equal(sceneFor('/dashboard/earnings'), 'ink');
+  assert.equal(sceneFor('/dashboard/settings'), null);
 });
 
 test('isCurrent unchanged', () => {
@@ -75,16 +76,17 @@ test('isCurrent unchanged', () => {
   assert.equal(isCurrent('/@ada', '/@ada'), false);
 });
 
-test('themeFor: Home, Withdraw and Tips take the dark theme; every other page stays light (review C2)', () => {
+test('themeFor: Home, Withdraw, Tips and Earnings take the dark theme; every other page stays light (review C2)', () => {
   for (const page of [
     '/dashboard',
     '/dashboard/withdraw',
     '/dashboard/tips',
     '/dashboard/tips/abc',
+    '/dashboard/earnings',
   ]) {
     assert.equal(themeFor(page, 'dark'), 'dark', page);
     assert.equal(themeFor(page, 'light'), 'light', page);
   }
-  for (const page of ['/dashboard/settings', '/dashboard/earnings'])
+  for (const page of ['/dashboard/settings', '/dashboard/campaigns'])
     assert.equal(themeFor(page, 'dark'), 'light', page);
 });
