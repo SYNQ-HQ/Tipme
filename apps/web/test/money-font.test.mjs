@@ -135,6 +135,7 @@ const POSTER_MANROPE = [
   'components/dashboard-poster/lower/',
   'components/dashboard-poster/withdraw/',
   'components/dashboard-poster/tips/',
+  'components/dashboard-poster/notifs/',
 ];
 
 /** Every place a page writes an amount as text outside the money face: "file:line text". */

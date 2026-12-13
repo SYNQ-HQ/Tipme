@@ -24,6 +24,8 @@ import '@/components/dashboard-poster/dashboard-poster-withdraw-lower.css';
 // linked here only (dashboard-poster-tips-css.test.mjs).
 import '@/components/dashboard-poster/dashboard-poster-tips.css';
 import '@/components/dashboard-poster/dashboard-poster-tips-sheet.css';
+// The poster notifications sheet: .dpnt, linked here only (dashboard-poster-notifs-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-notifs.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },

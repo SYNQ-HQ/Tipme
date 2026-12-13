@@ -28,6 +28,9 @@ import {
 } from '@/lib/popup-prefs';
 import { notificationLink } from '@/lib/notification-link';
 import { announce, type AnnouncerState } from '@/lib/tip-announcement';
+import { NavIcon } from '@/components/dashboard-poster/nav-icons';
+import { NotifRow } from '@/components/dashboard-poster/notifs/notif-row';
+import { PosterSheet } from '@/components/dashboard-poster/poster-sheet';
 import { createTipSound, type TipSound } from '@/lib/tip-sound';
 import type { RecoveryEmailStatus } from '@tipme/contracts';
 import Link from 'next/link';
@@ -134,8 +137,12 @@ function usePopupPrefs(): PopupPrefs {
   return prefs;
 }
 
-/** The bell and the "You got a tip" toast. */
-export function NotificationBell() {
+/**
+ * The bell and the "You got a tip" toast. `variant="poster"` (the poster dashboard's frame) draws
+ * the button as the frame's round icon with a dot, and the panel as a sheet; every behaviour is
+ * the same, and without it the markup is today's.
+ */
+export function NotificationBell({ variant }: { variant?: 'poster' } = {}) {
   const pathname = usePathname();
   const [needsRecoveryEmail, setNeedsRecoveryEmail] = useState(false);
   // The recovery email changed on another tab or device: its reminder is read again.
@@ -178,6 +185,13 @@ export function NotificationBell() {
   useKeepStreamOpenWhenHidden(
     () => Boolean(sound.current?.armed) && prefsNow.current.tipSound,
   );
+  // The poster sheet is a modal dialog: the bell can take focus back only once it has closed.
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (open || !refocus.current) return;
+    refocus.current = false;
+    button.current?.focus();
+  }, [open]);
   const [flushAt, setFlushAt] = useState<number | null>(null);
   const speak = useCallback((fresh: NotificationView[]) => {
     const result = announce(announcer.current, fresh, Date.now(), {
@@ -229,6 +243,7 @@ export function NotificationBell() {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
       if (!escapeFor(root.current, event)) return;
+      refocus.current = true;
       setOpen(false);
       button.current?.focus();
     };
@@ -254,6 +269,56 @@ export function NotificationBell() {
   };
 
   const label = `Notifications, ${unread.length === 0 ? 'none' : unread.length} unread`;
+  if (variant === 'poster') {
+    const hint = needsRecoveryEmail && (
+      <p className="dpnt-hint">
+        <Link href="/dashboard/settings#recovery">Add a recovery email</Link> so
+        you can get back in if you lose access to your email.
+      </p>
+    );
+    const now = new Date();
+    return (
+      <div className="bell dpnt" ref={root}>
+        <button
+          ref={button}
+          type="button"
+          className="dps-icon dpnt-bell"
+          aria-label={label}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => void toggle()}
+        >
+          <NavIcon name="bell" />
+          {unread.length > 0 && <i className="dpnt-dot" aria-hidden="true" />}
+        </button>
+        {open && (
+          <PosterSheet
+            open
+            title="Notifications"
+            className="dpnt-sheet"
+            onClose={() => {
+              refocus.current = true;
+              setOpen(false);
+            }}
+          >
+            {hint}
+            {all === null ? null : all.length === 0 ? (
+              <p className="dpnt-empty">Nothing yet.</p>
+            ) : (
+              <ul className="dpnt-list">
+                {all.map((n) => (
+                  <NotifRow key={n.id} n={n} now={now} />
+                ))}
+              </ul>
+            )}
+          </PosterSheet>
+        )}
+        <div role="status" className="toast-region">
+          {toast && <div className="toast">{toast}</div>}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="bell" ref={root}>
       <Button

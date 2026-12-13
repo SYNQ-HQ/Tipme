@@ -457,7 +457,7 @@ export function DashboardShell({
             theme={theme}
             onTheme={toggleTheme}
             badge={badge}
-            bell={signedIn && <NotificationBell />}
+            bell={signedIn && <NotificationBell variant="poster" />}
             account={accountSlot('dps-signout')}
             banners={
               <>
