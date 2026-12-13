@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 import { setPosterSwitch } from './poster-switch';
@@ -49,6 +49,18 @@ async function openStudio(page: Page) {
 }
 
 const toast = (page: Page) => page.locator('.dpst .dpw-toast');
+
+type Box = { x: number; y: number; width: number; height: number };
+const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.width &&
+  b.x < a.x + a.width &&
+  a.y < b.y + b.height &&
+  b.y < a.y + a.height;
+async function boxOf(locator: Locator): Promise<Box> {
+  const box = await locator.boundingBox();
+  expect(box, 'drawn on the page').not.toBeNull();
+  return box as Box;
+}
 
 /** The phone: today's live preview, whose name, bio and amounts open a field in place. */
 const phone = (page: Page) =>
@@ -113,6 +125,70 @@ test.describe('with the switch on', () => {
       page.getByRole('button', { name: 'Discard changes' }),
     ).toBeVisible();
     await expect(page.getByRole('tab', { name: /^Check/ })).toBeVisible();
+  });
+
+  test('@alone the fields take their own text’s box: nothing sits on the handle or the Tip line', async ({
+    page,
+  }, testInfo) => {
+    await quietEvents(page);
+    await signUpRecipient(page, testInfo);
+    await openStudio(page);
+    const frame = phone(page);
+    const name = frame.getByRole('button', { name: /^Display name: / });
+    // A new account has no what-you-do or bio: the page draws each placeholder in its own line.
+    const role = frame.getByRole('button', {
+      name: 'What you do, empty: What you do',
+    });
+    const bio = frame.getByRole('button', {
+      name: 'Bio, empty: Add a short bio',
+    });
+    await expect(role).toBeVisible();
+    await expect(bio).toBeVisible();
+    await expect(frame.locator('.profile-role')).toHaveText('What you do');
+    await expect(frame.locator('.profile-bio')).toHaveText('Add a short bio');
+
+    const handle = await boxOf(frame.locator('.profile-identity__handle'));
+    const tipLine = await boxOf(
+      frame.getByRole('heading', { name: /^Tip /, level: 2 }),
+    );
+    const spots = {
+      name: await boxOf(name),
+      role: await boxOf(role),
+      bio: await boxOf(bio),
+    };
+    for (const [field, box] of Object.entries(spots)) {
+      expect(overlaps(box, handle), `${field} is clear of the handle`).toBe(
+        false,
+      );
+      expect(overlaps(box, tipLine), `${field} is clear of the Tip line`).toBe(
+        false,
+      );
+    }
+    expect(overlaps(spots.role, spots.bio), 'role and bio apart').toBe(false);
+    // Each spot is its element's own box.
+    for (const [spot, selector] of [
+      [spots.name, '#profile-name'],
+      [spots.role, '.profile-role'],
+      [spots.bio, '.profile-bio'],
+    ] as const) {
+      const own = await boxOf(frame.locator(selector));
+      expect(Math.abs(spot.x - own.x)).toBeLessThan(1.5);
+      expect(Math.abs(spot.y - own.y)).toBeLessThan(1.5);
+      expect(Math.abs(spot.width - own.width)).toBeLessThan(1.5);
+      expect(Math.abs(spot.height - own.height)).toBeLessThan(1.5);
+    }
+
+    // Typing in the bio edits that very line: the field stays in the bio's box.
+    await bio.click();
+    const field = frame.getByRole('textbox', { name: 'Bio', exact: true });
+    await expect(field).toBeFocused();
+    await page.keyboard.type('Cooking every day');
+    await expect(frame.locator('.profile-bio')).toHaveText('Cooking every day');
+    const typed = await boxOf(field);
+    expect(overlaps(typed, tipLine)).toBe(false);
+    expect(overlaps(typed, handle)).toBe(false);
+    await page.keyboard.press('Escape');
+    await expect(frame.locator('.profile-bio')).toHaveText('Add a short bio');
   });
 
   test('@alone the name typed on the phone is saved to the profile, and nothing saves when nothing changed', async ({
