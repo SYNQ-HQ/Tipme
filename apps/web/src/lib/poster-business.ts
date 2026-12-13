@@ -31,14 +31,7 @@ export type PlaceWeek = { id: string; name: string; tips: Shown };
 export type WeekAcross =
   | { state: 'loading' }
   | { state: 'failed' }
-  | {
-      state: 'ready';
-      total: number;
-      fewer: number;
-      /** The week in naira (minor units), or null: then the giant number is the count. */
-      naira: string | null;
-      places: PlaceWeek[];
-    };
+  | { state: 'ready'; total: number; fewer: number; places: PlaceWeek[] };
 
 /** A count's place in the ranking: "fewer than 3" is 1 or 2, so between 0 and 3. */
 const rank = (tips: Shown): number => ('n' in tips ? tips.n : 1);
@@ -49,12 +42,7 @@ const rank = (tips: Shown): number => ('n' in tips ? tips.n : 1);
  * is loading and null when its read failed; either holds the whole week back.
  */
 export function weekAcross(
-  entries: {
-    id: string;
-    name: string;
-    tips: Shown | null | undefined;
-    total?: TotalShown;
-  }[],
+  entries: { id: string; name: string; tips: Shown | null | undefined }[],
 ): WeekAcross {
   if (entries.some((entry) => entry.tips === undefined))
     return { state: 'loading' };
@@ -70,19 +58,23 @@ export function weekAcross(
     if ('n' in tips) total += tips.n;
     else fewer += 1;
   }
-  // The naira total (owner, 13 Dec 2026): only when every place shows its own, so the sum says
-  // nothing the places' own totals don't. A place under 3 tips, or one whose total would give a
-  // person away, leaves the count in its place, never a part-sum.
-  const shown = entries.map((entry) =>
-    entry.total && 'totalMinor' in entry.total ? entry.total.totalMinor : null,
-  );
-  const naira =
-    shown.length > 0 && shown.every((minor) => minor !== null)
-      ? shown.reduce((sum, minor) => sum + BigInt(minor), BigInt(0)).toString()
-      : null;
   // Array.prototype.sort is stable: ties keep the locations' own order.
   places.sort((a, b) => rank(b.tips) - rank(a.tips));
-  return { state: 'ready', total, fewer, naira, places };
+  return { state: 'ready', total, fewer, places };
+}
+
+/**
+ * The giant number (owner, 13 Dec 2026: money is the headline): the business's week in naira when
+ * its week read gives one (3 tips or more across the business, nobody given away), the tip count
+ * otherwise. 'loading' (a dash) until both reads answer, so a count never turns into naira.
+ */
+export function weekNaira(
+  week: WeekAcross,
+  total: TotalShown | null | undefined,
+): string | 'loading' | null {
+  if (week.state === 'failed') return null;
+  if (week.state === 'loading' || total === undefined) return 'loading';
+  return total && 'totalMinor' in total ? total.totalMinor : null;
 }
 
 /**

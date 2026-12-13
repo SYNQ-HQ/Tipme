@@ -26,6 +26,7 @@ import {
   tapeWord,
   weekBig,
   weekFewerLine,
+  weekNaira,
   type WeekAcross,
 } from '@/lib/poster-business';
 import { Chip } from '../chip';
@@ -36,7 +37,12 @@ import { Tape } from '../tape';
 import { useBusinessMoment } from './moment';
 import { QrCode } from './qr-code';
 import { PlusIcon } from './plus-icon';
-import { usePlaceCodes, useStaff, useWeekAcross } from './use-business-poster';
+import {
+  useBusinessWeekTotal,
+  usePlaceCodes,
+  useStaff,
+  useWeekAcross,
+} from './use-business-poster';
 
 const STATUS_WORDS: Record<BusinessStatus, string> = {
   pending: 'Waiting to be verified',
@@ -288,13 +294,15 @@ function Loaded({
   // A share proposal the API took, from today's Share of tips section: the money moment.
   const { canvasRef, fire } = useBusinessMoment();
   const { members, shares } = useStaff(business, fire);
-  const { week, amounts, retry } = useWeekAcross(business);
+  const { week, amounts, attempt, retry } = useWeekAcross(business);
+  const total = useBusinessWeekTotal(business, attempt);
   return (
     <>
       <canvas ref={canvasRef} className="dpb-burst" aria-hidden="true" />
       <Home
         business={business}
         week={week}
+        naira={weekNaira(week, total)}
         retry={retry}
         shares={shares}
         logoTile={logoTile}
@@ -317,6 +325,7 @@ function Loaded({
 function Home({
   business,
   week,
+  naira: headline,
   retry,
   shares,
   logoTile,
@@ -326,6 +335,7 @@ function Home({
 }: {
   business: BusinessDetail;
   week: WeekAcross;
+  naira: string | 'loading' | null;
   retry: () => void;
   shares: BusinessShareRow[] | null | undefined;
   logoTile: ReactNode;
@@ -335,17 +345,18 @@ function Home({
 }) {
   const origin = useWebOrigin();
   const ready = week.state === 'ready' ? week : null;
-  // Naira first (owner, 13 Dec 2026): the week's total where every place shows its own; the tip
-  // count otherwise, as before. The count-up runs in whole naira.
-  const naira = ready?.naira ?? null;
+  // Money is the headline (owner, 13 Dec 2026): the business's week in naira, with the tip count
+  // under it; the count alone when there is no naira to show. The count-up runs in whole naira.
+  const naira = headline === 'loading' ? null : headline;
   const counted = useCountUp(
     naira !== null
       ? Number(BigInt(naira) / BigInt(100))
-      : ready
+      : ready && headline !== 'loading'
         ? ready.total
         : null,
   );
-  const big = weekBig(week.state === 'loading', counted);
+  const big = weekBig(headline === 'loading', counted);
+  const count = ready ? weekBig(false, ready.total) : null;
   const fewer = ready ? weekFewerLine(ready.fewer) : null;
   const owner = business.you.role === 'owner';
   const canPropose = Array.isArray(shares) && shares.length > 0;
@@ -376,7 +387,7 @@ function Home({
           <div
             className="dpb-big dp-rl"
             data-testid="business-week"
-            aria-busy={week.state === 'loading' ? true : undefined}
+            aria-busy={headline === 'loading' ? true : undefined}
           >
             {naira !== null ? (
               <>
@@ -390,6 +401,11 @@ function Home({
               </>
             )}
           </div>
+        )}
+        {naira !== null && count && (
+          <p className="dpb-count dp-rl" data-testid="business-week-count">
+            {count.digits} {count.unit}
+          </p>
         )}
         <p className="dp-say dp-rl">
           Tips land per location, then <em>reach your staff</em>.

@@ -5,9 +5,14 @@ import type {
   BusinessShareRow,
   LocationInsights,
   MemberRow,
+  TotalShown,
 } from '@tipme/contracts';
 import { loadBusinessCodes } from '@/lib/business/codes-api';
-import { currentWeek, loadInsights } from '@/lib/business/insights-api';
+import {
+  currentWeek,
+  loadBusinessWeek,
+  loadInsights,
+} from '@/lib/business/insights-api';
 import { loadMembers } from '@/lib/business/members-api';
 import { loadBusinessShares } from '@/lib/business/shares-api';
 import {
@@ -33,6 +38,7 @@ import {
 export function useWeekAcross(business: BusinessDetail): {
   week: WeekAcross;
   amounts: Record<string, string> | null;
+  attempt: number;
   retry: () => void;
 } {
   const [attempt, setAttempt] = useState(0);
@@ -75,13 +81,46 @@ export function useWeekAcross(business: BusinessDetail): {
           id: location.id,
           name: location.name,
           tips: read ? read.tips : read,
-          ...(read ? { total: read.total } : {}),
         };
       }),
     ),
     amounts: staffAmounts(reads),
+    attempt,
     retry: () => setAttempt((n) => n + 1),
   };
+}
+
+/**
+ * The business's week in naira (owner, 13 Dec 2026): the week read, `undefined` while it loads,
+ * null when it failed. A failed live re-read keeps what is shown, as the places' week does.
+ */
+export function useBusinessWeekTotal(
+  business: BusinessDetail,
+  attempt: number,
+): TotalShown | null | undefined {
+  const week = currentWeek();
+  const key = `${business.id}|${week}|${attempt}`;
+  const [loaded, setLoaded] = useState<{
+    key: string;
+    total: TotalShown | null;
+  } | null>(null);
+  const revision = useBusinessRevision();
+  useEffect(() => {
+    let live = true;
+    void loadBusinessWeek(business.id, week).then((result) => {
+      if (!live) return;
+      const total = result.ok ? result.data.total : null;
+      setLoaded((shown) =>
+        total === null && revision > 0 && shown?.key === key
+          ? shown
+          : { key, total },
+      );
+    });
+    return () => {
+      live = false;
+    };
+  }, [business.id, week, key, revision]);
+  return loaded?.key === key ? loaded.total : undefined;
 }
 
 /**

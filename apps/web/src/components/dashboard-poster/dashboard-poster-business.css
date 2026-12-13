@@ -117,6 +117,16 @@
   vertical-align: 0.7em;
   text-shadow: none;
 }
+/* The tip count under the giant naira (owner, 13 Dec 2026: naira and the count). */
+.dpb .dpb-count {
+  margin: 10px 0 0;
+  font-weight: 600;
+  font-size: clamp(22px, 2.4vw, 34px);
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  text-shadow: none;
+}
 /* A failed week: no count rather than a made-up 0, and a way to try again. */
 .dpb .dpb-unknown {
   margin: 10px 0 0;

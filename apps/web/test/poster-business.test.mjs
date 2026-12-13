@@ -12,6 +12,7 @@ import {
   keepShownWeek,
   nairaBig,
   staffAmounts,
+  weekNaira,
   tapeWord,
   weekBig,
   isBusinessHomePath,
@@ -76,7 +77,6 @@ test('weekAcross: adds the counts it may show, counts the places under 3, ranks 
       state: 'ready',
       total: 17,
       fewer: 1,
-      naira: null,
       places: [
         { id: 'c', name: 'C', tips: { n: 12 } },
         { id: 'd', name: 'D', tips: { n: 5 } },
@@ -100,46 +100,31 @@ test('weekAcross: ties keep the locations’ own order; no places is a ready 0',
     state: 'ready',
     total: 0,
     fewer: 0,
-    naira: null,
     places: [],
   });
 });
 
-test('weekAcross: the naira total only when every place shows its own (owner, 13 Dec)', () => {
-  const ready = weekAcross([
-    { id: 'a', name: 'A', tips: { n: 4 }, total: { totalMinor: '760000' } },
-    { id: 'b', name: 'B', tips: { n: 9 }, total: { totalMinor: '1710050' } },
-  ]);
-  assert.equal(ready.state === 'ready' && ready.naira, '2470050');
-  assert.equal(ready.state === 'ready' && ready.total, 13);
-  // A place under 3, or one whose total would give a person away: the count, never a part-sum.
-  for (const total of [{ fewerThan: 3 }, { hidden: true }]) {
-    const week = weekAcross([
-      { id: 'a', name: 'A', tips: { n: 4 }, total: { totalMinor: '760000' } },
-      { id: 'b', name: 'B', tips: { n: 3 }, total },
-    ]);
-    assert.equal(
-      week.state === 'ready' && week.naira,
-      null,
-      JSON.stringify(total),
-    );
-  }
-  // Large sums stay exact (BigInt), well past 2^53 kobo.
-  const big = weekAcross([
-    {
-      id: 'a',
-      name: 'A',
-      tips: { n: 3 },
-      total: { totalMinor: '9007199254740993' },
-    },
-    {
-      id: 'b',
-      name: 'B',
-      tips: { n: 3 },
-      total: { totalMinor: '9007199254740993' },
-    },
-  ]);
-  assert.equal(big.state === 'ready' && big.naira, '18014398509481986');
+test('weekNaira: the business’s naira when its week read gives one; the count otherwise (owner, 13 Dec)', () => {
+  const ready = weekAcross([{ id: 'a', name: 'A', tips: { n: 4 } }]);
+  assert.equal(weekNaira(ready, { totalMinor: '760000' }), '760000');
+  // Under 3 across the business, or a total that would give a person away: the count.
+  assert.equal(weekNaira(ready, { fewerThan: 3 }), null);
+  assert.equal(weekNaira(ready, { hidden: true }), null);
+  // The business read failed: the count, as before.
+  assert.equal(weekNaira(ready, null), null);
+  // Either read still loading: the dash, never a count that turns into naira.
+  assert.equal(weekNaira(ready, undefined), 'loading');
+  assert.equal(
+    weekNaira({ state: 'loading' }, { totalMinor: '760000' }),
+    'loading',
+  );
+  // The places' week failed: Try again, whatever the total.
+  assert.equal(weekNaira({ state: 'failed' }, { totalMinor: '1' }), null);
+});
+
+test('weekAcross: no place carries naira, only counts', () => {
+  const week = weekAcross([{ id: 'a', name: 'A', tips: { n: 4 } }]);
+  assert.equal('naira' in week, false);
 });
 
 test('nairaBig: whole naira while counting, the exact amount once there', () => {

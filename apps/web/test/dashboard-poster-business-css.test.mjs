@@ -219,3 +219,10 @@ test('round 3: the giant naira’s ₦ (.lbig .cur 521, html.ltype 806)', () => 
   assert.match(cur, /margin-right:\s*0\.08em/);
   assert.match(cur, /text-shadow:\s*none/);
 });
+
+test('round 4: the tip count under the giant naira (owner, 13 Dec), in the number’s face', () => {
+  const count = bodyOf('.dpb .dpb-count');
+  assert.match(count, /font-weight:\s*600/);
+  assert.match(count, /font-variant-numeric:\s*tabular-nums/);
+  assert.match(count, /text-shadow:\s*none/);
+});
