@@ -28,6 +28,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'campaign_pages',
     'giving',
     'giving_collect',
+    'live_payments',
     'page_studio',
     'pro_auto_renew',
     'pro_billing',
@@ -45,7 +46,9 @@ test('the registered switches, page_studio and refund_fee_return included for th
     const entry = FEATURE_SWITCH_CATALOGUE[key];
     assert.ok(entry.label.length > 2, key);
     assert.ok(entry.description.length > 10, key);
-    assert.match(entry.env.name, /^[A-Z][A-Z0-9_]+$/);
+    // live_payments replaced no variable (spec 2026-12-14): it has none.
+    if (key === 'live_payments') assert.equal(entry.env, null);
+    else assert.match(entry.env.name, /^[A-Z][A-Z0-9_]+$/);
   }
 });
 
@@ -57,6 +60,7 @@ test('money switches are exactly the owner’s list (and team tips), and none de
     'business_shares',
     'giving',
     'giving_collect',
+    'live_payments',
     'pro_auto_renew',
     'pro_billing',
     'pro_pay_from_balance',
@@ -386,7 +390,7 @@ test('business_payout_fee_absorbed is no longer a switch, and its old variable i
   );
   for (const key of FEATURE_SWITCHES)
     assert.notEqual(
-      FEATURE_SWITCH_CATALOGUE[key].env.name,
+      FEATURE_SWITCH_CATALOGUE[key].env?.name,
       'BUSINESS_PAYOUT_FEE_ABSORBED',
       key,
     );
@@ -428,4 +432,41 @@ test('giving_collect is a money switch, off by default, and built', async () => 
   assert.equal(featureSwitchBuilt('giving_collect'), true);
   assert.equal(entry.label, 'You collect for Giving');
   assert.doesNotMatch(entry.description, /bachs/i);
+});
+
+// Live payments hold (spec 2026-12-14, owner's answers): an emergency stop for all new money in. A
+// money switch; seeded on so shipping changes nothing, but closed when nothing can be read; off is
+// one person, on needs a second.
+test('live_payments is a money switch, seeded on, closed by default, with no variable', async () => {
+  const { featureSwitchBuilt, featureSwitchSeed, featureSwitchSeedsFrom } =
+    await import('../dist/index.js');
+  const entry = FEATURE_SWITCH_CATALOGUE.live_payments;
+  assert.equal(entry.label, 'Live payments');
+  assert.equal(
+    entry.description,
+    'Checkout for tips, Pro and Giving. Off closes every new payment at once; payments already started still finish.',
+  );
+  assert.equal(entry.money, true);
+  assert.equal(entry.default, false, 'a failed read closes checkout');
+  assert.equal(entry.seed, true);
+  assert.equal(featureSwitchSeed('live_payments'), true);
+  assert.equal(entry.closesAlone, true);
+  assert.equal(entry.env, null);
+  assert.equal(featureSwitchBuilt('live_payments'), true);
+  assert.equal(featureSwitchFromEnv('live_payments', {}), undefined);
+  assert.deepEqual(featureSwitchSeedsFrom({ LIVE_PAYMENTS: 'off' }), {});
+  assert.doesNotMatch(entry.description, /bachs/i);
+});
+
+test('only live_payments closes alone, and every other switch seeds at its default', async () => {
+  const { featureSwitchSeed } = await import('../dist/index.js');
+  for (const key of FEATURE_SWITCHES) {
+    if (key === 'live_payments') continue;
+    assert.equal(FEATURE_SWITCH_CATALOGUE[key].closesAlone, undefined, key);
+    assert.equal(
+      featureSwitchSeed(key),
+      FEATURE_SWITCH_CATALOGUE[key].default,
+      key,
+    );
+  }
 });

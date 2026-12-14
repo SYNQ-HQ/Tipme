@@ -48,6 +48,9 @@ export const FEATURE_SWITCHES = [
   'referral_device_match',
   // You collect bank-name check (spec 2026-12-09): reviews the bank names already saved.
   'bank_name_backfill',
+  // Live payments hold (spec 2026-12-14, owner's answers): an emergency stop for all new money in. It
+  // can only close: PAYMENTS_LIVE_ENABLED and LIVE_CHECKOUT_HANDLES still decide everything else.
+  'live_payments',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -57,10 +60,27 @@ export interface FeatureSwitchEntry {
   description: string;
   /** Moves or can move money: a change is the serious action `feature_switch.set`. */
   money: boolean;
-  /** Before any value is stored or readable. Never on for a money switch. */
+  /**
+   * When nothing can be read (a failed read with no value kept). Never on for a money switch. Also the
+   * first-start value and a missing row's, unless `seed` says otherwise.
+   */
   default: boolean;
-  /** The variable it replaces, and that variable's own words for on and off. */
-  env: { name: string; on: 'true' | 'on'; off: 'false' | 'off' };
+  /**
+   * The value written on the first start (with no variable), and read for a switch with no row yet,
+   * when that differs from `default`: a switch that must start on but close when unreadable.
+   */
+  seed?: boolean;
+  /**
+   * The variable it replaces, and that variable's own words for on and off. Null for a switch that
+   * replaced none.
+   */
+  env: { name: string; on: 'true' | 'on'; off: 'false' | 'off' } | null;
+  /**
+   * A money switch that only closes something (live_payments): turning it off runs at once for the
+   * one staff member asking (still a reason and a fresh code, audited); turning it on keeps the second
+   * person. Every other money switch needs a second person both ways.
+   */
+  closesAlone?: true;
   /**
    * Nothing is built behind it yet (16 Nov 2026): staff can't turn it on (`SWITCH_NOT_BUILT`), only
    * off if it is on. The key stays in FEATURE_SWITCHES so stored rows and old variables stay valid.
@@ -272,7 +292,22 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     default: false,
     env: onOff('BANK_NAME_BACKFILL'),
   },
+  live_payments: {
+    label: 'Live payments',
+    description:
+      'Checkout for tips, Pro and Giving. Off closes every new payment at once; payments already started still finish.',
+    money: true,
+    // Unreadable: closed, the safe direction. It is seeded on, so shipping changes nothing.
+    default: false,
+    seed: true,
+    env: null,
+    closesAlone: true,
+  },
 };
+
+/** What the first start writes, and what a switch with no row reads (with no variable set). */
+export const featureSwitchSeed = (key: FeatureSwitch): boolean =>
+  FEATURE_SWITCH_CATALOGUE[key].seed ?? FEATURE_SWITCH_CATALOGUE[key].default;
 
 /** Whether staff may turn this switch on: false while nothing is built behind it. */
 export const featureSwitchBuilt = (key: FeatureSwitch): boolean =>
@@ -291,7 +326,9 @@ export function featureSwitchFromEnv(
   key: FeatureSwitch,
   env: Record<string, string | undefined>,
 ): boolean | undefined {
-  const { name, on, off } = FEATURE_SWITCH_CATALOGUE[key].env;
+  const variable = FEATURE_SWITCH_CATALOGUE[key].env;
+  if (!variable) return undefined;
+  const { name, on, off } = variable;
   const raw = env[name];
   if (raw === undefined || raw === '') return undefined;
   if (raw === on) return true;
@@ -320,9 +357,12 @@ export interface OpsFeatureSwitch {
   description: string;
   money: boolean;
   on: boolean;
+  /** The value it starts at (its seed): "(default on)" beside it when it differs. */
   default: boolean;
-  /** The variable it replaced, so staff can match it to the old settings. */
-  envName: string;
+  /** The variable it replaced, so staff can match it to the old settings; null when none. */
+  envName: string | null;
+  /** Off at once by one person; on needs a second (live_payments only). */
+  closesAlone: boolean;
   /** Nothing is built behind it yet: it can't be turned on (only off, if it is on). */
   notBuilt: boolean;
   source: FeatureSwitchSource | null;
@@ -358,9 +398,9 @@ export function featureSwitchSeedsFrom(
 ): Record<string, string> {
   const seeds: Record<string, string> = {};
   for (const key of keys) {
-    if (featureSwitchFromEnv(key, env) === undefined) continue;
-    const { name } = FEATURE_SWITCH_CATALOGUE[key].env;
-    seeds[name] = env[name] as string;
+    const variable = FEATURE_SWITCH_CATALOGUE[key].env;
+    if (!variable || featureSwitchFromEnv(key, env) === undefined) continue;
+    seeds[variable.name] = env[variable.name] as string;
   }
   return seeds;
 }
