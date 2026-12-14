@@ -60,6 +60,14 @@ export function PosterUsernames() {
   } = useUsernames();
   const [checkOpen, setCheckOpen] = useState(false);
   const [opened, setOpened] = useState<OpsReservation | null>(null);
+  // After a release from the reserved sheet: the sheet's own effect has closed the dialog (a
+  // child's effects run first), so the outcome on the page can take focus.
+  const focusAfterClose = useRef(false);
+  useEffect(() => {
+    if (opened !== null || !focusAfterClose.current) return;
+    focusAfterClose.current = false;
+    saidAt.current?.focus();
+  }, [opened, saidAt]);
   // A change that waits for a second person slams, as the reference's oqueue does.
   useEffect(() => {
     if (said?.title.startsWith('Waiting')) fire('SENT FOR APPROVAL');
@@ -103,7 +111,13 @@ export function PosterUsernames() {
             tone="black"
             angle={-2.2}
           />
-          <div ref={saidAt} tabIndex={-1} className="ops-banners ops-said">
+          {/* While the check sheet is open the outcome is said, and focused, inside it instead:
+              this one sits behind the modal. */}
+          <div
+            ref={checkOpen ? undefined : saidAt}
+            tabIndex={-1}
+            className="ops-banners ops-said"
+          >
             {said && (
               <Banner
                 icon={said.tone === 'error' ? 'info' : 'shield'}
@@ -313,14 +327,16 @@ export function PosterUsernames() {
                 {checkFailed}
               </Slip>
             )}
-            {said && (
-              <Banner
-                icon={said.tone === 'error' ? 'info' : 'shield'}
-                title={said.title}
-              >
-                {said.text}
-              </Banner>
-            )}
+            <div ref={saidAt} tabIndex={-1} className="ops-said">
+              {said && (
+                <Banner
+                  icon={said.tone === 'error' ? 'info' : 'shield'}
+                  title={said.title}
+                >
+                  {said.text}
+                </Banner>
+              )}
+            </div>
             {answer && (
               <CheckAnswer
                 key={`${answer.name}-${answer.state}`}
@@ -354,7 +370,11 @@ export function PosterUsernames() {
               submit="Release this username"
               onSubmit={async (reason) => {
                 const problem = await onRelease(opened.name, reason);
-                if (!problem) setOpened(null);
+                if (!problem) {
+                  // Close the sheet first, then focus the outcome on the page (below).
+                  focusAfterClose.current = true;
+                  setOpened(null);
+                }
                 return problem;
               }}
             />
