@@ -34,7 +34,10 @@ import { PosterStage } from '@/components/dashboard-poster/poster-stage';
 import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
 import { StickerBomb } from '@/components/dashboard-poster/sticker-bomb';
 import { useShareLink } from '@/components/dashboard-poster/use-share-link';
-import { PosterHomeLower } from '@/components/dashboard-poster/lower';
+import {
+  PosterHomeLower,
+  PosterHomePit,
+} from '@/components/dashboard-poster/lower';
 import { useOnline } from '@/components/use-online';
 import { useWithdrawalInFlight } from '@/components/live/live-provider';
 import { useArrivals } from '@/components/live/use-live-merge';
@@ -668,6 +671,14 @@ export default function PosterHome() {
             </div>
           )}
         </section>
+        {/* The coin pit right under the poster head (owner, 14 Dec 2026), before the tapes. */}
+        {summary && activity && (
+          <PosterHomePit
+            summary={summary}
+            activityCount={activity.length}
+            hidden={hidden}
+          />
+        )}
         {/* Home only: the stickers people slap on the page. */}
         <StickerBomb />
         <Tape items={tape} tone="black" angle={-2.2} />
@@ -704,7 +715,6 @@ export default function PosterHome() {
           latestWeek={latestWeek}
           weekLabel={weekLabel}
           notes={notes?.state === 'read' ? notes.notes : []}
-          hidden={hidden}
         />
       )}
     </>
