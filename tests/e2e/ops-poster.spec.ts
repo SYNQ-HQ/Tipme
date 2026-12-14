@@ -124,8 +124,9 @@ test.describe('with the switch on', () => {
         .locator('.ops-dps-page')
         .getByRole('heading', { name: 'Audit log', level: 1 }),
     ).toBeVisible();
-    // Switches (lilac) is not yet drawn as a poster (Issues is, since plan 2026-12-14-ops-poster-now).
-    await page.goto('/ops/switches');
+    // Changelog (lilac) is not yet drawn as a poster (Switches is, since plan
+    // 2026-12-14-ops-poster-platform).
+    await page.goto('/ops/changelog');
     await expect(main).toHaveAttribute('data-scene', 'lilac');
     await expect(
       main.locator('.ops-dps-page').getByRole('heading', { level: 1 }),
